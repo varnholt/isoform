@@ -1,0 +1,38 @@
+{
+ "format": "isoform-scene",
+ "version": 1,
+ "next_id": 5,
+ "objects": [
+  {
+   "id": 1,
+   "name": "Block",
+   "kind": "group",
+   "operation": {"type": "union"},
+   "transform": {"position": [0, 0, 0], "rotation_degrees": [0, 0, 0], "scale": [1, 1, 1]},
+   "children": [
+    {
+     "id": 2,
+     "name": "Base",
+     "operation": {"type": "union"},
+     "shape": {"type": "chamfer_box", "values": {"width": 40, "box_length": 40, "height": 24, "fillet": 3}},
+     "material": [{"look": {"type": "basic", "values": {"color": [0.55, 0.62, 0.75], "roughness": 0.45}}}]
+    },
+    {
+     "id": 3,
+     "name": "Hole",
+     "operation": {"type": "subtract_smooth", "values": {"radius": 2}},
+     "shape": {"type": "cylinder", "values": {"radius": 9, "height": 40}},
+     "transform": {"position": [0, 0, -8]}
+    },
+    {
+     "id": 4,
+     "name": "Ball",
+     "operation": {"type": "union"},
+     "shape": {"type": "sphere", "values": {"radius": 11}},
+     "transform": {"position": [22, -22, 26]},
+     "material": [{"look": {"type": "metal", "values": {"color": [0.85, 0.45, 0.3]}}}]
+    }
+   ]
+  }
+ ]
+}

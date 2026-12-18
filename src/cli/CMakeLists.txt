@@ -1,0 +1,14 @@
+# The headless command line tool: lists the node library, checks scene files and renders them to PNG
+# views with the viewport's renderer on a hidden window. tools/mcp wraps it for agents.
+add_executable(
+    isoform_cli
+    main.cpp
+    nodelisting.cpp
+    nodelisting.h
+    offscreencontext.cpp
+    offscreencontext.h
+    sceneviews.cpp
+    sceneviews.h)
+# stb_image_write ships with GLFW
+target_include_directories(isoform_cli PRIVATE ${glfw_SOURCE_DIR}/deps)
+target_link_libraries(isoform_cli PRIVATE gpu)

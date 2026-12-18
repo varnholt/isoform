@@ -83,7 +83,7 @@ FetchContent_MakeAvailable(
 find_package(OpenGL REQUIRED)
 
 # One CMakeLists.txt per part: core (no window, no GPU), gpu (OpenGL renderer and volume sampler),
-# editor (the program) and tests.
+# editor (the program), cli (the headless command line tool) and tests.
 add_subdirectory(src/core)
 add_subdirectory(src/gpu)
 # Optional modules, built when their folder is there; the editor links them when the targets exist.
@@ -93,6 +93,7 @@ foreach(module asset voxel plugins)
     endif()
 endforeach()
 add_subdirectory(src/editor)
+add_subdirectory(src/cli)
 if(BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)

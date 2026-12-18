@@ -1,0 +1,174 @@
+#include "cli/nodelisting.h"
+
+#include <array>
+#include <cmath>
+#include <format>
+#include <sstream>
+#include <string>
+
+namespace
+{
+using json = nlohmann::json;
+
+constexpr std::array<std::pair<NodeKind, const char*>, 6> kind_names{{
+   {NodeKind::Primitive, "primitive"},
+   {NodeKind::Profile, "profile"},
+   {NodeKind::Modifier, "modifier"},
+   {NodeKind::Operation, "operation"},
+   {NodeKind::Material, "material"},
+   {NodeKind::Mask, "mask"},
+}};
+
+const char* typeName(ParameterType type)
+{
+   switch (type)
+   {
+      case ParameterType::Float:
+         return "float";
+      case ParameterType::Vec2:
+         return "vec2";
+      case ParameterType::Vec3:
+         return "vec3";
+      case ParameterType::Bool:
+         return "bool";
+   }
+   return "float";
+}
+
+const char* unitName(ParameterUnit unit)
+{
+   switch (unit)
+   {
+      case ParameterUnit::Length:
+         return "length_mm";
+      case ParameterUnit::Angle:
+         return "angle_degrees";
+      case ParameterUnit::Scalar:
+         return "scalar";
+      case ParameterUnit::Count:
+         return "count";
+      case ParameterUnit::Color:
+         return "color_linear_rgb";
+   }
+   return "scalar";
+}
+
+const char* modeName(BooleanMode mode)
+{
+   switch (mode)
+   {
+      case BooleanMode::Union:
+         return "union";
+      case BooleanMode::Subtract:
+         return "subtract";
+      case BooleanMode::Intersect:
+         return "intersect";
+   }
+   return "union";
+}
+
+// floats as their shortest text, so 0.99 is listed as 0.99 and not as 0.9900000095367432
+double shortest(float value)
+{
+   return std::stod(std::format("{}", value));
+}
+
+// the value as a scene file writes it: a number, a bool or an array of 2 or 3 numbers
+json valueJson(const ParameterSpec& spec)
+{
+   switch (spec.type)
+   {
+      case ParameterType::Bool:
+         return spec.default_value.x != 0.0f;
+      case ParameterType::Float:
+         return shortest(spec.default_value.x);
+      case ParameterType::Vec2:
+         return {shortest(spec.default_value.x), shortest(spec.default_value.y)};
+      case ParameterType::Vec3:
+         break;
+   }
+   return {shortest(spec.default_value.x), shortest(spec.default_value.y), shortest(spec.default_value.z)};
+}
+
+json parameterJson(const ParameterSpec& spec)
+{
+   json result{{"name", spec.name}, {"label", spec.label}, {"type", typeName(spec.type)}, {"unit", unitName(spec.unit)}};
+   result["default"] = valueJson(spec);
+   if (std::isfinite(spec.min_value))
+   {
+      result["min"] = shortest(spec.min_value);
+   }
+   if (std::isfinite(spec.max_value))
+   {
+      result["max"] = shortest(spec.max_value);
+   }
+   return result;
+}
+
+json nodeJson(const NodeType& type, const char* kind)
+{
+   json result{{"id", type.id}, {"name", type.name}, {"kind", kind}, {"category", type.category}};
+   if (type.kind == NodeKind::Operation)
+   {
+      result["mode"] = modeName(type.mode);
+      result["blend"] = type.blend;
+   }
+   if (type.kind == NodeKind::Modifier)
+   {
+      result["works_on"] = type.isLift() ? "profile, makes a solid" : (type.isProfileModifier() ? "profile" : "solid");
+   }
+   auto parameters = json::array();
+   for (const auto& spec : type.parameters)
+   {
+      parameters.push_back(parameterJson(spec));
+   }
+   result["parameters"] = parameters;
+   return result;
+}
+}  // namespace
+
+nlohmann::json nodeListingJson(const NodeLibrary& library)
+{
+   auto nodes = json::array();
+   for (const auto& [kind, kind_name] : kind_names)
+   {
+      for (const auto* type : library.ofKind(kind))
+      {
+         nodes.push_back(nodeJson(*type, kind_name));
+      }
+   }
+   return nodes;
+}
+
+std::string nodeListingText(const NodeLibrary& library)
+{
+   std::ostringstream text;
+   for (const auto& node : nodeListingJson(library))
+   {
+      text << node["kind"].get<std::string>() << " " << node["id"].get<std::string>();
+      if (node.contains("mode"))
+      {
+         text << " (" << node["mode"].get<std::string>() << ", " << node["blend"].get<std::string>() << ")";
+      }
+      if (node.contains("works_on"))
+      {
+         text << " (on " << node["works_on"].get<std::string>() << ")";
+      }
+      text << "  [" << node["category"].get<std::string>() << "]\n";
+      for (const auto& parameter : node["parameters"])
+      {
+         text << "   " << parameter["name"].get<std::string>() << " " << parameter["type"].get<std::string>() << " "
+              << parameter["unit"].get<std::string>() << " default " << parameter["default"].dump();
+         if (parameter.contains("min"))
+         {
+            text << " min " << parameter["min"].dump();
+         }
+         if (parameter.contains("max"))
+         {
+            text << " max " << parameter["max"].dump();
+         }
+         text << "\n";
+      }
+   }
+   return text.str();
+}

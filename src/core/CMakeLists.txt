@@ -32,6 +32,8 @@ add_library(
     parameter.h
     scene.cpp
     scene.h
+    scenecheck.cpp
+    scenecheck.h
     scenejson.cpp
     scenejson.h
     shadergenerator.cpp

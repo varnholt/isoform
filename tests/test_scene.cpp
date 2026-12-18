@@ -3,6 +3,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include "check.h"
+#include "core/scenecheck.h"
 #include "core/scenejson.h"
 
 namespace
@@ -298,4 +299,18 @@ TEST_CASE(sceneFileSavesAndLoads)
    CHECK(loadScene(path, f.library, loaded, error));
    CHECK((loaded.find(1) != nullptr) && (loaded.find(1)->name == "Sphere 1"));
    std::filesystem::remove(path);
+}
+
+TEST_CASE(sceneCheckNamesHandWrittenMistakes)
+{
+   Fixture fixture;
+   fixture.addShape(*fixture.box);
+   CHECK(checkSceneJson(sceneToJson(fixture.scene, fixture.library), fixture.library).empty());
+
+   // a typo in a parameter, a material where the shape belongs and a repeated id would all load silently
+   const auto scene = nlohmann::json::parse(R"({"format": "isoform-scene", "version": 1, "objects": [
+      {"id": 1, "operation": {"type": "union"}, "shape": {"type": "sphere", "values": {"radus": 5}}},
+      {"id": 1, "operation": {"type": "union"}, "shape": {"type": "metal"}}]})");
+   const auto messages = checkSceneJson(scene, fixture.library);
+   CHECK(messages.size() == 3u);
 }

@@ -1,0 +1,37 @@
+# Isoform MCP server
+
+Lets an agent build an Isoform scene as JSON and look at it without opening the editor.
+It is a small Python server (stdio) around the `isoform_cli` program.
+
+Tools:
+
+- `list_nodes` - the node types (primitives, profiles, modifiers, operations, materials, masks) with their
+  parameters, units, defaults and ranges.
+- `validate_scene` - checks a scene for unknown node types, nodes in the wrong place, misspelt parameter names
+  and missing or repeated object ids.
+- `render_scene` - renders front, side, top and three-quarter views with the editor's own viewport renderer and
+  returns the images, their PNG paths, the model size in mm and any problems.
+
+Scenes can be given as a file path or as JSON text. The server's instructions describe the scene format.
+
+## Setup
+
+1. Build the program: `python tools/build.py` (it builds `isoform_cli` next to the editor).
+2. Install the Python package: `python -m pip install -r tools/mcp/requirements.txt`
+3. Register the server in Claude Code, from the repository folder:
+
+       claude mcp add isoform -- python tools/mcp/isoform_mcp.py
+
+   Use an absolute path to `isoform_mcp.py` to register it for other folders too (`--scope user`).
+
+The server looks for `isoform_cli` in the `build*` folders of this repository and takes the newest one.
+Set the `ISOFORM_CLI` environment variable to use another one.
+
+## The command line tool alone
+
+    isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--json]
+    isoform_cli nodes [--json]
+    isoform_cli validate <scene> [--json]
+
+It needs an OpenGL 4.5 driver; the window it opens stays hidden. The exit code is 1 when the scene has problems
+or a view shows nothing (the images are still written), 2 for wrong arguments.
