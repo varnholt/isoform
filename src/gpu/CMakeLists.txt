@@ -28,7 +28,8 @@ add_library(
     volumesampler.h)
 target_link_libraries(gpu PUBLIC core glfw OpenGL::GL)
 
-# Asks laptops with two graphics chips for the faster one. Its source is compiled into every program linking it.
+# Asks laptops with two graphics chips for the faster one. Its source is compiled into every program
+# linking it.
 add_library(fast_gpu INTERFACE)
 target_sources(fast_gpu INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/highperformancegpu.cpp)
 
