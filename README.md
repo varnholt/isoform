@@ -80,6 +80,9 @@ float sdf(vec3 p)
   corner to corner, `radius(...)` or `diameter(...)` from the pivot), each later one follows the mouse
   and a click sets it (`radius`, `ring`, `height`, `length`). Join parameters with `/` to give them the
   same value. Without `@create` a click places the shape at its default size.
+- `@param name type unit defaults...` takes `min=`, `max=`, `label="..."` and `step=`; `step` is how far
+  one click of the field's arrows moves the value (without it, lengths step by the grid snap or 1 mm,
+  angles by the angle snap or 1 degree, counts by 1 and other numbers by 0.05 or 0.1).
 - `@order` sorts a node within its category in the Create panel.
 - `@icon <name>` gives a modifier its small icon in the Modifier List and the stack. Names: `bend`, `twist`,
   `taper`, `stretch`, `mirror`, `grid_array`, `circular_array`, `radial`, `extrude`, `revolve`, `helix`,

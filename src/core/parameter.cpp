@@ -1,6 +1,7 @@
 #include "core/parameter.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include "core/outlinecurve.h"
 
@@ -77,4 +78,37 @@ std::vector<glm::vec3> clampPoints(const ParameterSpec& spec, std::vector<glm::v
       point.z = (point.z < 0.0f) ? outlinecurve::smooth : point.z;
    }
    return points;
+}
+
+float stepSize(ParameterUnit unit, float min_value, float max_value, float explicit_step, const StepSnap& snap)
+{
+   constexpr float length_step_mm = 1.0f;
+   constexpr float angle_step_degrees = 1.0f;
+   constexpr float count_step = 1.0f;
+   constexpr float fraction_step = 0.05f;
+   constexpr float scalar_step = 0.1f;
+
+   if (explicit_step > 0.0f)
+   {
+      return explicit_step;
+   }
+   switch (unit)
+   {
+      case ParameterUnit::Length:
+         return (snap.length_mm > 0.0f) ? snap.length_mm : length_step_mm;
+      case ParameterUnit::Angle:
+         return (snap.angle_degrees > 0.0f) ? snap.angle_degrees : angle_step_degrees;
+      case ParameterUnit::Count:
+         return count_step;
+      case ParameterUnit::Scalar:
+      case ParameterUnit::Color:
+         break;
+   }
+   const bool small_range = std::isfinite(min_value) && std::isfinite(max_value) && ((max_value - min_value) <= 1.0f);
+   return small_range ? fraction_step : scalar_step;
+}
+
+float stepSize(const ParameterSpec& spec, const StepSnap& snap)
+{
+   return stepSize(spec.unit, spec.min_value, spec.max_value, spec.step, snap);
 }

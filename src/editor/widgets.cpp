@@ -25,6 +25,16 @@ constexpr float angle_speed_degrees = 0.5f;
 constexpr float scalar_speed = 0.01f;
 constexpr float count_speed = 0.05f;
 
+// The step arrows: their width as a share of the field height, the gap to the field, and the arrow size.
+constexpr float stepper_width_share = 0.6f;
+constexpr float stepper_gap = 1.0f;
+constexpr float stepper_arrow_share = 0.32f;
+constexpr float fast_step_factor = 10.0f;
+constexpr float fine_step_factor = 0.1f;
+
+StepSnap step_snap;
+int stepper_hovered_frame = -1;
+
 constexpr float badge_size = 16.0f;
 constexpr float badge_rounding = 3.0f;
 constexpr float badge_stroke = 2.0f;
@@ -44,6 +54,21 @@ const char* lengthFormat(DisplayUnit unit)
          return "%.4f m";
       case DisplayUnit::Inch:
          return "%.3f in";
+   }
+   return "%.2f";
+}
+
+const char* lengthNumberFormat(DisplayUnit unit)
+{
+   switch (unit)
+   {
+      case DisplayUnit::Millimetre:
+         return "%.2f";
+      case DisplayUnit::Centimetre:
+      case DisplayUnit::Inch:
+         return "%.3f";
+      case DisplayUnit::Metre:
+         return "%.4f";
    }
    return "%.2f";
 }
@@ -80,6 +105,68 @@ std::string rangeText(const ParameterSpec& spec, DisplayUnit unit)
       return "At most " + shown(spec.max_value);
    }
    return "No limits";
+}
+
+/// returns the spec's format, or its narrow format where the value would not fit into the field.
+const char* fittingFormat(const NumberSpec& spec, float value, float field_width)
+{
+   if (spec.narrow_format == nullptr)
+   {
+      return spec.format;
+   }
+   char text[64];
+   std::snprintf(text, sizeof(text), spec.format, value);
+   const float needed = ImGui::CalcTextSize(text).x + 2.0f * ImGui::GetStyle().FramePadding.x;
+   return (needed <= field_width) ? spec.format : spec.narrow_format;
+}
+
+/// draws one arrow button of a stepper, pointing up or down.
+bool stepButton(const char* id, const ImVec2& pos, const ImVec2& size, bool up, ImDrawFlags corner)
+{
+   ImGui::SetCursorScreenPos(pos);
+   const bool clicked = ImGui::InvisibleButton(id, size);
+   const bool hovered = ImGui::IsItemHovered();
+   const bool held = ImGui::IsItemActive();
+   if (hovered || held)
+   {
+      stepper_hovered_frame = ImGui::GetFrameCount();
+   }
+   ImDrawList* draw = ImGui::GetWindowDrawList();
+   const ImVec2 max{pos.x + size.x, pos.y + size.y};
+   const ImVec4& fill = held ? theme::field_active : (hovered ? theme::field_hovered : theme::field_background);
+   draw->AddRectFilled(pos, max, theme::color(fill), ImGui::GetStyle().FrameRounding, corner);
+   const float half = ImGui::GetFrameHeight() * stepper_arrow_share * 0.5f;
+   const ImVec2 center{(pos.x + max.x) * 0.5f, (pos.y + max.y) * 0.5f};
+   const float tip = up ? -half * 0.5f : half * 0.5f;
+   const ImU32 ink = theme::color((hovered || held) ? theme::text : theme::text_dim);
+   draw->AddTriangleFilled({center.x - half, center.y - tip}, {center.x + half, center.y - tip}, {center.x, center.y + tip}, ink);
+   return clicked;
+}
+
+/// draws a pair of step arrows of the field height at the cursor; returns +1, -1 or 0 for this frame.
+float stepper()
+{
+   const ImVec2 pos = ImGui::GetCursorScreenPos();
+   const float height = ImGui::GetFrameHeight();
+   const ImVec2 size{std::round(height * stepper_width_share), std::floor(height * 0.5f)};
+   float direction = 0.0f;
+   ImGui::BeginGroup();
+   ImGui::PushItemFlag(ImGuiItemFlags_ButtonRepeat, true);
+   if (stepButton("##up", pos, size, true, ImDrawFlags_RoundCornersTopRight))
+   {
+      direction = 1.0f;
+   }
+   if (stepButton("##down", {pos.x, pos.y + height - size.y}, size, false, ImDrawFlags_RoundCornersBottomRight))
+   {
+      direction = -1.0f;
+   }
+   ImGui::PopItemFlag();
+   ImGui::EndGroup();
+   if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem))
+   {
+      ImGui::SetTooltip("Click to step, hold to repeat.\nShift: ten steps, Ctrl: a tenth of a step.");
+   }
+   return direction;
 }
 
 void drawBadgeSymbol(ImDrawList* draw, const ImVec2& min, const ImVec2& max, BooleanMode mode, ImU32 ink)
@@ -164,10 +251,60 @@ bool operationBadge(const char* id, BooleanMode mode, bool is_base)
 
 void tooltip(const char* text)
 {
-   if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
+   if ((stepper_hovered_frame != ImGui::GetFrameCount()) && ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
    {
       ImGui::SetTooltip("%s", text);
    }
+}
+
+void setStepSnap(const StepSnap& snap)
+{
+   step_snap = snap;
+}
+
+const StepSnap& stepSnap()
+{
+   return step_snap;
+}
+
+bool numberValue(const char* id, float* values, int components, const NumberSpec& spec)
+{
+   const ImGuiStyle& style = ImGui::GetStyle();
+   const float total = ImGui::CalcItemWidth();
+   const float stepper_width = std::round(ImGui::GetFrameHeight() * stepper_width_share) + theme::px(stepper_gap);
+   const float component_width = std::max(1.0f, (total - static_cast<float>(components - 1) * style.ItemInnerSpacing.x) / components);
+   const float field_width = std::max(1.0f, component_width - stepper_width);
+   bool changed = false;
+   ImGui::BeginGroup();
+   ImGui::PushID(id);
+   for (int i = 0; i < components; ++i)
+   {
+      ImGui::PushID(i);
+      if (i > 0)
+      {
+         ImGui::SameLine(0.0f, style.ItemInnerSpacing.x);
+      }
+      ImGui::SetNextItemWidth(field_width);
+      float& value = values[i];
+      const char* format = fittingFormat(spec, value, field_width);
+      changed = (spec.slider
+                    ? ImGui::SliderFloat("##v", &value, spec.min_value, spec.max_value, format, ImGuiSliderFlags_AlwaysClamp)
+                    : ImGui::DragFloat("##v", &value, spec.speed, spec.min_value, spec.max_value, format, ImGuiSliderFlags_AlwaysClamp)) ||
+                changed;
+      ImGui::SameLine(0.0f, theme::px(stepper_gap));
+      const float direction = stepper();
+      if (direction != 0.0f)
+      {
+         const ImGuiIO& io = ImGui::GetIO();
+         const float factor = io.KeyShift ? fast_step_factor : (io.KeyCtrl ? fine_step_factor : 1.0f);
+         value = std::clamp(value + direction * spec.step * factor, spec.min_value, spec.max_value);
+         changed = true;
+      }
+      ImGui::PopID();
+   }
+   ImGui::PopID();
+   ImGui::EndGroup();
+   return changed;
 }
 
 void rowLabel(const char* label)
@@ -187,13 +324,13 @@ void rowLabel(const char* label)
    ImGui::SetNextItemWidth(-FLT_MIN);
 }
 
-bool lengthField(const char* label, float* millimetres, int components, DisplayUnit unit, float min_mm, float max_mm)
+bool lengthField(const char* label, float* millimetres, int components, DisplayUnit unit, float min_mm, float max_mm, float step_mm)
 {
    rowLabel(label);
-   return lengthValue((std::string("##") + label).c_str(), millimetres, components, unit, min_mm, max_mm);
+   return lengthValue((std::string("##") + label).c_str(), millimetres, components, unit, min_mm, max_mm, step_mm);
 }
 
-bool lengthValue(const char* id, float* millimetres, int components, DisplayUnit unit, float min_mm, float max_mm)
+bool lengthValue(const char* id, float* millimetres, int components, DisplayUnit unit, float min_mm, float max_mm, float step_mm)
 {
    const float per_unit = static_cast<float>(millimetresPerUnit(unit));
    float shown[3] = {};
@@ -204,17 +341,14 @@ bool lengthValue(const char* id, float* millimetres, int components, DisplayUnit
    // The open ends of a range stay at the float limits instead of being scaled.
    const float shown_min = (min_mm > -FLT_MAX) ? (min_mm / per_unit) : -FLT_MAX;
    const float shown_max = (max_mm < FLT_MAX) ? (max_mm / per_unit) : FLT_MAX;
-   const bool changed = ImGui::DragScalarN(
-      id,
-      ImGuiDataType_Float,
-      shown,
-      components,
-      length_speed_mm / per_unit,
-      &shown_min,
-      &shown_max,
-      lengthFormat(unit),
-      ImGuiSliderFlags_AlwaysClamp
-   );
+   NumberSpec number;
+   number.format = lengthFormat(unit);
+   number.narrow_format = lengthNumberFormat(unit);
+   number.speed = length_speed_mm / per_unit;
+   number.step = stepSize(ParameterUnit::Length, min_mm, max_mm, step_mm, step_snap) / per_unit;
+   number.min_value = shown_min;
+   number.max_value = shown_max;
+   const bool changed = numberValue(id, shown, components, number);
    if (changed)
    {
       for (int i = 0; i < components; ++i)
@@ -247,28 +381,27 @@ bool parameter(const ParameterSpec& spec, glm::vec3& value, DisplayUnit unit)
    {
       const float min_mm = std::isfinite(spec.min_value) ? spec.min_value : -FLT_MAX;
       const float max_mm = std::isfinite(spec.max_value) ? spec.max_value : FLT_MAX;
-      changed = lengthField(label, &value.x, components, unit, min_mm, max_mm);
+      changed = lengthField(label, &value.x, components, unit, min_mm, max_mm, spec.step);
    }
    else
    {
-      float speed = scalar_speed;
-      const char* format = "%.3f";
+      NumberSpec number;
+      number.speed = scalar_speed;
+      number.step = stepSize(spec, step_snap);
+      number.min_value = finiteOr(spec.min_value, -FLT_MAX);
+      number.max_value = finiteOr(spec.max_value, FLT_MAX);
       if (spec.unit == ParameterUnit::Angle)
       {
-         speed = angle_speed_degrees;
-         format = "%.1f\xc2\xb0";
+         number.speed = angle_speed_degrees;
+         number.format = "%.1f\xc2\xb0";
       }
       else if (spec.unit == ParameterUnit::Count)
       {
-         speed = count_speed;
-         format = "%.0f";
+         number.speed = count_speed;
+         number.format = "%.0f";
       }
-      const float min_value = finiteOr(spec.min_value, -FLT_MAX);
-      const float max_value = finiteOr(spec.max_value, FLT_MAX);
       rowLabel(label);
-      changed = ImGui::DragScalarN(
-         "##value", ImGuiDataType_Float, &value.x, components, speed, &min_value, &max_value, format, ImGuiSliderFlags_AlwaysClamp
-      );
+      changed = numberValue("##value", &value.x, components, number);
       if (changed && (spec.unit == ParameterUnit::Count))
       {
          for (int i = 0; i < components; ++i)
@@ -277,7 +410,7 @@ bool parameter(const ParameterSpec& spec, glm::vec3& value, DisplayUnit unit)
          }
       }
    }
-   if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
+   if ((stepper_hovered_frame != ImGui::GetFrameCount()) && ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
    {
       ImGui::SetTooltip("%s\n%s\nDrag to change, Ctrl+click to type.", label, rangeText(spec, unit).c_str());
    }

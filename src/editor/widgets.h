@@ -4,6 +4,8 @@
 #include <imgui.h>
 #include <glm/vec3.hpp>
 
+#include <cfloat>
+
 #include "core/nodetype.h"
 #include "core/units.h"
 
@@ -20,8 +22,32 @@ const char* modeName(BooleanMode mode);
 /// \return true when clicked
 bool operationBadge(const char* id, BooleanMode mode, bool is_base);
 
-/// \brief shows a tooltip for the last item when the mouse rests on it.
+/// \brief shows a tooltip for the last item when the mouse rests on it; over a field's step arrows these explain
+/// themselves instead.
 void tooltip(const char* text);
+
+/// \brief sets the snap steps that the arrows of length and angle fields use; call once per frame.
+void setStepSnap(const StepSnap& snap);
+
+/// \brief returns the snap steps set with setStepSnap.
+const StepSnap& stepSnap();
+
+/// \brief how a number field shows and changes its values; min, max, speed and step are in the shown unit.
+struct NumberSpec
+{
+   const char* format = "%.3f";
+   const char* narrow_format = nullptr;  //!< used where the value does not fit in format, e.g. without its unit
+   float speed = 0.01f;                  //!< change per pixel of mouse drag
+   float step = 0.1f;                    //!< change per click of the arrows; Shift ten times, Ctrl a tenth
+   float min_value = -FLT_MAX;
+   float max_value = FLT_MAX;
+   bool slider = false;  //!< a slider over min..max instead of a drag field
+};
+
+/// \brief draws up to three number fields at the current item width, each with small up and down arrows at its right
+/// edge: a click steps the value, holding repeats. Values are clamped to the range.
+/// \return true when a value changed this frame
+bool numberValue(const char* id, float* values, int components, const NumberSpec& spec);
 
 /// \brief starts a property row: the label on the left, the cursor placed for a full-width field on the right.
 void rowLabel(const char* label);
@@ -31,10 +57,11 @@ void rowLabel(const char* label);
 bool parameter(const ParameterSpec& spec, glm::vec3& value, DisplayUnit unit);
 
 /// \brief draws a length field with up to three components; values are millimetres, shown in the display unit.
-bool lengthField(const char* label, float* millimetres, int components, DisplayUnit unit, float min_mm, float max_mm);
+/// The arrows step by step_mm, or with 0 by the grid snap (1 mm without snapping).
+bool lengthField(const char* label, float* millimetres, int components, DisplayUnit unit, float min_mm, float max_mm, float step_mm = 0.0f);
 
 /// \brief draws only the field of lengthField, at the current item width, e.g. in a table cell.
-bool lengthValue(const char* id, float* millimetres, int components, DisplayUnit unit, float min_mm, float max_mm);
+bool lengthValue(const char* id, float* millimetres, int components, DisplayUnit unit, float min_mm, float max_mm, float step_mm = 0.0f);
 
 /// \brief draws a square toggle button with an icon, highlighted while active.
 /// \return true when clicked

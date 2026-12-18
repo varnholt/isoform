@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -197,7 +198,8 @@ TEST_CASE(parameterDefaults)
 {
    std::string error;
    const auto type = parseNodeType(
-      "// @node thing\n// @param wall_thickness float length 2 min=0.5 max=4\n// @param flag bool scalar 1 label=\"Is it on\"\nfloat "
+      "// @node thing\n// @param wall_thickness float length 2 min=0.5 max=4 step=0.25\n// @param flag bool scalar 1 label=\"Is it "
+      "on\"\nfloat "
       "sdf(vec3 p)\n{\n   return 0.0;\n}\n",
       NodeKind::Primitive,
       "test.glsl",
@@ -212,9 +214,25 @@ TEST_CASE(parameterDefaults)
    CHECK(type->parameters[0].label == "Wall thickness");
    CHECK(type->parameters[0].min_value == 0.5f);
    CHECK(type->parameters[0].max_value == 4.0f);
+   CHECK(type->parameters[0].step == 0.25f);
    CHECK(type->parameters[1].label == "Is it on");
    CHECK(clampToSpec(type->parameters[0], glm::vec3(9.0f)) == glm::vec3(4.0f, 0.0f, 0.0f));
    CHECK(clampToSpec(type->parameters[1], glm::vec3(0.7f)) == glm::vec3(1.0f, 0.0f, 0.0f));
+}
+
+TEST_CASE(stepSizeFollowsUnitAndSnap)
+{
+   const float none = std::numeric_limits<float>::infinity();
+   const StepSnap off;
+   const StepSnap snap{5.0f, 15.0f};
+   CHECK(stepSize(ParameterUnit::Length, 0.0f, none, 0.0f, off) == 1.0f);
+   CHECK(stepSize(ParameterUnit::Length, 0.0f, none, 0.0f, snap) == 5.0f);
+   CHECK(stepSize(ParameterUnit::Length, 0.0f, none, 0.25f, snap) == 0.25f);
+   CHECK(stepSize(ParameterUnit::Angle, -none, none, 0.0f, off) == 1.0f);
+   CHECK(stepSize(ParameterUnit::Angle, -none, none, 0.0f, snap) == 15.0f);
+   CHECK(stepSize(ParameterUnit::Count, 1.0f, 64.0f, 0.0f, snap) == 1.0f);
+   CHECK(stepSize(ParameterUnit::Scalar, 0.0f, 1.0f, 0.0f, off) == 0.05f);
+   CHECK(stepSize(ParameterUnit::Scalar, 0.0f, none, 0.0f, off) == 0.1f);
 }
 
 TEST_CASE(headerErrorsAreReported)

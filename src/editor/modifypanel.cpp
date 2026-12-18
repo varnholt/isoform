@@ -39,6 +39,8 @@ constexpr float rotation_speed_degrees = 0.5f;
 constexpr float scale_speed = 0.005f;
 constexpr float min_scale = 0.001f;
 constexpr float max_scale = 1000.0f;
+// A material layer's amount: a slider from 0 to 1 whose arrows step by 0.05.
+constexpr widgets::NumberSpec amount_field{"%.2f", nullptr, 0.0f, 0.05f, 0.0f, 1.0f, true};
 constexpr float max_stack_rows = 8.0f;
 constexpr float mode_button_alpha = 0.35f;
 constexpr float lift_line_thickness = 2.0f;
@@ -438,7 +440,11 @@ void ModifyPanel::drawTransform(EditorContext& context, SceneObject& object)
    bool changed = widgets::lengthField("Position", &transform.position.x, 3, context.settings.display_unit, -FLT_MAX, FLT_MAX);
    widgets::tooltip("Position relative to the parent group\nDrag to change, Ctrl+click to type.");
    widgets::rowLabel("Rotation");
-   changed = ImGui::DragFloat3("##rotation", &transform.rotation_degrees.x, rotation_speed_degrees, 0.0f, 0.0f, "%.1f\xc2\xb0") || changed;
+   widgets::NumberSpec rotation;
+   rotation.format = "%.1f\xc2\xb0";
+   rotation.speed = rotation_speed_degrees;
+   rotation.step = stepSize(ParameterUnit::Angle, -FLT_MAX, FLT_MAX, 0.0f, widgets::stepSnap());
+   changed = widgets::numberValue("##rotation", &transform.rotation_degrees.x, 3, rotation) || changed;
    widgets::tooltip("Rotation in degrees, applied around X, then Y, then Z");
    const NodeType* shape_type = context.library.find(object.shape.type_id);
    if ((object.kind == SceneObject::Kind::Shape) && (shape_type != nullptr) && (shape_type->kind == NodeKind::Profile))
@@ -452,8 +458,12 @@ void ModifyPanel::drawTransform(EditorContext& context, SceneObject& object)
       }
    }
    widgets::rowLabel("Scale");
-   changed =
-      ImGui::DragFloat3("##scale", &transform.scale.x, scale_speed, min_scale, max_scale, "%.3f", ImGuiSliderFlags_AlwaysClamp) || changed;
+   widgets::NumberSpec scale;
+   scale.speed = scale_speed;
+   scale.step = stepSize(ParameterUnit::Scalar, min_scale, max_scale, 0.0f, widgets::stepSnap());
+   scale.min_value = min_scale;
+   scale.max_value = max_scale;
+   changed = widgets::numberValue("##scale", &transform.scale.x, 3, scale) || changed;
    widgets::tooltip(
       "Scale factor per axis; 1 is the original size.\nUneven scaling makes distances inexact, so prefer the shape's own size values."
    );
@@ -642,7 +652,7 @@ void ModifyPanel::drawMaterial(EditorContext& context, SceneObject& object)
       widgets::tooltip("Show the layer everywhere except where the mask is");
    }
    widgets::rowLabel("Amount");
-   if (ImGui::SliderFloat("##amount", &layer.amount, 0.0f, 1.0f, "%.2f"))
+   if (widgets::numberValue("##amount", &layer.amount, 1, amount_field))
    {
       context.document.touch();
    }

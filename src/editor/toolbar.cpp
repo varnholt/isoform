@@ -14,7 +14,7 @@ namespace
 constexpr float toolbar_padding = 5.0f;
 constexpr float group_gap = 14.0f;
 constexpr float button_gap = 3.0f;
-constexpr float snap_field_width = 78.0f;
+constexpr float snap_field_width = 94.0f;
 constexpr float angle_field_width = 62.0f;
 constexpr float unit_field_width = 64.0f;
 constexpr float min_grid_snap_mm = 0.01f;
@@ -198,15 +198,13 @@ void Toolbar::draw(EditorContext& context, ViewPreset view, bool viewport_maximi
    const float per_unit = static_cast<float>(millimetresPerUnit(context.settings.display_unit));
    float shown_step = context.settings.grid_snap_mm / per_unit;
    const std::string step_format = std::string("%.2f ") + unitSuffix(context.settings.display_unit);
-   if (ImGui::DragFloat(
-          "##grid_snap",
-          &shown_step,
-          grid_snap_speed,
-          min_grid_snap_mm / per_unit,
-          max_grid_snap_mm / per_unit,
-          step_format.c_str(),
-          ImGuiSliderFlags_AlwaysClamp
-       ))
+   widgets::NumberSpec snap_step;
+   snap_step.format = step_format.c_str();
+   snap_step.speed = grid_snap_speed;
+   snap_step.step = stepSize(ParameterUnit::Length, min_grid_snap_mm, max_grid_snap_mm, 0.0f, StepSnap{}) / per_unit;
+   snap_step.min_value = min_grid_snap_mm / per_unit;
+   snap_step.max_value = max_grid_snap_mm / per_unit;
+   if (widgets::numberValue("##grid_snap", &shown_step, 1, snap_step))
    {
       context.settings.grid_snap_mm = shown_step * per_unit;
    }

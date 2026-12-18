@@ -246,9 +246,17 @@ bool parseParameter(std::string_view text, ParameterSpec& spec, std::string& err
             return false;
          }
       }
+      else if (key == "step")
+      {
+         if (!parseFloat(value, spec.step) || !(spec.step > 0.0f))
+         {
+            error = "step of parameter '" + spec.name + "' is not a positive number: '" + value + "'";
+            return false;
+         }
+      }
       else
       {
-         error = "unknown option '" + key + "' on parameter '" + spec.name + "' (expected min, max or label)";
+         error = "unknown option '" + key + "' on parameter '" + spec.name + "' (expected min, max, step or label)";
          return false;
       }
    }

@@ -4,6 +4,7 @@
 #include <imgui.h>
 
 #include <cfloat>
+#include <cmath>
 #include <fstream>
 
 #include "editor/filedialog.h"
@@ -58,7 +59,11 @@ void ShadertoyDialog::draw(EditorContext& context)
    changed = widgets::lengthField("Target", &_options.camera_target.x, 3, context.settings.display_unit, -FLT_MAX, FLT_MAX) || changed;
    changed = widgets::lengthField("Distance", &_options.camera_distance, 1, context.settings.display_unit, 1.0f, FLT_MAX) || changed;
    widgets::rowLabel("Yaw / pitch");
-   changed = ImGui::DragFloat2("##angles", &_options.camera_yaw_degrees, angle_speed, 0.0f, 0.0f, "%.1f\xc2\xb0") || changed;
+   widgets::NumberSpec angles;
+   angles.format = "%.1f\xc2\xb0";
+   angles.speed = angle_speed;
+   angles.step = stepSize(ParameterUnit::Angle, -FLT_MAX, FLT_MAX, 0.0f, widgets::stepSnap());
+   changed = widgets::numberValue("##angles", &_options.camera_yaw_degrees, 2, angles) || changed;
    widgets::tooltip("Taken from the current view when the dialog opened");
    widgets::rowLabel("Mouse orbits");
    changed = ImGui::Checkbox("##orbit", &_options.orbit_with_mouse) || changed;
@@ -68,7 +73,18 @@ void ShadertoyDialog::draw(EditorContext& context)
 
    widgets::sectionHeading("Rendering");
    widgets::rowLabel("Antialiasing");
-   changed = ImGui::SliderInt("##aa", &_options.antialiasing, 1, max_antialiasing, "%d per side") || changed;
+   widgets::NumberSpec samples;
+   samples.format = "%.0f per side";
+   samples.step = 1.0f;
+   samples.min_value = 1.0f;
+   samples.max_value = static_cast<float>(max_antialiasing);
+   samples.slider = true;
+   float antialiasing = static_cast<float>(_options.antialiasing);
+   if (widgets::numberValue("##aa", &antialiasing, 1, samples))
+   {
+      _options.antialiasing = static_cast<int>(std::lround(antialiasing));
+      changed = true;
+   }
    widgets::tooltip("Samples per pixel side; 2 means 4 samples per pixel and costs four times the time");
    widgets::rowLabel("Ground shadow");
    changed = ImGui::Checkbox("##ground", &_options.ground_shadow) || changed;

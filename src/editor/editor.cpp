@@ -14,6 +14,7 @@
 #include "editor/filedialog.h"
 #include "editor/scenecommands.h"
 #include "editor/theme.h"
+#include "editor/widgets.h"
 
 namespace
 {
@@ -142,6 +143,9 @@ void Editor::frame()
       _pending_path = *recent;
       runOrAskToSave(PendingAction::OpenRecent);
    }
+   // Length and angle fields step by the snap sizes while snapping is on, like the gizmo.
+   const Settings& settings = _context.settings;
+   widgets::setStepSnap(settings.snap_enabled ? StepSnap{settings.grid_snap_mm, settings.angle_snap_degrees} : StepSnap{});
    _toolbar.draw(_context, _viewport.camera().preset, _maximized);
    drawDockspace();
 
