@@ -20,8 +20,9 @@ struct Binding
 const Binding mouse_bindings[] = {
    {"Left click", "Select (clicking a child selects that child)"},
    {"Ctrl+left click", "Add to or remove from the selection"},
-   {"Alt+middle drag", "Orbit around the selection or the view centre"},
+   {"Alt+middle drag", "Orbit around the selection or the middle of the model"},
    {"Middle drag", "Pan"},
+   {"Middle double-click", "Zoom Extents: frame the whole model"},
    {"Wheel", "Zoom toward the cursor"},
    {"Alt+right drag", "Zoom"},
    {"Right click", "Viewport menu"},

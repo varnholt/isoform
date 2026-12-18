@@ -196,6 +196,7 @@ std::optional<std::filesystem::path> MainMenu::draw(EditorContext& context, bool
       item(context, Command::ViewLeft);
       ImGui::Separator();
       item(context, Command::ZoomExtents);
+      item(context, Command::ZoomSelected);
       item(context, Command::MaximizeViewport, viewport_maximized);
       item(context, Command::ToggleGrid, context.settings.show_grid);
       ImGui::Separator();

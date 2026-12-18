@@ -3,6 +3,7 @@
 
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -39,8 +40,11 @@ public:
    /// \brief returns the surface point at the centre of the view, or the camera target when nothing is there.
    glm::vec3 focusPoint() const;
 
-   /// \brief frames the selection, or everything when nothing is selected.
+   /// \brief frames the whole scene, keeping the view direction.
    void zoomExtents(EditorContext& context, VolumeSampler& sampler);
+
+   /// \brief frames the selection, keeping the view direction; everything when nothing is selected.
+   void zoomSelected(EditorContext& context, VolumeSampler& sampler);
 
    /// \brief uses the measured object boxes for faster rendering and for framing; may be nullptr.
    void setBounds(const SceneBounds* bounds);
@@ -80,6 +84,10 @@ private:
    void drawViewCube(const glm::vec2& origin, const glm::vec2& size);
    void faceView(const glm::vec3& normal);
    void frameBounds(const Bounds& bounds);
+   void frameObject(EditorContext& context, VolumeSampler& sampler, int id);
+   void keepModelInReach();
+   bool modelOutOfView() const;
+   void drawBringBack(EditorContext& context, const glm::vec2& origin, const glm::vec2& size);
    void acceptDrop(EditorContext& context);
    std::pair<glm::vec3, glm::vec3> rayAt(const glm::vec2& mouse) const;
    void runTool(EditorContext& context, const ViewportToolExtension& tool, const glm::vec2& origin, const glm::vec2& size, bool hovered);
@@ -106,6 +114,7 @@ private:
    bool _gizmo_was_used = false;
    glm::mat4 _pivot{1.0f};  //!< gizmo matrix for a multiple selection, kept during a drag so changes do not compound
    const SceneBounds* _bounds = nullptr;
+   std::optional<Bounds> _model_box;  //!< the last complete box around the scene, kept while objects are re-measured
    std::size_t _bounds_count = 0;  //!< measured boxes the scene code was generated with
    std::vector<ScriptedMouse> _script;
    std::size_t _script_step = 0;

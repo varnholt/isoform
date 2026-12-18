@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <glm/common.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/mat3x3.hpp>
 
@@ -21,6 +22,13 @@ constexpr float far_extra_mm = 10000.0f;
 constexpr float ortho_back_factor = 10.0f;
 constexpr float min_ortho_back_mm = 2000.0f;
 constexpr float frame_margin = 1.15f;
+// keepNear: the target stays within this many model sizes of the model, the eye within this many sizes of the target
+constexpr float max_target_offset_sizes = 2.0f;
+constexpr float max_distance_sizes = 20.0f;
+constexpr float min_model_size_mm = 1.0f;
+// an orthographic eye sits this far beyond the model's reach
+constexpr float ortho_reach_margin = 1.2f;
+constexpr float ortho_reach_extra_mm = 10.0f;
 
 glm::vec3 directionFor(float yaw_degrees, float pitch_degrees)
 {
@@ -50,7 +58,8 @@ ViewportCamera OrbitCamera::viewportCamera(float aspect) const
    camera.orthographic = isOrthographic();
    if (camera.orthographic)
    {
-      const float back = std::max(distance * ortho_back_factor, min_ortho_back_mm);
+      const float back = (scene_reach_mm > 0.0f) ? (scene_reach_mm * ortho_reach_margin + ortho_reach_extra_mm)
+                                                 : std::max(distance * ortho_back_factor, min_ortho_back_mm);
       const float half_height = distance * std::tan(glm::radians(fov_degrees) * 0.5f);
       const float half_width = half_height * aspect;
       camera.position = target - forward() * back;
@@ -184,6 +193,27 @@ void OrbitCamera::setFromView(const glm::mat4& view)
    {
       preset = ViewPreset::User;
    }
+}
+
+void OrbitCamera::keepNear(const Bounds& box)
+{
+   const glm::vec3 center = (box.min + box.max) * 0.5f;
+   const float size = std::max(glm::length(box.max - box.min), min_model_size_mm);
+   const bool broken = !std::isfinite(distance) || !std::isfinite(yaw_degrees) || !std::isfinite(pitch_degrees) ||
+                       !std::isfinite(target.x) || !std::isfinite(target.y) || !std::isfinite(target.z);
+   if (broken)
+   {
+      yaw_degrees = std::isfinite(yaw_degrees) ? yaw_degrees : default_yaw_degrees;
+      pitch_degrees = std::isfinite(pitch_degrees) ? pitch_degrees : default_pitch_degrees;
+      frame(center, 0.5f * size);
+   }
+   const glm::vec3 slack(max_target_offset_sizes * size);
+   target = glm::clamp(target, box.min - slack, box.max + slack);
+   distance = std::min(distance, max_distance_sizes * size);
+
+   // the farthest corner of the box seen from the target
+   const glm::vec3 farthest = glm::max(glm::abs(box.min - target), glm::abs(box.max - target));
+   scene_reach_mm = glm::length(farthest);
 }
 
 const char* presetName(ViewPreset preset)

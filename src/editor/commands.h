@@ -30,6 +30,7 @@ enum class Command
    ViewFront,
    ViewLeft,
    ZoomExtents,
+   ZoomSelected,
    MaximizeViewport,
    ToggleGrid,
    ExportShadertoy,

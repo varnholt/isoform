@@ -2,6 +2,7 @@
 
 #include <GLFW/glfw3.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -67,6 +68,15 @@ Snapshot::Snapshot()
    {
       _path = path;
    }
+   if (const char* scene = std::getenv("ISOFORM_SNAPSHOT_SCENE"))
+   {
+      _scene = scene;
+   }
+   _frames_before_capture = frames_before_capture;
+   if (const char* frames = std::getenv("ISOFORM_SNAPSHOT_FRAMES"))
+   {
+      _frames_before_capture = std::max(std::atoi(frames), 1);
+   }
    if (const char* id = std::getenv("ISOFORM_SNAPSHOT_SELECT"))
    {
       _selection = std::atoi(id);
@@ -106,6 +116,7 @@ Snapshot::Snapshot()
       {"left", Command::ViewLeft},
       {"perspective", Command::ViewPerspective},
       {"zoom", Command::ZoomExtents},
+      {"zoom_selected", Command::ZoomSelected},
       {"rotate", Command::ToolRotate},
       {"scale", Command::ToolScale},
       {"maximize", Command::MaximizeViewport},
@@ -146,6 +157,11 @@ const std::vector<ScriptedMouse>& Snapshot::mouseSteps() const
    return _mouse_steps;
 }
 
+const std::filesystem::path& Snapshot::scene() const
+{
+   return _scene;
+}
+
 int Snapshot::selection() const
 {
    return _selection;
@@ -153,7 +169,7 @@ int Snapshot::selection() const
 
 bool Snapshot::frameDone(int framebuffer_width, int framebuffer_height)
 {
-   if (!isActive() || (++_frames < frames_before_capture))
+   if (!isActive() || (++_frames < _frames_before_capture))
    {
       return false;
    }

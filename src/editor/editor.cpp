@@ -311,7 +311,7 @@ void Editor::handleShortcuts()
       {ImGuiKey_S, false, false, false, Command::ToggleSnap},  {ImGuiKey_P, false, false, false, Command::ViewPerspective},
       {ImGuiKey_T, false, false, false, Command::ViewTop},     {ImGuiKey_B, false, false, false, Command::ViewBottom},
       {ImGuiKey_F, false, false, false, Command::ViewFront},   {ImGuiKey_L, false, false, false, Command::ViewLeft},
-      {ImGuiKey_Z, false, false, false, Command::ZoomExtents}, {ImGuiKey_W, false, false, true, Command::MaximizeViewport},
+      {ImGuiKey_Z, false, false, false, Command::ZoomExtents}, {ImGuiKey_Z, false, true, false, Command::ZoomSelected}, {ImGuiKey_W, false, false, true, Command::MaximizeViewport},
       {ImGuiKey_G, false, false, false, Command::ToggleGrid},  {ImGuiKey_E, true, false, false, Command::ExportShadertoy},
       {ImGuiKey_E, true, true, false, Command::ExportStl},     {ImGuiKey_F1, false, false, false, Command::ShowShortcuts},
    };
@@ -410,6 +410,9 @@ void Editor::run(Command command)
          break;
       case Command::ZoomExtents:
          _viewport.zoomExtents(_context, _sampler);
+         break;
+      case Command::ZoomSelected:
+         _viewport.zoomSelected(_context, _sampler);
          break;
       case Command::MaximizeViewport:
          _maximized = !_maximized;

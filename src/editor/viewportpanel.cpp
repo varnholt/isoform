@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
 #include <tuple>
@@ -234,6 +235,7 @@ void ViewportPanel::drawContents(EditorContext& context)
    settings.resolution_scale = (isInteracting() || wheel_settling || ImGui::IsAnyItemActive()) ? navigating_resolution : 1.0f;
    const int width = std::max(1, static_cast<int>(_size.x * _pixel_scale));
    const int height = std::max(1, static_cast<int>(_size.y * _pixel_scale));
+   keepModelInReach();
    _renderer.render(width, height, _camera.viewportCamera(_size.x / _size.y), settings);
 
    ImDrawList* draw = ImGui::GetWindowDrawList();
@@ -251,6 +253,7 @@ void ViewportPanel::drawContents(EditorContext& context)
    drawViewCube(_origin, _size);
    buildoverlay::draw(_renderer.sceneBuildProgress(), _origin, _size);
    drawOverlay(context, _origin, _size);
+   drawBringBack(context, _origin, _size);
    handleMouse(context, _origin, _size, gizmo_hovered);
 }
 
@@ -261,7 +264,8 @@ glm::vec3 ViewportPanel::orbitPivot(const EditorContext& context) const
    {
       return glm::vec3(context.document.scene().worldMatrix(primary)[3]);
    }
-   return _camera.target;
+   // never empty space far away: the middle of the model
+   return _model_box.has_value() ? (_model_box->min + _model_box->max) * 0.5f : _camera.target;
 }
 
 void ViewportPanel::handleMouse(EditorContext& context, const glm::vec2& origin, const glm::vec2& size, bool gizmo_hovered)
@@ -286,6 +290,10 @@ void ViewportPanel::handleMouse(EditorContext& context, const glm::vec2& origin,
 
    if ((_drag == Drag::None) && inside && !blocked)
    {
+      if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Middle))
+      {
+         context.commands.post(Command::ZoomExtents);
+      }
       if (ImGui::IsMouseClicked(ImGuiMouseButton_Middle))
       {
          _drag = io.KeyAlt ? Drag::Orbit : Drag::Pan;
@@ -371,7 +379,7 @@ void ViewportPanel::handleMouse(EditorContext& context, const glm::vec2& origin,
       }
       ImGui::Separator();
       for (const Command command :
-           {Command::ZoomExtents, Command::ViewPerspective, Command::ViewTop, Command::ViewFront, Command::ViewLeft})
+           {Command::ZoomExtents, Command::ZoomSelected, Command::ViewPerspective, Command::ViewTop, Command::ViewFront, Command::ViewLeft})
       {
          const CommandInfo& info = commandInfo(command);
          if (ImGui::MenuItem(info.label, info.shortcut))
@@ -795,27 +803,43 @@ void ViewportPanel::handleNudgeKeys(EditorContext& context)
 
 void ViewportPanel::zoomExtents(EditorContext& context, VolumeSampler& sampler)
 {
+   frameObject(context, sampler, context.document.scene().root().id);
+}
+
+void ViewportPanel::zoomSelected(EditorContext& context, VolumeSampler& sampler)
+{
+   const int primary = context.document.primary();
+   const bool has_selection = (context.document.scene().find(primary) != nullptr) && (primary != context.document.scene().root().id);
+   frameObject(context, sampler, has_selection ? primary : context.document.scene().root().id);
+}
+
+void ViewportPanel::frameObject(EditorContext& context, VolumeSampler& sampler, int id)
+{
    _zoom_pending = false;
    const Scene& scene = context.document.scene();
-   const int primary = context.document.primary();
-   const bool has_selection = (scene.find(primary) != nullptr);
+   const bool whole_scene = (id == scene.root().id);
    if (_bounds != nullptr)
    {
       // Measured boxes are ready most of the time and cost nothing; measuring again is the fallback.
-      const std::optional<Bounds> known = has_selection ? _bounds->boundsOf(primary) : _bounds->sceneBounds();
+      const std::optional<Bounds> known = whole_scene ? _bounds->sceneBounds() : _bounds->boundsOf(id);
       if (known.has_value())
       {
          frameBounds(*known);
          return;
       }
-      if (!has_selection && !_bounds->isComplete())
+      if (whole_scene && !_bounds->isComplete())
       {
          // Measuring a whole big scene here would hold the editor up; the boxes being measured anyway will do.
+         // Until then the last known box frames it, so the model never drops out of sight meanwhile.
+         if (_model_box.has_value())
+         {
+            frameBounds(*_model_box);
+         }
          _zoom_pending = true;
          return;
       }
    }
-   const Scene target = has_selection ? scenecommands::isolate(scene, primary) : scene;
+   const Scene target = whole_scene ? scene : scenecommands::isolate(scene, id);
    const GeneratedScene code = generateSceneCode(target, context.library, ParameterBinding::Baked);
    std::string error;
    const std::optional<Bounds> bounds = sampler.findBounds(code, scenecommands::searchBox(target), error);
@@ -828,11 +852,83 @@ void ViewportPanel::zoomExtents(EditorContext& context, VolumeSampler& sampler)
    {
       context.log.add(LogWindow::Level::Error, "Zoom extents: " + error);
    }
-   const glm::vec3 center = has_selection ? glm::vec3(scene.worldMatrix(primary)[3]) : glm::vec3(0.0f);
+   const glm::vec3 center = whole_scene ? glm::vec3(0.0f) : glm::vec3(scene.worldMatrix(id)[3]);
    _camera.frame(center, default_frame_radius_mm);
 }
 
 void ViewportPanel::frameBounds(const Bounds& bounds)
 {
+   // a box that is empty or not a number would leave the camera nowhere
+   const bool usable = glm::all(glm::lessThanEqual(bounds.min, bounds.max)) && std::isfinite(glm::length(bounds.max - bounds.min));
+   if (!usable)
+   {
+      return;
+   }
    _camera.frame((bounds.min + bounds.max) * 0.5f, std::max(glm::length(bounds.max - bounds.min) * 0.5f, min_frame_radius_mm));
+}
+
+void ViewportPanel::keepModelInReach()
+{
+   const std::optional<Bounds> complete = (_bounds != nullptr) ? _bounds->sceneBounds() : std::nullopt;
+   if (complete.has_value())
+   {
+      _model_box = complete;
+   }
+   if (!_model_box.has_value())
+   {
+      _camera.scene_reach_mm = 0.0f;
+      return;
+   }
+   _camera.keepNear(*_model_box);
+   if (!complete.has_value())
+   {
+      // objects are being measured again and may have moved out of the old box: the eye of an axis view goes far back
+      _camera.scene_reach_mm = 0.0f;
+   }
+}
+
+bool ViewportPanel::modelOutOfView() const
+{
+   if (!_model_box.has_value())
+   {
+      return false;
+   }
+   const ViewportCamera camera = _camera.viewportCamera(_size.x / _size.y);
+   const glm::mat4 to_clip = camera.projection * camera.view;
+   glm::vec2 lo(std::numeric_limits<float>::max());
+   glm::vec2 hi(-std::numeric_limits<float>::max());
+   for (int corner = 0; corner < 8; ++corner)
+   {
+      const glm::vec3 point(
+         ((corner & 1) != 0) ? _model_box->max.x : _model_box->min.x,
+         ((corner & 2) != 0) ? _model_box->max.y : _model_box->min.y,
+         ((corner & 4) != 0) ? _model_box->max.z : _model_box->min.z
+      );
+      const glm::vec4 clip = to_clip * glm::vec4(point, 1.0f);
+      if (clip.w <= 0.0f)
+      {
+         return false;  // a corner behind the eye: the box may still cross the view, so it does not count as lost
+      }
+      const glm::vec2 ndc = glm::vec2(clip) / clip.w;
+      lo = glm::min(lo, ndc);
+      hi = glm::max(hi, ndc);
+   }
+   return glm::any(glm::greaterThan(lo, glm::vec2(1.0f))) || glm::any(glm::lessThan(hi, glm::vec2(-1.0f)));
+}
+
+void ViewportPanel::drawBringBack(EditorContext& context, const glm::vec2& origin, const glm::vec2& size)
+{
+   if (!modelOutOfView())
+   {
+      return;
+   }
+   const char* label = ICON_FA_EXPAND "  Model out of view - Bring back";
+   const ImVec2 text = ImGui::CalcTextSize(label);
+   const ImVec2 button{text.x + 2.0f * ImGui::GetStyle().FramePadding.x, ImGui::GetFrameHeight()};
+   ImGui::SetCursorScreenPos({origin.x + 0.5f * (size.x - button.x), origin.y + 0.5f * (size.y - button.y)});
+   if (ImGui::Button(label, button))
+   {
+      context.commands.post(Command::ZoomExtents);
+   }
+   widgets::tooltip("Frames the whole model again, keeping the view direction (Z)");
 }

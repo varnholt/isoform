@@ -59,6 +59,9 @@ public:
    /// \brief selects one object, or nothing with -1.
    void select(int id);
 
+   /// \brief opens a scene file and frames it; problems go to the log.
+   void openScene(const std::filesystem::path& path);
+
    /// \brief starts a viewport tool and plays mouse steps to it, for checks without a person at the screen.
    /// \param create_type_id the shape the drag-creation tool places, may be empty
    void playTool(const std::string& tool_id, const std::string& create_type_id, std::vector<ScriptedMouse> steps);
@@ -87,7 +90,6 @@ private:
    void runPending();
    void newScene();
    void openScene();
-   void openScene(const std::filesystem::path& path);
    bool saveScene(bool choose_path);
    void updateTitle();
 

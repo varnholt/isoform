@@ -5,6 +5,7 @@
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 
+#include "core/bounds.h"
 #include "gpu/viewportrenderer.h"
 
 /// \brief the named views of the viewport, as in 3ds Max.
@@ -59,12 +60,18 @@ struct OrbitCamera
    /// \brief takes over a view matrix, e.g. from the view cube, keeping the distance.
    void setFromView(const glm::mat4& view);
 
+   /// \brief keeps the model within reach: the target stays near the box and the distance below a multiple of its
+   /// size, and a broken camera (not a number) frames the box again. Also sets scene_reach_mm.
+   void keepNear(const Bounds& box);
+
    glm::vec3 target{0.0f};
    float distance = 160.0f;
    float yaw_degrees = -60.0f;
    float pitch_degrees = 28.0f;
    float fov_degrees = 40.0f;
    ViewPreset preset = ViewPreset::Perspective;
+   float scene_reach_mm = 0.0f;  //!< how far the model reaches from the target, 0 when unknown; orthographic views
+                                 //!< put the eye just beyond it, so rays do not start far out in empty space
 };
 
 /// \brief returns the name shown in the viewport corner.

@@ -13,6 +13,8 @@
 ///   ISOFORM_SNAPSHOT=<file.bmp>        saves the window after a few frames and quits
 ///   ISOFORM_SNAPSHOT_COMMANDS=<names>  comma-separated commands run first: stl, shadertoy, shortcuts,
 ///                                      top, front, left, perspective, zoom, rotate, scale, maximize
+///   ISOFORM_SNAPSHOT_SCENE=<file>      opens this scene first
+///   ISOFORM_SNAPSHOT_FRAMES=<count>    frames to draw before saving, e.g. more for a big scene's shader build
 ///   ISOFORM_SNAPSHOT_SELECT=<id>       selects an object first
 ///   ISOFORM_SNAPSHOT_TOOL=<tool>[:<node>] starts a viewport tool, e.g. create:box or measure
 ///   ISOFORM_SNAPSHOT_MOUSE=<x,y,down;...> mouse steps for that tool, one per frame; x and y are fractions of
@@ -28,6 +30,9 @@ public:
 
    /// \brief returns the commands to run once the editor is up.
    const std::vector<Command>& commands() const;
+
+   /// \brief returns the scene file to open, empty for none.
+   const std::filesystem::path& scene() const;
 
    /// \brief returns the object id to select, or -1.
    int selection() const;
@@ -52,7 +57,9 @@ private:
    std::string _tool;
    std::string _tool_node;
    std::vector<ScriptedMouse> _mouse_steps;
+   std::filesystem::path _scene;
    int _frames = 0;
+   int _frames_before_capture = 0;
 };
 
 #endif  // SNAPSHOT_H

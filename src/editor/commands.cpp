@@ -32,6 +32,7 @@ const std::vector<CommandInfo>& allCommands()
       {Command::ViewFront, "Front", "", "F"},
       {Command::ViewLeft, "Left", "", "L"},
       {Command::ZoomExtents, "Zoom Extents", ICON_FA_EXPAND, "Z"},
+      {Command::ZoomSelected, "Zoom Selected", ICON_FA_CROSSHAIRS, "Shift+Z"},
       {Command::MaximizeViewport, "Maximize Viewport", ICON_FA_MAXIMIZE, "Alt+W"},
       {Command::ToggleGrid, "Grid", ICON_FA_TABLE_CELLS, "G"},
       {Command::ExportShadertoy, "Shadertoy...", ICON_FA_CODE, "Ctrl+E"},
