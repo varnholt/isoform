@@ -12,6 +12,7 @@
 #include "editor/document.h"
 #include "editor/editorextensions.h"
 #include "editor/logwindow.h"
+#include "editor/profileplane.h"
 #include "editor/settings.h"
 #include "gpu/scenebounds.h"
 
@@ -49,8 +50,9 @@ struct EditorContext
    std::string active_tool;                 //!< id of the viewport tool that owns the left mouse button, empty for none
    std::string create_type_id;              //!< primitive or profile the drag-creation tool places
    BooleanMode create_mode = BooleanMode::Union;
-   const SceneBounds* scene_bounds = nullptr;  //!< measured object boxes, for sizes and framing
-   int outline_point = -1;                     //!< the point picked in the selected outline's point list and in Edit points, -1 for none
+   profileplane::Plane profile_plane = profileplane::Plane::XY;  //!< the plane new 2D profiles are drawn on
+   const SceneBounds* scene_bounds = nullptr;                    //!< measured object boxes, for sizes and framing
+   int outline_point = -1;  //!< the point picked in the selected outline's point list and in Edit points, -1 for none
    bool tool_busy = false;  //!< a viewport tool is in the middle of an edit, so it stays one undo step  //!< where new objects appear: the
                             //!< surface at the view centre or the camera target
 };

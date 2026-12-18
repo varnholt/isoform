@@ -18,11 +18,18 @@ size you can change.
 - **Modifier stack.** Like 3ds Max: the shape at the bottom, modifiers on top, each one can be switched
   off, reordered or removed. Groups have a stack too, so a twist can bend a whole assembly.
 - **2D profiles.** Circle, rectangle, polygon, Outline and others are flat shapes; Extrude, Revolve or
-  Helix Sweep on their stack makes them solid. Outline is drawn point by point (3 to 32 points, each
-  with its own corner rounding): select it, then Modify panel > Edit points in the viewport. Drag a
-  point to move it, click the outline between two points to add one, Delete removes the picked point.
-  The point list in the Modify panel takes exact values, adds, deletes and reorders. For Revolve, x
-  is the distance from the axis and y the height.
+  Helix Sweep on their stack makes them solid. Outline is drawn point by point (3 to 32 points): select
+  it, then Modify panel > Edit points in the viewport. Drag a point to move it, click the outline
+  between two points to add one, Delete removes the picked point. The point list in the Modify panel
+  takes exact values, adds, deletes and reorders. Each point is smooth (the outline passes through it
+  without a corner, so a run of smooth points is one smooth curve; new points start smooth) or a corner
+  with a rounding radius (0 is sharp). A rounded corner's arc lies inside the corner and does not reach
+  the point. Edit points draws the outline the surface follows as a bright line, the points' polygon
+  thin. For Revolve, x is the distance from the axis and y the height.
+- **Profile plane.** A profile is drawn on XY (flat), XZ (upright, as the Front view shows it) or YZ
+  (upright, as the Left view shows it): "Draw on" in the Create panel for new ones, "Profile plane" in
+  the Modify panel's transform for existing ones. It sets the rotation. Extrude grows from the plane,
+  or with Centred half its height to each side.
 - **Units.** The scene is stored in millimetres. The display unit (mm, cm, m, in) is a setting.
 - **Z is up**, like in 3ds Max and in slicers.
 

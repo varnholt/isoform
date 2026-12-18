@@ -7,6 +7,7 @@
 #include <cfloat>
 #include <string>
 
+#include "core/outlinecurve.h"
 #include "editor/outlineediting.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
@@ -36,7 +37,7 @@ void drawEditPointsButton(EditorContext& context)
    widgets::tooltip("Show the points as handles on the model: drag to move, click the outline between two points to add one");
 }
 
-/// \brief one row: the point's number (click to pick it), x and y, and its corner rounding.
+/// \brief one row: the point's number (click to pick it), x and y, smooth or not, and the corner rounding.
 bool drawRow(EditorContext& context, int index, glm::vec3& point)
 {
    const DisplayUnit unit = context.settings.display_unit;
@@ -55,9 +56,31 @@ bool drawRow(EditorContext& context, int index, glm::vec3& point)
    changed = widgets::lengthValue("##position", &point.x, 2, unit, -FLT_MAX, FLT_MAX) || changed;
    widgets::tooltip("Position on the outline's plane (for Revolve: distance from the axis, height)\nDrag to change, Ctrl+click to type.");
    ImGui::TableNextColumn();
+   bool smooth = outlinecurve::isSmooth(point);
+   if (ImGui::Checkbox("##smooth", &smooth))
+   {
+      point.z = smooth ? outlinecurve::smooth : 0.0f;
+      changed = true;
+   }
+   widgets::tooltip(
+      "Smooth: the outline passes through this point without a corner; a run of smooth points is one smooth curve.\n"
+      "Off: a corner, sharp or rounded by the radius next to it."
+   );
+   ImGui::TableNextColumn();
    ImGui::SetNextItemWidth(-FLT_MIN);
-   changed = widgets::lengthValue("##rounding", &point.z, 1, unit, 0.0f, FLT_MAX) || changed;
-   widgets::tooltip("Corner rounding: the radius of the arc that replaces this corner (0: sharp)");
+   if (smooth)
+   {
+      ImGui::AlignTextToFramePadding();
+      ImGui::TextDisabled("smooth");
+   }
+   else
+   {
+      changed = widgets::lengthValue("##rounding", &point.z, 1, unit, 0.0f, FLT_MAX) || changed;
+      widgets::tooltip(
+         "Corner rounding: the radius of the arc that replaces this corner (0: sharp). The arc lies inside the corner,\n"
+         "so a large radius pulls the outline away from the point; use Smooth to pass through it."
+      );
+   }
    if (changed || ImGui::IsItemActivated())
    {
       context.outline_point = index;
@@ -133,11 +156,12 @@ bool draw(EditorContext& context, const ParameterSpec& spec, std::vector<glm::ve
    const float row_height = ImGui::GetFrameHeightWithSpacing();
    const float rows = std::min(static_cast<float>(points.size()) + 1.0f, max_visible_rows);
    const ImGuiTableFlags flags = ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp;
-   if (ImGui::BeginTable("##points", 3, flags, {0.0f, rows * row_height}))
+   if (ImGui::BeginTable("##points", 4, flags, {0.0f, rows * row_height}))
    {
       ImGui::TableSetupScrollFreeze(0, 1);
       ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, theme::px(number_column_width));
       ImGui::TableSetupColumn("X, Y", ImGuiTableColumnFlags_WidthStretch, 2.0f);
+      ImGui::TableSetupColumn("Smooth", ImGuiTableColumnFlags_WidthFixed);
       ImGui::TableSetupColumn("Rounding", ImGuiTableColumnFlags_WidthStretch, 1.0f);
       ImGui::TableHeadersRow();
       for (int i = 0; i < static_cast<int>(points.size()); ++i)

@@ -30,6 +30,8 @@ add_library(
     nodelibrary.h
     nodetype.cpp
     nodetype.h
+    outlinecurve.cpp
+    outlinecurve.h
     parameter.cpp
     parameter.h
     scene.cpp

@@ -8,10 +8,10 @@
    "name": "Paddle blade",
    "operation": {"type": "union"},
    "shape": {"type": "outline", "values": {"points": [
-     [-5, 92, 0], [5, 92, 0], [17, 70, 12], [18, 20, 16], [10, 0, 10], [-10, 0, 10], [-18, 20, 16], [-17, 70, 12]
+     [-5, 92, 0], [5, 92, 0], [17, 70, -1], [18, 20, -1], [10, 0, 10], [-10, 0, 10], [-18, 20, -1], [-17, 70, -1]
    ]}},
-   "modifiers": [{"type": "extrude", "values": {"height": 4, "rounding": 1.5}}],
-   "transform": {"position": [-35, 2, 0], "rotation_degrees": [90, 0, 0]},
+   "modifiers": [{"type": "extrude", "values": {"height": 4, "rounding": 1.5, "centred": true}}],
+   "transform": {"position": [-35, 0, 0], "rotation_degrees": [90, 0, 0]},
    "material": [{"look": {"type": "wood", "values": {}}}]
   },
   {
@@ -27,8 +27,8 @@
    "name": "Vase",
    "operation": {"type": "union"},
    "shape": {"type": "outline", "values": {"points": [
-     [0, 0, 0], [20, 0, 3], [28, 25, 18], [15, 55, 10], [12, 72, 0], [15, 80, 1], [12, 80, 0.8],
-     [10, 72, 0], [13, 55, 8], [25, 25, 16], [17, 4, 3], [0, 4, 0]
+     [0, 0, 0], [20, 0, 3], [28, 25, -1], [15, 55, -1], [12, 72, 0], [15, 80, 1], [12, 80, 0.8],
+     [10, 72, 0], [13, 55, -1], [25, 25, -1], [17, 4, 3], [0, 4, 0]
    ]}},
    "modifiers": [{"type": "revolve", "values": {}}],
    "transform": {"position": [35, 0, 0]},

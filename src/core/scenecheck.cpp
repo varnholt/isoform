@@ -135,7 +135,7 @@ private:
       {
          _messages.push_back(
             where + ": needs a list of " + std::to_string(min_list_points) + " to " + std::to_string(max_list_points) +
-            " points, each [x, y] or [x, y, rounding]"
+            " points, each [x, y] or [x, y, rounding] (rounding -1: smooth)"
          );
          return;
       }

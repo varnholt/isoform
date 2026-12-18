@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include "core/outlinecurve.h"
+
 int componentCount(ParameterType type)
 {
    switch (type)
@@ -71,7 +73,8 @@ std::vector<glm::vec3> clampPoints(const ParameterSpec& spec, std::vector<glm::v
    }
    for (auto& point : points)
    {
-      point.z = std::max(point.z, 0.0f);
+      // any negative rounding means smooth; one value for it keeps files and comparisons simple
+      point.z = (point.z < 0.0f) ? outlinecurve::smooth : point.z;
    }
    return points;
 }

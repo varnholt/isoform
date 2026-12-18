@@ -1,0 +1,42 @@
+#ifndef OUTLINECURVE_H
+#define OUTLINECURVE_H
+
+#include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
+#include <vector>
+
+/// \brief the curve of an Outline profile (library/profiles/outline.glsl) on the CPU: the same line and arc pieces
+/// the shader measures, so the editor can draw where the surface really is and the checks can compare.
+namespace outlinecurve
+{
+/// \brief the rounding value that marks a smooth point: the outline passes through it without a corner. Any negative
+/// rounding means smooth; scene files write -1.
+constexpr float smooth = -1.0f;
+
+/// \brief returns true when a point (x, y, rounding) is smooth.
+inline bool isSmooth(const glm::vec3& point)
+{
+   return point.z < 0.0f;
+}
+
+/// \brief one piece of the outline: a line, or a circular arc when it bends, from start (leaving along the unit
+/// tangent) to end. edge is the index of the point the piece follows, so edge i runs from point i towards i + 1.
+struct Piece
+{
+   glm::vec2 start{0.0f};
+   glm::vec2 tangent{1.0f, 0.0f};
+   glm::vec2 end{0.0f};
+   int edge = 0;
+};
+
+/// \brief returns the pieces of the closed outline through points (x, y, rounding), in order; empty below 3 points.
+std::vector<Piece> pieces(const std::vector<glm::vec3>& points);
+
+/// \brief returns points along a piece, start and end included, no further apart than max_turn radians of arc.
+std::vector<glm::vec2> sample(const Piece& piece, float max_turn);
+
+/// \brief returns the signed distance from x to the outline (negative inside), as the shader computes it.
+float signedDistance(const std::vector<Piece>& pieces, const glm::vec2& x);
+}  // namespace outlinecurve
+
+#endif  // OUTLINECURVE_H

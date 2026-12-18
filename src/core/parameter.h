@@ -13,7 +13,7 @@ enum class ParameterType
    Vec2,
    Vec3,
    Bool,
-   Points,  //!< a closed outline: a list of points (x, y, corner rounding); see NodeInstance::points
+   Points,  //!< a closed outline: a list of points (x, y, corner rounding, -1 for smooth); see NodeInstance::points
 };
 
 /// \brief the fewest and the most points a point list holds. The shader keeps room for the most, so adding or
@@ -55,7 +55,7 @@ const char* glslTypeName(ParameterType type);
 glm::vec3 clampToSpec(const ParameterSpec& spec, const glm::vec3& value);
 
 /// \brief keeps a point list within min_list_points..max_list_points (a short list gets the spec's defaults) and
-/// its corner roundings at zero or more.
+/// its corner roundings at zero or more, or -1 for a smooth point (any negative rounding becomes -1).
 std::vector<glm::vec3> clampPoints(const ParameterSpec& spec, std::vector<glm::vec3> points);
 
 #endif  // PARAMETER_H

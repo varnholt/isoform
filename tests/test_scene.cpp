@@ -1,8 +1,10 @@
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <glm/gtc/matrix_transform.hpp>
 
 #include "check.h"
+#include "core/outlinecurve.h"
 #include "core/scenecheck.h"
 #include "core/scenejson.h"
 #include "core/shadergenerator.h"
@@ -238,12 +240,22 @@ TEST_CASE(outlinePointsAreSavedAndEditedWithoutRecompiling)
    }
    auto* shape = f.scene.find(f.addShape(*outline));
    shape->modifiers.push_back(NodeInstance::fromType(*f.library.find("extrude")));
-   shape->shape.points = {{0.0f, 0.0f, 0.0f}, {30.0f, 0.0f, 2.0f}, {30.0f, 20.0f, 0.0f}, {0.0f, 20.0f, 4.5f}};
+   shape->shape.points = {{0.0f, 0.0f, 0.0f}, {30.0f, 0.0f, 2.0f}, {30.0f, 20.0f, outlinecurve::smooth}, {0.0f, 20.0f, 4.5f}};
 
-   const auto json = sceneToJson(f.scene, f.library);
+   auto json = sceneToJson(f.scene, f.library);
    CHECK(checkSceneJson(json, f.library).empty());
    Scene loaded;
    std::string error;
+   CHECK(sceneFromJson(json, f.library, loaded, error));
+   CHECK(loaded.find(shape->id)->shape.points == shape->shape.points);
+
+   // [x, y] is a sharp corner; any negative rounding is smooth and reads back as -1
+   auto& objects = json["objects"];
+   const auto object = std::find_if(objects.begin(), objects.end(), [&](const auto& entry) { return entry["id"] == shape->id; });
+   CHECK(object != objects.end());
+   auto& written = (*object)["shape"]["values"]["points"];
+   written[0] = {0.0f, 0.0f};
+   written[2] = {30.0f, 20.0f, -5.0f};
    CHECK(sceneFromJson(json, f.library, loaded, error));
    CHECK(loaded.find(shape->id)->shape.points == shape->shape.points);
 
@@ -254,6 +266,24 @@ TEST_CASE(outlinePointsAreSavedAndEditedWithoutRecompiling)
    const auto after = generateSceneCode(f.scene, f.library, ParameterBinding::Live);
    CHECK(after.code == before.code);
    CHECK(after.parameters != before.parameters);
+}
+
+TEST_CASE(smoothOutlinePointsLieOnTheOutline)
+{
+   // a rounded corner pulls the outline inside its point; a smooth point keeps it there
+   const std::vector<glm::vec3> points = {
+      {0.0f, 0.0f, 0.0f},
+      {40.0f, 0.0f, 999.0f},
+      {44.0f, 20.0f, outlinecurve::smooth},
+      {20.0f, 30.0f, outlinecurve::smooth},
+      {0.0f, 20.0f, 3.0f}
+   };
+   const auto pieces = outlinecurve::pieces(points);
+   CHECK(std::abs(outlinecurve::signedDistance(pieces, {44.0f, 20.0f})) < 1e-4f);
+   CHECK(std::abs(outlinecurve::signedDistance(pieces, {20.0f, 30.0f})) < 1e-4f);
+   CHECK(outlinecurve::signedDistance(pieces, {40.0f, 0.0f}) > 1.0f);
+   CHECK(outlinecurve::signedDistance(pieces, {20.0f, 15.0f}) < -10.0f);
+   CHECK(outlinecurve::signedDistance(pieces, {0.0f, 0.0f}) == 0.0f);
 }
 
 TEST_CASE(jsonFillsMissingParametersWithDefaults)

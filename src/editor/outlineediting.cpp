@@ -12,6 +12,7 @@
 #include <optional>
 #include <string>
 
+#include "core/outlinecurve.h"
 #include "editor/editorcontext.h"
 #include "editor/editorextensions.h"
 #include "editor/theme.h"
@@ -26,6 +27,8 @@ constexpr float hovered_line_thickness = 3.0f;
 constexpr float insert_marker_radius = 4.0f;
 constexpr float label_offset = 6.0f;
 constexpr float parallel_epsilon = 1e-4f;
+constexpr float control_line_alpha = 0.45f;
+constexpr float curve_step_radians = 0.08f;  // the drawn outline bends at most this much between two of its bits
 // below this the profile plane is seen almost edge-on: points cannot be dragged on it with any precision
 constexpr float edge_on_cosine = 0.15f;
 
@@ -42,6 +45,29 @@ glm::vec2 closestOnSegment(const glm::vec2& p, const glm::vec2& a, const glm::ve
    const float length_squared = glm::dot(ab, ab);
    const float t = (length_squared > 0.0f) ? std::clamp(glm::dot(p - a, ab) / length_squared, 0.0f, 1.0f) : 0.0f;
    return a + ab * t;
+}
+
+/// \brief a straight bit of the drawn outline on its plane, and the edge (from point index to the next) it belongs to.
+struct Segment
+{
+   glm::vec2 a;
+   glm::vec2 b;
+   int edge = -1;
+};
+
+/// \brief the outline as the surface follows it, in short straight bits.
+std::vector<Segment> curveSegments(const std::vector<glm::vec3>& points)
+{
+   std::vector<Segment> segments;
+   for (const outlinecurve::Piece& piece : outlinecurve::pieces(points))
+   {
+      const std::vector<glm::vec2> samples = outlinecurve::sample(piece, curve_step_radians);
+      for (std::size_t i = 0; i + 1 < samples.size(); ++i)
+      {
+         segments.push_back({samples[i], samples[i + 1], piece.edge});
+      }
+   }
+   return segments;
 }
 
 /// \brief Edit points: the outline's points as handles on its profile plane. Drag a point to move it, click the
@@ -108,23 +134,35 @@ public:
       }
       const glm::mat4 to_world =
          context.document.scene().worldMatrix(object->id) * outlineediting::profileToObject(*object, context.library);
+      const auto toScreen = [&](const glm::vec2& at) { return input.toScreen(glm::vec3(to_world * glm::vec4(at, 0.0f, 1.0f))); };
       std::vector<std::optional<glm::vec2>> screen;
       for (const auto& point : *points)
       {
-         screen.push_back(input.toScreen(glm::vec3(to_world * glm::vec4(point.x, point.y, 0.0f, 1.0f))));
+         screen.push_back(toScreen(glm::vec2(point)));
       }
       const auto count = static_cast<int>(screen.size());
+      // the control polygon, thin: the points are its corners
       for (int i = 0; i < count; ++i)
       {
          const auto& from = screen[static_cast<std::size_t>(i)];
          const auto& to = screen[static_cast<std::size_t>((i + 1) % count)];
          if (from && to)
          {
-            const bool hovered = (_hover.segment == i);
+            draw.AddLine({from->x, from->y}, {to->x, to->y}, theme::color(theme::text_dim, control_line_alpha), theme::px(1.0f));
+         }
+      }
+      // the outline itself, where the surface is: through smooth points, inside rounded corners
+      for (const Segment& segment : curveSegments(*points))
+      {
+         const auto from = toScreen(segment.a);
+         const auto to = toScreen(segment.b);
+         if (from && to)
+         {
+            const bool hovered = (_hover.segment == segment.edge);
             draw.AddLine(
                {from->x, from->y},
                {to->x, to->y},
-               theme::color(hovered ? theme::accent_hovered : theme::warning, hovered ? 1.0f : 0.8f),
+               theme::color(hovered ? theme::accent_hovered : theme::warning, hovered ? 1.0f : 0.9f),
                theme::px(hovered ? hovered_line_thickness : line_thickness)
             );
          }
@@ -174,7 +212,8 @@ public:
       std::vector<glm::vec3>* points = outlineediting::pointsOf(object, context.library);
       ImGui::TextWrapped(
          "Edit points: drag a point to move it, click the outline between two points to add one. Snap (S) moves in grid "
-         "steps. Rounding and exact values are in the point list below."
+         "steps. The bright line is the outline the surface follows; the thin one joins the points. Smooth, rounding and "
+         "exact values are in the point list below."
       );
       if (points == nullptr)
       {
@@ -274,38 +313,31 @@ private:
       {
          return hover;
       }
-      nearest = theme::px(segment_pick_distance);
-      for (std::size_t i = 0; i < screen.size(); ++i)
+      // near the drawn outline or near the control polygon: the new point goes where the mouse is on it
+      std::vector<Segment> segments = curveSegments(points);
+      for (std::size_t i = 0; i < points.size(); ++i)
       {
-         const auto& from = screen[i];
-         const auto& to = screen[(i + 1) % screen.size()];
+         segments.push_back({glm::vec2(points[i]), glm::vec2(points[(i + 1) % points.size()]), static_cast<int>(i)});
+      }
+      nearest = theme::px(segment_pick_distance);
+      for (const Segment& segment : segments)
+      {
+         const auto from = input.toScreen(glm::vec3(to_world * glm::vec4(segment.a, 0.0f, 1.0f)));
+         const auto to = input.toScreen(glm::vec3(to_world * glm::vec4(segment.b, 0.0f, 1.0f)));
          if (!from || !to)
          {
             continue;
          }
-         const float distance = glm::length(closestOnSegment(mouse, *from, *to) - mouse);
+         const glm::vec2 closest = closestOnSegment(mouse, *from, *to);
+         const float distance = glm::length(closest - mouse);
          if (distance < nearest)
          {
             nearest = distance;
-            hover.segment = static_cast<int>(i);
+            hover.segment = segment.edge;
+            const float span = glm::length(*to - *from);
+            const float t = (span > 0.0f) ? (glm::length(closest - *from) / span) : 0.5f;
+            _insert_preview = on_plane ? closestOnSegment(*on_plane, segment.a, segment.b) : (segment.a + (segment.b - segment.a) * t);
          }
-      }
-      if (hover.segment >= 0)
-      {
-         // the new point goes where the mouse is on the segment
-         const glm::vec2 a(points[static_cast<std::size_t>(hover.segment)]);
-         const glm::vec2 b(points[(static_cast<std::size_t>(hover.segment) + 1) % points.size()]);
-         if (on_plane)
-         {
-            _insert_preview = closestOnSegment(*on_plane, a, b);
-            return hover;
-         }
-         const glm::vec2 screen_a = *screen[static_cast<std::size_t>(hover.segment)];
-         const glm::vec2 screen_b = *screen[(static_cast<std::size_t>(hover.segment) + 1) % screen.size()];
-         const glm::vec2 along = closestOnSegment(mouse, screen_a, screen_b) - screen_a;
-         const float span = glm::length(screen_b - screen_a);
-         const float t = (span > 0.0f) ? (glm::length(along) / span) : 0.5f;
-         _insert_preview = a + (b - a) * t;
       }
       return hover;
    }
@@ -413,8 +445,9 @@ glm::mat4 profileToObject(const SceneObject& object, const NodeLibrary& library)
       }
       if ((type->id == "extrude") && (value("taper") == 0.0f))
       {
-         // on the top face, which is what a view from above shows
-         return glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.0f, value("height")));
+         // on the top face, which is what a view from above shows; a centred extrusion has it at half the height
+         const float top = (value("centred") != 0.0f) ? (0.5f * value("height")) : value("height");
+         return glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.0f, top));
       }
       break;
    }
@@ -440,7 +473,7 @@ int insertAt(std::vector<glm::vec3>& points, int index, const glm::vec2& positio
       return -1;
    }
    const int at = std::clamp(index + 1, 0, static_cast<int>(points.size()));
-   points.insert(points.begin() + at, glm::vec3(position, 0.0f));
+   points.insert(points.begin() + at, glm::vec3(position, outlinecurve::smooth));
    return at;
 }
 

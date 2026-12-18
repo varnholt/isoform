@@ -15,6 +15,7 @@
 #include "core/stackrules.h"
 #include "editor/editorextensions.h"
 #include "editor/pointlisteditor.h"
+#include "editor/profileplane.h"
 #include "editor/scenecommands.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
@@ -436,6 +437,17 @@ void ModifyPanel::drawTransform(EditorContext& context, SceneObject& object)
    widgets::rowLabel("Rotation");
    changed = ImGui::DragFloat3("##rotation", &transform.rotation_degrees.x, rotation_speed_degrees, 0.0f, 0.0f, "%.1f\xc2\xb0") || changed;
    widgets::tooltip("Rotation in degrees, applied around X, then Y, then Z");
+   const NodeType* shape_type = context.library.find(object.shape.type_id);
+   if ((object.kind == SceneObject::Kind::Shape) && (shape_type != nullptr) && (shape_type->kind == NodeKind::Profile))
+   {
+      // a profile is drawn flat; the plane choice stands it upright without working out the rotation
+      profileplane::Plane plane = profileplane::planeOf(transform.rotation_degrees);
+      if (profileplane::drawChoice("Profile plane", plane))
+      {
+         transform.rotation_degrees = profileplane::rotationFor(plane);
+         changed = true;
+      }
+   }
    widgets::rowLabel("Scale");
    changed =
       ImGui::DragFloat3("##scale", &transform.scale.x, scale_speed, min_scale, max_scale, "%.3f", ImGuiSliderFlags_AlwaysClamp) || changed;

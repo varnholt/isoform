@@ -37,10 +37,14 @@ Group: {"id": 2, "kind": "group", "operation": {...}, "transform": {...}, "modif
 Children combine top to bottom: the first is the base, later ones are added, subtracted or intersected.
 Rotation applies X, then Y, then Z. Primitives have their pivot at the centre of their base.
 2D profiles (circle, rectangle, outline, ...) need one lift modifier (extrude or revolve) to become a solid.
-The outline profile is a closed loop of 3 to 32 points, each [x, y, corner rounding], e.g. a blade:
-  "shape": {"type": "outline", "values": {"points": [[-8, 0, 0], [8, 0, 0], [12, 60, 6], [0, 80, 10], [-12, 60, 6]]}}
-  with "modifiers": [{"type": "extrude", "values": {"height": 4}}]. Revolve uses x as the distance from the Z axis
-  and y as the height, so a vase outline is drawn on the x >= 0 side.
+The outline profile is a closed loop of 3 to 32 points, each [x, y, rounding]. Rounding -1 is smooth: the outline
+  passes through the point without a corner, so smooth points trace curves (wing edges, blades). 0 (or [x, y]) is a
+  sharp corner; r > 0 rounds the corner with an arc inside it that does not reach the point. E.g. a blade:
+  "shape": {"type": "outline", "values": {"points": [[-8, 0, 0], [8, 0, 0], [12, 60, -1], [0, 80, -1], [-12, 60, -1]]}}
+  with "modifiers": [{"type": "extrude", "values": {"height": 4, "centred": true}}]; centred puts half the thickness
+  on each side of the profile plane, otherwise it grows along +Z. Revolve uses x as the distance from the Z axis and
+  y as the height, so a vase outline is drawn on the x >= 0 side. A profile lies on XY; rotation_degrees [90, 0, 0]
+  stands it upright on XZ (extruding towards -Y), [90, 0, -90] on YZ (extruding towards -X).
 Use list_nodes for the node types and their parameters; omitted parameters take their defaults.
 Validate after editing, then render and look at the images."""
 

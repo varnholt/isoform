@@ -7,7 +7,7 @@
 #include "core/parameter.h"
 #include "editor/editorcontext.h"
 
-/// \brief the Modify panel's table of an outline's points: x, y and corner rounding per point, buttons to add,
+/// \brief the Modify panel's table of an outline's points: x, y, smooth and corner rounding per point, buttons to add,
 /// delete and reorder, and the button that starts Edit points in the viewport.
 namespace pointlisteditor
 {

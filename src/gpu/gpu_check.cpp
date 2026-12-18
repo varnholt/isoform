@@ -17,6 +17,7 @@
 #include "core/embeddedfiles.h"
 #include "core/marchingtetrahedra.h"
 #include "core/nodelibrary.h"
+#include "core/outlinecurve.h"
 #include "core/scene.h"
 #include "core/shadergenerator.h"
 #include "core/shadertoyexport.h"
@@ -728,10 +729,12 @@ bool checkMaterialPreview(const NodeLibrary& library, const std::filesystem::pat
    return ok;
 }
 
-// A U-shaped outline, extruded, sampled at its mid height: signs inside the arms and in the notch, the exact distances
-// there, a rounded convex corner (outside between arc and corner) and a rounded concave one (inside there), and
-// neighbouring samples never differing by more than their spacing, so marching can trust the distance. The points
-// run counter-clockwise, then clockwise: the order must not matter.
+// Outlines, extruded, sampled at their mid height. A U of corners: signs inside the arms and in the notch, the
+// exact distances there, a rounded convex corner (outside between arc and corner) and a rounded concave one (inside
+// there). A leaf of smooth points with a sharp tip and a rounded corner: the outline passes through every smooth
+// point. Every sample of both must match the CPU outline the editor draws (src/core/outlinecurve.cpp), and
+// neighbouring samples never differ by more than their spacing, so marching can trust the distance. The points run
+// one way, then the other: the order must not matter.
 bool checkOutlineDistances(const NodeLibrary& library)
 {
    VolumeSampler sampler;
@@ -741,74 +744,145 @@ bool checkOutlineDistances(const NodeLibrary& library)
       std::printf("outline: initialize failed:\n%s\n", error.c_str());
       return false;
    }
-   std::vector<glm::vec3> points = {
-      {0.0f, 0.0f, 0.0f},
-      {outline_size_mm, 0.0f, outline_convex_rounding_mm},
-      {outline_size_mm, outline_size_mm, 0.0f},
-      {20.0f, outline_size_mm, 0.0f},
-      {20.0f, 10.0f, outline_concave_rounding_mm},
-      {10.0f, 10.0f, 0.0f},
-      {10.0f, outline_size_mm, 0.0f},
-      {0.0f, outline_size_mm, 0.0f},
-   };
    struct Expected
    {
       float x;
       float y;
       float distance;
    };
+   struct Case
+   {
+      const char* name;
+      std::vector<glm::vec3> points;
+      std::vector<Expected> expected;
+   };
+   const float smooth = outlinecurve::smooth;
    // the convex fillet's circle has its centre at (24, 6), the concave one's at (16, 14)
-   const Expected expected[] = {
-      {5.0f, 15.0f, -5.0f},                                            // left arm
-      {15.0f, 20.0f, 5.0f},                                            // the notch between the arms
-      {15.0f, 5.0f, -5.0f},                                            // the bar joining the arms
-      {25.0f, 35.0f, 5.0f},                                            // above the right arm
-      {29.0f, 1.0f, std::sqrt(50.0f) - outline_convex_rounding_mm},    // cut off by the convex fillet
-      {19.0f, 11.0f, outline_concave_rounding_mm - std::sqrt(18.0f)},  // filled in by the concave fillet
+   std::vector<Case> cases = {
+      {"U",
+       {
+          {0.0f, 0.0f, 0.0f},
+          {outline_size_mm, 0.0f, outline_convex_rounding_mm},
+          {outline_size_mm, outline_size_mm, 0.0f},
+          {20.0f, outline_size_mm, 0.0f},
+          {20.0f, 10.0f, outline_concave_rounding_mm},
+          {10.0f, 10.0f, 0.0f},
+          {10.0f, outline_size_mm, 0.0f},
+          {0.0f, outline_size_mm, 0.0f},
+       },
+       {
+          {5.0f, 15.0f, -5.0f},                                            // left arm
+          {15.0f, 20.0f, 5.0f},                                            // the notch between the arms
+          {15.0f, 5.0f, -5.0f},                                            // the bar joining the arms
+          {25.0f, 35.0f, 5.0f},                                            // above the right arm
+          {29.0f, 1.0f, std::sqrt(50.0f) - outline_convex_rounding_mm},    // cut off by the convex fillet
+          {19.0f, 11.0f, outline_concave_rounding_mm - std::sqrt(18.0f)},  // filled in by the concave fillet
+       }},
+      {"leaf",
+       {
+          {0.0f, 0.0f, 0.0f},
+          {20.0f, 2.0f, smooth},
+          {34.0f, 14.0f, smooth},
+          {36.0f, 30.0f, outline_convex_rounding_mm},
+          {20.0f, 26.0f, smooth},
+          {14.0f, 20.0f, smooth},
+          {6.0f, 18.0f, smooth},
+       },
+       {
+          {20.0f, 2.0f, 0.0f},  // smooth points lie on the outline
+          {34.0f, 14.0f, 0.0f},
+          {14.0f, 20.0f, 0.0f},
+       }},
+      // the toy plane's cowling: corners rounded as far as they go leave straight pieces that rounding makes bend
+      // ever so slightly, which once flipped the sign of half the plane on the GPU
+      {"cowling",
+       {
+          {0.0f, 0.0f, 0.0f},
+          {36.0f, 0.0f, 1.0f},
+          {39.0f, 2.5f, 1.5f},
+          {39.0f, 6.0f, 1.5f},
+          {36.8f, 8.0f, 1.0f},
+          {35.6f, 11.0f, 999.0f},
+          {31.0f, 18.0f, 999.0f},
+          {25.0f, 26.0f, 999.0f},
+          {22.5f, 28.5f, 1.5f},
+          {0.0f, 28.5f, 0.0f},
+       },
+       {}},
    };
    const auto& extrude_type = requireType(library, "extrude");
    auto ok = true;
    auto steepest = 0.0f;
-   for (const auto order : {"counter-clockwise", "clockwise"})
+   auto largest_difference = 0.0f;
+   for (auto& outline : cases)
    {
-      Scene scene;
-      auto object = scene.makeShape(requireType(library, "outline"), requireType(library, "union"));
-      object.shape.points = points;
-      auto extrude = NodeInstance::fromType(extrude_type);
-      setValue(extrude, extrude_type, "height", glm::vec3(outline_height_mm, 0.0f, 0.0f));
-      object.modifiers.push_back(extrude);
-      scene.insert(object, 0, 0);
+      for (const auto order : {"one way", "reversed"})
+      {
+         Scene scene;
+         auto object = scene.makeShape(requireType(library, "outline"), requireType(library, "union"));
+         object.shape.points = outline.points;
+         auto extrude = NodeInstance::fromType(extrude_type);
+         setValue(extrude, extrude_type, "height", glm::vec3(outline_height_mm, 0.0f, 0.0f));
+         object.modifiers.push_back(extrude);
+         scene.insert(object, 0, 0);
 
-      DistanceGrid grid;
-      grid.cell_size = 1.0f;
-      grid.origin = glm::vec3(-5.0f, -5.0f, 0.5f * outline_height_mm);
-      grid.size = glm::ivec3(46, 46, 1);
-      if (!sampler.sample(generateSceneCode(scene, library, ParameterBinding::Live), grid, error))
-      {
-         std::printf("outline: sampling failed:\n%s\n", error.c_str());
-         return false;
-      }
-      for (const auto& point : expected)
-      {
-         const auto distance = grid.at(static_cast<int>(point.x - grid.origin.x), static_cast<int>(point.y - grid.origin.y), 0);
-         if (std::abs(distance - point.distance) > outline_tolerance_mm)
+         DistanceGrid grid;
+         grid.cell_size = 1.0f;
+         grid.origin = glm::vec3(-5.0f, -5.0f, 0.5f * outline_height_mm);
+         grid.size = glm::ivec3(46, 46, 1);
+         if (!sampler.sample(generateSceneCode(scene, library, ParameterBinding::Live), grid, error))
          {
-            std::printf("outline (%s): at (%.0f, %.0f) %.3f mm, expected %.3f\n", order, point.x, point.y, distance, point.distance);
-            ok = false;
+            std::printf("outline: sampling failed:\n%s\n", error.c_str());
+            return false;
          }
-      }
-      for (int y = 0; y < grid.size.y; ++y)
-      {
-         for (int x = 0; x + 1 < grid.size.x; ++x)
+         const auto at = [&](float x, float y)
+         { return grid.at(static_cast<int>(x - grid.origin.x), static_cast<int>(y - grid.origin.y), 0); };
+         for (const auto& point : outline.expected)
          {
-            steepest = std::max(steepest, std::abs(grid.at(x + 1, y, 0) - grid.at(x, y, 0)));
-            steepest = std::max(steepest, std::abs(grid.at(y, x + 1, 0) - grid.at(y, x, 0)));
+            const auto distance = at(point.x, point.y);
+            if (std::abs(distance - point.distance) > outline_tolerance_mm)
+            {
+               std::printf(
+                  "outline %s (%s): at (%.0f, %.0f) %.3f mm, expected %.3f\n",
+                  outline.name,
+                  order,
+                  point.x,
+                  point.y,
+                  distance,
+                  point.distance
+               );
+               ok = false;
+            }
          }
+         // the extrusion's mid height is half its height from the caps, so deeper inside it reads that instead
+         const auto pieces = outlinecurve::pieces(outline.points);
+         for (int y = 0; y < grid.size.y; ++y)
+         {
+            for (int x = 0; x < grid.size.x; ++x)
+            {
+               const glm::vec2 position = glm::vec2(grid.origin) + glm::vec2(x, y) * grid.cell_size;
+               const auto expected = std::max(outlinecurve::signedDistance(pieces, position), -0.5f * outline_height_mm);
+               largest_difference = std::max(largest_difference, std::abs(grid.at(x, y, 0) - expected));
+            }
+         }
+         for (int y = 0; y < grid.size.y; ++y)
+         {
+            for (int x = 0; x + 1 < grid.size.x; ++x)
+            {
+               steepest = std::max(steepest, std::abs(grid.at(x + 1, y, 0) - grid.at(x, y, 0)));
+               steepest = std::max(steepest, std::abs(grid.at(y, x + 1, 0) - grid.at(y, x, 0)));
+            }
+         }
+         std::reverse(outline.points.begin(), outline.points.end());
       }
-      std::reverse(points.begin(), points.end());
    }
-   ok = ok && (steepest <= 1.0f + outline_tolerance_mm);
-   std::printf("outline: signs and distances %s, steepest change %.4f per mm\n", ok ? "right" : "WRONG", steepest);
+   ok = ok && (steepest <= 1.0f + outline_tolerance_mm) && (largest_difference <= outline_tolerance_mm);
+   std::printf(
+      "outline: signs and distances %s, steepest change %.4f per mm, largest difference to the editor's outline %.4f mm\n",
+      ok ? "right" : "WRONG",
+      steepest,
+      largest_difference
+   );
    return ok;
 }
 

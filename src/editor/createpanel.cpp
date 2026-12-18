@@ -63,7 +63,9 @@ std::string tooltipFor(const NodeType& type, bool drag_placement)
                       "\nDrag into the viewport: drop it there\nAlt+click: create as Subtract\nCtrl+click: create as Intersect";
    if (type.kind == NodeKind::Profile)
    {
-      text += "\n\nA 2D profile: it comes with an Extrude modifier, so it is a solid right away.";
+      text +=
+         "\n\nA 2D profile: it comes with an Extrude modifier, so it is a solid right away. \"Draw on\" above picks "
+         "its plane; the Modify panel changes it later.";
    }
    if (type.pointListIndex() >= 0)
    {
@@ -213,6 +215,7 @@ void CreatePanel::draw(EditorContext& context)
       {
          // Profiles get their own section, so it is clear they start flat and become solid through the stack.
          widgets::sectionHeading("2D Profiles");
+         profileplane::drawChoice("Draw on", context.profile_plane);
          category = type->category;
          first = false;
          column = 0;

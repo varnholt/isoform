@@ -533,6 +533,7 @@ int createObject(EditorContext& context, const NodeType& type, BooleanMode mode,
    {
       return id;
    }
+   object->transform.rotation_degrees = profileplane::rotationFor(context.profile_plane);
    // A profile alone is flat; Extrude makes it a solid right away, and stays editable on the stack.
    const NodeType* extrude = context.library.find("extrude");
    if (extrude == nullptr)
