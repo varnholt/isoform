@@ -102,32 +102,44 @@ float softShadow(vec3 ro, vec3 rd, float t_min, float t_max)
 {
    // iq's soft shadow: the closest miss along the ray decides the penumbra. Glass lets part of the light through,
    // and the penumbra gathered while approaching it is dropped, so it casts a lighter shadow without dark rims.
+   // The march up to the next glass surface is a loop of its own that only calls map(): with the material lookup
+   // inside it, every step paid for the code of the whole surface function.
    float penumbra = 1.0;
    float light = 1.0;
-   int see_through_left = SEE_THROUGH_SHADOW_LAYERS;
    float t = t_min;
-   for (int i = 0; i < 64; i++)
+   int steps = 0;
+   for (int layer = SHADING_ZERO; layer <= SEE_THROUGH_SHADOW_LAYERS; layer++)
    {
-      vec3 p = ro + rd * t;
-      float h = map(p);
-      if (h < hitTolerance(t))
+      bool hit = false;
+      for (; steps < 64; steps++)
       {
-         float transmission = (see_through_left > 0) ? mapSurface(p).transmission : 0.0;
-         if (transmission <= 0.0)
+         float h = map(ro + rd * t);
+         if (h < hitTolerance(t))
          {
-            return 0.0;
+            hit = true;
+            break;
          }
-         light *= transmission * 0.85;
-         penumbra = 1.0;
-         see_through_left--;
-         t = passThrough(ro, rd, t, t_max);
-      }
-      else
-      {
          penumbra = min(penumbra, 10.0 * h / t);
          t += clamp(h, 0.05, 20.0);
+         if ((penumbra < 0.002) || (t > t_max))
+         {
+            break;
+         }
       }
-      if ((penumbra < 0.002) || (t > t_max))
+      if (!hit)
+      {
+         break;
+      }
+      steps++;
+      float transmission = (layer < SEE_THROUGH_SHADOW_LAYERS) ? mapSurface(ro + rd * t).transmission : 0.0;
+      if (transmission <= 0.0)
+      {
+         return 0.0;
+      }
+      light *= transmission * 0.85;
+      penumbra = 1.0;
+      t = passThrough(ro, rd, t, t_max);
+      if ((t > t_max) || (steps >= 64))
       {
          break;
       }
