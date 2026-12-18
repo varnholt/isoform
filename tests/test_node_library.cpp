@@ -38,8 +38,8 @@ TEST_CASE(embeddedLibraryParsesWithoutErrors)
    {
       library_file_count += file.path.starts_with(library_prefix) ? 1 : 0;
    }
-   const auto loaded_count =
-      library.ofKind(NodeKind::Primitive).size() + library.ofKind(NodeKind::Modifier).size() + library.ofKind(NodeKind::Operation).size();
+   const auto loaded_count = library.ofKind(NodeKind::Primitive).size() + library.ofKind(NodeKind::Modifier).size() +
+                             library.ofKind(NodeKind::Operation).size() + library.ofKind(NodeKind::Profile).size();
    CHECK(library_file_count > 0);
    CHECK(loaded_count == library_file_count);
 }

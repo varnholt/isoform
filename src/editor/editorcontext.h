@@ -10,8 +10,10 @@
 #include "core/nodelibrary.h"
 #include "editor/commands.h"
 #include "editor/document.h"
+#include "editor/editorextensions.h"
 #include "editor/logwindow.h"
 #include "editor/settings.h"
+#include "gpu/scenebounds.h"
 
 /// \brief window titles of the docked panels; the dock layout places windows by these names.
 namespace panel_names
@@ -40,8 +42,15 @@ struct EditorContext
    CommandQueue& commands;
    LogWindow& log;
    Tool tool = Tool::Move;
-   std::string hint;                        //!< status bar text for what is under the mouse, cleared every frame
-   std::function<glm::vec3()> focus_point;  //!< where new objects appear: the surface at the view centre or the camera target
+   std::string hint;  //!< status bar text for what is under the mouse, cleared every frame
+   std::function<glm::vec3()> focus_point;
+   EditorExtensions* extensions = nullptr;  //!< what modules and plugins add: panels, menu items, viewport tools
+   std::string active_tool;                 //!< id of the viewport tool that owns the left mouse button, empty for none
+   std::string create_type_id;              //!< primitive or profile the drag-creation tool places
+   BooleanMode create_mode = BooleanMode::Union;
+   const SceneBounds* scene_bounds = nullptr;  //!< measured object boxes, for sizes and framing
+   bool tool_busy = false;  //!< a viewport tool is in the middle of an edit, so it stays one undo step  //!< where new objects appear: the
+                            //!< surface at the view centre or the camera target
 };
 
 #endif  // EDITORCONTEXT_H

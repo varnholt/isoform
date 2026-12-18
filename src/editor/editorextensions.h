@@ -48,7 +48,8 @@ struct ViewportInput
 {
    glm::vec2 mouse{0.0f};  //!< viewport pixels, origin top left
    glm::vec2 viewport_size{0.0f};
-   glm::vec3 ray_origin{0.0f};  //!< world space, millimetres
+   glm::vec2 screen_origin{0.0f};  //!< screen position of the viewport's top left corner, for drawing overlays
+   glm::vec3 ray_origin{0.0f};     //!< world space, millimetres
    glm::vec3 ray_direction{0.0f};
    bool hovered = false;  //!< the mouse is over the viewport image
    bool left_clicked = false;
@@ -60,7 +61,7 @@ struct ViewportInput
    float wheel = 0.0f;
    glm::mat4 view_projection{1.0f};
    std::function<std::optional<glm::vec3>(glm::vec2)> surface_at;  //!< world position of the surface under a pixel
-   std::function<int(glm::vec2)> object_at;                       //!< object id under a pixel, -1 for none
+   std::function<int(glm::vec2)> object_at;                        //!< object id under a pixel, -1 for none
 };
 
 /// \brief a tool that takes over the left mouse button in the viewport (create by dragging, measure, sculpt ...).

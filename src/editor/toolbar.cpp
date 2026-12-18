@@ -73,6 +73,50 @@ void commandButton(EditorContext& context, Command command, bool active, bool en
    }
 }
 
+// A button for a module's viewport tool; it toggles the tool.
+void toolButton(EditorContext& context, const ViewportToolExtension& tool)
+{
+   ImGui::SameLine();
+   ImGui::PushID(tool.id.c_str());
+   const bool active = (context.active_tool == tool.id);
+   if (widgets::toolButton(tool.icon.empty() ? ICON_FA_WAND_MAGIC_SPARKLES : tool.icon.c_str(), active, ""))
+   {
+      context.active_tool = active ? std::string() : tool.id;
+   }
+   ImGui::PopID();
+   if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
+   {
+      std::string text = tool.name;
+      text += tool.shortcut.empty() ? "" : ("  (" + tool.shortcut + ")");
+      text += tool.tooltip.empty() ? "" : ("\n" + tool.tooltip);
+      ImGui::SetTooltip("%s", text.c_str());
+   }
+}
+
+// A button for a module's menu item that asked to be on the toolbar.
+void menuItemButton(EditorContext& context, const MenuItemExtension& item)
+{
+   ImGui::SameLine();
+   ImGui::PushID(item.menu_path.c_str());
+   const bool enabled = !item.is_enabled || item.is_enabled(context);
+   ImGui::BeginDisabled(!enabled);
+   const std::string label = item.menu_path.substr(item.menu_path.rfind('/') + 1);
+   const bool clicked = item.icon.empty() ? ImGui::Button(label.c_str()) : widgets::toolButton(item.icon.c_str(), false, "");
+   ImGui::EndDisabled();
+   ImGui::PopID();
+   if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled))
+   {
+      std::string text = label;
+      text += item.shortcut.empty() ? "" : ("  (" + item.shortcut + ")");
+      text += item.tooltip.empty() ? "" : ("\n" + item.tooltip);
+      ImGui::SetTooltip("%s", text.c_str());
+   }
+   if (clicked && item.run)
+   {
+      item.run(context);
+   }
+}
+
 void gap()
 {
    ImGui::SameLine(0, theme::px(group_gap));
@@ -111,10 +155,18 @@ void Toolbar::draw(EditorContext& context, ViewPreset view, bool viewport_maximi
    commandButton(context, Command::Undo, false, document.canUndo());
    commandButton(context, Command::Redo, false, document.canRedo());
    gap();
-   commandButton(context, Command::ToolSelect, context.tool == Tool::Select, true, "Select objects only; no gizmo");
-   commandButton(context, Command::ToolMove, context.tool == Tool::Move, true, "Arrow keys nudge in the view plane");
-   commandButton(context, Command::ToolRotate, context.tool == Tool::Rotate, true, "Arrow keys turn by 15 degrees");
-   commandButton(context, Command::ToolScale, context.tool == Tool::Scale, true, "Up/Down arrows scale by 10 %");
+   commandButton(
+      context, Command::ToolSelect, context.active_tool.empty() && (context.tool == Tool::Select), true, "Select objects only; no gizmo"
+   );
+   commandButton(
+      context, Command::ToolMove, context.active_tool.empty() && (context.tool == Tool::Move), true, "Arrow keys nudge in the view plane"
+   );
+   commandButton(
+      context, Command::ToolRotate, context.active_tool.empty() && (context.tool == Tool::Rotate), true, "Arrow keys turn by 15 degrees"
+   );
+   commandButton(
+      context, Command::ToolScale, context.active_tool.empty() && (context.tool == Tool::Scale), true, "Up/Down arrows scale by 10 %"
+   );
    commandButton(
       context,
       Command::ToggleGizmoSpace,
@@ -123,6 +175,17 @@ void Toolbar::draw(EditorContext& context, ViewPreset view, bool viewport_maximi
       context.settings.gizmo_local ? "Gizmo axes: Local (follow the object). Click for World." : "Gizmo axes: World. Click for Local."
    );
    gap();
+   if (context.extensions != nullptr)
+   {
+      for (const ViewportToolExtension& tool : context.extensions->viewportTools())
+      {
+         if (tool.show_in_toolbar)
+         {
+            toolButton(context, tool);
+         }
+      }
+      gap();
+   }
    commandButton(
       context,
       Command::ToggleSnap,
@@ -195,6 +258,16 @@ void Toolbar::draw(EditorContext& context, ViewPreset view, bool viewport_maximi
    gap();
    commandButton(context, Command::ExportShadertoy, false, true, "Exports the scene as a Shadertoy shader");
    commandButton(context, Command::ExportStl, false, true, "Exports a watertight mesh in millimetres for slicers");
+   if (context.extensions != nullptr)
+   {
+      for (const MenuItemExtension& item : context.extensions->menuItems())
+      {
+         if (item.show_in_toolbar)
+         {
+            menuItemButton(context, item);
+         }
+      }
+   }
    ImGui::End();
    ImGui::PopStyleVar(4);
 }

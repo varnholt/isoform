@@ -4,11 +4,21 @@
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "editor/editorcontext.h"
 #include "editor/orbitcamera.h"
+#include "gpu/scenebounds.h"
 #include "gpu/viewportrenderer.h"
 #include "gpu/volumesampler.h"
+
+/// \brief one frame of mouse input played back instead of the real mouse, for checks without a person at the screen.
+struct ScriptedMouse
+{
+   glm::vec2 position{0.5f};  //!< as fractions of the viewport size, origin top left
+   bool down = false;         //!< left button held
+};
 
 /// \brief the 3D view: draws the scene, and handles navigation, picking, the gizmo and the view cube.
 ///
@@ -31,6 +41,12 @@ public:
 
    /// \brief frames the selection, or everything when nothing is selected.
    void zoomExtents(EditorContext& context, VolumeSampler& sampler);
+
+   /// \brief uses the measured object boxes for faster rendering and for framing; may be nullptr.
+   void setBounds(const SceneBounds* bounds);
+
+   /// \brief plays these mouse steps to the active viewport tool, one per frame.
+   void setScriptedMouse(std::vector<ScriptedMouse> steps);
 
    /// \brief switches to a named view.
    void setView(ViewPreset preset);
@@ -59,6 +75,11 @@ private:
    void handleMouse(EditorContext& context, const glm::vec2& origin, const glm::vec2& size, bool gizmo_hovered);
    bool drawGizmo(EditorContext& context, const glm::vec2& origin, const glm::vec2& size);
    void drawViewCube(const glm::vec2& origin, const glm::vec2& size);
+   void faceView(const glm::vec3& normal);
+   void acceptDrop(EditorContext& context);
+   std::pair<glm::vec3, glm::vec3> rayAt(const glm::vec2& mouse) const;
+   void runTool(EditorContext& context, const ViewportToolExtension& tool, const glm::vec2& origin, const glm::vec2& size, bool hovered);
+   glm::vec3 selectionCenter(const EditorContext& context) const;
    void drawOverlay(EditorContext& context, const glm::vec2& origin, const glm::vec2& size);
    glm::vec3 orbitPivot(const EditorContext& context) const;
    glm::ivec2 toPixels(const glm::vec2& point) const;
@@ -76,6 +97,13 @@ private:
    int _hovered_id = -1;
    float _last_wheel_time = -1.0f;
    bool _gizmo_was_used = false;
+   glm::mat4 _pivot{1.0f};  //!< gizmo matrix for a multiple selection, kept during a drag so changes do not compound
+   const SceneBounds* _bounds = nullptr;
+   std::size_t _bounds_count = 0;  //!< measured boxes the scene code was generated with
+   std::vector<ScriptedMouse> _script;
+   std::size_t _script_step = 0;
+   bool _script_down = false;
+   bool _cube_dragged = false;
 };
 
 #endif  // VIEWPORTPANEL_H

@@ -36,6 +36,8 @@ add_library(
     shadergenerator.h
     shadertoyexport.cpp
     shadertoyexport.h
+    stackrules.cpp
+    stackrules.h
     stlwriter.cpp
     stlwriter.h
     units.cpp

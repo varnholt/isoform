@@ -24,6 +24,7 @@ void Document::touch()
    {
       // Undo returns to the selection the edit started with, not to whatever was selected at the previous step.
       _committed.selection = _current.selection;
+      _current.stamp = ++_next_stamp;
       _pending = true;
    }
    ++_revision;
@@ -51,6 +52,18 @@ void Document::commitPending()
    _redo.clear();
    _committed = _current;
    _pending = false;
+}
+
+void Document::cancelPending()
+{
+   if (!_pending)
+   {
+      return;
+   }
+   _current = _committed;
+   _pending = false;
+   validateSelection();
+   ++_revision;
 }
 
 int Document::revision() const
@@ -140,14 +153,14 @@ void Document::redo()
 
 void Document::reset(const Scene& scene, const std::filesystem::path& path)
 {
-   _current = State{scene, {}};
+   _current = State{scene, {}, ++_next_stamp};
    _committed = _current;
    _pending = false;
    _undo.clear();
    _redo.clear();
    _path = path;
    ++_revision;
-   _saved_revision = _revision;
+   _saved_stamp = _current.stamp;
 }
 
 const std::filesystem::path& Document::path() const
@@ -159,10 +172,10 @@ void Document::markSaved(const std::filesystem::path& path)
 {
    commitPending();
    _path = path;
-   _saved_revision = _revision;
+   _saved_stamp = _current.stamp;
 }
 
 bool Document::isModified() const
 {
-   return _revision != _saved_revision;
+   return _current.stamp != _saved_stamp;
 }

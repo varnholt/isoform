@@ -16,6 +16,8 @@ public:
    void draw(EditorContext& context);
 
 private:
+   void drawToolOptions(EditorContext& context);
+   void drawStackProblem(EditorContext& context, const SceneObject& object);
    void drawName(EditorContext& context, SceneObject& object);
    void drawOperation(EditorContext& context, SceneObject& object);
    void drawModifierList(EditorContext& context, SceneObject& object);

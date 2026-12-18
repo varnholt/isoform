@@ -27,6 +27,9 @@ const char* const untitled_name = "Untitled";
 constexpr float left_share = 0.20f;
 constexpr float right_share = 0.24f;
 constexpr float create_share = 0.48f;
+constexpr float bottom_share = 0.25f;
+// Time per frame for measuring object boxes, small enough not to slow down the view.
+constexpr float bounds_budget_ms = 2.0f;
 constexpr float left_width_min = 250.0f;
 constexpr float left_width_max = 380.0f;
 constexpr float right_width_min = 320.0f;
@@ -64,6 +67,12 @@ Editor::Editor() : _context{_document, _library, _settings, _commands, _log}
 
    _document.reset(first_start ? makeDefaultScene(_library) : Scene(), {});
    _context.focus_point = [this]() { return _viewport.focusPoint(); };
+   _context.extensions = &_extensions;
+   _context.scene_bounds = &_scene_bounds;
+   registerModelingExtensions(_extensions);
+   registerAssetExtensions(_extensions);
+   registerVoxelExtensions(_extensions);
+   registerPluginExtensions(_extensions);
 }
 
 void Editor::initialize(GLFWwindow* window)
@@ -79,7 +88,15 @@ void Editor::initialize(GLFWwindow* window)
    {
       _log.add(LogWindow::Level::Error, "Volume sampler: " + error);
    }
+   _viewport.setBounds(&_scene_bounds);
    updateTitle();
+}
+
+void Editor::playTool(const std::string& tool_id, const std::string& create_type_id, std::vector<ScriptedMouse> steps)
+{
+   _context.active_tool = tool_id;
+   _context.create_type_id = create_type_id;
+   _viewport.setScriptedMouse(std::move(steps));
 }
 
 Settings& Editor::settings()
@@ -142,6 +159,7 @@ void Editor::frame()
       _outliner.draw(_context);
       _modify_panel.draw(_context);
       _viewport.draw(_context, false);
+      drawExtensionPanels();
    }
    _shadertoy_dialog.draw(_context);
    _stl_dialog.draw(_context, _sampler);
@@ -155,8 +173,14 @@ void Editor::frame()
    {
       run(command);
    }
+   if (_context.active_tool.empty())
+   {
+      // A tool switched off in the middle of an edit leaves the edit as it is, as one undo step.
+      _context.tool_busy = false;
+   }
    _document.validateSelection();
-   _document.endFrame(ImGui::IsAnyItemActive() || _viewport.isInteracting());
+   _document.endFrame(ImGui::IsAnyItemActive() || _viewport.isInteracting() || _context.tool_busy);
+   _scene_bounds.update(_document.scene(), _library, _sampler, bounds_budget_ms);
    updateTitle();
 }
 
@@ -188,6 +212,32 @@ void Editor::drawDockspace()
    ImGui::End();
 }
 
+void Editor::drawExtensionPanels()
+{
+   for (const PanelExtension& panel : _extensions.panels())
+   {
+      // No close button: a module's panel must never get lost; Reset Layout brings it back to its place.
+      if (ImGui::Begin(panel.title.c_str()) && panel.draw)
+      {
+         panel.draw(_context);
+      }
+      ImGui::End();
+   }
+}
+
+void Editor::handleToolShortcuts()
+{
+   for (const ViewportToolExtension& tool : _extensions.viewportTools())
+   {
+      // Single letters only; tools with other shortcuts handle their keys themselves.
+      const bool letter = (tool.shortcut.size() == 1) && (tool.shortcut[0] >= 'A') && (tool.shortcut[0] <= 'Z');
+      if (letter && pressed(static_cast<ImGuiKey>(ImGuiKey_A + (tool.shortcut[0] - 'A'))))
+      {
+         _context.active_tool = (_context.active_tool == tool.id) ? std::string() : tool.id;
+      }
+   }
+}
+
 void Editor::buildDefaultLayout(unsigned int dockspace_id)
 {
    const ImVec2 size = ImGui::GetMainViewport()->WorkSize;
@@ -204,7 +254,30 @@ void Editor::buildDefaultLayout(unsigned int dockspace_id)
    ImGui::DockBuilderDockWindow(panel_names::create, left_node);
    ImGui::DockBuilderDockWindow(panel_names::scene, outliner_node);
    ImGui::DockBuilderDockWindow(panel_names::modify, right_node);
+   // The bottom strip is split off before the viewport docks, so the viewport keeps the top part.
+   const bool has_bottom =
+      std::ranges::any_of(_extensions.panels(), [](const PanelExtension& panel) { return panel.slot == DockSlot::Bottom; });
+   const ImGuiID bottom_node = has_bottom ? ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, bottom_share, nullptr, &center) : 0;
    ImGui::DockBuilderDockWindow(panel_names::viewport, center);
+   for (const PanelExtension& panel : _extensions.panels())
+   {
+      ImGuiID node = center;
+      switch (panel.slot)
+      {
+         case DockSlot::Left:
+            node = outliner_node;
+            break;
+         case DockSlot::Right:
+            node = right_node;
+            break;
+         case DockSlot::Bottom:
+            node = bottom_node;
+            break;
+         case DockSlot::Center:
+            break;
+      }
+      ImGui::DockBuilderDockWindow(panel.title.c_str(), node);
+   }
    ImGui::DockBuilderFinish(dockspace_id);
 }
 
@@ -225,36 +298,27 @@ void Editor::handleShortcuts()
       Command command;
    };
    static const Binding bindings[] = {
-      {ImGuiKey_N, true, false, false, Command::NewScene},
-      {ImGuiKey_O, true, false, false, Command::OpenScene},
-      {ImGuiKey_S, true, false, false, Command::SaveScene},
-      {ImGuiKey_S, true, true, false, Command::SaveSceneAs},
-      {ImGuiKey_Z, true, false, false, Command::Undo},
-      {ImGuiKey_Y, true, false, false, Command::Redo},
-      {ImGuiKey_Z, true, true, false, Command::Redo},
-      {ImGuiKey_G, true, false, false, Command::Group},
-      {ImGuiKey_G, true, true, false, Command::Ungroup},
-      {ImGuiKey_D, true, false, false, Command::Duplicate},
-      {ImGuiKey_Delete, false, false, false, Command::Delete},
-      {ImGuiKey_Escape, false, false, false, Command::SelectNone},
-      {ImGuiKey_Q, false, false, false, Command::ToolSelect},
-      {ImGuiKey_W, false, false, false, Command::ToolMove},
-      {ImGuiKey_E, false, false, false, Command::ToolRotate},
-      {ImGuiKey_R, false, false, false, Command::ToolScale},
-      {ImGuiKey_X, false, false, false, Command::ToggleGizmoSpace},
-      {ImGuiKey_S, false, false, false, Command::ToggleSnap},
-      {ImGuiKey_P, false, false, false, Command::ViewPerspective},
-      {ImGuiKey_T, false, false, false, Command::ViewTop},
-      {ImGuiKey_B, false, false, false, Command::ViewBottom},
-      {ImGuiKey_F, false, false, false, Command::ViewFront},
-      {ImGuiKey_L, false, false, false, Command::ViewLeft},
-      {ImGuiKey_Z, false, false, false, Command::ZoomExtents},
-      {ImGuiKey_W, false, false, true, Command::MaximizeViewport},
-      {ImGuiKey_G, false, false, false, Command::ToggleGrid},
-      {ImGuiKey_E, true, false, false, Command::ExportShadertoy},
-      {ImGuiKey_E, true, true, false, Command::ExportStl},
-      {ImGuiKey_F1, false, false, false, Command::ShowShortcuts},
+      {ImGuiKey_N, true, false, false, Command::NewScene},     {ImGuiKey_O, true, false, false, Command::OpenScene},
+      {ImGuiKey_S, true, false, false, Command::SaveScene},    {ImGuiKey_S, true, true, false, Command::SaveSceneAs},
+      {ImGuiKey_Z, true, false, false, Command::Undo},         {ImGuiKey_Y, true, false, false, Command::Redo},
+      {ImGuiKey_Z, true, true, false, Command::Redo},          {ImGuiKey_G, true, false, false, Command::Group},
+      {ImGuiKey_G, true, true, false, Command::Ungroup},       {ImGuiKey_D, true, false, false, Command::Duplicate},
+      {ImGuiKey_Delete, false, false, false, Command::Delete}, {ImGuiKey_Q, false, false, false, Command::ToolSelect},
+      {ImGuiKey_W, false, false, false, Command::ToolMove},    {ImGuiKey_E, false, false, false, Command::ToolRotate},
+      {ImGuiKey_R, false, false, false, Command::ToolScale},   {ImGuiKey_X, false, false, false, Command::ToggleGizmoSpace},
+      {ImGuiKey_S, false, false, false, Command::ToggleSnap},  {ImGuiKey_P, false, false, false, Command::ViewPerspective},
+      {ImGuiKey_T, false, false, false, Command::ViewTop},     {ImGuiKey_B, false, false, false, Command::ViewBottom},
+      {ImGuiKey_F, false, false, false, Command::ViewFront},   {ImGuiKey_L, false, false, false, Command::ViewLeft},
+      {ImGuiKey_Z, false, false, false, Command::ZoomExtents}, {ImGuiKey_W, false, false, true, Command::MaximizeViewport},
+      {ImGuiKey_G, false, false, false, Command::ToggleGrid},  {ImGuiKey_E, true, false, false, Command::ExportShadertoy},
+      {ImGuiKey_E, true, true, false, Command::ExportStl},     {ImGuiKey_F1, false, false, false, Command::ShowShortcuts},
    };
+   // While a viewport tool runs, Esc belongs to it (cancel), not to the selection.
+   if (_context.active_tool.empty() && pressed(ImGuiKey_Escape))
+   {
+      _commands.post(Command::SelectNone);
+   }
+   handleToolShortcuts();
    for (const Binding& binding : bindings)
    {
       if (pressed(binding.key, binding.ctrl, binding.shift, binding.alt))
@@ -307,15 +371,19 @@ void Editor::run(Command command)
          break;
       case Command::ToolSelect:
          _context.tool = Tool::Select;
+         _context.active_tool.clear();
          break;
       case Command::ToolMove:
          _context.tool = Tool::Move;
+         _context.active_tool.clear();
          break;
       case Command::ToolRotate:
          _context.tool = Tool::Rotate;
+         _context.active_tool.clear();
          break;
       case Command::ToolScale:
          _context.tool = Tool::Scale;
+         _context.active_tool.clear();
          break;
       case Command::ToggleGizmoSpace:
          _settings.gizmo_local = !_settings.gizmo_local;

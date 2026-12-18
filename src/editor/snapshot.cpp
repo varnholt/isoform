@@ -3,6 +3,7 @@
 #include <GLFW/glfw3.h>
 
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <map>
@@ -70,6 +71,27 @@ Snapshot::Snapshot()
    {
       _selection = std::atoi(id);
    }
+   if (const char* tool = std::getenv("ISOFORM_SNAPSHOT_TOOL"))
+   {
+      const std::string text = tool;
+      const std::size_t colon = text.find(':');
+      _tool = text.substr(0, colon);
+      _tool_node = (colon == std::string::npos) ? std::string() : text.substr(colon + 1);
+   }
+   if (const char* steps = std::getenv("ISOFORM_SNAPSHOT_MOUSE"))
+   {
+      std::stringstream stream(steps);
+      for (std::string step; std::getline(stream, step, ';');)
+      {
+         ScriptedMouse mouse;
+         int down = 0;
+         if (std::sscanf(step.c_str(), "%f,%f,%d", &mouse.position.x, &mouse.position.y, &down) == 3)
+         {
+            mouse.down = (down != 0);
+            _mouse_steps.push_back(mouse);
+         }
+      }
+   }
    const char* names = std::getenv("ISOFORM_SNAPSHOT_COMMANDS");
    if (names == nullptr)
    {
@@ -107,6 +129,21 @@ bool Snapshot::isActive() const
 const std::vector<Command>& Snapshot::commands() const
 {
    return _commands;
+}
+
+const std::string& Snapshot::tool() const
+{
+   return _tool;
+}
+
+const std::string& Snapshot::toolNode() const
+{
+   return _tool_node;
+}
+
+const std::vector<ScriptedMouse>& Snapshot::mouseSteps() const
+{
+   return _mouse_steps;
 }
 
 int Snapshot::selection() const

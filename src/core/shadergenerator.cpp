@@ -10,12 +10,15 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
 #include <map>
 #include <optional>
 #include <regex>
 #include <set>
 #include <tuple>
 #include <utility>
+
+#include "core/stackrules.h"
 
 namespace
 {
@@ -26,6 +29,12 @@ constexpr auto large_literal = 1e30f;  // stands in for infinite values, which G
 constexpr auto short_precision = 6;    // digits tried first, so typical values stay readable
 constexpr auto full_precision = 9;     // digits that always give back the same float
 
+// a skipped object's box is grown by this share of its diagonal plus a minimum, so measuring and rounding errors never
+// let the box cut into the object
+constexpr auto bounds_padding_fraction = 0.02f;
+constexpr auto bounds_padding_mm = 0.01f;
+constexpr auto lift_entry = "lift";
+constexpr auto profile_function = "profile";
 /// \brief the prefix of a node kind's renamed entry functions and the entry functions it may define.
 struct EntryNames
 {
@@ -40,9 +49,12 @@ EntryNames entryNamesFor(NodeKind kind)
       case NodeKind::Primitive:
          return {"prim", {"sdf"}};
       case NodeKind::Modifier:
-         return {"mod", {"warp", "adjust"}};
+         // the lift is renamed per object, since each one calls its own profile
+         return {"mod", {"warp", "adjust", "warp2d", "adjust2d"}};
       case NodeKind::Operation:
          return {"op", {"combine", "weight"}};
+      case NodeKind::Profile:
+         return {"prof", {"sdf2d"}};
    }
    return {"node", {}};
 }
@@ -57,6 +69,8 @@ const char* kindName(NodeKind kind)
          return "modifier";
       case NodeKind::Operation:
          return "operation";
+      case NodeKind::Profile:
+         return "profile";
    }
    return "node";
 }
@@ -132,6 +146,88 @@ std::string joined(const std::vector<std::string>& parts)
    return text;
 }
 
+/// \brief returns where the definition of a function starts and ends in node code, or nothing.
+std::optional<std::pair<std::size_t, std::size_t>> functionSpan(const std::string& code, const char* return_type, const char* name)
+{
+   std::smatch match;
+   const std::regex definition(std::string(R"((^|[\n;}])[ \t]*)") + return_type + R"(\s+)" + name + R"(\s*\()");
+   if (!std::regex_search(code, match, definition))
+   {
+      return std::nullopt;
+   }
+   const auto start = static_cast<std::size_t>(match.position(0) + match.length(1));
+   auto position = code.find('{', start);
+   if (position == std::string::npos)
+   {
+      return std::nullopt;
+   }
+   auto depth = 0;
+   for (; position < code.size(); ++position)
+   {
+      depth += (code[position] == '{') ? 1 : ((code[position] == '}') ? -1 : 0);
+      if (depth == 0)
+      {
+         return std::make_pair(start, position + 1);
+      }
+   }
+   return std::nullopt;
+}
+
+/// \brief renames the definitions of one entry function and appends the parameter list to their arguments.
+std::string renameDefinition(const std::string& code, const char* entry, const std::string& new_name, const std::string& parameter_list)
+{
+   // a return type in front tells a definition from a call
+   const std::regex definition("\\b(float|vec2|vec3)(\\s+)" + std::string(entry) + "\\s*\\(([^)]*)\\)");
+   std::string renamed;
+   auto rest = code.cbegin();
+   for (std::sregex_iterator it(code.cbegin(), code.cend(), definition), end; it != end; ++it)
+   {
+      const auto& match = *it;
+      const auto fixed_arguments = match[3].str();
+      const auto has_fixed_arguments = (fixed_arguments.find_first_not_of(" \t\r\n") != std::string::npos);
+      const auto separator = (has_fixed_arguments && !parameter_list.empty()) ? ", " : "";
+      renamed.append(rest, match[0].first);
+      renamed += match[1].str() + match[2].str() + new_name + "(" + fixed_arguments + separator + parameter_list + ")";
+      rest = match[0].second;
+   }
+   renamed.append(rest, code.cend());
+   return renamed;
+}
+
+std::string parameterList(const NodeType& type)
+{
+   std::vector<std::string> declarations;
+   for (const auto& spec : type.parameters)
+   {
+      declarations.push_back(std::string(glslTypeName(spec.type)) + " " + spec.name);
+   }
+   return joined(declarations);
+}
+
+/// \brief returns the largest length parameter of a node, e.g. a blend radius or an offset.
+float largestLength(const NodeType& type, const NodeInstance& instance)
+{
+   auto largest = 0.0f;
+   for (auto i = 0u; i < type.parameters.size(); ++i)
+   {
+      if (type.parameters[i].unit != ParameterUnit::Length)
+      {
+         continue;
+      }
+      const auto value = glm::abs((i < instance.values.size()) ? instance.values[i] : type.parameters[i].default_value);
+      largest = std::max({largest, value.x, value.y, value.z});
+   }
+   return largest;
+}
+
+/// \brief how a group's members may be skipped while the point is far from their boxes.
+struct CullContext
+{
+   bool allowed = true;   //!< false below a warp: its stretching makes world boxes say nothing about local distances
+   float stretch = 1.0f;  //!< world millimetres per unit of the group's own space, at most
+   float pull = 0.0f;     //!< how far modifiers above may move a distance towards zero, in the group's units
+};
+
 /// \brief a node instance ready to call: its type and the GLSL expressions of its parameter values.
 struct NodeCall
 {
@@ -143,21 +239,59 @@ struct NodeCall
 struct GroupMember
 {
    int id = 0;
-   NodeCall operation;  //!< no type for the base
+   NodeCall operation;         //!< no type for the base
+   std::string skip_distance;  //!< expression of the distance to the member's box in group units; empty when never skipped
+   std::string skip_margin;    //!< the member is skipped while skip_distance exceeds |d| plus this
 };
+
+/// \brief finds the chain of objects from the root down to an id.
+bool findPath(const SceneObject& object, int id, std::vector<const SceneObject*>& path)
+{
+   path.push_back(&object);
+   if (object.id == id)
+   {
+      return true;
+   }
+   for (const auto& child : object.children)
+   {
+      if (findPath(child, id, path))
+      {
+         return true;
+      }
+   }
+   path.pop_back();
+   return false;
+}
+
+SceneObject withoutChildren(const SceneObject& object)
+{
+   SceneObject copy;
+   copy.id = object.id;
+   copy.name = object.name;
+   copy.kind = object.kind;
+   copy.visible = true;
+   copy.shape = object.shape;
+   copy.operation = object.operation;
+   copy.modifiers = object.modifiers;
+   copy.transform = object.transform;
+   copy.material = object.material;
+   copy.volume = object.volume;
+   return copy;
+}
 
 /// \brief builds the code for one scene; one instance per generateSceneCode call.
 class SceneCodeBuilder
 {
 public:
-   SceneCodeBuilder(const NodeLibrary& library, ParameterBinding binding) : _library(library), _binding(binding)
+   SceneCodeBuilder(const NodeLibrary& library, ParameterBinding binding, const ObjectBoundsMap* bounds)
+       : _library(library), _binding(binding), _bounds(bounds)
    {
    }
 
    GeneratedScene build(const Scene& scene)
    {
       const auto& root = scene.root();
-      const auto root_included = emitObject(root);
+      const auto root_included = emitObject(root, CullContext{});
       const auto root_name = std::to_string(root.id);
 
       std::string code;
@@ -169,10 +303,12 @@ public:
       code += preludeCode();
       code += libraryCode();
       code += _objects_code;
-      code +=
-         "float map(vec3 p)\n{\n   return " + (root_included ? ("obj_" + root_name + "(p)") : std::string(empty_distance)) + ";\n}\n\n";
-      code += "Surface mapSurface(vec3 p)\n{\n   return " + (root_included ? ("objs_" + root_name + "(p)") : std::string(empty_surface)) +
-              ";\n}\n";
+      // skipped members measure their distance from the world point, which nested objects only see in local space
+      const std::string remember_point = (_bounds != nullptr) ? "   world_point = p;\n" : "";
+      code += "float map(vec3 p)\n{\n" + remember_point + "   return " +
+              (root_included ? ("obj_" + root_name + "(p)") : std::string(empty_distance)) + ";\n}\n\n";
+      code += "Surface mapSurface(vec3 p)\n{\n" + remember_point + "   return " +
+              (root_included ? ("objs_" + root_name + "(p)") : std::string(empty_surface)) + ";\n}\n";
 
       GeneratedScene result;
       result.code = std::move(code);
@@ -197,6 +333,16 @@ private:
          "   s.object_id = (abs(b.distance) < abs(a.distance)) ? b.object_id : a.object_id;\n"
          "   return s;\n"
          "}\n\n";
+
+      if (_bounds != nullptr)
+      {
+         code +=
+            "vec3 world_point;\n\n"
+            "float boxDistance(vec3 p, vec3 lo, vec3 hi)\n"
+            "{\n"
+            "   return length(max(max(lo - p, p - hi), 0.0));\n"
+            "}\n\n";
+      }
 
       if (_binding == ParameterBinding::Live)
       {
@@ -236,35 +382,33 @@ private:
    /// Helper functions keep their names; node files must give them unique ones.
    std::string renamedCode(const NodeType& type) const
    {
-      std::vector<std::string> declarations;
-      for (const auto& spec : type.parameters)
-      {
-         declarations.push_back(std::string(glslTypeName(spec.type)) + " " + spec.name);
-      }
-      const auto parameter_list = joined(declarations);
-
       auto code = type.code;
+      if (type.has_lift)
+      {
+         // the lift is written per object with its profile call filled in; see liftFunction
+         if (const auto span = functionSpan(code, "float", lift_entry))
+         {
+            code.erase(span->first, span->second - span->first);
+         }
+      }
+      const auto parameters = parameterList(type);
       for (const auto* entry : entryNamesFor(type.kind).entries)
       {
-         // a return type in front tells a definition from a call
-         const std::regex definition("\\b(float|vec3)(\\s+)" + std::string(entry) + "\\s*\\(([^)]*)\\)");
-         std::string renamed;
-         auto rest = code.cbegin();
-         for (std::sregex_iterator it(code.cbegin(), code.cend(), definition), end; it != end; ++it)
-         {
-            const auto& match = *it;
-            const auto fixed_arguments = match[3].str();
-            const auto has_fixed_arguments = (fixed_arguments.find_first_not_of(" \t\r\n") != std::string::npos);
-            const auto separator = (has_fixed_arguments && !parameter_list.empty()) ? ", " : "";
-            renamed.append(rest, match[0].first);
-            renamed +=
-               match[1].str() + match[2].str() + entryFunctionName(type, entry) + "(" + fixed_arguments + separator + parameter_list + ")";
-            rest = match[0].second;
-         }
-         renamed.append(rest, code.cend());
-         code = std::move(renamed);
+         code = renameDefinition(code, entry, entryFunctionName(type, entry), parameters);
       }
       return code;
+   }
+
+   /// \brief returns a lift's function for one object, calling that object's profile function.
+   std::string liftFunction(const NodeType& type, const std::string& name, const std::string& profile_name) const
+   {
+      const auto span = functionSpan(type.code, "float", lift_entry);
+      if (!span)
+      {
+         return {};
+      }
+      const auto code = renameDefinition(type.code.substr(span->first, span->second - span->first), lift_entry, name, parameterList(type));
+      return std::regex_replace(code, std::regex(std::string("\\b") + profile_function + "\\s*\\("), profile_name + "(") + "\n\n";
    }
 
    void addError(const SceneObject& object, const std::string& message)
@@ -281,12 +425,28 @@ private:
          addError(object, "unknown " + std::string(kindName(kind)) + " \"" + instance.type_id + "\"");
          return nullptr;
       }
-      if (type->kind != kind)
+      // a profile stands in for a primitive: the lift above it makes it a solid
+      const auto profile_shape = (kind == NodeKind::Primitive) && (type->kind == NodeKind::Profile);
+      if ((type->kind != kind) && !profile_shape)
       {
          addError(object, "\"" + instance.type_id + "\" is not a " + kindName(kind));
          return nullptr;
       }
-      const auto has_entry = (kind == NodeKind::Primitive) ? type->has_sdf : ((kind == NodeKind::Operation) ? type->has_combine : true);
+      auto has_entry = true;
+      switch (type->kind)
+      {
+         case NodeKind::Primitive:
+            has_entry = type->has_sdf;
+            break;
+         case NodeKind::Operation:
+            has_entry = type->has_combine;
+            break;
+         case NodeKind::Profile:
+            has_entry = type->has_sdf2d;
+            break;
+         case NodeKind::Modifier:
+            break;
+      }
       if (!has_entry)
       {
          addError(object, "\"" + instance.type_id + "\" has no entry function");
@@ -427,8 +587,64 @@ private:
       return number(factor);
    }
 
+   /// \brief returns the expressions that skip a member while the point is far from its box, or nothing.
+   /// Union and subtract give exactly d when the skipped value exceeds |d| plus the blend radius; intersect gets the box
+   /// distance, a lower bound that stays above every surface. The pull of modifiers above keeps both away from zero.
+   std::optional<std::pair<std::string, std::string>>
+   skipExpressions(const SceneObject& child, const NodeType& operation, const CullContext& context)
+   {
+      if ((_bounds == nullptr) || !context.allowed)
+      {
+         return std::nullopt;
+      }
+      const auto found = _bounds->find(child.id);
+      if ((found == _bounds->end()) && (_binding == ParameterBinding::Baked))
+      {
+         return std::nullopt;
+      }
+
+      // live code keeps its structure while boxes come and go: a member without a box gets one that holds everything
+      auto lo = glm::vec3(-large_literal);
+      auto hi = glm::vec3(large_literal);
+      if (found != _bounds->end())
+      {
+         const auto padding = bounds_padding_fraction * glm::length(found->second.max - found->second.min) + bounds_padding_mm;
+         lo = found->second.min - glm::vec3(padding);
+         hi = found->second.max + glm::vec3(padding);
+      }
+      const auto box_lo = vector3(lo);
+      const auto box_hi = vector3(hi);
+      const auto to_group_units = number(1.0f / context.stretch);
+      const auto margin = number(largestLength(operation, child.operation) + context.pull);
+      return std::make_pair("boxDistance(world_point, " + box_lo + ", " + box_hi + ") * " + to_group_units, margin);
+   }
+
+   /// \brief returns how members of a group may be skipped, given how the group's parent allows it.
+   CullContext memberContext(
+      const SceneObject& group,
+      const std::vector<std::pair<const NodeType*, const NodeInstance*>>& modifiers,
+      const CullContext& parent
+   ) const
+   {
+      const auto scale = glm::abs(group.transform.scale);
+      const auto smallest = std::max(std::min({scale.x, scale.y, scale.z}), std::numeric_limits<float>::min());
+      CullContext context;
+      context.allowed = parent.allowed;
+      context.stretch = parent.stretch * std::max({scale.x, scale.y, scale.z});
+      context.pull = parent.pull / smallest;
+      for (const auto& [type, instance] : modifiers)
+      {
+         context.allowed = context.allowed && !type->has_warp;
+         if (type->has_adjust)
+         {
+            context.pull += largestLength(*type, *instance);
+         }
+      }
+      return context;
+   }
+
    /// \brief collects the visible children of a group that are not left out, emitting their functions on the way.
-   std::vector<GroupMember> emitMembers(const SceneObject& group)
+   std::vector<GroupMember> emitMembers(const SceneObject& group, const CullContext& context)
    {
       std::vector<GroupMember> members;
       for (const auto& child : group.children)
@@ -447,7 +663,7 @@ private:
                continue;
             }
          }
-         if (!emitObject(child))
+         if (!emitObject(child, context))
          {
             continue;
          }
@@ -456,6 +672,10 @@ private:
          if (operation_type != nullptr)
          {
             member.operation = makeCall(*operation_type, child.operation);
+            if (const auto skip = skipExpressions(child, *operation_type, context))
+            {
+               std::tie(member.skip_distance, member.skip_margin) = *skip;
+            }
          }
          members.push_back(std::move(member));
       }
@@ -471,11 +691,30 @@ private:
       for (auto i = 1u; i < members.size(); ++i)
       {
          const auto child = std::to_string(members[i].id);
-         const auto& operation = members[i].operation;
+         const auto& member = members[i];
+         const auto& operation = member.operation;
          const auto combine = entryFunctionName(*operation.type, "combine");
-         distance_body += "   d = " + combine + "(d, obj_" + child + "(" + point + ")" + operation.arguments + ");\n";
-
          const auto operand = "c" + child;
+
+         if (member.skip_distance.empty())
+         {
+            distance_body += "   d = " + combine + "(d, obj_" + child + "(" + point + ")" + operation.arguments + ");\n";
+            surface_body += "   Surface " + operand + " = objs_" + child + "(" + point + ");\n";
+         }
+         else
+         {
+            // far from the box the box distance stands in; the surface keeps the look and id of what is there already
+            const auto skip = "b" + child;
+            distance_body += "   float " + skip + " = " + member.skip_distance + ";\n";
+            distance_body += "   d = " + combine + "(d, (" + skip + " > abs(d) + " + member.skip_margin + ") ? " + skip + " : obj_" +
+                             child + "(" + point + ")" + operation.arguments + ");\n";
+            surface_body += "   float " + skip + " = " + member.skip_distance + ";\n";
+            surface_body += "   Surface " + operand + " = s;\n";
+            surface_body += "   " + operand + ".distance = " + skip + ";\n";
+            surface_body += "   if (" + skip + " <= abs(s.distance) + " + member.skip_margin + ")\n   {\n      " + operand + " = objs_" +
+                            child + "(" + point + ");\n   }\n";
+         }
+
          std::string weight;
          if (operation.type->has_weight)
          {
@@ -490,17 +729,102 @@ private:
             // cut faces keep the look of the shape being cut
             weight = "0.0";
          }
-         surface_body += "   Surface " + operand + " = objs_" + child + "(" + point + ");\n";
          surface_body += "   s = blendSurfaces(s, " + operand + ", " + combine + "(s.distance, " + operand + ".distance" +
                          operation.arguments + "), " + weight + ");\n";
       }
       return {distance_body, surface_body};
    }
 
-   /// \brief emits the functions of an object and of the objects below it.
-   /// \return false when the object is left out (unknown node type); errors say why
-   bool emitObject(const SceneObject& object)
+   /// \brief writes the statements that move a point down a modifier stack.
+   /// \return levels[n] is the top point, levels[i] the point after call i warped it; adjusts see the point before their warp
+   std::vector<std::string> warpChain(
+      const std::vector<NodeCall>& calls,
+      const char* warp,
+      const char* point_type,
+      const std::string& top,
+      std::string& statements
+   ) const
    {
+      const auto count = calls.size();
+      std::vector<std::string> levels(count + 1);
+      levels[count] = "q" + std::to_string(count);
+      statements += "   " + std::string(point_type) + " " + levels[count] + " = " + top + ";\n";
+      for (auto i = count; i-- > 0;)
+      {
+         const auto warps = (std::string(warp) == "warp") ? calls[i].type->has_warp : calls[i].type->has_warp2d;
+         if (!warps)
+         {
+            levels[i] = levels[i + 1];
+            continue;
+         }
+         levels[i] = "q" + std::to_string(i);
+         statements += "   " + std::string(point_type) + " " + levels[i] + " = " + entryFunctionName(*calls[i].type, warp) + "(" +
+                       levels[i + 1] + calls[i].arguments + ");\n";
+      }
+      return levels;
+   }
+
+   /// \brief returns the statements that let a modifier stack change the distance in variable target.
+   std::string adjustChain(
+      const std::vector<NodeCall>& calls,
+      const char* adjust,
+      const std::vector<std::string>& levels,
+      const std::string& target
+   ) const
+   {
+      std::string statements;
+      for (auto i = 0u; i < calls.size(); ++i)
+      {
+         const auto adjusts = (std::string(adjust) == "adjust") ? calls[i].type->has_adjust : calls[i].type->has_adjust2d;
+         if (adjusts)
+         {
+            statements += "   " + target + " = " + entryFunctionName(*calls[i].type, adjust) + "(" + target + ", " + levels[i + 1] +
+                          calls[i].arguments + ");\n";
+         }
+      }
+      return statements;
+   }
+
+   /// \brief emits a profile shape's 2D function (profile plus the 2D modifiers below the lift) and its lift.
+   /// \return the expression that evaluates the solid at the given point
+   std::string emitProfile(
+      const SceneObject& object,
+      const NodeType& profile,
+      const std::vector<NodeCall>& calls_2d,
+      const NodeCall& lift,
+      const std::string& point
+   )
+   {
+      const auto name = std::to_string(object.id);
+      const auto profile_name = "profile_" + name;
+      const auto lift_name = "lift_" + name;
+      const auto profile_call = makeCall(profile, object.shape);
+
+      std::string body;
+      const auto levels = warpChain(calls_2d, "warp2d", "vec2", "p", body);
+      body += "   float d = " + entryFunctionName(profile, "sdf2d") + "(" + levels[0] + profile_call.arguments + ");\n";
+      body += adjustChain(calls_2d, "adjust2d", levels, "d");
+      _objects_code += "float " + profile_name + "(vec2 p)\n{\n" + body + "   return d;\n}\n\n";
+      _objects_code += liftFunction(*lift.type, lift_name, profile_name);
+      return lift_name + "(" + point + lift.arguments + ")";
+   }
+
+   /// \brief emits the functions of an object and of the objects below it.
+   /// \return false when the object is left out (unknown node type, wrong stack); errors say why
+   bool emitObject(const SceneObject& object, const CullContext& parent_context)
+   {
+      if (object.kind == SceneObject::Kind::Volume)
+      {
+         addError(object, "voxel objects are not supported yet");
+         return false;
+      }
+      const auto problem = stackProblem(object, _library);
+      if (!problem.empty())
+      {
+         addError(object, problem);
+         return false;
+      }
+
       std::vector<std::pair<const NodeType*, const NodeInstance*>> modifiers;
       for (const auto& modifier : object.modifiers)
       {
@@ -529,7 +853,7 @@ private:
       }
       else
       {
-         members = emitMembers(object);
+         members = emitMembers(object, memberContext(object, modifiers, parent_context));
       }
 
       const auto name = std::to_string(object.id);
@@ -540,34 +864,34 @@ private:
          return true;
       }
 
-      // levels[n] is the local point, levels[i] the point after modifier i warped it; adjusts see the point before their warp
-      const auto count = modifiers.size();
+      // a profile's stack splits at its lift: 2D modifiers below it, 3D ones above
+      const auto is_profile = is_shape && (shape_type->kind == NodeKind::Profile);
+      std::vector<NodeCall> calls_2d;
       std::vector<NodeCall> calls;
+      std::optional<NodeCall> lift;
       for (const auto& [type, instance] : modifiers)
       {
-         calls.push_back(makeCall(*type, *instance));
-      }
-      std::vector<std::string> levels(count + 1);
-      levels[count] = "q" + std::to_string(count);
-      auto points = "   vec3 " + levels[count] + " = " + localPoint(object.transform) + ";\n";
-      for (auto i = count; i-- > 0;)
-      {
-         if (!calls[i].type->has_warp)
+         auto call = makeCall(*type, *instance);
+         if (is_profile && !lift && type->isLift())
          {
-            levels[i] = levels[i + 1];
-            continue;
+            lift = std::move(call);
          }
-         levels[i] = "q" + std::to_string(i);
-         points +=
-            "   vec3 " + levels[i] + " = " + entryFunctionName(*calls[i].type, "warp") + "(" + levels[i + 1] + calls[i].arguments + ");\n";
+         else
+         {
+            ((is_profile && !lift) ? calls_2d : calls).push_back(std::move(call));
+         }
       }
+
+      std::string points;
+      const auto levels = warpChain(calls, "warp", "vec3", localPoint(object.transform), points);
 
       std::string distance_body;
       std::string surface_body;
       if (is_shape)
       {
-         const auto shape_call = makeCall(*shape_type, object.shape);
-         const auto evaluation = entryFunctionName(*shape_type, "sdf") + "(" + levels[0] + shape_call.arguments + ")";
+         const auto evaluation =
+            is_profile ? emitProfile(object, *shape_type, calls_2d, *lift, levels[0])
+                       : (entryFunctionName(*shape_type, "sdf") + "(" + levels[0] + makeCall(*shape_type, object.shape).arguments + ")");
          const auto color = vector3(object.material.color);
          const auto roughness = number(object.material.roughness);
          const auto metallic = number(object.material.metallic);
@@ -580,16 +904,8 @@ private:
          std::tie(distance_body, surface_body) = groupBodies(members, levels[0]);
       }
 
-      for (auto i = 0u; i < count; ++i)
-      {
-         if (!calls[i].type->has_adjust)
-         {
-            continue;
-         }
-         const auto adjust = entryFunctionName(*calls[i].type, "adjust");
-         distance_body += "   d = " + adjust + "(d, " + levels[i + 1] + calls[i].arguments + ");\n";
-         surface_body += "   s.distance = " + adjust + "(s.distance, " + levels[i + 1] + calls[i].arguments + ");\n";
-      }
+      distance_body += adjustChain(calls, "adjust", levels, "d");
+      surface_body += adjustChain(calls, "adjust", levels, "s.distance");
 
       if (const auto factor = scaleFactor(object.transform))
       {
@@ -604,6 +920,7 @@ private:
 
    const NodeLibrary& _library;
    ParameterBinding _binding;
+   const ObjectBoundsMap* _bounds = nullptr;
    std::map<std::string, const NodeType*> _used_types;  //!< sorted by id, so the code order depends on structure only
    std::map<std::string, std::string> _tokens;          //!< node id -> identifier token in function names
    std::set<std::string> _taken_tokens;
@@ -613,8 +930,33 @@ private:
 };
 }  // namespace
 
-GeneratedScene generateSceneCode(const Scene& scene, const NodeLibrary& library, ParameterBinding binding)
+GeneratedScene generateSceneCode(const Scene& scene, const NodeLibrary& library, ParameterBinding binding, const ObjectBoundsMap* bounds)
 {
-   SceneCodeBuilder builder(library, binding);
+   SceneCodeBuilder builder(library, binding, bounds);
    return builder.build(scene);
+}
+
+GeneratedScene generateObjectCode(const Scene& scene, const NodeLibrary& library, int object_id)
+{
+   std::vector<const SceneObject*> path;
+   if (!findPath(scene.root(), object_id, path))
+   {
+      auto result = generateSceneCode(Scene(), library, ParameterBinding::Live);
+      result.errors.push_back("no object with id " + std::to_string(object_id));
+      return result;
+   }
+
+   // the object with its subtree, inside copies of its ancestors that keep only the branch leading to it, so their
+   // transforms and modifiers still place it in the world; as the only member it is the base, so its operation is unused
+   auto branch = *path.back();
+   branch.visible = true;
+   for (auto i = path.size() - 1; i-- > 0;)
+   {
+      auto ancestor = withoutChildren(*path[i]);
+      ancestor.children.push_back(std::move(branch));
+      branch = std::move(ancestor);
+   }
+   Scene single;
+   single.root() = std::move(branch);
+   return generateSceneCode(single, library, ParameterBinding::Live);
 }

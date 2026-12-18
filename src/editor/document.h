@@ -54,6 +54,9 @@ public:
    /// \brief replaces the scene, e.g. after New or Open, and clears the history.
    void reset(const Scene& scene, const std::filesystem::path& path);
 
+   /// \brief throws away the edit in progress, e.g. a drag creation cancelled with Esc, leaving no undo step.
+   void cancelPending();
+
    /// \brief returns the file the scene was loaded from or saved to; empty for a new scene.
    const std::filesystem::path& path() const;
 
@@ -68,6 +71,7 @@ private:
    {
       Scene scene;
       std::vector<int> selection;
+      int stamp = 0;  //!< unique per edit, so undoing back to the saved state counts as unmodified
    };
 
    void commitPending();
@@ -78,7 +82,8 @@ private:
    std::deque<State> _undo;
    std::vector<State> _redo;
    int _revision = 0;
-   int _saved_revision = 0;
+   int _next_stamp = 0;
+   int _saved_stamp = 0;
    std::filesystem::path _path;
 };
 

@@ -2,11 +2,81 @@
 
 #include <imgui.h>
 
+#include <algorithm>
+#include <set>
 #include <string>
+#include <vector>
 
 #include "editor/scenecommands.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
+
+namespace
+{
+// The menu an extension item belongs to: the part of its path before the first slash.
+std::string menuOf(const MenuItemExtension& item)
+{
+   return item.menu_path.substr(0, item.menu_path.find('/'));
+}
+
+std::string labelOf(const MenuItemExtension& item)
+{
+   const std::size_t slash = item.menu_path.find('/');
+   const std::string label = (slash == std::string::npos) ? item.menu_path : item.menu_path.substr(slash + 1);
+   return (item.icon.empty() ? std::string("    ") : item.icon) + "  " + label;
+}
+
+// Items modules and plugins add to one top-level menu.
+void extensionItems(EditorContext& context, const std::string& menu)
+{
+   if (context.extensions == nullptr)
+   {
+      return;
+   }
+   bool first = true;
+   for (const MenuItemExtension& item : context.extensions->menuItems())
+   {
+      if (menuOf(item) != menu)
+      {
+         continue;
+      }
+      if (first)
+      {
+         ImGui::Separator();
+         first = false;
+      }
+      const bool enabled = !item.is_enabled || item.is_enabled(context);
+      if (ImGui::MenuItem(labelOf(item).c_str(), item.shortcut.c_str(), false, enabled) && item.run)
+      {
+         item.run(context);
+      }
+      if (!item.tooltip.empty())
+      {
+         widgets::tooltip(item.tooltip.c_str());
+      }
+   }
+}
+
+// Viewport tools of the modules, listed with the transform tools.
+void toolItems(EditorContext& context)
+{
+   if ((context.extensions == nullptr) || context.extensions->viewportTools().empty())
+   {
+      return;
+   }
+   ImGui::Separator();
+   for (const ViewportToolExtension& tool : context.extensions->viewportTools())
+   {
+      const std::string label = tool.icon + "  " + tool.name;
+      const bool active = (context.active_tool == tool.id);
+      if (ImGui::MenuItem(label.c_str(), tool.shortcut.c_str(), active))
+      {
+         context.active_tool = active ? std::string() : tool.id;
+      }
+      widgets::tooltip(tool.tooltip.c_str());
+   }
+}
+}  // namespace
 
 void MainMenu::item(EditorContext& context, Command command, bool selected, bool enabled)
 {
@@ -84,6 +154,8 @@ std::optional<std::filesystem::path> MainMenu::draw(EditorContext& context, bool
       item(context, Command::SaveScene);
       item(context, Command::SaveSceneAs);
       ImGui::Separator();
+      extensionItems(context, "File");
+      ImGui::Separator();
       item(context, Command::Quit);
       ImGui::EndMenu();
    }
@@ -98,6 +170,7 @@ std::optional<std::filesystem::path> MainMenu::draw(EditorContext& context, bool
       item(context, Command::Delete, false, has_selection);
       ImGui::Separator();
       item(context, Command::SelectNone, false, has_selection);
+      extensionItems(context, "Edit");
       ImGui::EndMenu();
    }
    createMenu(context);
@@ -110,6 +183,8 @@ std::optional<std::filesystem::path> MainMenu::draw(EditorContext& context, bool
       ImGui::Separator();
       item(context, Command::ToggleGizmoSpace, context.settings.gizmo_local);
       item(context, Command::ToggleSnap, context.settings.snap_enabled);
+      toolItems(context);
+      extensionItems(context, "Tools");
       ImGui::EndMenu();
    }
    if (ImGui::BeginMenu("View"))
@@ -137,13 +212,37 @@ std::optional<std::filesystem::path> MainMenu::draw(EditorContext& context, bool
       }
       item(context, Command::ShowLog);
       item(context, Command::ResetLayout);
+      extensionItems(context, "View");
       ImGui::EndMenu();
    }
    if (ImGui::BeginMenu("Export"))
    {
       item(context, Command::ExportShadertoy);
       item(context, Command::ExportStl);
+      extensionItems(context, "Export");
       ImGui::EndMenu();
+   }
+   if (context.extensions != nullptr)
+   {
+      // Menus of their own that modules add, such as "Asset", go before Help.
+      static const std::set<std::string> built_in{"File", "Edit", "Create", "Tools", "View", "Export", "Help"};
+      std::vector<std::string> extra;
+      for (const MenuItemExtension& extension : context.extensions->menuItems())
+      {
+         const std::string menu = menuOf(extension);
+         if (!built_in.contains(menu) && (std::ranges::find(extra, menu) == extra.end()))
+         {
+            extra.push_back(menu);
+         }
+      }
+      for (const std::string& menu : extra)
+      {
+         if (ImGui::BeginMenu(menu.c_str()))
+         {
+            extensionItems(context, menu);
+            ImGui::EndMenu();
+         }
+      }
    }
    if (ImGui::BeginMenu("Help"))
    {

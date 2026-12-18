@@ -76,6 +76,10 @@ int main()
    {
       editor.post(command);
    }
+   if (!snapshot.tool().empty())
+   {
+      editor.playTool(snapshot.tool(), snapshot.toolNode(), snapshot.mouseSteps());
+   }
 
    while (!editor.shouldQuit())
    {

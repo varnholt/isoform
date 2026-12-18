@@ -64,8 +64,9 @@ struct SceneObject
    NodeInstance operation;               //!< how this object combines with the siblings before it
    std::vector<NodeInstance> modifiers;  //!< bottom (index 0) to top
    Transform transform;
-   Material material;                  //!< shapes only
-   std::vector<SceneObject> children;  //!< groups only
+   Material material;                          //!< shapes only
+   std::vector<SceneObject> children;          //!< groups only
+   std::shared_ptr<const VoxelVolume> volume;  //!< voxel objects only; an edit makes a new volume with a higher revision
 };
 
 /// \brief the whole model: a root group plus the id counter. Copyable, so undo can keep snapshots.

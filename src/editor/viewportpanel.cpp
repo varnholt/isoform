@@ -5,14 +5,19 @@
 
 // ImGuizmo.h needs ImGui's types declared first.
 #include <ImGuizmo.h>
+#include <imgui_internal.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
+#include <tuple>
+#include <utility>
 
 #include "core/shadergenerator.h"
+#include "editor/createpanel.h"
+#include "editor/modelingtools.h"
 #include "editor/scenecommands.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
@@ -27,6 +32,12 @@ constexpr float click_tolerance_pixels = 4.0f;
 constexpr float navigating_resolution = 0.5f;
 constexpr float wheel_settle_seconds = 0.3f;
 constexpr float view_cube_size = 96.0f;
+constexpr float view_cube_half = 0.3f;  // half the cube edge as a share of its square, so corners stay inside when turned
+constexpr float view_cube_face_alpha = 0.85f;
+constexpr float aligned_dot = 0.999f;
+constexpr int cube_faces = 6;
+constexpr float view_cube_label_facing = 0.5f;
+constexpr float view_cube_highlight = 2.0f;
 constexpr float overlay_margin = 8.0f;
 constexpr ImVec4 overlay_button_color{0.0f, 0.0f, 0.0f, 0.35f};
 constexpr float error_banner_alpha = 0.9f;
@@ -52,6 +63,21 @@ glm::mat4 rotateAround(const glm::vec3& point, const glm::vec3& axis, float degr
    return glm::translate(glm::mat4(1.0f), point) * glm::rotate(glm::mat4(1.0f), glm::radians(degrees), axis) *
           glm::translate(glm::mat4(1.0f), -point);
 }
+
+// The six faces of the view cube, Z up: the normal points from the cube toward the eye of that view.
+struct CubeFace
+{
+   glm::vec3 normal;
+   const char* label;
+};
+constexpr CubeFace cube_face_list[cube_faces] = {
+   {{0, 0, 1}, "Top"},
+   {{0, 0, -1}, "Bottom"},
+   {{0, -1, 0}, "Front"},
+   {{0, 1, 0}, "Back"},
+   {{-1, 0, 0}, "Left"},
+   {{1, 0, 0}, "Right"},
+};
 
 std::string joined(const std::vector<std::string>& lines)
 {
@@ -84,6 +110,17 @@ bool ViewportPanel::isInteracting() const
    return ((_drag != Drag::None) && (_drag != Drag::Click)) || ImGuizmo::IsUsing();
 }
 
+void ViewportPanel::setBounds(const SceneBounds* bounds)
+{
+   _bounds = bounds;
+}
+
+void ViewportPanel::setScriptedMouse(std::vector<ScriptedMouse> steps)
+{
+   _script = std::move(steps);
+   _script_step = 0;
+}
+
 void ViewportPanel::setView(ViewPreset preset)
 {
    _camera.setPreset(preset);
@@ -103,12 +140,17 @@ glm::vec3 ViewportPanel::focusPoint() const
 
 void ViewportPanel::updateScene(EditorContext& context)
 {
-   if (context.document.revision() == _scene_revision)
+   // New measurements let the shader skip more empty space, so they count as a change too.
+   const std::size_t bounds_count = (_bounds != nullptr) ? _bounds->objectBounds().size() : 0;
+   if ((context.document.revision() == _scene_revision) && (bounds_count == _bounds_count))
    {
       return;
    }
    _scene_revision = context.document.revision();
-   const GeneratedScene generated = generateSceneCode(context.document.scene(), context.library, ParameterBinding::Live);
+   _bounds_count = bounds_count;
+   const GeneratedScene generated = generateSceneCode(
+      context.document.scene(), context.library, ParameterBinding::Live, (_bounds != nullptr) ? &_bounds->objectBounds() : nullptr
+   );
    if (!_renderer.setScene(generated))
    {
       _scene_error = _renderer.compileError();
@@ -166,6 +208,7 @@ void ViewportPanel::drawContents(EditorContext& context)
       {1, 0}
    );
 
+   acceptDrop(context);
    const bool gizmo_hovered = drawGizmo(context, _origin, _size);
    drawViewCube(_origin, _size);
    drawOverlay(context, _origin, _size);
@@ -189,12 +232,17 @@ void ViewportPanel::handleMouse(EditorContext& context, const glm::vec2& origin,
    const glm::vec2 delta{io.MouseDelta.x, io.MouseDelta.y};
    const bool inside = ImGui::IsWindowHovered() && (mouse.x >= origin.x) && (mouse.y >= origin.y) && (mouse.x < origin.x + size.x) &&
                        (mouse.y < origin.y + size.y);
-   const bool blocked = gizmo_hovered || ImGui::IsAnyItemHovered() || ImGuizmo::IsUsing() || ImGuizmo::IsViewManipulateHovered() ||
-                        ImGuizmo::IsUsingViewManipulate();
+   const bool blocked = gizmo_hovered || ImGui::IsAnyItemHovered() || ImGuizmo::IsUsing();
+   const ViewportToolExtension* tool =
+      ((context.extensions != nullptr) && !context.active_tool.empty()) ? context.extensions->findTool(context.active_tool) : nullptr;
 
    if (inside)
    {
       context.hint = "Click: select (Ctrl adds) | Alt+Middle drag: orbit | Middle drag: pan | Wheel or Alt+Right drag: zoom";
+   }
+   if (tool != nullptr)
+   {
+      runTool(context, *tool, origin, size, inside && !blocked);
    }
 
    if ((_drag == Drag::None) && inside && !blocked)
@@ -208,11 +256,11 @@ void ViewportPanel::handleMouse(EditorContext& context, const glm::vec2& origin,
       {
          _drag = Drag::Zoom;
       }
-      else if (ImGui::IsMouseClicked(ImGuiMouseButton_Right))
+      else if (ImGui::IsMouseClicked(ImGuiMouseButton_Right) && (tool == nullptr))
       {
          ImGui::OpenPopup("##viewport_menu");
       }
-      else if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+      else if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && (tool == nullptr))
       {
          _drag = Drag::Click;
          _drag_start = mouse;
@@ -300,7 +348,7 @@ bool ViewportPanel::drawGizmo(EditorContext& context, const glm::vec2& origin, c
 {
    Scene& scene = context.document.scene();
    const int primary = context.document.primary();
-   if ((context.tool == Tool::Select) || (scene.find(primary) == nullptr))
+   if ((context.tool == Tool::Select) || (scene.find(primary) == nullptr) || !context.active_tool.empty())
    {
       return false;
    }
@@ -325,18 +373,36 @@ bool ViewportPanel::drawGizmo(EditorContext& context, const glm::vec2& origin, c
    const bool local = context.settings.gizmo_local || (context.tool == Tool::Scale);
    const bool snapping = (context.settings.snap_enabled != ImGui::GetIO().KeyCtrl);
 
-   glm::mat4 world = scene.worldMatrix(primary);
+   const std::vector<int> selected = scenecommands::topLevelSelection(context.document);
+   const bool several = (selected.size() > 1);
+   if (several && !ImGuizmo::IsUsing())
+   {
+      // Several objects turn and scale together around the middle of the selection, on world axes.
+      _pivot = glm::translate(glm::mat4(1.0f), selectionCenter(context));
+   }
+   glm::mat4 world = several ? _pivot : scene.worldMatrix(primary);
    glm::mat4 delta(1.0f);
    if (ImGuizmo::Manipulate(
           glm::value_ptr(camera.view),
           glm::value_ptr(camera.projection),
           operation,
-          local ? ImGuizmo::LOCAL : ImGuizmo::WORLD,
+          (local && !several) ? ImGuizmo::LOCAL : ImGuizmo::WORLD,
           glm::value_ptr(world),
           glm::value_ptr(delta),
           snapping ? snap : nullptr
        ))
    {
+      if (several)
+      {
+         const glm::mat4 change = world * glm::inverse(_pivot);
+         _pivot = world;
+         for (const int id : selected)
+         {
+            scenecommands::setWorldMatrix(scene, id, change * scene.worldMatrix(id));
+         }
+         context.document.touch();
+         return ImGuizmo::IsOver();
+      }
       scenecommands::setWorldMatrix(scene, primary, world);
       if (context.tool == Tool::Move)
       {
@@ -358,16 +424,224 @@ bool ViewportPanel::drawGizmo(EditorContext& context, const glm::vec2& origin, c
    return ImGuizmo::IsOver();
 }
 
+void ViewportPanel::runTool(
+   EditorContext& context,
+   const ViewportToolExtension& tool,
+   const glm::vec2& origin,
+   const glm::vec2& size,
+   bool hovered
+)
+{
+   const ImGuiIO& io = ImGui::GetIO();
+   ViewportInput input;
+   input.viewport_size = size;
+   input.screen_origin = origin;
+   input.mouse = glm::vec2{io.MousePos.x, io.MousePos.y} - origin;
+   input.hovered = hovered;
+   input.left_clicked = hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+   input.left_down = ImGui::IsMouseDown(ImGuiMouseButton_Left);
+   input.left_released = ImGui::IsMouseReleased(ImGuiMouseButton_Left);
+   if (_script_step < _script.size())
+   {
+      const ScriptedMouse& step = _script[_script_step++];
+      input.mouse = step.position * size;
+      input.hovered = true;
+      input.left_clicked = step.down && !_script_down;
+      input.left_released = !step.down && _script_down;
+      input.left_down = step.down;
+      _script_down = step.down;
+   }
+   input.shift = io.KeyShift;
+   input.ctrl = io.KeyCtrl;
+   input.alt = io.KeyAlt;
+   input.wheel = hovered ? io.MouseWheel : 0.0f;
+   const ViewportCamera camera = _camera.viewportCamera(size.x / size.y);
+   input.view_projection = camera.projection * camera.view;
+   std::tie(input.ray_origin, input.ray_direction) = rayAt(origin + input.mouse);
+   input.surface_at = [this, origin](glm::vec2 pixel)
+   {
+      const glm::ivec2 at = toPixels(origin + pixel);
+      return _renderer.pickPosition(at.x, at.y);
+   };
+   input.object_at = [this, origin](glm::vec2 pixel)
+   {
+      const glm::ivec2 at = toPixels(origin + pixel);
+      return _renderer.pickObject(at.x, at.y);
+   };
+   if (hovered && !tool.tooltip.empty())
+   {
+      context.hint = tool.name + ": " + tool.tooltip + " | Esc or right-click: stop";
+   }
+   if (tool.update && !tool.update(context, input))
+   {
+      context.active_tool.clear();
+      return;
+   }
+   if (tool.draw_overlay)
+   {
+      ImDrawList* draw = ImGui::GetWindowDrawList();
+      draw->PushClipRect({origin.x, origin.y}, {origin.x + size.x, origin.y + size.y}, true);
+      tool.draw_overlay(context, input, *draw);
+      draw->PopClipRect();
+   }
+}
+
+std::pair<glm::vec3, glm::vec3> ViewportPanel::rayAt(const glm::vec2& mouse) const
+{
+   const ViewportCamera camera = _camera.viewportCamera(_size.x / _size.y);
+   const glm::vec2 local = mouse - _origin;
+   const glm::vec2 ndc{local.x / _size.x * 2.0f - 1.0f, 1.0f - local.y / _size.y * 2.0f};
+   const glm::mat4 inverse = glm::inverse(camera.projection * camera.view);
+   const glm::vec4 near_point = inverse * glm::vec4(ndc, -1.0f, 1.0f);
+   const glm::vec4 far_point = inverse * glm::vec4(ndc, 1.0f, 1.0f);
+   const glm::vec3 origin = glm::vec3(near_point) / near_point.w;
+   return {origin, glm::normalize(glm::vec3(far_point) / far_point.w - origin)};
+}
+
+void ViewportPanel::acceptDrop(EditorContext& context)
+{
+   const ImRect area{{_origin.x, _origin.y}, {_origin.x + _size.x, _origin.y + _size.y}};
+   if (!ImGui::BeginDragDropTargetCustom(area, ImGui::GetID("##create_drop")))
+   {
+      return;
+   }
+   if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(create_payload))
+   {
+      const NodeType* type = context.library.find(static_cast<const char*>(payload->Data));
+      const glm::vec2 mouse{ImGui::GetIO().MousePos.x, ImGui::GetIO().MousePos.y};
+      const glm::ivec2 pixel = toPixels(mouse);
+      std::optional<glm::vec3> point = _renderer.pickPosition(pixel.x, pixel.y);
+      if (!point.has_value())
+      {
+         // Off the model the shape lands on the floor; looking along the floor it goes to the focus point.
+         const auto [origin, direction] = rayAt(mouse);
+         const float t = (std::abs(direction.z) > 0.0f) ? (-origin.z / direction.z) : -1.0f;
+         point = (t > 0.0f) ? (origin + direction * t) : focusPoint();
+      }
+      if (type != nullptr)
+      {
+         modelingtools::createObject(context, *type, context.create_mode, modelingtools::restingPosition(*type, *point));
+      }
+   }
+   ImGui::EndDragDropTarget();
+}
+
+glm::vec3 ViewportPanel::selectionCenter(const EditorContext& context) const
+{
+   const std::vector<int> ids = scenecommands::topLevelSelection(context.document);
+   glm::vec3 sum(0.0f);
+   for (const int id : ids)
+   {
+      const std::optional<Bounds> box = (_bounds != nullptr) ? _bounds->boundsOf(id) : std::nullopt;
+      sum += box.has_value() ? (box->min + box->max) * 0.5f : glm::vec3(context.document.scene().worldMatrix(id)[3]);
+   }
+   return ids.empty() ? glm::vec3(0.0f) : sum / static_cast<float>(ids.size());
+}
+
+void ViewportPanel::faceView(const glm::vec3& normal)
+{
+   // The named views keep their names in the corner; the other faces give an aligned user view.
+   for (const ViewPreset preset : {ViewPreset::Top, ViewPreset::Bottom, ViewPreset::Front, ViewPreset::Left})
+   {
+      OrbitCamera probe = _camera;
+      probe.setPreset(preset);
+      if (glm::dot(glm::normalize(probe.eye() - probe.target), normal) > aligned_dot)
+      {
+         _camera.setPreset(preset);
+         return;
+      }
+   }
+   _camera.setPreset(ViewPreset::Front);
+   _camera.yaw_degrees = glm::degrees(std::atan2(normal.y, normal.x));
+   _camera.preset = ViewPreset::User;
+}
+
 void ViewportPanel::drawViewCube(const glm::vec2& origin, const glm::vec2& size)
 {
    const float cube = theme::px(view_cube_size);
-   const ImVec2 position{origin.x + size.x - cube - theme::px(overlay_margin), origin.y + theme::px(overlay_margin)};
-   glm::mat4 view = glm::lookAt(_camera.eye(), _camera.target, _camera.up());
-   const glm::mat4 before = view;
-   ImGuizmo::ViewManipulate(glm::value_ptr(view), _camera.distance, position, {cube, cube}, 0);
-   if (view != before)
+   const ImVec2 corner{origin.x + size.x - cube - theme::px(overlay_margin), origin.y + theme::px(overlay_margin)};
+   const glm::vec2 center{corner.x + cube * 0.5f, corner.y + cube * 0.5f};
+   const glm::vec3 right = _camera.right();
+   const glm::vec3 up = _camera.up();
+   const glm::vec3 toward_eye = -_camera.forward();
+   const float half = cube * view_cube_half;
+   auto project = [&](const glm::vec3& p) { return ImVec2{center.x + glm::dot(p, right) * half, center.y - glm::dot(p, up) * half}; };
+
+   ImGui::SetCursorScreenPos(corner);
+   ImGui::InvisibleButton("##view_cube", {cube, cube});
+   const bool hovered = ImGui::IsItemHovered();
+   if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left))
    {
-      _camera.setFromView(view);
+      const ImVec2 delta = ImGui::GetIO().MouseDelta;
+      _camera.orbit(_camera.target, -delta.x * orbit_degrees_per_pixel, delta.y * orbit_degrees_per_pixel);
+      _cube_dragged = true;
+   }
+
+   // Faces toward the eye, far ones first, so the nearest face ends up on top and gets the click.
+   std::vector<int> visible;
+   for (int face = 0; face < cube_faces; ++face)
+   {
+      if (glm::dot(cube_face_list[face].normal, toward_eye) > 0.0f)
+      {
+         visible.push_back(face);
+      }
+   }
+   std::ranges::sort(
+      visible, [&](int a, int b) { return glm::dot(cube_face_list[a].normal, toward_eye) < glm::dot(cube_face_list[b].normal, toward_eye); }
+   );
+   const ImVec2 mouse = ImGui::GetIO().MousePos;
+   int hovered_face = -1;
+   ImDrawList* draw = ImGui::GetWindowDrawList();
+   for (const int face : visible)
+   {
+      const glm::vec3 n = cube_face_list[face].normal;
+      const glm::vec3 a = (std::abs(n.z) > 0.0f) ? glm::vec3(1, 0, 0) : glm::vec3(0, 0, 1);
+      const glm::vec3 b = glm::cross(n, a);
+      const ImVec2 quad[4] = {project(n + a + b), project(n + a - b), project(n - a - b), project(n - a + b)};
+      ImVec2 quad_min = quad[0];
+      ImVec2 quad_max = quad[0];
+      for (const ImVec2& point : quad)
+      {
+         quad_min = {std::min(quad_min.x, point.x), std::min(quad_min.y, point.y)};
+         quad_max = {std::max(quad_max.x, point.x), std::max(quad_max.y, point.y)};
+      }
+      if (hovered && (mouse.x >= quad_min.x) && (mouse.x <= quad_max.x) && (mouse.y >= quad_min.y) && (mouse.y <= quad_max.y))
+      {
+         hovered_face = face;
+      }
+      draw->AddConvexPolyFilled(quad, 4, theme::color(theme::raised_background, view_cube_face_alpha));
+      draw->AddPolyline(quad, 4, theme::color(theme::text_faint), ImDrawFlags_Closed, 1.0f);
+      const ImVec2 label_center = project(n);
+      const ImVec2 text_size = ImGui::CalcTextSize(cube_face_list[face].label);
+      // Labels only on faces turned enough toward the eye to be readable.
+      if (glm::dot(n, toward_eye) > view_cube_label_facing)
+      {
+         draw->AddText(
+            {label_center.x - text_size.x * 0.5f, label_center.y - text_size.y * 0.5f},
+            theme::color(theme::text),
+            cube_face_list[face].label
+         );
+      }
+   }
+   if (hovered_face >= 0)
+   {
+      const glm::vec3 n = cube_face_list[hovered_face].normal;
+      const glm::vec3 a = (std::abs(n.z) > 0.0f) ? glm::vec3(1, 0, 0) : glm::vec3(0, 0, 1);
+      const glm::vec3 b = glm::cross(n, a);
+      const ImVec2 quad[4] = {project(n + a + b), project(n + a - b), project(n - a - b), project(n - a + b)};
+      draw->AddPolyline(quad, 4, theme::color(theme::accent), ImDrawFlags_Closed, theme::px(view_cube_highlight));
+   }
+   if (ImGui::IsItemDeactivated())
+   {
+      if (!_cube_dragged && (hovered_face >= 0))
+      {
+         faceView(cube_face_list[hovered_face].normal);
+      }
+      _cube_dragged = false;
+   }
+   if (hovered)
+   {
+      ImGui::SetTooltip("View cube: click a face to look at it, drag to orbit");
    }
 }
 
@@ -479,6 +753,16 @@ void ViewportPanel::zoomExtents(EditorContext& context, VolumeSampler& sampler)
    const Scene& scene = context.document.scene();
    const int primary = context.document.primary();
    const bool has_selection = (scene.find(primary) != nullptr);
+   if (_bounds != nullptr)
+   {
+      // Measured boxes are ready most of the time and cost nothing; measuring again is the fallback.
+      const std::optional<Bounds> known = has_selection ? _bounds->boundsOf(primary) : _bounds->sceneBounds();
+      if (known.has_value())
+      {
+         _camera.frame((known->min + known->max) * 0.5f, std::max(glm::length(known->max - known->min) * 0.5f, min_frame_radius_mm));
+         return;
+      }
+   }
    const Scene target = has_selection ? scenecommands::isolate(scene, primary) : scene;
    const GeneratedScene code = generateSceneCode(target, context.library, ParameterBinding::Baked);
    std::string error;

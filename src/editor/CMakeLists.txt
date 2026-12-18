@@ -35,57 +35,42 @@ target_include_directories(
                      ${imguizmo_SOURCE_DIR}/src ${icon_font_headers_SOURCE_DIR})
 target_link_libraries(imgui_lib PUBLIC glfw OpenGL::GL)
 
-# The program: main.cpp starts the window and the loop, everything else is the editor.
-add_executable(
-    isoform WIN32
-    ${EMBEDDED_FONT_SOURCES}
-    ${PROJECT_SOURCE_DIR}/src/main.cpp
-    commands.cpp
-    commands.h
-    createpanel.cpp
-    createpanel.h
-    defaultscene.cpp
-    defaultscene.h
-    document.cpp
-    document.h
-    editor.cpp
-    editor.h
-    editorcontext.h
-    filedialog.cpp
-    filedialog.h
-    logwindow.cpp
-    logwindow.h
-    mainmenu.cpp
-    mainmenu.h
-    modifypanel.cpp
-    modifypanel.h
-    orbitcamera.cpp
-    orbitcamera.h
-    outlinerpanel.cpp
-    outlinerpanel.h
-    scenecommands.cpp
-    scenecommands.h
-    settings.cpp
-    settings.h
-    shadertoydialog.cpp
-    shadertoydialog.h
-    shortcutswindow.cpp
-    shortcutswindow.h
-    snapshot.cpp
-    snapshot.h
-    statusbar.cpp
-    statusbar.h
-    stlexportdialog.cpp
-    stlexportdialog.h
-    theme.cpp
-    theme.h
-    toolbar.cpp
-    toolbar.h
-    viewportpanel.cpp
-    viewportpanel.h
-    widgets.cpp
-    widgets.h)
-target_link_libraries(isoform PRIVATE core gpu imgui_lib)
+# Everything of the editor except main.cpp, as a library, so the module folders (asset, voxel,
+# plugins) add their panels and tools by simply placing sources there.
+file(
+    GLOB
+    EDITOR_SOURCES
+    CONFIGURE_DEPENDS
+    ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/*.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/asset/*.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/asset/*.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/voxel/*.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/voxel/*.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugins/*.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugins/*.h)
+add_library(editor STATIC ${EDITOR_SOURCES})
+target_link_libraries(editor PUBLIC core gpu imgui_lib)
+
+# Modules that are not in the tree yet get empty registration functions (moduleplaceholders.cpp).
+foreach(module asset voxel plugins)
+    if(TARGET ${module})
+        target_link_libraries(editor PUBLIC ${module})
+    endif()
+endforeach()
+if(TARGET asset)
+    target_compile_definitions(editor PRIVATE HAVE_ASSET_MODULE)
+endif()
+if(TARGET voxel)
+    target_compile_definitions(editor PRIVATE HAVE_VOXEL_MODULE)
+endif()
+if(TARGET plugins)
+    target_compile_definitions(editor PRIVATE HAVE_PLUGIN_MODULE)
+endif()
+
+# The program: main.cpp starts the window and the loop.
+add_executable(isoform WIN32 ${EMBEDDED_FONT_SOURCES} ${PROJECT_SOURCE_DIR}/src/main.cpp)
+target_link_libraries(isoform PRIVATE editor)
 if(MSVC)
     # A WIN32 program without a console window that still starts in main().
     target_link_options(isoform PRIVATE /ENTRY:mainCRTStartup)

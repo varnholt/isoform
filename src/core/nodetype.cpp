@@ -274,6 +274,16 @@ std::string unlocated(std::string_view origin, const std::string& message)
 }
 }  // namespace
 
+bool NodeType::isProfileModifier() const
+{
+   return (kind == NodeKind::Modifier) && (has_warp2d || has_adjust2d);
+}
+
+bool NodeType::isLift() const
+{
+   return (kind == NodeKind::Modifier) && has_lift;
+}
+
 int NodeType::parameterIndex(std::string_view parameter_name) const
 {
    for (auto i = 0u; i < parameters.size(); ++i)
@@ -394,6 +404,10 @@ std::optional<NodeType> parseNodeType(std::string_view text, NodeKind kind, std:
    type.has_adjust = definesFunction(type.code, "float", "adjust");
    type.has_combine = definesFunction(type.code, "float", "combine");
    type.has_weight = definesFunction(type.code, "float", "weight");
+   type.has_sdf2d = definesFunction(type.code, "float", "sdf2d");
+   type.has_warp2d = definesFunction(type.code, "vec2", "warp2d");
+   type.has_adjust2d = definesFunction(type.code, "float", "adjust2d");
+   type.has_lift = definesFunction(type.code, "float", "lift");
 
    switch (kind)
    {
@@ -405,9 +419,20 @@ std::optional<NodeType> parseNodeType(std::string_view text, NodeKind kind, std:
          }
          break;
       case NodeKind::Modifier:
-         if (!type.has_warp && !type.has_adjust)
+         if (!type.has_warp && !type.has_adjust && !type.has_warp2d && !type.has_adjust2d && !type.has_lift)
          {
-            error = unlocated(origin, "a modifier must define 'vec3 warp(vec3 p)' or 'float adjust(float d, vec3 p)'");
+            error = unlocated(
+               origin,
+               "a modifier must define 'vec3 warp(vec3 p)', 'float adjust(float d, vec3 p)', 'vec2 warp2d(vec2 p)', "
+               "'float adjust2d(float d, vec2 p)' or 'float lift(vec3 p)'"
+            );
+            return std::nullopt;
+         }
+         break;
+      case NodeKind::Profile:
+         if (!type.has_sdf2d)
+         {
+            error = unlocated(origin, "a profile must define 'float sdf2d(vec2 p)'");
             return std::nullopt;
          }
          break;

@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "editor/modelingtools.h"
 #include "editor/scenecommands.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
@@ -45,10 +46,16 @@ const char* iconFor(const std::string& id)
    return (it != icons.end()) ? it->second : ICON_FA_SHAPES;
 }
 
-std::string tooltipFor(const NodeType& type)
+std::string tooltipFor(const NodeType& type, bool drag_placement)
 {
-   std::string text =
-      type.name + "\n\nClick: create it at the focus point (view centre)\nAlt+click: create as Subtract\nCtrl+click: create as Intersect";
+   std::string text = type.name +
+                      (drag_placement ? "\n\nClick, then drag in the viewport: footprint, then height, click to finish"
+                                      : "\n\nClick: create it at the focus point (view centre)") +
+                      "\nDrag into the viewport: drop it there\nAlt+click: create as Subtract\nCtrl+click: create as Intersect";
+   if (type.kind == NodeKind::Profile)
+   {
+      text += "\n\nA 2D profile: it comes with an Extrude modifier, so it is a solid right away.";
+   }
    if (!type.parameters.empty())
    {
       text += "\n\nParameters:";
@@ -137,9 +144,31 @@ BooleanMode CreatePanel::drawModeToggle()
    return _create_mode;
 }
 
-bool CreatePanel::primitiveButton(const NodeType& type, float width)
+bool CreatePanel::primitiveButton(const NodeType& type, float width, bool armed)
 {
-   return tileButton(type.id.c_str(), iconFor(type.id), type.name, width, theme::text_dim);
+   return tileButton(type.id.c_str(), iconFor(type.id), type.name, width, armed ? theme::accent : theme::text_dim);
+}
+
+void CreatePanel::drawPlacementToggle()
+{
+   ImGui::AlignTextToFramePadding();
+   ImGui::TextUnformatted("Click places");
+   for (const bool drag : {false, true})
+   {
+      ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
+      const bool active = (_drag_placement == drag);
+      ImGui::PushStyleColor(ImGuiCol_Button, active ? theme::accent : theme::field_background);
+      ImGui::PushStyleColor(ImGuiCol_Text, active ? theme::text : theme::text_dim);
+      if (ImGui::Button(drag ? "By dragging" : "At centre"))
+      {
+         _drag_placement = drag;
+      }
+      ImGui::PopStyleColor(2);
+      widgets::tooltip(
+         drag ? "Click a shape, then drag in the viewport: footprint first, then the height. Esc stops."
+              : "Click a shape to create it at the centre of the view"
+      );
+   }
 }
 
 void CreatePanel::draw(EditorContext& context)
@@ -150,6 +179,7 @@ void CreatePanel::draw(EditorContext& context)
       return;
    }
    const BooleanMode mode = drawModeToggle();
+   drawPlacementToggle();
 
    const float spacing = ImGui::GetStyle().ItemSpacing.x;
    const float available = ImGui::GetContentRegionAvail().x;
@@ -159,8 +189,21 @@ void CreatePanel::draw(EditorContext& context)
    std::string category;
    bool first = true;
    int column = 0;
-   for (const NodeType* type : context.library.ofKind(NodeKind::Primitive))
+   std::vector<const NodeType*> types = context.library.ofKind(NodeKind::Primitive);
+   const std::vector<const NodeType*> profiles = context.library.ofKind(NodeKind::Profile);
+   const std::size_t primitive_count = types.size();
+   types.insert(types.end(), profiles.begin(), profiles.end());
+   for (std::size_t i = 0; i < types.size(); ++i)
    {
+      const NodeType* type = types[i];
+      if (i == primitive_count)
+      {
+         // Profiles get their own section, so it is clear they start flat and become solid through the stack.
+         widgets::sectionHeading("2D Profiles");
+         category = type->category;
+         first = false;
+         column = 0;
+      }
       if (first || (type->category != category))
       {
          first = false;
@@ -172,11 +215,28 @@ void CreatePanel::draw(EditorContext& context)
       {
          ImGui::SameLine();
       }
-      if (primitiveButton(*type, width))
+      const bool armed = (context.active_tool == modelingtools::create_tool_id) && (context.create_type_id == type->id);
+      if (primitiveButton(*type, width, armed))
       {
-         scenecommands::createShape(context.document, context.library, *type, mode, context.focus_point());
+         if (_drag_placement)
+         {
+            context.create_type_id = type->id;
+            context.create_mode = mode;
+            context.active_tool = modelingtools::create_tool_id;
+         }
+         else
+         {
+            modelingtools::createObject(context, *type, mode, context.focus_point());
+         }
       }
-      widgets::tooltip(tooltipFor(*type).c_str());
+      if (ImGui::BeginDragDropSource())
+      {
+         ImGui::SetDragDropPayload(create_payload, type->id.c_str(), type->id.size() + 1);
+         context.create_mode = mode;
+         ImGui::Text("%s  %s", iconFor(type->id), type->name.c_str());
+         ImGui::EndDragDropSource();
+      }
+      widgets::tooltip(tooltipFor(*type, _drag_placement).c_str());
       column = (column + 1) % columns;
    }
 

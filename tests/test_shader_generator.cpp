@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -72,9 +73,38 @@ Scene sceneWithEveryNode(const NodeLibrary& library)
       }
    }
    auto* first_shape = &scene.root().children.front().children.front();
+   std::vector<const NodeType*> lifts;
+   std::vector<NodeInstance> profile_modifiers;
    for (const auto* modifier : library.ofKind(NodeKind::Modifier))
    {
-      first_shape->modifiers.push_back(NodeInstance::fromType(*modifier));
+      if (modifier->isLift())
+      {
+         lifts.push_back(modifier);
+         continue;
+      }
+      if (modifier->isProfileModifier())
+      {
+         profile_modifiers.push_back(NodeInstance::fromType(*modifier));
+      }
+      if (modifier->has_warp || modifier->has_adjust)
+      {
+         first_shape->modifiers.push_back(NodeInstance::fromType(*modifier));
+      }
+   }
+
+   // every profile becomes a solid through one of the lifts, with every 2D modifier below it
+   const auto profiles = library.ofKind(NodeKind::Profile);
+   const auto profile_group = scene.insert(scene.makeGroup("profiles", *library.find("union")), root_id, 0);
+   for (auto i = 0u; i < std::max(profiles.size(), lifts.size()); ++i)
+   {
+      if (profiles.empty() || lifts.empty())
+      {
+         break;
+      }
+      auto shape = scene.makeShape(*profiles[i % profiles.size()], *library.find("union"));
+      shape.modifiers = profile_modifiers;
+      shape.modifiers.push_back(NodeInstance::fromType(*lifts[i % lifts.size()]));
+      scene.insert(shape, profile_group, static_cast<int>(i));
    }
    scene.root().children.front().modifiers.push_back(NodeInstance::fromType(*library.find("twist")));
    return scene;
@@ -252,7 +282,11 @@ TEST_CASE(shaderGeneratorCoversTheWholeLibrary)
    }
    for (const auto* type : library.ofKind(NodeKind::Modifier))
    {
-      CHECK(contains(baked.code, "mod_" + type->id + "_"));
+      CHECK(contains(baked.code, "mod_" + type->id + "_") || (type->isLift() && contains(baked.code, "float lift_")));
+   }
+   for (const auto* type : library.ofKind(NodeKind::Profile))
+   {
+      CHECK(contains(baked.code, "prof_" + type->id + "_sdf2d("));
    }
 
    const auto shading = embeddedText("shaders/shading.glsl");

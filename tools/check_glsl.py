@@ -1,11 +1,15 @@
 """Compiles the generated shaders with glslangValidator to catch GLSL errors.
 
-Usage: python tools/check_glsl.py [--build-dir build] [--validator path] [files ...]
+Usage: python tools/check_glsl.py [--build-dir build] [--validator path] [--library] [files ...]
 
 Without files it runs the core tests with SHADER_DUMP_DIR set, which makes them write the code they
 generate (a scene using every library node), and compiles that:
   *.glsl  a Shadertoy image tab, compiled as GLSL ES 3.00 with Shadertoy's uniforms around it
   *.frag  scene code plus shaders/shading.glsl, compiled as GLSL 4.50 like the viewport uses it
+
+With --library it compiles every node file under library/ on its own instead, as GLSL 4.50 and as
+GLSL ES 3.00: the parameters from the file's header become uniforms, lifts get a stub profile(), and a
+main() calls the entry points. Files given after --library are checked instead of the whole folder.
 
 The compiler is glslangValidator when one is found (Vulkan SDK, or
 https://github.com/KhronosGroup/glslang/releases; on PATH, in GLSLANG_VALIDATOR or via --validator).
@@ -57,6 +61,64 @@ void main()
    viewport_color = vec4(toDisplay(color), 1.0);
 }
 """
+
+
+LIBRARY_HEADERS = {
+    "es300": "#version 300 es\nprecision highp float;\nprecision highp int;\nout vec4 library_color;\n",
+    "glsl450": "#version 450\nlayout(location = 0) out vec4 library_color;\n",
+}
+PARAMETER_TYPES = {"float": "float", "vec2": "vec2", "vec3": "vec3", "bool": "int"}
+PROFILE_STUB = "float profile(vec2 q)\n{\n   return length(q) - 1.0;\n}\n"
+# entry point -> expression that calls it in the stub main()
+ENTRY_CALLS = {
+    "sdf": "sdf(vec3(0.5))",
+    "warp": "warp(vec3(0.5)).x",
+    "adjust": "adjust(0.5, vec3(0.5))",
+    "combine": "combine(0.5, 0.25)",
+    "weight": "weight(0.5, 0.25)",
+    "sdf2d": "sdf2d(vec2(0.5))",
+    "warp2d": "warp2d(vec2(0.5)).x",
+    "adjust2d": "adjust2d(0.5, vec2(0.5))",
+    "lift": "lift(vec3(0.5))",
+}
+
+
+def library_stub_source(path, target):
+    """Returns one library node file as a complete fragment shader for a target."""
+    import re
+
+    text = path.read_text()
+    declarations = []
+    code_lines = []
+    in_header = True
+    for line in text.splitlines():
+        stripped = line.strip()
+        if in_header and (not stripped or stripped.startswith("// @")):
+            if stripped.startswith("// @param "):
+                name, kind = stripped[len("// @param "):].split()[:2]
+                declarations.append(f"uniform {PARAMETER_TYPES[kind]} {name};")
+            continue
+        in_header = False
+        code_lines.append(line)
+    code = "\n".join(code_lines)
+    calls = [call for entry, call in ENTRY_CALLS.items() if re.search(r"\b" + entry + r"\s*\(", code)]
+    stub = PROFILE_STUB if re.search(r"\bfloat\s+lift\s*\(", code) else ""
+    main = "void main()\n{\n   float v = 0.0;\n" + "".join(f"   v += {call};\n" for call in calls)
+    main += "   library_color = vec4(v);\n}\n"
+    return LIBRARY_HEADERS[target] + "\n".join(declarations) + "\n" + stub + code + "\n" + main
+
+
+def check_library(compiler, files):
+    results = []
+    for path in files:
+        for target in LIBRARY_HEADERS:
+            ok, log = compiler.compile(f"{path.stem}_{target}", library_stub_source(path, target))
+            relative = path.resolve().relative_to(ROOT) if path.resolve().is_relative_to(ROOT) else path
+            print(f"{'ok  ' if ok else 'FAIL'}  {target:8} {relative}")
+            if not ok and log.strip():
+                print(log)
+            results.append(ok)
+    return results
 
 
 def find_validator(explicit):
@@ -170,6 +232,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--build-dir", default="build")
     parser.add_argument("--validator", help="path to glslangValidator")
+    parser.add_argument("--library", action="store_true", help="compile each library node file on its own")
     parser.add_argument("files", nargs="*", type=Path, help="shaders to check instead of the generated ones")
     args = parser.parse_args()
 
@@ -180,6 +243,15 @@ def main():
     with tempfile.TemporaryDirectory() as temporary:
         work_folder = Path(temporary)
         files = args.files
+        if args.library:
+            compiler = make_compiler(args.validator, work_folder)
+            if compiler is None:
+                return 2
+            results = check_library(compiler, files or sorted((ROOT / "library").rglob("*.glsl")))
+            if isinstance(compiler, DriverCompiler):
+                compiler.close()
+            print(f"{results.count(True)} of {len(results)} compiled")
+            return 0 if all(results) else 1
         if not files:
             dump_folder = work_folder / "generated"
             if not dump_generated_shaders(build_dir, dump_folder):

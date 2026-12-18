@@ -11,6 +11,8 @@
 #include <string>
 #include <vector>
 
+#include "core/stackrules.h"
+#include "editor/editorextensions.h"
 #include "editor/scenecommands.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
@@ -35,6 +37,37 @@ constexpr float min_scale = 0.001f;
 constexpr float max_scale = 1000.0f;
 constexpr float max_stack_rows = 8.0f;
 constexpr float mode_button_alpha = 0.35f;
+constexpr float lift_line_thickness = 2.0f;
+constexpr float problem_banner_alpha = 0.85f;
+
+/// \brief returns the index of the modifier that lifts a profile into a solid, or -1.
+int liftIndex(const SceneObject& object, const NodeLibrary& library)
+{
+   for (std::size_t i = 0; i < object.modifiers.size(); ++i)
+   {
+      const NodeType* type = library.find(object.modifiers[i].type_id);
+      if ((type != nullptr) && type->isLift())
+      {
+         return static_cast<int>(i);
+      }
+   }
+   return -1;
+}
+
+/// \brief explains in plain words why a modifier cannot go at an insert position.
+std::string refusalReason(const SceneObject& object, const NodeLibrary& library, const NodeType& modifier, int position)
+{
+   if (modifier.isLift())
+   {
+      return (liftIndex(object, library) >= 0) ? "This shape already has a modifier that makes it a solid."
+                                               : "Extrude, Revolve and Sweep work on 2D profiles only.";
+   }
+   if (spaceAt(object, library, position) == StackSpace::Profile2d)
+   {
+      return "Below the lift the shape is still 2D: only 2D modifiers fit here. Select an entry above the lift to add 3D modifiers.";
+   }
+   return "This is a 2D modifier: it works only below the lift of a 2D profile.";
+}
 
 void drawMissingType(const NodeInstance& instance)
 {
@@ -53,6 +86,7 @@ void ModifyPanel::draw(EditorContext& context)
       ImGui::End();
       return;
    }
+   drawToolOptions(context);
    SceneObject* object = context.document.scene().find(context.document.primary());
    if (object == nullptr)
    {
@@ -79,6 +113,7 @@ void ModifyPanel::draw(EditorContext& context)
 
    drawName(context, *object);
    drawOperation(context, *object);
+   drawStackProblem(context, *object);
    drawModifierList(context, *object);
    drawStack(context, *object);
    // The stack can change while it is drawn (delete, reorder), so the object is looked up again.
@@ -182,6 +217,20 @@ void ModifyPanel::drawModifierList(EditorContext& context, SceneObject& object)
          ImGui::SeparatorText(category.c_str());
          for (const NodeType* type : types)
          {
+            const int position = _stack_index + 1;
+            const bool allowed = canInsertModifier(object, context.library, *type, position);
+            if (!allowed)
+            {
+               // Shown greyed rather than hidden, so people learn where a modifier would fit.
+               ImGui::BeginDisabled();
+               ImGui::Selectable(type->name.c_str());
+               ImGui::EndDisabled();
+               if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+               {
+                  ImGui::SetTooltip("%s", refusalReason(object, context.library, *type, position).c_str());
+               }
+               continue;
+            }
             if (ImGui::Selectable(type->name.c_str()))
             {
                // As in 3ds Max, a new modifier goes directly above the selected stack entry.
@@ -205,6 +254,7 @@ void ModifyPanel::drawStack(EditorContext& context, SceneObject& object)
    const float rows = std::min(static_cast<float>(object.modifiers.size() + 1), max_stack_rows);
    std::optional<int> remove_index;
    std::optional<std::pair<int, int>> reorder;
+   const int lift = liftIndex(object, context.library);
 
    ImGui::BeginChild("##stack", {0, rows * row_height + 2.0f * ImGui::GetStyle().WindowPadding.y}, ImGuiChildFlags_Borders);
    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {ImGui::GetStyle().ItemSpacing.x, 0});
@@ -285,6 +335,18 @@ void ModifyPanel::drawStack(EditorContext& context, SceneObject& object)
          widgets::tooltip("Remove this modifier");
       }
       ImGui::PopStyleColor();
+      if ((lift >= 0) && (index == lift))
+      {
+         // The line between a profile's 2D part and its solid part, so the order of the stack makes sense.
+         ImDrawList* draw = ImGui::GetWindowDrawList();
+         const float bottom = row_start.y + row_height;
+         const float right = row_start.x + ImGui::GetContentRegionAvail().x;
+         draw->AddLine({row_start.x, bottom}, {right, bottom}, theme::color(theme::accent), theme::px(lift_line_thickness));
+         const char* label = "3D above / 2D below";
+         const ImVec2 size = ImGui::CalcTextSize(label);
+         const ImVec2 at{right - size.x - row_height - ImGui::GetStyle().ItemSpacing.x, bottom - size.y};
+         draw->AddText(at, theme::color(theme::accent), label);
+      }
       ImGui::SetCursorScreenPos({row_start.x, row_start.y + row_height});
       ImGui::Dummy({0, 0});
       ImGui::PopID();
@@ -397,4 +459,44 @@ void ModifyPanel::drawMaterial(EditorContext& context, SceneObject& object)
    {
       context.document.touch();
    }
+}
+
+void ModifyPanel::drawToolOptions(EditorContext& context)
+{
+   if ((context.extensions == nullptr) || context.active_tool.empty())
+   {
+      return;
+   }
+   const ViewportToolExtension* tool = context.extensions->findTool(context.active_tool);
+   if (tool == nullptr)
+   {
+      return;
+   }
+   widgets::sectionHeading((tool->icon + "  " + tool->name).c_str());
+   if (tool->draw_options)
+   {
+      tool->draw_options(context);
+   }
+   if (ImGui::Button(ICON_FA_XMARK "  Stop tool"))
+   {
+      context.active_tool.clear();
+   }
+   widgets::tooltip("Ends the tool and goes back to selecting (Esc or right-click in the viewport)");
+   ImGui::Separator();
+}
+
+void ModifyPanel::drawStackProblem(EditorContext& context, const SceneObject& object)
+{
+   const std::string problem = stackProblem(object, context.library);
+   if (problem.empty())
+   {
+      return;
+   }
+   ImGui::PushStyleColor(ImGuiCol_ChildBg, theme::color(theme::danger, problem_banner_alpha));
+   ImGui::BeginChild("##stack_problem", {0, 0}, ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
+   ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32_WHITE);
+   ImGui::TextWrapped(ICON_FA_TRIANGLE_EXCLAMATION "  %s", problem.c_str());
+   ImGui::PopStyleColor();
+   ImGui::EndChild();
+   ImGui::PopStyleColor();
 }

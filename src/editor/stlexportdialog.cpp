@@ -63,8 +63,16 @@ std::string StlExportDialog::progress() const
 void StlExportDialog::measure(EditorContext& context, VolumeSampler& sampler)
 {
    const Scene& scene = context.document.scene();
-   const GeneratedScene code = generateSceneCode(scene, context.library, ParameterBinding::Baked);
    _measure_error.clear();
+   if (context.scene_bounds != nullptr)
+   {
+      _bounds = context.scene_bounds->sceneBounds();
+      if (_bounds.has_value())
+      {
+         return;
+      }
+   }
+   const GeneratedScene code = generateSceneCode(scene, context.library, ParameterBinding::Baked);
    _bounds = sampler.findBounds(code, scenecommands::searchBox(scene), _measure_error);
 }
 

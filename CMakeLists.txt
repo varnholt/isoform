@@ -86,6 +86,12 @@ find_package(OpenGL REQUIRED)
 # editor (the program) and tests.
 add_subdirectory(src/core)
 add_subdirectory(src/gpu)
+# Optional modules, built when their folder is there; the editor links them when the targets exist.
+foreach(module asset voxel plugins)
+    if(EXISTS ${PROJECT_SOURCE_DIR}/src/${module}/CMakeLists.txt)
+        add_subdirectory(src/${module})
+    endif()
+endforeach()
 add_subdirectory(src/editor)
 if(BUILD_TESTS)
     enable_testing()

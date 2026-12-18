@@ -10,6 +10,7 @@
 #include "editor/createpanel.h"
 #include "editor/document.h"
 #include "editor/editorcontext.h"
+#include "editor/editorextensions.h"
 #include "editor/logwindow.h"
 #include "editor/mainmenu.h"
 #include "editor/modifypanel.h"
@@ -21,6 +22,7 @@
 #include "editor/stlexportdialog.h"
 #include "editor/toolbar.h"
 #include "editor/viewportpanel.h"
+#include "gpu/scenebounds.h"
 #include "gpu/volumesampler.h"
 
 struct GLFWwindow;
@@ -56,6 +58,10 @@ public:
    /// \brief selects one object, or nothing with -1.
    void select(int id);
 
+   /// \brief starts a viewport tool and plays mouse steps to it, for checks without a person at the screen.
+   /// \param create_type_id the shape the drag-creation tool places, may be empty
+   void playTool(const std::string& tool_id, const std::string& create_type_id, std::vector<ScriptedMouse> steps);
+
    /// \brief writes settings.json next to the program.
    void saveSettings();
 
@@ -70,6 +76,8 @@ private:
    };
 
    void drawDockspace();
+   void drawExtensionPanels();
+   void handleToolShortcuts();
    void buildDefaultLayout(unsigned int dockspace_id);
    void drawUnsavedChangesPrompt();
    void handleShortcuts();
@@ -87,6 +95,8 @@ private:
    Document _document;
    CommandQueue _commands;
    LogWindow _log;
+   EditorExtensions _extensions;
+   SceneBounds _scene_bounds;
    EditorContext _context;
 
    MainMenu _menu;

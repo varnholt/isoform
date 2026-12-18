@@ -21,6 +21,7 @@
 #include "core/shadergenerator.h"
 #include "core/shadertoyexport.h"
 #include "gpu/gl.h"
+#include "gpu/scenebounds.h"
 #include "gpu/shaderprogram.h"
 #include "gpu/viewportrenderer.h"
 #include "gpu/volumesampler.h"
@@ -48,6 +49,19 @@ constexpr float orthographic_half_height_mm = 40.0f;
 constexpr float twist_angle_degrees = 60.0f;
 constexpr float twist_height_mm = 40.0f;
 constexpr glm::vec3 sphere_center{22.0f, -22.0f, 26.0f};
+// the twisted test scene is about 85 mm across; a box much larger means the twist's halo was taken for surface
+constexpr float twist_search_half_extent_mm = 2000.0f;
+constexpr float twisted_scene_max_size_mm = 120.0f;
+constexpr float reference_cell_mm = 1.0f;
+constexpr float reference_half_extent_mm = 100.0f;
+// culling checks: far-away cutters and a grid around everything
+constexpr float far_offset_mm = 150.0f;
+constexpr float side_offset_mm = 90.0f;
+constexpr float small_radius_mm = 8.0f;
+constexpr float comparison_cell_mm = 1.0f;
+constexpr float near_surface_mm = 2.0f;  // distances and ids must match exactly within this band
+constexpr float value_tolerance_mm = 1e-3f;
+constexpr float bounds_budget_ms = 1000.0f;
 
 struct TestScene
 {
@@ -342,6 +356,209 @@ bool checkMesh(const TestScene& test, const NodeLibrary& library)
    return true;
 }
 
+// Twist shrinks distances far from its axis; the measured box must still be close to the real object and hold every
+// inside sample of a fine reference grid.
+bool checkTwistBounds(const TestScene& test, const NodeLibrary& library)
+{
+   VolumeSampler sampler;
+   std::string error;
+   if (!sampler.initialize(error))
+   {
+      std::printf("twist bounds: initialize failed:\n%s\n", error.c_str());
+      return false;
+   }
+   const auto generated = generateSceneCode(test.scene, library, ParameterBinding::Live);
+   const auto start = std::chrono::steady_clock::now();
+   const auto box =
+      sampler.findBounds(generated, Bounds{glm::vec3(-twist_search_half_extent_mm), glm::vec3(twist_search_half_extent_mm)}, error);
+   const auto milliseconds = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+   if (!box)
+   {
+      std::printf("twist bounds: nothing found %s\n", error.c_str());
+      return false;
+   }
+
+   DistanceGrid grid;
+   grid.cell_size = reference_cell_mm;
+   grid.origin = glm::vec3(-reference_half_extent_mm);
+   grid.size = glm::ivec3(static_cast<int>(2.0f * reference_half_extent_mm / reference_cell_mm) + 1);
+   if (!sampler.sample(generated, grid, error))
+   {
+      std::printf("twist bounds: reference sampling failed:\n%s\n", error.c_str());
+      return false;
+   }
+   auto all_inside_held = true;
+   for (int z = 0; z < grid.size.z; z++)
+   {
+      for (int y = 0; y < grid.size.y; y++)
+      {
+         for (int x = 0; x < grid.size.x; x++)
+         {
+            const auto position = grid.origin + glm::vec3(x, y, z) * grid.cell_size;
+            const auto held = glm::all(glm::greaterThanEqual(position, box->min)) && glm::all(glm::lessThanEqual(position, box->max));
+            all_inside_held = all_inside_held && ((grid.at(x, y, z) > 0.0f) || held);
+         }
+      }
+   }
+   const auto size = box->max - box->min;
+   const auto tight = std::max({size.x, size.y, size.z}) < twisted_scene_max_size_mm;
+   std::printf(
+      "twist bounds: %.1f x %.1f x %.1f mm in %.1f ms, holds every inside sample: %s, tight: %s\n",
+      size.x,
+      size.y,
+      size.z,
+      milliseconds,
+      all_inside_held ? "yes" : "no",
+      tight ? "yes" : "no"
+   );
+   return all_inside_held && tight;
+}
+
+// samples mapSurface's object id at every grid point into a buffer
+std::vector<float> sampleObjectIds(const GeneratedScene& scene, const DistanceGrid& grid)
+{
+   constexpr auto id_sampler_code = R"(
+layout(local_size_x = 64) in;
+layout(std430, binding = 1) writeonly buffer SampledIds
+{
+   float ids[];
+};
+uniform vec3 u_origin;
+uniform float u_cell_size;
+uniform ivec3 u_size;
+void main()
+{
+   int index = int(gl_GlobalInvocationID.x);
+   if (index >= u_size.x * u_size.y * u_size.z)
+   {
+      return;
+   }
+   ivec3 k = ivec3(index % u_size.x, (index / u_size.x) % u_size.y, index / (u_size.x * u_size.y));
+   ids[index] = mapSurface(u_origin + vec3(k) * u_cell_size).object_id;
+}
+)";
+   constexpr int group_size = 64;
+   ShaderProgram program;
+   std::string log;
+   if (!program.buildCompute({"#version 450\n", scene.code, id_sampler_code}, log))
+   {
+      std::printf("culling: id sampler failed:\n%s\n", log.c_str());
+      return {};
+   }
+   const auto count = static_cast<std::size_t>(grid.size.x) * static_cast<std::size_t>(grid.size.y) * static_cast<std::size_t>(grid.size.z);
+   GLuint buffers[2] = {0, 0};
+   glCreateBuffers(2, buffers);
+   glNamedBufferData(
+      buffers[0],
+      static_cast<GLsizeiptr>(std::max<std::size_t>(scene.parameters.size(), 1) * sizeof(float)),
+      scene.parameters.empty() ? nullptr : scene.parameters.data(),
+      GL_DYNAMIC_DRAW
+   );
+   glNamedBufferData(buffers[1], static_cast<GLsizeiptr>(count * sizeof(float)), nullptr, GL_DYNAMIC_READ);
+   glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, buffers[0]);
+   glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, buffers[1]);
+   glProgramUniform3f(program.id(), program.uniformLocation("u_origin"), grid.origin.x, grid.origin.y, grid.origin.z);
+   glProgramUniform1f(program.id(), program.uniformLocation("u_cell_size"), grid.cell_size);
+   glProgramUniform3i(program.id(), program.uniformLocation("u_size"), grid.size.x, grid.size.y, grid.size.z);
+   glUseProgram(program.id());
+   glDispatchCompute(static_cast<GLuint>((count + group_size - 1) / group_size), 1, 1);
+   glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+   std::vector<float> ids(count);
+   glGetNamedBufferSubData(buffers[1], 0, static_cast<GLsizeiptr>(count * sizeof(float)), ids.data());
+   glUseProgram(0);
+   glDeleteBuffers(2, buffers);
+   return ids;
+}
+
+// adds a far subtracted sphere, a group whose intersecting cutter is far away and a far added sphere to the test scene
+Scene cullingScene(const TestScene& test, const NodeLibrary& library)
+{
+   auto scene = test.scene;
+   const auto& sphere_type = requireType(library, "sphere");
+   const auto add_sphere = [&](const char* operation, const glm::vec3& position, int parent)
+   {
+      auto sphere = scene.makeShape(sphere_type, requireType(library, operation));
+      setValue(sphere.shape, sphere_type, "radius", glm::vec3(small_radius_mm, 0.0f, 0.0f));
+      sphere.transform.position = position;
+      scene.insert(sphere, parent, static_cast<int>(scene.find(parent)->children.size()));
+   };
+   add_sphere("subtract_smooth", {far_offset_mm, 0.0f, 12.0f}, 0);
+   const auto group =
+      scene.insert(scene.makeGroup("Clipped", requireType(library, "union")), 0, static_cast<int>(scene.root().children.size()));
+   add_sphere("union", {0.0f, side_offset_mm, 10.0f}, group);
+   add_sphere("intersect", {-far_offset_mm, side_offset_mm, 10.0f}, group);
+   add_sphere("union", {0.0f, -side_offset_mm, 10.0f}, 0);
+   return scene;
+}
+
+// skipping far objects must not change the surface: same signs everywhere, same distances and ids near the surface
+bool checkCulling(const TestScene& test, const NodeLibrary& library)
+{
+   VolumeSampler sampler;
+   std::string error;
+   if (!sampler.initialize(error))
+   {
+      std::printf("culling: initialize failed:\n%s\n", error.c_str());
+      return false;
+   }
+   const auto scene = cullingScene(test, library);
+   SceneBounds bounds;
+   const auto start = std::chrono::steady_clock::now();
+   bounds.update(scene, library, sampler, bounds_budget_ms);
+   const auto milliseconds = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+   std::printf("culling: measured %zu objects in %.1f ms\n", bounds.objectBounds().size(), milliseconds);
+
+   const auto plain = generateSceneCode(scene, library, ParameterBinding::Live);
+   const auto culled = generateSceneCode(scene, library, ParameterBinding::Live, &bounds.objectBounds());
+   DistanceGrid reference;
+   reference.cell_size = comparison_cell_mm;
+   reference.origin = glm::vec3(-far_offset_mm - 2.0f * small_radius_mm, -side_offset_mm - 2.0f * small_radius_mm, -small_radius_mm);
+   reference.size = glm::ivec3((-2.0f * reference.origin) / comparison_cell_mm) + 1;
+   reference.size.z = static_cast<int>(4.0f * twist_height_mm / comparison_cell_mm);
+   auto skipped = reference;
+   if (!sampler.sample(plain, reference, error) || !sampler.sample(culled, skipped, error))
+   {
+      std::printf("culling: sampling failed:\n%s\n", error.c_str());
+      return false;
+   }
+   const auto plain_ids = sampleObjectIds(plain, reference);
+   const auto culled_ids = sampleObjectIds(culled, reference);
+   if (plain_ids.empty() || culled_ids.empty())
+   {
+      return false;
+   }
+
+   std::size_t sign_changes = 0;
+   std::size_t value_changes = 0;
+   std::size_t id_changes = 0;
+   std::size_t near_samples = 0;
+   std::size_t lower_values = 0;
+   for (std::size_t i = 0; i < reference.values.size(); ++i)
+   {
+      const auto a = reference.values[i];
+      const auto b = skipped.values[i];
+      sign_changes += ((a > 0.0f) != (b > 0.0f)) ? 1 : 0;
+      lower_values += (b > a + value_tolerance_mm) ? 1 : 0;
+      if (std::abs(a) < near_surface_mm)
+      {
+         ++near_samples;
+         value_changes += (std::abs(a - b) > value_tolerance_mm) ? 1 : 0;
+         id_changes += (plain_ids[i] != culled_ids[i]) ? 1 : 0;
+      }
+   }
+   std::printf(
+      "culling: %zu samples, %zu near the surface; sign changes %zu, near-surface distance changes %zu, id changes %zu, "
+      "values above the plain field %zu\n",
+      reference.values.size(),
+      near_samples,
+      sign_changes,
+      value_changes,
+      id_changes,
+      lower_values
+   );
+   return (sign_changes == 0) && (value_changes == 0) && (id_changes == 0) && (lower_values == 0) && (near_samples > 0);
+}
+
 // compiles the export as GLSL ES 3.00 (desktop GL 4.3+ accepts it) and renders it once
 bool checkShadertoy(const TestScene& test, const NodeLibrary& library, const std::filesystem::path& folder)
 {
@@ -460,6 +677,8 @@ int main(int argc, char** argv)
    auto ok = checkViewport(test, library, folder);
    ok = checkMesh(test, library) && ok;
    ok = checkShadertoy(test, library, folder) && ok;
+   ok = checkTwistBounds(test, library) && ok;
+   ok = checkCulling(test, library) && ok;
 
    glfwDestroyWindow(window);
    glfwTerminate();
