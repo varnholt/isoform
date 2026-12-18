@@ -6,8 +6,43 @@ primitives, booleans and a non-destructive modifier stack, then export them:
 - to Shadertoy, as one self-contained shader
 - to STL in millimetres, for 3D printing
 
+![The editor with the toy plane example](docs/images/toy_plane_editor.png)
+
 Everything stays editable: a box that was subtracted from a cylinder and twisted is still a box with a
 size you can change.
+
+## Workflow
+
+The toy plane in `examples/toy_plane.isoform` shows the common steps. Open it with File > Open to follow
+along.
+
+**Build from primitives.** Every part starts as a primitive from the Create panel. Select one, in the
+viewport or the Scene list, and its size and transform are number fields in the Modify panel: type a
+value, drag it, or step it with the arrows. The tyre is a chamfered cylinder, 25 mm in radius.
+
+![A tyre selected, its parameters in the Modify panel](docs/images/toy_plane_primitives.png)
+
+**Stack modifiers.** The canopy bubble is an ellipsoid with Stretch, Taper and Shell on top. Add one
+from the Modifier List; each entry can be switched off, reordered or removed, and the shape below
+stays editable.
+
+![The canopy with three modifiers in its stack](docs/images/toy_plane_modifier_stack.png)
+
+**Draw an outline.** The wing is an Outline profile with Extrude and Mirror. In the Top view, Edit
+points shows its points as handles: drag a point, click the outline to add one, and set exact values,
+smoothness and rounding in the point list.
+
+![Editing the wing outline in the Top view](docs/images/toy_plane_outline.png)
+
+**Paint with material layers.** The hull is dark blue with a cream stripe: a second Basic layer masked
+by height. Each layer has its own look, mask and Space.
+
+![The hull's material layers in the Modify panel](docs/images/toy_plane_materials.png)
+
+**Draft or full shading.** Draft shading (D) skips shadows and ambient occlusion and draws glass as
+one flat layer, for quick work on big scenes. Full shading shows the canopy as glass.
+
+![Draft shading on the left, full shading on the right](docs/images/toy_plane_draft_vs_full.png)
 
 ## Concepts
 
