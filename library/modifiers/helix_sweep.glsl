@@ -1,6 +1,7 @@
 // @node helix_sweep
 // @name Helix Sweep
 // @category 2D to 3D
+// @icon helix
 // @param radius float length 15 min=0 label="Helix radius"
 // @param pitch float length 10 min=0.01 label="Rise per turn"
 // @param turns float scalar 3 min=0.1 max=100 label="Turns"

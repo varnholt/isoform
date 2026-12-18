@@ -1,6 +1,7 @@
 // @node taper
 // @name Taper
 // @category Deform
+// @icon taper
 // @param amount float scalar 0.5 min=-0.99 max=0.99 label="Top scale change"
 // @param height float length 20 min=0.001 label="Over height"
 // @param curve float scalar 1 min=1 max=4 label="Curve (1 = straight)"

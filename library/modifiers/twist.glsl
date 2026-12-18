@@ -1,6 +1,7 @@
 // @node twist
 // @name Twist
 // @category Deform
+// @icon twist
 // @param angle float angle 90 label="Twist angle"
 // @param height float length 20 min=0.001 label="Over height"
 vec3 warp(vec3 p)

@@ -1,6 +1,7 @@
 // @node array_circular
 // @name Circular Array
 // @category Repeat
+// @icon circular_array
 // @param count float count 6 min=1 label="Copies"
 // @param radius float length 20 min=0 label="Circle radius"
 vec3 warp(vec3 p)

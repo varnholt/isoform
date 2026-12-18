@@ -1,6 +1,7 @@
 // @node radial_symmetry
 // @name Radial Symmetry
 // @category Repeat
+// @icon radial
 // @param folds float count 6 min=1 max=64 label="Copies"
 // @param rotation float angle 0 label="Rotation"
 vec3 warp(vec3 p)

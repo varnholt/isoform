@@ -1,6 +1,7 @@
 // @node transform_2d
 // @name Transform 2D
 // @category 2D
+// @icon move
 // @param shift vec2 length 0 0 label="Move"
 // @param rotation float angle 0 min=-360 max=360 label="Rotate"
 vec2 warp2d(vec2 p)

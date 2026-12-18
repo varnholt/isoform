@@ -1,6 +1,7 @@
 // @node ripple
 // @name Ripple
 // @category Surface
+// @icon ripple
 // @param amplitude float length 0.5 min=0
 // @param wavelength float length 8 min=0.001
 float adjust(float d, vec3 p)

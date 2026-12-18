@@ -81,6 +81,10 @@ float sdf(vec3 p)
   and a click sets it (`radius`, `ring`, `height`, `length`). Join parameters with `/` to give them the
   same value. Without `@create` a click places the shape at its default size.
 - `@order` sorts a node within its category in the Create panel.
+- `@icon <name>` gives a modifier its small icon in the Modifier List and the stack. Names: `bend`, `twist`,
+  `taper`, `stretch`, `mirror`, `grid_array`, `circular_array`, `radial`, `extrude`, `revolve`, `helix`,
+  `inflate`, `ripple`, `shell`, `slice`, `offset`, `outline`, `move`. Without it, or with another name, the
+  modifier gets a generic icon.
 - Materials (`library/materials`, user folder `nodes/materials`) define `Look material(SurfaceInfo info)`;
   masks (`library/masks`, `nodes/masks`) define `float mask(SurfaceInfo info)` returning 0..1. Both may call
   `noise`, `fbm`, `surfaceCurvature` and `surfaceOcclusion` from `shaders/surface.glsl`, and `map()`.

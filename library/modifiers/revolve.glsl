@@ -1,6 +1,7 @@
 // @node revolve
 // @name Revolve
 // @category 2D to 3D
+// @icon revolve
 // @param axis_offset float length 0 min=0 label="Distance from axis"
 // @param sweep float angle 360 min=1 max=360 label="Sweep angle"
 float lift(vec3 p)

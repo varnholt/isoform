@@ -153,6 +153,17 @@ TEST_CASE(labelsAndUnitsComeFromTheHeader)
    CHECK((mirror != nullptr) && (mirror->parameters[0].type == ParameterType::Bool));
 }
 
+TEST_CASE(iconComesFromTheHeader)
+{
+   const std::string warp = "vec3 warp(vec3 p) { return p; }\n";
+   std::string error;
+   const auto with_icon = parseNodeType("// @node a\n// @icon twist\n" + warp, NodeKind::Modifier, "test.glsl", error);
+   CHECK(with_icon && (with_icon->icon == "twist"));
+   const auto without_icon = parseNodeType("// @node a\n" + warp, NodeKind::Modifier, "test.glsl", error);
+   CHECK(without_icon && without_icon->icon.empty());
+   CHECK(parsesWithError("// @node a\n// @icon two words\n" + warp, NodeKind::Modifier, "@icon"));
+}
+
 TEST_CASE(operationsAreFoundPerMode)
 {
    const auto library = loadedLibrary();

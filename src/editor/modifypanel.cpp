@@ -14,6 +14,7 @@
 
 #include "core/stackrules.h"
 #include "editor/editorextensions.h"
+#include "editor/modifiericons.h"
 #include "editor/pointlisteditor.h"
 #include "editor/profileplane.h"
 #include "editor/scenecommands.h"
@@ -228,7 +229,7 @@ void ModifyPanel::drawModifierList(EditorContext& context, SceneObject& object)
             {
                // Shown greyed rather than hidden, so people learn where a modifier would fit.
                ImGui::BeginDisabled();
-               ImGui::Selectable(type->name.c_str());
+               modifiericons::selectable(*type);
                ImGui::EndDisabled();
                if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
                {
@@ -236,7 +237,7 @@ void ModifyPanel::drawModifierList(EditorContext& context, SceneObject& object)
                }
                continue;
             }
-            if (ImGui::Selectable(type->name.c_str()))
+            if (modifiericons::selectable(*type))
             {
                // As in 3ds Max, a new modifier goes directly above the selected stack entry.
                const int index = _stack_index + 1;
@@ -278,7 +279,7 @@ void ModifyPanel::drawStack(EditorContext& context, SceneObject& object)
          {
             ImGui::SetDragDropPayload(stack_payload, &index, sizeof(index));
             const NodeType* type = context.library.find(object.modifiers[static_cast<std::size_t>(index)].type_id);
-            ImGui::TextUnformatted((type != nullptr) ? type->name.c_str() : "Modifier");
+            ImGui::Text("%s  %s", modifiericons::glyphOf(type), (type != nullptr) ? type->name.c_str() : "Modifier");
             ImGui::EndDragDropSource();
          }
          if (ImGui::BeginDragDropTarget())
@@ -326,6 +327,8 @@ void ModifyPanel::drawStack(EditorContext& context, SceneObject& object)
          widgets::tooltip(modifier.enabled ? "On: click to turn the modifier off" : "Off: click to turn the modifier on");
          ImGui::SameLine(0, 0);
          const NodeType* type = context.library.find(modifier.type_id);
+         modifiericons::drawIcon(modifiericons::glyphOf(type), modifier.enabled ? theme::text_dim : theme::text_faint);
+         ImGui::SameLine(0, 0);
          ImGui::AlignTextToFramePadding();
          ImGui::PushStyleColor(ImGuiCol_Text, modifier.enabled ? theme::text : theme::text_faint);
          ImGui::TextUnformatted((type != nullptr) ? type->name.c_str() : modifier.type_id.c_str());

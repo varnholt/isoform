@@ -1,6 +1,7 @@
 // @node extrude
 // @name Extrude
 // @category 2D to 3D
+// @icon extrude
 // @param height float length 20 min=0 label="Height"
 // @param rounding float length 0 min=0 label="Cap rounding"
 // @param taper float scalar 0 min=0 max=0.95 label="Top shrink"

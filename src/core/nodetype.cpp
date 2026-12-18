@@ -390,6 +390,15 @@ std::optional<NodeType> parseNodeType(std::string_view text, NodeKind kind, std:
       {
          type.category = value;
       }
+      else if (key == "icon")
+      {
+         if (!isIdentifier(value))
+         {
+            error = located(origin, line_number, "@icon needs an icon name made of letters, digits and underscores");
+            return std::nullopt;
+         }
+         type.icon = value;
+      }
       else if (key == "order")
       {
          const auto* end = value.data() + value.size();

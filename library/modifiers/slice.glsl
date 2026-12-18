@@ -1,6 +1,7 @@
 // @node slice
 // @name Slice
 // @category Cut
+// @icon slice
 // @param normal vec3 scalar 0 0 1 label="Plane normal (removed side)"
 // @param offset float length 0 label="Plane offset"
 float adjust(float d, vec3 p)

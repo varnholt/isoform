@@ -1,6 +1,7 @@
 // @node bend
 // @name Bend
 // @category Deform
+// @icon bend
 // @param angle float angle 45 label="Bend angle"
 // @param span float length 40 min=0.001 label="Over length"
 vec3 warp(vec3 p)

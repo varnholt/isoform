@@ -1,6 +1,7 @@
 // @node elongate
 // @name Stretch
 // @category Deform
+// @icon stretch
 // @param amount vec3 length 10 0 0 min=0 label="Stretch X / Y / Z"
 vec3 warp(vec3 p)
 {

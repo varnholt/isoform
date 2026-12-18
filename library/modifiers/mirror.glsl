@@ -1,6 +1,7 @@
 // @node mirror
 // @name Mirror
 // @category Symmetry
+// @icon mirror
 // @space parent
 // @param mirror_x bool scalar 1 label="Mirror X"
 // @param mirror_y bool scalar 0 label="Mirror Y"
