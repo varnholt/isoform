@@ -7,5 +7,5 @@ add_test(NAME core_tests COMMAND core_tests)
 # Renders a small scene with the command line tool; fails when the view shows nothing. Needs an
 # OpenGL 4.5 driver, like gpu_check, so CI runs only core_tests.
 add_test(NAME cli_render
-         COMMAND isoform_cli render ${PROJECT_SOURCE_DIR}/examples/sample_scene.json --out
+         COMMAND isoform_cli render ${PROJECT_SOURCE_DIR}/examples/sample_scene.isoform --out
                  ${CMAKE_CURRENT_BINARY_DIR}/cli_render --views front --size 64)
