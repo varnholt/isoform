@@ -1,7 +1,7 @@
 {
  "format": "isoform-scene",
  "version": 1,
- "next_id": 90,
+ "next_id": 87,
  "objects": [
   {
    "id": 13,
@@ -179,31 +179,107 @@
      "operation": {
       "type": "union_smooth",
       "values": {
-       "radius": 8
+       "radius": 6
       }
      },
      "shape": {
-      "type": "ellipsoid",
+      "type": "outline",
       "values": {
-       "radii": [
-        7.5,
-        17,
-        30
+       "points": [
+        [
+         52.0,
+         100.0,
+         0.0
+        ],
+        [
+         60.0,
+         112.0,
+         999.0
+        ],
+        [
+         64.5,
+         122.0,
+         999.0
+        ],
+        [
+         68.0,
+         131.0,
+         999.0
+        ],
+        [
+         71.0,
+         136.5,
+         999.0
+        ],
+        [
+         75.5,
+         140.0,
+         999.0
+        ],
+        [
+         81.0,
+         141.2,
+         999.0
+        ],
+        [
+         86.5,
+         140.0,
+         999.0
+        ],
+        [
+         91.0,
+         136.5,
+         999.0
+        ],
+        [
+         94.5,
+         131.5,
+         999.0
+        ],
+        [
+         97.4,
+         125.0,
+         999.0
+        ],
+        [
+         98.8,
+         118.0,
+         999.0
+        ],
+        [
+         100.0,
+         110.0,
+         999.0
+        ],
+        [
+         100.4,
+         100.0,
+         0.0
+        ]
        ]
       }
      },
      "transform": {
       "position": [
-       0,
-       80,
-       112
-      ],
-      "rotation_degrees": [
-       -10,
+       -7.25,
        0,
        0
+      ],
+      "rotation_degrees": [
+       90,
+       0,
+       90
       ]
      },
+     "modifiers": [
+      {
+       "type": "extrude",
+       "values": {
+        "height": 14.5,
+        "rounding": 5.0
+       }
+      }
+     ],
      "material": [
       {
        "look": {
@@ -1416,7 +1492,7 @@
    ]
   },
   {
-   "id": 45,
+   "id": 43,
    "name": "Wings",
    "kind": "group",
    "operation": {
@@ -1442,19 +1518,121 @@
       "type": "union"
      },
      "shape": {
-      "type": "rectangle",
+      "type": "outline",
       "values": {
-       "size": [
-        244.0,
-        80.0
-       ],
-       "rounding": 30
+       "points": [
+        [
+         -5.0,
+         -84.5,
+         0.0
+        ],
+        [
+         55.0,
+         -84.2,
+         999.0
+        ],
+        [
+         75.0,
+         -83.2,
+         999.0
+        ],
+        [
+         90.0,
+         -81.0,
+         999.0
+        ],
+        [
+         100.0,
+         -79.5,
+         999.0
+        ],
+        [
+         108.0,
+         -77.2,
+         999.0
+        ],
+        [
+         114.0,
+         -74.2,
+         999.0
+        ],
+        [
+         118.5,
+         -71.5,
+         999.0
+        ],
+        [
+         121.2,
+         -67.0,
+         999.0
+        ],
+        [
+         121.8,
+         -60.0,
+         999.0
+        ],
+        [
+         121.2,
+         -47.0,
+         999.0
+        ],
+        [
+         120.2,
+         -31.0,
+         7.0
+        ],
+        [
+         116.0,
+         -25.0,
+         999.0
+        ],
+        [
+         110.0,
+         -20.5,
+         999.0
+        ],
+        [
+         100.0,
+         -15.5,
+         999.0
+        ],
+        [
+         90.0,
+         -12.0,
+         999.0
+        ],
+        [
+         80.0,
+         -8.8,
+         999.0
+        ],
+        [
+         70.0,
+         -6.8,
+         999.0
+        ],
+        [
+         58.0,
+         -4.8,
+         999.0
+        ],
+        [
+         45.0,
+         -3.6,
+         999.0
+        ],
+        [
+         -5.0,
+         -3.6,
+         0.0
+        ]
+       ]
       }
      },
      "transform": {
       "position": [
        0,
-       -44.5,
+       0,
        70.0
       ],
       "rotation_degrees": [
@@ -1469,6 +1647,14 @@
        "values": {
         "height": 19.0,
         "rounding": 8.5
+       }
+      },
+      {
+       "type": "mirror",
+       "values": {
+        "mirror_x": true,
+        "mirror_y": false,
+        "mirror_z": false
        }
       }
      ],
@@ -1490,96 +1676,7 @@
      ]
     },
     {
-     "id": 36,
-     "name": "Tip sweep",
-     "kind": "group",
-     "operation": {
-      "type": "subtract_smooth",
-      "values": {
-       "radius": 3
-      }
-     },
-     "transform": {
-      "position": [
-       0,
-       0,
-       0
-      ],
-      "rotation_degrees": [
-       0,
-       0,
-       0
-      ]
-     },
-     "children": [
-      {
-       "id": 34,
-       "name": "Sweep inner",
-       "operation": {
-        "type": "union"
-       },
-       "shape": {
-        "type": "box",
-        "values": {
-         "box_length": 30,
-         "width": 60,
-         "height": 40
-        }
-       },
-       "transform": {
-        "position": [
-         84.6,
-         5.3,
-         60.0
-        ],
-        "rotation_degrees": [
-         0,
-         0,
-         -18
-        ]
-       }
-      },
-      {
-       "id": 35,
-       "name": "Sweep outer",
-       "operation": {
-        "type": "union"
-       },
-       "shape": {
-        "type": "box",
-        "values": {
-         "box_length": 30,
-         "width": 50,
-         "height": 40
-        }
-       },
-       "transform": {
-        "position": [
-         120.8,
-         -11.2,
-         60.0
-        ],
-        "rotation_degrees": [
-         0,
-         0,
-         -33.4
-        ]
-       }
-      }
-     ],
-     "modifiers": [
-      {
-       "type": "mirror",
-       "values": {
-        "mirror_x": true,
-        "mirror_y": false,
-        "mirror_z": false
-       }
-      }
-     ]
-    },
-    {
-     "id": 44,
+     "id": 42,
      "name": "Wing grooves",
      "kind": "group",
      "operation": {
@@ -1599,7 +1696,7 @@
      },
      "children": [
       {
-       "id": 37,
+       "id": 34,
        "name": "Spanwise",
        "operation": {
         "type": "union"
@@ -1643,7 +1740,7 @@
        ]
       },
       {
-       "id": 38,
+       "id": 35,
        "name": "Trailing",
        "operation": {
         "type": "union"
@@ -1687,7 +1784,7 @@
        ]
       },
       {
-       "id": 39,
+       "id": 36,
        "name": "Tip line",
        "operation": {
         "type": "union"
@@ -1714,7 +1811,7 @@
        }
       },
       {
-       "id": 42,
+       "id": 39,
        "name": "Tip curve",
        "kind": "group",
        "operation": {
@@ -1734,7 +1831,7 @@
        },
        "children": [
         {
-         "id": 40,
+         "id": 37,
          "name": "Arc",
          "operation": {
           "type": "union"
@@ -1760,7 +1857,7 @@
          }
         },
         {
-         "id": 41,
+         "id": 38,
          "name": "Outboard",
          "operation": {
           "type": "union"
@@ -1789,7 +1886,7 @@
        ]
       },
       {
-       "id": 43,
+       "id": 40,
        "name": "Bolt recess",
        "operation": {
         "type": "union"
@@ -1813,6 +1910,51 @@
          0
         ]
        }
+      },
+      {
+       "id": 41,
+       "name": "Vents",
+       "operation": {
+        "type": "union"
+       },
+       "shape": {
+        "type": "chamfer_box",
+        "values": {
+         "box_length": 2.0,
+         "width": 20,
+         "height": 4.4,
+         "fillet": 0.6
+        }
+       },
+       "transform": {
+        "position": [
+         66,
+         -74.5,
+         70.0
+        ],
+        "rotation_degrees": [
+         0,
+         0,
+         0
+        ]
+       },
+       "modifiers": [
+        {
+         "type": "array_grid",
+         "values": {
+          "count": [
+           1,
+           3,
+           1
+          ],
+          "spacing": [
+           1,
+           3.3,
+           1
+          ]
+         }
+        }
+       ]
       }
      ],
      "modifiers": [
@@ -1829,7 +1971,7 @@
    ]
   },
   {
-   "id": 50,
+   "id": 48,
    "name": "Wing bolts",
    "kind": "group",
    "operation": {
@@ -1849,7 +1991,7 @@
    },
    "children": [
     {
-     "id": 46,
+     "id": 44,
      "name": "Collar",
      "operation": {
       "type": "union"
@@ -1892,7 +2034,7 @@
      ]
     },
     {
-     "id": 47,
+     "id": 45,
      "name": "Hex",
      "operation": {
       "type": "union"
@@ -1936,7 +2078,7 @@
      ]
     },
     {
-     "id": 48,
+     "id": 46,
      "name": "Socket",
      "operation": {
       "type": "subtract"
@@ -1972,7 +2114,7 @@
      ]
     },
     {
-     "id": 49,
+     "id": 47,
      "name": "Rivets",
      "operation": {
       "type": "union"
@@ -2042,7 +2184,7 @@
    ]
   },
   {
-   "id": 54,
+   "id": 52,
    "name": "Tailplane",
    "kind": "group",
    "operation": {
@@ -2062,25 +2204,97 @@
    },
    "children": [
     {
-     "id": 51,
+     "id": 49,
      "name": "Stabiliser",
      "operation": {
       "type": "union"
      },
      "shape": {
-      "type": "rectangle",
+      "type": "outline",
       "values": {
-       "size": [
-        131,
-        47.5
-       ],
-       "rounding": 23.7
+       "points": [
+        [
+         -5.0,
+         57.0,
+         0.0
+        ],
+        [
+         38.0,
+         56.6,
+         999.0
+        ],
+        [
+         48.0,
+         58.2,
+         999.0
+        ],
+        [
+         55.0,
+         60.8,
+         999.0
+        ],
+        [
+         60.0,
+         64.2,
+         999.0
+        ],
+        [
+         63.8,
+         69.5,
+         999.0
+        ],
+        [
+         65.4,
+         77.0,
+         999.0
+        ],
+        [
+         64.8,
+         84.0,
+         999.0
+        ],
+        [
+         62.8,
+         91.0,
+         999.0
+        ],
+        [
+         58.5,
+         94.8,
+         999.0
+        ],
+        [
+         53.0,
+         98.0,
+         999.0
+        ],
+        [
+         46.0,
+         101.0,
+         999.0
+        ],
+        [
+         36.0,
+         103.5,
+         999.0
+        ],
+        [
+         25.0,
+         105.0,
+         999.0
+        ],
+        [
+         -5.0,
+         105.5,
+         0.0
+        ]
+       ]
       }
      },
      "transform": {
       "position": [
        0,
-       81.75,
+       0,
        74.0
       ],
       "rotation_degrees": [
@@ -2095,6 +2309,14 @@
        "values": {
         "height": 11,
         "rounding": 4
+       }
+      },
+      {
+       "type": "mirror",
+       "values": {
+        "mirror_x": true,
+        "mirror_y": false,
+        "mirror_z": false
        }
       }
      ],
@@ -2116,7 +2338,7 @@
      ]
     },
     {
-     "id": 53,
+     "id": 51,
      "name": "Tail grooves",
      "kind": "group",
      "operation": {
@@ -2136,7 +2358,7 @@
      },
      "children": [
       {
-       "id": 52,
+       "id": 50,
        "name": "End groove",
        "operation": {
         "type": "union"
@@ -2176,7 +2398,7 @@
    ]
   },
   {
-   "id": 58,
+   "id": 56,
    "name": "Tail loop",
    "kind": "group",
    "operation": {
@@ -2196,7 +2418,7 @@
    },
    "children": [
     {
-     "id": 55,
+     "id": 53,
      "name": "Strut",
      "operation": {
       "type": "union"
@@ -2213,11 +2435,11 @@
      "transform": {
       "position": [
        0,
-       90,
-       50
+       92,
+       50.5
       ],
       "rotation_degrees": [
-       35,
+       30,
        0,
        0
       ]
@@ -2240,7 +2462,7 @@
      ]
     },
     {
-     "id": 56,
+     "id": 54,
      "name": "Loop",
      "operation": {
       "type": "union"
@@ -2283,7 +2505,7 @@
      ]
     },
     {
-     "id": 57,
+     "id": 55,
      "name": "Loop hole",
      "operation": {
       "type": "subtract"
@@ -2311,23 +2533,72 @@
    ]
   },
   {
-   "id": 59,
-   "name": "Cowl bowl",
+   "id": 57,
+   "name": "Cowl",
    "operation": {
     "type": "union"
    },
    "shape": {
-    "type": "cone",
+    "type": "outline",
     "values": {
-     "radius1": 34,
-     "radius2": 21,
-     "height": 16
+     "points": [
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       36.0,
+       0.0,
+       1.0
+      ],
+      [
+       39.0,
+       2.5,
+       1.5
+      ],
+      [
+       39.0,
+       6.0,
+       1.5
+      ],
+      [
+       36.8,
+       8.0,
+       1.0
+      ],
+      [
+       35.6,
+       11.0,
+       999.0
+      ],
+      [
+       31.0,
+       18.0,
+       999.0
+      ],
+      [
+       25.0,
+       26.0,
+       999.0
+      ],
+      [
+       22.5,
+       28.5,
+       1.5
+      ],
+      [
+       0.0,
+       28.5,
+       0.0
+      ]
+     ]
     }
    },
    "transform": {
     "position": [
      0,
-     -100.5,
+     -93.0,
      83.0
     ],
     "rotation_degrees": [
@@ -2338,10 +2609,8 @@
    },
    "modifiers": [
     {
-     "type": "inflate",
-     "values": {
-      "radius": 4.5
-     }
+     "type": "revolve",
+     "values": {}
     }
    ],
    "material": [
@@ -2362,52 +2631,7 @@
    ]
   },
   {
-   "id": 60,
-   "name": "Cowl lip",
-   "operation": {
-    "type": "union_smooth",
-    "values": {
-     "radius": 2
-    }
-   },
-   "shape": {
-    "type": "torus",
-    "values": {
-     "radius1": 36,
-     "radius2": 4.0
-    }
-   },
-   "transform": {
-    "position": [
-     0,
-     -97.0,
-     83.0
-    ],
-    "rotation_degrees": [
-     90,
-     0,
-     0
-    ]
-   },
-   "material": [
-    {
-     "look": {
-      "type": "basic",
-      "values": {
-       "color": [
-        0.85,
-        0.4,
-        0.04
-       ],
-       "roughness": 0.5,
-       "metallic": 0.0
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": 62,
+   "id": 59,
    "name": "Cowl bumps",
    "kind": "group",
    "operation": {
@@ -2424,13 +2648,13 @@
     ],
     "rotation_degrees": [
      90,
-     0,
+     -22.5,
      0
     ]
    },
    "children": [
     {
-     "id": 61,
+     "id": 58,
      "name": "Bump",
      "operation": {
       "type": "union"
@@ -2486,7 +2710,7 @@
    ]
   },
   {
-   "id": 63,
+   "id": 60,
    "name": "Cowl dots",
    "operation": {
     "type": "union"
@@ -2536,7 +2760,7 @@
    ]
   },
   {
-   "id": 64,
+   "id": 61,
    "name": "Spinner",
    "operation": {
     "type": "union"
@@ -2579,7 +2803,7 @@
    ]
   },
   {
-   "id": 65,
+   "id": 62,
    "name": "Hub recess",
    "operation": {
     "type": "subtract"
@@ -2605,7 +2829,7 @@
    }
   },
   {
-   "id": 66,
+   "id": 63,
    "name": "Hub hex",
    "operation": {
     "type": "union"
@@ -2649,7 +2873,7 @@
    ]
   },
   {
-   "id": 67,
+   "id": 64,
    "name": "Hub socket",
    "operation": {
     "type": "subtract"
@@ -2685,7 +2909,43 @@
    ]
   },
   {
-   "id": 70,
+   "id": 65,
+   "name": "Blade notches",
+   "operation": {
+    "type": "subtract"
+   },
+   "shape": {
+    "type": "box",
+    "values": {
+     "box_length": 10.5,
+     "width": 5,
+     "height": 8
+    }
+   },
+   "transform": {
+    "position": [
+     0,
+     -120.0,
+     83.0
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ]
+   },
+   "modifiers": [
+    {
+     "type": "array_circular",
+     "values": {
+      "count": 3,
+      "radius": 19
+     }
+    }
+   ]
+  },
+  {
+   "id": 67,
    "name": "Blades",
    "kind": "group",
    "operation": {
@@ -2705,26 +2965,73 @@
    },
    "children": [
     {
-     "id": 68,
-     "name": "Neck",
+     "id": 66,
+     "name": "Blade",
      "operation": {
       "type": "union"
      },
      "shape": {
-      "type": "ellipsoid",
+      "type": "outline",
       "values": {
-       "radii": [
-        14,
-        5.5,
-        2.6
+       "points": [
+        [
+         8.0,
+         -4.2,
+         0.0
+        ],
+        [
+         22.0,
+         -4.4,
+         999.0
+        ],
+        [
+         38.0,
+         -11.5,
+         999.0
+        ],
+        [
+         54.0,
+         -14.0,
+         999.0
+        ],
+        [
+         65.0,
+         -8.0,
+         999.0
+        ],
+        [
+         65.0,
+         8.0,
+         999.0
+        ],
+        [
+         54.0,
+         14.0,
+         999.0
+        ],
+        [
+         38.0,
+         11.5,
+         999.0
+        ],
+        [
+         22.0,
+         4.4,
+         999.0
+        ],
+        [
+         8.0,
+         4.2,
+         0.0
+        ]
        ]
       }
      },
      "transform": {
       "position": [
-       24,
        0,
-       0
+       0.710739087062379,
+       -2.1874299874788528
       ],
       "rotation_degrees": [
        18,
@@ -2732,54 +3039,15 @@
        0
       ]
      },
-     "material": [
+     "modifiers": [
       {
-       "look": {
-        "type": "basic",
-        "values": {
-         "color": [
-          0.025,
-          0.42,
-          0.52
-         ],
-         "roughness": 0.4,
-         "metallic": 0.0
-        }
+       "type": "extrude",
+       "values": {
+        "height": 4.6,
+        "rounding": 2.0
        }
       }
-     ]
-    },
-    {
-     "id": 69,
-     "name": "Paddle",
-     "operation": {
-      "type": "union_smooth",
-      "values": {
-       "radius": 6
-      }
-     },
-     "shape": {
-      "type": "ellipsoid",
-      "values": {
-       "radii": [
-        17,
-        13.5,
-        2.6
-       ]
-      }
-     },
-     "transform": {
-      "position": [
-       48,
-       0,
-       0
-      ],
-      "rotation_degrees": [
-       18,
-       0,
-       0
-      ]
-     },
+     ],
      "material": [
       {
        "look": {
@@ -2809,7 +3077,7 @@
    ]
   },
   {
-   "id": 78,
+   "id": 75,
    "name": "Engine pods",
    "kind": "group",
    "operation": {
@@ -2829,7 +3097,7 @@
    },
    "children": [
     {
-     "id": 71,
+     "id": 68,
      "name": "Pod",
      "operation": {
       "type": "union"
@@ -2883,7 +3151,7 @@
      ]
     },
     {
-     "id": 72,
+     "id": 69,
      "name": "Face cut",
      "operation": {
       "type": "subtract"
@@ -2908,7 +3176,7 @@
      }
     },
     {
-     "id": 73,
+     "id": 70,
      "name": "Intake",
      "operation": {
       "type": "subtract"
@@ -2934,7 +3202,7 @@
      }
     },
     {
-     "id": 74,
+     "id": 71,
      "name": "Swirl vanes",
      "operation": {
       "type": "union"
@@ -2993,7 +3261,7 @@
      ]
     },
     {
-     "id": 75,
+     "id": 72,
      "name": "Dome",
      "operation": {
       "type": "union"
@@ -3034,7 +3302,7 @@
      ]
     },
     {
-     "id": 76,
+     "id": 73,
      "name": "Pod mount",
      "operation": {
       "type": "union"
@@ -3078,7 +3346,7 @@
      ]
     },
     {
-     "id": 77,
+     "id": 74,
      "name": "Dimples",
      "operation": {
       "type": "subtract"
@@ -3136,7 +3404,7 @@
    ]
   },
   {
-   "id": 83,
+   "id": 80,
    "name": "Landing gear",
    "kind": "group",
    "operation": {
@@ -3156,7 +3424,7 @@
    },
    "children": [
     {
-     "id": 80,
+     "id": 77,
      "name": "Struts",
      "kind": "group",
      "operation": {
@@ -3176,7 +3444,7 @@
      },
      "children": [
       {
-       "id": 79,
+       "id": 76,
        "name": "Strut",
        "operation": {
         "type": "union"
@@ -3232,7 +3500,7 @@
      ]
     },
     {
-     "id": 81,
+     "id": 78,
      "name": "Axle",
      "operation": {
       "type": "union"
@@ -3274,7 +3542,7 @@
      ]
     },
     {
-     "id": 82,
+     "id": 79,
      "name": "Mount",
      "operation": {
       "type": "union"
@@ -3320,7 +3588,7 @@
    ]
   },
   {
-   "id": 89,
+   "id": 86,
    "name": "Wheels",
    "kind": "group",
    "operation": {
@@ -3340,7 +3608,7 @@
    },
    "children": [
     {
-     "id": 84,
+     "id": 81,
      "name": "Tyre",
      "operation": {
       "type": "union"
@@ -3383,7 +3651,7 @@
      ]
     },
     {
-     "id": 85,
+     "id": 82,
      "name": "Tread",
      "operation": {
       "type": "subtract"
@@ -3426,7 +3694,7 @@
      ]
     },
     {
-     "id": 86,
+     "id": 83,
      "name": "Rim recess",
      "operation": {
       "type": "subtract"
@@ -3452,7 +3720,7 @@
      }
     },
     {
-     "id": 87,
+     "id": 84,
      "name": "Hub",
      "operation": {
       "type": "union"
@@ -3495,7 +3763,7 @@
      ]
     },
     {
-     "id": 88,
+     "id": 85,
      "name": "Hub cap",
      "operation": {
       "type": "union"
