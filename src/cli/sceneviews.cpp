@@ -116,14 +116,14 @@ FramedView frameView(SceneView view, const Bounds& bounds, int size)
       for (const auto& corner : cornersOf(bounds))
       {
          const auto offset = corner - center;
-         const auto needed = std::max(std::abs(glm::dot(offset, right)) / (tangent * aspect), std::abs(glm::dot(offset, image_up)) / tangent);
+         const auto needed =
+            std::max(std::abs(glm::dot(offset, right)) / (tangent * aspect), std::abs(glm::dot(offset, image_up)) / tangent);
          distance = std::max(distance, frame_margin * needed + glm::dot(offset, toward_eye));
       }
       camera.position = center + toward_eye * distance;
       camera.view = glm::lookAt(camera.position, center, up);
-      camera.projection = glm::perspective(
-         glm::radians(field_of_view_degrees), aspect, std::max(minimum_radius_mm, distance - radius), distance + radius
-      );
+      camera.projection =
+         glm::perspective(glm::radians(field_of_view_degrees), aspect, std::max(minimum_radius_mm, distance - radius), distance + radius);
       return framed;
    }
 

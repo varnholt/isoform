@@ -235,7 +235,13 @@ void Toolbar::draw(EditorContext& context, ViewPreset view, bool viewport_maximi
    commandButton(context, Command::ViewFront, view == ViewPreset::Front, true);
    commandButton(context, Command::ViewLeft, view == ViewPreset::Left, true);
    commandButton(context, Command::ViewBottom, view == ViewPreset::Bottom, true);
-   commandButton(context, Command::ZoomExtents, false, true, "Frames the whole model, keeping the view direction (also: double-click the middle button)");
+   commandButton(
+      context,
+      Command::ZoomExtents,
+      false,
+      true,
+      "Frames the whole model, keeping the view direction (also: double-click the middle button)"
+   );
    commandButton(context, Command::ZoomSelected, false, true, "Frames the selected object, keeping the view direction");
    commandButton(
       context, Command::MaximizeViewport, viewport_maximized, true, "Shows only the viewport; click again to bring the panels back"
