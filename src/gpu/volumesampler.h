@@ -5,15 +5,9 @@
 #include <optional>
 #include <string>
 
+#include "core/bounds.h"
 #include "core/marchingtetrahedra.h"
 #include "core/shadergenerator.h"
-
-/// \brief an axis-aligned box in millimetres.
-struct Bounds
-{
-   glm::vec3 min{0.0f};
-   glm::vec3 max{0.0f};
-};
 
 /// \brief evaluates a scene's distance function on the GPU over a regular grid.
 ///

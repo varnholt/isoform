@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "core/bounds.h"
 #include "core/scene.h"
 
 /// \brief how parameter values get into the generated code.
@@ -23,16 +24,25 @@ enum class ParameterBinding
 ///   - `float map(vec3 p)`: signed distance in millimetres at a world point (Z is up)
 ///   - `Surface mapSurface(vec3 p)`: distance plus the material and the id of the object whose surface is nearest
 /// An empty scene maps to a large positive distance (1e9) and object id -1.
+/// Voxel objects (SceneObject::Kind::Volume) sample `layout(binding = N) uniform sampler3D volume_<id>;` in Live
+/// mode, where N is the index of the id in GeneratedScene::volume_object_ids. Baked code cannot hold them: they are
+/// left out and reported in errors.
+/// Objects with an entry in the bounds map are skipped cheaply while the point is far from their box.
 /// The code has no #version line, so it can be placed into a viewport shader, a compute shader or a Shadertoy tab.
 /// Baked code is valid GLSL ES 3.00 and GLSL 4.50.
 struct GeneratedScene
 {
    std::string code;
-   std::vector<float> parameters;    //!< Live mode: the contents of P[]; empty in Baked mode
-   std::vector<std::string> errors;  //!< unknown node types and similar; the affected objects are left out
+   std::vector<float> parameters;       //!< Live mode: the contents of P[]; empty in Baked mode
+   std::vector<std::string> errors;     //!< unknown node types and similar; the affected objects are left out
+   std::vector<int> volume_object_ids;  //!< voxel objects in texture-unit order (Live mode)
 };
 
 /// \brief builds the GLSL for the visible part of a scene.
-GeneratedScene generateSceneCode(const Scene& scene, const NodeLibrary& library, ParameterBinding binding);
+GeneratedScene
+generateSceneCode(const Scene& scene, const NodeLibrary& library, ParameterBinding binding, const ObjectBoundsMap* bounds = nullptr);
+
+/// \brief builds code whose map() is only the given object (in world space), e.g. to measure its bounds.
+GeneratedScene generateObjectCode(const Scene& scene, const NodeLibrary& library, int object_id);
 
 #endif  // SHADERGENERATOR_H

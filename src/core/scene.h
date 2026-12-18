@@ -3,10 +3,12 @@
 
 #include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "core/nodelibrary.h"
+#include "core/voxelvolume.h"
 
 /// \brief a node type used in the scene with its own parameter values.
 struct NodeInstance
@@ -51,6 +53,7 @@ struct SceneObject
    {
       Shape,
       Group,
+      Volume,  //!< a voxel object: a sampled distance field that can be sculpted; cannot go to Shadertoy
    };
 
    int id = 0;  //!< unique in the scene and stable across save and load; 0 is the root

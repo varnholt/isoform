@@ -14,6 +14,7 @@ enum class NodeKind
    Primitive,  //!< library/primitives: defines float sdf(vec3 p)
    Modifier,   //!< library/modifiers: defines vec3 warp(vec3 p) and/or float adjust(float d, vec3 p)
    Operation,  //!< library/operations: defines float combine(float a, float b), optionally float weight(float a, float b)
+   Profile,    //!< library/profiles: a 2D shape in the XY plane, defines float sdf2d(vec2 p)
 };
 
 /// \brief which boolean an operation performs; one mode has several blend styles.
@@ -33,6 +34,8 @@ enum class BooleanMode
 ///   // @mode union                operations only: union | subtract | intersect
 ///   // @blend smooth              operations only: blend style id, e.g. sharp | smooth | chamfer
 ///   // @param size vec3 length 20 20 20 min=0 max=100 label="Size"
+/// Profiles (library/profiles) define float sdf2d(vec2 p). A shape whose base is a profile needs exactly one lift
+/// modifier on its stack; modifiers below the lift are 2D (warp2d/adjust2d), the ones above are 3D (warp/adjust).
 /// Param types: float vec2 vec3 bool. Units: length angle scalar count.
 /// Parameters are available inside the entry functions under their own names; the generator passes
 /// them as extra function arguments. Other helper functions in the file must have unique names.
@@ -48,11 +51,22 @@ struct NodeType
    std::string code;    //!< GLSL after the header, unchanged
    std::string origin;  //!< where it came from (embedded path or file path), for error messages
 
-   bool has_sdf = false;      //!< primitive entry point found
-   bool has_warp = false;     //!< modifier changes the point before evaluation
-   bool has_adjust = false;   //!< modifier changes the distance after evaluation
-   bool has_combine = false;  //!< operation entry point found
-   bool has_weight = false;   //!< operation tells how much of b's material shows
+   bool has_sdf = false;       //!< primitive entry point found
+   bool has_warp = false;      //!< modifier changes the point before evaluation
+   bool has_adjust = false;    //!< modifier changes the distance after evaluation
+   bool has_combine = false;   //!< operation entry point found
+   bool has_weight = false;    //!< operation tells how much of b's material shows
+   bool has_sdf2d = false;     //!< profile entry point found
+   bool has_warp2d = false;    //!< 2D modifier: vec2 warp2d(vec2 p), works below a lift on a profile's stack
+   bool has_adjust2d = false;  //!< 2D modifier: float adjust2d(float d, vec2 p)
+   bool has_lift = false;      //!< lift modifier: float lift(vec3 p) turns the 2D profile below it into a solid by
+                               //!< calling float profile(vec2 q) (extrude, revolve, sweep)
+
+   /// \brief returns true for modifiers that work on a 2D profile (below the lift).
+   bool isProfileModifier() const;
+
+   /// \brief returns true for modifiers that turn a profile into a solid.
+   bool isLift() const;
 
    /// \brief returns the index of the named parameter or -1.
    int parameterIndex(std::string_view parameter_name) const;
