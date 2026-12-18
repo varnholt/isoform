@@ -1,6 +1,9 @@
 #include "editor/snapshot.h"
 
+#include "editor/editorcontext.h"
+
 #include <GLFW/glfw3.h>
+#include <imgui_internal.h>
 
 #include <algorithm>
 #include <cstdint>
@@ -106,6 +109,23 @@ Snapshot::Snapshot()
          }
       }
    }
+   if (const char* panel = std::getenv("ISOFORM_SNAPSHOT_PANEL"))
+   {
+      const std::map<std::string, const char*> panels{
+         {"create", panel_names::create},
+         {"materials", panel_names::materials},
+         {"scene", panel_names::scene},
+         {"modify", panel_names::modify},
+      };
+      const std::string text = panel;
+      const std::size_t colon = text.find(':');
+      const auto it = panels.find(text.substr(0, colon));
+      if (it != panels.end())
+      {
+         _panel = it->second;
+         _panel_scroll = (colon == std::string::npos) ? 0.0f : std::clamp(std::strtof(text.c_str() + colon + 1, nullptr), 0.0f, 1.0f);
+      }
+   }
    const char* names = std::getenv("ISOFORM_SNAPSHOT_COMMANDS");
    if (names == nullptr)
    {
@@ -170,6 +190,22 @@ const std::filesystem::path& Snapshot::scene() const
 int Snapshot::selection() const
 {
    return _selection;
+}
+
+void Snapshot::showPanel() const
+{
+   if (_panel.empty())
+   {
+      return;
+   }
+   // The panel exists from the second frame on; its scroll range is known once it has been laid out.
+   ImGuiWindow* window = ImGui::FindWindowByName(_panel.c_str());
+   if (window == nullptr)
+   {
+      return;
+   }
+   ImGui::SetWindowFocus(_panel.c_str());
+   ImGui::SetScrollY(window, _panel_scroll * window->ScrollMax.y);
 }
 
 void Snapshot::startTiming()

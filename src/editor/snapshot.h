@@ -21,6 +21,8 @@
 ///   ISOFORM_SNAPSHOT_TOOL=<tool>[:<node>] starts a viewport tool, e.g. create:box or measure
 ///   ISOFORM_SNAPSHOT_MOUSE=<x,y,down;...> mouse steps for that tool, one per frame; x and y are fractions of
 ///                                      the viewport, down is 1 while the left button is held
+///   ISOFORM_SNAPSHOT_PANEL=<panel>[:<scroll>] brings a panel to the front (create, materials, scene, modify)
+///                                      and scrolls it, 0 at the top and 1 at the bottom
 ///   ISOFORM_SNAPSHOT_FRAME_TIMES=<file> writes how long each frame took, in ms, one per line; the first one
 ///                                      includes opening the scene
 class Snapshot
@@ -50,6 +52,9 @@ public:
    /// \brief returns the mouse steps played to the tool.
    const std::vector<ScriptedMouse>& mouseSteps() const;
 
+   /// \brief brings the asked-for panel to the front and scrolls it; call between ImGui::NewFrame and the panels.
+   void showPanel() const;
+
    /// \brief starts timing frames, just before the scene is opened.
    void startTiming();
 
@@ -70,6 +75,8 @@ private:
    std::vector<float> _frame_times_ms;
    std::chrono::steady_clock::time_point _frame_start;
    int _frames_before_capture = 0;
+   std::string _panel;
+   float _panel_scroll = 0.0f;
 };
 
 #endif  // SNAPSHOT_H

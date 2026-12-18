@@ -105,6 +105,7 @@ int main()
       ImGui_ImplGlfw_NewFrame();
       ImGui::NewFrame();
       ImGuizmo::BeginFrame();
+      snapshot.showPanel();
       editor.frame();
       ImGui::Render();
 
