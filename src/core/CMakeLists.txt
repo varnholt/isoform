@@ -16,6 +16,8 @@ add_custom_command(
 add_library(
     core STATIC
     ${EMBEDDED_TEXT_SOURCE}
+    creationsteps.cpp
+    creationsteps.h
     embeddedfiles.cpp
     embeddedfiles.h
     marchingtetrahedra.cpp

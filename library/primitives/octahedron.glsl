@@ -1,6 +1,8 @@
 // @node octahedron
 // @name Octahedron
-// @category Prisms
+// @category Extended Primitives
+// @order 110
+// @create radius(radius)
 // @param radius float length 10 min=0
 float sdf(vec3 p)
 {

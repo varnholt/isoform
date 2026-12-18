@@ -44,12 +44,14 @@ replaces a built-in one.
 ```glsl
 // @node rounded_cylinder
 // @name Rounded Cylinder
-// @category Basic
+// @category My Shapes
 // @param radius float length 10 min=0
 // @param height float length 20 min=0
+// @create radius(radius) height(height)
 float sdf(vec3 p)
 {
-   vec2 d = vec2(length(p.xy) - radius, abs(p.z) - 0.5 * height);
+   // pivot at the centre of the base, so it stands on the floor
+   vec2 d = vec2(length(p.xy) - radius, abs(p.z - 0.5 * height) - 0.5 * height);
    return min(max(d.x, d.y), 0.0) + length(max(d, 0.0));
 }
 ```
@@ -59,6 +61,11 @@ float sdf(vec3 p)
   `float adjust(float d, vec3 p)` (change the distance afterwards).
 - Operations define `float combine(float a, float b)` and optionally `float weight(float a, float b)`
   (how much of b's material shows), plus `@mode union|subtract|intersect` and `@blend <style>`.
+- `@create` lists the drag creation steps, as in 3ds Max: the first is a press and drag (`base(x, y)`
+  corner to corner, `radius(...)` or `diameter(...)` from the pivot), each later one follows the mouse
+  and a click sets it (`radius`, `ring`, `height`, `length`). Join parameters with `/` to give them the
+  same value. Without `@create` a click places the shape at its default size.
+- `@order` sorts a node within its category in the Create panel.
 - Parameter types: `float vec2 vec3 bool`. Units: `length` (mm), `angle` (degrees in the UI, radians
   in GLSL), `scalar`, `count`.
 

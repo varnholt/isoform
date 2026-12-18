@@ -304,6 +304,8 @@ std::optional<NodeType> parseNodeType(std::string_view text, NodeKind kind, std:
 
    auto has_mode = false;
    auto line_number = 0;
+   std::string_view create_text;
+   auto create_line = 0;
    std::size_t position = 0;
 
    // the header is the run of "// @" lines (blank lines allowed) at the top; the GLSL starts after it
@@ -344,6 +346,22 @@ std::optional<NodeType> parseNodeType(std::string_view text, NodeKind kind, std:
       else if (key == "category")
       {
          type.category = value;
+      }
+      else if (key == "order")
+      {
+         const auto* end = value.data() + value.size();
+         const auto result = std::from_chars(value.data(), end, type.order);
+         if ((result.ec != std::errc()) || (result.ptr != end))
+         {
+            error = located(origin, line_number, "@order needs a whole number");
+            return std::nullopt;
+         }
+      }
+      else if (key == "create")
+      {
+         // parsed after the header, so it may come before the parameters it names
+         create_text = value;
+         create_line = line_number;
       }
       else if (key == "mode")
       {
@@ -388,6 +406,15 @@ std::optional<NodeType> parseNodeType(std::string_view text, NodeKind kind, std:
       }
    }
    type.code = text.substr(position);
+   if (create_line > 0)
+   {
+      std::string create_error;
+      if (!parseCreationSteps(create_text, type.parameters, type.creation, create_error))
+      {
+         error = located(origin, create_line, create_error);
+         return std::nullopt;
+      }
+   }
 
    if (type.id.empty())
    {

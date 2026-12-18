@@ -17,7 +17,8 @@ float spur_gear_half_tooth(float r, float baseRadius, float halfPitchAngle)
 
 float sdf(vec3 p)
 {
-   // axis Z, centred on z = 0; standard proportions: addendum = module, dedendum = 1.25 module
+   // axis Z, standing on z = 0; standard proportions: addendum = module, dedendum = 1.25 module
+   p.z -= 0.5 * thickness;
    float n = max(floor(teeth + 0.5), 3.0);
    float m = max(gear_module, 1e-5);
    float pitchRadius = 0.5 * m * n;

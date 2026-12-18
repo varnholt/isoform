@@ -147,7 +147,7 @@ TestScene buildScene(const NodeLibrary& library)
 {
    const auto& union_type = requireType(library, "union");
    const auto& subtract_smooth = requireType(library, "subtract_smooth");
-   const auto& box_type = requireType(library, "box");
+   const auto& box_type = requireType(library, "chamfer_box");
    const auto& cylinder_type = requireType(library, "cylinder");
    const auto& sphere_type = requireType(library, "sphere");
    const auto& twist_type = requireType(library, "twist");
@@ -161,9 +161,11 @@ TestScene buildScene(const NodeLibrary& library)
    test.group_id = test.scene.insert(group, 0, 0);
 
    auto box = test.scene.makeShape(box_type, union_type);
-   setValue(box.shape, box_type, "size", glm::vec3(40.0f, 40.0f, 24.0f));
-   setValue(box.shape, box_type, "rounding", glm::vec3(3.0f, 0.0f, 0.0f));
-   box.transform.position = glm::vec3(0.0f, 0.0f, 12.0f);
+   setValue(box.shape, box_type, "width", glm::vec3(40.0f, 0.0f, 0.0f));
+   setValue(box.shape, box_type, "box_length", glm::vec3(40.0f, 0.0f, 0.0f));
+   setValue(box.shape, box_type, "height", glm::vec3(24.0f, 0.0f, 0.0f));
+   setValue(box.shape, box_type, "fillet", glm::vec3(3.0f, 0.0f, 0.0f));
+   box.transform.position = glm::vec3(0.0f, 0.0f, 0.0f);
    box.material.color = glm::vec3(0.55f, 0.62f, 0.75f);
    test.box_id = test.scene.insert(box, test.group_id, 0);
 
@@ -171,7 +173,7 @@ TestScene buildScene(const NodeLibrary& library)
    setValue(cylinder.shape, cylinder_type, "radius", glm::vec3(9.0f, 0.0f, 0.0f));
    setValue(cylinder.shape, cylinder_type, "height", glm::vec3(40.0f, 0.0f, 0.0f));
    setValue(cylinder.operation, subtract_smooth, "radius", glm::vec3(2.0f, 0.0f, 0.0f));
-   cylinder.transform.position = glm::vec3(0.0f, 0.0f, 12.0f);
+   cylinder.transform.position = glm::vec3(0.0f, 0.0f, -8.0f);
    test.cylinder_id = test.scene.insert(cylinder, test.group_id, 1);
 
    auto sphere = test.scene.makeShape(sphere_type, union_type);
@@ -634,6 +636,42 @@ bool checkShadertoy(const TestScene& test, const NodeLibrary& library, const std
 }
 }  // namespace
 
+// compiles every primitive and profile of the library on its own, so a broken node file shows up here
+bool checkLibraryCompiles(const NodeLibrary& library)
+{
+   ViewportRenderer renderer;
+   std::string error;
+   if (!renderer.initialize(error))
+   {
+      std::printf("library: initialize failed:\n%s\n", error.c_str());
+      return false;
+   }
+   const auto& union_type = requireType(library, "union");
+   auto failed = 0;
+   auto count = 0;
+   for (const auto kind : {NodeKind::Primitive, NodeKind::Profile})
+   {
+      for (const auto* type : library.ofKind(kind))
+      {
+         Scene scene;
+         auto object = scene.makeShape(*type, union_type);
+         if (kind == NodeKind::Profile)
+         {
+            object.modifiers.push_back(NodeInstance::fromType(requireType(library, "extrude")));
+         }
+         scene.insert(object, 0, 0);
+         ++count;
+         if (!renderer.setScene(generateSceneCode(scene, library, ParameterBinding::Live)))
+         {
+            ++failed;
+            std::printf("library: %s does not compile:\n%s\n", type->id.c_str(), renderer.compileError().c_str());
+         }
+      }
+   }
+   std::printf("library: %d of %d shapes compile\n", count - failed, count);
+   return failed == 0;
+}
+
 int main(int argc, char** argv)
 {
    const std::filesystem::path folder = (argc > 1) ? std::filesystem::path(argv[1]) : std::filesystem::current_path();
@@ -674,7 +712,8 @@ int main(int argc, char** argv)
    }
    const auto test = buildScene(library);
 
-   auto ok = checkViewport(test, library, folder);
+   auto ok = checkLibraryCompiles(library);
+   ok = checkViewport(test, library, folder) && ok;
    ok = checkMesh(test, library) && ok;
    ok = checkShadertoy(test, library, folder) && ok;
    ok = checkTwistBounds(test, library) && ok;

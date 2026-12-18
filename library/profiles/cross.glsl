@@ -1,6 +1,7 @@
 // @node cross
 // @name Cross
 // @category 2D
+// @create diameter(span)
 // @param span float length 30 min=0 label="Overall size (tip to tip)"
 // @param bar float length 8 min=0 label="Arm width"
 // @param rounding float length 0 min=0 label="Corner rounding"

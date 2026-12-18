@@ -1,6 +1,7 @@
 // @node spring
 // @name Spring
 // @category Mechanical
+// @create radius(coil_radius)
 // @param coil_radius float length 8 min=0.5 label="Coil radius"
 // @param wire_diameter float length 1.5 min=0.1 label="Wire diameter"
 // @param pitch float length 4 min=0.1 label="Pitch (per turn)"

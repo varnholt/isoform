@@ -1,6 +1,7 @@
 // @node polygon
 // @name Polygon
 // @category 2D
+// @create radius(radius)
 // @param sides float count 6 min=3 max=64 label="Sides"
 // @param radius float length 10 min=0 label="Corner radius (circumradius)"
 float sdf2d(vec2 p)

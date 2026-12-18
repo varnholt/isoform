@@ -6,6 +6,7 @@
 #include <string_view>
 #include <vector>
 
+#include "core/creationsteps.h"
 #include "core/parameter.h"
 
 /// \brief the three kinds of nodes in the library; the kind comes from the library folder.
@@ -30,10 +31,12 @@ enum class BooleanMode
 /// A node file starts with a header of `// @key value` lines, then plain GLSL:
 ///   // @node box                  unique id (required)
 ///   // @name Box                  UI name (defaults to the id)
-///   // @category Basic            grouping in the create panel
+///   // @category Standard Primitives  grouping in the create panel
+///   // @order 10                  place in its category (lower first); a category sits where its first node does
 ///   // @mode union                operations only: union | subtract | intersect
 ///   // @blend smooth              operations only: blend style id, e.g. sharp | smooth | chamfer
 ///   // @param size vec3 length 20 20 20 min=0 max=100 label="Size"
+///   // @create base(size.x, size.y) height(size.z)   primitives and profiles: drag creation steps (creationsteps.h)
 /// Profiles (library/profiles) define float sdf2d(vec2 p). A shape whose base is a profile needs exactly one lift
 /// modifier on its stack; modifiers below the lift are 2D (warp2d/adjust2d), the ones above are 3D (warp/adjust).
 /// Param types: float vec2 vec3 bool. Units: length angle scalar count.
@@ -44,12 +47,14 @@ struct NodeType
    std::string id;
    std::string name;
    std::string category;
+   int order = 1000;  //!< place in the create panel within its category
    NodeKind kind = NodeKind::Primitive;
    BooleanMode mode = BooleanMode::Union;  //!< operations only
    std::string blend;                      //!< operations only
    std::vector<ParameterSpec> parameters;
-   std::string code;    //!< GLSL after the header, unchanged
-   std::string origin;  //!< where it came from (embedded path or file path), for error messages
+   std::vector<CreationStep> creation;  //!< drag creation steps; empty: the shape is placed by a click
+   std::string code;                    //!< GLSL after the header, unchanged
+   std::string origin;                  //!< where it came from (embedded path or file path), for error messages
 
    bool has_sdf = false;       //!< primitive entry point found
    bool has_warp = false;      //!< modifier changes the point before evaluation

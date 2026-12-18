@@ -1,6 +1,7 @@
 // @node enclosure
 // @name Enclosure
 // @category Print helpers
+// @create base(outer_size.x, outer_size.y) height(outer_size.z)
 // @param outer_size vec3 length 60 40 30 min=1 label="Outer size"
 // @param wall float length 2 min=0.4 label="Wall thickness"
 // @param corner_radius float length 3 min=0 label="Corner radius"

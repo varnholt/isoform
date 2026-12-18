@@ -1,6 +1,7 @@
 // @node slot
 // @name Slot
 // @category 2D
+// @create base(span, width)
 // @param span float length 30 min=0 label="Overall length (along X)"
 // @param width float length 10 min=0 label="Width"
 float sdf2d(vec2 p)

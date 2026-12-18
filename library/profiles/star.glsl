@@ -1,6 +1,7 @@
 // @node star
 // @name Star
 // @category 2D
+// @create radius(radius)
 // @param points float count 5 min=3 max=64 label="Points"
 // @param radius float length 15 min=0 label="Tip radius"
 // @param ratio float scalar 0.45 min=0.05 max=1 label="Inner radius ratio"

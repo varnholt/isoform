@@ -50,14 +50,16 @@ Scene makeDefaultScene(const NodeLibrary& library)
 
    // A rounded block with a smoothly cut hole: the base of the scene plus a Subtract with a fillet.
    const int block_id = scene.insert(scene.makeGroup("Drilled block", *union_sharp), root_id, 0);
-   if (SceneObject* block = addShape(scene, library, block_id, "box", "union", "Block", {0.0f, 0.0f, 10.0f}))
+   if (SceneObject* block = addShape(scene, library, block_id, "chamfer_box", "union", "Block", {0.0f, 0.0f, 0.0f}))
    {
-      const NodeType& type = *library.find("box");
-      setValue(block->shape, type, "size", {40.0f, 30.0f, 20.0f});
-      setValue(block->shape, type, "rounding", {2.0f, 0.0f, 0.0f});
+      const NodeType& type = *library.find("chamfer_box");
+      setValue(block->shape, type, "width", {40.0f, 0.0f, 0.0f});
+      setValue(block->shape, type, "box_length", {30.0f, 0.0f, 0.0f});
+      setValue(block->shape, type, "height", {20.0f, 0.0f, 0.0f});
+      setValue(block->shape, type, "fillet", {2.0f, 0.0f, 0.0f});
       block->material.color = {0.86f, 0.55f, 0.24f};
    }
-   if (SceneObject* hole = addShape(scene, library, block_id, "cylinder", "subtract_smooth", "Hole", {0.0f, 0.0f, 10.0f}))
+   if (SceneObject* hole = addShape(scene, library, block_id, "cylinder", "subtract_smooth", "Hole", {0.0f, 0.0f, -10.0f}))
    {
       const NodeType& type = *library.find("cylinder");
       setValue(hole->shape, type, "radius", {8.0f, 0.0f, 0.0f});
@@ -66,11 +68,13 @@ Scene makeDefaultScene(const NodeLibrary& library)
    }
 
    // A twisted column next to it: a box with a Twist modifier on its stack.
-   if (SceneObject* column = addShape(scene, library, root_id, "box", "union", "Twisted column", {40.0f, 0.0f, 20.0f}))
+   if (SceneObject* column = addShape(scene, library, root_id, "chamfer_box", "union", "Twisted column", {40.0f, 0.0f, 0.0f}))
    {
-      const NodeType& type = *library.find("box");
-      setValue(column->shape, type, "size", {10.0f, 10.0f, 40.0f});
-      setValue(column->shape, type, "rounding", {1.0f, 0.0f, 0.0f});
+      const NodeType& type = *library.find("chamfer_box");
+      setValue(column->shape, type, "width", {10.0f, 0.0f, 0.0f});
+      setValue(column->shape, type, "box_length", {10.0f, 0.0f, 0.0f});
+      setValue(column->shape, type, "height", {40.0f, 0.0f, 0.0f});
+      setValue(column->shape, type, "fillet", {1.0f, 0.0f, 0.0f});
       column->material.color = {0.30f, 0.55f, 0.90f};
       if (const NodeType* twist = library.find("twist"))
       {

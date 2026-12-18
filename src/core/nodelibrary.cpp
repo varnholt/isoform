@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <fstream>
+#include <map>
 #include <sstream>
 #include <tuple>
 
@@ -140,10 +141,21 @@ std::vector<const NodeType*> NodeLibrary::ofKind(NodeKind kind) const
          result.push_back(&type);
       }
    }
+   // a category sits where its first node does, so "Standard Primitives" can come before "Extended Primitives"
+   std::map<std::string, int> category_order;
+   for (const auto* type : result)
+   {
+      const auto [it, inserted] = category_order.try_emplace(type->category, type->order);
+      it->second = std::min(it->second, type->order);
+   }
    std::sort(
       result.begin(),
       result.end(),
-      [](const auto* a, const auto* b) { return std::tie(a->category, a->name) < std::tie(b->category, b->name); }
+      [&category_order](const auto* a, const auto* b)
+      {
+         return std::tuple(category_order.at(a->category), a->category, a->order, a->name) <
+                std::tuple(category_order.at(b->category), b->category, b->order, b->name);
+      }
    );
    return result;
 }

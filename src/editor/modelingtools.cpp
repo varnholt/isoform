@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "core/creationsteps.h"
 #include "core/units.h"
 #include "editor/editorextensions.h"
 #include "editor/scenecommands.h"
@@ -26,92 +27,6 @@ constexpr float marker_radius = 4.0f;
 constexpr float line_thickness = 2.0f;
 constexpr float label_background_alpha = 0.75f;
 
-// Names of the parameters drag creation fills, in order of preference.
-constexpr std::array radius_names{"radius", "bottom_radius", "major_radius"};
-constexpr std::array height_names{"height", "thickness", "length", "depth"};
-constexpr std::array width_names{"base", "size", "width"};
-
-/// \brief the lengths a drag produced, mapped onto a node's parameters by name and unit.
-struct DragSizes
-{
-   float width = 0.0f;   //!< along X
-   float depth = 0.0f;   //!< along Y
-   float radius = 0.0f;  //!< distance from the press to the cursor
-   std::optional<float> height;
-};
-
-int findLength(const NodeType& type, const auto& names, ParameterType value_type)
-{
-   for (const char* name : names)
-   {
-      const int index = type.parameterIndex(name);
-      if ((index >= 0) && (type.parameters[static_cast<std::size_t>(index)].unit == ParameterUnit::Length) &&
-          (type.parameters[static_cast<std::size_t>(index)].type == value_type))
-      {
-         return index;
-      }
-   }
-   return -1;
-}
-
-/// \brief how a node's footprint is dragged: from its centre (radius) or corner to corner (width and depth).
-bool isRadial(const NodeType& type)
-{
-   return (findLength(type, radius_names, ParameterType::Float) >= 0) && (findLength(type, width_names, ParameterType::Vec3) < 0);
-}
-
-/// \brief returns true when a node has a height the second drag phase can set.
-bool hasHeight(const NodeType& type)
-{
-   return (findLength(type, height_names, ParameterType::Float) >= 0) || (findLength(type, width_names, ParameterType::Vec3) >= 0) ||
-          (type.parameterIndex("radii") >= 0);
-}
-
-/// \brief writes the dragged sizes into the matching parameters; the others keep their defaults.
-/// \return the height the node ends up with, so it can sit on the plane
-float applySizes(NodeInstance& instance, const NodeType& type, const DragSizes& sizes)
-{
-   float height = 0.0f;
-   const int radius = findLength(type, radius_names, ParameterType::Float);
-   if (radius >= 0)
-   {
-      instance.values[static_cast<std::size_t>(radius)].x = sizes.radius;
-      height = 2.0f * sizes.radius;
-   }
-   const int box = findLength(type, width_names, ParameterType::Vec3);
-   if (box >= 0)
-   {
-      glm::vec3& value = instance.values[static_cast<std::size_t>(box)];
-      value = {sizes.width, sizes.depth, sizes.height.value_or(value.z)};
-      height = value.z;
-   }
-   const int slab = findLength(type, width_names, ParameterType::Vec2);
-   if (slab >= 0)
-   {
-      instance.values[static_cast<std::size_t>(slab)] = {sizes.width, sizes.depth, 0.0f};
-   }
-   const int side = findLength(type, width_names, ParameterType::Float);
-   if ((side >= 0) && (radius < 0))
-   {
-      instance.values[static_cast<std::size_t>(side)].x = std::max(sizes.width, sizes.depth);
-   }
-   const int radii = type.parameterIndex("radii");
-   if (radii >= 0)
-   {
-      glm::vec3& value = instance.values[static_cast<std::size_t>(radii)];
-      value = {sizes.width * 0.5f, sizes.depth * 0.5f, sizes.height.has_value() ? (*sizes.height * 0.5f) : value.z};
-      height = 2.0f * value.z;
-   }
-   const int tall = findLength(type, height_names, ParameterType::Float);
-   if (tall >= 0)
-   {
-      float& value = instance.values[static_cast<std::size_t>(tall)].x;
-      value = sizes.height.value_or(value);
-      height = value;
-   }
-   return height;
-}
-
 std::optional<glm::vec3> hitPlane(const ViewportInput& input, float plane_z)
 {
    if (std::abs(input.ray_direction.z) < parallel_epsilon)
@@ -124,27 +39,6 @@ std::optional<glm::vec3> hitPlane(const ViewportInput& input, float plane_z)
       return std::nullopt;
    }
    return input.ray_origin + input.ray_direction * t;
-}
-
-glm::vec3 snapped(const EditorContext& context, const ViewportInput& input, glm::vec3 point)
-{
-   // Ctrl inverts snapping, as it does for the gizmo.
-   if ((context.settings.snap_enabled != input.ctrl) && (context.settings.grid_snap_mm > 0.0f))
-   {
-      const float step = context.settings.grid_snap_mm;
-      point.x = std::round(point.x / step) * step;
-      point.y = std::round(point.y / step) * step;
-   }
-   return point;
-}
-
-float snappedLength(const EditorContext& context, const ViewportInput& input, float length)
-{
-   if ((context.settings.snap_enabled != input.ctrl) && (context.settings.grid_snap_mm > 0.0f))
-   {
-      return std::round(length / context.settings.grid_snap_mm) * context.settings.grid_snap_mm;
-   }
-   return length;
 }
 
 std::optional<ImVec2> toScreen(const ViewportInput& input, const glm::vec3& point)
@@ -179,21 +73,65 @@ bool cancelPressed(const ViewportInput& input)
    return ImGui::IsKeyPressed(ImGuiKey_Escape, false) || (input.hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right));
 }
 
-/// \brief drag creation: press and drag sets the footprint, moving after the release sets the height, a click finishes.
+/// \brief returns true when lengths snap to the grid while creating; Ctrl is taken by the square base.
+bool createSnaps(const EditorContext& context)
+{
+   return context.settings.snap_enabled && (context.settings.grid_snap_mm > 0.0f);
+}
+
+float snapLength(const EditorContext& context, float length)
+{
+   return createSnaps(context) ? (std::round(length / context.settings.grid_snap_mm) * context.settings.grid_snap_mm) : length;
+}
+
+glm::vec3 snapPoint(const EditorContext& context, glm::vec3 point)
+{
+   point.x = snapLength(context, point.x);
+   point.y = snapLength(context, point.y);
+   return point;
+}
+
+/// \brief the parameter targets of a step, with the profile's lift modifier as an extra owner.
+struct Step
+{
+   CreationStep step;
+   bool on_lift = false;  //!< the targets belong to the lift modifier (Extrude) of a profile, not to the shape
+};
+
+/// \brief the label of the first parameter a step fills, e.g. "Radius 1".
+std::string stepLabel(const NodeType& type, const NodeType* lift, const Step& step, bool second = false)
+{
+   const NodeType& owner = (step.on_lift && (lift != nullptr)) ? *lift : type;
+   const auto& targets = second ? step.step.second_targets : step.step.targets;
+   if (targets.empty())
+   {
+      return creationStepName(step.step.kind);
+   }
+   const ParameterSpec& spec = owner.parameters[static_cast<std::size_t>(targets.front().parameter)];
+   std::string label = spec.label.empty() ? spec.name : spec.label;
+   if (componentCount(spec.type) > 1)
+   {
+      label += std::string(" ") + "XYZ"[targets.front().component];
+   }
+   return label;
+}
+
+/// \brief drag creation as in 3ds Max: press and drag for the first step, then each further step follows the mouse
+/// and a click sets it. The steps come from the node's `// @create` line.
 class CreateTool
 {
 public:
    bool update(EditorContext& context, const ViewportInput& input)
    {
-      if ((_phase != Phase::Idle) && !context.tool_busy)
+      if (!idle() && !context.tool_busy)
       {
          // The tool was switched off in the middle of a placement; that shape stays as it is.
-         _phase = Phase::Idle;
+         reset();
       }
       const NodeType* type = context.library.find(context.create_type_id);
       if (cancelPressed(input))
       {
-         if (_phase == Phase::Idle)
+         if (idle())
          {
             return false;
          }
@@ -205,70 +143,59 @@ public:
       {
          return true;
       }
-      switch (_phase)
+      if (idle())
       {
-         case Phase::Idle:
-            if (input.left_clicked)
-            {
-               start(context, input, *type);
-            }
-            break;
-         case Phase::Footprint:
-            if (const auto point = hitPlane(input, _start.z))
-            {
-               _current = snapped(context, input, *point);
-            }
-            apply(context, *type);
-            if (input.left_released)
-            {
-               if (glm::length(glm::vec2(_current - _start)) < min_drag_mm)
-               {
-                  context.document.cancelPending();
-                  finish(context);
-               }
-               else if (hasHeight(*type) || (type->kind == NodeKind::Profile))
-               {
-                  _phase = Phase::Height;
-               }
-               else
-               {
-                  finish(context);
-               }
-            }
-            break;
-         case Phase::Height:
-            _height = std::max(snappedLength(context, input, heightUnderRay(input)), min_height_mm);
-            apply(context, *type);
-            if (input.left_clicked)
-            {
-               finish(context);
-            }
-            break;
+         if (input.left_clicked)
+         {
+            start(context, input, *type);
+         }
+         return true;
+      }
+      track(context, input);
+      apply(context);
+      const bool step_done = (_step == 0) ? input.left_released : input.left_clicked;
+      if (step_done)
+      {
+         if ((_step == 0) && (std::max(_values[0].x, _values[0].y) < min_drag_mm))
+         {
+            // A click without a drag creates nothing, as in 3ds Max.
+            context.document.cancelPending();
+            finish(context);
+         }
+         else if ((_step + 1) < _steps.size())
+         {
+            ++_step;
+            _step_anchor = heightUnderRay(input);
+         }
+         else
+         {
+            finish(context);
+         }
       }
       return true;
    }
 
    void drawOverlay(EditorContext& context, const ViewportInput& input, ImDrawList& draw) const
    {
-      if (_phase == Phase::Idle)
+      const NodeType* type = context.library.find(context.create_type_id);
+      if (idle() || (type == nullptr) || _steps.empty())
       {
          return;
       }
+      const NodeType* lift = liftType(context);
       const DisplayUnit unit = context.settings.display_unit;
       std::string text;
-      const NodeType* type = context.library.find(context.create_type_id);
-      if ((type != nullptr) && isRadial(*type))
+      for (std::size_t i = 0; (i <= _step) && (i < _steps.size()); ++i)
       {
-         text = "R " + formatLength(radius(), unit);
-      }
-      else
-      {
-         const glm::vec2 footprint = glm::abs(glm::vec2(_current - _start));
-         text = formatLength(footprint.x, unit) + " x " + formatLength(footprint.y, unit);
-      }
-      if (_phase == Phase::Height)
-      {
-         text += "   H " + formatLength(_height, unit);
+         if (!text.empty())
+         {
+            text += "   ";
+         }
+         text += stepLabel(*type, lift, _steps[i]) + " " + formatLength(_values[i].x, unit);
+         if (_steps[i].step.kind == CreationStepKind::Base)
+         {
+            text += "   " + stepLabel(*type, lift, _steps[i], true) + " " + formatLength(_values[i].y, unit);
+         }
       }
       drawLabel(draw, {input.screen_origin.x + input.mouse.x + label_offset, input.screen_origin.y + input.mouse.y + label_offset}, text);
    }
@@ -282,20 +209,56 @@ public:
          return;
       }
       ImGui::Text("Placing: %s", type->name.c_str());
-      ImGui::TextWrapped(
-         "1. Press and drag on the floor or on a surface for the footprint.\n2. Release and move the mouse up or down for "
-         "the height.\n3. Click to finish. Esc or right-click cancels."
-      );
-      ImGui::TextDisabled("Snapping to the grid: %s (Ctrl inverts)", context.settings.snap_enabled ? "on" : "off");
+      const std::vector<Step> steps = stepsFor(context, *type);
+      if (steps.empty())
+      {
+         ImGui::TextWrapped("Click on the floor or a surface to place it. Change its size in the Modify panel.");
+         return;
+      }
+      const NodeType* lift = liftType(context);
+      for (std::size_t i = 0; i < steps.size(); ++i)
+      {
+         std::string what = stepLabel(*type, lift, steps[i]);
+         if (steps[i].step.kind == CreationStepKind::Base)
+         {
+            what += " and " + stepLabel(*type, lift, steps[i], true);
+         }
+         ImGui::BulletText("%s: %s", (i == 0) ? "Press and drag" : "Move, then click", what.c_str());
+      }
+      ImGui::TextDisabled("Ctrl while dragging a base: square base. Esc or right-click cancels.");
+      ImGui::TextDisabled("Snapping to the grid: %s", context.settings.snap_enabled ? "on" : "off");
    }
 
 private:
-   enum class Phase
+   bool idle() const
    {
-      Idle,
-      Footprint,
-      Height,
-   };
+      return _object_id == 0;
+   }
+
+   static const NodeType* liftType(const EditorContext& context)
+   {
+      const NodeType* extrude = context.library.find("extrude");
+      return ((extrude != nullptr) && extrude->isLift()) ? extrude : nullptr;
+   }
+
+   /// \brief the node's steps; a profile also gets the height of its Extrude.
+   static std::vector<Step> stepsFor(const EditorContext& context, const NodeType& type)
+   {
+      std::vector<Step> steps;
+      for (const CreationStep& step : type.creation)
+      {
+         steps.push_back({step, false});
+      }
+      const NodeType* lift = liftType(context);
+      if ((type.kind == NodeKind::Profile) && !steps.empty() && (lift != nullptr) && (lift->parameterIndex("height") >= 0))
+      {
+         CreationStep height;
+         height.kind = CreationStepKind::Height;
+         height.targets.push_back({lift->parameterIndex("height"), 0});
+         steps.push_back({height, true});
+      }
+      return steps;
+   }
 
    void start(EditorContext& context, const ViewportInput& input, const NodeType& type)
    {
@@ -307,101 +270,169 @@ private:
       {
          return;
       }
-      _start = snapped(context, input, *point);
+      _start = snapPoint(context, *point);
       _start.z = base;
       _current = _start;
-      _height = 0.0f;
+      _pivot = _start;
+      _steps = stepsFor(context, type);
+      _values.assign(std::max<std::size_t>(_steps.size(), 1), glm::vec2(0.0f));
+      _step = 0;
       _object_id = modelingtools::createObject(context, type, context.create_mode, _start);
       if (_object_id == 0)
       {
          return;
       }
-      _phase = Phase::Footprint;
+      if (_steps.empty())
+      {
+         // No creation steps: the shape is placed with its default size where the press was.
+         reset();
+         return;
+      }
       context.tool_busy = true;
+   }
+
+   void reset()
+   {
+      _object_id = 0;
+      _steps.clear();
    }
 
    void finish(EditorContext& context)
    {
-      _phase = Phase::Idle;
-      _object_id = 0;
+      reset();
       context.tool_busy = false;
    }
 
-   float radius() const
+   /// \brief measures the current step from the mouse.
+   void track(const EditorContext& context, const ViewportInput& input)
    {
-      return glm::length(glm::vec2(_current - _start));
+      const CreationStep& step = _steps[_step].step;
+      switch (step.kind)
+      {
+         case CreationStepKind::Base:
+         {
+            if (const auto point = hitPlane(input, _start.z))
+            {
+               _current = snapPoint(context, *point);
+            }
+            glm::vec2 size = glm::abs(glm::vec2(_current - _start));
+            if (input.ctrl)
+            {
+               // a square base grows from the press corner towards the cursor, as in 3ds Max
+               const float side = std::max(size.x, size.y);
+               _current.x = _start.x + std::copysign(side, _current.x - _start.x);
+               _current.y = _start.y + std::copysign(side, _current.y - _start.y);
+               size = {side, side};
+            }
+            _values[_step] = size;
+            _pivot = glm::vec3((glm::vec2(_start) + glm::vec2(_current)) * 0.5f, _start.z);
+            break;
+         }
+         case CreationStepKind::Radius:
+         case CreationStepKind::Diameter:
+         case CreationStepKind::Ring:
+         {
+            if (const auto point = hitPlane(input, _start.z))
+            {
+               _current = (_step == 0) ? snapPoint(context, *point) : *point;
+            }
+            float distance = glm::length(glm::vec2(_current - _pivot));
+            if (step.kind == CreationStepKind::Ring)
+            {
+               distance = std::abs(distance - lastRadius());
+            }
+            else if (step.kind == CreationStepKind::Diameter)
+            {
+               distance *= 2.0f;
+            }
+            _values[_step].x = snapLength(context, distance);
+            break;
+         }
+         case CreationStepKind::Height:
+            _values[_step].x = std::max(snapLength(context, heightUnderRay(input) - _start.z), min_height_mm);
+            break;
+         case CreationStepKind::Length:
+            _values[_step].x = snapLength(context, std::abs(heightUnderRay(input) - _step_anchor));
+            break;
+      }
    }
 
-   /// \brief height of the point on the vertical line through the footprint that is closest to the mouse ray.
+   float lastRadius() const
+   {
+      for (std::size_t i = _step; i-- > 0;)
+      {
+         if (_steps[i].step.kind == CreationStepKind::Radius)
+         {
+            return _values[i].x;
+         }
+      }
+      return 0.0f;
+   }
+
+   /// \brief height of the point on the vertical line through the pivot that is closest to the mouse ray.
    float heightUnderRay(const ViewportInput& input) const
    {
-      const glm::vec3 axis_point = footprintCenter();
       const glm::vec3 axis{0.0f, 0.0f, 1.0f};
-      const glm::vec3 offset = axis_point - input.ray_origin;
+      const glm::vec3 offset = _pivot - input.ray_origin;
       const float along = glm::dot(input.ray_direction, axis);
       const float denominator = 1.0f - along * along;
       if (denominator < parallel_epsilon)
       {
-         return _height;
+         return _step_anchor;
       }
-      const float t = (glm::dot(offset, input.ray_direction) * along - glm::dot(offset, axis)) / denominator;
-      return t;
+      return _pivot.z + (glm::dot(offset, input.ray_direction) * along - glm::dot(offset, axis)) / denominator;
    }
 
-   glm::vec3 footprintCenter() const
+   /// \brief writes every step measured so far into the shape and puts its pivot where the drag started.
+   void apply(EditorContext& context)
    {
-      const NodeType* type = _type;
-      return ((type != nullptr) && isRadial(*type)) ? _start : (_start + _current) * 0.5f;
-   }
-
-   void apply(EditorContext& context, const NodeType& type)
-   {
-      _type = &type;
       SceneObject* object = context.document.scene().find(_object_id);
       if (object == nullptr)
       {
          return;
       }
-      DragSizes sizes;
-      const glm::vec2 footprint = glm::abs(glm::vec2(_current - _start));
-      sizes.width = std::max(footprint.x, min_drag_mm);
-      sizes.depth = std::max(footprint.y, min_drag_mm);
-      sizes.radius = std::max(radius(), min_drag_mm);
-      if (_phase == Phase::Height)
+      NodeInstance* lift = nullptr;
+      for (NodeInstance& modifier : object->modifiers)
       {
-         sizes.height = _height;
-      }
-      float height = applySizes(object->shape, type, sizes);
-      if (type.kind == NodeKind::Profile)
-      {
-         // A profile's height belongs to its lift modifier (Extrude), which is the first entry of the new stack.
-         for (NodeInstance& modifier : object->modifiers)
+         const NodeType* modifier_type = context.library.find(modifier.type_id);
+         if ((modifier_type != nullptr) && modifier_type->isLift() && (modifier.type_id == "extrude"))
          {
-            const NodeType* lift = context.library.find(modifier.type_id);
-            if ((lift != nullptr) && lift->isLift())
-            {
-               height = applySizes(modifier, *lift, DragSizes{.height = sizes.height.value_or(0.0f)});
-               if (!sizes.height.has_value())
-               {
-                  height = 0.0f;
-               }
-            }
+            lift = &modifier;
          }
       }
-      // Shapes are centred on their origin, so the centre goes half the height above the plane to stand on it.
-      glm::vec3 position = footprintCenter();
-      position.z = _start.z + height * 0.5f;
-      glm::mat4 world = scenecommands::parentWorldMatrix(context.document.scene(), _object_id);
-      object->transform.position = glm::vec3(glm::inverse(world) * glm::vec4(position, 1.0f));
+      const auto write = [&](const Step& step, const std::vector<ParameterTarget>& targets, float value)
+      {
+         // fillets and caps may be zero; sizes keep a sliver so the shape never vanishes while dragging
+         value = (step.step.kind == CreationStepKind::Length) ? value : std::max(value, min_drag_mm);
+         NodeInstance* owner = step.on_lift ? lift : &object->shape;
+         if (owner == nullptr)
+         {
+            return;
+         }
+         for (const ParameterTarget& target : targets)
+         {
+            owner->values[static_cast<std::size_t>(target.parameter)][target.component] = value;
+         }
+      };
+      for (std::size_t i = 0; (i <= _step) && (i < _steps.size()); ++i)
+      {
+         write(_steps[i], _steps[i].step.targets, _values[i].x);
+         write(_steps[i], _steps[i].step.second_targets, _values[i].y);
+      }
+      // Shapes keep their own pivot (the base centre for most, the centre for spheres), so it goes where the drag began.
+      const glm::mat4 world = scenecommands::parentWorldMatrix(context.document.scene(), _object_id);
+      object->transform.position = glm::vec3(glm::inverse(world) * glm::vec4(_pivot, 1.0f));
       context.document.touch();
    }
 
-   Phase _phase = Phase::Idle;
    int _object_id = 0;
-   const NodeType* _type = nullptr;
+   std::vector<Step> _steps;
+   std::vector<glm::vec2> _values;  //!< measured per step; x is the value, y the depth of a base
+   std::size_t _step = 0;
    glm::vec3 _start{0.0f};
    glm::vec3 _current{0.0f};
-   float _height = 0.0f;
+   glm::vec3 _pivot{0.0f};
+   float _step_anchor = 0.0f;  //!< cursor height when a Length step began
 };
 
 /// \brief measures between two picked surface points.
@@ -501,29 +532,6 @@ private:
 
 namespace modelingtools
 {
-glm::vec3 restingPosition(const NodeType& type, const glm::vec3& point)
-{
-   const NodeInstance defaults = NodeInstance::fromType(type);
-   float height = 0.0f;
-   if (const int tall = findLength(type, height_names, ParameterType::Float); tall >= 0)
-   {
-      height = defaults.values[static_cast<std::size_t>(tall)].x;
-   }
-   else if (const int box = findLength(type, width_names, ParameterType::Vec3); box >= 0)
-   {
-      height = defaults.values[static_cast<std::size_t>(box)].z;
-   }
-   else if (const int radii = type.parameterIndex("radii"); radii >= 0)
-   {
-      height = 2.0f * defaults.values[static_cast<std::size_t>(radii)].z;
-   }
-   else if (const int radius = findLength(type, radius_names, ParameterType::Float); radius >= 0)
-   {
-      height = 2.0f * defaults.values[static_cast<std::size_t>(radius)].x;
-   }
-   return point + glm::vec3(0.0f, 0.0f, height * 0.5f);
-}
-
 int createObject(EditorContext& context, const NodeType& type, BooleanMode mode, const glm::vec3& world_position)
 {
    const int id = scenecommands::createShape(context.document, context.library, type, mode, world_position);

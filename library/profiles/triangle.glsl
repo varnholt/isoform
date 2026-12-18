@@ -1,6 +1,7 @@
 // @node triangle
 // @name Triangle
 // @category 2D
+// @create diameter(side)
 // @param side float length 20 min=0 label="Side length"
 // @param rounding float length 0 min=0 label="Corner rounding"
 float sdf2d(vec2 p)

@@ -1,4 +1,6 @@
+#include <algorithm>
 #include <string>
+#include <vector>
 
 #include "check.h"
 #include "core/embeddedfiles.h"
@@ -44,7 +46,7 @@ TEST_CASE(embeddedLibraryParsesWithoutErrors)
    CHECK(loaded_count == library_file_count);
 }
 
-TEST_CASE(boxHasSizeAndRounding)
+TEST_CASE(boxHasTheParametersOf3dsMax)
 {
    const auto library = loadedLibrary();
    const auto* box = library.find("box");
@@ -54,36 +56,97 @@ TEST_CASE(boxHasSizeAndRounding)
       return;
    }
    CHECK(box->name == "Box");
-   CHECK(box->category == "Basic");
+   CHECK(box->category == "Standard Primitives");
    CHECK(box->kind == NodeKind::Primitive);
    CHECK(box->has_sdf);
-   CHECK(box->parameters.size() == 2);
-   CHECK(box->parameterIndex("size") == 0);
-   CHECK(box->parameterIndex("rounding") == 1);
+   CHECK(box->parameters.size() == 3);
+   CHECK(box->parameterIndex("box_length") == 0);
+   CHECK(box->parameterIndex("width") == 1);
+   CHECK(box->parameterIndex("height") == 2);
    CHECK(box->parameterIndex("missing") == -1);
 
-   const auto& size = box->parameters[0];
-   CHECK(size.type == ParameterType::Vec3);
-   CHECK(size.unit == ParameterUnit::Length);
-   CHECK(size.default_value == glm::vec3(20.0f, 20.0f, 20.0f));
-   CHECK(size.min_value == 0.0f);
-   CHECK(size.label == "Size");
+   const auto& length = box->parameters[0];
+   CHECK(length.type == ParameterType::Float);
+   CHECK(length.unit == ParameterUnit::Length);
+   CHECK(length.default_value.x == 20.0f);
+   CHECK(length.min_value == 0.0f);
+   CHECK(length.label == "Length");
    CHECK(box->code.find("float sdf(vec3 p)") != std::string::npos);
    CHECK(box->code.find("@node") == std::string::npos);
+}
+
+TEST_CASE(primitivesAreListedIn3dsMaxOrder)
+{
+   const auto library = loadedLibrary();
+   std::vector<std::string> ids;
+   for (const auto* type : library.ofKind(NodeKind::Primitive))
+   {
+      ids.push_back(type->id);
+   }
+   const std::vector<std::string> standard{"box", "cone", "sphere", "cylinder", "tube", "torus", "pyramid"};
+   CHECK(ids.size() > standard.size());
+   CHECK(std::equal(standard.begin(), standard.end(), ids.begin()));
+   CHECK(ids[standard.size()] == "octahedron");
+}
+
+TEST_CASE(creationStepsFollow3dsMax)
+{
+   const auto library = loadedLibrary();
+   const auto* cone = library.find("cone");
+   CHECK((cone != nullptr) && (cone->creation.size() == 3));
+   if ((cone == nullptr) || (cone->creation.size() != 3))
+   {
+      return;
+   }
+   CHECK(cone->creation[0].kind == CreationStepKind::Radius);
+   CHECK(cone->creation[0].targets.front().parameter == cone->parameterIndex("radius1"));
+   CHECK(cone->creation[1].kind == CreationStepKind::Height);
+   CHECK(cone->creation[2].kind == CreationStepKind::Radius);
+   CHECK(cone->creation[2].targets.front().parameter == cone->parameterIndex("radius2"));
+
+   const auto* box = library.find("box");
+   CHECK((box != nullptr) && (box->creation.front().kind == CreationStepKind::Base));
+   CHECK((box != nullptr) && (box->creation.front().second_targets.front().parameter == box->parameterIndex("box_length")));
+
+   for (const auto* type : library.ofKind(NodeKind::Primitive))
+   {
+      if ((type->category == "Standard Primitives") || (type->category == "Extended Primitives"))
+      {
+         CHECK(!type->creation.empty());
+      }
+   }
+}
+
+TEST_CASE(creationStepsAreChecked)
+{
+   const std::string node =
+      "// @node thing\n// @param size vec3 length 1 2 3\n// @param wall float length 1\n"
+      "// @param flag bool scalar 0\n";
+   const std::string code = "float sdf(vec3 p) { return 0.0; }\n";
+   const auto parse = [&](const std::string& create, std::string& error)
+   { return parseNodeType(node + "// @create " + create + "\n" + code, NodeKind::Primitive, "test", error); };
+   std::string error;
+   const auto good = parse("base(size.x, size.y) height(size.z) length(wall/size.z)", error);
+   CHECK(good.has_value());
+   CHECK(good.has_value() && (good->creation.size() == 3) && (good->creation[0].second_targets.front().component == 1));
+   CHECK(good.has_value() && (good->creation[2].targets.size() == 2));
+   CHECK(!parse("height(wall)", error).has_value());
+   CHECK(error.find("must start") != std::string::npos);
+   CHECK(!parse("radius(nothing)", error).has_value());
 }
 
 TEST_CASE(labelsAndUnitsComeFromTheHeader)
 {
    const auto library = loadedLibrary();
    const auto* torus = library.find("torus");
-   CHECK((torus != nullptr) && (torus->parameters[0].label == "Ring radius"));
+   CHECK((torus != nullptr) && (torus->parameters[0].label == "Radius 1"));
 
    const auto* twist = library.find("twist");
    CHECK((twist != nullptr) && (twist->parameters[0].unit == ParameterUnit::Angle));
    CHECK((twist != nullptr) && twist->has_warp && twist->has_adjust);
 
    const auto* cone = library.find("cone");
-   CHECK((cone != nullptr) && (cone->parameters[0].label == "Bottom radius"));
+   CHECK((cone != nullptr) && (cone->parameters[0].label == "Radius 1"));
 
    const auto* mirror = library.find("mirror");
    CHECK((mirror != nullptr) && (mirror->parameters[0].type == ParameterType::Bool));

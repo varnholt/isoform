@@ -1,6 +1,7 @@
 // @node rectangle
 // @name Rectangle
 // @category 2D
+// @create base(size.x, size.y)
 // @param size vec2 length 20 10 min=0 label="Size"
 // @param rounding float length 0 min=0 label="Corner rounding"
 float sdf2d(vec2 p)

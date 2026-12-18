@@ -520,7 +520,7 @@ void ViewportPanel::acceptDrop(EditorContext& context)
       }
       if (type != nullptr)
       {
-         modelingtools::createObject(context, *type, context.create_mode, modelingtools::restingPosition(*type, *point));
+         modelingtools::createObject(context, *type, context.create_mode, *point);
       }
    }
    ImGui::EndDragDropTarget();

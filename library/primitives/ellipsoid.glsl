@@ -1,6 +1,7 @@
 // @node ellipsoid
 // @name Ellipsoid
-// @category Basic
+// @category More Shapes
+// @create radius(radii.x/radii.y) height(radii.z)
 // @param radii vec3 length 15 10 7 min=0.001
 float sdf(vec3 p)
 {

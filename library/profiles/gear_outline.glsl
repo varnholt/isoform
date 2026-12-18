@@ -1,6 +1,7 @@
 // @node gear_outline
 // @name Gear Outline
 // @category 2D
+// @create radius(radius)
 // @param teeth float count 12 min=3 max=200 label="Teeth"
 // @param radius float length 20 min=0 label="Outer radius"
 // @param depth float length 3 min=0 label="Tooth depth"

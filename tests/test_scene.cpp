@@ -181,7 +181,7 @@ TEST_CASE(jsonRoundTripKeepsEverything)
    const auto group = f.scene.insert(f.scene.makeGroup("Parts", *f.subtract), 0, 0);
    const auto shape = f.addShape(*f.box, group);
    auto* box = f.scene.find(shape);
-   box->shape.values[0] = glm::vec3(1.0f, 2.0f, 3.0f);
+   box->shape.values[0] = glm::vec3(7.5f, 0.0f, 0.0f);
    box->transform.position = glm::vec3(4.0f, 5.0f, 6.0f);
    box->material.color = glm::vec3(0.1f, 0.2f, 0.3f);
    box->visible = false;
@@ -207,7 +207,7 @@ TEST_CASE(jsonRoundTripKeepsEverything)
    }
    CHECK(loaded.parentOf(shape)->id == group);
    CHECK(loaded.find(group)->operation.type_id == "subtract_smooth");
-   CHECK(read->shape.values[0] == glm::vec3(1.0f, 2.0f, 3.0f));
+   CHECK(read->shape.values[0] == glm::vec3(7.5f, 0.0f, 0.0f));
    CHECK(read->transform.position == glm::vec3(4.0f, 5.0f, 6.0f));
    CHECK(!read->visible);
    CHECK(read->modifiers.size() == 2);
@@ -222,15 +222,15 @@ TEST_CASE(jsonFillsMissingParametersWithDefaults)
    const nlohmann::json json = {
       {"format", "isoform-scene"},
       {"version", 1},
-      {"objects", {{{"id", 4}, {"name", "Old box"}, {"kind", "shape"}, {"shape", {{"type", "box"}, {"values", {{"rounding", 2.5}}}}}}}},
+      {"objects", {{{"id", 4}, {"name", "Old box"}, {"kind", "shape"}, {"shape", {{"type", "box"}, {"values", {{"height", 2.5}}}}}}}},
    };
    Scene loaded;
    std::string error;
    CHECK(sceneFromJson(json, f.library, loaded, error));
    const auto* box = loaded.find(4);
-   CHECK((box != nullptr) && (box->shape.values.size() == 2));
+   CHECK((box != nullptr) && (box->shape.values.size() == 3));
    CHECK((box != nullptr) && (box->shape.values[0] == f.box->parameters[0].default_value));
-   CHECK((box != nullptr) && (box->shape.values[1].x == 2.5f));
+   CHECK((box != nullptr) && (box->shape.values[2].x == 2.5f));
    CHECK(loaded.nextId() == 5);
 }
 

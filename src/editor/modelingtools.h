@@ -17,8 +17,6 @@ constexpr const char* measure_tool_id = "measure";
 /// \return the new object id, or 0 when it could not be created
 int createObject(EditorContext& context, const NodeType& type, BooleanMode mode, const glm::vec3& world_position);
 
-/// \brief returns where a new shape with default sizes goes so that it stands on a point instead of sinking into it.
-glm::vec3 restingPosition(const NodeType& type, const glm::vec3& point);
 }  // namespace modelingtools
 
 #endif  // MODELINGTOOLS_H

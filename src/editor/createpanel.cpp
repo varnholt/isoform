@@ -28,19 +28,24 @@ const char* iconFor(const std::string& id)
 {
    static const std::map<std::string, const char*> icons{
       {"box", ICON_FA_CUBE},
+      {"cone", ICON_FA_CARET_UP},
       {"sphere", ICON_FA_CIRCLE},
       {"cylinder", ICON_FA_DATABASE},
-      {"capsule", ICON_FA_CAPSULES},
-      {"cone", ICON_FA_CARET_UP},
+      {"tube", ICON_FA_RING},
       {"torus", ICON_FA_LIFE_RING},
+      {"pyramid", ICON_FA_MOUND},
+      {"octahedron", ICON_FA_DIAMOND},
+      {"chamfer_box", ICON_FA_BOX},
+      {"chamfer_cyl", ICON_FA_DRUM},
+      {"oil_tank", ICON_FA_CAPSULES},
+      {"capsule", ICON_FA_PILLS},
+      {"spindle", ICON_FA_GEM},
+      {"l_ext", ICON_FA_RULER_COMBINED},
+      {"gengon", ICON_FA_HEXAGON_NODES},
+      {"c_ext", ICON_FA_MAGNET},
       {"ellipsoid", ICON_FA_EGG},
       {"half_space", ICON_FA_SCISSORS},
-      {"hex_prism", ICON_FA_HEXAGON_NODES},
       {"link", ICON_FA_LINK},
-      {"octahedron", ICON_FA_DIAMOND},
-      {"pyramid", ICON_FA_MOUND},
-      {"rounded_slab", ICON_FA_SQUARE},
-      {"tri_prism", ICON_FA_PLAY},
    };
    const auto it = icons.find(id);
    return (it != icons.end()) ? it->second : ICON_FA_SHAPES;
@@ -49,7 +54,9 @@ const char* iconFor(const std::string& id)
 std::string tooltipFor(const NodeType& type, bool drag_placement)
 {
    std::string text = type.name +
-                      (drag_placement ? "\n\nClick, then drag in the viewport: footprint, then height, click to finish"
+                      (drag_placement ? (type.creation.empty() ? "\n\nClick, then click in the viewport to place it"
+                                                               : "\n\nClick, then press and drag in the viewport; move and click for each "
+                                                                 "further size, as in 3ds Max")
                                       : "\n\nClick: create it at the focus point (view centre)") +
                       "\nDrag into the viewport: drop it there\nAlt+click: create as Subtract\nCtrl+click: create as Intersect";
    if (type.kind == NodeKind::Profile)

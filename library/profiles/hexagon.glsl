@@ -1,6 +1,7 @@
 // @node hexagon
 // @name Hexagon
 // @category 2D
+// @create diameter(flats)
 // @param flats float length 20 min=0 label="Width across flats"
 // @param rounding float length 0 min=0 label="Corner rounding"
 float sdf2d(vec2 p)

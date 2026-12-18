@@ -175,7 +175,7 @@ TEST_CASE(shaderGeneratorRenamesEntryFunctionsAndPassesParameters)
    scene.find(id)->modifiers.push_back(NodeInstance::fromType(*library.find("twist")));
    const auto generated = generateSceneCode(scene, library, ParameterBinding::Baked);
 
-   CHECK(contains(generated.code, "float prim_box_sdf(vec3 p, vec3 size, float rounding)"));
+   CHECK(contains(generated.code, "float prim_box_sdf(vec3 p, float box_length, float width, float height)"));
    CHECK(contains(generated.code, "vec3 mod_twist_warp(vec3 p, float angle, float height)"));
    CHECK(contains(generated.code, "float mod_twist_adjust(float d, vec3 p, float angle, float height)"));
    CHECK(contains(generated.code, "float op_union_smooth_combine(float a, float b, float radius)"));
