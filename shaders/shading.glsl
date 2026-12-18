@@ -153,7 +153,9 @@ vec3 shadeSurface(vec3 p, vec3 n, vec3 rd, Surface s)
    float specular = pow(max(dot(n, h), 0.0), shininess) * (shininess + 8.0) / 25.0;
    vec3 specular_color = mix(vec3(0.04), s.color, s.metallic);
    vec3 diffuse_color = s.color * (1.0 - s.metallic) * (1.0 - s.transmission);
-   float fresnel = pow(1.0 - max(dot(n, v), 0.0), 5.0);
+   // clamped at 1 too: facing the eye head-on, rounding gives dot(n, v) a hair above 1, and pow() of the
+   // negative rest is not a number, which drew flat faces seen straight from above black
+   float fresnel = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 5.0);
 
    vec3 color = vec3(0.0);
    color += diffuse_color * max(dot(n, key_direction), 0.0) * shadow * vec3(1.0, 0.96, 0.9) * 1.6;
@@ -182,7 +184,7 @@ vec3 shadeHit(vec3 ro, vec3 rd, float t, float t_max, vec3 n, Surface s, out vec
          behind = vec3(0.0);
          break;
       }
-      float fresnel = 0.04 + 0.96 * pow(1.0 - max(dot(n, -rd), 0.0), 5.0);
+      float fresnel = 0.04 + 0.96 * pow(1.0 - clamp(dot(n, -rd), 0.0, 1.0), 5.0);
       behind *= s.color * s.transmission * (1.0 - fresnel);
       t = raymarch(ro, rd, passThrough(ro, rd, t, t_max), t_max);
       if (t < 0.0)
