@@ -20,7 +20,11 @@ add_library(
     volumesampler.h)
 target_link_libraries(gpu PUBLIC core glfw OpenGL::GL)
 
+# Asks laptops with two graphics chips for the faster one. Its source is compiled into every program linking it.
+add_library(fast_gpu INTERFACE)
+target_sources(fast_gpu INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/highperformancegpu.cpp)
+
 # Renders a test scene to BMP files, meshes it and compiles its Shadertoy export, without the
 # editor.
 add_executable(gpu_check gpu_check.cpp)
-target_link_libraries(gpu_check PRIVATE gpu)
+target_link_libraries(gpu_check PRIVATE gpu fast_gpu)

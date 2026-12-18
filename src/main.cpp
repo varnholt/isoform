@@ -15,16 +15,6 @@
 #include "editor/snapshot.h"
 #include "editor/theme.h"
 
-#ifdef _WIN32
-// On laptops with a second, faster graphics chip, these exported values ask the NVIDIA and AMD drivers to run the
-// editor on it. The built-in chip renders the raymarched view many times slower and builds big shaders far slower.
-extern "C"
-{
-   __declspec(dllexport) unsigned long NvOptimusEnablement = 1;
-   __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
-}
-#endif
-
 namespace
 {
 constexpr int gl_major = 4;
