@@ -10,10 +10,11 @@
 
 ## Stage 2 - library and modeling tools (mostly done)
 
-Done: 2D profiles with extrude, revolve and helix sweep; gear, metric bolt, nut, spring, tube,
+Done: 2D profiles with extrude, revolve and helix sweep; drawn outlines with editable points and
+rounded corners; gear, metric bolt, nut, spring, tube,
 enclosure; slice and radial symmetry; drag creation with live dimensions; measure tool; per-object
 bounds (faster rendering, correct sizes); editor extension point for modules and plugins.
-Still open from the list below: spline profiles with editable points, text, the remaining
+Still open from the list below: curved (Bezier) outline segments, text, the remaining
 modifiers and blends, snapping to face normals, print checks.
 
 - 2D profiles (circle, rectangle, polygon, spline) with extrude, revolve (lathe) and sweep along a path

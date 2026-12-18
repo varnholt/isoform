@@ -50,6 +50,7 @@ struct EditorContext
    std::string create_type_id;              //!< primitive or profile the drag-creation tool places
    BooleanMode create_mode = BooleanMode::Union;
    const SceneBounds* scene_bounds = nullptr;  //!< measured object boxes, for sizes and framing
+   int outline_point = -1;                     //!< the point picked in the selected outline's point list and in Edit points, -1 for none
    bool tool_busy = false;  //!< a viewport tool is in the middle of an edit, so it stays one undo step  //!< where new objects appear: the
                             //!< surface at the view centre or the camera target
 };

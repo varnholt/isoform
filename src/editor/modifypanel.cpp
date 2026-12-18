@@ -14,6 +14,7 @@
 
 #include "core/stackrules.h"
 #include "editor/editorextensions.h"
+#include "editor/pointlisteditor.h"
 #include "editor/scenecommands.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
@@ -103,6 +104,7 @@ void ModifyPanel::draw(EditorContext& context)
       _object_id = object->id;
       _stack_index = -1;
       _layer_index = 0;
+      context.outline_point = -1;
    }
    if (_stack_index >= static_cast<int>(object->modifiers.size()))
    {
@@ -412,10 +414,11 @@ bool ModifyPanel::drawValues(EditorContext& context, NodeInstance& instance)
    bool changed = false;
    for (std::size_t i = 0; i < type->parameters.size(); ++i)
    {
-      if (widgets::parameter(type->parameters[i], instance.values[i], context.settings.display_unit))
-      {
-         changed = true;
-      }
+      const ParameterSpec& spec = type->parameters[i];
+      const bool edited = (spec.type == ParameterType::Points)
+                             ? pointlisteditor::draw(context, spec, instance.points)
+                             : widgets::parameter(spec, instance.values[i], context.settings.display_unit);
+      changed = edited || changed;
    }
    if (changed)
    {

@@ -47,6 +47,7 @@ const char* iconFor(const std::string& id)
       {"half_space", ICON_FA_SCISSORS},
       {"link", ICON_FA_LINK},
       {"arc", ICON_FA_CIRCLE_NOTCH},
+      {"outline", ICON_FA_DRAW_POLYGON},
    };
    const auto it = icons.find(id);
    return (it != icons.end()) ? it->second : ICON_FA_SHAPES;
@@ -63,6 +64,10 @@ std::string tooltipFor(const NodeType& type, bool drag_placement)
    if (type.kind == NodeKind::Profile)
    {
       text += "\n\nA 2D profile: it comes with an Extrude modifier, so it is a solid right away.";
+   }
+   if (type.pointListIndex() >= 0)
+   {
+      text += "\nDraw its shape point by point: Modify panel, Edit points.";
    }
    if (!type.parameters.empty())
    {

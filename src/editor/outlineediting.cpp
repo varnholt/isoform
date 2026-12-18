@@ -1,0 +1,485 @@
+#include "editor/outlineediting.h"
+
+#include <IconsFontAwesome6.h>
+#include <imgui.h>
+
+#include <algorithm>
+#include <cmath>
+#include <glm/geometric.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/matrix.hpp>
+#include <memory>
+#include <optional>
+#include <string>
+
+#include "editor/editorcontext.h"
+#include "editor/editorextensions.h"
+#include "editor/theme.h"
+
+namespace
+{
+constexpr float handle_half_size = 4.0f;  // pixels; points are small squares, as spline vertices in 3ds Max
+constexpr float handle_pick_radius = 9.0f;
+constexpr float segment_pick_distance = 6.0f;
+constexpr float line_thickness = 1.5f;
+constexpr float hovered_line_thickness = 3.0f;
+constexpr float insert_marker_radius = 4.0f;
+constexpr float label_offset = 6.0f;
+constexpr float parallel_epsilon = 1e-4f;
+// below this the profile plane is seen almost edge-on: points cannot be dragged on it with any precision
+constexpr float edge_on_cosine = 0.15f;
+
+/// \brief what the mouse is over: a point, a segment (from point index to the next) or nothing.
+struct Hover
+{
+   int point = -1;
+   int segment = -1;
+};
+
+glm::vec2 closestOnSegment(const glm::vec2& p, const glm::vec2& a, const glm::vec2& b)
+{
+   const glm::vec2 ab = b - a;
+   const float length_squared = glm::dot(ab, ab);
+   const float t = (length_squared > 0.0f) ? std::clamp(glm::dot(p - a, ab) / length_squared, 0.0f, 1.0f) : 0.0f;
+   return a + ab * t;
+}
+
+/// \brief Edit points: the outline's points as handles on its profile plane. Drag a point to move it, click the
+/// outline between two points to add one there, Delete (or the button) removes the picked point.
+class EditPointsTool
+{
+public:
+   bool update(EditorContext& context, const ViewportInput& input)
+   {
+      SceneObject* object = context.document.scene().find(context.document.primary());
+      std::vector<glm::vec3>* points = outlineediting::pointsOf(object, context.library);
+      if ((points == nullptr) || ImGui::IsKeyPressed(ImGuiKey_Escape, false) ||
+          (input.hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right)))
+      {
+         stopDragging(context);
+         return false;
+      }
+      const glm::mat4 to_world =
+         context.document.scene().worldMatrix(object->id) * outlineediting::profileToObject(*object, context.library);
+      const std::optional<glm::vec2> on_plane = planePoint(to_world, input);
+      _edge_on = isEdgeOn(to_world, input);
+      if (context.outline_point >= static_cast<int>(points->size()))
+      {
+         context.outline_point = -1;
+      }
+
+      if ((_dragging >= 0) && (input.left_released || !input.left_down))
+      {
+         stopDragging(context);
+      }
+      if (_dragging >= 0)
+      {
+         drag(context, *points, on_plane);
+         return true;
+      }
+
+      _hover = input.hovered ? hoverAt(*points, to_world, input, on_plane) : Hover{};
+      if (input.left_clicked)
+      {
+         click(context, *points, on_plane);
+      }
+      const bool typing = ImGui::GetIO().WantTextInput;
+      if (!typing && ImGui::IsKeyPressed(ImGuiKey_Delete, false) && outlineediting::remove(*points, context.outline_point))
+      {
+         context.outline_point = std::min(context.outline_point, static_cast<int>(points->size()) - 1);
+         context.document.touch();
+      }
+      if (input.hovered)
+      {
+         context.hint =
+            "Edit points: drag a point to move it | click the outline to add a point | Delete: remove the "
+            "picked point | Esc or right-click: done";
+      }
+      return true;
+   }
+
+   void drawOverlay(EditorContext& context, const ViewportInput& input, ImDrawList& draw)
+   {
+      SceneObject* object = context.document.scene().find(context.document.primary());
+      const std::vector<glm::vec3>* points = outlineediting::pointsOf(object, context.library);
+      if (points == nullptr)
+      {
+         return;
+      }
+      const glm::mat4 to_world =
+         context.document.scene().worldMatrix(object->id) * outlineediting::profileToObject(*object, context.library);
+      std::vector<std::optional<glm::vec2>> screen;
+      for (const auto& point : *points)
+      {
+         screen.push_back(input.toScreen(glm::vec3(to_world * glm::vec4(point.x, point.y, 0.0f, 1.0f))));
+      }
+      const auto count = static_cast<int>(screen.size());
+      for (int i = 0; i < count; ++i)
+      {
+         const auto& from = screen[static_cast<std::size_t>(i)];
+         const auto& to = screen[static_cast<std::size_t>((i + 1) % count)];
+         if (from && to)
+         {
+            const bool hovered = (_hover.segment == i);
+            draw.AddLine(
+               {from->x, from->y},
+               {to->x, to->y},
+               theme::color(hovered ? theme::accent_hovered : theme::warning, hovered ? 1.0f : 0.8f),
+               theme::px(hovered ? hovered_line_thickness : line_thickness)
+            );
+         }
+      }
+      if ((_hover.segment >= 0) && _insert_preview)
+      {
+         if (const auto at = input.toScreen(glm::vec3(to_world * glm::vec4(_insert_preview->x, _insert_preview->y, 0.0f, 1.0f))))
+         {
+            draw.AddCircle(
+               {at->x, at->y}, theme::px(insert_marker_radius), theme::color(theme::accent_hovered), 0, theme::px(line_thickness)
+            );
+         }
+      }
+      for (int i = 0; i < count; ++i)
+      {
+         const auto& at = screen[static_cast<std::size_t>(i)];
+         if (!at)
+         {
+            continue;
+         }
+         const bool picked = (i == context.outline_point);
+         const float half = theme::px(handle_half_size) * ((_hover.point == i) ? 1.4f : 1.0f);
+         const ImVec2 lo{at->x - half, at->y - half};
+         const ImVec2 hi{at->x + half, at->y + half};
+         draw.AddRectFilled(lo, hi, theme::color(picked ? theme::danger : theme::text));
+         draw.AddRect(lo, hi, theme::color(theme::app_background));
+         const std::string label = std::to_string(i + 1);
+         draw.AddText(
+            {at->x + theme::px(label_offset), at->y - theme::px(label_offset) - ImGui::GetTextLineHeight()},
+            theme::color(theme::text),
+            label.c_str()
+         );
+      }
+      if (_edge_on)
+      {
+         const char* message =
+            ICON_FA_TRIANGLE_EXCLAMATION "  The outline's plane is seen edge-on. Use \"Face outline\" in the Modify panel.";
+         draw.AddText(
+            {input.screen_origin.x + theme::px(12.0f), input.screen_origin.y + theme::px(40.0f)}, theme::color(theme::warning), message
+         );
+      }
+   }
+
+   void drawOptions(EditorContext& context)
+   {
+      SceneObject* object = context.document.scene().find(context.document.primary());
+      std::vector<glm::vec3>* points = outlineediting::pointsOf(object, context.library);
+      ImGui::TextWrapped(
+         "Edit points: drag a point to move it, click the outline between two points to add one. Snap (S) moves in grid "
+         "steps. Rounding and exact values are in the point list below."
+      );
+      if (points == nullptr)
+      {
+         return;
+      }
+      const float spacing = ImGui::GetStyle().ItemInnerSpacing.x;
+      const float width = (ImGui::GetContentRegionAvail().x - spacing) / 2.0f;
+      ImGui::BeginDisabled((context.outline_point < 0) || (static_cast<int>(points->size()) <= min_list_points));
+      if (ImGui::Button(ICON_FA_TRASH "  Delete point", {width, 0}) && outlineediting::remove(*points, context.outline_point))
+      {
+         context.outline_point = std::min(context.outline_point, static_cast<int>(points->size()) - 1);
+         context.document.touch();
+      }
+      ImGui::EndDisabled();
+      if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled))
+      {
+         ImGui::SetTooltip("Remove the picked point (Delete); an outline keeps at least 3");
+      }
+      ImGui::SameLine(0, spacing);
+      if (ImGui::Button(ICON_FA_EYE "  Face outline", {width, 0}))
+      {
+         context.commands.post(facingView(context, *object));
+      }
+      if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
+      {
+         ImGui::SetTooltip("Switch to the view that looks straight at the outline's plane (Top for Extrude, Front for Revolve)");
+      }
+   }
+
+private:
+   static std::optional<glm::vec2> planePoint(const glm::mat4& to_world, const ViewportInput& input)
+   {
+      const glm::mat4 to_plane = glm::inverse(to_world);
+      const glm::vec3 origin = glm::vec3(to_plane * glm::vec4(input.ray_origin, 1.0f));
+      const glm::vec3 direction = glm::vec3(to_plane * glm::vec4(input.ray_direction, 0.0f));
+      if (std::abs(direction.z) < parallel_epsilon)
+      {
+         return std::nullopt;
+      }
+      const float t = -origin.z / direction.z;
+      if (t < 0.0f)
+      {
+         return std::nullopt;
+      }
+      return glm::vec2(origin + direction * t);
+   }
+
+   static bool isEdgeOn(const glm::mat4& to_world, const ViewportInput& input)
+   {
+      const glm::vec3 normal = glm::normalize(glm::vec3(glm::transpose(glm::inverse(to_world)) * glm::vec4(0.0f, 0.0f, 1.0f, 0.0f)));
+      return std::abs(glm::dot(normal, glm::normalize(input.ray_direction))) < edge_on_cosine;
+   }
+
+   static Command facingView(const EditorContext& context, const SceneObject& object)
+   {
+      const glm::mat4 to_world = context.document.scene().worldMatrix(object.id) * outlineediting::profileToObject(object, context.library);
+      const glm::vec3 normal = glm::abs(glm::vec3(glm::transpose(glm::inverse(to_world)) * glm::vec4(0.0f, 0.0f, 1.0f, 0.0f)));
+      if ((normal.z >= normal.x) && (normal.z >= normal.y))
+      {
+         return Command::ViewTop;
+      }
+      return (normal.y >= normal.x) ? Command::ViewFront : Command::ViewLeft;
+   }
+
+   glm::vec2 snapped(const EditorContext& context, glm::vec2 position) const
+   {
+      const float step = context.settings.grid_snap_mm;
+      if (context.settings.snap_enabled && (step > 0.0f))
+      {
+         position = glm::round(position / step) * step;
+      }
+      return position;
+   }
+
+   Hover hoverAt(
+      const std::vector<glm::vec3>& points,
+      const glm::mat4& to_world,
+      const ViewportInput& input,
+      const std::optional<glm::vec2>& on_plane
+   )
+   {
+      Hover hover;
+      _insert_preview.reset();
+      const glm::vec2 mouse = input.screen_origin + input.mouse;
+      std::vector<std::optional<glm::vec2>> screen;
+      float nearest = theme::px(handle_pick_radius);
+      for (std::size_t i = 0; i < points.size(); ++i)
+      {
+         screen.push_back(input.toScreen(glm::vec3(to_world * glm::vec4(points[i].x, points[i].y, 0.0f, 1.0f))));
+         if (screen.back() && (glm::length(*screen.back() - mouse) < nearest))
+         {
+            nearest = glm::length(*screen.back() - mouse);
+            hover.point = static_cast<int>(i);
+         }
+      }
+      if (hover.point >= 0)
+      {
+         return hover;
+      }
+      nearest = theme::px(segment_pick_distance);
+      for (std::size_t i = 0; i < screen.size(); ++i)
+      {
+         const auto& from = screen[i];
+         const auto& to = screen[(i + 1) % screen.size()];
+         if (!from || !to)
+         {
+            continue;
+         }
+         const float distance = glm::length(closestOnSegment(mouse, *from, *to) - mouse);
+         if (distance < nearest)
+         {
+            nearest = distance;
+            hover.segment = static_cast<int>(i);
+         }
+      }
+      if (hover.segment >= 0)
+      {
+         // the new point goes where the mouse is on the segment
+         const glm::vec2 a(points[static_cast<std::size_t>(hover.segment)]);
+         const glm::vec2 b(points[(static_cast<std::size_t>(hover.segment) + 1) % points.size()]);
+         if (on_plane)
+         {
+            _insert_preview = closestOnSegment(*on_plane, a, b);
+            return hover;
+         }
+         const glm::vec2 screen_a = *screen[static_cast<std::size_t>(hover.segment)];
+         const glm::vec2 screen_b = *screen[(static_cast<std::size_t>(hover.segment) + 1) % screen.size()];
+         const glm::vec2 along = closestOnSegment(mouse, screen_a, screen_b) - screen_a;
+         const float span = glm::length(screen_b - screen_a);
+         const float t = (span > 0.0f) ? (glm::length(along) / span) : 0.5f;
+         _insert_preview = a + (b - a) * t;
+      }
+      return hover;
+   }
+
+   void click(EditorContext& context, std::vector<glm::vec3>& points, const std::optional<glm::vec2>& on_plane)
+   {
+      if (_hover.point >= 0)
+      {
+         context.outline_point = _hover.point;
+         startDragging(context, points, on_plane);
+      }
+      else if ((_hover.segment >= 0) && _insert_preview)
+      {
+         const int index = outlineediting::insertAt(points, _hover.segment, snapped(context, *_insert_preview));
+         if (index >= 0)
+         {
+            context.outline_point = index;
+            context.document.touch();
+            startDragging(context, points, on_plane);
+         }
+      }
+      else
+      {
+         context.outline_point = -1;
+      }
+   }
+
+   void startDragging(EditorContext& context, const std::vector<glm::vec3>& points, const std::optional<glm::vec2>& on_plane)
+   {
+      _dragging = context.outline_point;
+      _grab_offset = on_plane ? (glm::vec2(points[static_cast<std::size_t>(_dragging)]) - *on_plane) : glm::vec2(0.0f);
+      context.tool_busy = true;
+   }
+
+   void drag(EditorContext& context, std::vector<glm::vec3>& points, const std::optional<glm::vec2>& on_plane)
+   {
+      if (!on_plane || (_dragging >= static_cast<int>(points.size())))
+      {
+         return;
+      }
+      glm::vec3& point = points[static_cast<std::size_t>(_dragging)];
+      const glm::vec2 target = snapped(context, *on_plane + _grab_offset);
+      if ((target.x != point.x) || (target.y != point.y))
+      {
+         point.x = target.x;
+         point.y = target.y;
+         context.document.touch();
+      }
+   }
+
+   void stopDragging(EditorContext& context)
+   {
+      if (_dragging >= 0)
+      {
+         context.tool_busy = false;
+      }
+      _dragging = -1;
+   }
+
+   int _dragging = -1;
+   glm::vec2 _grab_offset{0.0f};
+   Hover _hover;
+   std::optional<glm::vec2> _insert_preview;
+   bool _edge_on = false;
+};
+}  // namespace
+
+namespace outlineediting
+{
+std::vector<glm::vec3>* pointsOf(SceneObject* object, const NodeLibrary& library)
+{
+   if ((object == nullptr) || (object->kind != SceneObject::Kind::Shape))
+   {
+      return nullptr;
+   }
+   const NodeType* type = library.find(object->shape.type_id);
+   return ((type != nullptr) && (type->pointListIndex() >= 0)) ? &object->shape.points : nullptr;
+}
+
+glm::mat4 profileToObject(const SceneObject& object, const NodeLibrary& library)
+{
+   for (const NodeInstance& modifier : object.modifiers)
+   {
+      const NodeType* type = library.find(modifier.type_id);
+      if ((type == nullptr) || !type->isLift() || !modifier.enabled)
+      {
+         continue;
+      }
+      const auto value = [&](const char* name)
+      {
+         const int index = type->parameterIndex(name);
+         return ((index >= 0) && (index < static_cast<int>(modifier.values.size()))) ? modifier.values[static_cast<std::size_t>(index)].x
+                                                                                     : 0.0f;
+      };
+      if ((type->id == "revolve") || (type->id == "helix_sweep"))
+      {
+         // profile x runs away from the axis along +X, profile y up along Z
+         const float offset = value((type->id == "revolve") ? "axis_offset" : "radius");
+         glm::mat4 matrix(0.0f);
+         matrix[0] = glm::vec4(1.0f, 0.0f, 0.0f, 0.0f);
+         matrix[1] = glm::vec4(0.0f, 0.0f, 1.0f, 0.0f);
+         matrix[2] = glm::vec4(0.0f, -1.0f, 0.0f, 0.0f);
+         matrix[3] = glm::vec4(offset, 0.0f, 0.0f, 1.0f);
+         return matrix;
+      }
+      if ((type->id == "extrude") && (value("taper") == 0.0f))
+      {
+         // on the top face, which is what a view from above shows
+         return glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.0f, value("height")));
+      }
+      break;
+   }
+   return glm::mat4(1.0f);
+}
+
+int insertAfter(std::vector<glm::vec3>& points, int index)
+{
+   if (points.empty())
+   {
+      return -1;
+   }
+   index = std::clamp(index, 0, static_cast<int>(points.size()) - 1);
+   const glm::vec3& from = points[static_cast<std::size_t>(index)];
+   const glm::vec3& to = points[(static_cast<std::size_t>(index) + 1) % points.size()];
+   return insertAt(points, index, 0.5f * (glm::vec2(from) + glm::vec2(to)));
+}
+
+int insertAt(std::vector<glm::vec3>& points, int index, const glm::vec2& position)
+{
+   if (static_cast<int>(points.size()) >= max_list_points)
+   {
+      return -1;
+   }
+   const int at = std::clamp(index + 1, 0, static_cast<int>(points.size()));
+   points.insert(points.begin() + at, glm::vec3(position, 0.0f));
+   return at;
+}
+
+bool remove(std::vector<glm::vec3>& points, int index)
+{
+   if ((index < 0) || (index >= static_cast<int>(points.size())) || (static_cast<int>(points.size()) <= min_list_points))
+   {
+      return false;
+   }
+   points.erase(points.begin() + index);
+   return true;
+}
+
+int moveInOrder(std::vector<glm::vec3>& points, int index, int step)
+{
+   const int target = index + step;
+   if ((index < 0) || (target < 0) || (target >= static_cast<int>(points.size())))
+   {
+      return index;
+   }
+   std::swap(points[static_cast<std::size_t>(index)], points[static_cast<std::size_t>(target)]);
+   return target;
+}
+
+void addEditPointsTool(EditorExtensions& extensions)
+{
+   auto tool = std::make_shared<EditPointsTool>();
+   ViewportToolExtension extension;
+   extension.id = edit_points_tool_id;
+   extension.name = "Edit points";
+   extension.icon = ICON_FA_DRAW_POLYGON;
+   extension.tooltip = "Drag the outline's points; click the outline between two points to add one";
+   // The Modify panel of an outline starts it; a toolbar button would do nothing for other shapes.
+   extension.show_in_toolbar = false;
+   extension.owns_delete_key = true;
+   extension.update = [tool](EditorContext& context, const ViewportInput& input) { return tool->update(context, input); };
+   extension.draw_overlay = [tool](EditorContext& context, const ViewportInput& input, ImDrawList& draw)
+   { tool->drawOverlay(context, input, draw); };
+   extension.draw_options = [tool](EditorContext& context) { tool->drawOptions(context); };
+   extensions.addViewportTool(std::move(extension));
+}
+}  // namespace outlineediting

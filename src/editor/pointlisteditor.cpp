@@ -1,0 +1,156 @@
+#include "editor/pointlisteditor.h"
+
+#include <IconsFontAwesome6.h>
+#include <imgui.h>
+
+#include <algorithm>
+#include <cfloat>
+#include <string>
+
+#include "editor/outlineediting.h"
+#include "editor/theme.h"
+#include "editor/widgets.h"
+
+namespace
+{
+constexpr float max_visible_rows = 10.0f;
+constexpr float number_column_width = 24.0f;
+
+/// \brief the button that switches Edit points on and off, highlighted while it runs.
+void drawEditPointsButton(EditorContext& context)
+{
+   const bool active = (context.active_tool == outlineediting::edit_points_tool_id);
+   if (active)
+   {
+      ImGui::PushStyleColor(ImGuiCol_Button, theme::accent);
+      ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::accent_hovered);
+   }
+   if (ImGui::Button(ICON_FA_DRAW_POLYGON "  Edit points in the viewport", {-FLT_MIN, 0}))
+   {
+      context.active_tool = active ? std::string() : std::string(outlineediting::edit_points_tool_id);
+   }
+   if (active)
+   {
+      ImGui::PopStyleColor(2);
+   }
+   widgets::tooltip("Show the points as handles on the model: drag to move, click the outline between two points to add one");
+}
+
+/// \brief one row: the point's number (click to pick it), x and y, and its corner rounding.
+bool drawRow(EditorContext& context, int index, glm::vec3& point)
+{
+   const DisplayUnit unit = context.settings.display_unit;
+   bool changed = false;
+   ImGui::TableNextRow();
+   ImGui::PushID(index);
+   ImGui::TableNextColumn();
+   ImGui::AlignTextToFramePadding();
+   const std::string number = std::to_string(index + 1);
+   if (ImGui::Selectable(number.c_str(), context.outline_point == index))
+   {
+      context.outline_point = index;
+   }
+   ImGui::TableNextColumn();
+   ImGui::SetNextItemWidth(-FLT_MIN);
+   changed = widgets::lengthValue("##position", &point.x, 2, unit, -FLT_MAX, FLT_MAX) || changed;
+   widgets::tooltip("Position on the outline's plane (for Revolve: distance from the axis, height)\nDrag to change, Ctrl+click to type.");
+   ImGui::TableNextColumn();
+   ImGui::SetNextItemWidth(-FLT_MIN);
+   changed = widgets::lengthValue("##rounding", &point.z, 1, unit, 0.0f, FLT_MAX) || changed;
+   widgets::tooltip("Corner rounding: the radius of the arc that replaces this corner (0: sharp)");
+   if (changed || ImGui::IsItemActivated())
+   {
+      context.outline_point = index;
+   }
+   ImGui::PopID();
+   return changed;
+}
+
+/// \brief Add, Delete, Up and Down, for the picked point (Add without one appends after the last point).
+bool drawListButtons(EditorContext& context, std::vector<glm::vec3>& points)
+{
+   const int count = static_cast<int>(points.size());
+   const int picked = context.outline_point;
+   const float spacing = ImGui::GetStyle().ItemInnerSpacing.x;
+   const float width = (ImGui::GetContentRegionAvail().x - 3.0f * spacing) / 4.0f;
+   bool changed = false;
+
+   ImGui::BeginDisabled(count >= max_list_points);
+   if (ImGui::Button(ICON_FA_PLUS "  Add", {width, 0}))
+   {
+      const int index = outlineediting::insertAfter(points, (picked >= 0) ? picked : (count - 1));
+      context.outline_point = index;
+      changed = (index >= 0);
+   }
+   ImGui::EndDisabled();
+   widgets::tooltip("Add a point halfway between the picked point and the next one");
+
+   ImGui::SameLine(0, spacing);
+   ImGui::BeginDisabled((picked < 0) || (count <= min_list_points));
+   if (ImGui::Button(ICON_FA_TRASH "  Delete", {width, 0}) && outlineediting::remove(points, picked))
+   {
+      context.outline_point = std::min(picked, static_cast<int>(points.size()) - 1);
+      changed = true;
+   }
+   ImGui::EndDisabled();
+   widgets::tooltip("Remove the picked point (an outline keeps at least 3)");
+
+   ImGui::SameLine(0, spacing);
+   ImGui::BeginDisabled(picked <= 0);
+   if (ImGui::Button(ICON_FA_ARROW_UP "  Up", {width, 0}))
+   {
+      context.outline_point = outlineediting::moveInOrder(points, picked, -1);
+      changed = true;
+   }
+   ImGui::EndDisabled();
+   widgets::tooltip("Move the picked point one place earlier in the outline");
+
+   ImGui::SameLine(0, spacing);
+   ImGui::BeginDisabled((picked < 0) || (picked >= count - 1));
+   if (ImGui::Button(ICON_FA_ARROW_DOWN "  Down", {width, 0}))
+   {
+      context.outline_point = outlineediting::moveInOrder(points, picked, 1);
+      changed = true;
+   }
+   ImGui::EndDisabled();
+   widgets::tooltip("Move the picked point one place later in the outline");
+   return changed;
+}
+}  // namespace
+
+namespace pointlisteditor
+{
+bool draw(EditorContext& context, const ParameterSpec& spec, std::vector<glm::vec3>& points)
+{
+   ImGui::PushID(spec.name.c_str());
+   drawEditPointsButton(context);
+   if (context.outline_point >= static_cast<int>(points.size()))
+   {
+      context.outline_point = -1;
+   }
+
+   bool changed = false;
+   const float row_height = ImGui::GetFrameHeightWithSpacing();
+   const float rows = std::min(static_cast<float>(points.size()) + 1.0f, max_visible_rows);
+   const ImGuiTableFlags flags = ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp;
+   if (ImGui::BeginTable("##points", 3, flags, {0.0f, rows * row_height}))
+   {
+      ImGui::TableSetupScrollFreeze(0, 1);
+      ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, theme::px(number_column_width));
+      ImGui::TableSetupColumn("X, Y", ImGuiTableColumnFlags_WidthStretch, 2.0f);
+      ImGui::TableSetupColumn("Rounding", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+      ImGui::TableHeadersRow();
+      for (int i = 0; i < static_cast<int>(points.size()); ++i)
+      {
+         changed = drawRow(context, i, points[static_cast<std::size_t>(i)]) || changed;
+      }
+      ImGui::EndTable();
+   }
+   changed = drawListButtons(context, points) || changed;
+   ImGui::TextDisabled(
+      "%d of %d points. The outline closes from the last point back to the first.", static_cast<int>(points.size()), max_list_points
+   );
+   ImGui::PopID();
+   return changed;
+}
+}  // namespace pointlisteditor

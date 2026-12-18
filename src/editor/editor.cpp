@@ -322,9 +322,12 @@ void Editor::handleShortcuts()
       _commands.post(Command::SelectNone);
    }
    handleToolShortcuts();
+   const ViewportToolExtension* tool = _extensions.findTool(_context.active_tool);
    for (const Binding& binding : bindings)
    {
-      if (pressed(binding.key, binding.ctrl, binding.shift, binding.alt))
+      // Some tools take Delete for themselves, e.g. Edit points removes the picked point rather than the object.
+      const bool tool_owns_key = (binding.command == Command::Delete) && (tool != nullptr) && tool->owns_delete_key;
+      if (!tool_owns_key && pressed(binding.key, binding.ctrl, binding.shift, binding.alt))
       {
          _commands.post(binding.command);
       }

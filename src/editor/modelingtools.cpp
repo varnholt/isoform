@@ -14,6 +14,7 @@
 #include "core/creationsteps.h"
 #include "core/units.h"
 #include "editor/editorextensions.h"
+#include "editor/outlineediting.h"
 #include "editor/scenecommands.h"
 #include "editor/theme.h"
 
@@ -43,16 +44,8 @@ std::optional<glm::vec3> hitPlane(const ViewportInput& input, float plane_z)
 
 std::optional<ImVec2> toScreen(const ViewportInput& input, const glm::vec3& point)
 {
-   const glm::vec4 clip = input.view_projection * glm::vec4(point, 1.0f);
-   if (clip.w <= 0.0f)
-   {
-      return std::nullopt;
-   }
-   const glm::vec2 ndc = glm::vec2(clip) / clip.w;
-   return ImVec2{
-      input.screen_origin.x + (ndc.x + 1.0f) * 0.5f * input.viewport_size.x,
-      input.screen_origin.y + (1.0f - ndc.y) * 0.5f * input.viewport_size.y
-   };
+   const auto at = input.toScreen(point);
+   return at ? std::optional<ImVec2>(ImVec2{at->x, at->y}) : std::nullopt;
 }
 
 void drawLabel(ImDrawList& draw, ImVec2 at, const std::string& text)
@@ -590,4 +583,6 @@ void registerModelingExtensions(EditorExtensions& extensions)
    { measure->drawOverlay(context, input, draw); };
    measure_tool.draw_options = [measure](EditorContext& context) { measure->drawOptions(context); };
    extensions.addViewportTool(std::move(measure_tool));
+
+   outlineediting::addEditPointsTool(extensions);
 }

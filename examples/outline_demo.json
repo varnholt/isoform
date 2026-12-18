@@ -1,0 +1,38 @@
+{
+ "format": "isoform-scene",
+ "version": 1,
+ "next_id": 4,
+ "objects": [
+  {
+   "id": 1,
+   "name": "Paddle blade",
+   "operation": {"type": "union"},
+   "shape": {"type": "outline", "values": {"points": [
+     [-5, 92, 0], [5, 92, 0], [17, 70, 12], [18, 20, 16], [10, 0, 10], [-10, 0, 10], [-18, 20, 16], [-17, 70, 12]
+   ]}},
+   "modifiers": [{"type": "extrude", "values": {"height": 4, "rounding": 1.5}}],
+   "transform": {"position": [-35, 2, 0], "rotation_degrees": [90, 0, 0]},
+   "material": [{"look": {"type": "wood", "values": {}}}]
+  },
+  {
+   "id": 2,
+   "name": "Paddle shaft",
+   "operation": {"type": "union"},
+   "shape": {"type": "cylinder", "values": {"radius": 3, "height": 40}},
+   "transform": {"position": [-35, 0, 88]},
+   "material": [{"look": {"type": "wood", "values": {}}}]
+  },
+  {
+   "id": 3,
+   "name": "Vase",
+   "operation": {"type": "union"},
+   "shape": {"type": "outline", "values": {"points": [
+     [0, 0, 0], [20, 0, 3], [28, 25, 18], [15, 55, 10], [12, 72, 0], [15, 80, 1], [12, 80, 0.8],
+     [10, 72, 0], [13, 55, 8], [25, 25, 16], [17, 4, 3], [0, 4, 0]
+   ]}},
+   "modifiers": [{"type": "revolve", "values": {}}],
+   "transform": {"position": [35, 0, 0]},
+   "material": [{"look": {"type": "basic", "values": {"color": [0.15, 0.35, 0.7], "roughness": 0.25}}}]
+  }
+ ]
+}

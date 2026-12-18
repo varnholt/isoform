@@ -62,6 +62,9 @@ struct ViewportInput
    glm::mat4 view_projection{1.0f};
    std::function<std::optional<glm::vec3>(glm::vec2)> surface_at;  //!< world position of the surface under a pixel
    std::function<int(glm::vec2)> object_at;                        //!< object id under a pixel, -1 for none
+
+   /// \brief returns the screen position of a world point, for drawing overlays; nothing when it is behind the camera.
+   std::optional<glm::vec2> toScreen(const glm::vec3& point) const;
 };
 
 /// \brief a tool that takes over the left mouse button in the viewport (create by dragging, measure, sculpt ...).
@@ -74,6 +77,7 @@ struct ViewportToolExtension
    std::string shortcut;
    std::string tooltip;
    bool show_in_toolbar = true;
+   bool owns_delete_key = false;  //!< while active, Delete goes to the tool instead of deleting the selected objects
    /// \brief handles one frame of input while the tool is active; returns false when the tool finished and the
    /// viewport should go back to the previous tool.
    std::function<bool(EditorContext&, const ViewportInput&)> update;

@@ -189,6 +189,12 @@ void rowLabel(const char* label)
 
 bool lengthField(const char* label, float* millimetres, int components, DisplayUnit unit, float min_mm, float max_mm)
 {
+   rowLabel(label);
+   return lengthValue((std::string("##") + label).c_str(), millimetres, components, unit, min_mm, max_mm);
+}
+
+bool lengthValue(const char* id, float* millimetres, int components, DisplayUnit unit, float min_mm, float max_mm)
+{
    const float per_unit = static_cast<float>(millimetresPerUnit(unit));
    float shown[3] = {};
    for (int i = 0; i < components; ++i)
@@ -198,9 +204,8 @@ bool lengthField(const char* label, float* millimetres, int components, DisplayU
    // The open ends of a range stay at the float limits instead of being scaled.
    const float shown_min = (min_mm > -FLT_MAX) ? (min_mm / per_unit) : -FLT_MAX;
    const float shown_max = (max_mm < FLT_MAX) ? (max_mm / per_unit) : FLT_MAX;
-   rowLabel(label);
    const bool changed = ImGui::DragScalarN(
-      (std::string("##") + label).c_str(),
+      id,
       ImGuiDataType_Float,
       shown,
       components,

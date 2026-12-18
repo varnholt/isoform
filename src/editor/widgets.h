@@ -33,6 +33,9 @@ bool parameter(const ParameterSpec& spec, glm::vec3& value, DisplayUnit unit);
 /// \brief draws a length field with up to three components; values are millimetres, shown in the display unit.
 bool lengthField(const char* label, float* millimetres, int components, DisplayUnit unit, float min_mm, float max_mm);
 
+/// \brief draws only the field of lengthField, at the current item width, e.g. in a table cell.
+bool lengthValue(const char* id, float* millimetres, int components, DisplayUnit unit, float min_mm, float max_mm);
+
 /// \brief draws a square toggle button with an icon, highlighted while active.
 /// \return true when clicked
 bool toolButton(const char* icon, bool active, const char* tooltip_text);

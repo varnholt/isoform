@@ -17,6 +17,12 @@ size you can change.
 - **Blend styles.** Every boolean can be sharp, smooth or chamfered, with its own radius in millimetres.
 - **Modifier stack.** Like 3ds Max: the shape at the bottom, modifiers on top, each one can be switched
   off, reordered or removed. Groups have a stack too, so a twist can bend a whole assembly.
+- **2D profiles.** Circle, rectangle, polygon, Outline and others are flat shapes; Extrude, Revolve or
+  Helix Sweep on their stack makes them solid. Outline is drawn point by point (3 to 32 points, each
+  with its own corner rounding): select it, then Modify panel > Edit points in the viewport. Drag a
+  point to move it, click the outline between two points to add one, Delete removes the picked point.
+  The point list in the Modify panel takes exact values, adds, deletes and reorders. For Revolve, x
+  is the distance from the axis and y the height.
 - **Units.** The scene is stored in millimetres. The display unit (mm, cm, m, in) is a setting.
 - **Z is up**, like in 3ds Max and in slicers.
 
@@ -75,7 +81,12 @@ float sdf(vec3 p)
   `Look(color, roughness, metallic, emission, transmission)`: transmission 0 is opaque, towards 1 the surface
   is see-through like the Glass material, and what lies behind shows tinted by the colour. Model glass as a
   thin shell (Shell modifier), so what sits inside stays its own surface.
-- Parameter types: `float vec2 vec3 bool`. Units: `length` (mm), `angle` (degrees in the UI, radians
+- Profiles (`library/profiles`, user folder `nodes/profiles`) define `float sdf2d(vec2 p)` in the XY plane.
+- Parameter types: `float vec2 vec3 bool points`. A `points` parameter (at most one per node) is a list of
+  3 to 32 points with x, y and a rounding radius; its defaults are the numbers of each point in turn
+  (`// @param points points length 0 0 0  10 0 2  5 8 0`). In GLSL it arrives as an `int`: read it with
+  `pointListCount(points)` and `pointListPoint(points, i)` (a `vec3`). Moving, adding or removing points
+  changes values only, so the viewport does not recompile. Units: `length` (mm), `angle` (degrees in the UI, radians
   in GLSL), `scalar`, `count`, `color`.
 
 ## Building
