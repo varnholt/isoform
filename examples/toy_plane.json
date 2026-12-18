@@ -1,0 +1,2422 @@
+{
+ "format": "isoform-scene",
+ "version": 1,
+ "next_id": 64,
+ "objects": [
+  {
+   "id": 6,
+   "name": "Body",
+   "kind": "group",
+   "operation": {
+    "type": "union"
+   },
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ]
+   },
+   "children": [
+    {
+     "id": 1,
+     "name": "Front",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "ellipsoid",
+      "values": {
+       "radii": [
+        45,
+        30,
+        48
+       ]
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       -52,
+       85.0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ]
+     },
+     "modifiers": [
+      {
+       "type": "elongate",
+       "values": {
+        "amount": [
+         0,
+         28,
+         0
+        ]
+       }
+      }
+     ],
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.022,
+          0.13,
+          0.25
+         ],
+         "roughness": 0.45
+        }
+       }
+      },
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.86,
+          0.8,
+          0.63
+         ],
+         "roughness": 0.22
+        }
+       },
+       "mask": {
+        "type": "height",
+        "values": {
+         "bottom": 89.6,
+         "top": 90.4
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 2,
+     "name": "Tail cone",
+     "operation": {
+      "type": "union_smooth",
+      "values": {
+       "radius": 28
+      }
+     },
+     "shape": {
+      "type": "cone",
+      "values": {
+       "radius1": 40,
+       "radius2": 11,
+       "height": 120
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       -25,
+       87.0
+      ],
+      "rotation_degrees": [
+       -80,
+       0,
+       0
+      ]
+     },
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.022,
+          0.13,
+          0.25
+         ],
+         "roughness": 0.45
+        }
+       }
+      },
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.86,
+          0.8,
+          0.63
+         ],
+         "roughness": 0.22
+        }
+       },
+       "mask": {
+        "type": "height",
+        "values": {
+         "bottom": 89.6,
+         "top": 90.4
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 3,
+     "name": "Fin",
+     "operation": {
+      "type": "union_smooth",
+      "values": {
+       "radius": 7
+      }
+     },
+     "shape": {
+      "type": "ellipsoid",
+      "values": {
+       "radii": [
+        5,
+        21,
+        36
+       ]
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       80,
+       122
+      ],
+      "rotation_degrees": [
+       -14,
+       0,
+       0
+      ]
+     },
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.022,
+          0.13,
+          0.25
+         ],
+         "roughness": 0.45
+        }
+       }
+      },
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.86,
+          0.8,
+          0.63
+         ],
+         "roughness": 0.22
+        }
+       },
+       "mask": {
+        "type": "height",
+        "values": {
+         "bottom": 89.6,
+         "top": 90.4
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 4,
+     "name": "Nose cut",
+     "operation": {
+      "type": "subtract"
+     },
+     "shape": {
+      "type": "half_space",
+      "values": {
+       "offset": 0
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       -98,
+       85.0
+      ],
+      "rotation_degrees": [
+       -90,
+       0,
+       0
+      ]
+     }
+    },
+    {
+     "id": 5,
+     "name": "Cockpit hole",
+     "operation": {
+      "type": "subtract_smooth",
+      "values": {
+       "radius": 3
+      }
+     },
+     "shape": {
+      "type": "ellipsoid",
+      "values": {
+       "radii": [
+        29,
+        40,
+        22
+       ]
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       -28,
+       132
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "name": "Exhausts",
+   "kind": "group",
+   "operation": {
+    "type": "union_smooth",
+    "values": {
+     "radius": 2
+    }
+   },
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ]
+   },
+   "children": [
+    {
+     "id": 7,
+     "name": "Exhaust",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "capsule",
+      "values": {
+       "radius": 3.6,
+       "height": 24
+      }
+     },
+     "transform": {
+      "position": [
+       41,
+       -86,
+       106
+      ],
+      "rotation_degrees": [
+       -90,
+       0,
+       0
+      ]
+     },
+     "modifiers": [
+      {
+       "type": "array_grid",
+       "values": {
+        "count": [
+         1,
+         3,
+         1
+        ],
+        "spacing": [
+         1,
+         9,
+         1
+        ]
+       }
+      }
+     ],
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.022,
+          0.13,
+          0.25
+         ],
+         "roughness": 0.45
+        }
+       }
+      },
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.86,
+          0.8,
+          0.63
+         ],
+         "roughness": 0.22
+        }
+       },
+       "mask": {
+        "type": "height",
+        "values": {
+         "bottom": 89.6,
+         "top": 90.4
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "modifiers": [
+    {
+     "type": "mirror",
+     "values": {
+      "mirror_x": true,
+      "mirror_y": false,
+      "mirror_z": false
+     }
+    }
+   ]
+  },
+  {
+   "id": 11,
+   "name": "Cockpit tub",
+   "kind": "group",
+   "operation": {
+    "type": "union"
+   },
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ]
+   },
+   "children": [
+    {
+     "id": 9,
+     "name": "Tub",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "ellipsoid",
+      "values": {
+       "radii": [
+        30,
+        41,
+        24
+       ]
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       -28,
+       130
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ]
+     },
+     "modifiers": [
+      {
+       "type": "shell",
+       "values": {
+        "thickness": 2.0
+       }
+      }
+     ],
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.22,
+          0.62,
+          0.78
+         ],
+         "roughness": 0.4,
+         "metallic": 0.0
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 10,
+     "name": "Cut",
+     "operation": {
+      "type": "intersect"
+     },
+     "shape": {
+      "type": "half_space",
+      "values": {
+       "offset": 0
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       127.5
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": 12,
+   "name": "Seat",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "chamfer_box",
+    "values": {
+     "box_length": 14,
+     "width": 26,
+     "height": 14,
+     "fillet": 3
+    }
+   },
+   "transform": {
+    "position": [
+     0,
+     -14,
+     110
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ]
+   },
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.22,
+        0.62,
+        0.78
+       ],
+       "roughness": 0.45,
+       "metallic": 0.0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": 13,
+   "name": "Seat back",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "chamfer_box",
+    "values": {
+     "box_length": 6,
+     "width": 26,
+     "height": 24,
+     "fillet": 2.5
+    }
+   },
+   "transform": {
+    "position": [
+     0,
+     -5,
+     110
+    ],
+    "rotation_degrees": [
+     -12,
+     0,
+     0
+    ]
+   },
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.22,
+        0.62,
+        0.78
+       ],
+       "roughness": 0.45,
+       "metallic": 0.0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": 14,
+   "name": "Dashboard",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "chamfer_box",
+    "values": {
+     "box_length": 8,
+     "width": 40,
+     "height": 12,
+     "fillet": 2.5
+    }
+   },
+   "transform": {
+    "position": [
+     0,
+     -58,
+     118
+    ],
+    "rotation_degrees": [
+     15,
+     0,
+     0
+    ]
+   },
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.22,
+        0.62,
+        0.78
+       ],
+       "roughness": 0.45,
+       "metallic": 0.0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": 17,
+   "name": "Canopy",
+   "kind": "group",
+   "operation": {
+    "type": "union"
+   },
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ]
+   },
+   "children": [
+    {
+     "id": 15,
+     "name": "Bubble",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "ellipsoid",
+      "values": {
+       "radii": [
+        31,
+        50,
+        47
+       ]
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       -22,
+       116
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ]
+     },
+     "modifiers": [
+      {
+       "type": "shell",
+       "values": {
+        "thickness": 0.8
+       }
+      }
+     ],
+     "material": [
+      {
+       "look": {
+        "type": "glass",
+        "values": {
+         "color": [
+          0.95,
+          0.98,
+          1.0
+         ],
+         "clarity": 0.96,
+         "roughness": 0.04
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 16,
+     "name": "Cut",
+     "operation": {
+      "type": "intersect"
+     },
+     "shape": {
+      "type": "half_space",
+      "values": {
+       "offset": 0
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       117
+      ],
+      "rotation_degrees": [
+       180,
+       0,
+       0
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": 24,
+   "name": "Canopy ribs",
+   "kind": "group",
+   "operation": {
+    "type": "union"
+   },
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ]
+   },
+   "children": [
+    {
+     "id": 18,
+     "name": "Rib shell",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "ellipsoid",
+      "values": {
+       "radii": [
+        31.7,
+        50.7,
+        47.7
+       ]
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       -22,
+       116
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ]
+     },
+     "modifiers": [
+      {
+       "type": "shell",
+       "values": {
+        "thickness": 1.2
+       }
+      }
+     ],
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.8,
+          0.85,
+          0.86
+         ],
+         "roughness": 0.2,
+         "metallic": 0.0
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 22,
+     "name": "Rib slabs",
+     "kind": "group",
+     "operation": {
+      "type": "intersect"
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       0
+      ]
+     },
+     "children": [
+      {
+       "id": 19,
+       "name": "Along",
+       "operation": {
+        "type": "union"
+       },
+       "shape": {
+        "type": "box",
+        "values": {
+         "box_length": 120,
+         "width": 1.6,
+         "height": 80
+        }
+       },
+       "transform": {
+        "position": [
+         0,
+         -24,
+         100
+        ],
+        "rotation_degrees": [
+         0,
+         0,
+         0
+        ]
+       }
+      },
+      {
+       "id": 20,
+       "name": "Across 1",
+       "operation": {
+        "type": "union"
+       },
+       "shape": {
+        "type": "box",
+        "values": {
+         "box_length": 1.6,
+         "width": 80,
+         "height": 80
+        }
+       },
+       "transform": {
+        "position": [
+         0,
+         -40,
+         100
+        ],
+        "rotation_degrees": [
+         0,
+         0,
+         0
+        ]
+       }
+      },
+      {
+       "id": 21,
+       "name": "Across 2",
+       "operation": {
+        "type": "union"
+       },
+       "shape": {
+        "type": "box",
+        "values": {
+         "box_length": 1.6,
+         "width": 80,
+         "height": 80
+        }
+       },
+       "transform": {
+        "position": [
+         0,
+         -8,
+         100
+        ],
+        "rotation_degrees": [
+         0,
+         0,
+         0
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "id": 23,
+     "name": "Cut",
+     "operation": {
+      "type": "intersect"
+     },
+     "shape": {
+      "type": "half_space",
+      "values": {
+       "offset": 0
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       118
+      ],
+      "rotation_degrees": [
+       180,
+       0,
+       0
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": 30,
+   "name": "Wings",
+   "kind": "group",
+   "operation": {
+    "type": "union"
+   },
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ]
+   },
+   "children": [
+    {
+     "id": 25,
+     "name": "Wing",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "slot",
+      "values": {
+       "span": 250,
+       "width": 64
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       -28.0,
+       68.0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ]
+     },
+     "modifiers": [
+      {
+       "type": "extrude",
+       "values": {
+        "height": 13,
+        "rounding": 5
+       }
+      }
+     ],
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.55,
+          0.025,
+          0.04
+         ],
+         "roughness": 0.75,
+         "metallic": 0.0
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 29,
+     "name": "Wing cuts",
+     "kind": "group",
+     "operation": {
+      "type": "subtract"
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       0
+      ]
+     },
+     "children": [
+      {
+       "id": 26,
+       "name": "Groove",
+       "operation": {
+        "type": "union"
+       },
+       "shape": {
+        "type": "box",
+        "values": {
+         "box_length": 70,
+         "width": 1.2,
+         "height": 4
+        }
+       },
+       "transform": {
+        "position": [
+         76,
+         -28.0,
+         79.5
+        ],
+        "rotation_degrees": [
+         0,
+         0,
+         0
+        ]
+       },
+       "modifiers": [
+        {
+         "type": "array_grid",
+         "values": {
+          "count": [
+           2,
+           1,
+           1
+          ],
+          "spacing": [
+           32,
+           1,
+           1
+          ]
+         }
+        }
+       ]
+      },
+      {
+       "id": 27,
+       "name": "Groove",
+       "operation": {
+        "type": "union"
+       },
+       "shape": {
+        "type": "box",
+        "values": {
+         "box_length": 1.2,
+         "width": 80,
+         "height": 4
+        }
+       },
+       "transform": {
+        "position": [
+         85,
+         -16.0,
+         79.5
+        ],
+        "rotation_degrees": [
+         0,
+         0,
+         0
+        ]
+       }
+      },
+      {
+       "id": 28,
+       "name": "Bolt recess",
+       "operation": {
+        "type": "union"
+       },
+       "shape": {
+        "type": "cylinder",
+        "values": {
+         "radius": 10.5,
+         "height": 10
+        }
+       },
+       "transform": {
+        "position": [
+         76,
+         -32.0,
+         76.0
+        ],
+        "rotation_degrees": [
+         0,
+         0,
+         0
+        ]
+       }
+      }
+     ],
+     "modifiers": [
+      {
+       "type": "mirror",
+       "values": {
+        "mirror_x": true,
+        "mirror_y": false,
+        "mirror_z": false
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 34,
+   "name": "Bolt inserts",
+   "kind": "group",
+   "operation": {
+    "type": "union"
+   },
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ]
+   },
+   "children": [
+    {
+     "id": 31,
+     "name": "Collar",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "tube",
+      "values": {
+       "radius1": 10.4,
+       "radius2": 7.5,
+       "height": 11.5
+      }
+     },
+     "transform": {
+      "position": [
+       76,
+       -32.0,
+       68.5
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ]
+     },
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.12,
+          0.12,
+          0.13
+         ],
+         "roughness": 0.5,
+         "metallic": 0.0
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 32,
+     "name": "Hex",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "gengon",
+      "values": {
+       "sides": 6,
+       "radius": 7.6,
+       "fillet": 1.2,
+       "height": 10
+      }
+     },
+     "transform": {
+      "position": [
+       76,
+       -32.0,
+       68.5
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ]
+     },
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.32,
+          0.34,
+          0.36
+         ],
+         "roughness": 0.4,
+         "metallic": 0.0
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 33,
+     "name": "Socket",
+     "operation": {
+      "type": "subtract"
+     },
+     "shape": {
+      "type": "cross",
+      "values": {
+       "span": 9,
+       "bar": 3.2,
+       "rounding": 0.6
+      }
+     },
+     "transform": {
+      "position": [
+       76,
+       -32.0,
+       77.0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ]
+     },
+     "modifiers": [
+      {
+       "type": "extrude",
+       "values": {
+        "height": 3,
+        "rounding": 0
+       }
+      }
+     ]
+    }
+   ],
+   "modifiers": [
+    {
+     "type": "mirror",
+     "values": {
+      "mirror_x": true,
+      "mirror_y": false,
+      "mirror_z": false
+     }
+    }
+   ]
+  },
+  {
+   "id": 35,
+   "name": "Tailplane",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "slot",
+    "values": {
+     "span": 125,
+     "width": 36
+    }
+   },
+   "transform": {
+    "position": [
+     0,
+     78,
+     95
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ]
+   },
+   "modifiers": [
+    {
+     "type": "extrude",
+     "values": {
+      "height": 8,
+      "rounding": 3
+     }
+    }
+   ],
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.55,
+        0.025,
+        0.04
+       ],
+       "roughness": 0.75,
+       "metallic": 0.0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": 39,
+   "name": "Tail loop",
+   "kind": "group",
+   "operation": {
+    "type": "union"
+   },
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ]
+   },
+   "children": [
+    {
+     "id": 36,
+     "name": "Strut",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "chamfer_box",
+      "values": {
+       "box_length": 12,
+       "width": 9,
+       "height": 24,
+       "fillet": 3
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       74,
+       72
+      ],
+      "rotation_degrees": [
+       -25,
+       0,
+       0
+      ]
+     },
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.022,
+          0.13,
+          0.25
+         ],
+         "roughness": 0.45,
+         "metallic": 0.0
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 37,
+     "name": "Loop",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "tube",
+      "values": {
+       "radius1": 10,
+       "radius2": 6.5,
+       "height": 12
+      }
+     },
+     "transform": {
+      "position": [
+       -6,
+       82,
+       70
+      ],
+      "rotation_degrees": [
+       0,
+       90,
+       0
+      ]
+     },
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.022,
+          0.13,
+          0.25
+         ],
+         "roughness": 0.45,
+         "metallic": 0.0
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 38,
+     "name": "Loop hole",
+     "operation": {
+      "type": "subtract"
+     },
+     "shape": {
+      "type": "cylinder",
+      "values": {
+       "radius": 6.5,
+       "height": 20
+      }
+     },
+     "transform": {
+      "position": [
+       -10,
+       82,
+       70
+      ],
+      "rotation_degrees": [
+       0,
+       90,
+       0
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": 40,
+   "name": "Cowl ring",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "torus",
+    "values": {
+     "radius1": 38,
+     "radius2": 6.5
+    }
+   },
+   "transform": {
+    "position": [
+     0,
+     -103.0,
+     85.0
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ]
+   },
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.85,
+        0.4,
+        0.04
+       ],
+       "roughness": 0.5,
+       "metallic": 0.0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": 41,
+   "name": "Cowl face",
+   "operation": {
+    "type": "union_smooth",
+    "values": {
+     "radius": 3
+    }
+   },
+   "shape": {
+    "type": "chamfer_cyl",
+    "values": {
+     "radius": 40,
+     "height": 8,
+     "fillet": 3
+    }
+   },
+   "transform": {
+    "position": [
+     0,
+     -97.0,
+     85.0
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ]
+   },
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.85,
+        0.4,
+        0.04
+       ],
+       "roughness": 0.5,
+       "metallic": 0.0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": 42,
+   "name": "Cowl bumps",
+   "operation": {
+    "type": "union_smooth",
+    "values": {
+     "radius": 1.5
+    }
+   },
+   "shape": {
+    "type": "ellipsoid",
+    "values": {
+     "radii": [
+      6,
+      3.2,
+      2.5
+     ]
+    }
+   },
+   "transform": {
+    "position": [
+     0,
+     -108.5,
+     85.0
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ]
+   },
+   "modifiers": [
+    {
+     "type": "array_circular",
+     "values": {
+      "count": 8,
+      "radius": 38
+     }
+    }
+   ],
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.85,
+        0.4,
+        0.04
+       ],
+       "roughness": 0.5,
+       "metallic": 0.0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": 43,
+   "name": "Prop base",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "chamfer_cyl",
+    "values": {
+     "radius": 17,
+     "height": 10,
+     "fillet": 3
+    }
+   },
+   "transform": {
+    "position": [
+     0,
+     -106.0,
+     85.0
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ]
+   },
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.025,
+        0.42,
+        0.52
+       ],
+       "roughness": 0.4,
+       "metallic": 0.0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": 44,
+   "name": "Blades",
+   "operation": {
+    "type": "union_smooth",
+    "values": {
+     "radius": 4
+    }
+   },
+   "shape": {
+    "type": "ellipsoid",
+    "values": {
+     "radii": [
+      32,
+      11,
+      3.2
+     ]
+    }
+   },
+   "transform": {
+    "position": [
+     0,
+     -115.0,
+     85.0
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ]
+   },
+   "modifiers": [
+    {
+     "type": "twist",
+     "values": {
+      "angle": 0,
+      "height": 10
+     }
+    },
+    {
+     "type": "array_circular",
+     "values": {
+      "count": 3,
+      "radius": 33
+     }
+    }
+   ],
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.025,
+        0.42,
+        0.52
+       ],
+       "roughness": 0.4,
+       "metallic": 0.0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": 45,
+   "name": "Hub",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "gengon",
+    "values": {
+     "sides": 6,
+     "radius": 9.5,
+     "fillet": 1.2,
+     "height": 12
+    }
+   },
+   "transform": {
+    "position": [
+     0,
+     -110.0,
+     85.0
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ]
+   },
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.32,
+        0.34,
+        0.36
+       ],
+       "roughness": 0.4,
+       "metallic": 0.0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": 46,
+   "name": "Hub socket",
+   "operation": {
+    "type": "subtract"
+   },
+   "shape": {
+    "type": "cross",
+    "values": {
+     "span": 10,
+     "bar": 3.4,
+     "rounding": 0.6
+    }
+   },
+   "transform": {
+    "position": [
+     0,
+     -118.0,
+     85.0
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ]
+   },
+   "modifiers": [
+    {
+     "type": "extrude",
+     "values": {
+      "height": 6,
+      "rounding": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": 52,
+   "name": "Engine pods",
+   "kind": "group",
+   "operation": {
+    "type": "union"
+   },
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ]
+   },
+   "children": [
+    {
+     "id": 47,
+     "name": "Pod",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "oil_tank",
+      "values": {
+       "radius": 19,
+       "height": 56,
+       "cap_height": 8
+      }
+     },
+     "transform": {
+      "position": [
+       62,
+       14,
+       52
+      ],
+      "rotation_degrees": [
+       90,
+       0,
+       0
+      ]
+     },
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.025,
+          0.42,
+          0.52
+         ],
+         "roughness": 0.4,
+         "metallic": 0.0
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 48,
+     "name": "Intake",
+     "operation": {
+      "type": "subtract"
+     },
+     "shape": {
+      "type": "cylinder",
+      "values": {
+       "radius": 14.5,
+       "height": 10
+      }
+     },
+     "transform": {
+      "position": [
+       62,
+       -36,
+       52
+      ],
+      "rotation_degrees": [
+       90,
+       0,
+       0
+      ]
+     }
+    },
+    {
+     "id": 49,
+     "name": "Swirl vanes",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "star",
+      "values": {
+       "points": 8,
+       "radius": 14.5,
+       "ratio": 0.35
+      }
+     },
+     "transform": {
+      "position": [
+       62,
+       -33,
+       52
+      ],
+      "rotation_degrees": [
+       90,
+       0,
+       0
+      ]
+     },
+     "modifiers": [
+      {
+       "type": "extrude",
+       "values": {
+        "height": 6,
+        "rounding": 0
+       }
+      },
+      {
+       "type": "twist",
+       "values": {
+        "angle": 50,
+        "height": 6
+       }
+      }
+     ],
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.015,
+          0.28,
+          0.36
+         ],
+         "roughness": 0.45,
+         "metallic": 0.0
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 50,
+     "name": "Spinner",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "sphere",
+      "values": {
+       "radius": 4.5
+      }
+     },
+     "transform": {
+      "position": [
+       62,
+       -38,
+       52
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ]
+     },
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.015,
+          0.28,
+          0.36
+         ],
+         "roughness": 0.45,
+         "metallic": 0.0
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 51,
+     "name": "Pod mount",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "chamfer_box",
+      "values": {
+       "box_length": 30,
+       "width": 8,
+       "height": 16,
+       "fillet": 3
+      }
+     },
+     "transform": {
+      "position": [
+       62,
+       -12,
+       62
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ]
+     },
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.025,
+          0.42,
+          0.52
+         ],
+         "roughness": 0.4,
+         "metallic": 0.0
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "modifiers": [
+    {
+     "type": "mirror",
+     "values": {
+      "mirror_x": true,
+      "mirror_y": false,
+      "mirror_z": false
+     }
+    }
+   ]
+  },
+  {
+   "id": 57,
+   "name": "Landing gear",
+   "kind": "group",
+   "operation": {
+    "type": "union"
+   },
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ]
+   },
+   "children": [
+    {
+     "id": 53,
+     "name": "Strut A",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "chamfer_box",
+      "values": {
+       "box_length": 10,
+       "width": 7,
+       "height": 40,
+       "fillet": 2
+      }
+     },
+     "transform": {
+      "position": [
+       -17,
+       -66.0,
+       8.0
+      ],
+      "rotation_degrees": [
+       0,
+       30,
+       0
+      ]
+     },
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.32,
+          0.34,
+          0.36
+         ],
+         "roughness": 0.45,
+         "metallic": 0.0
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 54,
+     "name": "Strut B",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "chamfer_box",
+      "values": {
+       "box_length": 10,
+       "width": 7,
+       "height": 40,
+       "fillet": 2
+      }
+     },
+     "transform": {
+      "position": [
+       17,
+       -66.0,
+       8.0
+      ],
+      "rotation_degrees": [
+       0,
+       -30,
+       0
+      ]
+     },
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.32,
+          0.34,
+          0.36
+         ],
+         "roughness": 0.45,
+         "metallic": 0.0
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 55,
+     "name": "Axle",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "cylinder",
+      "values": {
+       "radius": 3.5,
+       "height": 92
+      }
+     },
+     "transform": {
+      "position": [
+       -46,
+       -66.0,
+       10.0
+      ],
+      "rotation_degrees": [
+       0,
+       90,
+       0
+      ]
+     },
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.32,
+          0.34,
+          0.36
+         ],
+         "roughness": 0.45,
+         "metallic": 0.0
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 56,
+     "name": "Mount",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "chamfer_box",
+      "values": {
+       "box_length": 30,
+       "width": 44,
+       "height": 10,
+       "fillet": 2.5
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       -62.0,
+       36
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ]
+     },
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.32,
+          0.34,
+          0.36
+         ],
+         "roughness": 0.45,
+         "metallic": 0.0
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 63,
+   "name": "Wheels",
+   "kind": "group",
+   "operation": {
+    "type": "union"
+   },
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ]
+   },
+   "children": [
+    {
+     "id": 58,
+     "name": "Tyre",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "chamfer_cyl",
+      "values": {
+       "radius": 23,
+       "height": 17,
+       "fillet": 5
+      }
+     },
+     "transform": {
+      "position": [
+       28.5,
+       -66.0,
+       10.0
+      ],
+      "rotation_degrees": [
+       0,
+       90,
+       0
+      ]
+     },
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.025,
+          0.025,
+          0.028
+         ],
+         "roughness": 0.8,
+         "metallic": 0.0
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 59,
+     "name": "Tread",
+     "operation": {
+      "type": "subtract"
+     },
+     "shape": {
+      "type": "torus",
+      "values": {
+       "radius1": 23.3,
+       "radius2": 1.0
+      }
+     },
+     "transform": {
+      "position": [
+       37,
+       -66.0,
+       10.0
+      ],
+      "rotation_degrees": [
+       0,
+       90,
+       0
+      ]
+     },
+     "modifiers": [
+      {
+       "type": "array_grid",
+       "values": {
+        "count": [
+         1,
+         1,
+         2
+        ],
+        "spacing": [
+         1,
+         1,
+         6
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "id": 60,
+     "name": "Rim recess",
+     "operation": {
+      "type": "subtract"
+     },
+     "shape": {
+      "type": "cylinder",
+      "values": {
+       "radius": 12,
+       "height": 20
+      }
+     },
+     "transform": {
+      "position": [
+       43,
+       -66.0,
+       10.0
+      ],
+      "rotation_degrees": [
+       0,
+       90,
+       0
+      ]
+     }
+    },
+    {
+     "id": 61,
+     "name": "Hub",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "chamfer_cyl",
+      "values": {
+       "radius": 11,
+       "height": 14,
+       "fillet": 2
+      }
+     },
+     "transform": {
+      "position": [
+       30,
+       -66.0,
+       10.0
+      ],
+      "rotation_degrees": [
+       0,
+       90,
+       0
+      ]
+     },
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.32,
+          0.34,
+          0.36
+         ],
+         "roughness": 0.4,
+         "metallic": 0.0
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 62,
+     "name": "Hub cap",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "cylinder",
+      "values": {
+       "radius": 3.5,
+       "height": 5
+      }
+     },
+     "transform": {
+      "position": [
+       44,
+       -66.0,
+       10.0
+      ],
+      "rotation_degrees": [
+       0,
+       90,
+       0
+      ]
+     },
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.32,
+          0.34,
+          0.36
+         ],
+         "roughness": 0.4,
+         "metallic": 0.0
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "modifiers": [
+    {
+     "type": "mirror",
+     "values": {
+      "mirror_x": true,
+      "mirror_y": false,
+      "mirror_z": false
+     }
+    }
+   ]
+  }
+ ]
+}
