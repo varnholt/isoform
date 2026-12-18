@@ -2,8 +2,16 @@
 # a scene into a grid of distances (meshing now, voxel nodes later).
 add_library(
     gpu STATIC
+    boundsmeasurement.cpp
+    boundsmeasurement.h
+    cellsampler.cpp
+    cellsampler.h
+    cellsamplercache.cpp
+    cellsamplercache.h
     gl.cpp
     gl.h
+    gpufence.cpp
+    gpufence.h
     latestshaderbuild.cpp
     latestshaderbuild.h
     materialpreview.cpp

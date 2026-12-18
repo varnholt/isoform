@@ -62,7 +62,6 @@ constexpr float small_radius_mm = 8.0f;
 constexpr float comparison_cell_mm = 1.0f;
 constexpr float near_surface_mm = 2.0f;  // distances and ids must match exactly within this band
 constexpr float value_tolerance_mm = 1e-3f;
-constexpr float bounds_budget_ms = 1000.0f;
 // cutter bounds check: balls of this radius, cutters much larger
 constexpr float cutter_ball_radius_mm = 10.0f;
 constexpr float cutter_far_radius_mm = 60.0f;
@@ -530,15 +529,14 @@ Scene cutterScene(const NodeLibrary& library)
 // what only cuts must never make the scene's box bigger
 bool checkCutterBounds(const NodeLibrary& library)
 {
-   VolumeSampler sampler;
    std::string error;
-   if (!sampler.initialize(error))
+   if (!loadGlFunctions(error))
    {
       std::printf("cutter bounds: initialize failed:\n%s\n", error.c_str());
       return false;
    }
    SceneBounds bounds;
-   bounds.update(cutterScene(library), library, sampler, bounds_budget_ms);
+   bounds.measureAll(cutterScene(library), library);
    const auto box = bounds.sceneBounds();
    const auto reach = cutter_ball_radius_mm + cutter_bounds_slack_mm;
    const auto held = box.has_value() && glm::all(glm::greaterThanEqual(box->min, glm::vec3(-reach))) &&
@@ -560,7 +558,7 @@ bool checkCulling(const TestScene& test, const NodeLibrary& library)
    const auto scene = cullingScene(test, library);
    SceneBounds bounds;
    const auto start = std::chrono::steady_clock::now();
-   bounds.update(scene, library, sampler, bounds_budget_ms);
+   bounds.measureAll(scene, library);
    const auto milliseconds = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
    std::printf("culling: measured %zu objects in %.1f ms\n", bounds.objectBounds().size(), milliseconds);
 

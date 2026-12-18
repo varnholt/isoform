@@ -1,23 +1,35 @@
 #ifndef SCENEBOUNDS_H
 #define SCENEBOUNDS_H
 
+#include <chrono>
+#include <deque>
 #include <optional>
+#include <vector>
 
 #include "core/bounds.h"
 #include "core/scene.h"
-#include "gpu/volumesampler.h"
+#include "gpu/boundsmeasurement.h"
+#include "gpu/cellsampler.h"
+#include "gpu/cellsamplercache.h"
 
 /// \brief keeps a measured world-space box for every object of the scene, so rendering can skip far-away objects
 /// and zoom-to-everything, STL export and drag creation know real sizes.
 ///
 /// Boxes are measured on the GPU from each object's own code (generateObjectCode). An object whose code or values
 /// changed since its last measurement has no box until it is measured again, so a stale box never clips it.
+/// Measuring never waits for the driver or the GPU: several objects are measured at once, each a step per frame,
+/// and a measurement whose object changed meanwhile is dropped, so only the newest state ever gets a box.
+/// Needs a current GL context with the functions loaded (loadGlFunctions); destroy it before the context.
 class SceneBounds
 {
 public:
-   /// \brief measures the objects that changed. Cheap when nothing changed; call once per frame.
-   /// \param time_budget_ms stops measuring after this long and continues next frame
-   void update(const Scene& scene, const NodeLibrary& library, VolumeSampler& sampler, float time_budget_ms);
+   /// \brief takes the next measuring steps that are ready, for the objects that changed. Cheap when nothing changed;
+   /// call once per frame.
+   /// \param time_budget_ms starts no more work after this long and continues next frame
+   void update(const Scene& scene, const NodeLibrary& library, float time_budget_ms);
+
+   /// \brief measures every object that changed and waits until all are done, e.g. for the command line.
+   void measureAll(const Scene& scene, const NodeLibrary& library);
 
    /// \brief returns the boxes of all objects that have an up-to-date measurement, plus those of groups that could
    /// not be measured as a whole but whose added members all could.
@@ -37,9 +49,23 @@ public:
    void clear();
 
 private:
-   struct Entry;
-   ObjectBoundsMap _bounds;  //!< measured boxes
-   ObjectBoundsMap _all;     //!< measured boxes plus those of groups built from their members' boxes
+   /// \brief one object being measured, in the state its signature describes
+   struct Job
+   {
+      int id = 0;
+      std::size_t signature = 0;
+      BoundsMeasurement measurement;
+   };
+
+   void advance(const Scene& scene, const NodeLibrary& library, float time_budget_ms, bool wait);
+   void stepJobs(bool wait, std::chrono::steady_clock::time_point start, float time_budget_ms);
+   CellBuffers spareBuffers();
+
+   CellSamplerCache _programs;
+   std::deque<Job> _jobs;                             //!< measurements under way, polled in turn
+   std::vector<CellBuffers> _spare_buffers;           //!< buffers of finished measurements, for the next ones
+   ObjectBoundsMap _bounds;                           //!< measured boxes
+   ObjectBoundsMap _all;                              //!< measured boxes plus those of groups built from their members' boxes
    std::unordered_map<int, std::size_t> _signatures;  //!< hash of an object's code and values when it was measured
    std::optional<Bounds> _scene_bounds;
    bool _complete = false;

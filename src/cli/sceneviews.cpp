@@ -9,7 +9,6 @@
 #include "gpu/gl.h"
 #include "gpu/scenebounds.h"
 #include "gpu/viewportrenderer.h"
-#include "gpu/volumesampler.h"
 
 #if defined(_MSC_VER)
 #pragma warning(push, 0)
@@ -24,7 +23,6 @@
 namespace
 {
 constexpr int rgba_channels = 4;
-constexpr float bounds_budget_ms = 30000.0f;    // measure everything in one go; the CLI has no frame to keep fluid
 constexpr float fallback_half_size_mm = 50.0f;  // when nothing could be measured (an empty scene or a half space)
 constexpr float frame_margin = 1.04f;           // a thin border around the model's box
 constexpr float max_aspect = 4.0f;              // images of long, thin models stay at most this much wider than tall
@@ -238,12 +236,12 @@ FramedView refit(const FramedView& framed, const ImageRect& rect, int size)
 // the box around every visible object; objects that could not be measured (half spaces) are left out
 std::optional<Bounds> measureScene(const Scene& scene, const NodeLibrary& library, SceneBounds& bounds, std::string& error)
 {
-   VolumeSampler sampler;
-   if (!sampler.initialize(error))
+   if (!loadGlFunctions(error))
    {
+      error = "OpenGL functions missing: " + error;
       return std::nullopt;
    }
-   bounds.update(scene, library, sampler, bounds_budget_ms);
+   bounds.measureAll(scene, library);
    return bounds.sceneBounds();
 }
 

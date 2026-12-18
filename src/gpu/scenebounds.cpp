@@ -1,23 +1,18 @@
 #include "gpu/scenebounds.h"
 
 #include <algorithm>
-#include <array>
 #include <chrono>
 #include <functional>
-#include <unordered_set>
+#include <limits>
+#include <unordered_map>
 #include <vector>
 
 #include "core/nodelibrary.h"
 
 namespace
 {
-// objects are looked for in cubes around the origin of these half sizes, in this order, until the box found keeps clear
-// of the cube's edge; whatever still reaches it (a half space) keeps no box. The first cube is large, so far-apart
-// parts (array copies) are all found. The smaller ones come next for fields that a modifier like Twist shrinks far
-// away: their cells are fine enough to see past that halo, where the large cube takes the halo for surface.
-constexpr std::array<float, 7> search_half_extents_mm{1000.0f, 64.0f, 256.0f, 4000.0f, 16000.0f, 64000.0f, 256000.0f};
-// a box closer to the search edge than this share of the search size may be cut off by it
-constexpr float search_edge_fraction = 1.0f / 64.0f;
+// measurements under way at once; enough to keep the driver's compile threads and the GPU busy
+constexpr std::size_t max_jobs = 16;
 
 void combine(std::size_t& seed, std::size_t value)
 {
@@ -106,30 +101,9 @@ std::size_t visit(const SceneObject& object, const NodeLibrary& library, std::si
    return subtree;
 }
 
-bool nearEdge(const Bounds& box, const Bounds& search)
+float millisecondsSince(std::chrono::steady_clock::time_point start)
 {
-   const auto edge = search_edge_fraction * (search.max.x - search.min.x);
-   return glm::any(glm::lessThan(box.min, search.min + edge)) || glm::any(glm::greaterThan(box.max, search.max - edge));
-}
-
-/// measures one object; nothing when it is empty or larger than the largest search
-std::optional<Bounds> measure(const GeneratedScene& code, VolumeSampler& sampler)
-{
-   for (const auto half_extent : search_half_extents_mm)
-   {
-      const Bounds search{glm::vec3(-half_extent), glm::vec3(half_extent)};
-      std::string error;
-      const auto box = sampler.findBounds(code, search, error);
-      if (!box)
-      {
-         return std::nullopt;
-      }
-      if (!nearEdge(*box, search))
-      {
-         return box;
-      }
-   }
-   return std::nullopt;
+   return std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count();
 }
 
 Bounds overlap(const Bounds& a, const Bounds& b)
@@ -227,16 +201,31 @@ std::optional<Bounds> combinedBounds(
 }
 }  // namespace
 
-void SceneBounds::update(const Scene& scene, const NodeLibrary& library, VolumeSampler& sampler, float time_budget_ms)
+void SceneBounds::update(const Scene& scene, const NodeLibrary& library, float time_budget_ms)
 {
+   advance(scene, library, time_budget_ms, false);
+}
+
+void SceneBounds::measureAll(const Scene& scene, const NodeLibrary& library)
+{
+   do
+   {
+      advance(scene, library, std::numeric_limits<float>::max(), true);
+   } while (!_complete);
+}
+
+void SceneBounds::advance(const Scene& scene, const NodeLibrary& library, float time_budget_ms, bool wait)
+{
+   const auto start = std::chrono::steady_clock::now();
    std::vector<Visit> visits;
    visit(scene.root(), library, 0, visits);
 
-   // forget what is gone, hidden or changed at once, so a stale box never clips anything
-   std::unordered_set<int> visible;
+   // forget what is gone, hidden or changed at once, so a stale box never clips anything; a measurement of an older
+   // state is dropped, so only the newest one gets a box
+   std::unordered_map<int, std::size_t> current;
    for (const auto& [id, signature] : visits)
    {
-      visible.insert(id);
+      current[id] = signature;
       const auto known = _signatures.find(id);
       if ((known != _signatures.end()) && (known->second != signature))
       {
@@ -244,30 +233,40 @@ void SceneBounds::update(const Scene& scene, const NodeLibrary& library, VolumeS
          _bounds.erase(id);
       }
    }
-   std::erase_if(_signatures, [&](const auto& entry) { return visible.count(entry.first) == 0; });
-   std::erase_if(_bounds, [&](const auto& entry) { return visible.count(entry.first) == 0; });
-
-   const auto start = std::chrono::steady_clock::now();
-   auto measured_any = false;
-   for (const auto& [id, signature] : visits)
+   std::erase_if(_signatures, [&](const auto& entry) { return current.count(entry.first) == 0; });
+   std::erase_if(_bounds, [&](const auto& entry) { return current.count(entry.first) == 0; });
+   for (auto job = _jobs.begin(); job != _jobs.end();)
    {
-      if (_signatures.count(id) != 0)
+      const auto found = current.find(job->id);
+      if ((found == current.end()) || (found->second != job->signature))
+      {
+         _spare_buffers.push_back(job->measurement.takeBuffers());
+         job = _jobs.erase(job);
+      }
+      else
+      {
+         ++job;
+      }
+   }
+
+   stepJobs(wait, start, time_budget_ms);
+
+   // members before their groups: they build quickly, and their boxes stand in for a group's until it is measured
+   for (auto visit = visits.rbegin(); (visit != visits.rend()) && (_jobs.size() < max_jobs); ++visit)
+   {
+      const auto [id, signature] = *visit;
+      const auto busy = std::any_of(_jobs.begin(), _jobs.end(), [&](const Job& job) { return job.id == id; });
+      if ((_signatures.count(id) != 0) || busy)
       {
          continue;
       }
-      // at least one object per call, so a tiny budget still makes progress
-      const auto elapsed_ms = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count();
-      if (measured_any && (elapsed_ms > time_budget_ms))
+      if (!_jobs.empty() && (millisecondsSince(start) > time_budget_ms))
       {
          break;
       }
-      measured_any = true;
-      const auto code = generateObjectCode(scene, library, id);
-      if (const auto box = measure(code, sampler))
-      {
-         _bounds[id] = *box;
-      }
-      _signatures[id] = signature;
+      _jobs.push_back({id, signature, BoundsMeasurement(generateObjectCode(scene, library, id), spareBuffers())});
+      // starts the program build at once, so the driver works on it until the next frame
+      _jobs.back().measurement.step(_programs, false);
    }
 
    // groups that could not be measured as a whole get boxes from their members, so far ones can still be skipped
@@ -281,6 +280,45 @@ void SceneBounds::update(const Scene& scene, const NodeLibrary& library, VolumeS
       ObjectBoundsMap unused;
       _scene_bounds = combinedBounds(scene.root(), library, _all, MissingMember::LeftOut, unused);
    }
+}
+
+void SceneBounds::stepJobs(bool wait, std::chrono::steady_clock::time_point start, float time_budget_ms)
+{
+   // each job once, in turn, so a slow one does not hold the others back; at least one per call, so a tiny budget
+   // still makes progress
+   for (auto count = _jobs.size(); count > 0; --count)
+   {
+      auto job = std::move(_jobs.front());
+      _jobs.pop_front();
+      if (!job.measurement.step(_programs, wait))
+      {
+         _jobs.push_back(std::move(job));
+      }
+      else
+      {
+         if (job.measurement.result())
+         {
+            _bounds[job.id] = *job.measurement.result();
+         }
+         _signatures[job.id] = job.signature;
+         _spare_buffers.push_back(job.measurement.takeBuffers());
+      }
+      if (millisecondsSince(start) > time_budget_ms)
+      {
+         break;
+      }
+   }
+}
+
+CellBuffers SceneBounds::spareBuffers()
+{
+   if (_spare_buffers.empty())
+   {
+      return CellBuffers();
+   }
+   auto buffers = std::move(_spare_buffers.back());
+   _spare_buffers.pop_back();
+   return buffers;
 }
 
 const ObjectBoundsMap& SceneBounds::objectBounds() const
@@ -310,6 +348,11 @@ bool SceneBounds::isComplete() const
 
 void SceneBounds::clear()
 {
+   for (auto& job : _jobs)
+   {
+      _spare_buffers.push_back(job.measurement.takeBuffers());
+   }
+   _jobs.clear();
    _complete = false;
    _bounds.clear();
    _all.clear();

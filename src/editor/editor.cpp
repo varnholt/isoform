@@ -28,8 +28,8 @@ constexpr float left_share = 0.20f;
 constexpr float right_share = 0.24f;
 constexpr float create_share = 0.48f;
 constexpr float bottom_share = 0.25f;
-// Time per frame for measuring object boxes, small enough not to slow down the view.
-constexpr float bounds_budget_ms = 2.0f;
+// Time per frame for measuring object boxes: a few ms keep the view fluid, while the GPU and the driver do the work.
+constexpr float bounds_budget_ms = 6.0f;
 constexpr float left_width_min = 250.0f;
 constexpr float left_width_max = 380.0f;
 constexpr float right_width_min = 320.0f;
@@ -181,7 +181,7 @@ void Editor::frame()
    }
    _document.validateSelection();
    _document.endFrame(ImGui::IsAnyItemActive() || _viewport.isInteracting() || _context.tool_busy);
-   _scene_bounds.update(_document.scene(), _library, _sampler, bounds_budget_ms);
+   _scene_bounds.update(_document.scene(), _library, bounds_budget_ms);
    updateTitle();
 }
 

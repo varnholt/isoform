@@ -18,6 +18,9 @@ using GLchar = char;
 using GLubyte = unsigned char;
 using GLsizeiptr = std::ptrdiff_t;
 using GLintptr = std::ptrdiff_t;
+using GLuint64 = unsigned long long;
+struct GLsyncObject;  // opaque to the application
+using GLsync = GLsyncObject*;
 
 // GL entry points use stdcall on 32-bit Windows; everywhere else the default convention is right
 #if defined(_WIN32) && !defined(_WIN64)
@@ -63,6 +66,11 @@ constexpr GLenum GL_SHADER_STORAGE_BUFFER = 0x90D2;
 constexpr GLenum GL_DYNAMIC_DRAW = 0x88E8;
 constexpr GLenum GL_DYNAMIC_READ = 0x88E9;
 constexpr GLbitfield GL_BUFFER_UPDATE_BARRIER_BIT = 0x00000200;
+constexpr GLenum GL_SYNC_GPU_COMMANDS_COMPLETE = 0x9117;
+constexpr GLenum GL_ALREADY_SIGNALED = 0x911A;
+constexpr GLenum GL_CONDITION_SATISFIED = 0x911C;
+constexpr GLenum GL_WAIT_FAILED = 0x911D;
+constexpr GLbitfield GL_SYNC_FLUSH_COMMANDS_BIT = 0x00000001;
 
 // Every function the renderer uses: return type, name, parameter list.
 #define GL_FUNCTION_LIST(X)                                                                                                   \
@@ -99,6 +107,7 @@ constexpr GLbitfield GL_BUFFER_UPDATE_BARRIER_BIT = 0x00000200;
    X(void, glCreateBuffers, (GLsizei count, GLuint * buffers))                                                                \
    X(void, glDeleteBuffers, (GLsizei count, const GLuint* buffers))                                                           \
    X(void, glNamedBufferData, (GLuint buffer, GLsizeiptr size, const void* data, GLenum usage))                               \
+   X(void, glNamedBufferSubData, (GLuint buffer, GLintptr offset, GLsizeiptr size, const void* data))                         \
    X(void, glGetNamedBufferSubData, (GLuint buffer, GLintptr offset, GLsizeiptr size, void* data))                            \
    X(void, glBindBufferBase, (GLenum target, GLuint index, GLuint buffer))                                                    \
    X(void, glCreateTextures, (GLenum target, GLsizei count, GLuint * textures))                                               \
@@ -144,7 +153,10 @@ constexpr GLbitfield GL_BUFFER_UPDATE_BARRIER_BIT = 0x00000200;
    X(void, glNamedFramebufferTexture, (GLuint framebuffer, GLenum attachment, GLuint texture, GLint level))                   \
    X(void, glNamedFramebufferDrawBuffers, (GLuint framebuffer, GLsizei count, const GLenum* buffers))                         \
    X(void, glDispatchCompute, (GLuint groups_x, GLuint groups_y, GLuint groups_z))                                            \
-   X(void, glMemoryBarrier, (GLbitfield barriers))
+   X(void, glMemoryBarrier, (GLbitfield barriers))                                                                            \
+   X(GLsync, glFenceSync, (GLenum condition, GLbitfield flags))                                                               \
+   X(GLenum, glClientWaitSync, (GLsync sync, GLbitfield flags, GLuint64 timeout))                                             \
+   X(void, glDeleteSync, (GLsync sync))
 
 #define GL_DECLARE_FUNCTION(return_type, name, parameters)     \
    using PFN_##name = return_type(GL_LOADER_CALL*) parameters; \

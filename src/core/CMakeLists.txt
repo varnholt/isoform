@@ -16,6 +16,8 @@ add_custom_command(
 add_library(
     core STATIC
     ${EMBEDDED_TEXT_SOURCE}
+    boundsrefinement.cpp
+    boundsrefinement.h
     creationsteps.cpp
     creationsteps.h
     embeddedfiles.cpp
