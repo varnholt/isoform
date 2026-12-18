@@ -312,7 +312,8 @@ void Editor::handleShortcuts()
       {ImGuiKey_T, false, false, false, Command::ViewTop},     {ImGuiKey_B, false, false, false, Command::ViewBottom},
       {ImGuiKey_F, false, false, false, Command::ViewFront},   {ImGuiKey_L, false, false, false, Command::ViewLeft},
       {ImGuiKey_Z, false, false, false, Command::ZoomExtents}, {ImGuiKey_Z, false, true, false, Command::ZoomSelected}, {ImGuiKey_W, false, false, true, Command::MaximizeViewport},
-      {ImGuiKey_G, false, false, false, Command::ToggleGrid},  {ImGuiKey_E, true, false, false, Command::ExportShadertoy},
+      {ImGuiKey_G, false, false, false, Command::ToggleGrid},  {ImGuiKey_D, false, false, false, Command::ToggleDraftShading},
+      {ImGuiKey_E, true, false, false, Command::ExportShadertoy},
       {ImGuiKey_E, true, true, false, Command::ExportStl},     {ImGuiKey_F1, false, false, false, Command::ShowShortcuts},
    };
    // While a viewport tool runs, Esc belongs to it (cancel), not to the selection.
@@ -419,6 +420,12 @@ void Editor::run(Command command)
          break;
       case Command::ToggleGrid:
          _settings.show_grid = !_settings.show_grid;
+         break;
+      case Command::ToggleDraftShading:
+         _settings.draft_shading = !_settings.draft_shading;
+         break;
+      case Command::ToggleDraftWhileDragging:
+         _settings.draft_while_dragging = !_settings.draft_while_dragging;
          break;
       case Command::ExportShadertoy:
          _shadertoy_dialog.open(_viewport.camera());

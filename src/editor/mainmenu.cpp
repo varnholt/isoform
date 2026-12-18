@@ -199,6 +199,8 @@ std::optional<std::filesystem::path> MainMenu::draw(EditorContext& context, bool
       item(context, Command::ZoomSelected);
       item(context, Command::MaximizeViewport, viewport_maximized);
       item(context, Command::ToggleGrid, context.settings.show_grid);
+      item(context, Command::ToggleDraftShading, context.settings.draft_shading);
+      item(context, Command::ToggleDraftWhileDragging, context.settings.draft_while_dragging);
       ImGui::Separator();
       if (ImGui::BeginMenu("      Units"))
       {

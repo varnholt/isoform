@@ -44,6 +44,7 @@ struct SceneUniforms
    GLint grid_spacing = -1;
    GLint selected_id = -1;
    GLint hovered_id = -1;
+   GLint draft = -1;
 };
 
 // a scene program with the locations of its uniforms
@@ -62,6 +63,7 @@ struct SceneShader
       uniforms.grid_spacing = program.uniformLocation("u_grid_spacing");
       uniforms.selected_id = program.uniformLocation("u_selected_id");
       uniforms.hovered_id = program.uniformLocation("u_hovered_id");
+      uniforms.draft = program.uniformLocation("u_draft");
       code = built_code;
    }
 };
@@ -404,6 +406,7 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
    glProgramUniform1f(scene_program, scene_uniforms.grid_spacing, settings.grid_spacing_mm);
    glProgramUniform1i(scene_program, scene_uniforms.selected_id, settings.selected_object_id);
    glProgramUniform1i(scene_program, scene_uniforms.hovered_id, settings.hovered_object_id);
+   glProgramUniform1i(scene_program, scene_uniforms.draft, settings.draft ? 1 : 0);
    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, scene_parameter_binding, _impl->parameter_buffer);
    glBindFramebuffer(GL_FRAMEBUFFER, _impl->scene_framebuffer);
    glViewport(0, 0, scene_size.x, scene_size.y);

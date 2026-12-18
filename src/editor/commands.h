@@ -33,6 +33,8 @@ enum class Command
    ZoomSelected,
    MaximizeViewport,
    ToggleGrid,
+   ToggleDraftShading,
+   ToggleDraftWhileDragging,
    ExportShadertoy,
    ExportStl,
    ShowLog,

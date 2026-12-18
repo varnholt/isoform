@@ -232,7 +232,9 @@ void ViewportPanel::drawContents(EditorContext& context)
    settings.grid_spacing_mm = context.settings.grid_spacing_mm;
    settings.selected_object_id = context.document.primary();
    settings.hovered_object_id = _hovered_id;
-   settings.resolution_scale = (isInteracting() || wheel_settling || ImGui::IsAnyItemActive()) ? navigating_resolution : 1.0f;
+   const bool dragging = isInteracting() || wheel_settling || ImGui::IsAnyItemActive();
+   settings.resolution_scale = dragging ? navigating_resolution : 1.0f;
+   settings.draft = context.settings.draft_shading || (context.settings.draft_while_dragging && dragging);
    const int width = std::max(1, static_cast<int>(_size.x * _pixel_scale));
    const int height = std::max(1, static_cast<int>(_size.y * _pixel_scale));
    keepModelInReach();
@@ -724,6 +726,16 @@ void ViewportPanel::drawOverlay(EditorContext& context, const glm::vec2& origin,
       if (ImGui::MenuItem("Show Grid", commandInfo(Command::ToggleGrid).shortcut, context.settings.show_grid))
       {
          context.commands.post(Command::ToggleGrid);
+      }
+      for (const auto& [command, checked] :
+           {std::pair{Command::ToggleDraftShading, context.settings.draft_shading},
+            std::pair{Command::ToggleDraftWhileDragging, context.settings.draft_while_dragging}})
+      {
+         const CommandInfo& info = commandInfo(command);
+         if (ImGui::MenuItem(info.label, info.shortcut, checked))
+         {
+            context.commands.post(command);
+         }
       }
       ImGui::EndPopup();
    }

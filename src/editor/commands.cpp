@@ -35,6 +35,8 @@ const std::vector<CommandInfo>& allCommands()
       {Command::ZoomSelected, "Zoom Selected", ICON_FA_CROSSHAIRS, "Shift+Z"},
       {Command::MaximizeViewport, "Maximize Viewport", ICON_FA_MAXIMIZE, "Alt+W"},
       {Command::ToggleGrid, "Grid", ICON_FA_TABLE_CELLS, "G"},
+      {Command::ToggleDraftShading, "Draft Shading", ICON_FA_FEATHER, "D"},
+      {Command::ToggleDraftWhileDragging, "Draft While Dragging", "", ""},
       {Command::ExportShadertoy, "Shadertoy...", ICON_FA_CODE, "Ctrl+E"},
       {Command::ExportStl, "STL for 3D printing...", ICON_FA_PRINT, "Ctrl+Shift+E"},
       {Command::ShowLog, "Log", ICON_FA_LIST, ""},
