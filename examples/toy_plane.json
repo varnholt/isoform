@@ -1,7 +1,7 @@
 {
  "format": "isoform-scene",
  "version": 1,
- "next_id": 87,
+ "next_id": 89,
  "objects": [
   {
    "id": 13,
@@ -187,72 +187,82 @@
       "values": {
        "points": [
         [
-         52.0,
+         -52.0,
          100.0,
          0.0
         ],
         [
-         60.0,
-         112.0,
-         999.0
+         -60.5,
+         111.0,
+         -1.0
         ],
         [
-         64.5,
-         122.0,
-         999.0
+         -63.6,
+         120.0,
+         -1.0
         ],
         [
-         68.0,
-         131.0,
-         999.0
+         -66.4,
+         128.0,
+         -1.0
         ],
         [
-         71.0,
-         136.5,
-         999.0
+         -68.8,
+         133.0,
+         -1.0
         ],
         [
-         75.5,
-         140.0,
-         999.0
+         -71.6,
+         137.0,
+         -1.0
         ],
         [
-         81.0,
-         141.2,
-         999.0
+         -74.8,
+         140.2,
+         -1.0
         ],
         [
-         86.5,
-         140.0,
-         999.0
+         -80.5,
+         141.0,
+         -1.0
         ],
         [
-         91.0,
-         136.5,
-         999.0
+         -86.2,
+         140.2,
+         -1.0
         ],
         [
-         94.5,
-         131.5,
-         999.0
+         -89.2,
+         138.0,
+         -1.0
         ],
         [
-         97.4,
-         125.0,
-         999.0
+         -92.2,
+         135.0,
+         -1.0
         ],
         [
-         98.8,
+         -95.6,
+         130.0,
+         -1.0
+        ],
+        [
+         -97.6,
+         124.0,
+         -1.0
+        ],
+        [
+         -98.7,
          118.0,
-         999.0
+         -1.0
         ],
         [
-         100.0,
+         -99.8,
          110.0,
-         999.0
+         -1.0
         ],
         [
-         100.4,
+         -100.4,
          100.0,
          0.0
         ]
@@ -261,14 +271,14 @@
      },
      "transform": {
       "position": [
-       -7.25,
+       0,
        0,
        0
       ],
       "rotation_degrees": [
        90,
        0,
-       90
+       -90
       ]
      },
      "modifiers": [
@@ -276,7 +286,8 @@
        "type": "extrude",
        "values": {
         "height": 14.5,
-        "rounding": 5.0
+        "rounding": 5.0,
+        "centred": true
        }
       }
      ],
@@ -507,7 +518,10 @@
      "id": 8,
      "name": "Nose cut",
      "operation": {
-      "type": "subtract"
+      "type": "subtract_smooth",
+      "values": {
+       "radius": 5
+      }
      },
      "shape": {
       "type": "half_space",
@@ -588,107 +602,17 @@
      }
     },
     {
-     "id": 11,
-     "name": "Rivets high",
-     "operation": {
-      "type": "union"
-     },
-     "shape": {
-      "type": "sphere",
-      "values": {
-       "radius": 1.4
-      }
-     },
-     "transform": {
-      "position": [
-       31.4,
-       -51,
-       107
-      ],
-      "rotation_degrees": [
-       0,
-       0,
-       0
-      ]
-     },
-     "modifiers": [
-      {
-       "type": "array_grid",
-       "values": {
-        "count": [
-         1,
-         2,
-         1
-        ],
-        "spacing": [
-         1,
-         8,
-         1
-        ]
-       }
-      },
-      {
-       "type": "mirror",
-       "values": {
-        "mirror_x": true,
-        "mirror_y": false,
-        "mirror_z": false
-       }
-      }
-     ],
-     "material": [
-      {
-       "look": {
-        "type": "basic",
-        "values": {
-         "color": [
-          0.022,
-          0.13,
-          0.25
-         ],
-         "roughness": 0.45
-        }
-       }
-      },
-      {
-       "look": {
-        "type": "basic",
-        "values": {
-         "color": [
-          0.86,
-          0.8,
-          0.63
-         ],
-         "roughness": 0.22
-        }
-       },
-       "mask": {
-        "type": "height",
-        "values": {
-         "bottom": 84.6,
-         "top": 85.4
-        }
-       }
-      }
-     ]
-    },
-    {
      "id": 12,
-     "name": "Rivets low",
+     "name": "Rivets",
+     "kind": "group",
      "operation": {
       "type": "union"
      },
-     "shape": {
-      "type": "sphere",
-      "values": {
-       "radius": 1.4
-      }
-     },
      "transform": {
       "position": [
-       37.3,
-       -51,
-       98
+       0,
+       0,
+       0
       ],
       "rotation_degrees": [
        0,
@@ -696,63 +620,92 @@
        0
       ]
      },
-     "modifiers": [
+     "children": [
       {
-       "type": "array_grid",
-       "values": {
-        "count": [
-         1,
-         2,
-         1
+       "id": 11,
+       "name": "Rivet",
+       "operation": {
+        "type": "union"
+       },
+       "shape": {
+        "type": "sphere",
+        "values": {
+         "radius": 1.4
+        }
+       },
+       "transform": {
+        "position": [
+         34.35,
+         -51,
+         102.5
         ],
-        "spacing": [
-         1,
-         8,
-         1
+        "rotation_degrees": [
+         0,
+         -33.25,
+         0
         ]
-       }
-      },
+       },
+       "modifiers": [
+        {
+         "type": "array_grid",
+         "values": {
+          "count": [
+           1,
+           2,
+           2
+          ],
+          "spacing": [
+           1,
+           8,
+           10.76
+          ]
+         }
+        }
+       ],
+       "material": [
+        {
+         "look": {
+          "type": "basic",
+          "values": {
+           "color": [
+            0.022,
+            0.13,
+            0.25
+           ],
+           "roughness": 0.45
+          }
+         }
+        },
+        {
+         "look": {
+          "type": "basic",
+          "values": {
+           "color": [
+            0.86,
+            0.8,
+            0.63
+           ],
+           "roughness": 0.22
+          }
+         },
+         "mask": {
+          "type": "height",
+          "values": {
+           "bottom": 84.6,
+           "top": 85.4
+          }
+         }
+        }
+       ]
+      }
+     ],
+     "modifiers": [
       {
        "type": "mirror",
        "values": {
         "mirror_x": true,
         "mirror_y": false,
         "mirror_z": false
-       }
-      }
-     ],
-     "material": [
-      {
-       "look": {
-        "type": "basic",
-        "values": {
-         "color": [
-          0.022,
-          0.13,
-          0.25
-         ],
-         "roughness": 0.45
-        }
-       }
-      },
-      {
-       "look": {
-        "type": "basic",
-        "values": {
-         "color": [
-          0.86,
-          0.8,
-          0.63
-         ],
-         "roughness": 0.22
-        }
-       },
-       "mask": {
-        "type": "height",
-        "values": {
-         "bottom": 84.6,
-         "top": 85.4
-        }
        }
       }
      ]
@@ -1215,7 +1168,7 @@
       "values": {
        "radii": [
         41.4,
-        51,
+        39.0,
         62
        ]
       }
@@ -1224,7 +1177,7 @@
       "position": [
        0,
        -23,
-       118
+       110
       ],
       "rotation_degrees": [
        -90,
@@ -1233,6 +1186,16 @@
       ]
      },
      "modifiers": [
+      {
+       "type": "elongate",
+       "values": {
+        "amount": [
+         0,
+         22,
+         0
+        ]
+       }
+      },
       {
        "type": "taper",
        "values": {
@@ -1243,7 +1206,7 @@
       {
        "type": "shell",
        "values": {
-        "thickness": 0.24000000000000005
+        "thickness": 0.8
        }
       }
      ],
@@ -1292,8 +1255,8 @@
    ]
   },
   {
-   "id": 32,
-   "name": "Canopy ribs",
+   "id": 31,
+   "name": "Canopy bands",
    "kind": "group",
    "operation": {
     "type": "union"
@@ -1313,7 +1276,7 @@
    "children": [
     {
      "id": 27,
-     "name": "Rib shell",
+     "name": "Band skin",
      "operation": {
       "type": "union"
      },
@@ -1321,9 +1284,9 @@
       "type": "ellipsoid",
       "values": {
        "radii": [
-        42.3,
-        51.9,
-        62.7
+        42.169230769230765,
+        39.76923076923077,
+        62.5
        ]
       }
      },
@@ -1331,7 +1294,7 @@
       "position": [
        0,
        -23,
-       118
+       110
       ],
       "rotation_degrees": [
        -90,
@@ -1340,6 +1303,16 @@
       ]
      },
      "modifiers": [
+      {
+       "type": "elongate",
+       "values": {
+        "amount": [
+         0,
+         22,
+         0
+        ]
+       }
+      },
       {
        "type": "taper",
        "values": {
@@ -1350,22 +1323,22 @@
       {
        "type": "shell",
        "values": {
-        "thickness": 0.42000000000000004
+        "thickness": 1.0
        }
       }
      ],
      "material": [
       {
        "look": {
-        "type": "basic",
+        "type": "glass",
         "values": {
          "color": [
-          0.8,
-          0.85,
-          0.86
+          0.93,
+          0.95,
+          0.96
          ],
-         "roughness": 0.2,
-         "metallic": 0.0
+         "clarity": 0.75,
+         "roughness": 0.3
         }
        }
       }
@@ -1373,7 +1346,7 @@
     },
     {
      "id": 30,
-     "name": "Rib slabs",
+     "name": "Band slabs",
      "kind": "group",
      "operation": {
       "type": "intersect"
@@ -1393,7 +1366,7 @@
      "children": [
       {
        "id": 28,
-       "name": "Along",
+       "name": "Seam",
        "operation": {
         "type": "union"
        },
@@ -1401,15 +1374,15 @@
         "type": "box",
         "values": {
          "box_length": 130,
-         "width": 1.8,
-         "height": 60
+         "width": 1.2,
+         "height": 30
         }
        },
        "transform": {
         "position": [
          0,
          -23,
-         110
+         136
         ],
         "rotation_degrees": [
          0,
@@ -1429,14 +1402,14 @@
         "values": {
          "box_length": 4,
          "width": 90,
-         "height": 60
+         "height": 50
         }
        },
        "transform": {
         "position": [
          0,
          -22,
-         100
+         113
         ],
         "rotation_degrees": [
          0,
@@ -1463,27 +1436,140 @@
        ]
       }
      ]
-    },
+    }
+   ]
+  },
+  {
+   "id": 34,
+   "name": "Canopy frame",
+   "kind": "group",
+   "operation": {
+    "type": "union"
+   },
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ]
+   },
+   "children": [
     {
-     "id": 31,
-     "name": "Cut",
+     "id": 32,
+     "name": "Frame",
      "operation": {
-      "type": "intersect"
+      "type": "union"
      },
      "shape": {
-      "type": "half_space",
+      "type": "ellipsoid",
       "values": {
-       "offset": 0
+       "radii": [
+        42.32307692307692,
+        39.92307692307692,
+        62.6
+       ]
       }
      },
      "transform": {
       "position": [
        0,
-       0,
-       113
+       -23,
+       110
       ],
       "rotation_degrees": [
-       180,
+       -90,
+       0,
+       0
+      ]
+     },
+     "modifiers": [
+      {
+       "type": "elongate",
+       "values": {
+        "amount": [
+         0,
+         22,
+         0
+        ]
+       }
+      },
+      {
+       "type": "taper",
+       "values": {
+        "amount": 0.7,
+        "height": 124
+       }
+      },
+      {
+       "type": "shell",
+       "values": {
+        "thickness": 1.2
+       }
+      }
+     ],
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.022,
+          0.13,
+          0.25
+         ],
+         "roughness": 0.45
+        }
+       }
+      },
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.86,
+          0.8,
+          0.63
+         ],
+         "roughness": 0.22
+        }
+       },
+       "mask": {
+        "type": "height",
+        "values": {
+         "bottom": 84.6,
+         "top": 85.4
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 33,
+     "name": "Frame slab",
+     "operation": {
+      "type": "intersect"
+     },
+     "shape": {
+      "type": "box",
+      "values": {
+       "box_length": 4.5,
+       "width": 80,
+       "height": 40
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       -83.75,
+       105
+      ],
+      "rotation_degrees": [
+       0,
        0,
        0
       ]
@@ -1492,7 +1578,7 @@
    ]
   },
   {
-   "id": 43,
+   "id": 45,
    "name": "Wings",
    "kind": "group",
    "operation": {
@@ -1512,7 +1598,7 @@
    },
    "children": [
     {
-     "id": 33,
+     "id": 35,
      "name": "Wing",
      "operation": {
       "type": "union"
@@ -1523,107 +1609,117 @@
        "points": [
         [
          -5.0,
-         -84.5,
+         -84.8,
          0.0
         ],
         [
-         55.0,
-         -84.2,
-         999.0
-        ],
-        [
-         75.0,
-         -83.2,
-         999.0
-        ],
-        [
-         90.0,
-         -81.0,
-         999.0
-        ],
-        [
-         100.0,
-         -79.5,
-         999.0
-        ],
-        [
-         108.0,
-         -77.2,
-         999.0
-        ],
-        [
-         114.0,
-         -74.2,
-         999.0
-        ],
-        [
-         118.5,
-         -71.5,
-         999.0
-        ],
-        [
-         121.2,
-         -67.0,
-         999.0
-        ],
-        [
-         121.8,
-         -60.0,
-         999.0
-        ],
-        [
-         121.2,
-         -47.0,
-         999.0
-        ],
-        [
-         120.2,
-         -31.0,
-         7.0
-        ],
-        [
-         116.0,
-         -25.0,
-         999.0
-        ],
-        [
-         110.0,
-         -20.5,
-         999.0
-        ],
-        [
-         100.0,
-         -15.5,
-         999.0
-        ],
-        [
-         90.0,
-         -12.0,
-         999.0
-        ],
-        [
-         80.0,
-         -8.8,
-         999.0
+         50.0,
+         -84.5,
+         -1.0
         ],
         [
          70.0,
-         -6.8,
-         999.0
+         -83.8,
+         -1.0
+        ],
+        [
+         85.0,
+         -82.0,
+         -1.0
+        ],
+        [
+         97.0,
+         -80.1,
+         -1.0
+        ],
+        [
+         106.0,
+         -78.0,
+         -1.0
+        ],
+        [
+         112.0,
+         -75.5,
+         -1.0
+        ],
+        [
+         116.5,
+         -72.6,
+         -1.0
+        ],
+        [
+         120.1,
+         -69.2,
+         -1.0
+        ],
+        [
+         121.2,
+         -64.5,
+         -1.0
+        ],
+        [
+         120.7,
+         -55.0,
+         -1.0
+        ],
+        [
+         119.9,
+         -44.0,
+         -1.0
+        ],
+        [
+         119.4,
+         -31.5,
+         -1.0
+        ],
+        [
+         118.6,
+         -27.6,
+         2.0
+        ],
+        [
+         116.0,
+         -24.6,
+         -1.0
+        ],
+        [
+         110.0,
+         -20.2,
+         -1.0
+        ],
+        [
+         100.0,
+         -15.2,
+         -1.0
+        ],
+        [
+         90.0,
+         -11.7,
+         -1.0
+        ],
+        [
+         80.0,
+         -8.3,
+         -1.0
+        ],
+        [
+         70.0,
+         -6.6,
+         -1.0
         ],
         [
          58.0,
-         -4.8,
-         999.0
+         -4.4,
+         -1.0
         ],
         [
-         45.0,
-         -3.6,
-         999.0
+         47.0,
+         -3.4,
+         -1.0
         ],
         [
          -5.0,
-         -3.6,
+         -3.3,
          0.0
         ]
        ]
@@ -1676,7 +1772,7 @@
      ]
     },
     {
-     "id": 42,
+     "id": 44,
      "name": "Wing grooves",
      "kind": "group",
      "operation": {
@@ -1696,7 +1792,7 @@
      },
      "children": [
       {
-       "id": 34,
+       "id": 36,
        "name": "Spanwise",
        "operation": {
         "type": "union"
@@ -1740,7 +1836,7 @@
        ]
       },
       {
-       "id": 35,
+       "id": 37,
        "name": "Trailing",
        "operation": {
         "type": "union"
@@ -1784,7 +1880,7 @@
        ]
       },
       {
-       "id": 36,
+       "id": 38,
        "name": "Tip line",
        "operation": {
         "type": "union"
@@ -1811,7 +1907,7 @@
        }
       },
       {
-       "id": 39,
+       "id": 41,
        "name": "Tip curve",
        "kind": "group",
        "operation": {
@@ -1831,7 +1927,7 @@
        },
        "children": [
         {
-         "id": 37,
+         "id": 39,
          "name": "Arc",
          "operation": {
           "type": "union"
@@ -1857,7 +1953,7 @@
          }
         },
         {
-         "id": 38,
+         "id": 40,
          "name": "Outboard",
          "operation": {
           "type": "union"
@@ -1886,7 +1982,7 @@
        ]
       },
       {
-       "id": 40,
+       "id": 42,
        "name": "Bolt recess",
        "operation": {
         "type": "union"
@@ -1912,7 +2008,7 @@
        }
       },
       {
-       "id": 41,
+       "id": 43,
        "name": "Vents",
        "operation": {
         "type": "union"
@@ -1971,7 +2067,7 @@
    ]
   },
   {
-   "id": 48,
+   "id": 50,
    "name": "Wing bolts",
    "kind": "group",
    "operation": {
@@ -1991,7 +2087,7 @@
    },
    "children": [
     {
-     "id": 44,
+     "id": 46,
      "name": "Collar",
      "operation": {
       "type": "union"
@@ -2034,7 +2130,7 @@
      ]
     },
     {
-     "id": 45,
+     "id": 47,
      "name": "Hex",
      "operation": {
       "type": "union"
@@ -2078,7 +2174,7 @@
      ]
     },
     {
-     "id": 46,
+     "id": 48,
      "name": "Socket",
      "operation": {
       "type": "subtract"
@@ -2114,7 +2210,7 @@
      ]
     },
     {
-     "id": 47,
+     "id": 49,
      "name": "Rivets",
      "operation": {
       "type": "union"
@@ -2184,7 +2280,7 @@
    ]
   },
   {
-   "id": 52,
+   "id": 54,
    "name": "Tailplane",
    "kind": "group",
    "operation": {
@@ -2204,7 +2300,7 @@
    },
    "children": [
     {
-     "id": 49,
+     "id": 51,
      "name": "Stabiliser",
      "operation": {
       "type": "union"
@@ -2219,69 +2315,79 @@
          0.0
         ],
         [
-         38.0,
+         30.0,
          56.6,
-         999.0
+         -1.0
         ],
         [
-         48.0,
-         58.2,
-         999.0
+         42.0,
+         57.1,
+         -1.0
+        ],
+        [
+         50.0,
+         58.9,
+         -1.0
+        ],
+        [
+         56.0,
+         61.3,
+         -1.0
+        ],
+        [
+         60.7,
+         64.6,
+         -1.0
+        ],
+        [
+         63.6,
+         69.6,
+         -1.0
+        ],
+        [
+         65.1,
+         76.0,
+         -1.0
+        ],
+        [
+         64.6,
+         83.0,
+         -1.0
+        ],
+        [
+         62.6,
+         89.6,
+         -1.0
+        ],
+        [
+         59.6,
+         93.0,
+         -1.0
         ],
         [
          55.0,
-         60.8,
-         999.0
+         96.6,
+         -1.0
         ],
         [
-         60.0,
-         64.2,
-         999.0
+         49.0,
+         99.8,
+         -1.0
         ],
         [
-         63.8,
-         69.5,
-         999.0
+         42.0,
+         102.2,
+         -1.0
         ],
         [
-         65.4,
-         77.0,
-         999.0
+         34.0,
+         104.0,
+         -1.0
         ],
         [
-         64.8,
-         84.0,
-         999.0
-        ],
-        [
-         62.8,
-         91.0,
-         999.0
-        ],
-        [
-         58.5,
-         94.8,
-         999.0
-        ],
-        [
-         53.0,
-         98.0,
-         999.0
-        ],
-        [
-         46.0,
-         101.0,
-         999.0
-        ],
-        [
-         36.0,
-         103.5,
-         999.0
-        ],
-        [
-         25.0,
-         105.0,
-         999.0
+         20.0,
+         105.4,
+         -1.0
         ],
         [
          -5.0,
@@ -2338,7 +2444,7 @@
      ]
     },
     {
-     "id": 51,
+     "id": 53,
      "name": "Tail grooves",
      "kind": "group",
      "operation": {
@@ -2358,7 +2464,7 @@
      },
      "children": [
       {
-       "id": 50,
+       "id": 52,
        "name": "End groove",
        "operation": {
         "type": "union"
@@ -2398,7 +2504,7 @@
    ]
   },
   {
-   "id": 56,
+   "id": 58,
    "name": "Tail loop",
    "kind": "group",
    "operation": {
@@ -2418,7 +2524,7 @@
    },
    "children": [
     {
-     "id": 53,
+     "id": 55,
      "name": "Strut",
      "operation": {
       "type": "union"
@@ -2462,7 +2568,7 @@
      ]
     },
     {
-     "id": 54,
+     "id": 56,
      "name": "Loop",
      "operation": {
       "type": "union"
@@ -2505,7 +2611,7 @@
      ]
     },
     {
-     "id": 55,
+     "id": 57,
      "name": "Loop hole",
      "operation": {
       "type": "subtract"
@@ -2533,7 +2639,7 @@
    ]
   },
   {
-   "id": 57,
+   "id": 59,
    "name": "Cowl",
    "operation": {
     "type": "union"
@@ -2568,22 +2674,27 @@
        1.0
       ],
       [
-       35.6,
+       35.3,
        11.0,
-       999.0
+       -1.0
       ],
       [
-       31.0,
-       18.0,
-       999.0
+       32.5,
+       16.0,
+       -1.0
       ],
       [
-       25.0,
-       26.0,
-       999.0
+       28.2,
+       21.0,
+       -1.0
       ],
       [
-       22.5,
+       24.2,
+       25.4,
+       -1.0
+      ],
+      [
+       21.6,
        28.5,
        1.5
       ],
@@ -2631,7 +2742,7 @@
    ]
   },
   {
-   "id": 59,
+   "id": 61,
    "name": "Cowl bumps",
    "kind": "group",
    "operation": {
@@ -2654,7 +2765,7 @@
    },
    "children": [
     {
-     "id": 58,
+     "id": 60,
      "name": "Bump",
      "operation": {
       "type": "union"
@@ -2710,7 +2821,7 @@
    ]
   },
   {
-   "id": 60,
+   "id": 62,
    "name": "Cowl dots",
    "operation": {
     "type": "union"
@@ -2760,7 +2871,7 @@
    ]
   },
   {
-   "id": 61,
+   "id": 63,
    "name": "Spinner",
    "operation": {
     "type": "union"
@@ -2803,7 +2914,7 @@
    ]
   },
   {
-   "id": 62,
+   "id": 64,
    "name": "Hub recess",
    "operation": {
     "type": "subtract"
@@ -2829,7 +2940,7 @@
    }
   },
   {
-   "id": 63,
+   "id": 65,
    "name": "Hub hex",
    "operation": {
     "type": "union"
@@ -2873,7 +2984,7 @@
    ]
   },
   {
-   "id": 64,
+   "id": 66,
    "name": "Hub socket",
    "operation": {
     "type": "subtract"
@@ -2909,7 +3020,7 @@
    ]
   },
   {
-   "id": 65,
+   "id": 67,
    "name": "Blade notches",
    "operation": {
     "type": "subtract"
@@ -2945,7 +3056,7 @@
    ]
   },
   {
-   "id": 67,
+   "id": 69,
    "name": "Blades",
    "kind": "group",
    "operation": {
@@ -2965,7 +3076,7 @@
    },
    "children": [
     {
-     "id": 66,
+     "id": 68,
      "name": "Blade",
      "operation": {
       "type": "union"
@@ -2976,52 +3087,57 @@
        "points": [
         [
          8.0,
-         -4.2,
+         -4.0,
          0.0
         ],
         [
-         22.0,
-         -4.4,
-         999.0
+         21.0,
+         -4.0,
+         -1.0
         ],
         [
-         38.0,
-         -11.5,
-         999.0
+         35.5,
+         -9.8,
+         -1.0
         ],
         [
-         54.0,
-         -14.0,
-         999.0
+         49.5,
+         -12.0,
+         -1.0
         ],
         [
-         65.0,
-         -8.0,
-         999.0
+         58.6,
+         -7.0,
+         -1.0
         ],
         [
-         65.0,
+         60.0,
+         0.0,
+         -1.0
+        ],
+        [
+         58.6,
+         7.0,
+         -1.0
+        ],
+        [
+         49.5,
+         12.0,
+         -1.0
+        ],
+        [
+         35.5,
+         9.8,
+         -1.0
+        ],
+        [
+         21.0,
+         4.0,
+         -1.0
+        ],
+        [
          8.0,
-         999.0
-        ],
-        [
-         54.0,
-         14.0,
-         999.0
-        ],
-        [
-         38.0,
-         11.5,
-         999.0
-        ],
-        [
-         22.0,
-         4.4,
-         999.0
-        ],
-        [
-         8.0,
-         4.2,
+         4.0,
          0.0
         ]
        ]
@@ -3030,8 +3146,8 @@
      "transform": {
       "position": [
        0,
-       0.710739087062379,
-       -2.1874299874788528
+       0,
+       0
       ],
       "rotation_degrees": [
        18,
@@ -3044,7 +3160,8 @@
        "type": "extrude",
        "values": {
         "height": 4.6,
-        "rounding": 2.0
+        "rounding": 2.0,
+        "centred": true
        }
       }
      ],
@@ -3077,7 +3194,7 @@
    ]
   },
   {
-   "id": 75,
+   "id": 77,
    "name": "Engine pods",
    "kind": "group",
    "operation": {
@@ -3097,7 +3214,7 @@
    },
    "children": [
     {
-     "id": 68,
+     "id": 70,
      "name": "Pod",
      "operation": {
       "type": "union"
@@ -3151,7 +3268,7 @@
      ]
     },
     {
-     "id": 69,
+     "id": 71,
      "name": "Face cut",
      "operation": {
       "type": "subtract"
@@ -3176,7 +3293,7 @@
      }
     },
     {
-     "id": 70,
+     "id": 72,
      "name": "Intake",
      "operation": {
       "type": "subtract"
@@ -3202,7 +3319,7 @@
      }
     },
     {
-     "id": 71,
+     "id": 73,
      "name": "Swirl vanes",
      "operation": {
       "type": "union"
@@ -3261,7 +3378,7 @@
      ]
     },
     {
-     "id": 72,
+     "id": 74,
      "name": "Dome",
      "operation": {
       "type": "union"
@@ -3302,7 +3419,7 @@
      ]
     },
     {
-     "id": 73,
+     "id": 75,
      "name": "Pod mount",
      "operation": {
       "type": "union"
@@ -3346,7 +3463,7 @@
      ]
     },
     {
-     "id": 74,
+     "id": 76,
      "name": "Dimples",
      "operation": {
       "type": "subtract"
@@ -3404,7 +3521,7 @@
    ]
   },
   {
-   "id": 80,
+   "id": 82,
    "name": "Landing gear",
    "kind": "group",
    "operation": {
@@ -3424,7 +3541,7 @@
    },
    "children": [
     {
-     "id": 77,
+     "id": 79,
      "name": "Struts",
      "kind": "group",
      "operation": {
@@ -3444,7 +3561,7 @@
      },
      "children": [
       {
-       "id": 76,
+       "id": 78,
        "name": "Strut",
        "operation": {
         "type": "union"
@@ -3500,7 +3617,7 @@
      ]
     },
     {
-     "id": 78,
+     "id": 80,
      "name": "Axle",
      "operation": {
       "type": "union"
@@ -3542,7 +3659,7 @@
      ]
     },
     {
-     "id": 79,
+     "id": 81,
      "name": "Mount",
      "operation": {
       "type": "union"
@@ -3588,7 +3705,7 @@
    ]
   },
   {
-   "id": 86,
+   "id": 88,
    "name": "Wheels",
    "kind": "group",
    "operation": {
@@ -3608,7 +3725,7 @@
    },
    "children": [
     {
-     "id": 81,
+     "id": 83,
      "name": "Tyre",
      "operation": {
       "type": "union"
@@ -3651,7 +3768,7 @@
      ]
     },
     {
-     "id": 82,
+     "id": 84,
      "name": "Tread",
      "operation": {
       "type": "subtract"
@@ -3694,7 +3811,7 @@
      ]
     },
     {
-     "id": 83,
+     "id": 85,
      "name": "Rim recess",
      "operation": {
       "type": "subtract"
@@ -3720,7 +3837,7 @@
      }
     },
     {
-     "id": 84,
+     "id": 86,
      "name": "Hub",
      "operation": {
       "type": "union"
@@ -3763,7 +3880,7 @@
      ]
     },
     {
-     "id": 85,
+     "id": 87,
      "name": "Hub cap",
      "operation": {
       "type": "union"
