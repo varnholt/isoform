@@ -1,0 +1,168 @@
+#include "editor/document.h"
+
+#include <algorithm>
+
+namespace
+{
+// Snapshots are whole scenes; this keeps the history's memory bounded for large scenes.
+constexpr std::size_t max_undo_steps = 200;
+}  // namespace
+
+Scene& Document::scene()
+{
+   return _current.scene;
+}
+
+const Scene& Document::scene() const
+{
+   return _current.scene;
+}
+
+void Document::touch()
+{
+   if (!_pending)
+   {
+      // Undo returns to the selection the edit started with, not to whatever was selected at the previous step.
+      _committed.selection = _current.selection;
+      _pending = true;
+   }
+   ++_revision;
+}
+
+void Document::endFrame(bool interacting)
+{
+   if (_pending && !interacting)
+   {
+      commitPending();
+   }
+}
+
+void Document::commitPending()
+{
+   if (!_pending)
+   {
+      return;
+   }
+   _undo.push_back(std::move(_committed));
+   if (_undo.size() > max_undo_steps)
+   {
+      _undo.pop_front();
+   }
+   _redo.clear();
+   _committed = _current;
+   _pending = false;
+}
+
+int Document::revision() const
+{
+   return _revision;
+}
+
+const std::vector<int>& Document::selection() const
+{
+   return _current.selection;
+}
+
+int Document::primary() const
+{
+   return _current.selection.empty() ? -1 : _current.selection.back();
+}
+
+bool Document::isSelected(int id) const
+{
+   return std::ranges::find(_current.selection, id) != _current.selection.end();
+}
+
+void Document::select(int id)
+{
+   _current.selection.clear();
+   if (id > 0)
+   {
+      _current.selection.push_back(id);
+   }
+}
+
+void Document::toggleSelected(int id)
+{
+   if (isSelected(id))
+   {
+      std::erase(_current.selection, id);
+   }
+   else if (id > 0)
+   {
+      _current.selection.push_back(id);
+   }
+}
+
+void Document::validateSelection()
+{
+   std::erase_if(_current.selection, [this](int id) { return _current.scene.find(id) == nullptr; });
+}
+
+bool Document::canUndo() const
+{
+   return _pending || !_undo.empty();
+}
+
+bool Document::canRedo() const
+{
+   return !_pending && !_redo.empty();
+}
+
+void Document::undo()
+{
+   commitPending();
+   if (_undo.empty())
+   {
+      return;
+   }
+   _redo.push_back(std::move(_current));
+   _current = std::move(_undo.back());
+   _undo.pop_back();
+   _committed = _current;
+   validateSelection();
+   ++_revision;
+}
+
+void Document::redo()
+{
+   if (_pending || _redo.empty())
+   {
+      return;
+   }
+   _undo.push_back(std::move(_current));
+   _current = std::move(_redo.back());
+   _redo.pop_back();
+   _committed = _current;
+   validateSelection();
+   ++_revision;
+}
+
+void Document::reset(const Scene& scene, const std::filesystem::path& path)
+{
+   _current = State{scene, {}};
+   _committed = _current;
+   _pending = false;
+   _undo.clear();
+   _redo.clear();
+   _path = path;
+   ++_revision;
+   _saved_revision = _revision;
+}
+
+const std::filesystem::path& Document::path() const
+{
+   return _path;
+}
+
+void Document::markSaved(const std::filesystem::path& path)
+{
+   commitPending();
+   _path = path;
+   _saved_revision = _revision;
+}
+
+bool Document::isModified() const
+{
+   return _revision != _saved_revision;
+}

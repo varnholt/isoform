@@ -1,0 +1,73 @@
+#ifndef ORBITCAMERA_H
+#define ORBITCAMERA_H
+
+#include <glm/mat4x4.hpp>
+#include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
+
+#include "gpu/viewportrenderer.h"
+
+/// \brief the named views of the viewport, as in 3ds Max.
+enum class ViewPreset
+{
+   Perspective,
+   User,  //!< an axis view that was orbited: still orthographic, no longer aligned
+   Top,
+   Bottom,
+   Front,
+   Left,
+};
+
+/// \brief a camera that looks at a target point from a direction and distance. Z is up, lengths are millimetres.
+///
+/// Yaw turns around Z (0 looks from +X), pitch raises the eye above the XY plane.
+struct OrbitCamera
+{
+   /// \brief returns the matrices and eye position for a viewport of the given aspect ratio.
+   ViewportCamera viewportCamera(float aspect) const;
+
+   /// \brief returns the eye position.
+   glm::vec3 eye() const;
+
+   /// \brief returns the unit vectors pointing right, up and away from the eye into the scene.
+   glm::vec3 right() const;
+   glm::vec3 up() const;
+   glm::vec3 forward() const;
+
+   /// \brief returns how many millimetres one pixel covers at the target's depth.
+   float millimetresPerPixel(float viewport_height) const;
+
+   /// \brief turns the view around a pivot by yaw and pitch changes in degrees.
+   void orbit(const glm::vec3& pivot, float yaw_delta, float pitch_delta);
+
+   /// \brief shifts the view sideways by a pixel offset.
+   void pan(const glm::vec2& pixels, float viewport_height);
+
+   /// \brief moves closer (factor below 1) or away, keeping the point under the cursor in place.
+   /// \param cursor offset of the cursor from the viewport centre in pixels, y down
+   void zoom(float factor, const glm::vec2& cursor, float viewport_height);
+
+   /// \brief switches to a named view, keeping the target and distance.
+   void setPreset(ViewPreset view);
+
+   /// \brief returns true for the axis views and orbited axis views.
+   bool isOrthographic() const;
+
+   /// \brief frames a sphere so it fills the view.
+   void frame(const glm::vec3& center, float radius);
+
+   /// \brief takes over a view matrix, e.g. from the view cube, keeping the distance.
+   void setFromView(const glm::mat4& view);
+
+   glm::vec3 target{0.0f};
+   float distance = 160.0f;
+   float yaw_degrees = -60.0f;
+   float pitch_degrees = 28.0f;
+   float fov_degrees = 40.0f;
+   ViewPreset preset = ViewPreset::Perspective;
+};
+
+/// \brief returns the name shown in the viewport corner.
+const char* presetName(ViewPreset preset);
+
+#endif  // ORBITCAMERA_H

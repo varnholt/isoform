@@ -1,0 +1,50 @@
+# The node library (library/) and the renderer shaders (shaders/) are compiled into the program, so
+# it runs without them. Users can add their own nodes from a folder at run time.
+file(GLOB_RECURSE EMBEDDED_TEXT_FILES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/library/*.glsl
+     ${PROJECT_SOURCE_DIR}/shaders/*.glsl)
+set(EMBEDDED_TEXT_SOURCE ${PROJECT_BINARY_DIR}/embedded/embedded_text_files.cpp)
+add_custom_command(
+    OUTPUT ${EMBEDDED_TEXT_SOURCE}
+    COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR} -DOUTPUT=${EMBEDDED_TEXT_SOURCE}
+            "-DFILES=${EMBEDDED_TEXT_FILES}" -P ${PROJECT_SOURCE_DIR}/cmake/embed_text_files.cmake
+    DEPENDS ${EMBEDDED_TEXT_FILES} ${PROJECT_SOURCE_DIR}/cmake/embed_text_files.cmake
+    COMMENT "Embedding node library and shaders")
+
+# Core: scene, node library, shader generation, meshing and exporters. No window or GPU, so tests
+# and command line tools can use it.
+add_library(
+    core STATIC
+    ${EMBEDDED_TEXT_SOURCE}
+    embeddedfiles.cpp
+    embeddedfiles.h
+    marchingtetrahedra.cpp
+    marchingtetrahedra.h
+    mesh.cpp
+    mesh.h
+    nodelibrary.cpp
+    nodelibrary.h
+    nodetype.cpp
+    nodetype.h
+    parameter.cpp
+    parameter.h
+    scene.cpp
+    scene.h
+    scenejson.cpp
+    scenejson.h
+    shadergenerator.cpp
+    shadergenerator.h
+    shadertoyexport.cpp
+    shadertoyexport.h
+    stlwriter.cpp
+    stlwriter.h
+    units.cpp
+    units.h)
+target_include_directories(core PUBLIC ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(core PUBLIC nlohmann_json::nlohmann_json glm::glm)
+target_compile_definitions(core PUBLIC APP_VERSION="${PROJECT_VERSION}" GLM_ENABLE_EXPERIMENTAL)
+if(MSVC)
+    target_compile_options(core PUBLIC /W4 /permissive- /utf-8 /wd4100)
+    target_compile_definitions(core PUBLIC _CRT_SECURE_NO_WARNINGS NOMINMAX)
+else()
+    target_compile_options(core PUBLIC -Wall -Wextra)
+endif()

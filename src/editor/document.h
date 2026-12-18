@@ -1,0 +1,85 @@
+#ifndef DOCUMENT_H
+#define DOCUMENT_H
+
+#include <deque>
+#include <filesystem>
+#include <vector>
+
+#include "core/scene.h"
+
+/// \brief the open scene with its selection, file and undo history.
+///
+/// Undo keeps whole scene snapshots. Panels change the scene directly and call touch(); at the end of
+/// a frame in which nothing is being dragged, the change becomes one undo step. So a long drag of a
+/// field or the gizmo is a single step, and no edit can forget to record itself.
+class Document
+{
+public:
+   /// \brief returns the scene for reading or changing; call touch() after a change.
+   Scene& scene();
+   const Scene& scene() const;
+
+   /// \brief marks the scene as changed.
+   void touch();
+
+   /// \brief closes a pending change into an undo step unless the user is still dragging something.
+   void endFrame(bool interacting);
+
+   /// \brief returns a number that grows with every change, undo and redo; the viewport rebuilds its shader on a new value.
+   int revision() const;
+
+   /// \brief returns the selected objects; the last one is the primary selection the gizmo and Modify panel show.
+   const std::vector<int>& selection() const;
+
+   /// \brief returns the primary selected object id, or -1.
+   int primary() const;
+
+   /// \brief returns true when the object is selected.
+   bool isSelected(int id) const;
+
+   /// \brief selects one object, or nothing with -1.
+   void select(int id);
+
+   /// \brief adds an object to the selection or removes it.
+   void toggleSelected(int id);
+
+   /// \brief drops selected ids that no longer exist.
+   void validateSelection();
+
+   bool canUndo() const;
+   bool canRedo() const;
+   void undo();
+   void redo();
+
+   /// \brief replaces the scene, e.g. after New or Open, and clears the history.
+   void reset(const Scene& scene, const std::filesystem::path& path);
+
+   /// \brief returns the file the scene was loaded from or saved to; empty for a new scene.
+   const std::filesystem::path& path() const;
+
+   /// \brief records a successful save.
+   void markSaved(const std::filesystem::path& path);
+
+   /// \brief returns true when there are changes since the last save.
+   bool isModified() const;
+
+private:
+   struct State
+   {
+      Scene scene;
+      std::vector<int> selection;
+   };
+
+   void commitPending();
+
+   State _current;
+   State _committed;  //!< the state the next undo step returns to
+   bool _pending = false;
+   std::deque<State> _undo;
+   std::vector<State> _redo;
+   int _revision = 0;
+   int _saved_revision = 0;
+   std::filesystem::path _path;
+};
+
+#endif  // DOCUMENT_H

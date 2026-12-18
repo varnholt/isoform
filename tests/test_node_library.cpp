@@ -1,0 +1,180 @@
+#include <string>
+
+#include "check.h"
+#include "core/embeddedfiles.h"
+#include "core/nodelibrary.h"
+
+namespace
+{
+constexpr auto library_prefix = "library/";
+
+NodeLibrary loadedLibrary()
+{
+   NodeLibrary library;
+   library.loadEmbedded();
+   return library;
+}
+
+bool parsesWithError(const std::string& text, NodeKind kind, const std::string& expected_part)
+{
+   std::string error;
+   const auto type = parseNodeType(text, kind, "test.glsl", error);
+   return !type && (error.find(expected_part) != std::string::npos) && (error.find("test.glsl") != std::string::npos);
+}
+}  // namespace
+
+TEST_CASE(embeddedLibraryParsesWithoutErrors)
+{
+   NodeLibrary library;
+   const auto errors = library.loadEmbedded();
+   for (const auto& error : errors)
+   {
+      std::printf("  %s\n", error.c_str());
+   }
+   CHECK(errors.empty());
+
+   auto library_file_count = 0u;
+   for (const auto& file : embeddedFiles())
+   {
+      library_file_count += file.path.starts_with(library_prefix) ? 1 : 0;
+   }
+   const auto loaded_count =
+      library.ofKind(NodeKind::Primitive).size() + library.ofKind(NodeKind::Modifier).size() + library.ofKind(NodeKind::Operation).size();
+   CHECK(library_file_count > 0);
+   CHECK(loaded_count == library_file_count);
+}
+
+TEST_CASE(boxHasSizeAndRounding)
+{
+   const auto library = loadedLibrary();
+   const auto* box = library.find("box");
+   CHECK(box != nullptr);
+   if (box == nullptr)
+   {
+      return;
+   }
+   CHECK(box->name == "Box");
+   CHECK(box->category == "Basic");
+   CHECK(box->kind == NodeKind::Primitive);
+   CHECK(box->has_sdf);
+   CHECK(box->parameters.size() == 2);
+   CHECK(box->parameterIndex("size") == 0);
+   CHECK(box->parameterIndex("rounding") == 1);
+   CHECK(box->parameterIndex("missing") == -1);
+
+   const auto& size = box->parameters[0];
+   CHECK(size.type == ParameterType::Vec3);
+   CHECK(size.unit == ParameterUnit::Length);
+   CHECK(size.default_value == glm::vec3(20.0f, 20.0f, 20.0f));
+   CHECK(size.min_value == 0.0f);
+   CHECK(size.label == "Size");
+   CHECK(box->code.find("float sdf(vec3 p)") != std::string::npos);
+   CHECK(box->code.find("@node") == std::string::npos);
+}
+
+TEST_CASE(labelsAndUnitsComeFromTheHeader)
+{
+   const auto library = loadedLibrary();
+   const auto* torus = library.find("torus");
+   CHECK((torus != nullptr) && (torus->parameters[0].label == "Ring radius"));
+
+   const auto* twist = library.find("twist");
+   CHECK((twist != nullptr) && (twist->parameters[0].unit == ParameterUnit::Angle));
+   CHECK((twist != nullptr) && twist->has_warp && twist->has_adjust);
+
+   const auto* cone = library.find("cone");
+   CHECK((cone != nullptr) && (cone->parameters[0].label == "Bottom radius"));
+
+   const auto* mirror = library.find("mirror");
+   CHECK((mirror != nullptr) && (mirror->parameters[0].type == ParameterType::Bool));
+}
+
+TEST_CASE(operationsAreFoundPerMode)
+{
+   const auto library = loadedLibrary();
+   for (const auto mode : {BooleanMode::Union, BooleanMode::Subtract, BooleanMode::Intersect})
+   {
+      const auto operations = library.operationsFor(mode);
+      CHECK(operations.size() == 3);
+      CHECK(!operations.empty() && (operations.front()->blend == "sharp"));
+      CHECK(library.findOperation(mode, "smooth") != nullptr);
+      CHECK(library.findOperation(mode, "chamfer") != nullptr);
+   }
+   const auto* smooth_union = library.findOperation(BooleanMode::Union, "smooth");
+   CHECK((smooth_union != nullptr) && (smooth_union->id == "union_smooth") && smooth_union->has_weight);
+   CHECK(library.findOperation(BooleanMode::Union, "wobbly") == nullptr);
+}
+
+TEST_CASE(laterNodeReplacesEarlierOne)
+{
+   auto library = loadedLibrary();
+   std::string error;
+   auto type = parseNodeType(
+      "// @node sphere\n// @param r float length 3\nfloat sdf(vec3 p) { return length(p) - r; }\n", NodeKind::Primitive, "user", error
+   );
+   CHECK(type.has_value());
+   library.add(*type);
+   const auto* sphere = library.find("sphere");
+   CHECK((sphere != nullptr) && (sphere->name == "sphere") && (sphere->origin == "user"));
+}
+
+TEST_CASE(parameterDefaults)
+{
+   std::string error;
+   const auto type = parseNodeType(
+      "// @node thing\n// @param wall_thickness float length 2 min=0.5 max=4\n// @param flag bool scalar 1 label=\"Is it on\"\nfloat "
+      "sdf(vec3 p)\n{\n   return 0.0;\n}\n",
+      NodeKind::Primitive,
+      "test.glsl",
+      error
+   );
+   CHECK(type.has_value());
+   if (!type)
+   {
+      return;
+   }
+   CHECK(type->name == "thing");
+   CHECK(type->parameters[0].label == "Wall thickness");
+   CHECK(type->parameters[0].min_value == 0.5f);
+   CHECK(type->parameters[0].max_value == 4.0f);
+   CHECK(type->parameters[1].label == "Is it on");
+   CHECK(clampToSpec(type->parameters[0], glm::vec3(9.0f)) == glm::vec3(4.0f, 0.0f, 0.0f));
+   CHECK(clampToSpec(type->parameters[1], glm::vec3(0.7f)) == glm::vec3(1.0f, 0.0f, 0.0f));
+}
+
+TEST_CASE(headerErrorsAreReported)
+{
+   const std::string sdf = "float sdf(vec3 p) { return 0.0; }\n";
+   CHECK(parsesWithError(sdf, NodeKind::Primitive, "@node"));
+   CHECK(parsesWithError("// @node a\n// @param x vec4 length 1\n" + sdf, NodeKind::Primitive, "vec4"));
+   CHECK(parsesWithError("// @node a\n// @param x float inches 1\n" + sdf, NodeKind::Primitive, "inches"));
+   CHECK(parsesWithError("// @node a\n// @param x vec3 length 1 2\n" + sdf, NodeKind::Primitive, "needs 3"));
+   CHECK(parsesWithError("// @node a\n// @param x float length one\n" + sdf, NodeKind::Primitive, "not a number"));
+   CHECK(parsesWithError("// @node a\n// @param x float length 1 label=\"open\n" + sdf, NodeKind::Primitive, "quote"));
+   CHECK(parsesWithError("// @node a\n// @param x float length 1\n// @param x float length 1\n" + sdf, NodeKind::Primitive, "twice"));
+   CHECK(parsesWithError("// @node a\n// @colour red\n" + sdf, NodeKind::Primitive, "@colour"));
+   CHECK(parsesWithError("// @node a\n// @param x float length 1 min=2 max=1\n" + sdf, NodeKind::Primitive, "min"));
+   CHECK(parsesWithError("// @node a\nfloat other(vec3 p) { return sdf(p); }\n", NodeKind::Primitive, "sdf"));
+   CHECK(parsesWithError("// @node a\n" + sdf, NodeKind::Modifier, "warp"));
+   CHECK(parsesWithError("// @node a\nfloat combine(float a, float b) { return a; }\n", NodeKind::Operation, "@mode"));
+   CHECK(parsesWithError("// @node a\n// @mode union\n" + sdf, NodeKind::Operation, "combine"));
+   CHECK(parsesWithError("// @node a\n// @mode merge\nfloat combine(float a, float b) { return a; }\n", NodeKind::Operation, "merge"));
+}
+
+TEST_CASE(errorsNameTheLine)
+{
+   std::string error;
+   const auto type = parseNodeType("// @node a\n// @name A\n// @param x float length\n", NodeKind::Primitive, "my/file.glsl", error);
+   CHECK(!type);
+   CHECK(error.find("my/file.glsl:3:") == 0);
+}
+
+TEST_CASE(windowsLineEndingsParse)
+{
+   std::string error;
+   const auto type = parseNodeType(
+      "// @node a\r\n// @name Thing A\r\nfloat sdf(vec3 p)\r\n{\r\n   return 0.0;\r\n}\r\n", NodeKind::Primitive, "crlf", error
+   );
+   CHECK(type.has_value());
+   CHECK(type && (type->name == "Thing A"));
+}

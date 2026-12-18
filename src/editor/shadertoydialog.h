@@ -1,0 +1,31 @@
+#ifndef SHADERTOYDIALOG_H
+#define SHADERTOYDIALOG_H
+
+#include <string>
+
+#include "core/shadertoyexport.h"
+#include "editor/editorcontext.h"
+#include "editor/orbitcamera.h"
+
+/// \brief Export > Shadertoy: camera and render options, a preview of the code, copy and save.
+class ShadertoyDialog
+{
+public:
+   /// \brief opens the dialog with the camera of the current view.
+   void open(const OrbitCamera& camera);
+
+   /// \brief draws the dialog when it is open.
+   void draw(EditorContext& context);
+
+private:
+   void regenerate(const EditorContext& context);
+
+   bool _open = false;
+   bool _request_popup = false;
+   ShadertoyOptions _options;
+   std::string _code;
+   int _code_revision = -1;
+   std::string _status;
+};
+
+#endif  // SHADERTOYDIALOG_H

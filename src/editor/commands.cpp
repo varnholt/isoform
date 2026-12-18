@@ -1,0 +1,60 @@
+#include "editor/commands.h"
+
+#include <IconsFontAwesome6.h>
+
+#include <algorithm>
+#include <utility>
+
+const std::vector<CommandInfo>& allCommands()
+{
+   static const std::vector<CommandInfo> commands{
+      {Command::NewScene, "New", ICON_FA_FILE, "Ctrl+N"},
+      {Command::OpenScene, "Open...", ICON_FA_FOLDER_OPEN, "Ctrl+O"},
+      {Command::SaveScene, "Save", ICON_FA_FLOPPY_DISK, "Ctrl+S"},
+      {Command::SaveSceneAs, "Save As...", "", "Ctrl+Shift+S"},
+      {Command::Quit, "Exit", "", "Alt+F4"},
+      {Command::Undo, "Undo", ICON_FA_ARROW_ROTATE_LEFT, "Ctrl+Z"},
+      {Command::Redo, "Redo", ICON_FA_ARROW_ROTATE_RIGHT, "Ctrl+Y"},
+      {Command::Group, "Group", ICON_FA_OBJECT_GROUP, "Ctrl+G"},
+      {Command::Ungroup, "Ungroup", ICON_FA_OBJECT_UNGROUP, "Ctrl+Shift+G"},
+      {Command::Duplicate, "Duplicate", ICON_FA_CLONE, "Ctrl+D"},
+      {Command::Delete, "Delete", ICON_FA_TRASH_CAN, "Del"},
+      {Command::SelectNone, "Select None", "", "Esc"},
+      {Command::ToolSelect, "Select", ICON_FA_ARROW_POINTER, "Q"},
+      {Command::ToolMove, "Move", ICON_FA_UP_DOWN_LEFT_RIGHT, "W"},
+      {Command::ToolRotate, "Rotate", ICON_FA_ROTATE, "E"},
+      {Command::ToolScale, "Scale", ICON_FA_UP_RIGHT_AND_DOWN_LEFT_FROM_CENTER, "R"},
+      {Command::ToggleGizmoSpace, "Local / World Axes", ICON_FA_GLOBE, "X"},
+      {Command::ToggleSnap, "Snap", ICON_FA_MAGNET, "S"},
+      {Command::ViewPerspective, "Perspective", ICON_FA_CUBE, "P"},
+      {Command::ViewTop, "Top", "", "T"},
+      {Command::ViewBottom, "Bottom", "", "B"},
+      {Command::ViewFront, "Front", "", "F"},
+      {Command::ViewLeft, "Left", "", "L"},
+      {Command::ZoomExtents, "Zoom Extents", ICON_FA_EXPAND, "Z"},
+      {Command::MaximizeViewport, "Maximize Viewport", ICON_FA_MAXIMIZE, "Alt+W"},
+      {Command::ToggleGrid, "Grid", ICON_FA_TABLE_CELLS, "G"},
+      {Command::ExportShadertoy, "Shadertoy...", ICON_FA_CODE, "Ctrl+E"},
+      {Command::ExportStl, "STL for 3D printing...", ICON_FA_PRINT, "Ctrl+Shift+E"},
+      {Command::ShowLog, "Log", ICON_FA_LIST, ""},
+      {Command::ShowShortcuts, "Keyboard Shortcuts", ICON_FA_KEYBOARD, "F1"},
+      {Command::ResetLayout, "Reset Layout", "", ""},
+   };
+   return commands;
+}
+
+const CommandInfo& commandInfo(Command command)
+{
+   const auto& commands = allCommands();
+   return *std::ranges::find(commands, command, &CommandInfo::command);
+}
+
+void CommandQueue::post(Command command)
+{
+   _commands.push_back(command);
+}
+
+std::vector<Command> CommandQueue::take()
+{
+   return std::exchange(_commands, {});
+}

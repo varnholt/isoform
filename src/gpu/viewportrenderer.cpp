@@ -1,0 +1,381 @@
+#include "gpu/viewportrenderer.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <glm/gtc/type_ptr.hpp>
+#include <glm/mat4x4.hpp>
+#include <glm/vec2.hpp>
+#include <glm/vec4.hpp>
+#include <utility>
+
+#include "core/embeddedfiles.h"
+#include "core/scene.h"
+#include "gpu/gl.h"
+#include "gpu/shaderprogram.h"
+
+namespace
+{
+constexpr auto glsl_version = "#version 450\n";
+
+// #line restarts the line count for each part, so a line number in the compiler log is the line within that part.
+// The source number names the part: 1 the generated scene code, 2 shading.glsl, 3 viewport.glsl (some drivers
+// print the index of the source string instead, which is one higher)
+constexpr auto scene_code_line = "#line 1 1\n";
+constexpr auto shading_line = "\n#line 1 2\n";
+constexpr auto viewport_main_line = "\n#line 1 3\n";
+
+constexpr GLint scene_parameter_binding = 0;
+constexpr GLuint scene_color_unit = 0;
+constexpr GLuint scene_pick_unit = 1;
+constexpr GLsizei fullscreen_triangle_vertices = 3;
+constexpr int pick_channels = 4;
+constexpr float no_hit = -1.0f;
+
+// what a pick returns where nothing was hit, or before the first frame
+constexpr std::array<GLfloat, pick_channels> empty_pick = {no_hit, no_hit, 0.0f, 0.0f};
+
+struct SceneUniforms
+{
+   GLint inverse_view_projection = -1;
+   GLint resolution = -1;
+   GLint show_grid = -1;
+   GLint grid_spacing = -1;
+   GLint selected_id = -1;
+   GLint hovered_id = -1;
+};
+
+struct CompositeUniforms
+{
+   GLint output_size = -1;
+   GLint selected_id = -1;
+};
+
+// creates a single-level 2D texture; render targets are recreated whenever their size changes
+GLuint createTexture(GLenum format, int width, int height, GLenum filter)
+{
+   GLuint texture = 0;
+   glCreateTextures(GL_TEXTURE_2D, 1, &texture);
+   glTextureStorage2D(texture, 1, format, width, height);
+   glTextureParameteri(texture, GL_TEXTURE_MIN_FILTER, static_cast<GLint>(filter));
+   glTextureParameteri(texture, GL_TEXTURE_MAG_FILTER, static_cast<GLint>(filter));
+   glTextureParameteri(texture, GL_TEXTURE_WRAP_S, static_cast<GLint>(GL_CLAMP_TO_EDGE));
+   glTextureParameteri(texture, GL_TEXTURE_WRAP_T, static_cast<GLint>(GL_CLAMP_TO_EDGE));
+   return texture;
+}
+
+void deleteTexture(GLuint& texture)
+{
+   if (texture != 0)
+   {
+      glDeleteTextures(1, &texture);
+      texture = 0;
+   }
+}
+
+// returns the ray through a point given in normalized device coordinates, as the viewport shader builds it
+std::pair<glm::vec3, glm::vec3> rayThrough(const glm::mat4& inverse_view_projection, const glm::vec2& ndc)
+{
+   const auto near_point = inverse_view_projection * glm::vec4(ndc, -1.0f, 1.0f);
+   const auto far_point = inverse_view_projection * glm::vec4(ndc, 1.0f, 1.0f);
+   const auto origin = glm::vec3(near_point) / near_point.w;
+   const auto direction = glm::normalize(glm::vec3(far_point) / far_point.w - origin);
+   return {origin, direction};
+}
+}  // namespace
+
+struct ViewportRenderer::Impl
+{
+   ShaderProgram scene_program;
+   ShaderProgram composite_program;
+   SceneUniforms scene_uniforms;
+   CompositeUniforms composite_uniforms;
+   std::string scene_code;   //!< code of the program in use
+   std::string failed_code;  //!< code of the last failed compile, so it is not retried every frame
+   std::string compile_error;
+
+   GLuint vertex_array = 0;
+   GLuint parameter_buffer = 0;
+
+   // the raymarched image at resolution_scale, plus the pick target
+   GLuint scene_framebuffer = 0;
+   GLuint scene_color = 0;
+   GLuint scene_pick = 0;
+   glm::ivec2 scene_size{0};
+
+   // the image at viewport size with the selection outline; this is what the editor shows
+   GLuint output_framebuffer = 0;
+   GLuint output_color = 0;
+   glm::ivec2 output_size{0};
+
+   glm::mat4 last_inverse_view_projection{1.0f};
+   bool has_frame = false;
+
+   bool compileScene(const std::string& code, std::string& log);
+   void resizeTargets(const glm::ivec2& scene, const glm::ivec2& output);
+   void uploadParameters(const std::vector<float>& parameters);
+   glm::ivec2 sceneTexel(int x, int y) const;
+   std::array<GLfloat, pick_channels> readPick(int x, int y) const;
+   void release();
+};
+
+bool ViewportRenderer::Impl::compileScene(const std::string& code, std::string& log)
+{
+   const auto shading = embeddedText("shaders/shading.glsl");
+   const auto viewport_main = embeddedText("shaders/viewport.glsl");
+   const auto fullscreen = embeddedText("shaders/fullscreen.glsl");
+
+   ShaderProgram program;
+   if (!program.buildGraphics(
+          {glsl_version, fullscreen}, {glsl_version, scene_code_line, code, shading_line, shading, viewport_main_line, viewport_main}, log
+       ))
+   {
+      return false;
+   }
+
+   scene_program = std::move(program);
+   scene_uniforms.inverse_view_projection = scene_program.uniformLocation("u_inverse_view_projection");
+   scene_uniforms.resolution = scene_program.uniformLocation("u_resolution");
+   scene_uniforms.show_grid = scene_program.uniformLocation("u_show_grid");
+   scene_uniforms.grid_spacing = scene_program.uniformLocation("u_grid_spacing");
+   scene_uniforms.selected_id = scene_program.uniformLocation("u_selected_id");
+   scene_uniforms.hovered_id = scene_program.uniformLocation("u_hovered_id");
+   scene_code = code;
+   return true;
+}
+
+void ViewportRenderer::Impl::resizeTargets(const glm::ivec2& scene, const glm::ivec2& output)
+{
+   if (scene != scene_size)
+   {
+      deleteTexture(scene_color);
+      deleteTexture(scene_pick);
+      // linear filtering on the colour smooths the upscale while the user drags at reduced resolution
+      scene_color = createTexture(GL_RGBA8, scene.x, scene.y, GL_LINEAR);
+      scene_pick = createTexture(GL_RGBA32F, scene.x, scene.y, GL_NEAREST);
+      glNamedFramebufferTexture(scene_framebuffer, GL_COLOR_ATTACHMENT0, scene_color, 0);
+      glNamedFramebufferTexture(scene_framebuffer, GL_COLOR_ATTACHMENT1, scene_pick, 0);
+      scene_size = scene;
+      has_frame = false;
+   }
+
+   if (output != output_size)
+   {
+      deleteTexture(output_color);
+      output_color = createTexture(GL_RGBA8, output.x, output.y, GL_LINEAR);
+      glNamedFramebufferTexture(output_framebuffer, GL_COLOR_ATTACHMENT0, output_color, 0);
+      output_size = output;
+      has_frame = false;
+   }
+}
+
+void ViewportRenderer::Impl::uploadParameters(const std::vector<float>& parameters)
+{
+   // an empty buffer cannot be bound, so a scene without parameters still gets one float
+   static const float unused_parameter = 0.0f;
+   const auto* data = parameters.empty() ? &unused_parameter : parameters.data();
+   const auto count = std::max<std::size_t>(parameters.size(), 1);
+   glNamedBufferData(parameter_buffer, static_cast<GLsizeiptr>(count * sizeof(float)), data, GL_DYNAMIC_DRAW);
+}
+
+glm::ivec2 ViewportRenderer::Impl::sceneTexel(int x, int y) const
+{
+   // viewport pixels have their origin top left, textures bottom left; the scene image may be smaller
+   const auto flipped_y = output_size.y - 1 - y;
+   return {x * scene_size.x / output_size.x, flipped_y * scene_size.y / output_size.y};
+}
+
+std::array<GLfloat, pick_channels> ViewportRenderer::Impl::readPick(int x, int y) const
+{
+   if (!has_frame || (x < 0) || (y < 0) || (x >= output_size.x) || (y >= output_size.y))
+   {
+      return empty_pick;
+   }
+   const auto texel = sceneTexel(x, y);
+   std::array<GLfloat, pick_channels> pick = empty_pick;
+   glGetTextureSubImage(scene_pick, 0, texel.x, texel.y, 0, 1, 1, 1, GL_RGBA, GL_FLOAT, static_cast<GLsizei>(sizeof(pick)), pick.data());
+   return pick;
+}
+
+void ViewportRenderer::Impl::release()
+{
+   deleteTexture(scene_color);
+   deleteTexture(scene_pick);
+   deleteTexture(output_color);
+   if (scene_framebuffer != 0)
+   {
+      glDeleteFramebuffers(1, &scene_framebuffer);
+   }
+   if (output_framebuffer != 0)
+   {
+      glDeleteFramebuffers(1, &output_framebuffer);
+   }
+   if (parameter_buffer != 0)
+   {
+      glDeleteBuffers(1, &parameter_buffer);
+   }
+   if (vertex_array != 0)
+   {
+      glDeleteVertexArrays(1, &vertex_array);
+   }
+   scene_framebuffer = 0;
+   output_framebuffer = 0;
+   parameter_buffer = 0;
+   vertex_array = 0;
+}
+
+ViewportRenderer::ViewportRenderer() : _impl(new Impl)
+{
+}
+
+ViewportRenderer::~ViewportRenderer()
+{
+   _impl->release();
+   delete _impl;
+}
+
+bool ViewportRenderer::initialize(std::string& error)
+{
+   if (!loadGlFunctions(error))
+   {
+      error = "OpenGL functions missing: " + error;
+      return false;
+   }
+
+   glCreateVertexArrays(1, &_impl->vertex_array);
+   glCreateBuffers(1, &_impl->parameter_buffer);
+   glCreateFramebuffers(1, &_impl->scene_framebuffer);
+   glCreateFramebuffers(1, &_impl->output_framebuffer);
+   const std::array<GLenum, 2> scene_targets = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
+   glNamedFramebufferDrawBuffers(_impl->scene_framebuffer, static_cast<GLsizei>(scene_targets.size()), scene_targets.data());
+   _impl->uploadParameters({});
+
+   const auto fullscreen = embeddedText("shaders/fullscreen.glsl");
+   const auto composite = embeddedText("shaders/viewportcomposite.glsl");
+   if (!_impl->composite_program.buildGraphics({glsl_version, fullscreen}, {glsl_version, composite}, error))
+   {
+      return false;
+   }
+   _impl->composite_uniforms.output_size = _impl->composite_program.uniformLocation("u_output_size");
+   _impl->composite_uniforms.selected_id = _impl->composite_program.uniformLocation("u_selected_id");
+
+   // until the editor hands over a scene, an empty one shows the grid
+   const auto empty_scene = generateSceneCode(Scene(), NodeLibrary(), ParameterBinding::Live);
+   return _impl->compileScene(empty_scene.code, error);
+}
+
+bool ViewportRenderer::setScene(const GeneratedScene& scene)
+{
+   if (scene.code != _impl->scene_code)
+   {
+      if (scene.code == _impl->failed_code)
+      {
+         return false;
+      }
+      std::string log;
+      if (!_impl->compileScene(scene.code, log))
+      {
+         // the parameters belong to the new code, so the old program keeps its old parameters too
+         _impl->failed_code = scene.code;
+         _impl->compile_error = log;
+         return false;
+      }
+      _impl->failed_code.clear();
+      _impl->compile_error.clear();
+   }
+   _impl->uploadParameters(scene.parameters);
+   return true;
+}
+
+const std::string& ViewportRenderer::compileError() const
+{
+   return _impl->compile_error;
+}
+
+void ViewportRenderer::render(int width, int height, const ViewportCamera& camera, const ViewportSettings& settings)
+{
+   if ((width <= 0) || (height <= 0) || !_impl->scene_program.isValid())
+   {
+      return;
+   }
+
+   const auto scale = std::clamp(settings.resolution_scale, 0.0f, 1.0f);
+   const glm::ivec2 output_size{width, height};
+   const glm::ivec2 scene_size{
+      std::max(1, static_cast<int>(std::lround(static_cast<float>(width) * scale))),
+      std::max(1, static_cast<int>(std::lround(static_cast<float>(height) * scale)))
+   };
+   _impl->resizeTargets(scene_size, output_size);
+
+   // the editor's UI rendering may leave these on; both passes cover every pixel without them
+   glDisable(GL_DEPTH_TEST);
+   glDisable(GL_BLEND);
+   glDisable(GL_SCISSOR_TEST);
+   glDisable(GL_CULL_FACE);
+   glBindVertexArray(_impl->vertex_array);
+
+   // pass 1: raymarch the scene into colour and pick targets
+   const auto inverse_view_projection = glm::inverse(camera.projection * camera.view);
+   const auto scene_program = _impl->scene_program.id();
+   const auto& scene_uniforms = _impl->scene_uniforms;
+   glProgramUniformMatrix4fv(scene_program, scene_uniforms.inverse_view_projection, 1, GL_FALSE, glm::value_ptr(inverse_view_projection));
+   glProgramUniform2f(scene_program, scene_uniforms.resolution, static_cast<float>(scene_size.x), static_cast<float>(scene_size.y));
+   glProgramUniform1i(scene_program, scene_uniforms.show_grid, settings.show_grid ? 1 : 0);
+   glProgramUniform1f(scene_program, scene_uniforms.grid_spacing, settings.grid_spacing_mm);
+   glProgramUniform1i(scene_program, scene_uniforms.selected_id, settings.selected_object_id);
+   glProgramUniform1i(scene_program, scene_uniforms.hovered_id, settings.hovered_object_id);
+   glBindBufferBase(GL_SHADER_STORAGE_BUFFER, scene_parameter_binding, _impl->parameter_buffer);
+   glBindFramebuffer(GL_FRAMEBUFFER, _impl->scene_framebuffer);
+   glViewport(0, 0, scene_size.x, scene_size.y);
+   glUseProgram(scene_program);
+   glDrawArrays(GL_TRIANGLES, 0, fullscreen_triangle_vertices);
+
+   // pass 2: scale to the viewport and draw the selection outline
+   const auto composite_program = _impl->composite_program.id();
+   const auto& composite_uniforms = _impl->composite_uniforms;
+   glProgramUniform2f(composite_program, composite_uniforms.output_size, static_cast<float>(width), static_cast<float>(height));
+   glProgramUniform1i(composite_program, composite_uniforms.selected_id, settings.selected_object_id);
+   glBindTextureUnit(scene_color_unit, _impl->scene_color);
+   glBindTextureUnit(scene_pick_unit, _impl->scene_pick);
+   glBindFramebuffer(GL_FRAMEBUFFER, _impl->output_framebuffer);
+   glViewport(0, 0, width, height);
+   glUseProgram(composite_program);
+   glDrawArrays(GL_TRIANGLES, 0, fullscreen_triangle_vertices);
+
+   glUseProgram(0);
+   glBindTextureUnit(scene_color_unit, 0);
+   glBindTextureUnit(scene_pick_unit, 0);
+   glBindFramebuffer(GL_FRAMEBUFFER, 0);
+   glBindVertexArray(0);
+
+   _impl->last_inverse_view_projection = inverse_view_projection;
+   _impl->has_frame = true;
+}
+
+unsigned int ViewportRenderer::colorTexture() const
+{
+   return _impl->output_color;
+}
+
+int ViewportRenderer::pickObject(int x, int y) const
+{
+   const auto pick = _impl->readPick(x, y);
+   return static_cast<int>(std::lround(pick[0]));
+}
+
+std::optional<glm::vec3> ViewportRenderer::pickPosition(int x, int y) const
+{
+   const auto pick = _impl->readPick(x, y);
+   const auto distance = pick[1];
+   if (distance < 0.0f)
+   {
+      return std::nullopt;
+   }
+
+   // rebuild the ray of that scene pixel's centre exactly as the shader did
+   const auto texel = _impl->sceneTexel(x, y);
+   const glm::vec2 pixel_center = glm::vec2(texel) + glm::vec2(0.5f);
+   const auto ndc = pixel_center / glm::vec2(_impl->scene_size) * 2.0f - 1.0f;
+   const auto [origin, direction] = rayThrough(_impl->last_inverse_view_projection, ndc);
+   return origin + direction * distance;
+}

@@ -1,0 +1,112 @@
+#include "editor/shadertoydialog.h"
+
+#include <IconsFontAwesome6.h>
+#include <imgui.h>
+
+#include <cfloat>
+#include <fstream>
+
+#include "editor/filedialog.h"
+#include "editor/theme.h"
+#include "editor/widgets.h"
+
+namespace
+{
+const char* const popup_name = ICON_FA_CODE "  Export to Shadertoy";
+constexpr float dialog_width = 720.0f;
+constexpr float dialog_height = 640.0f;
+// Shadertoy's yaw 0 looks from -Y like a front view; the editor's yaw 0 looks from +X.
+constexpr float shadertoy_yaw_offset_degrees = 90.0f;
+constexpr float angle_speed = 0.5f;
+constexpr int max_antialiasing = 4;
+constexpr float code_rows = 14.0f;
+}  // namespace
+
+void ShadertoyDialog::open(const OrbitCamera& camera)
+{
+   _options.camera_target = camera.target;
+   _options.camera_distance = camera.distance;
+   _options.camera_yaw_degrees = camera.yaw_degrees + shadertoy_yaw_offset_degrees;
+   _options.camera_pitch_degrees = camera.pitch_degrees;
+   _open = true;
+   _request_popup = true;
+   _code_revision = -1;
+   _status.clear();
+}
+
+void ShadertoyDialog::regenerate(const EditorContext& context)
+{
+   _code = exportShadertoy(context.document.scene(), context.library, _options);
+   _code_revision = context.document.revision();
+}
+
+void ShadertoyDialog::draw(EditorContext& context)
+{
+   if (_request_popup)
+   {
+      ImGui::OpenPopup(popup_name);
+      _request_popup = false;
+   }
+   ImGui::SetNextWindowSize({theme::px(dialog_width), theme::px(dialog_height)}, ImGuiCond_Appearing);
+   if (!ImGui::BeginPopupModal(popup_name, &_open))
+   {
+      return;
+   }
+   bool changed = (_code_revision != context.document.revision());
+
+   widgets::sectionHeading("Camera");
+   changed = widgets::lengthField("Target", &_options.camera_target.x, 3, context.settings.display_unit, -FLT_MAX, FLT_MAX) || changed;
+   changed = widgets::lengthField("Distance", &_options.camera_distance, 1, context.settings.display_unit, 1.0f, FLT_MAX) || changed;
+   widgets::rowLabel("Yaw / pitch");
+   changed = ImGui::DragFloat2("##angles", &_options.camera_yaw_degrees, angle_speed, 0.0f, 0.0f, "%.1f\xc2\xb0") || changed;
+   widgets::tooltip("Taken from the current view when the dialog opened");
+   widgets::rowLabel("Mouse orbits");
+   changed = ImGui::Checkbox("##orbit", &_options.orbit_with_mouse) || changed;
+   widgets::tooltip("Dragging in the Shadertoy view turns the camera");
+   widgets::rowLabel("Auto rotate");
+   changed = ImGui::Checkbox("##rotate", &_options.auto_rotate) || changed;
+
+   widgets::sectionHeading("Rendering");
+   widgets::rowLabel("Antialiasing");
+   changed = ImGui::SliderInt("##aa", &_options.antialiasing, 1, max_antialiasing, "%d per side") || changed;
+   widgets::tooltip("Samples per pixel side; 2 means 4 samples per pixel and costs four times the time");
+   widgets::rowLabel("Ground shadow");
+   changed = ImGui::Checkbox("##ground", &_options.ground_shadow) || changed;
+   widgets::tooltip("A floor at Z = 0 that catches shadows");
+
+   if (changed)
+   {
+      regenerate(context);
+   }
+
+   widgets::sectionHeading("Code");
+   ImGui::InputTextMultiline(
+      "##code", _code.data(), _code.size() + 1, {-FLT_MIN, ImGui::GetTextLineHeight() * code_rows}, ImGuiInputTextFlags_ReadOnly
+   );
+   if (ImGui::Button(ICON_FA_COPY "  Copy to Clipboard"))
+   {
+      ImGui::SetClipboardText(_code.c_str());
+      _status = "Copied. Paste it into a new shader on shadertoy.com, replacing the Image tab.";
+   }
+   ImGui::SameLine();
+   if (ImGui::Button(ICON_FA_FLOPPY_DISK "  Save .glsl..."))
+   {
+      if (const auto path = askForFileToSave(FileKind::ShaderCode, L"scene.glsl"))
+      {
+         std::ofstream file(*path, std::ios::binary);
+         file << _code;
+         _status = file ? "Saved." : "Could not write the file.";
+      }
+   }
+   ImGui::SameLine();
+   if (ImGui::Button("Close"))
+   {
+      _open = false;
+      ImGui::CloseCurrentPopup();
+   }
+   if (!_status.empty())
+   {
+      ImGui::TextColored(theme::text_dim, "%s", _status.c_str());
+   }
+   ImGui::EndPopup();
+}

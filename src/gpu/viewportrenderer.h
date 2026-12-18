@@ -1,0 +1,64 @@
+#ifndef VIEWPORTRENDERER_H
+#define VIEWPORTRENDERER_H
+
+#include <glm/mat4x4.hpp>
+#include <glm/vec3.hpp>
+#include <optional>
+#include <string>
+
+#include "core/shadergenerator.h"
+
+/// \brief the camera a viewport frame is drawn with. Z is up, units are millimetres.
+struct ViewportCamera
+{
+   glm::mat4 view{1.0f};
+   glm::mat4 projection{1.0f};  //!< perspective or orthographic
+   glm::vec3 position{0.0f};    //!< eye position; for orthographic views a point far behind the view plane
+   bool orthographic = false;
+};
+
+/// \brief what is drawn besides the model.
+struct ViewportSettings
+{
+   bool show_grid = true;
+   float grid_spacing_mm = 10.0f;  //!< minor lines; every 10th line is drawn stronger
+   int selected_object_id = -1;    //!< this object gets a selection outline and tint; -1 for none
+   int hovered_object_id = -1;     //!< this object gets a faint highlight; -1 for none
+   float resolution_scale = 1.0f;  //!< below 1 while the user drags, so the view stays fluid
+};
+
+/// \brief draws the scene by raymarching its generated code into an offscreen image the editor shows.
+class ViewportRenderer
+{
+public:
+   ViewportRenderer();
+   ~ViewportRenderer();
+
+   /// \brief creates the GL objects; needs a current OpenGL 4.5 context.
+   bool initialize(std::string& error);
+
+   /// \brief takes the scene code (Live binding). Recompiles only when the code changed; otherwise uploads the parameters.
+   /// \return false when the shader does not compile; the last good shader stays in use
+   bool setScene(const GeneratedScene& scene);
+
+   /// \brief returns the compiler log of the last failed compile, empty when the shader is fine.
+   const std::string& compileError() const;
+
+   /// \brief draws one frame at the given size in pixels.
+   void render(int width, int height, const ViewportCamera& camera, const ViewportSettings& settings);
+
+   /// \brief returns the GL texture holding the last frame, for ImGui::Image (origin bottom left).
+   unsigned int colorTexture() const;
+
+   /// \brief returns the object id under a pixel of the last frame (origin top left, in viewport pixels), or -1.
+   int pickObject(int x, int y) const;
+
+   /// \brief returns the world position of the surface under a pixel of the last frame, if the ray hit something.
+   std::optional<glm::vec3> pickPosition(int x, int y) const;
+
+private:
+   struct Impl;
+   Impl* _impl = nullptr;
+};
+
+#endif  // VIEWPORTRENDERER_H

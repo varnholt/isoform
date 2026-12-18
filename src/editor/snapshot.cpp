@@ -1,0 +1,128 @@
+#include "editor/snapshot.h"
+
+#include <GLFW/glfw3.h>
+
+#include <cstdint>
+#include <cstdlib>
+#include <fstream>
+#include <map>
+#include <sstream>
+#include <string>
+
+namespace
+{
+// Enough frames for fonts, the dock layout, the first shader compile and a full-resolution frame.
+constexpr int frames_before_capture = 30;
+constexpr int bmp_header_size = 54;
+constexpr int bmp_info_size = 40;
+constexpr int bytes_per_pixel = 3;
+constexpr int bmp_row_alignment = 4;
+
+void writeLittleEndian(std::ofstream& file, std::uint32_t value, int bytes)
+{
+   for (int i = 0; i < bytes; ++i)
+   {
+      file.put(static_cast<char>((value >> (8 * i)) & 0xFFu));
+   }
+}
+
+void writeBmp(const std::filesystem::path& path, int width, int height, const std::vector<unsigned char>& rgb)
+{
+   const int row_size = ((width * bytes_per_pixel + bmp_row_alignment - 1) / bmp_row_alignment) * bmp_row_alignment;
+   std::ofstream file(path, std::ios::binary);
+   file.put('B');
+   file.put('M');
+   writeLittleEndian(file, static_cast<std::uint32_t>(bmp_header_size + row_size * height), 4);
+   writeLittleEndian(file, 0, 4);
+   writeLittleEndian(file, bmp_header_size, 4);
+   writeLittleEndian(file, bmp_info_size, 4);
+   writeLittleEndian(file, static_cast<std::uint32_t>(width), 4);
+   writeLittleEndian(file, static_cast<std::uint32_t>(height), 4);
+   writeLittleEndian(file, 1, 2);
+   writeLittleEndian(file, bytes_per_pixel * 8, 2);
+   for (int i = 0; i < 6; ++i)
+   {
+      writeLittleEndian(file, 0, 4);
+   }
+   // GL rows start at the bottom, like BMP rows; BMP wants blue, green, red.
+   std::vector<char> row(static_cast<std::size_t>(row_size), 0);
+   for (int y = 0; y < height; ++y)
+   {
+      for (int x = 0; x < width; ++x)
+      {
+         const std::size_t source = (static_cast<std::size_t>(y) * width + x) * bytes_per_pixel;
+         row[static_cast<std::size_t>(x) * bytes_per_pixel + 0] = static_cast<char>(rgb[source + 2]);
+         row[static_cast<std::size_t>(x) * bytes_per_pixel + 1] = static_cast<char>(rgb[source + 1]);
+         row[static_cast<std::size_t>(x) * bytes_per_pixel + 2] = static_cast<char>(rgb[source + 0]);
+      }
+      file.write(row.data(), row_size);
+   }
+}
+}  // namespace
+
+Snapshot::Snapshot()
+{
+   if (const char* path = std::getenv("ISOFORM_SNAPSHOT"))
+   {
+      _path = path;
+   }
+   if (const char* id = std::getenv("ISOFORM_SNAPSHOT_SELECT"))
+   {
+      _selection = std::atoi(id);
+   }
+   const char* names = std::getenv("ISOFORM_SNAPSHOT_COMMANDS");
+   if (names == nullptr)
+   {
+      return;
+   }
+   const std::map<std::string, Command> known{
+      {"stl", Command::ExportStl},
+      {"shadertoy", Command::ExportShadertoy},
+      {"shortcuts", Command::ShowShortcuts},
+      {"top", Command::ViewTop},
+      {"front", Command::ViewFront},
+      {"left", Command::ViewLeft},
+      {"perspective", Command::ViewPerspective},
+      {"zoom", Command::ZoomExtents},
+      {"rotate", Command::ToolRotate},
+      {"scale", Command::ToolScale},
+      {"maximize", Command::MaximizeViewport},
+   };
+   std::stringstream stream(names);
+   for (std::string name; std::getline(stream, name, ',');)
+   {
+      const auto it = known.find(name);
+      if (it != known.end())
+      {
+         _commands.push_back(it->second);
+      }
+   }
+}
+
+bool Snapshot::isActive() const
+{
+   return !_path.empty();
+}
+
+const std::vector<Command>& Snapshot::commands() const
+{
+   return _commands;
+}
+
+int Snapshot::selection() const
+{
+   return _selection;
+}
+
+bool Snapshot::frameDone(int framebuffer_width, int framebuffer_height)
+{
+   if (!isActive() || (++_frames < frames_before_capture))
+   {
+      return false;
+   }
+   std::vector<unsigned char> rgb(static_cast<std::size_t>(framebuffer_width) * framebuffer_height * bytes_per_pixel);
+   glPixelStorei(GL_PACK_ALIGNMENT, 1);
+   glReadPixels(0, 0, framebuffer_width, framebuffer_height, GL_RGB, GL_UNSIGNED_BYTE, rgb.data());
+   writeBmp(_path, framebuffer_width, framebuffer_height, rgb);
+   return true;
+}

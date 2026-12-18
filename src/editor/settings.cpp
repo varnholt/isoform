@@ -1,0 +1,122 @@
+#include "editor/settings.h"
+
+#include <algorithm>
+#include <fstream>
+#include <nlohmann/json.hpp>
+
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
+namespace
+{
+constexpr std::size_t max_recent_files = 10;
+
+const char* unitName(DisplayUnit unit)
+{
+   return unitSuffix(unit);
+}
+
+DisplayUnit unitFromName(const std::string& name)
+{
+   for (const DisplayUnit unit : {DisplayUnit::Millimetre, DisplayUnit::Centimetre, DisplayUnit::Metre, DisplayUnit::Inch})
+   {
+      if (name == unitName(unit))
+      {
+         return unit;
+      }
+   }
+   return DisplayUnit::Millimetre;
+}
+
+std::string toUtf8(const std::filesystem::path& path)
+{
+   const std::u8string text = path.u8string();
+   return {text.begin(), text.end()};
+}
+
+std::filesystem::path fromUtf8(const std::string& text)
+{
+   return std::filesystem::path(std::u8string(text.begin(), text.end()));
+}
+}  // namespace
+
+void Settings::addRecentFile(const std::filesystem::path& path)
+{
+   std::erase(recent_files, path);
+   recent_files.insert(recent_files.begin(), path);
+   if (recent_files.size() > max_recent_files)
+   {
+      recent_files.resize(max_recent_files);
+   }
+}
+
+void Settings::load(const std::filesystem::path& path)
+{
+   std::ifstream file(path);
+   if (!file)
+   {
+      return;
+   }
+   const nlohmann::json json = nlohmann::json::parse(file, nullptr, false);
+   if (!json.is_object())
+   {
+      return;
+   }
+   display_unit = unitFromName(json.value("display_unit", std::string(unitName(display_unit))));
+   snap_enabled = json.value("snap_enabled", snap_enabled);
+   grid_snap_mm = json.value("grid_snap_mm", grid_snap_mm);
+   angle_snap_degrees = json.value("angle_snap_degrees", angle_snap_degrees);
+   gizmo_local = json.value("gizmo_local", gizmo_local);
+   show_grid = json.value("show_grid", show_grid);
+   grid_spacing_mm = json.value("grid_spacing_mm", grid_spacing_mm);
+   window_width = json.value("window_width", window_width);
+   window_height = json.value("window_height", window_height);
+   window_maximized = json.value("window_maximized", window_maximized);
+   recent_files.clear();
+   if (json.contains("recent_files") && json["recent_files"].is_array())
+   {
+      for (const auto& entry : json["recent_files"])
+      {
+         if (entry.is_string())
+         {
+            recent_files.push_back(fromUtf8(entry.get<std::string>()));
+         }
+      }
+   }
+}
+
+void Settings::save(const std::filesystem::path& path) const
+{
+   nlohmann::json json;
+   json["display_unit"] = unitName(display_unit);
+   json["snap_enabled"] = snap_enabled;
+   json["grid_snap_mm"] = grid_snap_mm;
+   json["angle_snap_degrees"] = angle_snap_degrees;
+   json["gizmo_local"] = gizmo_local;
+   json["show_grid"] = show_grid;
+   json["grid_spacing_mm"] = grid_spacing_mm;
+   json["window_width"] = window_width;
+   json["window_height"] = window_height;
+   json["window_maximized"] = window_maximized;
+   json["recent_files"] = nlohmann::json::array();
+   for (const auto& recent : recent_files)
+   {
+      json["recent_files"].push_back(toUtf8(recent));
+   }
+   std::ofstream file(path);
+   file << json.dump(3) << '\n';
+}
+
+std::filesystem::path programFolder()
+{
+#ifdef _WIN32
+   wchar_t buffer[MAX_PATH] = {};
+   const DWORD length = GetModuleFileNameW(nullptr, buffer, MAX_PATH);
+   if ((length > 0) && (length < MAX_PATH))
+   {
+      return std::filesystem::path(buffer).parent_path();
+   }
+#endif
+   return std::filesystem::current_path();
+}

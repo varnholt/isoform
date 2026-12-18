@@ -1,0 +1,93 @@
+cmake_minimum_required(VERSION 3.25)
+project(
+    isoform
+    VERSION 0.1.0
+    LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set_property(GLOBAL PROPERTY USE_FOLDERS ON)
+
+option(BUILD_TESTS "Build the unit tests" ON)
+
+include(FetchContent)
+set(FETCHCONTENT_QUIET ON)
+
+FetchContent_Declare(nlohmann_json
+                     URL https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz)
+FetchContent_Declare(
+    glm
+    GIT_REPOSITORY https://github.com/g-truc/glm.git
+    GIT_TAG 1.0.1
+    GIT_SHALLOW TRUE)
+FetchContent_Declare(
+    glfw
+    GIT_REPOSITORY https://github.com/glfw/glfw.git
+    GIT_TAG 3.4
+    GIT_SHALLOW TRUE)
+FetchContent_Declare(
+    imgui
+    GIT_REPOSITORY https://github.com/ocornut/imgui.git
+    GIT_TAG v1.91.9b-docking
+    GIT_SHALLOW TRUE)
+FetchContent_Declare(
+    imguizmo
+    GIT_REPOSITORY https://github.com/CedricGuillemet/ImGuizmo.git
+    GIT_TAG master
+    GIT_SHALLOW TRUE
+    # only the sources are used (src/editor/CMakeLists.txt); its own CMake project builds extras
+    SOURCE_SUBDIR no_cmake_project)
+
+# Editor fonts: Inter (SIL OFL 1.1) for text, Font Awesome 6 Free Solid (SIL OFL 1.1) for icons,
+# IconFontCppHeaders (zlib) for the icon code point names.
+FetchContent_Declare(
+    inter_font
+    URL https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip
+    URL_HASH SHA256=9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e)
+FetchContent_Declare(
+    icon_font
+    URL https://github.com/FortAwesome/Font-Awesome/raw/6.7.2/webfonts/fa-solid-900.ttf
+    URL_HASH SHA256=af19d135d3a935b3ebfbd80320716ffe1202052c5f68dc2c5f1abc57005ac605
+    DOWNLOAD_NO_EXTRACT TRUE)
+FetchContent_Declare(
+    icon_font_headers
+    URL https://raw.githubusercontent.com/juliettef/IconFontCppHeaders/210b5a399a64270674560d633638952d1e8d804d/IconsFontAwesome6.h
+    URL_HASH SHA256=1986b023825b269fb8c60ccc2419c4594280249596e828e573d5c8ef309e265d
+    DOWNLOAD_NO_EXTRACT TRUE)
+
+set(GLFW_BUILD_DOCS
+    OFF
+    CACHE BOOL "" FORCE)
+set(GLFW_BUILD_TESTS
+    OFF
+    CACHE BOOL "" FORCE)
+set(GLFW_BUILD_EXAMPLES
+    OFF
+    CACHE BOOL "" FORCE)
+set(GLFW_INSTALL
+    OFF
+    CACHE BOOL "" FORCE)
+set(JSON_BuildTests
+    OFF
+    CACHE BOOL "" FORCE)
+
+FetchContent_MakeAvailable(
+    nlohmann_json
+    glm
+    glfw
+    imgui
+    imguizmo
+    inter_font
+    icon_font
+    icon_font_headers)
+find_package(OpenGL REQUIRED)
+
+# One CMakeLists.txt per part: core (no window, no GPU), gpu (OpenGL renderer and volume sampler),
+# editor (the program) and tests.
+add_subdirectory(src/core)
+add_subdirectory(src/gpu)
+add_subdirectory(src/editor)
+if(BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()

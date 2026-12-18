@@ -1,0 +1,103 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  format:
+    # same rules as deceptus_engine: _clang-format for C++, .cmake-format.yaml for CMake
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the formatters
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-format-18
+          pip install cmakelang==0.6.13
+      - name: C++ formatting
+        run: clang-format-18 --dry-run --Werror $(git ls-files 'src/*.cpp' 'src/*.h' 'tests/*.cpp' 'tests/*.h')
+      - name: CMake formatting
+        run: cmake-format --check $(git ls-files 'CMakeLists.txt' '*/CMakeLists.txt' 'cmake/*.cmake')
+
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows
+            os: windows-latest
+            exe: .exe
+          - name: linux
+            os: ubuntu-24.04
+            exe: ''
+          # macOS stops at OpenGL 4.1, so the editor builds there but needs a Metal or Vulkan
+          # renderer before it can run; the core tests run everywhere
+          - name: macos
+            os: macos-latest
+            exe: ''
+    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up the Visual Studio compiler
+        if: matrix.name == 'windows'
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Install build tools
+        if: matrix.name != 'windows'
+        shell: bash
+        run: |
+          if [ "${{ matrix.name }}" = linux ]; then
+            sudo apt-get update
+            sudo apt-get install -y ninja-build libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev
+          else
+            brew install ninja
+          fi
+
+      - name: Configure
+        # Linux builds GLFW for X11 only; Wayland desktops run it through XWayland
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGLFW_BUILD_WAYLAND=OFF
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Test
+        run: build/tests/core_tests${{ matrix.exe }}
+
+      - name: Package
+        if: matrix.name != 'macos'
+        shell: bash
+        run: |
+          mkdir isoform
+          cp build/src/editor/isoform${{ matrix.exe }} README.md ROADMAP.md LICENSE isoform/
+          if [ "${{ matrix.name }}" = windows ]; then
+            7z a -tzip isoform-${{ matrix.name }}.zip isoform > /dev/null
+          else
+            zip -qr isoform-${{ matrix.name }}.zip isoform
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: matrix.name != 'macos'
+        with:
+          name: isoform-${{ matrix.name }}
+          path: isoform-${{ matrix.name }}.zip
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" isoform-*.zip --repo "$GITHUB_REPOSITORY" --title "Isoform ${GITHUB_REF_NAME#v}" --generate-notes

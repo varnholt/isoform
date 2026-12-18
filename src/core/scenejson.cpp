@@ -1,0 +1,364 @@
+#include "core/scenejson.h"
+
+#include <algorithm>
+#include <fstream>
+
+namespace
+{
+constexpr auto format_name = "isoform-scene";
+constexpr auto format_version = 1;
+constexpr auto json_indent = 2;
+constexpr auto vec3_components = 3;
+
+constexpr auto kind_shape = "shape";
+constexpr auto kind_group = "group";
+
+using json = nlohmann::json;
+
+json vectorToJson(const glm::vec3& value)
+{
+   return json::array({value.x, value.y, value.z});
+}
+
+glm::vec3 vectorFromJson(const json& value, const glm::vec3& fallback)
+{
+   if (!value.is_array())
+   {
+      return fallback;
+   }
+   auto result = fallback;
+   for (auto i = 0; (i < vec3_components) && (i < static_cast<int>(value.size())); ++i)
+   {
+      if (value[i].is_number())
+      {
+         result[i] = value[i].get<float>();
+      }
+   }
+   return result;
+}
+
+json parameterToJson(const ParameterSpec& spec, const glm::vec3& value)
+{
+   switch (spec.type)
+   {
+      case ParameterType::Float:
+         return value.x;
+      case ParameterType::Vec2:
+         return json::array({value.x, value.y});
+      case ParameterType::Vec3:
+         return vectorToJson(value);
+      case ParameterType::Bool:
+         return value.x != 0.0f;
+   }
+   return value.x;
+}
+
+/// accepts a number, a bool or an array, so hand-edited files and changed parameter types still load
+glm::vec3 parameterFromJson(const json& value, const glm::vec3& fallback)
+{
+   if (value.is_boolean())
+   {
+      return glm::vec3(value.get<bool>() ? 1.0f : 0.0f, 0.0f, 0.0f);
+   }
+   if (value.is_number())
+   {
+      return glm::vec3(value.get<float>(), 0.0f, 0.0f);
+   }
+   return vectorFromJson(value, fallback);
+}
+
+json nodeToJson(const NodeInstance& node, const NodeLibrary& library)
+{
+   json result;
+   result["type"] = node.type_id;
+   result["enabled"] = node.enabled;
+
+   const auto* type = library.find(node.type_id);
+   if (type == nullptr)
+   {
+      // without the type there are no names; keep the raw values so a later load with the type restores them
+      auto values = json::array();
+      for (const auto& value : node.values)
+      {
+         values.push_back(vectorToJson(value));
+      }
+      result["values_by_index"] = values;
+      return result;
+   }
+
+   auto values = json::object();
+   for (auto i = 0u; (i < type->parameters.size()) && (i < node.values.size()); ++i)
+   {
+      values[type->parameters[i].name] = parameterToJson(type->parameters[i], node.values[i]);
+   }
+   result["values"] = values;
+   return result;
+}
+
+NodeInstance nodeFromJson(const json& data, const NodeLibrary& library)
+{
+   NodeInstance node;
+   node.type_id = data.value("type", std::string());
+   node.enabled = data.value("enabled", true);
+
+   std::vector<glm::vec3> by_index;
+   if (const auto found = data.find("values_by_index"); (found != data.end()) && found->is_array())
+   {
+      for (const auto& value : *found)
+      {
+         by_index.push_back(parameterFromJson(value, glm::vec3(0.0f)));
+      }
+   }
+   const auto named = data.find("values");
+   const auto has_named = (named != data.end()) && named->is_object();
+
+   const auto* type = library.find(node.type_id);
+   if (type == nullptr)
+   {
+      node.values = by_index;
+      if (has_named)
+      {
+         // the order of named values is unknown without the type; keep them rather than drop them
+         for (const auto& [name, value] : named->items())
+         {
+            node.values.push_back(parameterFromJson(value, glm::vec3(0.0f)));
+         }
+      }
+      return node;
+   }
+
+   for (auto i = 0u; i < type->parameters.size(); ++i)
+   {
+      const auto& spec = type->parameters[i];
+      auto value = (i < by_index.size()) ? by_index[i] : spec.default_value;
+      if (has_named)
+      {
+         if (const auto found = named->find(spec.name); found != named->end())
+         {
+            value = parameterFromJson(*found, spec.default_value);
+         }
+      }
+      node.values.push_back(clampToSpec(spec, value));
+   }
+   return node;
+}
+
+json objectToJson(const SceneObject& object, const NodeLibrary& library)
+{
+   json result;
+   result["id"] = object.id;
+   result["name"] = object.name;
+   result["kind"] = (object.kind == SceneObject::Kind::Group) ? kind_group : kind_shape;
+   result["visible"] = object.visible;
+   result["operation"] = nodeToJson(object.operation, library);
+
+   auto modifiers = json::array();
+   for (const auto& modifier : object.modifiers)
+   {
+      modifiers.push_back(nodeToJson(modifier, library));
+   }
+   result["modifiers"] = modifiers;
+
+   result["transform"] = {
+      {"position", vectorToJson(object.transform.position)},
+      {"rotation_degrees", vectorToJson(object.transform.rotation_degrees)},
+      {"scale", vectorToJson(object.transform.scale)},
+   };
+
+   if (object.kind == SceneObject::Kind::Shape)
+   {
+      result["shape"] = nodeToJson(object.shape, library);
+      result["material"] = {
+         {"color", vectorToJson(object.material.color)},
+         {"roughness", object.material.roughness},
+         {"metallic", object.material.metallic},
+      };
+   }
+   else
+   {
+      auto children = json::array();
+      for (const auto& child : object.children)
+      {
+         children.push_back(objectToJson(child, library));
+      }
+      result["children"] = children;
+   }
+   return result;
+}
+
+bool objectFromJson(const json& data, const NodeLibrary& library, SceneObject& object, std::string& error)
+{
+   if (!data.is_object())
+   {
+      error = "a scene object is not a JSON object";
+      return false;
+   }
+   object.id = data.value("id", 0);
+   object.name = data.value("name", std::string());
+   object.kind = (data.value("kind", std::string(kind_shape)) == kind_group) ? SceneObject::Kind::Group : SceneObject::Kind::Shape;
+   object.visible = data.value("visible", true);
+   if (const auto found = data.find("operation"); found != data.end())
+   {
+      object.operation = nodeFromJson(*found, library);
+   }
+   if (const auto found = data.find("modifiers"); (found != data.end()) && found->is_array())
+   {
+      for (const auto& modifier : *found)
+      {
+         object.modifiers.push_back(nodeFromJson(modifier, library));
+      }
+   }
+
+   const Transform identity;
+   if (const auto found = data.find("transform"); (found != data.end()) && found->is_object())
+   {
+      object.transform.position = vectorFromJson(found->value("position", json()), identity.position);
+      object.transform.rotation_degrees = vectorFromJson(found->value("rotation_degrees", json()), identity.rotation_degrees);
+      object.transform.scale = vectorFromJson(found->value("scale", json()), identity.scale);
+   }
+
+   if (object.kind == SceneObject::Kind::Shape)
+   {
+      if (const auto found = data.find("shape"); found != data.end())
+      {
+         object.shape = nodeFromJson(*found, library);
+      }
+      const Material defaults;
+      if (const auto found = data.find("material"); (found != data.end()) && found->is_object())
+      {
+         object.material.color = vectorFromJson(found->value("color", json()), defaults.color);
+         object.material.roughness = found->value("roughness", defaults.roughness);
+         object.material.metallic = found->value("metallic", defaults.metallic);
+      }
+      return true;
+   }
+
+   if (const auto found = data.find("children"); (found != data.end()) && found->is_array())
+   {
+      for (const auto& child_data : *found)
+      {
+         SceneObject child;
+         if (!objectFromJson(child_data, library, child, error))
+         {
+            return false;
+         }
+         object.children.push_back(std::move(child));
+      }
+   }
+   return true;
+}
+
+void collectIds(const SceneObject& object, std::vector<int>& ids)
+{
+   ids.push_back(object.id);
+   for (const auto& child : object.children)
+   {
+      collectIds(child, ids);
+   }
+}
+}  // namespace
+
+nlohmann::json sceneToJson(const Scene& scene, const NodeLibrary& library)
+{
+   auto objects = json::array();
+   for (const auto& child : scene.root().children)
+   {
+      objects.push_back(objectToJson(child, library));
+   }
+
+   json result;
+   result["format"] = format_name;
+   result["version"] = format_version;
+   result["next_id"] = scene.nextId();
+   result["objects"] = objects;
+   return result;
+}
+
+bool sceneFromJson(const nlohmann::json& json_data, const NodeLibrary& library, Scene& scene, std::string& error)
+{
+   try
+   {
+      if (!json_data.is_object() || (json_data.value("format", std::string()) != format_name))
+      {
+         error = "this is not an isoform scene";
+         return false;
+      }
+      const auto version = json_data.value("version", 0);
+      if (version > format_version)
+      {
+         error = "the scene was saved by a newer version (format " + std::to_string(version) + ")";
+         return false;
+      }
+
+      Scene loaded;
+      if (const auto found = json_data.find("objects"); (found != json_data.end()) && found->is_array())
+      {
+         for (const auto& object_data : *found)
+         {
+            SceneObject object;
+            if (!objectFromJson(object_data, library, object, error))
+            {
+               return false;
+            }
+            loaded.root().children.push_back(std::move(object));
+         }
+      }
+
+      // ids must stay unique and stay below the counter, or new objects would collide with loaded ones
+      std::vector<int> ids;
+      for (const auto& child : loaded.root().children)
+      {
+         collectIds(child, ids);
+      }
+      std::sort(ids.begin(), ids.end());
+      if ((!ids.empty() && (ids.front() <= 0)) || (std::adjacent_find(ids.begin(), ids.end()) != ids.end()))
+      {
+         error = "the scene has missing or duplicate object ids";
+         return false;
+      }
+      const auto highest_id = ids.empty() ? 0 : ids.back();
+      loaded.setNextId(std::max(json_data.value("next_id", 1), highest_id + 1));
+
+      scene = std::move(loaded);
+      return true;
+   }
+   catch (const json::exception& exception)
+   {
+      error = std::string("the scene file is damaged: ") + exception.what();
+      return false;
+   }
+}
+
+bool saveScene(const std::filesystem::path& path, const Scene& scene, const NodeLibrary& library, std::string& error)
+{
+   std::ofstream stream(path, std::ios::binary);
+   if (!stream)
+   {
+      error = "cannot write " + path.generic_string();
+      return false;
+   }
+   stream << sceneToJson(scene, library).dump(json_indent) << '\n';
+   if (!stream)
+   {
+      error = "writing " + path.generic_string() + " failed";
+      return false;
+   }
+   return true;
+}
+
+bool loadScene(const std::filesystem::path& path, const NodeLibrary& library, Scene& scene, std::string& error)
+{
+   std::ifstream stream(path, std::ios::binary);
+   if (!stream)
+   {
+      error = "cannot open " + path.generic_string();
+      return false;
+   }
+   const auto data = json::parse(stream, nullptr, false);
+   if (data.is_discarded())
+   {
+      error = path.generic_string() + " is not valid JSON";
+      return false;
+   }
+   return sceneFromJson(data, library, scene, error);
+}

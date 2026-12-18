@@ -1,0 +1,207 @@
+#include "editor/orbitcamera.h"
+
+#include <algorithm>
+#include <cmath>
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/mat3x3.hpp>
+
+namespace
+{
+constexpr float default_yaw_degrees = -60.0f;
+constexpr float default_pitch_degrees = 28.0f;
+constexpr float straight_up_degrees = 90.0f;
+constexpr float min_distance_mm = 0.5f;
+constexpr float max_distance_mm = 1.0e6f;
+// Clip planes relative to the distance, so close-ups and whole-room views both keep depth precision.
+constexpr float near_share = 0.01f;
+constexpr float min_near_mm = 0.05f;
+constexpr float far_factor = 100.0f;
+constexpr float far_extra_mm = 10000.0f;
+// Orthographic views place the eye far behind the target, so nothing in front of it is clipped.
+constexpr float ortho_back_factor = 10.0f;
+constexpr float min_ortho_back_mm = 2000.0f;
+constexpr float frame_margin = 1.15f;
+
+glm::vec3 directionFor(float yaw_degrees, float pitch_degrees)
+{
+   const float yaw = glm::radians(yaw_degrees);
+   const float pitch = glm::radians(pitch_degrees);
+   return {std::cos(pitch) * std::cos(yaw), std::cos(pitch) * std::sin(yaw), std::sin(pitch)};
+}
+
+glm::vec3 rightFor(float yaw_degrees)
+{
+   const float yaw = glm::radians(yaw_degrees);
+   return {-std::sin(yaw), std::cos(yaw), 0.0f};
+}
+
+// Columns: right, up, and the direction from the target to the eye.
+glm::mat3 basisFor(float yaw_degrees, float pitch_degrees)
+{
+   const glm::vec3 direction = directionFor(yaw_degrees, pitch_degrees);
+   const glm::vec3 right = rightFor(yaw_degrees);
+   return {right, glm::cross(right, -direction), direction};
+}
+}  // namespace
+
+ViewportCamera OrbitCamera::viewportCamera(float aspect) const
+{
+   ViewportCamera camera;
+   camera.orthographic = isOrthographic();
+   if (camera.orthographic)
+   {
+      const float back = std::max(distance * ortho_back_factor, min_ortho_back_mm);
+      const float half_height = distance * std::tan(glm::radians(fov_degrees) * 0.5f);
+      const float half_width = half_height * aspect;
+      camera.position = target - forward() * back;
+      camera.view = glm::lookAt(camera.position, target, up());
+      camera.projection = glm::ortho(-half_width, half_width, -half_height, half_height, min_near_mm, back * 2.0f);
+   }
+   else
+   {
+      camera.position = eye();
+      camera.view = glm::lookAt(camera.position, target, up());
+      const float near_plane = std::max(distance * near_share, min_near_mm);
+      camera.projection = glm::perspective(glm::radians(fov_degrees), aspect, near_plane, distance * far_factor + far_extra_mm);
+   }
+   return camera;
+}
+
+glm::vec3 OrbitCamera::eye() const
+{
+   return target + directionFor(yaw_degrees, pitch_degrees) * distance;
+}
+
+glm::vec3 OrbitCamera::right() const
+{
+   return rightFor(yaw_degrees);
+}
+
+glm::vec3 OrbitCamera::up() const
+{
+   return glm::cross(right(), forward());
+}
+
+glm::vec3 OrbitCamera::forward() const
+{
+   return -directionFor(yaw_degrees, pitch_degrees);
+}
+
+float OrbitCamera::millimetresPerPixel(float viewport_height) const
+{
+   return 2.0f * distance * std::tan(glm::radians(fov_degrees) * 0.5f) / std::max(viewport_height, 1.0f);
+}
+
+void OrbitCamera::orbit(const glm::vec3& pivot, float yaw_delta, float pitch_delta)
+{
+   const glm::mat3 before = basisFor(yaw_degrees, pitch_degrees);
+   yaw_degrees = std::fmod(yaw_degrees + yaw_delta, 360.0f);
+   pitch_degrees = std::clamp(pitch_degrees + pitch_delta, -straight_up_degrees, straight_up_degrees);
+   const glm::mat3 after = basisFor(yaw_degrees, pitch_degrees);
+   // The target turns around the pivot with the view, so the pivot stays where it is on screen.
+   target = pivot + (after * glm::transpose(before)) * (target - pivot);
+   if (preset != ViewPreset::Perspective)
+   {
+      preset = ViewPreset::User;
+   }
+}
+
+void OrbitCamera::pan(const glm::vec2& pixels, float viewport_height)
+{
+   const float scale = millimetresPerPixel(viewport_height);
+   target += (-right() * pixels.x + up() * pixels.y) * scale;
+}
+
+void OrbitCamera::zoom(float factor, const glm::vec2& cursor, float viewport_height)
+{
+   const float scale = millimetresPerPixel(viewport_height);
+   const glm::vec3 anchor = target + (right() * cursor.x - up() * cursor.y) * scale;
+   const float new_distance = std::clamp(distance * factor, min_distance_mm, max_distance_mm);
+   const float applied = new_distance / distance;
+   distance = new_distance;
+   target = anchor + (target - anchor) * applied;
+}
+
+void OrbitCamera::setPreset(ViewPreset view)
+{
+   preset = view;
+   switch (view)
+   {
+      case ViewPreset::Perspective:
+      case ViewPreset::User:
+         if (std::abs(pitch_degrees) >= straight_up_degrees)
+         {
+            yaw_degrees = default_yaw_degrees;
+            pitch_degrees = default_pitch_degrees;
+         }
+         break;
+      case ViewPreset::Top:
+         yaw_degrees = -straight_up_degrees;
+         pitch_degrees = straight_up_degrees;
+         break;
+      case ViewPreset::Bottom:
+         yaw_degrees = -straight_up_degrees;
+         pitch_degrees = -straight_up_degrees;
+         break;
+      case ViewPreset::Front:
+         yaw_degrees = -straight_up_degrees;
+         pitch_degrees = 0.0f;
+         break;
+      case ViewPreset::Left:
+         yaw_degrees = 2.0f * straight_up_degrees;
+         pitch_degrees = 0.0f;
+         break;
+   }
+}
+
+bool OrbitCamera::isOrthographic() const
+{
+   return preset != ViewPreset::Perspective;
+}
+
+void OrbitCamera::frame(const glm::vec3& center, float radius)
+{
+   target = center;
+   const float half_fov = glm::radians(fov_degrees) * 0.5f;
+   distance = std::clamp(radius * frame_margin / std::sin(half_fov), min_distance_mm, max_distance_mm);
+}
+
+void OrbitCamera::setFromView(const glm::mat4& view)
+{
+   const glm::mat4 camera_to_world = glm::inverse(view);
+   const glm::vec3 eye_position(camera_to_world[3]);
+   const glm::vec3 looking = -glm::normalize(glm::vec3(camera_to_world[2]));
+   const glm::vec3 direction = -looking;
+   pitch_degrees = glm::degrees(std::asin(std::clamp(direction.z, -1.0f, 1.0f)));
+   if ((std::abs(direction.x) + std::abs(direction.y)) > 0.0f)
+   {
+      yaw_degrees = glm::degrees(std::atan2(direction.y, direction.x));
+   }
+   // An orthographic eye sits far behind the target, so the target is found along the view line from the old one.
+   const float along = glm::dot(target - eye_position, looking);
+   target = eye_position + looking * along;
+   if (preset != ViewPreset::Perspective)
+   {
+      preset = ViewPreset::User;
+   }
+}
+
+const char* presetName(ViewPreset preset)
+{
+   switch (preset)
+   {
+      case ViewPreset::Perspective:
+         return "Perspective";
+      case ViewPreset::User:
+         return "Orthographic";
+      case ViewPreset::Top:
+         return "Top";
+      case ViewPreset::Bottom:
+         return "Bottom";
+      case ViewPreset::Front:
+         return "Front";
+      case ViewPreset::Left:
+         return "Left";
+   }
+   return "";
+}

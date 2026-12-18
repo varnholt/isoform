@@ -1,0 +1,86 @@
+# Isoform
+
+A modeler for signed distance fields in the spirit of Inigo Quilez's articles. You build shapes from
+primitives, booleans and a non-destructive modifier stack, then export them:
+
+- to Shadertoy, as one self-contained shader
+- to STL in millimetres, for 3D printing
+
+Everything stays editable: a box that was subtracted from a cylinder and twisted is still a box with a
+size you can change.
+
+## Concepts
+
+- **Scene tree.** Shapes and groups. Inside a group the children are combined from top to bottom: the
+  first one is the base, every later one is added, subtracted or intersected with the result so far.
+  Each child shows its operation as a coloured badge in the outliner.
+- **Blend styles.** Every boolean can be sharp, smooth or chamfered, with its own radius in millimetres.
+- **Modifier stack.** Like 3ds Max: the shape at the bottom, modifiers on top, each one can be switched
+  off, reordered or removed. Groups have a stack too, so a twist can bend a whole assembly.
+- **Units.** The scene is stored in millimetres. The display unit (mm, cm, m, in) is a setting.
+- **Z is up**, like in 3ds Max and in slicers.
+
+## Controls
+
+| Action | Input |
+| --- | --- |
+| Orbit | Alt + middle mouse |
+| Pan | Middle mouse |
+| Zoom | Mouse wheel, Alt + right mouse |
+| Select / Move / Rotate / Scale | Q / W / E / R |
+| Nudge selection | Cursor keys (Shift x10, Ctrl x0.1), Page Up / Down for depth |
+| Views | P perspective, T top, F front, L left, B bottom |
+| Zoom to selection | Z |
+| Undo / Redo | Ctrl+Z / Ctrl+Y |
+| Group / Duplicate | Ctrl+G / Ctrl+D |
+
+## Adding your own nodes
+
+Primitives, modifiers and boolean blends are small GLSL files with a header that describes their
+parameters. The built-in ones live in `library/`. Put your own into a `nodes/primitives`,
+`nodes/modifiers` or `nodes/operations` folder next to the program; a file with the same `@node` id
+replaces a built-in one.
+
+```glsl
+// @node rounded_cylinder
+// @name Rounded Cylinder
+// @category Basic
+// @param radius float length 10 min=0
+// @param height float length 20 min=0
+float sdf(vec3 p)
+{
+   vec2 d = vec2(length(p.xy) - radius, abs(p.z) - 0.5 * height);
+   return min(max(d.x, d.y), 0.0) + length(max(d, 0.0));
+}
+```
+
+- Primitives define `float sdf(vec3 p)`.
+- Modifiers define `vec3 warp(vec3 p)` (change the point before the shape is evaluated) and/or
+  `float adjust(float d, vec3 p)` (change the distance afterwards).
+- Operations define `float combine(float a, float b)` and optionally `float weight(float a, float b)`
+  (how much of b's material shows), plus `@mode union|subtract|intersect` and `@blend <style>`.
+- Parameter types: `float vec2 vec3 bool`. Units: `length` (mm), `angle` (degrees in the UI, radians
+  in GLSL), `scalar`, `count`.
+
+## Building
+
+Needs CMake 3.25+, a C++20 compiler and an OpenGL 4.5 GPU. Dependencies are downloaded by CMake.
+
+```
+python tools/build.py            # configure and build into build/
+python tools/build.py --test     # also run the core tests
+```
+
+## Layout
+
+- `src/core` - scene, node library, shader generation, meshing, exporters (no window, no GPU)
+- `src/gpu` - OpenGL loader, viewport raymarcher, volume sampler
+- `src/editor` - the program (Dear ImGui)
+- `library` - built-in nodes, compiled into the program
+- `shaders` - renderer code shared by the viewport and the Shadertoy export
+- `tests` - core tests
+
+## Credits
+
+Many distance functions and operators follow Inigo Quilez's articles at iquilezles.org (MIT licensed
+where code is given). Dear ImGui, ImGuizmo, GLFW, GLM and nlohmann/json are used under their licenses.

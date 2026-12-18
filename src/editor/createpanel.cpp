@@ -1,0 +1,190 @@
+#include "editor/createpanel.h"
+
+#include <IconsFontAwesome6.h>
+#include <imgui.h>
+
+#include <algorithm>
+#include <cfloat>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "editor/scenecommands.h"
+#include "editor/theme.h"
+#include "editor/widgets.h"
+
+namespace
+{
+constexpr float min_button_width = 92.0f;
+constexpr float button_height = 58.0f;
+constexpr float icon_scale = 1.45f;
+constexpr float button_rounding = 6.0f;
+constexpr float active_mode_alpha = 0.35f;
+constexpr float hover_outline_alpha = 0.6f;
+
+// Icons for the built-in primitives; user nodes and unknown ids get a generic shape icon.
+const char* iconFor(const std::string& id)
+{
+   static const std::map<std::string, const char*> icons{
+      {"box", ICON_FA_CUBE},
+      {"sphere", ICON_FA_CIRCLE},
+      {"cylinder", ICON_FA_DATABASE},
+      {"capsule", ICON_FA_CAPSULES},
+      {"cone", ICON_FA_CARET_UP},
+      {"torus", ICON_FA_LIFE_RING},
+      {"ellipsoid", ICON_FA_EGG},
+      {"half_space", ICON_FA_SCISSORS},
+      {"hex_prism", ICON_FA_HEXAGON_NODES},
+      {"link", ICON_FA_LINK},
+      {"octahedron", ICON_FA_DIAMOND},
+      {"pyramid", ICON_FA_MOUND},
+      {"rounded_slab", ICON_FA_SQUARE},
+      {"tri_prism", ICON_FA_PLAY},
+   };
+   const auto it = icons.find(id);
+   return (it != icons.end()) ? it->second : ICON_FA_SHAPES;
+}
+
+std::string tooltipFor(const NodeType& type)
+{
+   std::string text =
+      type.name + "\n\nClick: create it at the focus point (view centre)\nAlt+click: create as Subtract\nCtrl+click: create as Intersect";
+   if (!type.parameters.empty())
+   {
+      text += "\n\nParameters:";
+      for (const auto& parameter : type.parameters)
+      {
+         text += "\n  " + (parameter.label.empty() ? parameter.name : parameter.label);
+      }
+   }
+   return text;
+}
+
+bool tileButton(const char* id, const char* icon, const std::string& name, float width, const ImVec4& icon_color)
+{
+   const ImVec2 min = ImGui::GetCursorScreenPos();
+   const ImVec2 size{width, theme::px(button_height)};
+   const bool clicked = ImGui::InvisibleButton(id, size);
+   const bool hovered = ImGui::IsItemHovered();
+   const bool held = ImGui::IsItemActive();
+   const ImVec4 fill = held ? theme::field_active : (hovered ? theme::field_hovered : theme::raised_background);
+   ImDrawList* draw = ImGui::GetWindowDrawList();
+   const ImVec2 max{min.x + size.x, min.y + size.y};
+   draw->AddRectFilled(min, max, theme::color(fill), theme::px(button_rounding));
+   if (hovered)
+   {
+      draw->AddRect(min, max, theme::color(theme::accent, hover_outline_alpha), theme::px(button_rounding));
+   }
+
+   ImFont* font = ImGui::GetFont();
+   const float icon_font_size = ImGui::GetFontSize() * icon_scale;
+   const ImVec2 icon_size = font->CalcTextSizeA(icon_font_size, FLT_MAX, 0.0f, icon);
+   const float text_height = ImGui::GetTextLineHeight();
+   const float gap = ImGui::GetStyle().ItemInnerSpacing.y;
+   const float top = min.y + (size.y - icon_size.y - gap - text_height) * 0.5f;
+   draw->AddText(font, icon_font_size, {min.x + (size.x - icon_size.x) * 0.5f, top}, theme::color(icon_color), icon);
+
+   // Long names are shortened to fit the tile; the tooltip has the full name.
+   std::string label = name;
+   const float max_text = size.x - 2.0f * ImGui::GetStyle().FramePadding.x;
+   while ((label.size() > 1) && (ImGui::CalcTextSize(label.c_str()).x > max_text))
+   {
+      label.pop_back();
+   }
+   if (label.size() < name.size())
+   {
+      label.back() = '.';
+   }
+   const float text_width = ImGui::CalcTextSize(label.c_str()).x;
+   draw->AddText({min.x + (size.x - text_width) * 0.5f, top + icon_size.y + gap}, theme::color(theme::text), label.c_str());
+   return clicked;
+}
+}  // namespace
+
+BooleanMode CreatePanel::drawModeToggle()
+{
+   ImGui::AlignTextToFramePadding();
+   ImGui::TextUnformatted("Create as");
+   for (const BooleanMode mode : {BooleanMode::Union, BooleanMode::Subtract, BooleanMode::Intersect})
+   {
+      ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
+      const bool active = (_create_mode == mode);
+      const ImVec4 tint = widgets::modeColor(mode);
+      ImGui::PushStyleColor(ImGuiCol_Button, active ? ImVec4{tint.x, tint.y, tint.z, active_mode_alpha} : theme::field_background);
+      ImGui::PushStyleColor(ImGuiCol_Text, active ? theme::text : theme::text_dim);
+      if (ImGui::Button(widgets::modeName(mode)))
+      {
+         _create_mode = mode;
+      }
+      ImGui::PopStyleColor(2);
+   }
+   ImGui::SameLine();
+   ImGui::TextDisabled(ICON_FA_CIRCLE_INFO);
+   widgets::tooltip(
+      "How new shapes combine with what is already there.\nAlt+click a shape: Subtract once\nCtrl+click a shape: Intersect once"
+   );
+
+   // Holding Alt or Ctrl overrides the toggle for one click, as the tooltips say.
+   const ImGuiIO& io = ImGui::GetIO();
+   if (io.KeyAlt)
+   {
+      return BooleanMode::Subtract;
+   }
+   if (io.KeyCtrl)
+   {
+      return BooleanMode::Intersect;
+   }
+   return _create_mode;
+}
+
+bool CreatePanel::primitiveButton(const NodeType& type, float width)
+{
+   return tileButton(type.id.c_str(), iconFor(type.id), type.name, width, theme::text_dim);
+}
+
+void CreatePanel::draw(EditorContext& context)
+{
+   if (!ImGui::Begin(panel_names::create))
+   {
+      ImGui::End();
+      return;
+   }
+   const BooleanMode mode = drawModeToggle();
+
+   const float spacing = ImGui::GetStyle().ItemSpacing.x;
+   const float available = ImGui::GetContentRegionAvail().x;
+   const int columns = std::max(1, static_cast<int>((available + spacing) / (theme::px(min_button_width) + spacing)));
+   const float width = (available - spacing * static_cast<float>(columns - 1)) / static_cast<float>(columns);
+
+   std::string category;
+   bool first = true;
+   int column = 0;
+   for (const NodeType* type : context.library.ofKind(NodeKind::Primitive))
+   {
+      if (first || (type->category != category))
+      {
+         first = false;
+         category = type->category;
+         widgets::sectionHeading(category.empty() ? "Other" : category.c_str());
+         column = 0;
+      }
+      if (column > 0)
+      {
+         ImGui::SameLine();
+      }
+      if (primitiveButton(*type, width))
+      {
+         scenecommands::createShape(context.document, context.library, *type, mode, context.focus_point());
+      }
+      widgets::tooltip(tooltipFor(*type).c_str());
+      column = (column + 1) % columns;
+   }
+
+   widgets::sectionHeading("Structure");
+   if (tileButton("##group", ICON_FA_FOLDER, "Group", width, theme::text_dim))
+   {
+      scenecommands::createGroup(context.document, context.library);
+   }
+   widgets::tooltip("Empty group\n\nChildren of a group are combined first; the group then adds, subtracts or intersects as one object.");
+   ImGui::End();
+}

@@ -1,0 +1,132 @@
+#include <GLFW/glfw3.h>
+#include <imgui.h>
+
+// ImGuizmo.h needs ImGui's types declared first.
+#include <ImGuizmo.h>
+#include <imgui_impl_glfw.h>
+#include <imgui_impl_opengl3.h>
+
+#include <algorithm>
+#include <memory>
+#include <string>
+
+#include "editor/editor.h"
+#include "editor/settings.h"
+#include "editor/snapshot.h"
+#include "editor/theme.h"
+
+namespace
+{
+constexpr int gl_major = 4;
+constexpr int gl_minor = 5;
+const char* const glsl_version = "#version 450 core";
+const char* const layout_file = "layout.ini";
+// Without input the loop sleeps up to this long, so an idle editor costs next to nothing.
+constexpr double idle_wait_seconds = 0.1;
+
+float displayScale(GLFWwindow* window)
+{
+   float x = 1.0f;
+   float y = 1.0f;
+   glfwGetWindowContentScale(window, &x, &y);
+   return std::max(1.0f, x);
+}
+}  // namespace
+
+int main()
+{
+   if (!glfwInit())
+   {
+      return 1;
+   }
+   glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, gl_major);
+   glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, gl_minor);
+   glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+
+   // The editor owns GPU objects, so it is created before the window (for its size) and destroyed before the context.
+   auto editor_owner = std::make_unique<Editor>();
+   Editor& editor = *editor_owner;
+   Snapshot snapshot;
+   Settings& settings = editor.settings();
+   glfwWindowHint(GLFW_MAXIMIZED, (settings.window_maximized && !snapshot.isActive()) ? GLFW_TRUE : GLFW_FALSE);
+   GLFWwindow* window = glfwCreateWindow(settings.window_width, settings.window_height, "isoform", nullptr, nullptr);
+   if (window == nullptr)
+   {
+      glfwTerminate();
+      return 1;
+   }
+   glfwMakeContextCurrent(window);
+   glfwSwapInterval(1);
+
+   IMGUI_CHECKVERSION();
+   ImGui::CreateContext();
+   ImGuiIO& io = ImGui::GetIO();
+   io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+   // Dragging inside a panel (the viewport above all) must never tear the panel out of the dock.
+   io.ConfigWindowsMoveFromTitleBarOnly = true;
+   const std::string layout_path = (programFolder() / layout_file).string();
+   io.IniFilename = snapshot.isActive() ? nullptr : layout_path.c_str();
+   theme::apply(displayScale(window));
+   ImGui_ImplGlfw_InitForOpenGL(window, true);
+   ImGui_ImplOpenGL3_Init(glsl_version);
+
+   editor.initialize(window);
+   editor.select(snapshot.selection());
+   for (const Command command : snapshot.commands())
+   {
+      editor.post(command);
+   }
+
+   while (!editor.shouldQuit())
+   {
+      if (editor.isBusy() || snapshot.isActive())
+      {
+         glfwPollEvents();
+      }
+      else
+      {
+         glfwWaitEventsTimeout(idle_wait_seconds);
+      }
+      if (glfwWindowShouldClose(window))
+      {
+         glfwSetWindowShouldClose(window, GLFW_FALSE);
+         editor.requestQuit();
+      }
+      ImGui_ImplOpenGL3_NewFrame();
+      ImGui_ImplGlfw_NewFrame();
+      ImGui::NewFrame();
+      ImGuizmo::BeginFrame();
+      editor.frame();
+      ImGui::Render();
+
+      int width = 0;
+      int height = 0;
+      glfwGetFramebufferSize(window, &width, &height);
+      glViewport(0, 0, width, height);
+      glClearColor(theme::app_background.x, theme::app_background.y, theme::app_background.z, 1.0f);
+      glClear(GL_COLOR_BUFFER_BIT);
+      ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+      if (snapshot.frameDone(width, height))
+      {
+         break;
+      }
+      glfwSwapBuffers(window);
+   }
+
+   if (!snapshot.isActive())
+   {
+      settings.window_maximized = (glfwGetWindowAttrib(window, GLFW_MAXIMIZED) == GLFW_TRUE);
+      if (!settings.window_maximized)
+      {
+         glfwGetWindowSize(window, &settings.window_width, &settings.window_height);
+      }
+      editor.saveSettings();
+   }
+   editor_owner.reset();
+   ImGui_ImplOpenGL3_Shutdown();
+   ImGui_ImplGlfw_Shutdown();
+   ImGui::DestroyContext();
+   glfwDestroyWindow(window);
+   glfwTerminate();
+   return 0;
+}

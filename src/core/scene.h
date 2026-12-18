@@ -1,0 +1,123 @@
+#ifndef SCENE_H
+#define SCENE_H
+
+#include <glm/mat4x4.hpp>
+#include <glm/vec3.hpp>
+#include <string>
+#include <vector>
+
+#include "core/nodelibrary.h"
+
+/// \brief a node type used in the scene with its own parameter values.
+struct NodeInstance
+{
+   std::string type_id;            //!< id of the NodeType in the library
+   std::vector<glm::vec3> values;  //!< one per parameter of the type, in its order; unused components are 0
+   bool enabled = true;            //!< a disabled modifier is skipped, like the light bulb in a 3ds Max stack
+
+   /// \brief creates an instance with the type's default values.
+   static NodeInstance fromType(const NodeType& type);
+};
+
+/// \brief where an object sits relative to its parent; positions are millimetres, rotations degrees.
+struct Transform
+{
+   glm::vec3 position{0.0f};
+   glm::vec3 rotation_degrees{0.0f};  //!< applied X, then Y, then Z
+   glm::vec3 scale{1.0f};
+
+   /// \brief returns the matrix from this object's space to its parent's space.
+   glm::mat4 toParent() const;
+};
+
+/// \brief the surface look of a shape; used in the viewport and in the Shadertoy export.
+struct Material
+{
+   glm::vec3 color{0.75f, 0.75f, 0.78f};
+   float roughness = 0.45f;
+   float metallic = 0.0f;
+};
+
+/// \brief one entry of the scene tree: a shape, or a group whose children are combined in order.
+///
+/// Inside a group the children are combined top to bottom: the first visible child is the base, every
+/// later child is added, subtracted or intersected with the result so far, as its operation says.
+/// Every object has a modifier stack (index 0 sits directly on the shape, the last entry is on top) and
+/// a transform. Evaluation order for a point: parent space -> transform -> modifiers top to bottom ->
+/// shape or children.
+struct SceneObject
+{
+   enum class Kind
+   {
+      Shape,
+      Group,
+   };
+
+   int id = 0;  //!< unique in the scene and stable across save and load; 0 is the root
+   std::string name;
+   Kind kind = Kind::Shape;
+   bool visible = true;
+   NodeInstance shape;                   //!< shapes only: the primitive
+   NodeInstance operation;               //!< how this object combines with the siblings before it
+   std::vector<NodeInstance> modifiers;  //!< bottom (index 0) to top
+   Transform transform;
+   Material material;                  //!< shapes only
+   std::vector<SceneObject> children;  //!< groups only
+};
+
+/// \brief the whole model: a root group plus the id counter. Copyable, so undo can keep snapshots.
+class Scene
+{
+public:
+   Scene();
+
+   /// \brief returns the root group (id 0); it has no operation and is never shown in the tree itself.
+   SceneObject& root();
+   const SceneObject& root() const;
+
+   /// \brief returns the object with this id, or nullptr.
+   SceneObject* find(int id);
+   const SceneObject* find(int id) const;
+
+   /// \brief returns the group containing the object, or nullptr for the root or an unknown id.
+   SceneObject* parentOf(int id);
+
+   /// \brief returns the object's matrix from its own space to world space.
+   glm::mat4 worldMatrix(int id) const;
+
+   /// \brief creates a shape from a primitive with default values, named after the type plus a number.
+   /// \return the new object; it is not in the tree yet
+   SceneObject makeShape(const NodeType& primitive, const NodeType& operation);
+
+   /// \brief creates an empty group.
+   SceneObject makeGroup(const std::string& name, const NodeType& operation);
+
+   /// \brief inserts an object into a group at an index (clamped); returns its id.
+   int insert(SceneObject object, int parent_id, int index);
+
+   /// \brief removes an object and everything below it; returns false when the id is unknown or the root.
+   bool remove(int id);
+
+   /// \brief moves an object to another group and index; refuses to move a group into itself.
+   bool move(int id, int new_parent_id, int index);
+
+   /// \brief wraps the listed sibling objects into a new group at the place of the first one; returns the group id or 0.
+   int groupObjects(const std::vector<int>& ids, const NodeType& operation);
+
+   /// \brief returns a deep copy of an object with fresh ids, ready to insert.
+   SceneObject duplicate(int id);
+
+   /// \brief returns the next id that would be handed out (saved with the scene).
+   int nextId() const;
+
+   /// \brief sets the id counter, used when loading a saved scene.
+   void setNextId(int next_id);
+
+private:
+   void assignFreshIds(SceneObject& object);
+
+   SceneObject _root;
+   int _next_id = 1;
+};
+
+#endif  // SCENE_H

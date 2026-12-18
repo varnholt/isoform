@@ -1,0 +1,114 @@
+#ifndef EDITOR_H
+#define EDITOR_H
+
+#include <filesystem>
+#include <optional>
+#include <string>
+
+#include "core/nodelibrary.h"
+#include "editor/commands.h"
+#include "editor/createpanel.h"
+#include "editor/document.h"
+#include "editor/editorcontext.h"
+#include "editor/logwindow.h"
+#include "editor/mainmenu.h"
+#include "editor/modifypanel.h"
+#include "editor/outlinerpanel.h"
+#include "editor/settings.h"
+#include "editor/shadertoydialog.h"
+#include "editor/shortcutswindow.h"
+#include "editor/statusbar.h"
+#include "editor/stlexportdialog.h"
+#include "editor/toolbar.h"
+#include "editor/viewportpanel.h"
+#include "gpu/volumesampler.h"
+
+struct GLFWwindow;
+
+/// \brief the whole editor: owns the document, the node library, the panels and the dialogs, and runs commands.
+class Editor
+{
+public:
+   /// \brief loads the settings and the node library (built-in nodes, then the user's nodes folder).
+   Editor();
+
+   /// \brief creates the GPU parts; needs the window's OpenGL context to be current. Failures go to the log.
+   void initialize(GLFWwindow* window);
+
+   /// \brief returns the preferences, e.g. for the window size.
+   Settings& settings();
+
+   /// \brief builds one frame of the user interface.
+   void frame();
+
+   /// \brief asks to quit; asks about unsaved changes first.
+   void requestQuit();
+
+   /// \brief returns true once the editor is ready to close.
+   bool shouldQuit() const;
+
+   /// \brief returns true while work runs that needs frames without user input, such as an export.
+   bool isBusy() const;
+
+   /// \brief queues a command as if it came from the menu.
+   void post(Command command);
+
+   /// \brief selects one object, or nothing with -1.
+   void select(int id);
+
+   /// \brief writes settings.json next to the program.
+   void saveSettings();
+
+private:
+   enum class PendingAction
+   {
+      None,
+      NewScene,
+      OpenScene,
+      OpenRecent,
+      Quit,
+   };
+
+   void drawDockspace();
+   void buildDefaultLayout(unsigned int dockspace_id);
+   void drawUnsavedChangesPrompt();
+   void handleShortcuts();
+   void run(Command command);
+   void runOrAskToSave(PendingAction action);
+   void runPending();
+   void newScene();
+   void openScene();
+   void openScene(const std::filesystem::path& path);
+   bool saveScene(bool choose_path);
+   void updateTitle();
+
+   Settings _settings;
+   NodeLibrary _library;
+   Document _document;
+   CommandQueue _commands;
+   LogWindow _log;
+   EditorContext _context;
+
+   MainMenu _menu;
+   Toolbar _toolbar;
+   StatusBar _status_bar;
+   CreatePanel _create_panel;
+   OutlinerPanel _outliner;
+   ModifyPanel _modify_panel;
+   ViewportPanel _viewport;
+   ShadertoyDialog _shadertoy_dialog;
+   StlExportDialog _stl_dialog;
+   ShortcutsWindow _shortcuts;
+   VolumeSampler _sampler;
+
+   GLFWwindow* _window = nullptr;
+   std::string _title;
+   bool _maximized = false;
+   bool _reset_layout = false;
+   bool _quit = false;
+   bool _ask_to_save = false;
+   PendingAction _pending = PendingAction::None;
+   std::filesystem::path _pending_path;
+};
+
+#endif  // EDITOR_H

@@ -1,0 +1,198 @@
+"""Compiles the generated shaders with glslangValidator to catch GLSL errors.
+
+Usage: python tools/check_glsl.py [--build-dir build] [--validator path] [files ...]
+
+Without files it runs the core tests with SHADER_DUMP_DIR set, which makes them write the code they
+generate (a scene using every library node), and compiles that:
+  *.glsl  a Shadertoy image tab, compiled as GLSL ES 3.00 with Shadertoy's uniforms around it
+  *.frag  scene code plus shaders/shading.glsl, compiled as GLSL 4.50 like the viewport uses it
+
+The compiler is glslangValidator when one is found (Vulkan SDK, or
+https://github.com/KhronosGroup/glslang/releases; on PATH, in GLSLANG_VALIDATOR or via --validator).
+Otherwise the OpenGL driver compiles the shaders in a hidden window: pip install glfw PyOpenGL.
+The driver path is less strict than glslangValidator about GLSL ES, since desktop drivers accept
+some desktop-only constructs in ES shaders.
+"""
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+VALIDATOR_NAMES = ("glslangValidator", "glslang")
+
+SHADERTOY_HEADER = """#version 300 es
+precision highp float;
+precision highp int;
+uniform vec3 iResolution;
+uniform float iTime;
+uniform float iTimeDelta;
+uniform int iFrame;
+uniform vec4 iMouse;
+uniform vec4 iDate;
+out vec4 shadertoy_color;
+"""
+SHADERTOY_FOOTER = """
+void main()
+{
+   mainImage(shadertoy_color, gl_FragCoord.xy);
+}
+"""
+
+VIEWPORT_HEADER = """#version 450
+layout(location = 0) out vec4 viewport_color;
+"""
+VIEWPORT_FOOTER = """
+void main()
+{
+   vec3 rd = normalize(vec3(gl_FragCoord.xy - 0.5, 1.0));
+   vec3 ro = vec3(0.0, -150.0, 50.0);
+   float t = raymarch(ro, rd, 0.0, 1000.0);
+   vec3 p = ro + rd * max(t, 0.0);
+   vec3 color = (t > 0.0) ? shadeSurface(p, sceneNormal(p, t), rd, mapSurface(p)) : background(rd);
+   viewport_color = vec4(toDisplay(color), 1.0);
+}
+"""
+
+
+def find_validator(explicit):
+    candidates = [explicit, os.environ.get("GLSLANG_VALIDATOR")]
+    candidates += [shutil.which(name) for name in VALIDATOR_NAMES]
+    for candidate in candidates:
+        if candidate and Path(candidate).exists():
+            return candidate
+    return None
+
+
+def find_test_program(build_dir):
+    for name in ("core_tests.exe", "core_tests"):
+        matches = sorted(build_dir.rglob(name))
+        if matches:
+            return matches[0]
+    return None
+
+
+def dump_generated_shaders(build_dir, folder):
+    program = find_test_program(build_dir)
+    if program is None:
+        print(f"no core_tests program in {build_dir}; build it first (python tools/build.py --target core_tests)")
+        return False
+    environment = dict(os.environ, SHADER_DUMP_DIR=str(folder))
+    return subprocess.call([str(program)], env=environment, stdout=subprocess.DEVNULL) == 0
+
+
+def wrapped(path):
+    """Returns the file as a complete fragment shader for its target."""
+    text = path.read_text()
+    if path.suffix == ".frag":
+        return VIEWPORT_HEADER + text + VIEWPORT_FOOTER
+    return SHADERTOY_HEADER + text + SHADERTOY_FOOTER
+
+
+class ValidatorCompiler:
+    """Compiles with glslangValidator."""
+
+    def __init__(self, validator, work_folder):
+        self.validator = validator
+        self.work_folder = work_folder
+
+    def compile(self, name, source):
+        shader = self.work_folder / (name + "_wrapped.frag")
+        shader.write_text(source)
+        result = subprocess.run([self.validator, str(shader)], capture_output=True, text=True)
+        return result.returncode == 0, result.stdout + result.stderr
+
+
+class DriverCompiler:
+    """Compiles with the OpenGL driver of this machine, in a hidden window."""
+
+    def __init__(self):
+        import glfw
+        from OpenGL import GL
+
+        self.glfw = glfw
+        self.gl = GL
+        if not glfw.init():
+            raise RuntimeError("glfw could not start")
+        glfw.window_hint(glfw.VISIBLE, glfw.FALSE)
+        glfw.window_hint(glfw.CONTEXT_VERSION_MAJOR, 4)
+        glfw.window_hint(glfw.CONTEXT_VERSION_MINOR, 5)
+        glfw.window_hint(glfw.OPENGL_PROFILE, glfw.OPENGL_CORE_PROFILE)
+        self.window = glfw.create_window(64, 64, "glsl check", None, None)
+        if not self.window:
+            glfw.terminate()
+            raise RuntimeError("no OpenGL 4.5 context")
+        glfw.make_context_current(self.window)
+
+    def compile(self, name, source):
+        gl = self.gl
+        shader = gl.glCreateShader(gl.GL_FRAGMENT_SHADER)
+        gl.glShaderSource(shader, source)
+        gl.glCompileShader(shader)
+        ok = bool(gl.glGetShaderiv(shader, gl.GL_COMPILE_STATUS))
+        log = gl.glGetShaderInfoLog(shader)
+        gl.glDeleteShader(shader)
+        return ok, log.decode(errors="replace") if isinstance(log, bytes) else str(log)
+
+    def close(self):
+        self.glfw.destroy_window(self.window)
+        self.glfw.terminate()
+
+
+def make_compiler(explicit_validator, work_folder):
+    validator = find_validator(explicit_validator)
+    if validator:
+        print(f"compiling with {validator}")
+        return ValidatorCompiler(validator, work_folder)
+    try:
+        compiler = DriverCompiler()
+    except (ImportError, RuntimeError) as error:
+        print(f"no GLSL compiler: glslangValidator not found and the OpenGL driver path failed ({error}).")
+        print("Install glslangValidator, or run: pip install glfw PyOpenGL")
+        return None
+    print("compiling with the OpenGL driver: " + compiler.gl.glGetString(compiler.gl.GL_RENDERER).decode())
+    return compiler
+
+
+def compile_file(compiler, path):
+    ok, log = compiler.compile(path.stem, wrapped(path))
+    print(f"{'ok  ' if ok else 'FAIL'}  {path.name}")
+    if log.strip():
+        print(log)
+    return ok
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--build-dir", default="build")
+    parser.add_argument("--validator", help="path to glslangValidator")
+    parser.add_argument("files", nargs="*", type=Path, help="shaders to check instead of the generated ones")
+    args = parser.parse_args()
+
+    build_dir = Path(args.build_dir)
+    if not build_dir.is_absolute():
+        build_dir = ROOT / build_dir
+
+    with tempfile.TemporaryDirectory() as temporary:
+        work_folder = Path(temporary)
+        files = args.files
+        if not files:
+            dump_folder = work_folder / "generated"
+            if not dump_generated_shaders(build_dir, dump_folder):
+                return 1
+            files = sorted(dump_folder.iterdir())
+        compiler = make_compiler(args.validator, work_folder)
+        if compiler is None:
+            return 2
+        results = [compile_file(compiler, path) for path in files]
+        if isinstance(compiler, DriverCompiler):
+            compiler.close()
+    return 0 if all(results) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

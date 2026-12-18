@@ -1,0 +1,38 @@
+#ifndef SETTINGS_H
+#define SETTINGS_H
+
+#include <filesystem>
+#include <string>
+#include <vector>
+
+#include "core/units.h"
+
+/// \brief the user's editor preferences, kept in settings.json next to the program.
+struct Settings
+{
+   DisplayUnit display_unit = DisplayUnit::Millimetre;
+   bool snap_enabled = false;  //!< gizmo snapping; Ctrl while dragging inverts it
+   float grid_snap_mm = 1.0f;  //!< move snap step
+   float angle_snap_degrees = 15.0f;
+   bool gizmo_local = false;  //!< gizmo axes follow the object instead of the world
+   bool show_grid = true;
+   float grid_spacing_mm = 10.0f;
+   std::vector<std::filesystem::path> recent_files;  //!< newest first
+   int window_width = 1600;
+   int window_height = 960;
+   bool window_maximized = false;
+
+   /// \brief puts a file at the top of the recent list.
+   void addRecentFile(const std::filesystem::path& path);
+
+   /// \brief reads the settings; missing or broken files leave the defaults.
+   void load(const std::filesystem::path& path);
+
+   /// \brief writes the settings; failures are ignored because they only cost the preferences.
+   void save(const std::filesystem::path& path) const;
+};
+
+/// \brief returns the folder the program runs from.
+std::filesystem::path programFolder();
+
+#endif  // SETTINGS_H

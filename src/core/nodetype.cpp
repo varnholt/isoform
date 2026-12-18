@@ -1,0 +1,432 @@
+#include "core/nodetype.h"
+
+#include <cctype>
+#include <charconv>
+#include <regex>
+
+namespace
+{
+constexpr std::string_view header_prefix = "// @";
+constexpr std::string_view whitespace = " \t\r\n";
+constexpr std::string_view default_blend = "sharp";
+
+bool isIdentifier(std::string_view text)
+{
+   if (text.empty() || (std::isdigit(static_cast<unsigned char>(text.front())) != 0))
+   {
+      return false;
+   }
+   for (const auto c : text)
+   {
+      if ((std::isalnum(static_cast<unsigned char>(c)) == 0) && (c != '_'))
+      {
+         return false;
+      }
+   }
+   return true;
+}
+
+std::string_view trim(std::string_view text)
+{
+   const auto first = text.find_first_not_of(whitespace);
+   if (first == std::string_view::npos)
+   {
+      return {};
+   }
+   const auto last = text.find_last_not_of(whitespace);
+   return text.substr(first, last - first + 1);
+}
+
+/// splits at spaces; double quotes group words, so label="Text with spaces" stays one token
+bool tokenize(std::string_view text, std::vector<std::string>& tokens, std::string& error)
+{
+   std::string current;
+   auto in_quotes = false;
+   auto has_token = false;
+   for (const auto c : text)
+   {
+      if (c == '"')
+      {
+         in_quotes = !in_quotes;
+         has_token = true;
+      }
+      else if (!in_quotes && ((c == ' ') || (c == '\t')))
+      {
+         if (has_token)
+         {
+            tokens.push_back(current);
+            current.clear();
+            has_token = false;
+         }
+      }
+      else
+      {
+         current += c;
+         has_token = true;
+      }
+   }
+   if (in_quotes)
+   {
+      error = "missing closing quote";
+      return false;
+   }
+   if (has_token)
+   {
+      tokens.push_back(current);
+   }
+   return true;
+}
+
+bool parseFloat(std::string_view text, float& value)
+{
+   const auto* end = text.data() + text.size();
+   const auto result = std::from_chars(text.data(), end, value);
+   return (result.ec == std::errc()) && (result.ptr == end);
+}
+
+std::optional<ParameterType> parseType(std::string_view text)
+{
+   if (text == "float")
+   {
+      return ParameterType::Float;
+   }
+   if (text == "vec2")
+   {
+      return ParameterType::Vec2;
+   }
+   if (text == "vec3")
+   {
+      return ParameterType::Vec3;
+   }
+   if (text == "bool")
+   {
+      return ParameterType::Bool;
+   }
+   return std::nullopt;
+}
+
+std::optional<ParameterUnit> parseUnit(std::string_view text)
+{
+   if (text == "length")
+   {
+      return ParameterUnit::Length;
+   }
+   if (text == "angle")
+   {
+      return ParameterUnit::Angle;
+   }
+   if (text == "scalar")
+   {
+      return ParameterUnit::Scalar;
+   }
+   if (text == "count")
+   {
+      return ParameterUnit::Count;
+   }
+   return std::nullopt;
+}
+
+std::optional<BooleanMode> parseMode(std::string_view text)
+{
+   if (text == "union")
+   {
+      return BooleanMode::Union;
+   }
+   if (text == "subtract")
+   {
+      return BooleanMode::Subtract;
+   }
+   if (text == "intersect")
+   {
+      return BooleanMode::Intersect;
+   }
+   return std::nullopt;
+}
+
+std::string defaultLabel(std::string_view name)
+{
+   std::string label(name);
+   for (auto& c : label)
+   {
+      if (c == '_')
+      {
+         c = ' ';
+      }
+   }
+   if (!label.empty())
+   {
+      label.front() = static_cast<char>(std::toupper(static_cast<unsigned char>(label.front())));
+   }
+   return label;
+}
+
+/// parses "name type unit default... key=value..."
+bool parseParameter(std::string_view text, ParameterSpec& spec, std::string& error)
+{
+   constexpr auto name_type_unit_count = 3u;
+
+   std::vector<std::string> tokens;
+   if (!tokenize(text, tokens, error))
+   {
+      return false;
+   }
+   if (tokens.size() < name_type_unit_count)
+   {
+      error = "@param needs a name, a type and a unit";
+      return false;
+   }
+
+   spec.name = tokens[0];
+   if (!isIdentifier(spec.name))
+   {
+      error = "parameter name '" + spec.name + "' is not a valid identifier";
+      return false;
+   }
+   const auto type = parseType(tokens[1]);
+   if (!type)
+   {
+      error = "unknown parameter type '" + tokens[1] + "' (expected float, vec2, vec3 or bool)";
+      return false;
+   }
+   spec.type = *type;
+   const auto unit = parseUnit(tokens[2]);
+   if (!unit)
+   {
+      error = "unknown unit '" + tokens[2] + "' (expected length, angle, scalar or count)";
+      return false;
+   }
+   spec.unit = *unit;
+   spec.label = defaultLabel(spec.name);
+
+   const auto components = componentCount(spec.type);
+   auto default_count = 0;
+   for (auto i = name_type_unit_count; i < tokens.size(); ++i)
+   {
+      const auto& token = tokens[i];
+      const auto equals = token.find('=');
+      if (equals == std::string::npos)
+      {
+         if (default_count == components)
+         {
+            error = "parameter '" + spec.name + "' has more than " + std::to_string(components) + " default value(s)";
+            return false;
+         }
+         if (!parseFloat(token, spec.default_value[default_count]))
+         {
+            error = "default value '" + token + "' of parameter '" + spec.name + "' is not a number";
+            return false;
+         }
+         ++default_count;
+         continue;
+      }
+
+      const auto key = token.substr(0, equals);
+      const auto value = token.substr(equals + 1);
+      if (key == "label")
+      {
+         spec.label = value;
+      }
+      else if ((key == "min") || (key == "max"))
+      {
+         auto& target = (key == "min") ? spec.min_value : spec.max_value;
+         if (!parseFloat(value, target))
+         {
+            error = key + " of parameter '" + spec.name + "' is not a number: '" + value + "'";
+            return false;
+         }
+      }
+      else
+      {
+         error = "unknown option '" + key + "' on parameter '" + spec.name + "' (expected min, max or label)";
+         return false;
+      }
+   }
+
+   if (default_count != components)
+   {
+      error =
+         "parameter '" + spec.name + "' needs " + std::to_string(components) + " default value(s), found " + std::to_string(default_count);
+      return false;
+   }
+   if (spec.min_value > spec.max_value)
+   {
+      error = "parameter '" + spec.name + "' has min greater than max";
+      return false;
+   }
+   return true;
+}
+
+/// true when the code defines "<return_type> <name>(" at the start of a statement, not just calls it
+bool definesFunction(const std::string& code, const char* return_type, const char* name)
+{
+   const std::regex pattern(std::string(R"((^|[\n;}])[ \t]*)") + return_type + R"(\s+)" + name + R"(\s*\()");
+   return std::regex_search(code, pattern);
+}
+
+std::string located(std::string_view origin, int line, const std::string& message)
+{
+   return std::string(origin) + ":" + std::to_string(line) + ": " + message;
+}
+
+std::string unlocated(std::string_view origin, const std::string& message)
+{
+   return std::string(origin) + ": " + message;
+}
+}  // namespace
+
+int NodeType::parameterIndex(std::string_view parameter_name) const
+{
+   for (auto i = 0u; i < parameters.size(); ++i)
+   {
+      if (parameters[i].name == parameter_name)
+      {
+         return static_cast<int>(i);
+      }
+   }
+   return -1;
+}
+
+std::optional<NodeType> parseNodeType(std::string_view text, NodeKind kind, std::string_view origin, std::string& error)
+{
+   NodeType type;
+   type.kind = kind;
+   type.origin = origin;
+
+   auto has_mode = false;
+   auto line_number = 0;
+   std::size_t position = 0;
+
+   // the header is the run of "// @" lines (blank lines allowed) at the top; the GLSL starts after it
+   while (position < text.size())
+   {
+      const auto line_end = text.find('\n', position);
+      const auto next = (line_end == std::string_view::npos) ? text.size() : (line_end + 1);
+      const auto line = trim(text.substr(position, next - position));
+      if (!line.empty() && !line.starts_with(header_prefix))
+      {
+         break;
+      }
+      ++line_number;
+      position = next;
+      if (line.empty())
+      {
+         continue;
+      }
+
+      const auto content = line.substr(header_prefix.size());
+      const auto space = content.find_first_of(" \t");
+      const auto key = content.substr(0, space);
+      const auto value = (space == std::string_view::npos) ? std::string_view{} : trim(content.substr(space));
+
+      if (key == "node")
+      {
+         if (!isIdentifier(value))
+         {
+            error = located(origin, line_number, "@node needs an id made of letters, digits and underscores");
+            return std::nullopt;
+         }
+         type.id = value;
+      }
+      else if (key == "name")
+      {
+         type.name = value;
+      }
+      else if (key == "category")
+      {
+         type.category = value;
+      }
+      else if (key == "mode")
+      {
+         const auto mode = parseMode(value);
+         if (!mode)
+         {
+            error = located(origin, line_number, "unknown @mode '" + std::string(value) + "' (expected union, subtract or intersect)");
+            return std::nullopt;
+         }
+         type.mode = *mode;
+         has_mode = true;
+      }
+      else if (key == "blend")
+      {
+         if (!isIdentifier(value))
+         {
+            error = located(origin, line_number, "@blend needs a style id such as sharp, smooth or chamfer");
+            return std::nullopt;
+         }
+         type.blend = value;
+      }
+      else if (key == "param")
+      {
+         ParameterSpec spec;
+         std::string parameter_error;
+         if (!parseParameter(value, spec, parameter_error))
+         {
+            error = located(origin, line_number, parameter_error);
+            return std::nullopt;
+         }
+         if (type.parameterIndex(spec.name) >= 0)
+         {
+            error = located(origin, line_number, "parameter '" + spec.name + "' is declared twice");
+            return std::nullopt;
+         }
+         type.parameters.push_back(spec);
+      }
+      else
+      {
+         error = located(origin, line_number, "unknown header key '@" + std::string(key) + "'");
+         return std::nullopt;
+      }
+   }
+   type.code = text.substr(position);
+
+   if (type.id.empty())
+   {
+      error = unlocated(origin, "missing '// @node <id>' header line");
+      return std::nullopt;
+   }
+   if (type.name.empty())
+   {
+      type.name = type.id;
+   }
+
+   type.has_sdf = definesFunction(type.code, "float", "sdf");
+   type.has_warp = definesFunction(type.code, "vec3", "warp");
+   type.has_adjust = definesFunction(type.code, "float", "adjust");
+   type.has_combine = definesFunction(type.code, "float", "combine");
+   type.has_weight = definesFunction(type.code, "float", "weight");
+
+   switch (kind)
+   {
+      case NodeKind::Primitive:
+         if (!type.has_sdf)
+         {
+            error = unlocated(origin, "a primitive must define 'float sdf(vec3 p)'");
+            return std::nullopt;
+         }
+         break;
+      case NodeKind::Modifier:
+         if (!type.has_warp && !type.has_adjust)
+         {
+            error = unlocated(origin, "a modifier must define 'vec3 warp(vec3 p)' or 'float adjust(float d, vec3 p)'");
+            return std::nullopt;
+         }
+         break;
+      case NodeKind::Operation:
+         if (!type.has_combine)
+         {
+            error = unlocated(origin, "an operation must define 'float combine(float a, float b)'");
+            return std::nullopt;
+         }
+         if (!has_mode)
+         {
+            error = unlocated(origin, "an operation needs a '// @mode union|subtract|intersect' line");
+            return std::nullopt;
+         }
+         if (type.blend.empty())
+         {
+            type.blend = default_blend;
+         }
+         break;
+   }
+   return type;
+}

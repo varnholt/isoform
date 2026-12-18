@@ -1,0 +1,141 @@
+#ifndef GL_H
+#define GL_H
+
+#include <cstddef>
+#include <string>
+
+// A small OpenGL 4.5 core loader: only the types, constants and functions the renderer uses.
+// Do not include a system GL header in the same file; the names are the standard ones.
+
+using GLenum = unsigned int;
+using GLboolean = unsigned char;
+using GLbitfield = unsigned int;
+using GLint = int;
+using GLuint = unsigned int;
+using GLsizei = int;
+using GLfloat = float;
+using GLchar = char;
+using GLubyte = unsigned char;
+using GLsizeiptr = std::ptrdiff_t;
+using GLintptr = std::ptrdiff_t;
+
+// GL entry points use stdcall on 32-bit Windows; everywhere else the default convention is right
+#if defined(_WIN32) && !defined(_WIN64)
+#define GL_LOADER_CALL __stdcall
+#else
+#define GL_LOADER_CALL
+#endif
+
+constexpr GLboolean GL_FALSE = 0;
+
+constexpr GLenum GL_TRIANGLES = 0x0004;
+constexpr GLenum GL_UNSIGNED_BYTE = 0x1401;
+constexpr GLenum GL_FLOAT = 0x1406;
+constexpr GLenum GL_RGBA = 0x1908;
+constexpr GLenum GL_RGBA8 = 0x8058;
+constexpr GLenum GL_RGBA32F = 0x8814;
+constexpr GLenum GL_RENDERER = 0x1F01;
+constexpr GLenum GL_VERSION = 0x1F02;
+constexpr GLenum GL_TEXTURE_2D = 0x0DE1;
+constexpr GLenum GL_TEXTURE_MIN_FILTER = 0x2801;
+constexpr GLenum GL_TEXTURE_MAG_FILTER = 0x2800;
+constexpr GLenum GL_TEXTURE_WRAP_S = 0x2802;
+constexpr GLenum GL_TEXTURE_WRAP_T = 0x2803;
+constexpr GLenum GL_NEAREST = 0x2600;
+constexpr GLenum GL_LINEAR = 0x2601;
+constexpr GLenum GL_CLAMP_TO_EDGE = 0x812F;
+constexpr GLenum GL_PACK_ALIGNMENT = 0x0D05;
+constexpr GLenum GL_DEPTH_TEST = 0x0B71;
+constexpr GLenum GL_BLEND = 0x0BE2;
+constexpr GLenum GL_SCISSOR_TEST = 0x0C11;
+constexpr GLenum GL_CULL_FACE = 0x0B44;
+constexpr GLenum GL_FRAGMENT_SHADER = 0x8B30;
+constexpr GLenum GL_VERTEX_SHADER = 0x8B31;
+constexpr GLenum GL_COMPUTE_SHADER = 0x91B9;
+constexpr GLenum GL_COMPILE_STATUS = 0x8B81;
+constexpr GLenum GL_LINK_STATUS = 0x8B82;
+constexpr GLenum GL_INFO_LOG_LENGTH = 0x8B84;
+constexpr GLenum GL_FRAMEBUFFER = 0x8D40;
+constexpr GLenum GL_COLOR_ATTACHMENT0 = 0x8CE0;
+constexpr GLenum GL_COLOR_ATTACHMENT1 = 0x8CE1;
+constexpr GLenum GL_SHADER_STORAGE_BUFFER = 0x90D2;
+constexpr GLenum GL_DYNAMIC_DRAW = 0x88E8;
+constexpr GLenum GL_DYNAMIC_READ = 0x88E9;
+constexpr GLbitfield GL_BUFFER_UPDATE_BARRIER_BIT = 0x00000200;
+
+// Every function the renderer uses: return type, name, parameter list.
+#define GL_FUNCTION_LIST(X)                                                                                                   \
+   X(const GLubyte*, glGetString, (GLenum name))                                                                              \
+   X(void, glDisable, (GLenum cap))                                                                                           \
+   X(void, glViewport, (GLint x, GLint y, GLsizei width, GLsizei height))                                                     \
+   X(void, glPixelStorei, (GLenum name, GLint value))                                                                         \
+   X(GLuint, glCreateShader, (GLenum type))                                                                                   \
+   X(void, glShaderSource, (GLuint shader, GLsizei count, const GLchar* const* strings, const GLint* lengths))                \
+   X(void, glCompileShader, (GLuint shader))                                                                                  \
+   X(void, glGetShaderiv, (GLuint shader, GLenum name, GLint * value))                                                        \
+   X(void, glGetShaderInfoLog, (GLuint shader, GLsizei buffer_size, GLsizei * length, GLchar * log))                          \
+   X(void, glDeleteShader, (GLuint shader))                                                                                   \
+   X(GLuint, glCreateProgram, ())                                                                                             \
+   X(void, glAttachShader, (GLuint program, GLuint shader))                                                                   \
+   X(void, glDetachShader, (GLuint program, GLuint shader))                                                                   \
+   X(void, glLinkProgram, (GLuint program))                                                                                   \
+   X(void, glGetProgramiv, (GLuint program, GLenum name, GLint * value))                                                      \
+   X(void, glGetProgramInfoLog, (GLuint program, GLsizei buffer_size, GLsizei * length, GLchar * log))                        \
+   X(void, glDeleteProgram, (GLuint program))                                                                                 \
+   X(void, glUseProgram, (GLuint program))                                                                                    \
+   X(GLint, glGetUniformLocation, (GLuint program, const GLchar* name))                                                       \
+   X(void, glProgramUniform1i, (GLuint program, GLint location, GLint value))                                                 \
+   X(void, glProgramUniform1f, (GLuint program, GLint location, GLfloat value))                                               \
+   X(void, glProgramUniform2f, (GLuint program, GLint location, GLfloat x, GLfloat y))                                        \
+   X(void, glProgramUniform3f, (GLuint program, GLint location, GLfloat x, GLfloat y, GLfloat z))                             \
+   X(void, glProgramUniform4f, (GLuint program, GLint location, GLfloat x, GLfloat y, GLfloat z, GLfloat w))                  \
+   X(void, glProgramUniform3i, (GLuint program, GLint location, GLint x, GLint y, GLint z))                                   \
+   X(void, glProgramUniformMatrix4fv, (GLuint program, GLint location, GLsizei count, GLboolean transpose, const GLfloat* m)) \
+   X(void, glCreateVertexArrays, (GLsizei count, GLuint * arrays))                                                            \
+   X(void, glDeleteVertexArrays, (GLsizei count, const GLuint* arrays))                                                       \
+   X(void, glBindVertexArray, (GLuint array))                                                                                 \
+   X(void, glDrawArrays, (GLenum mode, GLint first, GLsizei count))                                                           \
+   X(void, glCreateBuffers, (GLsizei count, GLuint * buffers))                                                                \
+   X(void, glDeleteBuffers, (GLsizei count, const GLuint* buffers))                                                           \
+   X(void, glNamedBufferData, (GLuint buffer, GLsizeiptr size, const void* data, GLenum usage))                               \
+   X(void, glGetNamedBufferSubData, (GLuint buffer, GLintptr offset, GLsizeiptr size, void* data))                            \
+   X(void, glBindBufferBase, (GLenum target, GLuint index, GLuint buffer))                                                    \
+   X(void, glCreateTextures, (GLenum target, GLsizei count, GLuint * textures))                                               \
+   X(void, glDeleteTextures, (GLsizei count, const GLuint* textures))                                                         \
+   X(void, glTextureStorage2D, (GLuint texture, GLsizei levels, GLenum format, GLsizei width, GLsizei height))                \
+   X(void, glTextureParameteri, (GLuint texture, GLenum name, GLint value))                                                   \
+   X(void, glBindTextureUnit, (GLuint unit, GLuint texture))                                                                  \
+   X(void, glGetTextureImage, (GLuint texture, GLint level, GLenum format, GLenum type, GLsizei buffer_size, void* pixels))   \
+   X(void,                                                                                                                    \
+     glGetTextureSubImage,                                                                                                    \
+     (GLuint texture,                                                                                                         \
+      GLint level,                                                                                                            \
+      GLint x,                                                                                                                \
+      GLint y,                                                                                                                \
+      GLint z,                                                                                                                \
+      GLsizei width,                                                                                                          \
+      GLsizei height,                                                                                                         \
+      GLsizei depth,                                                                                                          \
+      GLenum format,                                                                                                          \
+      GLenum type,                                                                                                            \
+      GLsizei buffer_size,                                                                                                    \
+      void* pixels))                                                                                                          \
+   X(void, glCreateFramebuffers, (GLsizei count, GLuint * framebuffers))                                                      \
+   X(void, glDeleteFramebuffers, (GLsizei count, const GLuint* framebuffers))                                                 \
+   X(void, glBindFramebuffer, (GLenum target, GLuint framebuffer))                                                            \
+   X(void, glNamedFramebufferTexture, (GLuint framebuffer, GLenum attachment, GLuint texture, GLint level))                   \
+   X(void, glNamedFramebufferDrawBuffers, (GLuint framebuffer, GLsizei count, const GLenum* buffers))                         \
+   X(void, glDispatchCompute, (GLuint groups_x, GLuint groups_y, GLuint groups_z))                                            \
+   X(void, glMemoryBarrier, (GLbitfield barriers))
+
+#define GL_DECLARE_FUNCTION(return_type, name, parameters)     \
+   using PFN_##name = return_type(GL_LOADER_CALL*) parameters; \
+   extern PFN_##name name;
+GL_FUNCTION_LIST(GL_DECLARE_FUNCTION)
+#undef GL_DECLARE_FUNCTION
+
+/// \brief loads every function above through GLFW; needs a current OpenGL 4.5 context.
+/// \return false when the driver lacks some; missing then lists their names
+bool loadGlFunctions(std::string& missing);
+
+#endif  // GL_H

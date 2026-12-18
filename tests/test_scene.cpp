@@ -1,0 +1,264 @@
+#include <cmath>
+#include <filesystem>
+#include <glm/gtc/matrix_transform.hpp>
+
+#include "check.h"
+#include "core/scenejson.h"
+
+namespace
+{
+constexpr auto tolerance = 1e-4f;
+
+struct Fixture
+{
+   NodeLibrary library;
+   Scene scene;
+   const NodeType* box = nullptr;
+   const NodeType* sphere = nullptr;
+   const NodeType* add = nullptr;
+   const NodeType* subtract = nullptr;
+
+   Fixture()
+   {
+      library.loadEmbedded();
+      box = library.find("box");
+      sphere = library.find("sphere");
+      add = library.findOperation(BooleanMode::Union, "sharp");
+      subtract = library.findOperation(BooleanMode::Subtract, "smooth");
+   }
+
+   int addShape(const NodeType& type, int parent_id = 0)
+   {
+      return scene.insert(scene.makeShape(type, *add), parent_id, static_cast<int>(scene.find(parent_id)->children.size()));
+   }
+};
+
+bool near(const glm::vec3& a, const glm::vec3& b)
+{
+   return glm::all(glm::lessThan(glm::abs(a - b), glm::vec3(tolerance)));
+}
+
+std::vector<int> childIds(const SceneObject& group)
+{
+   std::vector<int> ids;
+   for (const auto& child : group.children)
+   {
+      ids.push_back(child.id);
+   }
+   return ids;
+}
+}  // namespace
+
+TEST_CASE(insertNamesAndNumbersShapes)
+{
+   Fixture f;
+   const auto first = f.addShape(*f.box);
+   const auto second = f.addShape(*f.box);
+   const auto ball = f.addShape(*f.sphere);
+   CHECK(first == 1);
+   CHECK(second == 2);
+   CHECK(f.scene.find(first)->name == "Box 1");
+   CHECK(f.scene.find(second)->name == "Box 2");
+   CHECK(f.scene.find(ball)->name == "Sphere 1");
+   CHECK(f.scene.find(first)->shape.values.size() == f.box->parameters.size());
+   CHECK(f.scene.root().children.size() == 3);
+   CHECK(f.scene.parentOf(first) == &f.scene.root());
+   CHECK(f.scene.parentOf(0) == nullptr);
+   CHECK(f.scene.find(99) == nullptr);
+}
+
+TEST_CASE(insertIntoAShapeIsRefused)
+{
+   Fixture f;
+   const auto shape = f.addShape(*f.box);
+   CHECK(f.scene.insert(f.scene.makeShape(*f.box, *f.add), shape, 0) == 0);
+}
+
+TEST_CASE(removeTakesTheSubtree)
+{
+   Fixture f;
+   const auto group = f.scene.insert(f.scene.makeGroup("Parts", *f.add), 0, 0);
+   const auto inner = f.addShape(*f.box, group);
+   CHECK(f.scene.remove(group));
+   CHECK(f.scene.find(inner) == nullptr);
+   CHECK(!f.scene.remove(group));
+   CHECK(!f.scene.remove(0));
+}
+
+TEST_CASE(moveReordersAndReparents)
+{
+   Fixture f;
+   const auto a = f.addShape(*f.box);
+   const auto b = f.addShape(*f.box);
+   const auto c = f.addShape(*f.box);
+
+   // index means "before the object now at this index"
+   CHECK(f.scene.move(a, 0, 3));
+   CHECK(childIds(f.scene.root()) == (std::vector<int>{b, c, a}));
+   CHECK(f.scene.move(a, 0, 0));
+   CHECK(childIds(f.scene.root()) == (std::vector<int>{a, b, c}));
+
+   const auto group = f.scene.insert(f.scene.makeGroup("Parts", *f.add), 0, 3);
+   CHECK(f.scene.move(b, group, 0));
+   CHECK(f.scene.parentOf(b)->id == group);
+   CHECK(childIds(f.scene.root()) == (std::vector<int>{a, c, group}));
+}
+
+TEST_CASE(groupCannotMoveIntoItself)
+{
+   Fixture f;
+   const auto outer = f.scene.insert(f.scene.makeGroup("Outer", *f.add), 0, 0);
+   const auto inner = f.scene.insert(f.scene.makeGroup("Inner", *f.add), outer, 0);
+   CHECK(!f.scene.move(outer, outer, 0));
+   CHECK(!f.scene.move(outer, inner, 0));
+   CHECK(!f.scene.move(0, outer, 0));
+   CHECK(f.scene.parentOf(inner)->id == outer);
+}
+
+TEST_CASE(groupKeepsThePlaceOfTheFirstObject)
+{
+   Fixture f;
+   const auto a = f.addShape(*f.box);
+   const auto b = f.addShape(*f.box);
+   const auto c = f.addShape(*f.box);
+   const auto d = f.addShape(*f.box);
+   const auto group = f.scene.groupObjects({d, b}, *f.subtract);
+   CHECK(group != 0);
+   CHECK(childIds(f.scene.root()) == (std::vector<int>{a, group, c}));
+   const auto* made = f.scene.find(group);
+   CHECK(made->kind == SceneObject::Kind::Group);
+   CHECK(made->name == "Group 1");
+   CHECK(made->operation.type_id == "subtract_smooth");
+   CHECK(childIds(*made) == (std::vector<int>{b, d}));
+
+   CHECK(f.scene.groupObjects({a, b}, *f.add) == 0);  // b is no longer a sibling of a
+   CHECK(f.scene.groupObjects({}, *f.add) == 0);
+}
+
+TEST_CASE(duplicateGetsFreshIds)
+{
+   Fixture f;
+   const auto group = f.scene.insert(f.scene.makeGroup("Parts", *f.add), 0, 0);
+   const auto inner = f.addShape(*f.box, group);
+   auto copy = f.scene.duplicate(group);
+   CHECK(copy.id != group);
+   CHECK(copy.children.size() == 1);
+   CHECK(copy.children[0].id != inner);
+   CHECK(copy.children[0].name == "Box 1");
+   const auto copy_id = f.scene.insert(copy, 0, 1);
+   CHECK(f.scene.find(copy_id) != nullptr);
+
+   const auto box_copy = f.scene.insert(f.scene.duplicate(inner), group, 1);
+   CHECK(f.scene.find(box_copy)->name == "Box 2");
+}
+
+TEST_CASE(worldMatrixFollowsTheParents)
+{
+   Fixture f;
+   const auto group = f.scene.insert(f.scene.makeGroup("Parts", *f.add), 0, 0);
+   const auto shape = f.addShape(*f.box, group);
+   f.scene.find(group)->transform.position = glm::vec3(10.0f, 0.0f, 0.0f);
+   f.scene.find(group)->transform.rotation_degrees = glm::vec3(0.0f, 0.0f, 90.0f);
+   f.scene.find(shape)->transform.position = glm::vec3(5.0f, 0.0f, 0.0f);
+   f.scene.find(shape)->transform.scale = glm::vec3(2.0f);
+
+   const auto world = f.scene.worldMatrix(shape);
+   CHECK(near(glm::vec3(world * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f)), glm::vec3(10.0f, 5.0f, 0.0f)));
+   CHECK(near(glm::vec3(world * glm::vec4(1.0f, 0.0f, 0.0f, 1.0f)), glm::vec3(10.0f, 7.0f, 0.0f)));
+}
+
+TEST_CASE(rotationAppliesXThenYThenZ)
+{
+   Transform transform;
+   transform.rotation_degrees = glm::vec3(90.0f, 90.0f, 0.0f);
+   // X turns +Y into +Z, then Y turns +Z into +X
+   CHECK(near(glm::vec3(transform.toParent() * glm::vec4(0.0f, 1.0f, 0.0f, 0.0f)), glm::vec3(1.0f, 0.0f, 0.0f)));
+}
+
+TEST_CASE(jsonRoundTripKeepsEverything)
+{
+   Fixture f;
+   const auto group = f.scene.insert(f.scene.makeGroup("Parts", *f.subtract), 0, 0);
+   const auto shape = f.addShape(*f.box, group);
+   auto* box = f.scene.find(shape);
+   box->shape.values[0] = glm::vec3(1.0f, 2.0f, 3.0f);
+   box->transform.position = glm::vec3(4.0f, 5.0f, 6.0f);
+   box->material.color = glm::vec3(0.1f, 0.2f, 0.3f);
+   box->visible = false;
+   auto twist = NodeInstance::fromType(*f.library.find("twist"));
+   twist.enabled = false;
+   box->modifiers.push_back(twist);
+   auto unknown = NodeInstance{"from_a_plugin", {glm::vec3(7.0f, 8.0f, 9.0f)}, true};
+   box->modifiers.push_back(unknown);
+
+   const auto json = sceneToJson(f.scene, f.library);
+   Scene loaded;
+   std::string error;
+   CHECK(sceneFromJson(json, f.library, loaded, error));
+   CHECK(error.empty());
+   CHECK(loaded.nextId() == f.scene.nextId());
+   CHECK(sceneToJson(loaded, f.library) == json);
+
+   const auto* read = loaded.find(shape);
+   CHECK(read != nullptr);
+   if (read == nullptr)
+   {
+      return;
+   }
+   CHECK(loaded.parentOf(shape)->id == group);
+   CHECK(loaded.find(group)->operation.type_id == "subtract_smooth");
+   CHECK(read->shape.values[0] == glm::vec3(1.0f, 2.0f, 3.0f));
+   CHECK(read->transform.position == glm::vec3(4.0f, 5.0f, 6.0f));
+   CHECK(!read->visible);
+   CHECK(read->modifiers.size() == 2);
+   CHECK(!read->modifiers[0].enabled);
+   CHECK(read->modifiers[1].type_id == "from_a_plugin");
+   CHECK(read->modifiers[1].values == unknown.values);
+}
+
+TEST_CASE(jsonFillsMissingParametersWithDefaults)
+{
+   Fixture f;
+   const nlohmann::json json = {
+      {"format", "isoform-scene"},
+      {"version", 1},
+      {"objects", {{{"id", 4}, {"name", "Old box"}, {"kind", "shape"}, {"shape", {{"type", "box"}, {"values", {{"rounding", 2.5}}}}}}}},
+   };
+   Scene loaded;
+   std::string error;
+   CHECK(sceneFromJson(json, f.library, loaded, error));
+   const auto* box = loaded.find(4);
+   CHECK((box != nullptr) && (box->shape.values.size() == 2));
+   CHECK((box != nullptr) && (box->shape.values[0] == f.box->parameters[0].default_value));
+   CHECK((box != nullptr) && (box->shape.values[1].x == 2.5f));
+   CHECK(loaded.nextId() == 5);
+}
+
+TEST_CASE(jsonRejectsOtherFiles)
+{
+   Fixture f;
+   Scene loaded;
+   std::string error;
+   CHECK(!sceneFromJson(nlohmann::json{{"hello", 1}}, f.library, loaded, error));
+   CHECK(!error.empty());
+   CHECK(!sceneFromJson(nlohmann::json{{"format", "isoform-scene"}, {"version", 99}}, f.library, loaded, error));
+   const nlohmann::json duplicate_ids = {
+      {"format", "isoform-scene"},
+      {"version", 1},
+      {"objects", {{{"id", 3}, {"kind", "shape"}}, {{"id", 3}, {"kind", "shape"}}}},
+   };
+   CHECK(!sceneFromJson(duplicate_ids, f.library, loaded, error));
+}
+
+TEST_CASE(sceneFileSavesAndLoads)
+{
+   Fixture f;
+   f.addShape(*f.sphere);
+   const auto path = std::filesystem::temp_directory_path() / "scene_test.isoform";
+   std::string error;
+   CHECK(saveScene(path, f.scene, f.library, error));
+   Scene loaded;
+   CHECK(loadScene(path, f.library, loaded, error));
+   CHECK((loaded.find(1) != nullptr) && (loaded.find(1)->name == "Sphere 1"));
+   std::filesystem::remove(path);
+}

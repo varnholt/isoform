@@ -1,0 +1,200 @@
+#include "editor/toolbar.h"
+
+#include <IconsFontAwesome6.h>
+#include <imgui.h>
+
+#include <cstdio>
+#include <string>
+
+#include "editor/theme.h"
+#include "editor/widgets.h"
+
+namespace
+{
+constexpr float toolbar_padding = 5.0f;
+constexpr float group_gap = 14.0f;
+constexpr float button_gap = 3.0f;
+constexpr float snap_field_width = 78.0f;
+constexpr float angle_field_width = 62.0f;
+constexpr float unit_field_width = 64.0f;
+constexpr float min_grid_snap_mm = 0.01f;
+constexpr float max_grid_snap_mm = 1000.0f;
+constexpr float grid_snap_speed = 0.05f;
+constexpr float angle_choices[] = {1.0f, 5.0f, 15.0f, 45.0f, 90.0f};
+
+std::string tooltipText(Command command, const char* explanation)
+{
+   const CommandInfo& info = commandInfo(command);
+   std::string text = info.label;
+   if (info.shortcut[0] != 0)
+   {
+      text += std::string("  (") + info.shortcut + ")";
+   }
+   if (explanation[0] != 0)
+   {
+      text += std::string("\n") + explanation;
+   }
+   return text;
+}
+
+// A button for a command: its icon, or its name when it has none.
+void commandButton(EditorContext& context, Command command, bool active, bool enabled, const char* explanation = "")
+{
+   const CommandInfo& info = commandInfo(command);
+   ImGui::SameLine();
+   ImGui::BeginDisabled(!enabled);
+   ImGui::PushID(static_cast<int>(command));
+   bool clicked = false;
+   if (info.icon[0] != 0)
+   {
+      clicked = widgets::toolButton(info.icon, active, "");
+   }
+   else
+   {
+      if (active)
+      {
+         ImGui::PushStyleColor(ImGuiCol_Button, theme::accent);
+      }
+      clicked = ImGui::Button(info.label);
+      if (active)
+      {
+         ImGui::PopStyleColor();
+      }
+   }
+   ImGui::PopID();
+   ImGui::EndDisabled();
+   if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled))
+   {
+      ImGui::SetTooltip("%s", tooltipText(command, explanation).c_str());
+   }
+   if (clicked)
+   {
+      context.commands.post(command);
+   }
+}
+
+void gap()
+{
+   ImGui::SameLine(0, theme::px(group_gap));
+   ImGui::Dummy({0, 0});
+}
+}  // namespace
+
+float Toolbar::height()
+{
+   return ImGui::GetFrameHeight() + 2.0f * theme::px(toolbar_padding);
+}
+
+void Toolbar::draw(EditorContext& context, ViewPreset view, bool viewport_maximized)
+{
+   const ImGuiViewport* viewport = ImGui::GetMainViewport();
+   ImGui::SetNextWindowPos(viewport->WorkPos);
+   ImGui::SetNextWindowSize({viewport->WorkSize.x, height()});
+   ImGui::SetNextWindowViewport(viewport->ID);
+   const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoDocking |
+                                  ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollWithMouse |
+                                  ImGuiWindowFlags_NoBringToFrontOnFocus;
+   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {theme::px(toolbar_padding), theme::px(toolbar_padding)});
+   ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
+   ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0);
+   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {theme::px(button_gap), ImGui::GetStyle().ItemSpacing.y});
+   ImGui::PushStyleColor(ImGuiCol_WindowBg, theme::app_background);
+   ImGui::Begin("##toolbar", nullptr, flags);
+   ImGui::PopStyleColor();
+
+   Document& document = context.document;
+   ImGui::Dummy({0, 0});
+   commandButton(context, Command::NewScene, false, true, "Starts an empty scene");
+   commandButton(context, Command::OpenScene, false, true, "Opens an .isoform scene");
+   commandButton(context, Command::SaveScene, false, true, "Saves the scene");
+   gap();
+   commandButton(context, Command::Undo, false, document.canUndo());
+   commandButton(context, Command::Redo, false, document.canRedo());
+   gap();
+   commandButton(context, Command::ToolSelect, context.tool == Tool::Select, true, "Select objects only; no gizmo");
+   commandButton(context, Command::ToolMove, context.tool == Tool::Move, true, "Arrow keys nudge in the view plane");
+   commandButton(context, Command::ToolRotate, context.tool == Tool::Rotate, true, "Arrow keys turn by 15 degrees");
+   commandButton(context, Command::ToolScale, context.tool == Tool::Scale, true, "Up/Down arrows scale by 10 %");
+   commandButton(
+      context,
+      Command::ToggleGizmoSpace,
+      context.settings.gizmo_local,
+      true,
+      context.settings.gizmo_local ? "Gizmo axes: Local (follow the object). Click for World." : "Gizmo axes: World. Click for Local."
+   );
+   gap();
+   commandButton(
+      context,
+      Command::ToggleSnap,
+      context.settings.snap_enabled,
+      true,
+      "Snap moves to the step and turns to the angle; Ctrl while dragging inverts it"
+   );
+   ImGui::SameLine();
+   ImGui::SetNextItemWidth(theme::px(snap_field_width));
+   const float per_unit = static_cast<float>(millimetresPerUnit(context.settings.display_unit));
+   float shown_step = context.settings.grid_snap_mm / per_unit;
+   const std::string step_format = std::string("%.2f ") + unitSuffix(context.settings.display_unit);
+   if (ImGui::DragFloat(
+          "##grid_snap",
+          &shown_step,
+          grid_snap_speed,
+          min_grid_snap_mm / per_unit,
+          max_grid_snap_mm / per_unit,
+          step_format.c_str(),
+          ImGuiSliderFlags_AlwaysClamp
+       ))
+   {
+      context.settings.grid_snap_mm = shown_step * per_unit;
+   }
+   widgets::tooltip("Move snap step");
+   ImGui::SameLine();
+   ImGui::SetNextItemWidth(theme::px(angle_field_width));
+   char angle_text[16];
+   std::snprintf(angle_text, sizeof(angle_text), "%g\xc2\xb0", context.settings.angle_snap_degrees);
+   if (ImGui::BeginCombo("##angle_snap", angle_text, ImGuiComboFlags_NoArrowButton))
+   {
+      for (const float angle : angle_choices)
+      {
+         char choice[16];
+         std::snprintf(choice, sizeof(choice), "%g\xc2\xb0", angle);
+         if (ImGui::Selectable(choice, angle == context.settings.angle_snap_degrees))
+         {
+            context.settings.angle_snap_degrees = angle;
+         }
+      }
+      ImGui::EndCombo();
+   }
+   widgets::tooltip("Rotate snap angle");
+   gap();
+   commandButton(context, Command::ViewPerspective, view == ViewPreset::Perspective, true);
+   commandButton(context, Command::ViewTop, view == ViewPreset::Top, true);
+   commandButton(context, Command::ViewFront, view == ViewPreset::Front, true);
+   commandButton(context, Command::ViewLeft, view == ViewPreset::Left, true);
+   commandButton(context, Command::ViewBottom, view == ViewPreset::Bottom, true);
+   commandButton(context, Command::ZoomExtents, false, true, "Frames the selection, or everything when nothing is selected");
+   commandButton(
+      context, Command::MaximizeViewport, viewport_maximized, true, "Shows only the viewport; click again to bring the panels back"
+   );
+   commandButton(context, Command::ToggleGrid, context.settings.show_grid, true, "Shows the floor grid");
+   gap();
+   ImGui::SameLine();
+   ImGui::SetNextItemWidth(theme::px(unit_field_width));
+   if (ImGui::BeginCombo("##unit", unitSuffix(context.settings.display_unit)))
+   {
+      for (const DisplayUnit unit : {DisplayUnit::Millimetre, DisplayUnit::Centimetre, DisplayUnit::Metre, DisplayUnit::Inch})
+      {
+         if (ImGui::Selectable(unitSuffix(unit), unit == context.settings.display_unit))
+         {
+            context.settings.display_unit = unit;
+         }
+      }
+      ImGui::EndCombo();
+   }
+   widgets::tooltip("Display unit for lengths. The scene is always stored in millimetres.");
+   gap();
+   commandButton(context, Command::ExportShadertoy, false, true, "Exports the scene as a Shadertoy shader");
+   commandButton(context, Command::ExportStl, false, true, "Exports a watertight mesh in millimetres for slicers");
+   ImGui::End();
+   ImGui::PopStyleVar(4);
+}

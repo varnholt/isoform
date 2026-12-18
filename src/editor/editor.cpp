@@ -1,0 +1,507 @@
+#include "editor/editor.h"
+
+#include <GLFW/glfw3.h>
+#include <imgui.h>
+
+// ImGuizmo.h needs ImGui's types declared first.
+#include <ImGuizmo.h>
+#include <imgui_internal.h>
+
+#include <algorithm>
+
+#include "core/scenejson.h"
+#include "editor/defaultscene.h"
+#include "editor/filedialog.h"
+#include "editor/scenecommands.h"
+#include "editor/theme.h"
+
+namespace
+{
+const char* const settings_file = "settings.json";
+const char* const nodes_folder = "nodes";
+const char* const unsaved_popup = "Unsaved changes";
+const char* const program_name = "isoform";
+const char* const untitled_name = "Untitled";
+
+// Panel widths as shares of the window, kept within sizes in which their contents fit.
+constexpr float left_share = 0.20f;
+constexpr float right_share = 0.24f;
+constexpr float create_share = 0.48f;
+constexpr float left_width_min = 250.0f;
+constexpr float left_width_max = 380.0f;
+constexpr float right_width_min = 320.0f;
+constexpr float right_width_max = 460.0f;
+
+std::string utf8(const std::filesystem::path& path)
+{
+   const std::u8string text = path.u8string();
+   return {text.begin(), text.end()};
+}
+
+bool pressed(ImGuiKey key, bool ctrl = false, bool shift = false, bool alt = false)
+{
+   const ImGuiIO& io = ImGui::GetIO();
+   return (io.KeyCtrl == ctrl) && (io.KeyShift == shift) && (io.KeyAlt == alt) && ImGui::IsKeyPressed(key, false);
+}
+}  // namespace
+
+Editor::Editor() : _context{_document, _library, _settings, _commands, _log}
+{
+   const std::filesystem::path settings_path = programFolder() / settings_file;
+   const bool first_start = !std::filesystem::exists(settings_path);
+   _settings.load(settings_path);
+
+   for (const auto& message : _library.loadEmbedded())
+   {
+      _log.add(LogWindow::Level::Error, message);
+   }
+   const std::filesystem::path user_nodes = programFolder() / nodes_folder;
+   for (const auto& message : _library.loadFolder(user_nodes))
+   {
+      _log.add(LogWindow::Level::Error, message);
+   }
+   _log.add(LogWindow::Level::Info, "User nodes are read from " + utf8(user_nodes));
+
+   _document.reset(first_start ? makeDefaultScene(_library) : Scene(), {});
+   _context.focus_point = [this]() { return _viewport.focusPoint(); };
+}
+
+void Editor::initialize(GLFWwindow* window)
+{
+   _window = window;
+   std::string error;
+   if (!_viewport.initialize(error))
+   {
+      _log.add(LogWindow::Level::Error, "Viewport: " + error);
+   }
+   error.clear();
+   if (!_sampler.initialize(error))
+   {
+      _log.add(LogWindow::Level::Error, "Volume sampler: " + error);
+   }
+   updateTitle();
+}
+
+Settings& Editor::settings()
+{
+   return _settings;
+}
+
+void Editor::saveSettings()
+{
+   _settings.save(programFolder() / settings_file);
+}
+
+bool Editor::shouldQuit() const
+{
+   return _quit;
+}
+
+bool Editor::isBusy() const
+{
+   return _stl_dialog.isBusy();
+}
+
+void Editor::post(Command command)
+{
+   _commands.post(command);
+}
+
+void Editor::select(int id)
+{
+   _document.select(id);
+}
+
+void Editor::requestQuit()
+{
+   runOrAskToSave(PendingAction::Quit);
+}
+
+void Editor::frame()
+{
+   _context.hint.clear();
+   if (const auto recent = _menu.draw(_context, _maximized))
+   {
+      _pending_path = *recent;
+      runOrAskToSave(PendingAction::OpenRecent);
+   }
+   _toolbar.draw(_context, _viewport.camera().preset, _maximized);
+   drawDockspace();
+
+   if (_maximized)
+   {
+      const ImGuiViewport* main = ImGui::GetMainViewport();
+      const float top = Toolbar::height();
+      ImGui::SetNextWindowPos({main->WorkPos.x, main->WorkPos.y + top});
+      ImGui::SetNextWindowSize({main->WorkSize.x, main->WorkSize.y - top - StatusBar::height()});
+      _viewport.draw(_context, true);
+   }
+   else
+   {
+      _create_panel.draw(_context);
+      _outliner.draw(_context);
+      _modify_panel.draw(_context);
+      _viewport.draw(_context, false);
+   }
+   _shadertoy_dialog.draw(_context);
+   _stl_dialog.draw(_context, _sampler);
+   _shortcuts.draw();
+   _log.draw();
+   drawUnsavedChangesPrompt();
+   _status_bar.draw(_context, _stl_dialog.progress());
+
+   handleShortcuts();
+   for (const Command command : _commands.take())
+   {
+      run(command);
+   }
+   _document.validateSelection();
+   _document.endFrame(ImGui::IsAnyItemActive() || _viewport.isInteracting());
+   updateTitle();
+}
+
+void Editor::drawDockspace()
+{
+   const ImGuiViewport* main = ImGui::GetMainViewport();
+   const float top = Toolbar::height();
+   ImGui::SetNextWindowPos({main->WorkPos.x, main->WorkPos.y + top});
+   ImGui::SetNextWindowSize({main->WorkSize.x, main->WorkSize.y - top - StatusBar::height()});
+   ImGui::SetNextWindowViewport(main->ID);
+   const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse |
+                                  ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBringToFrontOnFocus |
+                                  ImGuiWindowFlags_NoNavFocus;
+   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
+   ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0);
+   ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
+   ImGui::PushStyleColor(ImGuiCol_WindowBg, theme::app_background);
+   ImGui::Begin("##dockspace", nullptr, flags);
+   ImGui::PopStyleColor();
+   ImGui::PopStyleVar(3);
+   // The id names the layout version, so a changed set of panels gets its own default layout.
+   const ImGuiID dock_id = ImGui::GetID("main_dockspace_v1");
+   if (_reset_layout || (ImGui::DockBuilderGetNode(dock_id) == nullptr))
+   {
+      buildDefaultLayout(dock_id);
+      _reset_layout = false;
+   }
+   ImGui::DockSpace(dock_id, {0, 0}, ImGuiDockNodeFlags_NoWindowMenuButton);
+   ImGui::End();
+}
+
+void Editor::buildDefaultLayout(unsigned int dockspace_id)
+{
+   const ImVec2 size = ImGui::GetMainViewport()->WorkSize;
+   const float left = std::clamp(size.x * left_share, theme::px(left_width_min), theme::px(left_width_max)) / size.x;
+   const float right = std::clamp(size.x * right_share, theme::px(right_width_min), theme::px(right_width_max)) / size.x;
+
+   ImGui::DockBuilderRemoveNode(dockspace_id);
+   ImGui::DockBuilderAddNode(dockspace_id, ImGuiDockNodeFlags_DockSpace);
+   ImGui::DockBuilderSetNodeSize(dockspace_id, size);
+   ImGuiID center = dockspace_id;
+   ImGuiID left_node = ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, left, nullptr, &center);
+   const ImGuiID right_node = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, right / (1.0f - left), nullptr, &center);
+   const ImGuiID outliner_node = ImGui::DockBuilderSplitNode(left_node, ImGuiDir_Down, 1.0f - create_share, nullptr, &left_node);
+   ImGui::DockBuilderDockWindow(panel_names::create, left_node);
+   ImGui::DockBuilderDockWindow(panel_names::scene, outliner_node);
+   ImGui::DockBuilderDockWindow(panel_names::modify, right_node);
+   ImGui::DockBuilderDockWindow(panel_names::viewport, center);
+   ImGui::DockBuilderFinish(dockspace_id);
+}
+
+void Editor::handleShortcuts()
+{
+   const ImGuiIO& io = ImGui::GetIO();
+   const bool popup_open = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+   if (io.WantTextInput || popup_open)
+   {
+      return;
+   }
+   struct Binding
+   {
+      ImGuiKey key;
+      bool ctrl;
+      bool shift;
+      bool alt;
+      Command command;
+   };
+   static const Binding bindings[] = {
+      {ImGuiKey_N, true, false, false, Command::NewScene},
+      {ImGuiKey_O, true, false, false, Command::OpenScene},
+      {ImGuiKey_S, true, false, false, Command::SaveScene},
+      {ImGuiKey_S, true, true, false, Command::SaveSceneAs},
+      {ImGuiKey_Z, true, false, false, Command::Undo},
+      {ImGuiKey_Y, true, false, false, Command::Redo},
+      {ImGuiKey_Z, true, true, false, Command::Redo},
+      {ImGuiKey_G, true, false, false, Command::Group},
+      {ImGuiKey_G, true, true, false, Command::Ungroup},
+      {ImGuiKey_D, true, false, false, Command::Duplicate},
+      {ImGuiKey_Delete, false, false, false, Command::Delete},
+      {ImGuiKey_Escape, false, false, false, Command::SelectNone},
+      {ImGuiKey_Q, false, false, false, Command::ToolSelect},
+      {ImGuiKey_W, false, false, false, Command::ToolMove},
+      {ImGuiKey_E, false, false, false, Command::ToolRotate},
+      {ImGuiKey_R, false, false, false, Command::ToolScale},
+      {ImGuiKey_X, false, false, false, Command::ToggleGizmoSpace},
+      {ImGuiKey_S, false, false, false, Command::ToggleSnap},
+      {ImGuiKey_P, false, false, false, Command::ViewPerspective},
+      {ImGuiKey_T, false, false, false, Command::ViewTop},
+      {ImGuiKey_B, false, false, false, Command::ViewBottom},
+      {ImGuiKey_F, false, false, false, Command::ViewFront},
+      {ImGuiKey_L, false, false, false, Command::ViewLeft},
+      {ImGuiKey_Z, false, false, false, Command::ZoomExtents},
+      {ImGuiKey_W, false, false, true, Command::MaximizeViewport},
+      {ImGuiKey_G, false, false, false, Command::ToggleGrid},
+      {ImGuiKey_E, true, false, false, Command::ExportShadertoy},
+      {ImGuiKey_E, true, true, false, Command::ExportStl},
+      {ImGuiKey_F1, false, false, false, Command::ShowShortcuts},
+   };
+   for (const Binding& binding : bindings)
+   {
+      if (pressed(binding.key, binding.ctrl, binding.shift, binding.alt))
+      {
+         _commands.post(binding.command);
+      }
+   }
+   _viewport.handleNudgeKeys(_context);
+}
+
+void Editor::run(Command command)
+{
+   switch (command)
+   {
+      case Command::NewScene:
+         runOrAskToSave(PendingAction::NewScene);
+         break;
+      case Command::OpenScene:
+         runOrAskToSave(PendingAction::OpenScene);
+         break;
+      case Command::SaveScene:
+         saveScene(false);
+         break;
+      case Command::SaveSceneAs:
+         saveScene(true);
+         break;
+      case Command::Quit:
+         requestQuit();
+         break;
+      case Command::Undo:
+         _document.undo();
+         break;
+      case Command::Redo:
+         _document.redo();
+         break;
+      case Command::Group:
+         scenecommands::groupSelection(_document, _library);
+         break;
+      case Command::Ungroup:
+         scenecommands::ungroupSelection(_document);
+         break;
+      case Command::Duplicate:
+         scenecommands::duplicateSelection(_document);
+         break;
+      case Command::Delete:
+         scenecommands::deleteSelection(_document);
+         break;
+      case Command::SelectNone:
+         _document.select(-1);
+         break;
+      case Command::ToolSelect:
+         _context.tool = Tool::Select;
+         break;
+      case Command::ToolMove:
+         _context.tool = Tool::Move;
+         break;
+      case Command::ToolRotate:
+         _context.tool = Tool::Rotate;
+         break;
+      case Command::ToolScale:
+         _context.tool = Tool::Scale;
+         break;
+      case Command::ToggleGizmoSpace:
+         _settings.gizmo_local = !_settings.gizmo_local;
+         break;
+      case Command::ToggleSnap:
+         _settings.snap_enabled = !_settings.snap_enabled;
+         break;
+      case Command::ViewPerspective:
+         _viewport.setView(ViewPreset::Perspective);
+         break;
+      case Command::ViewTop:
+         _viewport.setView(ViewPreset::Top);
+         break;
+      case Command::ViewBottom:
+         _viewport.setView(ViewPreset::Bottom);
+         break;
+      case Command::ViewFront:
+         _viewport.setView(ViewPreset::Front);
+         break;
+      case Command::ViewLeft:
+         _viewport.setView(ViewPreset::Left);
+         break;
+      case Command::ZoomExtents:
+         _viewport.zoomExtents(_context, _sampler);
+         break;
+      case Command::MaximizeViewport:
+         _maximized = !_maximized;
+         break;
+      case Command::ToggleGrid:
+         _settings.show_grid = !_settings.show_grid;
+         break;
+      case Command::ExportShadertoy:
+         _shadertoy_dialog.open(_viewport.camera());
+         break;
+      case Command::ExportStl:
+         _stl_dialog.open(_context, _sampler);
+         break;
+      case Command::ShowLog:
+         _log.show();
+         break;
+      case Command::ShowShortcuts:
+         _shortcuts.show();
+         break;
+      case Command::ResetLayout:
+         _maximized = false;
+         _reset_layout = true;
+         break;
+   }
+}
+
+void Editor::runOrAskToSave(PendingAction action)
+{
+   _pending = action;
+   if (_document.isModified())
+   {
+      _ask_to_save = true;
+      return;
+   }
+   runPending();
+}
+
+void Editor::runPending()
+{
+   const PendingAction action = std::exchange(_pending, PendingAction::None);
+   switch (action)
+   {
+      case PendingAction::NewScene:
+         newScene();
+         break;
+      case PendingAction::OpenScene:
+         openScene();
+         break;
+      case PendingAction::OpenRecent:
+         openScene(_pending_path);
+         break;
+      case PendingAction::Quit:
+         _quit = true;
+         break;
+      case PendingAction::None:
+         break;
+   }
+}
+
+void Editor::drawUnsavedChangesPrompt()
+{
+   if (_ask_to_save)
+   {
+      ImGui::OpenPopup(unsaved_popup);
+      _ask_to_save = false;
+   }
+   ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
+   if (!ImGui::BeginPopupModal(unsaved_popup, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+   {
+      return;
+   }
+   const std::string name = _document.path().empty() ? std::string(untitled_name) : utf8(_document.path().filename());
+   ImGui::Text("Save the changes to %s first?", name.c_str());
+   ImGui::TextDisabled("Without saving, the changes are lost.");
+   ImGui::Spacing();
+   if (ImGui::Button(ICON_FA_FLOPPY_DISK "  Save"))
+   {
+      ImGui::CloseCurrentPopup();
+      if (saveScene(false))
+      {
+         runPending();
+      }
+      else
+      {
+         _pending = PendingAction::None;
+      }
+   }
+   ImGui::SameLine();
+   if (ImGui::Button("Don't Save"))
+   {
+      ImGui::CloseCurrentPopup();
+      runPending();
+   }
+   ImGui::SameLine();
+   if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape))
+   {
+      ImGui::CloseCurrentPopup();
+      _pending = PendingAction::None;
+   }
+   ImGui::EndPopup();
+}
+
+void Editor::newScene()
+{
+   _document.reset(Scene(), {});
+}
+
+void Editor::openScene()
+{
+   if (const auto path = askForFileToOpen(FileKind::Scene))
+   {
+      openScene(*path);
+   }
+}
+
+void Editor::openScene(const std::filesystem::path& path)
+{
+   Scene scene;
+   std::string error;
+   if (!loadScene(path, _library, scene, error))
+   {
+      _log.add(LogWindow::Level::Error, "Could not open " + utf8(path) + ": " + error);
+      return;
+   }
+   _document.reset(scene, path);
+   _settings.addRecentFile(path);
+   saveSettings();
+   _commands.post(Command::ZoomExtents);
+}
+
+bool Editor::saveScene(bool choose_path)
+{
+   std::filesystem::path path = _document.path();
+   if (choose_path || path.empty())
+   {
+      const std::wstring suggestion = path.empty() ? std::wstring(L"scene.isoform") : path.filename().wstring();
+      const auto chosen = askForFileToSave(FileKind::Scene, suggestion);
+      if (!chosen.has_value())
+      {
+         return false;
+      }
+      path = *chosen;
+   }
+   std::string error;
+   if (!::saveScene(path, _document.scene(), _library, error))
+   {
+      _log.add(LogWindow::Level::Error, "Could not save " + utf8(path) + ": " + error);
+      return false;
+   }
+   _document.markSaved(path);
+   _settings.addRecentFile(path);
+   saveSettings();
+   return true;
+}
+
+void Editor::updateTitle()
+{
+   const std::string name = _document.path().empty() ? std::string(untitled_name) : utf8(_document.path().filename());
+   const std::string title = name + (_document.isModified() ? "*" : "") + " - " + program_name;
+   if ((title != _title) && (_window != nullptr))
+   {
+      _title = title;
+      glfwSetWindowTitle(_window, title.c_str());
+   }
+}
