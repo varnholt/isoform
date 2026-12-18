@@ -5,7 +5,9 @@
 // Functions:
 //   float raymarch(vec3 ro, vec3 rd, float t_min, float t_max)  distance along the ray to the surface, or -1.0
 //   vec3 sceneNormal(vec3 p, float t)                           surface normal; t (ray distance) scales the epsilon
-//   vec3 shadeSurface(vec3 p, vec3 n, vec3 rd, Surface s)       lit colour in linear space
+//   vec3 shadeSurface(vec3 p, vec3 n, vec3 rd, Surface s, float hit_tolerance)
+//                                                               lit colour in linear space; hit_tolerance is how far
+//                                                               from the surface the march may have stopped
 //   vec3 shadeHit(vec3 ro, vec3 rd, float t, float t_max, vec3 n, Surface s, out vec3 behind)
 //                                                               lit colour seen along a ray from its first hit,
 //                                                               looking through see-through surfaces; behind is how
@@ -96,14 +98,14 @@ float passThrough(vec3 ro, vec3 rd, float t, float t_max)
    return t;
 }
 
-float softShadow(vec3 ro, vec3 rd, float t_max)
+float softShadow(vec3 ro, vec3 rd, float t_min, float t_max)
 {
    // iq's soft shadow: the closest miss along the ray decides the penumbra. Glass lets part of the light through,
    // and the penumbra gathered while approaching it is dropped, so it casts a lighter shadow without dark rims.
    float penumbra = 1.0;
    float light = 1.0;
    int see_through_left = SEE_THROUGH_SHADOW_LAYERS;
-   float t = 0.05;
+   float t = t_min;
    for (int i = 0; i < 64; i++)
    {
       vec3 p = ro + rd * t;
@@ -139,13 +141,15 @@ vec3 background(vec3 rd)
    return mix(vec3(0.16, 0.17, 0.19), vec3(0.34, 0.37, 0.42), up);
 }
 
-vec3 shadeSurface(vec3 p, vec3 n, vec3 rd, Surface s)
+vec3 shadeSurface(vec3 p, vec3 n, vec3 rd, Surface s, float hit_tolerance)
 {
    vec3 key_direction = LIGHT_KEY_DIRECTION;
    vec3 fill_direction = LIGHT_FILL_DIRECTION;
    vec3 v = -rd;
    float ao = ambientOcclusion(p, n);
-   float shadow = softShadow(p + n * 0.01, key_direction, 1000.0);
+   // the march stops within its tolerance of the surface, on either side, and further where a modifier shrinks the
+   // distance; a shadow ray starting closer than a few tolerances could start inside and shadow a lit face in spots
+   float shadow = softShadow(p + n * 0.01, key_direction, max(0.05, 4.0 * hit_tolerance), 1000.0);
 
    // simple metal/rough model: Lambert diffuse, Blinn-Phong highlight whose width follows roughness
    vec3 h = normalize(key_direction + v);
@@ -178,7 +182,7 @@ vec3 shadeHit(vec3 ro, vec3 rd, float t, float t_max, vec3 n, Surface s, out vec
       {
          s.transmission = 0.0;
       }
-      color += behind * shadeSurface(ro + rd * t, n, rd, s);
+      color += behind * shadeSurface(ro + rd * t, n, rd, s, hitTolerance(t));
       if (s.transmission <= 0.0)
       {
          behind = vec3(0.0);
