@@ -375,6 +375,8 @@ private:
 
    std::string entryFunctionName(const NodeType& type, const char* entry) const
    {
+      // registering here keeps names valid whatever order the caller's arguments are evaluated in
+      markUsed(type);
       return std::string(entryNamesFor(type.kind).prefix) + "_" + _tokens.at(type.id) + "_" + entry;
    }
 
@@ -455,7 +457,7 @@ private:
       return type;
    }
 
-   void markUsed(const NodeType& type)
+   void markUsed(const NodeType& type) const
    {
       if (_used_types.count(type.id) != 0)
       {
@@ -921,9 +923,10 @@ private:
    const NodeLibrary& _library;
    ParameterBinding _binding;
    const ObjectBoundsMap* _bounds = nullptr;
-   std::map<std::string, const NodeType*> _used_types;  //!< sorted by id, so the code order depends on structure only
-   std::map<std::string, std::string> _tokens;          //!< node id -> identifier token in function names
-   std::set<std::string> _taken_tokens;
+   // filled lazily while names are handed out, also from const code paths; argument order must not matter
+   mutable std::map<std::string, const NodeType*> _used_types;  //!< sorted by id, so the code order depends on structure only
+   mutable std::map<std::string, std::string> _tokens;          //!< node id -> identifier token in function names
+   mutable std::set<std::string> _taken_tokens;
    std::string _objects_code;
    std::vector<float> _parameters;
    std::vector<std::string> _errors;
