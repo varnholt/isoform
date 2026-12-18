@@ -378,6 +378,15 @@ std::optional<NodeType> parseNodeType(std::string_view text, NodeKind kind, std:
          type.mode = *mode;
          has_mode = true;
       }
+      else if (key == "space")
+      {
+         if ((value != "parent") && (value != "local"))
+         {
+            error = located(origin, line_number, "unknown @space '" + std::string(value) + "' (expected parent or local)");
+            return std::nullopt;
+         }
+         type.parent_space = (value == "parent");
+      }
       else if (key == "blend")
       {
          if (!isIdentifier(value))
@@ -452,6 +461,11 @@ std::optional<NodeType> parseNodeType(std::string_view text, NodeKind kind, std:
          }
          break;
       case NodeKind::Modifier:
+         if (type.parent_space && (!type.has_warp || type.has_warp2d || type.has_adjust2d || type.has_lift))
+         {
+            error = unlocated(origin, "@space parent needs a 3D modifier: 'vec3 warp(vec3 p)', no 2D entries and no lift");
+            return std::nullopt;
+         }
          if (!type.has_warp && !type.has_adjust && !type.has_warp2d && !type.has_adjust2d && !type.has_lift)
          {
             error = unlocated(

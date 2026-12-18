@@ -37,6 +37,8 @@ enum class BooleanMode
 ///   // @order 10                  place in its category (lower first); a category sits where its first node does
 ///   // @mode union                operations only: union | subtract | intersect
 ///   // @blend smooth              operations only: blend style id, e.g. sharp | smooth | chamfer
+///   // @space parent              modifiers only: warp in the parent's space, before the object's own move, turn and
+///                                 scale, on the side of the parent's axes where the object's pivot is (default: local)
 ///   // @param size vec3 length 20 20 20 min=0 max=100 label="Size"
 ///   // @create base(size.x, size.y) height(size.z)   primitives and profiles: drag creation steps (creationsteps.h)
 /// Profiles (library/profiles) define float sdf2d(vec2 p). A shape whose base is a profile needs exactly one lift
@@ -68,6 +70,7 @@ struct NodeType
    bool has_sdf2d = false;     //!< profile entry point found
    bool has_warp2d = false;    //!< 2D modifier: vec2 warp2d(vec2 p), works below a lift on a profile's stack
    bool has_adjust2d = false;  //!< 2D modifier: float adjust2d(float d, vec2 p)
+   bool parent_space = false;  //!< modifier works in the parent's space, before the object's transform (@space parent)
    bool has_material = false;  //!< material entry point found
    bool has_mask = false;      //!< mask entry point found
    bool has_lift = false;      //!< lift modifier: float lift(vec3 p) turns the 2D profile below it into a solid by

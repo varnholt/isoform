@@ -768,12 +768,13 @@ private:
       const char* warp,
       const char* point_type,
       const std::string& top,
-      std::string& statements
+      std::string& statements,
+      const std::string& prefix = "q"
    ) const
    {
       const auto count = calls.size();
       std::vector<std::string> levels(count + 1);
-      levels[count] = "q" + std::to_string(count);
+      levels[count] = prefix + std::to_string(count);
       statements += "   " + std::string(point_type) + " " + levels[count] + " = " + top + ";\n";
       for (auto i = count; i-- > 0;)
       {
@@ -783,10 +784,43 @@ private:
             levels[i] = levels[i + 1];
             continue;
          }
-         levels[i] = "q" + std::to_string(i);
+         levels[i] = prefix + std::to_string(i);
          statements += "   " + std::string(point_type) + " " + levels[i] + " = " + entryFunctionName(*calls[i].type, warp) + "(" +
                        levels[i + 1] + calls[i].arguments + ");\n";
       }
+      return levels;
+   }
+
+   /// \brief writes the statements that warp the point p in the parent's space, before the object's transform, and
+   /// leave the result in p. Each warp sees the point mirrored onto the positive side of every parent axis the object's
+   /// pivot lies below, and the result is mirrored back, so a Mirror copies the object to the other side of the parent's
+   /// axis whichever side it was placed on.
+   /// \return the points before and after each warp, as warpChain returns them
+   std::vector<std::string> parentWarps(const SceneObject& object, const std::vector<NodeCall>& calls, std::string& statements)
+   {
+      if (calls.empty())
+      {
+         return {"p"};
+      }
+      const auto& position = object.transform.position;
+      std::string side;
+      if (_binding == ParameterBinding::Live)
+      {
+         side = "(step(0.0, " + vector3(position) + ") * 2.0 - 1.0)";
+      }
+      else if (glm::any(glm::lessThan(position, glm::vec3(0.0f))))
+      {
+         side = vector3(glm::vec3(position.x < 0.0f ? -1.0f : 1.0f, position.y < 0.0f ? -1.0f : 1.0f, position.z < 0.0f ? -1.0f : 1.0f));
+      }
+      if (side.empty())
+      {
+         const auto levels = warpChain(calls, "warp", "vec3", "p", statements, "r");
+         statements += "   p = " + levels[0] + ";\n";
+         return levels;
+      }
+      statements += "   vec3 side = " + side + ";\n";
+      const auto levels = warpChain(calls, "warp", "vec3", "side * p", statements, "r");
+      statements += "   p = side * " + levels[0] + ";\n";
       return levels;
    }
 
@@ -894,11 +928,16 @@ private:
       const auto is_profile = is_shape && (shape_type->kind == NodeKind::Profile);
       std::vector<NodeCall> calls_2d;
       std::vector<NodeCall> calls;
+      std::vector<NodeCall> parent_calls;
       std::optional<NodeCall> lift;
       for (const auto& [type, instance] : modifiers)
       {
          auto call = makeCall(*type, *instance);
-         if (is_profile && !lift && type->isLift())
+         if (type->parent_space)
+         {
+            parent_calls.push_back(std::move(call));
+         }
+         else if (is_profile && !lift && type->isLift())
          {
             lift = std::move(call);
          }
@@ -909,6 +948,7 @@ private:
       }
 
       std::string points;
+      const auto parent_levels = parentWarps(object, parent_calls, points);
       const auto levels = warpChain(calls, "warp", "vec3", localPoint(object.transform), points);
 
       std::string distance_body;
@@ -936,6 +976,8 @@ private:
          distance_body += "   d *= " + *factor + ";\n";
          surface_body += "   s.distance *= " + *factor + ";\n";
       }
+      distance_body += adjustChain(parent_calls, "adjust", parent_levels, "d");
+      surface_body += adjustChain(parent_calls, "adjust", parent_levels, "s.distance");
 
       _objects_code += "float obj_" + name + "(vec3 p)\n{\n" + points + distance_body + "   return d;\n}\n\n";
       _objects_code += "Surface objs_" + name + "(vec3 p)\n{\n" + points + surface_body + "   return s;\n}\n\n";

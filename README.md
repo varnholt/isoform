@@ -58,7 +58,9 @@ float sdf(vec3 p)
 
 - Primitives define `float sdf(vec3 p)`.
 - Modifiers define `vec3 warp(vec3 p)` (change the point before the shape is evaluated) and/or
-  `float adjust(float d, vec3 p)` (change the distance afterwards).
+  `float adjust(float d, vec3 p)` (change the distance afterwards). They work in the object's own space;
+  `@space parent` makes one work in the parent's space instead, before the object is moved and turned
+  (Mirror does this, so it mirrors across the parent's axes like 3ds Max's Symmetry at the world origin).
 - Operations define `float combine(float a, float b)` and optionally `float weight(float a, float b)`
   (how much of b's material shows), plus `@mode union|subtract|intersect` and `@blend <style>`.
 - `@create` lists the drag creation steps, as in 3ds Max: the first is a press and drag (`base(x, y)`
