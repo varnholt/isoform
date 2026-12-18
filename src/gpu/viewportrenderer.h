@@ -27,6 +27,15 @@ struct ViewportSettings
    float resolution_scale = 1.0f;  //!< below 1 while the user drags, so the view stays fluid
 };
 
+/// \brief how far a scene program building in the background has come.
+struct SceneBuildProgress
+{
+   bool building = false;
+   float seconds = 0.0f;                   //!< since the build was asked for, or since it started
+   std::optional<float> expected_seconds;  //!< from an earlier build of a similar size
+   bool showing_previous = false;          //!< the last scene is drawn until the new one is ready; otherwise only the grid
+};
+
 /// \brief draws the scene by raymarching its generated code into an offscreen image the editor shows.
 class ViewportRenderer
 {
@@ -40,6 +49,19 @@ public:
    /// \brief takes the scene code (Live binding). Recompiles only when the code changed; otherwise uploads the parameters.
    /// \return false when the shader does not compile; the last good shader stays in use
    bool setScene(const GeneratedScene& scene);
+
+   /// \brief takes the scene code like setScene but never waits for the driver: new code is built in the background
+   /// (see LatestShaderBuild) while the last program keeps drawing with its own parameters. Call pollScene() every frame.
+   /// \param keep_previous false draws only the grid until the new program is ready, e.g. after opening another file
+   /// \return false when this code already failed to compile (see compileError); it is not built again
+   bool requestScene(const GeneratedScene& scene, bool keep_previous);
+
+   /// \brief moves the background build along and switches to its program once it is ready.
+   /// \return true or false when a build finished in this call, false meaning it failed (see compileError)
+   std::optional<bool> pollScene();
+
+   /// \brief returns whether a program builds in the background, and for how long.
+   SceneBuildProgress sceneBuildProgress() const;
 
    /// \brief returns the compiler log of the last failed compile, empty when the shader is fine.
    const std::string& compileError() const;

@@ -28,6 +28,9 @@ public:
    /// \brief returns a number that grows with every change, undo and redo; the viewport rebuilds its shader on a new value.
    int revision() const;
 
+   /// \brief returns a number that grows with every reset(), i.e. with every New and Open.
+   int generation() const;
+
    /// \brief returns the selected objects; the last one is the primary selection the gizmo and Modify panel show.
    const std::vector<int>& selection() const;
 
@@ -82,6 +85,7 @@ private:
    std::deque<State> _undo;
    std::vector<State> _redo;
    int _revision = 0;
+   int _generation = 0;
    int _next_stamp = 0;
    int _saved_stamp = 0;
    std::filesystem::path _path;

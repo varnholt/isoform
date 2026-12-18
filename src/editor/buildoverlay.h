@@ -1,0 +1,15 @@
+#ifndef BUILDOVERLAY_H
+#define BUILDOVERLAY_H
+
+#include <glm/vec2.hpp>
+
+#include "gpu/viewportrenderer.h"
+
+namespace buildoverlay
+{
+/// \brief while the scene shader builds: dims the view and shows a small box with the time so far and a bar.
+/// The bar fills toward an estimate when an earlier build of a similar size was timed, and sweeps otherwise.
+void draw(const SceneBuildProgress& progress, const glm::vec2& origin, const glm::vec2& size);
+}  // namespace buildoverlay
+
+#endif  // BUILDOVERLAY_H

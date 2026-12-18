@@ -160,7 +160,13 @@ void Document::reset(const Scene& scene, const std::filesystem::path& path)
    _redo.clear();
    _path = path;
    ++_revision;
+   ++_generation;
    _saved_stamp = _current.stamp;
+}
+
+int Document::generation() const
+{
+   return _generation;
 }
 
 const std::filesystem::path& Document::path() const

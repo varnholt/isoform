@@ -28,6 +28,9 @@ public:
    /// \brief returns the box around all visible objects, if every visible object is measured.
    std::optional<Bounds> sceneBounds() const;
 
+   /// \brief returns true when every visible object has been measured since its last change.
+   bool isComplete() const;
+
    /// \brief forgets every measurement, e.g. after loading another scene.
    void clear();
 
@@ -36,6 +39,7 @@ private:
    ObjectBoundsMap _bounds;
    std::unordered_map<int, std::size_t> _signatures;  //!< hash of an object's code and values when it was measured
    std::optional<Bounds> _scene_bounds;
+   bool _complete = false;
 };
 
 #endif  // SCENEBOUNDS_H

@@ -3,9 +3,41 @@
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
 
+#include <utility>
+
 #define GL_DEFINE_FUNCTION(return_type, name, parameters) PFN_##name name = nullptr;
 GL_FUNCTION_LIST(GL_DEFINE_FUNCTION)
 #undef GL_DEFINE_FUNCTION
+
+namespace
+{
+// lets the driver use as many threads as it likes
+constexpr GLuint any_thread_count = 0xFFFFFFFF;
+
+using PFN_glMaxShaderCompilerThreads = void(GL_LOADER_CALL*)(GLuint count);
+
+bool parallel_shader_compile = false;
+
+// turns on GL_KHR_parallel_shader_compile, or its older ARB form, when the driver has it
+bool enableParallelShaderCompile()
+{
+   for (const auto& [extension, function] :
+        {std::pair{"GL_KHR_parallel_shader_compile", "glMaxShaderCompilerThreadsKHR"},
+         std::pair{"GL_ARB_parallel_shader_compile", "glMaxShaderCompilerThreadsARB"}})
+   {
+      if (glfwExtensionSupported(extension) == GLFW_FALSE)
+      {
+         continue;
+      }
+      if (const auto set_threads = reinterpret_cast<PFN_glMaxShaderCompilerThreads>(glfwGetProcAddress(function)))
+      {
+         set_threads(any_thread_count);
+         return true;
+      }
+   }
+   return false;
+}
+}  // namespace
 
 bool loadGlFunctions(std::string& missing)
 {
@@ -20,5 +52,11 @@ bool loadGlFunctions(std::string& missing)
    GL_FUNCTION_LIST(GL_LOAD_FUNCTION)
 #undef GL_LOAD_FUNCTION
 
+   parallel_shader_compile = enableParallelShaderCompile();
    return missing.empty();
+}
+
+bool hasParallelShaderCompile()
+{
+   return parallel_shader_compile;
 }

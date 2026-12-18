@@ -55,6 +55,7 @@ constexpr GLenum GL_COMPUTE_SHADER = 0x91B9;
 constexpr GLenum GL_COMPILE_STATUS = 0x8B81;
 constexpr GLenum GL_LINK_STATUS = 0x8B82;
 constexpr GLenum GL_INFO_LOG_LENGTH = 0x8B84;
+constexpr GLenum GL_COMPLETION_STATUS_KHR = 0x91B1;
 constexpr GLenum GL_FRAMEBUFFER = 0x8D40;
 constexpr GLenum GL_COLOR_ATTACHMENT0 = 0x8CE0;
 constexpr GLenum GL_COLOR_ATTACHMENT1 = 0x8CE1;
@@ -151,8 +152,13 @@ constexpr GLbitfield GL_BUFFER_UPDATE_BARRIER_BIT = 0x00000200;
 GL_FUNCTION_LIST(GL_DECLARE_FUNCTION)
 #undef GL_DECLARE_FUNCTION
 
-/// \brief loads every function above through GLFW; needs a current OpenGL 4.5 context.
+/// \brief loads every function above through GLFW; needs a current OpenGL 4.5 context. Also lets the driver build
+/// shaders on its own threads when it offers GL_KHR_parallel_shader_compile.
 /// \return false when the driver lacks some; missing then lists their names
 bool loadGlFunctions(std::string& missing);
+
+/// \brief returns true when the driver builds shaders in the background, so GL_COMPLETION_STATUS_KHR can be polled
+/// instead of waiting for a compile or link to finish. Valid after loadGlFunctions.
+bool hasParallelShaderCompile();
 
 #endif  // GL_H

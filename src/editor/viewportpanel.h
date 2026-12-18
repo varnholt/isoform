@@ -60,6 +60,9 @@ public:
    /// \brief returns the shader compile problems of the last scene update, empty when it is fine.
    const std::string& sceneError() const;
 
+   /// \brief returns true while the scene shader builds in the background, so frames keep coming for the overlay.
+   bool isBuildingShader() const;
+
 private:
    enum class Drag
    {
@@ -76,6 +79,7 @@ private:
    bool drawGizmo(EditorContext& context, const glm::vec2& origin, const glm::vec2& size);
    void drawViewCube(const glm::vec2& origin, const glm::vec2& size);
    void faceView(const glm::vec3& normal);
+   void frameBounds(const Bounds& bounds);
    void acceptDrop(EditorContext& context);
    std::pair<glm::vec3, glm::vec3> rayAt(const glm::vec2& mouse) const;
    void runTool(EditorContext& context, const ViewportToolExtension& tool, const glm::vec2& origin, const glm::vec2& size, bool hovered);
@@ -87,7 +91,10 @@ private:
    ViewportRenderer _renderer;
    OrbitCamera _camera;
    int _scene_revision = -1;
+   int _scene_generation = -1;
    std::string _scene_error;
+   std::string _generator_errors;  //!< problems of the requested scene code, shown once it is in use
+   bool _zoom_pending = false;     //!< zoom extents waits for the measured boxes instead of measuring itself
    Drag _drag = Drag::None;
    glm::vec3 _orbit_pivot{0.0f};
    glm::vec2 _drag_start{0.0f};

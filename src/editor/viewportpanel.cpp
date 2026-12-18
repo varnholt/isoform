@@ -16,6 +16,7 @@
 #include <utility>
 
 #include "core/shadergenerator.h"
+#include "editor/buildoverlay.h"
 #include "editor/createpanel.h"
 #include "editor/materialspanel.h"
 #include "editor/modelingtools.h"
@@ -143,22 +144,58 @@ void ViewportPanel::updateScene(EditorContext& context)
 {
    // New measurements let the shader skip more empty space, so they count as a change too.
    const std::size_t bounds_count = (_bounds != nullptr) ? _bounds->objectBounds().size() : 0;
-   if ((context.document.revision() == _scene_revision) && (bounds_count == _bounds_count))
+   if ((context.document.revision() != _scene_revision) || (bounds_count != _bounds_count))
    {
-      return;
+      // After New or Open the last scene has nothing to do with the new one, so only the grid shows until it is built.
+      const bool same_document = (context.document.generation() == _scene_generation);
+      _scene_revision = context.document.revision();
+      _scene_generation = context.document.generation();
+      _bounds_count = bounds_count;
+      const GeneratedScene generated = generateSceneCode(
+         context.document.scene(), context.library, ParameterBinding::Live, (_bounds != nullptr) ? &_bounds->objectBounds() : nullptr
+      );
+      _generator_errors = joined(generated.errors);
+      if (!_renderer.requestScene(generated, same_document))
+      {
+         _scene_error = _renderer.compileError();
+      }
+      else if (!_renderer.sceneBuildProgress().building)
+      {
+         _scene_error = _generator_errors;
+      }
    }
-   _scene_revision = context.document.revision();
-   _bounds_count = bounds_count;
-   const GeneratedScene generated = generateSceneCode(
-      context.document.scene(), context.library, ParameterBinding::Live, (_bounds != nullptr) ? &_bounds->objectBounds() : nullptr
-   );
-   if (!_renderer.setScene(generated))
+
+   if (const auto built = _renderer.pollScene())
    {
-      _scene_error = _renderer.compileError();
-      context.log.add(LogWindow::Level::Error, "Viewport shader: " + _scene_error);
-      return;
+      if (*built)
+      {
+         _scene_error = _generator_errors;
+      }
+      else
+      {
+         _scene_error = _renderer.compileError();
+         context.log.add(LogWindow::Level::Error, "Viewport shader: " + _scene_error);
+      }
    }
-   _scene_error = joined(generated.errors);
+
+   if (_zoom_pending && (_bounds != nullptr) && _bounds->isComplete())
+   {
+      _zoom_pending = false;
+      const std::optional<Bounds> known = _bounds->sceneBounds();
+      if (known.has_value())
+      {
+         frameBounds(*known);
+      }
+      else
+      {
+         _camera.frame(glm::vec3(0.0f), default_frame_radius_mm);
+      }
+   }
+}
+
+bool ViewportPanel::isBuildingShader() const
+{
+   return _renderer.sceneBuildProgress().building;
 }
 
 void ViewportPanel::draw(EditorContext& context, bool maximized)
@@ -212,6 +249,7 @@ void ViewportPanel::drawContents(EditorContext& context)
    acceptDrop(context);
    const bool gizmo_hovered = drawGizmo(context, _origin, _size);
    drawViewCube(_origin, _size);
+   buildoverlay::draw(_renderer.sceneBuildProgress(), _origin, _size);
    drawOverlay(context, _origin, _size);
    handleMouse(context, _origin, _size, gizmo_hovered);
 }
@@ -757,6 +795,7 @@ void ViewportPanel::handleNudgeKeys(EditorContext& context)
 
 void ViewportPanel::zoomExtents(EditorContext& context, VolumeSampler& sampler)
 {
+   _zoom_pending = false;
    const Scene& scene = context.document.scene();
    const int primary = context.document.primary();
    const bool has_selection = (scene.find(primary) != nullptr);
@@ -766,7 +805,13 @@ void ViewportPanel::zoomExtents(EditorContext& context, VolumeSampler& sampler)
       const std::optional<Bounds> known = has_selection ? _bounds->boundsOf(primary) : _bounds->sceneBounds();
       if (known.has_value())
       {
-         _camera.frame((known->min + known->max) * 0.5f, std::max(glm::length(known->max - known->min) * 0.5f, min_frame_radius_mm));
+         frameBounds(*known);
+         return;
+      }
+      if (!has_selection && !_bounds->isComplete())
+      {
+         // Measuring a whole big scene here would hold the editor up; the boxes being measured anyway will do.
+         _zoom_pending = true;
          return;
       }
    }
@@ -776,8 +821,7 @@ void ViewportPanel::zoomExtents(EditorContext& context, VolumeSampler& sampler)
    const std::optional<Bounds> bounds = sampler.findBounds(code, scenecommands::searchBox(target), error);
    if (bounds.has_value())
    {
-      const glm::vec3 center = (bounds->min + bounds->max) * 0.5f;
-      _camera.frame(center, std::max(glm::length(bounds->max - bounds->min) * 0.5f, min_frame_radius_mm));
+      frameBounds(*bounds);
       return;
    }
    if (!error.empty())
@@ -786,4 +830,9 @@ void ViewportPanel::zoomExtents(EditorContext& context, VolumeSampler& sampler)
    }
    const glm::vec3 center = has_selection ? glm::vec3(scene.worldMatrix(primary)[3]) : glm::vec3(0.0f);
    _camera.frame(center, default_frame_radius_mm);
+}
+
+void ViewportPanel::frameBounds(const Bounds& bounds)
+{
+   _camera.frame((bounds.min + bounds.max) * 0.5f, std::max(glm::length(bounds.max - bounds.min) * 0.5f, min_frame_radius_mm));
 }

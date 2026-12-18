@@ -12,6 +12,7 @@
 #include "core/embeddedfiles.h"
 #include "core/scene.h"
 #include "gpu/gl.h"
+#include "gpu/latestshaderbuild.h"
 #include "gpu/shaderprogram.h"
 
 namespace
@@ -44,6 +45,37 @@ struct SceneUniforms
    GLint selected_id = -1;
    GLint hovered_id = -1;
 };
+
+// a scene program with the locations of its uniforms
+struct SceneShader
+{
+   ShaderProgram program;
+   SceneUniforms uniforms;
+   std::string code;
+
+   void take(ShaderProgram built, const std::string& built_code)
+   {
+      program = std::move(built);
+      uniforms.inverse_view_projection = program.uniformLocation("u_inverse_view_projection");
+      uniforms.resolution = program.uniformLocation("u_resolution");
+      uniforms.show_grid = program.uniformLocation("u_show_grid");
+      uniforms.grid_spacing = program.uniformLocation("u_grid_spacing");
+      uniforms.selected_id = program.uniformLocation("u_selected_id");
+      uniforms.hovered_id = program.uniformLocation("u_hovered_id");
+      code = built_code;
+   }
+};
+
+// starts building the viewport program for some scene code
+void startSceneBuild(ProgramBuild& build, const std::string& code)
+{
+   const auto shading = embeddedText("shaders/shading.glsl");
+   const auto viewport_main = embeddedText("shaders/viewport.glsl");
+   const auto fullscreen = embeddedText("shaders/fullscreen.glsl");
+   build.startGraphics(
+      {glsl_version, fullscreen}, {glsl_version, scene_code_line, code, shading_line, shading, viewport_main_line, viewport_main}
+   );
+}
 
 struct CompositeUniforms
 {
@@ -86,11 +118,12 @@ std::pair<glm::vec3, glm::vec3> rayThrough(const glm::mat4& inverse_view_project
 
 struct ViewportRenderer::Impl
 {
-   ShaderProgram scene_program;
+   SceneShader scene_shader;  //!< the program in use; its parameters are in the parameter buffer
+   SceneShader grid_shader;   //!< draws only the grid while no scene program is ready
+   LatestShaderBuild background{startSceneBuild};
+   std::vector<float> background_parameters;  //!< parameters for the code being built, uploaded when it is ready
    ShaderProgram composite_program;
-   SceneUniforms scene_uniforms;
    CompositeUniforms composite_uniforms;
-   std::string scene_code;   //!< code of the program in use
    std::string failed_code;  //!< code of the last failed compile, so it is not retried every frame
    std::string compile_error;
 
@@ -111,7 +144,7 @@ struct ViewportRenderer::Impl
    glm::mat4 last_inverse_view_projection{1.0f};
    bool has_frame = false;
 
-   bool compileScene(const std::string& code, std::string& log);
+   bool compileScene(SceneShader& shader, const std::string& code, std::string& log);
    void resizeTargets(const glm::ivec2& scene, const glm::ivec2& output);
    void uploadParameters(const std::vector<float>& parameters);
    glm::ivec2 sceneTexel(int x, int y) const;
@@ -119,28 +152,16 @@ struct ViewportRenderer::Impl
    void release();
 };
 
-bool ViewportRenderer::Impl::compileScene(const std::string& code, std::string& log)
+bool ViewportRenderer::Impl::compileScene(SceneShader& shader, const std::string& code, std::string& log)
 {
-   const auto shading = embeddedText("shaders/shading.glsl");
-   const auto viewport_main = embeddedText("shaders/viewport.glsl");
-   const auto fullscreen = embeddedText("shaders/fullscreen.glsl");
-
+   ProgramBuild build;
+   startSceneBuild(build, code);
    ShaderProgram program;
-   if (!program.buildGraphics(
-          {glsl_version, fullscreen}, {glsl_version, scene_code_line, code, shading_line, shading, viewport_main_line, viewport_main}, log
-       ))
+   if (!build.finish(program, log))
    {
       return false;
    }
-
-   scene_program = std::move(program);
-   scene_uniforms.inverse_view_projection = scene_program.uniformLocation("u_inverse_view_projection");
-   scene_uniforms.resolution = scene_program.uniformLocation("u_resolution");
-   scene_uniforms.show_grid = scene_program.uniformLocation("u_show_grid");
-   scene_uniforms.grid_spacing = scene_program.uniformLocation("u_grid_spacing");
-   scene_uniforms.selected_id = scene_program.uniformLocation("u_selected_id");
-   scene_uniforms.hovered_id = scene_program.uniformLocation("u_hovered_id");
-   scene_code = code;
+   shader.take(std::move(program), code);
    return true;
 }
 
@@ -259,21 +280,22 @@ bool ViewportRenderer::initialize(std::string& error)
    _impl->composite_uniforms.output_size = _impl->composite_program.uniformLocation("u_output_size");
    _impl->composite_uniforms.selected_id = _impl->composite_program.uniformLocation("u_selected_id");
 
-   // until the editor hands over a scene, an empty one shows the grid
+   // until the editor hands over a scene, and while a new one builds without the old one, an empty one shows the grid
    const auto empty_scene = generateSceneCode(Scene(), NodeLibrary(), ParameterBinding::Live);
-   return _impl->compileScene(empty_scene.code, error);
+   return _impl->compileScene(_impl->grid_shader, empty_scene.code, error);
 }
 
 bool ViewportRenderer::setScene(const GeneratedScene& scene)
 {
-   if (scene.code != _impl->scene_code)
+   _impl->background.cancel();
+   if (scene.code != _impl->scene_shader.code)
    {
       if (scene.code == _impl->failed_code)
       {
          return false;
       }
       std::string log;
-      if (!_impl->compileScene(scene.code, log))
+      if (!_impl->compileScene(_impl->scene_shader, scene.code, log))
       {
          // the parameters belong to the new code, so the old program keeps its old parameters too
          _impl->failed_code = scene.code;
@@ -287,6 +309,63 @@ bool ViewportRenderer::setScene(const GeneratedScene& scene)
    return true;
 }
 
+bool ViewportRenderer::requestScene(const GeneratedScene& scene, bool keep_previous)
+{
+   if (!keep_previous)
+   {
+      _impl->scene_shader = SceneShader();
+   }
+   if (scene.code == _impl->scene_shader.code)
+   {
+      // the program in use fits, so whatever was building is outdated
+      _impl->background.cancel();
+      _impl->uploadParameters(scene.parameters);
+      return true;
+   }
+   if (scene.code == _impl->failed_code)
+   {
+      _impl->background.cancel();
+      return false;
+   }
+   // the program in use keeps its own parameters until the new one is ready
+   _impl->background.request(scene.code);
+   _impl->background_parameters = scene.parameters;
+   return true;
+}
+
+std::optional<bool> ViewportRenderer::pollScene()
+{
+   auto result = _impl->background.poll();
+   if (!result)
+   {
+      return std::nullopt;
+   }
+   if (!result->program.isValid())
+   {
+      _impl->failed_code = result->code;
+      _impl->compile_error = result->log;
+      return false;
+   }
+   _impl->scene_shader.take(std::move(result->program), result->code);
+   _impl->uploadParameters(_impl->background_parameters);
+   _impl->failed_code.clear();
+   _impl->compile_error.clear();
+   return true;
+}
+
+SceneBuildProgress ViewportRenderer::sceneBuildProgress() const
+{
+   SceneBuildProgress progress;
+   progress.building = _impl->background.isBusy();
+   if (progress.building)
+   {
+      progress.seconds = _impl->background.elapsedSeconds();
+      progress.expected_seconds = _impl->background.expectedSeconds();
+      progress.showing_previous = _impl->scene_shader.program.isValid();
+   }
+   return progress;
+}
+
 const std::string& ViewportRenderer::compileError() const
 {
    return _impl->compile_error;
@@ -294,7 +373,8 @@ const std::string& ViewportRenderer::compileError() const
 
 void ViewportRenderer::render(int width, int height, const ViewportCamera& camera, const ViewportSettings& settings)
 {
-   if ((width <= 0) || (height <= 0) || !_impl->scene_program.isValid())
+   const auto& shader = _impl->scene_shader.program.isValid() ? _impl->scene_shader : _impl->grid_shader;
+   if ((width <= 0) || (height <= 0) || !shader.program.isValid())
    {
       return;
    }
@@ -316,8 +396,8 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
 
    // pass 1: raymarch the scene into colour and pick targets
    const auto inverse_view_projection = glm::inverse(camera.projection * camera.view);
-   const auto scene_program = _impl->scene_program.id();
-   const auto& scene_uniforms = _impl->scene_uniforms;
+   const auto scene_program = shader.program.id();
+   const auto& scene_uniforms = shader.uniforms;
    glProgramUniformMatrix4fv(scene_program, scene_uniforms.inverse_view_projection, 1, GL_FALSE, glm::value_ptr(inverse_view_projection));
    glProgramUniform2f(scene_program, scene_uniforms.resolution, static_cast<float>(scene_size.x), static_cast<float>(scene_size.y));
    glProgramUniform1i(scene_program, scene_uniforms.show_grid, settings.show_grid ? 1 : 0);

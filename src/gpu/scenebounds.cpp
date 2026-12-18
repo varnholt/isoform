@@ -173,9 +173,9 @@ void SceneBounds::update(const Scene& scene, const NodeLibrary& library, VolumeS
    }
 
    _scene_bounds.reset();
-   const auto all_measured = (_signatures.size() == visits.size());
+   _complete = (_signatures.size() == visits.size());
    const auto root = _bounds.find(scene.root().id);
-   if (all_measured && (root != _bounds.end()))
+   if (_complete && (root != _bounds.end()))
    {
       _scene_bounds = root->second;
    }
@@ -201,8 +201,14 @@ std::optional<Bounds> SceneBounds::sceneBounds() const
    return _scene_bounds;
 }
 
+bool SceneBounds::isComplete() const
+{
+   return _complete;
+}
+
 void SceneBounds::clear()
 {
+   _complete = false;
    _bounds.clear();
    _signatures.clear();
    _scene_bounds.reset();

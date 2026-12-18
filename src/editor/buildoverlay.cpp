@@ -1,0 +1,90 @@
+#include "editor/buildoverlay.h"
+
+#include <imgui.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+#include "editor/theme.h"
+
+namespace
+{
+// a build shorter than this is over before the box would be noticed, so it does not flash up
+constexpr float show_after_seconds = 0.4f;
+constexpr float dim_alpha = 0.35f;
+constexpr float box_width = 240.0f;
+constexpr float box_padding = 10.0f;
+constexpr float box_rounding = 6.0f;
+constexpr float box_alpha = 0.92f;
+constexpr float bar_height = 4.0f;
+constexpr float bar_gap = 8.0f;
+constexpr float track_alpha = 0.6f;
+// the sweeping bar: a segment of this share of the track, one sweep every period
+constexpr float sweep_share = 0.3f;
+constexpr float sweep_period_seconds = 1.6f;
+// an estimate that runs out holds the bar here instead of reaching the end
+constexpr float estimate_cap = 0.95f;
+}  // namespace
+
+void buildoverlay::draw(const SceneBuildProgress& progress, const glm::vec2& origin, const glm::vec2& size)
+{
+   if (!progress.building || (progress.seconds < show_after_seconds))
+   {
+      return;
+   }
+   ImDrawList* draw = ImGui::GetWindowDrawList();
+   draw->AddRectFilled({origin.x, origin.y}, {origin.x + size.x, origin.y + size.y}, theme::color(theme::app_background, dim_alpha));
+
+   char text[64];
+   std::snprintf(text, sizeof(text), "Compiling shaders...  %d s", static_cast<int>(progress.seconds));
+   char detail[64];
+   if (progress.expected_seconds.has_value())
+   {
+      std::snprintf(detail, sizeof(detail), "about %d s", static_cast<int>(std::ceil(*progress.expected_seconds)));
+   }
+   else
+   {
+      std::snprintf(detail, sizeof(detail), "%s", progress.showing_previous ? "showing the last version" : "");
+   }
+
+   const float padding = theme::px(box_padding);
+   const float width = std::min(theme::px(box_width), size.x - 2.0f * padding);
+   const float line = ImGui::GetTextLineHeight();
+   const float height = padding * 2.0f + line + theme::px(bar_gap) + theme::px(bar_height);
+   const ImVec2 box_min{origin.x + (size.x - width) * 0.5f, origin.y + (size.y - height) * 0.5f};
+   const ImVec2 box_max{box_min.x + width, box_min.y + height};
+   draw->AddRectFilled(box_min, box_max, theme::color(theme::raised_background, box_alpha), theme::px(box_rounding));
+   draw->AddRect(box_min, box_max, theme::color(theme::border, 1.0f), theme::px(box_rounding));
+
+   const ImVec2 text_position{box_min.x + padding, box_min.y + padding};
+   draw->AddText(text_position, ImGui::GetColorU32(theme::text), text);
+   const float detail_width = ImGui::CalcTextSize(detail).x;
+   draw->AddText({box_max.x - padding - detail_width, text_position.y}, ImGui::GetColorU32(theme::text_dim), detail);
+
+   const ImVec2 track_min{box_min.x + padding, text_position.y + line + theme::px(bar_gap)};
+   const ImVec2 track_max{box_max.x - padding, track_min.y + theme::px(bar_height)};
+   const float track_width = track_max.x - track_min.x;
+   const float rounding = theme::px(bar_height) * 0.5f;
+   draw->AddRectFilled(track_min, track_max, theme::color(theme::field_background, track_alpha), rounding);
+
+   float from = 0.0f;
+   float to = 0.0f;
+   if (progress.expected_seconds.has_value() && (*progress.expected_seconds > 0.0f))
+   {
+      to = std::min(progress.seconds / *progress.expected_seconds, estimate_cap);
+   }
+   else
+   {
+      // a segment sliding in from the left and out at the right, clipped to the track
+      const float phase = std::fmod(progress.seconds, sweep_period_seconds) / sweep_period_seconds;
+      from = std::clamp(phase * (1.0f + sweep_share) - sweep_share, 0.0f, 1.0f);
+      to = std::clamp(phase * (1.0f + sweep_share), 0.0f, 1.0f);
+   }
+   draw->AddRectFilled(
+      {track_min.x + from * track_width, track_min.y},
+      {track_min.x + to * track_width, track_max.y},
+      ImGui::GetColorU32(theme::accent),
+      rounding
+   );
+}
