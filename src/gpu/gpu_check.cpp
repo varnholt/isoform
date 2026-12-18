@@ -63,6 +63,12 @@ constexpr float comparison_cell_mm = 1.0f;
 constexpr float near_surface_mm = 2.0f;  // distances and ids must match exactly within this band
 constexpr float value_tolerance_mm = 1e-3f;
 constexpr float bounds_budget_ms = 1000.0f;
+// cutter bounds check: balls of this radius, cutters much larger
+constexpr float cutter_ball_radius_mm = 10.0f;
+constexpr float cutter_far_radius_mm = 60.0f;
+constexpr float cutter_group_offset_mm = 40.0f;
+constexpr float cutter_bounds_slack_mm = 2.0f;
+constexpr float cutter_floor_depth_mm = 500.0f;
 
 struct TestScene
 {
@@ -494,6 +500,53 @@ Scene cullingScene(const TestScene& test, const NodeLibrary& library)
    return scene;
 }
 
+// a ball with big cutters (a subtracted sphere and half space), a ball clipped by a large sphere, and a floor (an
+// added half space) that keeps the scene as a whole from being measured, so its box is built from its members' boxes
+Scene cutterScene(const NodeLibrary& library)
+{
+   Scene scene;
+   const auto add = [&](const char* shape, const char* operation, const glm::vec3& position, float radius, int parent)
+   {
+      const auto& type = requireType(library, shape);
+      auto object = scene.makeShape(type, requireType(library, operation));
+      if (radius > 0.0f)
+      {
+         setValue(object.shape, type, "radius", glm::vec3(radius, 0.0f, 0.0f));
+      }
+      object.transform.position = position;
+      scene.insert(object, parent, static_cast<int>(scene.find(parent)->children.size()));
+   };
+   add("sphere", "union", {0.0f, 0.0f, 0.0f}, cutter_ball_radius_mm, 0);
+   add("sphere", "subtract", {cutter_far_radius_mm, 0.0f, 0.0f}, cutter_far_radius_mm, 0);
+   add("half_space", "subtract", {0.0f, 0.0f, -cutter_ball_radius_mm}, 0.0f, 0);
+   const auto group =
+      scene.insert(scene.makeGroup("Clipped", requireType(library, "union")), 0, static_cast<int>(scene.root().children.size()));
+   add("sphere", "union", {0.0f, cutter_group_offset_mm, 0.0f}, cutter_ball_radius_mm, group);
+   add("sphere", "intersect", {0.0f, cutter_group_offset_mm, 0.0f}, cutter_far_radius_mm, group);
+   add("half_space", "union", {0.0f, 0.0f, -cutter_floor_depth_mm}, 0.0f, 0);
+   return scene;
+}
+
+// what only cuts must never make the scene's box bigger
+bool checkCutterBounds(const NodeLibrary& library)
+{
+   VolumeSampler sampler;
+   std::string error;
+   if (!sampler.initialize(error))
+   {
+      std::printf("cutter bounds: initialize failed:\n%s\n", error.c_str());
+      return false;
+   }
+   SceneBounds bounds;
+   bounds.update(cutterScene(library), library, sampler, bounds_budget_ms);
+   const auto box = bounds.sceneBounds();
+   const auto reach = cutter_ball_radius_mm + cutter_bounds_slack_mm;
+   const auto held = box.has_value() && glm::all(glm::greaterThanEqual(box->min, glm::vec3(-reach))) &&
+                     glm::all(glm::lessThanEqual(box->max, glm::vec3(reach, cutter_group_offset_mm + reach, reach)));
+   std::printf("cutter bounds: cutters left out of the scene box: %s\n", held ? "yes" : "no");
+   return held;
+}
+
 // skipping far objects must not change the surface: same signs everywhere, same distances and ids near the surface
 bool checkCulling(const TestScene& test, const NodeLibrary& library)
 {
@@ -777,6 +830,7 @@ int main(int argc, char** argv)
    ok = checkShadertoy(test, library, folder) && ok;
    ok = checkTwistBounds(test, library) && ok;
    ok = checkCulling(test, library) && ok;
+   ok = checkCutterBounds(library) && ok;
    ok = checkMaterialPreview(library, folder) && ok;
 
    glfwDestroyWindow(window);

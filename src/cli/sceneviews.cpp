@@ -128,16 +128,7 @@ std::optional<Bounds> measureScene(const Scene& scene, const NodeLibrary& librar
       return std::nullopt;
    }
    bounds.update(scene, library, sampler, bounds_budget_ms);
-   if (const auto all = bounds.sceneBounds())
-   {
-      return all;
-   }
-   std::optional<Bounds> combined;
-   for (const auto& [id, box] : bounds.objectBounds())
-   {
-      combined = combined ? Bounds{glm::min(combined->min, box.min), glm::max(combined->max, box.max)} : box;
-   }
-   return combined;
+   return bounds.sceneBounds();
 }
 
 float measureCoverage(const ViewportRenderer& renderer, int size)

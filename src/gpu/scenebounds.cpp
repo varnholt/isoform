@@ -1,16 +1,21 @@
 #include "gpu/scenebounds.h"
 
+#include <algorithm>
+#include <array>
 #include <chrono>
 #include <functional>
 #include <unordered_set>
 #include <vector>
 
+#include "core/nodelibrary.h"
+
 namespace
 {
-// objects are first looked for within this far of the origin; a box that reaches the edge makes the search grow
-constexpr float first_search_half_extent_mm = 1000.0f;
-constexpr float search_growth = 4.0f;
-constexpr int max_search_growths = 4;  // up to 256 m; whatever still reaches the edge (a half space) keeps no box
+// objects are looked for in cubes around the origin of these half sizes, in this order, until the box found keeps clear
+// of the cube's edge; whatever still reaches it (a half space) keeps no box. The first cube is large, so far-apart
+// parts (array copies) are all found. The smaller ones come next for fields that a modifier like Twist shrinks far
+// away: their cells are fine enough to see past that halo, where the large cube takes the halo for surface.
+constexpr std::array<float, 7> search_half_extents_mm{1000.0f, 64.0f, 256.0f, 4000.0f, 16000.0f, 64000.0f, 256000.0f};
 // a box closer to the search edge than this share of the search size may be cut off by it
 constexpr float search_edge_fraction = 1.0f / 64.0f;
 
@@ -110,8 +115,7 @@ bool nearEdge(const Bounds& box, const Bounds& search)
 /// measures one object; nothing when it is empty or larger than the largest search
 std::optional<Bounds> measure(const GeneratedScene& code, VolumeSampler& sampler)
 {
-   auto half_extent = first_search_half_extent_mm;
-   for (auto growth = 0; growth <= max_search_growths; ++growth, half_extent *= search_growth)
+   for (const auto half_extent : search_half_extents_mm)
    {
       const Bounds search{glm::vec3(-half_extent), glm::vec3(half_extent)};
       std::string error;
@@ -126,6 +130,100 @@ std::optional<Bounds> measure(const GeneratedScene& code, VolumeSampler& sampler
       }
    }
    return std::nullopt;
+}
+
+Bounds overlap(const Bounds& a, const Bounds& b)
+{
+   return {glm::max(a.min, b.min), glm::min(a.max, b.max)};
+}
+
+Bounds enclosing(const Bounds& a, const Bounds& b)
+{
+   return {glm::min(a.min, b.min), glm::max(a.max, b.max)};
+}
+
+/// \brief the largest length among a node's values, e.g. an operation's blend radius
+float largestLength(const NodeLibrary& library, const NodeInstance& instance)
+{
+   const auto* type = library.find(instance.type_id);
+   auto largest = 0.0f;
+   for (auto i = 0u; (type != nullptr) && (i < type->parameters.size()) && (i < instance.values.size()); ++i)
+   {
+      if (type->parameters[i].unit == ParameterUnit::Length)
+      {
+         const auto value = glm::abs(instance.values[i]);
+         largest = std::max({largest, value.x, value.y, value.z});
+      }
+   }
+   return largest;
+}
+
+/// \brief how boxes are combined when a member has none
+enum class MissingMember
+{
+   Unknown,  //!< an added member without a box leaves the whole group without one: safe for skipping far objects
+   LeftOut,  //!< it is left out: good enough to frame a view
+};
+
+/// \brief fills in boxes for groups that could not be measured as a whole, from their members' boxes, and returns the
+/// object's box. What a member cuts away never grows the box: a subtracted member leaves it as it is, an intersected
+/// one shrinks it to the overlap. Blends may bulge past their members, so the box grows by the largest blend radius.
+std::optional<Bounds> combinedBounds(
+   const SceneObject& object,
+   const NodeLibrary& library,
+   const ObjectBoundsMap& measured,
+   MissingMember missing,
+   ObjectBoundsMap& combined
+)
+{
+   if (const auto found = measured.find(object.id); found != measured.end())
+   {
+      return found->second;
+   }
+   if (object.kind != SceneObject::Kind::Group)
+   {
+      return std::nullopt;
+   }
+   std::optional<Bounds> box;
+   auto blend = 0.0f;
+   auto first = true;
+   auto all_known = true;
+   for (const auto& child : object.children)
+   {
+      if (!child.visible)
+      {
+         continue;
+      }
+      const auto* operation = library.find(child.operation.type_id);
+      const auto mode = (first || (operation == nullptr)) ? BooleanMode::Union : operation->mode;
+      if (!first)
+      {
+         blend = std::max(blend, largestLength(library, child.operation));
+      }
+      first = false;
+      const auto child_box = combinedBounds(child, library, measured, missing, combined);
+      if (!child_box)
+      {
+         all_known = all_known && (mode != BooleanMode::Union);
+         continue;
+      }
+      if (mode == BooleanMode::Union)
+      {
+         box = box ? enclosing(*box, *child_box) : *child_box;
+      }
+      else if ((mode == BooleanMode::Intersect) && box)
+      {
+         box = overlap(*box, *child_box);
+      }
+   }
+   if (!box || glm::any(glm::greaterThan(box->min, box->max)) || (!all_known && (missing == MissingMember::Unknown)))
+   {
+      return std::nullopt;
+   }
+   box->min -= glm::vec3(blend);
+   box->max += glm::vec3(blend);
+   combined[object.id] = *box;
+   return box;
 }
 }  // namespace
 
@@ -172,24 +270,28 @@ void SceneBounds::update(const Scene& scene, const NodeLibrary& library, VolumeS
       _signatures[id] = signature;
    }
 
+   // groups that could not be measured as a whole get boxes from their members, so far ones can still be skipped
+   _all = _bounds;
+   combinedBounds(scene.root(), library, _bounds, MissingMember::Unknown, _all);
+
    _scene_bounds.reset();
    _complete = (_signatures.size() == visits.size());
-   const auto root = _bounds.find(scene.root().id);
-   if (_complete && (root != _bounds.end()))
+   if (_complete)
    {
-      _scene_bounds = root->second;
+      ObjectBoundsMap unused;
+      _scene_bounds = combinedBounds(scene.root(), library, _all, MissingMember::LeftOut, unused);
    }
 }
 
 const ObjectBoundsMap& SceneBounds::objectBounds() const
 {
-   return _bounds;
+   return _all;
 }
 
 std::optional<Bounds> SceneBounds::boundsOf(int id) const
 {
-   const auto found = _bounds.find(id);
-   if (found == _bounds.end())
+   const auto found = _all.find(id);
+   if (found == _all.end())
    {
       return std::nullopt;
    }
@@ -210,6 +312,7 @@ void SceneBounds::clear()
 {
    _complete = false;
    _bounds.clear();
+   _all.clear();
    _signatures.clear();
    _scene_bounds.reset();
 }
