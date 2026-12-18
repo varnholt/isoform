@@ -206,20 +206,31 @@ FramedView refit(const FramedView& framed, const ImageRect& rect, int size)
       return result;
    }
 
-   // perspective: turn toward the covered part's middle, then move in or out so it fills the view
-   const auto tangent_y = 1.0f / projection[1][1];
-   const auto tangent_x = 1.0f / projection[0][0];
-   const auto look = glm::normalize(-toward_eye + right * (center_ndc.x * tangent_x) + up * (center_ndc.y * tangent_y));
-   const auto fill = std::max(half_ndc.y, half_ndc.x * old_aspect / aspect) * frame_margin;
+   // perspective: crop the same view to the covered part with an off-centre frustum, which keeps the picture's
+   // perspective exactly (moving the eye closer would grow near parts faster than far ones)
    const auto near_plane = projection[3][2] / (projection[2][2] - 1.0f);
    const auto far_plane = projection[3][2] / (projection[2][2] + 1.0f);
-   const auto depth = 0.5f * (near_plane + far_plane);  // about where the model is
-   const auto target = framed.camera.position + look * depth;
-   camera.position = target - look * (depth * fill);
-   camera.view = glm::lookAt(camera.position, target, glm::vec3(0.0f, 0.0f, 1.0f));
-   const auto moved = depth * (1.0f - fill);
-   camera.projection = glm::perspective(
-      glm::radians(field_of_view_degrees), aspect, std::max(minimum_radius_mm, near_plane - moved), far_plane - moved
+   const glm::vec2 tangent{1.0f / projection[0][0], 1.0f / projection[1][1]};
+   const glm::vec2 offset{projection[2][0], projection[2][1]};  // of an already cropped frustum
+   // the covered part in tangents of the view angle, so cropping again stays exact
+   const auto lo = (rect.min + offset) * tangent;
+   const auto hi = (rect.max + offset) * tangent;
+   const auto middle = 0.5f * (lo + hi);
+   auto half = 0.5f * (hi - lo) * frame_margin;
+   half.x = std::max(half.x, half.y / max_aspect);
+   half.y = std::max(half.y, half.x / max_aspect);
+   const auto cropped_aspect = half.x / half.y;
+   result.width = std::max(1, static_cast<int>(std::lround(size * std::min(cropped_aspect, 1.0f))));
+   result.height = std::max(1, static_cast<int>(std::lround(size / std::max(cropped_aspect, 1.0f))));
+   camera.position = framed.camera.position;
+   camera.view = framed.camera.view;
+   camera.projection = glm::frustum(
+      near_plane * (middle.x - half.x),
+      near_plane * (middle.x + half.x),
+      near_plane * (middle.y - half.y),
+      near_plane * (middle.y + half.y),
+      near_plane,
+      far_plane
    );
    return result;
 }
