@@ -14,6 +14,10 @@
 //   vec3 toDisplay(vec3 linear)                                 tone map and gamma for the screen
 // Constants: LIGHT_KEY_DIRECTION (the light that casts shadows), LIGHT_FILL_DIRECTION.
 
+// zero the compiler cannot see through: loops that start here are not unrolled, which keeps big scenes
+// from inlining map() many times over and compiling for minutes
+#define SHADING_ZERO int(min(gl_FragCoord.x, 0.0))
+
 const int RAYMARCH_MAX_STEPS = 256;
 const float RAYMARCH_STEP_SCALE = 0.9;  // below 1 so deformed fields (twist, bend) are not overshot
 const float RAYMARCH_HIT_FRACTION = 0.0004;  // hit tolerance as a fraction of the ray distance
@@ -48,17 +52,22 @@ vec3 sceneNormal(vec3 p, float t)
 {
    // tetrahedron sampling: four map() calls instead of six
    float e = max(0.0005 * t, 0.001);
-   vec2 k = vec2(1.0, -1.0);
-   return normalize(
-      k.xyy * map(p + k.xyy * e) + k.yyx * map(p + k.yyx * e) + k.yxy * map(p + k.yxy * e) + k.xxx * map(p + k.xxx * e)
-   );
+   // a loop the compiler cannot unroll, so map() is inlined once here instead of four times (iq's trick);
+   // the directions are (1,-1,-1), (-1,-1,1), (-1,1,-1), (1,1,1)
+   vec3 n = vec3(0.0);
+   for (int i = SHADING_ZERO; i < 4; i++)
+   {
+      vec3 k = 2.0 * vec3(((i + 3) >> 1) & 1, (i >> 1) & 1, i & 1) - 1.0;
+      n += k * map(p + k * e);
+   }
+   return normalize(n);
 }
 
 float ambientOcclusion(vec3 p, vec3 n)
 {
    float occlusion = 0.0;
    float falloff = 1.0;
-   for (int i = 1; i <= 5; i++)
+   for (int i = SHADING_ZERO + 1; i <= 5; i++)
    {
       float h = 0.8 * float(i);  // millimetres
       occlusion += (h - map(p + n * h)) * falloff;
