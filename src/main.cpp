@@ -71,6 +71,7 @@ int main()
    ImGui_ImplOpenGL3_Init(glsl_version);
 
    editor.initialize(window);
+   snapshot.startTiming();
    if (!snapshot.scene().empty())
    {
       editor.openScene(snapshot.scene());

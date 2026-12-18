@@ -68,6 +68,10 @@ Snapshot::Snapshot()
    {
       _path = path;
    }
+   if (const char* times = std::getenv("ISOFORM_SNAPSHOT_FRAME_TIMES"))
+   {
+      _frame_times_path = times;
+   }
    if (const char* scene = std::getenv("ISOFORM_SNAPSHOT_SCENE"))
    {
       _scene = scene;
@@ -168,11 +172,31 @@ int Snapshot::selection() const
    return _selection;
 }
 
+void Snapshot::startTiming()
+{
+   _frame_start = std::chrono::steady_clock::now();
+}
+
 bool Snapshot::frameDone(int framebuffer_width, int framebuffer_height)
 {
-   if (!isActive() || (++_frames < _frames_before_capture))
+   if (!isActive())
    {
       return false;
+   }
+   const auto now = std::chrono::steady_clock::now();
+   _frame_times_ms.push_back(std::chrono::duration<float, std::milli>(now - _frame_start).count());
+   _frame_start = now;
+   if (++_frames < _frames_before_capture)
+   {
+      return false;
+   }
+   if (!_frame_times_path.empty())
+   {
+      std::ofstream file(_frame_times_path);
+      for (const float time : _frame_times_ms)
+      {
+         file << time << '\n';
+      }
    }
    std::vector<unsigned char> rgb(static_cast<std::size_t>(framebuffer_width) * framebuffer_height * bytes_per_pixel);
    glPixelStorei(GL_PACK_ALIGNMENT, 1);

@@ -1,6 +1,7 @@
 #ifndef SNAPSHOT_H
 #define SNAPSHOT_H
 
+#include <chrono>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -20,6 +21,8 @@
 ///   ISOFORM_SNAPSHOT_TOOL=<tool>[:<node>] starts a viewport tool, e.g. create:box or measure
 ///   ISOFORM_SNAPSHOT_MOUSE=<x,y,down;...> mouse steps for that tool, one per frame; x and y are fractions of
 ///                                      the viewport, down is 1 while the left button is held
+///   ISOFORM_SNAPSHOT_FRAME_TIMES=<file> writes how long each frame took, in ms, one per line; the first one
+///                                      includes opening the scene
 class Snapshot
 {
 public:
@@ -47,6 +50,9 @@ public:
    /// \brief returns the mouse steps played to the tool.
    const std::vector<ScriptedMouse>& mouseSteps() const;
 
+   /// \brief starts timing frames, just before the scene is opened.
+   void startTiming();
+
    /// \brief counts a finished frame; saves the picture when it is time.
    /// \return true when the program should quit
    bool frameDone(int framebuffer_width, int framebuffer_height);
@@ -60,6 +66,9 @@ private:
    std::vector<ScriptedMouse> _mouse_steps;
    std::filesystem::path _scene;
    int _frames = 0;
+   std::filesystem::path _frame_times_path;
+   std::vector<float> _frame_times_ms;
+   std::chrono::steady_clock::time_point _frame_start;
    int _frames_before_capture = 0;
 };
 
