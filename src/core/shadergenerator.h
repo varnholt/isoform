@@ -22,6 +22,8 @@ enum class ParameterBinding
 ///     float object_id; };` (transmission 0 is opaque, 1 fully see-through)
 ///   - shaders/surface.glsl (SurfaceInfo, Look, noise and edge helpers for materials); set `surface_normal` before
 ///     calling mapSurface() so materials and masks know which way the surface faces
+///   - when a node has a points parameter: `int pointListCount(int list)` and `vec3 pointListPoint(int list, int i)`
+///     (x, y, rounding), reading P[] (in Baked mode the constant array point_lists holds the lists)
 ///   - the library functions the scene uses, renamed per node type
 ///   - one distance function and one surface function per visible object
 ///   - `float map(vec3 p)`: signed distance in millimetres at a world point (Z is up)

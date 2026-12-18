@@ -317,6 +317,7 @@ public:
          "float transmission;\n   float object_id;\n};\n\n";
       code += embeddedText("shaders/surface.glsl") + "\n";
       code += preludeCode();
+      code += pointListCode();
       code += libraryCode();
       code += _objects_code;
       // skipped members measure their distance from the world point, which nested objects only see in local space
@@ -372,6 +373,52 @@ private:
          code += "mat4 parameterMatrix(int first)\n{\n   return mat4(" + joined(entries) + ");\n}\n\n";
       }
       return code;
+   }
+
+   /// \brief returns the helpers that read point lists: from P[] in Live mode, from a constant array in Baked mode.
+   std::string pointListCode() const
+   {
+      if (!_uses_point_lists)
+      {
+         return {};
+      }
+      std::string code;
+      std::string source = "P";
+      if (_binding == ParameterBinding::Baked)
+      {
+         std::vector<std::string> numbers;
+         for (const auto value : _baked_points)
+         {
+            numbers.push_back(floatLiteral(value));
+         }
+         const auto size = std::to_string(_baked_points.size());
+         source = "point_lists";
+         code += "const float point_lists[" + size + "] = float[" + size + "](" + joined(numbers) + ");\n\n";
+      }
+      code += "int pointListCount(int list)\n{\n   return int(" + source + "[list] + 0.5);\n}\n\n";
+      code += "vec3 pointListPoint(int list, int i)\n{\n   int k = list + 1 + 3 * i;\n   return vec3(" + source + "[k], " + source +
+              "[k + 1], " + source + "[k + 2]);\n}\n\n";
+      return code;
+   }
+
+   /// \brief returns the number that starts a point list: its count, then x, y and rounding per point. Live mode
+   /// keeps room for max_list_points, so moving, adding and removing points only changes values, never the code.
+   std::string pointList(const std::vector<glm::vec3>& points)
+   {
+      _uses_point_lists = true;
+      const auto count = std::min(static_cast<int>(points.size()), max_list_points);
+      auto& target = (_binding == ParameterBinding::Live) ? _parameters : _baked_points;
+      const auto first = target.size();
+      target.push_back(static_cast<float>(count));
+      for (auto i = 0; i < count; ++i)
+      {
+         target.insert(target.end(), {points[i].x, points[i].y, points[i].z});
+      }
+      if (_binding == ParameterBinding::Live)
+      {
+         target.resize(first + 1 + 3 * max_list_points, 0.0f);
+      }
+      return std::to_string(first);
    }
 
    /// \brief returns the library code of every used node type with its entry functions renamed.
@@ -539,6 +586,8 @@ private:
          }
          case ParameterType::Vec3:
             return vector3(value);
+         case ParameterType::Points:
+            break;  // makeCall passes point lists
          case ParameterType::Bool:
          {
             const auto flag = (value.x != 0.0f);
@@ -560,6 +609,11 @@ private:
       for (auto i = 0u; i < type.parameters.size(); ++i)
       {
          const auto& spec = type.parameters[i];
+         if (spec.type == ParameterType::Points)
+         {
+            call.arguments += ", " + pointList(instance.points);
+            continue;
+         }
          const auto value = (i < instance.values.size()) ? instance.values[i] : spec.default_value;
          call.arguments += ", " + parameterValue(spec, value);
       }
@@ -1049,6 +1103,8 @@ private:
    mutable std::set<std::string> _taken_tokens;
    std::string _objects_code;
    std::vector<float> _parameters;
+   std::vector<float> _baked_points;  //!< Baked mode: the point lists, written as a constant array
+   bool _uses_point_lists = false;
    std::vector<std::string> _errors;
 };
 }  // namespace

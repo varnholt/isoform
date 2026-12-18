@@ -1,5 +1,6 @@
 #include "core/scenecheck.h"
 
+#include <algorithm>
 #include <set>
 
 namespace
@@ -114,10 +115,38 @@ private:
       {
          for (const auto& [name, value] : values->items())
          {
-            if (type->parameterIndex(name) < 0)
+            const auto index = type->parameterIndex(name);
+            if (index < 0)
             {
                _messages.push_back(where + ": \"" + type_id + "\" has no parameter \"" + name + "\"");
             }
+            else if (type->parameters[static_cast<std::size_t>(index)].type == ParameterType::Points)
+            {
+               checkPoints(value, where + " \"" + name + "\"");
+            }
+         }
+      }
+   }
+
+   void checkPoints(const json& points, const std::string& where)
+   {
+      const auto count = points.is_array() ? static_cast<int>(points.size()) : 0;
+      if ((count < min_list_points) || (count > max_list_points))
+      {
+         _messages.push_back(
+            where + ": needs a list of " + std::to_string(min_list_points) + " to " + std::to_string(max_list_points) +
+            " points, each [x, y] or [x, y, rounding]"
+         );
+         return;
+      }
+      for (const auto& point : points)
+      {
+         const auto valid = point.is_array() && (point.size() >= 2) && (point.size() <= 3) &&
+                            std::all_of(point.begin(), point.end(), [](const json& number) { return number.is_number(); });
+         if (!valid)
+         {
+            _messages.push_back(where + ": every point must be [x, y] or [x, y, rounding], found " + point.dump());
+            return;
          }
       }
    }

@@ -37,6 +37,31 @@ glm::vec3 vectorFromJson(const json& value, const glm::vec3& fallback)
    return result;
 }
 
+json pointsToJson(const std::vector<glm::vec3>& points)
+{
+   auto list = json::array();
+   for (const auto& point : points)
+   {
+      list.push_back(vectorToJson(point));
+   }
+   return list;
+}
+
+/// a list of [x, y] or [x, y, rounding] entries; anything else gives an empty list
+std::vector<glm::vec3> pointsFromJson(const json& value)
+{
+   std::vector<glm::vec3> points;
+   if (!value.is_array())
+   {
+      return points;
+   }
+   for (const auto& entry : value)
+   {
+      points.push_back(vectorFromJson(entry, glm::vec3(0.0f)));
+   }
+   return points;
+}
+
 json parameterToJson(const ParameterSpec& spec, const glm::vec3& value)
 {
    switch (spec.type)
@@ -49,6 +74,8 @@ json parameterToJson(const ParameterSpec& spec, const glm::vec3& value)
          return vectorToJson(value);
       case ParameterType::Bool:
          return value.x != 0.0f;
+      case ParameterType::Points:
+         break;  // written from NodeInstance::points by the caller
    }
    return value.x;
 }
@@ -89,7 +116,8 @@ json nodeToJson(const NodeInstance& node, const NodeLibrary& library)
    auto values = json::object();
    for (auto i = 0u; (i < type->parameters.size()) && (i < node.values.size()); ++i)
    {
-      values[type->parameters[i].name] = parameterToJson(type->parameters[i], node.values[i]);
+      const auto& spec = type->parameters[i];
+      values[spec.name] = (spec.type == ParameterType::Points) ? pointsToJson(node.points) : parameterToJson(spec, node.values[i]);
    }
    result["values"] = values;
    return result;
@@ -130,6 +158,13 @@ NodeInstance nodeFromJson(const json& data, const NodeLibrary& library)
    for (auto i = 0u; i < type->parameters.size(); ++i)
    {
       const auto& spec = type->parameters[i];
+      if (spec.type == ParameterType::Points)
+      {
+         const auto found = has_named ? named->find(spec.name) : named;
+         node.points = clampPoints(spec, (has_named && (found != named->end())) ? pointsFromJson(*found) : spec.default_points);
+         node.values.emplace_back(0.0f);
+         continue;
+      }
       auto value = (i < by_index.size()) ? by_index[i] : spec.default_value;
       if (has_named)
       {

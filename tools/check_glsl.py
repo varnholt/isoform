@@ -57,7 +57,7 @@ void main()
    vec3 ro = vec3(0.0, -150.0, 50.0);
    float t = raymarch(ro, rd, 0.0, 1000.0);
    vec3 p = ro + rd * max(t, 0.0);
-   vec3 color = (t > 0.0) ? shadeSurface(p, sceneNormal(p, t), rd, mapSurface(p)) : background(rd);
+   vec3 color = (t > 0.0) ? shadeSurface(p, sceneNormal(p, t), rd, mapSurface(p), hitTolerance(t)) : background(rd);
    viewport_color = vec4(toDisplay(color), 1.0);
 }
 """
@@ -67,7 +67,19 @@ LIBRARY_HEADERS = {
     "es300": "#version 300 es\nprecision highp float;\nprecision highp int;\nout vec4 library_color;\n",
     "glsl450": "#version 450\nlayout(location = 0) out vec4 library_color;\n",
 }
-PARAMETER_TYPES = {"float": "float", "vec2": "vec2", "vec3": "vec3", "bool": "int"}
+PARAMETER_TYPES = {"float": "float", "vec2": "vec2", "vec3": "vec3", "bool": "int", "points": "int"}
+# what the generator defines for nodes with a points parameter (a point list starts at an index into P)
+POINT_LIST_STUB = """uniform float P[97];
+int pointListCount(int list)
+{
+   return int(P[list] + 0.5);
+}
+vec3 pointListPoint(int list, int i)
+{
+   int k = list + 1 + 3 * i;
+   return vec3(P[k], P[k + 1], P[k + 2]);
+}
+"""
 PROFILE_STUB = "float profile(vec2 q)\n{\n   return length(q) - 1.0;\n}\n"
 # entry point -> expression that calls it in the stub main()
 ENTRY_CALLS = {
@@ -103,6 +115,8 @@ def library_stub_source(path, target):
     code = "\n".join(code_lines)
     calls = [call for entry, call in ENTRY_CALLS.items() if re.search(r"\b" + entry + r"\s*\(", code)]
     stub = PROFILE_STUB if re.search(r"\bfloat\s+lift\s*\(", code) else ""
+    if any(declaration.startswith("uniform int ") for declaration in declarations) and "pointListPoint" in code:
+        stub += POINT_LIST_STUB
     main = "void main()\n{\n   float v = 0.0;\n" + "".join(f"   v += {call};\n" for call in calls)
     main += "   library_color = vec4(v);\n}\n"
     return LIBRARY_HEADERS[target] + "\n".join(declarations) + "\n" + stub + code + "\n" + main

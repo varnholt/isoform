@@ -5,6 +5,7 @@
 #include "check.h"
 #include "core/scenecheck.h"
 #include "core/scenejson.h"
+#include "core/shadergenerator.h"
 
 namespace
 {
@@ -224,6 +225,35 @@ TEST_CASE(jsonRoundTripKeepsEverything)
    CHECK(!read->modifiers[0].enabled);
    CHECK(read->modifiers[1].type_id == "from_a_plugin");
    CHECK(read->modifiers[1].values == unknown.values);
+}
+
+TEST_CASE(outlinePointsAreSavedAndEditedWithoutRecompiling)
+{
+   Fixture f;
+   const auto* outline = f.library.find("outline");
+   CHECK(outline != nullptr);
+   if (outline == nullptr)
+   {
+      return;
+   }
+   auto* shape = f.scene.find(f.addShape(*outline));
+   shape->modifiers.push_back(NodeInstance::fromType(*f.library.find("extrude")));
+   shape->shape.points = {{0.0f, 0.0f, 0.0f}, {30.0f, 0.0f, 2.0f}, {30.0f, 20.0f, 0.0f}, {0.0f, 20.0f, 4.5f}};
+
+   const auto json = sceneToJson(f.scene, f.library);
+   CHECK(checkSceneJson(json, f.library).empty());
+   Scene loaded;
+   std::string error;
+   CHECK(sceneFromJson(json, f.library, loaded, error));
+   CHECK(loaded.find(shape->id)->shape.points == shape->shape.points);
+
+   // moving, adding and removing points changes values only, so the viewport keeps its compiled shader
+   const auto before = generateSceneCode(f.scene, f.library, ParameterBinding::Live);
+   shape->shape.points[1].x = 40.0f;
+   shape->shape.points.insert(shape->shape.points.begin() + 2, glm::vec3(35.0f, 10.0f, 1.0f));
+   const auto after = generateSceneCode(f.scene, f.library, ParameterBinding::Live);
+   CHECK(after.code == before.code);
+   CHECK(after.parameters != before.parameters);
 }
 
 TEST_CASE(jsonFillsMissingParametersWithDefaults)

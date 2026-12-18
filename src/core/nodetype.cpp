@@ -102,6 +102,10 @@ std::optional<ParameterType> parseType(std::string_view text)
    {
       return ParameterType::Bool;
    }
+   if (text == "points")
+   {
+      return ParameterType::Points;
+   }
    return std::nullopt;
 }
 
@@ -189,7 +193,7 @@ bool parseParameter(std::string_view text, ParameterSpec& spec, std::string& err
    const auto type = parseType(tokens[1]);
    if (!type)
    {
-      error = "unknown parameter type '" + tokens[1] + "' (expected float, vec2, vec3 or bool)";
+      error = "unknown parameter type '" + tokens[1] + "' (expected float, vec2, vec3, bool or points)";
       return false;
    }
    spec.type = *type;
@@ -203,24 +207,27 @@ bool parseParameter(std::string_view text, ParameterSpec& spec, std::string& err
    spec.label = defaultLabel(spec.name);
 
    const auto components = componentCount(spec.type);
-   auto default_count = 0;
+   const auto is_list = (spec.type == ParameterType::Points);
+   const auto max_defaults = is_list ? (components * max_list_points) : components;
+   std::vector<float> defaults;
    for (auto i = name_type_unit_count; i < tokens.size(); ++i)
    {
       const auto& token = tokens[i];
       const auto equals = token.find('=');
       if (equals == std::string::npos)
       {
-         if (default_count == components)
+         if (static_cast<int>(defaults.size()) == max_defaults)
          {
-            error = "parameter '" + spec.name + "' has more than " + std::to_string(components) + " default value(s)";
+            error = "parameter '" + spec.name + "' has more than " + std::to_string(max_defaults) + " default value(s)";
             return false;
          }
-         if (!parseFloat(token, spec.default_value[default_count]))
+         auto number = 0.0f;
+         if (!parseFloat(token, number))
          {
             error = "default value '" + token + "' of parameter '" + spec.name + "' is not a number";
             return false;
          }
-         ++default_count;
+         defaults.push_back(number);
          continue;
       }
 
@@ -246,11 +253,31 @@ bool parseParameter(std::string_view text, ParameterSpec& spec, std::string& err
       }
    }
 
+   const auto default_count = static_cast<int>(defaults.size());
+   if (is_list)
+   {
+      // x, y and corner rounding per point
+      if ((default_count % components != 0) || (default_count < components * min_list_points))
+      {
+         error = "parameter '" + spec.name + "' needs at least " + std::to_string(min_list_points) +
+                 " default points of 3 numbers each (x y rounding), found " + std::to_string(default_count) + " numbers";
+         return false;
+      }
+      for (auto i = 0; i < default_count; i += components)
+      {
+         spec.default_points.emplace_back(defaults[i], defaults[i + 1], defaults[i + 2]);
+      }
+      return true;
+   }
    if (default_count != components)
    {
       error =
          "parameter '" + spec.name + "' needs " + std::to_string(components) + " default value(s), found " + std::to_string(default_count);
       return false;
+   }
+   for (auto i = 0; i < components; ++i)
+   {
+      spec.default_value[i] = defaults[i];
    }
    if (spec.min_value > spec.max_value)
    {
@@ -293,6 +320,18 @@ int NodeType::parameterIndex(std::string_view parameter_name) const
    for (auto i = 0u; i < parameters.size(); ++i)
    {
       if (parameters[i].name == parameter_name)
+      {
+         return static_cast<int>(i);
+      }
+   }
+   return -1;
+}
+
+int NodeType::pointListIndex() const
+{
+   for (auto i = 0u; i < parameters.size(); ++i)
+   {
+      if (parameters[i].type == ParameterType::Points)
       {
          return static_cast<int>(i);
       }
@@ -408,6 +447,11 @@ std::optional<NodeType> parseNodeType(std::string_view text, NodeKind kind, std:
          if (type.parameterIndex(spec.name) >= 0)
          {
             error = located(origin, line_number, "parameter '" + spec.name + "' is declared twice");
+            return std::nullopt;
+         }
+         if ((spec.type == ParameterType::Points) && (type.pointListIndex() >= 0))
+         {
+            error = located(origin, line_number, "a node has at most one points parameter");
             return std::nullopt;
          }
          type.parameters.push_back(spec);

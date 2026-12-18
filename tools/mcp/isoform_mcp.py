@@ -36,6 +36,11 @@ Object (every object needs a unique positive "id" and an "operation"):
 Group: {"id": 2, "kind": "group", "operation": {...}, "transform": {...}, "modifiers": [...], "children": [...]}
 Children combine top to bottom: the first is the base, later ones are added, subtracted or intersected.
 Rotation applies X, then Y, then Z. Primitives have their pivot at the centre of their base.
+2D profiles (circle, rectangle, outline, ...) need one lift modifier (extrude or revolve) to become a solid.
+The outline profile is a closed loop of 3 to 32 points, each [x, y, corner rounding], e.g. a blade:
+  "shape": {"type": "outline", "values": {"points": [[-8, 0, 0], [8, 0, 0], [12, 60, 6], [0, 80, 10], [-12, 60, 6]]}}
+  with "modifiers": [{"type": "extrude", "values": {"height": 4}}]. Revolve uses x as the distance from the Z axis
+  and y as the height, so a vase outline is drawn on the x >= 0 side.
 Use list_nodes for the node types and their parameters; omitted parameters take their defaults.
 Validate after editing, then render and look at the images."""
 

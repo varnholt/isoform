@@ -122,6 +122,10 @@ NodeInstance NodeInstance::fromType(const NodeType& type)
    for (const auto& parameter : type.parameters)
    {
       instance.values.push_back(parameter.default_value);
+      if (parameter.type == ParameterType::Points)
+      {
+         instance.points = parameter.default_points;
+      }
    }
    return instance;
 }

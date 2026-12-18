@@ -31,6 +31,8 @@ const char* typeName(ParameterType type)
          return "vec3";
       case ParameterType::Bool:
          return "bool";
+      case ParameterType::Points:
+         return "points";
    }
    return "float";
 }
@@ -75,11 +77,20 @@ double shortest(float value)
    return std::stod(text.data());
 }
 
-// the value as a scene file writes it: a number, a bool or an array of 2 or 3 numbers
+// the value as a scene file writes it: a number, a bool, an array of 2 or 3 numbers, or a list of [x, y, rounding]
 json valueJson(const ParameterSpec& spec)
 {
    switch (spec.type)
    {
+      case ParameterType::Points:
+      {
+         auto points = json::array();
+         for (const auto& point : spec.default_points)
+         {
+            points.push_back({shortest(point.x), shortest(point.y), shortest(point.z)});
+         }
+         return points;
+      }
       case ParameterType::Bool:
          return spec.default_value.x != 0.0f;
       case ParameterType::Float:
@@ -103,6 +114,11 @@ json parameterJson(const ParameterSpec& spec)
    if (std::isfinite(spec.max_value))
    {
       result["max"] = shortest(spec.max_value);
+   }
+   if (spec.type == ParameterType::Points)
+   {
+      result["min_points"] = min_list_points;
+      result["max_points"] = max_list_points;
    }
    return result;
 }

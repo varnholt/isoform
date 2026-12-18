@@ -68,6 +68,12 @@ constexpr float cutter_far_radius_mm = 60.0f;
 constexpr float cutter_group_offset_mm = 40.0f;
 constexpr float cutter_bounds_slack_mm = 2.0f;
 constexpr float cutter_floor_depth_mm = 500.0f;
+// outline check: a U of this size, extruded this high
+constexpr float outline_size_mm = 30.0f;
+constexpr float outline_height_mm = 10.0f;
+constexpr float outline_convex_rounding_mm = 6.0f;
+constexpr float outline_concave_rounding_mm = 4.0f;
+constexpr float outline_tolerance_mm = 1e-3f;
 
 struct TestScene
 {
@@ -722,6 +728,90 @@ bool checkMaterialPreview(const NodeLibrary& library, const std::filesystem::pat
    return ok;
 }
 
+// A U-shaped outline, extruded, sampled at its mid height: signs inside the arms and in the notch, the exact distances
+// there, a rounded convex corner (outside between arc and corner) and a rounded concave one (inside there), and
+// neighbouring samples never differing by more than their spacing, so marching can trust the distance. The points
+// run counter-clockwise, then clockwise: the order must not matter.
+bool checkOutlineDistances(const NodeLibrary& library)
+{
+   VolumeSampler sampler;
+   std::string error;
+   if (!sampler.initialize(error))
+   {
+      std::printf("outline: initialize failed:\n%s\n", error.c_str());
+      return false;
+   }
+   std::vector<glm::vec3> points = {
+      {0.0f, 0.0f, 0.0f},
+      {outline_size_mm, 0.0f, outline_convex_rounding_mm},
+      {outline_size_mm, outline_size_mm, 0.0f},
+      {20.0f, outline_size_mm, 0.0f},
+      {20.0f, 10.0f, outline_concave_rounding_mm},
+      {10.0f, 10.0f, 0.0f},
+      {10.0f, outline_size_mm, 0.0f},
+      {0.0f, outline_size_mm, 0.0f},
+   };
+   struct Expected
+   {
+      float x;
+      float y;
+      float distance;
+   };
+   // the convex fillet's circle has its centre at (24, 6), the concave one's at (16, 14)
+   const Expected expected[] = {
+      {5.0f, 15.0f, -5.0f},                                            // left arm
+      {15.0f, 20.0f, 5.0f},                                            // the notch between the arms
+      {15.0f, 5.0f, -5.0f},                                            // the bar joining the arms
+      {25.0f, 35.0f, 5.0f},                                            // above the right arm
+      {29.0f, 1.0f, std::sqrt(50.0f) - outline_convex_rounding_mm},    // cut off by the convex fillet
+      {19.0f, 11.0f, outline_concave_rounding_mm - std::sqrt(18.0f)},  // filled in by the concave fillet
+   };
+   const auto& extrude_type = requireType(library, "extrude");
+   auto ok = true;
+   auto steepest = 0.0f;
+   for (const auto order : {"counter-clockwise", "clockwise"})
+   {
+      Scene scene;
+      auto object = scene.makeShape(requireType(library, "outline"), requireType(library, "union"));
+      object.shape.points = points;
+      auto extrude = NodeInstance::fromType(extrude_type);
+      setValue(extrude, extrude_type, "height", glm::vec3(outline_height_mm, 0.0f, 0.0f));
+      object.modifiers.push_back(extrude);
+      scene.insert(object, 0, 0);
+
+      DistanceGrid grid;
+      grid.cell_size = 1.0f;
+      grid.origin = glm::vec3(-5.0f, -5.0f, 0.5f * outline_height_mm);
+      grid.size = glm::ivec3(46, 46, 1);
+      if (!sampler.sample(generateSceneCode(scene, library, ParameterBinding::Live), grid, error))
+      {
+         std::printf("outline: sampling failed:\n%s\n", error.c_str());
+         return false;
+      }
+      for (const auto& point : expected)
+      {
+         const auto distance = grid.at(static_cast<int>(point.x - grid.origin.x), static_cast<int>(point.y - grid.origin.y), 0);
+         if (std::abs(distance - point.distance) > outline_tolerance_mm)
+         {
+            std::printf("outline (%s): at (%.0f, %.0f) %.3f mm, expected %.3f\n", order, point.x, point.y, distance, point.distance);
+            ok = false;
+         }
+      }
+      for (int y = 0; y < grid.size.y; ++y)
+      {
+         for (int x = 0; x + 1 < grid.size.x; ++x)
+         {
+            steepest = std::max(steepest, std::abs(grid.at(x + 1, y, 0) - grid.at(x, y, 0)));
+            steepest = std::max(steepest, std::abs(grid.at(y, x + 1, 0) - grid.at(y, x, 0)));
+         }
+      }
+      std::reverse(points.begin(), points.end());
+   }
+   ok = ok && (steepest <= 1.0f + outline_tolerance_mm);
+   std::printf("outline: signs and distances %s, steepest change %.4f per mm\n", ok ? "right" : "WRONG", steepest);
+   return ok;
+}
+
 bool checkLibraryCompiles(const NodeLibrary& library)
 {
    ViewportRenderer renderer;
@@ -830,6 +920,7 @@ int main(int argc, char** argv)
    ok = checkCulling(test, library) && ok;
    ok = checkCutterBounds(library) && ok;
    ok = checkMaterialPreview(library, folder) && ok;
+   ok = checkOutlineDistances(library) && ok;
 
    glfwDestroyWindow(window);
    glfwTerminate();
