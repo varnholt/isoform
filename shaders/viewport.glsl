@@ -110,6 +110,8 @@ void main()
    if (t > 0.0)
    {
       vec3 p = ro + rd * t;
+      vec3 n = sceneNormal(p, t);
+      surface_normal = n;
       Surface surface = mapSurface(p);
       object_id = surface.object_id;
       int id = int(round(object_id));
@@ -117,7 +119,7 @@ void main()
       {
          surface.color = mix(surface.color, SELECTION_TINT, SELECTION_TINT_AMOUNT);
       }
-      color = toDisplay(shadeSurface(p, sceneNormal(p, t), rd, surface));
+      color = toDisplay(shadeSurface(p, n, rd, surface));
       if ((id == u_hovered_id) && (id != u_selected_id))
       {
          color = mix(color, vec3(1.0), HOVER_BRIGHTEN);

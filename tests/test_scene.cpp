@@ -183,7 +183,13 @@ TEST_CASE(jsonRoundTripKeepsEverything)
    auto* box = f.scene.find(shape);
    box->shape.values[0] = glm::vec3(7.5f, 0.0f, 0.0f);
    box->transform.position = glm::vec3(4.0f, 5.0f, 6.0f);
-   box->material.color = glm::vec3(0.1f, 0.2f, 0.3f);
+   box->material = {basicMaterial(f.library, glm::vec3(0.1f, 0.2f, 0.3f), 0.5f, 0.0f)};
+   MaterialLayer rust;
+   rust.look = NodeInstance::fromType(*f.library.find("rust"));
+   rust.mask = NodeInstance::fromType(*f.library.find("cavities"));
+   rust.amount = 0.25f;
+   rust.invert_mask = true;
+   box->material.push_back(rust);
    box->visible = false;
    auto twist = NodeInstance::fromType(*f.library.find("twist"));
    twist.enabled = false;
@@ -210,6 +216,9 @@ TEST_CASE(jsonRoundTripKeepsEverything)
    CHECK(read->shape.values[0] == glm::vec3(7.5f, 0.0f, 0.0f));
    CHECK(read->transform.position == glm::vec3(4.0f, 5.0f, 6.0f));
    CHECK(!read->visible);
+   CHECK(read->material.size() == 2);
+   CHECK((read->material.size() == 2) && (read->material[0].look.values[0] == glm::vec3(0.1f, 0.2f, 0.3f)));
+   CHECK((read->material.size() == 2) && (read->material[1].mask.type_id == "cavities") && read->material[1].invert_mask);
    CHECK(read->modifiers.size() == 2);
    CHECK(!read->modifiers[0].enabled);
    CHECK(read->modifiers[1].type_id == "from_a_plugin");
@@ -232,6 +241,34 @@ TEST_CASE(jsonFillsMissingParametersWithDefaults)
    CHECK((box != nullptr) && (box->shape.values[0] == f.box->parameters[0].default_value));
    CHECK((box != nullptr) && (box->shape.values[2].x == 2.5f));
    CHECK(loaded.nextId() == 5);
+}
+
+TEST_CASE(jsonKeepsTheColourOfScenesFromBeforeMaterialLayers)
+{
+   Fixture f;
+   const nlohmann::json json = {
+      {"format", "isoform-scene"},
+      {"version", 1},
+      {"objects",
+       {{{"id", 4},
+         {"kind", "shape"},
+         {"shape", {{"type", "box"}}},
+         {"material", {{"color", {0.2, 0.4, 0.6}}, {"roughness", 0.3}, {"metallic", 1.0}}}}}},
+   };
+   Scene loaded;
+   std::string error;
+   CHECK(sceneFromJson(json, f.library, loaded, error));
+   const auto* box = loaded.find(4);
+   CHECK((box != nullptr) && (box->material.size() == 1));
+   if ((box == nullptr) || box->material.empty())
+   {
+      return;
+   }
+   const auto& look = box->material[0].look;
+   const auto* basic = f.library.find("basic");
+   CHECK(look.type_id == "basic");
+   CHECK(look.values[static_cast<std::size_t>(basic->parameterIndex("color"))] == glm::vec3(0.2f, 0.4f, 0.6f));
+   CHECK(look.values[static_cast<std::size_t>(basic->parameterIndex("metallic"))].x == 1.0f);
 }
 
 TEST_CASE(jsonRejectsOtherFiles)

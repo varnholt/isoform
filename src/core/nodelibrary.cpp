@@ -21,11 +21,13 @@ struct KindFolder
    std::string_view folder;
 };
 
-constexpr std::array<KindFolder, 4> kind_folders{{
+constexpr std::array<KindFolder, 6> kind_folders{{
    {NodeKind::Primitive, "primitives"},
    {NodeKind::Modifier, "modifiers"},
    {NodeKind::Operation, "operations"},
    {NodeKind::Profile, "profiles"},
+   {NodeKind::Material, "materials"},
+   {NodeKind::Mask, "masks"},
 }};
 
 constexpr std::string_view embedded_library_root = "library/";

@@ -123,6 +123,10 @@ std::optional<ParameterUnit> parseUnit(std::string_view text)
    {
       return ParameterUnit::Count;
    }
+   if (text == "color")
+   {
+      return ParameterUnit::Color;
+   }
    return std::nullopt;
 }
 
@@ -192,7 +196,7 @@ bool parseParameter(std::string_view text, ParameterSpec& spec, std::string& err
    const auto unit = parseUnit(tokens[2]);
    if (!unit)
    {
-      error = "unknown unit '" + tokens[2] + "' (expected length, angle, scalar or count)";
+      error = "unknown unit '" + tokens[2] + "' (expected length, angle, scalar, count or color)";
       return false;
    }
    spec.unit = *unit;
@@ -435,6 +439,8 @@ std::optional<NodeType> parseNodeType(std::string_view text, NodeKind kind, std:
    type.has_warp2d = definesFunction(type.code, "vec2", "warp2d");
    type.has_adjust2d = definesFunction(type.code, "float", "adjust2d");
    type.has_lift = definesFunction(type.code, "float", "lift");
+   type.has_material = definesFunction(type.code, "Look", "material");
+   type.has_mask = definesFunction(type.code, "float", "mask");
 
    switch (kind)
    {
@@ -453,6 +459,20 @@ std::optional<NodeType> parseNodeType(std::string_view text, NodeKind kind, std:
                "a modifier must define 'vec3 warp(vec3 p)', 'float adjust(float d, vec3 p)', 'vec2 warp2d(vec2 p)', "
                "'float adjust2d(float d, vec2 p)' or 'float lift(vec3 p)'"
             );
+            return std::nullopt;
+         }
+         break;
+      case NodeKind::Material:
+         if (!type.has_material)
+         {
+            error = unlocated(origin, "a material must define 'Look material(SurfaceInfo info)'");
+            return std::nullopt;
+         }
+         break;
+      case NodeKind::Mask:
+         if (!type.has_mask)
+         {
+            error = unlocated(origin, "a mask must define 'float mask(SurfaceInfo info)'");
             return std::nullopt;
          }
          break;

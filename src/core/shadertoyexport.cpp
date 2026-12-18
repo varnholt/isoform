@@ -66,7 +66,8 @@ vec3 renderRay(vec3 ro, vec3 rd, float pixel_angle)
    if (t > 0.0)
    {
       vec3 p = ro + rd * t;
-      return shadeSurface(p, sceneNormal(p, t), rd, mapSurface(p));
+      surface_normal = sceneNormal(p, t);
+      return shadeSurface(p, surface_normal, rd, mapSurface(p));
    }
    if (t_floor > 0.0)
    {

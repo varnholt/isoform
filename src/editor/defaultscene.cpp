@@ -57,7 +57,7 @@ Scene makeDefaultScene(const NodeLibrary& library)
       setValue(block->shape, type, "box_length", {30.0f, 0.0f, 0.0f});
       setValue(block->shape, type, "height", {20.0f, 0.0f, 0.0f});
       setValue(block->shape, type, "fillet", {2.0f, 0.0f, 0.0f});
-      block->material.color = {0.86f, 0.55f, 0.24f};
+      block->material = {basicMaterial(library, {0.86f, 0.55f, 0.24f}, 0.45f, 0.0f)};
    }
    if (SceneObject* hole = addShape(scene, library, block_id, "cylinder", "subtract_smooth", "Hole", {0.0f, 0.0f, -10.0f}))
    {
@@ -75,7 +75,7 @@ Scene makeDefaultScene(const NodeLibrary& library)
       setValue(column->shape, type, "box_length", {10.0f, 0.0f, 0.0f});
       setValue(column->shape, type, "height", {40.0f, 0.0f, 0.0f});
       setValue(column->shape, type, "fillet", {1.0f, 0.0f, 0.0f});
-      column->material.color = {0.30f, 0.55f, 0.90f};
+      column->material = {basicMaterial(library, {0.30f, 0.55f, 0.90f}, 0.45f, 0.0f)};
       if (const NodeType* twist = library.find("twist"))
       {
          NodeInstance modifier = NodeInstance::fromType(*twist);
@@ -89,9 +89,7 @@ Scene makeDefaultScene(const NodeLibrary& library)
    {
       setValue(ball->shape, *library.find("sphere"), "radius", {9.0f, 0.0f, 0.0f});
       setValue(ball->operation, *library.find("union_smooth"), "radius", {4.0f, 0.0f, 0.0f});
-      ball->material.color = {0.40f, 0.78f, 0.50f};
-      ball->material.metallic = 0.6f;
-      ball->material.roughness = 0.25f;
+      ball->material = {basicMaterial(library, {0.40f, 0.78f, 0.50f}, 0.25f, 0.6f)};
    }
    return scene;
 }

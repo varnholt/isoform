@@ -9,6 +9,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/stackrules.h"
@@ -101,6 +102,7 @@ void ModifyPanel::draw(EditorContext& context)
       // A newly selected object opens at its base, so a fresh primitive shows its own values right away.
       _object_id = object->id;
       _stack_index = -1;
+      _layer_index = 0;
    }
    if (_stack_index >= static_cast<int>(object->modifiers.size()))
    {
@@ -443,22 +445,189 @@ void ModifyPanel::drawTransform(EditorContext& context, SceneObject& object)
    }
 }
 
+std::string ModifyPanel::layerLabel(const EditorContext& context, const MaterialLayer& layer, bool is_base) const
+{
+   const NodeType* look = context.library.find(layer.look.type_id);
+   std::string label = (look != nullptr) ? look->name : layer.look.type_id;
+   if (is_base)
+   {
+      return label;
+   }
+   const NodeType* mask = context.library.find(layer.mask.type_id);
+   if (mask == nullptr)
+   {
+      return label + "  (everywhere)";
+   }
+   return label + (layer.invert_mask ? "  (not on " : "  (on ") + mask->name + ")";
+}
+
 void ModifyPanel::drawMaterial(EditorContext& context, SceneObject& object)
 {
    widgets::sectionHeading("Material");
-   Material& material = object.material;
-   widgets::rowLabel("Colour");
-   bool changed = ImGui::ColorEdit3("##color", &material.color.x);
-   widgets::rowLabel("Roughness");
-   changed = ImGui::SliderFloat("##roughness", &material.roughness, 0.0f, 1.0f, "%.2f") || changed;
-   widgets::tooltip("0 is mirror-smooth, 1 is fully matte");
-   widgets::rowLabel("Metallic");
-   changed = ImGui::SliderFloat("##metallic", &material.metallic, 0.0f, 1.0f, "%.2f") || changed;
-   widgets::tooltip("0 is plastic or paint, 1 is bare metal");
-   if (changed)
+   std::vector<MaterialLayer>& layers = object.material;
+   const auto materials = context.library.ofKind(NodeKind::Material);
+   if (_layer_index >= static_cast<int>(layers.size()))
+   {
+      _layer_index = static_cast<int>(layers.size()) - 1;
+   }
+
+   // Adding a layer puts it above the selected one, like the Modifier List does for modifiers.
+   if (ImGui::BeginCombo("##add_layer", ICON_FA_PLUS "  Add layer", ImGuiComboFlags_HeightLarge))
+   {
+      for (const NodeType* type : materials)
+      {
+         if (ImGui::Selectable(type->name.c_str()))
+         {
+            MaterialLayer layer;
+            layer.look = NodeInstance::fromType(*type);
+            const int index = layers.empty() ? 0 : (std::max(_layer_index, 0) + 1);
+            if ((index > 0) && (context.library.find("edges") != nullptr))
+            {
+               // a new layer on top starts on the edges, the most common reason for a second layer
+               layer.mask = NodeInstance::fromType(*context.library.find("edges"));
+            }
+            layers.insert(layers.begin() + index, std::move(layer));
+            _layer_index = index;
+            context.document.touch();
+         }
+      }
+      ImGui::EndCombo();
+   }
+   widgets::tooltip(
+      "Adds a material layer above the selected one. The bottom layer covers the whole shape; each layer above shows where its "
+      "mask says, e.g. rust in the cavities or bare metal on the edges."
+   );
+
+   if (layers.empty())
+   {
+      ImGui::TextDisabled("Default grey. Add a layer, or drag a material from the Materials panel onto the shape.");
+      return;
+   }
+
+   std::optional<int> remove_index;
+   std::optional<std::pair<int, int>> reorder;
+   for (int index = static_cast<int>(layers.size()) - 1; index >= 0; --index)
+   {
+      MaterialLayer& layer = layers[static_cast<std::size_t>(index)];
+      ImGui::PushID(index);
+      bool enabled = layer.look.enabled;
+      if (ImGui::Checkbox("##on", &enabled))
+      {
+         layer.look.enabled = enabled;
+         context.document.touch();
+      }
+      widgets::tooltip("Switch the layer off without removing it");
+      ImGui::SameLine();
+      const float buttons = ImGui::GetFrameHeight() * 3.0f + ImGui::GetStyle().ItemSpacing.x * 3.0f;
+      if (ImGui::Selectable(
+             layerLabel(context, layer, index == 0).c_str(), _layer_index == index, 0, {ImGui::GetContentRegionAvail().x - buttons, 0.0f}
+          ))
+      {
+         _layer_index = index;
+      }
+      ImGui::SameLine();
+      ImGui::BeginDisabled(index + 1 >= static_cast<int>(layers.size()));
+      if (ImGui::SmallButton(ICON_FA_ARROW_UP))
+      {
+         reorder = std::pair{index, index + 1};
+      }
+      ImGui::EndDisabled();
+      widgets::tooltip("Move up");
+      ImGui::SameLine();
+      ImGui::BeginDisabled(index == 0);
+      if (ImGui::SmallButton(ICON_FA_ARROW_DOWN))
+      {
+         reorder = std::pair{index, index - 1};
+      }
+      ImGui::EndDisabled();
+      widgets::tooltip("Move down");
+      ImGui::SameLine();
+      if (ImGui::SmallButton(ICON_FA_TRASH))
+      {
+         remove_index = index;
+      }
+      widgets::tooltip("Remove the layer");
+      ImGui::PopID();
+   }
+   if (remove_index.has_value())
+   {
+      layers.erase(layers.begin() + *remove_index);
+      _layer_index = std::min(_layer_index, static_cast<int>(layers.size()) - 1);
+      context.document.touch();
+      return;
+   }
+   if (reorder.has_value())
+   {
+      std::swap(layers[static_cast<std::size_t>(reorder->first)], layers[static_cast<std::size_t>(reorder->second)]);
+      _layer_index = reorder->second;
+      context.document.touch();
+      return;
+   }
+   if (_layer_index < 0)
+   {
+      return;
+   }
+
+   MaterialLayer& layer = layers[static_cast<std::size_t>(_layer_index)];
+   const bool is_base = (_layer_index == 0);
+   ImGui::Spacing();
+   widgets::rowLabel("Material");
+   const NodeType* look_type = context.library.find(layer.look.type_id);
+   if (ImGui::BeginCombo("##look", (look_type != nullptr) ? look_type->name.c_str() : layer.look.type_id.c_str()))
+   {
+      for (const NodeType* type : materials)
+      {
+         if (ImGui::Selectable(type->name.c_str(), type == look_type))
+         {
+            layer.look = NodeInstance::fromType(*type);
+            context.document.touch();
+         }
+      }
+      ImGui::EndCombo();
+   }
+   drawValues(context, layer.look);
+   if (is_base)
+   {
+      return;
+   }
+
+   ImGui::Spacing();
+   widgets::rowLabel("Shows on");
+   const NodeType* mask_type = context.library.find(layer.mask.type_id);
+   if (ImGui::BeginCombo("##mask", (mask_type != nullptr) ? mask_type->name.c_str() : "Everywhere"))
+   {
+      if (ImGui::Selectable("Everywhere", layer.mask.type_id.empty()))
+      {
+         layer.mask = NodeInstance{};
+         context.document.touch();
+      }
+      for (const NodeType* type : context.library.ofKind(NodeKind::Mask))
+      {
+         if (ImGui::Selectable(type->name.c_str(), type == mask_type))
+         {
+            layer.mask = NodeInstance::fromType(*type);
+            context.document.touch();
+         }
+      }
+      ImGui::EndCombo();
+   }
+   widgets::tooltip("Where this layer covers the layers below it");
+   if (!layer.mask.type_id.empty())
+   {
+      drawValues(context, layer.mask);
+      widgets::rowLabel("Invert");
+      if (ImGui::Checkbox("##invert", &layer.invert_mask))
+      {
+         context.document.touch();
+      }
+      widgets::tooltip("Show the layer everywhere except where the mask is");
+   }
+   widgets::rowLabel("Amount");
+   if (ImGui::SliderFloat("##amount", &layer.amount, 0.0f, 1.0f, "%.2f"))
    {
       context.document.touch();
    }
+   widgets::tooltip("How strongly the layer covers what is below it");
 }
 
 void ModifyPanel::drawToolOptions(EditorContext& context)

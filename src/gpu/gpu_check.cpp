@@ -166,7 +166,7 @@ TestScene buildScene(const NodeLibrary& library)
    setValue(box.shape, box_type, "height", glm::vec3(24.0f, 0.0f, 0.0f));
    setValue(box.shape, box_type, "fillet", glm::vec3(3.0f, 0.0f, 0.0f));
    box.transform.position = glm::vec3(0.0f, 0.0f, 0.0f);
-   box.material.color = glm::vec3(0.55f, 0.62f, 0.75f);
+   box.material = {basicMaterial(library, glm::vec3(0.55f, 0.62f, 0.75f), 0.45f, 0.0f)};
    test.box_id = test.scene.insert(box, test.group_id, 0);
 
    auto cylinder = test.scene.makeShape(cylinder_type, subtract_smooth);
@@ -179,7 +179,7 @@ TestScene buildScene(const NodeLibrary& library)
    auto sphere = test.scene.makeShape(sphere_type, union_type);
    setValue(sphere.shape, sphere_type, "radius", glm::vec3(11.0f, 0.0f, 0.0f));
    sphere.transform.position = sphere_center;
-   sphere.material.color = glm::vec3(0.85f, 0.45f, 0.3f);
+   sphere.material = {basicMaterial(library, glm::vec3(0.85f, 0.45f, 0.3f), 0.45f, 0.0f)};
    test.sphere_id = test.scene.insert(sphere, test.group_id, 2);
    return test;
 }
@@ -668,7 +668,32 @@ bool checkLibraryCompiles(const NodeLibrary& library)
          }
       }
    }
-   std::printf("library: %d of %d shapes compile\n", count - failed, count);
+   // every material on top of a base, each shown through one of the masks in turn
+   const auto materials = library.ofKind(NodeKind::Material);
+   const auto masks = library.ofKind(NodeKind::Mask);
+   for (std::size_t i = 0; i < std::max(materials.size(), masks.size()); ++i)
+   {
+      Scene scene;
+      auto object = scene.makeShape(requireType(library, "sphere"), union_type);
+      object.material = {basicMaterial(library, glm::vec3(0.5f), 0.5f, 0.0f)};
+      MaterialLayer layer;
+      layer.look = NodeInstance::fromType(*materials[i % materials.size()]);
+      layer.mask = NodeInstance::fromType(*masks[i % masks.size()]);
+      object.material.push_back(layer);
+      scene.insert(object, 0, 0);
+      ++count;
+      if (!renderer.setScene(generateSceneCode(scene, library, ParameterBinding::Live)))
+      {
+         ++failed;
+         std::printf(
+            "library: %s with %s does not compile:\n%s\n",
+            layer.look.type_id.c_str(),
+            layer.mask.type_id.c_str(),
+            renderer.compileError().c_str()
+         );
+      }
+   }
+   std::printf("library: %d of %d shapes and materials compile\n", count - failed, count);
    return failed == 0;
 }
 

@@ -107,7 +107,7 @@ vec3 shadeSurface(vec3 p, vec3 n, vec3 rd, Surface s)
    color += diffuse_color * max(dot(n, fill_direction), 0.0) * vec3(0.55, 0.62, 0.75) * 0.35;
    color += diffuse_color * (0.5 + 0.5 * n.z) * vec3(0.32, 0.36, 0.42) * ao;
    color += mix(specular_color, vec3(1.0), fresnel) * background(reflect(rd, n)) * ao * (1.0 - s.roughness) * 0.6;
-   return color;
+   return color + s.emission;
 }
 
 vec3 toDisplay(vec3 linear)

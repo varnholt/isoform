@@ -233,6 +233,11 @@ bool parameter(const ParameterSpec& spec, glm::vec3& value, DisplayUnit unit)
       changed = ImGui::Checkbox("##value", &checked);
       value.x = checked ? 1.0f : 0.0f;
    }
+   else if ((spec.unit == ParameterUnit::Color) && (components == 3))
+   {
+      rowLabel(label);
+      changed = ImGui::ColorEdit3("##value", &value.x, ImGuiColorEditFlags_Float);
+   }
    else if (spec.unit == ParameterUnit::Length)
    {
       const float min_mm = std::isfinite(spec.min_value) ? spec.min_value : -FLT_MAX;

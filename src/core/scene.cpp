@@ -345,3 +345,28 @@ void Scene::assignFreshIds(SceneObject& object)
       assignFreshIds(child);
    }
 }
+
+MaterialLayer basicMaterial(const NodeLibrary& library, const glm::vec3& color, float roughness, float metallic)
+{
+   MaterialLayer layer;
+   const NodeType* basic = library.find("basic");
+   if (basic == nullptr)
+   {
+      // keep the values in the file's order so a library that has the node later reads them back
+      layer.look.type_id = "basic";
+      layer.look.values = {color, glm::vec3(roughness, 0.0f, 0.0f), glm::vec3(metallic, 0.0f, 0.0f)};
+      return layer;
+   }
+   layer.look = NodeInstance::fromType(*basic);
+   const auto set = [&](const char* name, const glm::vec3& value)
+   {
+      if (const int index = basic->parameterIndex(name); index >= 0)
+      {
+         layer.look.values[static_cast<std::size_t>(index)] = value;
+      }
+   };
+   set("color", color);
+   set("roughness", glm::vec3(roughness, 0.0f, 0.0f));
+   set("metallic", glm::vec3(metallic, 0.0f, 0.0f));
+   return layer;
+}

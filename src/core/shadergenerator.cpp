@@ -18,12 +18,17 @@
 #include <tuple>
 #include <utility>
 
+#include "core/embeddedfiles.h"
 #include "core/stackrules.h"
 
 namespace
 {
 constexpr auto empty_distance = "1e9";  // what an empty group or scene reports: far away from everything
-constexpr auto empty_surface = "Surface(1e9, vec3(0.0), 1.0, 0.0, -1.0)";
+constexpr auto empty_surface = "Surface(1e9, vec3(0.0), 1.0, 0.0, vec3(0.0), -1.0)";
+constexpr auto default_look = "Look(vec3(0.75, 0.75, 0.78), 0.45, 0.0, vec3(0.0))";  // a shape without material layers
+// Layers above the base are only worked out near the shape's own surface; farther away the shape cannot show
+// at the hit point (blends reach a few mm at most), and masks that measure the shape are costly.
+constexpr auto layer_reach_mm = "8.0";
 constexpr auto matrix_size = 16;
 constexpr auto large_literal = 1e30f;  // stands in for infinite values, which GLSL cannot spell
 constexpr auto short_precision = 6;    // digits tried first, so typical values stay readable
@@ -55,6 +60,10 @@ EntryNames entryNamesFor(NodeKind kind)
          return {"op", {"combine", "weight"}};
       case NodeKind::Profile:
          return {"prof", {"sdf2d"}};
+      case NodeKind::Material:
+         return {"mat", {"material"}};
+      case NodeKind::Mask:
+         return {"mask", {"mask"}};
    }
    return {"node", {}};
 }
@@ -71,6 +80,10 @@ const char* kindName(NodeKind kind)
          return "operation";
       case NodeKind::Profile:
          return "profile";
+      case NodeKind::Material:
+         return "material";
+      case NodeKind::Mask:
+         return "mask";
    }
    return "node";
 }
@@ -177,7 +190,7 @@ std::optional<std::pair<std::size_t, std::size_t>> functionSpan(const std::strin
 std::string renameDefinition(const std::string& code, const char* entry, const std::string& new_name, const std::string& parameter_list)
 {
    // a return type in front tells a definition from a call
-   const std::regex definition("\\b(float|vec2|vec3)(\\s+)" + std::string(entry) + "\\s*\\(([^)]*)\\)");
+   const std::regex definition("\\b(float|vec2|vec3|Look)(\\s+)" + std::string(entry) + "\\s*\\(([^)]*)\\)");
    std::string renamed;
    auto rest = code.cbegin();
    for (std::sregex_iterator it(code.cbegin(), code.cend(), definition), end; it != end; ++it)
@@ -299,7 +312,10 @@ public:
       {
          code += "layout(std430, binding = 0) readonly buffer SceneParameters\n{\n   float P[];\n};\n\n";
       }
-      code += "struct Surface\n{\n   float distance;\n   vec3 color;\n   float roughness;\n   float metallic;\n   float object_id;\n};\n\n";
+      code +=
+         "struct Surface\n{\n   float distance;\n   vec3 color;\n   float roughness;\n   float metallic;\n   vec3 emission;\n   "
+         "float object_id;\n};\n\n";
+      code += embeddedText("shaders/surface.glsl") + "\n";
       code += preludeCode();
       code += libraryCode();
       code += _objects_code;
@@ -307,7 +323,7 @@ public:
       const std::string remember_point = (_bounds != nullptr) ? "   world_point = p;\n" : "";
       code += "float map(vec3 p)\n{\n" + remember_point + "   return " +
               (root_included ? ("obj_" + root_name + "(p)") : std::string(empty_distance)) + ";\n}\n\n";
-      code += "Surface mapSurface(vec3 p)\n{\n" + remember_point + "   return " +
+      code += "Surface mapSurface(vec3 p)\n{\n" + remember_point + "   surface_world = p;\n   return " +
               (root_included ? ("objs_" + root_name + "(p)") : std::string(empty_surface)) + ";\n}\n";
 
       GeneratedScene result;
@@ -330,6 +346,7 @@ private:
          "   s.color = mix(a.color, b.color, w);\n"
          "   s.roughness = mix(a.roughness, b.roughness, w);\n"
          "   s.metallic = mix(a.metallic, b.metallic, w);\n"
+         "   s.emission = mix(a.emission, b.emission, w);\n"
          "   s.object_id = (abs(b.distance) < abs(a.distance)) ? b.object_id : a.object_id;\n"
          "   return s;\n"
          "}\n\n";
@@ -445,6 +462,12 @@ private:
             break;
          case NodeKind::Profile:
             has_entry = type->has_sdf2d;
+            break;
+         case NodeKind::Material:
+            has_entry = type->has_material;
+            break;
+         case NodeKind::Mask:
+            has_entry = type->has_mask;
             break;
          case NodeKind::Modifier:
             break;
@@ -894,11 +917,9 @@ private:
          const auto evaluation =
             is_profile ? emitProfile(object, *shape_type, calls_2d, *lift, levels[0])
                        : (entryFunctionName(*shape_type, "sdf") + "(" + levels[0] + makeCall(*shape_type, object.shape).arguments + ")");
-         const auto color = vector3(object.material.color);
-         const auto roughness = number(object.material.roughness);
-         const auto metallic = number(object.material.metallic);
          distance_body = "   float d = " + evaluation + ";\n";
-         surface_body = "   Surface s = Surface(" + evaluation + ", " + color + ", " + roughness + ", " + metallic + ", " +
+         surface_body = "   float shape_d = " + evaluation + ";\n" + lookStatements(object, levels[0]) +
+                        "   Surface s = Surface(shape_d, look.color, look.roughness, look.metallic, look.emission, " +
                         floatLiteral(static_cast<float>(object.id)) + ");\n";
       }
       else
@@ -919,6 +940,62 @@ private:
       _objects_code += "Surface objs_" + name + "(vec3 p)\n{\n" + points + surface_body + "   return s;\n}\n\n";
       return true;
    }
+
+   /// \brief GLSL statements that leave the shape's look in `look`, from its material layers bottom to top.
+   std::string lookStatements(const SceneObject& object, const std::string& local_point)
+   {
+      std::string base = default_look;
+      std::vector<std::string> layers;
+      for (std::size_t i = 0; i < object.material.size(); ++i)
+      {
+         const MaterialLayer& layer = object.material[i];
+         if (!layer.look.enabled)
+         {
+            continue;
+         }
+         const NodeType* look_type = resolve(object, layer.look, NodeKind::Material);
+         if (look_type == nullptr)
+         {
+            continue;
+         }
+         const auto look_call = entryFunctionName(*look_type, "material") + "(info" + makeCall(*look_type, layer.look).arguments + ")";
+         if (layers.empty() && (base == default_look))
+         {
+            base = look_call;
+            continue;
+         }
+         std::string coverage = parameterValue(amount_spec, glm::vec3(layer.amount));
+         if (!layer.mask.type_id.empty())
+         {
+            const NodeType* mask_type = resolve(object, layer.mask, NodeKind::Mask);
+            if (mask_type == nullptr)
+            {
+               continue;
+            }
+            std::string mask = entryFunctionName(*mask_type, "mask") + "(info" + makeCall(*mask_type, layer.mask).arguments + ")";
+            if (layer.invert_mask)
+            {
+               mask = "(1.0 - " + mask + ")";
+            }
+            coverage = "clamp(" + mask + ", 0.0, 1.0) * " + coverage;
+         }
+         layers.push_back("      look = mixLooks(look, " + look_call + ", " + coverage + ");\n");
+      }
+      std::string code = "   SurfaceInfo info = SurfaceInfo(surface_world, " + local_point + ", surface_normal);\n";
+      code += "   Look look = " + base + ";\n";
+      if (!layers.empty())
+      {
+         code += "   if (abs(shape_d) < " + std::string(layer_reach_mm) + ")\n   {\n";
+         for (const auto& layer : layers)
+         {
+            code += layer;
+         }
+         code += "   }\n";
+      }
+      return code;
+   }
+
+   const ParameterSpec amount_spec{.name = "amount", .type = ParameterType::Float, .unit = ParameterUnit::Scalar};
 
    const NodeLibrary& _library;
    ParameterBinding _binding;

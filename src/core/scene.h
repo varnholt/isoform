@@ -32,12 +32,16 @@ struct Transform
    glm::mat4 toParent() const;
 };
 
-/// \brief the surface look of a shape; used in the viewport and in the Shadertoy export.
-struct Material
+/// \brief one layer of a shape's material stack: a look from library/materials, shown where its mask says.
+///
+/// The bottom layer (index 0) is the base and covers everything; its mask is ignored. Each layer above is
+/// blended over the result by mask * amount, so "painted metal, worn at the edges" is a base plus one layer.
+struct MaterialLayer
 {
-   glm::vec3 color{0.75f, 0.75f, 0.78f};
-   float roughness = 0.45f;
-   float metallic = 0.0f;
+   NodeInstance look;  //!< a material node
+   NodeInstance mask;  //!< a mask node; an empty type id means everywhere
+   float amount = 1.0f;
+   bool invert_mask = false;  //!< the layer shows where the mask is 0; look.enabled switches the layer off
 };
 
 /// \brief one entry of the scene tree: a shape, or a group whose children are combined in order.
@@ -64,7 +68,7 @@ struct SceneObject
    NodeInstance operation;               //!< how this object combines with the siblings before it
    std::vector<NodeInstance> modifiers;  //!< bottom (index 0) to top
    Transform transform;
-   Material material;                          //!< shapes only
+   std::vector<MaterialLayer> material;        //!< shapes only, bottom (base) to top; empty: the default grey look
    std::vector<SceneObject> children;          //!< groups only
    std::shared_ptr<const VoxelVolume> volume;  //!< voxel objects only; an edit makes a new volume with a higher revision
 };
@@ -123,5 +127,9 @@ private:
    SceneObject _root;
    int _next_id = 1;
 };
+
+/// \brief returns a base layer of the "basic" material (colour, roughness, metallic), e.g. for scenes saved before
+/// material layers existed.
+MaterialLayer basicMaterial(const NodeLibrary& library, const glm::vec3& color, float roughness, float metallic);
 
 #endif  // SCENE_H

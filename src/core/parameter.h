@@ -21,6 +21,7 @@ enum class ParameterUnit
    Angle,   //!< degrees in the scene and the UI, radians in GLSL
    Scalar,  //!< plain number
    Count,   //!< whole number of copies or steps, stored as float
+   Color,   //!< linear RGB, 0..1 per component, shown with a colour picker
 };
 
 /// \brief describes one parameter of a node type, read from the node's GLSL header.

@@ -1,6 +1,8 @@
 #ifndef MODIFYPANEL_H
 #define MODIFYPANEL_H
 
+#include <string>
+
 #include "editor/editorcontext.h"
 
 /// \brief the selected object's settings, laid out like the 3ds Max Modify panel.
@@ -26,9 +28,11 @@ private:
    void drawTransform(EditorContext& context, SceneObject& object);
    void drawMaterial(EditorContext& context, SceneObject& object);
    bool drawValues(EditorContext& context, NodeInstance& instance);
+   std::string layerLabel(const EditorContext& context, const MaterialLayer& layer, bool is_base) const;
 
    int _object_id = -1;
    int _stack_index = -1;  //!< selected stack entry: -1 is the base, otherwise an index into the modifiers
+   int _layer_index = 0;   //!< selected material layer: 0 is the base
 };
 
 #endif  // MODIFYPANEL_H

@@ -16,6 +16,8 @@ enum class NodeKind
    Modifier,   //!< library/modifiers: defines vec3 warp(vec3 p) and/or float adjust(float d, vec3 p)
    Operation,  //!< library/operations: defines float combine(float a, float b), optionally float weight(float a, float b)
    Profile,    //!< library/profiles: a 2D shape in the XY plane, defines float sdf2d(vec2 p)
+   Material,   //!< library/materials: a surface look, defines Look material(SurfaceInfo info)
+   Mask,       //!< library/masks: where a material layer shows, defines float mask(SurfaceInfo info) in 0..1
 };
 
 /// \brief which boolean an operation performs; one mode has several blend styles.
@@ -39,7 +41,9 @@ enum class BooleanMode
 ///   // @create base(size.x, size.y) height(size.z)   primitives and profiles: drag creation steps (creationsteps.h)
 /// Profiles (library/profiles) define float sdf2d(vec2 p). A shape whose base is a profile needs exactly one lift
 /// modifier on its stack; modifiers below the lift are 2D (warp2d/adjust2d), the ones above are 3D (warp/adjust).
-/// Param types: float vec2 vec3 bool. Units: length angle scalar count.
+/// Param types: float vec2 vec3 bool. Units: length angle scalar count color.
+/// Materials and masks get a SurfaceInfo (world position, local position, world normal) and may call map() and the
+/// helpers of shaders/surface.glsl (noise, fbm, surfaceCurvature, surfaceOcclusion).
 /// Parameters are available inside the entry functions under their own names; the generator passes
 /// them as extra function arguments. Other helper functions in the file must have unique names.
 struct NodeType
@@ -64,6 +68,8 @@ struct NodeType
    bool has_sdf2d = false;     //!< profile entry point found
    bool has_warp2d = false;    //!< 2D modifier: vec2 warp2d(vec2 p), works below a lift on a profile's stack
    bool has_adjust2d = false;  //!< 2D modifier: float adjust2d(float d, vec2 p)
+   bool has_material = false;  //!< material entry point found
+   bool has_mask = false;      //!< mask entry point found
    bool has_lift = false;      //!< lift modifier: float lift(vec3 p) turns the 2D profile below it into a solid by
                                //!< calling float profile(vec2 q) (extrude, revolve, sweep)
 

@@ -43,7 +43,7 @@ std::vector<EmbeddedFile> libraryFiles()
 bool isEntryFunction(const std::string& name)
 {
    static const std::set<std::string> entries{
-      "sdf", "warp", "adjust", "combine", "weight", "sdf2d", "warp2d", "adjust2d", "lift", "profile"
+      "sdf", "warp", "adjust", "combine", "weight", "sdf2d", "warp2d", "adjust2d", "lift", "profile", "material", "mask"
    };
    return entries.contains(name);
 }

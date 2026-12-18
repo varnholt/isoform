@@ -168,11 +168,17 @@ json objectToJson(const SceneObject& object, const NodeLibrary& library)
    if (object.kind == SceneObject::Kind::Shape)
    {
       result["shape"] = nodeToJson(object.shape, library);
-      result["material"] = {
-         {"color", vectorToJson(object.material.color)},
-         {"roughness", object.material.roughness},
-         {"metallic", object.material.metallic},
-      };
+      auto layers = json::array();
+      for (const auto& layer : object.material)
+      {
+         json entry = {{"look", nodeToJson(layer.look, library)}, {"amount", layer.amount}, {"invert_mask", layer.invert_mask}};
+         if (!layer.mask.type_id.empty())
+         {
+            entry["mask"] = nodeToJson(layer.mask, library);
+         }
+         layers.push_back(entry);
+      }
+      result["material"] = layers;
    }
    else
    {
@@ -223,12 +229,30 @@ bool objectFromJson(const json& data, const NodeLibrary& library, SceneObject& o
       {
          object.shape = nodeFromJson(*found, library);
       }
-      const Material defaults;
-      if (const auto found = data.find("material"); (found != data.end()) && found->is_object())
+      if (const auto found = data.find("material"); (found != data.end()) && found->is_array())
       {
-         object.material.color = vectorFromJson(found->value("color", json()), defaults.color);
-         object.material.roughness = found->value("roughness", defaults.roughness);
-         object.material.metallic = found->value("metallic", defaults.metallic);
+         for (const auto& entry : *found)
+         {
+            MaterialLayer layer;
+            layer.look = nodeFromJson(entry.value("look", json()), library);
+            if (const auto mask = entry.find("mask"); mask != entry.end())
+            {
+               layer.mask = nodeFromJson(*mask, library);
+            }
+            layer.amount = entry.value("amount", 1.0f);
+            layer.invert_mask = entry.value("invert_mask", false);
+            object.material.push_back(std::move(layer));
+         }
+      }
+      else if ((found != data.end()) && found->is_object())
+      {
+         // scenes from before material layers kept one colour, roughness and metallic per shape
+         object.material = {basicMaterial(
+            library,
+            vectorFromJson(found->value("color", json()), glm::vec3(0.75f, 0.75f, 0.78f)),
+            found->value("roughness", 0.45f),
+            found->value("metallic", 0.0f)
+         )};
       }
       return true;
    }

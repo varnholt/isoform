@@ -66,8 +66,12 @@ float sdf(vec3 p)
   and a click sets it (`radius`, `ring`, `height`, `length`). Join parameters with `/` to give them the
   same value. Without `@create` a click places the shape at its default size.
 - `@order` sorts a node within its category in the Create panel.
+- Materials (`library/materials`, user folder `nodes/materials`) define `Look material(SurfaceInfo info)`;
+  masks (`library/masks`, `nodes/masks`) define `float mask(SurfaceInfo info)` returning 0..1. Both may call
+  `noise`, `fbm`, `surfaceCurvature` and `surfaceOcclusion` from `shaders/surface.glsl`, and `map()`.
+  A shape's material is a stack of layers: the bottom one covers it, each one above shows through its mask.
 - Parameter types: `float vec2 vec3 bool`. Units: `length` (mm), `angle` (degrees in the UI, radians
-  in GLSL), `scalar`, `count`.
+  in GLSL), `scalar`, `count`, `color`.
 
 ## Building
 

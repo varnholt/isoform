@@ -129,6 +129,7 @@ TEST_CASE(shaderGeneratorLiveValueChangesKeepTheCode)
    Scene scene;
    const auto id = addShape(scene, library, "box", "union");
    scene.find(id)->modifiers.push_back(NodeInstance::fromType(*library.find("twist")));
+   scene.find(id)->material = {basicMaterial(library, glm::vec3(0.5f), 0.5f, 0.0f)};
    const auto before = generateSceneCode(scene, library, ParameterBinding::Live);
 
    auto* box = scene.find(id);
@@ -136,7 +137,7 @@ TEST_CASE(shaderGeneratorLiveValueChangesKeepTheCode)
    box->modifiers[0].values[0].x = 180.0f;
    box->transform.position = {4.0f, 5.0f, 6.0f};
    box->transform.scale = {2.0f, 2.0f, 3.0f};
-   box->material.color = {1.0f, 0.0f, 0.0f};
+   box->material[0].look.values[0] = {1.0f, 0.0f, 0.0f};
    const auto after = generateSceneCode(scene, library, ParameterBinding::Live);
 
    CHECK(before.errors.empty());
