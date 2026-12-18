@@ -120,6 +120,23 @@ constexpr GLbitfield GL_BUFFER_UPDATE_BARRIER_BIT = 0x00000200;
       GLenum type,                                                                                                            \
       GLsizei buffer_size,                                                                                                    \
       void* pixels))                                                                                                          \
+   X(void,                                                                                                                    \
+     glCopyImageSubData,                                                                                                      \
+     (GLuint source,                                                                                                          \
+      GLenum source_target,                                                                                                   \
+      GLint source_level,                                                                                                     \
+      GLint source_x,                                                                                                         \
+      GLint source_y,                                                                                                         \
+      GLint source_z,                                                                                                         \
+      GLuint destination,                                                                                                     \
+      GLenum destination_target,                                                                                              \
+      GLint destination_level,                                                                                                \
+      GLint destination_x,                                                                                                    \
+      GLint destination_y,                                                                                                    \
+      GLint destination_z,                                                                                                    \
+      GLsizei width,                                                                                                          \
+      GLsizei height,                                                                                                         \
+      GLsizei depth))                                                                                                         \
    X(void, glCreateFramebuffers, (GLsizei count, GLuint * framebuffers))                                                      \
    X(void, glDeleteFramebuffers, (GLsizei count, const GLuint* framebuffers))                                                 \
    X(void, glBindFramebuffer, (GLenum target, GLuint framebuffer))                                                            \

@@ -4,6 +4,8 @@ add_library(
     gpu STATIC
     gl.cpp
     gl.h
+    materialpreview.cpp
+    materialpreview.h
     scenebounds.cpp
     scenebounds.h
     shaderprogram.cpp

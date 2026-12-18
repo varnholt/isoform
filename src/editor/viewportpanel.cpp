@@ -17,6 +17,7 @@
 
 #include "core/shadergenerator.h"
 #include "editor/createpanel.h"
+#include "editor/materialspanel.h"
 #include "editor/modelingtools.h"
 #include "editor/scenecommands.h"
 #include "editor/theme.h"
@@ -505,11 +506,17 @@ void ViewportPanel::acceptDrop(EditorContext& context)
    {
       return;
    }
-   if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(create_payload))
+   const glm::vec2 mouse{ImGui::GetIO().MousePos.x, ImGui::GetIO().MousePos.y};
+   const glm::ivec2 pixel = toPixels(mouse);
+   // A material goes onto the object under the mouse, which lights up while the material hovers over it.
+   const int object_id = _renderer.pickObject(pixel.x, pixel.y);
+   if (acceptMaterialDrop(context, object_id, false))
+   {
+      _hovered_id = object_id;
+   }
+   else if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(create_payload))
    {
       const NodeType* type = context.library.find(static_cast<const char*>(payload->Data));
-      const glm::vec2 mouse{ImGui::GetIO().MousePos.x, ImGui::GetIO().MousePos.y};
-      const glm::ivec2 pixel = toPixels(mouse);
       std::optional<glm::vec3> point = _renderer.pickPosition(pixel.x, pixel.y);
       if (!point.has_value())
       {

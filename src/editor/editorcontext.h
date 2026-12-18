@@ -19,6 +19,7 @@
 namespace panel_names
 {
 constexpr const char* create = ICON_FA_SHAPES "  Create###create";
+constexpr const char* materials = ICON_FA_PALETTE "  Materials###materials";
 constexpr const char* scene = ICON_FA_LIST "  Scene###scene";
 constexpr const char* modify = ICON_FA_SLIDERS "  Modify###modify";
 constexpr const char* viewport = ICON_FA_CUBE "  Viewport###viewport";

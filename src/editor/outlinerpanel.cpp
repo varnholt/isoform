@@ -7,6 +7,7 @@
 #include <cstring>
 #include <string>
 
+#include "editor/materialspanel.h"
 #include "editor/scenecommands.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
@@ -300,6 +301,11 @@ void OutlinerPanel::dropTarget(EditorContext& context, const SceneObject& object
 {
    if (!ImGui::BeginDragDropTarget())
    {
+      return;
+   }
+   if (acceptMaterialDrop(context, object.id, true))
+   {
+      ImGui::EndDragDropTarget();
       return;
    }
    const ImGuiPayload* payload =

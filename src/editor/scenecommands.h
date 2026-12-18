@@ -80,6 +80,14 @@ std::vector<int> topLevelSelection(const Document& document);
 /// \brief moves an object to a group and index, keeping its place in the world.
 /// \param index position among the target's children before the object is taken out
 bool moveObject(Document& document, int id, int parent_id, int index);
+
+/// \brief gives a shape, or every shape inside a group, a material.
+///
+/// Normally the material replaces the base layer's look and the layers above stay, so wear and dirt survive a
+/// change of the base. With on_edges it goes on top as a new layer masked to the edges instead; a shape without
+/// layers gets it as its base either way.
+/// \return false when the id is unknown
+bool applyMaterial(Document& document, const NodeLibrary& library, int id, const NodeType& material, bool on_edges);
 }  // namespace scenecommands
 
 #endif  // SCENECOMMANDS_H

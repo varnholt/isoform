@@ -21,6 +21,7 @@
 #include "core/shadergenerator.h"
 #include "core/shadertoyexport.h"
 #include "gpu/gl.h"
+#include "gpu/materialpreview.h"
 #include "gpu/scenebounds.h"
 #include "gpu/shaderprogram.h"
 #include "gpu/viewportrenderer.h"
@@ -637,6 +638,39 @@ bool checkShadertoy(const TestScene& test, const NodeLibrary& library, const std
 }  // namespace
 
 // compiles every primitive and profile of the library on its own, so a broken node file shows up here
+// renders the preview ball of one material and checks the ball shows: the centre differs from the background beside it
+bool checkMaterialPreview(const NodeLibrary& library, const std::filesystem::path& folder)
+{
+   constexpr int size = 96;
+   constexpr int min_difference = 24;
+   MaterialPreview preview;
+   std::string error;
+   if (!preview.initialize(error))
+   {
+      std::printf("material preview: initialize failed:\n%s\n", error.c_str());
+      return false;
+   }
+   const auto texture = preview.render(library, "metal", size);
+   if (texture == 0)
+   {
+      std::printf("material preview: the metal ball did not render\n");
+      return false;
+   }
+   const auto pixels = readTexture(texture, size, size);
+   writeBmp(folder / "gpu_check_material.bmp", size, size, pixels);
+   const auto at = [&](int x, int y) { return static_cast<std::size_t>((y * size + x) * rgba_channels); };
+   const auto centre = at(size / 2, size / 2);
+   const auto beside = at(1, size / 2);
+   int difference = 0;
+   for (int channel = 0; channel < 3; ++channel)
+   {
+      difference += std::abs(static_cast<int>(pixels[centre + channel]) - static_cast<int>(pixels[beside + channel]));
+   }
+   const bool ok = (difference >= min_difference);
+   std::printf("material preview: centre differs from the background by %d (%s)\n", difference, ok ? "ball visible" : "FAILED: empty");
+   return ok;
+}
+
 bool checkLibraryCompiles(const NodeLibrary& library)
 {
    ViewportRenderer renderer;
@@ -743,6 +777,7 @@ int main(int argc, char** argv)
    ok = checkShadertoy(test, library, folder) && ok;
    ok = checkTwistBounds(test, library) && ok;
    ok = checkCulling(test, library) && ok;
+   ok = checkMaterialPreview(library, folder) && ok;
 
    glfwDestroyWindow(window);
    glfwTerminate();

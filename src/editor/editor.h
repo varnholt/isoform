@@ -13,6 +13,7 @@
 #include "editor/editorextensions.h"
 #include "editor/logwindow.h"
 #include "editor/mainmenu.h"
+#include "editor/materialspanel.h"
 #include "editor/modifypanel.h"
 #include "editor/outlinerpanel.h"
 #include "editor/settings.h"
@@ -103,6 +104,7 @@ private:
    Toolbar _toolbar;
    StatusBar _status_bar;
    CreatePanel _create_panel;
+   MaterialsPanel _materials_panel;
    OutlinerPanel _outliner;
    ModifyPanel _modify_panel;
    ViewportPanel _viewport;

@@ -156,6 +156,7 @@ void Editor::frame()
    else
    {
       _create_panel.draw(_context);
+      _materials_panel.draw(_context);
       _outliner.draw(_context);
       _modify_panel.draw(_context);
       _viewport.draw(_context, false);
@@ -202,7 +203,7 @@ void Editor::drawDockspace()
    ImGui::PopStyleColor();
    ImGui::PopStyleVar(3);
    // The id names the layout version, so a changed set of panels gets its own default layout.
-   const ImGuiID dock_id = ImGui::GetID("main_dockspace_v1");
+   const ImGuiID dock_id = ImGui::GetID("main_dockspace_v2");
    if (_reset_layout || (ImGui::DockBuilderGetNode(dock_id) == nullptr))
    {
       buildDefaultLayout(dock_id);
@@ -252,6 +253,7 @@ void Editor::buildDefaultLayout(unsigned int dockspace_id)
    const ImGuiID right_node = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, right / (1.0f - left), nullptr, &center);
    const ImGuiID outliner_node = ImGui::DockBuilderSplitNode(left_node, ImGuiDir_Down, 1.0f - create_share, nullptr, &left_node);
    ImGui::DockBuilderDockWindow(panel_names::create, left_node);
+   ImGui::DockBuilderDockWindow(panel_names::materials, left_node);
    ImGui::DockBuilderDockWindow(panel_names::scene, outliner_node);
    ImGui::DockBuilderDockWindow(panel_names::modify, right_node);
    // The bottom strip is split off before the viewport docks, so the viewport keeps the top part.

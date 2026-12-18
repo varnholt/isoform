@@ -1,0 +1,94 @@
+#include "gpu/materialpreview.h"
+
+#include <glm/gtc/matrix_transform.hpp>
+
+#include "core/scene.h"
+#include "core/shadergenerator.h"
+#include "gpu/gl.h"
+
+namespace
+{
+// The sphere primitive's default radius is 10 mm; the camera sees it from above the front, like a material ball.
+constexpr float camera_distance_mm = 48.0f;
+constexpr float field_of_view_degrees = 30.0f;
+constexpr float near_plane_mm = 1.0f;
+constexpr float far_plane_mm = 500.0f;
+const glm::vec3 view_direction{0.45f, -1.0f, 0.55f};
+
+// a scene of one default sphere at the origin wearing the material as its base layer
+Scene makeBallScene(const NodeLibrary& library, const NodeType& material)
+{
+   Scene scene;
+   const NodeType* sphere = library.find("sphere");
+   const NodeType* operation = library.find("union");
+   if ((sphere == nullptr) || (operation == nullptr))
+   {
+      return scene;
+   }
+   SceneObject ball = scene.makeShape(*sphere, *operation);
+   MaterialLayer base;
+   base.look = NodeInstance::fromType(material);
+   ball.material.push_back(std::move(base));
+   scene.insert(std::move(ball), 0, 0);
+   return scene;
+}
+
+ViewportCamera makeBallCamera()
+{
+   ViewportCamera camera;
+   camera.position = glm::normalize(view_direction) * camera_distance_mm;
+   camera.view = glm::lookAt(camera.position, glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, 1.0f));
+   camera.projection = glm::perspective(glm::radians(field_of_view_degrees), 1.0f, near_plane_mm, far_plane_mm);
+   return camera;
+}
+}  // namespace
+
+MaterialPreview::~MaterialPreview()
+{
+   clear();
+}
+
+bool MaterialPreview::initialize(std::string& error)
+{
+   _ready = _renderer.initialize(error);
+   return _ready;
+}
+
+unsigned int MaterialPreview::render(const NodeLibrary& library, const std::string& material_id, int size)
+{
+   const NodeType* material = library.find(material_id);
+   if (!_ready || (material == nullptr) ||
+       !_renderer.setScene(generateSceneCode(makeBallScene(library, *material), library, ParameterBinding::Live)))
+   {
+      return 0;
+   }
+   ViewportSettings settings;
+   settings.show_grid = false;
+   _renderer.render(size, size, makeBallCamera(), settings);
+
+   GLuint& texture = _textures[material_id];
+   if (texture == 0)
+   {
+      glCreateTextures(GL_TEXTURE_2D, 1, &texture);
+      glTextureStorage2D(texture, 1, GL_RGBA8, size, size);
+      glTextureParameteri(texture, GL_TEXTURE_MIN_FILTER, static_cast<GLint>(GL_LINEAR));
+      glTextureParameteri(texture, GL_TEXTURE_MAG_FILTER, static_cast<GLint>(GL_LINEAR));
+   }
+   glCopyImageSubData(_renderer.colorTexture(), GL_TEXTURE_2D, 0, 0, 0, 0, texture, GL_TEXTURE_2D, 0, 0, 0, 0, size, size, 1);
+   return texture;
+}
+
+unsigned int MaterialPreview::texture(const std::string& material_id) const
+{
+   const auto it = _textures.find(material_id);
+   return (it != _textures.end()) ? it->second : 0;
+}
+
+void MaterialPreview::clear()
+{
+   for (const auto& [id, texture] : _textures)
+   {
+      glDeleteTextures(1, &texture);
+   }
+   _textures.clear();
+}

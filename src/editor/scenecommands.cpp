@@ -111,6 +111,31 @@ const NodeType* defaultOperation(const NodeLibrary& library, BooleanMode mode)
    return operation;
 }
 
+void applyMaterialTo(SceneObject& object, const NodeLibrary& library, const NodeType& material, bool on_edges)
+{
+   for (SceneObject& child : object.children)
+   {
+      applyMaterialTo(child, library, material, on_edges);
+   }
+   if (object.kind != SceneObject::Kind::Shape)
+   {
+      return;
+   }
+   const NodeType* edges = library.find("edges");
+   if (on_edges && !object.material.empty() && (edges != nullptr))
+   {
+      MaterialLayer layer;
+      layer.look = NodeInstance::fromType(material);
+      layer.mask = NodeInstance::fromType(*edges);
+      object.material.push_back(std::move(layer));
+      return;
+   }
+   if (object.material.empty())
+   {
+      object.material.emplace_back();
+   }
+   object.material.front().look = NodeInstance::fromType(material);
+}
 }  // namespace
 
 std::vector<int> topLevelSelection(const Document& document)
@@ -443,6 +468,18 @@ bool moveObject(Document& document, int id, int parent_id, int index)
       return false;
    }
    setWorldMatrix(scene, id, world);
+   document.touch();
+   return true;
+}
+
+bool applyMaterial(Document& document, const NodeLibrary& library, int id, const NodeType& material, bool on_edges)
+{
+   SceneObject* object = document.scene().find(id);
+   if ((object == nullptr) || (id == 0))
+   {
+      return false;
+   }
+   applyMaterialTo(*object, library, material, on_edges);
    document.touch();
    return true;
 }
