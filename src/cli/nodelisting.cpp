@@ -2,7 +2,7 @@
 
 #include <array>
 #include <cmath>
-#include <format>
+#include <cstdio>
 #include <sstream>
 #include <string>
 
@@ -70,7 +70,9 @@ const char* modeName(BooleanMode mode)
 // floats as their shortest text, so 0.99 is listed as 0.99 and not as 0.9900000095367432
 double shortest(float value)
 {
-   return std::stod(std::format("{}", value));
+   std::array<char, 32> text{};
+   std::snprintf(text.data(), text.size(), "%.6g", static_cast<double>(value));
+   return std::stod(text.data());
 }
 
 // the value as a scene file writes it: a number, a bool or an array of 2 or 3 numbers
