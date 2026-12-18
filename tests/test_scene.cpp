@@ -193,6 +193,7 @@ TEST_CASE(jsonRoundTripKeepsEverything)
    rust.mask = NodeInstance::fromType(*f.library.find("cavities"));
    rust.amount = 0.25f;
    rust.invert_mask = true;
+   rust.space = MaterialSpace::World;
    box->material.push_back(rust);
    box->visible = false;
    auto twist = NodeInstance::fromType(*f.library.find("twist"));
@@ -223,6 +224,7 @@ TEST_CASE(jsonRoundTripKeepsEverything)
    CHECK(read->material.size() == 2);
    CHECK((read->material.size() == 2) && (read->material[0].look.values[0] == glm::vec3(0.1f, 0.2f, 0.3f)));
    CHECK((read->material.size() == 2) && (read->material[1].mask.type_id == "cavities") && read->material[1].invert_mask);
+   CHECK((read->material.size() == 2) && (read->material[1].space == MaterialSpace::World));
    CHECK(read->modifiers.size() == 2);
    CHECK(!read->modifiers[0].enabled);
    CHECK(read->modifiers[1].type_id == "from_a_plugin");
@@ -302,6 +304,24 @@ TEST_CASE(jsonFillsMissingParametersWithDefaults)
    CHECK((box != nullptr) && (box->shape.values[0] == f.box->parameters[0].default_value));
    CHECK((box != nullptr) && (box->shape.values[2].x == 2.5f));
    CHECK(loaded.nextId() == 5);
+}
+
+TEST_CASE(materialLayersFromBeforeTheSpaceSettingKeepFollowingModifiers)
+{
+   Fixture f;
+   const nlohmann::json layer = {{"look", {{"type", "wood"}}}};
+   const nlohmann::json json = {
+      {"format", "isoform-scene"},
+      {"version", 1},
+      {"objects", {{{"id", 4}, {"kind", "shape"}, {"shape", {{"type", "box"}}}, {"material", {layer}}}}},
+   };
+   Scene loaded;
+   std::string error;
+   CHECK(sceneFromJson(json, f.library, loaded, error));
+   const auto* box = loaded.find(4);
+   CHECK((box != nullptr) && (box->material.size() == 1) && (box->material[0].space == MaterialSpace::FollowModifiers));
+   // a layer made now lays its pattern on the shape as placed, so modifiers do not stretch it
+   CHECK(MaterialLayer{}.space == MaterialSpace::Object);
 }
 
 TEST_CASE(jsonKeepsTheColourOfScenesFromBeforeMaterialLayers)

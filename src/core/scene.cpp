@@ -350,6 +350,39 @@ void Scene::assignFreshIds(SceneObject& object)
    }
 }
 
+namespace
+{
+constexpr std::pair<MaterialSpace, const char*> material_space_names[] = {
+   {MaterialSpace::Object, "object"},
+   {MaterialSpace::FollowModifiers, "follow_modifiers"},
+   {MaterialSpace::World, "world"},
+};
+}
+
+const char* materialSpaceName(MaterialSpace space)
+{
+   for (const auto& [value, name] : material_space_names)
+   {
+      if (value == space)
+      {
+         return name;
+      }
+   }
+   return "object";
+}
+
+std::optional<MaterialSpace> materialSpaceFromName(const std::string& name)
+{
+   for (const auto& [value, text] : material_space_names)
+   {
+      if (name == text)
+      {
+         return value;
+      }
+   }
+   return std::nullopt;
+}
+
 MaterialLayer basicMaterial(const NodeLibrary& library, const glm::vec3& color, float roughness, float metallic)
 {
    MaterialLayer layer;

@@ -1,7 +1,7 @@
 // Helpers for material and mask nodes (library/materials, library/masks). Part of every generated scene,
 // before the node code. map() is declared here and defined at the end of the scene code.
 //
-//   struct SurfaceInfo   what a material sees: world position, local position (follows the shape), world normal
+//   struct SurfaceInfo   what a material sees: world position, pattern position (the layer's space), world normal
 //   struct Look          what a material returns: colour, roughness, metallic, emission, transmission
 //                        (0 opaque .. 1 clear; light passing through is tinted by the colour)
 //   float noise(vec3 p)                                   smooth value noise, 0..1, features about 1 unit apart
@@ -13,7 +13,8 @@
 struct SurfaceInfo
 {
    vec3 position;  // world, mm
-   vec3 local;     // the shape's own space after its modifiers, so patterns move and bend with it
+   vec3 local;     // where the layer's pattern is laid out, by its space setting: the shape as placed (object),
+                   // its own space after its modifiers (follow modifiers) or the world position (world)
    vec3 normal;    // world, unit length
 };
 

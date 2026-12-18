@@ -206,7 +206,12 @@ json objectToJson(const SceneObject& object, const NodeLibrary& library)
       auto layers = json::array();
       for (const auto& layer : object.material)
       {
-         json entry = {{"look", nodeToJson(layer.look, library)}, {"amount", layer.amount}, {"invert_mask", layer.invert_mask}};
+         json entry = {
+            {"look", nodeToJson(layer.look, library)},
+            {"amount", layer.amount},
+            {"invert_mask", layer.invert_mask},
+            {"space", materialSpaceName(layer.space)}
+         };
          if (!layer.mask.type_id.empty())
          {
             entry["mask"] = nodeToJson(layer.mask, library);
@@ -276,6 +281,8 @@ bool objectFromJson(const json& data, const NodeLibrary& library, SceneObject& o
             }
             layer.amount = entry.value("amount", 1.0f);
             layer.invert_mask = entry.value("invert_mask", false);
+            // layers from before the setting followed the modifiers; keep their look
+            layer.space = materialSpaceFromName(entry.value("space", std::string())).value_or(MaterialSpace::FollowModifiers);
             object.material.push_back(std::move(layer));
          }
       }

@@ -107,6 +107,24 @@ Scene sceneWithEveryNode(const NodeLibrary& library)
       scene.insert(shape, profile_group, static_cast<int>(i));
    }
    scene.root().children.front().modifiers.push_back(NodeInstance::fromType(*library.find("twist")));
+
+   // every material and mask as a layer on the warped shape, laid out in each space in turn
+   constexpr MaterialSpace spaces[] = {MaterialSpace::Object, MaterialSpace::FollowModifiers, MaterialSpace::World};
+   const auto masks = library.ofKind(NodeKind::Mask);
+   const auto materials = library.ofKind(NodeKind::Material);
+   first_shape = &scene.root().children.front().children.front();
+   first_shape->material.clear();
+   for (auto i = 0u; i < std::max(materials.size(), masks.size()); ++i)
+   {
+      MaterialLayer layer;
+      layer.look = NodeInstance::fromType(*materials[i % materials.size()]);
+      if ((i > 0) && !masks.empty())
+      {
+         layer.mask = NodeInstance::fromType(*masks[i % masks.size()]);
+      }
+      layer.space = spaces[i % std::size(spaces)];
+      first_shape->material.push_back(layer);
+   }
    return scene;
 }
 

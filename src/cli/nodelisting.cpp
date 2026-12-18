@@ -131,6 +131,11 @@ json nodeJson(const NodeType& type, const char* kind)
       result["mode"] = modeName(type.mode);
       result["blend"] = type.blend;
    }
+   if ((type.kind == NodeKind::Material) || (type.kind == NodeKind::Mask))
+   {
+      // set per material layer as "space", for the look and the mask together
+      result["layer_spaces"] = {"object", "follow_modifiers", "world"};
+   }
    if (type.kind == NodeKind::Modifier)
    {
       result["works_on"] = type.isLift() ? "profile, makes a solid" : (type.isProfileModifier() ? "profile" : "solid");
@@ -171,6 +176,10 @@ std::string nodeListingText(const NodeLibrary& library)
       if (node.contains("works_on"))
       {
          text << " (on " << node["works_on"].get<std::string>() << ")";
+      }
+      if (node.contains("layer_spaces"))
+      {
+         text << " (layer space: object, follow_modifiers or world)";
       }
       text << "  [" << node["category"].get<std::string>() << "]\n";
       for (const auto& parameter : node["parameters"])

@@ -28,6 +28,7 @@ private:
    void drawTransform(EditorContext& context, SceneObject& object);
    void drawMaterial(EditorContext& context, SceneObject& object);
    bool drawValues(EditorContext& context, NodeInstance& instance);
+   void drawLayerSpace(EditorContext& context, MaterialLayer& layer);
    std::string layerLabel(const EditorContext& context, const MaterialLayer& layer, bool is_base) const;
 
    int _object_id = -1;

@@ -32,7 +32,11 @@ Object (every object needs a unique positive "id" and an "operation"):
    "modifiers": [{"type": "taper", "values": {...}}],  bottom (on the shape) to top
    "transform": {"position": [x, y, z], "rotation_degrees": [x, y, z], "scale": [1, 1, 1]},
    "material": [{"look": {"type": "basic", "values": {"color": [0.8, 0.2, 0.1], "roughness": 0.4}}},
-                {"look": {...}, "mask": {"type": "edges", "values": {...}}, "amount": 1}]}
+                {"look": {...}, "mask": {"type": "edges", "values": {...}}, "amount": 1, "space": "object"}]}
+  A layer's "space" places its look and mask: "object" on the shape as placed, so modifiers such as elongate,
+  twist or bend do not stretch the pattern; "follow_modifiers" stretches and bends it with the shape; "world"
+  fixes it in the scene. A layer without "space" loads as "follow_modifiers" (older files keep their look), so
+  write "space": "object" for patterned layers on modified shapes.
 Group: {"id": 2, "kind": "group", "operation": {...}, "transform": {...}, "modifiers": [...], "children": [...]}
 Children combine top to bottom: the first is the base, later ones are added, subtracted or intersected.
 Rotation applies X, then Y, then Z. Primitives have their pivot at the centre of their base.

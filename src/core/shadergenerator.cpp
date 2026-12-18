@@ -623,7 +623,12 @@ private:
    /// \brief returns the expression for the object's local point, given the parent-space point p.
    std::string localPoint(const Transform& transform)
    {
-      const auto inverse = glm::inverse(transform.toParent());
+      return transformedPoint(glm::inverse(transform.toParent()), "p");
+   }
+
+   /// \brief returns the expression that maps the given point by an affine matrix.
+   std::string transformedPoint(const glm::mat4& inverse, const std::string& point)
+   {
       if (_binding == ParameterBinding::Live)
       {
          const auto first = _parameters.size();
@@ -634,7 +639,7 @@ private:
                _parameters.push_back(inverse[column][row]);
             }
          }
-         return "(parameterMatrix(" + std::to_string(first) + ") * vec4(p, 1.0)).xyz";
+         return "(parameterMatrix(" + std::to_string(first) + ") * vec4(" + point + ", 1.0)).xyz";
       }
 
       // baked code is read by people, so the common cases stay short
@@ -642,7 +647,7 @@ private:
       const auto offset = glm::vec3(inverse[3]);
       if (linear == glm::mat3(1.0f))
       {
-         return (offset == glm::vec3(0.0f)) ? std::string("p") : ("p - " + vector3(-offset));
+         return (offset == glm::vec3(0.0f)) ? point : (point + " - " + vector3(-offset));
       }
       std::vector<std::string> entries;
       for (auto column = 0; column < 3; ++column)
@@ -652,7 +657,7 @@ private:
             entries.push_back(floatLiteral(linear[column][row]));
          }
       }
-      return "mat3(" + joined(entries) + ") * p + " + vector3(offset);
+      return "mat3(" + joined(entries) + ") * " + point + " + " + vector3(offset);
    }
 
    /// \brief returns the factor that corrects the distance for the object's scale; nothing when baked and unscaled.
@@ -965,9 +970,14 @@ private:
             return false;
          }
       }
-      else
+      // material layers in object space see the world point through the placements alone, no modifier warps
+      const auto world_to_parent = _world_to_parent;
+      const auto world_to_object = glm::inverse(object.transform.toParent()) * world_to_parent;
+      if (!is_shape)
       {
+         _world_to_parent = world_to_object;
          members = emitMembers(object, memberContext(object, modifiers, parent_context));
+         _world_to_parent = world_to_parent;
       }
 
       const auto name = std::to_string(object.id);
@@ -1013,7 +1023,7 @@ private:
             is_profile ? emitProfile(object, *shape_type, calls_2d, *lift, levels[0])
                        : (entryFunctionName(*shape_type, "sdf") + "(" + levels[0] + makeCall(*shape_type, object.shape).arguments + ")");
          distance_body = "   float d = " + evaluation + ";\n";
-         surface_body = "   float shape_d = " + evaluation + ";\n" + lookStatements(object, levels[0]) +
+         surface_body = "   float shape_d = " + evaluation + ";\n" + lookStatements(object, levels[0], world_to_object) +
                         "   Surface s = Surface(shape_d, look.color, look.roughness, look.metallic, look.emission, look.transmission, " +
                         floatLiteral(static_cast<float>(object.id)) + ");\n";
       }
@@ -1039,8 +1049,31 @@ private:
    }
 
    /// \brief GLSL statements that leave the shape's look in `look`, from its material layers bottom to top.
-   std::string lookStatements(const SceneObject& object, const std::string& local_point)
+   /// The object, follow-modifiers and world infos differ only in their local point; each is declared when a layer uses it.
+   std::string lookStatements(const SceneObject& object, const std::string& warped_point, const glm::mat4& world_to_object)
    {
+      std::string infos;
+      std::set<MaterialSpace> declared;
+      const auto info = [&](MaterialSpace space) -> std::string
+      {
+         // follow-modifiers keeps the plain name, so the code of scenes from before the setting stays as it was
+         const std::string name = (space == MaterialSpace::FollowModifiers) ? "info" : (std::string(materialSpaceName(space)) + "_info");
+         if (declared.insert(space).second)
+         {
+            std::string point = warped_point;
+            if (space == MaterialSpace::Object)
+            {
+               point = transformedPoint(world_to_object, "surface_world");
+            }
+            else if (space == MaterialSpace::World)
+            {
+               point = "surface_world";
+            }
+            infos += "   SurfaceInfo " + name + " = SurfaceInfo(surface_world, " + point + ", surface_normal);\n";
+         }
+         return name;
+      };
+
       std::string base = default_look;
       std::vector<std::string> layers;
       for (std::size_t i = 0; i < object.material.size(); ++i)
@@ -1055,7 +1088,9 @@ private:
          {
             continue;
          }
-         const auto look_call = entryFunctionName(*look_type, "material") + "(info" + makeCall(*look_type, layer.look).arguments + ")";
+         const auto layer_info = info(layer.space);
+         const auto look_call =
+            entryFunctionName(*look_type, "material") + "(" + layer_info + makeCall(*look_type, layer.look).arguments + ")";
          if (layers.empty() && (base == default_look))
          {
             base = look_call;
@@ -1069,7 +1104,7 @@ private:
             {
                continue;
             }
-            std::string mask = entryFunctionName(*mask_type, "mask") + "(info" + makeCall(*mask_type, layer.mask).arguments + ")";
+            std::string mask = entryFunctionName(*mask_type, "mask") + "(" + layer_info + makeCall(*mask_type, layer.mask).arguments + ")";
             if (layer.invert_mask)
             {
                mask = "(1.0 - " + mask + ")";
@@ -1078,7 +1113,11 @@ private:
          }
          layers.push_back("      look = mixLooks(look, " + look_call + ", " + coverage + ");\n");
       }
-      std::string code = "   SurfaceInfo info = SurfaceInfo(surface_world, " + local_point + ", surface_normal);\n";
+      if (declared.empty())
+      {
+         info(MaterialSpace::FollowModifiers);
+      }
+      std::string code = infos;
       code += "   Look look = " + base + ";\n";
       if (!layers.empty())
       {
@@ -1102,6 +1141,7 @@ private:
    mutable std::map<std::string, std::string> _tokens;          //!< node id -> identifier token in function names
    mutable std::set<std::string> _taken_tokens;
    std::string _objects_code;
+   glm::mat4 _world_to_parent{1.0f};  //!< while emitting a group's members: from the scene to the group's own space
    std::vector<float> _parameters;
    std::vector<float> _baked_points;  //!< Baked mode: the point lists, written as a constant array
    bool _uses_point_lists = false;

@@ -601,6 +601,7 @@ void ModifyPanel::drawMaterial(EditorContext& context, SceneObject& object)
       ImGui::EndCombo();
    }
    drawValues(context, layer.look);
+   drawLayerSpace(context, layer);
    if (is_base)
    {
       return;
@@ -643,6 +644,42 @@ void ModifyPanel::drawMaterial(EditorContext& context, SceneObject& object)
       context.document.touch();
    }
    widgets::tooltip("How strongly the layer covers what is below it");
+}
+
+void ModifyPanel::drawLayerSpace(EditorContext& context, MaterialLayer& layer)
+{
+   static constexpr std::pair<MaterialSpace, const char*> choices[] = {
+      {MaterialSpace::Object, "Object"},
+      {MaterialSpace::FollowModifiers, "Follow modifiers"},
+      {MaterialSpace::World, "World"},
+   };
+   const char* current = choices[0].second;
+   for (const auto& [space, label] : choices)
+   {
+      if (space == layer.space)
+      {
+         current = label;
+      }
+   }
+   widgets::rowLabel("Space");
+   if (ImGui::BeginCombo("##space", current))
+   {
+      for (const auto& [space, label] : choices)
+      {
+         if (ImGui::Selectable(label, space == layer.space))
+         {
+            layer.space = space;
+            context.document.touch();
+         }
+      }
+      ImGui::EndCombo();
+   }
+   widgets::tooltip(
+      "Where the layer's pattern and mask are laid out:\n"
+      "Object: on the shape as placed; stretching, twisting or bending it does not distort the pattern\n"
+      "Follow modifiers: the pattern stretches and bends with the shape\n"
+      "World: fixed in the scene; the shape moves through the pattern"
+   );
 }
 
 void ModifyPanel::drawToolOptions(EditorContext& context)

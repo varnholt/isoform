@@ -4,6 +4,7 @@
 #include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -37,12 +38,25 @@ struct Transform
 ///
 /// The bottom layer (index 0) is the base and covers everything; its mask is ignored. Each layer above is
 /// blended over the result by mask * amount, so "painted metal, worn at the edges" is a base plus one layer.
+/// \brief the space a material layer's pattern (look and mask) is laid out in.
+enum class MaterialSpace
+{
+   Object,           //!< the shape as placed, before any modifier: stretching or bending the shape leaves the pattern as it is
+   FollowModifiers,  //!< the shape's own space after its modifiers: the pattern stretches and bends with the shape
+   World,            //!< scene coordinates: the pattern stays put while the shape moves through it
+};
+
+/// \brief the name of a material space in scene files, and back; unknown names give nothing.
+const char* materialSpaceName(MaterialSpace space);
+std::optional<MaterialSpace> materialSpaceFromName(const std::string& name);
+
 struct MaterialLayer
 {
    NodeInstance look;  //!< a material node
    NodeInstance mask;  //!< a mask node; an empty type id means everywhere
    float amount = 1.0f;
-   bool invert_mask = false;  //!< the layer shows where the mask is 0; look.enabled switches the layer off
+   bool invert_mask = false;                     //!< the layer shows where the mask is 0; look.enabled switches the layer off
+   MaterialSpace space = MaterialSpace::Object;  //!< where the look and the mask are laid out
 };
 
 /// \brief one entry of the scene tree: a shape, or a group whose children are combined in order.

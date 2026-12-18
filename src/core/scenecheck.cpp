@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <set>
 
+#include "core/scene.h"
+
 namespace
 {
 using json = nlohmann::json;
@@ -82,6 +84,11 @@ public:
             if (const auto mask = layer.find("mask"); (mask != layer.end()) && !mask->value("type", std::string()).empty())
             {
                checkNode(*mask, NodeKind::Mask, where + " mask");
+            }
+            if (const auto space = layer.find("space");
+                (space != layer.end()) && (!space->is_string() || !materialSpaceFromName(space->get<std::string>())))
+            {
+               _messages.push_back(where + " material: \"space\" must be \"object\", \"follow_modifiers\" or \"world\"");
             }
          }
       }

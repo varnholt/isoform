@@ -85,6 +85,12 @@ float sdf(vec3 p)
   masks (`library/masks`, `nodes/masks`) define `float mask(SurfaceInfo info)` returning 0..1. Both may call
   `noise`, `fbm`, `surfaceCurvature` and `surfaceOcclusion` from `shaders/surface.glsl`, and `map()`.
   A shape's material is a stack of layers: the bottom one covers it, each one above shows through its mask.
+  Each layer has a Space (scene file: `"space"`) that says where its look and mask are laid out, the
+  `info.local` they see: `object` (the default for layers added in the editor) puts the pattern on the shape as placed, so
+  Elongate, Twist, Bend and the modifiers of parent groups do not stretch it; `follow_modifiers` lets the
+  pattern stretch and bend with the shape; `world` fixes it in the scene, so the shape moves through it.
+  A layer without the field (files saved before it existed) loads as `follow_modifiers` and looks as it did. Edge, cavity and
+  curvature masks measure the surface itself and look the same in every space.
   `Look(color, roughness, metallic, emission, transmission)`: transmission 0 is opaque, towards 1 the surface
   is see-through like the Glass material, and what lies behind shows tinted by the colour. Model glass as a
   thin shell (Shell modifier), so what sits inside stays its own surface.
