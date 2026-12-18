@@ -108,7 +108,8 @@ def render_scene(
     """Renders a scene with the editor's viewport renderer and returns the images.
 
     Views: front (from -Y), side (from +X), top (from +Z), three_quarter (perspective from front right, above),
-    each framed to the model. Also returns the PNG paths, the model's size in mm and any problems.
+    each framed tightly to the model; size is the longer image side in pixels, the other follows the model's shape.
+    Also returns the PNG paths, the model's size in mm and any problems.
     Give a scene file path or the scene as JSON text. out_dir defaults to a temporary folder.
     grid: draw the 10 mm floor grid at Z = 0.
     """

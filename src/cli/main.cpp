@@ -36,6 +36,7 @@ constexpr auto usage_text = R"(usage:
   isoform_cli nodes [--json]
   isoform_cli validate <scene> [--json]
 Scenes are Isoform scene files (JSON). Z is up, lengths are millimetres, angles degrees.
+Each view is framed tightly to the model; --size is the longer image side, the other follows the model's shape.
 )";
 
 struct Arguments

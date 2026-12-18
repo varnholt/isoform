@@ -46,7 +46,7 @@ struct SceneRenderResult
 struct SceneRenderOptions
 {
    std::vector<SceneView> views;
-   int size = 512;  //!< width and height in pixels
+   int size = 512;  //!< the longer side of each image in pixels; the other follows the model's shape in that view
    bool show_grid = false;
    std::filesystem::path folder;
    std::string file_prefix;  //!< files are named <prefix>_<view>.png

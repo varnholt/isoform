@@ -26,10 +26,13 @@ namespace
 constexpr int rgba_channels = 4;
 constexpr float bounds_budget_ms = 30000.0f;    // measure everything in one go; the CLI has no frame to keep fluid
 constexpr float fallback_half_size_mm = 50.0f;  // when nothing could be measured (an empty scene or a half space)
-constexpr float frame_margin = 1.1f;            // the model fills about 90 % of the image
+constexpr float frame_margin = 1.04f;           // a thin border around the model's box
+constexpr float max_aspect = 4.0f;              // images of long, thin models stay at most this much wider than tall
 constexpr float field_of_view_degrees = 35.0f;
 constexpr float minimum_radius_mm = 1.0f;
 constexpr int coverage_samples = 48;  // per image side
+constexpr int fit_samples = 96;       // per image side, to find the part of the first picture the model covers
+constexpr int fit_passes = 2;
 constexpr glm::vec3 three_quarter_direction{0.75f, -1.0f, 0.65f};
 
 constexpr std::array<std::pair<SceneView, const char*>, 4> view_names{{
@@ -75,48 +78,150 @@ std::array<glm::vec3, 8> cornersOf(const Bounds& bounds)
    return corners;
 }
 
-// orthographic views fit the box's projection; the perspective view fits the sphere around the box
-ViewportCamera frameCamera(SceneView view, const Bounds& bounds)
+/// a camera with the image size that fits it
+struct FramedView
+{
+   ViewportCamera camera;
+   int width = 0;
+   int height = 0;
+};
+
+// Each view fits the box tightly: the image takes the aspect of the box as seen from that side (its longer side is
+// `size` pixels), orthographic views fit the box's projection, the perspective view moves in until a corner touches.
+FramedView frameView(SceneView view, const Bounds& bounds, int size)
 {
    const auto center = 0.5f * (bounds.min + bounds.max);
    const auto radius = std::max(0.5f * glm::length(bounds.max - bounds.min), minimum_radius_mm);
    const auto [toward_eye, up] = directionOf(view);
+   const auto right = glm::normalize(glm::cross(-toward_eye, up));
+   const auto image_up = glm::cross(right, -toward_eye);
 
-   ViewportCamera camera;
+   // half the box's extent across and up the image, seen straight along the view direction
+   auto half_across = minimum_radius_mm;
+   auto half_up = minimum_radius_mm;
+   for (const auto& corner : cornersOf(bounds))
+   {
+      half_across = std::max(half_across, std::abs(glm::dot(corner - center, right)));
+      half_up = std::max(half_up, std::abs(glm::dot(corner - center, image_up)));
+   }
+   const auto aspect = std::clamp(half_across / half_up, 1.0f / max_aspect, max_aspect);
+
+   FramedView framed;
+   framed.width = std::max(1, static_cast<int>(std::lround(size * std::min(aspect, 1.0f))));
+   framed.height = std::max(1, static_cast<int>(std::lround(size / std::max(aspect, 1.0f))));
+   auto& camera = framed.camera;
    if (view == SceneView::ThreeQuarter)
    {
       // the nearest eye that still sees every corner of the box within the field of view
       const auto tangent = std::tan(0.5f * glm::radians(field_of_view_degrees));
-      const auto right = glm::normalize(glm::cross(-toward_eye, up));
-      const auto image_up = glm::cross(right, -toward_eye);
       auto distance = 0.0f;
       for (const auto& corner : cornersOf(bounds))
       {
          const auto offset = corner - center;
-         const auto across = std::max(std::abs(glm::dot(offset, right)), std::abs(glm::dot(offset, image_up)));
-         distance = std::max(distance, frame_margin * across / tangent + glm::dot(offset, toward_eye));
+         const auto needed = std::max(std::abs(glm::dot(offset, right)) / (tangent * aspect), std::abs(glm::dot(offset, image_up)) / tangent);
+         distance = std::max(distance, frame_margin * needed + glm::dot(offset, toward_eye));
       }
-      distance = std::max(distance, 2.0f * radius);
       camera.position = center + toward_eye * distance;
       camera.view = glm::lookAt(camera.position, center, up);
-      camera.projection =
-         glm::perspective(glm::radians(field_of_view_degrees), 1.0f, std::max(1.0f, distance - 2.0f * radius), distance + 2.0f * radius);
-      return camera;
+      camera.projection = glm::perspective(
+         glm::radians(field_of_view_degrees), aspect, std::max(minimum_radius_mm, distance - radius), distance + radius
+      );
+      return framed;
    }
 
-   const auto distance = 4.0f * radius;
+   const auto distance = 2.0f * radius;
+   const auto half_height = std::max(half_up, half_across / aspect) * frame_margin;
+   const auto half_width = half_height * aspect;
    camera.orthographic = true;
    camera.position = center + toward_eye * distance;
    camera.view = glm::lookAt(camera.position, center, up);
-   auto half_size = 0.0f;
-   for (const auto& corner : cornersOf(bounds))
+   camera.projection = glm::ortho(-half_width, half_width, -half_height, half_height, minimum_radius_mm, distance + radius);
+   return framed;
+}
+
+/// the part of the image the model covers, in normalized device coordinates (-1..1), from a grid of pick samples
+struct ImageRect
+{
+   glm::vec2 min{1.0f};
+   glm::vec2 max{-1.0f};
+};
+
+std::optional<ImageRect> coveredRect(const ViewportRenderer& renderer, int width, int height)
+{
+   ImageRect rect;
+   auto any = false;
+   for (auto row = 0; row < fit_samples; ++row)
    {
-      const auto in_view = glm::vec3(camera.view * glm::vec4(corner, 1.0f));
-      half_size = std::max({half_size, std::abs(in_view.x), std::abs(in_view.y)});
+      for (auto column = 0; column < fit_samples; ++column)
+      {
+         const auto x = (column * width + width / 2) / fit_samples;
+         const auto y = (row * height + height / 2) / fit_samples;
+         if (renderer.pickObject(x, y) < 0)
+         {
+            continue;
+         }
+         // the whole sample cell counts, so a part between two samples is not cut off; picking counts rows from
+         // the top, device coordinates from the bottom
+         const glm::vec2 cell_min{static_cast<float>(column) / fit_samples, 1.0f - static_cast<float>(row + 1) / fit_samples};
+         const auto cell_max = cell_min + 1.0f / fit_samples;
+         rect.min = glm::min(rect.min, cell_min * 2.0f - 1.0f);
+         rect.max = glm::max(rect.max, cell_max * 2.0f - 1.0f);
+         any = true;
+      }
    }
-   half_size = std::max(half_size, minimum_radius_mm) * frame_margin;
-   camera.projection = glm::ortho(-half_size, half_size, -half_size, half_size, 1.0f, distance + 2.0f * radius);
-   return camera;
+   return any ? std::optional<ImageRect>(rect) : std::nullopt;
+}
+
+// Moves and resizes a framed view so the part of the image the model covers fills it with a thin margin; the box
+// alone frames loosely, since the model rarely reaches the corners of its box.
+FramedView refit(const FramedView& framed, const ImageRect& rect, int size)
+{
+   const auto camera_to_world = glm::inverse(framed.camera.view);
+   const glm::vec3 right(camera_to_world[0]);
+   const glm::vec3 up(camera_to_world[1]);
+   const glm::vec3 toward_eye(camera_to_world[2]);
+   const auto center_ndc = 0.5f * (rect.min + rect.max);
+   const auto half_ndc = glm::max(0.5f * (rect.max - rect.min), glm::vec2(1.0f / fit_samples));
+   const auto old_aspect = static_cast<float>(framed.width) / static_cast<float>(framed.height);
+   const auto aspect = std::clamp(old_aspect * half_ndc.x / half_ndc.y, 1.0f / max_aspect, max_aspect);
+
+   FramedView result;
+   result.width = std::max(1, static_cast<int>(std::lround(size * std::min(aspect, 1.0f))));
+   result.height = std::max(1, static_cast<int>(std::lround(size / std::max(aspect, 1.0f))));
+   auto& camera = result.camera;
+   camera.orthographic = framed.camera.orthographic;
+   const auto& projection = framed.camera.projection;
+   if (framed.camera.orthographic)
+   {
+      // world size of the old half image, from the projection's scale
+      const glm::vec2 old_half{1.0f / projection[0][0], 1.0f / projection[1][1]};
+      const auto shift = center_ndc * old_half;
+      const auto half_height = std::max(half_ndc.y * old_half.y, half_ndc.x * old_half.x / aspect) * frame_margin;
+      const auto half_width = half_height * aspect;
+      camera.position = framed.camera.position + right * shift.x + up * shift.y;
+      camera.view = glm::lookAt(camera.position, camera.position - toward_eye, up);
+      const auto near_plane = (projection[3][2] + 1.0f) / projection[2][2];
+      const auto far_plane = (projection[3][2] - 1.0f) / projection[2][2];
+      camera.projection = glm::ortho(-half_width, half_width, -half_height, half_height, near_plane, far_plane);
+      return result;
+   }
+
+   // perspective: turn toward the covered part's middle, then move in or out so it fills the view
+   const auto tangent_y = 1.0f / projection[1][1];
+   const auto tangent_x = 1.0f / projection[0][0];
+   const auto look = glm::normalize(-toward_eye + right * (center_ndc.x * tangent_x) + up * (center_ndc.y * tangent_y));
+   const auto fill = std::max(half_ndc.y, half_ndc.x * old_aspect / aspect) * frame_margin;
+   const auto near_plane = projection[3][2] / (projection[2][2] - 1.0f);
+   const auto far_plane = projection[3][2] / (projection[2][2] + 1.0f);
+   const auto depth = 0.5f * (near_plane + far_plane);  // about where the model is
+   const auto target = framed.camera.position + look * depth;
+   camera.position = target - look * (depth * fill);
+   camera.view = glm::lookAt(camera.position, target, glm::vec3(0.0f, 0.0f, 1.0f));
+   const auto moved = depth * (1.0f - fill);
+   camera.projection = glm::perspective(
+      glm::radians(field_of_view_degrees), aspect, std::max(minimum_radius_mm, near_plane - moved), far_plane - moved
+   );
+   return result;
 }
 
 // the box around every visible object; objects that could not be measured (half spaces) are left out
@@ -131,24 +236,24 @@ std::optional<Bounds> measureScene(const Scene& scene, const NodeLibrary& librar
    return bounds.sceneBounds();
 }
 
-float measureCoverage(const ViewportRenderer& renderer, int size)
+float measureCoverage(const ViewportRenderer& renderer, int width, int height)
 {
    auto hits = 0;
    for (auto row = 0; row < coverage_samples; ++row)
    {
       for (auto column = 0; column < coverage_samples; ++column)
       {
-         const auto x = (column * size + size / 2) / coverage_samples;
-         const auto y = (row * size + size / 2) / coverage_samples;
+         const auto x = (column * width + width / 2) / coverage_samples;
+         const auto y = (row * height + height / 2) / coverage_samples;
          hits += (renderer.pickObject(x, y) >= 0) ? 1 : 0;
       }
    }
    return static_cast<float>(hits) / static_cast<float>(coverage_samples * coverage_samples);
 }
 
-bool writeImage(const std::filesystem::path& path, const ViewportRenderer& renderer, int size)
+bool writeImage(const std::filesystem::path& path, const ViewportRenderer& renderer, int width, int height)
 {
-   std::vector<unsigned char> pixels(static_cast<std::size_t>(size * size * rgba_channels));
+   std::vector<unsigned char> pixels(static_cast<std::size_t>(width * height * rgba_channels));
    glPixelStorei(GL_PACK_ALIGNMENT, 1);
    glGetTextureImage(renderer.colorTexture(), 0, GL_RGBA, GL_UNSIGNED_BYTE, static_cast<GLsizei>(pixels.size()), pixels.data());
    for (auto i = 3u; i < pixels.size(); i += rgba_channels)
@@ -157,7 +262,7 @@ bool writeImage(const std::filesystem::path& path, const ViewportRenderer& rende
    }
    // GL rows start at the bottom
    stbi_flip_vertically_on_write(1);
-   return stbi_write_png(path.string().c_str(), size, size, rgba_channels, pixels.data(), size * rgba_channels) != 0;
+   return stbi_write_png(path.string().c_str(), width, height, rgba_channels, pixels.data(), width * rgba_channels) != 0;
 }
 }  // namespace
 
@@ -225,12 +330,25 @@ bool renderSceneViews(
    settings.show_grid = options.show_grid;
    for (const auto view : options.views)
    {
-      renderer.render(options.size, options.size, frameCamera(view, framed), settings);
+      auto framed_view = frameView(view, framed, options.size);
+      renderer.render(framed_view.width, framed_view.height, framed_view.camera, settings);
+      for (auto pass = 0; pass < fit_passes; ++pass)
+      {
+         const auto rect = coveredRect(renderer, framed_view.width, framed_view.height);
+         if (!rect)
+         {
+            break;
+         }
+         framed_view = refit(framed_view, *rect, options.size);
+         renderer.render(framed_view.width, framed_view.height, framed_view.camera, settings);
+      }
+      const auto width = framed_view.width;
+      const auto height = framed_view.height;
       RenderedView rendered;
       rendered.view = view;
       rendered.path = options.folder / (options.file_prefix + "_" + sceneViewName(view) + ".png");
-      rendered.coverage = measureCoverage(renderer, options.size);
-      if (!writeImage(rendered.path, renderer, options.size))
+      rendered.coverage = measureCoverage(renderer, width, height);
+      if (!writeImage(rendered.path, renderer, width, height))
       {
          error = "cannot write " + rendered.path.string();
          return false;
