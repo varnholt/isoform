@@ -18,7 +18,8 @@ enum class ParameterBinding
 ///
 /// The code defines, in this order:
 ///   - in Live mode: `layout(std430, binding = 0) readonly buffer SceneParameters { float P[]; };`
-///   - `struct Surface { float distance; vec3 color; float roughness; float metallic; vec3 emission; float object_id; };`
+///   - `struct Surface { float distance; vec3 color; float roughness; float metallic; vec3 emission; float transmission;
+///     float object_id; };` (transmission 0 is opaque, 1 fully see-through)
 ///   - shaders/surface.glsl (SurfaceInfo, Look, noise and edge helpers for materials); set `surface_normal` before
 ///     calling mapSurface() so materials and masks know which way the surface faces
 ///   - the library functions the scene uses, renamed per node type

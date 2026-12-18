@@ -11,5 +11,5 @@ Look material(SurfaceInfo info)
    float cloud = fbm(q);
    float pores = smoothstep(0.78, 0.82, noise(q * 9.0));
    vec3 c = color * (1.0 + variation * (cloud - 0.5)) * (1.0 - 0.5 * pores);
-   return Look(c, 0.9, 0.0, vec3(0.0));
+   return Look(c, 0.9, 0.0, vec3(0.0), 0.0);
 }

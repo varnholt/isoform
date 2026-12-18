@@ -8,5 +8,5 @@
 Look material(SurfaceInfo info)
 {
    float t = fbm(info.local / scale);
-   return Look(mix(dark, light, smoothstep(0.3, 0.7, t)), 0.95, 0.0, vec3(0.0));
+   return Look(mix(dark, light, smoothstep(0.3, 0.7, t)), 0.95, 0.0, vec3(0.0), 0.0);
 }

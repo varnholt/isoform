@@ -119,7 +119,9 @@ void main()
       {
          surface.color = mix(surface.color, SELECTION_TINT, SELECTION_TINT_AMOUNT);
       }
-      color = toDisplay(shadeSurface(p, n, rd, surface));
+      vec3 behind;
+      vec3 lit = shadeHit(ro, rd, t, t_max, n, surface, behind);
+      color = toDisplay(lit + behind * background(rd));
       if ((id == u_hovered_id) && (id != u_selected_id))
       {
          color = mix(color, vec3(1.0), HOVER_BRIGHTEN);

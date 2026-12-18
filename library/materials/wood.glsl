@@ -16,5 +16,5 @@ Look material(SurfaceInfo info)
    float t = smoothstep(0.0, 0.25, ring) * (1.0 - smoothstep(0.6, 1.0, ring));
    float grain = noise(q * vec3(3.0, 3.0, 0.15));
    vec3 c = mix(dark, light, t) * (0.9 + 0.2 * grain);
-   return Look(c, roughness, 0.0, vec3(0.0));
+   return Look(c, roughness, 0.0, vec3(0.0), 0.0);
 }

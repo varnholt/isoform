@@ -6,5 +6,5 @@
 // @param strength float scalar 2 min=0 max=20
 Look material(SurfaceInfo info)
 {
-   return Look(color * 0.2, 0.5, 0.0, color * strength);
+   return Look(color * 0.2, 0.5, 0.0, color * strength, 0.0);
 }

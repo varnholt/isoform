@@ -1,0 +1,40 @@
+{
+ "format": "isoform-scene",
+ "version": 1,
+ "next_id": 5,
+ "objects": [
+  {
+   "id": 1,
+   "name": "Stand",
+   "operation": {"type": "union"},
+   "shape": {"type": "cylinder", "values": {"radius": 26, "height": 6}},
+   "transform": {"position": [0, 0, 3]},
+   "material": [{"look": {"type": "wood", "values": {}}}]
+  },
+  {
+   "id": 2,
+   "name": "Cube",
+   "operation": {"type": "union"},
+   "shape": {"type": "chamfer_box", "values": {"width": 18, "box_length": 18, "height": 18, "fillet": 2}},
+   "transform": {"position": [0, 0, 15], "rotation_degrees": [0, 0, 30]},
+   "material": [{"look": {"type": "basic", "values": {"color": [0.85, 0.2, 0.15], "roughness": 0.5}}}]
+  },
+  {
+   "id": 3,
+   "name": "Dome",
+   "operation": {"type": "union"},
+   "shape": {"type": "sphere", "values": {"radius": 22}},
+   "modifiers": [{"type": "shell", "values": {"thickness": 1}}],
+   "transform": {"position": [0, 0, 24]},
+   "material": [{"look": {"type": "glass", "values": {"color": [0.9, 0.96, 1.0], "clarity": 0.95, "roughness": 0.05}}}]
+  },
+  {
+   "id": 4,
+   "name": "Ball",
+   "operation": {"type": "union"},
+   "shape": {"type": "sphere", "values": {"radius": 7}},
+   "transform": {"position": [30, 16, 7]},
+   "material": [{"look": {"type": "metal", "values": {"color": [0.3, 0.5, 0.85]}}}]
+  }
+ ]
+}

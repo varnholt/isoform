@@ -2,7 +2,8 @@
 // before the node code. map() is declared here and defined at the end of the scene code.
 //
 //   struct SurfaceInfo   what a material sees: world position, local position (follows the shape), world normal
-//   struct Look          what a material returns: colour, roughness, metallic, emission
+//   struct Look          what a material returns: colour, roughness, metallic, emission, transmission
+//                        (0 opaque .. 1 clear; light passing through is tinted by the colour)
 //   float noise(vec3 p)                                   smooth value noise, 0..1, features about 1 unit apart
 //   float fbm(vec3 p)                                     four octaves of noise, 0..1
 //   float surfaceCurvature(vec3 p, vec3 n, float width)   about +1 on a sharp outer edge, -1 in an inner corner,
@@ -22,6 +23,7 @@ struct Look
    float roughness;
    float metallic;
    vec3 emission;
+   float transmission;
 };
 
 float map(vec3 p);
@@ -32,7 +34,8 @@ vec3 surface_world = vec3(0.0);
 
 Look mixLooks(Look a, Look b, float t)
 {
-   return Look(mix(a.color, b.color, t), mix(a.roughness, b.roughness, t), mix(a.metallic, b.metallic, t), mix(a.emission, b.emission, t));
+   return Look(mix(a.color, b.color, t), mix(a.roughness, b.roughness, t), mix(a.metallic, b.metallic, t), mix(a.emission, b.emission, t),
+               mix(a.transmission, b.transmission, t));
 }
 
 float surfaceHash(vec3 p)

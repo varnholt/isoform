@@ -10,5 +10,5 @@ Look material(SurfaceInfo info)
    // streaks along the shape's X axis: noise stretched long in X, fine across it
    float streak = noise(info.local * vec3(0.05, 3.0, 3.0));
    float r = clamp(roughness + brushing * 0.25 * (streak - 0.5), 0.0, 1.0);
-   return Look(color * (1.0 - 0.15 * brushing * streak), r, 1.0, vec3(0.0));
+   return Look(color * (1.0 - 0.15 * brushing * streak), r, 1.0, vec3(0.0), 0.0);
 }

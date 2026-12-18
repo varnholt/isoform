@@ -6,6 +6,10 @@
 //   float raymarch(vec3 ro, vec3 rd, float t_min, float t_max)  distance along the ray to the surface, or -1.0
 //   vec3 sceneNormal(vec3 p, float t)                           surface normal; t (ray distance) scales the epsilon
 //   vec3 shadeSurface(vec3 p, vec3 n, vec3 rd, Surface s)       lit colour in linear space
+//   vec3 shadeHit(vec3 ro, vec3 rd, float t, float t_max, vec3 n, Surface s, out vec3 behind)
+//                                                               lit colour seen along a ray from its first hit,
+//                                                               looking through see-through surfaces; behind is how
+//                                                               much of what lies past the last one still shows
 //   vec3 background(vec3 rd)                                    sky colour in linear space
 //   vec3 toDisplay(vec3 linear)                                 tone map and gamma for the screen
 // Constants: LIGHT_KEY_DIRECTION (the light that casts shadows), LIGHT_FILL_DIRECTION.
@@ -14,6 +18,8 @@ const int RAYMARCH_MAX_STEPS = 256;
 const float RAYMARCH_STEP_SCALE = 0.9;  // below 1 so deformed fields (twist, bend) are not overshot
 const float RAYMARCH_HIT_FRACTION = 0.0004;  // hit tolerance as a fraction of the ray distance
 const float RAYMARCH_MIN_HIT = 0.002;  // millimetres
+const int SEE_THROUGH_LAYERS = 4;  // glass surfaces a view ray passes; the one after that is shaded as opaque
+const int SEE_THROUGH_SHADOW_LAYERS = 2;  // glass surfaces a shadow ray passes
 
 // key light from front right above, fill light from back left; unit length so they can be used as they are
 const vec3 LIGHT_KEY_DIRECTION = vec3(0.55347, -0.352208, 0.754732);
@@ -61,22 +67,61 @@ float ambientOcclusion(vec3 p, vec3 n)
    return clamp(1.0 - 0.18 * occlusion, 0.0, 1.0);
 }
 
+float hitTolerance(float t)
+{
+   return max(RAYMARCH_MIN_HIT, RAYMARCH_HIT_FRACTION * t);
+}
+
+// from a hit at t, steps through the solid behind it (negative distance) and returns where the ray is out again
+float passThrough(vec3 ro, vec3 rd, float t, float t_max)
+{
+   for (int i = 0; i < 96; i++)
+   {
+      float d = map(ro + rd * t);
+      if ((d > 2.0 * hitTolerance(t)) || (t > t_max))
+      {
+         break;
+      }
+      t += max(abs(d) * RAYMARCH_STEP_SCALE, hitTolerance(t));
+   }
+   return t;
+}
+
 float softShadow(vec3 ro, vec3 rd, float t_max)
 {
-   // iq's soft shadow: the closest miss along the ray decides the penumbra
-   float result = 1.0;
+   // iq's soft shadow: the closest miss along the ray decides the penumbra. Glass lets part of the light through,
+   // and the penumbra gathered while approaching it is dropped, so it casts a lighter shadow without dark rims.
+   float penumbra = 1.0;
+   float light = 1.0;
+   int see_through_left = SEE_THROUGH_SHADOW_LAYERS;
    float t = 0.05;
    for (int i = 0; i < 64; i++)
    {
-      float h = map(ro + rd * t);
-      result = min(result, 10.0 * h / t);
-      t += clamp(h, 0.05, 20.0);
-      if (result < 0.002 || t > t_max)
+      vec3 p = ro + rd * t;
+      float h = map(p);
+      if (h < hitTolerance(t))
+      {
+         float transmission = (see_through_left > 0) ? mapSurface(p).transmission : 0.0;
+         if (transmission <= 0.0)
+         {
+            return 0.0;
+         }
+         light *= transmission * 0.85;
+         penumbra = 1.0;
+         see_through_left--;
+         t = passThrough(ro, rd, t, t_max);
+      }
+      else
+      {
+         penumbra = min(penumbra, 10.0 * h / t);
+         t += clamp(h, 0.05, 20.0);
+      }
+      if ((penumbra < 0.002) || (t > t_max))
       {
          break;
       }
    }
-   return clamp(result, 0.0, 1.0);
+   return clamp(penumbra, 0.0, 1.0) * light;
 }
 
 vec3 background(vec3 rd)
@@ -98,7 +143,7 @@ vec3 shadeSurface(vec3 p, vec3 n, vec3 rd, Surface s)
    float shininess = mix(256.0, 4.0, s.roughness);
    float specular = pow(max(dot(n, h), 0.0), shininess) * (shininess + 8.0) / 25.0;
    vec3 specular_color = mix(vec3(0.04), s.color, s.metallic);
-   vec3 diffuse_color = s.color * (1.0 - s.metallic);
+   vec3 diffuse_color = s.color * (1.0 - s.metallic) * (1.0 - s.transmission);
    float fresnel = pow(1.0 - max(dot(n, v), 0.0), 5.0);
 
    vec3 color = vec3(0.0);
@@ -108,6 +153,39 @@ vec3 shadeSurface(vec3 p, vec3 n, vec3 rd, Surface s)
    color += diffuse_color * (0.5 + 0.5 * n.z) * vec3(0.32, 0.36, 0.42) * ao;
    color += mix(specular_color, vec3(1.0), fresnel) * background(reflect(rd, n)) * ao * (1.0 - s.roughness) * 0.6;
    return color + s.emission;
+}
+
+vec3 shadeHit(vec3 ro, vec3 rd, float t, float t_max, vec3 n, Surface s, out vec3 behind)
+{
+   // a see-through surface adds its own reflection and highlight, then the ray goes on past the solid behind it
+   // and whatever it meets next shows through, tinted by the glass colour (thin glass, no bending of the ray)
+   vec3 color = vec3(0.0);
+   behind = vec3(1.0);
+   for (int layer = 0; layer <= SEE_THROUGH_LAYERS; layer++)
+   {
+      if (layer == SEE_THROUGH_LAYERS)
+      {
+         s.transmission = 0.0;
+      }
+      color += behind * shadeSurface(ro + rd * t, n, rd, s);
+      if (s.transmission <= 0.0)
+      {
+         behind = vec3(0.0);
+         break;
+      }
+      float fresnel = 0.04 + 0.96 * pow(1.0 - max(dot(n, -rd), 0.0), 5.0);
+      behind *= s.color * s.transmission * (1.0 - fresnel);
+      t = raymarch(ro, rd, passThrough(ro, rd, t, t_max), t_max);
+      if (t < 0.0)
+      {
+         break;
+      }
+      vec3 p = ro + rd * t;
+      n = sceneNormal(p, t);
+      surface_normal = n;
+      s = mapSurface(p);
+   }
+   return color;
 }
 
 vec3 toDisplay(vec3 linear)

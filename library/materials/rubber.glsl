@@ -7,5 +7,5 @@
 Look material(SurfaceInfo info)
 {
    float grain = noise(info.local * 2.5);
-   return Look(color * (0.9 + 0.2 * grain), roughness, 0.0, vec3(0.0));
+   return Look(color * (0.9 + 0.2 * grain), roughness, 0.0, vec3(0.0), 0.0);
 }

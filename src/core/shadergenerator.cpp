@@ -24,8 +24,8 @@
 namespace
 {
 constexpr auto empty_distance = "1e9";  // what an empty group or scene reports: far away from everything
-constexpr auto empty_surface = "Surface(1e9, vec3(0.0), 1.0, 0.0, vec3(0.0), -1.0)";
-constexpr auto default_look = "Look(vec3(0.75, 0.75, 0.78), 0.45, 0.0, vec3(0.0))";  // a shape without material layers
+constexpr auto empty_surface = "Surface(1e9, vec3(0.0), 1.0, 0.0, vec3(0.0), 0.0, -1.0)";
+constexpr auto default_look = "Look(vec3(0.75, 0.75, 0.78), 0.45, 0.0, vec3(0.0), 0.0)";  // a shape without material layers
 // Layers above the base are only worked out near the shape's own surface; farther away the shape cannot show
 // at the hit point (blends reach a few mm at most), and masks that measure the shape are costly.
 constexpr auto layer_reach_mm = "8.0";
@@ -314,7 +314,7 @@ public:
       }
       code +=
          "struct Surface\n{\n   float distance;\n   vec3 color;\n   float roughness;\n   float metallic;\n   vec3 emission;\n   "
-         "float object_id;\n};\n\n";
+         "float transmission;\n   float object_id;\n};\n\n";
       code += embeddedText("shaders/surface.glsl") + "\n";
       code += preludeCode();
       code += libraryCode();
@@ -347,6 +347,7 @@ private:
          "   s.roughness = mix(a.roughness, b.roughness, w);\n"
          "   s.metallic = mix(a.metallic, b.metallic, w);\n"
          "   s.emission = mix(a.emission, b.emission, w);\n"
+         "   s.transmission = mix(a.transmission, b.transmission, w);\n"
          "   s.object_id = (abs(b.distance) < abs(a.distance)) ? b.object_id : a.object_id;\n"
          "   return s;\n"
          "}\n\n";
@@ -919,7 +920,7 @@ private:
                        : (entryFunctionName(*shape_type, "sdf") + "(" + levels[0] + makeCall(*shape_type, object.shape).arguments + ")");
          distance_body = "   float d = " + evaluation + ";\n";
          surface_body = "   float shape_d = " + evaluation + ";\n" + lookStatements(object, levels[0]) +
-                        "   Surface s = Surface(shape_d, look.color, look.roughness, look.metallic, look.emission, " +
+                        "   Surface s = Surface(shape_d, look.color, look.roughness, look.metallic, look.emission, look.transmission, " +
                         floatLiteral(static_cast<float>(object.id)) + ");\n";
       }
       else

@@ -7,5 +7,5 @@
 // @param metallic float scalar 0 min=0 max=1
 Look material(SurfaceInfo info)
 {
-   return Look(color, roughness, metallic, vec3(0.0));
+   return Look(color, roughness, metallic, vec3(0.0), 0.0);
 }

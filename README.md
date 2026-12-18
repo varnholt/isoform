@@ -70,6 +70,9 @@ float sdf(vec3 p)
   masks (`library/masks`, `nodes/masks`) define `float mask(SurfaceInfo info)` returning 0..1. Both may call
   `noise`, `fbm`, `surfaceCurvature` and `surfaceOcclusion` from `shaders/surface.glsl`, and `map()`.
   A shape's material is a stack of layers: the bottom one covers it, each one above shows through its mask.
+  `Look(color, roughness, metallic, emission, transmission)`: transmission 0 is opaque, towards 1 the surface
+  is see-through like the Glass material, and what lies behind shows tinted by the colour. Model glass as a
+  thin shell (Shell modifier), so what sits inside stays its own surface.
 - Parameter types: `float vec2 vec3 bool`. Units: `length` (mm), `angle` (degrees in the UI, radians
   in GLSL), `scalar`, `count`, `color`.
 
