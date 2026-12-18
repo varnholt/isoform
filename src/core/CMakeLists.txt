@@ -8,7 +8,8 @@ add_custom_command(
     COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR} -DOUTPUT=${EMBEDDED_TEXT_SOURCE}
             "-DFILES=${EMBEDDED_TEXT_FILES}" -P ${PROJECT_SOURCE_DIR}/cmake/embed_text_files.cmake
     DEPENDS ${EMBEDDED_TEXT_FILES} ${PROJECT_SOURCE_DIR}/cmake/embed_text_files.cmake
-    COMMENT "Embedding node library and shaders")
+    COMMENT "Embedding node library and shaders"
+    VERBATIM)
 
 # Core: scene, node library, shader generation, meshing and exporters. No window or GPU, so tests
 # and command line tools can use it.
