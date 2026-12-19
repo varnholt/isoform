@@ -179,6 +179,9 @@ TEST_CASE(shaderGeneratorStructureChangesChangeTheCode)
    const auto second = addShape(scene, library, "sphere", "subtract");
    const auto with_cut = generateSceneCode(scene, library, ParameterBinding::Live);
    CHECK(with_modifier.code != with_cut.code);
+   const auto cutter = std::to_string(second);
+   CHECK(!contains(with_cut.code, "objs_" + cutter + "("));
+   CHECK(contains(with_cut.code, "s.object_id = " + cutter + ".0;"));
 
    scene.find(second)->operation = NodeInstance::fromType(*library.find("subtract_smooth"));
    const auto with_smooth_cut = generateSceneCode(scene, library, ParameterBinding::Live);
