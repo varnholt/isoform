@@ -50,7 +50,7 @@ MaterialPreview::~MaterialPreview()
 
 bool MaterialPreview::initialize(std::string& error)
 {
-   _ready = _renderer.initialize(error);
+   _ready = _renderer.initialize(error, true);
    return _ready;
 }
 
@@ -62,6 +62,39 @@ unsigned int MaterialPreview::render(const NodeLibrary& library, const std::stri
    {
       return 0;
    }
+   return drawBall(material_id, size);
+}
+
+std::optional<unsigned int> MaterialPreview::pollPreview(const NodeLibrary& library, const std::string& material_id, int size)
+{
+   if (!_ready)
+   {
+      return 0;
+   }
+   if (_pending != material_id)
+   {
+      const auto* material = library.find(material_id);
+      if (!material || !_renderer.requestScene(generateSceneCode(makeBallScene(library, *material), library, ParameterBinding::Live), true))
+      {
+         return 0;
+      }
+      _pending = material_id;
+   }
+   const auto result = _renderer.pollScene();
+   if (_renderer.sceneBuildProgress().building)
+   {
+      return std::nullopt;
+   }
+   _pending.clear();
+   if (result && !*result)
+   {
+      return 0;
+   }
+   return drawBall(material_id, size);
+}
+
+unsigned int MaterialPreview::drawBall(const std::string& material_id, int size)
+{
    ViewportSettings settings;
    settings.show_grid = false;
    _renderer.render(size, size, makeBallCamera(), settings);
@@ -90,5 +123,6 @@ void MaterialPreview::clear()
    {
       glDeleteTextures(1, &texture);
    }
+   _pending.clear();
    _textures.clear();
 }

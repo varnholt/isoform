@@ -118,7 +118,7 @@ private:
    glm::mat4 _pivot{1.0f};  //!< gizmo matrix for a multiple selection, kept during a drag so changes do not compound
    const SceneBounds* _bounds = nullptr;
    std::optional<Bounds> _model_box;  //!< the last complete box around the scene, kept while objects are re-measured
-   std::size_t _bounds_count = 0;     //!< measured boxes the scene code was generated with
+   bool _waiting_for_bounds = false;
    std::vector<ScriptedMouse> _script;
    std::size_t _script_step = 0;
    bool _script_down = false;

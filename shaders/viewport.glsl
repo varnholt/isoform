@@ -105,7 +105,11 @@ void main()
    bool grid_visible = (u_show_grid != 0) && (t_ground > 0.0) && (t_ground < t_max);
    GridCoverage grid = gridCoverage(ground, t_ground, abs(ro.z));
 
+#ifdef GRID_ONLY
+   float t = NO_HIT;
+#else
    float t = raymarch(ro, rd, 0.0, t_max);
+#endif
    vec3 color;
    float object_id = NO_HIT;
    vec3 grid_weight = vec3(1.0);
