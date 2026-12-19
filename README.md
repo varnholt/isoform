@@ -70,6 +70,11 @@ one flat layer, for quick work on big scenes. Full shading shows the canopy as g
 
 ## Controls
 
+In the Outline point list, pick an anchor and choose **Bezier to next point**. Drag the two blue
+handles in the viewport. Each cubic uses 24 straight segments for both display and distance
+measurements. The handles count toward the 32-point limit. A single remaining handle gives a
+quadratic curve.
+
 | Action | Input |
 | --- | --- |
 | Orbit | Alt + middle mouse |

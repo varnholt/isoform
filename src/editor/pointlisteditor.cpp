@@ -56,6 +56,19 @@ bool drawRow(EditorContext& context, int index, glm::vec3& point)
    changed = widgets::lengthValue("##position", &point.x, 2, unit, -FLT_MAX, FLT_MAX) || changed;
    widgets::tooltip("Position on the outline's plane (for Revolve: distance from the axis, height)\nDrag to change, Ctrl+click to type.");
    ImGui::TableNextColumn();
+   if (point.z == outlinecurve::handle)
+   {
+      ImGui::TextDisabled("B");
+      ImGui::TableNextColumn();
+      if (ImGui::SmallButton("Handle"))
+      {
+         point.z = 0;
+         changed = true;
+      }
+      widgets::tooltip("Convert this Bezier handle to a corner");
+      ImGui::PopID();
+      return changed;
+   }
    bool smooth = outlinecurve::isSmooth(point);
    if (ImGui::Checkbox("##smooth", &smooth))
    {
@@ -137,6 +150,22 @@ bool drawListButtons(EditorContext& context, std::vector<glm::vec3>& points)
    }
    ImGui::EndDisabled();
    widgets::tooltip("Move the picked point one place later in the outline");
+   const bool valid = !changed && picked >= 0 && picked < count && count + 2 <= max_list_points &&
+                      points[picked].z != outlinecurve::handle && points[(picked + 1) % count].z != outlinecurve::handle;
+   ImGui::BeginDisabled(!valid);
+   if (ImGui::Button("Bezier to next point", {-FLT_MIN, 0}) && valid)
+   {
+      const glm::vec2 a(points[picked]), b(points[(picked + 1) % count]);
+      points.insert(
+         points.begin() + picked + 1,
+         {glm::vec3((2.0f * a + b) / 3.0f, outlinecurve::handle), glm::vec3((a + 2.0f * b) / 3.0f, outlinecurve::handle)}
+      );
+      context.outline_point = picked + 1;
+      context.active_tool = outlineediting::edit_points_tool_id;
+      changed = true;
+   }
+   ImGui::EndDisabled();
+   widgets::tooltip("Pick a corner, then drag the two blue handles to bend its outgoing edge.");
    return changed;
 }
 }  // namespace

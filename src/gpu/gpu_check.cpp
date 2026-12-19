@@ -759,6 +759,9 @@ bool checkOutlineDistances(const NodeLibrary& library)
    const float smooth = outlinecurve::smooth;
    // the convex fillet's circle has its centre at (24, 6), the concave one's at (16, 14)
    std::vector<Case> cases = {
+      {"Bezier",
+       {{0, 6, 0}, {10, -2, outlinecurve::handle}, {20, -2, outlinecurve::handle}, {30, 6, 0}, {30, 30, 0}, {0, 30, 0}},
+       {{15, 0, 0}, {15, -2, 2}, {15, 30, 0}}},
       {"U",
        {
           {0.0f, 0.0f, 0.0f},

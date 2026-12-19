@@ -187,7 +187,8 @@ public:
          const float half = theme::px(handle_half_size) * ((_hover.point == i) ? 1.4f : 1.0f);
          const ImVec2 lo{at->x - half, at->y - half};
          const ImVec2 hi{at->x + half, at->y + half};
-         draw.AddRectFilled(lo, hi, theme::color(picked ? theme::danger : theme::text));
+         const auto color = (*points)[i].z == outlinecurve::handle ? theme::accent : theme::text;
+         draw.AddRectFilled(lo, hi, theme::color(picked ? theme::danger : color));
          draw.AddRect(lo, hi, theme::color(theme::app_background));
          const std::string label = std::to_string(i + 1);
          draw.AddText(
