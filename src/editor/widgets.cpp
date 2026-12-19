@@ -239,8 +239,12 @@ bool operationBadge(const char* id, BooleanMode mode, bool is_base)
    ImDrawList* draw = ImGui::GetWindowDrawList();
    if (is_base)
    {
-      // The base has nothing to combine with, so it shows a faint outline instead of a symbol.
-      draw->AddRect(top_left, bottom_right, theme::color(theme::text_faint, hovered ? 1.0f : 0.6f), theme::px(badge_rounding));
+      // The base has nothing to combine with, so it shows an outline instead of a symbol. The outline turns amber
+      // when the base carries Subtract or Intersect, which has no effect in that place.
+      const bool ignored = (mode != BooleanMode::Union);
+      const ImVec4 ink = ignored ? theme::warning : theme::text_faint;
+      const float alpha = hovered ? 1.0f : (ignored ? 0.95f : 0.6f);
+      draw->AddRect(top_left, bottom_right, theme::color(ink, alpha), theme::px(badge_rounding), 0, theme::px(badge_stroke));
       return clicked;
    }
    const ImVec4 tint = modeColor(mode);

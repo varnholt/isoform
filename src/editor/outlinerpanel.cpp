@@ -37,13 +37,21 @@ bool isInside(const Scene& scene, int id, int ancestor_id)
 
 std::string operationTooltip(const EditorContext& context, const SceneObject& object, bool is_base)
 {
+   const BooleanMode mode = scenecommands::operationMode(object, context.library);
    if (is_base)
    {
+      if (mode != BooleanMode::Union)
+      {
+         const std::string name = widgets::modeName(mode);
+         return name +
+                " is ignored here\nThis is the base: the first visible object of its group. Nothing is above it to " + name +
+                " from.\nMove it below another object to make its " + name +
+                " work. The objects below it are added to, subtracted from or intersected with it.";
+      }
       return "Base\nThe first visible object of its group. The objects below it are added to, subtracted from or "
              "intersected with it.";
    }
    const NodeType* operation = context.library.find(object.operation.type_id);
-   const BooleanMode mode = scenecommands::operationMode(object, context.library);
    std::string text = widgets::modeName(mode);
    if (operation != nullptr)
    {
@@ -292,6 +300,16 @@ void OutlinerPanel::drawRowContents(EditorContext& context, const SceneObject& o
          ImGui::SameLine();
          ImGui::TextDisabled("(%d)", static_cast<int>(object.children.size()));
       }
+      if (is_base)
+      {
+         const bool ignored = (mode != BooleanMode::Union);
+         ImGui::SameLine();
+         ImGui::PushStyleColor(ImGuiCol_Text, ignored ? theme::warning : theme::text_faint);
+         // The warning icon replaces the word so the label fits next to long names; its tooltip explains it.
+         ImGui::TextUnformatted(ignored ? ICON_FA_TRIANGLE_EXCLAMATION : "base");
+         ImGui::PopStyleColor();
+         widgets::tooltip(operationTooltip(context, object, is_base).c_str());
+      }
    }
    ImGui::PopStyleVar();
    ImGui::PopStyleColor();
@@ -389,24 +407,37 @@ void OutlinerPanel::contextMenu(EditorContext& context, const SceneObject& objec
       }
    }
    ImGui::Separator();
-   const BooleanMode current = scenecommands::operationMode(object, context.library);
-   for (const BooleanMode mode : {BooleanMode::Union, BooleanMode::Subtract, BooleanMode::Intersect})
+   Scene& scene = context.document.scene();
+   const auto can_set_mode = [&](int id)
    {
-      ImGui::PushStyleColor(ImGuiCol_Text, widgets::modeColor(mode));
-      const std::string label = std::string("Set ") + widgets::modeName(mode);
-      if (ImGui::MenuItem(label.c_str(), nullptr, current == mode))
+      return (scene.find(id) != nullptr) && !scenecommands::isBase(scene, id);
+   };
+   const auto& selection = context.document.selection();
+   const bool has_mode_target = std::ranges::any_of(selection, can_set_mode);
+   if (has_mode_target)
+   {
+      const BooleanMode current = scenecommands::operationMode(object, context.library);
+      for (const BooleanMode mode : {BooleanMode::Union, BooleanMode::Subtract, BooleanMode::Intersect})
       {
-         Scene& scene = context.document.scene();
-         for (const int id : context.document.selection())
+         ImGui::PushStyleColor(ImGuiCol_Text, widgets::modeColor(mode));
+         const std::string label = std::string("Set ") + widgets::modeName(mode);
+         if (ImGui::MenuItem(label.c_str(), nullptr, current == mode))
          {
-            if (SceneObject* selected = scene.find(id))
+            for (const int id : selection)
             {
-               scenecommands::setOperationMode(*selected, context.library, mode);
+               if (can_set_mode(id))
+               {
+                  scenecommands::setOperationMode(*scene.find(id), context.library, mode);
+               }
             }
+            context.document.touch();
          }
-         context.document.touch();
+         ImGui::PopStyleColor();
       }
-      ImGui::PopStyleColor();
+   }
+   else
+   {
+      ImGui::TextDisabled("Base: objects below combine with it");
    }
    ImGui::EndPopup();
 }

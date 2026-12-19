@@ -180,10 +180,21 @@ void ModifyPanel::drawOperation(EditorContext& context, SceneObject& object)
    }
    if (is_base)
    {
-      ImGui::PushStyleColor(ImGuiCol_Text, theme::text_dim);
-      ImGui::TextWrapped(ICON_FA_CIRCLE_INFO
-                         "  This is the base of its group: the objects below it combine with it. "
-                         "Its own operation counts once something is above it.");
+      const bool ignored = (current != BooleanMode::Union);
+      ImGui::PushStyleColor(ImGuiCol_Text, ignored ? theme::warning : theme::text_dim);
+      if (ignored)
+      {
+         ImGui::TextWrapped(ICON_FA_TRIANGLE_EXCLAMATION
+                            "  This is the base of its group: the objects below it combine with it. Nothing is "
+                            "above it, so its %s has no effect until it moves below another object.",
+                            widgets::modeName(current));
+      }
+      else
+      {
+         ImGui::TextWrapped(ICON_FA_CIRCLE_INFO
+                            "  This is the base of its group: the objects below it combine with it. "
+                            "Its own operation counts once something is above it.");
+      }
       ImGui::PopStyleColor();
    }
 
