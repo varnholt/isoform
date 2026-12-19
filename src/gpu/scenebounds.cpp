@@ -42,6 +42,11 @@ std::size_t nodeHash(const NodeInstance& node, const NodeLibrary& library)
    {
       combineVector(seed, value);
    }
+   combine(seed, node.points.size());
+   for (const auto& point : node.points)
+   {
+      combineVector(seed, point);
+   }
    if (const auto* type = library.find(node.type_id))
    {
       combine(seed, std::hash<std::string>{}(type->code));
