@@ -94,6 +94,39 @@ jobs:
           name: isoform-${{ matrix.name }}
           path: isoform-${{ matrix.name }}.zip
 
+  preview:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [build, format]
+    runs-on: ubuntu-latest
+    concurrency: main-preview
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: isoform-*
+          merge-multiple: true
+      - name: Publish rolling main prerelease
+        run: |
+          repo="$GITHUB_REPOSITORY"
+          if [[ "$(gh api "repos/$repo/commits/main" --jq .sha)" != "$GITHUB_SHA" ]]; then
+            exit 0
+          fi
+          notes="Windows and Linux builds of main at $GITHUB_SHA."
+          if preview=$(gh release view latest --repo "$repo" --json isPrerelease --jq .isPrerelease); then
+            if [[ "$preview" != "true" ]]; then
+              echo "Refusing to overwrite a stable release"
+              exit 1
+            fi
+            gh release upload latest isoform-windows.zip isoform-linux.zip --repo "$repo" --clobber
+            gh api --method PATCH "repos/$repo/git/refs/tags/latest" -f sha="$GITHUB_SHA" -F force=true
+            gh release edit latest --repo "$repo" --prerelease --notes "$notes"
+          else
+            gh release create latest isoform-windows.zip isoform-linux.zip --repo "$repo" --target "$GITHUB_SHA" --prerelease --title "Latest main build" --notes "$notes"
+          fi
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
