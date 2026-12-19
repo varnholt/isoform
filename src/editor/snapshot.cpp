@@ -95,6 +95,18 @@ Snapshot::Snapshot()
       _tool = text.substr(0, colon);
       _tool_node = (colon == std::string::npos) ? std::string() : text.substr(colon + 1);
    }
+   if (const char* events = std::getenv("ISOFORM_SNAPSHOT_INPUT"))
+   {
+      std::stringstream stream(events);
+      for (std::string step; std::getline(stream, step, ';');)
+      {
+         Input event{};
+         if (std::sscanf(step.c_str(), "%d,%f,%f,%d", &event.frame, &event.x, &event.y, &event.buttons) == 4)
+         {
+            _input.push_back(event);
+         }
+      }
+   }
    if (const char* steps = std::getenv("ISOFORM_SNAPSHOT_MOUSE"))
    {
       std::stringstream stream(steps);
@@ -206,6 +218,29 @@ void Snapshot::showPanel() const
    }
    ImGui::SetWindowFocus(_panel.c_str());
    ImGui::SetScrollY(window, _panel_scroll * window->ScrollMax.y);
+}
+
+void Snapshot::replayInput() const
+{
+   if (!isActive())
+   {
+      return;
+   }
+   for (auto it = _input.rbegin(); it != _input.rend(); ++it)
+   {
+      if (_frames < it->frame)
+      {
+         continue;
+      }
+      auto& io = ImGui::GetIO();
+      io.ConfigInputTrickleEventQueue = false;
+      io.AddMousePosEvent(it->x, it->y);
+      for (int button = 0; button < 3; ++button)
+      {
+         io.AddMouseButtonEvent(button, (it->buttons & (1 << button)) != 0);
+      }
+      break;
+   }
 }
 
 void Snapshot::startTiming()

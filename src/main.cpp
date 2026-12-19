@@ -103,6 +103,7 @@ int main()
       }
       ImGui_ImplOpenGL3_NewFrame();
       ImGui_ImplGlfw_NewFrame();
+      snapshot.replayInput();
       ImGui::NewFrame();
       ImGuizmo::BeginFrame();
       snapshot.showPanel();

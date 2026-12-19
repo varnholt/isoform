@@ -58,6 +58,9 @@ public:
    /// \brief starts timing frames, just before the scene is opened.
    void startTiming();
 
+   // ISOFORM_SNAPSHOT_INPUT entries are frame,x,y,buttons separated by semicolons (left=1, middle=4).
+   void replayInput() const;
+
    /// \brief counts a finished frame; saves the picture when it is time.
    /// \return true when the program should quit
    bool frameDone(int framebuffer_width, int framebuffer_height);
@@ -70,6 +73,14 @@ private:
    std::string _tool_node;
    std::vector<ScriptedMouse> _mouse_steps;
    std::filesystem::path _scene;
+   struct Input
+   {
+      int frame;
+      float x;
+      float y;
+      int buttons;
+   };
+   std::vector<Input> _input;
    int _frames = 0;
    std::filesystem::path _frame_times_path;
    std::vector<float> _frame_times_ms;
