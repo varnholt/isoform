@@ -75,7 +75,7 @@ void MaterialsPanel::renderMissingPreview(EditorContext& context)
       {
          continue;
       }
-      if (_preview.pollPreview(context.library, material->id, preview_pixels) == 0u)
+      if (_preview.render(context.library, material->id, preview_pixels) == 0)
       {
          _failed.insert(material->id);
          context.log.add(LogWindow::Level::Error, "Material preview: " + material->name + " did not render");
