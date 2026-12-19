@@ -1,0 +1,895 @@
+{
+ "format": "isoform-scene",
+ "version": 1,
+ "next_id": 20,
+ "objects": [
+  {
+   "id": 1,
+   "name": "Steam Deck",
+   "kind": "group",
+   "operation": {
+    "type": "union"
+   },
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "children": [
+    {
+     "id": 2,
+     "name": "Shell",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "steam_deck_shell",
+      "values": {}
+     },
+     "material": [
+      {
+       "look": {
+        "type": "plastic",
+        "values": {
+         "color": [
+          0.03,
+          0.032,
+          0.035
+         ],
+         "roughness": 0.5,
+         "grain": 0.35,
+         "scuffs": 0.22
+        }
+       }
+      },
+      {
+       "look": {
+        "type": "plastic",
+        "values": {
+         "color": [
+          0.05,
+          0.053,
+          0.057
+         ],
+         "roughness": 0.45,
+         "grain": 0.1,
+         "scuffs": 0.0
+        }
+       },
+       "mask": {
+        "type": "deck_logo",
+        "values": {}
+       },
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object"
+      }
+     ]
+    },
+    {
+     "id": 3,
+     "name": "Screen",
+     "kind": "group",
+     "operation": {
+      "type": "union"
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     },
+     "children": [
+      {
+       "id": 4,
+       "name": "Cover glass",
+       "operation": {
+        "type": "union"
+       },
+       "shape": {
+        "type": "steam_deck_glass",
+        "values": {}
+       },
+       "material": [
+        {
+         "look": {
+          "type": "basic",
+          "values": {
+           "color": [
+            0.004,
+            0.005,
+            0.007
+           ],
+           "roughness": 0.05,
+           "metallic": 0.0
+          }
+         }
+        }
+       ]
+      },
+      {
+       "id": 5,
+       "name": "Display",
+       "operation": {
+        "type": "union"
+       },
+       "shape": {
+        "type": "steam_deck_display",
+        "values": {}
+       },
+       "material": [
+        {
+         "look": {
+          "type": "screen",
+          "values": {
+           "brightness": 0.85
+          }
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": 6,
+     "name": "Left trackpad",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "steam_deck_trackpad",
+      "values": {}
+     },
+     "material": [
+      {
+       "look": {
+        "type": "plastic",
+        "values": {
+         "color": [
+          0.021,
+          0.023,
+          0.026
+         ],
+         "roughness": 0.34,
+         "grain": 0.18,
+         "scuffs": 0.1
+        }
+       }
+      }
+     ],
+     "transform": {
+      "position": [
+       -105.85,
+       0.1,
+       0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     }
+    },
+    {
+     "id": 7,
+     "name": "Right trackpad",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "steam_deck_trackpad",
+      "values": {}
+     },
+     "material": [
+      {
+       "look": {
+        "type": "plastic",
+        "values": {
+         "color": [
+          0.021,
+          0.023,
+          0.026
+         ],
+         "roughness": 0.34,
+         "grain": 0.18,
+         "scuffs": 0.1
+        }
+       }
+      }
+     ],
+     "transform": {
+      "position": [
+       105.85,
+       0.1,
+       0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     }
+    },
+    {
+     "id": 8,
+     "name": "Left stick",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "steam_deck_stick",
+      "values": {}
+     },
+     "material": [
+      {
+       "look": {
+        "type": "plastic",
+        "values": {
+         "color": [
+          0.021,
+          0.023,
+          0.026
+         ],
+         "roughness": 0.34,
+         "grain": 0.18,
+         "scuffs": 0.1
+        }
+       }
+      }
+     ],
+     "transform": {
+      "position": [
+       -102.8,
+       34.5,
+       0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     }
+    },
+    {
+     "id": 9,
+     "name": "Right stick",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "steam_deck_stick",
+      "values": {}
+     },
+     "material": [
+      {
+       "look": {
+        "type": "plastic",
+        "values": {
+         "color": [
+          0.021,
+          0.023,
+          0.026
+         ],
+         "roughness": 0.34,
+         "grain": 0.18,
+         "scuffs": 0.1
+        }
+       }
+      }
+     ],
+     "transform": {
+      "position": [
+       102.8,
+       34.5,
+       0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     }
+    },
+    {
+     "id": 10,
+     "name": "D-pad",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "steam_deck_dpad",
+      "values": {}
+     },
+     "material": [
+      {
+       "look": {
+        "type": "plastic",
+        "values": {
+         "color": [
+          0.021,
+          0.023,
+          0.026
+         ],
+         "roughness": 0.34,
+         "grain": 0.18,
+         "scuffs": 0.1
+        }
+       }
+      }
+     ],
+     "transform": {
+      "position": [
+       -131.7,
+       39.55,
+       0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     }
+    },
+    {
+     "id": 11,
+     "name": "A/B/X/Y buttons",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "steam_deck_abxy",
+      "values": {}
+     },
+     "material": [
+      {
+       "look": {
+        "type": "plastic",
+        "values": {
+         "color": [
+          0.021,
+          0.023,
+          0.026
+         ],
+         "roughness": 0.34,
+         "grain": 0.18,
+         "scuffs": 0.1
+        }
+       }
+      },
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.74,
+          0.76,
+          0.78
+         ],
+         "roughness": 0.5,
+         "metallic": 0.0
+        }
+       },
+       "mask": {
+        "type": "deck_abxy_glyphs",
+        "values": {}
+       },
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object"
+      }
+     ],
+     "transform": {
+      "position": [
+       131.7,
+       39.6,
+       0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     }
+    },
+    {
+     "id": 12,
+     "name": "View button",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "steam_deck_pill_small",
+      "values": {}
+     },
+     "material": [
+      {
+       "look": {
+        "type": "plastic",
+        "values": {
+         "color": [
+          0.021,
+          0.023,
+          0.026
+         ],
+         "roughness": 0.34,
+         "grain": 0.18,
+         "scuffs": 0.1
+        }
+       }
+      },
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.74,
+          0.76,
+          0.78
+         ],
+         "roughness": 0.5,
+         "metallic": 0.0
+        }
+       },
+       "mask": {
+        "type": "deck_glyph_view",
+        "values": {}
+       },
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object"
+      }
+     ],
+     "transform": {
+      "position": [
+       -115.15,
+       51.9,
+       0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     }
+    },
+    {
+     "id": 13,
+     "name": "Menu button",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "steam_deck_pill_small",
+      "values": {}
+     },
+     "material": [
+      {
+       "look": {
+        "type": "plastic",
+        "values": {
+         "color": [
+          0.021,
+          0.023,
+          0.026
+         ],
+         "roughness": 0.34,
+         "grain": 0.18,
+         "scuffs": 0.1
+        }
+       }
+      },
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.74,
+          0.76,
+          0.78
+         ],
+         "roughness": 0.5,
+         "metallic": 0.0
+        }
+       },
+       "mask": {
+        "type": "deck_glyph_menu",
+        "values": {}
+       },
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object"
+      }
+     ],
+     "transform": {
+      "position": [
+       115.15,
+       51.9,
+       0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     }
+    },
+    {
+     "id": 14,
+     "name": "STEAM button",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "steam_deck_pill_wide",
+      "values": {}
+     },
+     "material": [
+      {
+       "look": {
+        "type": "plastic",
+        "values": {
+         "color": [
+          0.021,
+          0.023,
+          0.026
+         ],
+         "roughness": 0.34,
+         "grain": 0.18,
+         "scuffs": 0.1
+        }
+       }
+      },
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.74,
+          0.76,
+          0.78
+         ],
+         "roughness": 0.5,
+         "metallic": 0.0
+        }
+       },
+       "mask": {
+        "type": "deck_glyph_steam",
+        "values": {}
+       },
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object"
+      }
+     ],
+     "transform": {
+      "position": [
+       -97.65,
+       -24.0,
+       0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     }
+    },
+    {
+     "id": 15,
+     "name": "Quick access button",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "steam_deck_pill_wide",
+      "values": {}
+     },
+     "material": [
+      {
+       "look": {
+        "type": "plastic",
+        "values": {
+         "color": [
+          0.021,
+          0.023,
+          0.026
+         ],
+         "roughness": 0.34,
+         "grain": 0.18,
+         "scuffs": 0.1
+        }
+       }
+      },
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.74,
+          0.76,
+          0.78
+         ],
+         "roughness": 0.5,
+         "metallic": 0.0
+        }
+       },
+       "mask": {
+        "type": "deck_glyph_dots",
+        "values": {}
+       },
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object"
+      }
+     ],
+     "transform": {
+      "position": [
+       97.65,
+       -24.0,
+       0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     }
+    },
+    {
+     "id": 16,
+     "name": "Volume down",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "steam_deck_volume",
+      "values": {
+       "plus": false
+      }
+     },
+     "material": [
+      {
+       "look": {
+        "type": "plastic",
+        "values": {
+         "color": [
+          0.021,
+          0.023,
+          0.026
+         ],
+         "roughness": 0.34,
+         "grain": 0.18,
+         "scuffs": 0.1
+        }
+       }
+      }
+     ],
+     "transform": {
+      "position": [
+       -82.45,
+       56.0,
+       -8.7
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     }
+    },
+    {
+     "id": 17,
+     "name": "Volume up",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "steam_deck_volume",
+      "values": {
+       "plus": true
+      }
+     },
+     "material": [
+      {
+       "look": {
+        "type": "plastic",
+        "values": {
+         "color": [
+          0.021,
+          0.023,
+          0.026
+         ],
+         "roughness": 0.34,
+         "grain": 0.18,
+         "scuffs": 0.1
+        }
+       }
+      }
+     ],
+     "transform": {
+      "position": [
+       -71.45,
+       56.0,
+       -8.7
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     }
+    },
+    {
+     "id": 18,
+     "name": "USB-C connector",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "steam_deck_usb",
+      "values": {}
+     },
+     "material": [
+      {
+       "look": {
+        "type": "metal",
+        "values": {
+         "color": [
+          0.5,
+          0.51,
+          0.54
+         ],
+         "roughness": 0.35,
+         "brushing": 0.2
+        }
+       }
+      }
+     ],
+     "transform": {
+      "position": [
+       51.2,
+       56.55,
+       -8.6
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     }
+    },
+    {
+     "id": 19,
+     "name": "Status LED",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "steam_deck_led",
+      "values": {}
+     },
+     "material": [
+      {
+       "look": {
+        "type": "glow",
+        "values": {
+         "color": [
+          0.55,
+          0.72,
+          1.0
+         ],
+         "strength": 0.9
+        }
+       }
+      }
+     ],
+     "transform": {
+      "position": [
+       64.6,
+       56.87,
+       -8.5
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}
