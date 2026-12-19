@@ -40,7 +40,7 @@ by height. Each layer has its own look, mask and Space.
 ![The hull's material layers in the Modify panel](docs/images/toy_plane_materials.png)
 
 **Draft or full shading.** Draft shading (D) skips shadows and ambient occlusion and looks through
-one glass layer.
+one glass layer. Full shading adds a small refractive shift through the glass.
 
 ![Draft shading on the left, full shading on the right](docs/images/toy_plane_draft_vs_full.png)
 
