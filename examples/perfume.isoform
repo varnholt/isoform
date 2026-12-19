@@ -1,0 +1,794 @@
+{
+ "format": "isoform-scene",
+ "version": 1,
+ "next_id": 23,
+ "objects": [
+  {
+   "id": 22,
+   "name": "Perfume set",
+   "kind": "group",
+   "operation": {
+    "type": "union"
+   },
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "children": [
+    {
+     "id": 20,
+     "name": "Marble plinth",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "chamfer_cyl",
+      "values": {
+       "radius": 47,
+       "height": 8,
+       "fillet": 2.6
+      }
+     },
+     "material": [
+      {
+       "look": {
+        "type": "marble",
+        "values": {
+         "stone": [
+          0.66,
+          0.64,
+          0.6
+         ],
+         "vein": [
+          0.12,
+          0.11,
+          0.11
+         ],
+         "scale": 14,
+         "veining": 0.62
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 21,
+     "name": "Gold inlay",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "torus",
+      "values": {
+       "radius1": 41,
+       "radius2": 1.05
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       8.0
+      ]
+     },
+     "material": [
+      {
+       "look": {
+        "type": "gold",
+        "values": {
+         "color": [
+          1.0,
+          0.58,
+          0.13
+         ],
+         "roughness": 0.05,
+         "wear": 0.12
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 12,
+     "name": "Perfume bottle",
+     "kind": "group",
+     "operation": {
+      "type": "union"
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       8.0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       12.0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     },
+     "children": [
+      {
+       "id": 1,
+       "name": "Glass shell",
+       "operation": {
+        "type": "union"
+       },
+       "shape": {
+        "type": "gengon",
+        "values": {
+         "sides": 8,
+         "radius": 21,
+         "height": 34,
+         "fillet": 2.2
+        }
+       },
+       "material": [
+        {
+         "look": {
+          "type": "glass",
+          "values": {
+           "color": [
+            0.95,
+            0.985,
+            0.98
+           ],
+           "clarity": 0.94,
+           "roughness": 0.65
+          }
+         }
+        }
+       ]
+      },
+      {
+       "id": 2,
+       "name": "Base band",
+       "operation": {
+        "type": "union"
+       },
+       "shape": {
+        "type": "torus",
+        "values": {
+         "radius1": 20.4,
+         "radius2": 0.9
+        }
+       },
+       "transform": {
+        "position": [
+         0,
+         0,
+         1.4
+        ]
+       },
+       "material": [
+        {
+         "look": {
+          "type": "gold",
+          "values": {
+           "color": [
+            1.0,
+            0.58,
+            0.13
+           ],
+           "roughness": 0.05,
+           "wear": 0.12
+          }
+         }
+        }
+       ]
+      },
+      {
+       "id": 3,
+       "name": "Shoulder band",
+       "operation": {
+        "type": "union"
+       },
+       "shape": {
+        "type": "torus",
+        "values": {
+         "radius1": 18.6,
+         "radius2": 0.8
+        }
+       },
+       "transform": {
+        "position": [
+         0,
+         0,
+         31.6
+        ]
+       },
+       "material": [
+        {
+         "look": {
+          "type": "gold",
+          "values": {
+           "color": [
+            1.0,
+            0.58,
+            0.13
+           ],
+           "roughness": 0.05,
+           "wear": 0.12
+          }
+         }
+        }
+       ]
+      },
+      {
+       "id": 4,
+       "name": "Inner cavity",
+       "operation": {
+        "type": "subtract"
+       },
+       "shape": {
+        "type": "gengon",
+        "values": {
+         "sides": 8,
+         "radius": 17.2,
+         "height": 27.5,
+         "fillet": 1.5
+        }
+       },
+       "transform": {
+        "position": [
+         0,
+         0,
+         3.5
+        ]
+       }
+      },
+      {
+       "id": 5,
+       "name": "Perfume",
+       "operation": {
+        "type": "union"
+       },
+       "shape": {
+        "type": "gengon",
+        "values": {
+         "sides": 8,
+         "radius": 16.9,
+         "height": 18,
+         "fillet": 1.2
+        }
+       },
+       "transform": {
+        "position": [
+         0,
+         0,
+         3.5
+        ]
+       },
+       "material": [
+        {
+         "look": {
+          "type": "amber",
+          "values": {
+           "light": [
+            1.0,
+            0.5,
+            0.08
+           ],
+           "deep": [
+            0.5,
+            0.16,
+            0.025
+           ],
+           "scale": 7,
+           "translucency": 0.1,
+           "glow": 0.9
+          }
+         }
+        }
+       ]
+      },
+      {
+       "id": 6,
+       "name": "Neck",
+       "operation": {
+        "type": "union"
+       },
+       "shape": {
+        "type": "chamfer_cyl",
+        "values": {
+         "radius": 7.2,
+         "height": 6,
+         "fillet": 1.2
+        }
+       },
+       "transform": {
+        "position": [
+         0,
+         0,
+         33.5
+        ]
+       },
+       "material": [
+        {
+         "look": {
+          "type": "gold",
+          "values": {
+           "color": [
+            1.0,
+            0.52,
+            0.1
+           ],
+           "roughness": 0.08,
+           "wear": 0.22
+          }
+         }
+        }
+       ]
+      },
+      {
+       "id": 7,
+       "name": "Collar",
+       "operation": {
+        "type": "union"
+       },
+       "shape": {
+        "type": "chamfer_cyl",
+        "values": {
+         "radius": 9.6,
+         "height": 4.5,
+         "fillet": 1.5
+        }
+       },
+       "transform": {
+        "position": [
+         0,
+         0,
+         39.5
+        ]
+       },
+       "material": [
+        {
+         "look": {
+          "type": "gold",
+          "values": {
+           "color": [
+            1.0,
+            0.58,
+            0.13
+           ],
+           "roughness": 0.05,
+           "wear": 0.12
+          }
+         }
+        }
+       ]
+      },
+      {
+       "id": 8,
+       "name": "Collar ring",
+       "operation": {
+        "type": "union"
+       },
+       "shape": {
+        "type": "torus",
+        "values": {
+         "radius1": 9.6,
+         "radius2": 0.8
+        }
+       },
+       "transform": {
+        "position": [
+         0,
+         0,
+         42.0
+        ]
+       },
+       "material": [
+        {
+         "look": {
+          "type": "gold",
+          "values": {
+           "color": [
+            1.0,
+            0.58,
+            0.13
+           ],
+           "roughness": 0.05,
+           "wear": 0.12
+          }
+         }
+        }
+       ]
+      },
+      {
+       "id": 9,
+       "name": "Cap",
+       "operation": {
+        "type": "union"
+       },
+       "shape": {
+        "type": "gengon",
+        "values": {
+         "sides": 12,
+         "radius": 10.2,
+         "height": 11.5,
+         "fillet": 1.4
+        }
+       },
+       "transform": {
+        "position": [
+         0,
+         0,
+         43.5
+        ]
+       },
+       "material": [
+        {
+         "look": {
+          "type": "gold",
+          "values": {
+           "color": [
+            1.0,
+            0.58,
+            0.13
+           ],
+           "roughness": 0.05,
+           "wear": 0.12
+          }
+         }
+        }
+       ]
+      },
+      {
+       "id": 10,
+       "name": "Cap ring",
+       "operation": {
+        "type": "union"
+       },
+       "shape": {
+        "type": "torus",
+        "values": {
+         "radius1": 10.2,
+         "radius2": 0.7
+        }
+       },
+       "transform": {
+        "position": [
+         0,
+         0,
+         52.5
+        ]
+       },
+       "material": [
+        {
+         "look": {
+          "type": "gold",
+          "values": {
+           "color": [
+            1.0,
+            0.58,
+            0.13
+           ],
+           "roughness": 0.05,
+           "wear": 0.12
+          }
+         }
+        }
+       ]
+      },
+      {
+       "id": 11,
+       "name": "Jade stopper",
+       "operation": {
+        "type": "union"
+       },
+       "shape": {
+        "type": "sphere",
+        "values": {
+         "radius": 3.6
+        }
+       },
+       "transform": {
+        "position": [
+         0,
+         0,
+         57.3
+        ]
+       },
+       "material": [
+        {
+         "look": {
+          "type": "jade",
+          "values": {
+           "light": [
+            0.14,
+            0.44,
+            0.22
+           ],
+           "deep": [
+            0.008,
+            0.05,
+            0.025
+           ],
+           "scale": 5,
+           "translucency": 0.12
+          }
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": 17,
+     "name": "Compact",
+     "kind": "group",
+     "operation": {
+      "type": "union"
+     },
+     "transform": {
+      "position": [
+       27,
+       -16,
+       8.0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       -18.0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     },
+     "children": [
+      {
+       "id": 13,
+       "name": "Compact body",
+       "operation": {
+        "type": "union"
+       },
+       "shape": {
+        "type": "chamfer_cyl",
+        "values": {
+         "radius": 12,
+         "height": 6,
+         "fillet": 1.6
+        }
+       },
+       "material": [
+        {
+         "look": {
+          "type": "gold",
+          "values": {
+           "color": [
+            1.0,
+            0.52,
+            0.1
+           ],
+           "roughness": 0.08,
+           "wear": 0.22
+          }
+         }
+        }
+       ]
+      },
+      {
+       "id": 14,
+       "name": "Compact lid",
+       "operation": {
+        "type": "union"
+       },
+       "shape": {
+        "type": "cylinder",
+        "values": {
+         "radius": 10.4,
+         "height": 1.0
+        }
+       },
+       "transform": {
+        "position": [
+         0,
+         0,
+         6.0
+        ]
+       },
+       "material": [
+        {
+         "look": {
+          "type": "porcelain",
+          "values": {
+           "color": [
+            0.9,
+            0.87,
+            0.8
+           ],
+           "tint": [
+            0.6,
+            0.72,
+            0.88
+           ],
+           "pooling": 0.28,
+           "roughness": 0.08
+          }
+         }
+        }
+       ]
+      },
+      {
+       "id": 15,
+       "name": "Compact ring",
+       "operation": {
+        "type": "union"
+       },
+       "shape": {
+        "type": "torus",
+        "values": {
+         "radius1": 10.6,
+         "radius2": 0.65
+        }
+       },
+       "transform": {
+        "position": [
+         0,
+         0,
+         6.8
+        ]
+       },
+       "material": [
+        {
+         "look": {
+          "type": "chrome",
+          "values": {
+           "color": [
+            0.9,
+            0.93,
+            0.97
+           ],
+           "roughness": 0.04,
+           "smudges": 0.15
+          }
+         }
+        }
+       ]
+      },
+      {
+       "id": 16,
+       "name": "Compact knob",
+       "operation": {
+        "type": "union"
+       },
+       "shape": {
+        "type": "sphere",
+        "values": {
+         "radius": 2.6
+        }
+       },
+       "transform": {
+        "position": [
+         0,
+         0,
+         8.0
+        ]
+       },
+       "material": [
+        {
+         "look": {
+          "type": "jade",
+          "values": {
+           "light": [
+            0.14,
+            0.44,
+            0.22
+           ],
+           "deep": [
+            0.008,
+            0.05,
+            0.025
+           ],
+           "scale": 5,
+           "translucency": 0.12
+          }
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": 18,
+     "name": "Orb stand",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "torus",
+      "values": {
+       "radius1": 5.2,
+       "radius2": 1.1
+      }
+     },
+     "transform": {
+      "position": [
+       -24,
+       -18,
+       9.0
+      ]
+     },
+     "material": [
+      {
+       "look": {
+        "type": "gold",
+        "values": {
+         "color": [
+          1.0,
+          0.52,
+          0.1
+         ],
+         "roughness": 0.08,
+         "wear": 0.22
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 19,
+     "name": "Jade orb",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "sphere",
+      "values": {
+       "radius": 6.4
+      }
+     },
+     "transform": {
+      "position": [
+       -24,
+       -18,
+       15.4
+      ]
+     },
+     "material": [
+      {
+       "look": {
+        "type": "jade",
+        "values": {
+         "light": [
+          0.14,
+          0.44,
+          0.22
+         ],
+         "deep": [
+          0.008,
+          0.05,
+          0.025
+         ],
+         "scale": 5,
+         "translucency": 0.12
+        }
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -44,6 +44,20 @@ one flat layer, for quick work on big scenes. Full shading shows the canopy as g
 
 ![Draft shading on the left, full shading on the right](docs/images/toy_plane_draft_vs_full.png)
 
+## Sample scenes
+
+Open any of these from `examples/` with File > Open. Each one is a normal scene you can take apart, edit
+or export.
+
+| Scene | What it shows |
+| --- | --- |
+| `chronograph.isoform` | A gold chronograph watch on a leather pad and walnut plinth. Uses Gold, Chrome, Carbon Fibre, Leather, Porcelain and Wood, with a dial cut into a solid case and a recessed centre in each subdial. |
+| `orrery.isoform` | An armillary sphere on a patinated stand, with gold rings and marble, glass and glowing planets. Uses Gold, Wood, Marble, Glass, Aged Copper and Glow. |
+| `perfume.isoform` | A faceted glass perfume bottle filled with amber perfume, beside jade orbs and a porcelain compact on a marble plinth. Uses Glass, Amber, Jade, Marble, Porcelain, Gold and Chrome. |
+| `cube_sphere.isoform` | The short walkthrough: a box with a sphere cut out, then a small sphere added inside. |
+| `toy_plane.isoform` | Primitives, modifiers, an outline, material layers and draft shading. |
+| `glass_demo.isoform`, `outline_demo.isoform`, `sample_scene.isoform` | Smaller feature demos. |
+
 ## Concepts
 
 - **Scene tree.** Shapes and groups. Inside a group the children are combined from top to bottom: the

@@ -1,0 +1,2400 @@
+{
+ "format": "isoform-scene",
+ "version": 1,
+ "next_id": 65,
+ "objects": [
+  {
+   "id": 64,
+   "name": "Chronograph",
+   "kind": "group",
+   "operation": {
+    "type": "union"
+   },
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "children": [
+    {
+     "id": 62,
+     "name": "Walnut plinth",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "chamfer_cyl",
+      "values": {
+       "radius": 70,
+       "height": 10,
+       "fillet": 3.0
+      }
+     },
+     "material": [
+      {
+       "look": {
+        "type": "wood",
+        "values": {
+         "light": [
+          0.24,
+          0.145,
+          0.07
+         ],
+         "dark": [
+          0.08,
+          0.042,
+          0.018
+         ],
+         "ring_spacing": 8.0,
+         "waviness": 0.25,
+         "roughness": 0.36
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 63,
+     "name": "Gold inlay",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "torus",
+      "values": {
+       "radius1": 63.5,
+       "radius2": 1.1
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       10.0
+      ]
+     },
+     "material": [
+      {
+       "look": {
+        "type": "gold",
+        "values": {
+         "color": [
+          1.0,
+          0.52,
+          0.1
+         ],
+         "roughness": 0.08,
+         "wear": 0.22
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 61,
+     "name": "Display",
+     "kind": "group",
+     "operation": {
+      "type": "union"
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       -16.0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     },
+     "children": [
+      {
+       "id": 60,
+       "name": "Leather pad",
+       "operation": {
+        "type": "union"
+       },
+       "shape": {
+        "type": "chamfer_box",
+        "values": {
+         "width": 52,
+         "box_length": 124,
+         "height": 3,
+         "fillet": 2.0
+        }
+       },
+       "transform": {
+        "position": [
+         0,
+         0,
+         10
+        ]
+       },
+       "material": [
+        {
+         "look": {
+          "type": "leather",
+          "values": {
+           "color": [
+            0.06,
+            0.026,
+            0.012
+           ],
+           "grain": 0.65,
+           "roughness": 0.6
+          }
+         }
+        }
+       ]
+      },
+      {
+       "id": 59,
+       "name": "Watch",
+       "kind": "group",
+       "operation": {
+        "type": "union"
+       },
+       "transform": {
+        "position": [
+         0,
+         0,
+         13
+        ],
+        "rotation_degrees": [
+         0,
+         0,
+         0
+        ],
+        "scale": [
+         1,
+         1,
+         1
+        ]
+       },
+       "children": [
+        {
+         "id": 4,
+         "name": "Case",
+         "kind": "group",
+         "operation": {
+          "type": "union"
+         },
+         "transform": {
+          "position": [
+           0,
+           0,
+           0
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "children": [
+          {
+           "id": 1,
+           "name": "Case body",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_cyl",
+            "values": {
+             "radius": 23,
+             "height": 8,
+             "fillet": 2.4
+            }
+           },
+           "material": [
+            {
+             "look": {
+              "type": "gold",
+              "values": {
+               "color": [
+                1.0,
+                0.52,
+                0.1
+               ],
+               "roughness": 0.08,
+               "wear": 0.22
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 2,
+           "name": "Dial recess",
+           "operation": {
+            "type": "subtract"
+           },
+           "shape": {
+            "type": "cylinder",
+            "values": {
+             "radius": 19.7,
+             "height": 2.4
+            }
+           },
+           "transform": {
+            "position": [
+             0,
+             0,
+             6.6
+            ]
+           }
+          },
+          {
+           "id": 3,
+           "name": "Dial",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "cylinder",
+            "values": {
+             "radius": 19.65,
+             "height": 0.5
+            }
+           },
+           "transform": {
+            "position": [
+             0,
+             0,
+             6.8
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "carbon",
+              "values": {
+               "color": [
+                0.085,
+                0.092,
+                0.105
+               ],
+               "resin": [
+                0.012,
+                0.015,
+                0.02
+               ],
+               "tow": 2.2,
+               "weave": 0.95
+              }
+             }
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": 5,
+         "name": "Bezel",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "torus",
+          "values": {
+           "radius1": 21.4,
+           "radius2": 1.85
+          }
+         },
+         "transform": {
+          "position": [
+           0,
+           0,
+           8.35
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "gold",
+            "values": {
+             "color": [
+              1.0,
+              0.58,
+              0.13
+             ],
+             "roughness": 0.05,
+             "wear": 0.14
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 6,
+         "name": "Minute track",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "torus",
+          "values": {
+           "radius1": 18.35,
+           "radius2": 0.22
+          }
+         },
+         "transform": {
+          "position": [
+           0,
+           0,
+           7.32
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "gold",
+            "values": {
+             "color": [
+              1.0,
+              0.58,
+              0.13
+             ],
+             "roughness": 0.05,
+             "wear": 0.14
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 7,
+         "name": "Hour marker 1",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "chamfer_box",
+          "values": {
+           "width": 2.4,
+           "box_length": 5.6,
+           "height": 0.55,
+           "fillet": 0.2
+          }
+         },
+         "transform": {
+          "position": [
+           0.0,
+           15.5,
+           7.3
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "gold",
+            "values": {
+             "color": [
+              1.0,
+              0.58,
+              0.13
+             ],
+             "roughness": 0.05,
+             "wear": 0.14
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 8,
+         "name": "Hour marker 2",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "chamfer_box",
+          "values": {
+           "width": 1.9,
+           "box_length": 4.2,
+           "height": 0.55,
+           "fillet": 0.2
+          }
+         },
+         "transform": {
+          "position": [
+           7.799999999999999,
+           13.509996299037244,
+           7.3
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           -30.0
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "gold",
+            "values": {
+             "color": [
+              1.0,
+              0.58,
+              0.13
+             ],
+             "roughness": 0.05,
+             "wear": 0.14
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 9,
+         "name": "Hour marker 3",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "chamfer_box",
+          "values": {
+           "width": 1.9,
+           "box_length": 4.2,
+           "height": 0.55,
+           "fillet": 0.2
+          }
+         },
+         "transform": {
+          "position": [
+           13.509996299037242,
+           7.800000000000002,
+           7.3
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           -60.0
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "gold",
+            "values": {
+             "color": [
+              1.0,
+              0.58,
+              0.13
+             ],
+             "roughness": 0.05,
+             "wear": 0.14
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 10,
+         "name": "Hour marker 4",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "chamfer_box",
+          "values": {
+           "width": 1.9,
+           "box_length": 4.2,
+           "height": 0.55,
+           "fillet": 0.2
+          }
+         },
+         "transform": {
+          "position": [
+           15.6,
+           9.552245033349355e-16,
+           7.3
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           -90.0
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "gold",
+            "values": {
+             "color": [
+              1.0,
+              0.58,
+              0.13
+             ],
+             "roughness": 0.05,
+             "wear": 0.14
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 11,
+         "name": "Hour marker 5",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "chamfer_box",
+          "values": {
+           "width": 1.9,
+           "box_length": 4.2,
+           "height": 0.55,
+           "fillet": 0.2
+          }
+         },
+         "transform": {
+          "position": [
+           13.509996299037244,
+           -7.799999999999996,
+           7.3
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           -120.0
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "gold",
+            "values": {
+             "color": [
+              1.0,
+              0.58,
+              0.13
+             ],
+             "roughness": 0.05,
+             "wear": 0.14
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 12,
+         "name": "Hour marker 6",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "chamfer_box",
+          "values": {
+           "width": 1.9,
+           "box_length": 4.2,
+           "height": 0.55,
+           "fillet": 0.2
+          }
+         },
+         "transform": {
+          "position": [
+           7.799999999999999,
+           -13.509996299037244,
+           7.3
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           -150.0
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "gold",
+            "values": {
+             "color": [
+              1.0,
+              0.58,
+              0.13
+             ],
+             "roughness": 0.05,
+             "wear": 0.14
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 13,
+         "name": "Hour marker 7",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "chamfer_box",
+          "values": {
+           "width": 1.9,
+           "box_length": 4.2,
+           "height": 0.55,
+           "fillet": 0.2
+          }
+         },
+         "transform": {
+          "position": [
+           1.910449006669871e-15,
+           -15.6,
+           7.3
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           -180.0
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "gold",
+            "values": {
+             "color": [
+              1.0,
+              0.58,
+              0.13
+             ],
+             "roughness": 0.05,
+             "wear": 0.14
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 14,
+         "name": "Hour marker 8",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "chamfer_box",
+          "values": {
+           "width": 1.9,
+           "box_length": 4.2,
+           "height": 0.55,
+           "fillet": 0.2
+          }
+         },
+         "transform": {
+          "position": [
+           -7.800000000000002,
+           -13.509996299037242,
+           7.3
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           -210.0
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "gold",
+            "values": {
+             "color": [
+              1.0,
+              0.58,
+              0.13
+             ],
+             "roughness": 0.05,
+             "wear": 0.14
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 15,
+         "name": "Hour marker 9",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "chamfer_box",
+          "values": {
+           "width": 1.9,
+           "box_length": 4.2,
+           "height": 0.55,
+           "fillet": 0.2
+          }
+         },
+         "transform": {
+          "position": [
+           -13.50999629903724,
+           -7.800000000000007,
+           7.3
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           -240.0
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "gold",
+            "values": {
+             "color": [
+              1.0,
+              0.58,
+              0.13
+             ],
+             "roughness": 0.05,
+             "wear": 0.14
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 16,
+         "name": "Hour marker 10",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "chamfer_box",
+          "values": {
+           "width": 1.9,
+           "box_length": 4.2,
+           "height": 0.55,
+           "fillet": 0.2
+          }
+         },
+         "transform": {
+          "position": [
+           -15.6,
+           -2.865673510004806e-15,
+           7.3
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           -270.0
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "gold",
+            "values": {
+             "color": [
+              1.0,
+              0.58,
+              0.13
+             ],
+             "roughness": 0.05,
+             "wear": 0.14
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 17,
+         "name": "Hour marker 11",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "chamfer_box",
+          "values": {
+           "width": 1.9,
+           "box_length": 4.2,
+           "height": 0.55,
+           "fillet": 0.2
+          }
+         },
+         "transform": {
+          "position": [
+           -13.509996299037242,
+           7.800000000000002,
+           7.3
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           -300.0
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "gold",
+            "values": {
+             "color": [
+              1.0,
+              0.58,
+              0.13
+             ],
+             "roughness": 0.05,
+             "wear": 0.14
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 18,
+         "name": "Hour marker 12",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "chamfer_box",
+          "values": {
+           "width": 1.9,
+           "box_length": 4.2,
+           "height": 0.55,
+           "fillet": 0.2
+          }
+         },
+         "transform": {
+          "position": [
+           -7.800000000000007,
+           13.509996299037239,
+           7.3
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           -330.0
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "gold",
+            "values": {
+             "color": [
+              1.0,
+              0.58,
+              0.13
+             ],
+             "roughness": 0.05,
+             "wear": 0.14
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 23,
+         "name": "Left subdial",
+         "kind": "group",
+         "operation": {
+          "type": "union"
+         },
+         "transform": {
+          "position": [
+           0,
+           0,
+           0
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "children": [
+          {
+           "id": 19,
+           "name": "Left face",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "cylinder",
+            "values": {
+             "radius": 3.9,
+             "height": 0.25
+            }
+           },
+           "transform": {
+            "position": [
+             -8.7,
+             0.2,
+             7.3
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "porcelain",
+              "values": {
+               "color": [
+                0.9,
+                0.87,
+                0.8
+               ],
+               "tint": [
+                0.6,
+                0.72,
+                0.88
+               ],
+               "pooling": 0.22,
+               "roughness": 0.08
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 20,
+           "name": "Left ring",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "torus",
+            "values": {
+             "radius1": 4.05,
+             "radius2": 0.26
+            }
+           },
+           "transform": {
+            "position": [
+             -8.7,
+             0.2,
+             7.55
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "chrome",
+              "values": {
+               "color": [
+                0.9,
+                0.93,
+                0.97
+               ],
+               "roughness": 0.04,
+               "smudges": 0.15
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 22,
+           "name": "Left hand pivot",
+           "kind": "group",
+           "operation": {
+            "type": "union"
+           },
+           "transform": {
+            "position": [
+             -8.7,
+             0.2,
+             7.72
+            ],
+            "rotation_degrees": [
+             0,
+             0,
+             -40
+            ],
+            "scale": [
+             1,
+             1,
+             1
+            ]
+           },
+           "children": [
+            {
+             "id": 21,
+             "name": "Left hand",
+             "operation": {
+              "type": "union"
+             },
+             "shape": {
+              "type": "chamfer_box",
+              "values": {
+               "width": 0.65,
+               "box_length": 3.2,
+               "height": 0.22,
+               "fillet": 0.1
+              }
+             },
+             "transform": {
+              "position": [
+               0,
+               1.45,
+               0
+              ]
+             },
+             "material": [
+              {
+               "look": {
+                "type": "gold",
+                "values": {
+                 "color": [
+                  1.0,
+                  0.58,
+                  0.13
+                 ],
+                 "roughness": 0.05,
+                 "wear": 0.14
+                }
+               }
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": 28,
+         "name": "Right subdial",
+         "kind": "group",
+         "operation": {
+          "type": "union"
+         },
+         "transform": {
+          "position": [
+           0,
+           0,
+           0
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "children": [
+          {
+           "id": 24,
+           "name": "Right face",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "cylinder",
+            "values": {
+             "radius": 3.9,
+             "height": 0.25
+            }
+           },
+           "transform": {
+            "position": [
+             8.7,
+             0.2,
+             7.3
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "porcelain",
+              "values": {
+               "color": [
+                0.9,
+                0.87,
+                0.8
+               ],
+               "tint": [
+                0.6,
+                0.72,
+                0.88
+               ],
+               "pooling": 0.22,
+               "roughness": 0.08
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 25,
+           "name": "Right ring",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "torus",
+            "values": {
+             "radius1": 4.05,
+             "radius2": 0.26
+            }
+           },
+           "transform": {
+            "position": [
+             8.7,
+             0.2,
+             7.55
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "chrome",
+              "values": {
+               "color": [
+                0.9,
+                0.93,
+                0.97
+               ],
+               "roughness": 0.04,
+               "smudges": 0.15
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 27,
+           "name": "Right hand pivot",
+           "kind": "group",
+           "operation": {
+            "type": "union"
+           },
+           "transform": {
+            "position": [
+             8.7,
+             0.2,
+             7.72
+            ],
+            "rotation_degrees": [
+             0,
+             0,
+             -110
+            ],
+            "scale": [
+             1,
+             1,
+             1
+            ]
+           },
+           "children": [
+            {
+             "id": 26,
+             "name": "Right hand",
+             "operation": {
+              "type": "union"
+             },
+             "shape": {
+              "type": "chamfer_box",
+              "values": {
+               "width": 0.65,
+               "box_length": 3.2,
+               "height": 0.22,
+               "fillet": 0.1
+              }
+             },
+             "transform": {
+              "position": [
+               0,
+               1.45,
+               0
+              ]
+             },
+             "material": [
+              {
+               "look": {
+                "type": "gold",
+                "values": {
+                 "color": [
+                  1.0,
+                  0.58,
+                  0.13
+                 ],
+                 "roughness": 0.05,
+                 "wear": 0.14
+                }
+               }
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": 33,
+         "name": "Bottom subdial",
+         "kind": "group",
+         "operation": {
+          "type": "union"
+         },
+         "transform": {
+          "position": [
+           0,
+           0,
+           0
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "children": [
+          {
+           "id": 29,
+           "name": "Bottom face",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "cylinder",
+            "values": {
+             "radius": 3.9,
+             "height": 0.25
+            }
+           },
+           "transform": {
+            "position": [
+             0.0,
+             -8.7,
+             7.3
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "porcelain",
+              "values": {
+               "color": [
+                0.9,
+                0.87,
+                0.8
+               ],
+               "tint": [
+                0.6,
+                0.72,
+                0.88
+               ],
+               "pooling": 0.22,
+               "roughness": 0.08
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 30,
+           "name": "Bottom ring",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "torus",
+            "values": {
+             "radius1": 4.05,
+             "radius2": 0.26
+            }
+           },
+           "transform": {
+            "position": [
+             0.0,
+             -8.7,
+             7.55
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "chrome",
+              "values": {
+               "color": [
+                0.9,
+                0.93,
+                0.97
+               ],
+               "roughness": 0.04,
+               "smudges": 0.15
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 32,
+           "name": "Bottom hand pivot",
+           "kind": "group",
+           "operation": {
+            "type": "union"
+           },
+           "transform": {
+            "position": [
+             0.0,
+             -8.7,
+             7.72
+            ],
+            "rotation_degrees": [
+             0,
+             0,
+             -15
+            ],
+            "scale": [
+             1,
+             1,
+             1
+            ]
+           },
+           "children": [
+            {
+             "id": 31,
+             "name": "Bottom hand",
+             "operation": {
+              "type": "union"
+             },
+             "shape": {
+              "type": "chamfer_box",
+              "values": {
+               "width": 0.65,
+               "box_length": 3.2,
+               "height": 0.22,
+               "fillet": 0.1
+              }
+             },
+             "transform": {
+              "position": [
+               0,
+               1.45,
+               0
+              ]
+             },
+             "material": [
+              {
+               "look": {
+                "type": "gold",
+                "values": {
+                 "color": [
+                  1.0,
+                  0.58,
+                  0.13
+                 ],
+                 "roughness": 0.05,
+                 "wear": 0.14
+                }
+               }
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": 35,
+         "name": "Hour hand pivot",
+         "kind": "group",
+         "operation": {
+          "type": "union"
+         },
+         "transform": {
+          "position": [
+           0,
+           0,
+           8.0
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           -304.0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "children": [
+          {
+           "id": 34,
+           "name": "Hour hand",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 1.9,
+             "box_length": 9.6,
+             "height": 0.38,
+             "fillet": 0.16
+            }
+           },
+           "transform": {
+            "position": [
+             0,
+             4.8,
+             0
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "gold",
+              "values": {
+               "color": [
+                1.0,
+                0.58,
+                0.13
+               ],
+               "roughness": 0.05,
+               "wear": 0.14
+              }
+             }
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": 37,
+         "name": "Minute hand pivot",
+         "kind": "group",
+         "operation": {
+          "type": "union"
+         },
+         "transform": {
+          "position": [
+           0,
+           0,
+           8.45
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           -48.0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "children": [
+          {
+           "id": 36,
+           "name": "Minute hand",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 1.4,
+             "box_length": 13.8,
+             "height": 0.34,
+             "fillet": 0.14
+            }
+           },
+           "transform": {
+            "position": [
+             0,
+             6.9,
+             0
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "gold",
+              "values": {
+               "color": [
+                1.0,
+                0.58,
+                0.13
+               ],
+               "roughness": 0.05,
+               "wear": 0.14
+              }
+             }
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": 38,
+         "name": "Hand cap",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "cylinder",
+          "values": {
+           "radius": 1.35,
+           "height": 1.15
+          }
+         },
+         "transform": {
+          "position": [
+           0,
+           0,
+           8.75
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "gold",
+            "values": {
+             "color": [
+              1.0,
+              0.58,
+              0.13
+             ],
+             "roughness": 0.05,
+             "wear": 0.14
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 39,
+         "name": "Crown stem",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "cylinder",
+          "values": {
+           "radius": 1.7,
+           "height": 3.2
+          }
+         },
+         "transform": {
+          "position": [
+           22.2,
+           0,
+           4.0
+          ],
+          "rotation_degrees": [
+           0,
+           90,
+           0
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "gold",
+            "values": {
+             "color": [
+              1.0,
+              0.52,
+              0.1
+             ],
+             "roughness": 0.08,
+             "wear": 0.22
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 40,
+         "name": "Crown",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "gengon",
+          "values": {
+           "sides": 16,
+           "radius": 3.25,
+           "height": 5.2,
+           "fillet": 0.45
+          }
+         },
+         "transform": {
+          "position": [
+           25.2,
+           0,
+           4.0
+          ],
+          "rotation_degrees": [
+           0,
+           90,
+           0
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "gold",
+            "values": {
+             "color": [
+              1.0,
+              0.52,
+              0.1
+             ],
+             "roughness": 0.08,
+             "wear": 0.22
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 41,
+         "name": "Upper pusher",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "chamfer_cyl",
+          "values": {
+           "radius": 1.9,
+           "height": 3.6,
+           "fillet": 0.55
+          }
+         },
+         "transform": {
+          "position": [
+           22.0,
+           7.0,
+           4.0
+          ],
+          "rotation_degrees": [
+           0,
+           90,
+           0
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "gold",
+            "values": {
+             "color": [
+              1.0,
+              0.58,
+              0.13
+             ],
+             "roughness": 0.05,
+             "wear": 0.14
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 42,
+         "name": "Lower pusher",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "chamfer_cyl",
+          "values": {
+           "radius": 1.9,
+           "height": 3.6,
+           "fillet": 0.55
+          }
+         },
+         "transform": {
+          "position": [
+           22.0,
+           -7.0,
+           4.0
+          ],
+          "rotation_degrees": [
+           0,
+           90,
+           0
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "gold",
+            "values": {
+             "color": [
+              1.0,
+              0.58,
+              0.13
+             ],
+             "roughness": 0.05,
+             "wear": 0.14
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 43,
+         "name": "Lug -1 -1",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "chamfer_box",
+          "values": {
+           "width": 3.8,
+           "box_length": 10.5,
+           "height": 4.2,
+           "fillet": 1.1
+          }
+         },
+         "transform": {
+          "position": [
+           -10.4,
+           -21.8,
+           1.9
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "gold",
+            "values": {
+             "color": [
+              1.0,
+              0.52,
+              0.1
+             ],
+             "roughness": 0.08,
+             "wear": 0.22
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 44,
+         "name": "Lug -1 +1",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "chamfer_box",
+          "values": {
+           "width": 3.8,
+           "box_length": 10.5,
+           "height": 4.2,
+           "fillet": 1.1
+          }
+         },
+         "transform": {
+          "position": [
+           -10.4,
+           21.8,
+           1.9
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "gold",
+            "values": {
+             "color": [
+              1.0,
+              0.52,
+              0.1
+             ],
+             "roughness": 0.08,
+             "wear": 0.22
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 45,
+         "name": "Lug +1 -1",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "chamfer_box",
+          "values": {
+           "width": 3.8,
+           "box_length": 10.5,
+           "height": 4.2,
+           "fillet": 1.1
+          }
+         },
+         "transform": {
+          "position": [
+           10.4,
+           -21.8,
+           1.9
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "gold",
+            "values": {
+             "color": [
+              1.0,
+              0.52,
+              0.1
+             ],
+             "roughness": 0.08,
+             "wear": 0.22
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 46,
+         "name": "Lug +1 +1",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "chamfer_box",
+          "values": {
+           "width": 3.8,
+           "box_length": 10.5,
+           "height": 4.2,
+           "fillet": 1.1
+          }
+         },
+         "transform": {
+          "position": [
+           10.4,
+           21.8,
+           1.9
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "gold",
+            "values": {
+             "color": [
+              1.0,
+              0.52,
+              0.1
+             ],
+             "roughness": 0.08,
+             "wear": 0.22
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 47,
+         "name": "Upper strap link 1",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "chamfer_box",
+          "values": {
+           "width": 20.0,
+           "box_length": 8.6,
+           "height": 3.0,
+           "fillet": 0.9
+          }
+         },
+         "transform": {
+          "position": [
+           0,
+           31.0,
+           3.0
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "leather",
+            "values": {
+             "color": [
+              0.06,
+              0.026,
+              0.012
+             ],
+             "grain": 0.65,
+             "roughness": 0.6
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 48,
+         "name": "Upper strap link 2",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "chamfer_box",
+          "values": {
+           "width": 19.6,
+           "box_length": 8.6,
+           "height": 3.0,
+           "fillet": 0.9
+          }
+         },
+         "transform": {
+          "position": [
+           0,
+           38.9,
+           2.2
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "leather",
+            "values": {
+             "color": [
+              0.06,
+              0.026,
+              0.012
+             ],
+             "grain": 0.65,
+             "roughness": 0.6
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 49,
+         "name": "Upper strap link 3",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "chamfer_box",
+          "values": {
+           "width": 19.2,
+           "box_length": 8.6,
+           "height": 3.0,
+           "fillet": 0.9
+          }
+         },
+         "transform": {
+          "position": [
+           0,
+           46.8,
+           1.25
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "leather",
+            "values": {
+             "color": [
+              0.06,
+              0.026,
+              0.012
+             ],
+             "grain": 0.65,
+             "roughness": 0.6
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 50,
+         "name": "Upper strap link 4",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "chamfer_box",
+          "values": {
+           "width": 18.8,
+           "box_length": 8.6,
+           "height": 3.0,
+           "fillet": 0.9
+          }
+         },
+         "transform": {
+          "position": [
+           0,
+           54.7,
+           0.35
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "leather",
+            "values": {
+             "color": [
+              0.06,
+              0.026,
+              0.012
+             ],
+             "grain": 0.65,
+             "roughness": 0.6
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 51,
+         "name": "Upper strap keeper",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "chamfer_box",
+          "values": {
+           "width": 20.6,
+           "box_length": 3.4,
+           "height": 3.8,
+           "fillet": 0.8
+          }
+         },
+         "transform": {
+          "position": [
+           0,
+           49.5,
+           0.65
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "leather",
+            "values": {
+             "color": [
+              0.06,
+              0.026,
+              0.012
+             ],
+             "grain": 0.65,
+             "roughness": 0.6
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 52,
+         "name": "Upper clasp",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "chamfer_box",
+          "values": {
+           "width": 20.4,
+           "box_length": 6.8,
+           "height": 1.1,
+           "fillet": 0.4
+          }
+         },
+         "transform": {
+          "position": [
+           0,
+           55.2,
+           3.35
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "gold",
+            "values": {
+             "color": [
+              1.0,
+              0.58,
+              0.13
+             ],
+             "roughness": 0.05,
+             "wear": 0.14
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 53,
+         "name": "Lower strap link 1",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "chamfer_box",
+          "values": {
+           "width": 20.0,
+           "box_length": 8.6,
+           "height": 3.0,
+           "fillet": 0.9
+          }
+         },
+         "transform": {
+          "position": [
+           0,
+           -31.0,
+           3.0
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "leather",
+            "values": {
+             "color": [
+              0.06,
+              0.026,
+              0.012
+             ],
+             "grain": 0.65,
+             "roughness": 0.6
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 54,
+         "name": "Lower strap link 2",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "chamfer_box",
+          "values": {
+           "width": 19.6,
+           "box_length": 8.6,
+           "height": 3.0,
+           "fillet": 0.9
+          }
+         },
+         "transform": {
+          "position": [
+           0,
+           -38.9,
+           2.2
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "leather",
+            "values": {
+             "color": [
+              0.06,
+              0.026,
+              0.012
+             ],
+             "grain": 0.65,
+             "roughness": 0.6
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 55,
+         "name": "Lower strap link 3",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "chamfer_box",
+          "values": {
+           "width": 19.2,
+           "box_length": 8.6,
+           "height": 3.0,
+           "fillet": 0.9
+          }
+         },
+         "transform": {
+          "position": [
+           0,
+           -46.8,
+           1.25
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "leather",
+            "values": {
+             "color": [
+              0.06,
+              0.026,
+              0.012
+             ],
+             "grain": 0.65,
+             "roughness": 0.6
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 56,
+         "name": "Lower strap link 4",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "chamfer_box",
+          "values": {
+           "width": 18.8,
+           "box_length": 8.6,
+           "height": 3.0,
+           "fillet": 0.9
+          }
+         },
+         "transform": {
+          "position": [
+           0,
+           -54.7,
+           0.35
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "leather",
+            "values": {
+             "color": [
+              0.06,
+              0.026,
+              0.012
+             ],
+             "grain": 0.65,
+             "roughness": 0.6
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 57,
+         "name": "Lower strap keeper",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "chamfer_box",
+          "values": {
+           "width": 20.6,
+           "box_length": 3.4,
+           "height": 3.8,
+           "fillet": 0.8
+          }
+         },
+         "transform": {
+          "position": [
+           0,
+           -49.5,
+           0.65
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "leather",
+            "values": {
+             "color": [
+              0.06,
+              0.026,
+              0.012
+             ],
+             "grain": 0.65,
+             "roughness": 0.6
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 58,
+         "name": "Lower clasp",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "chamfer_box",
+          "values": {
+           "width": 20.4,
+           "box_length": 6.8,
+           "height": 1.1,
+           "fillet": 0.4
+          }
+         },
+         "transform": {
+          "position": [
+           0,
+           -55.2,
+           3.35
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "gold",
+            "values": {
+             "color": [
+              1.0,
+              0.58,
+              0.13
+             ],
+             "roughness": 0.05,
+             "wear": 0.14
+            }
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
