@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <string>
 #include <vector>
+#include "gpu/frametimings.h"
 
 #include "editor/commands.h"
 #include "editor/viewportpanel.h"
@@ -24,7 +25,9 @@
 ///   ISOFORM_SNAPSHOT_PANEL=<panel>[:<scroll>] brings a panel to the front (create, materials, scene, modify)
 ///                                      and scrolls it, 0 at the top and 1 at the bottom
 ///   ISOFORM_SNAPSHOT_FRAME_TIMES=<file> writes how long each frame took, in ms, one per line; the first one
-///                                      includes opening the scene
+///                                      includes opening the scene. The .stages.csv sidecar records CPU time in ms
+///                                      for native builds, draws, bounds, swaps and picks per frame.
+///                                      A swap starts the next frame interval.
 class Snapshot
 {
 public:
@@ -84,6 +87,8 @@ private:
    int _frames = 0;
    std::filesystem::path _frame_times_path;
    std::vector<float> _frame_times_ms;
+   std::vector<FrameTimings> _stages;
+
    std::chrono::steady_clock::time_point _frame_start;
    int _frames_before_capture = 0;
    std::string _panel;

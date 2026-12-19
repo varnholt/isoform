@@ -1,5 +1,6 @@
 #include <GLFW/glfw3.h>
 #include <imgui.h>
+#include "gpu/frametimings.h"
 
 // ImGuizmo.h needs ImGui's types declared first.
 #include <ImGuizmo.h>
@@ -121,7 +122,10 @@ int main()
       {
          break;
       }
-      glfwSwapBuffers(window);
+      {
+         FrameTimer timer(&FrameTimings::swap);
+         glfwSwapBuffers(window);
+      }
    }
 
    if (!snapshot.isActive())

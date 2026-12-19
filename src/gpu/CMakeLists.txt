@@ -8,6 +8,7 @@ add_library(
     cellsampler.h
     cellsamplercache.cpp
     cellsamplercache.h
+    frametimings.h
     gl.cpp
     gl.h
     gpufence.cpp

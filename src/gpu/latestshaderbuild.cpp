@@ -1,4 +1,5 @@
 #include "gpu/latestshaderbuild.h"
+#include "gpu/frametimings.h"
 
 #include <GLFW/glfw3.h>
 #include <cmath>
@@ -128,9 +129,15 @@ std::optional<LatestShaderBuild::Result> LatestShaderBuild::poll()
          return std::nullopt;
       }
       _since = Clock::now();
+      FrameTimer timer(&FrameTimings::start);
       _starter(_build, _code);
    }
-   if (!_build.isReady())
+   bool ready;
+   {
+      FrameTimer timer(&FrameTimings::ready);
+      ready = _build.isReady();
+   }
+   if (!ready)
    {
       return std::nullopt;
    }
@@ -138,6 +145,7 @@ std::optional<LatestShaderBuild::Result> LatestShaderBuild::poll()
    Result result;
    result.code = std::exchange(_code, {});
    _busy = false;
+   FrameTimer timer(&FrameTimings::finish);
    if (_build.finish(result.program, result.log))
    {
       remember(result.code.size(), elapsedSeconds());

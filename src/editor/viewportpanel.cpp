@@ -1,4 +1,5 @@
 #include "editor/viewportpanel.h"
+#include "gpu/frametimings.h"
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
@@ -317,7 +318,10 @@ void ViewportPanel::drawContents(EditorContext& context)
    const int width = std::max(1, static_cast<int>(_size.x * _pixel_scale));
    const int height = std::max(1, static_cast<int>(_size.y * _pixel_scale));
    keepModelInReach();
-   _renderer.render(width, height, _cameras[_view].viewportCamera(_size.x / _size.y), settings, _view);
+   {
+      FrameTimer timer(&FrameTimings::draw);
+      _renderer.render(width, height, _cameras[_view].viewportCamera(_size.x / _size.y), settings, _view);
+   }
 
    ImDrawList* draw = ImGui::GetWindowDrawList();
    // The frame's origin is at the bottom left, so the image is drawn upside down.
