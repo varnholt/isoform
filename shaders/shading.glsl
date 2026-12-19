@@ -153,51 +153,103 @@ vec3 background(vec3 rd)
    return mix(vec3(0.16, 0.17, 0.19), vec3(0.34, 0.37, 0.42), up);
 }
 
-vec3 shadeSurface(vec3 p, vec3 n, vec3 rd, Surface s, float hit_tolerance)
+// Studio environment in linear light: a neutral dome with a warm key soft box, a cool fill box and a rim strip.
+// `roughness` widens the boxes so rough surfaces see a soft glow instead of sharp windows.
+vec3 studioEnvironment(vec3 dir, float roughness)
 {
-   vec3 key_direction = LIGHT_KEY_DIRECTION;
-   vec3 fill_direction = LIGHT_FILL_DIRECTION;
-   vec3 v = -rd;
-   float ao = ambientOcclusion(p, n);
-   // the march stops within its tolerance of the surface, on either side, and further where a modifier shrinks the
-   // distance; a shadow ray starting closer than a few tolerances could start inside and shadow a lit face in spots
-   float shadow = softShadow(p + n * 0.01, key_direction, max(0.05, 4.0 * hit_tolerance), 1000.0);
+   float r = clamp(roughness, 0.0, 1.0);
+   float up = clamp(dir.z * 0.5 + 0.5, 0.0, 1.0);
+   vec3 env = mix(vec3(0.11, 0.12, 0.14), vec3(0.40, 0.44, 0.52), up);
+   env += vec3(0.10, 0.11, 0.13) * exp(-dir.z * dir.z * 14.0);
+   float sharp = mix(56.0, 1.6, r);
+   float key = pow(clamp(dot(dir, LIGHT_KEY_DIRECTION), 0.0, 1.0), sharp);
+   float fill = pow(clamp(dot(dir, LIGHT_FILL_DIRECTION), 0.0, 1.0), sharp * 0.6);
+   float rim = pow(clamp(dot(dir, normalize(vec3(-0.2, 0.9, 0.35))), 0.0, 1.0), sharp * 0.5);
+   env += vec3(1.0, 0.97, 0.92) * key * 3.4 * (1.0 - 0.65 * r);
+   env += vec3(0.5, 0.62, 0.85) * fill * 1.2 * (1.0 - 0.55 * r);
+   env += vec3(0.75, 0.8, 0.9) * rim * 0.55 * (1.0 - 0.55 * r);
+   return env;
+}
 
-   // simple metal/rough model: Lambert diffuse, Blinn-Phong highlight whose width follows roughness
-   vec3 h = normalize(key_direction + v);
-   float shininess = mix(256.0, 4.0, s.roughness);
-   float specular = pow(max(dot(n, h), 0.0), shininess) * (shininess + 8.0) / 25.0;
-   vec3 specular_color = mix(vec3(0.04), s.color, s.metallic);
-   vec3 diffuse_color = s.color * (1.0 - s.metallic) * (1.0 - s.transmission);
-   // clamped at 1 too: facing the eye head-on, rounding gives dot(n, v) a hair above 1, and pow() of the
-   // negative rest is not a number, which drew flat faces seen straight from above black
-   float fresnel = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 5.0);
+// GGX normal distribution (alpha = roughness squared)
+float ggxDistribution(float ndh, float alpha)
+{
+   float a2 = alpha * alpha;
+   float d = ndh * ndh * (a2 - 1.0) + 1.0;
+   return a2 / max(3.14159265 * d * d, 1e-7);
+}
+
+float ggxGeometry(float ndv, float ndl, float roughness)
+{
+   float k = (roughness + 1.0) * (roughness + 1.0) / 8.0;
+   float gv = ndv / max(ndv * (1.0 - k) + k, 1e-5);
+   float gl = ndl / max(ndl * (1.0 - k) + k, 1e-5);
+   return gv * gl;
+}
+
+vec3 fresnelSchlick(float cos_theta, vec3 f0)
+{
+   float t = pow(clamp(1.0 - cos_theta, 0.0, 1.0), 5.0);
+   return f0 + (vec3(1.0) - f0) * t;
+}
+
+// Cook-Torrance specular plus Lambert diffuse for one light direction; f0 is the specular colour at normal incidence
+vec3 brdfLight(vec3 n, vec3 v, vec3 l, vec3 f0, vec3 albedo, float roughness, float ndv, float ndl)
+{
+   vec3 h = normalize(l + v);
+   float ndh = max(dot(n, h), 0.0);
+   float vdh = max(dot(v, h), 0.0);
+   vec3 f = fresnelSchlick(vdh, f0);
+   float alpha = roughness * roughness;
+   float d = ggxDistribution(ndh, alpha);
+   float g = ggxGeometry(ndv, ndl, roughness);
+   vec3 spec = f * d * g / max(4.0 * ndv * ndl, 1e-4);
+   vec3 diffuse = albedo * 1.5707963 * (vec3(1.0) - f);
+   return (diffuse + spec) * ndl;
+}
+
+// shared lighting for full and draft shading: two directional lights plus the studio environment
+vec3 lightModel(vec3 p, vec3 n, vec3 rd, Surface s, bool draft, float hit_tolerance)
+{
+   vec3 v = -rd;
+   float ndv = max(dot(n, v), 0.0);
+   float roughness = clamp(s.roughness, 0.02, 1.0);
+   vec3 f0 = mix(vec3(0.04), s.color, s.metallic);
+   vec3 albedo = s.color * (1.0 - s.metallic) * (1.0 - s.transmission);
+   float ao = draft ? 1.0 : ambientOcclusion(p, n);
 
    vec3 color = vec3(0.0);
-   color += diffuse_color * max(dot(n, key_direction), 0.0) * shadow * vec3(1.0, 0.96, 0.9) * 1.6;
-   color += specular_color * specular * shadow * 1.6;
-   color += diffuse_color * max(dot(n, fill_direction), 0.0) * vec3(0.55, 0.62, 0.75) * 0.35;
-   color += diffuse_color * (0.5 + 0.5 * n.z) * vec3(0.32, 0.36, 0.42) * ao;
-   color += mix(specular_color, vec3(1.0), fresnel) * background(reflect(rd, n)) * ao * (1.0 - s.roughness) * 0.6;
+   // key light from front right above: casts the shadow
+   float key_ndl = max(dot(n, LIGHT_KEY_DIRECTION), 0.0);
+   if (key_ndl > 0.0)
+   {
+      float shadow = draft ? 1.0 : softShadow(p + n * 0.01, LIGHT_KEY_DIRECTION, max(0.05, 4.0 * hit_tolerance), 1000.0);
+      color += brdfLight(n, v, LIGHT_KEY_DIRECTION, f0, albedo, roughness, ndv, key_ndl) * shadow * vec3(1.0, 0.96, 0.9) * 2.6;
+   }
+   // fill light from back left
+   float fill_ndl = max(dot(n, LIGHT_FILL_DIRECTION), 0.0);
+   if (fill_ndl > 0.0)
+   {
+      color += brdfLight(n, v, LIGHT_FILL_DIRECTION, f0, albedo, roughness, ndv, fill_ndl) * vec3(0.55, 0.62, 0.75) * 0.7;
+   }
+   // environment: diffuse irradiance from the dome and a blurred studio reflection for the specular part
+   vec3 irradiance = mix(vec3(0.10, 0.11, 0.13), vec3(0.36, 0.40, 0.47), clamp(0.5 + 0.5 * n.z, 0.0, 1.0));
+   color += albedo * irradiance * ao;
+   vec3 reflection = studioEnvironment(reflect(rd, n), roughness);
+   vec3 fresnel_env = f0 + (max(vec3(1.0 - roughness), f0) - f0) * pow(clamp(1.0 - ndv, 0.0, 1.0), 5.0);
+   color += reflection * fresnel_env * ao * mix(1.0, 0.35, roughness);
    return color + s.emission;
 }
 
-// Quick shading while modelling: key, fill and sky light from the normal, with no shadows, no ambient occlusion and
-// at most one extra hit for glass.
+vec3 shadeSurface(vec3 p, vec3 n, vec3 rd, Surface s, float hit_tolerance)
+{
+   return lightModel(p, n, rd, s, false, hit_tolerance);
+}
+
+// Quick shading while modelling: the same light model without shadows or ambient occlusion.
 vec3 shadeDraft(vec3 rd, vec3 n, Surface s)
 {
-   vec3 h = normalize(LIGHT_KEY_DIRECTION - rd);
-   float shininess = mix(256.0, 4.0, s.roughness);
-   float specular = pow(max(dot(n, h), 0.0), shininess) * (shininess + 8.0) / 25.0;
-   vec3 specular_color = mix(vec3(0.04), s.color, s.metallic);
-   vec3 diffuse_color = s.color * (1.0 - s.metallic);
-
-   vec3 light = max(dot(n, LIGHT_KEY_DIRECTION), 0.0) * vec3(1.0, 0.96, 0.9) * 1.3;
-   light += max(dot(n, LIGHT_FILL_DIRECTION), 0.0) * vec3(0.55, 0.62, 0.75) * 0.35;
-   light += (0.5 + 0.5 * n.z) * vec3(0.32, 0.36, 0.42);
-   vec3 color = diffuse_color * light + specular_color * specular * 1.3;
-   color += specular_color * background(reflect(rd, n)) * (1.0 - s.roughness) * 0.6;
-   return color + s.emission;
+   return lightModel(vec3(0.0), n, rd, s, true, 0.0);
 }
 
 vec3 shadeHit(vec3 ro, vec3 rd, float t, float t_max, vec3 n, Surface s, out vec3 behind, bool draft)
