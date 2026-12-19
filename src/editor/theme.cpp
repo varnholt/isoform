@@ -135,8 +135,8 @@ void setColors(ImGuiStyle& style)
 void setSizes(ImGuiStyle& style)
 {
    style = ImGuiStyle();
-   style.WindowPadding = {10, 10};
-   style.FramePadding = {7, 5};
+   style.WindowPadding = {12, 12};
+   style.FramePadding = {6, 4};
    style.CellPadding = {6, 4};
    style.ItemSpacing = {8, 6};
    style.ItemInnerSpacing = {6, 4};
