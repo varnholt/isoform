@@ -8,6 +8,7 @@
 #include <imgui_impl_opengl3.h>
 
 #include <algorithm>
+#include <filesystem>
 #include <memory>
 #include <string>
 
@@ -34,7 +35,7 @@ float displayScale(GLFWwindow* window)
 }
 }  // namespace
 
-int main()
+int main(int argc, char** argv)
 {
    if (!glfwInit())
    {
@@ -73,7 +74,11 @@ int main()
 
    editor.initialize(window);
    snapshot.startTiming();
-   if (!snapshot.scene().empty())
+   if (argc > 1)
+   {
+      editor.openScene(std::filesystem::path(argv[1]));
+   }
+   else if (!snapshot.scene().empty())
    {
       editor.openScene(snapshot.scene());
    }
