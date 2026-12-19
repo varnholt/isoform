@@ -46,7 +46,7 @@ public:
    ~ViewportRenderer();
 
    /// \brief creates the GL objects; needs a current OpenGL 4.5 context.
-   bool initialize(std::string& error);
+   bool initialize(std::string& error, bool background = false);
 
    /// \brief takes the scene code (Live binding). Recompiles only when the code changed; otherwise uploads the parameters.
    /// \return false when the shader does not compile; the last good shader stays in use

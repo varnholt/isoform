@@ -133,6 +133,7 @@ int main()
       }
       editor.saveSettings();
    }
+   glfwHideWindow(window);
    editor_owner.reset();
    ImGui_ImplOpenGL3_Shutdown();
    ImGui_ImplGlfw_Shutdown();

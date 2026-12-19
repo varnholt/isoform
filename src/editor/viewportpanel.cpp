@@ -98,7 +98,7 @@ bool ViewportPanel::initialize(std::string& error)
    _cameras[1].setPreset(ViewPreset::Top);
    _cameras[2].setPreset(ViewPreset::Front);
    _cameras[3].setPreset(ViewPreset::Left);
-   return _renderer.initialize(error);
+   return _renderer.initialize(error, true);
 }
 
 const OrbitCamera& ViewportPanel::camera() const

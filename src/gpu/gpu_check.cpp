@@ -14,6 +14,7 @@
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
 
+#include <thread>
 #include "core/embeddedfiles.h"
 #include "core/marchingtetrahedra.h"
 #include "core/nodelibrary.h"
@@ -22,6 +23,7 @@
 #include "core/shadergenerator.h"
 #include "core/shadertoyexport.h"
 #include "gpu/gl.h"
+#include "gpu/latestshaderbuild.h"
 #include "gpu/materialpreview.h"
 #include "gpu/scenebounds.h"
 #include "gpu/shaderprogram.h"
@@ -1026,6 +1028,40 @@ bool checkLibraryCompiles(const NodeLibrary& library)
    return failed == 0;
 }
 
+static bool checkWorker()
+{
+   const auto caller = std::this_thread::get_id();
+   bool on_worker = false;
+   LatestShaderBuild compiler(
+      [&](ProgramBuild& build, const std::string& code)
+      {
+         on_worker = std::this_thread::get_id() != caller;
+         build.startCompute({code});
+      }
+   );
+   compiler.enableWorker();
+   compiler.request(
+      "#version 430\nlayout(local_size_x=1) in; uniform int probe; layout(std430,binding=0) buffer B { int value; }; void main() { "
+      "value=probe; }"
+   );
+   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+   while (std::chrono::steady_clock::now() < deadline)
+   {
+      if (auto result = compiler.poll())
+      {
+         if (!on_worker || !result->program.isValid())
+         {
+            return false;
+         }
+         glUseProgram(result->program.id());
+         glUseProgram(0);
+         return result->program.uniformLocation("probe") >= 0;
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(2));
+   }
+   return false;
+}
+
 int main(int argc, char** argv)
 {
    const std::filesystem::path folder = (argc > 1) ? std::filesystem::path(argv[1]) : std::filesystem::current_path();
@@ -1066,7 +1102,9 @@ int main(int argc, char** argv)
    }
    const auto test = buildScene(library);
 
-   auto ok = checkLibraryCompiles(library);
+   auto ok = checkWorker();
+   std::printf("Worker compile %s\n", ok ? "passed" : "failed");
+   ok = checkLibraryCompiles(library) && ok;
    ok = checkViewport(test, library, folder) && ok;
    ok = checkGlassGrid(library) && ok;
    ok = checkMesh(test, library) && ok;

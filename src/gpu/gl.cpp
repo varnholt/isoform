@@ -42,6 +42,12 @@ bool enableParallelShaderCompile()
 bool loadGlFunctions(std::string& missing)
 {
    missing.clear();
+   // Shared editor contexts use the same dispatch table. Never rewrite it while a compiler thread is using it.
+   static bool loaded = false;
+   if (loaded)
+   {
+      return true;
+   }
 
 #define GL_LOAD_FUNCTION(return_type, name, parameters)            \
    name = reinterpret_cast<PFN_##name>(glfwGetProcAddress(#name)); \
@@ -53,7 +59,8 @@ bool loadGlFunctions(std::string& missing)
 #undef GL_LOAD_FUNCTION
 
    parallel_shader_compile = enableParallelShaderCompile();
-   return missing.empty();
+   loaded = missing.empty();
+   return loaded;
 }
 
 bool hasParallelShaderCompile()

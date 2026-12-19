@@ -1,7 +1,9 @@
 #include "gpu/latestshaderbuild.h"
 
+#include <GLFW/glfw3.h>
 #include <cmath>
 #include <utility>
+#include "gpu/gpufence.h"
 
 namespace
 {
@@ -14,6 +16,30 @@ constexpr float similar_size_share = 0.25f;
 
 LatestShaderBuild::LatestShaderBuild(Starter starter) : _starter(std::move(starter))
 {
+}
+
+void LatestShaderBuild::enableWorker()
+{
+   if (_worker || !glfwGetCurrentContext())
+   {
+      return;
+   }
+   glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+   _worker = glfwCreateWindow(1, 1, "Shader compiler", nullptr, glfwGetCurrentContext());
+   glfwWindowHint(GLFW_VISIBLE, GLFW_TRUE);
+}
+
+LatestShaderBuild::~LatestShaderBuild()
+{
+   // GLFW requires the context to have been released before the window is destroyed.
+   if (_result.valid())
+   {
+      _result.wait();
+   }
+   if (_worker)
+   {
+      glfwDestroyWindow(_worker);
+   }
 }
 
 void LatestShaderBuild::request(const std::string& code)
@@ -40,6 +66,59 @@ std::optional<LatestShaderBuild::Result> LatestShaderBuild::poll()
 {
    if (!_busy)
    {
+      return std::nullopt;
+   }
+   if (_worker)
+   {
+      if (_result.valid())
+      {
+         if (_result.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+         {
+            return std::nullopt;
+         }
+         auto result = _result.get();
+         if (result.code != _code)
+         {
+            return std::nullopt;
+         }
+         _busy = false;
+         if (result.program.isValid())
+         {
+            remember(result.code.size(), elapsedSeconds());
+         }
+         _code.clear();
+         return result;
+      }
+      if (elapsedSeconds() >= settle_seconds)
+      {
+         _since = Clock::now();
+         _result = std::async(
+            std::launch::async,
+            [window = _worker, start = _starter, code = _code]
+            {
+               Result result;
+               result.code = code;
+               glfwMakeContextCurrent(window);
+               if (glfwGetCurrentContext() != window)
+               {
+                  result.log = "Could not activate shader compiler context";
+                  return result;
+               }
+               ProgramBuild build;
+               start(build, code);
+               if (build.finish(result.program, result.log))
+               {
+                  GpuFence fence;
+                  fence.place();
+                  while (!fence.reached(true))
+                  {
+                  }
+               }
+               glfwMakeContextCurrent(nullptr);
+               return result;
+            }
+         );
+      }
       return std::nullopt;
    }
    if (!_build.isStarted())
