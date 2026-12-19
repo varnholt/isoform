@@ -917,6 +917,23 @@ bool checkLibraryCompiles(const NodeLibrary& library)
          }
       }
    }
+   {
+      NodeLibrary legacy = library;
+      auto material = requireType(library, "basic");
+      material.code = "Look material(SurfaceInfo info) { return Look (color, roughness, metallic, vec3(0.0)); }";
+      legacy.add(material);
+      Scene scene;
+      auto object = scene.makeShape(requireType(legacy, "sphere"), requireType(legacy, "union"));
+      MaterialLayer layer;
+      layer.look = NodeInstance::fromType(material);
+      object.material.push_back(layer);
+      scene.insert(object, 0, 0);
+      if (!renderer.setScene(generateSceneCode(scene, legacy, ParameterBinding::Live)))
+      {
+         std::printf("Legacy material failed: %s\n", renderer.compileError().c_str());
+         return false;
+      }
+   }
    // every material on top of a base, each shown through one of the masks in turn
    const auto materials = library.ofKind(NodeKind::Material);
    const auto masks = library.ofKind(NodeKind::Mask);

@@ -135,7 +135,8 @@ float sdf(vec3 p)
   curvature masks measure the surface itself and look the same in every space.
   `Look(color, roughness, metallic, emission, transmission)`: transmission 0 is opaque, towards 1 the surface
   is see-through like the Glass material, and what lies behind shows tinted by the colour. Model glass as a
-  thin shell (Shell modifier), so what sits inside stays its own surface.
+  thin shell (Shell modifier), so what sits inside stays its own surface. Older four-argument
+  `Look` constructors default to zero transmission.
 - Profiles (`library/profiles`, user folder `nodes/profiles`) define `float sdf2d(vec2 p)` in the XY plane.
 - Parameter types: `float vec2 vec3 bool points`. A `points` parameter (at most one per node) is a list of
   3 to 32 points with x, y and a rounding radius; its defaults are the numbers of each point in turn

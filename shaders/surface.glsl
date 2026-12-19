@@ -27,6 +27,17 @@ struct Look
    float transmission;
 };
 
+// Material nodes written before transmission used the four-argument constructor.
+Look materialLook(vec3 color, float roughness, float metallic, vec3 emission, float transmission)
+{
+   return Look(color, roughness, metallic, emission, transmission);
+}
+
+Look materialLook(vec3 color, float roughness, float metallic, vec3 emission)
+{
+   return Look(color, roughness, metallic, emission, 0.0);
+}
+
 float map(vec3 p);
 
 // set by the renderer before it asks mapSurface() for the look at a hit point

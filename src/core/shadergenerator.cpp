@@ -450,6 +450,11 @@ private:
    std::string renamedCode(const NodeType& type) const
    {
       auto code = type.code;
+      if (type.kind == NodeKind::Material)
+      {
+         static const std::regex constructor(R"(\bLook\s*\()");
+         code = std::regex_replace(code, constructor, "materialLook(");
+      }
       if (type.has_lift)
       {
          // the lift is written per object with its profile call filled in; see liftFunction
