@@ -108,6 +108,7 @@ void main()
    float t = raymarch(ro, rd, 0.0, t_max);
    vec3 color;
    float object_id = NO_HIT;
+   vec3 grid_weight = vec3(1.0);
    if (t > 0.0)
    {
       vec3 p = ro + rd * t;
@@ -122,6 +123,10 @@ void main()
       }
       vec3 behind = vec3(0.0);
       vec3 lit = shadeHit(ro, rd, t, t_max, n, surface, behind, u_draft != 0);
+      if (t_ground >= t)
+      {
+         grid_weight = behind;
+      }
       color = toDisplay(lit + behind * background(rd));
       if ((id == u_hovered_id) && (id != u_selected_id))
       {
@@ -134,9 +139,9 @@ void main()
    }
 
    // the grid shows where the ground is nearer than the model, so the model hides it and it shows through below Z = 0
-   if (grid_visible && ((t < 0.0) || (t_ground < t)))
+   if (grid_visible)
    {
-      color = drawGrid(color, grid);
+      color = mix(color, drawGrid(color, grid), grid_weight);
    }
 
    out_color = vec4(color, 1.0);
