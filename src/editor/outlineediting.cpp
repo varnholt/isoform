@@ -10,6 +10,7 @@
 #include <glm/matrix.hpp>
 #include <memory>
 #include <optional>
+#include <ranges>
 #include <string>
 
 #include "core/outlinecurve.h"
@@ -70,6 +71,59 @@ std::vector<Segment> curveSegments(const std::vector<glm::vec3>& points)
    return segments;
 }
 
+// Offset 2D changes the zero contour, not the stored points. Project the displayed
+// handles onto that contour and keep editing the original coordinates via the grab offset.
+std::vector<glm::vec3> displayPoints(const SceneObject& object)
+{
+   auto points = object.shape.points;
+   float grow = 0;
+   for (const auto& modifier : object.modifiers)
+   {
+      if (modifier.enabled && modifier.type_id == "offset_2d" && !modifier.values.empty())
+      {
+         grow += modifier.values.front().x;
+      }
+   }
+   if (grow == 0)
+   {
+      return points;
+   }
+   const auto curve = outlinecurve::pieces(points);
+   if (curve.empty())
+   {
+      return points;
+   }
+   const auto distance = [&](glm::vec2 p) { return outlinecurve::signedDistance(curve, p) - grow; };
+   for (auto& point : points)
+   {
+      if (point.z == outlinecurve::handle)
+      {
+         continue;
+      }
+      glm::vec2 p(point);
+      const glm::vec2 dx(0.001f, 0), dy(0, 0.001f);
+      for (int step = 0; step < 6; ++step)
+      {
+         const float error = distance(p);
+         if (std::abs(error) < 0.001f)
+         {
+            break;
+         }
+         const glm::vec2 normal(distance(p + dx) - distance(p - dx), distance(p + dy) - distance(p - dy));
+         if (glm::length(normal) < 1e-6f)
+         {
+            break;
+         }
+         p -= error * glm::normalize(normal);
+      }
+      if (std::abs(distance(p)) < 0.01f)
+      {
+         point = glm::vec3(p, point.z);
+      }
+   }
+   return points;
+}
+
 /// \brief Edit points: the outline's points as handles on its profile plane. Drag a point to move it, click the
 /// outline between two points to add one there, Delete (or the button) removes the picked point.
 class EditPointsTool
@@ -104,7 +158,7 @@ public:
          return true;
       }
 
-      _hover = input.hovered ? hoverAt(*points, to_world, input, on_plane) : Hover{};
+      _hover = input.hovered ? hoverAt(displayPoints(*object), to_world, input, on_plane) : Hover{};
       if (input.left_clicked)
       {
          click(context, *points, on_plane);
@@ -136,7 +190,8 @@ public:
          context.document.scene().worldMatrix(object->id) * outlineediting::profileToObject(*object, context.library);
       const auto toScreen = [&](const glm::vec2& at) { return input.toScreen(glm::vec3(to_world * glm::vec4(at, 0.0f, 1.0f))); };
       std::vector<std::optional<glm::vec2>> screen;
-      for (const auto& point : *points)
+      const auto displayed = displayPoints(*object);
+      for (const auto& point : displayed)
       {
          screen.push_back(toScreen(glm::vec2(point)));
       }
@@ -152,7 +207,7 @@ public:
          }
       }
       // the outline itself, where the surface is: through smooth points, inside rounded corners
-      const auto segments = curveSegments(*points);
+      const auto segments = curveSegments(displayed);
       const auto side = [](const Segment& line, glm::vec2 p)
       {
          const auto d = line.b - line.a;
@@ -447,10 +502,11 @@ std::vector<glm::vec3>* pointsOf(SceneObject* object, const NodeLibrary& library
 
 glm::mat4 profileToObject(const SceneObject& object, const NodeLibrary& library)
 {
-   for (const NodeInstance& modifier : object.modifiers)
+   float twist = 0.0f;
+   for (const NodeInstance& modifier : std::views::reverse(object.modifiers))
    {
       const NodeType* type = library.find(modifier.type_id);
-      if ((type == nullptr) || !type->isLift() || !modifier.enabled)
+      if ((type == nullptr) || !modifier.enabled)
       {
          continue;
       }
@@ -460,6 +516,14 @@ glm::mat4 profileToObject(const SceneObject& object, const NodeLibrary& library)
          return ((index >= 0) && (index < static_cast<int>(modifier.values.size()))) ? modifier.values[static_cast<std::size_t>(index)].x
                                                                                      : 0.0f;
       };
+      if (type->id == "twist")
+      {
+         twist += glm::radians(value("angle")) / std::max(value("height"), 0.001f);
+      }
+      if (!type->isLift())
+      {
+         continue;
+      }
       if ((type->id == "revolve") || (type->id == "helix_sweep"))
       {
          // profile x runs away from the axis along +X, profile y up along Z
@@ -475,7 +539,7 @@ glm::mat4 profileToObject(const SceneObject& object, const NodeLibrary& library)
       {
          // on the top face, which is what a view from above shows; a centred extrusion has it at half the height
          const float top = (value("centred") != 0.0f) ? (0.5f * value("height")) : value("height");
-         return glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.0f, top));
+         return glm::rotate(glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.0f, top)), twist * top, glm::vec3(0, 0, 1));
       }
       break;
    }
