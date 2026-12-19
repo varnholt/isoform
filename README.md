@@ -70,6 +70,9 @@ one flat layer, for quick work on big scenes. Full shading shows the canopy as g
 
 ## Controls
 
+Choose **View > Viewport layout** for one, two or four cameras. Click a view to activate it and use
+its label to change direction or frame the model in every view. Alt+W toggles the active view
+between its tile and the full window. Inactive views use reduced-resolution Draft shading.
 The arrows at the window edges hide and restore the side panels. View > Reset Layout restores
 the default arrangement.
 

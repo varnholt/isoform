@@ -1,6 +1,7 @@
 #ifndef VIEWPORTPANEL_H
 #define VIEWPORTPANEL_H
 
+#include <array>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <optional>
@@ -96,7 +97,10 @@ private:
    glm::ivec2 toPixels(const glm::vec2& point) const;
 
    ViewportRenderer _renderer;
-   OrbitCamera _camera;
+   std::array<OrbitCamera, 4> _cameras;
+   int _active = 0;
+   int _view = 0;
+   bool _frame_all = false;
    int _scene_revision = -1;
    int _scene_generation = -1;
    std::string _scene_error;

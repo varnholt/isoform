@@ -118,20 +118,10 @@ std::pair<glm::vec3, glm::vec3> rayThrough(const glm::mat4& inverse_view_project
 }
 }  // namespace
 
-struct ViewportRenderer::Impl
+namespace
 {
-   SceneShader scene_shader;  //!< the program in use; its parameters are in the parameter buffer
-   SceneShader grid_shader;   //!< draws only the grid while no scene program is ready
-   LatestShaderBuild background{startSceneBuild};
-   std::vector<float> background_parameters;  //!< parameters for the code being built, uploaded when it is ready
-   ShaderProgram composite_program;
-   CompositeUniforms composite_uniforms;
-   std::string failed_code;  //!< code of the last failed compile, so it is not retried every frame
-   std::string compile_error;
-
-   GLuint vertex_array = 0;
-   GLuint parameter_buffer = 0;
-
+struct ViewTargets
+{
    // the raymarched image at resolution_scale, plus the pick target
    GLuint scene_framebuffer = 0;
    GLuint scene_color = 0;
@@ -145,6 +135,30 @@ struct ViewportRenderer::Impl
 
    glm::mat4 last_inverse_view_projection{1.0f};
    bool has_frame = false;
+
+   unsigned revision_drawn = 0;
+   ViewportSettings last_settings;
+};
+}  // namespace
+
+struct ViewportRenderer::Impl : ViewTargets
+{
+   SceneShader scene_shader;  //!< the program in use; its parameters are in the parameter buffer
+   SceneShader grid_shader;   //!< draws only the grid while no scene program is ready
+   LatestShaderBuild background{startSceneBuild};
+   std::vector<float> background_parameters;  //!< parameters for the code being built, uploaded when it is ready
+   ShaderProgram composite_program;
+   CompositeUniforms composite_uniforms;
+   std::string failed_code;  //!< code of the last failed compile, so it is not retried every frame
+   std::string compile_error;
+
+   GLuint vertex_array = 0;
+   GLuint parameter_buffer = 0;
+
+   std::array<ViewTargets, 4> saved;
+   int current = 0;
+   unsigned revision = 0;
+   void select(int view);
 
    bool compileScene(SceneShader& shader, const std::string& code, std::string& log);
    void resizeTargets(const glm::ivec2& scene, const glm::ivec2& output);
@@ -194,6 +208,7 @@ void ViewportRenderer::Impl::resizeTargets(const glm::ivec2& scene, const glm::i
 
 void ViewportRenderer::Impl::uploadParameters(const std::vector<float>& parameters)
 {
+   ++revision;
    // an empty buffer cannot be bound, so a scene without parameters still gets one float
    static const float unused_parameter = 0.0f;
    const auto* data = parameters.empty() ? &unused_parameter : parameters.data();
@@ -220,18 +235,40 @@ std::array<GLfloat, pick_channels> ViewportRenderer::Impl::readPick(int x, int y
    return pick;
 }
 
+void ViewportRenderer::Impl::select(int view)
+{
+   if (view != current)
+   {
+      auto& targets = static_cast<ViewTargets&>(*this);
+      std::swap(targets, saved.at(current));
+      std::swap(targets, saved.at(view));
+      current = view;
+   }
+   if (scene_framebuffer == 0)
+   {
+      glCreateFramebuffers(1, &scene_framebuffer);
+      glCreateFramebuffers(1, &output_framebuffer);
+      const std::array<GLenum, 2> scene_targets = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
+      glNamedFramebufferDrawBuffers(scene_framebuffer, static_cast<GLsizei>(scene_targets.size()), scene_targets.data());
+   }
+}
+
 void ViewportRenderer::Impl::release()
 {
-   deleteTexture(scene_color);
-   deleteTexture(scene_pick);
-   deleteTexture(output_color);
-   if (scene_framebuffer != 0)
+   std::swap(static_cast<ViewTargets&>(*this), saved.at(current));
+   for (auto& target : saved)
    {
-      glDeleteFramebuffers(1, &scene_framebuffer);
-   }
-   if (output_framebuffer != 0)
-   {
-      glDeleteFramebuffers(1, &output_framebuffer);
+      deleteTexture(target.scene_color);
+      deleteTexture(target.scene_pick);
+      deleteTexture(target.output_color);
+      if (target.scene_framebuffer)
+      {
+         glDeleteFramebuffers(1, &target.scene_framebuffer);
+      }
+      if (target.output_framebuffer)
+      {
+         glDeleteFramebuffers(1, &target.output_framebuffer);
+      }
    }
    if (parameter_buffer != 0)
    {
@@ -267,10 +304,7 @@ bool ViewportRenderer::initialize(std::string& error)
 
    glCreateVertexArrays(1, &_impl->vertex_array);
    glCreateBuffers(1, &_impl->parameter_buffer);
-   glCreateFramebuffers(1, &_impl->scene_framebuffer);
-   glCreateFramebuffers(1, &_impl->output_framebuffer);
-   const std::array<GLenum, 2> scene_targets = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
-   glNamedFramebufferDrawBuffers(_impl->scene_framebuffer, static_cast<GLsizei>(scene_targets.size()), scene_targets.data());
+   _impl->select(0);
    _impl->uploadParameters({});
 
    const auto fullscreen = embeddedText("shaders/fullscreen.glsl");
@@ -315,6 +349,7 @@ bool ViewportRenderer::requestScene(const GeneratedScene& scene, bool keep_previ
 {
    if (!keep_previous)
    {
+      ++_impl->revision;
       _impl->scene_shader = SceneShader();
    }
    if (scene.code == _impl->scene_shader.code)
@@ -373,8 +408,9 @@ const std::string& ViewportRenderer::compileError() const
    return _impl->compile_error;
 }
 
-void ViewportRenderer::render(int width, int height, const ViewportCamera& camera, const ViewportSettings& settings)
+void ViewportRenderer::render(int width, int height, const ViewportCamera& camera, const ViewportSettings& settings, int view)
 {
+   _impl->select(view);
    const auto& shader = _impl->scene_shader.program.isValid() ? _impl->scene_shader : _impl->grid_shader;
    if ((width <= 0) || (height <= 0) || !shader.program.isValid())
    {
@@ -389,6 +425,15 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
    };
    _impl->resizeTargets(scene_size, output_size);
 
+   const auto inverse_view_projection = glm::inverse(camera.projection * camera.view);
+   if (_impl->has_frame && _impl->revision_drawn == _impl->revision && _impl->last_settings == settings &&
+       _impl->last_inverse_view_projection == inverse_view_projection)
+   {
+      return;
+   }
+   _impl->revision_drawn = _impl->revision;
+   _impl->last_settings = settings;
+
    // the editor's UI rendering may leave these on; both passes cover every pixel without them
    glDisable(GL_DEPTH_TEST);
    glDisable(GL_BLEND);
@@ -397,7 +442,7 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
    glBindVertexArray(_impl->vertex_array);
 
    // pass 1: raymarch the scene into colour and pick targets
-   const auto inverse_view_projection = glm::inverse(camera.projection * camera.view);
+
    const auto scene_program = shader.program.id();
    const auto& scene_uniforms = shader.uniforms;
    glProgramUniformMatrix4fv(scene_program, scene_uniforms.inverse_view_projection, 1, GL_FALSE, glm::value_ptr(inverse_view_projection));

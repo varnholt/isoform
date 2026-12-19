@@ -15,6 +15,7 @@ struct Settings
    float grid_snap_mm = 1.0f;  //!< move snap step
    float angle_snap_degrees = 15.0f;
    bool gizmo_local = false;  //!< gizmo axes follow the object instead of the world
+   int view_count = 1;
    bool left_collapsed = false;
    bool right_collapsed = false;
    bool show_grid = true;

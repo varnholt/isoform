@@ -530,6 +530,7 @@ void Editor::run(Command command)
          break;
       case Command::ResetLayout:
          _maximized = false;
+         _settings.view_count = 1;
          _settings.left_collapsed = false;
          _settings.right_collapsed = false;
          _reset_layout = true;

@@ -95,12 +95,15 @@ std::string joined(const std::vector<std::string>& lines)
 
 bool ViewportPanel::initialize(std::string& error)
 {
+   _cameras[1].setPreset(ViewPreset::Top);
+   _cameras[2].setPreset(ViewPreset::Front);
+   _cameras[3].setPreset(ViewPreset::Left);
    return _renderer.initialize(error);
 }
 
 const OrbitCamera& ViewportPanel::camera() const
 {
-   return _camera;
+   return _cameras[_view];
 }
 
 const std::string& ViewportPanel::sceneError() const
@@ -126,7 +129,7 @@ void ViewportPanel::setScriptedMouse(std::vector<ScriptedMouse> steps)
 
 void ViewportPanel::setView(ViewPreset preset)
 {
-   _camera.setPreset(preset);
+   _cameras[_view].setPreset(preset);
 }
 
 glm::ivec2 ViewportPanel::toPixels(const glm::vec2& point) const
@@ -138,7 +141,7 @@ glm::ivec2 ViewportPanel::toPixels(const glm::vec2& point) const
 glm::vec3 ViewportPanel::focusPoint() const
 {
    const glm::ivec2 center = toPixels(_origin + _size * 0.5f);
-   return _renderer.pickPosition(center.x, center.y).value_or(_camera.target);
+   return _renderer.pickPosition(center.x, center.y).value_or(_cameras[_view].target);
 }
 
 void ViewportPanel::updateScene(EditorContext& context)
@@ -151,6 +154,7 @@ void ViewportPanel::updateScene(EditorContext& context)
       const bool same_document = (context.document.generation() == _scene_generation);
       if (!same_document)
       {
+         _frame_all = false;
          _zoom_pending.reset();
          _model_box.reset();
       }
@@ -191,6 +195,7 @@ void ViewportPanel::updateScene(EditorContext& context)
       const bool whole = id == scene.root().id;
       if (!whole && (context.document.primary() != id || !scene.find(id)))
       {
+         _frame_all = false;
          _zoom_pending.reset();
          return;
       }
@@ -206,7 +211,8 @@ void ViewportPanel::updateScene(EditorContext& context)
       }
       else
       {
-         _camera.frame(whole ? glm::vec3(0.0f) : glm::vec3(scene.worldMatrix(id)[3]), default_frame_radius_mm);
+         _frame_all = false;
+         _cameras[_view].frame(whole ? glm::vec3(0.0f) : glm::vec3(scene.worldMatrix(id)[3]), default_frame_radius_mm);
       }
    }
 }
@@ -228,14 +234,62 @@ void ViewportPanel::draw(EditorContext& context, bool maximized)
    ImGui::PopStyleVar();
    if (visible)
    {
-      drawContents(context);
+      const int count = context.settings.view_count;
+      if (_active >= count)
+      {
+         _active = 0;
+      }
+      _view = _active;
+      updateScene(context);
+      if (maximized || count == 1)
+      {
+         drawContents(context);
+      }
+      else
+      {
+         const ImVec2 start = ImGui::GetCursorScreenPos();
+         const ImVec2 avail = ImGui::GetContentRegionAvail();
+         const ImVec2 cell{std::max(1.0f, std::floor(avail.x / 2)), std::max(1.0f, std::floor(avail.y / (count / 2)))};
+         const auto position = [&](int i) { return ImVec2(start.x + (i % 2) * cell.x, start.y + (i / 2) * cell.y); };
+         if (ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) && !isInteracting() && !context.tool_busy &&
+             (ImGui::IsMouseClicked(0) || ImGui::IsMouseClicked(1) || ImGui::IsMouseClicked(2)))
+         {
+            for (int i = 0; i < count; ++i)
+            {
+               const auto pos = position(i);
+               if (ImGui::IsMouseHoveringRect(pos, {pos.x + cell.x, pos.y + cell.y}) && _active != i)
+               {
+                  _active = i;
+                  _hovered_id = -1;
+                  _frame_all = false;
+                  _zoom_pending.reset();
+                  break;
+               }
+            }
+         }
+         // Draw the active view last so picking and keyboard commands use its image and coordinates.
+         for (int step = 1; step <= count; ++step)
+         {
+            _view = (_active + step) % count;
+            const auto pos = position(_view);
+            ImGui::SetCursorScreenPos(pos);
+            ImGui::PushID(_view);
+            ImGui::BeginChild("##tile", cell, ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+            drawContents(context);
+            if (_view == _active)
+            {
+               ImGui::GetWindowDrawList()->AddRect(pos, {pos.x + cell.x, pos.y + cell.y}, theme::color(theme::accent), 0, 0, theme::px(3));
+            }
+            ImGui::EndChild();
+            ImGui::PopID();
+         }
+      }
    }
    ImGui::End();
 }
 
 void ViewportPanel::drawContents(EditorContext& context)
 {
-   updateScene(context);
    const ImGuiIO& io = ImGui::GetIO();
    const ImVec2 position = ImGui::GetCursorScreenPos();
    const ImVec2 available = ImGui::GetContentRegionAvail();
@@ -252,10 +306,16 @@ void ViewportPanel::drawContents(EditorContext& context)
    const bool dragging = isInteracting() || wheel_settling || ImGui::IsAnyItemActive();
    settings.resolution_scale = dragging ? navigating_resolution : 1.0f;
    settings.draft = context.settings.draft_shading || (context.settings.draft_while_dragging && dragging);
+   if (_view != _active)
+   {
+      settings.draft = true;
+      settings.resolution_scale = 0.5f;
+      settings.hovered_object_id = -1;
+   }
    const int width = std::max(1, static_cast<int>(_size.x * _pixel_scale));
    const int height = std::max(1, static_cast<int>(_size.y * _pixel_scale));
    keepModelInReach();
-   _renderer.render(width, height, _camera.viewportCamera(_size.x / _size.y), settings);
+   _renderer.render(width, height, _cameras[_view].viewportCamera(_size.x / _size.y), settings, _view);
 
    ImDrawList* draw = ImGui::GetWindowDrawList();
    // The frame's origin is at the bottom left, so the image is drawn upside down.
@@ -267,6 +327,12 @@ void ViewportPanel::drawContents(EditorContext& context)
       {1, 0}
    );
 
+   if (_view != _active)
+   {
+      drawOverlay(context, _origin, _size);
+      drawBringBack(context, _origin, _size);
+      return;
+   }
    acceptDrop(context);
    const bool gizmo_hovered = drawGizmo(context, _origin, _size);
    drawViewCube(_origin, _size);
@@ -284,7 +350,7 @@ glm::vec3 ViewportPanel::orbitPivot(const EditorContext& context) const
       return glm::vec3(context.document.scene().worldMatrix(primary)[3]);
    }
    // never empty space far away: the middle of the model
-   return _model_box.has_value() ? (_model_box->min + _model_box->max) * 0.5f : _camera.target;
+   return _model_box.has_value() ? (_model_box->min + _model_box->max) * 0.5f : _cameras[_view].target;
 }
 
 void ViewportPanel::handleMouse(EditorContext& context, const glm::vec2& origin, const glm::vec2& size, bool gizmo_hovered)
@@ -334,7 +400,7 @@ void ViewportPanel::handleMouse(EditorContext& context, const glm::vec2& origin,
       if (io.MouseWheel != 0.0f)
       {
          const glm::vec2 from_center = mouse - (origin + size * 0.5f);
-         _camera.zoom(std::pow(wheel_zoom_step, io.MouseWheel), from_center, size.y);
+         _cameras[_view].zoom(std::pow(wheel_zoom_step, io.MouseWheel), from_center, size.y);
          _last_wheel_time = static_cast<float>(ImGui::GetTime());
       }
    }
@@ -342,15 +408,15 @@ void ViewportPanel::handleMouse(EditorContext& context, const glm::vec2& origin,
    switch (_drag)
    {
       case Drag::Orbit:
-         _camera.orbit(_orbit_pivot, -delta.x * orbit_degrees_per_pixel, delta.y * orbit_degrees_per_pixel);
+         _cameras[_view].orbit(_orbit_pivot, -delta.x * orbit_degrees_per_pixel, delta.y * orbit_degrees_per_pixel);
          _drag = ImGui::IsMouseDown(ImGuiMouseButton_Middle) ? Drag::Orbit : Drag::None;
          break;
       case Drag::Pan:
-         _camera.pan(delta, size.y);
+         _cameras[_view].pan(delta, size.y);
          _drag = ImGui::IsMouseDown(ImGuiMouseButton_Middle) ? Drag::Pan : Drag::None;
          break;
       case Drag::Zoom:
-         _camera.zoom(std::exp(delta.y * zoom_drag_speed), {0.0f, 0.0f}, size.y);
+         _cameras[_view].zoom(std::exp(delta.y * zoom_drag_speed), {0.0f, 0.0f}, size.y);
          _drag = ImGui::IsMouseDown(ImGuiMouseButton_Right) ? Drag::Zoom : Drag::None;
          break;
       case Drag::Click:
@@ -418,7 +484,7 @@ bool ViewportPanel::drawGizmo(EditorContext& context, const glm::vec2& origin, c
    {
       return false;
    }
-   const ViewportCamera camera = _camera.viewportCamera(size.x / size.y);
+   const ViewportCamera camera = _cameras[_view].viewportCamera(size.x / size.y);
    ImGuizmo::SetOrthographic(camera.orthographic);
    ImGuizmo::SetDrawlist();
    ImGuizmo::SetRect(origin.x, origin.y, size.x, size.y);
@@ -521,7 +587,7 @@ void ViewportPanel::runTool(
    input.ctrl = io.KeyCtrl;
    input.alt = io.KeyAlt;
    input.wheel = hovered ? io.MouseWheel : 0.0f;
-   const ViewportCamera camera = _camera.viewportCamera(size.x / size.y);
+   const ViewportCamera camera = _cameras[_view].viewportCamera(size.x / size.y);
    input.view_projection = camera.projection * camera.view;
    std::tie(input.ray_origin, input.ray_direction) = rayAt(origin + input.mouse);
    input.surface_at = [this, origin](glm::vec2 pixel)
@@ -554,7 +620,7 @@ void ViewportPanel::runTool(
 
 std::pair<glm::vec3, glm::vec3> ViewportPanel::rayAt(const glm::vec2& mouse) const
 {
-   const ViewportCamera camera = _camera.viewportCamera(_size.x / _size.y);
+   const ViewportCamera camera = _cameras[_view].viewportCamera(_size.x / _size.y);
    const glm::vec2 local = mouse - _origin;
    const glm::vec2 ndc{local.x / _size.x * 2.0f - 1.0f, 1.0f - local.y / _size.y * 2.0f};
    const glm::mat4 inverse = glm::inverse(camera.projection * camera.view);
@@ -615,17 +681,17 @@ void ViewportPanel::faceView(const glm::vec3& normal)
    // The named views keep their names in the corner; the other faces give an aligned user view.
    for (const ViewPreset preset : {ViewPreset::Top, ViewPreset::Bottom, ViewPreset::Front, ViewPreset::Left})
    {
-      OrbitCamera probe = _camera;
+      OrbitCamera probe = _cameras[_view];
       probe.setPreset(preset);
       if (glm::dot(glm::normalize(probe.eye() - probe.target), normal) > aligned_dot)
       {
-         _camera.setPreset(preset);
+         _cameras[_view].setPreset(preset);
          return;
       }
    }
-   _camera.setPreset(ViewPreset::Front);
-   _camera.yaw_degrees = glm::degrees(std::atan2(normal.y, normal.x));
-   _camera.preset = ViewPreset::User;
+   _cameras[_view].setPreset(ViewPreset::Front);
+   _cameras[_view].yaw_degrees = glm::degrees(std::atan2(normal.y, normal.x));
+   _cameras[_view].preset = ViewPreset::User;
 }
 
 void ViewportPanel::drawViewCube(const glm::vec2& origin, const glm::vec2& size)
@@ -633,9 +699,9 @@ void ViewportPanel::drawViewCube(const glm::vec2& origin, const glm::vec2& size)
    const float cube = theme::px(view_cube_size);
    const ImVec2 corner{origin.x + size.x - cube - theme::px(overlay_margin), origin.y + theme::px(overlay_margin)};
    const glm::vec2 center{corner.x + cube * 0.5f, corner.y + cube * 0.5f};
-   const glm::vec3 right = _camera.right();
-   const glm::vec3 up = _camera.up();
-   const glm::vec3 toward_eye = -_camera.forward();
+   const glm::vec3 right = _cameras[_view].right();
+   const glm::vec3 up = _cameras[_view].up();
+   const glm::vec3 toward_eye = -_cameras[_view].forward();
    const float half = cube * view_cube_half;
    auto project = [&](const glm::vec3& p) { return ImVec2{center.x + glm::dot(p, right) * half, center.y - glm::dot(p, up) * half}; };
 
@@ -645,7 +711,7 @@ void ViewportPanel::drawViewCube(const glm::vec2& origin, const glm::vec2& size)
    if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left))
    {
       const ImVec2 delta = ImGui::GetIO().MouseDelta;
-      _camera.orbit(_camera.target, -delta.x * orbit_degrees_per_pixel, delta.y * orbit_degrees_per_pixel);
+      _cameras[_view].orbit(_cameras[_view].target, -delta.x * orbit_degrees_per_pixel, delta.y * orbit_degrees_per_pixel);
       _cube_dragged = true;
    }
 
@@ -722,7 +788,7 @@ void ViewportPanel::drawOverlay(EditorContext& context, const glm::vec2& origin,
    const float margin = theme::px(overlay_margin);
    ImGui::SetCursorScreenPos({origin.x + margin, origin.y + margin});
    ImGui::PushStyleColor(ImGuiCol_Button, overlay_button_color);
-   const std::string label = std::string("[ ") + presetName(_camera.preset) + " ]";
+   const std::string label = std::string("[ ") + presetName(_cameras[_view].preset) + " ]";
    if (ImGui::Button(label.c_str()))
    {
       ImGui::OpenPopup("##view_menu");
@@ -740,6 +806,15 @@ void ViewportPanel::drawOverlay(EditorContext& context, const glm::vec2& origin,
          }
       }
       ImGui::Separator();
+      if (ImGui::MenuItem("Zoom Extents"))
+      {
+         context.commands.post(Command::ZoomExtents);
+      }
+      if (context.settings.view_count > 1 && ImGui::MenuItem("Zoom Extents in All Views"))
+      {
+         _frame_all = true;
+         context.commands.post(Command::ZoomExtents);
+      }
       if (ImGui::MenuItem("Show Grid", commandInfo(Command::ToggleGrid).shortcut, context.settings.show_grid))
       {
          context.commands.post(Command::ToggleGrid);
@@ -793,9 +868,9 @@ void ViewportPanel::handleNudgeKeys(EditorContext& context)
       return;
    }
    Scene& scene = context.document.scene();
-   const glm::vec3 right = _camera.right();
-   const glm::vec3 up = _camera.up();
-   const glm::vec3 forward = _camera.forward();
+   const glm::vec3 right = _cameras[_view].right();
+   const glm::vec3 up = _cameras[_view].up();
+   const glm::vec3 forward = _cameras[_view].forward();
    for (const int id : ids)
    {
       SceneObject* object = scene.find(id);
@@ -837,6 +912,7 @@ void ViewportPanel::zoomExtents(EditorContext& context)
 
 void ViewportPanel::zoomSelected(EditorContext& context)
 {
+   _frame_all = false;
    const int primary = context.document.primary();
    const bool has_selection = (context.document.scene().find(primary) != nullptr) && (primary != context.document.scene().root().id);
    frameObject(context, has_selection ? primary : context.document.scene().root().id);
@@ -860,7 +936,7 @@ void ViewportPanel::frameObject(EditorContext& context, int id)
       {
          // Measuring a whole big scene here would hold the editor up; the boxes being measured anyway will do.
          // Until then the last known box frames it, so the model never drops out of sight meanwhile.
-         if (whole_scene && _model_box.has_value())
+         if (whole_scene && !_frame_all && _model_box.has_value())
          {
             frameBounds(*_model_box);
          }
@@ -868,8 +944,9 @@ void ViewportPanel::frameObject(EditorContext& context, int id)
          return;
       }
    }
+   _frame_all = false;
    const glm::vec3 center = whole_scene ? glm::vec3(0.0f) : glm::vec3(scene.worldMatrix(id)[3]);
-   _camera.frame(center, default_frame_radius_mm);
+   _cameras[_view].frame(center, default_frame_radius_mm);
 }
 
 void ViewportPanel::frameBounds(const Bounds& bounds)
@@ -880,7 +957,20 @@ void ViewportPanel::frameBounds(const Bounds& bounds)
    {
       return;
    }
-   _camera.frame((bounds.min + bounds.max) * 0.5f, std::max(glm::length(bounds.max - bounds.min) * 0.5f, min_frame_radius_mm));
+   const auto center = (bounds.min + bounds.max) * 0.5f;
+   const float radius = std::max(glm::length(bounds.max - bounds.min) * 0.5f, min_frame_radius_mm);
+   if (_frame_all)
+   {
+      for (auto& camera : _cameras)
+      {
+         camera.frame(center, radius);
+      }
+      _frame_all = false;
+   }
+   else
+   {
+      _cameras[_view].frame(center, radius);
+   }
 }
 
 void ViewportPanel::keepModelInReach()
@@ -892,14 +982,14 @@ void ViewportPanel::keepModelInReach()
    }
    if (!_model_box.has_value())
    {
-      _camera.scene_reach_mm = 0.0f;
+      _cameras[_view].scene_reach_mm = 0.0f;
       return;
    }
-   _camera.keepNear(*_model_box);
+   _cameras[_view].keepNear(*_model_box);
    if (!complete.has_value())
    {
       // objects are being measured again and may have moved out of the old box: the eye of an axis view goes far back
-      _camera.scene_reach_mm = 0.0f;
+      _cameras[_view].scene_reach_mm = 0.0f;
    }
 }
 
@@ -909,7 +999,7 @@ bool ViewportPanel::modelOutOfView() const
    {
       return false;
    }
-   const ViewportCamera camera = _camera.viewportCamera(_size.x / _size.y);
+   const ViewportCamera camera = _cameras[_view].viewportCamera(_size.x / _size.y);
    const glm::mat4 to_clip = camera.projection * camera.view;
    glm::vec2 lo(std::numeric_limits<float>::max());
    glm::vec2 hi(-std::numeric_limits<float>::max());
