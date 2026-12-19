@@ -451,7 +451,7 @@ void ViewportPanel::handleMouse(EditorContext& context, const glm::vec2& origin,
    if (inside && (_drag == Drag::None) && !blocked)
    {
       const glm::ivec2 pixel = toPixels(mouse);
-      _hovered_id = _renderer.pickObject(pixel.x, pixel.y);
+      _hovered_id = _renderer.pollHover(pixel.x, pixel.y).value_or(_hovered_id);
    }
    else if (!inside)
    {

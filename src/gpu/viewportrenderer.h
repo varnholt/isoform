@@ -77,6 +77,9 @@ public:
    /// \brief returns the object id under a pixel of the last frame (origin top left, in viewport pixels), or -1.
    int pickObject(int x, int y) const;
 
+   /// Returns no value while this view is still drawing its pick target.
+   std::optional<int> pollHover(int x, int y) const;
+
    /// \brief returns the world position of the surface under a pixel of the last frame, if the ray hit something.
    std::optional<glm::vec3> pickPosition(int x, int y) const;
 

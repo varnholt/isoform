@@ -1,5 +1,6 @@
 #include "gpu/viewportrenderer.h"
 #include "gpu/frametimings.h"
+#include "gpu/gpufence.h"
 
 #include <algorithm>
 #include <array>
@@ -136,6 +137,7 @@ struct ViewTargets
 
    glm::mat4 last_inverse_view_projection{1.0f};
    bool has_frame = false;
+   GpuFence pick_ready;
 
    unsigned revision_drawn = 0;
    ViewportSettings last_settings;
@@ -465,6 +467,8 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
    glUseProgram(scene_program);
    glDrawArrays(GL_TRIANGLES, 0, fullscreen_triangle_vertices);
 
+   _impl->pick_ready.place();
+
    // pass 2: scale to the viewport and draw the selection outline
    const auto composite_program = _impl->composite_program.id();
    const auto& composite_uniforms = _impl->composite_uniforms;
@@ -490,6 +494,15 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
 unsigned int ViewportRenderer::colorTexture() const
 {
    return _impl->output_color;
+}
+
+std::optional<int> ViewportRenderer::pollHover(int x, int y) const
+{
+   if (!_impl->pick_ready.reached(false))
+   {
+      return std::nullopt;
+   }
+   return pickObject(x, y);
 }
 
 int ViewportRenderer::pickObject(int x, int y) const

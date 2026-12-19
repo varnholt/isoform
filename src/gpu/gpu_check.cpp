@@ -256,6 +256,10 @@ bool checkViewport(const TestScene& test, const NodeLibrary& library, const std:
    };
    const auto sphere_pixel = projectToPixel(camera, twisted_center);
    const auto picked = renderer.pickObject(sphere_pixel.x, sphere_pixel.y);
+   if (renderer.pollHover(sphere_pixel.x, sphere_pixel.y) != picked)
+   {
+      return false;
+   }
    const auto position = renderer.pickPosition(sphere_pixel.x, sphere_pixel.y);
    std::printf(
       "viewport: pick at sphere centre pixel (%d, %d): object %d (sphere is %d)", sphere_pixel.x, sphere_pixel.y, picked, test.sphere_id
