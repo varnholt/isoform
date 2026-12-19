@@ -149,6 +149,11 @@ void ViewportPanel::updateScene(EditorContext& context)
    {
       // After New or Open the last scene has nothing to do with the new one, so only the grid shows until it is built.
       const bool same_document = (context.document.generation() == _scene_generation);
+      if (!same_document)
+      {
+         _zoom_pending.reset();
+         _model_box.reset();
+      }
       _scene_revision = context.document.revision();
       _scene_generation = context.document.generation();
       _bounds_count = bounds_count;
@@ -179,17 +184,29 @@ void ViewportPanel::updateScene(EditorContext& context)
       }
    }
 
-   if (_zoom_pending && (_bounds != nullptr) && _bounds->isComplete())
+   if (_zoom_pending && (_bounds != nullptr))
    {
-      _zoom_pending = false;
-      const std::optional<Bounds> known = _bounds->sceneBounds();
+      const auto& scene = context.document.scene();
+      const int id = *_zoom_pending;
+      const bool whole = id == scene.root().id;
+      if (!whole && (context.document.primary() != id || !scene.find(id)))
+      {
+         _zoom_pending.reset();
+         return;
+      }
+      const auto known = whole ? _bounds->sceneBounds() : _bounds->boundsOf(id);
+      if (!known && !_bounds->isComplete())
+      {
+         return;
+      }
+      _zoom_pending.reset();
       if (known.has_value())
       {
          frameBounds(*known);
       }
       else
       {
-         _camera.frame(glm::vec3(0.0f), default_frame_radius_mm);
+         _camera.frame(whole ? glm::vec3(0.0f) : glm::vec3(scene.worldMatrix(id)[3]), default_frame_radius_mm);
       }
    }
 }
@@ -813,56 +830,43 @@ void ViewportPanel::handleNudgeKeys(EditorContext& context)
    context.document.touch();
 }
 
-void ViewportPanel::zoomExtents(EditorContext& context, VolumeSampler& sampler)
+void ViewportPanel::zoomExtents(EditorContext& context)
 {
-   frameObject(context, sampler, context.document.scene().root().id);
+   frameObject(context, context.document.scene().root().id);
 }
 
-void ViewportPanel::zoomSelected(EditorContext& context, VolumeSampler& sampler)
+void ViewportPanel::zoomSelected(EditorContext& context)
 {
    const int primary = context.document.primary();
    const bool has_selection = (context.document.scene().find(primary) != nullptr) && (primary != context.document.scene().root().id);
-   frameObject(context, sampler, has_selection ? primary : context.document.scene().root().id);
+   frameObject(context, has_selection ? primary : context.document.scene().root().id);
 }
 
-void ViewportPanel::frameObject(EditorContext& context, VolumeSampler& sampler, int id)
+void ViewportPanel::frameObject(EditorContext& context, int id)
 {
-   _zoom_pending = false;
+   _zoom_pending.reset();
    const Scene& scene = context.document.scene();
    const bool whole_scene = (id == scene.root().id);
    if (_bounds != nullptr)
    {
-      // Measured boxes are ready most of the time and cost nothing; measuring again is the fallback.
+      // Never start a synchronous measurement in response to a zoom command.
       const std::optional<Bounds> known = whole_scene ? _bounds->sceneBounds() : _bounds->boundsOf(id);
       if (known.has_value())
       {
          frameBounds(*known);
          return;
       }
-      if (whole_scene && !_bounds->isComplete())
+      if (!_bounds->isComplete())
       {
          // Measuring a whole big scene here would hold the editor up; the boxes being measured anyway will do.
          // Until then the last known box frames it, so the model never drops out of sight meanwhile.
-         if (_model_box.has_value())
+         if (whole_scene && _model_box.has_value())
          {
             frameBounds(*_model_box);
          }
-         _zoom_pending = true;
+         _zoom_pending = id;
          return;
       }
-   }
-   const Scene target = whole_scene ? scene : scenecommands::isolate(scene, id);
-   const GeneratedScene code = generateSceneCode(target, context.library, ParameterBinding::Baked);
-   std::string error;
-   const std::optional<Bounds> bounds = sampler.findBounds(code, scenecommands::searchBox(target), error);
-   if (bounds.has_value())
-   {
-      frameBounds(*bounds);
-      return;
-   }
-   if (!error.empty())
-   {
-      context.log.add(LogWindow::Level::Error, "Zoom extents: " + error);
    }
    const glm::vec3 center = whole_scene ? glm::vec3(0.0f) : glm::vec3(scene.worldMatrix(id)[3]);
    _camera.frame(center, default_frame_radius_mm);
