@@ -68,7 +68,7 @@ void duplicateSelection(Document& document);
 /// \brief removes the selected objects.
 void deleteSelection(Document& document);
 
-/// \brief returns a generous box around every visible object's origin, as the search area for finding the real bounds.
+/// \brief returns a generous box around the visible origins and outline points, as the search area for finding the real bounds.
 Bounds searchBox(const Scene& scene);
 
 /// \brief returns a copy of the scene in which only one object (with its children) is visible.

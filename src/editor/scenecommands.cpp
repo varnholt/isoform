@@ -24,9 +24,16 @@ void collectOrigins(const Scene& scene, const SceneObject& group, Bounds& box)
       {
          continue;
       }
-      const glm::vec3 origin(scene.worldMatrix(child.id)[3]);
+      const auto transform = scene.worldMatrix(child.id);
+      const glm::vec3 origin(transform[3]);
       box.min = glm::min(box.min, origin);
       box.max = glm::max(box.max, origin);
+      for (const auto& point : child.shape.points)
+      {
+         const glm::vec3 world(transform * glm::vec4(point.x, point.y, 0.0f, 1.0f));
+         box.min = glm::min(box.min, world);
+         box.max = glm::max(box.max, world);
+      }
       collectOrigins(scene, child, box);
    }
 }
