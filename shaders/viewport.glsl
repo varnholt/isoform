@@ -37,25 +37,6 @@ const float GRID_FADE_MAJOR_CELLS = 40.0;
 const float GRID_FADE_CAMERA_HEIGHTS = 25.0;
 const float GRID_FADE_START_FRACTION = 0.4;
 
-// Quick shading while modelling: key, fill and sky light from the normal, with no shadows, no ambient occlusion and
-// glass drawn as one flat tinted layer, so a pixel costs only its march, its normal and its surface
-vec3 shadeDraft(vec3 rd, vec3 n, Surface s)
-{
-   vec3 h = normalize(LIGHT_KEY_DIRECTION - rd);
-   float shininess = mix(256.0, 4.0, s.roughness);
-   float specular = pow(max(dot(n, h), 0.0), shininess) * (shininess + 8.0) / 25.0;
-   vec3 specular_color = mix(vec3(0.04), s.color, s.metallic);
-   vec3 diffuse_color = s.color * (1.0 - s.metallic);
-
-   vec3 light = max(dot(n, LIGHT_KEY_DIRECTION), 0.0) * vec3(1.0, 0.96, 0.9) * 1.3;
-   light += max(dot(n, LIGHT_FILL_DIRECTION), 0.0) * vec3(0.55, 0.62, 0.75) * 0.35;
-   light += (0.5 + 0.5 * n.z) * vec3(0.32, 0.36, 0.42);
-   vec3 color = diffuse_color * light + specular_color * specular * 1.3;
-   color += specular_color * background(reflect(rd, n)) * (1.0 - s.roughness) * 0.6;
-   color = mix(color, s.color * background(rd), s.transmission * 0.7);
-   return color + s.emission;
-}
-
 // returns line coverage (0..1) of a grid with the given spacing at a ground point, about one pixel wide
 float gridLines(vec2 ground, float spacing)
 {
@@ -140,15 +121,7 @@ void main()
          surface.color = mix(surface.color, SELECTION_TINT, SELECTION_TINT_AMOUNT);
       }
       vec3 behind = vec3(0.0);
-      vec3 lit;
-      if (u_draft != 0)
-      {
-         lit = shadeDraft(rd, n, surface);
-      }
-      else
-      {
-         lit = shadeHit(ro, rd, t, t_max, n, surface, behind);
-      }
+      vec3 lit = shadeHit(ro, rd, t, t_max, n, surface, behind, u_draft != 0);
       color = toDisplay(lit + behind * background(rd));
       if ((id == u_hovered_id) && (id != u_selected_id))
       {

@@ -8,7 +8,7 @@
 //   vec3 shadeSurface(vec3 p, vec3 n, vec3 rd, Surface s, float hit_tolerance)
 //                                                               lit colour in linear space; hit_tolerance is how far
 //                                                               from the surface the march may have stopped
-//   vec3 shadeHit(vec3 ro, vec3 rd, float t, float t_max, vec3 n, Surface s, out vec3 behind)
+//   vec3 shadeHit(vec3 ro, vec3 rd, float t, float t_max, vec3 n, Surface s, out vec3 behind, bool draft)
 //                                                               lit colour seen along a ray from its first hit,
 //                                                               looking through see-through surfaces; behind is how
 //                                                               much of what lies past the last one still shows
@@ -182,26 +182,53 @@ vec3 shadeSurface(vec3 p, vec3 n, vec3 rd, Surface s, float hit_tolerance)
    return color + s.emission;
 }
 
-vec3 shadeHit(vec3 ro, vec3 rd, float t, float t_max, vec3 n, Surface s, out vec3 behind)
+// Quick shading while modelling: key, fill and sky light from the normal, with no shadows, no ambient occlusion and
+// at most one extra hit for glass.
+vec3 shadeDraft(vec3 rd, vec3 n, Surface s)
+{
+   vec3 h = normalize(LIGHT_KEY_DIRECTION - rd);
+   float shininess = mix(256.0, 4.0, s.roughness);
+   float specular = pow(max(dot(n, h), 0.0), shininess) * (shininess + 8.0) / 25.0;
+   vec3 specular_color = mix(vec3(0.04), s.color, s.metallic);
+   vec3 diffuse_color = s.color * (1.0 - s.metallic);
+
+   vec3 light = max(dot(n, LIGHT_KEY_DIRECTION), 0.0) * vec3(1.0, 0.96, 0.9) * 1.3;
+   light += max(dot(n, LIGHT_FILL_DIRECTION), 0.0) * vec3(0.55, 0.62, 0.75) * 0.35;
+   light += (0.5 + 0.5 * n.z) * vec3(0.32, 0.36, 0.42);
+   vec3 color = diffuse_color * light + specular_color * specular * 1.3;
+   color += specular_color * background(reflect(rd, n)) * (1.0 - s.roughness) * 0.6;
+   return color + s.emission;
+}
+
+vec3 shadeHit(vec3 ro, vec3 rd, float t, float t_max, vec3 n, Surface s, out vec3 behind, bool draft)
 {
    // a see-through surface adds its own reflection and highlight, then the ray goes on past the solid behind it
-   // and whatever it meets next shows through, tinted by the glass colour (thin glass, no bending of the ray)
+   // and whatever it meets next shows through, tinted by the glass colour
    vec3 color = vec3(0.0);
    behind = vec3(1.0);
-   for (int layer = 0; layer <= SEE_THROUGH_LAYERS; layer++)
+   // Share the continuation march and surface lookup so the compiler only inlines the scene once for both modes.
+   int limit = draft ? 1 : SEE_THROUGH_LAYERS;
+   for (int layer = SHADING_ZERO; layer <= limit; layer++)
    {
-      if (layer == SEE_THROUGH_LAYERS)
+      if (layer == limit)
       {
          s.transmission = 0.0;
       }
-      color += behind * shadeSurface(ro + rd * t, n, rd, s, hitTolerance(t));
+      if (draft)
+      {
+         color += behind * (1.0 - 0.85 * s.transmission) * shadeDraft(rd, n, s);
+      }
+      else
+      {
+         color += behind * shadeSurface(ro + rd * t, n, rd, s, hitTolerance(t));
+      }
       if (s.transmission <= 0.0)
       {
          behind = vec3(0.0);
          break;
       }
       float fresnel = 0.04 + 0.96 * pow(1.0 - clamp(dot(n, -rd), 0.0, 1.0), 5.0);
-      behind *= s.color * s.transmission * (1.0 - fresnel);
+      behind *= s.color * s.transmission * (draft ? 0.85 : 1.0 - fresnel);
       t = raymarch(ro, rd, passThrough(ro, rd, t, t_max), t_max);
       if (t < 0.0)
       {

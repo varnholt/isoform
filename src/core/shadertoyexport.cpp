@@ -68,7 +68,7 @@ vec3 renderRay(vec3 ro, vec3 rd, float pixel_angle)
       vec3 p = ro + rd * t;
       surface_normal = sceneNormal(p, t);
       vec3 behind;
-      vec3 color = shadeHit(ro, rd, t, t_far, surface_normal, mapSurface(p), behind);
+      vec3 color = shadeHit(ro, rd, t, t_far, surface_normal, mapSurface(p), behind, false);
       return color + behind * ((t_floor > 0.0) ? shadeFloor(ro + rd * t_floor, rd, t_floor, pixel_angle) : background(rd));
    }
    if (t_floor > 0.0)
