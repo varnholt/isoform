@@ -1,4 +1,5 @@
 #include "editor/editor.h"
+#include "gpu/frametimings.h"
 
 #include <GLFW/glfw3.h>
 #include <imgui.h>
@@ -163,7 +164,10 @@ void Editor::frame()
       }
    }
    // Invalidate edited boxes before the renderer reads them for culling.
-   _scene_bounds.update(_document.scene(), _library, bounds_budget_ms);
+   {
+      FrameTimer timer(&FrameTimings::bounds);
+      _scene_bounds.update(_document.scene(), _library, bounds_budget_ms);
+   }
    if (_maximized)
    {
       const ImGuiViewport* main = ImGui::GetMainViewport();

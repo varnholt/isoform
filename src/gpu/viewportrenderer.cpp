@@ -1,4 +1,5 @@
 #include "gpu/viewportrenderer.h"
+#include "gpu/frametimings.h"
 
 #include <algorithm>
 #include <array>
@@ -493,6 +494,7 @@ unsigned int ViewportRenderer::colorTexture() const
 
 int ViewportRenderer::pickObject(int x, int y) const
 {
+   FrameTimer timer(&FrameTimings::pick);
    const auto pick = _impl->readPick(x, y);
    return static_cast<int>(std::lround(pick[0]));
 }
