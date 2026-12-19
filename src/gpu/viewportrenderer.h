@@ -20,6 +20,7 @@ struct ViewportCamera
 /// \brief what is drawn besides the model.
 struct ViewportSettings
 {
+   bool operator==(const ViewportSettings&) const = default;
    bool show_grid = true;
    float grid_spacing_mm = 10.0f;  //!< minor lines; every 10th line is drawn stronger
    int selected_object_id = -1;    //!< this object gets a selection outline and tint; -1 for none
@@ -68,7 +69,7 @@ public:
    const std::string& compileError() const;
 
    /// \brief draws one frame at the given size in pixels.
-   void render(int width, int height, const ViewportCamera& camera, const ViewportSettings& settings);
+   void render(int width, int height, const ViewportCamera& camera, const ViewportSettings& settings, int view = 0);
 
    /// \brief returns the GL texture holding the last frame, for ImGui::Image (origin bottom left).
    unsigned int colorTexture() const;

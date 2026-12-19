@@ -197,6 +197,14 @@ std::optional<std::filesystem::path> MainMenu::draw(EditorContext& context, bool
       ImGui::Separator();
       item(context, Command::ZoomExtents);
       item(context, Command::ZoomSelected);
+      if (ImGui::BeginMenu("      Viewport layout"))
+      {
+         for (int count : {1, 2, 4})
+         {
+            ImGui::RadioButton(count == 1 ? "Single view" : count == 2 ? "Two views" : "Four views", &context.settings.view_count, count);
+         }
+         ImGui::EndMenu();
+      }
       item(context, Command::MaximizeViewport, viewport_maximized);
       item(context, Command::ToggleGrid, context.settings.show_grid);
       item(context, Command::ToggleDraftShading, context.settings.draft_shading);
