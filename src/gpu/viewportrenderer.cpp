@@ -324,7 +324,7 @@ bool ViewportRenderer::initialize(std::string& error, bool background)
 
    // until the editor hands over a scene, and while a new one builds without the old one, an empty one shows the grid
    const auto empty_scene = generateSceneCode(Scene(), NodeLibrary(), ParameterBinding::Live);
-   return _impl->compileScene(_impl->grid_shader, empty_scene.code, error);
+   return _impl->compileScene(_impl->grid_shader, "#define GRID_ONLY\n" + empty_scene.code, error);
 }
 
 bool ViewportRenderer::setScene(const GeneratedScene& scene)

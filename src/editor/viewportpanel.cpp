@@ -147,8 +147,10 @@ glm::vec3 ViewportPanel::focusPoint() const
 void ViewportPanel::updateScene(EditorContext& context)
 {
    // New measurements let the shader skip more empty space, so they count as a change too.
-   const std::size_t bounds_count = (_bounds != nullptr) ? _bounds->objectBounds().size() : 0;
-   if ((context.document.revision() != _scene_revision) || (bounds_count != _bounds_count))
+   // Each new box changes the live parameters. Batch them so the expensive unculled
+   // scene is not redrawn on every intermediate measurement of a large model.
+   const bool bounds_ready = _bounds && _bounds->isComplete() && _waiting_for_bounds;
+   if ((context.document.revision() != _scene_revision) || bounds_ready)
    {
       // After New or Open the last scene has nothing to do with the new one, so only the grid shows until it is built.
       const bool same_document = (context.document.generation() == _scene_generation);
@@ -160,7 +162,7 @@ void ViewportPanel::updateScene(EditorContext& context)
       }
       _scene_revision = context.document.revision();
       _scene_generation = context.document.generation();
-      _bounds_count = bounds_count;
+      _waiting_for_bounds = _bounds && !_bounds->isComplete();
       const GeneratedScene generated = generateSceneCode(
          context.document.scene(), context.library, ParameterBinding::Live, (_bounds != nullptr) ? &_bounds->objectBounds() : nullptr
       );

@@ -117,7 +117,7 @@ bool Editor::shouldQuit() const
 
 bool Editor::isBusy() const
 {
-   return _stl_dialog.isBusy() || _viewport.isBuildingShader();
+   return _stl_dialog.isBusy() || _viewport.isBuildingShader() || !_scene_bounds.isComplete();
 }
 
 void Editor::post(Command command)

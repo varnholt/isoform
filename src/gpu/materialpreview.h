@@ -27,6 +27,9 @@ public:
    /// \return the texture (origin bottom left), or 0 when the material is unknown or its shader fails
    unsigned int render(const NodeLibrary& library, const std::string& material_id, int size);
 
+   // An empty optional means the program is still compiling. Zero indicates a failed build.
+   std::optional<unsigned int> pollPreview(const NodeLibrary& library, const std::string& material_id, int size);
+
    /// \brief returns the kept texture of a material, or 0 when it was not rendered yet.
    unsigned int texture(const std::string& material_id) const;
 
@@ -34,6 +37,8 @@ public:
    void clear();
 
 private:
+   unsigned int drawBall(const std::string& material_id, int size);
+   std::string _pending;
    ViewportRenderer _renderer;
    std::map<std::string, unsigned int> _textures;
    bool _ready = false;
