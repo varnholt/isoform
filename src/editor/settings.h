@@ -15,6 +15,8 @@ struct Settings
    float grid_snap_mm = 1.0f;  //!< move snap step
    float angle_snap_degrees = 15.0f;
    bool gizmo_local = false;  //!< gizmo axes follow the object instead of the world
+   bool left_collapsed = false;
+   bool right_collapsed = false;
    bool show_grid = true;
    bool draft_shading = false;        //!< the viewport always uses its quick shading
    bool draft_while_dragging = true;  //!< the viewport uses its quick shading while the view, a gizmo or a value is dragged

@@ -68,6 +68,8 @@ void Settings::load(const std::filesystem::path& path)
    grid_snap_mm = json.value("grid_snap_mm", grid_snap_mm);
    angle_snap_degrees = json.value("angle_snap_degrees", angle_snap_degrees);
    gizmo_local = json.value("gizmo_local", gizmo_local);
+   left_collapsed = json.value("left_collapsed", left_collapsed);
+   right_collapsed = json.value("right_collapsed", right_collapsed);
    show_grid = json.value("show_grid", show_grid);
    draft_shading = json.value("draft_shading", draft_shading);
    draft_while_dragging = json.value("draft_while_dragging", draft_while_dragging);
@@ -96,6 +98,8 @@ void Settings::save(const std::filesystem::path& path) const
    json["grid_snap_mm"] = grid_snap_mm;
    json["angle_snap_degrees"] = angle_snap_degrees;
    json["gizmo_local"] = gizmo_local;
+   json["left_collapsed"] = left_collapsed;
+   json["right_collapsed"] = right_collapsed;
    json["show_grid"] = show_grid;
    json["draft_shading"] = draft_shading;
    json["draft_while_dragging"] = draft_while_dragging;
