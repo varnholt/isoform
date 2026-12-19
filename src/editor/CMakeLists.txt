@@ -71,6 +71,12 @@ endif()
 # The program: main.cpp starts the window and the loop.
 add_executable(isoform WIN32 ${EMBEDDED_FONT_SOURCES} ${PROJECT_SOURCE_DIR}/src/main.cpp)
 target_link_libraries(isoform PRIVATE editor fast_gpu)
+if(WIN32)
+    target_sources(isoform PRIVATE isoform.rc)
+    target_include_directories(isoform PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    set(icon_file "${CMAKE_CURRENT_SOURCE_DIR}/isoform.ico")
+    set_source_files_properties(isoform.rc PROPERTIES OBJECT_DEPENDS "${icon_file}")
+endif()
 if(MSVC)
     # A WIN32 program without a console window that still starts in main().
     target_link_options(isoform PRIVATE /ENTRY:mainCRTStartup)

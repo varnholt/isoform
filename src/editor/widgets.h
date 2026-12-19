@@ -15,6 +15,9 @@ namespace widgets
 /// \brief returns the colour of a boolean mode: Add green, Subtract red, Intersect blue.
 ImVec4 modeColor(BooleanMode mode);
 
+constexpr float tile_rounding = 6.0f;
+int tileColumns(float available);
+
 /// \brief returns the name the user sees for a boolean mode ("Add", "Subtract", "Intersect").
 const char* modeName(BooleanMode mode);
 

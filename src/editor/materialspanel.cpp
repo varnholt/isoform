@@ -14,8 +14,6 @@ namespace
 {
 // Balls render at a fixed size and are scaled to the tile, so a resized panel never renders them again.
 constexpr int preview_pixels = 128;
-constexpr float min_tile_width = 80.0f;
-constexpr float tile_rounding = 6.0f;
 constexpr float hover_outline_alpha = 0.6f;
 constexpr float ball_inset = 4.0f;
 
@@ -96,10 +94,12 @@ bool MaterialsPanel::materialTile(const NodeType& material, float width)
    const bool hovered = ImGui::IsItemHovered();
    ImDrawList* draw = ImGui::GetWindowDrawList();
    const ImVec2 max{min.x + size.x, min.y + size.y};
-   draw->AddRectFilled(min, max, theme::color(hovered ? theme::field_hovered : theme::raised_background), theme::px(tile_rounding));
+   draw->AddRectFilled(
+      min, max, theme::color(hovered ? theme::field_hovered : theme::raised_background), theme::px(widgets::tile_rounding)
+   );
    if (hovered)
    {
-      draw->AddRect(min, max, theme::color(theme::accent, hover_outline_alpha), theme::px(tile_rounding));
+      draw->AddRect(min, max, theme::color(theme::accent, hover_outline_alpha), theme::px(widgets::tile_rounding));
    }
 
    const float inset = theme::px(ball_inset);
@@ -108,7 +108,7 @@ bool MaterialsPanel::materialTile(const NodeType& material, float width)
    if (const unsigned int texture = _preview.texture(material.id); texture != 0)
    {
       // The ball image has its origin at the bottom left, so it is drawn upside down.
-      draw->AddImageRounded(textureId(texture), ball_min, ball_max, {0, 1}, {1, 0}, IM_COL32_WHITE, theme::px(tile_rounding));
+      draw->AddImageRounded(textureId(texture), ball_min, ball_max, {0, 1}, {1, 0}, IM_COL32_WHITE, theme::px(widgets::tile_rounding));
    }
    else
    {
@@ -167,13 +167,13 @@ void MaterialsPanel::draw(EditorContext& context)
    renderMissingPreview(context);
 
    const bool has_selection = !context.document.selection().empty();
-   ImGui::TextDisabled(
-      has_selection ? "Click to give it to the selection, or drag onto a shape" : "Drag onto a shape, or select one and click"
-   );
+   ImGui::PushStyleColor(ImGuiCol_Text, theme::text_dim);
+   ImGui::TextWrapped("%s", has_selection ? "Click to apply to the selection or drag onto a shape." : "Drag a material onto a shape.");
+   ImGui::PopStyleColor();
 
    const float spacing = ImGui::GetStyle().ItemSpacing.x;
    const float available = ImGui::GetContentRegionAvail().x;
-   const int columns = std::max(1, static_cast<int>((available + spacing) / (theme::px(min_tile_width) + spacing)));
+   const int columns = widgets::tileColumns(available);
    const float width = (available - spacing * static_cast<float>(columns - 1)) / static_cast<float>(columns);
    int column = 0;
    for (const NodeType* material : materials)

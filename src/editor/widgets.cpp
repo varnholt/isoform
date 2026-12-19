@@ -13,6 +13,12 @@
 
 namespace widgets
 {
+int tileColumns(float available)
+{
+   const float spacing = ImGui::GetStyle().ItemSpacing.x;
+   return std::max(1, static_cast<int>((available + spacing) / (theme::px(92.0f) + spacing)));
+}
+
 namespace
 {
 constexpr float label_share = 0.38f;

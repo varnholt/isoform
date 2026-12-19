@@ -16,10 +16,8 @@
 
 namespace
 {
-constexpr float min_button_width = 92.0f;
 constexpr float button_height = 58.0f;
 constexpr float icon_scale = 1.45f;
-constexpr float button_rounding = 6.0f;
 constexpr float active_mode_alpha = 0.35f;
 constexpr float hover_outline_alpha = 0.6f;
 
@@ -92,10 +90,10 @@ bool tileButton(const char* id, const char* icon, const std::string& name, float
    const ImVec4 fill = held ? theme::field_active : (hovered ? theme::field_hovered : theme::raised_background);
    ImDrawList* draw = ImGui::GetWindowDrawList();
    const ImVec2 max{min.x + size.x, min.y + size.y};
-   draw->AddRectFilled(min, max, theme::color(fill), theme::px(button_rounding));
+   draw->AddRectFilled(min, max, theme::color(fill), theme::px(widgets::tile_rounding));
    if (hovered)
    {
-      draw->AddRect(min, max, theme::color(theme::accent, hover_outline_alpha), theme::px(button_rounding));
+      draw->AddRect(min, max, theme::color(theme::accent, hover_outline_alpha), theme::px(widgets::tile_rounding));
    }
 
    ImFont* font = ImGui::GetFont();
@@ -126,7 +124,7 @@ bool tileButton(const char* id, const char* icon, const std::string& name, float
 BooleanMode CreatePanel::drawModeToggle()
 {
    ImGui::AlignTextToFramePadding();
-   ImGui::TextUnformatted("Create as");
+   ImGui::TextUnformatted("Mode");
    for (const BooleanMode mode : {BooleanMode::Union, BooleanMode::Subtract, BooleanMode::Intersect})
    {
       ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
@@ -167,7 +165,7 @@ bool CreatePanel::primitiveButton(const NodeType& type, float width, bool armed)
 void CreatePanel::drawPlacementToggle()
 {
    ImGui::AlignTextToFramePadding();
-   ImGui::TextUnformatted("Click places");
+   ImGui::TextUnformatted("Place");
    for (const bool drag : {false, true})
    {
       ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
@@ -198,7 +196,7 @@ void CreatePanel::draw(EditorContext& context)
 
    const float spacing = ImGui::GetStyle().ItemSpacing.x;
    const float available = ImGui::GetContentRegionAvail().x;
-   const int columns = std::max(1, static_cast<int>((available + spacing) / (theme::px(min_button_width) + spacing)));
+   const int columns = widgets::tileColumns(available);
    const float width = (available - spacing * static_cast<float>(columns - 1)) / static_cast<float>(columns);
 
    std::string category;
