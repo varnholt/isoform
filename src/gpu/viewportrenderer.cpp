@@ -13,6 +13,7 @@
 
 #include "core/embeddedfiles.h"
 #include "core/scene.h"
+#include "gpu/imageassets.h"
 #include "gpu/gl.h"
 #include "gpu/latestshaderbuild.h"
 #include "gpu/shaderprogram.h"
@@ -31,6 +32,8 @@ constexpr auto viewport_main_line = "\n#line 1 3\n";
 constexpr GLint scene_parameter_binding = 0;
 constexpr GLuint scene_color_unit = 0;
 constexpr GLuint scene_pick_unit = 1;
+constexpr GLuint image_texture_unit = 2;
+constexpr std::size_t maximum_image_textures = 8;
 constexpr GLsizei fullscreen_triangle_vertices = 3;
 constexpr int pick_channels = 4;
 constexpr float no_hit = -1.0f;
@@ -109,6 +112,48 @@ void deleteTexture(GLuint& texture)
    }
 }
 
+void deleteImageTextures(std::array<GLuint, maximum_image_textures>& textures)
+{
+   for (auto& texture : textures)
+   {
+      deleteTexture(texture);
+   }
+}
+
+bool createImageTextures(
+   const std::vector<std::filesystem::path>& paths,
+   std::array<GLuint, maximum_image_textures>& textures,
+   std::string& error
+)
+{
+   if (paths.size() > textures.size())
+   {
+      error = "the scene uses more than 8 image textures";
+      return false;
+   }
+   for (std::size_t i = 0; i < paths.size(); ++i)
+   {
+      ImagePixels image;
+      if (!loadImagePixels(paths[i], image, error))
+      {
+         deleteImageTextures(textures);
+         return false;
+      }
+      glCreateTextures(GL_TEXTURE_2D, 1, &textures[i]);
+      glTextureStorage2D(textures[i], 1, GL_SRGB8_ALPHA8, image.width, image.height);
+      glTextureParameteri(textures[i], GL_TEXTURE_MIN_FILTER, static_cast<GLint>(GL_LINEAR));
+      glTextureParameteri(textures[i], GL_TEXTURE_MAG_FILTER, static_cast<GLint>(GL_LINEAR));
+      glTextureParameteri(textures[i], GL_TEXTURE_WRAP_S, static_cast<GLint>(GL_CLAMP_TO_EDGE));
+      glTextureParameteri(textures[i], GL_TEXTURE_WRAP_T, static_cast<GLint>(GL_CLAMP_TO_EDGE));
+      glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+      glTextureSubImage2D(
+         textures[i], 0, 0, 0, image.width, image.height, GL_RGBA, GL_UNSIGNED_BYTE, image.rgba.data()
+      );
+      glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+   }
+   return true;
+}
+
 // returns the ray through a point given in normalized device coordinates, as the viewport shader builds it
 std::pair<glm::vec3, glm::vec3> rayThrough(const glm::mat4& inverse_view_projection, const glm::vec2& ndc)
 {
@@ -157,6 +202,11 @@ struct ViewportRenderer::Impl : ViewTargets
 
    GLuint vertex_array = 0;
    GLuint parameter_buffer = 0;
+   std::array<GLuint, maximum_image_textures> image_textures{};
+   std::vector<std::filesystem::path> image_paths;
+   std::array<GLuint, maximum_image_textures> pending_image_textures{};
+   std::vector<std::filesystem::path> pending_image_paths;
+   bool has_pending_image_textures = false;
 
    std::array<ViewTargets, 4> saved;
    int current = 0;
@@ -166,6 +216,10 @@ struct ViewportRenderer::Impl : ViewTargets
    bool compileScene(SceneShader& shader, const std::string& code, std::string& log);
    void resizeTargets(const glm::ivec2& scene, const glm::ivec2& output);
    void uploadParameters(const std::vector<float>& parameters);
+   void installImageTextures(
+      std::array<GLuint, maximum_image_textures>& textures,
+      const std::vector<std::filesystem::path>& paths
+   );
    glm::ivec2 sceneTexel(int x, int y) const;
    std::array<GLfloat, pick_channels> readPick(int x, int y) const;
    void release();
@@ -219,6 +273,18 @@ void ViewportRenderer::Impl::uploadParameters(const std::vector<float>& paramete
    glNamedBufferData(parameter_buffer, static_cast<GLsizeiptr>(count * sizeof(float)), data, GL_DYNAMIC_DRAW);
 }
 
+void ViewportRenderer::Impl::installImageTextures(
+   std::array<GLuint, maximum_image_textures>& textures,
+   const std::vector<std::filesystem::path>& paths
+)
+{
+   deleteImageTextures(image_textures);
+   image_textures = std::move(textures);
+   image_paths = paths;
+   textures.fill(0);
+   ++revision;
+}
+
 glm::ivec2 ViewportRenderer::Impl::sceneTexel(int x, int y) const
 {
    // viewport pixels have their origin top left, textures bottom left; the scene image may be smaller
@@ -258,6 +324,8 @@ void ViewportRenderer::Impl::select(int view)
 
 void ViewportRenderer::Impl::release()
 {
+   deleteImageTextures(image_textures);
+   deleteImageTextures(pending_image_textures);
    std::swap(static_cast<ViewTargets&>(*this), saved.at(current));
    for (auto& target : saved)
    {
@@ -333,10 +401,20 @@ bool ViewportRenderer::initialize(std::string& error, bool background)
 bool ViewportRenderer::setScene(const GeneratedScene& scene)
 {
    _impl->background.cancel();
+   deleteImageTextures(_impl->pending_image_textures);
+   _impl->pending_image_paths.clear();
+   _impl->has_pending_image_textures = false;
+   const bool textures_changed = scene.image_paths != _impl->image_paths;
+   std::array<GLuint, maximum_image_textures> new_textures{};
+   if (textures_changed && !createImageTextures(scene.image_paths, new_textures, _impl->compile_error))
+   {
+      return false;
+   }
    if (scene.code != _impl->scene_shader.code)
    {
       if (scene.code == _impl->failed_code)
       {
+         deleteImageTextures(new_textures);
          return false;
       }
       std::string log;
@@ -345,17 +423,26 @@ bool ViewportRenderer::setScene(const GeneratedScene& scene)
          // the parameters belong to the new code, so the old program keeps its old parameters too
          _impl->failed_code = scene.code;
          _impl->compile_error = log;
+         deleteImageTextures(new_textures);
          return false;
       }
       _impl->failed_code.clear();
       _impl->compile_error.clear();
    }
+   if (textures_changed)
+   {
+      _impl->installImageTextures(new_textures, scene.image_paths);
+   }
+   _impl->compile_error.clear();
    _impl->uploadParameters(scene.parameters);
    return true;
 }
 
 bool ViewportRenderer::requestScene(const GeneratedScene& scene, bool keep_previous)
 {
+   deleteImageTextures(_impl->pending_image_textures);
+   _impl->pending_image_paths.clear();
+   _impl->has_pending_image_textures = false;
    if (!keep_previous)
    {
       ++_impl->revision;
@@ -365,6 +452,16 @@ bool ViewportRenderer::requestScene(const GeneratedScene& scene, bool keep_previ
    {
       // the program in use fits, so whatever was building is outdated
       _impl->background.cancel();
+      if (scene.image_paths != _impl->image_paths)
+      {
+         std::array<GLuint, maximum_image_textures> new_textures{};
+         if (!createImageTextures(scene.image_paths, new_textures, _impl->compile_error))
+         {
+            return false;
+         }
+         _impl->installImageTextures(new_textures, scene.image_paths);
+      }
+      _impl->compile_error.clear();
       _impl->uploadParameters(scene.parameters);
       return true;
    }
@@ -372,6 +469,15 @@ bool ViewportRenderer::requestScene(const GeneratedScene& scene, bool keep_previ
    {
       _impl->background.cancel();
       return false;
+   }
+   if (scene.image_paths != _impl->image_paths)
+   {
+      if (!createImageTextures(scene.image_paths, _impl->pending_image_textures, _impl->compile_error))
+      {
+         return false;
+      }
+      _impl->pending_image_paths = scene.image_paths;
+      _impl->has_pending_image_textures = true;
    }
    // the program in use keeps its own parameters until the new one is ready
    _impl->background.request(scene.code);
@@ -388,11 +494,20 @@ std::optional<bool> ViewportRenderer::pollScene()
    }
    if (!result->program.isValid())
    {
+      deleteImageTextures(_impl->pending_image_textures);
+      _impl->pending_image_paths.clear();
+      _impl->has_pending_image_textures = false;
       _impl->failed_code = result->code;
       _impl->compile_error = result->log;
       return false;
    }
    _impl->scene_shader.take(std::move(result->program), result->code);
+   if (_impl->has_pending_image_textures)
+   {
+      _impl->installImageTextures(_impl->pending_image_textures, _impl->pending_image_paths);
+      _impl->pending_image_paths.clear();
+      _impl->has_pending_image_textures = false;
+   }
    _impl->uploadParameters(_impl->background_parameters);
    _impl->failed_code.clear();
    _impl->compile_error.clear();
@@ -462,6 +577,10 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
    glProgramUniform1i(scene_program, scene_uniforms.hovered_id, settings.hovered_object_id);
    glProgramUniform1i(scene_program, scene_uniforms.draft, settings.draft ? 1 : 0);
    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, scene_parameter_binding, _impl->parameter_buffer);
+   for (std::size_t i = 0; i < _impl->image_textures.size(); ++i)
+   {
+      glBindTextureUnit(image_texture_unit + static_cast<GLuint>(i), _impl->image_textures[i]);
+   }
    glBindFramebuffer(GL_FRAMEBUFFER, _impl->scene_framebuffer);
    glViewport(0, 0, scene_size.x, scene_size.y);
    glUseProgram(scene_program);
@@ -484,6 +603,10 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
    glUseProgram(0);
    glBindTextureUnit(scene_color_unit, 0);
    glBindTextureUnit(scene_pick_unit, 0);
+   for (std::size_t i = 0; i < _impl->image_textures.size(); ++i)
+   {
+      glBindTextureUnit(image_texture_unit + static_cast<GLuint>(i), 0);
+   }
    glBindFramebuffer(GL_FRAMEBUFFER, 0);
    glBindVertexArray(0);
 

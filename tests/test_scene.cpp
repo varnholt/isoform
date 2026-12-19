@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 #include <glm/gtc/matrix_transform.hpp>
 
 #include "check.h"
@@ -387,6 +388,38 @@ TEST_CASE(sceneFileSavesAndLoads)
    CHECK(loadScene(path, f.library, loaded, error));
    CHECK((loaded.find(1) != nullptr) && (loaded.find(1)->name == "Sphere 1"));
    std::filesystem::remove(path);
+}
+
+TEST_CASE(imageAssetPathsAreRelativeToTheSceneFile)
+{
+   Fixture f;
+   const auto directory = std::filesystem::temp_directory_path() / "isoform_image_asset_paths";
+   const auto assets = directory / "textures";
+   std::filesystem::create_directories(assets);
+   const auto asset = assets / "reference.png";
+   std::ofstream(asset, std::ios::binary) << "not decoded by scene serialization";
+
+   const int id = f.addShape(*f.box);
+   MaterialLayer layer;
+   layer.look = NodeInstance::fromType(*f.library.find("image"));
+   layer.image_path = asset;
+   f.scene.find(id)->material = {layer};
+   const auto scene_path = directory / "model.isoform";
+   std::string error;
+   CHECK(saveScene(scene_path, f.scene, f.library, error));
+
+   const auto json = nlohmann::json::parse(std::ifstream(scene_path));
+   CHECK(json["objects"][0]["material"][0]["image"] == "textures/reference.png");
+
+   Scene loaded;
+   CHECK(loadScene(scene_path, f.library, loaded, error));
+   CHECK(loaded.asset_directory == std::filesystem::absolute(directory));
+   CHECK(loaded.find(id)->material[0].image_path == std::filesystem::path("textures/reference.png"));
+   const auto generated = generateSceneCode(loaded, f.library, ParameterBinding::Live);
+   CHECK(generated.image_paths.size() == 1);
+   CHECK(generated.image_paths[0] == std::filesystem::absolute(asset));
+
+   std::filesystem::remove_all(directory);
 }
 
 TEST_CASE(sceneCheckNamesHandWrittenMistakes)

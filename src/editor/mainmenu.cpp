@@ -10,6 +10,7 @@
 #include "editor/scenecommands.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
+#include "editor/filedialog.h"
 
 namespace
 {
@@ -121,6 +122,17 @@ void MainMenu::createMenu(EditorContext& context)
    if (ImGui::MenuItem("Empty Group"))
    {
       scenecommands::createGroup(context.document, context.library);
+   }
+   if (ImGui::MenuItem("Reference Image Plane..."))
+   {
+      if (const auto path = askForFileToOpen(FileKind::Image))
+      {
+         std::string error;
+         if (scenecommands::createReferenceImage(context.document, context.library, *path, context.focus_point(), error) == 0)
+         {
+            context.log.add(LogWindow::Level::Error, "Reference image: " + error);
+         }
+      }
    }
    ImGui::EndMenu();
 }

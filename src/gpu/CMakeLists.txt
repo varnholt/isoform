@@ -13,6 +13,8 @@ add_library(
     gl.h
     gpufence.cpp
     gpufence.h
+    imageassets.cpp
+    imageassets.h
     latestshaderbuild.cpp
     latestshaderbuild.h
     materialpreview.cpp
@@ -28,6 +30,7 @@ add_library(
     volumesampler.cpp
     volumesampler.h)
 target_link_libraries(gpu PUBLIC core glfw OpenGL::GL)
+target_include_directories(gpu PRIVATE ${stb_SOURCE_DIR})
 
 # Asks laptops with two graphics chips for the faster one. Its source is compiled into every program
 # linking it.

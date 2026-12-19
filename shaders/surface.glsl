@@ -10,6 +10,46 @@
 //                                                         0 on flat faces; width in mm is how far an edge reaches
 //   float surfaceOcclusion(vec3 p, vec3 n, float reach)   0 in the open, towards 1 in cavities narrower than reach (mm)
 
+#ifdef ISOFORM_IMAGE_TEXTURES
+layout(binding = 2) uniform sampler2D isoform_image_0;
+layout(binding = 3) uniform sampler2D isoform_image_1;
+layout(binding = 4) uniform sampler2D isoform_image_2;
+layout(binding = 5) uniform sampler2D isoform_image_3;
+layout(binding = 6) uniform sampler2D isoform_image_4;
+layout(binding = 7) uniform sampler2D isoform_image_5;
+layout(binding = 8) uniform sampler2D isoform_image_6;
+layout(binding = 9) uniform sampler2D isoform_image_7;
+
+vec4 sampleMaterialImage(int image_index, vec2 uv)
+{
+   switch (image_index)
+   {
+      case 0:
+         return texture(isoform_image_0, uv);
+      case 1:
+         return texture(isoform_image_1, uv);
+      case 2:
+         return texture(isoform_image_2, uv);
+      case 3:
+         return texture(isoform_image_3, uv);
+      case 4:
+         return texture(isoform_image_4, uv);
+      case 5:
+         return texture(isoform_image_5, uv);
+      case 6:
+         return texture(isoform_image_6, uv);
+      case 7:
+         return texture(isoform_image_7, uv);
+   }
+   return vec4(1.0, 0.0, 1.0, 1.0);
+}
+#else
+vec4 sampleMaterialImage(int image_index, vec2 uv)
+{
+   return vec4(1.0, 0.0, 1.0, 1.0);
+}
+#endif
+
 struct SurfaceInfo
 {
    vec3 position;  // world, mm

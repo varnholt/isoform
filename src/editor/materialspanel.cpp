@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "editor/scenecommands.h"
+#include "editor/filedialog.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
 
@@ -29,6 +30,10 @@ std::string libraryKey(const std::vector<const NodeType*>& materials)
 
 std::string tooltipFor(const NodeType& material)
 {
+   if (material.id == "image")
+   {
+      return "Image Texture\n\nClick or drag onto a shape, then choose an image file to assign it.";
+   }
    return material.name +
           "\n\nClick: give it to the selected shapes\nDrag onto a shape in the viewport or in the Scene list: give it to that "
           "shape (a group: every shape in it)\nHold Shift: add it as a layer on the edges instead of replacing the base";
@@ -37,6 +42,25 @@ std::string tooltipFor(const NodeType& material)
 ImTextureID textureId(unsigned int texture)
 {
    return static_cast<ImTextureID>(static_cast<std::intptr_t>(texture));
+}
+
+void applyMaterial(EditorContext& context, int object_id, const NodeType& material, bool on_edges)
+{
+   if (material.id != "image")
+   {
+      scenecommands::applyMaterial(context.document, context.library, object_id, material, on_edges);
+      return;
+   }
+   const auto path = askForFileToOpen(FileKind::Image);
+   if (!path)
+   {
+      return;
+   }
+   std::string error;
+   if (!scenecommands::applyImageMaterial(context.document, context.library, object_id, *path, on_edges, error))
+   {
+      context.log.add(LogWindow::Level::Error, "Image material: " + error);
+   }
 }
 }  // namespace
 
@@ -58,7 +82,7 @@ bool acceptMaterialDrop(EditorContext& context, int object_id, bool draw_rect)
    const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(material_payload, flags);
    if ((payload != nullptr) && payload->IsDelivery())
    {
-      scenecommands::applyMaterial(context.document, context.library, object_id, *material, on_edges);
+      applyMaterial(context, object_id, *material, on_edges);
    }
    const std::string& name = context.document.scene().find(object_id)->name;
    context.hint = on_edges ? ("Drop: add " + material->name + " on the edges of " + name)
@@ -135,9 +159,27 @@ bool MaterialsPanel::materialTile(const NodeType& material, float width)
 void MaterialsPanel::applyToSelection(EditorContext& context, const NodeType& material)
 {
    const bool on_edges = ImGui::GetIO().KeyShift;
-   for (const int id : scenecommands::topLevelSelection(context.document))
+   const auto selection = scenecommands::topLevelSelection(context.document);
+   if (material.id == "image")
    {
-      scenecommands::applyMaterial(context.document, context.library, id, material, on_edges);
+      const auto path = askForFileToOpen(FileKind::Image);
+      if (!path)
+      {
+         return;
+      }
+      for (const int id : selection)
+      {
+         std::string error;
+         if (!scenecommands::applyImageMaterial(context.document, context.library, id, *path, on_edges, error))
+         {
+            context.log.add(LogWindow::Level::Error, "Image material: " + error);
+         }
+      }
+      return;
+   }
+   for (const int id : selection)
+   {
+      applyMaterial(context, id, material, on_edges);
    }
 }
 

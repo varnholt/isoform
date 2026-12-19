@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <fstream>
+#include <system_error>
 
 namespace
 {
@@ -15,6 +16,30 @@ constexpr auto kind_shape = "shape";
 constexpr auto kind_group = "group";
 
 using json = nlohmann::json;
+
+std::string storedAssetPath(
+   const std::filesystem::path& asset,
+   const std::filesystem::path& source_directory,
+   const std::filesystem::path& output_directory
+)
+{
+   if (asset.empty())
+   {
+      return {};
+   }
+   if (asset.is_relative() && source_directory.empty())
+   {
+      return asset.generic_string();
+   }
+   const auto absolute_asset = asset.is_absolute() ? asset : source_directory / asset;
+   if (output_directory.empty())
+   {
+      return absolute_asset.generic_string();
+   }
+   std::error_code error;
+   const auto relative = std::filesystem::relative(absolute_asset, output_directory, error);
+   return error ? absolute_asset.generic_string() : relative.generic_string();
+}
 
 json vectorToJson(const glm::vec3& value)
 {
@@ -196,7 +221,12 @@ NodeInstance nodeFromJson(const json& data, const NodeLibrary& library)
    return node;
 }
 
-json objectToJson(const SceneObject& object, const NodeLibrary& library)
+json objectToJson(
+   const SceneObject& object,
+   const NodeLibrary& library,
+   const std::filesystem::path& asset_directory,
+   const std::filesystem::path& output_directory
+)
 {
    json result;
    result["id"] = object.id;
@@ -230,6 +260,10 @@ json objectToJson(const SceneObject& object, const NodeLibrary& library)
             {"invert_mask", layer.invert_mask},
             {"space", materialSpaceName(layer.space)}
          };
+         if (!layer.image_path.empty())
+         {
+            entry["image"] = storedAssetPath(layer.image_path, asset_directory, output_directory);
+         }
          if (!layer.mask.type_id.empty())
          {
             entry["mask"] = nodeToJson(layer.mask, library);
@@ -243,7 +277,7 @@ json objectToJson(const SceneObject& object, const NodeLibrary& library)
       auto children = json::array();
       for (const auto& child : object.children)
       {
-         children.push_back(objectToJson(child, library));
+         children.push_back(objectToJson(child, library, asset_directory, output_directory));
       }
       result["children"] = children;
    }
@@ -299,6 +333,7 @@ bool objectFromJson(const json& data, const NodeLibrary& library, SceneObject& o
             }
             layer.amount = entry.value("amount", 1.0f);
             layer.invert_mask = entry.value("invert_mask", false);
+            layer.image_path = entry.value("image", std::string());
             // layers from before the setting followed the modifiers; keep their look
             layer.space = materialSpaceFromName(entry.value("space", std::string())).value_or(MaterialSpace::FollowModifiers);
             object.material.push_back(std::move(layer));
@@ -342,12 +377,16 @@ void collectIds(const SceneObject& object, std::vector<int>& ids)
 }
 }  // namespace
 
-nlohmann::json sceneToJson(const Scene& scene, const NodeLibrary& library)
+nlohmann::json sceneToJson(
+   const Scene& scene,
+   const NodeLibrary& library,
+   const std::filesystem::path& output_directory
+)
 {
    auto objects = json::array();
    for (const auto& child : scene.root().children)
    {
-      objects.push_back(objectToJson(child, library));
+      objects.push_back(objectToJson(child, library, scene.asset_directory, output_directory));
    }
 
    json result;
@@ -421,7 +460,9 @@ bool saveScene(const std::filesystem::path& path, const Scene& scene, const Node
       error = "cannot write " + path.generic_string();
       return false;
    }
-   stream << sceneToJson(scene, library).dump(json_indent) << '\n';
+   std::error_code path_error;
+   const auto output_directory = std::filesystem::absolute(path, path_error).parent_path();
+   stream << sceneToJson(scene, library, path_error ? path.parent_path() : output_directory).dump(json_indent) << '\n';
    if (!stream)
    {
       error = "writing " + path.generic_string() + " failed";
@@ -444,5 +485,15 @@ bool loadScene(const std::filesystem::path& path, const NodeLibrary& library, Sc
       error = path.generic_string() + " is not valid JSON";
       return false;
    }
-   return sceneFromJson(data, library, scene, error);
+   if (!sceneFromJson(data, library, scene, error))
+   {
+      return false;
+   }
+   std::error_code path_error;
+   scene.asset_directory = std::filesystem::absolute(path, path_error).parent_path();
+   if (path_error)
+   {
+      scene.asset_directory = path.parent_path();
+   }
+   return true;
 }

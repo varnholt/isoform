@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 
 #include "check.h"
@@ -111,7 +112,9 @@ Scene sceneWithEveryNode(const NodeLibrary& library)
    // every material and mask as a layer on the warped shape, laid out in each space in turn
    constexpr MaterialSpace spaces[] = {MaterialSpace::Object, MaterialSpace::FollowModifiers, MaterialSpace::World};
    const auto masks = library.ofKind(NodeKind::Mask);
-   const auto materials = library.ofKind(NodeKind::Material);
+   const auto all_materials = library.ofKind(NodeKind::Material);
+   std::vector<const NodeType*> materials;
+   std::ranges::copy_if(all_materials, std::back_inserter(materials), [](const NodeType* material) { return material->id != "image"; });
    first_shape = &scene.root().children.front().children.front();
    first_shape->material.clear();
    for (auto i = 0u; i < std::max(materials.size(), masks.size()); ++i)
@@ -140,6 +143,31 @@ void dumpForValidation(const std::string& file_name, const std::string& text)
    std::ofstream(std::filesystem::path(folder) / file_name) << text;
 }
 }  // namespace
+
+TEST_CASE(shaderGeneratorBindsImageMaterialsAndReportsBakedLimit)
+{
+   const auto library = embeddedLibrary();
+   Scene scene;
+   scene.asset_directory = std::filesystem::temp_directory_path() / "isoform-image-test";
+   const int id = addShape(scene, library, "box", "union");
+   MaterialLayer layer;
+   layer.look = NodeInstance::fromType(*library.find("image"));
+   layer.image_path = "reference.png";
+   scene.find(id)->material = {layer};
+
+   const auto live = generateSceneCode(scene, library, ParameterBinding::Live);
+   CHECK(live.errors.empty());
+   CHECK(live.image_paths.size() == 1);
+   CHECK(live.image_paths[0] == scene.asset_directory / "reference.png");
+   CHECK(contains(live.code, "ISOFORM_IMAGE_TEXTURES"));
+   CHECK(contains(live.code, "sampleMaterialImage"));
+
+   const auto baked = generateSceneCode(scene, library, ParameterBinding::Baked);
+   CHECK(baked.errors.size() == 1);
+   CHECK(contains(baked.errors.front(), "not supported by baked shaders"));
+   CHECK(baked.image_paths.empty());
+   CHECK(!contains(baked.code, "#define ISOFORM_IMAGE_TEXTURES 1"));
+}
 
 TEST_CASE(shaderGeneratorLiveValueChangesKeepTheCode)
 {

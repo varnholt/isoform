@@ -1,0 +1,88 @@
+{
+ "format": "isoform-scene",
+ "version": 1,
+ "next_id": 2,
+ "objects": [
+  {
+   "id": 1,
+   "name": "Steam Deck",
+   "operation": {"type": "union"},
+   "transform": {"position": [0, 0, 0], "rotation_degrees": [90, 0, 0], "scale": [1, 1, 1]},
+   "shape": {"type": "steam_deck", "values": {}},
+   "material": [
+    {"look": {"type": "plastic", "values": {"color": [0.03, 0.032, 0.035], "roughness": 0.5, "grain": 0.35, "scuffs": 0.22}}},
+    {
+     "look": {"type": "basic", "values": {"color": [0.004, 0.005, 0.007], "roughness": 0.05, "metallic": 0.0}},
+     "mask": {"type": "deck_glass", "values": {}},
+     "amount": 1.0,
+     "invert_mask": false,
+     "space": "object"
+    },
+    {
+     "look": {"type": "plastic", "values": {"color": [0.021, 0.023, 0.026], "roughness": 0.34, "grain": 0.18, "scuffs": 0.1}},
+     "mask": {"type": "deck_controls", "values": {}},
+     "amount": 1.0,
+     "invert_mask": false,
+     "space": "object"
+    },
+    {
+     "look": {"type": "trackpad", "values": {"color": [0.05, 0.053, 0.057], "roughness": 0.78, "texture": 0.35}},
+     "mask": {"type": "deck_trackpads", "values": {}},
+     "amount": 1.0,
+     "invert_mask": false,
+     "space": "object"
+    },
+    {
+     "look": {"type": "image", "values": {"uv_scale": [0.0065919565, 0.0105042017], "uv_offset": [0.5, 0.5], "roughness": 0.12, "emission": 0.75}},
+     "image": "assets/steam_deck_screen.png",
+     "mask": {"type": "deck_display", "values": {}},
+     "amount": 1.0,
+     "invert_mask": false,
+     "space": "object"
+    },
+    {
+     "look": {"type": "basic", "values": {"color": [0.74, 0.76, 0.78], "roughness": 0.5, "metallic": 0.0}},
+     "mask": {"type": "deck_glyphs", "values": {}},
+     "amount": 1.0,
+     "invert_mask": false,
+     "space": "object"
+    },
+    {
+     "look": {"type": "basic", "values": {"color": [0.07, 0.075, 0.08], "roughness": 0.32, "metallic": 0.85}},
+     "mask": {"type": "deck_metal", "values": {}},
+     "amount": 1.0,
+     "invert_mask": false,
+     "space": "object"
+    },
+    {
+     "look": {"type": "glow", "values": {"color": [0.55, 0.72, 1.0], "strength": 0.9}},
+     "mask": {"type": "deck_led", "values": {}},
+     "amount": 1.0,
+     "invert_mask": false,
+     "space": "object"
+    },
+    {
+     "look": {"type": "plastic", "values": {"color": [0.05, 0.053, 0.057], "roughness": 0.45, "grain": 0.1, "scuffs": 0.0}},
+     "mask": {"type": "deck_logo", "values": {}},
+     "amount": 1.0,
+     "invert_mask": false,
+     "space": "object"
+    },
+    {
+     "look": {"type": "basic", "values": {"color": [0.012, 0.014, 0.016], "roughness": 0.85, "metallic": 0.0}},
+     "mask": {"type": "deck_back_seam", "values": {}},
+     "amount": 1.0,
+     "invert_mask": false,
+     "space": "object"
+    },
+    {
+     "look": {"type": "basic", "values": {"color": [0.12, 0.125, 0.13], "roughness": 0.38, "metallic": 0.6}},
+     "mask": {"type": "deck_back_screws", "values": {}},
+     "amount": 1.0,
+     "invert_mask": false,
+     "space": "object"
+    }
+   ]
+  }
+ ]
+}

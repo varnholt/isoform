@@ -1,8 +1,10 @@
 #ifndef SCENECOMMANDS_H
 #define SCENECOMMANDS_H
 
+#include <filesystem>
 #include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
+#include <string>
 
 #include "core/nodelibrary.h"
 #include "core/scene.h"
@@ -53,6 +55,16 @@ int createShape(
    const glm::vec3& world_position
 );
 
+/// \brief adds a textured image plane behind the current focus point for use as a modelling reference.
+/// \return the new object id, or 0 with an error when the image or required nodes are unavailable
+int createReferenceImage(
+   Document& document,
+   const NodeLibrary& library,
+   const std::filesystem::path& image_path,
+   const glm::vec3& focus,
+   std::string& error
+);
+
 /// \brief creates an empty group at the same place a shape would go and selects it.
 int createGroup(Document& document, const NodeLibrary& library);
 
@@ -88,6 +100,16 @@ bool moveObject(Document& document, int id, int parent_id, int index);
 /// layers gets it as its base either way.
 /// \return false when the id is unknown
 bool applyMaterial(Document& document, const NodeLibrary& library, int id, const NodeType& material, bool on_edges);
+
+/// \brief assigns an image to the built-in image material and validates the source asset.
+bool applyImageMaterial(
+   Document& document,
+   const NodeLibrary& library,
+   int id,
+   const std::filesystem::path& image_path,
+   bool on_edges,
+   std::string& error
+);
 }  // namespace scenecommands
 
 #endif  // SCENECOMMANDS_H

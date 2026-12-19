@@ -9,6 +9,7 @@
 enum class FileKind
 {
    Scene,        //!< .isoform
+   Image,        //!< .png, .jpg and similar textures
    ShaderCode,   //!< .glsl
    PrintedMesh,  //!< .stl
 };

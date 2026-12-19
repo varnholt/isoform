@@ -1,6 +1,7 @@
 #ifndef SHADERGENERATOR_H
 #define SHADERGENERATOR_H
 
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -41,6 +42,7 @@ struct GeneratedScene
    std::vector<float> parameters;       //!< Live mode: the contents of P[]; empty in Baked mode
    std::vector<std::string> errors;     //!< unknown node types and similar; the affected objects are left out
    std::vector<int> volume_object_ids;  //!< voxel objects in texture-unit order (Live mode)
+   std::vector<std::filesystem::path> image_paths;  //!< image assets in texture-unit order (Live mode)
 };
 
 /// \brief builds the GLSL for the visible part of a scene.

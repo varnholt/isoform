@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <limits>
 #include <map>
 #include <optional>
@@ -34,6 +35,7 @@ constexpr auto matrix_size = 16;
 constexpr auto large_literal = 1e30f;  // stands in for infinite values, which GLSL cannot spell
 constexpr auto short_precision = 6;    // digits tried first, so typical values stay readable
 constexpr auto full_precision = 9;     // digits that always give back the same float
+constexpr std::size_t maximum_image_textures = 8;
 
 // a skipped object's box is grown by this share of its diagonal plus a minimum, so measuring and rounding errors never
 // let the box cut into the object
@@ -305,6 +307,7 @@ public:
 
    GeneratedScene build(const Scene& scene)
    {
+      _asset_directory = scene.asset_directory;
       const auto& root = scene.root();
       const auto root_included = emitObject(root, CullContext{});
       const auto root_name = std::to_string(root.id);
@@ -313,6 +316,7 @@ public:
       if (_binding == ParameterBinding::Live)
       {
          code += "layout(std430, binding = 0) readonly buffer SceneParameters\n{\n   float P[];\n};\n\n";
+         code += "#define ISOFORM_IMAGE_TEXTURES 1\n";
       }
       code +=
          "struct Surface\n{\n   float distance;\n   vec3 color;\n   float roughness;\n   float metallic;\n   vec3 emission;\n   "
@@ -333,6 +337,7 @@ public:
       result.code = std::move(code);
       result.parameters = std::move(_parameters);
       result.errors = std::move(_errors);
+      result.image_paths = std::move(_image_paths);
       return result;
    }
 
@@ -490,6 +495,46 @@ private:
    void addError(const SceneObject& object, const std::string& message)
    {
       _errors.push_back("object \"" + object.name + "\" (id " + std::to_string(object.id) + "): " + message);
+   }
+
+   int imageIndex(const SceneObject& object, const MaterialLayer& layer)
+   {
+      if (layer.image_path.empty())
+      {
+         addError(object, "image material has no image assigned");
+         return -1;
+      }
+      if (_binding == ParameterBinding::Baked)
+      {
+         addError(object, "image materials are not supported by baked shaders");
+         return -1;
+      }
+      auto path = layer.image_path;
+      if (path.is_relative() && !_asset_directory.empty())
+      {
+         path = _asset_directory / path;
+      }
+      std::error_code error;
+      path = std::filesystem::absolute(path, error).lexically_normal();
+      if (error)
+      {
+         addError(object, "cannot resolve image path \"" + layer.image_path.generic_string() + "\"");
+         return -1;
+      }
+      const auto key = path.generic_string();
+      if (const auto found = _image_indices.find(key); found != _image_indices.end())
+      {
+         return found->second;
+      }
+      if (_image_paths.size() >= maximum_image_textures)
+      {
+         addError(object, "the scene uses more than 8 image textures");
+         return -1;
+      }
+      const auto index = static_cast<int>(_image_paths.size());
+      _image_indices.emplace(key, index);
+      _image_paths.push_back(std::move(path));
+      return index;
    }
 
    /// \brief finds a node's type and checks it has the right kind; reports an error otherwise.
@@ -1127,8 +1172,18 @@ private:
             continue;
          }
          const auto layer_info = info(layer.space);
+         NodeInstance look_instance = layer.look;
+         if (look_type->id == "image")
+         {
+            const auto index = imageIndex(object, layer);
+            const auto parameter = look_type->parameterIndex("image_index");
+            if (parameter >= 0 && static_cast<std::size_t>(parameter) < look_instance.values.size())
+            {
+               look_instance.values[static_cast<std::size_t>(parameter)].x = static_cast<float>(std::max(index, 0));
+            }
+         }
          const auto look_call =
-            entryFunctionName(*look_type, "material") + "(" + layer_info + makeCall(*look_type, layer.look).arguments + ")";
+            entryFunctionName(*look_type, "material") + "(" + layer_info + makeCall(*look_type, look_instance).arguments + ")";
          if (layers.empty() && (base == default_look))
          {
             base = look_call;
@@ -1174,6 +1229,7 @@ private:
    const NodeLibrary& _library;
    ParameterBinding _binding;
    const ObjectBoundsMap* _bounds = nullptr;
+   std::filesystem::path _asset_directory;
    // filled lazily while names are handed out, also from const code paths; argument order must not matter
    mutable std::map<std::string, const NodeType*> _used_types;  //!< sorted by id, so the code order depends on structure only
    mutable std::map<std::string, std::string> _tokens;          //!< node id -> identifier token in function names
@@ -1184,6 +1240,8 @@ private:
    std::vector<float> _baked_points;  //!< Baked mode: the point lists, written as a constant array
    bool _uses_point_lists = false;
    std::vector<std::string> _errors;
+   std::map<std::string, int> _image_indices;
+   std::vector<std::filesystem::path> _image_paths;
 };
 }  // namespace
 
@@ -1214,6 +1272,7 @@ GeneratedScene generateObjectCode(const Scene& scene, const NodeLibrary& library
       branch = std::move(ancestor);
    }
    Scene single;
+   single.asset_directory = scene.asset_directory;
    single.root() = std::move(branch);
    return generateSceneCode(single, library, ParameterBinding::Live);
 }

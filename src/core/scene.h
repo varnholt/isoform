@@ -1,6 +1,7 @@
 #ifndef SCENE_H
 #define SCENE_H
 
+#include <filesystem>
 #include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
 #include <memory>
@@ -54,6 +55,7 @@ struct MaterialLayer
 {
    NodeInstance look;  //!< a material node
    NodeInstance mask;  //!< a mask node; an empty type id means everywhere
+   std::filesystem::path image_path;  //!< external image used by image-backed material nodes
    float amount = 1.0f;
    bool invert_mask = false;                     //!< the layer shows where the mask is 0; look.enabled switches the layer off
    MaterialSpace space = MaterialSpace::Object;  //!< where the look and the mask are laid out
@@ -93,6 +95,8 @@ class Scene
 {
 public:
    Scene();
+
+   std::filesystem::path asset_directory;  //!< base directory for relative external assets; not serialized
 
    /// \brief returns the root group (id 0); it has no operation and is never shown in the tree itself.
    SceneObject& root();

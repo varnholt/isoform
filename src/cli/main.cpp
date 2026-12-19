@@ -6,6 +6,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <nlohmann/json.hpp>
@@ -155,6 +156,12 @@ LoadedScene loadAndCheck(const std::string& path, const NodeLibrary& library)
    {
       result.problems.push_back(error);
       return result;
+   }
+   std::error_code path_error;
+   result.scene.asset_directory = std::filesystem::absolute(path, path_error).parent_path();
+   if (path_error)
+   {
+      result.scene.asset_directory = std::filesystem::path(path).parent_path();
    }
    for (const auto& message : generateSceneCode(result.scene, library, ParameterBinding::Live).errors)
    {

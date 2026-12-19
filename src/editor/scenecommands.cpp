@@ -6,6 +6,8 @@
 #include <map>
 #include <string>
 
+#include "gpu/imageassets.h"
+
 namespace scenecommands
 {
 namespace
@@ -15,6 +17,9 @@ const char* const sharp_blend = "sharp";
 // box makes the coarse search cells larger, and modifiers that shrink distances (Twist, Bend) then read as
 // surface far away from the object.
 constexpr float search_margin_mm = 300.0f;
+constexpr float reference_image_width_mm = 300.0f;
+constexpr float reference_image_offset_mm = 50.0f;
+constexpr float reference_image_depth_mm = 0.1f;
 
 void collectOrigins(const Scene& scene, const SceneObject& group, Bounds& box)
 {
@@ -118,11 +123,17 @@ const NodeType* defaultOperation(const NodeLibrary& library, BooleanMode mode)
    return operation;
 }
 
-void applyMaterialTo(SceneObject& object, const NodeLibrary& library, const NodeType& material, bool on_edges)
+void applyMaterialTo(
+   SceneObject& object,
+   const NodeLibrary& library,
+   const NodeType& material,
+   bool on_edges,
+   const std::filesystem::path* image_path = nullptr
+)
 {
    for (SceneObject& child : object.children)
    {
-      applyMaterialTo(child, library, material, on_edges);
+      applyMaterialTo(child, library, material, on_edges, image_path);
    }
    if (object.kind != SceneObject::Kind::Shape)
    {
@@ -133,6 +144,10 @@ void applyMaterialTo(SceneObject& object, const NodeLibrary& library, const Node
    {
       MaterialLayer layer;
       layer.look = NodeInstance::fromType(material);
+      if (image_path != nullptr)
+      {
+         layer.image_path = *image_path;
+      }
       layer.mask = NodeInstance::fromType(*edges);
       object.material.push_back(std::move(layer));
       return;
@@ -142,6 +157,28 @@ void applyMaterialTo(SceneObject& object, const NodeLibrary& library, const Node
       object.material.emplace_back();
    }
    object.material.front().look = NodeInstance::fromType(material);
+   if (image_path != nullptr)
+   {
+      object.material.front().image_path = *image_path;
+   }
+}
+
+bool setParameter(NodeInstance& instance, const NodeType& type, const std::string& name, const glm::vec3& value)
+{
+   const int index = type.parameterIndex(name);
+   if ((index < 0) || (static_cast<std::size_t>(index) >= instance.values.size()))
+   {
+      return false;
+   }
+   instance.values[static_cast<std::size_t>(index)] = value;
+   return true;
+}
+
+std::filesystem::path absoluteAssetPath(const std::filesystem::path& path)
+{
+   std::error_code error;
+   const auto absolute = std::filesystem::absolute(path, error);
+   return error ? path : absolute.lexically_normal();
 }
 }  // namespace
 
@@ -303,6 +340,61 @@ int createShape(
    const int id = scene.insert(std::move(shape), parent_id, index);
    document.select(id);
    document.touch();
+   return id;
+}
+
+int createReferenceImage(
+   Document& document,
+   const NodeLibrary& library,
+   const std::filesystem::path& image_path,
+   const glm::vec3& focus,
+   std::string& error
+)
+{
+   ImageSize size;
+   if (!imageSize(image_path, size, error))
+   {
+      return 0;
+   }
+   const NodeType* rectangle = library.find("rectangle");
+   const NodeType* extrude = library.find("extrude");
+   const NodeType* image = library.find("image");
+   const NodeType* operation = defaultOperation(library, BooleanMode::Union);
+   if ((rectangle == nullptr) || (extrude == nullptr) || (image == nullptr) || (operation == nullptr))
+   {
+      error = "the node library is missing Rectangle, Extrude, Image Texture, or Union";
+      return 0;
+   }
+   Scene& scene = document.scene();
+   SceneObject reference = scene.makeShape(*rectangle, *operation);
+   const float width = reference_image_width_mm;
+   const float height = width * static_cast<float>(size.height) / static_cast<float>(size.width);
+   if (!setParameter(reference.shape, *rectangle, "size", glm::vec3(width, height, 0.0f)))
+   {
+      error = "the Rectangle profile has no size parameter";
+      return 0;
+   }
+   NodeInstance lift = NodeInstance::fromType(*extrude);
+   if (!setParameter(lift, *extrude, "height", glm::vec3(reference_image_depth_mm, 0.0f, 0.0f)) ||
+       !setParameter(lift, *extrude, "centred", glm::vec3(1.0f, 0.0f, 0.0f)))
+   {
+      error = "the Extrude modifier is missing its height or centred parameter";
+      return 0;
+   }
+   reference.name = "Reference Image";
+   reference.transform.position = focus + glm::vec3(0.0f, reference_image_offset_mm, 0.0f);
+   reference.transform.rotation_degrees.x = 90.0f;
+   reference.modifiers.push_back(std::move(lift));
+   MaterialLayer layer;
+   layer.look = NodeInstance::fromType(*image);
+   layer.image_path = absoluteAssetPath(image_path);
+   setParameter(layer.look, *image, "uv_scale", glm::vec3(1.0f / width, 1.0f / height, 0.0f));
+   setParameter(layer.look, *image, "uv_offset", glm::vec3(0.5f, 0.5f, 0.0f));
+   reference.material.push_back(std::move(layer));
+   const int id = scene.insert(std::move(reference), scene.root().id, static_cast<int>(scene.root().children.size()));
+   document.select(id);
+   document.touch();
+   error.clear();
    return id;
 }
 
@@ -488,6 +580,34 @@ bool applyMaterial(Document& document, const NodeLibrary& library, int id, const
    }
    applyMaterialTo(*object, library, material, on_edges);
    document.touch();
+   return true;
+}
+
+bool applyImageMaterial(
+   Document& document,
+   const NodeLibrary& library,
+   int id,
+   const std::filesystem::path& image_path,
+   bool on_edges,
+   std::string& error
+)
+{
+   ImageSize size;
+   if (!imageSize(image_path, size, error))
+   {
+      return false;
+   }
+   const NodeType* image = library.find("image");
+   SceneObject* object = document.scene().find(id);
+   if ((image == nullptr) || (object == nullptr) || (id == 0))
+   {
+      error = "cannot assign an image texture to this object";
+      return false;
+   }
+   const auto path = absoluteAssetPath(image_path);
+   applyMaterialTo(*object, library, *image, on_edges, &path);
+   document.touch();
+   error.clear();
    return true;
 }
 }  // namespace scenecommands

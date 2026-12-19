@@ -9,7 +9,11 @@
 
 /// \brief turns a scene into JSON. Parameter values are stored by parameter name, so nodes can gain
 /// parameters later without breaking old files.
-nlohmann::json sceneToJson(const Scene& scene, const NodeLibrary& library);
+nlohmann::json sceneToJson(
+   const Scene& scene,
+   const NodeLibrary& library,
+   const std::filesystem::path& output_directory = {}
+);
 
 /// \brief reads a scene from JSON; unknown node types are kept as they are, missing parameters get defaults.
 /// \return false and an error message when the JSON is not a scene

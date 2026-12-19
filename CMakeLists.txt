@@ -37,6 +37,11 @@ FetchContent_Declare(
     GIT_SHALLOW TRUE
     # only the sources are used (src/editor/CMakeLists.txt); its own CMake project builds extras
     SOURCE_SUBDIR no_cmake_project)
+FetchContent_Declare(
+    stb
+    GIT_REPOSITORY https://github.com/nothings/stb.git
+    GIT_TAG 21866938dc8288aec83f31bb02e655a0d3847cd7
+    GIT_SHALLOW TRUE)
 
 # Editor fonts: Inter (SIL OFL 1.1) for text, Font Awesome 6 Free Solid (SIL OFL 1.1) for icons,
 # IconFontCppHeaders (zlib) for the icon code point names.
@@ -77,6 +82,7 @@ FetchContent_MakeAvailable(
     glfw
     imgui
     imguizmo
+    stb
     inter_font
     icon_font
     icon_font_headers)

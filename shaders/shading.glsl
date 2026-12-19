@@ -147,56 +147,150 @@ float softShadow(vec3 ro, vec3 rd, float t_min, float t_max)
    return clamp(penumbra, 0.0, 1.0) * light;
 }
 
+const float SHADING_PI = 3.14159265359;
+
+// A small studio environment made from broad panels and a neutral room. It is sampled both for
+// visible reflections and for indirect light, so glossy plastic reflects the same lights that
+// illuminate it instead of receiving unrelated Blinn-Phong highlights.
+float studioPanel(vec3 direction, vec3 normal, vec2 half_size)
+{
+   float facing = dot(direction, normal);
+   if (facing <= 0.0)
+   {
+      return 0.0;
+   }
+   vec3 reference_up = (abs(normal.z) > 0.95) ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0);
+   vec3 right = normalize(cross(reference_up, normal));
+   vec3 up = cross(normal, right);
+   vec2 panel_point = vec2(dot(direction, right), dot(direction, up)) / facing;
+   vec2 edge = 1.0 - smoothstep(half_size * 0.86, half_size, abs(panel_point));
+   return edge.x * edge.y;
+}
+
+vec3 environmentRadiance(vec3 direction)
+{
+   float horizon = smoothstep(-0.55, 0.75, direction.z);
+   vec3 room = mix(vec3(0.02, 0.022, 0.025), vec3(0.07, 0.08, 0.09), horizon);
+   room += vec3(0.012, 0.014, 0.017) * (1.0 - abs(direction.z));
+
+   float key_panel = studioPanel(direction, LIGHT_KEY_DIRECTION, vec2(0.34, 0.24));
+   float fill_panel = studioPanel(direction, LIGHT_FILL_DIRECTION, vec2(0.42, 0.3));
+   float top_panel = studioPanel(direction, normalize(vec3(-0.15, 0.15, 1.0)), vec2(0.52, 0.3));
+   room += key_panel * vec3(2.8, 2.7, 2.5);
+   room += fill_panel * vec3(0.8, 0.9, 1.1);
+   room += top_panel * vec3(1.4, 1.5, 1.6);
+   return room;
+}
+
 vec3 background(vec3 rd)
 {
-   float up = clamp(rd.z * 0.5 + 0.5, 0.0, 1.0);
-   return mix(vec3(0.16, 0.17, 0.19), vec3(0.34, 0.37, 0.42), up);
+   float horizon = smoothstep(-0.55, 0.75, rd.z);
+   return mix(vec3(0.11, 0.12, 0.14), vec3(0.2, 0.21, 0.23), horizon);
+}
+
+vec3 environmentIrradiance(vec3 n)
+{
+   vec3 reference_up = (abs(n.z) > 0.95) ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0);
+   vec3 tangent = normalize(cross(reference_up, n));
+   vec3 bitangent = cross(n, tangent);
+   vec3 average = environmentRadiance(n) * 0.4;
+   average += environmentRadiance(normalize(n + tangent)) * 0.15;
+   average += environmentRadiance(normalize(n - tangent)) * 0.15;
+   average += environmentRadiance(normalize(n + bitangent)) * 0.15;
+   average += environmentRadiance(normalize(n - bitangent)) * 0.15;
+   return average * SHADING_PI;
+}
+
+vec3 environmentSpecular(vec3 direction, float roughness)
+{
+   vec3 reference_up = (abs(direction.z) > 0.95) ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0);
+   vec3 tangent = normalize(cross(reference_up, direction));
+   vec3 bitangent = cross(direction, tangent);
+   float spread = roughness * roughness * 0.55;
+   vec3 average = environmentRadiance(direction) * 0.4;
+   average += environmentRadiance(normalize(direction + tangent * spread)) * 0.15;
+   average += environmentRadiance(normalize(direction - tangent * spread)) * 0.15;
+   average += environmentRadiance(normalize(direction + bitangent * spread)) * 0.15;
+   average += environmentRadiance(normalize(direction - bitangent * spread)) * 0.15;
+   return average;
+}
+
+float distributionGGX(float n_dot_h, float alpha)
+{
+   float alpha_squared = alpha * alpha;
+   float denominator = n_dot_h * n_dot_h * (alpha_squared - 1.0) + 1.0;
+   return alpha_squared / max(SHADING_PI * denominator * denominator, 1e-6);
+}
+
+float geometrySchlickGGX(float n_dot_v, float alpha)
+{
+   float k = (alpha + 1.0) * (alpha + 1.0) * 0.125;
+   return n_dot_v / max(n_dot_v * (1.0 - k) + k, 1e-5);
+}
+
+vec3 fresnelSchlick(float v_dot_h, vec3 f0)
+{
+   return f0 + (1.0 - f0) * pow(1.0 - clamp(v_dot_h, 0.0, 1.0), 5.0);
+}
+
+vec3 directLight(vec3 n, vec3 v, vec3 l, vec3 radiance, vec3 diffuse_color, vec3 f0, float roughness)
+{
+   float n_dot_l = max(dot(n, l), 0.0);
+   float n_dot_v = max(dot(n, v), 1e-4);
+   if (n_dot_l <= 0.0)
+   {
+      return vec3(0.0);
+   }
+   vec3 h = normalize(v + l);
+   float n_dot_h = max(dot(n, h), 0.0);
+   float v_dot_h = max(dot(v, h), 0.0);
+   float alpha = roughness * roughness;
+   float distribution = distributionGGX(n_dot_h, alpha);
+   float geometry = geometrySchlickGGX(n_dot_v, alpha) * geometrySchlickGGX(n_dot_l, alpha);
+   vec3 fresnel = fresnelSchlick(v_dot_h, f0);
+   vec3 specular = distribution * geometry * fresnel / max(4.0 * n_dot_v * n_dot_l, 1e-4);
+   return (diffuse_color / SHADING_PI + specular) * radiance * n_dot_l;
 }
 
 vec3 shadeSurface(vec3 p, vec3 n, vec3 rd, Surface s, float hit_tolerance)
 {
-   vec3 key_direction = LIGHT_KEY_DIRECTION;
-   vec3 fill_direction = LIGHT_FILL_DIRECTION;
    vec3 v = -rd;
+   float n_dot_v = max(dot(n, v), 1e-4);
+   float roughness = clamp(s.roughness, 0.045, 1.0);
+   float metallic = clamp(s.metallic, 0.0, 1.0);
    float ao = ambientOcclusion(p, n);
-   // the march stops within its tolerance of the surface, on either side, and further where a modifier shrinks the
-   // distance; a shadow ray starting closer than a few tolerances could start inside and shadow a lit face in spots
-   float shadow = softShadow(p + n * 0.01, key_direction, max(0.05, 4.0 * hit_tolerance), 1000.0);
+   vec3 f0 = mix(vec3(0.04), s.color, metallic);
+   vec3 diffuse_color = s.color * (1.0 - metallic) * (1.0 - s.transmission);
 
-   // simple metal/rough model: Lambert diffuse, Blinn-Phong highlight whose width follows roughness
-   vec3 h = normalize(key_direction + v);
-   float shininess = mix(256.0, 4.0, s.roughness);
-   float specular = pow(max(dot(n, h), 0.0), shininess) * (shininess + 8.0) / 25.0;
-   vec3 specular_color = mix(vec3(0.04), s.color, s.metallic);
-   vec3 diffuse_color = s.color * (1.0 - s.metallic) * (1.0 - s.transmission);
-   // clamped at 1 too: facing the eye head-on, rounding gives dot(n, v) a hair above 1, and pow() of the
-   // negative rest is not a number, which drew flat faces seen straight from above black
-   float fresnel = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 5.0);
+   // The march may stop slightly inside the surface; start beyond its error tolerance to avoid
+   // making the key-light shadow ray self-shadow the pixel that launched it.
+   float shadow = softShadow(p + n * 0.01, LIGHT_KEY_DIRECTION, max(0.05, 4.0 * hit_tolerance), 1000.0);
+   vec3 key_radiance = environmentRadiance(LIGHT_KEY_DIRECTION) * vec3(1.0, 0.98, 0.94);
+   vec3 fill_radiance = environmentRadiance(LIGHT_FILL_DIRECTION);
 
-   vec3 color = vec3(0.0);
-   color += diffuse_color * max(dot(n, key_direction), 0.0) * shadow * vec3(1.0, 0.96, 0.9) * 1.6;
-   color += specular_color * specular * shadow * 1.6;
-   color += diffuse_color * max(dot(n, fill_direction), 0.0) * vec3(0.55, 0.62, 0.75) * 0.35;
-   color += diffuse_color * (0.5 + 0.5 * n.z) * vec3(0.32, 0.36, 0.42) * ao;
-   color += mix(specular_color, vec3(1.0), fresnel) * background(reflect(rd, n)) * ao * (1.0 - s.roughness) * 0.6;
+   vec3 color = directLight(n, v, LIGHT_KEY_DIRECTION, key_radiance, diffuse_color, f0, roughness) * shadow;
+   color += directLight(n, v, LIGHT_FILL_DIRECTION, fill_radiance, diffuse_color, f0, roughness);
+
+   vec3 fresnel = fresnelSchlick(n_dot_v, f0);
+   vec3 indirect_diffuse = diffuse_color * environmentIrradiance(n) / SHADING_PI;
+   vec3 indirect_specular = environmentSpecular(reflect(rd, n), roughness) * fresnel;
+   color += (indirect_diffuse + indirect_specular) * ao;
    return color + s.emission;
 }
 
-// Quick shading while modelling: key, fill and sky light from the normal, with no shadows, no ambient occlusion and
-// at most one extra hit for glass.
+// Draft mode keeps the same material response and environment reflections, omitting costly
+// visibility and ambient-occlusion marches while the user is editing.
 vec3 shadeDraft(vec3 rd, vec3 n, Surface s)
 {
-   vec3 h = normalize(LIGHT_KEY_DIRECTION - rd);
-   float shininess = mix(256.0, 4.0, s.roughness);
-   float specular = pow(max(dot(n, h), 0.0), shininess) * (shininess + 8.0) / 25.0;
-   vec3 specular_color = mix(vec3(0.04), s.color, s.metallic);
-   vec3 diffuse_color = s.color * (1.0 - s.metallic);
-
-   vec3 light = max(dot(n, LIGHT_KEY_DIRECTION), 0.0) * vec3(1.0, 0.96, 0.9) * 1.3;
-   light += max(dot(n, LIGHT_FILL_DIRECTION), 0.0) * vec3(0.55, 0.62, 0.75) * 0.35;
-   light += (0.5 + 0.5 * n.z) * vec3(0.32, 0.36, 0.42);
-   vec3 color = diffuse_color * light + specular_color * specular * 1.3;
-   color += specular_color * background(reflect(rd, n)) * (1.0 - s.roughness) * 0.6;
+   vec3 v = -rd;
+   float roughness = clamp(s.roughness, 0.045, 1.0);
+   float metallic = clamp(s.metallic, 0.0, 1.0);
+   vec3 f0 = mix(vec3(0.04), s.color, metallic);
+   vec3 diffuse_color = s.color * (1.0 - metallic) * (1.0 - s.transmission);
+   vec3 color = directLight(n, v, LIGHT_KEY_DIRECTION, environmentRadiance(LIGHT_KEY_DIRECTION), diffuse_color, f0, roughness);
+   color += directLight(n, v, LIGHT_FILL_DIRECTION, environmentRadiance(LIGHT_FILL_DIRECTION), diffuse_color, f0, roughness);
+   color += diffuse_color * environmentIrradiance(n) / SHADING_PI;
+   color += environmentSpecular(reflect(rd, n), roughness) * fresnelSchlick(max(dot(n, v), 0.0), f0);
    return color + s.emission;
 }
 
