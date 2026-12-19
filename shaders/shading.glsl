@@ -229,15 +229,23 @@ vec3 shadeHit(vec3 ro, vec3 rd, float t, float t_max, vec3 n, Surface s, out vec
       }
       float fresnel = 0.04 + 0.96 * pow(1.0 - clamp(dot(n, -rd), 0.0, 1.0), 5.0);
       behind *= s.color * s.transmission * (draft ? 0.85 : 1.0 - fresnel);
-      t = raymarch(ro, rd, passThrough(ro, rd, t, t_max), t_max);
-      if (t < 0.0)
+      float exit_t = passThrough(ro, rd, t, t_max);
+      t = raymarch(ro, rd, exit_t, t_max);
+      // A pane and an opaque solid can share one continuous negative interval.
+      // On a miss, check the far boundary before showing the background through it.
+      bool missed = t < 0.0;
+      if (missed)
       {
-         break;
+         t = exit_t;
       }
       vec3 p = ro + rd * t;
       n = sceneNormal(p, t);
       surface_normal = n;
       s = mapSurface(p);
+      if (missed && s.transmission > 0.0)
+      {
+         break;
+      }
    }
    return color;
 }

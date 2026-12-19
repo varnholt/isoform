@@ -310,6 +310,66 @@ bool checkViewport(const TestScene& test, const NodeLibrary& library, const std:
    return true;
 }
 
+// A ray can leave glass through the back of an opaque part touching it.
+// Toggle the grid at the central pixel to distinguish transmission from a leak.
+bool checkGlassGrid(const NodeLibrary& library)
+{
+   ViewportRenderer renderer;
+   std::string error;
+   if (!renderer.initialize(error))
+   {
+      return false;
+   }
+   ViewportCamera camera;
+   camera.orthographic = true;
+   camera.position = {0, 0, 100};
+   camera.view = glm::lookAt(camera.position, glm::vec3(0), glm::vec3(0, 1, 0));
+   camera.projection = glm::ortho(-15.f, 15.f, -15.f, 15.f, 0.1f, 200.f);
+   const auto& sphere = requireType(library, "sphere");
+   const auto& op = requireType(library, "union");
+   constexpr int size = 65;
+   for (int backing : {0, 1, 2})
+   {
+      Scene scene;
+      auto glass = scene.makeShape(sphere, op);
+      glass.transform.position.z = 40;
+      MaterialLayer layer;
+      layer.look = NodeInstance::fromType(requireType(library, "glass"));
+      glass.material.push_back(layer);
+      scene.insert(glass, 0, 0);
+      if (backing)
+      {
+         auto solid = scene.makeShape(sphere, op);
+         solid.transform.position.z = backing == 1 ? 15.0f : 25.0f;
+         scene.insert(solid, 0, 1);
+      }
+      if (!renderer.setScene(generateSceneCode(scene, library, ParameterBinding::Live)))
+      {
+         return false;
+      }
+      for (bool draft : {false, true})
+      {
+         ViewportSettings settings;
+         settings.draft = draft;
+         settings.show_grid = false;
+         renderer.render(size, size, camera, settings);
+         const auto off = readTexture(renderer.colorTexture(), size, size);
+         settings.show_grid = true;
+         renderer.render(size, size, camera, settings);
+         const auto on = readTexture(renderer.colorTexture(), size, size);
+         constexpr int center = (size * size / 2) * 4;
+         const bool visible = !std::equal(off.begin() + center, off.begin() + center + 3, on.begin() + center);
+         if (visible != (backing == 0) || renderer.pickObject(size / 2, size / 2) != glass.id)
+         {
+            std::printf("Glass grid failed for backing %d, draft %d\n", backing, draft);
+            return false;
+         }
+      }
+   }
+   std::printf("Glass grid: clear, separate and touching backing passed in both shading modes\n");
+   return true;
+}
+
 bool checkMesh(const TestScene& test, const NodeLibrary& library)
 {
    VolumeSampler sampler;
@@ -1008,6 +1068,7 @@ int main(int argc, char** argv)
 
    auto ok = checkLibraryCompiles(library);
    ok = checkViewport(test, library, folder) && ok;
+   ok = checkGlassGrid(library) && ok;
    ok = checkMesh(test, library) && ok;
    ok = checkShadertoy(test, library, folder) && ok;
    ok = checkTwistBounds(test, library) && ok;
