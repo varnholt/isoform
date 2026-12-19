@@ -4,12 +4,15 @@
 #include <chrono>
 #include <cstddef>
 #include <functional>
+#include <future>
 #include <optional>
 #include <string>
 #include <vector>
 
 #include "gpu/programbuild.h"
 #include "gpu/shaderprogram.h"
+
+struct GLFWwindow;
 
 /// \brief builds the newest of a stream of shader code versions in the background, without waiting for the driver.
 ///
@@ -31,6 +34,8 @@ public:
    };
 
    explicit LatestShaderBuild(Starter starter);
+   ~LatestShaderBuild();
+   void enableWorker();
 
    /// \brief asks for this code to be built; replaces any earlier request and discards its build.
    void request(const std::string& code);
@@ -64,6 +69,8 @@ private:
 
    Starter _starter;
    ProgramBuild _build;
+   GLFWwindow* _worker = nullptr;
+   std::future<Result> _result;
    std::string _code;
    bool _busy = false;
    Clock::time_point _since;      //!< time of the request, then of the build start

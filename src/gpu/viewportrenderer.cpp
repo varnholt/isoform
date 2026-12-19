@@ -294,7 +294,7 @@ ViewportRenderer::~ViewportRenderer()
    delete _impl;
 }
 
-bool ViewportRenderer::initialize(std::string& error)
+bool ViewportRenderer::initialize(std::string& error, bool background)
 {
    if (!loadGlFunctions(error))
    {
@@ -302,6 +302,12 @@ bool ViewportRenderer::initialize(std::string& error)
       return false;
    }
 
+   // On drivers with native parallel compilation a blocking link query in a shared
+   // context can serialize the entire share group, including the UI thread.
+   if (background && !hasParallelShaderCompile())
+   {
+      _impl->background.enableWorker();
+   }
    glCreateVertexArrays(1, &_impl->vertex_array);
    glCreateBuffers(1, &_impl->parameter_buffer);
    _impl->select(0);
