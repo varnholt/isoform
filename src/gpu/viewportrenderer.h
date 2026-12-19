@@ -26,7 +26,7 @@ struct ViewportSettings
    int selected_object_id = -1;    //!< this object gets a selection outline and tint; -1 for none
    int hovered_object_id = -1;     //!< this object gets a faint highlight; -1 for none
    float resolution_scale = 1.0f;  //!< below 1 while the user drags, so the view stays fluid
-   bool draft = false;             //!< quick shading: no shadows, no ambient occlusion, glass as one flat layer
+   bool draft = false;             //!< quick shading: no shadows, no ambient occlusion, one extra glass hit
 };
 
 /// \brief how far a scene program building in the background has come.

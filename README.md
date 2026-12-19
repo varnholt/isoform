@@ -39,8 +39,8 @@ by height. Each layer has its own look, mask and Space.
 
 ![The hull's material layers in the Modify panel](docs/images/toy_plane_materials.png)
 
-**Draft or full shading.** Draft shading (D) skips shadows and ambient occlusion and draws glass as
-one flat layer, for quick work on big scenes. Full shading shows the canopy as glass.
+**Draft or full shading.** Draft shading (D) skips shadows and ambient occlusion and looks through
+one glass layer.
 
 ![Draft shading on the left, full shading on the right](docs/images/toy_plane_draft_vs_full.png)
 
