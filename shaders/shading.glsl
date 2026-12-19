@@ -203,7 +203,7 @@ vec3 shadeDraft(vec3 rd, vec3 n, Surface s)
 vec3 shadeHit(vec3 ro, vec3 rd, float t, float t_max, vec3 n, Surface s, out vec3 behind, bool draft)
 {
    // a see-through surface adds its own reflection and highlight, then the ray goes on past the solid behind it
-   // and whatever it meets next shows through, tinted by the glass colour
+   // and whatever it meets next shows through, tinted by the glass colour (a mild shift through the thickness)
    vec3 color = vec3(0.0);
    behind = vec3(1.0);
    // Share the continuation march and surface lookup so the compiler only inlines the scene once for both modes.
@@ -229,7 +229,12 @@ vec3 shadeHit(vec3 ro, vec3 rd, float t, float t_max, vec3 n, Surface s, out vec
       }
       float fresnel = 0.04 + 0.96 * pow(1.0 - clamp(dot(n, -rd), 0.0, 1.0), 5.0);
       behind *= s.color * s.transmission * (draft ? 0.85 : 1.0 - fresnel);
-      float exit_t = passThrough(ro, rd, t, t_max);
+      // Approximate a parallel-sided pane: restore the incident direction at the exit.
+      vec3 inside = draft ? rd : refract(rd, faceforward(n, rd, n), 1.0 / 1.12);
+      // Retain camera distance for the hit tolerance, including at the entry point.
+      float thickness = passThrough(ro + (rd - inside) * t, inside, t, t_max) - t;
+      ro += (inside - rd) * thickness;
+      float exit_t = t + thickness;
       t = raymarch(ro, rd, exit_t, t_max);
       // A pane and an opaque solid can share one continuous negative interval.
       // On a miss, check the far boundary before showing the background through it.
