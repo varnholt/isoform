@@ -1,0 +1,4795 @@
+{
+ "format": "isoform-scene",
+ "version": 1,
+ "next_id": 127,
+ "objects": [
+  {
+   "id": 126,
+   "name": "Xbox 360 controller showcase",
+   "kind": "group",
+   "operation": {
+    "type": "union"
+   },
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     -18.0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "children": [
+    {
+     "id": 124,
+     "name": "Plinth",
+     "kind": "group",
+     "operation": {
+      "type": "union"
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     },
+     "children": [
+      {
+       "id": 116,
+       "name": "Chrome base rim",
+       "operation": {
+        "type": "union"
+       },
+       "shape": {
+        "type": "chamfer_box",
+        "values": {
+         "width": 212.0,
+         "box_length": 172.0,
+         "height": 2.5,
+         "fillet": 10.0
+        }
+       },
+       "transform": {
+        "position": [
+         0,
+         -2.0,
+         0
+        ]
+       },
+       "material": [
+        {
+         "look": {
+          "type": "metal",
+          "values": {
+           "color": [
+            0.86,
+            0.89,
+            0.93
+           ],
+           "roughness": 0.05,
+           "brushing": 0.04
+          }
+         }
+        }
+       ]
+      },
+      {
+       "id": 117,
+       "name": "Slate plinth",
+       "operation": {
+        "type": "union"
+       },
+       "shape": {
+        "type": "chamfer_box",
+        "values": {
+         "width": 206.0,
+         "box_length": 166.0,
+         "height": 9.5,
+         "fillet": 8.5
+        }
+       },
+       "transform": {
+        "position": [
+         0,
+         -2.0,
+         2.5
+        ]
+       },
+       "material": [
+        {
+         "look": {
+          "type": "concrete",
+          "values": {
+           "color": [
+            0.075,
+            0.082,
+            0.098
+           ],
+           "variation": 0.28,
+           "scale": 8.0
+          }
+         }
+        }
+       ]
+      },
+      {
+       "id": 118,
+       "name": "Steel inlay frame top",
+       "operation": {
+        "type": "union"
+       },
+       "shape": {
+        "type": "chamfer_box",
+        "values": {
+         "width": 176.0,
+         "box_length": 0.9,
+         "height": 0.5,
+         "fillet": 0.3
+        }
+       },
+       "transform": {
+        "position": [
+         0,
+         77.0,
+         12.0
+        ]
+       },
+       "material": [
+        {
+         "look": {
+          "type": "plastic",
+          "values": {
+           "color": [
+            0.24,
+            0.26,
+            0.29
+           ],
+           "roughness": 0.5,
+           "grain": 0.3,
+           "scuffs": 0.3
+          }
+         }
+        }
+       ]
+      },
+      {
+       "id": 119,
+       "name": "Steel inlay frame bottom",
+       "operation": {
+        "type": "union"
+       },
+       "shape": {
+        "type": "chamfer_box",
+        "values": {
+         "width": 176.0,
+         "box_length": 0.9,
+         "height": 0.5,
+         "fillet": 0.3
+        }
+       },
+       "transform": {
+        "position": [
+         0,
+         -81.0,
+         12.0
+        ]
+       },
+       "material": [
+        {
+         "look": {
+          "type": "plastic",
+          "values": {
+           "color": [
+            0.24,
+            0.26,
+            0.29
+           ],
+           "roughness": 0.5,
+           "grain": 0.3,
+           "scuffs": 0.3
+          }
+         }
+        }
+       ]
+      },
+      {
+       "id": 120,
+       "name": "Steel inlay frame left",
+       "operation": {
+        "type": "union"
+       },
+       "shape": {
+        "type": "chamfer_box",
+        "values": {
+         "width": 0.9,
+         "box_length": 158.0,
+         "height": 0.5,
+         "fillet": 0.3
+        }
+       },
+       "transform": {
+        "position": [
+         -88.0,
+         -2.0,
+         12.0
+        ]
+       },
+       "material": [
+        {
+         "look": {
+          "type": "plastic",
+          "values": {
+           "color": [
+            0.24,
+            0.26,
+            0.29
+           ],
+           "roughness": 0.5,
+           "grain": 0.3,
+           "scuffs": 0.3
+          }
+         }
+        }
+       ]
+      },
+      {
+       "id": 121,
+       "name": "Steel inlay frame right",
+       "operation": {
+        "type": "union"
+       },
+       "shape": {
+        "type": "chamfer_box",
+        "values": {
+         "width": 0.9,
+         "box_length": 158.0,
+         "height": 0.5,
+         "fillet": 0.3
+        }
+       },
+       "transform": {
+        "position": [
+         88.0,
+         -2.0,
+         12.0
+        ]
+       },
+       "material": [
+        {
+         "look": {
+          "type": "plastic",
+          "values": {
+           "color": [
+            0.24,
+            0.26,
+            0.29
+           ],
+           "roughness": 0.5,
+           "grain": 0.3,
+           "scuffs": 0.3
+          }
+         }
+        }
+       ]
+      },
+      {
+       "id": 122,
+       "name": "Badge ring",
+       "operation": {
+        "type": "union"
+       },
+       "shape": {
+        "type": "chamfer_cyl",
+        "values": {
+         "radius": 5.5,
+         "height": 0.8,
+         "fillet": 0.4
+        }
+       },
+       "transform": {
+        "position": [
+         0,
+         -73.0,
+         12.0
+        ]
+       },
+       "material": [
+        {
+         "look": {
+          "type": "plastic",
+          "values": {
+           "color": [
+            0.36,
+            0.38,
+            0.41
+           ],
+           "roughness": 0.42,
+           "grain": 0.3,
+           "scuffs": 0.32
+          }
+         }
+        }
+       ]
+      },
+      {
+       "id": 123,
+       "name": "Badge inset",
+       "operation": {
+        "type": "union"
+       },
+       "shape": {
+        "type": "chamfer_cyl",
+        "values": {
+         "radius": 3.6,
+         "height": 0.5,
+         "fillet": 0.25
+        }
+       },
+       "transform": {
+        "position": [
+         0,
+         -73.0,
+         12.7
+        ]
+       },
+       "material": [
+        {
+         "look": {
+          "type": "basic",
+          "values": {
+           "color": [
+            0.055,
+            0.058,
+            0.065
+           ],
+           "roughness": 0.42,
+           "metallic": 0.0
+          }
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": 125,
+     "name": "Controller",
+     "kind": "group",
+     "operation": {
+      "type": "union"
+     },
+     "transform": {
+      "position": [
+       0,
+       -1.0,
+       53.0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     },
+     "children": [
+      {
+       "id": 11,
+       "name": "Body",
+       "kind": "group",
+       "operation": {
+        "type": "union"
+       },
+       "transform": {
+        "position": [
+         0,
+         0,
+         0
+        ],
+        "rotation_degrees": [
+         0,
+         0,
+         0
+        ],
+        "scale": [
+         1,
+         1,
+         1
+        ]
+       },
+       "children": [
+        {
+         "id": 1,
+         "name": "Main shell",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "chamfer_box",
+          "values": {
+           "width": 115.0,
+           "box_length": 67.0,
+           "height": 27.0,
+           "fillet": 13.5
+          }
+         },
+         "transform": {
+          "position": [
+           0,
+           14.0,
+           -27.0
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "plastic",
+            "values": {
+             "color": [
+              0.86,
+              0.88,
+              0.91
+             ],
+             "roughness": 0.24,
+             "grain": 0.22,
+             "scuffs": 0.25
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 2,
+         "name": "Left grip",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "ellipsoid",
+          "values": {
+           "radii": [
+            25.5,
+            36.0,
+            19.5
+           ]
+          }
+         },
+         "transform": {
+          "position": [
+           -46.0,
+           -20.0,
+           -19.5
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           -24
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "plastic",
+            "values": {
+             "color": [
+              0.86,
+              0.88,
+              0.91
+             ],
+             "roughness": 0.24,
+             "grain": 0.22,
+             "scuffs": 0.25
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 3,
+         "name": "Right grip",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "ellipsoid",
+          "values": {
+           "radii": [
+            25.5,
+            36.0,
+            19.5
+           ]
+          }
+         },
+         "transform": {
+          "position": [
+           46.0,
+           -20.0,
+           -19.5
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           24
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "plastic",
+            "values": {
+             "color": [
+              0.86,
+              0.88,
+              0.91
+             ],
+             "roughness": 0.24,
+             "grain": 0.22,
+             "scuffs": 0.25
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 4,
+         "name": "Shell seam",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "chamfer_box",
+          "values": {
+           "width": 117.2,
+           "box_length": 69.2,
+           "height": 1.25,
+           "fillet": 14.0
+          }
+         },
+         "transform": {
+          "position": [
+           0,
+           14.0,
+           -13.2
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "plastic",
+            "values": {
+             "color": [
+              0.24,
+              0.26,
+              0.29
+             ],
+             "roughness": 0.5,
+             "grain": 0.3,
+             "scuffs": 0.3
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 5,
+         "name": "Left grip seam",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "ellipsoid",
+          "values": {
+           "radii": [
+            26.2,
+            36.7,
+            2.0
+           ]
+          }
+         },
+         "transform": {
+          "position": [
+           -46.0,
+           -20.0,
+           -19.0
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           -24
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "plastic",
+            "values": {
+             "color": [
+              0.24,
+              0.26,
+              0.29
+             ],
+             "roughness": 0.5,
+             "grain": 0.3,
+             "scuffs": 0.3
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 6,
+         "name": "Right grip seam",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "ellipsoid",
+          "values": {
+           "radii": [
+            26.2,
+            36.7,
+            2.0
+           ]
+          }
+         },
+         "transform": {
+          "position": [
+           46.0,
+           -20.0,
+           -19.0
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           24
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "plastic",
+            "values": {
+             "color": [
+              0.24,
+              0.26,
+              0.29
+             ],
+             "roughness": 0.5,
+             "grain": 0.3,
+             "scuffs": 0.3
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 7,
+         "name": "Lower shell",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "chamfer_box",
+          "values": {
+           "width": 116.6,
+           "box_length": 68.6,
+           "height": 15.0,
+           "fillet": 13.8
+          }
+         },
+         "transform": {
+          "position": [
+           0,
+           14.0,
+           -27.0
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "plastic",
+            "values": {
+             "color": [
+              0.36,
+              0.38,
+              0.41
+             ],
+             "roughness": 0.42,
+             "grain": 0.3,
+             "scuffs": 0.32
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 8,
+         "name": "Left lower grip",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "ellipsoid",
+          "values": {
+           "radii": [
+            25.5,
+            36.0,
+            20.5
+           ]
+          }
+         },
+         "transform": {
+          "position": [
+           -46.0,
+           -20.0,
+           -20.5
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           -24
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "plastic",
+            "values": {
+             "color": [
+              0.36,
+              0.38,
+              0.41
+             ],
+             "roughness": 0.42,
+             "grain": 0.3,
+             "scuffs": 0.32
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 9,
+         "name": "Right lower grip",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "ellipsoid",
+          "values": {
+           "radii": [
+            25.5,
+            36.0,
+            20.5
+           ]
+          }
+         },
+         "transform": {
+          "position": [
+           46.0,
+           -20.0,
+           -20.5
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           24
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "plastic",
+            "values": {
+             "color": [
+              0.36,
+              0.38,
+              0.41
+             ],
+             "roughness": 0.42,
+             "grain": 0.3,
+             "scuffs": 0.32
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 10,
+         "name": "Centre hump",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "ellipsoid",
+          "values": {
+           "radii": [
+            22.5,
+            16.0,
+            5.4
+           ]
+          }
+         },
+         "transform": {
+          "position": [
+           0,
+           16.0,
+           -0.2
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "plastic",
+            "values": {
+             "color": [
+              0.86,
+              0.88,
+              0.91
+             ],
+             "roughness": 0.24,
+             "grain": 0.22,
+             "scuffs": 0.25
+            }
+           }
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 12,
+       "name": "Controls",
+       "kind": "group",
+       "operation": {
+        "type": "union"
+       },
+       "transform": {
+        "position": [
+         0,
+         0,
+         0
+        ],
+        "rotation_degrees": [
+         0,
+         0,
+         0
+        ],
+        "scale": [
+         1,
+         1,
+         1
+        ]
+       },
+       "children": [
+        {
+         "id": 21,
+         "name": "Left stick",
+         "kind": "group",
+         "operation": {
+          "type": "union"
+         },
+         "transform": {
+          "position": [
+           0,
+           0,
+           0
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "children": [
+          {
+           "id": 13,
+           "name": "Left stick well rim",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "torus",
+            "values": {
+             "radius1": 13.6,
+             "radius2": 1.15
+            }
+           },
+           "transform": {
+            "position": [
+             -34.0,
+             15.0,
+             0.15
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "plastic",
+              "values": {
+               "color": [
+                0.36,
+                0.38,
+                0.41
+               ],
+               "roughness": 0.42,
+               "grain": 0.3,
+               "scuffs": 0.32
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 14,
+           "name": "Left stick well dish",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "cylinder",
+            "values": {
+             "radius": 13.0,
+             "height": 0.9
+            }
+           },
+           "transform": {
+            "position": [
+             -34.0,
+             15.0,
+             -0.6
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "plastic",
+              "values": {
+               "color": [
+                0.24,
+                0.26,
+                0.29
+               ],
+               "roughness": 0.5,
+               "grain": 0.3,
+               "scuffs": 0.3
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 15,
+           "name": "Left stick inner ring",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "torus",
+            "values": {
+             "radius1": 11.0,
+             "radius2": 0.45
+            }
+           },
+           "transform": {
+            "position": [
+             -34.0,
+             15.0,
+             0.25
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "basic",
+              "values": {
+               "color": [
+                0.055,
+                0.058,
+                0.065
+               ],
+               "roughness": 0.42,
+               "metallic": 0.0
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 16,
+           "name": "Left stick stem",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "cylinder",
+            "values": {
+             "radius": 4.9,
+             "height": 5.0
+            }
+           },
+           "transform": {
+            "position": [
+             -34.0,
+             15.0,
+             0.0
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "basic",
+              "values": {
+               "color": [
+                0.055,
+                0.058,
+                0.065
+               ],
+               "roughness": 0.42,
+               "metallic": 0.0
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 17,
+           "name": "Left stick cap",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_cyl",
+            "values": {
+             "radius": 10.2,
+             "height": 6.8,
+             "fillet": 3.0
+            }
+           },
+           "transform": {
+            "position": [
+             -34.0,
+             15.0,
+             3.8
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "rubber",
+              "values": {
+               "color": [
+                0.062,
+                0.064,
+                0.07
+               ],
+               "roughness": 0.8
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 18,
+           "name": "Left stick cap rim",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "torus",
+            "values": {
+             "radius1": 7.7,
+             "radius2": 1.55
+            }
+           },
+           "transform": {
+            "position": [
+             -34.0,
+             15.0,
+             9.0
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "rubber",
+              "values": {
+               "color": [
+                0.062,
+                0.064,
+                0.07
+               ],
+               "roughness": 0.8
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 19,
+           "name": "Left stick cap centre",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "cylinder",
+            "values": {
+             "radius": 6.3,
+             "height": 0.7
+            }
+           },
+           "transform": {
+            "position": [
+             -34.0,
+             15.0,
+             8.8
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "rubber",
+              "values": {
+               "color": [
+                0.038,
+                0.039,
+                0.043
+               ],
+               "roughness": 0.84
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 20,
+           "name": "Left stick cap ring",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "torus",
+            "values": {
+             "radius1": 3.6,
+             "radius2": 0.35
+            }
+           },
+           "transform": {
+            "position": [
+             -34.0,
+             15.0,
+             9.55
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "rubber",
+              "values": {
+               "color": [
+                0.062,
+                0.064,
+                0.07
+               ],
+               "roughness": 0.8
+              }
+             }
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": 30,
+         "name": "Right stick",
+         "kind": "group",
+         "operation": {
+          "type": "union"
+         },
+         "transform": {
+          "position": [
+           0,
+           0,
+           0
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "children": [
+          {
+           "id": 22,
+           "name": "Right stick well rim",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "torus",
+            "values": {
+             "radius1": 13.6,
+             "radius2": 1.15
+            }
+           },
+           "transform": {
+            "position": [
+             20.0,
+             -3.0,
+             0.15
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "plastic",
+              "values": {
+               "color": [
+                0.36,
+                0.38,
+                0.41
+               ],
+               "roughness": 0.42,
+               "grain": 0.3,
+               "scuffs": 0.32
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 23,
+           "name": "Right stick well dish",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "cylinder",
+            "values": {
+             "radius": 13.0,
+             "height": 0.9
+            }
+           },
+           "transform": {
+            "position": [
+             20.0,
+             -3.0,
+             -0.6
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "plastic",
+              "values": {
+               "color": [
+                0.24,
+                0.26,
+                0.29
+               ],
+               "roughness": 0.5,
+               "grain": 0.3,
+               "scuffs": 0.3
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 24,
+           "name": "Right stick inner ring",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "torus",
+            "values": {
+             "radius1": 11.0,
+             "radius2": 0.45
+            }
+           },
+           "transform": {
+            "position": [
+             20.0,
+             -3.0,
+             0.25
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "basic",
+              "values": {
+               "color": [
+                0.055,
+                0.058,
+                0.065
+               ],
+               "roughness": 0.42,
+               "metallic": 0.0
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 25,
+           "name": "Right stick stem",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "cylinder",
+            "values": {
+             "radius": 4.9,
+             "height": 5.0
+            }
+           },
+           "transform": {
+            "position": [
+             20.0,
+             -3.0,
+             0.0
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "basic",
+              "values": {
+               "color": [
+                0.055,
+                0.058,
+                0.065
+               ],
+               "roughness": 0.42,
+               "metallic": 0.0
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 26,
+           "name": "Right stick cap",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_cyl",
+            "values": {
+             "radius": 10.2,
+             "height": 6.8,
+             "fillet": 3.0
+            }
+           },
+           "transform": {
+            "position": [
+             20.0,
+             -3.0,
+             3.8
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "rubber",
+              "values": {
+               "color": [
+                0.062,
+                0.064,
+                0.07
+               ],
+               "roughness": 0.8
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 27,
+           "name": "Right stick cap rim",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "torus",
+            "values": {
+             "radius1": 7.7,
+             "radius2": 1.55
+            }
+           },
+           "transform": {
+            "position": [
+             20.0,
+             -3.0,
+             9.0
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "rubber",
+              "values": {
+               "color": [
+                0.062,
+                0.064,
+                0.07
+               ],
+               "roughness": 0.8
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 28,
+           "name": "Right stick cap centre",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "cylinder",
+            "values": {
+             "radius": 6.3,
+             "height": 0.7
+            }
+           },
+           "transform": {
+            "position": [
+             20.0,
+             -3.0,
+             8.8
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "rubber",
+              "values": {
+               "color": [
+                0.038,
+                0.039,
+                0.043
+               ],
+               "roughness": 0.84
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 29,
+           "name": "Right stick cap ring",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "torus",
+            "values": {
+             "radius1": 3.6,
+             "radius2": 0.35
+            }
+           },
+           "transform": {
+            "position": [
+             20.0,
+             -3.0,
+             9.55
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "rubber",
+              "values": {
+               "color": [
+                0.062,
+                0.064,
+                0.07
+               ],
+               "roughness": 0.8
+              }
+             }
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": 40,
+         "name": "D-pad",
+         "kind": "group",
+         "operation": {
+          "type": "union"
+         },
+         "transform": {
+          "position": [
+           0,
+           0,
+           0
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "children": [
+          {
+           "id": 31,
+           "name": "D-pad base",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_cyl",
+            "values": {
+             "radius": 11.2,
+             "height": 2.6,
+             "fillet": 1.2
+            }
+           },
+           "transform": {
+            "position": [
+             -22.0,
+             -8.0,
+             -0.4
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "basic",
+              "values": {
+               "color": [
+                0.055,
+                0.058,
+                0.065
+               ],
+               "roughness": 0.42,
+               "metallic": 0.0
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 32,
+           "name": "D-pad horizontal",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 21.5,
+             "box_length": 7.2,
+             "height": 3.4,
+             "fillet": 1.4
+            }
+           },
+           "transform": {
+            "position": [
+             -22.0,
+             -8.0,
+             -0.2
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "basic",
+              "values": {
+               "color": [
+                0.035,
+                0.037,
+                0.042
+               ],
+               "roughness": 0.18,
+               "metallic": 0.0
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 33,
+           "name": "D-pad vertical",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 7.2,
+             "box_length": 21.5,
+             "height": 3.4,
+             "fillet": 1.4
+            }
+           },
+           "transform": {
+            "position": [
+             -22.0,
+             -8.0,
+             -0.2
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "basic",
+              "values": {
+               "color": [
+                0.035,
+                0.037,
+                0.042
+               ],
+               "roughness": 0.18,
+               "metallic": 0.0
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 34,
+           "name": "D-pad centre disc",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_cyl",
+            "values": {
+             "radius": 3.5,
+             "height": 0.55,
+             "fillet": 0.28
+            }
+           },
+           "transform": {
+            "position": [
+             -22.0,
+             -8.0,
+             2.95
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "basic",
+              "values": {
+               "color": [
+                0.055,
+                0.058,
+                0.065
+               ],
+               "roughness": 0.42,
+               "metallic": 0.0
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 35,
+           "name": "D-pad centre dot",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "cylinder",
+            "values": {
+             "radius": 1.0,
+             "height": 0.35
+            }
+           },
+           "transform": {
+            "position": [
+             -22.0,
+             -8.0,
+             3.45
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "plastic",
+              "values": {
+               "color": [
+                0.24,
+                0.26,
+                0.29
+               ],
+               "roughness": 0.5,
+               "grain": 0.3,
+               "scuffs": 0.3
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 36,
+           "name": "D-pad dot 1",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "cylinder",
+            "values": {
+             "radius": 0.6,
+             "height": 0.3
+            }
+           },
+           "transform": {
+            "position": [
+             -22.0,
+             0.1999999999999993,
+             3.0
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "plastic",
+              "values": {
+               "color": [
+                0.36,
+                0.38,
+                0.41
+               ],
+               "roughness": 0.42,
+               "grain": 0.3,
+               "scuffs": 0.32
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 37,
+           "name": "D-pad dot 2",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "cylinder",
+            "values": {
+             "radius": 0.6,
+             "height": 0.3
+            }
+           },
+           "transform": {
+            "position": [
+             -22.0,
+             -16.2,
+             3.0
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "plastic",
+              "values": {
+               "color": [
+                0.36,
+                0.38,
+                0.41
+               ],
+               "roughness": 0.42,
+               "grain": 0.3,
+               "scuffs": 0.32
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 38,
+           "name": "D-pad dot 3",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "cylinder",
+            "values": {
+             "radius": 0.6,
+             "height": 0.3
+            }
+           },
+           "transform": {
+            "position": [
+             -13.8,
+             -8.0,
+             3.0
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "plastic",
+              "values": {
+               "color": [
+                0.36,
+                0.38,
+                0.41
+               ],
+               "roughness": 0.42,
+               "grain": 0.3,
+               "scuffs": 0.32
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 39,
+           "name": "D-pad dot 4",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "cylinder",
+            "values": {
+             "radius": 0.6,
+             "height": 0.3
+            }
+           },
+           "transform": {
+            "position": [
+             -30.2,
+             -8.0,
+             3.0
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "plastic",
+              "values": {
+               "color": [
+                0.36,
+                0.38,
+                0.41
+               ],
+               "roughness": 0.42,
+               "grain": 0.3,
+               "scuffs": 0.32
+              }
+             }
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": 67,
+         "name": "ABXY buttons",
+         "kind": "group",
+         "operation": {
+          "type": "union"
+         },
+         "transform": {
+          "position": [
+           0,
+           0,
+           0
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "children": [
+          {
+           "id": 41,
+           "name": "Y bezel",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_cyl",
+            "values": {
+             "radius": 6.9,
+             "height": 1.0,
+             "fillet": 0.5
+            }
+           },
+           "transform": {
+            "position": [
+             38.0,
+             24.6,
+             -0.3
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "plastic",
+              "values": {
+               "color": [
+                0.36,
+                0.38,
+                0.41
+               ],
+               "roughness": 0.42,
+               "grain": 0.3,
+               "scuffs": 0.32
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 42,
+           "name": "Y white ring",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "torus",
+            "values": {
+             "radius1": 6.02,
+             "radius2": 0.42
+            }
+           },
+           "transform": {
+            "position": [
+             38.0,
+             24.6,
+             1.35
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "plastic",
+              "values": {
+               "color": [
+                0.82,
+                0.84,
+                0.88
+               ],
+               "roughness": 0.14,
+               "grain": 0.15,
+               "scuffs": 0.15
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 43,
+           "name": "Y button",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_cyl",
+            "values": {
+             "radius": 5.75,
+             "height": 3.2,
+             "fillet": 1.7
+            }
+           },
+           "transform": {
+            "position": [
+             38.0,
+             24.6,
+             0.2
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "basic",
+              "values": {
+               "color": [
+                0.95,
+                0.66,
+                0.035
+               ],
+               "roughness": 0.13,
+               "metallic": 0.0
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 44,
+           "name": "Y left",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 0.52,
+             "box_length": 2.666,
+             "height": 0.34,
+             "fillet": 0.156
+            }
+           },
+           "transform": {
+            "position": [
+             37.14,
+             25.245,
+             3.1
+            ],
+            "rotation_degrees": [
+             0,
+             0,
+             32
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "glow",
+              "values": {
+               "color": [
+                0.94,
+                0.96,
+                1.0
+               ],
+               "strength": 1.15
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 45,
+           "name": "Y right",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 0.52,
+             "box_length": 2.666,
+             "height": 0.34,
+             "fillet": 0.156
+            }
+           },
+           "transform": {
+            "position": [
+             38.86,
+             25.245,
+             3.1
+            ],
+            "rotation_degrees": [
+             0,
+             0,
+             -32
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "glow",
+              "values": {
+               "color": [
+                0.94,
+                0.96,
+                1.0
+               ],
+               "strength": 1.15
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 46,
+           "name": "Y stem",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 0.52,
+             "box_length": 2.2359999999999998,
+             "height": 0.34,
+             "fillet": 0.156
+            }
+           },
+           "transform": {
+            "position": [
+             38.0,
+             23.654,
+             3.1
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "glow",
+              "values": {
+               "color": [
+                0.94,
+                0.96,
+                1.0
+               ],
+               "strength": 1.15
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 47,
+           "name": "X bezel",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_cyl",
+            "values": {
+             "radius": 6.9,
+             "height": 1.0,
+             "fillet": 0.5
+            }
+           },
+           "transform": {
+            "position": [
+             28.4,
+             15.0,
+             -0.3
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "plastic",
+              "values": {
+               "color": [
+                0.36,
+                0.38,
+                0.41
+               ],
+               "roughness": 0.42,
+               "grain": 0.3,
+               "scuffs": 0.32
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 48,
+           "name": "X white ring",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "torus",
+            "values": {
+             "radius1": 6.02,
+             "radius2": 0.42
+            }
+           },
+           "transform": {
+            "position": [
+             28.4,
+             15.0,
+             1.35
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "plastic",
+              "values": {
+               "color": [
+                0.82,
+                0.84,
+                0.88
+               ],
+               "roughness": 0.14,
+               "grain": 0.15,
+               "scuffs": 0.15
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 49,
+           "name": "X button",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_cyl",
+            "values": {
+             "radius": 5.75,
+             "height": 3.2,
+             "fillet": 1.7
+            }
+           },
+           "transform": {
+            "position": [
+             28.4,
+             15.0,
+             0.2
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "basic",
+              "values": {
+               "color": [
+                0.055,
+                0.17,
+                0.72
+               ],
+               "roughness": 0.13,
+               "metallic": 0.0
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 50,
+           "name": "X 1",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 0.52,
+             "box_length": 4.3,
+             "height": 0.34,
+             "fillet": 0.156
+            }
+           },
+           "transform": {
+            "position": [
+             28.4,
+             15.0,
+             3.1
+            ],
+            "rotation_degrees": [
+             0,
+             0,
+             45
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "glow",
+              "values": {
+               "color": [
+                0.94,
+                0.96,
+                1.0
+               ],
+               "strength": 1.15
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 51,
+           "name": "X 2",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 0.52,
+             "box_length": 4.3,
+             "height": 0.34,
+             "fillet": 0.156
+            }
+           },
+           "transform": {
+            "position": [
+             28.4,
+             15.0,
+             3.1
+            ],
+            "rotation_degrees": [
+             0,
+             0,
+             -45
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "glow",
+              "values": {
+               "color": [
+                0.94,
+                0.96,
+                1.0
+               ],
+               "strength": 1.15
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 52,
+           "name": "B bezel",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_cyl",
+            "values": {
+             "radius": 6.9,
+             "height": 1.0,
+             "fillet": 0.5
+            }
+           },
+           "transform": {
+            "position": [
+             47.6,
+             15.0,
+             -0.3
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "plastic",
+              "values": {
+               "color": [
+                0.36,
+                0.38,
+                0.41
+               ],
+               "roughness": 0.42,
+               "grain": 0.3,
+               "scuffs": 0.32
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 53,
+           "name": "B white ring",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "torus",
+            "values": {
+             "radius1": 6.02,
+             "radius2": 0.42
+            }
+           },
+           "transform": {
+            "position": [
+             47.6,
+             15.0,
+             1.35
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "plastic",
+              "values": {
+               "color": [
+                0.82,
+                0.84,
+                0.88
+               ],
+               "roughness": 0.14,
+               "grain": 0.15,
+               "scuffs": 0.15
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 54,
+           "name": "B button",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_cyl",
+            "values": {
+             "radius": 5.75,
+             "height": 3.2,
+             "fillet": 1.7
+            }
+           },
+           "transform": {
+            "position": [
+             47.6,
+             15.0,
+             0.2
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "basic",
+              "values": {
+               "color": [
+                0.72,
+                0.045,
+                0.035
+               ],
+               "roughness": 0.13,
+               "metallic": 0.0
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 55,
+           "name": "B stem",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 0.52,
+             "box_length": 4.3,
+             "height": 0.34,
+             "fillet": 0.156
+            }
+           },
+           "transform": {
+            "position": [
+             46.31,
+             15.0,
+             3.1
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "glow",
+              "values": {
+               "color": [
+                0.94,
+                0.96,
+                1.0
+               ],
+               "strength": 1.15
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 56,
+           "name": "B top",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 2.666,
+             "box_length": 0.52,
+             "height": 0.34,
+             "fillet": 0.156
+            }
+           },
+           "transform": {
+            "position": [
+             47.65,
+             16.419,
+             3.1
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "glow",
+              "values": {
+               "color": [
+                0.94,
+                0.96,
+                1.0
+               ],
+               "strength": 1.15
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 57,
+           "name": "B mid",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 2.5799999999999996,
+             "box_length": 0.52,
+             "height": 0.34,
+             "fillet": 0.156
+            }
+           },
+           "transform": {
+            "position": [
+             47.65,
+             15.086,
+             3.1
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "glow",
+              "values": {
+               "color": [
+                0.94,
+                0.96,
+                1.0
+               ],
+               "strength": 1.15
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 58,
+           "name": "B bottom",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 2.666,
+             "box_length": 0.52,
+             "height": 0.34,
+             "fillet": 0.156
+            }
+           },
+           "transform": {
+            "position": [
+             47.65,
+             13.538,
+             3.1
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "glow",
+              "values": {
+               "color": [
+                0.94,
+                0.96,
+                1.0
+               ],
+               "strength": 1.15
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 59,
+           "name": "B upper right",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 0.52,
+             "box_length": 1.376,
+             "height": 0.34,
+             "fillet": 0.156
+            }
+           },
+           "transform": {
+            "position": [
+             49.062000000000005,
+             15.774,
+             3.1
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "glow",
+              "values": {
+               "color": [
+                0.94,
+                0.96,
+                1.0
+               ],
+               "strength": 1.15
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 60,
+           "name": "B lower right",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 0.52,
+             "box_length": 1.462,
+             "height": 0.34,
+             "fillet": 0.156
+            }
+           },
+           "transform": {
+            "position": [
+             49.062000000000005,
+             14.226,
+             3.1
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "glow",
+              "values": {
+               "color": [
+                0.94,
+                0.96,
+                1.0
+               ],
+               "strength": 1.15
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 61,
+           "name": "A bezel",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_cyl",
+            "values": {
+             "radius": 6.9,
+             "height": 1.0,
+             "fillet": 0.5
+            }
+           },
+           "transform": {
+            "position": [
+             38.0,
+             5.4,
+             -0.3
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "plastic",
+              "values": {
+               "color": [
+                0.36,
+                0.38,
+                0.41
+               ],
+               "roughness": 0.42,
+               "grain": 0.3,
+               "scuffs": 0.32
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 62,
+           "name": "A white ring",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "torus",
+            "values": {
+             "radius1": 6.02,
+             "radius2": 0.42
+            }
+           },
+           "transform": {
+            "position": [
+             38.0,
+             5.4,
+             1.35
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "plastic",
+              "values": {
+               "color": [
+                0.82,
+                0.84,
+                0.88
+               ],
+               "roughness": 0.14,
+               "grain": 0.15,
+               "scuffs": 0.15
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 63,
+           "name": "A button",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_cyl",
+            "values": {
+             "radius": 5.75,
+             "height": 3.2,
+             "fillet": 1.7
+            }
+           },
+           "transform": {
+            "position": [
+             38.0,
+             5.4,
+             0.2
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "basic",
+              "values": {
+               "color": [
+                0.05,
+                0.52,
+                0.1
+               ],
+               "roughness": 0.13,
+               "metallic": 0.0
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 64,
+           "name": "A left",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 0.52,
+             "box_length": 4.3,
+             "height": 0.34,
+             "fillet": 0.156
+            }
+           },
+           "transform": {
+            "position": [
+             36.925,
+             5.4,
+             3.1
+            ],
+            "rotation_degrees": [
+             0,
+             0,
+             22
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "glow",
+              "values": {
+               "color": [
+                0.94,
+                0.96,
+                1.0
+               ],
+               "strength": 1.15
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 65,
+           "name": "A right",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 0.52,
+             "box_length": 4.3,
+             "height": 0.34,
+             "fillet": 0.156
+            }
+           },
+           "transform": {
+            "position": [
+             39.075,
+             5.4,
+             3.1
+            ],
+            "rotation_degrees": [
+             0,
+             0,
+             -22
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "glow",
+              "values": {
+               "color": [
+                0.94,
+                0.96,
+                1.0
+               ],
+               "strength": 1.15
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 66,
+           "name": "A bar",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 2.408,
+             "box_length": 0.52,
+             "height": 0.34,
+             "fillet": 0.156
+            }
+           },
+           "transform": {
+            "position": [
+             38.0,
+             5.4,
+             3.1
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "glow",
+              "values": {
+               "color": [
+                0.94,
+                0.96,
+                1.0
+               ],
+               "strength": 1.15
+              }
+             }
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": 75,
+         "name": "Guide button",
+         "kind": "group",
+         "operation": {
+          "type": "union"
+         },
+         "transform": {
+          "position": [
+           0,
+           0,
+           0
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "children": [
+          {
+           "id": 68,
+           "name": "Guide base",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_cyl",
+            "values": {
+             "radius": 9.6,
+             "height": 2.4,
+             "fillet": 1.1
+            }
+           },
+           "transform": {
+            "position": [
+             0.0,
+             26.0,
+             3.7
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "plastic",
+              "values": {
+               "color": [
+                0.36,
+                0.38,
+                0.41
+               ],
+               "roughness": 0.42,
+               "grain": 0.3,
+               "scuffs": 0.32
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 69,
+           "name": "Guide chrome ring",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "torus",
+            "values": {
+             "radius1": 9.6,
+             "radius2": 1.15
+            }
+           },
+           "transform": {
+            "position": [
+             0.0,
+             26.0,
+             5.800000000000001
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "metal",
+              "values": {
+               "color": [
+                0.86,
+                0.89,
+                0.93
+               ],
+               "roughness": 0.05,
+               "brushing": 0.04
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 70,
+           "name": "Guide button",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_cyl",
+            "values": {
+             "radius": 7.7,
+             "height": 2.2,
+             "fillet": 1.1
+            }
+           },
+           "transform": {
+            "position": [
+             0.0,
+             26.0,
+             5.7
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "plastic",
+              "values": {
+               "color": [
+                0.82,
+                0.84,
+                0.88
+               ],
+               "roughness": 0.14,
+               "grain": 0.15,
+               "scuffs": 0.15
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 71,
+           "name": "Guide green ring",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "torus",
+            "values": {
+             "radius1": 5.6,
+             "radius2": 0.62
+            }
+           },
+           "transform": {
+            "position": [
+             0.0,
+             26.0,
+             7.9
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "glow",
+              "values": {
+               "color": [
+                0.22,
+                0.95,
+                0.38
+               ],
+               "strength": 1.45
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 72,
+           "name": "Guide X 1",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 1.45,
+             "box_length": 7.4,
+             "height": 0.32,
+             "fillet": 0.22
+            }
+           },
+           "transform": {
+            "position": [
+             0.0,
+             26.0,
+             7.95
+            ],
+            "rotation_degrees": [
+             0,
+             0,
+             45
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "glow",
+              "values": {
+               "color": [
+                0.22,
+                0.95,
+                0.38
+               ],
+               "strength": 1.45
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 73,
+           "name": "Guide X 2",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 1.45,
+             "box_length": 7.4,
+             "height": 0.32,
+             "fillet": 0.22
+            }
+           },
+           "transform": {
+            "position": [
+             0.0,
+             26.0,
+             7.95
+            ],
+            "rotation_degrees": [
+             0,
+             0,
+             -45
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "glow",
+              "values": {
+               "color": [
+                0.22,
+                0.95,
+                0.38
+               ],
+               "strength": 1.45
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 74,
+           "name": "Guide centre dot",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "cylinder",
+            "values": {
+             "radius": 1.0,
+             "height": 0.34
+            }
+           },
+           "transform": {
+            "position": [
+             0.0,
+             26.0,
+             7.95
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "glow",
+              "values": {
+               "color": [
+                0.94,
+                0.96,
+                1.0
+               ],
+               "strength": 1.15
+              }
+             }
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": 80,
+         "name": "Back button",
+         "kind": "group",
+         "operation": {
+          "type": "union"
+         },
+         "transform": {
+          "position": [
+           0,
+           0,
+           0
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "children": [
+          {
+           "id": 76,
+           "name": "Back button bezel",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 10.4,
+             "box_length": 6.0,
+             "height": 1.0,
+             "fillet": 2.6
+            }
+           },
+           "transform": {
+            "position": [
+             -11.0,
+             10.5,
+             3.65
+            ],
+            "rotation_degrees": [
+             10,
+             0,
+             0
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "plastic",
+              "values": {
+               "color": [
+                0.24,
+                0.26,
+                0.29
+               ],
+               "roughness": 0.5,
+               "grain": 0.3,
+               "scuffs": 0.3
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 77,
+           "name": "Back button button",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 8.8,
+             "box_length": 4.6,
+             "height": 1.6,
+             "fillet": 2.0
+            }
+           },
+           "transform": {
+            "position": [
+             -11.0,
+             10.5,
+             4.3
+            ],
+            "rotation_degrees": [
+             10,
+             0,
+             0
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "basic",
+              "values": {
+               "color": [
+                0.035,
+                0.037,
+                0.042
+               ],
+               "roughness": 0.18,
+               "metallic": 0.0
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 78,
+           "name": "Back button icon 1",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 2.4,
+             "box_length": 1.5,
+             "height": 0.25,
+             "fillet": 0.3
+            }
+           },
+           "transform": {
+            "position": [
+             -11.8,
+             11.0,
+             6.0
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "glow",
+              "values": {
+               "color": [
+                0.94,
+                0.96,
+                1.0
+               ],
+               "strength": 1.15
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 79,
+           "name": "Back button icon 2",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 2.4,
+             "box_length": 1.5,
+             "height": 0.25,
+             "fillet": 0.3
+            }
+           },
+           "transform": {
+            "position": [
+             -10.3,
+             10.2,
+             6.05
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "glow",
+              "values": {
+               "color": [
+                0.94,
+                0.96,
+                1.0
+               ],
+               "strength": 1.15
+              }
+             }
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": 85,
+         "name": "Start button",
+         "kind": "group",
+         "operation": {
+          "type": "union"
+         },
+         "transform": {
+          "position": [
+           0,
+           0,
+           0
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "children": [
+          {
+           "id": 81,
+           "name": "Start button bezel",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 10.4,
+             "box_length": 6.0,
+             "height": 1.0,
+             "fillet": 2.6
+            }
+           },
+           "transform": {
+            "position": [
+             11.0,
+             10.5,
+             3.65
+            ],
+            "rotation_degrees": [
+             10,
+             0,
+             0
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "plastic",
+              "values": {
+               "color": [
+                0.24,
+                0.26,
+                0.29
+               ],
+               "roughness": 0.5,
+               "grain": 0.3,
+               "scuffs": 0.3
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 82,
+           "name": "Start button button",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 8.8,
+             "box_length": 4.6,
+             "height": 1.6,
+             "fillet": 2.0
+            }
+           },
+           "transform": {
+            "position": [
+             11.0,
+             10.5,
+             4.3
+            ],
+            "rotation_degrees": [
+             10,
+             0,
+             0
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "basic",
+              "values": {
+               "color": [
+                0.035,
+                0.037,
+                0.042
+               ],
+               "roughness": 0.18,
+               "metallic": 0.0
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 83,
+           "name": "Start button icon",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "gengon",
+            "values": {
+             "sides": 3,
+             "radius": 1.65,
+             "height": 0.25,
+             "fillet": 0.3
+            }
+           },
+           "transform": {
+            "position": [
+             10.8,
+             10.5,
+             6.0
+            ],
+            "rotation_degrees": [
+             0,
+             0,
+             -90
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "glow",
+              "values": {
+               "color": [
+                0.94,
+                0.96,
+                1.0
+               ],
+               "strength": 1.15
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 84,
+           "name": "Start button icon bar",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 0.5,
+             "box_length": 2.2,
+             "height": 0.25,
+             "fillet": 0.2
+            }
+           },
+           "transform": {
+            "position": [
+             12.0,
+             10.5,
+             6.0
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "glow",
+              "values": {
+               "color": [
+                0.94,
+                0.96,
+                1.0
+               ],
+               "strength": 1.15
+              }
+             }
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": 96,
+         "name": "Left bumper and trigger",
+         "kind": "group",
+         "operation": {
+          "type": "union"
+         },
+         "transform": {
+          "position": [
+           0,
+           0,
+           0
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "children": [
+          {
+           "id": 86,
+           "name": "Left trigger",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "ellipsoid",
+            "values": {
+             "radii": [
+              16.0,
+              8.5,
+              11.0
+             ]
+            }
+           },
+           "transform": {
+            "position": [
+             -39.0,
+             50.5,
+             -7.5
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "plastic",
+              "values": {
+               "color": [
+                0.36,
+                0.38,
+                0.41
+               ],
+               "roughness": 0.42,
+               "grain": 0.3,
+               "scuffs": 0.32
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 87,
+           "name": "Left trigger pad",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 24.0,
+             "box_length": 4.5,
+             "height": 3.2,
+             "fillet": 1.5
+            }
+           },
+           "transform": {
+            "position": [
+             -39.0,
+             49.0,
+             -1.2
+            ],
+            "rotation_degrees": [
+             -20,
+             0,
+             0
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "basic",
+              "values": {
+               "color": [
+                0.055,
+                0.058,
+                0.065
+               ],
+               "roughness": 0.42,
+               "metallic": 0.0
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 88,
+           "name": "Left bumper",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 35.0,
+             "box_length": 10.0,
+             "height": 8.6,
+             "fillet": 4.0
+            }
+           },
+           "transform": {
+            "position": [
+             -39.0,
+             43.0,
+             -6.2
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "plastic",
+              "values": {
+               "color": [
+                0.36,
+                0.38,
+                0.41
+               ],
+               "roughness": 0.42,
+               "grain": 0.3,
+               "scuffs": 0.32
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 89,
+           "name": "Left bumper top",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 30.0,
+             "box_length": 2.8,
+             "height": 1.3,
+             "fillet": 1.1
+            }
+           },
+           "transform": {
+            "position": [
+             -39.0,
+             45.0,
+             1.8
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "basic",
+              "values": {
+               "color": [
+                0.035,
+                0.037,
+                0.042
+               ],
+               "roughness": 0.18,
+               "metallic": 0.0
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 90,
+           "name": "Left bumper rib 1",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 0.65,
+             "box_length": 4.2,
+             "height": 0.45,
+             "fillet": 0.22
+            }
+           },
+           "transform": {
+            "position": [
+             -46.5,
+             43.0,
+             2.45
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "plastic",
+              "values": {
+               "color": [
+                0.24,
+                0.26,
+                0.29
+               ],
+               "roughness": 0.5,
+               "grain": 0.3,
+               "scuffs": 0.3
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 91,
+           "name": "Left bumper rib 2",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 0.65,
+             "box_length": 4.2,
+             "height": 0.45,
+             "fillet": 0.22
+            }
+           },
+           "transform": {
+            "position": [
+             -43.5,
+             43.0,
+             2.45
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "plastic",
+              "values": {
+               "color": [
+                0.24,
+                0.26,
+                0.29
+               ],
+               "roughness": 0.5,
+               "grain": 0.3,
+               "scuffs": 0.3
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 92,
+           "name": "Left bumper rib 3",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 0.65,
+             "box_length": 4.2,
+             "height": 0.45,
+             "fillet": 0.22
+            }
+           },
+           "transform": {
+            "position": [
+             -40.5,
+             43.0,
+             2.45
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "plastic",
+              "values": {
+               "color": [
+                0.24,
+                0.26,
+                0.29
+               ],
+               "roughness": 0.5,
+               "grain": 0.3,
+               "scuffs": 0.3
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 93,
+           "name": "Left bumper rib 4",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 0.65,
+             "box_length": 4.2,
+             "height": 0.45,
+             "fillet": 0.22
+            }
+           },
+           "transform": {
+            "position": [
+             -37.5,
+             43.0,
+             2.45
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "plastic",
+              "values": {
+               "color": [
+                0.24,
+                0.26,
+                0.29
+               ],
+               "roughness": 0.5,
+               "grain": 0.3,
+               "scuffs": 0.3
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 94,
+           "name": "Left bumper rib 5",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 0.65,
+             "box_length": 4.2,
+             "height": 0.45,
+             "fillet": 0.22
+            }
+           },
+           "transform": {
+            "position": [
+             -34.5,
+             43.0,
+             2.45
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "plastic",
+              "values": {
+               "color": [
+                0.24,
+                0.26,
+                0.29
+               ],
+               "roughness": 0.5,
+               "grain": 0.3,
+               "scuffs": 0.3
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 95,
+           "name": "Left bumper rib 6",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 0.65,
+             "box_length": 4.2,
+             "height": 0.45,
+             "fillet": 0.22
+            }
+           },
+           "transform": {
+            "position": [
+             -31.5,
+             43.0,
+             2.45
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "plastic",
+              "values": {
+               "color": [
+                0.24,
+                0.26,
+                0.29
+               ],
+               "roughness": 0.5,
+               "grain": 0.3,
+               "scuffs": 0.3
+              }
+             }
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": 107,
+         "name": "Right bumper and trigger",
+         "kind": "group",
+         "operation": {
+          "type": "union"
+         },
+         "transform": {
+          "position": [
+           0,
+           0,
+           0
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "children": [
+          {
+           "id": 97,
+           "name": "Right trigger",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "ellipsoid",
+            "values": {
+             "radii": [
+              16.0,
+              8.5,
+              11.0
+             ]
+            }
+           },
+           "transform": {
+            "position": [
+             39.0,
+             50.5,
+             -7.5
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "plastic",
+              "values": {
+               "color": [
+                0.36,
+                0.38,
+                0.41
+               ],
+               "roughness": 0.42,
+               "grain": 0.3,
+               "scuffs": 0.32
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 98,
+           "name": "Right trigger pad",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 24.0,
+             "box_length": 4.5,
+             "height": 3.2,
+             "fillet": 1.5
+            }
+           },
+           "transform": {
+            "position": [
+             39.0,
+             49.0,
+             -1.2
+            ],
+            "rotation_degrees": [
+             -20,
+             0,
+             0
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "basic",
+              "values": {
+               "color": [
+                0.055,
+                0.058,
+                0.065
+               ],
+               "roughness": 0.42,
+               "metallic": 0.0
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 99,
+           "name": "Right bumper",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 35.0,
+             "box_length": 10.0,
+             "height": 8.6,
+             "fillet": 4.0
+            }
+           },
+           "transform": {
+            "position": [
+             39.0,
+             43.0,
+             -6.2
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "plastic",
+              "values": {
+               "color": [
+                0.36,
+                0.38,
+                0.41
+               ],
+               "roughness": 0.42,
+               "grain": 0.3,
+               "scuffs": 0.32
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 100,
+           "name": "Right bumper top",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 30.0,
+             "box_length": 2.8,
+             "height": 1.3,
+             "fillet": 1.1
+            }
+           },
+           "transform": {
+            "position": [
+             39.0,
+             45.0,
+             1.8
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "basic",
+              "values": {
+               "color": [
+                0.035,
+                0.037,
+                0.042
+               ],
+               "roughness": 0.18,
+               "metallic": 0.0
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 101,
+           "name": "Right bumper rib 1",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 0.65,
+             "box_length": 4.2,
+             "height": 0.45,
+             "fillet": 0.22
+            }
+           },
+           "transform": {
+            "position": [
+             31.5,
+             43.0,
+             2.45
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "plastic",
+              "values": {
+               "color": [
+                0.24,
+                0.26,
+                0.29
+               ],
+               "roughness": 0.5,
+               "grain": 0.3,
+               "scuffs": 0.3
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 102,
+           "name": "Right bumper rib 2",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 0.65,
+             "box_length": 4.2,
+             "height": 0.45,
+             "fillet": 0.22
+            }
+           },
+           "transform": {
+            "position": [
+             34.5,
+             43.0,
+             2.45
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "plastic",
+              "values": {
+               "color": [
+                0.24,
+                0.26,
+                0.29
+               ],
+               "roughness": 0.5,
+               "grain": 0.3,
+               "scuffs": 0.3
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 103,
+           "name": "Right bumper rib 3",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 0.65,
+             "box_length": 4.2,
+             "height": 0.45,
+             "fillet": 0.22
+            }
+           },
+           "transform": {
+            "position": [
+             37.5,
+             43.0,
+             2.45
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "plastic",
+              "values": {
+               "color": [
+                0.24,
+                0.26,
+                0.29
+               ],
+               "roughness": 0.5,
+               "grain": 0.3,
+               "scuffs": 0.3
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 104,
+           "name": "Right bumper rib 4",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 0.65,
+             "box_length": 4.2,
+             "height": 0.45,
+             "fillet": 0.22
+            }
+           },
+           "transform": {
+            "position": [
+             40.5,
+             43.0,
+             2.45
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "plastic",
+              "values": {
+               "color": [
+                0.24,
+                0.26,
+                0.29
+               ],
+               "roughness": 0.5,
+               "grain": 0.3,
+               "scuffs": 0.3
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 105,
+           "name": "Right bumper rib 5",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 0.65,
+             "box_length": 4.2,
+             "height": 0.45,
+             "fillet": 0.22
+            }
+           },
+           "transform": {
+            "position": [
+             43.5,
+             43.0,
+             2.45
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "plastic",
+              "values": {
+               "color": [
+                0.24,
+                0.26,
+                0.29
+               ],
+               "roughness": 0.5,
+               "grain": 0.3,
+               "scuffs": 0.3
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 106,
+           "name": "Right bumper rib 6",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 0.65,
+             "box_length": 4.2,
+             "height": 0.45,
+             "fillet": 0.22
+            }
+           },
+           "transform": {
+            "position": [
+             46.5,
+             43.0,
+             2.45
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "plastic",
+              "values": {
+               "color": [
+                0.24,
+                0.26,
+                0.29
+               ],
+               "roughness": 0.5,
+               "grain": 0.3,
+               "scuffs": 0.3
+              }
+             }
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": 112,
+         "name": "Top edge detail",
+         "kind": "group",
+         "operation": {
+          "type": "union"
+         },
+         "transform": {
+          "position": [
+           0,
+           0,
+           0
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "children": [
+          {
+           "id": 108,
+           "name": "Top edge recess",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 15.0,
+             "box_length": 5.0,
+             "height": 2.0,
+             "fillet": 1.0
+            }
+           },
+           "transform": {
+            "position": [
+             0.0,
+             45.8,
+             -14.0
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "basic",
+              "values": {
+               "color": [
+                0.055,
+                0.058,
+                0.065
+               ],
+               "roughness": 0.42,
+               "metallic": 0.0
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 109,
+           "name": "Top edge port",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 10.0,
+             "box_length": 3.4,
+             "height": 1.0,
+             "fillet": 1.2
+            }
+           },
+           "transform": {
+            "position": [
+             0.0,
+             45.8,
+             -12.4
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "basic",
+              "values": {
+               "color": [
+                0.025,
+                0.028,
+                0.034
+               ],
+               "roughness": 0.12,
+               "metallic": 0.0
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 110,
+           "name": "Sync button",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 5.6,
+             "box_length": 3.4,
+             "height": 1.4,
+             "fillet": 1.2
+            }
+           },
+           "transform": {
+            "position": [
+             9.0,
+             44.3,
+             -0.3
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "plastic",
+              "values": {
+               "color": [
+                0.24,
+                0.26,
+                0.29
+               ],
+               "roughness": 0.5,
+               "grain": 0.3,
+               "scuffs": 0.3
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 111,
+           "name": "Status LED",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "cylinder",
+            "values": {
+             "radius": 0.7,
+             "height": 0.4
+            }
+           },
+           "transform": {
+            "position": [
+             -12.0,
+             46.0,
+             -0.1
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "glow",
+              "values": {
+               "color": [
+                0.45,
+                1.0,
+                0.55
+               ],
+               "strength": 1.6
+              }
+             }
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": 115,
+         "name": "Bottom edge detail",
+         "kind": "group",
+         "operation": {
+          "type": "union"
+         },
+         "transform": {
+          "position": [
+           0,
+           0,
+           0
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "children": [
+          {
+           "id": 113,
+           "name": "Expansion port",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 17.0,
+             "box_length": 4.5,
+             "height": 3.0,
+             "fillet": 1.4
+            }
+           },
+           "transform": {
+            "position": [
+             0.0,
+             -16.5,
+             -17.0
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "basic",
+              "values": {
+               "color": [
+                0.055,
+                0.058,
+                0.065
+               ],
+               "roughness": 0.42,
+               "metallic": 0.0
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 114,
+           "name": "Expansion port slot",
+           "operation": {
+            "type": "union"
+           },
+           "shape": {
+            "type": "chamfer_box",
+            "values": {
+             "width": 12.0,
+             "box_length": 2.0,
+             "height": 0.8,
+             "fillet": 0.9
+            }
+           },
+           "transform": {
+            "position": [
+             0.0,
+             -17.0,
+             -16.0
+            ]
+           },
+           "material": [
+            {
+             "look": {
+              "type": "basic",
+              "values": {
+               "color": [
+                0.025,
+                0.028,
+                0.034
+               ],
+               "roughness": 0.12,
+               "metallic": 0.0
+              }
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

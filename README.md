@@ -44,6 +44,19 @@ one flat layer, for quick work on big scenes. Full shading shows the canopy as g
 
 ![Draft shading on the left, full shading on the right](docs/images/toy_plane_draft_vs_full.png)
 
+## More examples
+
+Two detailed product scenes live in `examples/`:
+
+- `steam_deck.isoform` - a Steam Deck with sticks, trackpads, D-pad, ABXY buttons, speakers, ports,
+  bumpers, triggers and a lit game-library screen (the new Game Screen material draws the UI).
+- `xbox360_controller.isoform` - a white Xbox 360 controller with sticks, D-pad, coloured ABXY
+  buttons, a chrome guide button, bumpers and triggers.
+
+| Steam Deck | Xbox 360 controller |
+| --- | --- |
+| ![Rendered Steam Deck](docs/images/steam_deck.png) | ![Rendered Xbox 360 controller](docs/images/xbox360_controller.png) |
+
 ## Concepts
 
 - **Scene tree.** Shapes and groups. Inside a group the children are combined from top to bottom: the
