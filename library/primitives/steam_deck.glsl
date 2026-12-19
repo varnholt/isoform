@@ -1,7 +1,7 @@
 // @node steam_deck
 // @name Steam Deck
 // @category Showcase
-// @order 10
+// @order 1000
 // Hard-surface model of the Steam Deck handheld, measured from Valve's reference STL (millimetres).
 // Scene axes: x right, y towards the top edge, z out of the screen (front face at z = 0, back at z = -19).
 const float DECK_XH = 149.15;
