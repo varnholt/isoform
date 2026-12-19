@@ -214,6 +214,8 @@ std::optional<std::filesystem::path> MainMenu::draw(EditorContext& context, bool
          ImGui::EndMenu();
       }
       item(context, Command::ShowLog);
+      ImGui::MenuItem("      Collapse left panels", nullptr, &context.settings.left_collapsed, !viewport_maximized);
+      ImGui::MenuItem("      Collapse right panels", nullptr, &context.settings.right_collapsed, !viewport_maximized);
       item(context, Command::ResetLayout);
       extensionItems(context, "View");
       ImGui::EndMenu();

@@ -149,22 +149,37 @@ void Editor::frame()
    _toolbar.draw(_context, _viewport.camera().preset, _maximized);
    drawDockspace();
 
+   if (!_maximized)
+   {
+      if (!settings.left_collapsed)
+      {
+         _create_panel.draw(_context);
+         _materials_panel.draw(_context);
+         _outliner.draw(_context);
+      }
+      if (!settings.right_collapsed)
+      {
+         _modify_panel.draw(_context);
+      }
+   }
+   // Invalidate edited boxes before the renderer reads them for culling.
+   _scene_bounds.update(_document.scene(), _library, bounds_budget_ms);
    if (_maximized)
    {
       const ImGuiViewport* main = ImGui::GetMainViewport();
       const float top = Toolbar::height();
       ImGui::SetNextWindowPos({main->WorkPos.x, main->WorkPos.y + top});
       ImGui::SetNextWindowSize({main->WorkSize.x, main->WorkSize.y - top - StatusBar::height()});
-      _viewport.draw(_context, true);
    }
-   else
+   _viewport.draw(_context, _maximized);
+   if (!_maximized)
    {
-      _create_panel.draw(_context);
-      _materials_panel.draw(_context);
-      _outliner.draw(_context);
-      _modify_panel.draw(_context);
-      _viewport.draw(_context, false);
       drawExtensionPanels();
+      if (_focus_panel)
+      {
+         ImGui::SetWindowFocus(_focus_panel);
+         _focus_panel = nullptr;
+      }
    }
    _shadertoy_dialog.draw(_context);
    _stl_dialog.draw(_context, _sampler);
@@ -185,7 +200,6 @@ void Editor::frame()
    }
    _document.validateSelection();
    _document.endFrame(ImGui::IsAnyItemActive() || _viewport.isInteracting() || _context.tool_busy);
-   _scene_bounds.update(_document.scene(), _library, bounds_budget_ms);
    updateTitle();
 }
 
@@ -213,7 +227,56 @@ void Editor::drawDockspace()
       buildDefaultLayout(dock_id);
       _reset_layout = false;
    }
-   ImGui::DockSpace(dock_id, {0, 0}, ImGuiDockNodeFlags_NoWindowMenuButton);
+   // Keep the dock nodes and their saved split sizes intact while their windows are inactive.
+   const float strip = _maximized ? 0.0f : ImGui::GetFrameHeight();
+   const float width = ImGui::GetWindowWidth();
+   if (!_maximized)
+   {
+      auto edge = [this, strip](float x, bool& collapsed, ImGuiDir direction, const char* label, std::initializer_list<const char*> panels)
+      {
+         ImGui::PushID(label);
+         ImGui::SetCursorPos({x, 0});
+         if (ImGui::ArrowButton("##toggle", direction))
+         {
+            collapsed = !collapsed;
+         }
+         ImGui::SetItemTooltip("%s panels", label);
+         if (collapsed)
+         {
+            float y = strip;
+            for (const char* panel : panels)
+            {
+               ImGui::SetCursorPos({x, y});
+               const std::string title(panel);
+               const std::string icon = title.substr(0, title.find("  "));
+               if (ImGui::Button(icon.c_str(), {strip, strip}))
+               {
+                  collapsed = false;
+                  _focus_panel = panel;
+               }
+               ImGui::SetItemTooltip("%s", title.substr(icon.size() + 2, title.find("###") - icon.size() - 2).c_str());
+               y += strip;
+            }
+         }
+         ImGui::PopID();
+      };
+      edge(
+         0,
+         _settings.left_collapsed,
+         _settings.left_collapsed ? ImGuiDir_Right : ImGuiDir_Left,
+         _settings.left_collapsed ? "Expand left" : "Collapse left",
+         {panel_names::create, panel_names::materials, panel_names::scene}
+      );
+      edge(
+         width - strip,
+         _settings.right_collapsed,
+         _settings.right_collapsed ? ImGuiDir_Left : ImGuiDir_Right,
+         _settings.right_collapsed ? "Expand right" : "Collapse right",
+         {panel_names::modify}
+      );
+   }
+   ImGui::SetCursorPos({strip, 0});
+   ImGui::DockSpace(dock_id, {std::max(1.0f, width - 2 * strip), 0}, ImGuiDockNodeFlags_NoWindowMenuButton);
    ImGui::End();
 }
 
@@ -221,6 +284,10 @@ void Editor::drawExtensionPanels()
 {
    for (const PanelExtension& panel : _extensions.panels())
    {
+      if ((panel.slot == DockSlot::Left && _settings.left_collapsed) || (panel.slot == DockSlot::Right && _settings.right_collapsed))
+      {
+         continue;
+      }
       // No close button: a module's panel must never get lost; Reset Layout brings it back to its place.
       if (ImGui::Begin(panel.title.c_str()) && panel.draw)
       {
@@ -463,6 +530,8 @@ void Editor::run(Command command)
          break;
       case Command::ResetLayout:
          _maximized = false;
+         _settings.left_collapsed = false;
+         _settings.right_collapsed = false;
          _reset_layout = true;
          break;
    }

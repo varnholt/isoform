@@ -118,6 +118,7 @@ private:
    GLFWwindow* _window = nullptr;
    std::string _title;
    bool _maximized = false;
+   const char* _focus_panel = nullptr;
    bool _reset_layout = false;
    bool _quit = false;
    bool _ask_to_save = false;
