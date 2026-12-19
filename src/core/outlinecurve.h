@@ -12,11 +12,15 @@ namespace outlinecurve
 /// \brief the rounding value that marks a smooth point: the outline passes through it without a corner. Any negative
 /// rounding means smooth; scene files write -1.
 constexpr float smooth = -1.0f;
+// Stored as explicit handle indices in scene files so old negative rounding values remain smooth.
+constexpr float handle = -2.0f;
+constexpr int bezier_steps = 24;
+std::vector<glm::vec3> flatten(const std::vector<glm::vec3>& points, std::vector<int>* edges = nullptr);
 
 /// \brief returns true when a point (x, y, rounding) is smooth.
 inline bool isSmooth(const glm::vec3& point)
 {
-   return point.z < 0.0f;
+   return point.z < 0.0f && point.z != handle;
 }
 
 /// \brief one piece of the outline: a line, or a circular arc when it bends, from start (leaving along the unit

@@ -261,6 +261,14 @@ TEST_CASE(outlinePointsAreSavedAndEditedWithoutRecompiling)
    CHECK(sceneFromJson(json, f.library, loaded, error));
    CHECK(loaded.find(shape->id)->shape.points == shape->shape.points);
 
+   shape->shape.points.insert(shape->shape.points.begin() + 1, {{10, -10, outlinecurve::handle}, {20, -10, outlinecurve::handle}});
+   const auto flat = outlinecurve::flatten(shape->shape.points);
+   CHECK(flat.size() == 3 + outlinecurve::bezier_steps);
+   CHECK(flat[outlinecurve::bezier_steps / 2] == glm::vec3(15, -7.5f, 0));
+   CHECK(sceneFromJson(sceneToJson(f.scene, f.library), f.library, loaded, error));
+   CHECK(loaded.find(shape->id)->shape.points == shape->shape.points);
+   shape->shape.points.erase(shape->shape.points.begin() + 1, shape->shape.points.begin() + 3);
+
    // moving, adding and removing points changes values only, so the viewport keeps its compiled shader
    const auto before = generateSceneCode(f.scene, f.library, ParameterBinding::Live);
    shape->shape.points[1].x = 40.0f;

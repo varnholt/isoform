@@ -1,4 +1,5 @@
 #include "core/shadergenerator.h"
+#include "core/outlinecurve.h"
 
 #include <glm/mat3x3.hpp>
 #include <glm/mat4x4.hpp>
@@ -406,17 +407,19 @@ private:
    std::string pointList(const std::vector<glm::vec3>& points)
    {
       _uses_point_lists = true;
-      const auto count = std::min(static_cast<int>(points.size()), max_list_points);
+      const auto flat = outlinecurve::flatten(points);
+      const auto count = static_cast<int>(flat.size());
       auto& target = (_binding == ParameterBinding::Live) ? _parameters : _baked_points;
       const auto first = target.size();
       target.push_back(static_cast<float>(count));
       for (auto i = 0; i < count; ++i)
       {
-         target.insert(target.end(), {points[i].x, points[i].y, points[i].z});
+         target.insert(target.end(), {flat[i].x, flat[i].y, flat[i].z});
       }
       if (_binding == ParameterBinding::Live)
       {
-         target.resize(first + 1 + 3 * max_list_points, 0.0f);
+         const int capacity = count <= max_list_points ? max_list_points : max_list_points * outlinecurve::bezier_steps;
+         target.resize(first + 1 + 3 * capacity, 0.0f);
       }
       return std::to_string(first);
    }

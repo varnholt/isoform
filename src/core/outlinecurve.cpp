@@ -100,8 +100,81 @@ void addBiarc(
 
 namespace outlinecurve
 {
+// Both the shader and the editor measure the same polyline. Its signed distance is 1-Lipschitz.
+std::vector<glm::vec3> flatten(const std::vector<glm::vec3>& points, std::vector<int>* edges)
+{
+   const int count = static_cast<int>(points.size());
+   std::vector<glm::vec3> result;
+   auto append = [&](glm::vec3 p, int edge)
+   {
+      result.push_back(p);
+      if (edges)
+      {
+         edges->push_back(edge);
+      }
+   };
+   const auto at = [&](int i) { return points[(i + count) % count]; };
+   // If point reordering leaves a run of more than two controls, keep them as ordinary corners.
+   bool invalid = std::ranges::count_if(points, [](auto p) { return p.z != handle; }) < 2;
+   for (int i = 0; i < count && !invalid; ++i)
+   {
+      invalid = at(i).z == handle && at(i + 1).z == handle && at(i + 2).z == handle;
+   }
+   if (invalid)
+   {
+      for (int i = 0; i < count; ++i)
+      {
+         auto p = at(i);
+         if (p.z == handle)
+         {
+            p.z = 0;
+         }
+         append(p, i);
+      }
+      return result;
+   }
+   for (int i = 0; i < count; ++i)
+   {
+      if (at(i).z == handle)
+      {
+         continue;
+      }
+      auto anchor = at(i);
+      if (at(i - 1).z == handle || at(i + 1).z == handle)
+      {
+         anchor.z = 0;
+      }
+      append(anchor, i);
+      if (at(i + 1).z != handle)
+      {
+         continue;
+      }
+      const bool cubic = at(i + 2).z == handle;
+      const glm::vec2 a(anchor), b(at(i + 1)), c(at(i + 2)), d(at(i + 3));
+      for (int j = 1; j < bezier_steps; ++j)
+      {
+         const float t = static_cast<float>(j) / bezier_steps;
+         const float u = 1.0f - t;
+         const glm::vec2 p =
+            cubic ? u * u * u * a + 3.0f * u * u * t * b + 3.0f * u * t * t * c + t * t * t * d : u * u * a + 2.0f * u * t * b + t * t * c;
+         append(glm::vec3(p, 0), i);
+      }
+   }
+   return result;
+}
+
 std::vector<Piece> pieces(const std::vector<glm::vec3>& points)
 {
+   if (std::ranges::any_of(points, [](auto p) { return p.z == handle; }))
+   {
+      std::vector<int> edges;
+      auto curve = pieces(flatten(points, &edges));
+      for (auto& piece : curve)
+      {
+         piece.edge = edges[piece.edge];
+      }
+      return curve;
+   }
    std::vector<Piece> result;
    const int count = static_cast<int>(points.size());
    if (count < 3)

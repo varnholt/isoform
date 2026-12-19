@@ -1,4 +1,5 @@
 #include "core/scenejson.h"
+#include "core/outlinecurve.h"
 
 #include <algorithm>
 #include <fstream>
@@ -119,6 +120,13 @@ json nodeToJson(const NodeInstance& node, const NodeLibrary& library)
       const auto& spec = type->parameters[i];
       values[spec.name] = (spec.type == ParameterType::Points) ? pointsToJson(node.points) : parameterToJson(spec, node.values[i]);
    }
+   for (std::size_t i = 0; i < node.points.size(); ++i)
+   {
+      if (node.points[i].z == outlinecurve::handle)
+      {
+         result["bezier_handles"].push_back(i);
+      }
+   }
    result["values"] = values;
    return result;
 }
@@ -162,6 +170,16 @@ NodeInstance nodeFromJson(const json& data, const NodeLibrary& library)
       {
          const auto found = has_named ? named->find(spec.name) : named;
          node.points = clampPoints(spec, (has_named && (found != named->end())) ? pointsFromJson(*found) : spec.default_points);
+         if (data.contains("bezier_handles") && data["bezier_handles"].is_array())
+         {
+            for (const auto& entry : data["bezier_handles"])
+            {
+               if (entry.is_number_integer() && entry.get<std::size_t>() < node.points.size())
+               {
+                  node.points[entry.get<std::size_t>()].z = outlinecurve::handle;
+               }
+            }
+         }
          node.values.emplace_back(0.0f);
          continue;
       }
