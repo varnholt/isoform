@@ -12,7 +12,6 @@
 #include "editor/orbitcamera.h"
 #include "gpu/scenebounds.h"
 #include "gpu/viewportrenderer.h"
-#include "gpu/volumesampler.h"
 
 /// \brief one frame of mouse input played back instead of the real mouse, for checks without a person at the screen.
 struct ScriptedMouse
@@ -41,10 +40,10 @@ public:
    glm::vec3 focusPoint() const;
 
    /// \brief frames the whole scene, keeping the view direction.
-   void zoomExtents(EditorContext& context, VolumeSampler& sampler);
+   void zoomExtents(EditorContext& context);
 
    /// \brief frames the selection, keeping the view direction; everything when nothing is selected.
-   void zoomSelected(EditorContext& context, VolumeSampler& sampler);
+   void zoomSelected(EditorContext& context);
 
    /// \brief uses the measured object boxes for faster rendering and for framing; may be nullptr.
    void setBounds(const SceneBounds* bounds);
@@ -84,7 +83,7 @@ private:
    void drawViewCube(const glm::vec2& origin, const glm::vec2& size);
    void faceView(const glm::vec3& normal);
    void frameBounds(const Bounds& bounds);
-   void frameObject(EditorContext& context, VolumeSampler& sampler, int id);
+   void frameObject(EditorContext& context, int id);
    void keepModelInReach();
    bool modelOutOfView() const;
    void drawBringBack(EditorContext& context, const glm::vec2& origin, const glm::vec2& size);
@@ -101,8 +100,8 @@ private:
    int _scene_revision = -1;
    int _scene_generation = -1;
    std::string _scene_error;
-   std::string _generator_errors;  //!< problems of the requested scene code, shown once it is in use
-   bool _zoom_pending = false;     //!< zoom extents waits for the measured boxes instead of measuring itself
+   std::string _generator_errors;     //!< problems of the requested scene code, shown once it is in use
+   std::optional<int> _zoom_pending;  //!< zoom extents waits for the measured boxes instead of measuring itself
    Drag _drag = Drag::None;
    glm::vec3 _orbit_pivot{0.0f};
    glm::vec2 _drag_start{0.0f};

@@ -499,10 +499,10 @@ void Editor::run(Command command)
          _viewport.setView(ViewPreset::Left);
          break;
       case Command::ZoomExtents:
-         _viewport.zoomExtents(_context, _sampler);
+         _viewport.zoomExtents(_context);
          break;
       case Command::ZoomSelected:
-         _viewport.zoomSelected(_context, _sampler);
+         _viewport.zoomSelected(_context);
          break;
       case Command::MaximizeViewport:
          _maximized = !_maximized;
