@@ -152,7 +152,34 @@ public:
          }
       }
       // the outline itself, where the surface is: through smooth points, inside rounded corners
-      for (const Segment& segment : curveSegments(*points))
+      const auto segments = curveSegments(*points);
+      const auto side = [](const Segment& line, glm::vec2 p)
+      {
+         const auto d = line.b - line.a;
+         return d.x * (p.y - line.a.y) - d.y * (p.x - line.a.x);
+      };
+      bool crossing = false;
+      for (std::size_t i = 0; i < segments.size() && !crossing; ++i)
+      {
+         const auto& a = segments[i];
+         for (std::size_t j = i + 2; j < segments.size(); ++j)
+         {
+            const auto& b = segments[j];
+            if ((i != 0 || j + 1 != segments.size()) && side(a, b.a) * side(a, b.b) <= 0 && side(b, a.a) * side(b, a.b) <= 0 &&
+                glm::all(
+                   glm::lessThanEqual(glm::max(glm::min(a.a, a.b), glm::min(b.a, b.b)), glm::min(glm::max(a.a, a.b), glm::max(b.a, b.b)))
+                ))
+            {
+               crossing = true;
+               break;
+            }
+         }
+      }
+      if (crossing)
+      {
+         context.hint = "Outline crosses itself. Move the crossing edges apart to avoid surface seams.";
+      }
+      for (const Segment& segment : segments)
       {
          const auto from = toScreen(segment.a);
          const auto to = toScreen(segment.b);
