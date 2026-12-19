@@ -253,6 +253,7 @@ struct NodeCall
 struct GroupMember
 {
    int id = 0;
+   bool distance_only = false;
    NodeCall operation;         //!< no type for the base
    std::string skip_distance;  //!< expression of the distance to the member's box in group units; empty when never skipped
    std::string skip_margin;    //!< the member is skipped while skip_distance exceeds |d| plus this
@@ -756,12 +757,15 @@ private:
                continue;
             }
          }
-         if (!emitObject(child, context))
+         const bool distance_only = child.kind == SceneObject::Kind::Shape && operation_type != nullptr && !operation_type->has_weight &&
+                                    operation_type->mode != BooleanMode::Union;
+         if (!emitObject(child, context, distance_only))
          {
             continue;
          }
          GroupMember member;
          member.id = child.id;
+         member.distance_only = distance_only;
          if (operation_type != nullptr)
          {
             member.operation = makeCall(*operation_type, child.operation);
@@ -788,6 +792,29 @@ private:
          const auto& operation = member.operation;
          const auto combine = entryFunctionName(*operation.type, "combine");
          const auto operand = "c" + child;
+
+         // A sharp cut or intersection keeps the existing look. A leaf has a fixed
+         // pick id, so neither its material nor a full Surface blend is needed.
+         if (member.distance_only)
+         {
+            const auto distance = "obj_" + child + "(" + point + ")";
+            const auto fold = [&](const std::string& field)
+            { return "   " + field + " = " + combine + "(" + field + ", " + operand + operation.arguments + ");\n"; };
+            const auto measure = [&](const std::string& field)
+            {
+               std::string code = "   float " + operand + " = ";
+               if (member.skip_distance.empty())
+               {
+                  return code + distance + ";\n";
+               }
+               return code + member.skip_distance + ";\n   if (" + operand + " <= abs(" + field + ") + " + member.skip_margin + ") " +
+                      operand + " = " + distance + ";\n";
+            };
+            distance_body += measure("d") + fold("d");
+            surface_body += measure("s.distance") + "   if (abs(" + operand + ") < abs(s.distance)) s.object_id = " + child + ".0;\n" +
+                            fold("s.distance");
+            continue;
+         }
 
          if (member.skip_distance.empty())
          {
@@ -938,7 +965,7 @@ private:
 
    /// \brief emits the functions of an object and of the objects below it.
    /// \return false when the object is left out (unknown node type, wrong stack); errors say why
-   bool emitObject(const SceneObject& object, const CullContext& parent_context)
+   bool emitObject(const SceneObject& object, const CullContext& parent_context, bool distance_only = false)
    {
       if (object.kind == SceneObject::Kind::Volume)
       {
@@ -1052,7 +1079,10 @@ private:
       surface_body += adjustChain(parent_calls, "adjust", parent_levels, "s.distance");
 
       _objects_code += "float obj_" + name + "(vec3 p)\n{\n" + points + distance_body + "   return d;\n}\n\n";
-      _objects_code += "Surface objs_" + name + "(vec3 p)\n{\n" + points + surface_body + "   return s;\n}\n\n";
+      if (!distance_only)
+      {
+         _objects_code += "Surface objs_" + name + "(vec3 p)\n{\n" + points + surface_body + "   return s;\n}\n\n";
+      }
       return true;
    }
 
