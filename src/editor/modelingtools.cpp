@@ -136,15 +136,31 @@ public:
       {
          return true;
       }
+      // Measure every creation step in profile coordinates, including the extrusion height.
+      if (idle())
+      {
+         _basis = glm::mat3(1.0f);
+         if (type->kind == NodeKind::Profile && context.profile_plane == profileplane::Plane::XZ)
+         {
+            _basis = glm::mat3({1, 0, 0}, {0, 0, 1}, {0, -1, 0});
+         }
+         if (type->kind == NodeKind::Profile && context.profile_plane == profileplane::Plane::YZ)
+         {
+            _basis = glm::mat3({0, -1, 0}, {0, 0, 1}, {-1, 0, 0});
+         }
+      }
+      ViewportInput local = input;
+      local.ray_origin = glm::transpose(_basis) * input.ray_origin;
+      local.ray_direction = glm::transpose(_basis) * input.ray_direction;
       if (idle())
       {
          if (input.left_clicked)
          {
-            start(context, input, *type);
+            start(context, local, *type);
          }
          return true;
       }
-      track(context, input);
+      track(context, local);
       apply(context);
       const bool step_done = (_step == 0) ? input.left_released : input.left_clicked;
       if (step_done)
@@ -158,7 +174,7 @@ public:
          else if ((_step + 1) < _steps.size())
          {
             ++_step;
-            _step_anchor = heightUnderRay(input);
+            _step_anchor = heightUnderRay(local);
          }
          else
          {
@@ -256,7 +272,11 @@ private:
    void start(EditorContext& context, const ViewportInput& input, const NodeType& type)
    {
       // On a surface the new shape stands on the height of the point under the cursor, otherwise on the floor.
-      const std::optional<glm::vec3> surface = input.surface_at ? input.surface_at(input.mouse) : std::nullopt;
+      auto surface = input.surface_at ? input.surface_at(input.mouse) : std::nullopt;
+      if (surface)
+      {
+         *surface = glm::transpose(_basis) * *surface;
+      }
       const float base = surface.has_value() ? surface->z : 0.0f;
       const std::optional<glm::vec3> point = surface.has_value() ? surface : hitPlane(input, base);
       if (!point.has_value())
@@ -270,7 +290,7 @@ private:
       _steps = stepsFor(context, type);
       _values.assign(std::max<std::size_t>(_steps.size(), 1), glm::vec2(0.0f));
       _step = 0;
-      _object_id = modelingtools::createObject(context, type, context.create_mode, _start);
+      _object_id = modelingtools::createObject(context, type, context.create_mode, _basis * _start);
       if (_object_id == 0)
       {
          return;
@@ -414,10 +434,11 @@ private:
       }
       // Shapes keep their own pivot (the base centre for most, the centre for spheres), so it goes where the drag began.
       const glm::mat4 world = scenecommands::parentWorldMatrix(context.document.scene(), _object_id);
-      object->transform.position = glm::vec3(glm::inverse(world) * glm::vec4(_pivot, 1.0f));
+      object->transform.position = glm::vec3(glm::inverse(world) * glm::vec4(_basis * _pivot, 1.0f));
       context.document.touch();
    }
 
+   glm::mat3 _basis{1.0f};
    int _object_id = 0;
    std::vector<Step> _steps;
    std::vector<glm::vec2> _values;  //!< measured per step; x is the value, y the depth of a base
