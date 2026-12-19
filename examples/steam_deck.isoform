@@ -10,7 +10,7 @@
    "transform": {"position": [0, 0, 0], "rotation_degrees": [90, 0, 0], "scale": [1, 1, 1]},
    "shape": {"type": "steam_deck", "values": {}},
    "material": [
-    {"look": {"type": "plastic", "values": {"color": [0.03, 0.032, 0.035], "roughness": 0.5, "grain": 0.35, "scuffs": 0.22}}},
+    {"look": {"type": "plastic", "values": {"color": [0.045, 0.048, 0.051], "roughness": 0.62, "grain": 0.3, "scuffs": 0.12}}},
     {
      "look": {"type": "basic", "values": {"color": [0.004, 0.005, 0.007], "roughness": 0.05, "metallic": 0.0}},
      "mask": {"type": "deck_glass", "values": {}},
@@ -26,8 +26,15 @@
      "space": "object"
     },
     {
-     "look": {"type": "trackpad", "values": {"color": [0.05, 0.053, 0.057], "roughness": 0.78, "texture": 0.35}},
+     "look": {"type": "trackpad", "values": {"color": [0.055, 0.058, 0.062], "roughness": 0.78, "texture": 0.55}},
      "mask": {"type": "deck_trackpads", "values": {}},
+     "amount": 1.0,
+     "invert_mask": false,
+     "space": "object"
+    },
+    {
+     "look": {"type": "thumbstick", "values": {"color": [0.07, 0.073, 0.078], "roughness": 0.78, "texture": 0.8}},
+     "mask": {"type": "deck_thumbsticks", "values": {}},
      "amount": 1.0,
      "invert_mask": false,
      "space": "object"
