@@ -257,7 +257,7 @@ bool checkViewport(const TestScene& test, const NodeLibrary& library, const std:
    };
    const auto sphere_pixel = projectToPixel(camera, twisted_center);
    const auto picked = renderer.pickObject(sphere_pixel.x, sphere_pixel.y);
-   if (renderer.pollHover(sphere_pixel.x, sphere_pixel.y) != picked)
+   if (picked != test.sphere_id || renderer.pollHover(sphere_pixel.x, sphere_pixel.y) != picked)
    {
       return false;
    }
@@ -309,6 +309,11 @@ bool checkViewport(const TestScene& test, const NodeLibrary& library, const std:
       return false;
    }
    renderer.render(image_width, image_height, camera, settings);
+   if (renderer.pickObject(sphere_pixel.x, sphere_pixel.y) != picked)
+   {
+      std::printf("viewport: restored scene retained an empty pick at the same pixel\n");
+      return false;
+   }
    if (readTexture(renderer.colorTexture(), image_width, image_height) != original || !renderer.requestScene(empty, true) ||
        renderer.sceneBuildProgress().building || !renderer.requestScene(regenerated, true) || renderer.sceneBuildProgress().building)
    {
