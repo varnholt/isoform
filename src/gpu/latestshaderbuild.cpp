@@ -3,31 +3,31 @@
 
 #include <GLFW/glfw3.h>
 #include <cmath>
+#include <thread>
 #include <utility>
 #include "gpu/gpufence.h"
 
 namespace
 {
-// how long requests must stop coming before a build starts
-constexpr float settle_seconds = 0.25f;
 constexpr std::size_t kept_timings = 16;
 // an earlier build counts as similar when its code size is within this share of the new one
 constexpr float similar_size_share = 0.25f;
 }  // namespace
 
-LatestShaderBuild::LatestShaderBuild(Starter starter) : _starter(std::move(starter))
+LatestShaderBuild::LatestShaderBuild(Starter starter, float settle_seconds) : _starter(std::move(starter)), _settle_seconds(settle_seconds)
 {
 }
 
-void LatestShaderBuild::enableWorker()
+bool LatestShaderBuild::enableWorker()
 {
    if (_worker || !glfwGetCurrentContext())
    {
-      return;
+      return _worker != nullptr;
    }
    glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
    _worker = glfwCreateWindow(1, 1, "Shader compiler", nullptr, glfwGetCurrentContext());
    glfwWindowHint(GLFW_VISIBLE, GLFW_TRUE);
+   return _worker != nullptr;
 }
 
 LatestShaderBuild::~LatestShaderBuild()
@@ -35,6 +35,7 @@ LatestShaderBuild::~LatestShaderBuild()
    // GLFW requires the context to have been released before the window is destroyed.
    if (_result.valid())
    {
+      _shutdown = true;
       _result.wait();
    }
    if (_worker)
@@ -90,12 +91,12 @@ std::optional<LatestShaderBuild::Result> LatestShaderBuild::poll()
          _code.clear();
          return result;
       }
-      if (elapsedSeconds() >= settle_seconds)
+      if (elapsedSeconds() >= _settle_seconds)
       {
          _since = Clock::now();
          _result = std::async(
             std::launch::async,
-            [window = _worker, start = _starter, code = _code]
+            [window = _worker, start = _starter, code = _code, &shutdown = _shutdown]
             {
                Result result;
                result.code = code;
@@ -105,14 +106,24 @@ std::optional<LatestShaderBuild::Result> LatestShaderBuild::poll()
                   result.log = "Could not activate shader compiler context";
                   return result;
                }
-               ProgramBuild build;
-               start(build, code);
-               if (build.finish(result.program, result.log))
+               // Drop abandoned GL objects before releasing the worker context. A driver
+               // call already in progress cannot be interrupted, but no later stage need run.
+               if (!shutdown)
                {
-                  GpuFence fence;
-                  fence.place();
-                  while (!fence.reached(true))
+                  ProgramBuild build;
+                  start(build, code);
+                  if (!shutdown && build.finish(result.program, result.log))
                   {
+                     GpuFence fence;
+                     fence.place();
+                     while (!shutdown && !fence.reached(false))
+                     {
+                        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                     }
+                     if (shutdown)
+                     {
+                        result.program = ShaderProgram();
+                     }
                   }
                }
                glfwMakeContextCurrent(nullptr);
@@ -124,7 +135,7 @@ std::optional<LatestShaderBuild::Result> LatestShaderBuild::poll()
    }
    if (!_build.isStarted())
    {
-      if (elapsedSeconds() < settle_seconds)
+      if (elapsedSeconds() < _settle_seconds)
       {
          return std::nullopt;
       }

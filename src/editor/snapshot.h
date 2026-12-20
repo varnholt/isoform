@@ -13,6 +13,7 @@
 /// \brief a developer aid that checks the look of the editor without a person at the screen.
 ///
 ///   ISOFORM_SNAPSHOT=<file.bmp>        saves the window after a few frames and quits
+///   ISOFORM_FORCE_SHADER_WORKER=1      exercises shared-context compilation without native parallel compile
 ///   ISOFORM_SNAPSHOT_COMMANDS=<names>  comma-separated commands run first: stl, shadertoy, shortcuts,
 ///                                      top, front, left, perspective, zoom, rotate, scale, maximize,
 ///                                      draft

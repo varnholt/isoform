@@ -85,6 +85,10 @@ void Editor::initialize(GLFWwindow* window)
    {
       _log.add(LogWindow::Level::Error, "Viewport: " + error);
    }
+   else
+   {
+      _scene_bounds.enableBackgroundBuilds();
+   }
    error.clear();
    if (!_sampler.initialize(error))
    {

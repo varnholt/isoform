@@ -135,14 +135,21 @@ void CellSampler::startBuild(ProgramBuild& build, const std::string& scene_code)
 
 bool CellSampler::take(ProgramBuild& build, std::string& log)
 {
-   if (!build.finish(_program, log))
+   ShaderProgram program;
+   if (!build.finish(program, log))
    {
       return false;
    }
+   take(std::move(program));
+   return true;
+}
+
+void CellSampler::take(ShaderProgram program)
+{
+   _program = std::move(program);
    _first_sample = _program.uniformLocation("u_first_sample");
    _sample_count = _program.uniformLocation("u_sample_count");
    _split = _program.uniformLocation("u_split");
-   return true;
 }
 
 bool CellSampler::isValid() const

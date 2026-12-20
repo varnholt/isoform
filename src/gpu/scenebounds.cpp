@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "core/nodelibrary.h"
+#include "gpu/gl.h"
 
 namespace
 {
@@ -205,6 +206,14 @@ std::optional<Bounds> combinedBounds(
    return box;
 }
 }  // namespace
+
+void SceneBounds::enableBackgroundBuilds()
+{
+   if (!hasParallelShaderCompile())
+   {
+      _programs.enableWorker();
+   }
+}
 
 void SceneBounds::update(const Scene& scene, const NodeLibrary& library, float time_budget_ms)
 {

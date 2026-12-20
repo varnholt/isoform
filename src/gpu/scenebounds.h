@@ -23,6 +23,9 @@
 class SceneBounds
 {
 public:
+   /// Prepare the interactive compiler after GL initialization, before the first frame.
+   void enableBackgroundBuilds();
+
    /// \brief takes the next measuring steps that are ready, for the objects that changed. Cheap when nothing changed;
    /// call once per frame.
    /// \param time_budget_ms starts no more work after this long and continues next frame

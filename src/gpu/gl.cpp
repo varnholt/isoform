@@ -3,6 +3,8 @@
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
 
+#include <cstdlib>
+#include <string_view>
 #include <utility>
 
 #define GL_DEFINE_FUNCTION(return_type, name, parameters) PFN_##name name = nullptr;
@@ -58,7 +60,9 @@ bool loadGlFunctions(std::string& missing)
    GL_FUNCTION_LIST(GL_LOAD_FUNCTION)
 #undef GL_LOAD_FUNCTION
 
-   parallel_shader_compile = enableParallelShaderCompile();
+   // Allow the editor snapshot harness to exercise the fallback even on a native driver.
+   const auto* force_worker = std::getenv("ISOFORM_FORCE_SHADER_WORKER");
+   parallel_shader_compile = (!force_worker || std::string_view(force_worker) != "1") && enableParallelShaderCompile();
    loaded = missing.empty();
    return loaded;
 }
