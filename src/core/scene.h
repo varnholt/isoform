@@ -59,10 +59,37 @@ struct MaterialLayer
    MaterialSpace space = MaterialSpace::Object;  //!< where the look and the mask are laid out
 };
 
-/// \brief one entry of the scene tree: a shape, or a group whose children are combined in order.
+/// \brief how a scene light shines, named after the standard lights of 3ds Max.
+enum class LightType
+{
+   Directional,  //!< Target Direct / Sun: parallel rays along the object's -Z axis, from any distance
+   Point,        //!< Omni: shines in all directions from the object's position, fading out at its range
+   Spot,         //!< Target Spot: a cone around the object's -Z axis, with a bright centre and a soft edge
+};
+
+/// \brief the name of a light type in scene files, and back; unknown names give nothing.
+const char* lightTypeName(LightType type);
+std::optional<LightType> lightTypeFromName(const std::string& name);
+
+/// \brief settings of a light placed in the scene; like 3ds Max's General, Intensity and Spotlight parameters.
+struct Light
+{
+   LightType type = LightType::Directional;
+   glm::vec3 color{1.0f, 0.96f, 0.9f};  //!< linear colour of the light
+   float intensity = 1.0f;              //!< multiplier: 1 is the normal brightness
+   float range = 2000.0f;               //!< millimetres: point and spot lights fade out towards this distance
+   float hotspot_degrees = 30.0f;       //!< spot only: full brightness inside this half angle
+   float falloff_degrees = 45.0f;       //!< spot only: no light outside this half angle
+   float softness = 10.0f;              //!< millimetres: how large the lamp is, which widens the shadow edge (3ds Max's Size)
+   bool cast_shadows = true;
+};
+
+/// \brief one entry of the scene tree: a shape, a group whose children are combined in order, or a light.
 ///
 /// Inside a group the children are combined top to bottom: the first visible child is the base, every
 /// later child is added, subtracted or intersected with the result so far, as its operation says.
+/// Lights take no part in that combination: they only shine, and their transform aims them (they shine
+/// along their own -Z axis, so a light with no rotation points straight down).
 /// Every object has a modifier stack (index 0 sits directly on the shape, the last entry is on top) and
 /// a transform. Evaluation order for a point: parent space -> transform -> modifiers top to bottom ->
 /// shape or children.
@@ -73,6 +100,7 @@ struct SceneObject
       Shape,
       Group,
       Volume,  //!< a voxel object: a sampled distance field that can be sculpted; cannot go to Shadertoy
+      Light,   //!< a lamp: it has no surface, it lights the other objects
    };
 
    int id = 0;  //!< unique in the scene and stable across save and load; 0 is the root
@@ -86,6 +114,7 @@ struct SceneObject
    std::vector<MaterialLayer> material;        //!< shapes only, bottom (base) to top; empty: the default grey look
    std::vector<SceneObject> children;          //!< groups only
    std::shared_ptr<const VoxelVolume> volume;  //!< voxel objects only; an edit makes a new volume with a higher revision
+   Light light;                                //!< lights only
 };
 
 // Editor guides live outside the object tree. Undo snapshots share the original compressed file.
@@ -134,6 +163,9 @@ public:
 
    /// \brief creates an empty group.
    SceneObject makeGroup(const std::string& name, const NodeType& operation);
+
+   /// \brief creates a light of the given type, named after it plus a number.
+   SceneObject makeLight(LightType type);
 
    /// \brief inserts an object into a group at an index (clamped); returns its id.
    int insert(SceneObject object, int parent_id, int index);

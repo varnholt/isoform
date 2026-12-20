@@ -56,6 +56,10 @@ int createShape(
 /// \brief creates an empty group at the same place a shape would go and selects it.
 int createGroup(Document& document, const NodeLibrary& library);
 
+/// \brief creates a light above the given world point, aiming straight down, and selects it.
+/// \return the new object id
+int createLight(Document& document, LightType type, const glm::vec3& world_position);
+
 /// \brief wraps the selected siblings of the primary selection into a new group.
 void groupSelection(Document& document, const NodeLibrary& library);
 

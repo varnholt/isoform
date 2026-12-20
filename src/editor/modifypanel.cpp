@@ -120,6 +120,14 @@ void ModifyPanel::draw(EditorContext& context)
    }
 
    drawName(context, *object);
+   if (object->kind == SceneObject::Kind::Light)
+   {
+      // A light has no operation, stack or material: its parameters and its placement are all there is.
+      drawLight(context, *object);
+      drawTransform(context, *object);
+      ImGui::End();
+      return;
+   }
    drawOperation(context, *object);
    drawStackProblem(context, *object);
    drawModifierList(context, *object);
@@ -148,6 +156,86 @@ void ModifyPanel::drawName(EditorContext& context, SceneObject& object)
    }
    ImGui::PopFont();
    widgets::tooltip("Object name");
+}
+
+void ModifyPanel::drawLight(EditorContext& context, SceneObject& object)
+{
+   widgets::sectionHeading("Light");
+   Light& light = object.light;
+   const char* const type_names[] = {"Sun (parallel)", "Omni (point)", "Spot (cone)"};
+   const char* current = type_names[static_cast<int>(light.type)];
+   widgets::rowLabel("Type");
+   ImGui::SetNextItemWidth(-FLT_MIN);
+   bool changed = false;
+   if (ImGui::BeginCombo("##light_type", current))
+   {
+      for (int i = 0; i < 3; ++i)
+      {
+         const auto type = static_cast<LightType>(i);
+         if (ImGui::Selectable(type_names[i], light.type == type))
+         {
+            light.type = type;
+            changed = true;
+         }
+      }
+      ImGui::EndCombo();
+   }
+   widgets::tooltip(
+      "Sun: parallel light from far away, like daylight.\nOmni: a lamp shining in all directions.\nSpot: a cone, like a stage light.\n\n"
+      "Sun and Spot shine along the object's own -Z axis: use Rotate (E) to aim them."
+   );
+
+   widgets::rowLabel("On");
+   changed = ImGui::Checkbox("##light_on", &object.visible) || changed;
+   widgets::tooltip("Off keeps the light in the scene but stops it shining");
+
+   widgets::rowLabel("Colour");
+   changed = ImGui::ColorEdit3("##light_color", &light.color.x, ImGuiColorEditFlags_Float) || changed;
+   widgets::tooltip("Colour of the light; warm for lamplight, cool for moonlight");
+
+   widgets::rowLabel("Multiplier");
+   widgets::NumberSpec intensity;
+   intensity.format = "%.2f";
+   intensity.speed = 0.01f;
+   intensity.step = 0.1f;
+   intensity.min_value = 0.0f;
+   intensity.max_value = 100.0f;
+   changed = widgets::numberValue("##light_intensity", &light.intensity, 1, intensity) || changed;
+   widgets::tooltip("Brightness: 1 is normal, 0 is off");
+
+   widgets::rowLabel("Shadows");
+   changed = ImGui::Checkbox("Cast##light_shadows", &light.cast_shadows) || changed;
+   widgets::tooltip("Cast shadows from this light. The first two shadow-casting lights are used.");
+
+   if (light.type != LightType::Directional)
+   {
+      changed = widgets::lengthField("Range", &light.range, 1, context.settings.display_unit, 1.0f, FLT_MAX) || changed;
+      widgets::tooltip("How far the light reaches before it fades out completely");
+   }
+
+   if (light.type == LightType::Spot)
+   {
+      widgets::rowLabel("Hotspot");
+      widgets::NumberSpec angle;
+      angle.format = "%.1f\xc2\xb0";
+      angle.speed = 0.2f;
+      angle.step = 1.0f;
+      angle.min_value = 0.0f;
+      angle.max_value = 89.0f;
+      changed = widgets::numberValue("##light_hotspot", &light.hotspot_degrees, 1, angle) || changed;
+      widgets::rowLabel("Falloff");
+      changed = widgets::numberValue("##light_falloff", &light.falloff_degrees, 1, angle) || changed;
+      widgets::tooltip("Hotspot: full brightness inside this angle\nFalloff: no light outside this angle, and a soft edge between");
+      light.hotspot_degrees = std::clamp(light.hotspot_degrees, 0.0f, 89.0f);
+      light.falloff_degrees = std::clamp(light.falloff_degrees, light.hotspot_degrees + 0.1f, 89.9f);
+   }
+
+   changed = widgets::lengthField("Size", &light.softness, 1, context.settings.display_unit, 1.0f, 5000.0f) || changed;
+   widgets::tooltip("How large the lamp is: a larger light makes a wider, softer shadow edge (3ds Max's shadow Size)");
+   if (changed)
+   {
+      context.document.touch();
+   }
 }
 
 void ModifyPanel::drawOperation(EditorContext& context, SceneObject& object)

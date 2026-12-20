@@ -1,7 +1,7 @@
 {
  "format": "isoform-scene",
  "version": 1,
- "next_id": 20,
+ "next_id": 23,
  "objects": [
   {
    "id": 1,
@@ -890,6 +890,117 @@
      }
     }
    ]
+  },
+  {
+   "id": 20,
+   "name": "Key sun",
+   "kind": "light",
+   "visible": true,
+   "transform": {
+    "position": [
+     0,
+     0,
+     400
+    ],
+    "rotation_degrees": [
+     -46.0,
+     0.0,
+     -40.0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "light": {
+    "type": "directional",
+    "color": [
+     1.0,
+     0.94,
+     0.86
+    ],
+    "intensity": 2.8,
+    "range": 2000.0,
+    "hotspot_degrees": 30.0,
+    "falloff_degrees": 45.0,
+    "softness": 12.0,
+    "cast_shadows": true
+   }
+  },
+  {
+   "id": 21,
+   "name": "Fill omni",
+   "kind": "light",
+   "visible": true,
+   "transform": {
+    "position": [
+     300.0,
+     -250.0,
+     120.0
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "light": {
+    "type": "point",
+    "color": [
+     0.55,
+     0.68,
+     0.95
+    ],
+    "intensity": 0.8,
+    "range": 1200.0,
+    "hotspot_degrees": 30.0,
+    "falloff_degrees": 45.0,
+    "softness": 12.0,
+    "cast_shadows": false
+   }
+  },
+  {
+   "id": 22,
+   "name": "Rim spot",
+   "kind": "light",
+   "visible": true,
+   "transform": {
+    "position": [
+     60.0,
+     330.0,
+     150.0
+    ],
+    "rotation_degrees": [
+     -79.6,
+     0.0,
+     165.3
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "light": {
+    "type": "spot",
+    "color": [
+     0.65,
+     0.78,
+     1.0
+    ],
+    "intensity": 3.0,
+    "range": 1200.0,
+    "hotspot_degrees": 25.0,
+    "falloff_degrees": 42.0,
+    "softness": 25.0,
+    "cast_shadows": false
+   }
   }
  ]
 }

@@ -1,0 +1,25 @@
+# Agent instructions
+
+Notes for AI coding tools that work in this repository.
+
+## Commits
+
+- Write commit messages in the plain imperative style used in the history: a short
+  subject line, a blank line, then a few sentences that say why the change is needed.
+- Do not add AI attribution of any kind. No "Generated with ..." line, no
+  `Co-Authored-By:` trailer for a tool or an assistant, no emoji footer.
+- Commit only the files that belong to the change. Do not commit build output,
+  `build/` helpers or local snapshots.
+
+## Code
+
+- C++17, 4-space indent, formatted with `clang-format` 18 using `_clang-format`.
+- Shaders in `shaders/` are embedded at build time: rebuild the target after you
+  change one.
+- Run `python tools/build.py --target core_tests --test` and
+  `python tools/check_glsl.py` before you push.
+
+## Pull requests
+
+- Keep a PR in draft until the author asks for a review.
+- Do not merge. Do not push to `main`.

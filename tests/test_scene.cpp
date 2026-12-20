@@ -424,6 +424,111 @@ TEST_CASE(sceneFileSavesAndLoads)
    std::filesystem::remove(path);
 }
 
+TEST_CASE(lightsArePlacedSavedAndLoaded)
+{
+   Fixture f;
+   Scene& scene = f.scene;
+   const auto sun = scene.insert(scene.makeLight(LightType::Directional), 0, 0);
+   const auto omni = scene.insert(scene.makeLight(LightType::Point), 0, 1);
+   const auto group = scene.insert(scene.makeGroup("Stage", *f.add), 0, 2);
+   const auto spot = scene.insert(scene.makeLight(LightType::Spot), group, 0);
+   CHECK(scene.find(sun)->name == "Sun 1");
+   CHECK(scene.find(omni)->name == "Omni 1");
+   CHECK(scene.find(spot)->name == "Spot 1");
+   CHECK(scene.find(spot)->kind == SceneObject::Kind::Light);
+
+   auto* light = scene.find(spot);
+   light->light.color = glm::vec3(0.9f, 0.4f, 0.1f);
+   light->light.intensity = 3.5f;
+   light->light.range = 1234.0f;
+   light->light.hotspot_degrees = 20.0f;
+   light->light.falloff_degrees = 35.0f;
+   light->light.softness = 40.0f;
+   light->light.cast_shadows = false;
+   light->transform.position = glm::vec3(10.0f, 20.0f, 30.0f);
+   light->transform.rotation_degrees = glm::vec3(-45.0f, 0.0f, 0.0f);
+
+   const auto json = sceneToJson(scene, f.library);
+   CHECK(checkSceneJson(json, f.library).empty());
+   Scene loaded;
+   std::string error;
+   CHECK(sceneFromJson(json, f.library, loaded, error));
+   CHECK(error.empty());
+   CHECK(sceneToJson(loaded, f.library) == json);
+   const auto* read = loaded.find(spot);
+   CHECK(read != nullptr);
+   if (read == nullptr)
+   {
+      return;
+   }
+   CHECK(read->kind == SceneObject::Kind::Light);
+   CHECK(read->light.type == LightType::Spot);
+   CHECK(read->light.color == light->light.color);
+   CHECK(read->light.intensity == light->light.intensity);
+   CHECK(read->light.range == light->light.range);
+   CHECK(read->light.hotspot_degrees == light->light.hotspot_degrees);
+   CHECK(read->light.falloff_degrees == light->light.falloff_degrees);
+   CHECK(read->light.softness == light->light.softness);
+   CHECK(!read->light.cast_shadows);
+   CHECK(read->transform.position == light->transform.position);
+   CHECK(read->transform.rotation_degrees == light->transform.rotation_degrees);
+}
+
+TEST_CASE(sceneCheckFindsABrokenLight)
+{
+   Fixture f;
+   auto scene = nlohmann::json::parse(R"({"format": "isoform-scene", "version": 1, "objects": [
+      {"id": 1, "kind": "light", "operation": {"type": "union"}, "light": {"type": "laser"}}]})");
+   CHECK(checkSceneJson(scene, f.library).size() == 1u);
+   auto missing = nlohmann::json::parse(R"({"format": "isoform-scene", "version": 1, "objects": [
+      {"id": 1, "kind": "light", "operation": {"type": "union"}}]})");
+   CHECK(checkSceneJson(missing, f.library).size() == 1u);
+}
+
+TEST_CASE(lightsReachTheShaderWithAShadowLimit)
+{
+   Fixture f;
+   Scene& scene = f.scene;
+   const auto shape = f.addShape(*f.box);
+   const auto sun = scene.insert(scene.makeLight(LightType::Directional), 0, 1);
+   scene.find(sun)->transform.rotation_degrees = glm::vec3(-90.0f, 0.0f, 0.0f);
+   for (int i = 0; i < 2; ++i)
+   {
+      const auto more = scene.insert(scene.makeLight(LightType::Point), 0, 2 + i);
+      scene.find(more)->light.cast_shadows = true;
+   }
+   // a light inside a hidden group does not shine
+   const auto group = scene.insert(scene.makeGroup("Off", *f.add), 0, 4);
+   const auto hidden = scene.insert(scene.makeLight(LightType::Spot), group, 0);
+   scene.find(group)->visible = false;
+
+   const auto generated = generateSceneCode(scene, f.library, ParameterBinding::Baked);
+   CHECK(generated.errors.empty());
+   CHECK(generated.code.find("const int SCENE_LIGHT_COUNT = 3;") != std::string::npos);
+   CHECK(generated.code.find("SceneLight(0, vec3(0.0, 0.0, ") != std::string::npos);
+
+   // only the first two shadow-casting lights cast shadows, for speed: count the true flags of the array
+   const auto array_start = generated.code.find("const SceneLight SCENE_LIGHTS");
+   CHECK(array_start != std::string::npos);
+   const auto array_end = generated.code.find(");\n\n", array_start);
+   CHECK(array_end != std::string::npos);
+   std::size_t casters = 0;
+   if ((array_start != std::string::npos) && (array_end != std::string::npos))
+   {
+      const std::string array = generated.code.substr(array_start, array_end - array_start);
+      for (auto at = array.find("true)"); at != std::string::npos; at = array.find("true)", at + 1))
+      {
+         ++casters;
+      }
+   }
+   CHECK(casters == 2u);
+
+   // the object code has no function for the lights, and the hidden light's id is not in the tree
+   CHECK(generated.code.find("float obj_" + std::to_string(sun)) == std::string::npos);
+   CHECK(generated.code.find("float obj_" + std::to_string(hidden)) == std::string::npos);
+   CHECK(generated.code.find("float obj_" + std::to_string(shape)) != std::string::npos);
+}
+
 TEST_CASE(sceneCheckNamesHandWrittenMistakes)
 {
    Fixture fixture;

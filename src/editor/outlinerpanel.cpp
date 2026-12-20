@@ -22,6 +22,20 @@ constexpr float insert_line_thickness = 2.0f;
 constexpr float into_frame_rounding = 3.0f;
 constexpr float unselected_highlight_alpha = 0.12f;
 
+const char* lightIcon(const Light& light)
+{
+   switch (light.type)
+   {
+      case LightType::Directional:
+         return ICON_FA_SUN;
+      case LightType::Point:
+         return ICON_FA_LIGHTBULB;
+      case LightType::Spot:
+         return ICON_FA_BULLSEYE;
+   }
+   return ICON_FA_LIGHTBULB;
+}
+
 bool isInside(const Scene& scene, int id, int ancestor_id)
 {
    for (const SceneObject* parent = scenecommands::parentOf(scene, id); parent != nullptr;
@@ -200,7 +214,10 @@ void OutlinerPanel::drawObject(EditorContext& context, const SceneObject& object
    if (ImGui::BeginDragDropSource())
    {
       ImGui::SetDragDropPayload(object_payload, &object.id, sizeof(object.id));
-      ImGui::Text("%s %s", (object.kind == SceneObject::Kind::Group) ? ICON_FA_FOLDER : ICON_FA_CUBE, object.name.c_str());
+      const char* icon = (object.kind == SceneObject::Kind::Group)   ? ICON_FA_FOLDER
+                         : (object.kind == SceneObject::Kind::Light) ? lightIcon(object.light)
+                                                                     : ICON_FA_CUBE;
+      ImGui::Text("%s %s", icon, object.name.c_str());
       ImGui::EndDragDropSource();
    }
    dropTarget(context, object, parent_id, index, indent);
@@ -261,19 +278,30 @@ void OutlinerPanel::drawRowContents(EditorContext& context, const SceneObject& o
    widgets::tooltip(object.visible ? "Visible: click to hide" : "Hidden: click to show");
    ImGui::SameLine(0, 0);
 
-   const bool is_base = scenecommands::isBase(scene, object.id);
-   const BooleanMode mode = scenecommands::operationMode(object, context.library);
-   if (widgets::operationBadge("##operation", mode, is_base) && !is_base)
+   const bool is_light = (object.kind == SceneObject::Kind::Light);
+   if (is_light)
    {
-      scenecommands::setOperationMode(*scene.find(object.id), context.library, scenecommands::nextMode(mode));
-      context.document.touch();
+      // A light does not combine with the shapes around it, so it has no operation badge: keep its column free.
+      ImGui::Dummy({theme::px(16.0f), ImGui::GetFrameHeight()});
    }
-   widgets::tooltip(operationTooltip(context, object, is_base).c_str());
+   else
+   {
+      const bool is_base = scenecommands::isBase(scene, object.id);
+      const BooleanMode mode = scenecommands::operationMode(object, context.library);
+      if (widgets::operationBadge("##operation", mode, is_base) && !is_base)
+      {
+         scenecommands::setOperationMode(*scene.find(object.id), context.library, scenecommands::nextMode(mode));
+         context.document.touch();
+      }
+      widgets::tooltip(operationTooltip(context, object, is_base).c_str());
+   }
    ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
 
-   const char* icon = is_group ? (_collapsed.contains(object.id) ? ICON_FA_FOLDER : ICON_FA_FOLDER_OPEN) : ICON_FA_CUBE;
+   const char* icon = is_group   ? (_collapsed.contains(object.id) ? ICON_FA_FOLDER : ICON_FA_FOLDER_OPEN)
+                      : is_light ? lightIcon(object.light)
+                                 : ICON_FA_CUBE;
    ImGui::AlignTextToFramePadding();
-   ImGui::PushStyleColor(ImGuiCol_Text, is_group ? theme::warning : theme::text_dim);
+   ImGui::PushStyleColor(ImGuiCol_Text, (is_group || is_light) ? theme::warning : theme::text_dim);
    ImGui::TextUnformatted(icon);
    ImGui::PopStyleColor();
    ImGui::SameLine();
@@ -387,6 +415,11 @@ void OutlinerPanel::contextMenu(EditorContext& context, const SceneObject& objec
       {
          context.commands.post(command);
       }
+   }
+   if (object.kind == SceneObject::Kind::Light)
+   {
+      ImGui::EndPopup();
+      return;
    }
    ImGui::Separator();
    const BooleanMode current = scenecommands::operationMode(object, context.library);

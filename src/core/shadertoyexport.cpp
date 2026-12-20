@@ -39,7 +39,7 @@ vec3 cameraPosition()
 
 vec3 shadeFloor(vec3 p, vec3 rd, float t, float pixel_angle)
 {
-   float shadow = softShadow(p + vec3(0.0, 0.0, 0.01), LIGHT_KEY_DIRECTION, 0.05, RAY_LENGTH);
+   float shadow = softShadow(p + vec3(0.0, 0.0, 0.01), lightKeyDirection(), 0.05, RAY_LENGTH, 10.0);
    float occlusion = ambientOcclusion(p, vec3(0.0, 0.0, 1.0));
 
    // lines fade out where a pixel covers a good part of a grid cell, so the distance does not flicker
@@ -49,7 +49,7 @@ vec3 shadeFloor(vec3 p, vec3 rd, float t, float pixel_angle)
    line *= 1.0 - smoothstep(0.05, 0.3, footprint / GRID_SPACING);
 
    vec3 albedo = mix(vec3(0.36), vec3(0.24), line);
-   vec3 color = albedo * (LIGHT_KEY_DIRECTION.z * shadow * vec3(1.0, 0.96, 0.9) * 1.6 + vec3(0.32, 0.36, 0.42)) * occlusion;
+   vec3 color = albedo * (max(lightKeyDirection().z, 0.0) * shadow * vec3(1.0, 0.96, 0.9) * 1.6 + vec3(0.32, 0.36, 0.42)) * occlusion;
    float haze = 1.0 - exp(-2.0 * t / RAY_LENGTH);
    return mix(color, background(rd), haze);
 }

@@ -15,6 +15,8 @@ const char* const sharp_blend = "sharp";
 // box makes the coarse search cells larger, and modifiers that shrink distances (Twist, Bend) then read as
 // surface far away from the object.
 constexpr float search_margin_mm = 300.0f;
+// a new light starts this far above the subject, aiming down (its own -Z axis)
+constexpr float new_light_height_mm = 500.0f;
 
 void collectOrigins(const Scene& scene, const SceneObject& group, Bounds& box)
 {
@@ -321,6 +323,21 @@ int createGroup(Document& document, const NodeLibrary& library)
    return id;
 }
 
+int createLight(Document& document, LightType type, const glm::vec3& world_position)
+{
+   Scene& scene = document.scene();
+   const auto [parent_id, index] = insertPlace(document);
+   SceneObject light = scene.makeLight(type);
+   const glm::mat4 to_parent = (parent_id == scene.root().id) ? glm::mat4(1.0f) : glm::inverse(scene.worldMatrix(parent_id));
+   // above the subject, so the new light shows on what is in view right away; no rotation means straight down
+   const glm::vec3 above = world_position + glm::vec3(0.0f, 0.0f, new_light_height_mm);
+   light.transform.position = glm::vec3(to_parent * glm::vec4(above, 1.0f));
+   const int id = scene.insert(std::move(light), parent_id, index);
+   document.select(id);
+   document.touch();
+   return id;
+}
+
 void groupSelection(Document& document, const NodeLibrary& library)
 {
    Scene& scene = document.scene();
@@ -346,8 +363,12 @@ void groupSelection(Document& document, const NodeLibrary& library)
       return;
    }
    // The group takes over how its first member combined with the rest, so the model looks the same.
-   group->operation = group->children.front().operation;
-   group->children.front().operation = NodeInstance::fromType(*operation);
+   // A light has no operation, so a group that starts with one keeps the default.
+   if (group->children.front().kind != SceneObject::Kind::Light)
+   {
+      group->operation = group->children.front().operation;
+      group->children.front().operation = NodeInstance::fromType(*operation);
+   }
    document.select(group_id);
    document.touch();
 }

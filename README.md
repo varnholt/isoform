@@ -44,11 +44,29 @@ one glass layer. Full shading adds a small refractive shift through the glass.
 
 ![Draft shading on the left, full shading on the right](docs/images/toy_plane_draft_vs_full.png)
 
+**Light the scene.** The Lights section of the Create panel adds a Sun, an Omni or a Spot, named
+after the standard lights of 3ds Max. A new light starts above the middle of the view and shines
+straight down. Lights are scene objects: click their icon in the viewport or their row in the Scene
+list, move them with W and aim a Sun or Spot with E. The Modify panel has the 3ds Max controls:
+colour, multiplier, shadows with a soft shadow Size, and Range for lamps or Hotspot and Falloff for
+a spot. A scene without lights keeps the built-in studio key and fill, so older scenes look the same.
+
+![The Steam Deck lit by a sun, an omni and a rim spot](docs/images/steam_deck_lights.png)
+
+![The same lights seen from above](docs/images/steam_deck_lights_top.png)
+
+![The lights in the Front view, with the rim spot selected in the Modify panel](docs/images/steam_deck_lights_editor.png)
+
 ## Concepts
 
 - **Scene tree.** Shapes and groups. Inside a group the children are combined from top to bottom: the
   first one is the base, every later one is added, subtracted or intersected with the result so far.
-  Each child shows its operation as a coloured badge in the outliner.
+  Each child shows its operation as a coloured badge in the outliner. Lights sit in the same tree but
+  take no part in the combination: they only shine, along their own -Z axis.
+- **Lights.** A sun shines in parallel from far away; an omni shines in all directions and fades out
+  at its range; a spot is a cone with a bright hotspot and a softer falloff edge. Up to eight lights
+  light a scene, and the first two that cast shadows do so; the others light without shadows. Lights
+  follow their group's transform like any other object.
 - **Blend styles.** Every boolean can be sharp, smooth or chamfered, with its own radius in millimetres.
 - **Modifier stack.** Like 3ds Max: the shape at the bottom, modifiers on top, each one can be switched
   off, reordered or removed. Groups have a stack too, so a twist can bend a whole assembly.

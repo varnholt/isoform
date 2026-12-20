@@ -93,7 +93,8 @@ std::size_t visit(const SceneObject& object, const NodeLibrary& library, std::si
    visits.push_back({object.id, 0});
    for (const auto& child : object.children)
    {
-      if (!child.visible)
+      // lights have no surface to measure, so they take no part in the box of the scene
+      if (!child.visible || (child.kind == SceneObject::Kind::Light))
       {
          continue;
       }
@@ -170,7 +171,7 @@ std::optional<Bounds> combinedBounds(
    auto all_known = true;
    for (const auto& child : object.children)
    {
-      if (!child.visible)
+      if (!child.visible || (child.kind == SceneObject::Kind::Light))
       {
          continue;
       }

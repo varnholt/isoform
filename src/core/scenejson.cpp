@@ -15,6 +15,7 @@ constexpr auto vec3_components = 3;
 
 constexpr auto kind_shape = "shape";
 constexpr auto kind_group = "group";
+constexpr auto kind_light = "light";
 
 using json = nlohmann::json;
 
@@ -261,14 +262,72 @@ NodeInstance nodeFromJson(const json& data, const NodeLibrary& library)
    return node;
 }
 
+json lightToJson(const Light& light)
+{
+   return {
+      {"type", lightTypeName(light.type)},
+      {"color", vectorToJson(light.color)},
+      {"intensity", light.intensity},
+      {"range", light.range},
+      {"hotspot_degrees", light.hotspot_degrees},
+      {"falloff_degrees", light.falloff_degrees},
+      {"softness", light.softness},
+      {"cast_shadows", light.cast_shadows},
+   };
+}
+
+Light lightFromJson(const json& data)
+{
+   Light light;
+   if (!data.is_object())
+   {
+      return light;
+   }
+   light.type = lightTypeFromName(data.value("type", std::string())).value_or(LightType::Directional);
+   light.color = vectorFromJson(data.value("color", json()), light.color);
+   light.intensity = data.value("intensity", light.intensity);
+   light.range = data.value("range", light.range);
+   light.hotspot_degrees = data.value("hotspot_degrees", light.hotspot_degrees);
+   light.falloff_degrees = data.value("falloff_degrees", light.falloff_degrees);
+   light.softness = data.value("softness", light.softness);
+   light.cast_shadows = data.value("cast_shadows", light.cast_shadows);
+   // the cone stays whole however a hand-edited file sets it
+   light.hotspot_degrees = std::clamp(light.hotspot_degrees, 0.0f, 89.9f);
+   light.falloff_degrees = std::clamp(light.falloff_degrees, light.hotspot_degrees + 0.1f, 89.9f);
+   light.range = std::max(light.range, 0.001f);
+   light.softness = std::max(light.softness, 1.0f);
+   light.intensity = std::max(light.intensity, 0.0f);
+   light.color = glm::max(light.color, glm::vec3(0.0f));
+   return light;
+}
+
+const char* kindName(SceneObject::Kind kind)
+{
+   switch (kind)
+   {
+      case SceneObject::Kind::Group:
+         return kind_group;
+      case SceneObject::Kind::Light:
+         return kind_light;
+      case SceneObject::Kind::Shape:
+      case SceneObject::Kind::Volume:
+         break;
+   }
+   return kind_shape;
+}
+
 json objectToJson(const SceneObject& object, const NodeLibrary& library)
 {
    json result;
    result["id"] = object.id;
    result["name"] = object.name;
-   result["kind"] = (object.kind == SceneObject::Kind::Group) ? kind_group : kind_shape;
+   result["kind"] = kindName(object.kind);
    result["visible"] = object.visible;
-   result["operation"] = nodeToJson(object.operation, library);
+   // a light takes no part in the combination, so it has no operation and no stack
+   if (object.kind != SceneObject::Kind::Light)
+   {
+      result["operation"] = nodeToJson(object.operation, library);
+   }
 
    auto modifiers = json::array();
    for (const auto& modifier : object.modifiers)
@@ -283,6 +342,11 @@ json objectToJson(const SceneObject& object, const NodeLibrary& library)
       {"scale", vectorToJson(object.transform.scale)},
    };
 
+   if (object.kind == SceneObject::Kind::Light)
+   {
+      result["light"] = lightToJson(object.light);
+      return result;
+   }
    if (object.kind == SceneObject::Kind::Shape)
    {
       result["shape"] = nodeToJson(object.shape, library);
@@ -324,7 +388,10 @@ bool objectFromJson(const json& data, const NodeLibrary& library, SceneObject& o
    }
    object.id = data.value("id", 0);
    object.name = data.value("name", std::string());
-   object.kind = (data.value("kind", std::string(kind_shape)) == kind_group) ? SceneObject::Kind::Group : SceneObject::Kind::Shape;
+   const auto kind = data.value("kind", std::string(kind_shape));
+   object.kind = (kind == kind_group)   ? SceneObject::Kind::Group
+                 : (kind == kind_light) ? SceneObject::Kind::Light
+                                        : SceneObject::Kind::Shape;
    object.visible = data.value("visible", true);
    if (const auto found = data.find("operation"); found != data.end())
    {
@@ -346,6 +413,12 @@ bool objectFromJson(const json& data, const NodeLibrary& library, SceneObject& o
       object.transform.scale = vectorFromJson(found->value("scale", json()), identity.scale);
    }
 
+   if (object.kind == SceneObject::Kind::Light)
+   {
+      object.light = lightFromJson(data.value("light", json()));
+      object.modifiers.clear();
+      return true;
+   }
    if (object.kind == SceneObject::Kind::Shape)
    {
       if (const auto found = data.find("shape"); found != data.end())
