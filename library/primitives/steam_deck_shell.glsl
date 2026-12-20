@@ -52,35 +52,44 @@ float dsh_outline2(vec2 p)
 }
 
 // Valve's shell rolls its flat front face into the side edges. The roll is measured from the STL:
-// it reaches 20 mm in at the middle of the side, 13 mm by the shoulder buttons and 30 mm over the grips,
-// and drops 12 to 17 mm at the edge.
+// it reaches 19 mm in and 12 mm deep at the middle of the side, 6 mm in by the top corners and
+// 32 mm in and 16.5 mm deep over the grips.
 float dsh_sideRollWidth(float y)
 {
-   float w = mix(20.0, 13.0, smoothstep(0.0, 20.0, y));
-   return mix(w, 30.0, smoothstep(16.0, 40.0, -y));
+   float low = 1.0 - smoothstep(-45.0, -15.0, y);
+   float high = smoothstep(18.0, 46.0, y);
+   return mix(mix(19.0, 32.0, low), 6.0, high);
 }
 
 float dsh_sideRollDepth(float y)
 {
-   return mix(12.0, 17.0, smoothstep(10.0, 40.0, -y));
+   float low = 1.0 - smoothstep(-45.0, -15.0, y);
+   float high = smoothstep(18.0, 46.0, y);
+   return mix(mix(12.0, 16.5, low), 4.0, high);
 }
 
-// the roll as a distance field: a quarter ellipse of width rh and depth rv, negative inside
-float dsh_frontSide(vec3 p)
+// the roll follows the plan outline, so it turns with the corners of the shell:
+// a quarter ellipse of width rh and depth rv, negative inside, zero on the flat front face
+float dsh_frontRoll(vec3 p)
 {
-   float rh = dsh_sideRollWidth(p.y);
-   float rv = dsh_sideRollDepth(p.y);
-   vec2 q = vec2(max(rh - (DSH_XH - abs(p.x)), 0.0) / rh, max(p.z + rv, 0.0) / rv);
+   // the roll belongs to the side edges; the top and bottom edges only turn over 2.5 mm
+   const float e = 0.5;
+   vec2 g = vec2(dsh_outline2(p.xy + vec2(e, 0.0)) - dsh_outline2(p.xy - vec2(e, 0.0)),
+                 dsh_outline2(p.xy + vec2(0.0, e)) - dsh_outline2(p.xy - vec2(0.0, e)));
+   float side = smoothstep(0.15, 0.75, abs(g.x) / max(length(g), 1e-6));
+   float rh = mix(2.5, dsh_sideRollWidth(p.y), side);
+   float rv = mix(2.5, dsh_sideRollDepth(p.y), side);
+   vec2 q = vec2(max(dsh_outline2(p.xy) + rh, 0.0) / rh, max(p.z + rv, 0.0) / rv);
    return (length(q) - 1.0) * min(rh, rv);
 }
 
 // the top and bottom edges turn over tightly: 2.5 mm, measured at x = 0
-float dsh_frontEdge(float y, float z)
+// (a slab that is open to the back, so only the front edge is rounded here)
+float dsh_frontEdge(vec3 p)
 {
    const float r = 2.5;
-   float inside = min(DSH_YTOP - y, y - DSH_YBOT);
-   vec2 q = vec2(max(r - inside, 0.0) / r, max(z + r, 0.0) / r);
-   return (length(q) - 1.0) * r;
+   vec2 q = abs(vec2(p.y - 0.5 * (DSH_YTOP + DSH_YBOT), p.z + 30.0)) - vec2(0.5 * (DSH_YTOP - DSH_YBOT) - r, 30.0 - r);
+   return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
 }
 
 float dsh_backSlab(vec3 p)
@@ -92,6 +101,7 @@ float dsh_backSlab(vec3 p)
 
 float dsh_grip(vec3 p)
 {
+   // the long lower lobe, and the short upper lobe that ends under the shoulder buttons
    vec3 a = vec3(abs(p.x) - 129.7, p.y + 19.02, p.z + 25.82);
    vec3 b = vec3(abs(p.x) - 130.55, p.y - 38.88, p.z + 28.04);
    float e1 = dsh_sdEllipsoid(a, vec3(15.1, 36.39, 11.61));
@@ -118,8 +128,8 @@ float sdf(vec3 p)
    float ax = abs(x);
 
    // ---------------- base shell ----------------
-   // the two rolls meet at the corners; blending them keeps the meeting line from showing as a crease
-   float body = max(dsh_outline2(p.xy), dsh_smin(dsh_frontSide(p), dsh_frontEdge(y, z), 6.0));
+   // the roll and the edge profile are both zero on the flat front face, so the tighter one wins
+   float body = max(dsh_outline2(p.xy), max(dsh_frontRoll(p), dsh_frontEdge(p)));
    body = max(body, dsh_back(p));
 
    // ---------------- pockets for the separate parts ----------------
