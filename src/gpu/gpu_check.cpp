@@ -287,11 +287,23 @@ bool checkViewport(const TestScene& test, const NodeLibrary& library, const std:
    );
 
    // Leave the grown sphere behind, then undo a structural edit with a different build pending.
-   const auto empty = generateSceneCode(Scene(), library, ParameterBinding::Live);
+   const ObjectBoundsMap boxes;
+   const auto empty = generateSceneCode(Scene(), library, ParameterBinding::Live, &boxes);
    auto pending = empty;
    pending.code += "\n// pending edit\n";
-   if (!renderer.setScene(empty) || !renderer.requestScene(pending, true) || !renderer.sceneBuildProgress().building ||
-       !renderer.requestScene(generated, false) || renderer.sceneBuildProgress().building || renderer.pollScene().has_value())
+   if (!renderer.requestScene(empty, false) || renderer.sceneBuildProgress().building)
+   {
+      std::printf("viewport: empty scene scheduled a redundant build\n");
+      return false;
+   }
+   renderer.render(image_width, image_height, camera, settings);
+   if (renderer.pickObject(sphere_pixel.x, sphere_pixel.y) != -1)
+   {
+      std::printf("viewport: empty scene retained a pick from the previous scene\n");
+      return false;
+   }
+   if (!renderer.requestScene(pending, true) || !renderer.sceneBuildProgress().building || !renderer.requestScene(generated, false) ||
+       renderer.sceneBuildProgress().building || renderer.pollScene().has_value())
    {
       std::printf("viewport: cached scene did not replace pending build immediately\n");
       return false;
@@ -635,7 +647,10 @@ bool checkCutterBounds(const NodeLibrary& library)
    const auto held = box.has_value() && glm::all(glm::greaterThanEqual(box->min, glm::vec3(-reach))) &&
                      glm::all(glm::lessThanEqual(box->max, glm::vec3(reach, cutter_group_offset_mm + reach, reach)));
    std::printf("cutter bounds: cutters left out of the scene box: %s\n", held ? "yes" : "no");
-   return held;
+   bounds.update(Scene(), library, 0.0f);
+   const bool empty = bounds.isComplete() && !bounds.sceneBounds() && bounds.objectBounds().empty();
+   std::printf("empty bounds: complete immediately with no stale boxes: %s\n", empty ? "yes" : "no");
+   return held && empty;
 }
 
 // skipping far objects must not change the surface: same signs everywhere, same distances and ids near the surface
