@@ -2,31 +2,46 @@
 // @name Deck Thumbstick
 // @category Showcase
 // @order 1004
-// Thumbstick with concave cap (dish 11.50 mm centre to 12.16 mm rim), gap ring and flared collar.
+// Thumbstick with concave cap (dish 11.50 mm centre to 12.16 mm rim), boot ring and flared collar.
+// The boot and collar are one surface, so no crease runs round the stick as on the earlier model.
 // Local frame: origin at the stick centre on the front face, z out of the screen.
-float st_stickTop(float r)
+float st_capTop(float r)
 {
    if (r <= 6.5)
    {
       float t = r / 6.5;
       return 11.50 + 0.66 * t * t;
    }
-   float t = clamp((r - 6.5) / 1.65, 0.0, 1.0);
-   return 8.56 + 3.6 * sqrt(max(1.0 - t * t, 0.0));
+   // The rim falls to 9.6 mm where the cap meets its side at 8.05 mm.
+   float t = clamp((r - 6.5) / 1.4, 0.0, 1.0);
+   return 9.6 + 2.56 * sqrt(max(1.0 - t * t, 0.0));
 }
 
-float st_extrude(float d2, float w, float a0, float a1, float r)
+float st_smin(float a, float b, float k)
 {
-   vec2 q = vec2(d2 + r, abs(w - 0.5 * (a0 + a1)) - 0.5 * (a1 - a0) + r);
-   return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
+   float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+   return mix(b, a, h) - k * h * (1.0 - h);
+}
+
+float st_smax(float a, float b, float k)
+{
+   return -st_smin(-a, -b, k);
+}
+
+// Valve's boot is flat at 3.58 mm under the cap, rises to 4.5 mm at the collar and falls to the face.
+float st_bootTop(float r)
+{
+   float rise = smoothstep(8.6, 9.4, r);
+   float fall = smoothstep(9.7, 14.2, r);
+   return 3.58 + 0.92 * rise - 4.5 * fall;
 }
 
 float sdf(vec3 p)
 {
    float r = length(p.xy);
-   float base = st_extrude(r - 9.4, p.z, -1.0, 3.58, 0.05);
-   float topCol = 4.5 * (1.0 - smoothstep(0.0, 1.0, (r - 9.2) / 5.2));
-   float collar = max(max(r - 14.45, 8.95 - r), max((p.z - topCol) * 0.45, -1.5 - p.z));
-   float cap = max(max(r - 8.15, (p.z - st_stickTop(r)) * 0.45), 3.3 - p.z);
-   return min(base, min(collar, cap));
+   float boot = max(max(r - 14.45, p.z - st_bootTop(r)), -1.2 - p.z);
+   // The cap skirt runs down well inside the boot, so the two solids cut each other cleanly
+   // instead of leaving a sliver at the joint, and the rim gets a small round.
+   float cap = max(st_smax(r - 8.05, p.z - st_capTop(r), 0.3), 2.5 - p.z);
+   return min(cap, boot);
 }
