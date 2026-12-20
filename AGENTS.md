@@ -13,7 +13,7 @@ Notes for AI coding tools that work in this repository.
 
 ## Code
 
-- C++17, 4-space indent, formatted with `clang-format` 18 using `_clang-format`.
+- C++23, 4-space indent, formatted with `clang-format` 18 using `_clang-format`.
 - Shaders in `shaders/` are embedded at build time: rebuild the target after you
   change one.
 - Run `python tools/build.py --target core_tests --test` and

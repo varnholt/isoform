@@ -349,7 +349,7 @@ void ViewportPanel::drawContents(EditorContext& context)
    const int height = std::max(1, static_cast<int>(_size.y * _pixel_scale));
    keepModelInReach();
    {
-      FrameTimer timer(&FrameTimings::draw);
+      FrameTimer timer(FrameStage::Draw);
       _renderer.render(width, height, _cameras[_view].viewportCamera(_size.x / _size.y), settings, _view);
    }
 

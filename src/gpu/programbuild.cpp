@@ -2,6 +2,7 @@
 
 #include <utility>
 
+#include "gpu/frametimings.h"
 #include "gpu/gl.h"
 #include "gpu/shaderprogram.h"
 
@@ -105,7 +106,10 @@ bool ProgramBuild::finish(ShaderProgram& program, std::string& log)
    }
 
    GLint linked = GL_FALSE;
-   glGetProgramiv(_program, GL_LINK_STATUS, &linked);
+   {
+      FrameTimer timer(FrameStage::LinkStatus);
+      glGetProgramiv(_program, GL_LINK_STATUS, &linked);
+   }
    if (linked == GL_FALSE)
    {
       // a stage that does not compile explains more than the linker, which only says it got a broken stage

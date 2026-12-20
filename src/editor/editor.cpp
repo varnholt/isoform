@@ -169,7 +169,7 @@ void Editor::frame()
    }
    // Invalidate edited boxes before the renderer reads them for culling.
    {
-      FrameTimer timer(&FrameTimings::bounds);
+      FrameTimer timer(FrameStage::Bounds);
       _scene_bounds.update(_document.scene(), _library, bounds_budget_ms);
    }
    if (_maximized)
