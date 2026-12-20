@@ -62,6 +62,9 @@ public:
    /// \brief starts timing frames, just before the scene is opened.
    void startTiming();
 
+   /// Collect a blocking GPU wait only in synchronized snapshot traces.
+   void waitForGpu(FrameStage stage) const;
+
    // ISOFORM_SNAPSHOT_INPUT entries are frame,x,y,buttons separated by semicolons (left=1, middle=4).
    void replayInput() const;
 
@@ -89,6 +92,7 @@ private:
    std::filesystem::path _frame_times_path;
    std::vector<float> _frame_times_ms;
    std::vector<FrameTimings> _stages;
+   bool _synchronize = false;
 
    std::chrono::steady_clock::time_point _frame_start;
    int _frames_before_capture = 0;

@@ -144,12 +144,12 @@ std::optional<LatestShaderBuild::Result> LatestShaderBuild::poll()
          return std::nullopt;
       }
       _since = Clock::now();
-      FrameTimer timer(&FrameTimings::start);
+      FrameTimer timer(FrameStage::Start);
       _starter(_build, _code);
    }
    bool ready;
    {
-      FrameTimer timer(&FrameTimings::ready);
+      FrameTimer timer(FrameStage::Ready);
       ready = _build.isReady();
    }
    if (!ready)
@@ -160,7 +160,7 @@ std::optional<LatestShaderBuild::Result> LatestShaderBuild::poll()
    Result result;
    result.code = std::exchange(_code, {});
    _busy = false;
-   FrameTimer timer(&FrameTimings::finish);
+   FrameTimer timer(FrameStage::Finish);
    if (_build.finish(result.program, result.log))
    {
       remember(result.code.size(), elapsedSeconds());
