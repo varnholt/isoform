@@ -45,8 +45,14 @@ public:
    ViewportRenderer();
    ~ViewportRenderer();
 
+   enum class Output
+   {
+      Viewport,
+      MaterialBall  //!< full resolution, no fallback grid or selection outline
+   };
+
    /// \brief creates the GL objects; needs a current OpenGL 4.5 context.
-   bool initialize(std::string& error, bool background = false);
+   bool initialize(std::string& error, bool background = false, Output output = Output::Viewport);
 
    /// \brief takes the scene code (Live binding). Recompiles only when the code changed; otherwise uploads the parameters.
    /// \return false when the shader does not compile; the last good shader stays in use

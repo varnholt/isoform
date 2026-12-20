@@ -149,6 +149,7 @@ struct ViewTargets
 
 struct ViewportRenderer::Impl : ViewTargets
 {
+   Output mode = Output::Viewport;
    SceneShader scene_shader;         //!< the program in use; its parameters are in the parameter buffer
    std::vector<SceneShader> recent;  //!< inactive linked programs, oldest first
    void activate(SceneShader shader);
@@ -244,7 +245,7 @@ void ViewportRenderer::Impl::resizeTargets(const glm::ivec2& scene, const glm::i
       has_frame = false;
    }
 
-   if (output != output_size)
+   if (output != output_size && mode == Output::Viewport)
    {
       deleteTexture(output_color);
       output_color = createTexture(GL_RGBA8, output.x, output.y, GL_LINEAR);
@@ -301,7 +302,10 @@ void ViewportRenderer::Impl::select(int view)
    if (scene_framebuffer == 0)
    {
       glCreateFramebuffers(1, &scene_framebuffer);
-      glCreateFramebuffers(1, &output_framebuffer);
+      if (mode == Output::Viewport)
+      {
+         glCreateFramebuffers(1, &output_framebuffer);
+      }
       const std::array<GLenum, 2> scene_targets = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
       glNamedFramebufferDrawBuffers(scene_framebuffer, static_cast<GLsizei>(scene_targets.size()), scene_targets.data());
    }
@@ -348,7 +352,7 @@ ViewportRenderer::~ViewportRenderer()
    delete _impl;
 }
 
-bool ViewportRenderer::initialize(std::string& error, bool background)
+bool ViewportRenderer::initialize(std::string& error, bool background, Output output)
 {
    if (!loadGlFunctions(error))
    {
@@ -364,8 +368,13 @@ bool ViewportRenderer::initialize(std::string& error, bool background)
    }
    glCreateVertexArrays(1, &_impl->vertex_array);
    glCreateBuffers(1, &_impl->parameter_buffer);
+   _impl->mode = output;
    _impl->select(0);
    _impl->uploadParameters({});
+   if (output == Output::MaterialBall)
+   {
+      return true;
+   }
 
    const auto fullscreen = embeddedText("shaders/fullscreen.glsl");
    const auto composite = embeddedText("shaders/viewportcomposite.glsl");
@@ -481,7 +490,7 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
       return;
    }
 
-   const auto scale = std::clamp(settings.resolution_scale, 0.0f, 1.0f);
+   const auto scale = _impl->mode == Output::MaterialBall ? 1.0f : std::clamp(settings.resolution_scale, 0.0f, 1.0f);
    const glm::ivec2 output_size{width, height};
    const glm::ivec2 scene_size{
       std::max(1, static_cast<int>(std::lround(static_cast<float>(width) * scale))),
@@ -522,24 +531,27 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
    glUseProgram(scene_program);
    glDrawArrays(GL_TRIANGLES, 0, fullscreen_triangle_vertices);
 
-   _impl->pick_texel = glm::ivec2(-1);
-   _impl->pick_ready.place();
+   if (_impl->mode == Output::Viewport)
+   {
+      _impl->pick_texel = glm::ivec2(-1);
+      _impl->pick_ready.place();
 
-   // pass 2: scale to the viewport and draw the selection outline
-   const auto composite_program = _impl->composite_program.id();
-   const auto& composite_uniforms = _impl->composite_uniforms;
-   glProgramUniform2f(composite_program, composite_uniforms.output_size, static_cast<float>(width), static_cast<float>(height));
-   glProgramUniform1i(composite_program, composite_uniforms.selected_id, settings.selected_object_id);
-   glBindTextureUnit(scene_color_unit, _impl->scene_color);
-   glBindTextureUnit(scene_pick_unit, _impl->scene_pick);
-   glBindFramebuffer(GL_FRAMEBUFFER, _impl->output_framebuffer);
-   glViewport(0, 0, width, height);
-   glUseProgram(composite_program);
-   glDrawArrays(GL_TRIANGLES, 0, fullscreen_triangle_vertices);
+      // pass 2: scale to the viewport and draw the selection outline
+      const auto composite_program = _impl->composite_program.id();
+      const auto& composite_uniforms = _impl->composite_uniforms;
+      glProgramUniform2f(composite_program, composite_uniforms.output_size, static_cast<float>(width), static_cast<float>(height));
+      glProgramUniform1i(composite_program, composite_uniforms.selected_id, settings.selected_object_id);
+      glBindTextureUnit(scene_color_unit, _impl->scene_color);
+      glBindTextureUnit(scene_pick_unit, _impl->scene_pick);
+      glBindFramebuffer(GL_FRAMEBUFFER, _impl->output_framebuffer);
+      glViewport(0, 0, width, height);
+      glUseProgram(composite_program);
+      glDrawArrays(GL_TRIANGLES, 0, fullscreen_triangle_vertices);
 
+      glBindTextureUnit(scene_color_unit, 0);
+      glBindTextureUnit(scene_pick_unit, 0);
+   }
    glUseProgram(0);
-   glBindTextureUnit(scene_color_unit, 0);
-   glBindTextureUnit(scene_pick_unit, 0);
    glBindFramebuffer(GL_FRAMEBUFFER, 0);
    glBindVertexArray(0);
 
@@ -549,7 +561,7 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
 
 unsigned int ViewportRenderer::colorTexture() const
 {
-   return _impl->output_color;
+   return _impl->mode == Output::MaterialBall ? _impl->scene_color : _impl->output_color;
 }
 
 std::optional<int> ViewportRenderer::pollHover(int x, int y) const

@@ -863,18 +863,33 @@ bool checkMaterialPreview(const NodeLibrary& library, const std::filesystem::pat
    constexpr int min_difference = 24;
    MaterialPreview preview;
    std::string error;
+   const auto start = std::chrono::steady_clock::now();
    if (!preview.initialize(error))
    {
       std::printf("material preview: initialize failed:\n%s\n", error.c_str());
       return false;
    }
-   const auto texture = preview.render(library, "metal", size);
+   const auto elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start);
+   std::printf("material preview: initialized in %.3f ms\n", elapsed.count());
+   auto ready = preview.pollPreview(library, "metal", size);
+   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+   while (!ready && std::chrono::steady_clock::now() < deadline)
+   {
+      std::this_thread::sleep_for(std::chrono::milliseconds(2));
+      ready = preview.pollPreview(library, "metal", size);
+   }
+   const auto texture = ready.value_or(0);
    if (texture == 0)
    {
       std::printf("material preview: the metal ball did not render\n");
       return false;
    }
    const auto pixels = readTexture(texture, size, size);
+   if (preview.render(library, "metal", size) != texture || readTexture(texture, size, size) != pixels)
+   {
+      std::printf("material preview: asynchronous and cached renders differ\n");
+      return false;
+   }
    writeBmp(folder / "gpu_check_material.bmp", size, size, pixels);
    const auto at = [&](int x, int y) { return static_cast<std::size_t>((y * size + x) * rgba_channels); };
    const auto centre = at(size / 2, size / 2);
