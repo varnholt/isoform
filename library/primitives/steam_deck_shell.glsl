@@ -57,15 +57,15 @@ float dsh_outline2(vec2 p)
 float dsh_sideRollWidth(float y)
 {
    float low = 1.0 - smoothstep(-45.0, -15.0, y);
-   float high = smoothstep(18.0, 46.0, y);
-   return mix(mix(19.0, 32.0, low), 6.0, high);
+   float high = smoothstep(36.0, 54.0, y);
+   return mix(mix(19.0, 34.0, low), 6.0, high);
 }
 
 float dsh_sideRollDepth(float y)
 {
    float low = 1.0 - smoothstep(-45.0, -15.0, y);
-   float high = smoothstep(18.0, 46.0, y);
-   return mix(mix(12.0, 16.5, low), 4.0, high);
+   float high = smoothstep(36.0, 54.0, y);
+   return mix(mix(12.0, 18.0, low), 3.0, high);
 }
 
 // the roll follows the plan outline, so it turns with the corners of the shell:
@@ -76,7 +76,7 @@ float dsh_frontRoll(vec3 p)
    const float e = 0.5;
    vec2 g = vec2(dsh_outline2(p.xy + vec2(e, 0.0)) - dsh_outline2(p.xy - vec2(e, 0.0)),
                  dsh_outline2(p.xy + vec2(0.0, e)) - dsh_outline2(p.xy - vec2(0.0, e)));
-   float side = smoothstep(0.15, 0.75, abs(g.x) / max(length(g), 1e-6));
+   float side = smoothstep(0.05, 0.55, abs(g.x) / max(length(g), 1e-6));
    float rh = mix(2.5, dsh_sideRollWidth(p.y), side);
    float rv = mix(2.5, dsh_sideRollDepth(p.y), side);
    vec2 q = vec2(max(dsh_outline2(p.xy) + rh, 0.0) / rh, max(p.z + rv, 0.0) / rv);
