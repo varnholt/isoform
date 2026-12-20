@@ -662,6 +662,34 @@ Scene cutterScene(const NodeLibrary& library)
    return scene;
 }
 
+bool checkUnionBounds(const NodeLibrary& library)
+{
+   Scene scene;
+   const auto& sphere = requireType(library, "sphere");
+   const auto& add = requireType(library, "union");
+   const auto a = scene.insert(scene.makeShape(sphere, add), 0, 0);
+   const auto b = scene.insert(scene.makeShape(sphere, add), 0, 1);
+   SceneBounds bounds;
+   for (float x : {51.0f, -72.0f})
+   {
+      scene.find(b)->transform.position.x = x;
+      bounds.measureAll(scene, library);
+      const auto left = bounds.boundsOf(a);
+      const auto right = bounds.boundsOf(b);
+      const auto whole = bounds.sceneBounds();
+      if (!left || !right || !whole || whole->min != glm::min(left->min, right->min) || whole->max != glm::max(left->max, right->max) ||
+          whole->min.x > x || whole->max.x < x)
+      {
+         return false;
+      }
+   }
+   scene.find(b)->visible = false;
+   bounds.measureAll(scene, library);
+   const auto only = bounds.boundsOf(a);
+   const auto whole = bounds.sceneBounds();
+   return only && whole && !bounds.boundsOf(b) && only->min == whole->min && only->max == whole->max;
+}
+
 // what only cuts must never make the scene's box bigger
 bool checkCutterBounds(const NodeLibrary& library)
 {
@@ -1280,6 +1308,9 @@ int main(int argc, char** argv)
    ok = checkTwistBounds(test, library) && ok;
    ok = checkCulling(test, library) && ok;
    ok = checkCutterBounds(library) && ok;
+   const auto unions = checkUnionBounds(library);
+   std::printf("Union bounds %s\n", unions ? "passed" : "failed");
+   ok = unions && ok;
    ok = checkMaterialPreview(library, folder) && ok;
    ok = checkOutlineDistances(library) && ok;
 
