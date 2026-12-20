@@ -11,10 +11,13 @@ Look material(SurfaceInfo info)
 {
    // year rings around the shape's Z axis, pushed around by noise so they are not perfect circles
    vec3 q = info.local;
-   float wobble = waviness * ring_spacing * (fbm(q * vec3(0.08, 0.08, 0.02)) - 0.5) * 4.0;
+   float wobble = waviness * ring_spacing * (fbm(q * 0.08) - 0.5) * 4.0;
    float ring = fract((length(q.xy) + wobble) / ring_spacing);
    float t = smoothstep(0.0, 0.25, ring) * (1.0 - smoothstep(0.6, 1.0, ring));
-   float grain = noise(q * vec3(3.0, 3.0, 0.15));
-   vec3 c = mix(dark, light, t) * (0.9 + 0.2 * grain);
+   // Fibres run along Z. Smaller pores vary in all three directions, even on a wall
+   // concentric with the rings. Both use the layer coordinates so they meet at edges.
+   float fibres = noise(q * vec3(3.0, 3.0, 0.65));
+   float pores = noise(q * 3.5 + vec3(7.3, 1.7, 4.2));
+   vec3 c = mix(dark, light, t) * (0.8 + 0.2 * fibres + 0.2 * pores);
    return Look(c, roughness, 0.0, vec3(0.0), 0.0);
 }
