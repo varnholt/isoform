@@ -290,8 +290,19 @@ bool checkViewport(const TestScene& test, const NodeLibrary& library, const std:
    const auto empty = generateSceneCode(Scene(), library, ParameterBinding::Live);
    auto pending = empty;
    pending.code += "\n// pending edit\n";
-   if (!renderer.setScene(empty) || !renderer.requestScene(pending, true) || !renderer.sceneBuildProgress().building ||
-       !renderer.requestScene(generated, false) || renderer.sceneBuildProgress().building || renderer.pollScene().has_value())
+   if (!renderer.requestScene(empty, false) || renderer.sceneBuildProgress().building)
+   {
+      std::printf("viewport: empty scene scheduled a redundant build\n");
+      return false;
+   }
+   renderer.render(image_width, image_height, camera, settings);
+   if (renderer.pickObject(sphere_pixel.x, sphere_pixel.y) != -1)
+   {
+      std::printf("viewport: empty scene retained a pick from the previous scene\n");
+      return false;
+   }
+   if (!renderer.requestScene(pending, true) || !renderer.sceneBuildProgress().building || !renderer.requestScene(generated, false) ||
+       renderer.sceneBuildProgress().building || renderer.pollScene().has_value())
    {
       std::printf("viewport: cached scene did not replace pending build immediately\n");
       return false;

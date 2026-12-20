@@ -191,7 +191,12 @@ void ViewportRenderer::Impl::activate(SceneShader shader)
 
 bool ViewportRenderer::Impl::reuse(const GeneratedScene& scene)
 {
-   if (scene_shader.code != scene.code || !scene_shader.program.isValid())
+   // The fallback grid already draws exactly the empty live scene. Keep it outside the LRU.
+   if (grid_shader.program.isValid() && scene.code == grid_shader.code)
+   {
+      activate({});
+   }
+   else if (scene_shader.code != scene.code || !scene_shader.program.isValid())
    {
       const auto found = std::find_if(recent.begin(), recent.end(), [&](const SceneShader& shader) { return shader.code == scene.code; });
       if (found == recent.end())
@@ -363,8 +368,14 @@ bool ViewportRenderer::initialize(std::string& error, bool background)
    _impl->composite_uniforms.selected_id = _impl->composite_program.uniformLocation("u_selected_id");
 
    // until the editor hands over a scene, and while a new one builds without the old one, an empty one shows the grid
-   const auto empty_scene = generateSceneCode(Scene(), NodeLibrary(), ParameterBinding::Live);
-   return _impl->compileScene(_impl->grid_shader, "#define GRID_ONLY\n" + empty_scene.code, error);
+   auto empty_scene = generateSceneCode(Scene(), NodeLibrary(), ParameterBinding::Live);
+   if (!_impl->compileScene(_impl->grid_shader, "#define GRID_ONLY\n" + empty_scene.code, error))
+   {
+      return false;
+   }
+   // Match requests by their generated source, without the renderer's private define.
+   _impl->grid_shader.code = std::move(empty_scene.code);
+   return true;
 }
 
 bool ViewportRenderer::setScene(const GeneratedScene& scene)
