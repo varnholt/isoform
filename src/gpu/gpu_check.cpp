@@ -1067,6 +1067,47 @@ bool checkLibraryCompiles(const NodeLibrary& library)
    return failed == 0;
 }
 
+static bool checkBoundsWorker(const NodeLibrary& library)
+{
+   CellSamplerCache cache;
+   if (!cache.enableWorker())
+   {
+      return false;
+   }
+   const auto code = generateSceneCode(Scene(), library, ParameterBinding::Live).code;
+   const auto broken = code + "\ninvalid compute shader;\n";
+   std::string error;
+   // Neither an immediate compiler error nor a ready program should come back from submission.
+   if (cache.find(broken, false, error) || !error.empty())
+   {
+      return false;
+   }
+   cache.clear();
+   if (cache.find(code, false, error) || !error.empty())
+   {
+      return false;
+   }
+   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+   while (std::chrono::steady_clock::now() < deadline)
+   {
+      const auto* sampler = cache.find(code, false, error);
+      if (!error.empty())
+      {
+         return false;
+      }
+      if (cache.find(broken, false, error))
+      {
+         return false;
+      }
+      if (sampler && !error.empty())
+      {
+         return cache.find(code, false, error) == sampler && error.empty();
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(2));
+   }
+   return false;
+}
+
 static bool checkWorker()
 {
    const auto caller = std::this_thread::get_id();
@@ -1143,6 +1184,9 @@ int main(int argc, char** argv)
 
    auto ok = checkWorker();
    std::printf("Worker compile %s\n", ok ? "passed" : "failed");
+   const bool bounds_worker = checkBoundsWorker(library);
+   std::printf("Bounds worker %s\n", bounds_worker ? "passed" : "failed");
+   ok = bounds_worker && ok;
    ok = checkLibraryCompiles(library) && ok;
    ok = checkViewport(test, library, folder) && ok;
    ok = checkGlassGrid(library) && ok;

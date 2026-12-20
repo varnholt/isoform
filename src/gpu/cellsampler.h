@@ -49,6 +49,7 @@ public:
    /// \brief takes the program of a finished build.
    /// \return false with the compiler or linker log
    bool take(ProgramBuild& build, std::string& log);
+   void take(ShaderProgram program);
 
    /// \brief returns true once a build was taken successfully.
    bool isValid() const;

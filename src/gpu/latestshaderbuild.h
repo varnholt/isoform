@@ -1,6 +1,7 @@
 #ifndef LATESTSHADERBUILD_H
 #define LATESTSHADERBUILD_H
 
+#include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <functional>
@@ -33,9 +34,9 @@ public:
       std::string log;        //!< the compiler or linker log of a failed build
    };
 
-   explicit LatestShaderBuild(Starter starter);
+   explicit LatestShaderBuild(Starter starter, float settle_seconds = 0.25f);
    ~LatestShaderBuild();
-   void enableWorker();
+   bool enableWorker();
 
    /// \brief asks for this code to be built; replaces any earlier request and discards its build.
    void request(const std::string& code);
@@ -68,9 +69,11 @@ private:
    void remember(std::size_t code_size, float seconds);
 
    Starter _starter;
+   float _settle_seconds;
    ProgramBuild _build;
    GLFWwindow* _worker = nullptr;
    std::future<Result> _result;
+   std::atomic<bool> _shutdown = false;
    std::string _code;
    bool _busy = false;
    Clock::time_point _since;      //!< time of the request, then of the build start
