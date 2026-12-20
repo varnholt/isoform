@@ -1189,6 +1189,12 @@ private:
 
 GeneratedScene generateSceneCode(const Scene& scene, const NodeLibrary& library, ParameterBinding binding, const ObjectBoundsMap* bounds)
 {
+   // With no visible geometry there is nothing to cull. Use the same source as the viewport grid.
+   const auto& children = scene.root().children;
+   if (bounds && std::none_of(children.begin(), children.end(), [](const SceneObject& child) { return child.visible; }))
+   {
+      bounds = nullptr;
+   }
    SceneCodeBuilder builder(library, binding, bounds);
    return builder.build(scene);
 }

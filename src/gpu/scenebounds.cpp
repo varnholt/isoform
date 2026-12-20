@@ -224,6 +224,13 @@ void SceneBounds::advance(const Scene& scene, const NodeLibrary& library, float 
    const auto start = std::chrono::steady_clock::now();
    std::vector<Visit> visits;
    visit(scene.root(), library, 0, visits);
+   // The synthetic root alone has no geometry. Avoid compiling and sampling an empty field.
+   if (visits.size() == 1)
+   {
+      clear();
+      _complete = true;
+      return;
+   }
 
    // forget what is gone, hidden or changed at once, so a stale box never clips anything; a measurement of an older
    // state is dropped, so only the newest one gets a box
