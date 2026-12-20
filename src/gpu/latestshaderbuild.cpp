@@ -35,7 +35,7 @@ LatestShaderBuild::~LatestShaderBuild()
    // GLFW requires the context to have been released before the window is destroyed.
    if (_result.valid())
    {
-      _shutdown = true;
+      _stop.request_stop();
       _result.wait();
    }
    if (_worker)
@@ -51,6 +51,7 @@ void LatestShaderBuild::request(const std::string& code)
       return;
    }
    // the driver cannot stop a build it started, but deleting it lets it drop the result
+   _stop.request_stop();
    _build = ProgramBuild();
    _code = code;
    _busy = true;
@@ -59,6 +60,7 @@ void LatestShaderBuild::request(const std::string& code)
 
 void LatestShaderBuild::cancel()
 {
+   _stop.request_stop();
    _build = ProgramBuild();
    _code.clear();
    _busy = false;
@@ -79,7 +81,8 @@ std::optional<LatestShaderBuild::Result> LatestShaderBuild::poll()
             return std::nullopt;
          }
          auto result = _result.get();
-         if (result.code != _code)
+         // Even matching code can be obsolete after an edit and undo.
+         if (_stop.stop_requested() || result.code != _code)
          {
             return std::nullopt;
          }
@@ -94,9 +97,10 @@ std::optional<LatestShaderBuild::Result> LatestShaderBuild::poll()
       if (elapsedSeconds() >= _settle_seconds)
       {
          _since = Clock::now();
+         _stop = std::stop_source();
          _result = std::async(
             std::launch::async,
-            [window = _worker, start = _starter, code = _code, &shutdown = _shutdown]
+            [window = _worker, start = _starter, code = _code, stop = _stop.get_token()]
             {
                Result result;
                result.code = code;
@@ -108,19 +112,19 @@ std::optional<LatestShaderBuild::Result> LatestShaderBuild::poll()
                }
                // Drop abandoned GL objects before releasing the worker context. A driver
                // call already in progress cannot be interrupted, but no later stage need run.
-               if (!shutdown)
+               if (!stop.stop_requested())
                {
-                  ProgramBuild build;
+                  ProgramBuild build(stop);
                   start(build, code);
-                  if (!shutdown && build.finish(result.program, result.log))
+                  if (!stop.stop_requested() && build.finish(result.program, result.log))
                   {
                      GpuFence fence;
                      fence.place();
-                     while (!shutdown && !fence.reached(false))
+                     while (!stop.stop_requested() && !fence.reached(false))
                      {
                         std::this_thread::sleep_for(std::chrono::milliseconds(1));
                      }
-                     if (shutdown)
+                     if (stop.stop_requested())
                      {
                         result.program = ShaderProgram();
                      }

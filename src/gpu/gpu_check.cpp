@@ -1139,6 +1139,56 @@ static bool checkBoundsWorker(const NodeLibrary& library)
    return false;
 }
 
+static bool checkCancelledWorker()
+{
+   // Hold the first request before compilation and undo a replacement before it resumes.
+   std::promise<void> entered;
+   std::promise<void> resume;
+   auto gate = resume.get_future();
+   int calls = 0;
+   bool skipped = false;
+   LatestShaderBuild compiler(
+      [&](ProgramBuild& build, const std::string& code)
+      {
+         if (++calls == 1)
+         {
+            entered.set_value();
+            gate.wait_for(std::chrono::seconds(5));
+            build.startCompute({code});
+            skipped = !build.isStarted();
+            return;
+         }
+         build.startCompute({code});
+      },
+      0.0f
+   );
+   if (!compiler.enableWorker())
+   {
+      return false;
+   }
+   const std::string code = "#version 430\nlayout(local_size_x=1) in; void main() {}";
+   compiler.request(code);
+   compiler.poll();
+   if (entered.get_future().wait_for(std::chrono::seconds(5)) != std::future_status::ready)
+   {
+      resume.set_value();
+      return false;
+   }
+   compiler.request(code + "\n");
+   compiler.request(code);
+   resume.set_value();
+   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+   while (std::chrono::steady_clock::now() < deadline)
+   {
+      if (auto result = compiler.poll())
+      {
+         return skipped && calls == 2 && result->code == code && result->program.isValid();
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(2));
+   }
+   return false;
+}
+
 static bool checkWorker()
 {
    const auto caller = std::this_thread::get_id();
@@ -1215,6 +1265,9 @@ int main(int argc, char** argv)
 
    auto ok = checkWorker();
    std::printf("Worker compile %s\n", ok ? "passed" : "failed");
+   const bool cancellation = checkCancelledWorker();
+   std::printf("Worker cancellation %s\n", cancellation ? "passed" : "failed");
+   ok = cancellation && ok;
    const bool bounds_worker = checkBoundsWorker(library);
    std::printf("Bounds worker %s\n", bounds_worker ? "passed" : "failed");
    ok = bounds_worker && ok;
