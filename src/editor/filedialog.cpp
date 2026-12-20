@@ -20,6 +20,8 @@ FileFilter filterFor(FileKind kind)
 {
    switch (kind)
    {
+      case FileKind::Image:
+         return {L"Reference images (*.png, *.jpg, *.bmp)\0*.png;*.jpg;*.jpeg;*.bmp\0All files\0*.*\0", L"png"};
       case FileKind::Scene:
          return {L"isoform scenes (*.isoform)\0*.isoform\0All files\0*.*\0", L"isoform"};
       case FileKind::ShaderCode:

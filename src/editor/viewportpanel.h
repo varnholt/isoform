@@ -11,6 +11,7 @@
 
 #include "editor/editorcontext.h"
 #include "editor/orbitcamera.h"
+#include "editor/referenceimages.h"
 #include "gpu/scenebounds.h"
 #include "gpu/viewportrenderer.h"
 
@@ -97,6 +98,7 @@ private:
    glm::ivec2 toPixels(const glm::vec2& point) const;
 
    ViewportRenderer _renderer;
+   ReferenceImages _references;
    std::array<OrbitCamera, 4> _cameras;
    int _active = 0;
    int _view = 0;

@@ -111,6 +111,7 @@ constexpr GLbitfield GL_SYNC_FLUSH_COMMANDS_BIT = 0x00000001;
    X(void, glGetNamedBufferSubData, (GLuint buffer, GLintptr offset, GLsizeiptr size, void* data))                            \
    X(void, glBindBufferBase, (GLenum target, GLuint index, GLuint buffer))                                                    \
    X(void, glCreateTextures, (GLenum target, GLsizei count, GLuint * textures))                                               \
+   X(void, glTextureSubImage2D, (GLuint, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, const void*))                 \
    X(void, glDeleteTextures, (GLsizei count, const GLuint* textures))                                                         \
    X(void, glTextureStorage2D, (GLuint texture, GLsizei levels, GLenum format, GLsizei width, GLsizei height))                \
    X(void, glTextureParameteri, (GLuint texture, GLenum name, GLint value))                                                   \

@@ -50,6 +50,7 @@ struct EditorContext
    std::string active_tool;                 //!< id of the viewport tool that owns the left mouse button, empty for none
    std::string create_type_id;              //!< primitive or profile the drag-creation tool places
    BooleanMode create_mode = BooleanMode::Union;
+   bool show_references = false;
    profileplane::Plane profile_plane = profileplane::Plane::XY;  //!< the plane new 2D profiles are drawn on
    const SceneBounds* scene_bounds = nullptr;                    //!< measured object boxes, for sizes and framing
    int outline_point = -1;  //!< the point picked in the selected outline's point list and in Edit points, -1 for none

@@ -50,6 +50,12 @@ file(
     ${CMAKE_CURRENT_SOURCE_DIR}/plugins/*.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugins/*.h)
 add_library(editor STATIC ${EDITOR_SOURCES})
+FetchContent_Declare(
+    stb
+    GIT_REPOSITORY https://github.com/nothings/stb.git
+    GIT_TAG 21866938dc8288aec83f31bb02e655a0d3847cd7)
+FetchContent_MakeAvailable(stb)
+target_include_directories(editor SYSTEM PRIVATE ${stb_SOURCE_DIR})
 target_link_libraries(editor PUBLIC core gpu imgui_lib)
 
 # Modules that are not in the tree yet get empty registration functions (moduleplaceholders.cpp).

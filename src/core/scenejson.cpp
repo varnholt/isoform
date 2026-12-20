@@ -2,7 +2,9 @@
 #include "core/outlinecurve.h"
 
 #include <algorithm>
+#include <cmath>
 #include <fstream>
+#include <string_view>
 
 namespace
 {
@@ -15,6 +17,69 @@ constexpr auto kind_shape = "shape";
 constexpr auto kind_group = "group";
 
 using json = nlohmann::json;
+
+constexpr std::string_view alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+std::string encodeImage(const std::string& bytes)
+{
+   std::string result;
+   result.reserve((bytes.size() + 2) / 3 * 4);
+   unsigned bits = 0;
+   int count = 0;
+   for (unsigned char byte : bytes)
+   {
+      bits = (bits << 8) | byte;
+      count += 8;
+      while (count >= 6)
+      {
+         count -= 6;
+         result += alphabet[(bits >> count) & 63];
+      }
+   }
+   if (count)
+   {
+      result += alphabet[(bits << (6 - count)) & 63];
+   }
+   while (result.size() % 4)
+   {
+      result += '=';
+   }
+   return result;
+}
+
+std::shared_ptr<const std::string> decodeImage(const std::string& data)
+{
+   if (data.empty() || data.size() % 4 || data.size() > (ImageReference::max_bytes + 2) / 3 * 4)
+   {
+      return {};
+   }
+   const auto padding = data.ends_with("==") ? 2u : data.ends_with("=") ? 1u : 0u;
+   const auto size = data.size() / 4 * 3 - padding;
+   if (size > ImageReference::max_bytes)
+   {
+      return {};
+   }
+   auto result = std::make_shared<std::string>();
+   result->reserve(size);
+   unsigned bits = 0;
+   int count = 0;
+   for (std::size_t i = 0; i < data.size() - padding; ++i)
+   {
+      const auto digit = alphabet.find(data[i]);
+      if (digit == std::string_view::npos)
+      {
+         return {};
+      }
+      bits = (bits << 6) | static_cast<unsigned>(digit);
+      count += 6;
+      if (count >= 8)
+      {
+         count -= 8;
+         result->push_back(static_cast<char>((bits >> count) & 255));
+      }
+   }
+   return result;
+}
 
 json vectorToJson(const glm::vec3& value)
 {
@@ -355,6 +420,24 @@ nlohmann::json sceneToJson(const Scene& scene, const NodeLibrary& library)
    result["version"] = format_version;
    result["next_id"] = scene.nextId();
    result["objects"] = objects;
+   for (const auto& ref : scene.references)
+   {
+      if (!ref.bytes || ref.bytes->empty())
+      {
+         continue;
+      }
+      using Plane = ImageReference::Plane;
+      const char* plane = ref.plane == Plane::Top ? "top" : ref.plane == Plane::Left ? "left" : "front";
+      result["references"].push_back(
+         {{"name", ref.name},
+          {"plane", plane},
+          {"center", vectorToJson(ref.center)},
+          {"width_mm", ref.width_mm},
+          {"opacity", ref.opacity},
+          {"visible", ref.visible},
+          {"image_base64", encodeImage(*ref.bytes)}}
+      );
+   }
    return result;
 }
 
@@ -375,6 +458,45 @@ bool sceneFromJson(const nlohmann::json& json_data, const NodeLibrary& library, 
       }
 
       Scene loaded;
+      if (const auto refs = json_data.find("references"); refs != json_data.end())
+      {
+         if (!refs->is_array())
+         {
+            error = "expected an array of image references";
+            return false;
+         }
+         for (const auto& item : *refs)
+         {
+            ImageReference ref;
+            ref.name = item.at("name").get<std::string>();
+            const auto plane = item.at("plane").get<std::string>();
+            if (plane == "left")
+            {
+               ref.plane = ImageReference::Plane::Left;
+            }
+            else if (plane == "top")
+            {
+               ref.plane = ImageReference::Plane::Top;
+            }
+            else if (plane != "front")
+            {
+               error = "unknown reference plane";
+               return false;
+            }
+            ref.center = vectorFromJson(item.at("center"), glm::vec3(0));
+            ref.width_mm = item.at("width_mm").get<float>();
+            ref.opacity = item.value("opacity", ref.opacity);
+            ref.visible = item.value("visible", true);
+            ref.bytes = decodeImage(item.at("image_base64").get_ref<const std::string&>());
+            if (!ref.bytes || !(ref.width_mm > 0 && ref.width_mm <= 1000000) || !(ref.opacity >= 0 && ref.opacity <= 1) ||
+                !std::isfinite(ref.center.x) || !std::isfinite(ref.center.y) || !std::isfinite(ref.center.z))
+            {
+               error = "invalid image reference data or placement";
+               return false;
+            }
+            loaded.references.push_back(std::move(ref));
+         }
+      }
       if (const auto found = json_data.find("objects"); (found != json_data.end()) && found->is_array())
       {
          for (const auto& object_data : *found)

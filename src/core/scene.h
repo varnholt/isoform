@@ -88,11 +88,31 @@ struct SceneObject
    std::shared_ptr<const VoxelVolume> volume;  //!< voxel objects only; an edit makes a new volume with a higher revision
 };
 
+// Editor guides live outside the object tree. Undo snapshots share the original compressed file.
+struct ImageReference
+{
+   enum class Plane
+   {
+      Front,
+      Left,
+      Top
+   };
+   std::string name;
+   std::shared_ptr<const std::string> bytes;
+   Plane plane = Plane::Front;
+   glm::vec3 center{0.0f};
+   float width_mm = 100.0f;
+   float opacity = 0.4f;
+   bool visible = true;
+   static constexpr std::size_t max_bytes = 16 * 1024 * 1024;
+};
+
 /// \brief the whole model: a root group plus the id counter. Copyable, so undo can keep snapshots.
 class Scene
 {
 public:
    Scene();
+   std::vector<ImageReference> references;
 
    /// \brief returns the root group (id 0); it has no operation and is never shown in the tree itself.
    SceneObject& root();

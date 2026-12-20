@@ -53,6 +53,41 @@ std::vector<int> childIds(const SceneObject& group)
 }
 }  // namespace
 
+TEST_CASE(referenceImagesRoundTripOutsideTheModel)
+{
+   Fixture f;
+   f.addShape(*f.box);
+   const auto before = generateSceneCode(f.scene, f.library, ParameterBinding::Live);
+   CHECK(!sceneToJson(f.scene, f.library).contains("references"));
+   ImageReference ref;
+   ref.name = "side.png";
+   ref.bytes = std::make_shared<const std::string>("\0\xff\x01\x02", 4);
+   ref.plane = ImageReference::Plane::Left;
+   ref.center = {25, -42, 12};
+   ref.width_mm = 167.5f;
+   ref.opacity = 0.35f;
+   ref.visible = false;
+   f.scene.references.push_back(ref);
+   const auto saved = sceneToJson(f.scene, f.library);
+   CHECK(saved["references"][0]["image_base64"] == "AP8BAg==");
+   Scene loaded;
+   std::string error;
+   CHECK(sceneFromJson(saved, f.library, loaded, error));
+   CHECK(sceneToJson(loaded, f.library) == saved);
+   CHECK(loaded.references.size() == 1);
+   CHECK(*loaded.references[0].bytes == *ref.bytes);
+   const auto after = generateSceneCode(loaded, f.library, ParameterBinding::Live);
+   CHECK(before.code == after.code);
+   CHECK(before.parameters == after.parameters);
+   auto broken = saved;
+   broken["references"][0]["width_mm"] = 0;
+   CHECK(!sceneFromJson(broken, f.library, loaded, error));
+   broken = saved;
+   broken["references"][0]["image_base64"] = "bad!";
+   CHECK(!sceneFromJson(broken, f.library, loaded, error));
+   CHECK(sceneToJson(loaded, f.library) == saved);
+}
+
 TEST_CASE(insertNamesAndNumbersShapes)
 {
    Fixture f;

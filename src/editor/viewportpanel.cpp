@@ -227,6 +227,7 @@ bool ViewportPanel::isBuildingShader() const
 
 void ViewportPanel::draw(EditorContext& context, bool maximized)
 {
+   _references.controls(context, _cameras[_active], _size.x / _size.y);
    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
    ImGuiWindowFlags flags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoMove;
    if (maximized)
@@ -332,6 +333,7 @@ void ViewportPanel::drawContents(EditorContext& context)
       {0, 1},
       {1, 0}
    );
+   _references.draw(context.document.scene(), _cameras[_view], _origin, _size);
 
    if (_view != _active)
    {
