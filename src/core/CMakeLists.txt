@@ -34,6 +34,8 @@ add_library(
     outlinecurve.h
     parameter.cpp
     parameter.h
+    printlayout.cpp
+    printlayout.h
     scene.cpp
     scene.h
     scenecheck.cpp

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <filesystem>
@@ -9,6 +10,7 @@
 
 #include "check.h"
 #include "core/marchingtetrahedra.h"
+#include "core/printlayout.h"
 #include "core/stlwriter.h"
 #include "core/units.h"
 
@@ -108,6 +110,84 @@ TEST_CASE(stlWritesEveryTriangle)
    stream.close();
    CHECK(std::filesystem::file_size(path) == (stl_header_size + sizeof(count) + (stl_triangle_size * count)));
    std::filesystem::remove(path);
+}
+
+TEST_CASE(printLayoutKeepsCutsAndLeavesTheOriginalAlone)
+{
+   NodeLibrary library;
+   library.loadEmbedded();
+   Scene scene;
+   const auto& add = *library.find("union");
+   const auto& box = *library.find("box");
+   scene.insert(scene.makeLight(LightType::Point), 0, 0);
+   const int body = scene.insert(scene.makeShape(box, add), 0, 1);
+   const int hole = scene.insert(scene.makeShape(box, *library.find("subtract")), 0, 2);
+   const int group = scene.insert(scene.makeGroup("Kit", add), 0, 3);
+   const int piece = scene.insert(scene.makeShape(box, add), group, 0);
+   const int hidden = scene.insert(scene.makeShape(box, add), 0, 4);
+   scene.find(hidden)->visible = false;
+   auto sources = printing::sources(scene, library);
+   CHECK(sources.size() == 2);
+   if (sources.size() != 2)
+   {
+      return;
+   }
+   CHECK(sources[0].find(body) && sources[0].find(hole) && !sources[0].find(piece));
+   CHECK(sources[1].find(piece) && !sources[1].find(hole) && !sources[1].find(hidden));
+   sources[0].find(body)->transform.position.x = 12;
+   CHECK(scene.find(body)->transform.position.x == 0);
+}
+
+TEST_CASE(printPlatesOrientSeparateAndExportWatertightParts)
+{
+   const auto grid = sampleGrid(
+      glm::vec3(-6),
+      0.25f,
+      glm::ivec3(49),
+      [](const glm::vec3& p) { return std::max({std::abs(p.x) - 0.3f, std::abs(p.y) - 3.0f, std::abs(p.z) - 4.5f}); }
+   );
+   printing::Settings settings;
+   settings.bed = {9.5f, 15.5f};
+   settings.nozzle = 0.7f;
+   const auto part = printing::prepare("Panel", grid, settings);
+   CHECK(part.error.empty());
+   CHECK(part.mesh.isWatertight());
+   CHECK(std::abs(part.size.z - 0.6f) < 0.001f);
+   CHECK(part.warnings.size() >= 2);
+   std::vector<printing::Part> parts(3, part);
+   CHECK(printing::arrange(parts, settings.bed) == 2);
+   CHECK(parts[0].plate == 0 && parts[1].plate == 0 && parts[2].plate == 1);
+   CHECK(parts[1].offset.y >= parts[0].size.y + 3);
+   for (const auto& item : parts)
+   {
+      CHECK(item.offset.x + item.size.x <= settings.bed.x);
+      CHECK(item.offset.y + item.size.y <= settings.bed.y);
+      CHECK(item.mesh.volume() > 0);
+      for (const auto& p : item.mesh.positions)
+      {
+         CHECK(p.z >= 0);
+      }
+   }
+   const auto directory = std::filesystem::temp_directory_path() /
+                          ("isoform-print-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+   std::string error;
+   const bool written = printing::exportParts(directory, parts, error);
+   CHECK(written);
+   if (written)
+   {
+      CHECK(!printing::exportParts(directory, parts, error));
+      for (const auto* name : {"plate-1-part-1.stl", "plate-1-part-2.stl", "plate-2-part-3.stl"})
+      {
+         CHECK(std::filesystem::file_size(directory / name) == 84 + 50 * part.mesh.triangleCount());
+         std::filesystem::remove(directory / name);
+      }
+      std::filesystem::remove(directory);
+   }
+   settings.bed = glm::vec2(4);
+   CHECK(!printing::prepare("Oversize", grid, settings).error.empty());
+   auto clipped = grid;
+   clipped.values.front() = -1;
+   CHECK(!printing::prepare("Clipped", clipped, settings).error.empty());
 }
 
 TEST_CASE(unitsConvert)

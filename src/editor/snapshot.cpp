@@ -149,6 +149,7 @@ Snapshot::Snapshot()
    }
    const std::map<std::string, Command> known{
       {"stl", Command::ExportStl},
+      {"plates", Command::PrintLayout},
       {"shadertoy", Command::ExportShadertoy},
       {"shortcuts", Command::ShowShortcuts},
       {"top", Command::ViewTop},

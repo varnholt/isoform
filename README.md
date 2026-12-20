@@ -16,6 +16,13 @@ size you can change.
 The toy plane in `examples/toy_plane.isoform` shows the common steps. Open it with File > Open to follow
 along.
 
+**Prepare a print kit.** Choose Export > Prepare print plates to lay out visible top-level
+parts without moving the model. Choose a plate size and optionally split by base material,
+then use Prepare all parts to refresh the preview. Surface patterns do not create separate
+parts. The rectangles show each part's footprint bounds. Check thickness and overhang
+warnings in your slicer, especially for details smaller than the sampling step.
+Export to a new folder for one STL per part in millimetres, grouped by plate number.
+
 **Build from primitives.** Every part starts as a primitive from the Create panel. Select one, in the
 viewport or the Scene list, and its size and transform are number fields in the Modify panel: type a
 value, drag it, or step it with the arrows. The tyre is a chamfered cylinder, 25 mm in radius.
