@@ -51,25 +51,36 @@ float dsh_outline2(vec2 p)
    return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
 }
 
-float dsh_frontSide(float ax, float z)
+// Valve's shell rolls its flat front face into the side edges. The roll is measured from the STL:
+// it reaches 20 mm in at the middle of the side, 13 mm by the shoulder buttons and 30 mm over the grips,
+// and drops 12 to 17 mm at the edge.
+float dsh_sideRollWidth(float y)
 {
-   if (ax <= 132.15)
-   {
-      return z;
-   }
-   if (z <= -12.0)
-   {
-      return ax - DSH_XH;
-   }
-   float w = (ax - 132.15) * (12.0 / 17.0);
-   return length(vec2(w, z + 12.0)) - 12.0;
+   float w = mix(20.0, 13.0, smoothstep(0.0, 20.0, y));
+   return mix(w, 30.0, smoothstep(16.0, 40.0, -y));
 }
 
-float dsh_frontTB(float y, float z)
+float dsh_sideRollDepth(float y)
 {
-   float top = max(max(y - DSH_YTOP, z), (y + z - 55.35) * 0.70710678);
-   float bot = max(max(DSH_YBOT - y, z), (z - 1.06 * y - 58.6) / 1.457);
-   return max(top, bot);
+   return mix(12.0, 17.0, smoothstep(10.0, 40.0, -y));
+}
+
+// the roll as a distance field: a quarter ellipse of width rh and depth rv, negative inside
+float dsh_frontSide(vec3 p)
+{
+   float rh = dsh_sideRollWidth(p.y);
+   float rv = dsh_sideRollDepth(p.y);
+   vec2 q = vec2(max(rh - (DSH_XH - abs(p.x)), 0.0) / rh, max(p.z + rv, 0.0) / rv);
+   return (length(q) - 1.0) * min(rh, rv);
+}
+
+// the top and bottom edges turn over tightly: 2.5 mm, measured at x = 0
+float dsh_frontEdge(float y, float z)
+{
+   const float r = 2.5;
+   float inside = min(DSH_YTOP - y, y - DSH_YBOT);
+   vec2 q = vec2(max(r - inside, 0.0) / r, max(z + r, 0.0) / r);
+   return (length(q) - 1.0) * r;
 }
 
 float dsh_backSlab(vec3 p)
@@ -107,7 +118,8 @@ float sdf(vec3 p)
    float ax = abs(x);
 
    // ---------------- base shell ----------------
-   float body = max(dsh_outline2(p.xy), max(dsh_frontSide(ax, z), dsh_frontTB(y, z)));
+   // the two rolls meet at the corners; blending them keeps the meeting line from showing as a crease
+   float body = max(dsh_outline2(p.xy), dsh_smin(dsh_frontSide(p), dsh_frontEdge(y, z), 6.0));
    body = max(body, dsh_back(p));
 
    // ---------------- pockets for the separate parts ----------------

@@ -1,5 +1,6 @@
 // isoform_cli: works with scene files without the editor window, e.g. for scripts and agents.
 //   isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--json]
+//   isoform_cli export <scene> --out <file.stl> [--resolution 0.5] [--json]
 //   isoform_cli nodes [--json]
 //   isoform_cli validate <scene> [--json]
 // Scenes are the editor's files (JSON). Rendering uses the viewport's renderer and generated code on a hidden window.
@@ -16,10 +17,13 @@
 #include "cli/nodelisting.h"
 #include "cli/offscreencontext.h"
 #include "cli/sceneviews.h"
+#include "core/marchingtetrahedra.h"
 #include "core/nodelibrary.h"
 #include "core/scenecheck.h"
 #include "core/scenejson.h"
 #include "core/shadergenerator.h"
+#include "core/stlwriter.h"
+#include "gpu/volumesampler.h"
 
 namespace
 {
@@ -33,6 +37,7 @@ constexpr float percent = 100.0f;
 
 constexpr auto usage_text = R"(usage:
   isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--json]
+  isoform_cli export <scene> --out <file.stl> [--resolution 0.5] [--json]
   isoform_cli nodes [--json]
   isoform_cli validate <scene> [--json]
 Scenes are Isoform scene files (JSON). Z is up, lengths are millimetres, angles degrees.
@@ -46,6 +51,7 @@ struct Arguments
    std::string out;
    std::string views = "front,side,top,three_quarter";
    int size = 512;
+   float resolution = 0.5f;
    bool grid = false;
    bool json_output = false;
 };
@@ -73,6 +79,10 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       else if ((argument == "--size") && has_value)
       {
          arguments.size = std::atoi(argv[++i]);
+      }
+      else if ((argument == "--resolution") && has_value)
+      {
+         arguments.resolution = std::strtof(argv[++i], nullptr);
       }
       else if (argument == "--grid")
       {
@@ -268,12 +278,134 @@ int runRender(const Arguments& arguments, const NodeLibrary& library)
    }
    return status;
 }
+
+// Cells of empty space around the shape, so the mesh closes instead of running into the grid border.
+constexpr int border_cells = 2;
+// Room around the objects to search for the surface, in millimetres.
+constexpr float search_margin_mm = 300.0f;
+constexpr float min_resolution_mm = 0.05f;
+constexpr float max_resolution_mm = 10.0f;
+
+void collectOrigins(const Scene& scene, const SceneObject& group, Bounds& box)
+{
+   for (const auto& child : group.children)
+   {
+      if (!child.visible)
+      {
+         continue;
+      }
+      // Lights stand far from the model and have no surface; counting them would make the search box huge.
+      if (child.kind != SceneObject::Kind::Light)
+      {
+         const auto transform = scene.worldMatrix(child.id);
+         const glm::vec3 origin(transform[3]);
+         box.min = glm::min(box.min, origin);
+         box.max = glm::max(box.max, origin);
+      }
+      collectOrigins(scene, child, box);
+   }
+}
+
+Bounds searchBox(const Scene& scene)
+{
+   Bounds box{glm::vec3(0.0f), glm::vec3(0.0f)};
+   collectOrigins(scene, scene.root(), box);
+   box.min -= glm::vec3(search_margin_mm);
+   box.max += glm::vec3(search_margin_mm);
+   return box;
+}
+
+int runExport(const Arguments& arguments, const NodeLibrary& library)
+{
+   if (arguments.out.empty() || (arguments.resolution < min_resolution_mm) || (arguments.resolution > max_resolution_mm))
+   {
+      std::fprintf(stderr, "%s", usage_text);
+      return exit_usage;
+   }
+   auto loaded = loadAndCheck(arguments.scene, library);
+   if (!loaded.loaded)
+   {
+      printProblems(loaded.problems);
+      return exit_problems;
+   }
+
+   std::string error;
+   OffscreenContext context;
+   if (!context.create(error))
+   {
+      std::fprintf(stderr, "%s\n", error.c_str());
+      return exit_problems;
+   }
+   VolumeSampler sampler;
+   if (!sampler.initialize(error))
+   {
+      std::fprintf(stderr, "%s\n", error.c_str());
+      return exit_problems;
+   }
+   const GeneratedScene code = generateSceneCode(loaded.scene, library, ParameterBinding::Baked);
+   const auto bounds = sampler.findBounds(code, searchBox(loaded.scene), error);
+   if (!bounds.has_value())
+   {
+      std::fprintf(stderr, "the scene has no surface to export: %s\n", error.c_str());
+      return exit_problems;
+   }
+
+   DistanceGrid grid;
+   grid.cell_size = arguments.resolution;
+   grid.origin = bounds->min - glm::vec3(static_cast<float>(border_cells) * arguments.resolution);
+   const glm::vec3 extent = bounds->max - bounds->min;
+   for (int axis = 0; axis < 3; ++axis)
+   {
+      grid.size[axis] = static_cast<int>(std::ceil(extent[axis] / arguments.resolution)) + 1 + 2 * border_cells;
+   }
+   if (!sampler.sample(code, grid, error))
+   {
+      std::fprintf(stderr, "could not sample the shape: %s\n", error.c_str());
+      return exit_problems;
+   }
+   const Mesh mesh = polygonize(grid);
+   if (mesh.triangleCount() == 0)
+   {
+      std::fprintf(stderr, "the shape produced no triangles\n");
+      return exit_problems;
+   }
+   if (!writeStl(arguments.out, mesh, error))
+   {
+      std::fprintf(stderr, "could not write %s: %s\n", arguments.out.c_str(), error.c_str());
+      return exit_problems;
+   }
+
+   // The size comes from the mesh, so it is the model's own size and not the sampled box around it.
+   glm::vec3 low(mesh.positions.front());
+   glm::vec3 high(low);
+   for (const auto& point : mesh.positions)
+   {
+      low = glm::min(low, point);
+      high = glm::max(high, point);
+   }
+   const glm::vec3 size = high - low;
+   if (arguments.json_output)
+   {
+      std::cout << json{{"path", arguments.out},
+                        {"triangles", mesh.triangleCount()},
+                        {"watertight", mesh.isWatertight()},
+                        {"volume_mm3", mesh.volume()},
+                        {"bounds_mm", {{low.x, low.y, low.z}, {high.x, high.y, high.z}}},
+                        {"size_mm", {size.x, size.y, size.z}}}
+                       .dump(1)
+                << "\n";
+      return EXIT_SUCCESS;
+   }
+   std::printf("%s: %zu triangles, %s\n", arguments.out.c_str(), mesh.triangleCount(), mesh.isWatertight() ? "watertight" : "not watertight");
+   std::printf("size: %.2f x %.2f x %.2f mm (X, Y, Z)\n", size.x, size.y, size.z);
+   return EXIT_SUCCESS;
+}
 }  // namespace
 
 int main(int argc, char** argv)
 {
    const auto arguments = parseArguments(argc, argv);
-   const auto needs_scene = arguments && ((arguments->command == "render") || (arguments->command == "validate"));
+   const auto needs_scene = arguments && ((arguments->command == "render") || (arguments->command == "export") || (arguments->command == "validate"));
    if (!arguments || (needs_scene && arguments->scene.empty()))
    {
       std::fprintf(stderr, "%s", usage_text);
@@ -297,6 +429,10 @@ int main(int argc, char** argv)
    if (arguments->command == "render")
    {
       return runRender(*arguments, library);
+   }
+   if (arguments->command == "export")
+   {
+      return runExport(*arguments, library);
    }
    std::fprintf(stderr, "%s", usage_text);
    return exit_usage;
