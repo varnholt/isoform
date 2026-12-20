@@ -408,6 +408,32 @@ bool checkGlassGrid(const NodeLibrary& library)
    return true;
 }
 
+bool checkVolumeSlabs()
+{
+   VolumeSampler sampler;
+   std::string error;
+   GeneratedScene plane;
+   plane.code = "float map(vec3 p) { return p.z; }\n";
+   DistanceGrid grid;
+   grid.origin = glm::vec3(0, 0, -7);
+   grid.cell_size = 0.5f;
+   grid.size = {256, 256, 131};
+   if (!sampler.initialize(error) || !sampler.sample(plane, grid, error))
+   {
+      std::printf("slab sampling failed: %s\n", error.c_str());
+      return false;
+   }
+   for (int z = 0; z < grid.size.z; ++z)
+   {
+      if (grid.at(0, 0, z) != grid.origin.z + z * grid.cell_size)
+      {
+         std::printf("wrong sample at layer %d\n", z);
+         return false;
+      }
+   }
+   return true;
+}
+
 bool checkMesh(const TestScene& test, const NodeLibrary& library)
 {
    VolumeSampler sampler;
@@ -1190,6 +1216,7 @@ int main(int argc, char** argv)
    ok = checkLibraryCompiles(library) && ok;
    ok = checkViewport(test, library, folder) && ok;
    ok = checkGlassGrid(library) && ok;
+   ok = checkVolumeSlabs() && ok;
    ok = checkMesh(test, library) && ok;
    ok = checkShadertoy(test, library, folder) && ok;
    ok = checkTwistBounds(test, library) && ok;
