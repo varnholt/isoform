@@ -208,8 +208,11 @@ float softShadow(vec3 ro, vec3 rd, float t_min, float t_max, float softness)
 
 vec3 background(vec3 rd)
 {
+   // A studio sweep: near black at the bottom, lifting to a soft grey above, so a dark model stands out
+   // from the backdrop and its lit edges read.
    float up = clamp(rd.z * 0.5 + 0.5, 0.0, 1.0);
-   return mix(vec3(0.16, 0.17, 0.19), vec3(0.34, 0.37, 0.42), up);
+   float sweep = pow(up, 1.6);
+   return mix(vec3(0.012, 0.013, 0.016), vec3(0.16, 0.17, 0.20), sweep);
 }
 
 // Studio environment in linear light: a neutral dome with a warm key soft box, a cool fill box and a rim strip.
@@ -346,8 +349,10 @@ vec3 lightModel(vec3 p, vec3 n, vec3 rd, Surface s, bool draft, float hit_tolera
    vec3 irradiance = mix(vec3(0.10, 0.11, 0.13), vec3(0.36, 0.40, 0.47), clamp(0.5 + 0.5 * n.z, 0.0, 1.0));
    color += albedo * irradiance * ao * ambientLight();
    vec3 reflection = studioEnvironment(reflect(rd, n), roughness);
-   vec3 fresnel_env = f0 + (max(vec3(1.0 - roughness), f0) - f0) * pow(clamp(1.0 - ndv, 0.0, 1.0), 5.0);
-   color += reflection * fresnel_env * ao * mix(1.0, 0.35, roughness);
+   // Grazing reflections are capped and rough surfaces reflect less of the studio, so a matte body keeps
+   // the shading the lights give it instead of turning into a flat grey sheen.
+   vec3 fresnel_env = f0 + (max(vec3(mix(1.0, 0.35, roughness)), f0) - f0) * pow(clamp(1.0 - ndv, 0.0, 1.0), 5.0);
+   color += reflection * fresnel_env * ao * mix(1.0, 0.18, roughness);
    return color + s.emission;
 }
 
@@ -419,6 +424,9 @@ vec3 shadeHit(vec3 ro, vec3 rd, float t, float t_max, vec3 n, Surface s, out vec
 
 vec3 toDisplay(vec3 linear)
 {
-   vec3 mapped = linear / (1.0 + linear);  // Reinhard keeps highlights from clipping
+   // ACES-style filmic curve (Narkowicz fit): a long shoulder keeps highlights from clipping while the
+   // toe holds the shadows dark, which reads as studio light rather than a flat grey wash.
+   vec3 x = max(linear, vec3(0.0)) * 0.85;
+   vec3 mapped = clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
    return pow(mapped, vec3(1.0 / 2.2));
 }

@@ -903,9 +903,9 @@
      400
     ],
     "rotation_degrees": [
-     -60,
-     0,
-     -150
+     -46.0,
+     0.0,
+     -40.0
     ],
     "scale": [
      1,
@@ -917,10 +917,10 @@
     "type": "directional",
     "color": [
      1.0,
-     0.95,
-     0.88
+     0.94,
+     0.86
     ],
-    "intensity": 3.0,
+    "intensity": 2.8,
     "range": 2000.0,
     "hotspot_degrees": 30.0,
     "falloff_degrees": 45.0,
@@ -935,9 +935,9 @@
    "visible": true,
    "transform": {
     "position": [
-     -340,
-     300,
-     260
+     260.0,
+     180.0,
+     240.0
     ],
     "rotation_degrees": [
      0,
@@ -957,8 +957,8 @@
      0.68,
      0.95
     ],
-    "intensity": 1.1,
-    "range": 1500.0,
+    "intensity": 0.35,
+    "range": 1200.0,
     "hotspot_degrees": 30.0,
     "falloff_degrees": 45.0,
     "softness": 12.0,
@@ -972,14 +972,14 @@
    "visible": true,
    "transform": {
     "position": [
-     0,
-     340,
-     300
+     60.0,
+     330.0,
+     150.0
     ],
     "rotation_degrees": [
-     -70,
-     0,
-     0
+     -79.6,
+     0.0,
+     165.3
     ],
     "scale": [
      1,
@@ -990,11 +990,11 @@
    "light": {
     "type": "spot",
     "color": [
-     0.6,
-     0.75,
+     0.65,
+     0.78,
      1.0
     ],
-    "intensity": 2.5,
+    "intensity": 3.0,
     "range": 1200.0,
     "hotspot_degrees": 25.0,
     "falloff_degrees": 42.0,
