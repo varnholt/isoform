@@ -70,6 +70,13 @@ one glass layer. Full shading adds a small refractive shift through the glass.
 
 ## Controls
 
+Open **View > Image references** to add a PNG, JPEG or BMP by file path or with Browse on
+Windows. Choose Front, Left or Top, set the full image width and center in millimetres, then
+click **Frame image**. Adjust opacity to trace over the image. Each guide keeps its aspect
+ratio and has its own visibility switch. The scene embeds the original files, including any
+metadata. Guides stay out of object selection, bounds, rendered exports and printed geometry.
+Each file can be up to 16 MiB, 16 megapixels and 8192 pixels per side.
+
 Choose **View > Viewport layout** for one, two or four cameras. Click a view to activate it and use
 its label to change direction or frame the model in every view. Alt+W toggles the active view
 between its tile and the full window. Inactive views use reduced-resolution Draft shading.

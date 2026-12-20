@@ -8,7 +8,8 @@
 /// \brief the kinds of file the editor asks for.
 enum class FileKind
 {
-   Scene,        //!< .isoform
+   Scene,  //!< .isoform
+   Image,
    ShaderCode,   //!< .glsl
    PrintedMesh,  //!< .stl
 };

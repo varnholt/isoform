@@ -194,6 +194,7 @@ std::optional<std::filesystem::path> MainMenu::draw(EditorContext& context, bool
       item(context, Command::ViewBottom);
       item(context, Command::ViewFront);
       item(context, Command::ViewLeft);
+      ImGui::MenuItem("      Image references", nullptr, &context.show_references);
       ImGui::Separator();
       item(context, Command::ZoomExtents);
       item(context, Command::ZoomSelected);
