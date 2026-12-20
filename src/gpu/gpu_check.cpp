@@ -244,7 +244,8 @@ bool checkViewport(const TestScene& test, const NodeLibrary& library, const std:
    settings.hovered_object_id = test.sphere_id;
    renderer.render(image_width, image_height, camera, settings);
    const auto image_path = folder / "gpu_check_viewport.bmp";
-   writeBmp(image_path, image_width, image_height, readTexture(renderer.colorTexture(), image_width, image_height));
+   const auto original = readTexture(renderer.colorTexture(), image_width, image_height);
+   writeBmp(image_path, image_width, image_height, original);
    std::printf("viewport: wrote %s\n", image_path.string().c_str());
 
    // the group's twist turns each height by angle * z / height, so the sphere centre (22, -22, 26) is rotated too
@@ -284,6 +285,25 @@ bool checkViewport(const TestScene& test, const NodeLibrary& library, const std:
       (regenerated.code == generated.code) ? "yes" : "no",
       renderer.setScene(regenerated) ? "ok" : "failed"
    );
+
+   // Leave the grown sphere behind, then undo a structural edit with a different build pending.
+   const auto empty = generateSceneCode(Scene(), library, ParameterBinding::Live);
+   auto pending = empty;
+   pending.code += "\n// pending edit\n";
+   if (!renderer.setScene(empty) || !renderer.requestScene(pending, true) || !renderer.sceneBuildProgress().building ||
+       !renderer.requestScene(generated, false) || renderer.sceneBuildProgress().building || renderer.pollScene().has_value())
+   {
+      std::printf("viewport: cached scene did not replace pending build immediately\n");
+      return false;
+   }
+   renderer.render(image_width, image_height, camera, settings);
+   if (readTexture(renderer.colorTexture(), image_width, image_height) != original || !renderer.requestScene(empty, true) ||
+       renderer.sceneBuildProgress().building || !renderer.requestScene(regenerated, true) || renderer.sceneBuildProgress().building)
+   {
+      std::printf("viewport: cached shader or live parameters were not restored\n");
+      return false;
+   }
+   std::printf("viewport: shader cache restored scene and live parameters\n");
 
    settings.resolution_scale = reduced_resolution_scale;
    renderer.render(image_width, image_height, camera, settings);
