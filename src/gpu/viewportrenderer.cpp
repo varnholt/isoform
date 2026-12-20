@@ -146,8 +146,11 @@ struct ViewTargets
 
 struct ViewportRenderer::Impl : ViewTargets
 {
-   SceneShader scene_shader;  //!< the program in use; its parameters are in the parameter buffer
-   SceneShader grid_shader;   //!< draws only the grid while no scene program is ready
+   SceneShader scene_shader;         //!< the program in use; its parameters are in the parameter buffer
+   std::vector<SceneShader> recent;  //!< inactive linked programs, oldest first
+   void activate(SceneShader shader);
+   bool reuse(const GeneratedScene& scene);
+   SceneShader grid_shader;  //!< draws only the grid while no scene program is ready
    LatestShaderBuild background{startSceneBuild};
    std::vector<float> background_parameters;  //!< parameters for the code being built, uploaded when it is ready
    ShaderProgram composite_program;
@@ -170,6 +173,40 @@ struct ViewportRenderer::Impl : ViewTargets
    std::array<GLfloat, pick_channels> readPick(int x, int y) const;
    void release();
 };
+
+void ViewportRenderer::Impl::activate(SceneShader shader)
+{
+   // Keep undo and redo cheap without retaining a program for every edit.
+   constexpr std::size_t max_recent = 8;
+   if (scene_shader.program.isValid())
+   {
+      if (recent.size() == max_recent)
+      {
+         recent.erase(recent.begin());
+      }
+      recent.push_back(std::move(scene_shader));
+   }
+   scene_shader = std::move(shader);
+}
+
+bool ViewportRenderer::Impl::reuse(const GeneratedScene& scene)
+{
+   if (scene_shader.code != scene.code || !scene_shader.program.isValid())
+   {
+      const auto found = std::find_if(recent.begin(), recent.end(), [&](const SceneShader& shader) { return shader.code == scene.code; });
+      if (found == recent.end())
+      {
+         return false;
+      }
+      auto shader = std::move(*found);
+      recent.erase(found);
+      activate(std::move(shader));
+   }
+   background.cancel();
+   // Identical GLSL can describe different dimensions, transforms and materials.
+   uploadParameters(scene.parameters);
+   return true;
+}
 
 bool ViewportRenderer::Impl::compileScene(SceneShader& shader, const std::string& code, std::string& log)
 {
@@ -332,41 +369,37 @@ bool ViewportRenderer::initialize(std::string& error, bool background)
 
 bool ViewportRenderer::setScene(const GeneratedScene& scene)
 {
-   _impl->background.cancel();
-   if (scene.code != _impl->scene_shader.code)
+   if (_impl->reuse(scene))
    {
-      if (scene.code == _impl->failed_code)
-      {
-         return false;
-      }
-      std::string log;
-      if (!_impl->compileScene(_impl->scene_shader, scene.code, log))
-      {
-         // the parameters belong to the new code, so the old program keeps its old parameters too
-         _impl->failed_code = scene.code;
-         _impl->compile_error = log;
-         return false;
-      }
-      _impl->failed_code.clear();
-      _impl->compile_error.clear();
+      return true;
    }
+   _impl->background.cancel();
+   if (scene.code == _impl->failed_code)
+   {
+      return false;
+   }
+   SceneShader shader;
+   if (!_impl->compileScene(shader, scene.code, _impl->compile_error))
+   {
+      _impl->failed_code = scene.code;
+      return false;
+   }
+   _impl->activate(std::move(shader));
+   _impl->failed_code.clear();
    _impl->uploadParameters(scene.parameters);
    return true;
 }
 
 bool ViewportRenderer::requestScene(const GeneratedScene& scene, bool keep_previous)
 {
+   if (_impl->reuse(scene))
+   {
+      return true;
+   }
    if (!keep_previous)
    {
       ++_impl->revision;
-      _impl->scene_shader = SceneShader();
-   }
-   if (scene.code == _impl->scene_shader.code)
-   {
-      // the program in use fits, so whatever was building is outdated
-      _impl->background.cancel();
-      _impl->uploadParameters(scene.parameters);
-      return true;
+      _impl->activate({});
    }
    if (scene.code == _impl->failed_code)
    {
@@ -392,7 +425,9 @@ std::optional<bool> ViewportRenderer::pollScene()
       _impl->compile_error = result->log;
       return false;
    }
-   _impl->scene_shader.take(std::move(result->program), result->code);
+   SceneShader shader;
+   shader.take(std::move(result->program), result->code);
+   _impl->activate(std::move(shader));
    _impl->uploadParameters(_impl->background_parameters);
    _impl->failed_code.clear();
    _impl->compile_error.clear();
