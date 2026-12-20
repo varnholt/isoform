@@ -1,12 +1,12 @@
 #ifndef LATESTSHADERBUILD_H
 #define LATESTSHADERBUILD_H
 
-#include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <functional>
 #include <future>
 #include <optional>
+#include <stop_token>
 #include <string>
 #include <vector>
 
@@ -73,7 +73,7 @@ private:
    ProgramBuild _build;
    GLFWwindow* _worker = nullptr;
    std::future<Result> _result;
-   std::atomic<bool> _shutdown = false;
+   std::stop_source _stop{std::nostopstate};
    std::string _code;
    bool _busy = false;
    Clock::time_point _since;      //!< time of the request, then of the build start
