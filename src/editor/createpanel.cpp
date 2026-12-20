@@ -260,5 +260,52 @@ void CreatePanel::draw(EditorContext& context)
       scenecommands::createGroup(context.document, context.library);
    }
    widgets::tooltip("Empty group\n\nChildren of a group are combined first; the group then adds, subtracts or intersects as one object.");
+
+   // Lights are separate objects, as in 3ds Max: Select them in the Scene list, aim them with Rotate, and
+   // change them in the Modify panel. A new one starts above the middle of the view and shines down.
+   widgets::sectionHeading("Lights");
+   struct LightChoice
+   {
+      LightType type;
+      const char* id;
+      const char* icon;
+      const char* name;
+      const char* tip;
+   };
+   const LightChoice choices[] = {
+      {LightType::Directional,
+       "##sun",
+       ICON_FA_SUN,
+       "Sun",
+       "Sun: parallel light from far away.\n\nIt shines along its own -Z axis: rot it (E) to change the sun angle.\n"
+       "Default: above the view, shining straight down."},
+      {LightType::Point,
+       "##omni",
+       ICON_FA_LIGHTBULB,
+       "Omni",
+       "Omni: a lamp that shines in all directions.\n\nIt fades out at its range. Move it (W) to place it; no rotation needed."},
+      {LightType::Spot,
+       "##spot",
+       ICON_FA_BULLSEYE,
+       "Spot",
+       "Spot: a cone of light, like a stage spot.\n\nIt shines along its own -Z axis. Rotate it (E) to aim it; set the cone in the Modify "
+       "panel."},
+   };
+   int light_column = 0;
+   for (const auto& choice : choices)
+   {
+      if (light_column > 0)
+      {
+         ImGui::SameLine();
+      }
+      if (tileButton(choice.id, choice.icon, choice.name, width, theme::warning))
+      {
+         scenecommands::createLight(context.document, choice.type, context.focus_point());
+      }
+      ImGui::PushID(choice.id);
+      widgets::tooltip(choice.tip);
+      ImGui::PopID();
+      light_column = (light_column + 1) % columns;
+   }
    ImGui::End();
 }

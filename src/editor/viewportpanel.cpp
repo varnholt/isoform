@@ -13,6 +13,8 @@
 #include <cstdint>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
+#include <glm/vec2.hpp>
+#include <glm/vec4.hpp>
 #include <limits>
 #include <tuple>
 #include <utility>
@@ -91,6 +93,33 @@ std::string joined(const std::vector<std::string>& lines)
       text += (text.empty() ? "" : "\n") + line;
    }
    return text;
+}
+
+/// \brief grows a box so the visible lights sit inside it: zoom extents shows them, as 3ds Max does.
+Bounds withLights(const Scene& scene, Bounds box)
+{
+   std::vector<const SceneObject*> pending{&scene.root()};
+   while (!pending.empty())
+   {
+      const SceneObject* object = pending.back();
+      pending.pop_back();
+      if (!object->visible)
+      {
+         continue;
+      }
+      if (object->kind == SceneObject::Kind::Light)
+      {
+         const glm::vec3 at(scene.worldMatrix(object->id)[3]);
+         box.min = glm::min(box.min, at);
+         box.max = glm::max(box.max, at);
+         continue;
+      }
+      for (const auto& child : object->children)
+      {
+         pending.push_back(&child);
+      }
+   }
+   return box;
 }
 }  // namespace
 
@@ -210,7 +239,7 @@ void ViewportPanel::updateScene(EditorContext& context)
       _zoom_pending.reset();
       if (known.has_value())
       {
-         frameBounds(*known);
+         frameBounds(whole ? withLights(scene, *known) : *known);
       }
       else
       {
@@ -838,6 +867,132 @@ void ViewportPanel::drawOverlay(EditorContext& context, const glm::vec2& origin,
       ImGui::EndPopup();
    }
 
+   // Lights show as icons where they stand, with a line for the way they shine, as in 3ds Max. Clicking an
+   // icon selects the light; W and E then move and aim it with the gizmo.
+   {
+      const Scene& scene = context.document.scene();
+      const ViewportCamera camera = _cameras[_view].viewportCamera(size.x / size.y);
+      const glm::mat4 to_clip = camera.projection * camera.view;
+      ImDrawList* draw = ImGui::GetWindowDrawList();
+      const float half_size = theme::px(24.0f);
+
+      const auto project = [&](const glm::vec3& p, ImVec2& screen)
+      {
+         const glm::vec4 clip = to_clip * glm::vec4(p, 1.0f);
+         if (clip.w <= 0.0f)
+         {
+            return false;
+         }
+         const glm::vec2 ndc = glm::vec2(clip) / clip.w;
+         screen = ImVec2{origin.x + (ndc.x * 0.5f + 0.5f) * size.x, origin.y + (0.5f - ndc.y * 0.5f) * size.y};
+         return (screen.x > origin.x - half_size) && (screen.x < origin.x + size.x + half_size) && (screen.y > origin.y - half_size) &&
+                (screen.y < origin.y + size.y + half_size);
+      };
+
+      std::vector<const SceneObject*> lights;
+      std::vector<const SceneObject*> pending{&scene.root()};
+      while (!pending.empty())
+      {
+         const SceneObject* object = pending.back();
+         pending.pop_back();
+         if (!object->visible)
+         {
+            continue;
+         }
+         if (object->kind == SceneObject::Kind::Light)
+         {
+            lights.push_back(object);
+            continue;
+         }
+         for (const auto& child : object->children)
+         {
+            pending.push_back(&child);
+         }
+      }
+
+      for (const SceneObject* light : lights)
+      {
+         const glm::mat4 world = scene.worldMatrix(light->id);
+         const glm::vec3 position(world[3]);
+         ImVec2 at;
+         if (!project(position, at))
+         {
+            continue;
+         }
+         const bool selected = context.document.isSelected(light->id);
+         const ImU32 color = theme::color(selected ? theme::accent : theme::warning);
+         const char* icon = (light->light.type == LightType::Directional) ? ICON_FA_SUN
+                            : (light->light.type == LightType::Point)     ? ICON_FA_LIGHTBULB
+                                                                          : ICON_FA_BULLSEYE;
+
+         if (light->light.type != LightType::Point)
+         {
+            const glm::vec3 direction = glm::normalize(glm::vec3(world * glm::vec4(0.0f, 0.0f, -1.0f, 0.0f)));
+            const float length = (light->light.type == LightType::Spot) ? std::min(light->light.range * 0.35f, 600.0f) : 400.0f;
+            ImVec2 end;
+            if (project(position + direction * length, end))
+            {
+               draw->AddLine(at, end, theme::color(theme::warning, 0.7f), theme::px(1.5f));
+               draw->AddCircleFilled(end, theme::px(2.5f), color);
+            }
+            if (light->light.type == LightType::Spot)
+            {
+               // the cone edge, so the spot's spread shows while it is aimed
+               const float spread = glm::radians(light->light.falloff_degrees);
+               const glm::vec3 side = glm::normalize(glm::cross(direction, glm::vec3(0.0f, 0.0f, 1.0f)));
+               const glm::vec3 other = glm::normalize(glm::cross(side, direction));
+               for (const glm::vec3& around : {side, other, -side, -other})
+               {
+                  ImVec2 edge;
+                  const glm::vec3 point = position + direction * length + around * std::tan(spread) * length;
+                  if (project(point, edge))
+                  {
+                     draw->AddLine(at, edge, theme::color(theme::warning, 0.25f), theme::px(1.0f));
+                  }
+               }
+            }
+         }
+         else
+         {
+            draw->AddCircle(at, theme::px(9.0f), theme::color(theme::warning, 0.35f), 0, theme::px(1.0f));
+         }
+
+         ImGui::SetCursorScreenPos({at.x - half_size * 0.5f, at.y - half_size * 0.5f});
+         ImGui::PushID(light->id);
+         ImGui::InvisibleButton("##light_icon", {half_size, half_size});
+         const bool hovered = ImGui::IsItemHovered();
+         if (ImGui::IsItemClicked(ImGuiMouseButton_Left))
+         {
+            if (ImGui::GetIO().KeyCtrl)
+            {
+               context.document.toggleSelected(light->id);
+            }
+            else
+            {
+               context.document.select(light->id);
+            }
+         }
+         if (hovered)
+         {
+            context.hint = "Light: click to select | W moves it, E aims it | change it in the Modify panel";
+         }
+         // the icon is larger than text size, so it reads at a glance
+         ImFont* font = ImGui::GetFont();
+         const float icon_size = ImGui::GetFontSize() * 1.7f;
+         const ImVec2 text_size = font->CalcTextSizeA(icon_size, FLT_MAX, 0.0f, icon);
+         draw->AddText(
+            font, icon_size, {at.x - text_size.x * 0.5f, at.y - text_size.y * 0.5f}, hovered || selected ? IM_COL32_WHITE : color, icon
+         );
+         if (selected || hovered)
+         {
+            draw->AddText(
+               {at.x + half_size * 0.6f, at.y - ImGui::GetTextLineHeight() * 0.5f}, theme::color(theme::text), light->name.c_str()
+            );
+         }
+         ImGui::PopID();
+      }
+   }
+
    if (!_scene_error.empty())
    {
       // A banner across the top, so a broken node is noticed while the last good shader keeps drawing.
@@ -929,13 +1084,20 @@ void ViewportPanel::frameObject(EditorContext& context, int id)
    _zoom_pending.reset();
    const Scene& scene = context.document.scene();
    const bool whole_scene = (id == scene.root().id);
+   const SceneObject* target = scene.find(id);
+   if ((target != nullptr) && (target->kind == SceneObject::Kind::Light))
+   {
+      // a light has no box to measure; frame the place where it stands
+      _cameras[_view].frame(glm::vec3(scene.worldMatrix(id)[3]), default_frame_radius_mm);
+      return;
+   }
    if (_bounds != nullptr)
    {
       // Never start a synchronous measurement in response to a zoom command.
       const std::optional<Bounds> known = whole_scene ? _bounds->sceneBounds() : _bounds->boundsOf(id);
       if (known.has_value())
       {
-         frameBounds(*known);
+         frameBounds(whole_scene ? withLights(scene, *known) : *known);
          return;
       }
       if (!_bounds->isComplete())

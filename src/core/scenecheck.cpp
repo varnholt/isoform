@@ -36,6 +36,12 @@ public:
          _messages.push_back(where + ": id " + std::to_string(id) + " is used twice");
       }
 
+      const auto kind = object.value("kind", std::string("shape"));
+      if (kind == "light")
+      {
+         checkLight(object, where);
+         return;
+      }
       if (const auto found = object.find("operation"); found != object.end())
       {
          checkNode(*found, NodeKind::Operation, where + " operation");
@@ -51,8 +57,7 @@ public:
             checkNode(modifier, NodeKind::Modifier, where + " modifier");
          }
       }
-
-      if (object.value("kind", std::string("shape")) == "group")
+      if (kind == "group")
       {
          if (const auto found = object.find("children"); (found != object.end()) && found->is_array())
          {
@@ -100,6 +105,25 @@ public:
    }
 
 private:
+   void checkLight(const json& object, const std::string& where)
+   {
+      const auto found = object.find("light");
+      if ((found == object.end()) || !found->is_object())
+      {
+         _messages.push_back(where + ": needs a \"light\" (e.g. {\"type\": \"directional\"})");
+         return;
+      }
+      const auto type = found->value("type", std::string());
+      if (!lightTypeFromName(type).has_value())
+      {
+         _messages.push_back(where + " light: \"type\" must be \"directional\", \"point\" or \"spot\"");
+      }
+      if (const auto color = found->find("color"); (color != found->end()) && !color->is_array())
+      {
+         _messages.push_back(where + " light: \"color\" must be a list of three numbers");
+      }
+   }
+
    void checkNode(const json& node, NodeKind kind, const std::string& where)
    {
       if (!node.is_object())

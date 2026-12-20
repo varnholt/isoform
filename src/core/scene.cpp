@@ -9,6 +9,9 @@ namespace
 constexpr auto root_id = 0;
 constexpr auto root_name = "Root";
 constexpr auto group_base_name = "Group";
+constexpr auto light_base_name_directional = "Sun";
+constexpr auto light_base_name_point = "Omni";
+constexpr auto light_base_name_spot = "Spot";
 
 const glm::vec3 x_axis{1.0f, 0.0f, 0.0f};
 const glm::vec3 y_axis{0.0f, 1.0f, 0.0f};
@@ -207,6 +210,22 @@ SceneObject Scene::makeGroup(const std::string& name, const NodeType& operation)
    return object;
 }
 
+SceneObject Scene::makeLight(LightType type)
+{
+   SceneObject object;
+   object.id = _next_id++;
+   object.kind = SceneObject::Kind::Light;
+   const std::string base = (type == LightType::Directional) ? light_base_name_directional
+                            : (type == LightType::Point)     ? light_base_name_point
+                                                             : light_base_name_spot;
+   object.name = base + " " + std::to_string(highestNumber(_root, base) + 1);
+   object.light.type = type;
+   // 3ds Max's default multiplier is 1, but its renderer counts differently; these match how bright the
+   // studio key was, so a new light lights the scene about as much as the old fixed one.
+   object.light.intensity = (type == LightType::Directional) ? 2.5f : ((type == LightType::Point) ? 2.0f : 2.5f);
+   return object;
+}
+
 int Scene::insert(SceneObject object, int parent_id, int index)
 {
    auto* parent = find(parent_id);
@@ -357,6 +376,36 @@ constexpr std::pair<MaterialSpace, const char*> material_space_names[] = {
    {MaterialSpace::FollowModifiers, "follow_modifiers"},
    {MaterialSpace::World, "world"},
 };
+
+constexpr std::pair<LightType, const char*> light_type_names[] = {
+   {LightType::Directional, "directional"},
+   {LightType::Point, "point"},
+   {LightType::Spot, "spot"},
+};
+}  // namespace
+
+const char* lightTypeName(LightType type)
+{
+   for (const auto& [value, name] : light_type_names)
+   {
+      if (value == type)
+      {
+         return name;
+      }
+   }
+   return "directional";
+}
+
+std::optional<LightType> lightTypeFromName(const std::string& name)
+{
+   for (const auto& [value, text] : light_type_names)
+   {
+      if (name == text)
+      {
+         return value;
+      }
+   }
+   return std::nullopt;
 }
 
 const char* materialSpaceName(MaterialSpace space)

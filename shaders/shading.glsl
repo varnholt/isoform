@@ -14,7 +14,11 @@
 //                                                               much of what lies past the last one still shows
 //   vec3 background(vec3 rd)                                    sky colour in linear space
 //   vec3 toDisplay(vec3 linear)                                 tone map and gamma for the screen
-// Constants: LIGHT_KEY_DIRECTION (the light that casts shadows), LIGHT_FILL_DIRECTION.
+//   vec3 lightKeyDirection(), lightFillDirection()               the two brightest lights, as directions towards them;
+//                                                               the atmosphere and reflections follow them
+// Lights come from the generated scene code: SceneLight SCENE_LIGHTS[SCENE_LIGHT_COUNT]. A scene without lights
+// keeps the built-in studio key and fill, so older scenes look as they did.
+#define ISO_MAX_LIGHTS 8
 
 // zero the compiler cannot see through: loops that start here are not unrolled, which keeps big scenes
 // from inlining map() many times over and compiling for minutes
@@ -27,9 +31,63 @@ const float RAYMARCH_MIN_HIT = 0.002;  // millimetres
 const int SEE_THROUGH_LAYERS = 4;  // glass surfaces a view ray passes; the one after that is shaded as opaque
 const int SEE_THROUGH_SHADOW_LAYERS = 2;  // glass surfaces a shadow ray passes
 
-// key light from front right above, fill light from back left; unit length so they can be used as they are
-const vec3 LIGHT_KEY_DIRECTION = vec3(0.55347, -0.352208, 0.754732);
-const vec3 LIGHT_FILL_DIRECTION = vec3(-0.744208, 0.620174, 0.248069);
+// studio key from front right above, fill from back left; unit length so they can be used as they are
+const vec3 DEFAULT_KEY_DIRECTION = vec3(0.55347, -0.352208, 0.754732);
+const vec3 DEFAULT_FILL_DIRECTION = vec3(-0.744208, 0.620174, 0.248069);
+
+// the brightest shadow-casting light, or the first light, as a direction towards it
+vec3 lightKeyDirection()
+{
+   for (int i = SHADING_ZERO; i < SCENE_LIGHT_COUNT; i++)
+   {
+      if ((SCENE_LIGHTS[i].type == 0) && SCENE_LIGHTS[i].cast_shadows)
+      {
+         return -SCENE_LIGHTS[i].direction;
+      }
+   }
+   for (int i = SHADING_ZERO; i < SCENE_LIGHT_COUNT; i++)
+   {
+      if (SCENE_LIGHTS[i].type == 0)
+      {
+         return -SCENE_LIGHTS[i].direction;
+      }
+   }
+   return DEFAULT_KEY_DIRECTION;
+}
+
+// a second directional light if the scene has one, else the studio fill
+vec3 lightFillDirection()
+{
+   int seen = 0;
+   for (int i = SHADING_ZERO; i < SCENE_LIGHT_COUNT; i++)
+   {
+      if (SCENE_LIGHTS[i].type == 0)
+      {
+         if (seen > 0)
+         {
+            return -SCENE_LIGHTS[i].direction;
+         }
+         seen++;
+      }
+   }
+   return DEFAULT_FILL_DIRECTION;
+}
+
+// the sky around a surface: neutral, following the bright key light for a hint of its colour
+vec3 ambientLight()
+{
+   if (SCENE_LIGHT_COUNT == 0)
+   {
+      return vec3(1.0);
+   }
+   vec3 sum = vec3(0.0);
+   for (int i = SHADING_ZERO; i < SCENE_LIGHT_COUNT; i++)
+   {
+      sum += SCENE_LIGHTS[i].color * SCENE_LIGHTS[i].intensity;
+   }
+   // the sky is lit by the lamps too, but never so much that it flattens the picture
+   return clamp(sum * 0.12, vec3(0.22), vec3(1.0));
+}
 
 float raymarch(vec3 ro, vec3 rd, float t_min, float t_max)
 {
@@ -98,12 +156,13 @@ float passThrough(vec3 ro, vec3 rd, float t, float t_max)
    return t;
 }
 
-float softShadow(vec3 ro, vec3 rd, float t_min, float t_max)
+float softShadow(vec3 ro, vec3 rd, float t_min, float t_max, float softness)
 {
    // iq's soft shadow: the closest miss along the ray decides the penumbra. Glass lets part of the light through,
    // and the penumbra gathered while approaching it is dropped, so it casts a lighter shadow without dark rims.
    // The march up to the next glass surface is a loop of its own that only calls map(): with the material lookup
    // inside it, every step paid for the code of the whole surface function.
+   // softness is how large the light is in millimetres: a bigger light makes a wider, softer penumbra.
    float penumbra = 1.0;
    float light = 1.0;
    float t = t_min;
@@ -119,7 +178,7 @@ float softShadow(vec3 ro, vec3 rd, float t_min, float t_max)
             hit = true;
             break;
          }
-         penumbra = min(penumbra, 10.0 * h / t);
+         penumbra = min(penumbra, max(softness, 1.0) * h / t);
          t += clamp(h, 0.05, 20.0);
          if ((penumbra < 0.002) || (t > t_max))
          {
@@ -162,8 +221,8 @@ vec3 studioEnvironment(vec3 dir, float roughness)
    vec3 env = mix(vec3(0.11, 0.12, 0.14), vec3(0.40, 0.44, 0.52), up);
    env += vec3(0.10, 0.11, 0.13) * exp(-dir.z * dir.z * 14.0);
    float sharp = mix(56.0, 1.6, r);
-   float key = pow(clamp(dot(dir, LIGHT_KEY_DIRECTION), 0.0, 1.0), sharp);
-   float fill = pow(clamp(dot(dir, LIGHT_FILL_DIRECTION), 0.0, 1.0), sharp * 0.6);
+   float key = pow(clamp(dot(dir, lightKeyDirection()), 0.0, 1.0), sharp);
+   float fill = pow(clamp(dot(dir, lightFillDirection()), 0.0, 1.0), sharp * 0.6);
    float rim = pow(clamp(dot(dir, normalize(vec3(-0.2, 0.9, 0.35))), 0.0, 1.0), sharp * 0.5);
    env += vec3(1.0, 0.97, 0.92) * key * 3.4 * (1.0 - 0.65 * r);
    env += vec3(0.5, 0.62, 0.85) * fill * 1.2 * (1.0 - 0.55 * r);
@@ -208,7 +267,29 @@ vec3 brdfLight(vec3 n, vec3 v, vec3 l, vec3 f0, vec3 albedo, float roughness, fl
    return (diffuse + spec) * ndl;
 }
 
-// shared lighting for full and draft shading: two directional lights plus the studio environment
+// how much of a light reaches a point, and the direction towards it; the studio key stands in when the scene has none
+void sampleLight(SceneLight light, vec3 p, out vec3 to_light, out float attenuation)
+{
+   if (light.type == 0)
+   {
+      to_light = -light.direction;
+      attenuation = 1.0;
+      return;
+   }
+   vec3 delta = light.position - p;
+   float distance = length(delta);
+   to_light = delta / max(distance, 0.0001);
+   float reach = clamp(distance / light.range, 0.0, 1.0);
+   // 3ds Max style decay: full brightness nearby, nothing at the range, a smooth curve between
+   float edge = 1.0 - reach * reach * reach * reach;
+   attenuation = edge * edge / (1.0 + 16.0 * reach * reach);
+   if (light.type == 2)
+   {
+      attenuation *= smoothstep(light.cos_falloff, light.cos_hotspot, dot(-to_light, light.direction));
+   }
+}
+
+// shared lighting for full and draft shading: the scene lights plus the studio environment
 vec3 lightModel(vec3 p, vec3 n, vec3 rd, Surface s, bool draft, float hit_tolerance)
 {
    vec3 v = -rd;
@@ -219,22 +300,51 @@ vec3 lightModel(vec3 p, vec3 n, vec3 rd, Surface s, bool draft, float hit_tolera
    float ao = draft ? 1.0 : ambientOcclusion(p, n);
 
    vec3 color = vec3(0.0);
-   // key light from front right above: casts the shadow
-   float key_ndl = max(dot(n, LIGHT_KEY_DIRECTION), 0.0);
-   if (key_ndl > 0.0)
+   if (SCENE_LIGHT_COUNT == 0)
    {
-      float shadow = draft ? 1.0 : softShadow(p + n * 0.01, LIGHT_KEY_DIRECTION, max(0.05, 4.0 * hit_tolerance), 1000.0);
-      color += brdfLight(n, v, LIGHT_KEY_DIRECTION, f0, albedo, roughness, ndv, key_ndl) * shadow * vec3(1.0, 0.96, 0.9) * 2.6;
+      // a scene without lights: the studio key and fill, as before scene lights existed
+      float key_ndl = max(dot(n, DEFAULT_KEY_DIRECTION), 0.0);
+      if (key_ndl > 0.0)
+      {
+         float shadow = draft ? 1.0 : softShadow(p + n * 0.01, DEFAULT_KEY_DIRECTION, max(0.05, 4.0 * hit_tolerance), 1000.0, 10.0);
+         color += brdfLight(n, v, DEFAULT_KEY_DIRECTION, f0, albedo, roughness, ndv, key_ndl) * shadow * vec3(1.0, 0.96, 0.9) * 2.6;
+      }
+      float fill_ndl = max(dot(n, DEFAULT_FILL_DIRECTION), 0.0);
+      if (fill_ndl > 0.0)
+      {
+         color += brdfLight(n, v, DEFAULT_FILL_DIRECTION, f0, albedo, roughness, ndv, fill_ndl) * vec3(0.55, 0.62, 0.75) * 0.7;
+      }
    }
-   // fill light from back left
-   float fill_ndl = max(dot(n, LIGHT_FILL_DIRECTION), 0.0);
-   if (fill_ndl > 0.0)
+   else
    {
-      color += brdfLight(n, v, LIGHT_FILL_DIRECTION, f0, albedo, roughness, ndv, fill_ndl) * vec3(0.55, 0.62, 0.75) * 0.7;
+      for (int i = SHADING_ZERO; i < SCENE_LIGHT_COUNT; i++)
+      {
+         SceneLight light = SCENE_LIGHTS[i];
+         vec3 to_light;
+         float attenuation;
+         sampleLight(light, p, to_light, attenuation);
+         if (attenuation <= 0.0)
+         {
+            continue;
+         }
+         float ndl = dot(n, to_light);
+         if (ndl <= 0.0)
+         {
+            continue;
+         }
+         float shadow = 1.0;
+         if (light.cast_shadows && !draft)
+         {
+            // the ray stops at the light for a lamp; a parallel light reaches the whole scene
+            float far = (light.type == 0) ? 1000.0 : max(length(light.position - p) - 1.0, 0.0);
+            shadow = softShadow(p + n * 0.01, to_light, max(0.05, 4.0 * hit_tolerance), far, light.softness);
+         }
+         color += brdfLight(n, v, to_light, f0, albedo, roughness, ndv, ndl) * light.color * light.intensity * attenuation * shadow;
+      }
    }
    // environment: diffuse irradiance from the dome and a blurred studio reflection for the specular part
    vec3 irradiance = mix(vec3(0.10, 0.11, 0.13), vec3(0.36, 0.40, 0.47), clamp(0.5 + 0.5 * n.z, 0.0, 1.0));
-   color += albedo * irradiance * ao;
+   color += albedo * irradiance * ao * ambientLight();
    vec3 reflection = studioEnvironment(reflect(rd, n), roughness);
    vec3 fresnel_env = f0 + (max(vec3(1.0 - roughness), f0) - f0) * pow(clamp(1.0 - ndv, 0.0, 1.0), 5.0);
    color += reflection * fresnel_env * ao * mix(1.0, 0.35, roughness);

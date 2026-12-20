@@ -259,6 +259,114 @@ struct GroupMember
    std::string skip_margin;    //!< the member is skipped while skip_distance exceeds |d| plus this
 };
 
+/// \brief a light in world space, ready for the generated code.
+struct CollectedLight
+{
+   Light light;
+   glm::vec3 position{0.0f};
+   glm::vec3 direction{0.0f, 0.0f, -1.0f};  //!< the way the rays travel
+   bool casts_shadow = false;               //!< only the first few shadow casters are kept, for speed
+};
+
+constexpr auto max_shadow_lights = 2;
+
+/// \brief walks the tree and collects the visible lights in world space, parents first, at most ISO_MAX_LIGHTS of them.
+void collectLights(
+   const SceneObject& object,
+   const glm::mat4& parent_matrix,
+   bool parent_visible,
+   std::vector<CollectedLight>& lights,
+   std::size_t& skipped
+)
+{
+   const bool visible = parent_visible && object.visible;
+   if (!visible)
+   {
+      return;
+   }
+   const glm::mat4 world = parent_matrix * object.transform.toParent();
+   if (object.kind == SceneObject::Kind::Light)
+   {
+      if (lights.size() < 8)
+      {
+         CollectedLight collected;
+         collected.light = object.light;
+         collected.position = glm::vec3(world[3]);
+         const auto direction = glm::vec3(world * glm::vec4(0.0f, 0.0f, -1.0f, 0.0f));
+         if (glm::length(direction) > 0.0f)
+         {
+            collected.direction = glm::normalize(direction);
+         }
+         lights.push_back(collected);
+      }
+      else
+      {
+         ++skipped;
+      }
+      return;
+   }
+   for (const auto& child : object.children)
+   {
+      collectLights(child, world, visible, lights, skipped);
+   }
+}
+
+/// \brief puts cast_shadows on the first shadow-casting lights only.
+void limitShadowLights(std::vector<CollectedLight>& lights)
+{
+   int casters = 0;
+   for (auto& light : lights)
+   {
+      light.casts_shadow = light.light.cast_shadows && (casters < max_shadow_lights);
+      casters += light.casts_shadow ? 1 : 0;
+   }
+}
+
+/// \brief a vec3 GLSL literal.
+std::string vec3Literal(const glm::vec3& value)
+{
+   return "vec3(" + floatLiteral(value.x) + ", " + floatLiteral(value.y) + ", " + floatLiteral(value.z) + ")";
+}
+
+/// \brief GLSL for the scene lights: the struct, the count and the array; always at least one entry so it compiles.
+std::string lightCode(const std::vector<CollectedLight>& lights)
+{
+   std::string code =
+      "struct SceneLight\n"
+      "{\n"
+      "   int type;\n"
+      "   vec3 position;\n"
+      "   vec3 direction;\n"
+      "   vec3 color;\n"
+      "   float intensity;\n"
+      "   float range;\n"
+      "   float cos_hotspot;\n"
+      "   float cos_falloff;\n"
+      "   float softness;\n"
+      "   bool cast_shadows;\n"
+      "};\n\n";
+   code += "const int SCENE_LIGHT_COUNT = " + std::to_string(lights.size()) + ";\n";
+   code += "const SceneLight SCENE_LIGHTS[" + std::to_string(std::max<std::size_t>(lights.size(), 1)) + "] = SceneLight[" +
+           std::to_string(std::max<std::size_t>(lights.size(), 1)) + "](\n";
+   if (lights.empty())
+   {
+      code += "   SceneLight(0, vec3(0.0), vec3(0.0, 0.0, -1.0), vec3(1.0), 1.0, 1.0, 0.0, 0.0, 10.0, false)\n";
+   }
+   for (std::size_t i = 0; i < lights.size(); ++i)
+   {
+      const auto& light = lights[i];
+      const auto type = static_cast<int>(light.light.type);
+      const auto c = light.light.color;
+      code += "   SceneLight(" + std::to_string(type) + ", " + vec3Literal(light.position) + ", " + vec3Literal(light.direction) + ", " +
+              vec3Literal(c) + ", " + floatLiteral(light.light.intensity) + ", " + floatLiteral(light.light.range) + ", " +
+              floatLiteral(std::cos(glm::radians(light.light.hotspot_degrees))) + ", " +
+              floatLiteral(std::cos(glm::radians(light.light.falloff_degrees))) + ", " + floatLiteral(light.light.softness) + ", " +
+              (light.casts_shadow ? "true" : "false") + ")" + ((i + 1 < lights.size()) ? ",\n" : "\n");
+   }
+   code += ");\n\n";
+   return code;
+}
+
 /// \brief finds the chain of objects from the root down to an id.
 bool findPath(const SceneObject& object, int id, std::vector<const SceneObject*>& path)
 {
@@ -291,6 +399,7 @@ SceneObject withoutChildren(const SceneObject& object)
    copy.transform = object.transform;
    copy.material = object.material;
    copy.volume = object.volume;
+   copy.light = object.light;
    return copy;
 }
 
@@ -321,6 +430,15 @@ public:
       code += preludeCode();
       code += pointListCode();
       code += libraryCode();
+      std::vector<CollectedLight> lights;
+      std::size_t skipped_lights = 0;
+      collectLights(root, glm::mat4(1.0f), true, lights, skipped_lights);
+      if (skipped_lights > 0)
+      {
+         _errors.push_back(std::to_string(skipped_lights) + " light(s) are left out: a scene shines with at most 8 lights");
+      }
+      limitShadowLights(lights);
+      code += lightCode(lights);
       code += _objects_code;
       // skipped members measure their distance from the world point, which nested objects only see in local space
       const std::string remember_point = (_bounds != nullptr) ? "   world_point = p;\n" : "";
@@ -743,7 +861,8 @@ private:
       std::vector<GroupMember> members;
       for (const auto& child : group.children)
       {
-         if (!child.visible)
+         // lights only shine: they do not take part in the combination
+         if (!child.visible || (child.kind == SceneObject::Kind::Light))
          {
             continue;
          }
@@ -967,6 +1086,10 @@ private:
    /// \return false when the object is left out (unknown node type, wrong stack); errors say why
    bool emitObject(const SceneObject& object, const CullContext& parent_context, bool distance_only = false)
    {
+      if (object.kind == SceneObject::Kind::Light)
+      {
+         return false;  // lights are collected before the objects are emitted
+      }
       if (object.kind == SceneObject::Kind::Volume)
       {
          addError(object, "voxel objects are not supported yet");
