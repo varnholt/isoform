@@ -138,6 +138,9 @@ struct ViewTargets
    glm::mat4 last_inverse_view_projection{1.0f};
    bool has_frame = false;
    GpuFence pick_ready;
+   // A stationary pointer can otherwise force a synchronous read on every editor frame.
+   mutable glm::ivec2 pick_texel{-1};
+   mutable std::array<GLfloat, pick_channels> pick_value = empty_pick;
 
    unsigned revision_drawn = 0;
    ViewportSettings last_settings;
@@ -275,8 +278,14 @@ std::array<GLfloat, pick_channels> ViewportRenderer::Impl::readPick(int x, int y
       return empty_pick;
    }
    const auto texel = sceneTexel(x, y);
+   if (texel == pick_texel)
+   {
+      return pick_value;
+   }
    std::array<GLfloat, pick_channels> pick = empty_pick;
    glGetTextureSubImage(scene_pick, 0, texel.x, texel.y, 0, 1, 1, 1, GL_RGBA, GL_FLOAT, static_cast<GLsizei>(sizeof(pick)), pick.data());
+   pick_texel = texel;
+   pick_value = pick;
    return pick;
 }
 
@@ -513,6 +522,7 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
    glUseProgram(scene_program);
    glDrawArrays(GL_TRIANGLES, 0, fullscreen_triangle_vertices);
 
+   _impl->pick_texel = glm::ivec2(-1);
    _impl->pick_ready.place();
 
    // pass 2: scale to the viewport and draw the selection outline
