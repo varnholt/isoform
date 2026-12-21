@@ -116,7 +116,6 @@ private:
    float _pixel_scale = 1.0f;
    int _hovered_id = -1;
    float _last_wheel_time = -1.0f;
-   bool _gizmo_was_used = false;
    glm::mat4 _pivot{1.0f};  //!< gizmo matrix for a multiple selection, kept during a drag so changes do not compound
    const SceneBounds* _bounds = nullptr;
    std::optional<Bounds> _model_box;  //!< the last complete box around the scene, kept while objects are re-measured
