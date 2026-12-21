@@ -42,6 +42,12 @@ float dsh_smin(float a, float b, float k)
    return min(a, b) - h * h * k * 0.25;
 }
 
+float dsh_smax(float a, float b, float k)
+{
+   float h = max(k - abs(a - b), 0.0) / k;
+   return max(a, b) + h * h * k * 0.25;
+}
+
 float dsh_outline2(vec2 p)
 {
    float cy = 0.5 * (DSH_YTOP + DSH_YBOT);
@@ -51,21 +57,39 @@ float dsh_outline2(vec2 p)
    return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
 }
 
-// Valve's shell rolls its flat front face into the side edges. The roll is measured from the STL:
-// it reaches 19 mm in and 12 mm deep at the middle of the side, 6 mm in by the top corners and
-// 32 mm in and 16.5 mm deep over the grips.
+// Valve's shell rolls its flat front face into the side edges. The roll is measured from the STL
+// row by row: it is 11 mm in and 12 mm deep beside the buttons, widens toward the grips to 45 mm
+// in and 20 mm deep, and narrows to 6 mm in and 3.5 mm deep at the top corners.
 float dsh_sideRollWidth(float y)
 {
-   float low = 1.0 - smoothstep(-45.0, -15.0, y);
-   float high = smoothstep(36.0, 54.0, y);
-   return mix(mix(19.0, 34.0, low), 6.0, high);
+   float t = clamp((y + 46.0) / 51.0 - 1.0, -1.0, 1.0);
+   float w = 107.0707;
+   w = w * t + 47.8365;
+   w = w * t - 207.0214;
+   w = w * t - 88.696;
+   w = w * t + 130.2711;
+   w = w * t + 41.861;
+   w = w * t - 41.6572;
+   w = w * t - 2.7613;
+   w = w * t + 22.6651;
+   w = w * t - 17.2063;
+   return w * t + 14.7537;
 }
 
 float dsh_sideRollDepth(float y)
 {
-   float low = 1.0 - smoothstep(-45.0, -15.0, y);
-   float high = smoothstep(36.0, 54.0, y);
-   return mix(mix(12.0, 18.0, low), 3.0, high);
+   float t = clamp((y + 46.0) / 51.0 - 1.0, -1.0, 1.0);
+   float d = 69.681;
+   d = d * t + 37.5028;
+   d = d * t - 111.656;
+   d = d * t - 51.3845;
+   d = d * t + 37.5286;
+   d = d * t + 19.966;
+   d = d * t - 3.0363;
+   d = d * t - 11.3183;
+   d = d * t + 7.9719;
+   d = d * t - 2.3829;
+   return d * t + 12.239;
 }
 
 // the roll follows the plan outline, so it turns with the corners of the shell:
@@ -83,20 +107,21 @@ float dsh_frontRoll(vec3 p)
    return (length(q) - 1.0) * min(rh, rv);
 }
 
-// the top and bottom edges turn over tightly: 2.5 mm, measured at x = 0
-// (a slab that is open to the back, so only the front edge is rounded here)
+// the top and bottom edges turn from the flat face to the side with a chamfer, measured at x = 60:
+// the top is 3.02 mm wide and deep, the bottom 3.15 mm wide at a slope of 1.08; joins are rounded
 float dsh_frontEdge(vec3 p)
 {
-   const float r = 2.5;
-   vec2 q = abs(vec2(p.y - 0.5 * (DSH_YTOP + DSH_YBOT), p.z + 30.0)) - vec2(0.5 * (DSH_YTOP - DSH_YBOT) - r, 30.0 - r);
-   return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+   float top = (p.z - (DSH_YTOP - p.y) + 3.02) * 0.70710678;
+   float bottom = (p.z - 1.08 * ((p.y - DSH_YBOT) - 3.15)) * 0.67936554;
+   return max(dsh_smax(p.z, top, 0.4), dsh_smax(p.z, bottom, 0.4));
 }
 
 float dsh_backSlab(vec3 p)
 {
+   // The edge rounding matches the rolled front, so the slab never clips the flat front face.
    vec3 q = abs(p - vec3(0.0, 0.5 * (DSH_YTOP + DSH_YBOT), 0.5 * DSH_ZB)) -
-            vec3(DSH_XH, 0.5 * (DSH_YTOP - DSH_YBOT), 0.5 * -DSH_ZB) + 8.0;
-   return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0) - 8.0;
+            vec3(DSH_XH, 0.5 * (DSH_YTOP - DSH_YBOT), 0.5 * -DSH_ZB) + 4.0;
+   return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0) - 4.0;
 }
 
 float dsh_grip(vec3 p)
