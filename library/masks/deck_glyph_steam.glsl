@@ -18,7 +18,6 @@ float mask(SurfaceInfo info)
    float d = 1e9;
    // S
    vec2 q = p - vec2(-3.0, 0.0);
-   d = min(d, gs_seg(q, vec2(0.5, 0.95), vec2(0.5, 0.05)) - T);
    d = min(d, gs_seg(q, vec2(0.5, 0.95), vec2(-0.5, 0.95)) - T);
    d = min(d, gs_seg(q, vec2(-0.5, 0.95), vec2(-0.5, 0.05)) - T);
    d = min(d, gs_seg(q, vec2(-0.5, 0.05), vec2(0.5, 0.05)) - T);
