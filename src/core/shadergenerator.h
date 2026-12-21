@@ -38,8 +38,9 @@ enum class ParameterBinding
 struct GeneratedScene
 {
    std::string code;
-   std::vector<float> parameters;       //!< Live mode: the contents of P[]; empty in Baked mode
-   std::vector<std::string> errors;     //!< unknown node types and similar; the affected objects are left out
+   std::vector<float> parameters;    //!< Live mode: the contents of P[]; empty in Baked mode
+   std::vector<std::string> errors;  //!< unknown node types and similar; the affected objects are left out
+   std::vector<std::shared_ptr<const std::string>> images;
    std::vector<int> volume_object_ids;  //!< voxel objects in texture-unit order (Live mode)
 };
 

@@ -32,6 +32,7 @@ private:
    void drawLayerSpace(EditorContext& context, MaterialLayer& layer);
    std::string layerLabel(const EditorContext& context, const MaterialLayer& layer, bool is_base) const;
 
+   std::string _image_path, _image_error;
    int _object_id = -1;
    int _stack_index = -1;  //!< selected stack entry: -1 is the base, otherwise an index into the modifiers
    int _layer_index = 0;   //!< selected material layer: 0 is the base

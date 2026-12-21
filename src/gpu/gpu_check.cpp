@@ -371,6 +371,57 @@ bool checkGlassGrid(const NodeLibrary& library)
    const auto& sphere = requireType(library, "sphere");
    const auto& op = requireType(library, "union");
    constexpr int size = 65;
+   // Replace a one-pixel BMP without changing shader code, then check a planar decal.
+   Scene probe;
+   auto ball = probe.makeShape(sphere, op);
+   setValue(ball.shape, sphere, "radius", glm::vec3(10, 0, 0));
+   probe.insert(ball, 0, 0);
+   auto& material = probe.find(ball.id)->material;
+   material = {basicMaterial(library, glm::vec3(0.5f), 0.5f, 0.f)};
+   auto& image = material.front().image;
+   for (int mode : {0, 1, 2})
+   {
+      std::string bmp(58, 0);
+      bmp[0] = 'B';
+      bmp[1] = 'M';
+      bmp[2] = 58;
+      bmp[10] = 54;
+      bmp[14] = 40;
+      bmp[18] = 1;
+      bmp[22] = 1;
+      bmp[26] = 1;
+      bmp[28] = 24;
+      bmp[mode == 1 ? 55 : 56] = static_cast<char>(255);
+      image.bytes = std::make_shared<const std::string>(bmp);
+      image.projection = mode == 2 ? 3 : 0;
+      image.repeat = mode != 2;
+      if (!renderer.setScene(generateSceneCode(probe, library, ParameterBinding::Live)))
+      {
+         return false;
+      }
+      renderer.render(size, size, camera, {});
+      const auto pixels = readTexture(renderer.colorTexture(), size, size);
+      const auto center = (size * size / 2) * 4;
+      if (pixels[center + (mode == 1 ? 1 : 0)] <= pixels[center + (mode == 1 ? 0 : 1)])
+      {
+         std::printf("Image mapping failed in mode %d\n", mode);
+         return false;
+      }
+   }
+   image.x = 100;
+   if (!renderer.setScene(generateSceneCode(probe, library, ParameterBinding::Live)))
+   {
+      return false;
+   }
+   renderer.render(size, size, camera, {});
+   const auto uncovered = readTexture(renderer.colorTexture(), size, size);
+   const auto pixel = (size * size / 2) * 4;
+   if (std::abs(int(uncovered[pixel]) - int(uncovered[pixel + 1])) > 15)
+   {
+      std::printf("Non-repeating image did not reveal the base material\n");
+      return false;
+   }
+   std::printf("Image mapping passed\n");
    for (int backing : {0, 1, 2})
    {
       Scene scene;

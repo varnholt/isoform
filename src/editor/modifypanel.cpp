@@ -4,6 +4,7 @@
 #include <imgui.h>
 #include <imgui_stdlib.h>
 #include <cctype>
+#include <fstream>
 
 #include <algorithm>
 #include <map>
@@ -14,10 +15,12 @@
 
 #include "core/stackrules.h"
 #include "editor/editorextensions.h"
+#include "editor/filedialog.h"
 #include "editor/modifiericons.h"
 #include "editor/pointlisteditor.h"
 #include "editor/profileplane.h"
 #include "editor/scenecommands.h"
+#include "gpu/image.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
 
@@ -702,6 +705,72 @@ void ModifyPanel::drawMaterial(EditorContext& context, SceneObject& object)
    }
    drawValues(context, layer.look);
    drawLayerSpace(context, layer);
+   auto& im = layer.image;
+   if (ImGui::CollapsingHeader("Image texture"))
+   {
+      ImGui::PushID("image_mapping");
+      bool load = false;
+#ifdef _WIN32
+      if (ImGui::Button(im.bytes ? "Replace image..." : "Load image..."))
+      {
+         if (auto file = askForFileToOpen(FileKind::Image))
+         {
+            const auto path = file->u8string();
+            _image_path.assign(path.begin(), path.end());
+            load = true;
+         }
+      }
+#else
+      load = ImGui::InputTextWithHint("##texture", "PNG, JPEG or BMP path", &_image_path, ImGuiInputTextFlags_EnterReturnsTrue);
+      ImGui::SameLine();
+      load |= ImGui::Button("Load");
+#endif
+      if (load)
+      {
+         const std::filesystem::path path(std::u8string(_image_path.begin(), _image_path.end()));
+         std::ifstream file(path, std::ios::binary | std::ios::ate);
+         const std::streamoff size = file.tellg();
+         _image_error = "Cannot load image. Use PNG, JPEG or BMP up to 16 MiB and 16 megapixels.";
+         if (size > 0 && size <= static_cast<std::streamoff>(ImageReference::max_bytes))
+         {
+            auto bytes = std::make_shared<std::string>(static_cast<size_t>(size), '\0');
+            file.seekg(0);
+            if (file.read(bytes->data(), size) && !decodePixels(*bytes).rgba.empty())
+            {
+               im.bytes = bytes;
+               const auto name = path.filename().u8string();
+               im.name.assign(name.begin(), name.end());
+               _image_error.clear();
+               context.document.touch();
+            }
+         }
+      }
+      if (!_image_error.empty())
+      {
+         ImGui::TextWrapped("%s", _image_error.c_str());
+      }
+      if (im.bytes)
+      {
+         ImGui::TextWrapped("%s", im.name.c_str());
+         bool changed = ImGui::Combo("Projection", &im.projection, "Triplanar\0Front (XZ)\0Side (YZ)\0Top (XY)\0");
+         changed |= ImGui::Checkbox("Repeat", &im.repeat);
+         changed |= ImGui::DragFloat("Width (mm)", &im.width, 0.1f, 0.001f, 1000000.f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
+         changed |= ImGui::DragFloat("Offset U (mm)", &im.x, 0.1f);
+         changed |= ImGui::DragFloat("Offset V (mm)", &im.y, 0.1f);
+         changed |= ImGui::DragFloat("Angle (deg)", &im.angle, 0.5f);
+         changed |= ImGui::SliderFloat("Image opacity", &im.opacity, 0, 1);
+         if (ImGui::Button("Remove texture"))
+         {
+            im = {};
+            changed = true;
+         }
+         if (changed)
+         {
+            context.document.touch();
+         }
+      }
+      ImGui::PopID();
+   }
    if (is_base)
    {
       return;

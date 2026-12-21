@@ -46,6 +46,16 @@ by height. Each layer has its own look, mask and Space.
 
 ![The hull's material layers in the Modify panel](docs/images/toy_plane_materials.png)
 
+**Apply an image texture.** In Modify, select a material layer and expand **Image texture**.
+Load a PNG, JPEG or BMP. Triplanar mapping blends three projections around the shape.
+For a label, add a layer, choose Front, Side or Top and turn off Repeat. Adjust width and
+offsets in millimetres, angle in degrees and opacity. Transparent pixels reveal the underlying
+layer or the base material. A planar image projects through the object. Use a mask to limit it
+to one face.
+
+Images are embedded in the scene. The viewport supports 14 distinct images, each up to
+16 MiB, 16 megapixels and 8192 pixels per side. Shadertoy and mesh exports omit image textures.
+
 **Draft or full shading.** Draft shading (D) skips shadows and ambient occlusion and looks through
 one glass layer. Full shading adds a small refractive shift through the glass.
 

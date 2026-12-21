@@ -35,6 +35,7 @@ constexpr GLenum GL_TRIANGLES = 0x0004;
 constexpr GLenum GL_UNSIGNED_BYTE = 0x1401;
 constexpr GLenum GL_FLOAT = 0x1406;
 constexpr GLenum GL_RGBA = 0x1908;
+constexpr GLenum GL_SRGB8_ALPHA8 = 0x8C43;
 constexpr GLenum GL_RGBA8 = 0x8058;
 constexpr GLenum GL_RGBA32F = 0x8814;
 constexpr GLenum GL_RENDERER = 0x1F01;
