@@ -215,6 +215,23 @@ vec3 background(vec3 rd)
    return mix(vec3(0.012, 0.013, 0.016), vec3(0.16, 0.17, 0.20), sweep);
 }
 
+// A soft box window around `centre`, seen along `dir`: half extents in tangent units, soft edges `blur`.
+// A glossy surface mirrors the windows; a rough one sees only their soft glow.
+float softBox(vec3 dir, vec3 centre, vec2 half_size, float blur)
+{
+   float along = dot(dir, centre);
+   if (along <= 0.0)
+   {
+      return 0.0;
+   }
+   vec3 up = (abs(centre.z) < 0.99) ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+   vec3 u = normalize(cross(up, centre));
+   vec3 v = cross(centre, u);
+   vec2 q = abs(vec2(dot(dir, u), dot(dir, v))) / along;
+   vec2 edge = 1.0 - smoothstep(half_size - blur, half_size + blur, q);
+   return edge.x * edge.y;
+}
+
 // Studio environment in linear light: a neutral dome with a warm key soft box, a cool fill box and a rim strip.
 // `roughness` widens the boxes so rough surfaces see a soft glow instead of sharp windows.
 vec3 studioEnvironment(vec3 dir, float roughness)
@@ -223,13 +240,16 @@ vec3 studioEnvironment(vec3 dir, float roughness)
    float up = clamp(dir.z * 0.5 + 0.5, 0.0, 1.0);
    vec3 env = mix(vec3(0.11, 0.12, 0.14), vec3(0.40, 0.44, 0.52), up);
    env += vec3(0.10, 0.11, 0.13) * exp(-dir.z * dir.z * 14.0);
-   float sharp = mix(56.0, 1.6, r);
-   float key = pow(clamp(dot(dir, lightKeyDirection()), 0.0, 1.0), sharp);
-   float fill = pow(clamp(dot(dir, lightFillDirection()), 0.0, 1.0), sharp * 0.6);
-   float rim = pow(clamp(dot(dir, normalize(vec3(-0.2, 0.9, 0.35))), 0.0, 1.0), sharp * 0.5);
-   env += vec3(1.0, 0.97, 0.92) * key * 3.4 * (1.0 - 0.65 * r);
-   env += vec3(0.5, 0.62, 0.85) * fill * 1.2 * (1.0 - 0.55 * r);
-   env += vec3(0.75, 0.8, 0.9) * rim * 0.55 * (1.0 - 0.55 * r);
+   // soft edges for a mirror, wide blur for a rough surface
+   float blur = mix(0.035, 1.1, r * r);
+   float key = softBox(dir, normalize(lightKeyDirection()), vec2(0.58, 0.38), blur);
+   float fill = softBox(dir, normalize(lightFillDirection()), vec2(0.75, 0.5), blur);
+   float rim = softBox(dir, normalize(vec3(-0.2, 0.9, 0.35)), vec2(0.85, 0.1), blur);
+   float top = softBox(dir, normalize(vec3(0.1, -0.15, 1.0)), vec2(0.34, 0.34), blur);
+   env += vec3(1.0, 0.97, 0.92) * key * 5.2 * (1.0 - 0.65 * r);
+   env += vec3(0.5, 0.62, 0.85) * fill * 2.2 * (1.0 - 0.55 * r);
+   env += vec3(0.75, 0.8, 0.9) * rim * 1.6 * (1.0 - 0.55 * r);
+   env += vec3(1.0, 0.98, 0.95) * top * 1.5 * (1.0 - 0.6 * r);
    return env;
 }
 
