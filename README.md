@@ -16,6 +16,13 @@ size you can change.
 The toy plane in `examples/toy_plane.isoform` shows the common steps. Open it with File > Open to follow
 along.
 
+**Prepare a print kit.** Choose Export > Prepare print plates to lay out visible top-level
+parts without moving the model. Choose a plate size and optionally split by base material,
+then use Prepare all parts to refresh the preview. Surface patterns do not create separate
+parts. The rectangles show each part's footprint bounds. Check thickness and overhang
+warnings in your slicer, especially for details smaller than the sampling step.
+Export to a new folder for one STL per part in millimetres, grouped by plate number.
+
 **Build from primitives.** Every part starts as a primitive from the Create panel. Select one, in the
 viewport or the Scene list, and its size and transform are number fields in the Modify panel: type a
 value, drag it, or step it with the arrows. The tyre is a chamfered cylinder, 25 mm in radius.
@@ -183,12 +190,35 @@ float sdf(vec3 p)
 
 ## Building
 
-Needs CMake 3.25+, a C++20 compiler and an OpenGL 4.5 GPU. Dependencies are downloaded by CMake.
+Needs CMake 3.25+, a C++23 compiler and an OpenGL 4.5 GPU. Dependencies are downloaded by CMake.
 
 ```
 python tools/build.py            # configure and build into build/
 python tools/build.py --test     # also run the core tests
 ```
+
+## Profiling editor frames
+
+Set `ISOFORM_SNAPSHOT` to an output BMP path and `ISOFORM_SNAPSHOT_FRAME_TIMES` to
+a text file path before launching the editor. The editor writes frame times and a
+`.stages.csv` file beside them. To repeat a box placement on the toy plane, run
+this PowerShell example from the repository root with the editor on PATH.
+
+```powershell
+$env:ISOFORM_SNAPSHOT = 'box.bmp'
+$env:ISOFORM_SNAPSHOT_FRAME_TIMES = 'box.txt'
+$env:ISOFORM_SNAPSHOT_SCENE = 'examples/toy_plane.isoform'
+$env:ISOFORM_SNAPSHOT_FRAMES = '900'
+$env:ISOFORM_SNAPSHOT_TOOL = 'create:box'
+$env:ISOFORM_SNAPSHOT_MOUSE = ('0.4,0.5,0;' * 80) + '0.4,0.5,1;0.6,0.6,1;0.6,0.6,0;0.6,0.4,0;0.6,0.4,1;0.6,0.4,0'
+isoform.exe
+```
+
+`link_status_ms` measures time spent querying link status on the main thread.
+It can overlap `finish_ms` or `bounds_ms`. For a separate diagnostic run, set
+`ISOFORM_SNAPSHOT_SYNC=1` to wait for GPU completion after the editor draw, UI
+draw and swap. These waits change scheduling. Use the default mode for performance
+comparisons. Swap and presentation waits appear on the following frame.
 
 ## Layout
 

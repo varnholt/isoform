@@ -135,7 +135,7 @@ bool Editor::shouldQuit() const
 
 bool Editor::isBusy() const
 {
-   return _stl_dialog.isBusy() || _viewport.isBuildingShader() || !_scene_bounds.isComplete();
+   return _print_dialog.busy() || _stl_dialog.isBusy() || _viewport.isBuildingShader() || !_scene_bounds.isComplete();
 }
 
 void Editor::post(Command command)
@@ -183,7 +183,7 @@ void Editor::frame()
    }
    // Invalidate edited boxes before the renderer reads them for culling.
    {
-      FrameTimer timer(&FrameTimings::bounds);
+      FrameTimer timer(FrameStage::Bounds);
       _scene_bounds.update(_document.scene(), _library, bounds_budget_ms);
    }
    if (_maximized)
@@ -205,6 +205,7 @@ void Editor::frame()
    }
    _shadertoy_dialog.draw(_context);
    _stl_dialog.draw(_context, _sampler);
+   _print_dialog.draw(_context, _sampler);
    _shortcuts.draw();
    _log.draw();
    drawUnsavedChangesPrompt();
@@ -543,6 +544,9 @@ void Editor::run(Command command)
          break;
       case Command::ExportStl:
          _stl_dialog.open(_context, _sampler);
+         break;
+      case Command::PrintLayout:
+         _print_dialog.open(_context);
          break;
       case Command::ShowLog:
          _log.show();

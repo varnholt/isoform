@@ -286,6 +286,29 @@ void SceneBounds::advance(const Scene& scene, const NodeLibrary& library, float 
       {
          break;
       }
+      // A sharp union's box is exactly the enclosure of its members. Wait for those
+      // jobs instead of compiling the whole scene again. Fall back to measurement
+      // when a member finished without a box.
+      if (id == scene.root().id &&
+          std::all_of(
+             scene.root().children.begin(),
+             scene.root().children.end(),
+             [](const auto& child)
+             { return !child.visible || child.kind == SceneObject::Kind::Light || child.operation.type_id == "union"; }
+          ))
+      {
+         if (!_jobs.empty())
+         {
+            continue;
+         }
+         ObjectBoundsMap derived;
+         if (auto box = combinedBounds(scene.root(), library, _bounds, MissingMember::Unknown, derived))
+         {
+            _bounds[id] = *box;
+            _signatures[id] = signature;
+            continue;
+         }
+      }
       _jobs.push_back({id, signature, BoundsMeasurement(generateObjectCode(scene, library, id), spareBuffers())});
       // starts the program build at once, so the driver works on it until the next frame
       _jobs.back().measurement.step(_programs, false);

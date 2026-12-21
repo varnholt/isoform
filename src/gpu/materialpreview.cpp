@@ -50,7 +50,7 @@ MaterialPreview::~MaterialPreview()
 
 bool MaterialPreview::initialize(std::string& error)
 {
-   _ready = _renderer.initialize(error, true);
+   _ready = _renderer.initialize(error, true, ViewportRenderer::Output::MaterialBall);
    return _ready;
 }
 

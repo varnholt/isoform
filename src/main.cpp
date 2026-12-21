@@ -114,6 +114,7 @@ int main(int argc, char** argv)
       ImGuizmo::BeginFrame();
       snapshot.showPanel();
       editor.frame();
+      snapshot.waitForGpu(FrameStage::EditorWait);
       ImGui::Render();
 
       int width = 0;
@@ -123,14 +124,16 @@ int main(int argc, char** argv)
       glClearColor(theme::app_background.x, theme::app_background.y, theme::app_background.z, 1.0f);
       glClear(GL_COLOR_BUFFER_BIT);
       ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+      snapshot.waitForGpu(FrameStage::UiWait);
       if (snapshot.frameDone(width, height))
       {
          break;
       }
       {
-         FrameTimer timer(&FrameTimings::swap);
+         FrameTimer timer(FrameStage::Swap);
          glfwSwapBuffers(window);
       }
+      snapshot.waitForGpu(FrameStage::PresentWait);
    }
 
    if (!snapshot.isActive())

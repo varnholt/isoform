@@ -8,10 +8,9 @@ layout(std430, binding = 1) writeonly buffer SampledDistances
    float distances[];
 };
 
-uniform vec3 u_origin;      // world position of sample (0, 0, 0) of the whole grid
+uniform vec3 u_origin;      // world position of sample (0, 0, 0) of this slab
 uniform float u_cell_size;  // millimetres between samples
 uniform ivec3 u_slab_size;  // samples in this slab
-uniform int u_slab_z;       // index of the slab's first z layer in the whole grid
 
 void main()
 {
@@ -20,6 +19,6 @@ void main()
    {
       return;
    }
-   vec3 p = u_origin + vec3(index.x, index.y, index.z + u_slab_z) * u_cell_size;
+   vec3 p = u_origin + vec3(index) * u_cell_size;
    distances[index.x + u_slab_size.x * (index.y + u_slab_size.y * index.z)] = map(p);
 }

@@ -2,6 +2,7 @@
 
 #include <utility>
 
+#include "gpu/frametimings.h"
 #include "gpu/gl.h"
 #include "gpu/shaderprogram.h"
 
@@ -37,13 +38,17 @@ const char* stageName(GLenum type)
 }
 }  // namespace
 
+ProgramBuild::ProgramBuild(std::stop_token stop) : _stop(std::move(stop))
+{
+}
+
 ProgramBuild::~ProgramBuild()
 {
    release();
 }
 
 ProgramBuild::ProgramBuild(ProgramBuild&& other) noexcept
-    : _stages(std::exchange(other._stages, {})), _program(std::exchange(other._program, 0))
+    : _stages(std::exchange(other._stages, {})), _program(std::exchange(other._program, 0)), _stop(std::move(other._stop))
 {
 }
 
@@ -54,6 +59,7 @@ ProgramBuild& ProgramBuild::operator=(ProgramBuild&& other) noexcept
       release();
       _stages = std::exchange(other._stages, {});
       _program = std::exchange(other._program, 0);
+      _stop = std::move(other._stop);
    }
    return *this;
 }
@@ -100,7 +106,10 @@ bool ProgramBuild::finish(ShaderProgram& program, std::string& log)
    }
 
    GLint linked = GL_FALSE;
-   glGetProgramiv(_program, GL_LINK_STATUS, &linked);
+   {
+      FrameTimer timer(FrameStage::LinkStatus);
+      glGetProgramiv(_program, GL_LINK_STATUS, &linked);
+   }
    if (linked == GL_FALSE)
    {
       // a stage that does not compile explains more than the linker, which only says it got a broken stage
@@ -134,6 +143,10 @@ bool ProgramBuild::finish(ShaderProgram& program, std::string& log)
 
 void ProgramBuild::addStage(unsigned int type, const std::vector<std::string_view>& parts)
 {
+   if (_stop.stop_requested())
+   {
+      return;
+   }
    std::vector<const GLchar*> strings;
    std::vector<GLint> lengths;
    for (const auto& part : parts)
@@ -150,6 +163,11 @@ void ProgramBuild::addStage(unsigned int type, const std::vector<std::string_vie
 
 void ProgramBuild::link()
 {
+   // A driver compile cannot be interrupted. Skip the expensive link if the request changed during it.
+   if (_stop.stop_requested())
+   {
+      return;
+   }
    // linking right away does not wait for the compiles: the driver queues the link behind them, and a stage that
    // fails makes the link fail, which finish() then explains
    _program = glCreateProgram();

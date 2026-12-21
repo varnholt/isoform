@@ -33,7 +33,6 @@ struct SamplerUniforms
    GLint origin = -1;
    GLint cell_size = -1;
    GLint slab_size = -1;
-   GLint slab_z = -1;
 };
 
 GLuint groupCount(int samples)
@@ -78,7 +77,6 @@ VolumeSampler::Impl::CompiledScene* VolumeSampler::Impl::prepare(const Generated
       built.grid_uniforms.origin = built.grid_program.uniformLocation("u_origin");
       built.grid_uniforms.cell_size = built.grid_program.uniformLocation("u_cell_size");
       built.grid_uniforms.slab_size = built.grid_program.uniformLocation("u_slab_size");
-      built.grid_uniforms.slab_z = built.grid_program.uniformLocation("u_slab_z");
 
       if (compiled.size() >= max_cached_scenes)
       {
@@ -159,18 +157,19 @@ bool VolumeSampler::sample(const GeneratedScene& scene, DistanceGrid& grid, std:
    grid.values.resize(layer_samples * static_cast<std::size_t>(grid.size.z));
 
    const auto program = compiled_scene->grid_program.id();
-   glProgramUniform3f(program, compiled_scene->grid_uniforms.origin, grid.origin.x, grid.origin.y, grid.origin.z);
    glProgramUniform1f(program, compiled_scene->grid_uniforms.cell_size, grid.cell_size);
    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, scene_parameter_binding, _impl->parameter_buffer);
    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, distance_binding, _impl->distance_buffer);
-   glUseProgram(program);
 
    for (int slab_z = 0; slab_z < grid.size.z; slab_z += slab_layers)
    {
       const auto layers = std::min(slab_layers, grid.size.z - slab_z);
+      const auto origin_z = grid.origin.z + static_cast<float>(slab_z) * grid.cell_size;
+      glProgramUniform3f(program, compiled_scene->grid_uniforms.origin, grid.origin.x, grid.origin.y, origin_z);
       glProgramUniform3i(program, compiled_scene->grid_uniforms.slab_size, grid.size.x, grid.size.y, layers);
-      glProgramUniform1i(program, compiled_scene->grid_uniforms.slab_z, slab_z);
+      glUseProgram(program);
       glDispatchCompute(groupCount(grid.size.x), groupCount(grid.size.y), groupCount(layers));
+      glUseProgram(0);
       glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
 
       const auto slab_samples = layer_samples * static_cast<std::size_t>(layers);
@@ -180,7 +179,6 @@ bool VolumeSampler::sample(const GeneratedScene& scene, DistanceGrid& grid, std:
       );
    }
 
-   glUseProgram(0);
    return true;
 }
 

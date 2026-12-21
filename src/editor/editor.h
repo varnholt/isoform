@@ -16,6 +16,7 @@
 #include "editor/materialspanel.h"
 #include "editor/modifypanel.h"
 #include "editor/outlinerpanel.h"
+#include "editor/printdialog.h"
 #include "editor/settings.h"
 #include "editor/shadertoydialog.h"
 #include "editor/shortcutswindow.h"
@@ -115,6 +116,7 @@ private:
    ViewportPanel _viewport;
    ShadertoyDialog _shadertoy_dialog;
    StlExportDialog _stl_dialog;
+   PrintDialog _print_dialog;
    ShortcutsWindow _shortcuts;
    VolumeSampler _sampler;
 

@@ -257,7 +257,7 @@ bool checkViewport(const TestScene& test, const NodeLibrary& library, const std:
    };
    const auto sphere_pixel = projectToPixel(camera, twisted_center);
    const auto picked = renderer.pickObject(sphere_pixel.x, sphere_pixel.y);
-   if (renderer.pollHover(sphere_pixel.x, sphere_pixel.y) != picked)
+   if (picked != test.sphere_id || renderer.pollHover(sphere_pixel.x, sphere_pixel.y) != picked)
    {
       return false;
    }
@@ -309,6 +309,11 @@ bool checkViewport(const TestScene& test, const NodeLibrary& library, const std:
       return false;
    }
    renderer.render(image_width, image_height, camera, settings);
+   if (renderer.pickObject(sphere_pixel.x, sphere_pixel.y) != picked)
+   {
+      std::printf("viewport: restored scene retained an empty pick at the same pixel\n");
+      return false;
+   }
    if (readTexture(renderer.colorTexture(), image_width, image_height) != original || !renderer.requestScene(empty, true) ||
        renderer.sceneBuildProgress().building || !renderer.requestScene(regenerated, true) || renderer.sceneBuildProgress().building)
    {
@@ -405,6 +410,32 @@ bool checkGlassGrid(const NodeLibrary& library)
       }
    }
    std::printf("Glass grid: clear, separate and touching backing passed in both shading modes\n");
+   return true;
+}
+
+bool checkVolumeSlabs()
+{
+   VolumeSampler sampler;
+   std::string error;
+   GeneratedScene plane;
+   plane.code = "float map(vec3 p) { return p.z; }\n";
+   DistanceGrid grid;
+   grid.origin = glm::vec3(0, 0, -7);
+   grid.cell_size = 0.5f;
+   grid.size = {256, 256, 131};
+   if (!sampler.initialize(error) || !sampler.sample(plane, grid, error))
+   {
+      std::printf("slab sampling failed: %s\n", error.c_str());
+      return false;
+   }
+   for (int z = 0; z < grid.size.z; ++z)
+   {
+      if (grid.at(0, 0, z) != grid.origin.z + z * grid.cell_size)
+      {
+         std::printf("wrong sample at layer %d\n", z);
+         return false;
+      }
+   }
    return true;
 }
 
@@ -631,6 +662,34 @@ Scene cutterScene(const NodeLibrary& library)
    return scene;
 }
 
+bool checkUnionBounds(const NodeLibrary& library)
+{
+   Scene scene;
+   const auto& sphere = requireType(library, "sphere");
+   const auto& add = requireType(library, "union");
+   const auto a = scene.insert(scene.makeShape(sphere, add), 0, 0);
+   const auto b = scene.insert(scene.makeShape(sphere, add), 0, 1);
+   SceneBounds bounds;
+   for (float x : {51.0f, -72.0f})
+   {
+      scene.find(b)->transform.position.x = x;
+      bounds.measureAll(scene, library);
+      const auto left = bounds.boundsOf(a);
+      const auto right = bounds.boundsOf(b);
+      const auto whole = bounds.sceneBounds();
+      if (!left || !right || !whole || whole->min != glm::min(left->min, right->min) || whole->max != glm::max(left->max, right->max) ||
+          whole->min.x > x || whole->max.x < x)
+      {
+         return false;
+      }
+   }
+   scene.find(b)->visible = false;
+   bounds.measureAll(scene, library);
+   const auto only = bounds.boundsOf(a);
+   const auto whole = bounds.sceneBounds();
+   return only && whole && !bounds.boundsOf(b) && only->min == whole->min && only->max == whole->max;
+}
+
 // what only cuts must never make the scene's box bigger
 bool checkCutterBounds(const NodeLibrary& library)
 {
@@ -804,18 +863,33 @@ bool checkMaterialPreview(const NodeLibrary& library, const std::filesystem::pat
    constexpr int min_difference = 24;
    MaterialPreview preview;
    std::string error;
+   const auto start = std::chrono::steady_clock::now();
    if (!preview.initialize(error))
    {
       std::printf("material preview: initialize failed:\n%s\n", error.c_str());
       return false;
    }
-   const auto texture = preview.render(library, "metal", size);
+   const auto elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start);
+   std::printf("material preview: initialized in %.3f ms\n", elapsed.count());
+   auto ready = preview.pollPreview(library, "metal", size);
+   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+   while (!ready && std::chrono::steady_clock::now() < deadline)
+   {
+      std::this_thread::sleep_for(std::chrono::milliseconds(2));
+      ready = preview.pollPreview(library, "metal", size);
+   }
+   const auto texture = ready.value_or(0);
    if (texture == 0)
    {
       std::printf("material preview: the metal ball did not render\n");
       return false;
    }
    const auto pixels = readTexture(texture, size, size);
+   if (preview.render(library, "metal", size) != texture || readTexture(texture, size, size) != pixels)
+   {
+      std::printf("material preview: asynchronous and cached renders differ\n");
+      return false;
+   }
    writeBmp(folder / "gpu_check_material.bmp", size, size, pixels);
    const auto at = [&](int x, int y) { return static_cast<std::size_t>((y * size + x) * rgba_channels); };
    const auto centre = at(size / 2, size / 2);
@@ -1108,6 +1182,56 @@ static bool checkBoundsWorker(const NodeLibrary& library)
    return false;
 }
 
+static bool checkCancelledWorker()
+{
+   // Hold the first request before compilation and undo a replacement before it resumes.
+   std::promise<void> entered;
+   std::promise<void> resume;
+   auto gate = resume.get_future();
+   int calls = 0;
+   bool skipped = false;
+   LatestShaderBuild compiler(
+      [&](ProgramBuild& build, const std::string& code)
+      {
+         if (++calls == 1)
+         {
+            entered.set_value();
+            gate.wait_for(std::chrono::seconds(5));
+            build.startCompute({code});
+            skipped = !build.isStarted();
+            return;
+         }
+         build.startCompute({code});
+      },
+      0.0f
+   );
+   if (!compiler.enableWorker())
+   {
+      return false;
+   }
+   const std::string code = "#version 430\nlayout(local_size_x=1) in; void main() {}";
+   compiler.request(code);
+   compiler.poll();
+   if (entered.get_future().wait_for(std::chrono::seconds(5)) != std::future_status::ready)
+   {
+      resume.set_value();
+      return false;
+   }
+   compiler.request(code + "\n");
+   compiler.request(code);
+   resume.set_value();
+   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+   while (std::chrono::steady_clock::now() < deadline)
+   {
+      if (auto result = compiler.poll())
+      {
+         return skipped && calls == 2 && result->code == code && result->program.isValid();
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(2));
+   }
+   return false;
+}
+
 static bool checkWorker()
 {
    const auto caller = std::this_thread::get_id();
@@ -1184,17 +1308,24 @@ int main(int argc, char** argv)
 
    auto ok = checkWorker();
    std::printf("Worker compile %s\n", ok ? "passed" : "failed");
+   const bool cancellation = checkCancelledWorker();
+   std::printf("Worker cancellation %s\n", cancellation ? "passed" : "failed");
+   ok = cancellation && ok;
    const bool bounds_worker = checkBoundsWorker(library);
    std::printf("Bounds worker %s\n", bounds_worker ? "passed" : "failed");
    ok = bounds_worker && ok;
    ok = checkLibraryCompiles(library) && ok;
    ok = checkViewport(test, library, folder) && ok;
    ok = checkGlassGrid(library) && ok;
+   ok = checkVolumeSlabs() && ok;
    ok = checkMesh(test, library) && ok;
    ok = checkShadertoy(test, library, folder) && ok;
    ok = checkTwistBounds(test, library) && ok;
    ok = checkCulling(test, library) && ok;
    ok = checkCutterBounds(library) && ok;
+   const auto unions = checkUnionBounds(library);
+   std::printf("Union bounds %s\n", unions ? "passed" : "failed");
+   ok = unions && ok;
    ok = checkMaterialPreview(library, folder) && ok;
    ok = checkOutlineDistances(library) && ok;
 

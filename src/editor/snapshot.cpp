@@ -74,9 +74,11 @@ Snapshot::Snapshot()
    if (const char* times = std::getenv("ISOFORM_SNAPSHOT_FRAME_TIMES"))
    {
       _frame_times_path = times;
-      if (!_frame_times_path.empty())
+      if (isActive() && !_frame_times_path.empty())
       {
          frame_timings.emplace();
+         const auto* sync = std::getenv("ISOFORM_SNAPSHOT_SYNC");
+         _synchronize = sync && std::string(sync) == "1";
       }
    }
    if (const char* scene = std::getenv("ISOFORM_SNAPSHOT_SCENE"))
@@ -149,6 +151,7 @@ Snapshot::Snapshot()
    }
    const std::map<std::string, Command> known{
       {"stl", Command::ExportStl},
+      {"plates", Command::PrintLayout},
       {"shadertoy", Command::ExportShadertoy},
       {"shortcuts", Command::ShowShortcuts},
       {"top", Command::ViewTop},
@@ -247,6 +250,15 @@ void Snapshot::replayInput() const
    }
 }
 
+void Snapshot::waitForGpu(FrameStage stage) const
+{
+   if (_synchronize)
+   {
+      FrameTimer timer(stage);
+      glFinish();
+   }
+}
+
 void Snapshot::startTiming()
 {
    _frame_start = std::chrono::steady_clock::now();
@@ -273,12 +285,16 @@ bool Snapshot::frameDone(int framebuffer_width, int framebuffer_height)
    if (!_frame_times_path.empty())
    {
       std::ofstream stages(std::filesystem::path(_frame_times_path) += ".stages.csv");
-      stages << "frame,total_ms,start_ms,ready_ms,finish_ms,draw_ms,bounds_ms,swap_ms,pick_ms\n";
+      stages << "frame,total_ms,start_ms,ready_ms,finish_ms,draw_ms,bounds_ms,swap_ms,pick_ms,"
+                "link_status_ms,editor_wait_ms,ui_wait_ms,present_wait_ms\n";
       for (std::size_t i = 0; i < _stages.size(); ++i)
       {
-         const auto& t = _stages[i];
-         stages << i + 1 << ',' << _frame_times_ms[i] << ',' << t.start << ',' << t.ready << ',' << t.finish << ',' << t.draw << ','
-                << t.bounds << ',' << t.swap << ',' << t.pick << '\n';
+         stages << i + 1 << ',' << _frame_times_ms[i];
+         for (const double elapsed : _stages[i])
+         {
+            stages << ',' << elapsed;
+         }
+         stages << '\n';
       }
       std::ofstream file(_frame_times_path);
       for (const float time : _frame_times_ms)
