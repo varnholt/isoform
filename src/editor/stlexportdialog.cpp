@@ -84,7 +84,15 @@ void StlExportDialog::startExport(EditorContext& context, VolumeSampler& sampler
    DistanceGrid grid = gridLayout();
    const GeneratedScene code = generateSceneCode(context.document.scene(), context.library, ParameterBinding::Baked);
    std::string error;
-   if (!sampler.sample(code, grid, error))
+   // the GPU measures the grid and the exact surface crossings here; building the mesh runs on a worker
+   std::vector<dualcontouring::Crossing> crossings;
+   std::vector<dualcontouring::GridEdge> edges;
+   if (sampler.sample(code, grid, error))
+   {
+      edges = dualcontouring::crossingEdges(grid);
+      sampler.measureCrossings(code, edges, crossings, error);
+   }
+   if (!error.empty())
    {
       _result = Result{0, 0.0, false, "Sampling failed: " + error};
       _stage = Stage::Idle;
@@ -93,10 +101,10 @@ void StlExportDialog::startExport(EditorContext& context, VolumeSampler& sampler
    const std::filesystem::path target = _target;
    _work = std::async(
       std::launch::async,
-      [grid = std::move(grid), target]()
+      [grid = std::move(grid), edges = std::move(edges), crossings = std::move(crossings), target]()
       {
          Result result;
-         const Mesh mesh = polygonize(grid);
+         const Mesh mesh = dualcontouring::contour(grid, edges, crossings);
          result.triangles = mesh.triangleCount();
          result.volume_mm3 = mesh.volume();
          result.watertight = mesh.isWatertight();
