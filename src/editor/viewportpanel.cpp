@@ -174,7 +174,7 @@ glm::vec3 ViewportPanel::focusPoint() const
    return _renderer.pickPosition(center.x, center.y).value_or(_cameras[_view].target);
 }
 
-void ViewportPanel::updateScene(EditorContext& context)
+void ViewportPanel::updateScene(EditorContext& context, bool gizmo_changed)
 {
    // New measurements let the shader skip more empty space, so they count as a change too.
    // Each new box changes the live parameters. Batch them so the expensive unculled
@@ -192,10 +192,13 @@ void ViewportPanel::updateScene(EditorContext& context)
       }
       _scene_revision = context.document.revision();
       _scene_generation = context.document.generation();
-      _waiting_for_bounds = _bounds && !_bounds->isComplete();
-      const GeneratedScene generated = generateSceneCode(
-         context.document.scene(), context.library, ParameterBinding::Live, (_bounds != nullptr) ? &_bounds->objectBounds() : nullptr
-      );
+      // The gizmo runs after this frame's measurements. Keep the live shader layout
+      // but disable culling until the moved objects have fresh boxes.
+      _waiting_for_bounds = _bounds && (gizmo_changed || !_bounds->isComplete());
+      const ObjectBoundsMap empty;
+      const auto* boxes = _bounds ? &_bounds->objectBounds() : nullptr;
+      const GeneratedScene generated =
+         generateSceneCode(context.document.scene(), context.library, ParameterBinding::Live, gizmo_changed && boxes ? &empty : boxes);
       _generator_errors = joined(generated.errors);
       if (!_renderer.requestScene(generated, same_document))
       {
@@ -220,7 +223,7 @@ void ViewportPanel::updateScene(EditorContext& context)
       }
    }
 
-   if (_zoom_pending && (_bounds != nullptr))
+   if (!gizmo_changed && _zoom_pending && (_bounds != nullptr))
    {
       const auto& scene = context.document.scene();
       const int id = *_zoom_pending;
@@ -336,8 +339,9 @@ void ViewportPanel::drawContents(EditorContext& context)
    settings.grid_spacing_mm = context.settings.grid_spacing_mm;
    settings.selected_object_id = context.document.primary();
    settings.hovered_object_id = _hovered_id;
-   const bool dragging = isInteracting() || wheel_settling || ImGui::IsAnyItemActive();
-   settings.resolution_scale = dragging ? navigating_resolution : 1.0f;
+   const bool navigating = (_drag != Drag::None && _drag != Drag::Click) || wheel_settling || _cube_dragged;
+   const bool dragging = navigating || ImGuizmo::IsUsing() || ImGui::IsAnyItemActive();
+   settings.resolution_scale = navigating ? navigating_resolution : 1.0f;
    settings.draft = context.settings.draft_shading || (context.settings.draft_while_dragging && dragging);
    if (_view != _active)
    {
@@ -347,13 +351,27 @@ void ViewportPanel::drawContents(EditorContext& context)
    }
    const int width = std::max(1, static_cast<int>(_size.x * _pixel_scale));
    const int height = std::max(1, static_cast<int>(_size.y * _pixel_scale));
-   keepModelInReach();
+   if (!ImGuizmo::IsUsing())
+   {
+      keepModelInReach();
+   }
+   // Apply input before rendering, but composite the handles above the new image.
+   ImDrawList* draw = ImGui::GetWindowDrawList();
+   ImDrawListSplitter layers;
+   layers.Split(draw, 2);
+   layers.SetCurrentChannel(draw, 1);
+   const auto revision = context.document.revision();
+   const bool gizmo_hovered = _view == _active && drawGizmo(context, _origin, _size);
+   if (revision != context.document.revision())
+   {
+      updateScene(context, true);
+   }
+   layers.SetCurrentChannel(draw, 0);
    {
       FrameTimer timer(FrameStage::Draw);
       _renderer.render(width, height, _cameras[_view].viewportCamera(_size.x / _size.y), settings, _view);
    }
 
-   ImDrawList* draw = ImGui::GetWindowDrawList();
    // The frame's origin is at the bottom left, so the image is drawn upside down.
    draw->AddImage(
       static_cast<ImTextureID>(static_cast<std::intptr_t>(_renderer.colorTexture())),
@@ -363,6 +381,7 @@ void ViewportPanel::drawContents(EditorContext& context)
       {1, 0}
    );
    _references.draw(context.document.scene(), _cameras[_view], _origin, _size);
+   layers.Merge(draw);
 
    if (_view != _active)
    {
@@ -371,7 +390,6 @@ void ViewportPanel::drawContents(EditorContext& context)
       return;
    }
    acceptDrop(context);
-   const bool gizmo_hovered = drawGizmo(context, _origin, _size);
    drawViewCube(_origin, _size);
    buildoverlay::draw(_renderer.sceneBuildProgress(), _origin, _size);
    drawOverlay(context, _origin, _size);
@@ -550,16 +568,36 @@ bool ViewportPanel::drawGizmo(EditorContext& context, const glm::vec2& origin, c
       _pivot = glm::translate(glm::mat4(1.0f), selectionCenter(context));
    }
    glm::mat4 world = several ? _pivot : scene.worldMatrix(primary);
-   glm::mat4 delta(1.0f);
-   if (ImGuizmo::Manipulate(
-          glm::value_ptr(camera.view),
-          glm::value_ptr(camera.projection),
-          operation,
-          (local && !several) ? ImGuizmo::LOCAL : ImGuizmo::WORLD,
-          glm::value_ptr(world),
-          glm::value_ptr(delta),
-          snapping ? snap : nullptr
-       ))
+   const glm::vec3 previous(world[3]);
+   const bool manipulated = ImGuizmo::Manipulate(
+      glm::value_ptr(camera.view),
+      glm::value_ptr(camera.projection),
+      operation,
+      (local && !several) ? ImGuizmo::LOCAL : ImGuizmo::WORLD,
+      glm::value_ptr(world),
+      nullptr,
+      snapping ? snap : nullptr
+   );
+   if (context.tool == Tool::Move)
+   {
+      // ImGuizmo can return false for consecutive equal deltas even though the
+      // matrix moved. Translation must also leave rotation and scale untouched.
+      const glm::vec3 offset = glm::vec3(world[3]) - previous;
+      if (offset != glm::vec3(0.0f))
+      {
+         for (const int id : selected)
+         {
+            const auto parent = scenecommands::parentWorldMatrix(scene, id);
+            scene.find(id)->transform.position += glm::inverse(glm::mat3(parent)) * offset;
+         }
+         if (several)
+         {
+            _pivot = world;
+         }
+         context.document.touch();
+      }
+   }
+   else if (manipulated)
    {
       if (several)
       {
@@ -573,17 +611,6 @@ bool ViewportPanel::drawGizmo(EditorContext& context, const glm::vec2& origin, c
          return ImGuizmo::IsOver();
       }
       scenecommands::setWorldMatrix(scene, primary, world);
-      if (context.tool == Tool::Move)
-      {
-         // Moving carries the rest of the selection along by the same offset.
-         for (const int id : scenecommands::topLevelSelection(context.document))
-         {
-            if (id != primary)
-            {
-               scenecommands::setWorldMatrix(scene, id, delta * scene.worldMatrix(id));
-            }
-         }
-      }
       context.document.touch();
    }
    if (ImGuizmo::IsOver() || ImGuizmo::IsUsing())

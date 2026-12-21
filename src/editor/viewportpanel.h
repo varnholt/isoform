@@ -78,7 +78,7 @@ private:
       Click,
    };
 
-   void updateScene(EditorContext& context);
+   void updateScene(EditorContext& context, bool gizmo_changed = false);
    void drawContents(EditorContext& context);
    void handleMouse(EditorContext& context, const glm::vec2& origin, const glm::vec2& size, bool gizmo_hovered);
    bool drawGizmo(EditorContext& context, const glm::vec2& origin, const glm::vec2& size);

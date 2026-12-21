@@ -89,13 +89,22 @@ vec3 ambientLight()
    return clamp(sum * 0.12, vec3(0.22), vec3(1.0));
 }
 
+// Perspective rays spread with distance. Parallel rays instead have a fixed
+// pixel footprint, so the viewport caps their precision scale at the view height.
+float ray_precision_limit = 1e30;
+
+float hitTolerance(float t)
+{
+   return max(RAYMARCH_MIN_HIT, RAYMARCH_HIT_FRACTION * min(t, ray_precision_limit));
+}
+
 float raymarch(vec3 ro, vec3 rd, float t_min, float t_max)
 {
    float t = t_min;
    for (int i = 0; i < RAYMARCH_MAX_STEPS; i++)
    {
       float d = map(ro + rd * t);
-      if (abs(d) < max(RAYMARCH_MIN_HIT, RAYMARCH_HIT_FRACTION * t))
+      if (abs(d) < hitTolerance(t))
       {
          return t;
       }
@@ -111,7 +120,7 @@ float raymarch(vec3 ro, vec3 rd, float t_min, float t_max)
 vec3 sceneNormal(vec3 p, float t)
 {
    // tetrahedron sampling: four map() calls instead of six
-   float e = max(0.0005 * t, 0.001);
+   float e = max(0.0005 * min(t, ray_precision_limit), 0.001);
    // a loop the compiler cannot unroll, so map() is inlined once here instead of four times (iq's trick);
    // the directions are (1,-1,-1), (-1,-1,1), (-1,1,-1), (1,1,1)
    vec3 n = vec3(0.0);
@@ -134,11 +143,6 @@ float ambientOcclusion(vec3 p, vec3 n)
       falloff *= 0.7;
    }
    return clamp(1.0 - 0.18 * occlusion, 0.0, 1.0);
-}
-
-float hitTolerance(float t)
-{
-   return max(RAYMARCH_MIN_HIT, RAYMARCH_HIT_FRACTION * t);
 }
 
 // from a hit at t, steps through the solid behind it (negative distance) and returns where the ray is out again
