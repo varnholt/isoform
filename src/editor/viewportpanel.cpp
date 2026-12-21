@@ -336,13 +336,17 @@ void ViewportPanel::drawContents(EditorContext& context)
    settings.grid_spacing_mm = context.settings.grid_spacing_mm;
    settings.selected_object_id = context.document.primary();
    settings.hovered_object_id = _hovered_id;
-   const bool dragging = isInteracting() || wheel_settling || ImGui::IsAnyItemActive();
-   settings.resolution_scale = dragging ? navigating_resolution : 1.0f;
+   // Moving the camera redraws everything, so it renders at lower resolution. Moving an object or dragging a value
+   // keeps full resolution: the picture is what the user aligns by. A focused text field is not a drag.
+   const bool navigating = ((_drag != Drag::None) && (_drag != Drag::Click)) || wheel_settling;
+   const bool value_dragged = ImGui::IsAnyItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left);
+   const bool dragging = navigating || ImGuizmo::IsUsing() || value_dragged;
+   settings.resolution_scale = navigating ? navigating_resolution : 1.0f;
    settings.draft = context.settings.draft_shading || (context.settings.draft_while_dragging && dragging);
    if (_view != _active)
    {
       settings.draft = true;
-      settings.resolution_scale = 0.5f;
+      settings.resolution_scale = navigating_resolution;
       settings.hovered_object_id = -1;
    }
    const int width = std::max(1, static_cast<int>(_size.x * _pixel_scale));
@@ -549,7 +553,20 @@ bool ViewportPanel::drawGizmo(EditorContext& context, const glm::vec2& origin, c
       // Several objects turn and scale together around the middle of the selection, on world axes.
       _pivot = glm::translate(glm::mat4(1.0f), selectionCenter(context));
    }
-   glm::mat4 world = several ? _pivot : scene.worldMatrix(primary);
+   // The gizmo moves the selected object that holds the primary one: when a group and one of its members are
+   // both selected, moving the member as well as the group would move it twice.
+   int target = primary;
+   for (int id = primary; id != 0;)
+   {
+      if (std::ranges::find(selected, id) != selected.end())
+      {
+         target = id;
+         break;
+      }
+      const SceneObject* parent = scene.parentOf(id);
+      id = (parent != nullptr) ? parent->id : 0;
+   }
+   glm::mat4 world = several ? _pivot : scene.worldMatrix(target);
    glm::mat4 delta(1.0f);
    if (ImGuizmo::Manipulate(
           glm::value_ptr(camera.view),
@@ -572,13 +589,13 @@ bool ViewportPanel::drawGizmo(EditorContext& context, const glm::vec2& origin, c
          context.document.touch();
          return ImGuizmo::IsOver();
       }
-      scenecommands::setWorldMatrix(scene, primary, world);
+      scenecommands::setWorldMatrix(scene, target, world);
       if (context.tool == Tool::Move)
       {
          // Moving carries the rest of the selection along by the same offset.
-         for (const int id : scenecommands::topLevelSelection(context.document))
+         for (const int id : selected)
          {
-            if (id != primary)
+            if (id != target)
             {
                scenecommands::setWorldMatrix(scene, id, delta * scene.worldMatrix(id));
             }
