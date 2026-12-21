@@ -3,29 +3,51 @@
 // @category Showcase
 // @order 1004
 // Thumbstick with concave cap (dish 11.50 mm centre to 12.16 mm rim), a narrow neck under
-// the cap (4.775 mm radius) and a boot that is one surface with the collar.
+// the cap (4.73 mm stem), a trumpet-shaped flare up to the cap rim and a boot that is one
+// surface with the collar.
 // Local frame: origin at the stick centre on the front face, z out of the screen.
-float st_capTop(float r)
+//
+// Every surface is written as distance along the profile normal, (z - top(r)) / sqrt(1 + slope^2),
+// with the slope bounded, so the field never exceeds the true distance and never shrinks to
+// a near-zero plane: sphere tracing in the editor stays stable.
+
+// Cap profile: dish out to r 6.5, an S-shaped bevel fitted to the measured rows out to
+// r 7.4 (slope 0.203 at 6.5, -3.0 at 7.4), then a straight cone down to the rim edge
+// (r 8.05 at z 9.45). Returns (z, dz/dr).
+vec2 st_capProfile(float r)
 {
    if (r <= 6.5)
    {
       float t = r / 6.5;
-      return 11.50 + 0.66 * t * t;
+      return vec2(11.50 + 0.66 * t * t, 1.32 * t / 6.5);
    }
-   // The rim falls to 9.6 mm where the cap meets its side at 8.05 mm.
-   float t = clamp((r - 6.5) / 1.4, 0.0, 1.0);
-   return 9.6 + 2.56 * sqrt(max(1.0 - t * t, 0.0));
+   if (r <= 7.4)
+   {
+      float t = (r - 6.5) / 0.9;
+      float t2 = t * t;
+      float t3 = t2 * t;
+      float z = (2.0 * t3 - 3.0 * t2 + 1.0) * 12.16 + (t3 - 2.0 * t2 + t) * 0.9 * 0.203
+              + (-2.0 * t3 + 3.0 * t2) * 11.4 + (t3 - t2) * 0.9 * -3.0;
+      float dz = ((6.0 * t2 - 6.0 * t) * 12.16 + (3.0 * t2 - 4.0 * t + 1.0) * 0.9 * 0.203
+              + (-6.0 * t2 + 6.0 * t) * 11.4 + (3.0 * t2 - 2.0 * t) * 0.9 * -3.0) / 0.9;
+      return vec2(z, dz);
+   }
+   return vec2(9.6 + 3.0 * (8.0 - r), -3.0);
 }
 
-float st_smin(float a, float b, float k)
+// Valve's upper neck flare measured at the stick centre: 4.73 mm radius at z 8.06 opening
+// to 7.98 mm at 9.5 mm. Returns (radius, dr/dz).
+vec2 st_flareProfile(float z)
 {
-   float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
-   return mix(b, a, h) - k * h * (1.0 - h);
+   float t = max(z - 8.0642, 0.0);
+   float decay = exp(-2.907 * t);
+   return vec2(4.7285 + 3.3056 * (1.0 - decay), z > 8.0642 ? 9.6095 * decay : 0.0);
 }
 
-float st_smax(float a, float b, float k)
+float st_smoothSlope(float x, float e0, float e1)
 {
-   return -st_smin(-a, -b, k);
+   float t = clamp((x - e0) / (e1 - e0), 0.0, 1.0);
+   return 6.0 * t * (1.0 - t) / (e1 - e0);
 }
 
 // Valve's boot is flat at 3.58 mm under the cap, rises to 4.4 mm at the collar and falls to the face.
@@ -36,33 +58,25 @@ float st_bootTop(float r)
    return 3.58 + 0.82 * rise - 4.4 * fall;
 }
 
-// The neck and its two flares, measured from Valve's STL at the stick centre.
-float st_neck(float r, float z)
-{
-   // straight stem from 5.25 mm to 8.0 mm
-   float stem = max(r - 4.775, max(5.25 - z, z - 8.0));
-   // lower flare: the underside widens from the stem to the boot top (r 7.62 at z 3.575)
-   float s = smoothstep(4.3, 4.7, z);
-   float slope = mix(1.45, 2.0, s);
-   float radius = 6.275 - slope * (z - 4.5);
-   float lower = max((r - radius) * inversesqrt(1.0 + slope * slope), 2.0 - z);
-   // upper flare: the stem top widens to the cap rim (3.275 mm by 1.5 mm); the exponent fits
-   // Valve's profile, which flares faster than an ellipse right above the stem.
-   float u = clamp((9.5 - z) / 1.5, 0.0, 1.0);
-   float w = max(1.0 - u * u, 1e-4);
-   float reach = 3.275 * pow(w, 0.56);
-   float slope_up = 3.275 * 0.56 * pow(w, -0.44) * 2.0 * u / 1.5;
-   float upper = (r - 4.775 - reach) * inversesqrt(1.0 + slope_up * slope_up);
-   upper = max(max(upper, 8.0 - z), z - 9.5);
-   return min(min(stem, lower), upper);
-}
-
 float sdf(vec3 p)
 {
    float r = length(p.xy);
-   float boot = max(max(r - 14.45, p.z - st_bootTop(r)), -1.2 - p.z);
-   // The cap overhangs the neck; the neck joins the boot from inside, so the three solids
-   // cut each other cleanly instead of leaving a sliver at the joint.
-   float cap = max(st_smax(r - 8.05, p.z - st_capTop(r), 0.3), 9.45 - p.z);
-   return min(min(cap, st_neck(r, p.z)), boot);
+
+   // boot: top profile with its slope, outer wall at 14.45 mm, underside at -1.2 mm
+   float bootSlope = 0.82 * st_smoothSlope(r, 8.6, 9.4) - 4.4 * st_smoothSlope(r, 9.7, 14.2);
+   float boot = max(max((p.z - st_bootTop(r)) * inversesqrt(1.0 + bootSlope * bootSlope), r - 14.45), -1.2 - p.z);
+
+   // cap: top profile with its slope, cut flat at 9.45 mm; the cone runs on past 8.05 mm
+   vec2 profile = st_capProfile(r);
+   float cap = max((p.z - profile.x) * inversesqrt(1.0 + profile.y * profile.y), 9.45 - p.z);
+
+   // neck: stem plus upper flare (one profile, z 5.25 to 9.5), and the lower flare down to the boot
+   vec2 flare = st_flareProfile(p.z);
+   float upper = max((r - flare.x) * inversesqrt(1.0 + flare.y * flare.y), max(5.25 - p.z, p.z - 9.5));
+   float s = smoothstep(4.3, 4.7, p.z);
+   float slope = mix(1.45, 2.0, s);
+   float radius = 6.275 - slope * (p.z - 4.5);
+   float lower = max((r - radius) * inversesqrt(1.0 + slope * slope), 2.0 - p.z);
+
+   return min(min(cap, min(upper, lower)), boot);
 }
