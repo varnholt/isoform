@@ -74,15 +74,25 @@ std::optional<LightType> lightTypeFromName(const std::string& name);
 /// \brief settings of a light placed in the scene; like 3ds Max's General, Intensity and Spotlight parameters.
 struct Light
 {
+   static constexpr int max_in_scene = 8;  //!< lights beyond this are left out of the shader
+   static constexpr float max_hotspot_degrees = 89.0f;
+   static constexpr float max_falloff_degrees = 89.9f;
+
    LightType type = LightType::Directional;
    glm::vec3 color{1.0f, 0.96f, 0.9f};  //!< linear colour of the light
-   float intensity = 1.0f;              //!< multiplier: 1 is the normal brightness
+   float intensity = 1.0f;              //!< multiplier: 1 is the normal brightness; see defaultLight()
    float range = 2000.0f;               //!< millimetres: point and spot lights fade out towards this distance
    float hotspot_degrees = 30.0f;       //!< spot only: full brightness inside this half angle
    float falloff_degrees = 45.0f;       //!< spot only: no light outside this half angle
    float softness = 10.0f;              //!< millimetres: how large the lamp is, which widens the shadow edge (3ds Max's Size)
    bool cast_shadows = true;
 };
+
+/// \brief a light of this type as the editor creates it.
+Light defaultLight(LightType type);
+
+/// \brief brings every value into its valid range: the spot cone stays whole, sizes and brightness stay positive.
+void clampLight(Light& light);
 
 /// \brief one entry of the scene tree: a shape, a group whose children are combined in order, or a light.
 ///
@@ -116,6 +126,9 @@ struct SceneObject
    std::shared_ptr<const VoxelVolume> volume;  //!< voxel objects only; an edit makes a new volume with a higher revision
    Light light;                                //!< lights only
 };
+
+/// \brief true when the object is a visible shape, or a visible group holding one; lights have no surface.
+bool hasVisibleGeometry(const SceneObject& object);
 
 // Editor guides live outside the object tree. Undo snapshots share the original compressed file.
 struct ImageReference

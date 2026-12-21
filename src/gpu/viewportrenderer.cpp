@@ -360,8 +360,9 @@ bool ViewportRenderer::initialize(std::string& error, bool background, Output ou
       return false;
    }
 
-   // On drivers with native parallel compilation a blocking link query in a shared
-   // context can serialize the entire share group, including the UI thread.
+   // The worker context is only for drivers without native parallel compilation. With it, the driver
+   // already builds in the background, and a blocking link query in a shared context could stall the
+   // entire share group, including the UI thread.
    if (background && !hasParallelShaderCompile())
    {
       _impl->background.enableWorker();
@@ -373,6 +374,8 @@ bool ViewportRenderer::initialize(std::string& error, bool background, Output ou
    _impl->uploadParameters({});
    if (output == Output::MaterialBall)
    {
+      // previews come one at a time, not in bursts of edits: waiting for requests to settle only delays them
+      _impl->background.setSettleSeconds(0.0f);
       return true;
    }
 

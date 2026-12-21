@@ -1,6 +1,7 @@
 #include "editor/scenecommands.h"
 
 #include <algorithm>
+#include <functional>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtx/euler_angles.hpp>
 #include <map>
@@ -11,34 +12,13 @@ namespace scenecommands
 namespace
 {
 const char* const sharp_blend = "sharp";
-// Objects reach this far from their origins at most, as far as the bounds search is concerned. A larger
-// box makes the coarse search cells larger, and modifiers that shrink distances (Twist, Bend) then read as
-// surface far away from the object.
-constexpr float search_margin_mm = 300.0f;
+
+bool isLight(const SceneObject& object)
+{
+   return object.kind == SceneObject::Kind::Light;
+}
 // a new light starts this far above the subject, aiming down (its own -Z axis)
 constexpr float new_light_height_mm = 500.0f;
-
-void collectOrigins(const Scene& scene, const SceneObject& group, Bounds& box)
-{
-   for (const auto& child : group.children)
-   {
-      if (!child.visible)
-      {
-         continue;
-      }
-      const auto transform = scene.worldMatrix(child.id);
-      const glm::vec3 origin(transform[3]);
-      box.min = glm::min(box.min, origin);
-      box.max = glm::max(box.max, origin);
-      for (const auto& point : child.shape.points)
-      {
-         const glm::vec3 world(transform * glm::vec4(point.x, point.y, 0.0f, 1.0f));
-         box.min = glm::min(box.min, world);
-         box.max = glm::max(box.max, world);
-      }
-      collectOrigins(scene, child, box);
-   }
-}
 
 // Hides everything that is neither the object, inside it, nor one of the groups holding it.
 // Returns true when the object is in this subtree.
@@ -179,12 +159,15 @@ bool isBase(const Scene& scene, int id)
    {
       return false;
    }
-   const auto first_visible = std::ranges::find_if(parent->children, [](const SceneObject& child) { return child.visible; });
+   // lights take no part in the combination, so the base is the first visible shape or group
+   const auto first_visible =
+      std::ranges::find_if(parent->children, [](const SceneObject& child) { return child.visible && !isLight(child); });
    if (first_visible != parent->children.end())
    {
       return first_visible->id == id;
    }
-   return !parent->children.empty() && (parent->children.front().id == id);
+   const auto first = std::ranges::find_if(parent->children, std::not_fn(isLight));
+   return (first != parent->children.end()) && (first->id == id);
 }
 
 void setOperation(SceneObject& object, const NodeLibrary& library, const NodeType& operation)
@@ -363,11 +346,12 @@ void groupSelection(Document& document, const NodeLibrary& library)
       return;
    }
    // The group takes over how its first member combined with the rest, so the model looks the same.
-   // A light has no operation, so a group that starts with one keeps the default.
-   if (group->children.front().kind != SceneObject::Kind::Light)
+   // Lights have no operation; a group of nothing but lights keeps the default.
+   const auto first = std::ranges::find_if(group->children, std::not_fn(isLight));
+   if (first != group->children.end())
    {
-      group->operation = group->children.front().operation;
-      group->children.front().operation = NodeInstance::fromType(*operation);
+      group->operation = first->operation;
+      first->operation = NodeInstance::fromType(*operation);
    }
    document.select(group_id);
    document.touch();
@@ -388,9 +372,14 @@ void ungroupSelection(Document& document)
       const int index = indexInParent(scene, id);
       const NodeInstance group_operation = group->operation;
       std::vector<std::pair<int, glm::mat4>> children;
+      int first_shape_id = 0;
       for (const auto& child : group->children)
       {
          children.emplace_back(child.id, scene.worldMatrix(child.id));
+         if ((first_shape_id == 0) && !isLight(child))
+         {
+            first_shape_id = child.id;
+         }
       }
       for (std::size_t i = 0; i < children.size(); ++i)
       {
@@ -398,10 +387,10 @@ void ungroupSelection(Document& document)
          setWorldMatrix(scene, children[i].first, children[i].second);
          new_selection.push_back(children[i].first);
       }
-      if (!children.empty())
+      if (first_shape_id != 0)
       {
-         // The first child stands where the group stood, so it combines the way the group did.
-         scene.find(children.front().first)->operation = group_operation;
+         // The first shape stands where the group stood, so it combines the way the group did.
+         scene.find(first_shape_id)->operation = group_operation;
       }
       scene.remove(id);
    }
@@ -458,15 +447,6 @@ void deleteSelection(Document& document)
    }
    document.select(-1);
    document.touch();
-}
-
-Bounds searchBox(const Scene& scene)
-{
-   Bounds box{glm::vec3(0.0f), glm::vec3(0.0f)};
-   collectOrigins(scene, scene.root(), box);
-   box.min -= glm::vec3(search_margin_mm);
-   box.max += glm::vec3(search_margin_mm);
-   return box;
 }
 
 Scene isolate(const Scene& scene, int id)

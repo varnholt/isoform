@@ -278,12 +278,12 @@ json lightToJson(const Light& light)
 
 Light lightFromJson(const json& data)
 {
-   Light light;
    if (!data.is_object())
    {
-      return light;
+      return defaultLight(LightType::Directional);
    }
-   light.type = lightTypeFromName(data.value("type", std::string())).value_or(LightType::Directional);
+   // a value the file leaves out gets what the editor would give a new light of the type
+   Light light = defaultLight(lightTypeFromName(data.value("type", std::string())).value_or(LightType::Directional));
    light.color = vectorFromJson(data.value("color", json()), light.color);
    light.intensity = data.value("intensity", light.intensity);
    light.range = data.value("range", light.range);
@@ -292,12 +292,7 @@ Light lightFromJson(const json& data)
    light.softness = data.value("softness", light.softness);
    light.cast_shadows = data.value("cast_shadows", light.cast_shadows);
    // the cone stays whole however a hand-edited file sets it
-   light.hotspot_degrees = std::clamp(light.hotspot_degrees, 0.0f, 89.9f);
-   light.falloff_degrees = std::clamp(light.falloff_degrees, light.hotspot_degrees + 0.1f, 89.9f);
-   light.range = std::max(light.range, 0.001f);
-   light.softness = std::max(light.softness, 1.0f);
-   light.intensity = std::max(light.intensity, 0.0f);
-   light.color = glm::max(light.color, glm::vec3(0.0f));
+   clampLight(light);
    return light;
 }
 

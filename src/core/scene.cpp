@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <glm/common.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
 namespace
@@ -219,10 +220,7 @@ SceneObject Scene::makeLight(LightType type)
                             : (type == LightType::Point)     ? light_base_name_point
                                                              : light_base_name_spot;
    object.name = base + " " + std::to_string(highestNumber(_root, base) + 1);
-   object.light.type = type;
-   // 3ds Max's default multiplier is 1, but its renderer counts differently; these match how bright the
-   // studio key was, so a new light lights the scene about as much as the old fixed one.
-   object.light.intensity = (type == LightType::Directional) ? 2.5f : ((type == LightType::Point) ? 2.0f : 2.5f);
+   object.light = defaultLight(type);
    return object;
 }
 
@@ -383,6 +381,39 @@ constexpr std::pair<LightType, const char*> light_type_names[] = {
    {LightType::Spot, "spot"},
 };
 }  // namespace
+
+Light defaultLight(LightType type)
+{
+   Light light;
+   light.type = type;
+   // 3ds Max's default multiplier is 1, but its renderer counts differently; these match how bright the
+   // studio key was, so a new light lights the scene about as much as the old fixed one.
+   light.intensity = (type == LightType::Point) ? 2.0f : 2.5f;
+   return light;
+}
+
+void clampLight(Light& light)
+{
+   light.hotspot_degrees = std::clamp(light.hotspot_degrees, 0.0f, Light::max_hotspot_degrees);
+   light.falloff_degrees = std::clamp(light.falloff_degrees, light.hotspot_degrees + 0.1f, Light::max_falloff_degrees);
+   light.range = std::max(light.range, 0.001f);
+   light.softness = std::max(light.softness, 1.0f);
+   light.intensity = std::max(light.intensity, 0.0f);
+   light.color = glm::max(light.color, glm::vec3(0.0f));
+}
+
+bool hasVisibleGeometry(const SceneObject& object)
+{
+   if (!object.visible || (object.kind == SceneObject::Kind::Light))
+   {
+      return false;
+   }
+   if (object.kind != SceneObject::Kind::Group)
+   {
+      return true;
+   }
+   return std::any_of(object.children.begin(), object.children.end(), [](const SceneObject& child) { return hasVisibleGeometry(child); });
+}
 
 const char* lightTypeName(LightType type)
 {

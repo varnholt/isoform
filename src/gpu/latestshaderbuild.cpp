@@ -30,6 +30,11 @@ bool LatestShaderBuild::enableWorker()
    return _worker != nullptr;
 }
 
+void LatestShaderBuild::setSettleSeconds(float seconds)
+{
+   _settle_seconds = seconds;
+}
+
 LatestShaderBuild::~LatestShaderBuild()
 {
    // GLFW requires the context to have been released before the window is destroyed.
@@ -81,8 +86,9 @@ std::optional<LatestShaderBuild::Result> LatestShaderBuild::poll()
             return std::nullopt;
          }
          auto result = _result.get();
-         // Even matching code can be obsolete after an edit and undo.
-         if (_stop.stop_requested() || result.code != _code)
+         // A build that ran to the end for the code wanted now is used, even when an edit and its undo
+         // asked to stop it on the way: the same code gives the same program. Cancelled builds come back empty.
+         if ((result.code != _code) || (_stop.stop_requested() && !result.program.isValid()))
          {
             return std::nullopt;
          }

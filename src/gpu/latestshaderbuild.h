@@ -38,6 +38,9 @@ public:
    ~LatestShaderBuild();
    bool enableWorker();
 
+   /// \brief sets how long requests must stop changing before a build starts; 0 builds at once.
+   void setSettleSeconds(float seconds);
+
    /// \brief asks for this code to be built; replaces any earlier request and discards its build.
    void request(const std::string& code);
 

@@ -36,6 +36,8 @@ add_library(
     parameter.h
     printlayout.cpp
     printlayout.h
+    samplingregion.cpp
+    samplingregion.h
     scene.cpp
     scene.h
     scenecheck.cpp
