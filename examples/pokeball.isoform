@@ -1,0 +1,96 @@
+{
+  "format": "isoform-scene",
+  "version": 1,
+  "next_id": 10,
+  "objects": [
+    {
+      "id": 1,
+      "name": "Poké Ball",
+      "kind": "group",
+      "operation": {"type": "union"},
+      "transform": {"position": [0, 0, 35], "rotation_degrees": [0, 0, 0], "scale": [1, 1, 1]},
+      "children": [
+        {
+          "id": 2,
+          "name": "Glossy shell",
+          "operation": {"type": "union"},
+          "shape": {"type": "sphere", "values": {"radius": 35}},
+          "material": [
+            {
+              "look": {"type": "lacquer", "values": {"color": [0.88, 0.89, 0.92], "roughness": 0.04, "reflection": 0.32}},
+              "space": "object"
+            },
+            {
+              "look": {"type": "lacquer", "values": {"color": [0.52, 0.008, 0.012], "roughness": 0.04, "reflection": 0.35}},
+              "mask": {"type": "height", "values": {"bottom": 38.5, "top": 38.7}},
+              "space": "object"
+            }
+          ]
+        },
+        {
+          "id": 3,
+          "name": "Black band",
+          "operation": {"type": "union"},
+          "shape": {"type": "sphere", "values": {"radius": 35.4}},
+          "modifiers": [
+            {"type": "slice", "values": {"normal": [0, 0, 1], "offset": 3.7}},
+            {"type": "slice", "values": {"normal": [0, 0, -1], "offset": 3.7}}
+          ],
+          "material": [
+            {
+              "look": {"type": "lacquer", "values": {"color": [0.012, 0.012, 0.014], "roughness": 0.1, "reflection": 0.28}},
+              "space": "object"
+            }
+          ]
+        },
+        {
+          "id": 4,
+          "name": "Button",
+          "kind": "group",
+          "operation": {"type": "union"},
+          "children": [
+            {
+              "id": 5,
+              "name": "Black collar",
+              "operation": {"type": "union"},
+              "shape": {"type": "chamfer_cyl", "values": {"radius": 10.5, "height": 3.2, "fillet": 0.35}},
+              "transform": {"position": [0, -32.6, 0], "rotation_degrees": [90, 0, 0]},
+              "material": [
+                {
+                  "look": {"type": "lacquer", "values": {"color": [0.012, 0.012, 0.014], "roughness": 0.08, "reflection": 0.3}},
+                  "space": "object"
+                }
+              ]
+            },
+            {
+              "id": 6,
+              "name": "White button",
+              "operation": {"type": "union"},
+              "shape": {"type": "chamfer_cyl", "values": {"radius": 8.0, "height": 1.8, "fillet": 0.3}},
+              "transform": {"position": [0, -34.2, 0], "rotation_degrees": [90, 0, 0]},
+              "material": [
+                {
+                  "look": {"type": "lacquer", "values": {"color": [0.88, 0.89, 0.92], "roughness": 0.04, "reflection": 0.35}},
+                  "space": "object"
+                }
+              ]
+            },
+            {
+              "id": 7,
+              "name": "Button centre",
+              "operation": {"type": "union"},
+              "shape": {"type": "chamfer_cyl", "values": {"radius": 4.8, "height": 0.8, "fillet": 0.2}},
+              "transform": {"position": [0, -35.6, 0], "rotation_degrees": [90, 0, 0]},
+              "material": [
+                {
+                  "look": {"type": "lacquer", "values": {"color": [0.8, 0.82, 0.86], "roughness": 0.05, "reflection": 0.35}},
+                  "space": "object"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
