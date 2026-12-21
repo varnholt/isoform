@@ -1,0 +1,26 @@
+#pragma once
+#include <array>
+#include <expected>
+#include <string>
+#include "core/mesh.h"
+
+struct PolygonFace
+{
+   // The original diagonal always joins corners 0 and 2. Triangles repeat corner 2.
+   std::array<uint32_t, 4> corners;
+   bool quad() const
+   {
+      return corners[2] != corners[3];
+   }
+   bool operator==(const PolygonFace&) const = default;
+};
+
+struct PolygonMesh
+{
+   std::vector<glm::vec3> positions;
+   std::vector<PolygonFace> faces;
+   Mesh triangulate() const;
+};
+
+// Open boundaries are allowed. Reject invalid triangles and inconsistent edge incidence.
+std::expected<PolygonMesh, std::string> pairTriangles(const Mesh& mesh);

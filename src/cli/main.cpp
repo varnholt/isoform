@@ -5,14 +5,20 @@
 //   isoform_cli validate <scene> [--json]
 // Scenes are the editor's files (JSON). Rendering uses the viewport's renderer and generated code on a hidden window.
 
+#include <charconv>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <nlohmann/json.hpp>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <vector>
+#include "core/revolvemesh.h"
+#include "core/surfacenets.h"
 
 #include "cli/nodelisting.h"
 #include "cli/offscreencontext.h"
@@ -39,6 +45,8 @@ constexpr float percent = 100.0f;
 constexpr auto usage_text = R"(usage:
   isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--json]
   isoform_cli export <scene> --out <file.stl> [--resolution 0.5] [--json]
+  isoform_cli sdf-obj <scene> --part <id> [--part <id> ...] --out <file.obj> [--resolution 0.5]
+  isoform_cli profile-obj <scene> --part <id> [--part <id> ...] --out <file.obj>
   isoform_cli nodes [--json]
   isoform_cli validate <scene> [--json]
 Scenes are Isoform scene files (JSON). Z is up, lengths are millimetres, angles degrees.
@@ -49,6 +57,7 @@ struct Arguments
 {
    std::string command;
    std::string scene;
+   std::vector<int> parts;
    std::string out;
    std::string views = "front,side,top,three_quarter";
    int size = 512;
@@ -72,6 +81,19 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       if ((argument == "--out") && has_value)
       {
          arguments.out = argv[++i];
+      }
+      else if (argument == "--part" &&
+               (arguments.command == "revolve-obj" || arguments.command == "profile-obj" || arguments.command == "sdf-obj") && has_value)
+      {
+         const std::string value = argv[++i];
+         int id = 0;
+         const auto end = value.data() + value.size();
+         auto parsed = std::from_chars(value.data(), end, id);
+         if (parsed.ec != std::errc{} || parsed.ptr != end || id <= 0)
+         {
+            return std::nullopt;
+         }
+         arguments.parts.push_back(id);
       }
       else if ((argument == "--views") && has_value)
       {
@@ -208,6 +230,71 @@ int runValidate(const Arguments& arguments, const NodeLibrary& library)
       std::printf("%s\n", loaded.problems.empty() ? "ok" : "the scene has problems");
    }
    return loaded.problems.empty() ? EXIT_SUCCESS : exit_problems;
+}
+
+std::expected<size_t, std::string>
+sampleParts(std::ostream& out, const Scene& scene, const NodeLibrary& library, const Arguments& args, const std::string& mtl)
+{
+   if (!(args.resolution >= 0.01f && args.resolution <= 100.f))
+   {
+      return std::unexpected("Invalid grid spacing");
+   }
+   OffscreenContext context;
+   VolumeSampler sampler;
+   std::string error;
+   if (!context.create(error) || !sampler.initialize(error))
+   {
+      return std::unexpected(error);
+   }
+   out << "mtllib " << mtl << "\n";
+   ObjWriter writer;
+   size_t count = 0;
+   const auto search = surfaceSearchBox(scene);
+   for (int id : args.parts)
+   {
+      auto* part = scene.find(id);
+      if (!part || std::count(args.parts.begin(), args.parts.end(), id) > 1)
+      {
+         return std::unexpected("Unknown or duplicate part");
+      }
+      auto code = generateObjectCode(scene, library, id);
+      if (!code.errors.empty())
+      {
+         return std::unexpected(code.errors.front());
+      }
+      auto bounds = sampler.findBounds(code, search, error);
+      if (!bounds)
+      {
+         return std::unexpected(part->name + ": no bounds " + error);
+      }
+      const float step = args.resolution;
+      auto grid = gridAround(*bounds, step);
+      if (sampleCount(grid) > 80000000)
+      {
+         return std::unexpected(part->name + ": too many samples");
+      }
+      if (!sampler.sample(code, grid, error))
+      {
+         return std::unexpected(error);
+      }
+      size_t adjusted = 0;
+      auto m = surfaceNets(std::move(grid), &adjusted);
+      if (adjusted)
+      {
+         std::cerr << part->name << ": adjusted " << adjusted << " ambiguous samples\n";
+      }
+      if (!m)
+      {
+         return std::unexpected(part->name + ": " + m.error());
+      }
+      if (!writer.append(out, *m, glm::mat4(1), id, part->name, true))
+      {
+         return std::unexpected(part->name + ": invalid geometry");
+      }
+      std::cerr << part->name << " " << step << " mm, " << m->faces.size() << " quads\n";
+      count += m->faces.size();
+   }
+   return count;
 }
 
 int runRender(const Arguments& arguments, const NodeLibrary& library)
@@ -393,6 +480,47 @@ int main(int argc, char** argv)
       std::fprintf(stderr, "library: %s\n", message.c_str());
    }
 
+   if (arguments->command == "revolve-obj" || arguments->command == "profile-obj" || arguments->command == "sdf-obj")
+   {
+      if (arguments->scene.empty() || arguments->parts.empty() || !arguments->out.ends_with(".obj"))
+      {
+         std::cerr << usage_text;
+         return exit_usage;
+      }
+      auto loaded = loadAndCheck(arguments->scene, library);
+      if (!loaded.loaded || !loaded.problems.empty())
+      {
+         printProblems(loaded.problems);
+         return exit_problems;
+      }
+      std::ostringstream data;
+      auto mtl = std::filesystem::path(arguments->out).replace_extension(".mtl");
+      auto count = arguments->command == "sdf-obj" ? sampleParts(data, loaded.scene, library, *arguments, mtl.filename().string())
+                                                   : writeRevolvedParts(data, loaded.scene, arguments->parts, 48, mtl.filename().string());
+      if (!count)
+      {
+         std::cerr << count.error() << "\n";
+         return exit_problems;
+      }
+      std::ofstream materials(mtl);
+      writePartMaterials(materials, loaded.scene, library, arguments->parts);
+      materials.close();
+      if (!materials)
+      {
+         std::cerr << "Could not write MTL\n";
+         return exit_problems;
+      }
+      std::ofstream file(arguments->out);
+      file << data.str();
+      file.close();
+      if (!file)
+      {
+         std::cerr << "Could not write OBJ\n";
+         return exit_problems;
+      }
+      std::cout << *count << " quads\n";
+      return EXIT_SUCCESS;
+   }
    if (arguments->command == "nodes")
    {
       return runNodes(*arguments, library);

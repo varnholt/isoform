@@ -27,7 +27,7 @@ modifiers and blends, snapping to face normals, print checks.
 
 ## Stage 3 - asset creation (not started; editor extension point is ready)
 
-- Mesh pipeline: high-detail mesh, remeshed lower-detail mesh, automatic UV unwrap
+- Mesh pipeline: high-detail mesh, [quad-dominant retopology](docs/retopology.md), automatic UV unwrap
 - Dual contouring (sharp edges for hard-surface parts)
 - Bake maps: color, normal, roughness/metallic, ambient occlusion, curvature
 - Procedural materials with edge wear and cavity grime from the distance field

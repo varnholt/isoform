@@ -1,0 +1,401 @@
+#include "core/remesh.h"
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <glm/glm.hpp>
+#include <map>
+#include <optional>
+
+namespace
+{
+using V = glm::vec3;
+using Id = uint32_t;
+struct Sample
+{
+   float value = 0;
+   V gradient{0.f};
+};
+
+// Trilinear value and its analytic gradient in world units.
+std::optional<Sample> sample(const DistanceGrid& g, V p)
+{
+   const V u = (p - g.origin) / g.cell_size;
+   if (!glm::all(glm::greaterThanEqual(u, V(0))) || !glm::all(glm::lessThan(u, V(g.size - 1))))
+   {
+      return {};
+   }
+   const glm::ivec3 cell(u);
+   const V f = u - V(cell);
+   Sample s;
+   for (int i = 0; i < 8; i++)
+   {
+      const glm::ivec3 corner(i & 1, (i >> 1) & 1, i >> 2);
+      const auto q = cell + corner;
+      const float d = g.at(q.x, q.y, q.z);
+      const V sign = 2.f * V(corner) - 1.f;
+      const V w = V(1) - V(corner) + sign * f;
+      s.value += d * w.x * w.y * w.z;
+      s.gradient += d * sign * V(w.y * w.z, w.x * w.z, w.x * w.y);
+   }
+   s.gradient /= g.cell_size;
+   return s;
+}
+
+std::optional<V> project(const DistanceGrid& grid, V start)
+{
+   V p = start;
+   for (int i = 0; i < 5; ++i)
+   {
+      const auto s = sample(grid, p);
+      if (!s || glm::dot(s->gradient, s->gradient) < 0.0625f)
+      {
+         return {};
+      }
+      if (std::abs(s->value) < grid.cell_size * 0.0001f)
+      {
+         return p;
+      }
+      p -= s->gradient * (s->value / glm::dot(s->gradient, s->gradient));
+      if (glm::distance(p, start) > 0.35f * grid.cell_size)
+      {
+         return {};
+      }
+   }
+   return {};
+}
+
+struct Vertex
+{
+   std::vector<Id> neighbours;
+   std::vector<size_t> faces;
+   bool locked = false;
+};
+struct Edge
+{
+   Id a, b;
+   float cost;
+};
+
+V normal(V a, V b, V c)
+{
+   return glm::cross(b - a, c - a);
+}
+
+struct Adjacency
+{
+   std::vector<Vertex> vertices;
+   std::vector<V> normals;
+   std::vector<Edge> edges;
+
+   Adjacency(const Mesh& m, float angle) : vertices(m.positions.size())
+   {
+      const float threshold = std::cos(glm::radians(angle));
+      std::map<std::pair<Id, Id>, size_t> first;
+      for (size_t t = 0; t < m.triangleCount(); ++t)
+      {
+         const auto* v = m.indices.data() + 3 * t;
+         const auto& p = m.positions;
+         const auto n = glm::normalize(normal(p[v[0]], p[v[1]], p[v[2]]));
+         normals.push_back(n);
+         for (int i = 0; i < 3; i++)
+         {
+            const Id a = v[i], b = v[(i + 1) % 3];
+            vertices[a].faces.push_back(t);
+            vertices[a].neighbours.push_back(b);
+            auto [it, added] = first.emplace(std::minmax(a, b), t);
+            if (!added)
+            {
+               if (glm::dot(n, normals[it->second]) < threshold)
+               {
+                  vertices[a].locked = vertices[b].locked = true;
+               }
+               edges.push_back({a, b, 0});
+            }
+         }
+      }
+   }
+};
+
+// For closed surfaces the two common neighbours must be exactly the opposite
+// corners of the incident faces. Also exclude the tetrahedron (shared link edge).
+bool linkValid(const Mesh& m, const Adjacency& adj, Id a, Id b)
+{
+   const auto& ring = adj.vertices[b].neighbours;
+   int common = 0;
+   for (Id v : adj.vertices[a].neighbours)
+   {
+      if (std::find(ring.begin(), ring.end(), v) != ring.end())
+      {
+         ++common;
+      }
+   }
+   if (common != 2)
+   {
+      return false;
+   }
+   for (size_t t : adj.vertices[a].faces)
+   {
+      const auto* v = m.indices.data() + 3 * t;
+      if (std::find(v, v + 3, b) != v + 3)
+      {
+         continue;
+      }
+      for (size_t u : adj.vertices[b].faces)
+      {
+         const auto* w = m.indices.data() + 3 * u;
+         if (std::all_of(v, v + 3, [&](Id x) { return x == a || std::find(w, w + 3, x) != w + 3; }))
+         {
+            return false;
+         }
+      }
+   }
+   return true;
+}
+
+bool safeMove(const Mesh& m, const Adjacency& adj, Id a, Id b, V point)
+{
+   for (size_t t : adj.vertices[a].faces)
+   {
+      const auto* v = m.indices.data() + 3 * t;
+      if (a != b && std::find(v, v + 3, b) != v + 3)
+      {
+         continue;
+      }
+      const auto pos = [&](Id x) { return x == a ? point : m.positions[x]; };
+      const V n = normal(pos(v[0]), pos(v[1]), pos(v[2]));
+      if (!(glm::dot(n, adj.normals[t]) > 0.5f * glm::length(n)))
+      {
+         return false;
+      }
+   }
+   return true;
+}
+
+size_t collapse(Mesh& m, const DistanceGrid& g, RemeshSettings settings)
+{
+   Adjacency adj(m, settings.feature_angle);
+   auto& p = m.positions;
+   // Plane error protects curved patches. A length penalty breaks ties on flats.
+   for (auto& e : adj.edges)
+   {
+      const auto delta = p[e.b] - p[e.a];
+      e.cost = 0.05f * glm::dot(delta, delta);
+      for (Id id : {e.a, e.b})
+      {
+         for (auto t : adj.vertices[id].faces)
+         {
+            const float d = glm::dot(adj.normals[t], delta) * 0.5f;
+            e.cost += d * d;
+         }
+      }
+   }
+   std::stable_sort(adj.edges.begin(), adj.edges.end(), [](auto a, auto b) { return a.cost < b.cost; });
+   std::vector<Id> parent(p.size());
+   for (Id i = 0; i < p.size(); ++i)
+   {
+      parent[i] = i;
+   }
+   std::vector<bool> blocked(p.size());
+   size_t count = 0;
+   for (auto [a, b, cost] : adj.edges)
+   {
+      if (m.triangleCount() - 2 * count <= settings.target_triangles)
+      {
+         break;
+      }
+      if (blocked[a] || blocked[b] || adj.vertices[a].locked || adj.vertices[b].locked)
+      {
+         continue;
+      }
+      if (glm::distance(p[a], p[b]) > 2 * g.cell_size || !linkValid(m, adj, a, b))
+      {
+         continue;
+      }
+      const auto q = project(g, (p[a] + p[b]) * 0.5f);
+      if (!q || !safeMove(m, adj, a, b, *q) || !safeMove(m, adj, b, a, *q))
+      {
+         continue;
+      }
+      p[a] = *q;
+      parent[b] = a;
+      // Disjoint face stars keep the remaining checks valid until the next pass.
+      for (Id id : {a, b})
+      {
+         for (auto v : adj.vertices[id].neighbours)
+         {
+            blocked[v] = true;
+         }
+      }
+      ++count;
+   }
+   if (!count)
+   {
+      return 0;
+   }
+   Mesh result;
+   std::vector<Id> index(p.size());
+   for (Id i = 0; i < p.size(); ++i)
+   {
+      if (parent[i] == i)
+      {
+         index[i] = static_cast<Id>(result.positions.size());
+         result.positions.push_back(p[i]);
+      }
+   }
+   for (size_t t = 0; t < m.indices.size(); t += 3)
+   {
+      const Id a = parent[m.indices[t]], b = parent[m.indices[t + 1]], c = parent[m.indices[t + 2]];
+      if (a != b && b != c && a != c)
+      {
+         result.indices.insert(result.indices.end(), {index[a], index[b], index[c]});
+      }
+   }
+   m = std::move(result);
+   return count;
+}
+
+size_t relax(Mesh& m, const DistanceGrid& g, float angle)
+{
+   const Adjacency adj(m, angle);
+   size_t moves = 0;
+   for (Id i = 0; i < m.positions.size(); ++i)
+   {
+      const auto& v = adj.vertices[i];
+      if (v.locked || v.neighbours.empty())
+      {
+         continue;
+      }
+      auto& p = m.positions[i];
+      const auto s = sample(g, p);
+      if (!s || glm::length(s->gradient) < 0.25f)
+      {
+         continue;
+      }
+      V delta(0);
+      for (Id j : v.neighbours)
+      {
+         delta += m.positions[j] - p;
+      }
+      delta /= float(v.neighbours.size());
+      const V n = glm::normalize(s->gradient);
+      const auto q = project(g, p + 0.5f * (delta - n * glm::dot(n, delta)));
+      if (q && glm::distance(p, *q) < 0.5f * g.cell_size && safeMove(m, adj, i, i, *q))
+      {
+         p = *q;
+         ++moves;
+      }
+   }
+   return moves;
+}
+}  // namespace
+
+std::expected<RemeshResult, std::string> remesh(const DistanceGrid& g, RemeshSettings settings)
+{
+   if (settings.target_triangles < 4 || !(settings.feature_angle > 0 && settings.feature_angle < 180) || settings.relaxation_passes < 0)
+   {
+      return std::unexpected("Invalid remesh settings");
+   }
+   if (!(g.cell_size > 0) || !std::isfinite(g.cell_size))
+   {
+      return std::unexpected("Invalid cell size");
+   }
+   size_t count = 1;
+   for (int i = 0; i < 3; ++i)
+   {
+      if (g.size[i] < 3 || !std::isfinite(g.origin[i]) || count > g.values.size() / g.size[i])
+      {
+         return std::unexpected("Invalid grid dimensions");
+      }
+      count *= g.size[i];
+   }
+   if (count != g.values.size())
+   {
+      return std::unexpected("Incomplete grid");
+   }
+   for (int z = 0; z < g.size.z; z++)
+   {
+      for (int y = 0; y < g.size.y; y++)
+      {
+         for (int x = 0; x < g.size.x; x++)
+         {
+            const float d = g.at(x, y, z);
+            if (!std::isfinite(d))
+            {
+               return std::unexpected("Non-finite sample");
+            }
+            if (d <= 0 && (!x || !y || !z || x == g.size.x - 1 || y == g.size.y - 1 || z == g.size.z - 1))
+            {
+               return std::unexpected("Surface reaches grid boundary");
+            }
+         }
+      }
+   }
+   Mesh mesh = polygonize(g);
+   // Near-zero crossings on different edges may round to the same float
+   // position even if none of the grid samples is exactly zero.
+   bool coincident = false;
+   for (size_t t = 0; t < mesh.indices.size(); t += 3)
+   {
+      const auto* v = mesh.indices.data() + t;
+      const auto& p = mesh.positions;
+      if (p[v[0]] == p[v[1]] || p[v[1]] == p[v[2]] || p[v[2]] == p[v[0]])
+      {
+         coincident = true;
+         break;
+      }
+   }
+   if (coincident)
+   {
+      Mesh welded;
+      std::map<std::array<float, 3>, Id> ids;
+      for (size_t t = 0; t < mesh.indices.size(); t += 3)
+      {
+         Id face[3];
+         for (int i = 0; i < 3; i++)
+         {
+            const V p = mesh.positions[mesh.indices[t + i]];
+            auto [it, added] = ids.emplace(std::array{p.x, p.y, p.z}, static_cast<Id>(welded.positions.size()));
+            if (added)
+            {
+               welded.positions.push_back(p);
+            }
+            face[i] = it->second;
+         }
+         if (face[0] != face[1] && face[1] != face[2] && face[0] != face[2])
+         {
+            welded.indices.insert(welded.indices.end(), face, face + 3);
+         }
+      }
+      mesh = std::move(welded);
+   }
+   if (!mesh.isWatertight())
+   {
+      return std::unexpected("Expected a closed surface");
+   }
+   for (size_t t = 0; t < mesh.indices.size(); t += 3)
+   {
+      const auto* v = mesh.indices.data() + t;
+      const auto& p = mesh.positions;
+      const float area = glm::length(normal(p[v[0]], p[v[1]], p[v[2]]));
+      if (!(area > 0) || !std::isfinite(area))
+      {
+         return std::unexpected("Degenerate surface");
+      }
+   }
+   size_t collapses = 0, moves = 0;
+   while (mesh.triangleCount() > settings.target_triangles)
+   {
+      const auto removed = collapse(mesh, g, settings);
+      if (!removed)
+      {
+         break;
+      }
+      collapses += removed;
+   }
+   for (int i = 0; i < settings.relaxation_passes; ++i)
+   {
+      moves += relax(mesh, g, settings.feature_angle);
+   }
+   const bool reached = mesh.triangleCount() <= settings.target_triangles;
+   return RemeshResult{std::move(mesh), reached, collapses, moves};
+}

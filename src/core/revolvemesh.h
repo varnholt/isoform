@@ -1,0 +1,25 @@
+#pragma once
+#include <ostream>
+#include "core/retopology.h"
+#include "core/scene.h"
+
+// Local-space topology for isolated solids of revolution. Each quadrant
+// contributes one side of the square grid that closes a solid end.
+std::expected<PolygonMesh, std::string> revolveMesh(const SceneObject& object, int segments = 48);
+
+// Export explicit parts, preserving their world placement and crease normals.
+std::expected<size_t, std::string>
+writeRevolvedParts(std::ostream& out, Scene& scene, const std::vector<int>& ids, int segments = 48, const std::string& material_file = {});
+
+// MTL approximates the first enabled material on each selected part.
+void writePartMaterials(std::ostream& out, const Scene& scene, const NodeLibrary& library, const std::vector<int>& ids);
+
+// Appends a quad part in place. OBJ vertex and normal indices span all parts.
+class ObjWriter
+{
+public:
+   bool append(std::ostream& data, PolygonMesh& mesh, const glm::mat4& world, int id, std::string name, bool materials);
+
+private:
+   size_t offset = 1, nid = 1;
+};
