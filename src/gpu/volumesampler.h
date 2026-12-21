@@ -4,8 +4,10 @@
 #include <glm/vec3.hpp>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "core/bounds.h"
+#include "core/dualcontouring.h"
 #include "core/marchingtetrahedra.h"
 #include "core/shadergenerator.h"
 
@@ -25,6 +27,19 @@ public:
    /// \brief samples map(p) for every grid point. grid.size, grid.origin and grid.cell_size must be set;
    /// grid.values is filled. Large grids are processed in slabs, so memory on the GPU stays small.
    bool sample(const GeneratedScene& scene, DistanceGrid& grid, std::string& error);
+
+   /// \brief measures where the surface crosses each edge and its normal there, with the real distance function
+   /// instead of the grid's linear guess; crossings[i] belongs to edges[i]. Border edges get the estimate.
+   bool measureCrossings(
+      const GeneratedScene& scene,
+      const std::vector<dualcontouring::GridEdge>& edges,
+      std::vector<dualcontouring::Crossing>& crossings,
+      std::string& error
+   );
+
+   /// \brief samples the grid and builds a mesh that keeps the model's sharp edges and corners: sample(),
+   /// measureCrossings() and dualcontouring::contour() in one call. The grid's values are filled as by sample().
+   bool mesh(const GeneratedScene& scene, DistanceGrid& grid, Mesh& mesh, std::string& error);
 
    /// \brief finds a box around everything inside the surface by sampling a coarse grid within search_box,
    /// then refining. Returns nothing for an empty scene.

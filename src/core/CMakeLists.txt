@@ -20,6 +20,8 @@ add_library(
     boundsrefinement.h
     creationsteps.cpp
     creationsteps.h
+    dualcontouring.cpp
+    dualcontouring.h
     embeddedfiles.cpp
     embeddedfiles.h
     marchingtetrahedra.cpp
