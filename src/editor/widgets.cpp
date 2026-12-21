@@ -37,6 +37,8 @@ constexpr float stepper_gap = 1.0f;
 constexpr float stepper_arrow_share = 0.32f;
 constexpr float fast_step_factor = 10.0f;
 constexpr float fine_step_factor = 0.1f;
+// Holding an arrow and moving the mouse this many pixels up or down turns the press into a drag (3ds Max spinners).
+constexpr float stepper_drag_threshold = 3.0f;
 
 StepSnap step_snap;
 int stepper_hovered_frame = -1;
@@ -126,13 +128,42 @@ const char* fittingFormat(const NumberSpec& spec, float value, float field_width
    return (needed <= field_width) ? spec.format : spec.narrow_format;
 }
 
-/// draws one arrow button of a stepper, pointing up or down.
-bool stepButton(const char* id, const ImVec2& pos, const ImVec2& size, bool up, ImDrawFlags corner)
+/// change per pixel when an arrow is dragged: the field's own drag speed, or for a slider a 200 pixel sweep of its range
+float dragSpeed(const NumberSpec& spec)
+{
+   constexpr float slider_sweep_pixels = 200.0f;
+   return spec.slider ? (spec.max_value - spec.min_value) / slider_sweep_pixels : spec.speed;
+}
+
+/// what a stepper did this frame: whole steps from clicks, or pixels the mouse moved up while an arrow is held
+struct StepperInput
+{
+   float steps = 0.0f;
+   float drag_pixels = 0.0f;
+};
+
+/// draws one arrow button of a stepper, pointing up or down. Held and moved up or down, it reports the movement
+/// instead of repeating its step.
+bool stepButton(const char* id, const ImVec2& pos, const ImVec2& size, bool up, ImDrawFlags corner, float& drag_pixels)
 {
    ImGui::SetCursorScreenPos(pos);
-   const bool clicked = ImGui::InvisibleButton(id, size);
+   bool clicked = ImGui::InvisibleButton(id, size);
    const bool hovered = ImGui::IsItemHovered();
    const bool held = ImGui::IsItemActive();
+   ImGuiStorage* storage = ImGui::GetStateStorage();
+   const ImGuiID dragging_id = ImGui::GetItemID();
+   bool dragging = held && storage->GetBool(dragging_id, false);
+   if (held && !dragging && (std::abs(ImGui::GetMouseDragDelta(ImGuiMouseButton_Left, 0.0f).y) >= stepper_drag_threshold))
+   {
+      dragging = true;
+   }
+   storage->SetBool(dragging_id, dragging);
+   if (dragging)
+   {
+      clicked = false;
+      drag_pixels = -ImGui::GetIO().MouseDelta.y;
+      ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
+   }
    if (hovered || held)
    {
       stepper_hovered_frame = ImGui::GetFrameCount();
@@ -149,30 +180,32 @@ bool stepButton(const char* id, const ImVec2& pos, const ImVec2& size, bool up, 
    return clicked;
 }
 
-/// draws a pair of step arrows of the field height at the cursor; returns +1, -1 or 0 for this frame.
-float stepper()
+/// draws a pair of step arrows of the field height at the cursor.
+StepperInput stepper()
 {
    const ImVec2 pos = ImGui::GetCursorScreenPos();
    const float height = ImGui::GetFrameHeight();
    const ImVec2 size{std::round(height * stepper_width_share), std::floor(height * 0.5f)};
-   float direction = 0.0f;
+   StepperInput input;
    ImGui::BeginGroup();
    ImGui::PushItemFlag(ImGuiItemFlags_ButtonRepeat, true);
-   if (stepButton("##up", pos, size, true, ImDrawFlags_RoundCornersTopRight))
+   if (stepButton("##up", pos, size, true, ImDrawFlags_RoundCornersTopRight, input.drag_pixels))
    {
-      direction = 1.0f;
+      input.steps = 1.0f;
    }
-   if (stepButton("##down", {pos.x, pos.y + height - size.y}, size, false, ImDrawFlags_RoundCornersBottomRight))
+   if (stepButton("##down", {pos.x, pos.y + height - size.y}, size, false, ImDrawFlags_RoundCornersBottomRight, input.drag_pixels))
    {
-      direction = -1.0f;
+      input.steps = -1.0f;
    }
    ImGui::PopItemFlag();
    ImGui::EndGroup();
    if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem))
    {
-      ImGui::SetTooltip("Click to step, hold to repeat.\nShift: ten steps, Ctrl: a tenth of a step.");
+      ImGui::SetTooltip(
+         "Click to step, hold to repeat, hold and drag up or down to change smoothly.\nShift: ten times faster, Ctrl: a tenth."
+      );
    }
-   return direction;
+   return input;
 }
 
 void drawBadgeSymbol(ImDrawList* draw, const ImVec2& min, const ImVec2& max, BooleanMode mode, ImU32 ink)
@@ -298,12 +331,13 @@ bool numberValue(const char* id, float* values, int components, const NumberSpec
                     : ImGui::DragFloat("##v", &value, spec.speed, spec.min_value, spec.max_value, format, ImGuiSliderFlags_AlwaysClamp)) ||
                 changed;
       ImGui::SameLine(0.0f, theme::px(stepper_gap));
-      const float direction = stepper();
-      if (direction != 0.0f)
+      const StepperInput input = stepper();
+      if ((input.steps != 0.0f) || (input.drag_pixels != 0.0f))
       {
          const ImGuiIO& io = ImGui::GetIO();
          const float factor = io.KeyShift ? fast_step_factor : (io.KeyCtrl ? fine_step_factor : 1.0f);
-         value = std::clamp(value + direction * spec.step * factor, spec.min_value, spec.max_value);
+         const float change = (input.steps * spec.step) + (input.drag_pixels * dragSpeed(spec));
+         value = std::clamp(value + change * factor, spec.min_value, spec.max_value);
          changed = true;
       }
       ImGui::PopID();
