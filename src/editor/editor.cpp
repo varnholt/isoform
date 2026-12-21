@@ -36,11 +36,24 @@ constexpr float left_width_min = 250.0f;
 constexpr float left_width_max = 380.0f;
 constexpr float right_width_min = 320.0f;
 constexpr float right_width_max = 460.0f;
+// Ask the file system about the open scene twice a second: often enough for a person, cheap for the disk.
+constexpr int watch_every_frames = 30;
 
 std::string utf8(const std::filesystem::path& path)
 {
    const std::u8string text = path.u8string();
    return {text.begin(), text.end()};
+}
+
+std::optional<std::filesystem::file_time_type> lastWriteTime(const std::filesystem::path& path)
+{
+   std::error_code status;
+   const auto time = std::filesystem::last_write_time(path, status);
+   if (status)
+   {
+      return std::nullopt;
+   }
+   return time;
 }
 
 bool pressed(ImGuiKey key, bool ctrl = false, bool shift = false, bool alt = false)
@@ -143,6 +156,7 @@ void Editor::requestQuit()
 void Editor::frame()
 {
    _context.hint.clear();
+   reloadSceneIfChanged();
    if (const auto recent = _menu.draw(_context, _maximized))
    {
       _pending_path = *recent;
@@ -649,9 +663,41 @@ void Editor::openScene(const std::filesystem::path& path)
       return;
    }
    _document.reset(scene, path);
+   _scene_time = lastWriteTime(path).value_or(std::filesystem::file_time_type{});
    _settings.addRecentFile(path);
    saveSettings();
    _commands.post(Command::ZoomExtents);
+}
+
+void Editor::reloadSceneIfChanged()
+{
+   // Reading the file every frame would cost more than it is worth, and a scene that is
+   // reloaded six times a second would rebuild its shader just as often.
+   if (++_watch_frames < watch_every_frames)
+   {
+      return;
+   }
+   _watch_frames = 0;
+   const std::filesystem::path& path = _document.path();
+   if (path.empty() || _document.isModified())
+   {
+      return;
+   }
+   const auto stamp = lastWriteTime(path);
+   if (!stamp.has_value() || (*stamp == _scene_time))
+   {
+      return;
+   }
+   _scene_time = *stamp;
+   Scene scene;
+   std::string error;
+   if (!loadScene(path, _library, scene, error))
+   {
+      _log.add(LogWindow::Level::Error, "Could not reload " + utf8(path) + ": " + error);
+      return;
+   }
+   _document.reset(scene, path);
+   _log.add(LogWindow::Level::Info, "Reloaded " + utf8(path) + ", the file changed on disk");
 }
 
 bool Editor::saveScene(bool choose_path)
@@ -674,6 +720,7 @@ bool Editor::saveScene(bool choose_path)
       return false;
    }
    _document.markSaved(path);
+   _scene_time = lastWriteTime(path).value_or(std::filesystem::file_time_type{});
    _settings.addRecentFile(path);
    saveSettings();
    return true;

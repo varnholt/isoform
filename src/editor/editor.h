@@ -94,6 +94,9 @@ private:
    bool saveScene(bool choose_path);
    void updateTitle();
 
+   /// \brief reloads the open scene when its file changed on disk, so edits made outside the editor show up.
+   void reloadSceneIfChanged();
+
    Settings _settings;
    NodeLibrary _library;
    Document _document;
@@ -126,6 +129,8 @@ private:
    bool _ask_to_save = false;
    PendingAction _pending = PendingAction::None;
    std::filesystem::path _pending_path;
+   std::filesystem::file_time_type _scene_time{};  //!< write time of the scene file when it was last read or written
+   int _watch_frames = 0;                          //!< counts frames, so the file is not asked about every frame
 };
 
 #endif  // EDITOR_H
