@@ -18,7 +18,6 @@
 //                                                               the atmosphere and reflections follow them
 // Lights come from the generated scene code: SceneLight SCENE_LIGHTS[SCENE_LIGHT_COUNT]. A scene without lights
 // keeps the built-in studio key and fill, so older scenes look as they did.
-#define ISO_MAX_LIGHTS 8
 
 // zero the compiler cannot see through: loops that start here are not unrolled, which keeps big scenes
 // from inlining map() many times over and compiling for minutes
@@ -35,7 +34,7 @@ const int SEE_THROUGH_SHADOW_LAYERS = 2;  // glass surfaces a shadow ray passes
 const vec3 DEFAULT_KEY_DIRECTION = vec3(0.55347, -0.352208, 0.754732);
 const vec3 DEFAULT_FILL_DIRECTION = vec3(-0.744208, 0.620174, 0.248069);
 
-// the brightest shadow-casting light, or the first light, as a direction towards it
+// the first shadow-casting parallel light, or else the first parallel light, as a direction towards it
 vec3 lightKeyDirection()
 {
    for (int i = SHADING_ZERO; i < SCENE_LIGHT_COUNT; i++)
@@ -156,13 +155,14 @@ float passThrough(vec3 ro, vec3 rd, float t, float t_max)
    return t;
 }
 
-float softShadow(vec3 ro, vec3 rd, float t_min, float t_max, float softness)
+float softShadow(vec3 ro, vec3 rd, float t_min, float t_max, float sharpness)
 {
    // iq's soft shadow: the closest miss along the ray decides the penumbra. Glass lets part of the light through,
    // and the penumbra gathered while approaching it is dropped, so it casts a lighter shadow without dark rims.
    // The march up to the next glass surface is a loop of its own that only calls map(): with the material lookup
    // inside it, every step paid for the code of the whole surface function.
-   // softness is how large the light is in millimetres: a bigger light makes a wider, softer penumbra.
+   // sharpness is how far away the light is over how large it is: a big or near lamp gives a small value and a
+   // wide, soft penumbra (see shadowSharpness).
    float penumbra = 1.0;
    float light = 1.0;
    float t = t_min;
@@ -178,7 +178,7 @@ float softShadow(vec3 ro, vec3 rd, float t_min, float t_max, float softness)
             hit = true;
             break;
          }
-         penumbra = min(penumbra, max(softness, 1.0) * h / t);
+         penumbra = min(penumbra, sharpness * h / t);
          t += clamp(h, 0.05, 20.0);
          if ((penumbra < 0.002) || (t > t_max))
          {
@@ -290,7 +290,15 @@ vec3 brdfLight(vec3 n, vec3 v, vec3 l, vec3 f0, vec3 albedo, float roughness, fl
    return (diffuse + spec) * ndl;
 }
 
-// how much of a light reaches a point, and the direction towards it; the studio key stands in when the scene has none
+// iq's penumbra factor for a light of the given size in millimetres, seen from a point this far away. A
+// parallel light has no distance: its size counts against 100 mm, so the default of 10 keeps the studio edge.
+float shadowSharpness(SceneLight light, float distance)
+{
+   float size = max(light.softness, 1.0);
+   return (light.type == 0) ? 100.0 / size : max(distance, 1.0) / size;
+}
+
+// how much of a light reaches a point, and the direction towards it
 void sampleLight(SceneLight light, vec3 p, out vec3 to_light, out float attenuation)
 {
    if (light.type == 0)
@@ -359,8 +367,9 @@ vec3 lightModel(vec3 p, vec3 n, vec3 rd, Surface s, bool draft, float hit_tolera
          if (light.cast_shadows && !draft)
          {
             // the ray stops at the light for a lamp; a parallel light reaches the whole scene
-            float far = (light.type == 0) ? 1000.0 : max(length(light.position - p) - 1.0, 0.0);
-            shadow = softShadow(p + n * 0.01, to_light, max(0.05, 4.0 * hit_tolerance), far, light.softness);
+            float distance = length(light.position - p);
+            float far = (light.type == 0) ? 1000.0 : max(distance - 1.0, 0.0);
+            shadow = softShadow(p + n * 0.01, to_light, max(0.05, 4.0 * hit_tolerance), far, shadowSharpness(light, distance));
          }
          color += brdfLight(n, v, to_light, f0, albedo, roughness, ndv, ndl) * light.color * light.intensity * attenuation * shadow;
       }

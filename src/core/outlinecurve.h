@@ -17,6 +17,19 @@ constexpr float handle = -2.0f;
 constexpr int bezier_steps = 24;
 std::vector<glm::vec3> flatten(const std::vector<glm::vec3>& points, std::vector<int>* edges = nullptr);
 
+/// \brief returns true when the list has a Bezier handle, which flattening turns into bezier_steps points.
+inline bool hasHandles(const std::vector<glm::vec3>& points)
+{
+   for (const auto& point : points)
+   {
+      if (point.z == handle)
+      {
+         return true;
+      }
+   }
+   return false;
+}
+
 /// \brief returns true when a point (x, y, rounding) is smooth.
 inline bool isSmooth(const glm::vec3& point)
 {

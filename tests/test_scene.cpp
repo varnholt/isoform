@@ -311,6 +311,18 @@ TEST_CASE(outlinePointsAreSavedAndEditedWithoutRecompiling)
    const auto after = generateSceneCode(f.scene, f.library, ParameterBinding::Live);
    CHECK(after.code == before.code);
    CHECK(after.parameters != before.parameters);
+
+   // the same holds for a curved outline, even once its points flatten to more than the plain room
+   shape->shape.points.insert(shape->shape.points.begin() + 1, {{10, -10, outlinecurve::handle}, {20, -10, outlinecurve::handle}});
+   const auto curved = generateSceneCode(f.scene, f.library, ParameterBinding::Live);
+   for (int i = 0; i < 4; ++i)
+   {
+      shape->shape.points.push_back({50.0f + i, 30.0f, outlinecurve::handle});
+      shape->shape.points.push_back({50.0f + i, 35.0f, outlinecurve::handle});
+      shape->shape.points.push_back({45.0f + i, 40.0f, 0.0f});
+   }
+   CHECK(outlinecurve::flatten(shape->shape.points).size() > 32);
+   CHECK(generateSceneCode(f.scene, f.library, ParameterBinding::Live).code == curved.code);
 }
 
 TEST_CASE(smoothOutlinePointsLieOnTheOutline)

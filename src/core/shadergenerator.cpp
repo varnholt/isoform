@@ -270,7 +270,7 @@ struct CollectedLight
 
 constexpr auto max_shadow_lights = 2;
 
-/// \brief walks the tree and collects the visible lights in world space, parents first, at most ISO_MAX_LIGHTS of them.
+/// \brief walks the tree and collects the visible lights in world space, parents first, at most Light::max_in_scene of them.
 void collectLights(
    const SceneObject& object,
    const glm::mat4& parent_matrix,
@@ -287,7 +287,7 @@ void collectLights(
    const glm::mat4 world = parent_matrix * object.transform.toParent();
    if (object.kind == SceneObject::Kind::Light)
    {
-      if (lights.size() < 8)
+      if (lights.size() < static_cast<std::size_t>(Light::max_in_scene))
       {
          CollectedLight collected;
          collected.light = object.light;
@@ -435,7 +435,10 @@ public:
       collectLights(root, glm::mat4(1.0f), true, lights, skipped_lights);
       if (skipped_lights > 0)
       {
-         _errors.push_back(std::to_string(skipped_lights) + " light(s) are left out: a scene shines with at most 8 lights");
+         _errors.push_back(
+            std::to_string(skipped_lights) + " light(s) are left out: a scene shines with at most " + std::to_string(Light::max_in_scene) +
+            " lights"
+         );
       }
       limitShadowLights(lights);
       code += lightCode(lights);
@@ -523,6 +526,7 @@ private:
 
    /// \brief returns the number that starts a point list: its count, then x, y and rounding per point. Live mode
    /// keeps room for max_list_points, so moving, adding and removing points only changes values, never the code.
+   /// A list with Bezier handles keeps room for all of them flattened, so only its first handle changes the code.
    std::string pointList(const std::vector<glm::vec3>& points)
    {
       _uses_point_lists = true;
@@ -537,7 +541,7 @@ private:
       }
       if (_binding == ParameterBinding::Live)
       {
-         const int capacity = count <= max_list_points ? max_list_points : max_list_points * outlinecurve::bezier_steps;
+         const int capacity = outlinecurve::hasHandles(points) ? max_list_points * outlinecurve::bezier_steps : max_list_points;
          target.resize(first + 1 + 3 * capacity, 0.0f);
       }
       return std::to_string(first);
@@ -1314,7 +1318,7 @@ GeneratedScene generateSceneCode(const Scene& scene, const NodeLibrary& library,
 {
    // With no visible geometry there is nothing to cull. Use the same source as the viewport grid.
    const auto& children = scene.root().children;
-   if (bounds && std::none_of(children.begin(), children.end(), [](const SceneObject& child) { return child.visible; }))
+   if (bounds && std::none_of(children.begin(), children.end(), hasVisibleGeometry))
    {
       bounds = nullptr;
    }

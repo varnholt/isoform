@@ -16,7 +16,8 @@ std::vector<Scene> sources(const Scene& scene, const NodeLibrary& library)
    std::vector<Scene> result;
    for (const auto& child : scene.root().children)
    {
-      if (!child.visible || child.kind == SceneObject::Kind::Light)
+      // a group of nothing but lights or hidden shapes would be a part without a surface
+      if (!hasVisibleGeometry(child))
       {
          continue;
       }

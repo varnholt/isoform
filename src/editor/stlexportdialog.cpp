@@ -7,10 +7,10 @@
 #include <cmath>
 #include <cstdio>
 
+#include "core/samplingregion.h"
 #include "core/shadergenerator.h"
 #include "core/stlwriter.h"
 #include "editor/filedialog.h"
-#include "editor/scenecommands.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
 
@@ -20,8 +20,6 @@ const char* const popup_name = ICON_FA_PRINT "  Export STL for 3D Printing";
 constexpr float dialog_width = 560.0f;
 constexpr float min_resolution_mm = 0.02f;
 constexpr float max_resolution_mm = 10.0f;
-// Empty cells around the shape, so the surface never touches the grid border and stays closed.
-constexpr int border_cells = 2;
 constexpr double bytes_per_megabyte = 1024.0 * 1024.0;
 constexpr double cubic_mm_per_cm3 = 1000.0;
 // Grids above this use more memory than most machines spare; the dialog warns, but still allows it.
@@ -73,24 +71,12 @@ void StlExportDialog::measure(EditorContext& context, VolumeSampler& sampler)
       }
    }
    const GeneratedScene code = generateSceneCode(scene, context.library, ParameterBinding::Baked);
-   _bounds = sampler.findBounds(code, scenecommands::searchBox(scene), _measure_error);
+   _bounds = sampler.findBounds(code, surfaceSearchBox(scene), _measure_error);
 }
 
 DistanceGrid StlExportDialog::gridLayout() const
 {
-   DistanceGrid grid;
-   if (!_bounds.has_value())
-   {
-      return grid;
-   }
-   const glm::vec3 extent = _bounds->max - _bounds->min;
-   grid.cell_size = _resolution_mm;
-   grid.origin = _bounds->min - glm::vec3(static_cast<float>(border_cells) * _resolution_mm);
-   for (int axis = 0; axis < 3; ++axis)
-   {
-      grid.size[axis] = static_cast<int>(std::ceil(extent[axis] / _resolution_mm)) + 1 + 2 * border_cells;
-   }
-   return grid;
+   return _bounds.has_value() ? gridAround(*_bounds, _resolution_mm) : DistanceGrid();
 }
 
 void StlExportDialog::startExport(EditorContext& context, VolumeSampler& sampler)
@@ -190,7 +176,7 @@ void StlExportDialog::draw(EditorContext& context, VolumeSampler& sampler)
    ImGui::EndDisabled();
    widgets::tooltip("Distance between samples. Smaller is finer and slower; 0.2 mm matches a typical FDM layer.");
    const DistanceGrid grid = gridLayout();
-   const double samples = static_cast<double>(grid.size.x) * grid.size.y * grid.size.z;
+   const double samples = sampleCount(grid);
    const double megabytes = samples * bytes_per_sample / bytes_per_megabyte;
    ImGui::TextColored(
       (megabytes > large_grid_megabytes) ? theme::warning : theme::text_dim,

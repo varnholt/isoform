@@ -7,8 +7,8 @@
 #include <cmath>
 #include <glm/common.hpp>
 #include <map>
+#include "core/samplingregion.h"
 #include "editor/editorcontext.h"
-#include "editor/scenecommands.h"
 #include "gpu/volumesampler.h"
 
 namespace
@@ -16,6 +16,8 @@ namespace
 using printing::Part;
 using Parts = std::vector<Part>;
 using Materials = std::map<int, int>;
+// a part's grid stays below this many samples, so building all parts at once fits in memory
+constexpr double max_part_samples = 16.0e6;
 
 // The base look identifies the filament. Painted masks have no volume of their own.
 void collectMaterials(const SceneObject& object, const NodeLibrary& library, std::vector<NodeInstance>& looks, Materials& labels)
@@ -110,8 +112,7 @@ bool samplePart(
       error = code.errors.empty() ? "Voxel objects are not supported." : code.errors.front();
       return false;
    }
-   const auto search = scenecommands::searchBox(scene);
-   const auto bounds = sampler.findBounds(code, search, error);
+   const auto bounds = sampler.findBounds(code, surfaceSearchBox(scene), error);
    if (!bounds)
    {
       if (error.empty())
@@ -120,16 +121,12 @@ bool samplePart(
       }
       return false;
    }
-   DistanceGrid grid;
-   grid.cell_size = settings.resolution;
-   grid.origin = bounds->min - glm::vec3(2 * grid.cell_size);
-   const auto cells = glm::ceil((bounds->max - bounds->min) / grid.cell_size) + glm::vec3(5);
-   if (!(cells.x > 0 && cells.y > 0 && cells.z > 0 && cells.x * cells.y * cells.z <= 16000000.0f))
+   DistanceGrid grid = gridAround(*bounds, settings.resolution);
+   if (sampleCount(grid) > max_part_samples)
    {
       error = "Grid too large. Increase the sampling step.";
       return false;
    }
-   grid.size = glm::ivec3(cells);
    if (!sampler.sample(code, grid, error))
    {
       return false;

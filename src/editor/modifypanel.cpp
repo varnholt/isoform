@@ -221,19 +221,18 @@ void ModifyPanel::drawLight(EditorContext& context, SceneObject& object)
       angle.speed = 0.2f;
       angle.step = 1.0f;
       angle.min_value = 0.0f;
-      angle.max_value = 89.0f;
+      angle.max_value = Light::max_hotspot_degrees;
       changed = widgets::numberValue("##light_hotspot", &light.hotspot_degrees, 1, angle) || changed;
       widgets::rowLabel("Falloff");
       changed = widgets::numberValue("##light_falloff", &light.falloff_degrees, 1, angle) || changed;
       widgets::tooltip("Hotspot: full brightness inside this angle\nFalloff: no light outside this angle, and a soft edge between");
-      light.hotspot_degrees = std::clamp(light.hotspot_degrees, 0.0f, 89.0f);
-      light.falloff_degrees = std::clamp(light.falloff_degrees, light.hotspot_degrees + 0.1f, 89.9f);
    }
 
    changed = widgets::lengthField("Size", &light.softness, 1, context.settings.display_unit, 1.0f, 5000.0f) || changed;
    widgets::tooltip("How large the lamp is: a larger light makes a wider, softer shadow edge (3ds Max's shadow Size)");
    if (changed)
    {
+      clampLight(light);
       context.document.touch();
    }
 }
