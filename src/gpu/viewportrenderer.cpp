@@ -33,6 +33,10 @@ constexpr GLuint scene_color_unit = 0;
 constexpr GLuint scene_pick_unit = 1;
 constexpr GLsizei fullscreen_triangle_vertices = 3;
 constexpr int pick_channels = 4;
+
+// A still view keeps adding samples offset by a fraction of a pixel and averages them, which smooths edges. Each
+// sample is one more raymarch of the whole image, drawn one per editor frame.
+constexpr int samples_per_pixel = 16;
 constexpr float no_hit = -1.0f;
 
 // what a pick returns where nothing was hit, or before the first frame
@@ -47,6 +51,7 @@ struct SceneUniforms
    GLint selected_id = -1;
    GLint hovered_id = -1;
    GLint draft = -1;
+   GLint jitter = -1;
 };
 
 // a scene program with the locations of its uniforms
@@ -66,6 +71,7 @@ struct SceneShader
       uniforms.selected_id = program.uniformLocation("u_selected_id");
       uniforms.hovered_id = program.uniformLocation("u_hovered_id");
       uniforms.draft = program.uniformLocation("u_draft");
+      uniforms.jitter = program.uniformLocation("u_jitter");
       code = built_code;
    }
 };
@@ -109,6 +115,30 @@ void deleteTexture(GLuint& texture)
    }
 }
 
+// returns element index of the base-b Halton sequence, a well spread value in 0..1
+float halton(int index, int base)
+{
+   auto result = 0.0f;
+   auto fraction = 1.0f;
+   while (index > 0)
+   {
+      fraction /= static_cast<float>(base);
+      result += fraction * static_cast<float>(index % base);
+      index /= base;
+   }
+   return result;
+}
+
+// returns the offset of a sample from the pixel centre, in pixels; the first sample is the centre itself
+glm::vec2 sampleOffset(int sample)
+{
+   if (sample == 0)
+   {
+      return glm::vec2(0.0f);
+   }
+   return {halton(sample, 2) - 0.5f, halton(sample, 3) - 0.5f};
+}
+
 // returns the ray through a point given in normalized device coordinates, as the viewport shader builds it
 std::pair<glm::vec3, glm::vec3> rayThrough(const glm::mat4& inverse_view_projection, const glm::vec2& ndc)
 {
@@ -144,6 +174,8 @@ struct ViewTargets
 
    unsigned revision_drawn = 0;
    ViewportSettings last_settings;
+   int samples = 0;  //!< averaged into the scene colour since the view last changed
+   bool refining = false;
 };
 }  // namespace
 
@@ -169,6 +201,7 @@ struct ViewportRenderer::Impl : ViewTargets
    int current = 0;
    unsigned revision = 0;
    void select(int view);
+   bool isRefining() const;
 
    bool compileScene(SceneShader& shader, const std::string& code, std::string& log);
    void resizeTargets(const glm::ivec2& scene, const glm::ivec2& output);
@@ -236,8 +269,11 @@ void ViewportRenderer::Impl::resizeTargets(const glm::ivec2& scene, const glm::i
    {
       deleteTexture(scene_color);
       deleteTexture(scene_pick);
-      // linear filtering on the colour smooths the upscale while the user drags at reduced resolution
-      scene_color = createTexture(GL_RGBA8, scene.x, scene.y, GL_LINEAR);
+      // linear filtering on the colour smooths the upscale while the user drags at reduced resolution. Half floats keep
+      // the running average of many samples free of rounding steps; material balls are copied into 8-bit textures
+      // and never refine, so they stay 8-bit
+      const auto color_format = (mode == Output::Viewport) ? GL_RGBA16F : GL_RGBA8;
+      scene_color = createTexture(color_format, scene.x, scene.y, GL_LINEAR);
       scene_pick = createTexture(GL_RGBA32F, scene.x, scene.y, GL_NEAREST);
       glNamedFramebufferTexture(scene_framebuffer, GL_COLOR_ATTACHMENT0, scene_color, 0);
       glNamedFramebufferTexture(scene_framebuffer, GL_COLOR_ATTACHMENT1, scene_pick, 0);
@@ -309,6 +345,18 @@ void ViewportRenderer::Impl::select(int view)
       const std::array<GLenum, 2> scene_targets = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
       glNamedFramebufferDrawBuffers(scene_framebuffer, static_cast<GLsizei>(scene_targets.size()), scene_targets.data());
    }
+}
+
+bool ViewportRenderer::Impl::isRefining() const
+{
+   for (int view = 0; view < static_cast<int>(saved.size()); ++view)
+   {
+      if ((view == current) ? refining : saved.at(view).refining)
+      {
+         return true;
+      }
+   }
+   return false;
 }
 
 void ViewportRenderer::Impl::release()
@@ -502,11 +550,18 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
    _impl->resizeTargets(scene_size, output_size);
 
    const auto inverse_view_projection = glm::inverse(camera.projection * camera.view);
-   if (_impl->has_frame && _impl->revision_drawn == _impl->revision && _impl->last_settings == settings &&
-       _impl->last_inverse_view_projection == inverse_view_projection)
+   const bool unchanged = _impl->has_frame && _impl->revision_drawn == _impl->revision && _impl->last_settings == settings &&
+                          _impl->last_inverse_view_projection == inverse_view_projection;
+   // only a still view at full resolution refines; a reduced image is about to be replaced anyway
+   const bool may_refine = (_impl->mode == Output::Viewport) && (scale >= 1.0f);
+   if (unchanged && !(may_refine && _impl->samples < samples_per_pixel))
    {
+      _impl->refining = false;
       return;
    }
+   _impl->samples = unchanged ? _impl->samples : 0;
+   const auto sample = _impl->samples;
+   _impl->refining = may_refine && (sample + 1 < samples_per_pixel);
    _impl->revision_drawn = _impl->revision;
    _impl->last_settings = settings;
 
@@ -528,16 +583,36 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
    glProgramUniform1i(scene_program, scene_uniforms.selected_id, settings.selected_object_id);
    glProgramUniform1i(scene_program, scene_uniforms.hovered_id, settings.hovered_object_id);
    glProgramUniform1i(scene_program, scene_uniforms.draft, settings.draft ? 1 : 0);
+   const auto offset = sampleOffset(sample);
+   glProgramUniform2f(scene_program, scene_uniforms.jitter, offset.x, offset.y);
    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, scene_parameter_binding, _impl->parameter_buffer);
    glBindFramebuffer(GL_FRAMEBUFFER, _impl->scene_framebuffer);
    glViewport(0, 0, scene_size.x, scene_size.y);
    glUseProgram(scene_program);
+   if (sample > 0)
+   {
+      // later samples blend into the running average with weight 1/(n+1); the pick target keeps the centre sample
+      glEnablei(GL_BLEND, 0);
+      glBlendFunci(0, GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA);
+      glBlendColor(0.0f, 0.0f, 0.0f, 1.0f / static_cast<float>(sample + 1));
+      glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+   }
    glDrawArrays(GL_TRIANGLES, 0, fullscreen_triangle_vertices);
+   if (sample > 0)
+   {
+      glDisablei(GL_BLEND, 0);
+      glBlendColor(0.0f, 0.0f, 0.0f, 0.0f);
+      glColorMaski(1, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+   }
+   ++_impl->samples;
 
    if (_impl->mode == Output::Viewport)
    {
-      _impl->pick_texel = glm::ivec2(-1);
-      _impl->pick_ready.place();
+      if (sample == 0)
+      {
+         _impl->pick_texel = glm::ivec2(-1);
+         _impl->pick_ready.place();
+      }
 
       // pass 2: scale to the viewport and draw the selection outline
       const auto composite_program = _impl->composite_program.id();
@@ -560,6 +635,11 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
 
    _impl->last_inverse_view_projection = inverse_view_projection;
    _impl->has_frame = true;
+}
+
+bool ViewportRenderer::isRefining() const
+{
+   return _impl->isRefining();
 }
 
 unsigned int ViewportRenderer::colorTexture() const

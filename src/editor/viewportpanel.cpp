@@ -254,6 +254,11 @@ bool ViewportPanel::isBuildingShader() const
    return _renderer.sceneBuildProgress().building;
 }
 
+bool ViewportPanel::isRefining() const
+{
+   return _renderer.isRefining();
+}
+
 void ViewportPanel::draw(EditorContext& context, bool maximized)
 {
    _references.controls(context, _cameras[_active], _size.x / _size.y);

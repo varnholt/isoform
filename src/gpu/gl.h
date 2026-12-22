@@ -30,6 +30,7 @@ using GLsync = GLsyncObject*;
 #endif
 
 constexpr GLboolean GL_FALSE = 0;
+constexpr GLboolean GL_TRUE = 1;
 
 constexpr GLenum GL_TRIANGLES = 0x0004;
 constexpr GLenum GL_UNSIGNED_BYTE = 0x1401;
@@ -37,6 +38,9 @@ constexpr GLenum GL_FLOAT = 0x1406;
 constexpr GLenum GL_RGBA = 0x1908;
 constexpr GLenum GL_RGBA8 = 0x8058;
 constexpr GLenum GL_RGBA32F = 0x8814;
+constexpr GLenum GL_RGBA16F = 0x881A;
+constexpr GLenum GL_CONSTANT_ALPHA = 0x8003;
+constexpr GLenum GL_ONE_MINUS_CONSTANT_ALPHA = 0x8004;
 constexpr GLenum GL_RENDERER = 0x1F01;
 constexpr GLenum GL_VERSION = 0x1F02;
 constexpr GLenum GL_TEXTURE_2D = 0x0DE1;
@@ -76,6 +80,11 @@ constexpr GLbitfield GL_SYNC_FLUSH_COMMANDS_BIT = 0x00000001;
 #define GL_FUNCTION_LIST(X)                                                                                                   \
    X(const GLubyte*, glGetString, (GLenum name))                                                                              \
    X(void, glDisable, (GLenum cap))                                                                                           \
+   X(void, glEnablei, (GLenum cap, GLuint index))                                                                             \
+   X(void, glDisablei, (GLenum cap, GLuint index))                                                                            \
+   X(void, glBlendFunci, (GLuint buffer, GLenum source, GLenum destination))                                                  \
+   X(void, glBlendColor, (GLfloat red, GLfloat green, GLfloat blue, GLfloat alpha))                                           \
+   X(void, glColorMaski, (GLuint buffer, GLboolean red, GLboolean green, GLboolean blue, GLboolean alpha))                    \
    X(void, glViewport, (GLint x, GLint y, GLsizei width, GLsizei height))                                                     \
    X(void, glPixelStorei, (GLenum name, GLint value))                                                                         \
    X(GLuint, glCreateShader, (GLenum type))                                                                                   \
