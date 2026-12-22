@@ -175,6 +175,7 @@ void RetopologyPanel::start(EditorContext& context, VolumeSampler& sampler)
    _result = {};
    _status.clear();
    _dirty = true;
+   const auto pairing = _method == 4 ? Pairing::NeuralQuadFlow : _method == 3 ? Pairing::QuadFlow : Pairing::Geometric;
    Result initial;
    const auto budget = static_cast<size_t>(_budget);
    size_t reserved = 0;
@@ -279,7 +280,7 @@ void RetopologyPanel::start(EditorContext& context, VolumeSampler& sampler)
                _status = fit.error();
                return;
             }
-            auto paired = pairTriangles(mesh, _method == 3, _angle);
+            auto paired = pairTriangles(mesh, pairing, _angle);
             if (!paired)
             {
                _status = paired.error();
@@ -341,11 +342,11 @@ void RetopologyPanel::start(EditorContext& context, VolumeSampler& sampler)
       return;
    }
    _stop = std::stop_source{};
-   const RemeshSettings settings{budget - reserved, _angle, _passes, _method >= 2 ? _deviation : 0.f, _method == 3};
+   const RemeshSettings settings{budget - reserved, _angle, _passes, _method >= 2 ? _deviation : 0.f, _method >= 3};
    _job = std::async(
       std::launch::async,
       [budget,
-       flow = _method == 3,
+       pairing,
        cleanup = _method == 1,
        result = std::move(initial),
        grid = std::move(grid),
@@ -391,7 +392,7 @@ void RetopologyPanel::start(EditorContext& context, VolumeSampler& sampler)
                return std::unexpected(fit.error());
             }
          }
-         auto mixed = pairTriangles(reduced->mesh, flow, settings.feature_angle);
+         auto mixed = pairTriangles(reduced->mesh, pairing, settings.feature_angle);
          if (!mixed)
          {
             return std::unexpected(mixed.error());
@@ -509,7 +510,12 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
       {
          ImGui::Text("Primary selection  %s", part->name.c_str());
          ImGui::BeginDisabled(busy());
-         bool changed = ImGui::Combo("Method", &_method, "Fast / Sampled\0Shape Aware\0Adaptive\0Quad Flow\0");
+         bool changed =
+            ImGui::Combo("Method", &_method, "Fast / Sampled\0Shape Aware\0Adaptive\0Quad Flow\0Neural Quad Flow (experimental)\0");
+         if (_method == 4)
+         {
+            ImGui::TextWrapped("A local model ranks triangle pairs on sampled surfaces. Profiles keep their original loops.");
+         }
          if (_method != 0)
          {
             if (ImGui::SliderInt("Profile segments", &_segments, 8, 96, "%d", ImGuiSliderFlags_AlwaysClamp))

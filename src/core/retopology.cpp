@@ -5,6 +5,7 @@
 #include <glm/trigonometric.hpp>
 #include <map>
 #include <set>
+#include "core/quadweights.h"
 
 namespace
 {
@@ -22,6 +23,58 @@ struct Candidate
    size_t first, second;
    PolygonFace face;
 };
+
+// Estimate whether the common edge was a diagonal in a regular quad
+// layout. Feature order matches tools/train_quad_pairs.py. All inputs are
+// invariant to uniform scale, winding and exchanging the two triangles.
+double diagonalProbability(const Mesh& mesh, const Candidate& candidate)
+{
+   std::array<glm::dvec3, 4> p, edge;
+   std::array<double, 4> length;
+   double perimeter = 0;
+   for (int i = 0; i < 4; i++)
+   {
+      p[i] = mesh.positions[candidate.face.corners[i]];
+   }
+   for (int i = 0; i < 4; i++)
+   {
+      edge[i] = p[(i + 1) % 4] - p[i];
+      length[i] = glm::length(edge[i]);
+      perimeter += length[i];
+   }
+   double worst = 0, mean = 0;
+   for (int i = 0; i < 4; i++)
+   {
+      const int j = (i + 3) % 4;
+      const double cosine = std::abs(glm::dot(edge[i], edge[j])) / (length[i] * length[j]);
+      worst = std::max(worst, cosine);
+      mean += 0.25 * cosine;
+   }
+   const auto mismatch = [](double a, double b) { return std::abs(a - b) / (a + b); };
+   const auto a = mismatch(length[0], length[2]), b = mismatch(length[1], length[3]);
+   const auto [low, high] = std::minmax_element(length.begin(), length.end());
+   const double inputs[] = {
+      worst,
+      mean,
+      std::max(a, b),
+      std::min(a, b),
+      *low / *high,
+      glm::distance(p[0], p[2]) / perimeter,
+      glm::distance(p[1], p[3]) / perimeter,
+      mismatch(glm::length(glm::cross(edge[0], edge[1])), glm::length(glm::cross(edge[2], edge[3])))
+   };
+   double logit = quadweights::bias;
+   for (const auto& neuron : quadweights::neurons)
+   {
+      double sum = neuron[8];
+      for (int i = 0; i < 8; i++)
+      {
+         sum += neuron[i] * inputs[i];
+      }
+      logit += neuron[9] * std::tanh(sum);
+   }
+   return 1. / (1. + std::exp(-logit));
+}
 
 // Prefer right angles, similar edge lengths and a flat join. Reject reflex
 // corners in the projection onto the average tangent plane.
@@ -134,10 +187,14 @@ void alignPairs(const Mesh& mesh, const std::vector<Frame::V>& normals, std::vec
       }
    }
 }
+// A promising diagonal may still leave a tiny unpaired neighbour.
+// Reconsider the matching on short alternating paths. Each replacement
+// retains or increases the number of quads and only uses validated joins.
 }  // namespace
 
-std::expected<PolygonMesh, std::string> pairTriangles(const Mesh& mesh, bool quadFlow, float creaseDegrees)
+std::expected<PolygonMesh, std::string> pairTriangles(const Mesh& mesh, Pairing method, float creaseDegrees)
 {
+   const bool quadFlow = method != Pairing::Geometric;
    if (mesh.indices.size() % 3)
    {
       return std::unexpected("Incomplete triangle");
@@ -245,6 +302,13 @@ std::expected<PolygonMesh, std::string> pairTriangles(const Mesh& mesh, bool qua
          }
       }
       alignPairs(mesh, normals, frames, candidates);
+      if (method == Pairing::NeuralQuadFlow)
+      {
+         for (auto& c : candidates)
+         {
+            c.cost += 1.5 * (1. - diagonalProbability(mesh, c));
+         }
+      }
    }
    std::sort(
       candidates.begin(),

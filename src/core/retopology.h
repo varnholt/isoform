@@ -22,5 +22,12 @@ struct PolygonMesh
    Mesh triangulate() const;
 };
 
+enum class Pairing
+{
+   Geometric,
+   QuadFlow,
+   NeuralQuadFlow
+};
+
 // Open boundaries are allowed. Reject invalid triangles and inconsistent edge incidence.
-std::expected<PolygonMesh, std::string> pairTriangles(const Mesh& mesh, bool quadFlow = false, float creaseDegrees = 40.f);
+std::expected<PolygonMesh, std::string> pairTriangles(const Mesh& mesh, Pairing method = Pairing::Geometric, float creaseDegrees = 40.f);

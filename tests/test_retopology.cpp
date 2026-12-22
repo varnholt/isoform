@@ -369,8 +369,12 @@ TEST_CASE(adaptiveDissolvesFlatVerticesBelowBudget)
 TEST_CASE(quadFlowPreservesCreasesAndCoverage)
 {
    Mesh fold{{{0, 0, 0}, {1, 0, 0}, {1, 1, 0.3f}, {0, 1, 0}}, {0, 1, 2, 0, 2, 3}};
-   auto hard = pairTriangles(fold, true, 5);
-   auto soft = pairTriangles(fold, true, 40);
+   auto sharp = pairTriangles(fold, Pairing::NeuralQuadFlow, 5);
+   auto smooth = pairTriangles(fold, Pairing::NeuralQuadFlow, 40);
+   CHECK(sharp && sharp->faces.size() == 2);
+   CHECK(smooth && smooth->faces.size() == 1);
+   auto hard = pairTriangles(fold, Pairing::QuadFlow, 5);
+   auto soft = pairTriangles(fold, Pairing::QuadFlow, 40);
    CHECK(hard && hard->faces.size() == 2);
    CHECK(soft && soft->faces.size() == 1);
    for (int shape = 0; shape < 3; shape++)
@@ -383,7 +387,16 @@ TEST_CASE(quadFlowPreservesCreasesAndCoverage)
       {
          continue;
       }
-      auto flow = pairTriangles(result->mesh, true);
+      auto learned = pairTriangles(result->mesh, Pairing::NeuralQuadFlow);
+      auto repeated = pairTriangles(result->mesh, Pairing::NeuralQuadFlow);
+      CHECK(learned && repeated && learned->faces == repeated->faces);
+      CHECK(learned && learned->positions == result->mesh.positions);
+      CHECK(learned && oriented(learned->triangulate()) == oriented(result->mesh));
+      if (learned)
+      {
+         report(*learned, shape, 1, 0.15f, "neural");
+      }
+      auto flow = pairTriangles(result->mesh, Pairing::QuadFlow);
       CHECK(flow && oriented(flow->triangulate()) == oriented(result->mesh));
       CHECK(std::abs(result->mesh.volume() / original.volume() - 1) < 0.05);
       CHECK(result->mesh.triangleCount() < original.triangleCount());
@@ -455,7 +468,7 @@ TEST_CASE(quadFlowGradesSpacingOnMirroredGrips)
       return;
    }
    CHECK(std::abs(reduced->mesh.volume() / source.volume() - 1) < 0.05);
-   const auto paired = pairTriangles(reduced->mesh, true);
+   const auto paired = pairTriangles(reduced->mesh, Pairing::QuadFlow);
    CHECK(paired.has_value());
    if (!paired)
    {
@@ -509,7 +522,7 @@ TEST_CASE(runtimeBudgetIsACeiling)
       auto fit = reduceToBudget(mesh, budget, 40.f);
       CHECK(fit && *fit <= budget && *fit == mesh.triangleCount());
       CHECK(mesh.isWatertight() && mesh.volume() > 0);
-      auto paired = pairTriangles(mesh, true);
+      auto paired = pairTriangles(mesh, Pairing::QuadFlow);
       CHECK(paired && paired->triangulate().triangleCount() <= budget);
    }
    CHECK(!reduceToBudget(mesh, 3, 40.f));
