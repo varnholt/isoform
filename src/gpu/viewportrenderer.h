@@ -77,6 +77,10 @@ public:
    /// \brief draws one frame at the given size in pixels.
    void render(int width, int height, const ViewportCamera& camera, const ViewportSettings& settings, int view = 0);
 
+   /// \brief returns whether a still view is still being smoothed: drawing it again with the same camera and settings
+   /// adds another sample, so the caller keeps drawing frames until this is false.
+   bool isRefining() const;
+
    /// \brief returns the GL texture holding the last frame, for ImGui::Image (origin bottom left).
    unsigned int colorTexture() const;
 

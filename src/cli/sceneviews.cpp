@@ -351,6 +351,10 @@ bool renderSceneViews(
          framed_view = refit(framed_view, *rect, options.size);
          renderer.render(framed_view.width, framed_view.height, framed_view.camera, settings);
       }
+      while (renderer.isRefining())
+      {
+         renderer.render(framed_view.width, framed_view.height, framed_view.camera, settings);
+      }
       const auto width = framed_view.width;
       const auto height = framed_view.height;
       RenderedView rendered;
