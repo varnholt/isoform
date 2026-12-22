@@ -200,6 +200,10 @@ void ViewportPanel::updateScene(EditorContext& context, bool gizmo_changed)
       const GeneratedScene generated =
          generateSceneCode(context.document.scene(), context.library, ParameterBinding::Live, gizmo_changed && boxes ? &empty : boxes);
       _generator_errors = joined(generated.errors);
+      if (!generated.warnings.empty())
+      {
+         _generator_errors += (_generator_errors.empty() ? "" : "\n") + joined(generated.warnings);
+      }
       if (!_renderer.requestScene(generated, same_document))
       {
          _scene_error = _renderer.compileError();

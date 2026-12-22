@@ -406,7 +406,7 @@ public:
       collectLights(root, glm::mat4(1.0f), true, lights, skipped_lights);
       if (skipped_lights > 0)
       {
-         _errors.push_back(
+         _warnings.push_back(
             std::to_string(skipped_lights) + " light(s) are left out: a scene shines with at most " + std::to_string(Light::max_in_scene) +
             " lights"
          );
@@ -426,6 +426,7 @@ public:
       result.parameters = std::move(_parameters);
       result.images = std::move(_images);
       result.errors = std::move(_errors);
+      result.warnings = std::move(_warnings);
       return result;
    }
 
@@ -1395,6 +1396,7 @@ private:
    bool _uses_point_lists = false;
    std::vector<std::shared_ptr<const std::string>> _images;
    std::vector<std::string> _errors;
+   std::vector<std::string> _warnings;
 };
 }  // namespace
 
