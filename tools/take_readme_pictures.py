@@ -8,6 +8,7 @@ picture is smooth, so a full run takes several minutes.
 
 import argparse
 import os
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -45,8 +46,16 @@ def snapshot(editor, folder, name, scene, select=None, commands=None, tool=None,
             env[key] = value
         else:
             env.pop(key, None)
-    subprocess.run([str(editor), str(scene)], env=env, check=True, timeout=420)
-    image = Image.open(bmp).convert("RGB")
+    # a window that is hidden or minimized while the editor captures can leave an unreadable file; one retry
+    for attempt in range(2):
+        subprocess.run([str(editor), str(scene)], env=env, check=True, timeout=420)
+        try:
+            image = Image.open(bmp).convert("RGB")
+            break
+        except (OSError, Image.UnidentifiedImageError):
+            if attempt == 1:
+                raise
+            print(name, "unreadable, taking it again")
     bmp.unlink()
     print(name, f"{image.width}x{image.height}")
     return image
@@ -88,8 +97,9 @@ def main():
         subprocess.run(
             [str(cli), "render", str(deck), "--out", str(renders), "--views", "three_quarter,top", "--size", "900"], check=True
         )
-        (renders / "steam_deck_three_quarter.png").replace(out / "steam_deck_lights.png")
-        (renders / "steam_deck_top.png").replace(out / "steam_deck_lights_top.png")
+        # the temporary folder may be on another drive, where a rename fails
+        shutil.move(renders / "steam_deck_three_quarter.png", out / "steam_deck_lights.png")
+        shutil.move(renders / "steam_deck_top.png", out / "steam_deck_lights_top.png")
 
 
 if __name__ == "__main__":
