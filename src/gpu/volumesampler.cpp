@@ -1,6 +1,8 @@
 #include "gpu/volumesampler.h"
 
 #include <algorithm>
+#include <glm/geometric.hpp>
+#include <glm/vec4.hpp>
 #include <optional>
 #include <unordered_map>
 #include <vector>
@@ -19,6 +21,16 @@ constexpr auto sampler_main_line = "\n#line 1 2\n";
 
 constexpr GLuint scene_parameter_binding = 0;
 constexpr GLuint distance_binding = 1;
+constexpr GLuint crossing_edge_binding = 1;
+constexpr GLuint crossing_binding = 2;
+constexpr int crossing_group_size = 64;  // matches local_size in shaders/surfacecrossing.glsl
+// edges per dispatch, so no single dispatch runs long enough to trip the driver's timeout
+constexpr std::size_t max_crossings_per_dispatch = std::size_t{256} * 1024;
+// steps of the root search along an edge; each halves the bracket at least by the 5% safeguard, usually far more
+constexpr int crossing_steps = 12;
+// the normal is measured over this share of a cell, and at least this many millimetres
+constexpr float normal_step_share = 0.01f;
+constexpr float min_normal_step_mm = 0.001f;
 constexpr int work_group_size = 8;  // matches local_size in shaders/volumesample.glsl
 
 // one slab holds at most this many samples (32 MiB of floats), so even a 512^3 grid needs little GPU memory
@@ -48,6 +60,7 @@ struct VolumeSampler::Impl
    {
       ShaderProgram grid_program;
       SamplerUniforms grid_uniforms;
+      ShaderProgram crossing_program;  //!< built when the first mesh of this code needs it
       uint64_t last_use = 0;
    };
 
@@ -56,6 +69,8 @@ struct VolumeSampler::Impl
    GLuint parameter_buffer = 0;
    GLuint distance_buffer = 0;
    std::size_t distance_capacity = 0;  //!< floats the distance buffer holds
+   GLuint crossing_edge_buffer = 0;
+   GLuint crossing_buffer = 0;
    CellSamplerCache cell_programs;
    std::optional<CellBuffers> cell_buffers;  //!< created with the GL objects
 
@@ -120,6 +135,11 @@ VolumeSampler::~VolumeSampler()
    {
       glDeleteBuffers(1, &_impl->distance_buffer);
    }
+   if (_impl->crossing_edge_buffer != 0)
+   {
+      glDeleteBuffers(1, &_impl->crossing_edge_buffer);
+      glDeleteBuffers(1, &_impl->crossing_buffer);
+   }
    delete _impl;
 }
 
@@ -132,6 +152,8 @@ bool VolumeSampler::initialize(std::string& error)
    }
    glCreateBuffers(1, &_impl->parameter_buffer);
    glCreateBuffers(1, &_impl->distance_buffer);
+   glCreateBuffers(1, &_impl->crossing_edge_buffer);
+   glCreateBuffers(1, &_impl->crossing_buffer);
    _impl->cell_buffers.emplace();
    return true;
 }
@@ -179,6 +201,102 @@ bool VolumeSampler::sample(const GeneratedScene& scene, DistanceGrid& grid, std:
       );
    }
 
+   return true;
+}
+
+bool VolumeSampler::measureCrossings(
+   const GeneratedScene& scene,
+   const std::vector<dualcontouring::GridEdge>& edges,
+   std::vector<dualcontouring::Crossing>& crossings,
+   std::string& error
+)
+{
+   crossings.resize(edges.size());
+   std::vector<std::size_t> measured;
+   for (std::size_t i = 0; i < edges.size(); ++i)
+   {
+      if (edges[i].on_border)
+      {
+         crossings[i] = dualcontouring::estimate(edges[i]);
+      }
+      else
+      {
+         measured.push_back(i);
+      }
+   }
+   if (measured.empty())
+   {
+      return true;
+   }
+   auto* compiled_scene = _impl->prepare(scene, error);
+   if (compiled_scene == nullptr)
+   {
+      return false;
+   }
+   auto& program = compiled_scene->crossing_program;
+   if (!program.isValid())
+   {
+      const auto crossing_main = embeddedText("shaders/surfacecrossing.glsl");
+      if (!program.buildCompute({compute_header, scene.code, sampler_main_line, crossing_main}, error))
+      {
+         return false;
+      }
+   }
+   const auto id = program.id();
+   const auto cell_size = glm::length(edges[measured.front()].to - edges[measured.front()].from);
+   glProgramUniform1i(id, program.uniformLocation("u_steps"), crossing_steps);
+   glProgramUniform1f(id, program.uniformLocation("u_normal_step"), std::max(normal_step_share * cell_size, min_normal_step_mm));
+   const auto count_location = program.uniformLocation("u_count");
+
+   const auto chunk = std::min(measured.size(), max_crossings_per_dispatch);
+   const auto bytes = static_cast<GLsizeiptr>(chunk * 2 * sizeof(glm::vec4));
+   glNamedBufferData(_impl->crossing_edge_buffer, bytes, nullptr, GL_DYNAMIC_DRAW);
+   glNamedBufferData(_impl->crossing_buffer, bytes, nullptr, GL_DYNAMIC_READ);
+   glBindBufferBase(GL_SHADER_STORAGE_BUFFER, scene_parameter_binding, _impl->parameter_buffer);
+   glBindBufferBase(GL_SHADER_STORAGE_BUFFER, crossing_edge_binding, _impl->crossing_edge_buffer);
+   glBindBufferBase(GL_SHADER_STORAGE_BUFFER, crossing_binding, _impl->crossing_buffer);
+
+   std::vector<glm::vec4> data(chunk * 2);
+   for (std::size_t first = 0; first < measured.size(); first += chunk)
+   {
+      const auto count = std::min(chunk, measured.size() - first);
+      for (std::size_t i = 0; i < count; ++i)
+      {
+         const auto& edge = edges[measured[first + i]];
+         data[2 * i] = glm::vec4(edge.from, edge.from_value);
+         data[2 * i + 1] = glm::vec4(edge.to, edge.to_value);
+      }
+      const auto used = static_cast<GLsizeiptr>(count * 2 * sizeof(glm::vec4));
+      glNamedBufferSubData(_impl->crossing_edge_buffer, 0, used, data.data());
+      glProgramUniform1i(id, count_location, static_cast<GLint>(count));
+      glUseProgram(id);
+      glDispatchCompute(static_cast<GLuint>((count + crossing_group_size - 1) / crossing_group_size), 1, 1);
+      glUseProgram(0);
+      glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+      glGetNamedBufferSubData(_impl->crossing_buffer, 0, used, data.data());
+      for (std::size_t i = 0; i < count; ++i)
+      {
+         auto& crossing = crossings[measured[first + i]];
+         crossing.position = glm::vec3(data[2 * i]);
+         crossing.normal = glm::vec3(data[2 * i + 1]);
+      }
+   }
+   return true;
+}
+
+bool VolumeSampler::mesh(const GeneratedScene& scene, DistanceGrid& grid, Mesh& mesh, std::string& error)
+{
+   if (!sample(scene, grid, error))
+   {
+      return false;
+   }
+   const auto edges = dualcontouring::crossingEdges(grid);
+   std::vector<dualcontouring::Crossing> crossings;
+   if (!measureCrossings(scene, edges, crossings, error))
+   {
+      return false;
+   }
+   mesh = dualcontouring::contour(grid, edges, crossings);
    return true;
 }
 

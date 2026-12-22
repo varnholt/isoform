@@ -413,12 +413,12 @@ int runExport(const Arguments& arguments, const NodeLibrary& library)
       std::fprintf(stderr, "the grid would have %.0f million samples: use a coarser --resolution\n", sampleCount(grid) / 1.0e6);
       return exit_problems;
    }
-   if (!sampler.sample(code, grid, error))
+   Mesh mesh;
+   if (!sampler.mesh(code, grid, mesh, error))
    {
       std::fprintf(stderr, "could not sample the shape: %s\n", error.c_str());
       return exit_problems;
    }
-   const Mesh mesh = polygonize(grid);
    if (mesh.triangleCount() == 0)
    {
       std::fprintf(stderr, "the shape produced no triangles\n");
