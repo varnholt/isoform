@@ -235,6 +235,10 @@ bool checkViewport(const TestScene& test, const NodeLibrary& library, const std:
    {
       std::printf("viewport: generator message: %s\n", message.c_str());
    }
+   for (const auto& message : generated.warnings)
+   {
+      std::printf("viewport: generator warning: %s\n", message.c_str());
+   }
    if (!renderer.setScene(generated))
    {
       std::printf("viewport: scene shader failed:\n%s\n", renderer.compileError().c_str());
@@ -291,7 +295,8 @@ bool checkViewport(const TestScene& test, const NodeLibrary& library, const std:
    quad->positions = {*position - x - y, *position + x - y, *position + x + y, *position - x + y};
    quad->faces.push_back({{0, 1, 2, 3}});
    settings.wire = {quad, 2.f};
-   auto renderWire = [&]() {
+   auto renderWire = [&]()
+   {
       renderer.render(image_width, image_height, camera, settings);
       return readTexture(renderer.colorTexture(), image_width, image_height);
    };

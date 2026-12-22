@@ -639,6 +639,19 @@ TEST_CASE(lightsReachTheShaderWithAShadowLimit)
    CHECK(generated.code.find("float obj_" + std::to_string(shape)) != std::string::npos);
 }
 
+TEST_CASE(lightsBeyondTheLimitAreAWarningNotAnError)
+{
+   Fixture f;
+   for (int i = 0; i <= Light::max_in_scene; ++i)
+   {
+      f.scene.insert(f.scene.makeLight(LightType::Point), 0, i + 1);
+   }
+   const auto generated = generateSceneCode(f.scene, f.library, ParameterBinding::Baked);
+   // lights left out are a note for the user, not a reason to stop a print export
+   CHECK(generated.errors.empty());
+   CHECK(generated.warnings.size() == 1);
+}
+
 TEST_CASE(liveLightEditsKeepTheShaderCode)
 {
    Fixture f;
