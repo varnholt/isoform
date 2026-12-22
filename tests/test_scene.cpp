@@ -639,6 +639,32 @@ TEST_CASE(lightsReachTheShaderWithAShadowLimit)
    CHECK(generated.code.find("float obj_" + std::to_string(shape)) != std::string::npos);
 }
 
+TEST_CASE(liveLightEditsKeepTheShaderCode)
+{
+   Fixture f;
+   Scene& scene = f.scene;
+   f.addShape(*f.box);
+   const auto lamp = scene.insert(scene.makeLight(LightType::Point), 0, 1);
+   scene.insert(scene.makeLight(LightType::Directional), 0, 2);
+   const auto before = generateSceneCode(scene, f.library, ParameterBinding::Live);
+   CHECK(before.errors.empty());
+   // live lights sit in the parameter buffer, read through sceneLight(i); their values are not in the code
+   CHECK(before.code.find("SceneLight sceneLight(int i)") != std::string::npos);
+   CHECK(before.code.find("SCENE_LIGHTS") == std::string::npos);
+
+   // moving, recolouring or brightening a light only changes parameter values, not the code
+   scene.find(lamp)->transform.position = glm::vec3(40.0f, 12.0f, 30.0f);
+   scene.find(lamp)->light.color = glm::vec3(1.0f, 0.2f, 0.1f);
+   scene.find(lamp)->light.intensity = 2.5f;
+   const auto after = generateSceneCode(scene, f.library, ParameterBinding::Live);
+   CHECK(after.code == before.code);
+   CHECK(after.parameters != before.parameters);
+
+   // the light count is still part of the code
+   scene.insert(scene.makeLight(LightType::Spot), 0, 3);
+   CHECK(generateSceneCode(scene, f.library, ParameterBinding::Live).code != before.code);
+}
+
 TEST_CASE(sceneCheckNamesHandWrittenMistakes)
 {
    Fixture fixture;
