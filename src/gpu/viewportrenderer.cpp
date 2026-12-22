@@ -218,6 +218,7 @@ struct ViewportRenderer::Impl : ViewTargets
    GLuint parameter_buffer = 0;
    GLuint shading_failure_buffer = 0;  //!< the viewport shader's count of wrongly shaded pixels, for the program in use
    GpuFence shading_failures_ready;    //!< placed after a frame, so the count can be read without waiting
+   double shading_checked_pixels = 0.0;  //!< pixels drawn since the count was last cleared
 
    std::array<ViewTargets, 4> saved;
    int current = 0;
@@ -255,6 +256,7 @@ void ViewportRenderer::Impl::clearShadingFailures()
 {
    static const GLuint none = 0;
    glNamedBufferSubData(shading_failure_buffer, 0, sizeof(none), &none);
+   shading_checked_pixels = 0.0;
 }
 
 void ViewportRenderer::Impl::drawSceneBands(const glm::ivec2& size)
@@ -662,6 +664,7 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
       glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
    }
    _impl->drawSceneBands(scene_size);
+   _impl->shading_checked_pixels += static_cast<double>(scene_size.x) * static_cast<double>(scene_size.y);
    if (!_impl->shading_failures_ready.isPlaced())
    {
       _impl->shading_failures_ready.place();
@@ -706,7 +709,7 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
    _impl->has_frame = true;
 }
 
-std::optional<unsigned> ViewportRenderer::pollShadingFailures(bool wait)
+std::optional<float> ViewportRenderer::pollShadingFailures(bool wait)
 {
    if (!wait && !_impl->shading_failures_ready.reached(false))
    {
@@ -714,7 +717,11 @@ std::optional<unsigned> ViewportRenderer::pollShadingFailures(bool wait)
    }
    GLuint failures = 0;
    glGetNamedBufferSubData(_impl->shading_failure_buffer, 0, sizeof(failures), &failures);
-   return failures;
+   if (_impl->shading_checked_pixels <= 0.0)
+   {
+      return 0.0f;
+   }
+   return static_cast<float>(std::min(1.0, failures / _impl->shading_checked_pixels));
 }
 
 bool ViewportRenderer::isRefining() const

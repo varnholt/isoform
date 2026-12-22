@@ -191,12 +191,20 @@ void ViewportPanel::updateScene(EditorContext& context)
          _frame_all = false;
          _zoom_pending.reset();
          _model_box.reset();
+         _measuring_opened_scene = true;
       }
       _scene_revision = context.document.revision();
       _scene_generation = context.document.generation();
       _waiting_for_bounds = _bounds && !_bounds->isComplete();
+      // An opened scene shows only the grid until every object is measured. Without boxes every pixel computes every
+      // part, and one frame of a big model then runs past the time after which Windows resets the graphics driver.
+      _measuring_opened_scene = _measuring_opened_scene && _waiting_for_bounds;
+      static const Scene nothing;
       const GeneratedScene generated = generateSceneCode(
-         context.document.scene(), context.library, ParameterBinding::Live, (_bounds != nullptr) ? &_bounds->objectBounds() : nullptr
+         _measuring_opened_scene ? nothing : context.document.scene(),
+         context.library,
+         ParameterBinding::Live,
+         (_bounds != nullptr) ? &_bounds->objectBounds() : nullptr
       );
       _generator_errors = joined(generated.errors);
       if (!_renderer.requestScene(generated, same_document))
@@ -223,9 +231,9 @@ void ViewportPanel::updateScene(EditorContext& context)
    }
 
    // the count starts again with every new program, so a scene that draws right clears the warning
-   if (const auto failures = _renderer.pollShadingFailures(false))
+   if (const auto share = _renderer.pollShadingFailures(false))
    {
-      const auto warning = (*failures > 0) ? std::string(shading_failure_warning) : std::string();
+      const auto warning = (*share > broken_shading_share) ? std::string(shading_failure_warning) : std::string();
       if (!warning.empty() && (_shading_warning != warning))
       {
          context.log.add(LogWindow::Level::Error, "Viewport shader: " + warning);

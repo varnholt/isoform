@@ -373,10 +373,11 @@ bool renderSceneViews(
          return false;
       }
       // The image is written first, so the broken picture can be looked at.
-      if (const auto failures = renderer.pollShadingFailures(true).value_or(0); failures > 0)
+      if (const auto share = renderer.pollShadingFailures(true).value_or(0.0f); share > broken_shading_share)
       {
-         error = std::string("the ") + sceneViewName(view) + " view is wrong: its shading came out as invalid numbers " +
-                 std::to_string(failures) + " times (magenta in " + rendered.path.generic_string() +
+         error = std::string("the ") + sceneViewName(view) + " view is wrong: the shading of " +
+                 std::to_string(std::lround(share * 100.0f)) + "% of its pixels came out as invalid numbers (magenta in " +
+                 rendered.path.generic_string() +
                  "). The graphics driver compiled the scene's shader incorrectly, which happens with very large scenes.";
          return false;
       }

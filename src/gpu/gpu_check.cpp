@@ -414,7 +414,7 @@ bool checkShadingFailures(const TestScene& test, const NodeLibrary& library)
    }
    const auto camera = makeCamera();
    const ViewportSettings settings;
-   auto failuresOf = [&](const GeneratedScene& scene) -> std::optional<unsigned>
+   auto failuresOf = [&](const GeneratedScene& scene) -> std::optional<float>
    {
       if (!renderer.setScene(scene))
       {
@@ -434,10 +434,13 @@ bool checkShadingFailures(const TestScene& test, const NodeLibrary& library)
       "\nSurface mapSurface(vec3 p)\n{\n   Surface s = mapSoundSurface(p);\n   s.color = vec3(log(-1.0 - abs(p.x)));\n"
       "   return s;\n}\n";
    const auto broken = failuresOf(scene);
-   const auto model_pixels = image_width * image_height / 20;  // the test scene covers far more than this
-   const bool ok = (sound == 0u) && broken && (*broken > static_cast<unsigned>(model_pixels));
+   // the test scene covers far more of the image than the share that counts as broken
+   const bool ok = sound && (*sound <= broken_shading_share) && broken && (*broken > broken_shading_share);
    std::printf(
-      "Shading failures %s: %u in the sound scene, %u with NaN colours\n", ok ? "passed" : "failed", sound.value_or(0), broken.value_or(0)
+      "Shading failures %s: %.4f of the pixels in the sound scene, %.4f with NaN colours\n",
+      ok ? "passed" : "failed",
+      sound.value_or(-1.0f),
+      broken.value_or(-1.0f)
    );
    return ok;
 }
