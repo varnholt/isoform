@@ -93,6 +93,12 @@ public:
    /// adds another sample, so the caller keeps drawing frames until this is false.
    bool isRefining() const;
 
+   /// \brief returns how often a pixel of the model came out wrongly shaded (NaN or infinite) since the scene
+   /// program last changed, counting every smoothing sample; such pixels show magenta. Only a program the driver compiled wrongly does
+   /// that, and the GL reports nothing then, so callers check this to tell the user. \param wait waits for the frames drawn so far;
+   /// otherwise returns no value until the GPU got past the last frame
+   std::optional<unsigned> pollShadingFailures(bool wait);
+
    /// \brief returns the GL texture holding the last frame, for ImGui::Image (origin bottom left).
    unsigned int colorTexture() const;
 

@@ -13,11 +13,19 @@ uniform int u_hovered_id;
 uniform int u_draft;  // 1: quick shading while modelling (see shadeDraft)
 uniform vec2 u_jitter;  // offset of this sample from the pixel centre, in pixels; the samples are averaged
 
+// Counts the model's pixels whose shading came out NaN or infinite. Only a wrongly compiled program does that, and the
+// GL reports nothing then, so the renderer reads this count to tell the user instead of showing a black model.
+layout(std430, binding = 1) buffer ShadingFailures
+{
+   uint shading_failures;
+};
+
 const float NO_HIT = -1.0;
 
 const vec3 SELECTION_TINT = vec3(1.0, 0.55, 0.12);
 const float SELECTION_TINT_AMOUNT = 0.35;
 const float HOVER_BRIGHTEN = 0.12;
+const vec3 SHADING_FAILURE_COLOR = vec3(1.0, 0.0, 1.0);  // marks the pixels counted in shading_failures
 
 const float GRID_MAJOR_EVERY = 10.0;
 const vec3 GRID_MINOR_COLOR = vec3(0.55, 0.57, 0.62);
@@ -79,6 +87,14 @@ GridCoverage gridCoverage(vec2 ground, float ground_distance, float camera_heigh
    return coverage;
 }
 
+// returns true when every component is a number; tests the exponent bits, which fast-math compilers cannot assume away
+bool isFinite(vec3 v)
+{
+   const uint exponent = 0x7f800000u;
+   uvec3 bits = floatBitsToUint(v) & exponent;
+   return all(notEqual(bits, uvec3(exponent)));
+}
+
 // blends the grid over a display colour
 vec3 drawGrid(vec3 color, GridCoverage coverage)
 {
@@ -133,6 +149,11 @@ void main()
          grid_weight = behind;
       }
       color = toDisplay(lit + behind * background(rd));
+      if (!isFinite(n) || !isFinite(lit) || !isFinite(behind))
+      {
+         atomicAdd(shading_failures, 1u);
+         color = SHADING_FAILURE_COLOR;
+      }
       if ((id == u_hovered_id) && (id != u_selected_id))
       {
          color = mix(color, vec3(1.0), HOVER_BRIGHTEN);

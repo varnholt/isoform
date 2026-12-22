@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <fstream>
 #include <glm/gtc/matrix_transform.hpp>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -400,6 +401,47 @@ bool checkViewport(const TestScene& test, const NodeLibrary& library, const std:
 
 // A ray can leave glass through the back of an opaque part touching it.
 // Toggle the grid at the central pixel to distinguish transmission from a leak.
+// A program the driver compiled wrongly shades the model with invalid numbers and the GL says nothing. The renderer
+// counts such pixels: none for a sound scene, every model pixel when the surface colour is made NaN on purpose.
+bool checkShadingFailures(const TestScene& test, const NodeLibrary& library)
+{
+   ViewportRenderer renderer;
+   std::string error;
+   if (!renderer.initialize(error))
+   {
+      std::printf("shading failures: initialize failed:\n%s\n", error.c_str());
+      return false;
+   }
+   const auto camera = makeCamera();
+   const ViewportSettings settings;
+   auto failuresOf = [&](const GeneratedScene& scene) -> std::optional<unsigned>
+   {
+      if (!renderer.setScene(scene))
+      {
+         std::printf("shading failures: scene shader failed:\n%s\n", renderer.compileError().c_str());
+         return std::nullopt;
+      }
+      renderer.render(image_width, image_height, camera, settings);
+      return renderer.pollShadingFailures(true);
+   };
+
+   auto scene = generateSceneCode(test.scene, library, ParameterBinding::Live);
+   const auto sound = failuresOf(scene);
+   // log of a negative number is NaN, which the compiler cannot fold away because it depends on the point
+   const std::string entry = "Surface mapSurface(vec3 p)";
+   scene.code.replace(scene.code.find(entry), entry.size(), "Surface mapSoundSurface(vec3 p)");
+   scene.code +=
+      "\nSurface mapSurface(vec3 p)\n{\n   Surface s = mapSoundSurface(p);\n   s.color = vec3(log(-1.0 - abs(p.x)));\n"
+      "   return s;\n}\n";
+   const auto broken = failuresOf(scene);
+   const auto model_pixels = image_width * image_height / 20;  // the test scene covers far more than this
+   const bool ok = (sound == 0u) && broken && (*broken > static_cast<unsigned>(model_pixels));
+   std::printf(
+      "Shading failures %s: %u in the sound scene, %u with NaN colours\n", ok ? "passed" : "failed", sound.value_or(0), broken.value_or(0)
+   );
+   return ok;
+}
+
 bool checkGlassGrid(const NodeLibrary& library)
 {
    ViewportRenderer renderer;
@@ -1428,6 +1470,7 @@ int main(int argc, char** argv)
    ok = bounds_worker && ok;
    ok = checkLibraryCompiles(library) && ok;
    ok = checkViewport(test, library, folder) && ok;
+   ok = checkShadingFailures(test, library) && ok;
    ok = checkGlassGrid(library) && ok;
    ok = checkVolumeSlabs() && ok;
    ok = checkMesh(test, library) && ok;

@@ -109,6 +109,7 @@ private:
    int _scene_revision = -1;
    int _scene_generation = -1;
    std::string _scene_error;
+   std::string _shading_warning;      //!< set while the program in use shades pixels wrongly (see pollShadingFailures)
    std::string _generator_errors;     //!< problems of the requested scene code, shown once it is in use
    std::optional<int> _zoom_pending;  //!< zoom extents waits for the measured boxes instead of measuring itself
    Drag _drag = Drag::None;

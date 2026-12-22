@@ -22,6 +22,13 @@ namespace
 {
 constexpr auto glsl_version = "#version 450\n";
 
+// NVIDIA's compiler inlines every function by default. For a scene of a few hundred parts it then builds a wrong
+// viewport program without reporting anything: the march still finds the model, but its normals come out as NaN and
+// it shades black. Keeping function calls as calls avoids that at a small cost in speed. Other drivers ignore the
+// pragma. The volume and cell samplers leave it out: with it they ran much slower and, on the same driver, measured
+// boxes that left parts of a model out.
+constexpr auto scene_glsl_header = "#version 450\n#pragma optionNV(inline none)\n";
+
 // #line restarts the line count for each part, so a line number in the compiler log is the line within that part.
 // The source number names the part: 1 the generated scene code, 2 shading.glsl, 3 viewport.glsl (some drivers
 // print the index of the source string instead, which is one higher)
@@ -30,10 +37,16 @@ constexpr auto shading_line = "\n#line 1 2\n";
 constexpr auto viewport_main_line = "\n#line 1 3\n";
 
 constexpr GLint scene_parameter_binding = 0;
+constexpr GLint shading_failure_binding = 1;
 constexpr GLuint scene_color_unit = 0;
 constexpr GLuint scene_pick_unit = 1;
 constexpr GLsizei fullscreen_triangle_vertices = 3;
 constexpr int pick_channels = 4;
+
+// Windows resets the graphics driver when one submission keeps the GPU busy for about two seconds, and a single
+// frame of a big scene can take longer. The scene pass is drawn in bands of at most this many pixels, each flushed
+// on its own, so every submission stays short.
+constexpr int max_band_pixels = 1 << 16;
 
 // A still view keeps adding samples offset by a fraction of a pixel and averages them, which smooths edges. Each
 // sample is one more raymarch of the whole image, drawn one per editor frame.
@@ -84,7 +97,7 @@ void startSceneBuild(ProgramBuild& build, const std::string& code)
    const auto viewport_main = embeddedText("shaders/viewport.glsl");
    const auto fullscreen = embeddedText("shaders/fullscreen.glsl");
    build.startGraphics(
-      {glsl_version, fullscreen}, {glsl_version, scene_code_line, code, shading_line, shading, viewport_main_line, viewport_main}
+      {glsl_version, fullscreen}, {scene_glsl_header, scene_code_line, code, shading_line, shading, viewport_main_line, viewport_main}
    );
 }
 
@@ -203,6 +216,8 @@ struct ViewportRenderer::Impl : ViewTargets
 
    GLuint vertex_array = 0;
    GLuint parameter_buffer = 0;
+   GLuint shading_failure_buffer = 0;  //!< the viewport shader's count of wrongly shaded pixels, for the program in use
+   GpuFence shading_failures_ready;    //!< placed after a frame, so the count can be read without waiting
 
    std::array<ViewTargets, 4> saved;
    int current = 0;
@@ -213,6 +228,8 @@ struct ViewportRenderer::Impl : ViewTargets
    bool compileScene(SceneShader& shader, const std::string& code, std::string& log);
    void resizeTargets(const glm::ivec2& scene, const glm::ivec2& output);
    void uploadParameters(const std::vector<float>& parameters);
+   void clearShadingFailures();
+   void drawSceneBands(const glm::ivec2& size);
    glm::ivec2 sceneTexel(int x, int y) const;
    std::array<GLfloat, pick_channels> readPick(int x, int y) const;
    void release();
@@ -231,6 +248,26 @@ void ViewportRenderer::Impl::activate(SceneShader shader)
       recent.push_back(std::move(scene_shader));
    }
    scene_shader = std::move(shader);
+   clearShadingFailures();
+}
+
+void ViewportRenderer::Impl::clearShadingFailures()
+{
+   static const GLuint none = 0;
+   glNamedBufferSubData(shading_failure_buffer, 0, sizeof(none), &none);
+}
+
+void ViewportRenderer::Impl::drawSceneBands(const glm::ivec2& size)
+{
+   const auto band_rows = std::max(1, max_band_pixels / size.x);
+   glEnable(GL_SCISSOR_TEST);
+   for (auto y = 0; y < size.y; y += band_rows)
+   {
+      glScissor(0, y, size.x, std::min(band_rows, size.y - y));
+      glDrawArrays(GL_TRIANGLES, 0, fullscreen_triangle_vertices);
+      glFlush();
+   }
+   glDisable(GL_SCISSOR_TEST);
 }
 
 bool ViewportRenderer::Impl::reuse(const GeneratedScene& scene)
@@ -390,6 +427,10 @@ void ViewportRenderer::Impl::release()
    {
       glDeleteBuffers(1, &parameter_buffer);
    }
+   if (shading_failure_buffer != 0)
+   {
+      glDeleteBuffers(1, &shading_failure_buffer);
+   }
    glDeleteBuffers(1, &wire_buffer);
    wire_buffer = 0;
    uploaded.reset();
@@ -400,6 +441,7 @@ void ViewportRenderer::Impl::release()
    scene_framebuffer = 0;
    output_framebuffer = 0;
    parameter_buffer = 0;
+   shading_failure_buffer = 0;
    vertex_array = 0;
 }
 
@@ -430,6 +472,9 @@ bool ViewportRenderer::initialize(std::string& error, bool background, Output ou
    }
    glCreateVertexArrays(1, &_impl->vertex_array);
    glCreateBuffers(1, &_impl->parameter_buffer);
+   glCreateBuffers(1, &_impl->shading_failure_buffer);
+   glNamedBufferData(_impl->shading_failure_buffer, sizeof(GLuint), nullptr, GL_DYNAMIC_READ);
+   _impl->clearShadingFailures();
    _impl->mode = output;
    _impl->select(0);
    _impl->uploadParameters({});
@@ -604,6 +649,7 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
    const auto offset = sampleOffset(sample);
    glProgramUniform2f(scene_program, scene_uniforms.jitter, offset.x, offset.y);
    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, scene_parameter_binding, _impl->parameter_buffer);
+   glBindBufferBase(GL_SHADER_STORAGE_BUFFER, shading_failure_binding, _impl->shading_failure_buffer);
    glBindFramebuffer(GL_FRAMEBUFFER, _impl->scene_framebuffer);
    glViewport(0, 0, scene_size.x, scene_size.y);
    glUseProgram(scene_program);
@@ -615,7 +661,11 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
       glBlendColor(0.0f, 0.0f, 0.0f, 1.0f / static_cast<float>(sample + 1));
       glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
    }
-   glDrawArrays(GL_TRIANGLES, 0, fullscreen_triangle_vertices);
+   _impl->drawSceneBands(scene_size);
+   if (!_impl->shading_failures_ready.isPlaced())
+   {
+      _impl->shading_failures_ready.place();
+   }
    if (sample > 0)
    {
       glDisablei(GL_BLEND, 0);
@@ -654,6 +704,17 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
 
    _impl->last_inverse_view_projection = inverse_view_projection;
    _impl->has_frame = true;
+}
+
+std::optional<unsigned> ViewportRenderer::pollShadingFailures(bool wait)
+{
+   if (!wait && !_impl->shading_failures_ready.reached(false))
+   {
+      return std::nullopt;
+   }
+   GLuint failures = 0;
+   glGetNamedBufferSubData(_impl->shading_failure_buffer, 0, sizeof(failures), &failures);
+   return failures;
 }
 
 bool ViewportRenderer::isRefining() const
