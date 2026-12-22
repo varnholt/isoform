@@ -347,6 +347,82 @@ TEST_CASE(outlinePointsAreSavedAndEditedWithoutRecompiling)
    CHECK(generateSceneCode(f.scene, f.library, ParameterBinding::Live).code == curved.code);
 }
 
+TEST_CASE(outlineInsertSplitsBezierEdgesWithoutChangingTheCurve)
+{
+   // a corner, a cubic edge to the next corner, and two straight edges back
+   const std::vector<glm::vec3> base = {
+      {0.0f, 0.0f, 0.0f},
+      {10.0f, -20.0f, outlinecurve::handle},
+      {20.0f, -20.0f, outlinecurve::handle},
+      {30.0f, 0.0f, 0.0f},
+      {30.0f, 30.0f, 0.0f},
+      {0.0f, 30.0f, 0.0f}
+   };
+   const auto before = outlinecurve::pieces(base);
+   const auto sameCurve = [&](const std::vector<glm::vec3>& other)
+   {
+      const auto pieces = outlinecurve::pieces(other);
+      for (int x = 0; x <= 30; x += 2)
+      {
+         for (int y = -10; y <= 30; y += 2)
+         {
+            const glm::vec2 p(static_cast<float>(x), static_cast<float>(y));
+            if (std::abs(outlinecurve::signedDistance(before, p) - outlinecurve::signedDistance(pieces, p)) > 0.2f)
+            {
+               return false;
+            }
+         }
+      }
+      return true;
+   };
+
+   // clicking the cubic edge near its middle splits it at the nearest curve point and keeps the shape
+   auto points = base;
+   const int index = outlinecurve::insertOnEdge(points, 0, {15.0f, -15.0f});
+   CHECK(index == 3);
+   if (index >= 0)
+   {
+      CHECK(points[static_cast<std::size_t>(index)].z != outlinecurve::handle);
+      CHECK(glm::length(glm::vec2(points[static_cast<std::size_t>(index)]) - glm::vec2(15.0f, -15.0f)) < 2.0f);
+   }
+   CHECK(points.size() == base.size() + 3);
+   CHECK(sameCurve(points));
+
+   // the halfway insert on a curved edge also keeps the shape, at the middle of the curve
+   auto halfway = base;
+   const int middle = outlinecurve::insertHalfway(halfway, 0);
+   CHECK(middle == 3);
+   if (middle >= 0)
+   {
+      CHECK(std::abs(glm::vec2(halfway[static_cast<std::size_t>(middle)]).x - 15.0f) < 0.01f);
+      CHECK(std::abs(glm::vec2(halfway[static_cast<std::size_t>(middle)]).y - (-15.0f)) < 0.01f);
+   }
+   CHECK(sameCurve(halfway));
+
+   // a quadratic edge splits into two quadratic edges
+   const std::vector<glm::vec3> quadratic = {
+      {0.0f, 0.0f, 0.0f}, {15.0f, 15.0f, outlinecurve::handle}, {30.0f, 0.0f, 0.0f}, {15.0f, -10.0f, 0.0f}
+   };
+   const auto before_quad = outlinecurve::pieces(quadratic);
+   auto split = quadratic;
+   const int quad_index = outlinecurve::insertOnEdge(split, 0, {15.0f, 7.5f});
+   CHECK(quad_index == 2);
+   CHECK(split.size() == quadratic.size() + 2);
+   if (quad_index >= 0)
+   {
+      const auto pieces = outlinecurve::pieces(split);
+      CHECK(std::abs(outlinecurve::signedDistance(pieces, {15.0f, 7.5f})) < 0.05f);
+      CHECK(std::abs(outlinecurve::signedDistance(before_quad, {15.0f, 7.5f})) < 0.05f);
+      CHECK(std::abs(outlinecurve::signedDistance(pieces, {5.0f, 5.0f}) - outlinecurve::signedDistance(before_quad, {5.0f, 5.0f})) < 0.2f);
+   }
+
+   // a straight edge still takes the point where it was clicked
+   auto straight = base;
+   const int straight_index = outlinecurve::insertOnEdge(straight, 3, {30.0f, 12.0f});
+   CHECK(straight_index == 4);
+   CHECK(straight[4] == glm::vec3(30.0f, 12.0f, outlinecurve::smooth));
+}
+
 TEST_CASE(smoothOutlinePointsLieOnTheOutline)
 {
    // a rounded corner pulls the outline inside its point; a smooth point keeps it there
