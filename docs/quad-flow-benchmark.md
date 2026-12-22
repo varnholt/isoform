@@ -140,3 +140,50 @@ and the cutouts 1.3507 → 1.3495. Neither grip had flipped UV triangles
 with these seams. One nonpositive UV triangle remained around the
 cutouts in each export. This is a fragmented diagnostic unwrap, with
 no meaningful improvement in distortion or guarantee against overlap.
+
+### Opening continuity
+
+Run `python -B tools/deck_rims.py deck.obj --object 1_Steam_Deck` on
+the untransformed example. Select only the sampled shell, or omit
+`--object` for a sampled-only file. The tool uses the coordinates of the
+example's pockets. It follows polygon edges with at least 20° of normal
+change and checks the endpoints and quarter points against the XY rim.
+For each opening it chooses the shortest closed path crossing a ray
+from the centre exactly once, in the tightest successful band. Both
+exports have a path at 0.35 mm for every tested opening except the B
+well, which requires the 1.15 mm band. These are projected paths within
+a depth window. A path can follow the bottom of a pocket.
+
+The following percentages are weighted by 3D path length. They show
+whether one or both incident faces are quads. They cannot establish
+that the adjacent quads themselves form a complete supporting strip.
+
+| Opening | At least one quad | Two quads |
+| --- | ---: | ---: |
+| Screen | 27.7% → 28.5% | 0.9% → 0.9% |
+| Left pad | 68.8% → 68.8% | 13.7% → 13.7% |
+| Right pad | 69.7% → 69.7% | 9.1% → 9.1% |
+| A | 44.4% → 40.2% | 8.4% → 8.4% |
+| B | 44.7% → 44.7% | 4.1% → 4.1% |
+| X | 37.4% → 37.4% | 8.5% → 11.3% |
+| Y | 53.8% → 57.8% | 15.0% → 10.8% |
+
+For the general bore fixture, the core test separately checks for
+nonzero winding on visible edges within one cell of both circular
+rims. A small cycle adjacent to the opening cannot satisfy this check.
+
+### UV fold and overlap checks
+
+Two triangles had nonpositive UV orientation in each full shell with
+the 5,297-edge layout. Marking the longest remaining uncut edge of each
+affected baseline triangle as a seam and applying both cuts to both
+exports removed the inversions. At 5,299 seams the p95 checker ratios
+were 1.1885 → 1.1878 on the left grip, 1.1427 → 1.1403 on the right
+and 1.3494 → 1.3457 around the cutouts.
+
+A separate triangle intersection test projected UV triangles onto the
+six unit edge normals of each candidate pair. Pairs with more than
+1e-9 UV units of interval overlap on every axis counted as overlapping.
+The 5,297-edge layout had 271 → 274 overlapping pairs. At 5,299 edges
+there were still 266 → 269. Removing folds alone does not make these
+layouts suitable for texturing.

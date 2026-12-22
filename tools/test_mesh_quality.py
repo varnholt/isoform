@@ -1,5 +1,6 @@
 import unittest
 
+from deck_rims import rim
 from mesh_quality import measure, read_obj
 
 
@@ -37,6 +38,22 @@ class MeshQualityTests(unittest.TestCase):
     def test_crease_is_excluded(self):
         self.vertices[4:] = [(1, 0, 3), (1, 1, 3)]
         self.assertIsNone(measure(self.vertices, self.faces)["adjacent_area_ratio_p95"])
+
+    def test_rim_requires_a_complete_cycle_around_the_opening(self):
+        points = [(-1, -1, 0), (1, -1, 0), (1, 1, 0), (-1, 1, 0)]
+        edges = [(0, 1, 2), (1, 2, 1), (2, 3, 0), (3, 0, 2)]
+
+        def check(path):
+            return rim(points, path, 0, 0, 1, 1, 0, -0.5, 0.1)
+
+        self.assertEqual(check(edges), (8, 0.5, 0.75))
+        self.assertIsNone(check(edges[:-1]))
+        # A chord across the middle cannot substitute for a missing side.
+        self.assertIsNone(check(edges[:2] + [(0, 2, 2)]))
+        # A small cycle crossing the reference ray twice does not enclose the hole.
+        points[:] = [(0.96, -0.2, 0), (1.04, -0.2, 0),
+                     (1.04, 0.2, 0), (0.96, 0.2, 0)]
+        self.assertIsNone(check(edges))
 
     def test_filter_and_relative_indices(self):
         obj = "v 0 0 0\nv 12 0 0\nv 0 1 0\no skip\nf 1 2 3\no shell\nf -3//1 -2//1 -1//1"

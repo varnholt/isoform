@@ -52,6 +52,62 @@ DistanceGrid fixtureGrid(int shape, float step, float shift)
    return grid;
 }
 
+// A closed mesh can still hide a section of the rim inside a quad.
+// Follow only visible edges near the known opening. Integrate the signed
+// turn about its axis so that a small cycle on one side cannot pass.
+bool wrapsBore(const PolygonMesh& mesh, float height, float tolerance)
+{
+   const auto& p = mesh.positions;
+   std::vector<std::vector<uint32_t>> ring(p.size());
+   auto nearRim = [&](glm::vec3 q) { return std::hypot(glm::length(glm::vec2(q)) - 2.37f, q.z - height) <= tolerance; };
+   for (const auto& face : mesh.faces)
+   {
+      const auto& v = face.corners;
+      const int count = face.quad() ? 4 : 3;
+      for (int j = 0; j < count; ++j)
+      {
+         const auto a = v[j], b = v[(j + 1) % count];
+         if (nearRim(p[a]) && nearRim(p[b]) && nearRim((p[a] + p[b]) * 0.5f))
+         {
+            ring[a].push_back(b);
+            ring[b].push_back(a);
+         }
+      }
+   }
+   std::vector<bool> visited(p.size());
+   std::vector<double> phase(p.size());
+   for (uint32_t start = 0; start < p.size(); ++start)
+   {
+      if (visited[start] || ring[start].empty())
+      {
+         continue;
+      }
+      std::vector<uint32_t> todo{start};
+      visited[start] = true;
+      while (!todo.empty())
+      {
+         const auto a = todo.back();
+         todo.pop_back();
+         for (auto b : ring[a])
+         {
+            const glm::dvec2 u(p[a]), v(p[b]);
+            const auto next = phase[a] + std::atan2(u.x * v.y - u.y * v.x, glm::dot(u, v));
+            if (!visited[b])
+            {
+               phase[b] = next;
+               visited[b] = true;
+               todo.push_back(b);
+            }
+            else if (std::abs(next - phase[b]) > 6.)
+            {
+               return true;
+            }
+         }
+      }
+   }
+   return false;
+}
+
 void report(const PolygonMesh& mesh, int shape, float step, float shift, const char* label = "baseline")
 {
    std::set<std::pair<uint32_t, uint32_t>> edges;
@@ -415,6 +471,11 @@ TEST_CASE(quadFlowPreservesCreasesAndCoverage)
       CHECK(result->mesh.triangleCount() < original.triangleCount());
       if (flow)
       {
+         if (shape == 2)
+         {
+            CHECK(wrapsBore(*flow, 5.31f, grid.cell_size));
+            CHECK(wrapsBore(*flow, -5.31f, grid.cell_size));
+         }
          report(*flow, shape, 1, 0.15f, "flow");
       }
    }
