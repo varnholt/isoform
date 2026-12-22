@@ -49,6 +49,33 @@ TEST_CASE(planarQuadBandReplacesFansWithoutOpeningTheBore)
    }
    const auto source = fans.triangulate();
    CHECK(source.isWatertight());
+   const auto patches = findPlanarBands(source);
+   CHECK(patches.size() == 2);
+   for (const auto& patch : patches)
+   {
+      if (patch.triangles.size() != 4 * n)
+      {
+         continue;
+      }
+      CHECK(std::is_permutation(outer.begin(), outer.end(), patch.outer.begin(), patch.outer.end()));
+      CHECK(std::is_permutation(inner.begin(), inner.end(), patch.inner.begin(), patch.inner.end()));
+      auto automatic = source;
+      automatic.indices.resize(3 * 6 * n);
+      for (auto face : patch.faces)
+      {
+         auto [a, b, c, d] = face.corners;
+         automatic.indices.insert(automatic.indices.end(), {a, b, c, a, c, d});
+      }
+      CHECK(automatic.isWatertight());
+      CHECK(std::abs(automatic.volume() - source.volume()) < 1.e-4);
+   }
+   CHECK(std::count_if(patches.begin(), patches.end(), [](const auto& p) { return p.triangles.size() == 4 * n; }) == 1);
+   auto open = source;
+   open.indices.resize(open.indices.size() - 3);
+   CHECK(findPlanarBands(open).empty());
+   auto reversed = source;
+   std::swap(reversed.indices[0], reversed.indices[1]);
+   CHECK(findPlanarBands(reversed).empty());
    std::rotate(inner.begin(), inner.begin() + 5, inner.end());
    const auto aligned = planarQuadBand(plate.positions, outer, inner, 2 * n);
    std::reverse(inner.begin(), inner.end());

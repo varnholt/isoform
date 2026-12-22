@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <glm/geometric.hpp>
+#include <map>
 
 std::expected<std::vector<PolygonFace>, std::string> planarQuadBand(
    std::span<const glm::vec3> positions,
@@ -124,6 +125,161 @@ std::expected<std::vector<PolygonFace>, std::string> planarQuadBand(
    if (result.empty())
    {
       return std::unexpected("No convex strip fits the boundaries");
+   }
+   return result;
+}
+
+std::vector<PlanarBandCandidate> findPlanarBands(const Mesh& mesh)
+{
+   using V = glm::dvec3;
+   using Edge = std::pair<uint32_t, uint32_t>;
+   const auto count = mesh.triangleCount();
+   if (mesh.indices.size() % 3 || !count)
+   {
+      return {};
+   }
+   auto corner = [&](size_t t, size_t k) { return mesh.indices[3 * t + k % 3]; };
+   auto point = [&](uint32_t i) { return V(mesh.positions[i]); };
+   std::map<Edge, size_t> owners;
+   std::vector<V> normals;
+   for (size_t t = 0; t < count; ++t)
+   {
+      for (size_t k = 0; k < 3; ++k)
+      {
+         auto a = corner(t, k), b = corner(t, k + 1);
+         if (a >= mesh.positions.size() || !owners.emplace(Edge{a, b}, t).second)
+         {
+            return {};
+         }
+      }
+      auto p = point(corner(t, 0));
+      auto n = glm::cross(point(corner(t, 1)) - p, point(corner(t, 2)) - p);
+      auto length = glm::length(n);
+      if (!std::isfinite(length) || length == 0)
+      {
+         return {};
+      }
+      normals.push_back(n / length);
+   }
+   std::vector<std::array<size_t, 3>> adjacent(count);
+   for (size_t t = 0; t < count; ++t)
+   {
+      for (size_t k = 0; k < 3; ++k)
+      {
+         auto other = owners.find({corner(t, k + 1), corner(t, k)});
+         if (other == owners.end())
+         {
+            return {};
+         }
+         adjacent[t][k] = other->second;
+      }
+   }
+   std::vector<PlanarBandCandidate> result;
+   std::vector<size_t> region(count, count);
+   for (size_t seed = 0; seed < count; ++seed)
+   {
+      if (region[seed] != count)
+      {
+         continue;
+      }
+      PlanarBandCandidate patch;
+      region[seed] = seed;
+      patch.triangles.push_back(seed);
+      // Compare to the seed plane so a succession of shallow turns cannot wrap a bevel.
+      const auto origin = point(corner(seed, 0));
+      auto coplanar = [&](size_t t)
+      {
+         if (glm::dot(normals[t], normals[seed]) < 1. - 1.e-10)
+         {
+            return false;
+         }
+         for (size_t k = 0; k < 3; ++k)
+         {
+            if (std::abs(glm::dot(point(corner(t, k)) - origin, normals[seed])) > 1.e-5)
+            {
+               return false;
+            }
+         }
+         return true;
+      };
+      for (size_t i = 0; i < patch.triangles.size(); ++i)
+      {
+         for (auto t : adjacent[patch.triangles[i]])
+         {
+            if (region[t] == count && coplanar(t))
+            {
+               region[t] = seed;
+               patch.triangles.push_back(t);
+            }
+         }
+      }
+      if (patch.triangles.size() < 6)
+      {
+         continue;
+      }
+      std::map<uint32_t, uint32_t> next;
+      bool valid = true;
+      for (auto t : patch.triangles)
+      {
+         for (size_t k = 0; k < 3; ++k)
+         {
+            if (region[adjacent[t][k]] != seed && !next.emplace(corner(t, k), corner(t, k + 1)).second)
+            {
+               valid = false;
+            }
+         }
+      }
+      if (!valid || next.size() > 1024)
+      {
+         continue;
+      }
+      auto trace = [&](auto& loop)
+      {
+         if (next.empty())
+         {
+            return false;
+         }
+         auto id = next.begin()->first;
+         do
+         {
+            auto it = next.find(id);
+            if (it == next.end())
+            {
+               return false;
+            }
+            loop.push_back(id);
+            id = it->second;
+            next.erase(it);
+         } while (id != loop.front());
+         return true;
+      };
+      if (!trace(patch.outer) || !trace(patch.inner) || !next.empty())
+      {
+         continue;
+      }
+      auto orientation = [&](const auto& loop)
+      {
+         V n(0);
+         for (size_t i = 0; i < loop.size(); ++i)
+         {
+            n += glm::cross(point(loop[i]) - origin, point(loop[(i + 1) % loop.size()]) - origin);
+         }
+         return glm::dot(n, normals[seed]);
+      };
+      if (orientation(patch.outer) < 0)
+      {
+         std::swap(patch.outer, patch.inner);
+      }
+      if (orientation(patch.outer) <= 0 || orientation(patch.inner) >= 0)
+      {
+         continue;
+      }
+      auto faces = planarQuadBand(mesh.positions, patch.outer, patch.inner, patch.triangles.size());
+      if (faces)
+      {
+         patch.faces = std::move(*faces);
+         result.push_back(std::move(patch));
+      }
    }
    return result;
 }

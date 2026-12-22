@@ -25,20 +25,19 @@ old faces. In `tests/test_quadband.cpp` the fixture supplies both rings
 and assembles a plate with 16 quads in place of 64 fan triangles. The
 test verifies winding, volume, watertightness and a lower runtime count.
 
-**Next checkpoint** â€” start with the fan fixture in the test. Give the
-extractor only its triangle mesh and a seed face. Compare both recovered
-rings against the known loops up to rotation and reversal. Do not rely on
-the fixture's vertex numbering or on the Deck's dimensions.
+**Whole Deck checkpoint** — `findPlanarBands` scans a closed triangle
+mesh and returns candidate faces plus source triangle IDs. The full
+assembly comparison in the benchmark found no casing candidates.
+Keep the detector off the editor path. The earlier manually supplied
+trackpad contours do not exist as matching loops in the sampled shell.
 
-1. Extract boundaries from connected coplanar triangle regions bounded
-   by creases. Reject branches, multiple holes, ambiguous projections and
-   incompatible counts. Keep the original patch on any failure.
-2. Validate against the sampled surface before using the replacement.
-   Check source deviation, silhouette, hard cuts, winding, internal
-   intersections, manifold incidence, unchanged exterior boundaries and
-   runtime triangle count. Never spend the remaining budget just to fill it.
-3. Only then try the full Deck, followed by unequal counts and curved
-   grips. A planar two-loop proof does not solve the multi-opening casing.
+**Next checkpoint** — extract open crease chains along the long side
+wall. Compare opposing chains by arclength and measure where their
+sampling diverges. Test on a bevelled wall with unequal counts before
+trying a local replacement. Preserve the exterior boundary, validate
+source deviation, silhouette, winding, intersections, manifold incidence
+and triangle budget. Compare complete meshes including both grips.
+Do not spend unused triangles just to reach the ceiling.
 
 Keep one verified change per commit. Update this section in the same commit
 whenever the next starting point changes. Record a failing command and

@@ -170,3 +170,21 @@ six unit edge normals of each candidate pair. Pairs with more than
 The 5,297-edge layout had 271 → 274 overlapping pairs. At 5,299 edges
 there were still 266 → 269. Removing folds alone does not make these
 layouts suitable for texturing.
+
+## Automatic planar bands on the full assembly
+
+With the row continuity settings above, a local editor experiment ran
+`findPlanarBands` on the triangulated Quad Flow result before drawing.
+Of 23,606 triangles, 640 belonged to ten eligible planar rings, five per
+stick. None belonged to the casing. The detector requires a connected
+planar region with exactly two strictly convex nested boundary loops
+of equal size. The earlier trackpad preview supplied artificial loops.
+
+For comparison, mark each candidate's source triangles. Walk the original
+polygons in order, counting two triangles per quad. Reject a partially
+marked quad. Keep all unmarked polygons and append the candidate faces
+using the original positions. Both full assemblies were watertight with
+23,606 triangles and zero measured volume difference. Sorting faces after
+rotating each quad to start at its lowest vertex index gave identical
+oriented polygon lists. The two full-view PNGs were byte-identical.
+This experiment gives no support for enabling the pass in the editor.
