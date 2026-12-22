@@ -15,6 +15,7 @@
 #include "editor/profileplane.h"
 #include "editor/settings.h"
 #include "gpu/scenebounds.h"
+#include "gpu/viewportrenderer.h"
 
 /// \brief window titles of the docked panels; the dock layout places windows by these names.
 namespace panel_names
@@ -51,6 +52,7 @@ struct EditorContext
    std::string create_type_id;              //!< primitive or profile the drag-creation tool places
    BooleanMode create_mode = BooleanMode::Union;
    bool show_retopology = false;
+   WireOverlay wire;
    bool show_references = false;
    profileplane::Plane profile_plane = profileplane::Plane::XY;  //!< the plane new 2D profiles are drawn on
    const SceneBounds* scene_bounds = nullptr;                    //!< measured object boxes, for sizes and framing

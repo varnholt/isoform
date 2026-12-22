@@ -13,6 +13,7 @@
 
 #include "core/embeddedfiles.h"
 #include "core/scene.h"
+#include "core/retopology.h"
 #include "gpu/gl.h"
 #include "gpu/latestshaderbuild.h"
 #include "gpu/shaderprogram.h"
@@ -158,6 +159,11 @@ struct ViewportRenderer::Impl : ViewTargets
    LatestShaderBuild background{startSceneBuild};
    std::vector<float> background_parameters;  //!< parameters for the code being built, uploaded when it is ready
    ShaderProgram composite_program;
+   ShaderProgram wire_program;
+   GLuint wire_buffer = 0;
+   GLsizei wire_count = 0;
+   std::weak_ptr<const PolygonMesh> uploaded;
+   void drawWire(const WireOverlay&, const glm::mat4&, const glm::mat4&, glm::ivec2);
    CompositeUniforms composite_uniforms;
    std::string failed_code;  //!< code of the last failed compile, so it is not retried every frame
    std::string compile_error;
@@ -332,6 +338,9 @@ void ViewportRenderer::Impl::release()
    {
       glDeleteBuffers(1, &parameter_buffer);
    }
+   glDeleteBuffers(1, &wire_buffer);
+   wire_buffer = 0;
+   uploaded.reset();
    if (vertex_array != 0)
    {
       glDeleteVertexArrays(1, &vertex_array);
@@ -379,6 +388,11 @@ bool ViewportRenderer::initialize(std::string& error, bool background, Output ou
       return true;
    }
 
+   glCreateBuffers(1, &_impl->wire_buffer);
+   if (!_impl->wire_program.buildGraphics({glsl_version, embeddedText("shaders/wirevertex.glsl")}, {glsl_version, embeddedText("shaders/wirefragment.glsl")}, error))
+   {
+      return false;
+   }
    const auto fullscreen = embeddedText("shaders/fullscreen.glsl");
    const auto composite = embeddedText("shaders/viewportcomposite.glsl");
    if (!_impl->composite_program.buildGraphics({glsl_version, fullscreen}, {glsl_version, composite}, error))
@@ -551,6 +565,7 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
       glUseProgram(composite_program);
       glDrawArrays(GL_TRIANGLES, 0, fullscreen_triangle_vertices);
 
+      _impl->drawWire(settings.wire, camera.projection * camera.view, inverse_view_projection, output_size);
       glBindTextureUnit(scene_color_unit, 0);
       glBindTextureUnit(scene_pick_unit, 0);
    }
@@ -598,4 +613,47 @@ std::optional<glm::vec3> ViewportRenderer::pickPosition(int x, int y) const
    const auto ndc = pixel_center / glm::vec2(_impl->scene_size) * 2.0f - 1.0f;
    const auto [origin, direction] = rayThrough(_impl->last_inverse_view_projection, ndc);
    return origin + direction * distance;
+}
+
+void ViewportRenderer::Impl::drawWire(const WireOverlay& wire, const glm::mat4& vp, const glm::mat4& inverse, glm::ivec2 size)
+{
+   if (!wire.mesh || wire.opacity <= 0 || wire.mesh->faces.empty())
+   {
+      return;
+   }
+   if (uploaded.lock() != wire.mesh)
+   {
+      std::vector<glm::vec4> vertices;
+      vertices.reserve(wire.mesh->faces.size() * 6);
+      for (const auto& face : wire.mesh->faces)
+      {
+         auto [a, b, c, d] = face.corners;
+         for (auto index : {a, b, c})
+         {
+            vertices.emplace_back(wire.mesh->positions[index], face.quad() ? 0.f : 1.f);
+         }
+         // Both halves have the hidden diagonal opposite their second corner.
+         if (face.quad())
+         {
+            for (auto index : {c, d, a})
+            {
+               vertices.emplace_back(wire.mesh->positions[index], 0.f);
+            }
+         }
+      }
+      glNamedBufferData(wire_buffer, vertices.size() * sizeof(glm::vec4), vertices.data(), GL_DYNAMIC_DRAW);
+      wire_count = static_cast<GLsizei>(vertices.size());
+      uploaded = wire.mesh;
+   }
+   const auto program = wire_program.id();
+   glProgramUniformMatrix4fv(program, 0, 1, GL_FALSE, glm::value_ptr(vp));
+   glProgramUniformMatrix4fv(program, 1, 1, GL_FALSE, glm::value_ptr(inverse));
+   glProgramUniform2f(program, 2, static_cast<float>(size.x), static_cast<float>(size.y));
+   glProgramUniform1f(program, 3, wire.tolerance);
+   glProgramUniform1i(program, 4, wire.diagonals);
+   glProgramUniform1f(program, 5, wire.opacity);
+   glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, wire_buffer);
+   glUseProgram(program);
+   glDrawArrays(GL_TRIANGLES, 0, wire_count);
+   glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, 0);
 }

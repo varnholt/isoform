@@ -104,7 +104,7 @@ void RetopologyPanel::preview()
    }
    if (_dirty)
    {
-      const auto& m = _result.mesh;
+      const auto& m = *_result.mesh;
       V lo = m.positions.front(), hi = lo;
       for (auto p : m.positions)
       {
@@ -217,8 +217,8 @@ void RetopologyPanel::start(EditorContext& context, VolumeSampler& sampler)
          {
             return std::unexpected(mixed.error());
          }
-         result.mesh = std::move(*mixed);
-         result.quads = std::ranges::count_if(result.mesh.faces, [](const auto& f) { return f.quad(); });
+         result.mesh = std::make_shared<PolygonMesh>(std::move(*mixed));
+         result.quads = std::ranges::count_if(result.mesh->faces, [](const auto& f) { return f.quad(); });
          return result;
       }
    );
@@ -245,7 +245,7 @@ void RetopologyPanel::save(EditorContext& context)
    }
    std::ostringstream data;
    data << "mtllib " << mtl.filename().string() << "\n";
-   auto copy = _result.mesh;
+   auto copy = *_result.mesh;
    ObjWriter writer;
    if (!writer.append(data, copy, glm::mat4(1), _id, context.document.scene().find(_id)->name, true))
    {
@@ -270,6 +270,7 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
 {
    auto& doc = context.document;
    const auto* part = doc.scene().find(doc.primary());
+   context.wire = {};
    const bool stale = _id != doc.primary() || _revision != doc.revision() || _generation != doc.generation();
    if (stale || !context.show_retopology)
    {
@@ -296,7 +297,7 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
    {
       return;
    }
-   ImGui::SetNextWindowSize({480, 740}, ImGuiCond_FirstUseEver);
+   ImGui::SetNextWindowSize({430, 470}, ImGuiCond_Appearing);
    if (ImGui::Begin("Retopology", &context.show_retopology))
    {
       if (!part || part->kind == SceneObject::Kind::Light || part->id == 0)
@@ -331,7 +332,7 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
             ImGui::SameLine();
             ImGui::TextDisabled("%s", _stop.stop_requested() ? "Cancelling..." : "Reducing mesh...");
          }
-         if (!_result.mesh.faces.empty())
+         if (_result.mesh && !_result.mesh->faces.empty())
          {
 #ifdef _WIN32
             ImGui::SameLine();
@@ -340,7 +341,7 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
                save(context);
             }
 #endif
-            const auto tris = _result.mesh.faces.size() - _result.quads;
+            const auto tris = _result.mesh->faces.size() - _result.quads;
             const auto runtime = tris + 2 * _result.quads;
             ImGui::Text("Quads %zu    Triangles %zu    Runtime %zu", _result.quads, tris, runtime);
             if (_result.fallback)
@@ -355,11 +356,16 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
             {
                ImGui::TextWrapped("Feature constraints prevented reaching the budget.");
             }
+            ImGui::Checkbox("Overlay in viewport", &_overlay);
+            ImGui::SliderFloat("Opacity", &_opacity, 0.f, 1.f, "%.2f");
             _dirty |= ImGui::Checkbox("Show diagonals", &_diagonals);
-            _dirty |= ImGui::SliderFloat("Zoom", &_zoom, 0.6f, 6.f, "%.1fx");
             ImGui::TextDisabled("Teal quads, amber triangles");
-            ImGui::TextWrapped("Drag to rotate, Shift-drag to pan, double-click to reset.");
-            preview();
+            if (ImGui::CollapsingHeader("Separate preview"))
+            {
+               _dirty |= ImGui::SliderFloat("Zoom", &_zoom, 0.6f, 6.f, "%.1fx");
+               ImGui::TextWrapped("Drag to rotate, Shift-drag to pan, double-click to reset.");
+               preview();
+            }
          }
          if (!_status.empty())
          {
@@ -368,4 +374,8 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
       }
    }
    ImGui::End();
+   if (context.show_retopology && _overlay && _result.mesh)
+   {
+      context.wire = {_result.mesh, 1.5f * _step, _opacity, _diagonals};
+   }
 }

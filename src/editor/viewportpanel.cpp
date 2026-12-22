@@ -332,6 +332,7 @@ void ViewportPanel::drawContents(EditorContext& context)
 
    const bool wheel_settling = (_last_wheel_time >= 0.0f) && ((ImGui::GetTime() - _last_wheel_time) < wheel_settle_seconds);
    ViewportSettings settings;
+   settings.wire = context.wire;
    settings.show_grid = context.settings.show_grid;
    settings.grid_spacing_mm = context.settings.grid_spacing_mm;
    settings.selected_object_id = context.document.primary();

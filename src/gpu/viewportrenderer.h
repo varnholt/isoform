@@ -4,6 +4,7 @@
 #include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
 #include <optional>
+#include <memory>
 #include <string>
 
 #include "core/shadergenerator.h"
@@ -17,10 +18,21 @@ struct ViewportCamera
    bool orthographic = false;
 };
 
+struct PolygonMesh;
+struct WireOverlay
+{
+   std::shared_ptr<const PolygonMesh> mesh;
+   float tolerance = 1.f;
+   float opacity = 0.72f;
+   bool diagonals = false;
+   bool operator==(const WireOverlay&) const = default;
+};
+
 /// \brief what is drawn besides the model.
 struct ViewportSettings
 {
    bool operator==(const ViewportSettings&) const = default;
+   WireOverlay wire;
    bool show_grid = true;
    float grid_spacing_mm = 10.0f;  //!< minor lines; every 10th line is drawn stronger
    int selected_object_id = -1;    //!< this object gets a selection outline and tint; -1 for none

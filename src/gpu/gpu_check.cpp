@@ -278,6 +278,37 @@ bool checkViewport(const TestScene& test, const NodeLibrary& library, const std:
    }
    std::printf("viewport: pick at top left corner (sky): object %d\n", renderer.pickObject(0, 0));
 
+   // Place a camera-facing quad on the picked surface. Its diagonal should
+   // change the image without affecting picks or surviving overlay removal.
+   if (!position)
+   {
+      return false;
+   }
+   const auto axes = glm::transpose(glm::mat3(camera.view));
+   const auto x = axes[0] * 2.23f;
+   const auto y = axes[1] * 1.77f;
+   auto quad = std::make_shared<PolygonMesh>();
+   quad->positions = {*position - x - y, *position + x - y, *position + x + y, *position - x + y};
+   quad->faces.push_back({{0, 1, 2, 3}});
+   settings.wire = {quad, 2.f};
+   auto renderWire = [&]() {
+      renderer.render(image_width, image_height, camera, settings);
+      return readTexture(renderer.colorTexture(), image_width, image_height);
+   };
+   const auto outline = renderWire();
+   settings.wire.diagonals = true;
+   const auto diagonal = renderWire();
+   if (outline == original || diagonal == outline || renderer.pickObject(sphere_pixel.x, sphere_pixel.y) != picked)
+   {
+      std::printf("viewport: wire overlay failed %d %d\n", outline == original, diagonal == outline);
+      return false;
+   }
+   settings.wire = {};
+   if (renderWire() != original)
+   {
+      return false;
+   }
+
    // a parameter-only change must not recompile; the sphere grows and the picture changes
    auto grown = test.scene;
    auto* sphere = grown.find(test.sphere_id);
