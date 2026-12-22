@@ -12,8 +12,8 @@
 #include <utility>
 
 #include "core/embeddedfiles.h"
-#include "core/scene.h"
 #include "core/retopology.h"
+#include "core/scene.h"
 #include "gpu/gl.h"
 #include "gpu/image.h"
 #include "gpu/latestshaderbuild.h"
@@ -182,7 +182,7 @@ struct ViewTargets
 };
 }  // namespace
 
-struct ViewportRenderer::Impl : ViewTargets
+struct ViewportRenderer::Impl
 {
    Output mode = Output::Viewport;
    using Images = std::vector<std::shared_ptr<const std::string>>;
@@ -235,8 +235,10 @@ struct ViewportRenderer::Impl : ViewTargets
    GLuint vertex_array = 0;
    GLuint parameter_buffer = 0;
 
-   std::array<ViewTargets, 4> saved;
-   int current = 0;
+   std::array<ViewTargets, 4> views;
+   int active_view = 0;
+   ViewTargets& active();
+   const ViewTargets& active() const;
    unsigned revision = 0;
    void select(int view);
    bool isRefining() const;
@@ -248,6 +250,16 @@ struct ViewportRenderer::Impl : ViewTargets
    std::array<GLfloat, pick_channels> readPick(int x, int y) const;
    void release();
 };
+
+ViewTargets& ViewportRenderer::Impl::active()
+{
+   return views[active_view];
+}
+
+const ViewTargets& ViewportRenderer::Impl::active() const
+{
+   return views[active_view];
+}
 
 void ViewportRenderer::Impl::activate(SceneShader shader)
 {
@@ -304,31 +316,32 @@ bool ViewportRenderer::Impl::compileScene(SceneShader& shader, const std::string
 
 void ViewportRenderer::Impl::resizeTargets(const glm::ivec2& scene, const glm::ivec2& output)
 {
-   if (scene != scene_size)
+   ViewTargets& target = active();
+   if (scene != target.scene_size)
    {
-      deleteTexture(scene_color);
-      deleteTexture(scene_pick);
+      deleteTexture(target.scene_color);
+      deleteTexture(target.scene_pick);
       // linear filtering on the colour smooths the upscale while the user drags at reduced resolution. Half floats keep
       // the running average of many samples free of rounding steps; material balls are copied into 8-bit textures
       // and never refine, so they stay 8-bit
       const auto color_format = (mode == Output::Viewport) ? GL_RGBA16F : GL_RGBA8;
-      scene_color = createTexture(color_format, scene.x, scene.y, GL_LINEAR);
-      scene_pick = createTexture(GL_RGBA32F, scene.x, scene.y, GL_NEAREST);
-      glNamedFramebufferTexture(scene_framebuffer, GL_COLOR_ATTACHMENT0, scene_color, 0);
-      glNamedFramebufferTexture(scene_framebuffer, GL_COLOR_ATTACHMENT1, scene_pick, 0);
-      scene_size = scene;
-      has_frame = false;
+      target.scene_color = createTexture(color_format, scene.x, scene.y, GL_LINEAR);
+      target.scene_pick = createTexture(GL_RGBA32F, scene.x, scene.y, GL_NEAREST);
+      glNamedFramebufferTexture(target.scene_framebuffer, GL_COLOR_ATTACHMENT0, target.scene_color, 0);
+      glNamedFramebufferTexture(target.scene_framebuffer, GL_COLOR_ATTACHMENT1, target.scene_pick, 0);
+      target.scene_size = scene;
+      target.has_frame = false;
    }
 
-   if (output != output_size && mode == Output::Viewport)
+   if (output != target.output_size && mode == Output::Viewport)
    {
-      deleteTexture(output_color);
-      glNamedFramebufferTexture(output_framebuffer, GL_DEPTH_ATTACHMENT, 0, 0);
-      deleteTexture(wire_depth);
-      output_color = createTexture(GL_RGBA8, output.x, output.y, GL_LINEAR);
-      glNamedFramebufferTexture(output_framebuffer, GL_COLOR_ATTACHMENT0, output_color, 0);
-      output_size = output;
-      has_frame = false;
+      deleteTexture(target.output_color);
+      glNamedFramebufferTexture(target.output_framebuffer, GL_DEPTH_ATTACHMENT, 0, 0);
+      deleteTexture(target.wire_depth);
+      target.output_color = createTexture(GL_RGBA8, output.x, output.y, GL_LINEAR);
+      glNamedFramebufferTexture(target.output_framebuffer, GL_COLOR_ATTACHMENT0, target.output_color, 0);
+      target.output_size = output;
+      target.has_frame = false;
    }
 }
 
@@ -345,66 +358,57 @@ void ViewportRenderer::Impl::uploadParameters(const std::vector<float>& paramete
 glm::ivec2 ViewportRenderer::Impl::sceneTexel(int x, int y) const
 {
    // viewport pixels have their origin top left, textures bottom left; the scene image may be smaller
-   const auto flipped_y = output_size.y - 1 - y;
-   return {x * scene_size.x / output_size.x, flipped_y * scene_size.y / output_size.y};
+   const ViewTargets& target = active();
+   const auto flipped_y = target.output_size.y - 1 - y;
+   return {x * target.scene_size.x / target.output_size.x, flipped_y * target.scene_size.y / target.output_size.y};
 }
 
 std::array<GLfloat, pick_channels> ViewportRenderer::Impl::readPick(int x, int y) const
 {
-   if (!has_frame || (x < 0) || (y < 0) || (x >= output_size.x) || (y >= output_size.y))
+   const ViewTargets& target = active();
+   if (!target.has_frame || (x < 0) || (y < 0) || (x >= target.output_size.x) || (y >= target.output_size.y))
    {
       return empty_pick;
    }
    const auto texel = sceneTexel(x, y);
-   if (texel == pick_texel)
+   if (texel == target.pick_texel)
    {
-      return pick_value;
+      return target.pick_value;
    }
    std::array<GLfloat, pick_channels> pick = empty_pick;
-   glGetTextureSubImage(scene_pick, 0, texel.x, texel.y, 0, 1, 1, 1, GL_RGBA, GL_FLOAT, static_cast<GLsizei>(sizeof(pick)), pick.data());
-   pick_texel = texel;
-   pick_value = pick;
+   glGetTextureSubImage(
+      target.scene_pick, 0, texel.x, texel.y, 0, 1, 1, 1, GL_RGBA, GL_FLOAT, static_cast<GLsizei>(sizeof(pick)), pick.data()
+   );
+   target.pick_texel = texel;
+   target.pick_value = pick;
    return pick;
 }
 
 void ViewportRenderer::Impl::select(int view)
 {
-   if (view != current)
+   active_view = view;
+   ViewTargets& target = active();
+   if (target.scene_framebuffer == 0)
    {
-      auto& targets = static_cast<ViewTargets&>(*this);
-      std::swap(targets, saved.at(current));
-      std::swap(targets, saved.at(view));
-      current = view;
-   }
-   if (scene_framebuffer == 0)
-   {
-      glCreateFramebuffers(1, &scene_framebuffer);
+      glCreateFramebuffers(1, &target.scene_framebuffer);
       if (mode == Output::Viewport)
       {
-         glCreateFramebuffers(1, &output_framebuffer);
+         glCreateFramebuffers(1, &target.output_framebuffer);
       }
       const std::array<GLenum, 2> scene_targets = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
-      glNamedFramebufferDrawBuffers(scene_framebuffer, static_cast<GLsizei>(scene_targets.size()), scene_targets.data());
+      glNamedFramebufferDrawBuffers(target.scene_framebuffer, static_cast<GLsizei>(scene_targets.size()), scene_targets.data());
    }
 }
 
 bool ViewportRenderer::Impl::isRefining() const
 {
-   for (int view = 0; view < static_cast<int>(saved.size()); ++view)
-   {
-      if ((view == current) ? refining : saved.at(view).refining)
-      {
-         return true;
-      }
-   }
-   return false;
+   return std::any_of(views.begin(), views.end(), [](const ViewTargets& view) { return view.refining; });
 }
 
 void ViewportRenderer::Impl::release()
 {
    uploadImages({});
-   std::swap(static_cast<ViewTargets&>(*this), saved.at(current));
-   for (auto& target : saved)
+   for (auto& target : views)
    {
       deleteTexture(target.scene_color);
       deleteTexture(target.scene_pick);
@@ -413,10 +417,12 @@ void ViewportRenderer::Impl::release()
       if (target.scene_framebuffer)
       {
          glDeleteFramebuffers(1, &target.scene_framebuffer);
+         target.scene_framebuffer = 0;
       }
       if (target.output_framebuffer)
       {
          glDeleteFramebuffers(1, &target.output_framebuffer);
+         target.output_framebuffer = 0;
       }
    }
    if (parameter_buffer != 0)
@@ -430,8 +436,6 @@ void ViewportRenderer::Impl::release()
    {
       glDeleteVertexArrays(1, &vertex_array);
    }
-   scene_framebuffer = 0;
-   output_framebuffer = 0;
    parameter_buffer = 0;
    vertex_array = 0;
 }
@@ -474,7 +478,9 @@ bool ViewportRenderer::initialize(std::string& error, bool background, Output ou
    }
 
    glCreateBuffers(1, &_impl->wire_buffer);
-   if (!_impl->wire_program.buildGraphics({glsl_version, embeddedText("shaders/wirevertex.glsl")}, {glsl_version, embeddedText("shaders/wirefragment.glsl")}, error))
+   if (!_impl->wire_program.buildGraphics(
+          {glsl_version, embeddedText("shaders/wirevertex.glsl")}, {glsl_version, embeddedText("shaders/wirefragment.glsl")}, error
+       ))
    {
       return false;
    }
@@ -589,6 +595,7 @@ const std::string& ViewportRenderer::compileError() const
 void ViewportRenderer::render(int width, int height, const ViewportCamera& camera, const ViewportSettings& settings, int view)
 {
    _impl->select(view);
+   ViewTargets& target = _impl->active();
    const auto& shader = _impl->scene_shader.program.isValid() ? _impl->scene_shader : _impl->grid_shader;
    if ((width <= 0) || (height <= 0) || !shader.program.isValid())
    {
@@ -604,20 +611,20 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
    _impl->resizeTargets(scene_size, output_size);
 
    const auto inverse_view_projection = glm::inverse(camera.projection * camera.view);
-   const bool unchanged = _impl->has_frame && _impl->revision_drawn == _impl->revision && _impl->last_settings == settings &&
-                          _impl->last_inverse_view_projection == inverse_view_projection;
+   const bool unchanged = target.has_frame && target.revision_drawn == _impl->revision && target.last_settings == settings &&
+                          target.last_inverse_view_projection == inverse_view_projection;
    // only a still view at full resolution refines; a reduced image is about to be replaced anyway
    const bool may_refine = (_impl->mode == Output::Viewport) && (scale >= 1.0f);
-   if (unchanged && !(may_refine && _impl->samples < samples_per_pixel))
+   if (unchanged && !(may_refine && target.samples < samples_per_pixel))
    {
-      _impl->refining = false;
+      target.refining = false;
       return;
    }
-   _impl->samples = unchanged ? _impl->samples : 0;
-   const auto sample = _impl->samples;
-   _impl->refining = may_refine && (sample + 1 < samples_per_pixel);
-   _impl->revision_drawn = _impl->revision;
-   _impl->last_settings = settings;
+   target.samples = unchanged ? target.samples : 0;
+   const auto sample = target.samples;
+   target.refining = may_refine && (sample + 1 < samples_per_pixel);
+   target.revision_drawn = _impl->revision;
+   target.last_settings = settings;
 
    // the editor's UI rendering may leave these on; both passes cover every pixel without them
    glDisable(GL_DEPTH_TEST);
@@ -640,7 +647,7 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
    const auto offset = sampleOffset(sample);
    glProgramUniform2f(scene_program, scene_uniforms.jitter, offset.x, offset.y);
    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, scene_parameter_binding, _impl->parameter_buffer);
-   glBindFramebuffer(GL_FRAMEBUFFER, _impl->scene_framebuffer);
+   glBindFramebuffer(GL_FRAMEBUFFER, target.scene_framebuffer);
    glViewport(0, 0, scene_size.x, scene_size.y);
    for (GLuint i = 0; i < _impl->textures.size(); ++i)
    {
@@ -662,14 +669,14 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
       glBlendColor(0.0f, 0.0f, 0.0f, 0.0f);
       glColorMaski(1, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
    }
-   ++_impl->samples;
+   ++target.samples;
 
    if (_impl->mode == Output::Viewport)
    {
       if (sample == 0)
       {
-         _impl->pick_texel = glm::ivec2(-1);
-         _impl->pick_ready.place();
+         target.pick_texel = glm::ivec2(-1);
+         target.pick_ready.place();
       }
 
       // pass 2: scale to the viewport and draw the selection outline
@@ -677,9 +684,9 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
       const auto& composite_uniforms = _impl->composite_uniforms;
       glProgramUniform2f(composite_program, composite_uniforms.output_size, static_cast<float>(width), static_cast<float>(height));
       glProgramUniform1i(composite_program, composite_uniforms.selected_id, settings.selected_object_id);
-      glBindTextureUnit(scene_color_unit, _impl->scene_color);
-      glBindTextureUnit(scene_pick_unit, _impl->scene_pick);
-      glBindFramebuffer(GL_FRAMEBUFFER, _impl->output_framebuffer);
+      glBindTextureUnit(scene_color_unit, target.scene_color);
+      glBindTextureUnit(scene_pick_unit, target.scene_pick);
+      glBindFramebuffer(GL_FRAMEBUFFER, target.output_framebuffer);
       glViewport(0, 0, width, height);
       glUseProgram(composite_program);
       glDrawArrays(GL_TRIANGLES, 0, fullscreen_triangle_vertices);
@@ -692,8 +699,8 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
    glBindFramebuffer(GL_FRAMEBUFFER, 0);
    glBindVertexArray(0);
 
-   _impl->last_inverse_view_projection = inverse_view_projection;
-   _impl->has_frame = true;
+   target.last_inverse_view_projection = inverse_view_projection;
+   target.has_frame = true;
 }
 
 bool ViewportRenderer::isRefining() const
@@ -703,12 +710,13 @@ bool ViewportRenderer::isRefining() const
 
 unsigned int ViewportRenderer::colorTexture() const
 {
-   return _impl->mode == Output::MaterialBall ? _impl->scene_color : _impl->output_color;
+   const ViewTargets& target = _impl->active();
+   return _impl->mode == Output::MaterialBall ? target.scene_color : target.output_color;
 }
 
 std::optional<int> ViewportRenderer::pollHover(int x, int y) const
 {
-   if (!_impl->pick_ready.reached(false))
+   if (!_impl->active().pick_ready.reached(false))
    {
       return std::nullopt;
    }
@@ -732,10 +740,11 @@ std::optional<glm::vec3> ViewportRenderer::pickPosition(int x, int y) const
    }
 
    // rebuild the ray of that scene pixel's centre exactly as the shader did
+   const ViewTargets& target = _impl->active();
    const auto texel = _impl->sceneTexel(x, y);
    const glm::vec2 pixel_center = glm::vec2(texel) + glm::vec2(0.5f);
-   const auto ndc = pixel_center / glm::vec2(_impl->scene_size) * 2.0f - 1.0f;
-   const auto [origin, direction] = rayThrough(_impl->last_inverse_view_projection, ndc);
+   const auto ndc = pixel_center / glm::vec2(target.scene_size) * 2.0f - 1.0f;
+   const auto [origin, direction] = rayThrough(target.last_inverse_view_projection, ndc);
    return origin + direction * distance;
 }
 
@@ -780,10 +789,11 @@ void ViewportRenderer::Impl::drawWire(const WireOverlay& wire, const glm::mat4& 
    glUseProgram(program);
    // The SDF tolerance accommodates coarse approximations but can exceed
    // the separation of two parts. Resolve occlusion on the actual mesh.
-   if (!wire_depth)
+   ViewTargets& target = active();
+   if (!target.wire_depth)
    {
-      wire_depth = createTexture(GL_DEPTH_COMPONENT32F, size.x, size.y, GL_NEAREST);
-      glNamedFramebufferTexture(output_framebuffer, GL_DEPTH_ATTACHMENT, wire_depth, 0);
+      target.wire_depth = createTexture(GL_DEPTH_COMPONENT32F, size.x, size.y, GL_NEAREST);
+      glNamedFramebufferTexture(target.output_framebuffer, GL_DEPTH_ATTACHMENT, target.wire_depth, 0);
    }
    glEnable(GL_DEPTH_TEST);
    glDepthFunc(GL_LESS);
