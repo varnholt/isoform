@@ -43,5 +43,13 @@ target_sources(fast_gpu INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/highperformancegpu
 
 # Renders a test scene to BMP files, meshes it and compiles its Shadertoy export, without the
 # editor.
-add_executable(gpu_check gpu_check.cpp)
+add_executable(
+    gpu_check
+    gpu_check.cpp
+    checks/checkcommon.cpp
+    checks/viewportchecks.cpp
+    checks/meshchecks.cpp
+    checks/boundschecks.cpp
+    checks/materialchecks.cpp
+    checks/workerchecks.cpp)
 target_link_libraries(gpu_check PRIVATE gpu fast_gpu)
