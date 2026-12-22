@@ -509,6 +509,39 @@ TEST_CASE(quadFlowGradesSpacingOnMirroredGrips)
          }
       }
    }
+   // Use polygon edges only. Hidden diagonals can mask a break in a row.
+   std::vector<std::vector<glm::vec3>> directions(paired->positions.size());
+   for (const auto& entry : edges)
+   {
+      const auto [a, b] = entry.first;
+      const auto u = glm::normalize(paired->positions[a] - paired->positions[b]);
+      directions[a].push_back(u);
+      directions[b].push_back(-u);
+   }
+   std::array<std::vector<float>, 2> turns;
+   for (size_t i = 0; i < directions.size(); ++i)
+   {
+      for (auto u : directions[i])
+      {
+         float best = 1;
+         for (auto v : directions[i])
+         {
+            best = std::min(best, glm::dot(u, v));
+         }
+         turns[paired->positions[i].x > 0].push_back(glm::degrees(std::acos(std::clamp(-best, -1.f, 1.f))));
+      }
+   }
+   for (auto& side : turns)
+   {
+      CHECK(!side.empty());
+      if (side.empty())
+      {
+         continue;
+      }
+      std::sort(side.begin(), side.end());
+      std::printf("grip median turn %.3f degrees\n", side[side.size() / 2]);
+      CHECK(side[side.size() / 2] < 16.f);
+   }
    for (auto& side : ratios)
    {
       CHECK(!side.empty());

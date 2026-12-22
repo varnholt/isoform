@@ -19,6 +19,15 @@ class MeshQualityTests(unittest.TestCase):
         self.assertEqual(region["valence"], {2: 2, 3: 2})
         self.assertIsNone(region["adjacent_area_ratio_p95"])
 
+    def test_continuation_counts_both_directions_and_turns(self):
+        report = measure(self.vertices, self.faces)
+        self.assertEqual(report["continuation_median_deg"], 90)
+        self.assertAlmostEqual(report["straight_fraction"], 4/14)
+        # Exclude the second face by centroid, but keep the continuation
+        # through both shared vertices at the region boundary.
+        region = measure(self.vertices, self.faces, bounds=[0, 0, -1, 1, 1, 1])
+        self.assertAlmostEqual(region["straight_fraction"], 4/10)
+
     def test_mixed_edges_use_polygon_areas(self):
         report = measure(self.vertices, [self.faces[0], (1, 4, 2)])
         self.assertEqual(report["mixed_edges"], 1)

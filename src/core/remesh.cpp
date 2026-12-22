@@ -573,13 +573,131 @@ Spacing spacing(const Mesh& mesh, const Vertex& vertex, Id id, V point)
    return result;
 }
 
+// Match only mutual continuations on the polygon boundary. A diagonal
+// hidden by pairing must never compete with the visible edge of a strip.
+struct Span
+{
+   Id a, middle, b;
+};
+
+struct RowConstraints
+{
+   std::vector<Span> spans;
+   std::vector<std::array<Id, 4>> quads;
+};
+
+std::vector<RowConstraints> traceRows(const PolygonMesh& mesh)
+{
+   const auto& p = mesh.positions;
+   std::vector<std::vector<Id>> ring(p.size());
+   std::vector<RowConstraints> rows(p.size());
+   for (const auto& face : mesh.faces)
+   {
+      const auto& v = face.corners;
+      const int count = face.quad() ? 4 : 3;
+      for (int j = 0; j < count; ++j)
+      {
+         // The surface is closed, so each outgoing half-edge occurs once.
+         ring[v[j]].push_back(v[(j + 1) % count]);
+         if (face.quad())
+         {
+            rows[v[j]].quads.push_back(v);
+         }
+      }
+   }
+   for (Id i = 0; i < p.size(); ++i)
+   {
+      // Avoid quadratic work at exceptional high-valence poles.
+      if (ring[i].size() > maxFan)
+      {
+         continue;
+      }
+      const auto opposite = [&](Id a)
+      {
+         const auto axis = glm::normalize(p[a] - p[i]);
+         // Allow about 35 degrees of curvature between successive edges.
+         float best = -0.82f;
+         Id result = i;
+         for (auto b : ring[i])
+         {
+            const float dot = glm::dot(axis, glm::normalize(p[b] - p[i]));
+            if (dot < best)
+            {
+               best = dot;
+               result = b;
+            }
+         }
+         return result;
+      };
+      for (auto a : ring[i])
+      {
+         const auto b = opposite(a);
+         if (b != i && a < b && opposite(b) == a)
+         {
+            // Moving either end can undo the straightening at the centre.
+            for (auto j : {a, i, b})
+            {
+               rows[j].spans.push_back({a, i, b});
+            }
+         }
+      }
+   }
+   return rows;
+}
+
+float rowEnergy(const Mesh& mesh, const RowConstraints& row, Id id, V point)
+{
+   const auto pos = [&](Id i) { return i == id ? point : mesh.positions[i]; };
+   float energy = 0;
+   for (auto [a, middle, b] : row.spans)
+   {
+      const auto u = pos(a) - pos(middle), v = pos(b) - pos(middle);
+      const float la = glm::length(u), lb = glm::length(v);
+      if (!(la > 0 && lb > 0))
+      {
+         return INFINITY;
+      }
+      const float ratio = (la - lb) / (la + lb);
+      const float imbalance = ratio * ratio;
+      // The normalized midpoint error contains both bending and length
+      // imbalance. Subtract the collinear part to weight them separately.
+      const auto offset = (u + v) / (la + lb);
+      const float bend = glm::dot(offset, offset) - imbalance;
+      // Prefer low bend while allowing gradual changes of scale. The quadratic
+      // term in imbalance discourages abrupt jumps on otherwise straight rows.
+      energy += 250.f * bend + 10.f * imbalance + 150.f * imbalance * imbalance;
+   }
+   for (const auto& q : row.quads)
+   {
+      std::array<V, 4> edges;
+      for (int j = 0; j < 4; ++j)
+      {
+         const auto edge = pos(q[(j + 1) % 4]) - pos(q[j]);
+         const auto length = glm::length(edge);
+         if (!(length > 0))
+         {
+            return INFINITY;
+         }
+         edges[j] = edge / length;
+      }
+      // A fourth power mainly penalizes the most skewed corners.
+      for (int j = 0; j < 4; ++j)
+      {
+         const float cosine = glm::dot(edges[j], edges[(j + 1) % 4]);
+         energy += 50.f * cosine * cosine * cosine * cosine;
+      }
+   }
+   return energy;
+}
+
 size_t balanceSpacing(
    Mesh& mesh,
    const DistanceGrid& grid,
    const RemeshSettings& settings,
    const std::vector<V>& original,
    const Adjacency& adj,
-   const FlowConstraints& flow
+   const FlowConstraints& flow,
+   const std::vector<RowConstraints>& rows
 )
 {
    const float limit = 1.5f * grid.cell_size;
@@ -667,6 +785,11 @@ size_t balanceSpacing(
          uniform += mesh.positions[j] - p;
       }
       uniform /= float(vertex.neighbours.size());
+      // Near junctions, opposing edges on the two sides of a cut can
+      // belong to different runs. Give the field fit more weight and limit displacement there.
+      const bool freeStrip =
+         !rows.empty() &&
+         std::count_if(vertex.neighbours.begin(), vertex.neighbours.end(), [&](Id j) { return adj.vertices[j].locked; }) < 2;
       V correction(0);
       float count = 0;
       auto energy = [&](V point)
@@ -678,8 +801,12 @@ size_t balanceSpacing(
             {
                const auto edge = mesh.positions[link.neighbour] - point;
                const float error = glm::dot(edge, link.across);
-               value.energy += 8.f * error * error / std::max(glm::dot(edge, edge), 1.e-12f);
+               value.energy += 10.f * error * error / std::max(glm::dot(edge, edge), 1.e-12f);
             }
+         }
+         if (!rows.empty())
+         {
+            value.energy += (freeStrip ? 1.f : 0.2f) * rowEnergy(mesh, rows[i], i, point);
          }
          return value;
       };
@@ -693,8 +820,34 @@ size_t balanceSpacing(
          correction *= 2.f / std::max(count, 2.f);
       }
       auto best = energy(p);
+      V midpoint(0), descent(0);
+      if (!rows.empty() && !rows[i].spans.empty())
+      {
+         for (auto [a, middle, b] : rows[i].spans)
+         {
+            if (middle == i)
+            {
+               midpoint += 0.5f * ((mesh.positions[a] - p) + (mesh.positions[b] - p));
+            }
+         }
+         // Estimate a downhill step per coordinate. Project and validate it
+         // exactly as for the centroid proposals below.
+         const float h = 0.01f * grid.cell_size;
+         for (int k = 0; k < 3; ++k)
+         {
+            V step(0);
+            step[k] = h;
+            const float plus = energy(p + step).energy, minus = energy(p - step).energy;
+            const float floor = 0.00001f * std::max(1.f, best.energy);
+            descent[k] = 0.5f * h * (minus - plus) / std::max(floor, plus + minus - 2 * best.energy);
+         }
+         if (!std::isfinite(glm::length(descent)))
+         {
+            descent = V(0);
+         }
+      }
       V candidate = p;
-      for (auto delta : {uniform, weighted, correction})
+      for (auto delta : {uniform, weighted, correction, midpoint, descent})
       {
          delta -= n * glm::dot(delta, n);
          const float length = glm::length(delta);
@@ -702,11 +855,14 @@ size_t balanceSpacing(
          {
             continue;
          }
-         delta *= std::min(0.8f, limit / length);
-         for (float scale : {1.f, 0.5f, 0.25f})
+         // Permit longer slides only on smooth strips. Test the path
+         // through the distance grid as well as the incident face planes.
+         const float travel = freeStrip ? 2.f * limit : limit;
+         delta *= std::min(0.8f, travel / length);
+         for (float scale : {1.f, 0.5f, 0.25f, 0.125f})
          {
             const auto q = project(grid, p + scale * delta);
-            if (!q || glm::distance(*q, original[i]) > limit || !safeMove(mesh, adj, i, i, *q))
+            if (!q || glm::distance(*q, original[i]) > travel || !safeMove(mesh, adj, i, i, *q))
             {
                continue;
             }
@@ -721,6 +877,15 @@ size_t balanceSpacing(
             if (!mid || std::abs(mid->value) > settings.deviation)
             {
                continue;
+            }
+            if (glm::length(shift) > limit)
+            {
+               const auto early = sample(grid, original[i] + 0.25f * shift);
+               const auto late = sample(grid, original[i] + 0.75f * shift);
+               if (!early || !late || std::abs(early->value) > settings.deviation || std::abs(late->value) > settings.deviation)
+               {
+                  continue;
+               }
             }
             auto trial = energy(*q);
             if (trial.energy < best.energy && trial.worst >= std::min(0.12f, best.worst))
@@ -940,19 +1105,20 @@ std::expected<RemeshResult, std::string> remesh(const DistanceGrid& g, RemeshSet
          {
             return std::unexpected("Cancelled");
          }
-         moves += balanceSpacing(mesh, g, settings, original, reference, flow);
+         moves += balanceSpacing(mesh, g, settings, original, reference, flow, {});
       }
       // Fit the visible edges only after spacing has settled. Keep the
       // original displacement limits across both stages.
-      if (pairTriangles(mesh, Pairing::QuadFlow, settings.feature_angle, &flow))
+      if (auto paired = pairTriangles(mesh, Pairing::QuadFlow, settings.feature_angle, &flow))
       {
-         for (int pass = 0; pass < 2 * std::min(2, settings.relaxation_passes); ++pass)
+         const auto rows = traceRows(*paired);
+         for (int pass = 0; pass < 3 * std::min(2, settings.relaxation_passes); ++pass)
          {
             if (stop.stop_requested())
             {
                return std::unexpected("Cancelled");
             }
-            moves += balanceSpacing(mesh, g, settings, original, reference, flow);
+            moves += balanceSpacing(mesh, g, settings, original, reference, flow, rows);
          }
       }
    }

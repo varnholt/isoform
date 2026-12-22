@@ -54,3 +54,30 @@ The 95th percentile corner error improved from 42.04 to 41.32 degrees,
 while the 95th percentile adjacent quad area ratio rose from 6.43 to 6.52.
 Keep Quad Flow as the default. Pair selection cannot redistribute vertices
 along the grips or plan global loops. Profiles retain their existing loops.
+
+## Row continuity
+
+The reference is commit `b63cf4d`. These measurements use Quad Flow on
+the Steam Deck group with 1.15 mm cells, 0.25 mm local error, a 40° crease
+threshold, 32 profile segments, two relaxation passes and a 24,000 triangle
+ceiling. Both builds used 23,606 runtime triangles, including 15,126 in the
+sampled geometry. Run the command above on the sampled object.
+
+For each incoming polygon edge, `continuation_median_deg` uses the smallest
+turn to another visible edge at that vertex. Zero means straight ahead.
+`straight_fraction` counts the fraction of these turns below 10°. The length
+ratio compares the longer and shorter edges of pairs turning less than 30°.
+A low median can still hide an interrupted row. Check the side view as well.
+
+| Region | Median turn | Length ratio p95 | Adjacent area ratio p95 | Corner error p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Sampled geometry | 23.11° → 20.53° | 2.96 → 2.82 | 6.51 → 6.48 | 39.46° → 38.56° |
+| Left grip | 22.26° → 17.57° | 2.45 → 2.38 | 5.73 → 6.19 | 37.17° → 35.80° |
+| Right grip | 21.39° → 17.40° | 2.72 → 2.61 | 5.70 → 5.70 | 34.72° → 34.50° |
+| Front strip | 20.33° → 18.41° | 3.01 → 3.10 | 6.15 → 5.86 | 44.38° → 43.21° |
+
+Sampled quads increased from 4,051 to 4,095 and thin runtime triangles
+from 75 to 76. The left grip's area ratio and the front strip's length
+ratio still need work. At a 12,000 triangle ceiling the final budget pass
+used all 12,000 triangles, reduced the profiles to eight segments and
+reported that preserving creases and local error was no longer guaranteed.

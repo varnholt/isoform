@@ -9,6 +9,7 @@ import argparse
 from collections import Counter, defaultdict
 import json
 import math
+from statistics import median
 from pathlib import Path
 
 
@@ -110,20 +111,29 @@ def measure(vertices, faces, crease=40, bounds=None):
                 mixed.append(ratio)
     used = {vertex for i in areas for vertex in faces[i]}
     # Compare edges along a run, not the width of a bevel with its length.
-    runs = []
+    runs, turns = [], []
+    # Measure each incoming polygon edge once at each endpoint. Count
+    # dead ends and irregular junctions even if there is no straight run.
     for i in used:
         p = vertices[i]
         if bounds and any(not bounds[k] <= x <= bounds[k+3] for k, x in enumerate(p)):
             continue
+        best = {a: 180.0 for a in neighbours[i]}
         for a in neighbours[i]:
             for b in neighbours[i]:
                 if a >= b:
                     continue
                 u, w = sub(vertices[a], p), sub(vertices[b], p)
-                if angle(u, w) > 150:
+                turn = 180.0 - angle(u, w)
+                best[a] = min(best[a], turn)
+                best[b] = min(best[b], turn)
+                if turn < 30:
                     lengths = math.hypot(*u), math.hypot(*w)
                     runs.append(max(lengths) / min(lengths))
-    return dict(run_length_ratio_p95=p95(runs), run_pairs=len(runs),
+        turns.extend(best.values())
+    return dict(continuation_median_deg=median(turns) if turns else None,
+                straight_fraction=sum(t < 10 for t in turns)/len(turns) if turns else None,
+                run_length_ratio_p95=p95(runs), run_pairs=len(runs),
                 runtime_triangles=triangles, quads=len(errors)//4, thin_triangles=thin,
                 thin_fraction=thin/triangles, adjacent_area_ratio_p95=p95(ratios),
                 mixed_area_ratio_p95=p95(mixed), mixed_edges=len(mixed),
