@@ -1,7 +1,7 @@
 {
  "format": "isoform-scene",
  "version": 1,
- "next_id": 94,
+ "next_id": 95,
  "objects": [
   {
    "id": 13,
@@ -1679,6 +1679,54 @@
        0
       ]
      }
+    },
+    {
+     "id": 94,
+     "name": "Frame opening",
+     "operation": {
+      "type": "subtract"
+     },
+     "shape": {
+      "type": "ellipsoid",
+      "values": {
+       "radii": [
+        38.32307692307692,
+        35.92307692307692,
+        70.0
+       ]
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       -23,
+       110
+      ],
+      "rotation_degrees": [
+       -90,
+       0,
+       0
+      ]
+     },
+     "modifiers": [
+      {
+       "type": "elongate",
+       "values": {
+        "amount": [
+         0,
+         22,
+         0
+        ]
+       }
+      },
+      {
+       "type": "taper",
+       "values": {
+        "amount": 0.7,
+        "height": 124
+       }
+      }
+     ]
     }
    ]
   },
