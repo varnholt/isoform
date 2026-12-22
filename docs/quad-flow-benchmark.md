@@ -81,3 +81,62 @@ from 75 to 76. The left grip's area ratio and the front strip's length
 ratio still need work. At a 12,000 triangle ceiling the final budget pass
 used all 12,000 triangles, reduced the profiles to eight segments and
 reported that preserving creases and local error was no longer guaranteed.
+
+## Adjacent face spacing
+
+Compare against `f2a49a0` using the same settings, regions and three views
+as above. Add `--region cutouts 87 -44 -6 145 52 2 --region plane -75 -40 -4 75 40 1`
+to include the right control cluster and the central screen area. Each
+measurement uses the sampled object alone. The field relaxation penalizes
+area jumps above 4:1 between the initially paired polygons on smooth
+surfaces. Its influence is bounded so that a very large plane cannot
+dominate the placement of vertices at a small opening.
+
+| Region | Area ratio p95 | Corner error p95 | Median turn | Thin triangles |
+| --- | ---: | ---: | ---: | ---: |
+| Sampled geometry | 6.48 → 6.13 | 38.56° → 38.58° | 20.53° → 20.54° | 76 → 76 |
+| Left grip | 6.19 → 5.48 | 35.80° → 35.58° | 17.57° → 17.82° | 7 → 7 |
+| Right grip | 5.70 → 5.38 | 34.50° → 34.56° | 17.40° → 17.76° | 5 → 5 |
+| Front strip | 5.86 → 5.51 | 43.21° → 43.20° | 18.41° → 18.94° | 14 → 14 |
+| Cutouts | 7.14 → 6.64 | 38.81° → 38.58° | 22.35° → 22.33° | 6 → 6 |
+| Plane | 10.00 → 8.43 | 38.26° → 40.54° | 19.16° → 18.19° | 0 → 0 |
+
+Both samples contain 15,126 triangles with 0.502% thin triangles. The
+central region retains 63 runtime triangles. Both assemblies use 23,606
+of 24,000 triangles, including the same 13 profile parts. The median
+turn regressed slightly on both grips and the front. Triangle fans at
+openings and incomplete supporting loops remain visible.
+
+| Polygon vertex valence | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Before | 245 | 3062 | 2399 | 1131 | 470 | 195 | 56 | 7 |
+| After | 240 | 3066 | 2399 | 1128 | 462 | 206 | 57 | 7 |
+
+The two exports have identical oriented triangle indices after restoring
+the stored diagonals. Both are closed and manifold, with no triangle
+normal reversals between builds. Absolute trilinear field residual at
+vertices, triangle centres and edge midpoints (68,069 samples including
+repeated midpoints) was 0.287 mm at p95 and 0.755 mm maximum in both
+builds. The 0.25 mm local setting does not bound the full mesh error.
+Maximum projected extent error against the sampled input changed from
+0.280 to 0.286 mm across 360 directions in each principal view. This
+tests the outer silhouette only and can miss concavities.
+
+### UV comparison
+
+Blender 5.0.1 angle-based unwrap, margin 0.001, on the triangulated
+exports. Use the same seam indices and region membership from the
+baseline for both meshes. Assign each triangle to the dominant signed
+axis of its centroid relative to (0, 0, -12) divided componentwise by
+(149.15, 58.4, 18). Cut at label changes. This 698-edge layout produced
+85 → 86 nonpositive UV triangles on the right grip. It is unsuitable
+for production.
+
+Adding the baseline's 40° cuts gives 5,297 seam edges. Measure checker
+anisotropy by the ratio of the two singular values of the surface-to-UV
+map per triangle. A value of one preserves square proportions. At p95
+the left grip measured 1.1911 → 1.1906, the right grip 1.1427 → 1.1403
+and the cutouts 1.3507 → 1.3495. Neither grip had flipped UV triangles
+with these seams. One nonpositive UV triangle remained around the
+cutouts in each export. This is a fragmented diagnostic unwrap, with
+no meaningful improvement in distortion or guarantee against overlap.

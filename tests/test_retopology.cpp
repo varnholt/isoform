@@ -552,7 +552,7 @@ TEST_CASE(quadFlowGradesSpacingOnMirroredGrips)
       std::sort(side.begin(), side.end());
       const double p95 = side[(side.size() * 95 - 1) / 100];
       std::printf("grip mixed ratio p95 %.3f\n", p95);
-      CHECK(p95 < 10.);
+      CHECK(p95 < 6.);
    }
 }
 

@@ -580,23 +580,58 @@ struct Span
    Id a, middle, b;
 };
 
+struct AreaPair
+{
+   // The paired mesh owns these faces throughout relaxation.
+   const PolygonFace* first;
+   const PolygonFace* second;
+};
+
 struct RowConstraints
 {
    std::vector<Span> spans;
+   std::vector<AreaPair> pairs;
    std::vector<std::array<Id, 4>> quads;
 };
 
-std::vector<RowConstraints> traceRows(const PolygonMesh& mesh)
+std::vector<RowConstraints> traceRows(const PolygonMesh& mesh, float crease)
 {
    const auto& p = mesh.positions;
    std::vector<std::vector<Id>> ring(p.size());
    std::vector<RowConstraints> rows(p.size());
+   // Register a shared edge once with every vertex that can change
+   // either polygon's area. Never compare across a deliberate crease.
+   std::map<std::pair<Id, Id>, const PolygonFace*> sides;
+   const float threshold = std::cos(glm::radians(crease));
+   auto faceNormal = [&](const PolygonFace& face)
+   {
+      const auto& v = face.corners;
+      return glm::normalize(glm::cross(p[v[2]] - p[v[0]], p[v[3]] - p[v[1]]));
+   };
    for (const auto& face : mesh.faces)
    {
       const auto& v = face.corners;
       const int count = face.quad() ? 4 : 3;
       for (int j = 0; j < count; ++j)
       {
+         auto [it, added] = sides.emplace(std::minmax(v[j], v[(j + 1) % count]), &face);
+         if (!added && glm::dot(faceNormal(face), faceNormal(*it->second)) > threshold)
+         {
+            const AreaPair pair{&face, it->second};
+            for (int k = 0; k < count; ++k)
+            {
+               rows[v[k]].pairs.push_back(pair);
+            }
+            const auto& other = *it->second;
+            for (int k = 0; k < (other.quad() ? 4 : 3); ++k)
+            {
+               auto x = other.corners[k];
+               if (x != v[j] && x != v[(j + 1) % count])
+               {
+                  rows[x].pairs.push_back(pair);
+               }
+            }
+         }
          // The surface is closed, so each outgoing half-edge occurs once.
          ring[v[j]].push_back(v[(j + 1) % count]);
          if (face.quad())
@@ -649,6 +684,29 @@ float rowEnergy(const Mesh& mesh, const RowConstraints& row, Id id, V point)
 {
    const auto pos = [&](Id i) { return i == id ? point : mesh.positions[i]; };
    float energy = 0;
+   auto area = [&](const PolygonFace& face)
+   {
+      const auto& v = face.corners;
+      auto a = pos(v[0]), c = pos(v[2]);
+      float result = glm::length(normal(a, pos(v[1]), c));
+      if (face.quad())
+      {
+         result += glm::length(normal(a, c, pos(v[3])));
+      }
+      return result;
+   };
+   for (const auto& pair : row.pairs)
+   {
+      const float a = area(*pair.first), b = area(*pair.second);
+      // Ignore gradual transitions. Saturate the penalty at a large
+      // mismatch so broad planes do not pull small detail off its rim.
+      if (!(a > 0 && b > 0))
+      {
+         return INFINITY;
+      }
+      const float excess = std::max(0.f, 1.f - 4.f * std::min(a, b) / std::max(a, b));
+      energy += 100.f * excess * excess;
+   }
    for (auto [a, middle, b] : row.spans)
    {
       const auto u = pos(a) - pos(middle), v = pos(b) - pos(middle);
@@ -665,7 +723,7 @@ float rowEnergy(const Mesh& mesh, const RowConstraints& row, Id id, V point)
       const float bend = glm::dot(offset, offset) - imbalance;
       // Prefer low bend while allowing gradual changes of scale. The quadratic
       // term in imbalance discourages abrupt jumps on otherwise straight rows.
-      energy += 250.f * bend + 10.f * imbalance + 150.f * imbalance * imbalance;
+      energy += 350.f * bend + 10.f * imbalance + 150.f * imbalance * imbalance;
    }
    for (const auto& q : row.quads)
    {
@@ -684,7 +742,7 @@ float rowEnergy(const Mesh& mesh, const RowConstraints& row, Id id, V point)
       for (int j = 0; j < 4; ++j)
       {
          const float cosine = glm::dot(edges[j], edges[(j + 1) % 4]);
-         energy += 50.f * cosine * cosine * cosine * cosine;
+         energy += 80.f * cosine * cosine * cosine * cosine;
       }
    }
    return energy;
@@ -1111,7 +1169,7 @@ std::expected<RemeshResult, std::string> remesh(const DistanceGrid& g, RemeshSet
       // original displacement limits across both stages.
       if (auto paired = pairTriangles(mesh, Pairing::QuadFlow, settings.feature_angle, &flow))
       {
-         const auto rows = traceRows(*paired);
+         const auto rows = traceRows(*paired, settings.feature_angle);
          for (int pass = 0; pass < 3 * std::min(2, settings.relaxation_passes); ++pass)
          {
             if (stop.stop_requested())
