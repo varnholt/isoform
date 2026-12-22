@@ -31,10 +31,27 @@ assembly comparison in the benchmark found no casing candidates.
 Keep the detector off the editor path. The earlier manually supplied
 trackpad contours do not exist as matching loops in the sampled shell.
 
-**Next checkpoint** — extract open crease chains along the long side
-wall. Compare opposing chains by arclength and measure where their
-sampling diverges. Test on a bevelled wall with unequal counts before
-trying a local replacement. Preserve the exterior boundary, validate
+**Pause after 8b84c39** — no side-wall replacement has been implemented.
+The ignored local `build/actual80.obj` is a full 23,606-triangle capture
+from the editor's Quad Flow polygon result at the benchmark settings.
+On another checkout export the group again. Use the actual polygons,
+keeping quad diagonals hidden. The older trackpad demo used supplied
+contours and is unsuitable for judging the casing.
+
+**First measurement** — select polygons whose every vertex is within
+0.02 mm of Y = -58.41 mm. Count undirected edges used once among these
+polygons, then restrict both endpoints to |X| <= 55 mm. Above Z = -9 mm
+there are 11 boundary edges spanning X = -49.51 to 53.51 mm. Below it
+there are 22 spanning -53.32 to 53.78 mm. These windows have slightly
+different endpoints. This is a sampling diagnostic, not a correspondence.
+Toward the right grip the upper selection fragments. Do not sort
+disconnected edges together or hard-code these model coordinates.
+
+**Next checkpoint** — build a bevelled wall fixture with unequal counts.
+Trace connected open chains, clip to a shared span and compare cumulative
+arclength. Test whether splitting sparse edges while updating adjacent
+bevel faces can avoid T-junctions within the budget. Reject branches and
+keep the input on failure. Preserve the exterior boundary, validate
 source deviation, silhouette, winding, intersections, manifold incidence
 and triangle budget. Compare complete meshes including both grips.
 Do not spend unused triangles just to reach the ceiling.
