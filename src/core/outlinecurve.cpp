@@ -218,6 +218,20 @@ std::vector<glm::vec2> sample(const Piece& piece, float max_turn)
    return result;
 }
 
+glm::vec3 boundingCircle(const Piece& piece)
+{
+   constexpr float max_turn = 0.05f;  // radians between samples; the arc bulges less than 0.0004 of a radius between them
+   constexpr float slack = 1e-3f;     // of the chord, for that bulge and for rounding
+   constexpr float slack_mm = 1e-4f;
+   const glm::vec2 centre = 0.5f * (piece.start + piece.end);
+   auto radius = 0.0f;
+   for (const auto& point : sample(piece, max_turn))
+   {
+      radius = std::max(radius, glm::length(point - centre));
+   }
+   return {centre, radius + slack * glm::length(piece.end - piece.start) + slack_mm};
+}
+
 float signedDistance(const std::vector<Piece>& pieces, const glm::vec2& x)
 {
    float distance = 1e20f;

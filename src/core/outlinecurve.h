@@ -52,6 +52,10 @@ std::vector<Piece> pieces(const std::vector<glm::vec3>& points);
 /// \brief returns points along a piece, start and end included, no further apart than max_turn radians of arc.
 std::vector<glm::vec2> sample(const Piece& piece, float max_turn);
 
+/// \brief returns a circle (centre x, y and radius) around a piece and its chord, so the shader can skip measuring a
+/// piece that is farther away than one it has already measured.
+glm::vec3 boundingCircle(const Piece& piece);
+
 /// \brief returns the signed distance from x to the outline (negative inside), as the shader computes it.
 float signedDistance(const std::vector<Piece>& pieces, const glm::vec2& x);
 }  // namespace outlinecurve

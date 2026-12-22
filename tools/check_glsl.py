@@ -76,8 +76,20 @@ int pointListCount(int list)
 }
 vec3 pointListPoint(int list, int i)
 {
-   int k = list + 1 + 3 * i;
+   int k = list + 2 + 3 * i;
    return vec3(P[k], P[k + 1], P[k + 2]);
+}
+int pointListPieceCount(int list)
+{
+   return int(P[int(P[list + 1] + 0.5)] + 0.5);
+}
+void pointListPiece(int list, int i, out vec2 start, out vec2 tangent, out vec2 end, out vec3 bound)
+{
+   int k = int(P[list + 1] + 0.5) + 1 + 9 * i;
+   start = vec2(P[k], P[k + 1]);
+   tangent = vec2(P[k + 2], P[k + 3]);
+   end = vec2(P[k + 4], P[k + 5]);
+   bound = vec3(P[k + 6], P[k + 7], P[k + 8]);
 }
 """
 PROFILE_STUB = "float profile(vec2 q)\n{\n   return length(q) - 1.0;\n}\n"
@@ -115,7 +127,7 @@ def library_stub_source(path, target):
     code = "\n".join(code_lines)
     calls = [call for entry, call in ENTRY_CALLS.items() if re.search(r"\b" + entry + r"\s*\(", code)]
     stub = PROFILE_STUB if re.search(r"\bfloat\s+lift\s*\(", code) else ""
-    if any(declaration.startswith("uniform int ") for declaration in declarations) and "pointListPoint" in code:
+    if any(declaration.startswith("uniform int ") for declaration in declarations) and ("pointListPoint" in code or "pointListPiece" in code):
         stub += POINT_LIST_STUB
     main = "void main()\n{\n   float v = 0.0;\n" + "".join(f"   v += {call};\n" for call in calls)
     main += "   library_color = vec4(v);\n}\n"

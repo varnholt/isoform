@@ -50,6 +50,23 @@ constexpr auto cost_declarations =
    "layout(std430, binding = 3) buffer CostPerPart\n{\n   uint cost_per_part[];\n};\n"
    "const int COST_TIME_SHIFT = 6;\n"
    "#endif\n\n";
+// the outline's pieces, built from its points on the CPU (outlinecurve::pieces) with a bounding circle each
+constexpr auto point_list_piece_code = R"(int pointListPieceCount(int list)
+{
+   return int(SOURCE[int(SOURCE[list + 1] + 0.5)] + 0.5);
+}
+
+void pointListPiece(int list, int i, out vec2 start, out vec2 tangent, out vec2 end, out vec3 bound)
+{
+   int k = int(SOURCE[list + 1] + 0.5) + 1 + 9 * i;
+   start = vec2(SOURCE[k], SOURCE[k + 1]);
+   tangent = vec2(SOURCE[k + 2], SOURCE[k + 3]);
+   end = vec2(SOURCE[k + 4], SOURCE[k + 5]);
+   bound = vec3(SOURCE[k + 6], SOURCE[k + 7], SOURCE[k + 8]);
+}
+
+)";
+
 // with COST_VIEW defined, map() counts its evaluations per pixel for the viewport's cost view
 constexpr auto cost_count = "#ifdef COST_VIEW\n   cost_calls[cost_stage]++;\n#endif\n";
 constexpr auto lift_entry = "lift";
@@ -553,30 +570,49 @@ private:
          code += "const float point_lists[" + size + "] = float[" + size + "](" + joined(numbers) + ");\n\n";
       }
       code += "int pointListCount(int list)\n{\n   return int(" + source + "[list] + 0.5);\n}\n\n";
-      code += "vec3 pointListPoint(int list, int i)\n{\n   int k = list + 1 + 3 * i;\n   return vec3(" + source + "[k], " + source +
+      code += "vec3 pointListPoint(int list, int i)\n{\n   int k = list + 2 + 3 * i;\n   return vec3(" + source + "[k], " + source +
               "[k + 1], " + source + "[k + 2]);\n}\n\n";
+      code += std::regex_replace(std::string(point_list_piece_code), std::regex("SOURCE"), source);
       return code;
    }
 
-   /// \brief returns the number that starts a point list: its count, then x, y and rounding per point. Live mode
-   /// keeps room for max_list_points, so moving, adding and removing points only changes values, never the code.
-   /// A list with Bezier handles keeps room for all of them flattened, so only its first handle changes the code.
+   /// \brief returns the number that starts a point list: its count and where its pieces start, then x, y and rounding
+   /// per point; where the pieces start their count, then per piece its start, tangent, end and bounding circle
+   /// (outlinecurve::pieces, outlinecurve::boundingCircle), so the shader does not build them for every evaluation.
+   /// Live mode keeps room for max_list_points, so moving, adding and removing points only changes values, never the
+   /// code. A list with Bezier handles keeps room for all of them flattened, so only its first handle changes the code.
    std::string pointList(const std::vector<glm::vec3>& points)
    {
+      constexpr int pieces_per_point = 3;  // the biarc into each point and the arc of its rounded corner
+      constexpr std::size_t values_per_piece = 9;
       _uses_point_lists = true;
       const auto flat = outlinecurve::flatten(points);
       const auto count = static_cast<int>(flat.size());
-      auto& target = (_binding == ParameterBinding::Live) ? _parameters : _baked_points;
+      const auto live = (_binding == ParameterBinding::Live);
+      auto& target = live ? _parameters : _baked_points;
       const auto first = target.size();
+      const int capacity = !live ? count : (outlinecurve::hasHandles(points) ? max_list_points * outlinecurve::bezier_steps : max_list_points);
+      const auto pieces_start = first + 2 + 3 * static_cast<std::size_t>(capacity);
       target.push_back(static_cast<float>(count));
+      target.push_back(static_cast<float>(pieces_start));
       for (auto i = 0; i < count; ++i)
       {
          target.insert(target.end(), {flat[i].x, flat[i].y, flat[i].z});
       }
-      if (_binding == ParameterBinding::Live)
+      target.resize(pieces_start, 0.0f);
+      const auto pieces = outlinecurve::pieces(flat);
+      target.push_back(static_cast<float>(pieces.size()));
+      for (const auto& piece : pieces)
       {
-         const int capacity = outlinecurve::hasHandles(points) ? max_list_points * outlinecurve::bezier_steps : max_list_points;
-         target.resize(first + 1 + 3 * capacity, 0.0f);
+         const auto bound = outlinecurve::boundingCircle(piece);
+         target.insert(
+            target.end(),
+            {piece.start.x, piece.start.y, piece.tangent.x, piece.tangent.y, piece.end.x, piece.end.y, bound.x, bound.y, bound.z}
+         );
+      }
+      if (live)
+      {
+         target.resize(pieces_start + 1 + values_per_piece * static_cast<std::size_t>(pieces_per_point * capacity), 0.0f);
       }
       return std::to_string(first);
    }
