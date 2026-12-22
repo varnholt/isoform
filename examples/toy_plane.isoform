@@ -1041,7 +1041,7 @@
       "values": {
        "radii": [
         28.5,
-        46.5,
+        42.0,
         21
        ]
       }
@@ -1049,7 +1049,7 @@
      "transform": {
       "position": [
        0,
-       -40.0,
+       -36.0,
        130
       ],
       "rotation_degrees": [
@@ -1058,14 +1058,7 @@
        0
       ]
      },
-     "modifiers": [
-      {
-       "type": "shell",
-       "values": {
-        "thickness": 2.0
-       }
-      }
-     ],
+     "modifiers": [],
      "material": [
       {
        "look": {
@@ -1121,7 +1114,7 @@
     "values": {
      "box_length": 14,
      "width": 24,
-     "height": 10,
+     "height": 6.0,
      "fillet": 3
     }
    },
@@ -1129,7 +1122,7 @@
     "position": [
      0,
      -18.0,
-     109
+     120.0
     ],
     "rotation_degrees": [
      0,
@@ -1165,7 +1158,7 @@
     "values": {
      "box_length": 6,
      "width": 24,
-     "height": 22,
+     "height": 14.0,
      "fillet": 2.5
     }
    },
@@ -1173,54 +1166,10 @@
     "position": [
      0,
      -9.0,
-     109
+     120.0
     ],
     "rotation_degrees": [
      -12,
-     0,
-     0
-    ]
-   },
-   "material": [
-    {
-     "look": {
-      "type": "basic",
-      "values": {
-       "color": [
-        0.22,
-        0.62,
-        0.78
-       ],
-       "roughness": 0.45,
-       "metallic": 0.0
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": 23,
-   "name": "Dashboard",
-   "operation": {
-    "type": "union"
-   },
-   "shape": {
-    "type": "chamfer_box",
-    "values": {
-     "box_length": 8,
-     "width": 36,
-     "height": 12,
-     "fillet": 2.5
-    }
-   },
-   "transform": {
-    "position": [
-     0,
-     -76.0,
-     117
-    ],
-    "rotation_degrees": [
-     15,
      0,
      0
     ]
