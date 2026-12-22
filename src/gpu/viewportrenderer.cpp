@@ -38,6 +38,9 @@ constexpr auto viewport_main_line = "\n#line 1 3\n";
 
 constexpr GLint scene_parameter_binding = 0;
 constexpr GLint shading_failure_binding = 1;
+constexpr GLint cost_per_part_binding = 3;  // COST_VIEW scene code counts each part it computes here
+constexpr unsigned cost_values_per_part = 2;  // calls and time, see CostPerPart in the generated code
+constexpr int cost_time_shift = 6;            // the time is counted in units of 2^6 ticks (COST_TIME_SHIFT)
 constexpr GLuint scene_color_unit = 0;
 constexpr GLuint scene_pick_unit = 1;
 constexpr GLsizei fullscreen_triangle_vertices = 3;
@@ -66,6 +69,9 @@ struct SceneUniforms
    GLint hovered_id = -1;
    GLint draft = -1;
    GLint jitter = -1;
+   GLint cost_stage = -1;
+   GLint cost_parts = -1;
+   GLint cost_sample_spacing = -1;
 };
 
 // a scene program with the locations of its uniforms
@@ -86,6 +92,9 @@ struct SceneShader
       uniforms.hovered_id = program.uniformLocation("u_hovered_id");
       uniforms.draft = program.uniformLocation("u_draft");
       uniforms.jitter = program.uniformLocation("u_jitter");
+      uniforms.cost_stage = program.uniformLocation("u_cost_stage");
+      uniforms.cost_parts = program.uniformLocation("u_cost_parts");
+      uniforms.cost_sample_spacing = program.uniformLocation("u_cost_sample_spacing");
       code = built_code;
    }
 };
@@ -216,6 +225,8 @@ struct ViewportRenderer::Impl : ViewTargets
 
    GLuint vertex_array = 0;
    GLuint parameter_buffer = 0;
+   GLuint cost_per_part_buffer = 0;  //!< see resetCostPerPart; 0 until asked for
+   int cost_part_count = 0;
    GLuint shading_failure_buffer = 0;  //!< the viewport shader's count of wrongly shaded pixels, for the program in use
    GpuFence shading_failures_ready;    //!< placed after a frame, so the count can be read without waiting
    double shading_checked_pixels = 0.0;  //!< pixels drawn since the count was last cleared
@@ -428,6 +439,12 @@ void ViewportRenderer::Impl::release()
    if (parameter_buffer != 0)
    {
       glDeleteBuffers(1, &parameter_buffer);
+   }
+   if (cost_per_part_buffer != 0)
+   {
+      glDeleteBuffers(1, &cost_per_part_buffer);
+      cost_per_part_buffer = 0;
+      cost_part_count = 0;
    }
    if (shading_failure_buffer != 0)
    {
@@ -650,6 +667,11 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
    glProgramUniform1i(scene_program, scene_uniforms.draft, settings.draft ? 1 : 0);
    const auto offset = sampleOffset(sample);
    glProgramUniform2f(scene_program, scene_uniforms.jitter, offset.x, offset.y);
+   glProgramUniform1i(scene_program, scene_uniforms.cost_stage, settings.cost_stage);
+   glProgramUniform1i(scene_program, scene_uniforms.cost_parts, settings.cost_parts ? 1 : 0);
+   const auto counts_parts = (_impl->cost_per_part_buffer != 0) && (settings.cost_sample_spacing > 0);
+   glProgramUniform1i(scene_program, scene_uniforms.cost_sample_spacing, counts_parts ? settings.cost_sample_spacing : 0);
+   glBindBufferBase(GL_SHADER_STORAGE_BUFFER, cost_per_part_binding, _impl->cost_per_part_buffer);
    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, scene_parameter_binding, _impl->parameter_buffer);
    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, shading_failure_binding, _impl->shading_failure_buffer);
    glBindFramebuffer(GL_FRAMEBUFFER, _impl->scene_framebuffer);
@@ -748,6 +770,50 @@ int ViewportRenderer::pickObject(int x, int y) const
    FrameTimer timer(FrameStage::Pick);
    const auto pick = _impl->readPick(x, y);
    return static_cast<int>(std::lround(pick[0]));
+}
+
+float ViewportRenderer::pickCost(int x, int y) const
+{
+   return _impl->readPick(x, y)[2];
+}
+
+float ViewportRenderer::pickPartCost(int x, int y) const
+{
+   return _impl->readPick(x, y)[3];
+}
+
+void ViewportRenderer::resetCostPerPart(int part_count)
+{
+   part_count = std::max(part_count, 1);
+   const auto values = static_cast<std::size_t>(cost_values_per_part * part_count);
+   if (part_count != _impl->cost_part_count)
+   {
+      if (_impl->cost_per_part_buffer != 0)
+      {
+         glDeleteBuffers(1, &_impl->cost_per_part_buffer);
+      }
+      glCreateBuffers(1, &_impl->cost_per_part_buffer);
+      glNamedBufferData(_impl->cost_per_part_buffer, static_cast<GLsizeiptr>(values * sizeof(GLuint)), nullptr, GL_DYNAMIC_READ);
+      _impl->cost_part_count = part_count;
+   }
+   const std::vector<GLuint> zeros(values, 0u);
+   glNamedBufferSubData(_impl->cost_per_part_buffer, 0, static_cast<GLsizeiptr>(zeros.size() * sizeof(GLuint)), zeros.data());
+}
+
+std::vector<PartComputations> ViewportRenderer::readCostPerPart() const
+{
+   std::vector<GLuint> values(static_cast<std::size_t>(cost_values_per_part * _impl->cost_part_count), 0u);
+   if (!values.empty())
+   {
+      glGetNamedBufferSubData(_impl->cost_per_part_buffer, 0, static_cast<GLsizeiptr>(values.size() * sizeof(GLuint)), values.data());
+   }
+   std::vector<PartComputations> parts(static_cast<std::size_t>(_impl->cost_part_count));
+   for (auto i = 0u; i < parts.size(); ++i)
+   {
+      parts[i].calls = values[cost_values_per_part * i];
+      parts[i].ticks = std::ldexp(static_cast<double>(values[cost_values_per_part * i + 1]), cost_time_shift);
+   }
+   return parts;
 }
 
 std::optional<glm::vec3> ViewportRenderer::pickPosition(int x, int y) const

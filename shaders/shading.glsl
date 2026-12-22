@@ -23,6 +23,15 @@
 // from inlining map() many times over and compiling for minutes
 #define SHADING_ZERO int(min(gl_FragCoord.x, 0.0))
 
+// the cost view (COST_VIEW) counts map() evaluations by what they are for; see cost_stage in the scene code
+#ifdef COST_VIEW
+#define COST_ENTER(stage) int cost_previous = cost_stage; cost_stage = stage
+#define COST_LEAVE cost_stage = cost_previous
+#else
+#define COST_ENTER(stage)
+#define COST_LEAVE
+#endif
+
 const int RAYMARCH_MAX_STEPS = 256;
 const float RAYMARCH_STEP_SCALE = 0.9;  // below 1 so deformed fields (twist, bend) are not overshot
 const float RAYMARCH_HIT_FRACTION = 0.0004;  // hit tolerance as a fraction of the ray distance
@@ -113,17 +122,20 @@ vec3 sceneNormal(vec3 p, float t)
    float e = max(0.0005 * t, 0.001);
    // a loop the compiler cannot unroll, so map() is inlined once here instead of four times (iq's trick);
    // the directions are (1,-1,-1), (-1,-1,1), (-1,1,-1), (1,1,1)
+   COST_ENTER(2);
    vec3 n = vec3(0.0);
    for (int i = SHADING_ZERO; i < 4; i++)
    {
       vec3 k = 2.0 * vec3(((i + 3) >> 1) & 1, (i >> 1) & 1, i & 1) - 1.0;
       n += k * map(p + k * e);
    }
+   COST_LEAVE;
    return normalize(n);
 }
 
 float ambientOcclusion(vec3 p, vec3 n)
 {
+   COST_ENTER(2);
    float occlusion = 0.0;
    float falloff = 1.0;
    for (int i = SHADING_ZERO + 1; i <= 5; i++)
@@ -132,6 +144,7 @@ float ambientOcclusion(vec3 p, vec3 n)
       occlusion += (h - map(p + n * h)) * falloff;
       falloff *= 0.7;
    }
+   COST_LEAVE;
    return clamp(1.0 - 0.18 * occlusion, 0.0, 1.0);
 }
 
@@ -163,6 +176,7 @@ float softShadow(vec3 ro, vec3 rd, float t_min, float t_max, float sharpness)
    // inside it, every step paid for the code of the whole surface function.
    // sharpness is how far away the light is over how large it is: a big or near lamp gives a small value and a
    // wide, soft penumbra (see shadowSharpness).
+   COST_ENTER(1);
    float penumbra = 1.0;
    float light = 1.0;
    float t = t_min;
@@ -193,6 +207,7 @@ float softShadow(vec3 ro, vec3 rd, float t_min, float t_max, float sharpness)
       float transmission = (layer < SEE_THROUGH_SHADOW_LAYERS) ? mapSurface(ro + rd * t).transmission : 0.0;
       if (transmission <= 0.0)
       {
+         COST_LEAVE;
          return 0.0;
       }
       light *= transmission * 0.85;
@@ -203,6 +218,7 @@ float softShadow(vec3 ro, vec3 rd, float t_min, float t_max, float sharpness)
          break;
       }
    }
+   COST_LEAVE;
    return clamp(penumbra, 0.0, 1.0) * light;
 }
 
@@ -428,10 +444,12 @@ vec3 shadeHit(vec3 ro, vec3 rd, float t, float t_max, vec3 n, Surface s, out vec
       // Approximate a parallel-sided pane: restore the incident direction at the exit.
       vec3 inside = draft ? rd : refract(rd, faceforward(n, rd, n), 1.0 / 1.12);
       // Retain camera distance for the hit tolerance, including at the entry point.
+      COST_ENTER(3);
       float thickness = passThrough(ro + (rd - inside) * t, inside, t, t_max) - t;
       ro += (inside - rd) * thickness;
       float exit_t = t + thickness;
       t = raymarch(ro, rd, exit_t, t_max);
+      COST_LEAVE;
       // A pane and an opaque solid can share one continuous negative interval.
       // On a miss, check the far boundary before showing the background through it.
       bool missed = t < 0.0;

@@ -39,7 +39,34 @@ constexpr auto full_precision = 9;     // digits that always give back the same 
 // let the box cut into the object
 constexpr auto bounds_padding_fraction = 0.02f;
 constexpr auto bounds_padding_mm = 0.01f;
+// the cost view's counters (COST_VIEW, see ViewportSettings::cost_stage)
+constexpr auto cost_declarations =
+   "#ifdef COST_VIEW\n"
+   "int cost_stage = 0;  // what map() is evaluated for: 0 view ray, 1 shadow, 2 normal and occlusion, 3 glass\n"
+   "uint cost_calls[4] = uint[4](0u, 0u, 0u, 0u);\n"
+   "uint cost_parts[4] = uint[4](0u, 0u, 0u, 0u);  // parts computed, by the same kinds\n"
+   "bool cost_sampled = false;  // this pixel adds its parts to cost_per_part\n"
+   "// for object id i: [2i] how often it was computed, [2i + 1] the GPU clock ticks it took, in units of 2^COST_TIME_SHIFT\n"
+   "layout(std430, binding = 3) buffer CostPerPart\n{\n   uint cost_per_part[];\n};\n"
+   "const int COST_TIME_SHIFT = 6;\n"
+   "#endif\n\n";
+// with COST_VIEW defined, map() counts its evaluations per pixel for the viewport's cost view
+constexpr auto cost_count = "#ifdef COST_VIEW\n   cost_calls[cost_stage]++;\n#endif\n";
 constexpr auto lift_entry = "lift";
+
+// with COST_VIEW defined, a part's distance function counts that it was computed, per pixel, and on sampled pixels
+// also per part with the time it took (see CostPerPart)
+std::string costPartStart(int object_id)
+{
+   return "#ifdef COST_VIEW\n   cost_parts[cost_stage]++;\n   if (cost_sampled) atomicAdd(cost_per_part[" + std::to_string(2 * object_id) +
+          "], 1u);\n   uint cost_started = clock2x32ARB().x;\n#endif\n";
+}
+
+std::string costPartEnd(int object_id)
+{
+   return "#ifdef COST_VIEW\n   if (cost_sampled) atomicAdd(cost_per_part[" + std::to_string(2 * object_id + 1) +
+          "], (clock2x32ARB().x - cost_started) >> COST_TIME_SHIFT);\n#endif\n";
+}
 constexpr auto profile_function = "profile";
 /// \brief the prefix of a node kind's renamed entry functions and the entry functions it may define.
 struct EntryNames
@@ -445,7 +472,7 @@ public:
       code += _objects_code;
       // skipped members measure their distance from the world point, which nested objects only see in local space
       const std::string remember_point = (_bounds != nullptr) ? "   world_point = p;\n" : "";
-      code += "float map(vec3 p)\n{\n" + remember_point + "   return " +
+      code += "float map(vec3 p)\n{\n" + std::string(costLive() ? cost_count : "") + remember_point + "   return " +
               (root_included ? ("obj_" + root_name + "(p)") : std::string(empty_distance)) + ";\n}\n\n";
       code += "Surface mapSurface(vec3 p)\n{\n" + remember_point + "   surface_world = p;\n   return " +
               (root_included ? ("objs_" + root_name + "(p)") : std::string(empty_surface)) + ";\n}\n";
@@ -458,11 +485,18 @@ public:
    }
 
 private:
+   /// \brief true when the code may be built for the viewport's cost view (COST_VIEW): only the viewport's live code
+   /// carries the counters, so exports and the samplers stay as they were.
+   bool costLive() const
+   {
+      return _binding == ParameterBinding::Live;
+   }
+
    std::string preludeCode() const
    {
       // b's material shows by weight w; the id follows whichever operand's surface is closer,
       // so clicking a cut face selects the cutter
-      std::string code =
+      std::string code = std::string(costLive() ? cost_declarations : "") +
          "Surface blendSurfaces(Surface a, Surface b, float d, float w)\n"
          "{\n"
          "   Surface s;\n"
@@ -1184,7 +1218,7 @@ private:
          const auto evaluation =
             is_profile ? emitProfile(object, *shape_type, calls_2d, *lift, levels[0])
                        : (entryFunctionName(*shape_type, "sdf") + "(" + levels[0] + makeCall(*shape_type, object.shape).arguments + ")");
-         distance_body = "   float d = " + evaluation + ";\n";
+         distance_body = (costLive() ? costPartStart(object.id) : std::string()) + "   float d = " + evaluation + ";\n";
          surface_body = "   float shape_d = " + evaluation + ";\n" + lookStatements(object, levels[0], world_to_object) +
                         "   Surface s = Surface(shape_d, look.color, look.roughness, look.metallic, look.emission, look.transmission, " +
                         floatLiteral(static_cast<float>(object.id)) + ");\n";
@@ -1205,6 +1239,10 @@ private:
       distance_body += adjustChain(parent_calls, "adjust", parent_levels, "d");
       surface_body += adjustChain(parent_calls, "adjust", parent_levels, "s.distance");
 
+      if (is_shape && costLive())
+      {
+         distance_body += costPartEnd(object.id);
+      }
       _objects_code += "float obj_" + name + "(vec3 p)\n{\n" + points + distance_body + "   return d;\n}\n\n";
       if (!distance_only)
       {

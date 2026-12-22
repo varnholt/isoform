@@ -3,9 +3,11 @@
 
 #include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
+#include <cstdint>
 #include <optional>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "core/shadergenerator.h"
 
@@ -39,6 +41,16 @@ struct ViewportSettings
    int hovered_object_id = -1;     //!< this object gets a faint highlight; -1 for none
    float resolution_scale = 1.0f;  //!< below 1 while the user drags, so the view stays fluid
    bool draft = false;             //!< quick shading: no shadows, no ambient occlusion, one extra glass hit
+   int cost_stage = -1;            //!< for scene code built with COST_VIEW: which evaluations to count, -1 for all
+   bool cost_parts = false;        //!< COST_VIEW: colour by parts computed instead of scene evaluations
+   int cost_sample_spacing = 0;    //!< COST_VIEW: every this many pixels add to the cost per part (see resetCostPerPart); 0 for none
+};
+
+/// \brief how often a part was computed for the cost view, and how long that took.
+struct PartComputations
+{
+   std::uint32_t calls = 0;
+   double ticks = 0.0;
 };
 
 /// \brief how far a scene program building in the background has come.
@@ -108,6 +120,20 @@ public:
 
    /// \brief returns the object id under a pixel of the last frame (origin top left, in viewport pixels), or -1.
    int pickObject(int x, int y) const;
+
+   /// \brief returns how often the scene was evaluated for a pixel of the last frame (origin top left), for scene code
+   /// built with COST_VIEW; 0 otherwise.
+   float pickCost(int x, int y) const;
+
+   /// \brief returns how many parts were computed for a pixel of the last frame (origin top left), for COST_VIEW code.
+   float pickPartCost(int x, int y) const;
+
+   /// \brief zeroes the cost per part, counted by COST_VIEW code for object ids below part_count.
+   void resetCostPerPart(int part_count);
+
+   /// \brief returns, by object id, how often each part was computed over the sampled pixels since resetCostPerPart and
+   /// the GPU time it took, in clock ticks (relative: only shares between parts mean something).
+   std::vector<PartComputations> readCostPerPart() const;
 
    /// Returns no value while this view is still drawing its pick target.
    std::optional<int> pollHover(int x, int y) const;
