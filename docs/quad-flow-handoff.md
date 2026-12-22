@@ -5,30 +5,39 @@ Start with [the issue](https://github.com/varnholt/isoform/issues/80) and
 `feature/80-quad-flow`. The current local checkout is
 `D:\worktrees\isoform-quad-flow-80`. Check the branch and status before
 editing. The main checkout may be on unrelated work. Read AGENTS.md.
-The work is local. For a transfer to another machine, include the branch
-history or a verified Git bundle. A branch name alone is insufficient.
+The branch is on [GitHub](https://github.com/varnholt/isoform/tree/feature/80-quad-flow).
+On another machine, fetch origin and check out the branch. Compare HEAD
+with origin/feature/80-quad-flow before editing. Push each checked commit
+to this branch as requested. Leave main untouched.
 
 ## Resume here
 
 The last measured default is `6314777`, with rim diagnostics in `71eccce`.
-The user saw very little visual difference. The next experiment is to
-construct an entire supporting strip from feature boundaries before
-choosing triangle diagonals. Keep the existing default available and
-compare identical views. No new application dependencies or UI mode.
+The last default change was barely visible. The new core-only experiment
+constructs whole supporting strips from feature boundaries. No new
+dependencies or UI mode. No change to the editor or exported Deck yet.
 
-1. Build a native, opt-in core prototype on a planar annular patch. Start
-   with two ordered, convex, nested loops with equal counts. Preserve
-   boundary indices, choose a cyclic correspondence, emit one quad per
-   interval and reject unsupported inputs. Prove a complete strip on a
-   closed plate with a bore. Include an intentionally poor input layout.
-2. Extract boundaries from connected coplanar triangle regions bounded
+**Completed checkpoint** — `planarQuadBand` in `src/core/quadband.cpp`
+accepts two ordered strictly convex nested planar loops (3–512 vertices
+each, equal counts). It scores cyclic correspondences and returns faces
+referencing the caller's indices. It neither finds regions nor removes
+old faces. In `tests/test_quadband.cpp` the fixture supplies both rings
+and assembles a plate with 16 quads in place of 64 fan triangles. The
+test verifies winding, volume, watertightness and a lower runtime count.
+
+**Next checkpoint** — start with the fan fixture in the test. Give the
+extractor only its triangle mesh and a seed face. Compare both recovered
+rings against the known loops up to rotation and reversal. Do not rely on
+the fixture's vertex numbering or on the Deck's dimensions.
+
+1. Extract boundaries from connected coplanar triangle regions bounded
    by creases. Reject branches, multiple holes, ambiguous projections and
    incompatible counts. Keep the original patch on any failure.
-3. Validate against the sampled surface before using the replacement.
+2. Validate against the sampled surface before using the replacement.
    Check source deviation, silhouette, hard cuts, winding, internal
    intersections, manifold incidence, unchanged exterior boundaries and
    runtime triangle count. Never spend the remaining budget just to fill it.
-4. Only then try the full Deck, followed by unequal counts and curved
+3. Only then try the full Deck, followed by unequal counts and curved
    grips. A planar two-loop proof does not solve the multi-opening casing.
 
 Keep one verified change per commit. Update this section in the same commit
@@ -82,6 +91,6 @@ git diff --check
 
 For viewport or integration changes also build `isoform` and `gpu_check`
 and run `build/src/gpu/gpu_check.exe build`. The starting checkpoint passed
-97 core tests, six measurement tests, GPU checks and shader checks. Use
+99 core tests, six measurement tests, shader checks and the earlier GPU checks on the default implementation. Use
 the exact issue settings for visual review. Never infer a visual win from
 the aggregate score alone.
