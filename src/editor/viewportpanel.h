@@ -85,8 +85,6 @@ private:
    void drawContents(EditorContext& context);
    void handleMouse(EditorContext& context, const glm::vec2& origin, const glm::vec2& size, bool gizmo_hovered);
    bool drawGizmo(EditorContext& context, const glm::vec2& origin, const glm::vec2& size);
-   void drawViewCube(const glm::vec2& origin, const glm::vec2& size);
-   void faceView(const glm::vec3& normal);
    void frameBounds(const Bounds& bounds);
    void frameObject(EditorContext& context, int id);
    void keepModelInReach();
