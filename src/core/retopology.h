@@ -25,8 +25,7 @@ struct PolygonMesh
 enum class Pairing
 {
    Geometric,
-   QuadFlow,
-   NeuralQuadFlow
+   QuadFlow
 };
 
 // Tangent-plane constraint for a visible edge. Penalize displacement

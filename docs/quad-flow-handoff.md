@@ -14,8 +14,8 @@ to this branch as requested. Leave main untouched.
 
 The last measured default is `6314777`, with rim diagnostics in `71eccce`.
 The last default change was barely visible. The new core-only experiment
-constructs whole supporting strips from feature boundaries. No new
-dependencies or UI mode. No change to the editor or exported Deck yet.
+constructs whole supporting strips from feature boundaries. The experimental fifth method has been removed. Keep the four existing
+methods and avoid adding new dependencies. No change to the editor or exported Deck yet.
 
 **Completed checkpoint** — `planarQuadBand` in `src/core/quadband.cpp`
 accepts two ordered strictly convex nested planar loops (3–512 vertices
@@ -52,8 +52,8 @@ the last passing commit if interrupted. Keep experimental builds separate.
 - `src/core/remesh.cpp` reduces, flips diagonals and relaxes the sampled
   mesh. The flow pass builds temporary polygon constraints, follows
   locally straight rows and limits large adjacent area jumps.
-- `src/core/retopology.cpp` pairs existing triangles. Both flow modes use
-  the same vertex placement. A polygon's stored diagonal joins corners
+- `src/core/retopology.cpp` pairs existing triangles. Quad Flow is the
+  fourth and default method. A polygon's stored diagonal joins corners
   0 and 2. A triangle repeats corner 2. Keep the existing pairing API's
   triangulation-preservation contract intact.
 - `tests/test_retopology.cpp` covers the bore, rounded box and mirrored

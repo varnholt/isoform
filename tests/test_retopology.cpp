@@ -438,10 +438,6 @@ TEST_CASE(adaptiveDissolvesFlatVerticesBelowBudget)
 TEST_CASE(quadFlowPreservesCreasesAndCoverage)
 {
    Mesh fold{{{0, 0, 0}, {1, 0, 0}, {1, 1, 0.3f}, {0, 1, 0}}, {0, 1, 2, 0, 2, 3}};
-   auto sharp = pairTriangles(fold, Pairing::NeuralQuadFlow, 5);
-   auto smooth = pairTriangles(fold, Pairing::NeuralQuadFlow, 40);
-   CHECK(sharp && sharp->faces.size() == 2);
-   CHECK(smooth && smooth->faces.size() == 1);
    auto hard = pairTriangles(fold, Pairing::QuadFlow, 5);
    auto soft = pairTriangles(fold, Pairing::QuadFlow, 40);
    CHECK(hard && hard->faces.size() == 2);
@@ -456,16 +452,10 @@ TEST_CASE(quadFlowPreservesCreasesAndCoverage)
       {
          continue;
       }
-      auto learned = pairTriangles(result->mesh, Pairing::NeuralQuadFlow);
-      auto repeated = pairTriangles(result->mesh, Pairing::NeuralQuadFlow);
-      CHECK(learned && repeated && learned->faces == repeated->faces);
-      CHECK(learned && learned->positions == result->mesh.positions);
-      CHECK(learned && oriented(learned->triangulate()) == oriented(result->mesh));
-      if (learned)
-      {
-         report(*learned, shape, 1, 0.15f, "neural");
-      }
       auto flow = pairTriangles(result->mesh, Pairing::QuadFlow);
+      auto repeated = pairTriangles(result->mesh, Pairing::QuadFlow);
+      CHECK(flow && repeated && flow->faces == repeated->faces);
+      CHECK(flow && flow->positions == result->mesh.positions);
       CHECK(flow && oriented(flow->triangulate()) == oriented(result->mesh));
       CHECK(std::abs(result->mesh.volume() / original.volume() - 1) < 0.05);
       CHECK(result->mesh.triangleCount() < original.triangleCount());

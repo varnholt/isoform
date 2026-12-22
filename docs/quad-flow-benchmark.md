@@ -38,23 +38,6 @@ The 95th percentile of the ratio of the two singular values of the triangle UV m
 
 Sampled volume changed by -0.084% and the largest triangle normal change was 39.23° or less. Neither measurement bounds distance from the original SDF. Follow up with silhouette comparisons, fewer seams and a visual checker test around the ports and grips.
 
-## Experimental Neural Quad Flow
-
-The fifth method scores eligible triangle pairs after Quad Flow aligns the
-field. It uses eight scale-independent measurements and 16 hidden units
-to estimate whether a shared edge splits a quad. The 161 parameters are
-embedded in C++. To retrain offline, run `python tools/train_quad_pairs.py`
-with NumPy. Training uses synthetic split grids, with curved patches held
-out. This measures diagonal recovery only.
-
-On the Steam Deck at 1.15 mm and a 24,000 triangle ceiling, the sampled
-shell retained the same 7,565 vertex positions and 15,126 oriented triangles.
-The learned scorer produced 4,039 quads versus 4,036 for Quad Flow.
-The 95th percentile corner error improved from 42.04 to 41.32 degrees,
-while the 95th percentile adjacent quad area ratio rose from 6.43 to 6.52.
-Keep Quad Flow as the default. Pair selection cannot redistribute vertices
-along the grips or plan global loops. Profiles retain their existing loops.
-
 ## Row continuity
 
 The reference is commit `b63cf4d`. These measurements use Quad Flow on
