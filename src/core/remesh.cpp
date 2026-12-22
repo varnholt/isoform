@@ -5,6 +5,7 @@
 #include <glm/glm.hpp>
 #include <map>
 #include <optional>
+#include "core/retopology.h"
 
 namespace
 {
@@ -572,8 +573,14 @@ Spacing spacing(const Mesh& mesh, const Vertex& vertex, Id id, V point)
    return result;
 }
 
-size_t
-balanceSpacing(Mesh& mesh, const DistanceGrid& grid, const RemeshSettings& settings, const std::vector<V>& original, const Adjacency& adj)
+size_t balanceSpacing(
+   Mesh& mesh,
+   const DistanceGrid& grid,
+   const RemeshSettings& settings,
+   const std::vector<V>& original,
+   const Adjacency& adj,
+   const FlowConstraints& flow
+)
 {
    const float limit = 1.5f * grid.cell_size;
    size_t moved = 0;
@@ -660,9 +667,34 @@ balanceSpacing(Mesh& mesh, const DistanceGrid& grid, const RemeshSettings& setti
          uniform += mesh.positions[j] - p;
       }
       uniform /= float(vertex.neighbours.size());
-      auto best = spacing(mesh, vertex, i, p);
+      V correction(0);
+      float count = 0;
+      auto energy = [&](V point)
+      {
+         auto value = spacing(mesh, vertex, i, point);
+         if (!flow.empty())
+         {
+            for (const auto& link : flow[i])
+            {
+               const auto edge = mesh.positions[link.neighbour] - point;
+               const float error = glm::dot(edge, link.across);
+               value.energy += 8.f * error * error / std::max(glm::dot(edge, edge), 1.e-12f);
+            }
+         }
+         return value;
+      };
+      if (!flow.empty())
+      {
+         for (const auto& link : flow[i])
+         {
+            correction += link.across * glm::dot(mesh.positions[link.neighbour] - p, link.across);
+            ++count;
+         }
+         correction *= 2.f / std::max(count, 2.f);
+      }
+      auto best = energy(p);
       V candidate = p;
-      for (auto delta : {uniform, weighted})
+      for (auto delta : {uniform, weighted, correction})
       {
          delta -= n * glm::dot(delta, n);
          const float length = glm::length(delta);
@@ -690,7 +722,7 @@ balanceSpacing(Mesh& mesh, const DistanceGrid& grid, const RemeshSettings& setti
             {
                continue;
             }
-            auto trial = spacing(mesh, vertex, i, *q);
+            auto trial = energy(*q);
             if (trial.energy < best.energy && trial.worst >= std::min(0.12f, best.worst))
             {
                best = trial;
@@ -901,13 +933,27 @@ std::expected<RemeshResult, std::string> remesh(const DistanceGrid& g, RemeshSet
       // Topology stays fixed. Preserve the same creases and reference normals.
       const Adjacency reference(mesh, settings.feature_angle);
       const auto original = mesh.positions;
+      FlowConstraints flow;
       for (int pass = 0; pass < settings.relaxation_passes; ++pass)
       {
          if (stop.stop_requested())
          {
             return std::unexpected("Cancelled");
          }
-         moves += balanceSpacing(mesh, g, settings, original, reference);
+         moves += balanceSpacing(mesh, g, settings, original, reference, flow);
+      }
+      // Fit the visible edges only after spacing has settled. Keep the
+      // original displacement limits across both stages.
+      if (pairTriangles(mesh, Pairing::QuadFlow, settings.feature_angle, &flow))
+      {
+         for (int pass = 0; pass < 2 * std::min(2, settings.relaxation_passes); ++pass)
+         {
+            if (stop.stop_requested())
+            {
+               return std::unexpected("Cancelled");
+            }
+            moves += balanceSpacing(mesh, g, settings, original, reference, flow);
+         }
       }
    }
    const bool reached = mesh.triangleCount() <= settings.target_triangles;

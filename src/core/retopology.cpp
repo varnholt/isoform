@@ -187,12 +187,9 @@ void alignPairs(const Mesh& mesh, const std::vector<Frame::V>& normals, std::vec
       }
    }
 }
-// A promising diagonal may still leave a tiny unpaired neighbour.
-// Reconsider the matching on short alternating paths. Each replacement
-// retains or increases the number of quads and only uses validated joins.
 }  // namespace
 
-std::expected<PolygonMesh, std::string> pairTriangles(const Mesh& mesh, Pairing method, float creaseDegrees)
+std::expected<PolygonMesh, std::string> pairTriangles(const Mesh& mesh, Pairing method, float creaseDegrees, FlowConstraints* constraints)
 {
    const bool quadFlow = method != Pairing::Geometric;
    if (mesh.indices.size() % 3)
@@ -316,6 +313,10 @@ std::expected<PolygonMesh, std::string> pairTriangles(const Mesh& mesh, Pairing 
       [](const Candidate& a, const Candidate& b) { return a.cost == b.cost ? a.diagonal < b.diagonal : a.cost < b.cost; }
    );
    PolygonMesh result{mesh.positions, {}};
+   if (constraints)
+   {
+      constraints->assign(mesh.positions.size(), {});
+   }
    std::vector<bool> used(mesh.triangleCount());
    for (const auto& c : candidates)
    {
@@ -325,6 +326,29 @@ std::expected<PolygonMesh, std::string> pairTriangles(const Mesh& mesh, Pairing 
       }
       used[c.first] = used[c.second] = true;
       result.faces.push_back(c.face);
+      if (constraints && quadFlow)
+      {
+         // Fit a rectangle to the four boundary directions. Blend its
+         // axes with the crease-guided frames on both sides of the diagonal.
+         const auto& v = c.face.corners;
+         const auto n = glm::normalize(normals[c.first] + normals[c.second]);
+         auto edge = [&](int j) { return glm::normalize(glm::dvec3(mesh.positions[v[(j + 1) % 4]]) - glm::dvec3(mesh.positions[v[j]])); };
+         auto u = edge(0) - edge(2) + glm::cross(edge(1) - edge(3), n);
+         const auto ref = glm::normalize(u);
+         for (auto t : {c.first, c.second})
+         {
+            u += closestAxis(frames[t].u, normals[t], ref);
+         }
+         const auto across = glm::normalize(glm::cross(n, u));
+         const auto along = glm::cross(across, n);
+         for (int j = 0; j < 4; ++j)
+         {
+            const auto a = v[j], b = v[(j + 1) % 4];
+            const glm::vec3 direction(j % 2 ? along : across);
+            (*constraints)[a].push_back({b, direction});
+            (*constraints)[b].push_back({a, direction});
+         }
+      }
    }
    for (size_t t = 0; t < used.size(); ++t)
    {

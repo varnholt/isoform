@@ -29,5 +29,15 @@ enum class Pairing
    NeuralQuadFlow
 };
 
+// Tangent-plane constraint for a visible edge. Penalize displacement
+// across the local field direction, leaving length free to adjust.
+struct FlowConstraint
+{
+   uint32_t neighbour;
+   glm::vec3 across;
+};
+using FlowConstraints = std::vector<std::vector<FlowConstraint>>;
+
 // Open boundaries are allowed. Reject invalid triangles and inconsistent edge incidence.
-std::expected<PolygonMesh, std::string> pairTriangles(const Mesh& mesh, Pairing method = Pairing::Geometric, float creaseDegrees = 40.f);
+std::expected<PolygonMesh, std::string>
+pairTriangles(const Mesh& mesh, Pairing method = Pairing::Geometric, float creaseDegrees = 40.f, FlowConstraints* constraints = nullptr);

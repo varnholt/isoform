@@ -120,6 +120,19 @@ void report(const PolygonMesh& mesh, int shape, float step, float shift, const c
 TEST_CASE(pairOnlyWellShapedNeighbours)
 {
    Mesh m{{{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}}, {0, 1, 2, 0, 2, 3}};
+   FlowConstraints flow;
+   CHECK(pairTriangles(m, Pairing::QuadFlow, 40, &flow).has_value());
+   CHECK(flow.size() == 4);
+   for (size_t i = 0; i < flow.size(); ++i)
+   {
+      CHECK(flow[i].size() == 2);
+      for (const auto& link : flow[i])
+      {
+         CHECK(link.neighbour != (i + 2) % 4);
+         CHECK(std::abs(glm::length(link.across) - 1.f) < 1.e-5f);
+         CHECK(std::abs(glm::dot(link.across, m.positions[i] - m.positions[link.neighbour])) < 1.e-5f);
+      }
+   }
    const auto square = pairTriangles(m);
    CHECK(square && square->faces.size() == 1 && square->faces.front().quad());
    CHECK(square && oriented(square->triangulate()) == oriented(m));
