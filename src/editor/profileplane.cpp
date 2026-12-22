@@ -13,6 +13,14 @@ namespace
 {
 constexpr float aligned_cosine = 0.999f;
 
+// X first, then Y, then Z
+void applyRotation(glm::mat4& rotation, const glm::vec3& rotation_degrees)
+{
+   rotation = glm::rotate(rotation, glm::radians(rotation_degrees.z), glm::vec3(0.0f, 0.0f, 1.0f));
+   rotation = glm::rotate(rotation, glm::radians(rotation_degrees.y), glm::vec3(0.0f, 1.0f, 0.0f));
+   rotation = glm::rotate(rotation, glm::radians(rotation_degrees.x), glm::vec3(1.0f, 0.0f, 0.0f));
+}
+
 struct Choice
 {
    profileplane::Plane plane;
@@ -44,13 +52,17 @@ glm::vec3 rotationFor(Plane plane)
    return glm::vec3(0.0f);
 }
 
+glm::mat3 basisFor(Plane plane)
+{
+   glm::mat4 rotation(1.0f);
+   applyRotation(rotation, rotationFor(plane));
+   return glm::mat3(rotation);
+}
+
 Plane planeOf(const glm::vec3& rotation_degrees)
 {
-   // X first, then Y, then Z
    glm::mat4 rotation(1.0f);
-   rotation = glm::rotate(rotation, glm::radians(rotation_degrees.z), glm::vec3(0.0f, 0.0f, 1.0f));
-   rotation = glm::rotate(rotation, glm::radians(rotation_degrees.y), glm::vec3(0.0f, 1.0f, 0.0f));
-   rotation = glm::rotate(rotation, glm::radians(rotation_degrees.x), glm::vec3(1.0f, 0.0f, 0.0f));
+   applyRotation(rotation, rotation_degrees);
    const glm::vec3 face = glm::abs(glm::vec3(rotation * glm::vec4(0.0f, 0.0f, 1.0f, 0.0f)));
    if (face.z > aligned_cosine)
    {
