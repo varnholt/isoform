@@ -69,6 +69,7 @@ struct Frame
    };
    V u{0}, guide{0};
    double weight = 0;
+   double area = 0;
    std::vector<Link> links;
 };
 
@@ -108,6 +109,21 @@ void alignPairs(const Mesh& mesh, const std::vector<Frame::V>& normals, std::vec
    }
    for (auto& c : candidates)
    {
+      // Prefer merges that absorb small triangles instead of making a
+      // large face next to a small one. Links already exclude hard creases.
+      const double combined = frames[c.first].area + frames[c.second].area;
+      for (auto t : {c.first, c.second})
+      {
+         for (const auto& link : frames[t].links)
+         {
+            if (link.other == c.first || link.other == c.second)
+            {
+               continue;
+            }
+            const double excess = std::max(0., std::log(combined / (3. * frames[link.other].area)));
+            c.cost += 0.6 * excess * excess;
+         }
+      }
       for (int i = 0; i < 4; i++)
       {
          const auto t = i < 2 ? c.second : c.first;
@@ -163,6 +179,7 @@ std::expected<PolygonMesh, std::string> pairTriangles(const Mesh& mesh, bool qua
       normals.push_back(n / length);
       if (quadFlow)
       {
+         frames[t].area = length * 0.5;
          // Start along the shorter leg, avoiding the diagonal of regular cells.
          double best = INFINITY;
          for (int i = 0; i < 3; i++)

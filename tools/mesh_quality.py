@@ -93,17 +93,21 @@ def measure(vertices, faces, crease=40, bounds=None):
     if not triangles:
         raise ValueError("Empty region")
     degrees = Counter()
-    ratios = []
+    ratios, mixed = [], []
     for edge, incident in edges.items():
         degrees.update(edge)
         if len(incident) != 2 or not all(i in areas for i in incident):
             continue
         a, b = incident
         if angle(normals[a], normals[b]) < crease:
-            ratios.append(max(areas[a], areas[b]) / min(areas[a], areas[b]))
+            ratio = max(areas[a], areas[b]) / min(areas[a], areas[b])
+            ratios.append(ratio)
+            if len(faces[a]) != len(faces[b]):
+                mixed.append(ratio)
     used = {vertex for i in areas for vertex in faces[i]}
     return dict(runtime_triangles=triangles, quads=len(errors)//4, thin_triangles=thin,
                 thin_fraction=thin/triangles, adjacent_area_ratio_p95=p95(ratios),
+                mixed_area_ratio_p95=p95(mixed), mixed_edges=len(mixed),
                 quad_angle_error_p95_deg=p95(errors),
                 valence=Counter(degrees[v] for v in used))
 

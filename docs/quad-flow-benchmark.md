@@ -3,7 +3,7 @@
 Use the settings in [#80](https://github.com/varnholt/isoform/issues/80). Export the group as OBJ. Check its object names and select the sampled object so the procedural controls cannot mask changes in the shell.
 
 ```powershell
-python tools/mesh_quality.py deck.obj --object 1_Steam_Deck --region right_grip 115 -60 -45 155 0 5 --region front -90 -60 -20 90 -53 1
+python tools/mesh_quality.py deck.obj --object 1_Steam_Deck --region left_grip -155 -60 -45 -115 0 5 --region right_grip 115 -60 -45 155 0 5 --region front -90 -60 -20 90 -53 1
 python -B tools/test_mesh_quality.py
 ```
 
@@ -17,4 +17,23 @@ The initial measurements use the saved sampled-only export from the last pre-mer
 
 Area ratios use larger face area divided by smaller across shared edges with a normal change below 40°. Quad errors measure absolute deviation from 90° per corner. Thin triangles have longest edge divided by corresponding altitude above 10. These are geometry measurements only. Compare wireframes and UV checkers independently.
 
-Next experiment: add a local area-ratio penalty to Quad Flow collapse ordering in src/core/remesh.cpp. Compare the same regions with unchanged sampling and budget, including the mirrored grip. Check silhouette and hard cuts before accepting any improvement.
+## Spacing pass
+
+The mixed ratio uses only edges shared by one triangle and one quad. Each column shows baseline → revised, with p95 used for ratios and angles.
+
+| Region | All area ratios | Mixed area ratios | Quad angle error | Thin triangles |
+| --- | ---: | ---: | ---: | ---: |
+| Sampled geometry | 8.75 → 6.84 | 12.21 → 9.26 | 42.48° → 41.59° | 112 → 107 |
+| Left grip | 7.79 → 6.00 | 11.54 → 8.04 | 43.52° → 40.27° | 12 → 12 |
+| Right grip | 8.40 → 5.98 | 11.59 → 7.51 | 40.93° → 39.53° | 14 → 13 |
+| Front strip | 8.24 → 5.78 | 15.60 → 6.42 | 44.98° → 45.57° | 14 → 14 |
+
+Changing collapse priority worsened the front strip. The retained pass moves unlocked vertices along the sampled surface after diagonal optimization, then penalizes pairings that leave a large face beside small triangles. The sampled mesh went from 3,665 to 4,087 quads. Both assemblies have 23,606 runtime triangles. The front strip still needs straighter loops and better corner angles.
+
+### Local unwrap check
+
+Triangulate both sampled exports on the original diagonals. Confirm identical triangle indices and winding. Use Blender 5.0.1 conformal unwrap with margin 0.001. Cut at changes in dominant signed face-normal axis and at creases over 40° on the baseline, then reuse those exact 5,697 seam edges for the revised mesh.
+
+The 95th percentile of the ratio of the two singular values of the triangle UV mapping fell from 1.028 to 1.025. Neither unwrap had inverted triangles. Using only dominant-axis seams left two inversions near the upper right shoulder on both meshes. The small change in stretch is specific to these seams.
+
+Sampled volume changed by -0.084% and the largest triangle normal change was 39.23° or less. Neither measurement bounds distance from the original SDF. Follow up with silhouette comparisons, fewer seams and a visual checker test around the ports and grips.

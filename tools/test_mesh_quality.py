@@ -17,6 +17,12 @@ class MeshQualityTests(unittest.TestCase):
         self.assertEqual(region["valence"], {2: 2, 3: 2})
         self.assertIsNone(region["adjacent_area_ratio_p95"])
 
+    def test_mixed_edges_use_polygon_areas(self):
+        report = measure(self.vertices, [self.faces[0], (1, 4, 2)])
+        self.assertEqual(report["mixed_edges"], 1)
+        self.assertEqual(report["mixed_area_ratio_p95"], 1.5)
+        self.assertIsNone(measure(self.vertices, self.faces)["mixed_area_ratio_p95"])
+
     def test_crease_is_excluded(self):
         self.vertices[4:] = [(1, 0, 3), (1, 1, 3)]
         self.assertIsNone(measure(self.vertices, self.faces)["adjacent_area_ratio_p95"])

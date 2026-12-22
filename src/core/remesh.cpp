@@ -486,6 +486,127 @@ size_t improveDiagonals(Mesh& m, float angle, float tolerance)
    return flips;
 }
 
+// Compare areas in log space so a 2:1 change costs the same at any
+// scale. Recompute the incident triangles after each accepted vertex move.
+struct Spacing
+{
+   float energy = 0;
+   float worst = 1;
+};
+
+Spacing spacing(const Mesh& mesh, const Vertex& vertex, Id id, V point)
+{
+   Spacing result;
+   float mean = 0;
+   int count = 0;
+   for (auto t : vertex.faces)
+   {
+      const auto* v = mesh.indices.data() + 3 * t;
+      auto pos = [&](Id i) { return i == id ? point : mesh.positions[i]; };
+      const auto a = pos(v[0]), b = pos(v[1]), c = pos(v[2]);
+      const float area = glm::length(normal(a, b, c));
+      if (!(area > 0))
+      {
+         return {INFINITY, 0};
+      }
+      const float logArea = std::log(area);
+      const float delta = logArea - mean;
+      mean += delta / float(++count);
+      const float quality = triangleQuality(a, b, c);
+      result.energy += delta * (logArea - mean) + 2.f * (1.f - std::sqrt(12.f) * quality);
+      result.worst = std::min(result.worst, quality);
+   }
+   return result;
+}
+
+size_t
+balanceSpacing(Mesh& mesh, const DistanceGrid& grid, const RemeshSettings& settings, const std::vector<V>& original, const Adjacency& adj)
+{
+   const float limit = 1.5f * grid.cell_size;
+   size_t moved = 0;
+   for (Id i = 0; i < mesh.positions.size(); ++i)
+   {
+      const auto& vertex = adj.vertices[i];
+      if (vertex.locked || vertex.neighbours.empty())
+      {
+         continue;
+      }
+      auto& p = mesh.positions[i];
+      const auto surface = sample(grid, p);
+      if (!surface || glm::length(surface->gradient) < 0.25f)
+      {
+         continue;
+      }
+      const auto n = glm::normalize(surface->gradient);
+      // Try both the neighbour average and the patch centroid. The latter
+      // pulls the shared vertex towards larger triangles.
+      V uniform(0), weighted(0);
+      float total = 0;
+      for (auto t : vertex.faces)
+      {
+         const auto* v = mesh.indices.data() + 3 * t;
+         const auto a = mesh.positions[v[0]] - p, b = mesh.positions[v[1]] - p, c = mesh.positions[v[2]] - p;
+         const float area = glm::length(normal(a, b, c));
+         weighted += area * (a + b + c);
+         total += area;
+      }
+      if (!(total > 0))
+      {
+         continue;
+      }
+      weighted /= 3.f * total;
+      for (auto j : vertex.neighbours)
+      {
+         uniform += mesh.positions[j] - p;
+      }
+      uniform /= float(vertex.neighbours.size());
+      auto best = spacing(mesh, vertex, i, p);
+      V candidate = p;
+      for (auto delta : {uniform, weighted})
+      {
+         delta -= n * glm::dot(delta, n);
+         const float length = glm::length(delta);
+         if (length < 0.0001f * grid.cell_size)
+         {
+            continue;
+         }
+         delta *= std::min(0.8f, limit / length);
+         for (float scale : {1.f, 0.5f, 0.25f})
+         {
+            const auto q = project(grid, p + scale * delta);
+            if (!q || glm::distance(*q, original[i]) > limit || !safeMove(mesh, adj, i, i, *q))
+            {
+               continue;
+            }
+            const auto shift = *q - original[i];
+            // Bound displacement against each original face plane across
+            // all passes, while allowing longer motion along a flat strip.
+            if (std::ranges::any_of(vertex.faces, [&](size_t t) { return std::abs(glm::dot(shift, adj.normals[t])) > settings.deviation; }))
+            {
+               continue;
+            }
+            const auto mid = sample(grid, original[i] + 0.5f * shift);
+            if (!mid || std::abs(mid->value) > settings.deviation)
+            {
+               continue;
+            }
+            auto trial = spacing(mesh, vertex, i, *q);
+            if (trial.energy < best.energy && trial.worst >= std::min(0.12f, best.worst))
+            {
+               best = trial;
+               candidate = *q;
+            }
+         }
+      }
+      if (candidate != p)
+      {
+         p = candidate;
+         ++moved;
+      }
+   }
+   return moved;
+}
+
 size_t relax(Mesh& m, const DistanceGrid& g, float angle, float deviation)
 {
    const Adjacency adj(m, angle);
@@ -673,6 +794,20 @@ std::expected<RemeshResult, std::string> remesh(const DistanceGrid& g, RemeshSet
          {
             break;
          }
+      }
+   }
+   if (settings.optimize_diagonals && settings.deviation > 0 && settings.relaxation_passes > 0)
+   {
+      // Topology stays fixed. Preserve the same creases and reference normals.
+      const Adjacency reference(mesh, settings.feature_angle);
+      const auto original = mesh.positions;
+      for (int pass = 0; pass < settings.relaxation_passes; ++pass)
+      {
+         if (stop.stop_requested())
+         {
+            return std::unexpected("Cancelled");
+         }
+         moves += balanceSpacing(mesh, g, settings, original, reference);
       }
    }
    const bool reached = mesh.triangleCount() <= settings.target_triangles;

@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 #include <glm/glm.hpp>
+#include <map>
 #include <set>
 #include "check.h"
 #include "core/marchingtetrahedra.h"
@@ -428,4 +429,70 @@ TEST_CASE(quadFlowLimitsFansOnRoundedPanels)
    );
    CHECK(*std::max_element(degree.begin(), degree.end()) <= 12);
    CHECK(thin * 20 < mesh.triangleCount());
+}
+
+TEST_CASE(quadFlowGradesSpacingOnMirroredGrips)
+{
+   auto grid = fixtureGrid(0, 0.75f, 0.15f);
+   size_t index = 0;
+   for (int z = 0; z < grid.size.z; z++)
+   {
+      for (int y = 0; y < grid.size.y; y++)
+      {
+         for (int x = 0; x < grid.size.x; x++)
+         {
+            const auto p = grid.origin + grid.cell_size * glm::vec3(x, y, z);
+            const auto q = glm::abs(glm::vec3(std::abs(p.x) - 5.8f, p.y, p.z)) - glm::vec3(1.25f, 6.f, 1.f);
+            grid.values[index++] = glm::length(glm::max(q, 0.f)) + std::min(0.f, std::max({q.x, q.y, q.z})) - 2.65f;
+         }
+      }
+   }
+   const auto source = polygonize(grid);
+   auto reduced = remesh(grid, {3600, 40, 2, 0.25f, true}, source);
+   CHECK(reduced && reduced->mesh.isWatertight());
+   if (!reduced)
+   {
+      return;
+   }
+   CHECK(std::abs(reduced->mesh.volume() / source.volume() - 1) < 0.05);
+   const auto paired = pairTriangles(reduced->mesh, true);
+   CHECK(paired.has_value());
+   if (!paired)
+   {
+      return;
+   }
+   std::map<std::pair<uint32_t, uint32_t>, std::pair<double, bool>> edges;
+   std::array<std::vector<double>, 2> ratios;
+   for (const auto& f : paired->faces)
+   {
+      const auto& v = f.corners;
+      const auto& p = paired->positions;
+      const auto area = [&](int a, int b) { return glm::length(glm::cross(p[v[a]] - p[v[0]], p[v[b]] - p[v[0]])); };
+      const double size = area(1, 2) + (f.quad() ? area(2, 3) : 0);
+      CHECK(size > 0);
+      const int count = f.quad() ? 4 : 3;
+      for (int i = 0; i < count; i++)
+      {
+         const auto a = v[i], b = v[(i + 1) % count];
+         CHECK((p[a].x > 0) == (p[b].x > 0));
+         auto [it, added] = edges.emplace(std::minmax(a, b), std::pair{size, f.quad()});
+         if (!added && it->second.second != f.quad())
+         {
+            const double other = it->second.first;
+            ratios[p[a].x > 0].push_back(std::max(size, other) / std::min(size, other));
+         }
+      }
+   }
+   for (auto& side : ratios)
+   {
+      CHECK(!side.empty());
+      if (side.empty())
+      {
+         continue;
+      }
+      std::sort(side.begin(), side.end());
+      const double p95 = side[(side.size() * 95 - 1) / 100];
+      std::printf("grip mixed ratio p95 %.3f\n", p95);
+      CHECK(p95 < 10.);
+   }
 }
