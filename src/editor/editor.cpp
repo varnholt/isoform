@@ -135,7 +135,8 @@ bool Editor::shouldQuit() const
 
 bool Editor::isBusy() const
 {
-   return _retopology.busy() || _print_dialog.busy() || _stl_dialog.isBusy() || _viewport.isBuildingShader() || !_scene_bounds.isComplete();
+   return _retopology.busy() || _print_dialog.busy() || _stl_dialog.isBusy() || _viewport.isBuildingShader() || _viewport.isRefining() ||
+          !_scene_bounds.isComplete();
 }
 
 void Editor::post(Command command)

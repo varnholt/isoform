@@ -11,6 +11,7 @@ uniform float u_grid_spacing;
 uniform int u_selected_id;
 uniform int u_hovered_id;
 uniform int u_draft;  // 1: quick shading while modelling (see shadeDraft)
+uniform vec2 u_jitter;  // offset of this sample from the pixel centre, in pixels; the samples are averaged
 
 const float NO_HIT = -1.0;
 
@@ -91,7 +92,7 @@ vec3 drawGrid(vec3 color, GridCoverage coverage)
 void main()
 {
    // the ray runs from the near plane to the far plane through this pixel; works for perspective and orthographic
-   vec2 ndc = gl_FragCoord.xy / u_resolution * 2.0 - 1.0;
+   vec2 ndc = (gl_FragCoord.xy + u_jitter) / u_resolution * 2.0 - 1.0;
    vec4 near_point = u_inverse_view_projection * vec4(ndc, -1.0, 1.0);
    vec4 far_point = u_inverse_view_projection * vec4(ndc, 1.0, 1.0);
    vec3 ro = near_point.xyz / near_point.w;

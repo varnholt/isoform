@@ -68,6 +68,9 @@ public:
    /// \brief returns true while the scene shader builds in the background, so frames keep coming for the overlay.
    bool isBuildingShader() const;
 
+   /// \brief returns true while a still view is being smoothed, so frames keep coming until it is done.
+   bool isRefining() const;
+
 private:
    enum class Drag
    {
