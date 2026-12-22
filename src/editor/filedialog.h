@@ -11,6 +11,7 @@ enum class FileKind
    Scene,  //!< .isoform
    Image,
    ShaderCode,   //!< .glsl
+   Obj,
    PrintedMesh,  //!< .stl
 };
 

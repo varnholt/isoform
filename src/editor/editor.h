@@ -22,6 +22,7 @@
 #include "editor/shortcutswindow.h"
 #include "editor/statusbar.h"
 #include "editor/stlexportdialog.h"
+#include "editor/retopologypanel.h"
 #include "editor/toolbar.h"
 #include "editor/viewportpanel.h"
 #include "gpu/scenebounds.h"
@@ -116,6 +117,7 @@ private:
    ViewportPanel _viewport;
    ShadertoyDialog _shadertoy_dialog;
    StlExportDialog _stl_dialog;
+   RetopologyPanel _retopology;
    PrintDialog _print_dialog;
    ShortcutsWindow _shortcuts;
    VolumeSampler _sampler;

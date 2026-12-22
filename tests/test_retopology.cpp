@@ -1,0 +1,431 @@
+#include <algorithm>
+#include <cmath>
+#include <glm/glm.hpp>
+#include <set>
+#include "check.h"
+#include "core/marchingtetrahedra.h"
+#include "core/remesh.h"
+#include "core/retopology.h"
+
+namespace
+{
+auto oriented(const Mesh& mesh)
+{
+   std::vector<std::array<uint32_t, 3>> faces;
+   for (size_t t = 0; t < mesh.triangleCount(); ++t)
+   {
+      const auto* v = mesh.indices.data() + 3 * t;
+      std::array<uint32_t, 3> f{v[0], v[1], v[2]};
+      std::rotate(f.begin(), std::min_element(f.begin(), f.end()), f.end());
+      faces.push_back(f);
+   }
+   std::sort(faces.begin(), faces.end());
+   return faces;
+}
+
+float distanceToFixture(int shape, glm::vec3 p)
+{
+   const auto q = glm::abs(p) - glm::vec3(7.23f, 6.17f, 5.31f);
+   const float box = glm::length(glm::max(q, 0.f)) + std::min(0.f, std::max({q.x, q.y, q.z}));
+   const float bore = 2.37f - glm::length(glm::vec2(p));
+   return shape == 0 ? glm::length(p) - 9.13f : shape == 1 ? box - 1.42f : std::max(box, bore);
+}
+
+DistanceGrid fixtureGrid(int shape, float step, float shift)
+{
+   DistanceGrid grid;
+   grid.cell_size = step;
+   grid.origin = glm::vec3(-12 + shift * step);
+   grid.size = glm::ivec3(int(24 / step) + 1);
+   for (int z = 0; z < grid.size.z; ++z)
+   {
+      for (int y = 0; y < grid.size.y; ++y)
+      {
+         for (int x = 0; x < grid.size.x; ++x)
+         {
+            const auto p = grid.origin + step * glm::vec3(x, y, z);
+            grid.values.push_back(distanceToFixture(shape, p));
+         }
+      }
+   }
+   return grid;
+}
+
+void report(const PolygonMesh& mesh, int shape, float step, float shift, const char* label = "baseline")
+{
+   std::set<std::pair<uint32_t, uint32_t>> edges;
+   std::vector<int> degree(mesh.positions.size());
+   std::vector<double> angles;
+   double total = 0, covered = 0, sum = 0, squares = 0;
+   size_t quads = 0;
+   for (const auto& face : mesh.faces)
+   {
+      const auto& v = face.corners;
+      const int count = face.quad() ? 4 : 3;
+      quads += face.quad();
+      for (int i = 0; i < count; ++i)
+      {
+         const auto j = (i + 1) % count;
+         const glm::dvec3 p = mesh.positions[v[i]];
+         const auto a = glm::dvec3(mesh.positions[v[j]]) - p;
+         const auto b = glm::dvec3(mesh.positions[v[(i + count - 1) % count]]) - p;
+         if (i == 1 || i == 3)
+         {
+            const double area = glm::length(glm::cross(a, b)) * 0.5;
+            total += area;
+            if (face.quad())
+            {
+               covered += area;
+            }
+         }
+         if (face.quad())
+         {
+            angles.push_back(glm::degrees(std::asin(std::clamp(std::abs(glm::dot(glm::normalize(a), glm::normalize(b))), 0., 1.))));
+         }
+         if (edges.insert(std::minmax(v[i], v[j])).second)
+         {
+            ++degree[v[i]];
+            ++degree[v[j]];
+            sum += glm::length(a);
+            squares += glm::dot(a, a);
+         }
+      }
+   }
+   CHECK(!angles.empty());
+   if (angles.empty())
+   {
+      return;
+   }
+   std::sort(angles.begin(), angles.end());
+   const auto euler = static_cast<int64_t>(degree.size()) - static_cast<int64_t>(edges.size()) + static_cast<int64_t>(mesh.faces.size());
+   CHECK(euler == (shape == 2 ? 0 : 2));
+   std::printf(
+      "%s %d %.1f %.1f %zu %zu %.1f %.1f %.1f %.2f %.1f\n",
+      label,
+      shape,
+      step,
+      shift,
+      mesh.faces.size() + quads,
+      quads,
+      100 * covered / total,
+      angles[angles.size() * 95 / 100],
+      angles.back(),
+      std::sqrt(squares * edges.size() / (sum * sum) - 1),
+      100. * std::count(degree.begin(), degree.end(), 4) / degree.size()
+   );
+}
+}  // namespace
+
+TEST_CASE(pairOnlyWellShapedNeighbours)
+{
+   Mesh m{{{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}}, {0, 1, 2, 0, 2, 3}};
+   const auto square = pairTriangles(m);
+   CHECK(square && square->faces.size() == 1 && square->faces.front().quad());
+   CHECK(square && oriented(square->triangulate()) == oriented(m));
+   for (auto point : {glm::vec3(0, 1, 2), glm::vec3(-2, 0.1, 0), glm::vec3(0, 0.001, 0)})
+   {
+      m.positions[3] = point;
+      auto result = pairTriangles(m);
+      CHECK(result && result->faces.size() == 2);
+   }
+   m.positions.push_back({0, 0, 1});
+   for (const std::vector<uint32_t>& indices : std::vector<std::vector<uint32_t>>{
+           {0, 1}, {0, 1, 5}, {0, 0, 2}, {0, 1, 2, 2, 1, 0}, {0, 1, 2, 2, 0, 3}, {0, 1, 2, 0, 2, 3, 2, 0, 4}
+        })
+   {
+      m.indices = indices;
+      CHECK(!pairTriangles(m));
+   }
+   m.positions[2] = {2, 0, 0};
+   m.indices = {0, 1, 2};
+   CHECK(!pairTriangles(m));
+}
+
+TEST_CASE(pairingPreservesClosedSurfaces)
+{
+   for (int shape = 0; shape < 3; ++shape)
+   {
+      for (float step : {1.f, 0.5f})
+      {
+         for (float shift : {0.f, 0.5f})
+         {
+            const auto input = polygonize(fixtureGrid(shape, step, shift));
+            const auto result = pairTriangles(input);
+            CHECK(result.has_value());
+            if (!result)
+            {
+               continue;
+            }
+            const auto restored = result->triangulate();
+            CHECK(restored.positions == input.positions);
+            CHECK(oriented(restored) == oriented(input));
+            CHECK(restored.isWatertight());
+            const auto repeat = pairTriangles(input);
+            CHECK(repeat && result->faces == repeat->faces);
+            report(*result, shape, step, shift);
+         }
+      }
+   }
+}
+
+TEST_CASE(remeshAtHalfBudget)
+{
+   for (int shape = 0; shape < 3; ++shape)
+   {
+      for (float step : {1.f, 0.5f})
+      {
+         for (float shift : {0.f, 0.5f})
+         {
+            const auto grid = fixtureGrid(shape, step, shift);
+            const auto original = polygonize(grid);
+            const size_t target = original.triangleCount() / 2;
+            const auto control = remesh(grid, {target, 40.f, 0});
+            CHECK(control && control->reached_target);
+            if (control)
+            {
+               const auto raw = pairTriangles(control->mesh);
+               CHECK(raw.has_value());
+               if (raw)
+               {
+                  report(*raw, shape, step, shift, "control");
+               }
+            }
+            const auto result = remesh(grid, {target});
+            CHECK(result.has_value());
+            if (!result)
+            {
+               continue;
+            }
+            const auto& m = result->mesh;
+            CHECK(m.isWatertight());
+            CHECK(result->collapses * 2 + m.triangleCount() == original.triangleCount());
+            CHECK(result->relaxed > 0);
+            CHECK(result->reached_target);
+            CHECK(std::abs(m.volume() / original.volume() - 1) < 0.05);
+            const auto paired = pairTriangles(m);
+            CHECK(paired.has_value());
+            if (paired)
+            {
+               report(*paired, shape, step, shift, "adaptive");
+            }
+            double sum = 0;
+            float worst = 0;
+            size_t count = 0;
+            const auto measure = [&](glm::vec3 p)
+            {
+               const auto d = std::abs(distanceToFixture(shape, p));
+               sum += d * d;
+               worst = std::max(worst, d);
+               ++count;
+            };
+            for (auto p : m.positions)
+            {
+               measure(p);
+            }
+            for (size_t i = 0; i < m.indices.size(); i += 3)
+            {
+               auto a = m.positions[m.indices[i]], b = m.positions[m.indices[i + 1]], c = m.positions[m.indices[i + 2]];
+               measure((a + b + c) / 3.f);
+               measure((a + b) / 2.f);
+               measure((a + c) / 2.f);
+               measure((b + c) / 2.f);
+            }
+            std::printf("deviation %.5f %.5f\n", std::sqrt(sum / count), worst);
+            CHECK(worst < step);
+         }
+      }
+   }
+}
+
+TEST_CASE(remeshRejectsClippingAndReportsUnattainableBudget)
+{
+   auto grid = fixtureGrid(2, 1, 0);
+   auto constrained = remesh(grid, {4, 1.f, 0});
+   CHECK(constrained && !constrained->reached_target && constrained->mesh.isWatertight());
+   CHECK(!remesh(grid, {0}));
+   grid.values.front() = 0;
+   CHECK(!remesh(grid, {100}));
+   grid.values.pop_back();
+   CHECK(!remesh(grid, {100}));
+}
+
+TEST_CASE(remeshGridAlignedSphereThinShellAndTorus)
+{
+   for (int shape = 0; shape < 3; shape++)
+   {
+      auto g = fixtureGrid(0, 0.5f, 0);
+      size_t index = 0;
+      for (int z = 0; z < g.size.z; z++)
+      {
+         for (int y = 0; y < g.size.y; y++)
+         {
+            for (int x = 0; x < g.size.x; x++)
+            {
+               const auto p = g.origin + g.cell_size * glm::vec3(x, y, z);
+               const float r = glm::length(p);
+               const float torus = glm::length(glm::vec2(glm::length(glm::vec2(p)) - 6.13f, p.z)) - 1.83f;
+               g.values[index++] = shape == 0 ? r - 8.f : shape == 1 ? std::abs(r - 7.63f) - 0.66f : torus;
+            }
+         }
+      }
+      const auto original = polygonize(g);
+      const auto result = remesh(g, {original.triangleCount() / 2});
+      CHECK(result && result->mesh.isWatertight());
+      if (!result)
+      {
+         continue;
+      }
+      const auto& mesh = result->mesh;
+      CHECK(pairTriangles(mesh).has_value());
+      CHECK(std::abs(mesh.volume() / original.volume() - 1) < 0.05);
+      const auto euler = static_cast<int64_t>(mesh.positions.size()) - static_cast<int64_t>(mesh.triangleCount() / 2);
+      CHECK(euler == (shape == 0 ? 2 : shape == 1 ? 4 : 0));
+      if (shape == 1)
+      {
+         for (size_t i = 0; i < mesh.indices.size(); i += 3)
+         {
+            const auto inner = [&](size_t k) { return glm::length(mesh.positions[mesh.indices[i + k]]) < 7.63f; };
+            CHECK(inner(0) == inner(1) && inner(1) == inner(2));
+         }
+      }
+   }
+}
+
+TEST_CASE(remeshNearZeroCrossingsAtFloatPrecision)
+{
+   auto grid = fixtureGrid(0, 1, 0);
+   for (auto& d : grid.values)
+   {
+      d += 0.13f;
+      if (std::abs(d) < 1e-5f)
+      {
+         d = 1e-9f;
+      }
+   }
+   CHECK(std::count(grid.values.begin(), grid.values.end(), 0.f) == 0);
+   CHECK(!pairTriangles(polygonize(grid)));
+   const auto result = remesh(grid, {4000});
+   CHECK(result && result->mesh.isWatertight() && pairTriangles(result->mesh));
+}
+
+TEST_CASE(remeshHonoursCancellationAndValidatesSource)
+{
+   auto grid = fixtureGrid(0, 1.f, 0);
+   std::stop_source stop;
+   stop.request_stop();
+   auto cancelled = remesh(grid, {500}, polygonize(grid), stop.get_token());
+   CHECK(!cancelled && cancelled.error() == "Cancelled");
+   Mesh invalid;
+   invalid.indices = {0, 1, 2};
+   CHECK(!remesh(grid, {500}, invalid));
+}
+
+TEST_CASE(adaptiveDissolvesFlatVerticesBelowBudget)
+{
+   Mesh cube;
+   for (int z : {-1, 1})
+   {
+      for (int y : {-1, 1})
+      {
+         for (int x : {-1, 1})
+         {
+            cube.positions.emplace_back(x * 6.f, y * 5.f, z * 4.f);
+         }
+      }
+   }
+   for (auto ring :
+        std::array<std::array<uint32_t, 4>, 6>{{{0, 2, 3, 1}, {4, 5, 7, 6}, {0, 1, 5, 4}, {1, 3, 7, 5}, {3, 2, 6, 7}, {2, 0, 4, 6}}})
+   {
+      auto id = static_cast<uint32_t>(cube.positions.size());
+      cube.positions.push_back((cube.positions[ring[0]] + cube.positions[ring[2]]) * 0.5f);
+      for (int j = 0; j < 4; j++)
+      {
+         cube.indices.insert(cube.indices.end(), {ring[j], ring[(j + 1) % 4], id});
+      }
+   }
+   auto grid = fixtureGrid(0, 1, 0);
+   for (int z = 0; z < 25; z++)
+   {
+      for (int y = 0; y < 25; y++)
+      {
+         for (int x = 0; x < 25; x++)
+         {
+            const auto d = glm::abs(glm::vec3(x, y, z) - 12.f) - glm::vec3(6, 5, 4);
+            grid.values[(z * 25 + y) * 25 + x] = std::max({d.x, d.y, d.z});
+         }
+      }
+   }
+   auto result = remesh(grid, {50000, 40, 0, 0.1f}, cube);
+   CHECK(result && result->mesh.isWatertight());
+   if (result)
+   {
+      CHECK(result->mesh.positions.size() == 8);
+      CHECK(result->mesh.triangleCount() == 12);
+      CHECK(result->mesh.volume() == cube.volume());
+   }
+}
+
+TEST_CASE(quadFlowPreservesCreasesAndCoverage)
+{
+   Mesh fold{{{0, 0, 0}, {1, 0, 0}, {1, 1, 0.3f}, {0, 1, 0}}, {0, 1, 2, 0, 2, 3}};
+   auto hard = pairTriangles(fold, true, 5);
+   auto soft = pairTriangles(fold, true, 40);
+   CHECK(hard && hard->faces.size() == 2);
+   CHECK(soft && soft->faces.size() == 1);
+   for (int shape = 0; shape < 3; shape++)
+   {
+      auto grid = fixtureGrid(shape, 1.f, 0.15f);
+      auto original = polygonize(grid);
+      auto result = remesh(grid, {1000, 40, 1, 0.25f, true}, original);
+      CHECK(result && result->mesh.isWatertight());
+      if (!result)
+      {
+         continue;
+      }
+      auto flow = pairTriangles(result->mesh, true);
+      CHECK(flow && oriented(flow->triangulate()) == oriented(result->mesh));
+      CHECK(std::abs(result->mesh.volume() / original.volume() - 1) < 0.05);
+      CHECK(result->mesh.triangleCount() < original.triangleCount());
+      if (flow)
+      {
+         report(*flow, shape, 1, 0.15f, "flow");
+      }
+   }
+}
+
+TEST_CASE(quadFlowLimitsFansOnRoundedPanels)
+{
+   const auto grid = fixtureGrid(1, 1.f, 0.15f);
+   auto reduced = remesh(grid, {3000, 40, 1, 0.25f, true});
+   CHECK(reduced && reduced->mesh.isWatertight());
+   if (!reduced)
+   {
+      return;
+   }
+   const auto& mesh = reduced->mesh;
+   std::vector<int> degree(mesh.positions.size());
+   size_t thin = 0;
+   for (size_t t = 0; t < mesh.indices.size(); t += 3)
+   {
+      const auto* v = mesh.indices.data() + t;
+      for (int i = 0; i < 3; i++)
+      {
+         ++degree[v[i]];
+      }
+      auto a = mesh.positions[v[0]], b = mesh.positions[v[1]], c = mesh.positions[v[2]];
+      const float longest = std::max({glm::distance(a, b), glm::distance(b, c), glm::distance(c, a)});
+      const float area2 = glm::length(glm::cross(b - a, c - a));
+      if (longest * longest > 10 * area2)
+      {
+         ++thin;
+      }
+   }
+   std::printf(
+      "rounded panel: %zu triangles, %zu thin, maximum degree %d\n",
+      mesh.triangleCount(),
+      thin,
+      *std::max_element(degree.begin(), degree.end())
+   );
+   CHECK(*std::max_element(degree.begin(), degree.end()) <= 12);
+   CHECK(thin * 20 < mesh.triangleCount());
+}

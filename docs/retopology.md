@@ -1,0 +1,213 @@
+# Retopology for static game assets
+
+The first release should let an artist select a shape or group, set a triangle budget,
+inspect a quad-dominant wireframe and export editable geometry. The original SDF stays
+editable. Prioritize silhouette, feature preservation and regular spacing over quad count.
+
+## Editor preview
+
+Select a shape or group and open **Export > Retopology**. Generate processes the
+primary selection in world space. A group includes its internal booleans. A
+selected child excludes its siblings. The original scene stays editable.
+
+Try a Steam Deck stick at 0.5 mm and 8,000 triangles. Decrease cell size to
+resolve smaller details or increase it to fit the eight-million-sample limit.
+The crease angle locks steep transitions during reduction. Extra relaxation
+passes redistribute vertices. Counts include two runtime triangles per quad.
+
+Drag to orbit, Shift-drag to pan, and double-click to reset. Teal faces are
+quads and amber faces are triangles. Show diagonals reveals the triangulation.
+On Windows, save an OBJ and matching MTL using a fresh basename. The MTL
+represents one base material for the selection. Procedural details and
+individual child materials are omitted.
+
+The panel samples on the graphics thread and reduces the mesh on a worker.
+Cancellation is checked between reduction passes. If the sharp mesh cannot
+be reduced, the panel tries marching tetrahedra and labels that result.
+Changing the selection, scene or settings discards the preview. The settings
+are temporary and are not saved as a modifier in the scene.
+
+## Export an inspection mesh
+
+Build isoform_cli. Run these commands from the repository root on Windows.
+
+    python tools/build.py --target isoform_cli
+    python tools/export_deck.py --cli build/src/cli/isoform_cli.exe
+    build/src/cli/isoform_cli.exe sdf-obj examples/steam_deck.isoform --part 10 --resolution 0.18 --out build/dpad.obj
+
+The example script writes build/Steam-Deck.obj and a sibling MTL. Keep both
+files together. It targets the built-in steam_deck.isoform part IDs and
+dimensions. It samples the shell, D-pad, face buttons and ports separately
+and approximates the sticks and panels with profiles derived from the shader
+dimensions. The profile conversion is specific to this example. The MTL
+uses base colours and approximate finish, with a dark placeholder for the
+procedural display. No screen artwork, glyph masks or textures are baked.
+
+The general sdf-obj command extracts quads with surface nets. Grid spacing
+is in millimetres. Each selected ID becomes a separate object including
+its subtree, so sibling booleans are ignored. The extractor removes shallow
+inside samples in ambiguous cells and reports how many it changed. This
+can remove fine details, change connectivity or leave visible grid patterns.
+Check narrow gaps, disconnected parts and self-intersections before use.
+The sample export is a dense inspection mesh, not a game-ready LOD.
+
+The CPU reduction and triangle pairing experiments below run in core_tests.
+They are separate from the CLI extraction paths. The STL pipeline is unchanged.
+
+## What to measure
+
+| Question | Measurement |
+| --- | --- |
+| Does it fit the game budget? | Triangles + twice the quads, requested versus achieved |
+| Are the faces useful to edit? | Quad share by area, worst and 95th percentile corner deviation from 90 degrees, edge-length variation and vertex valence distribution |
+| Did we preserve the shape? | Sampled maximum and RMS deviation in mm in both directions between reference and output, plus silhouette comparisons |
+| Is the surface valid? | Degenerate faces, winding, edge incidence, vertex fans, connected components, Euler characteristic and self-intersections |
+| Is it practical? | Sampling and CPU time separately, peak memory and cancellation latency |
+
+Use the first two rows and basic validity checks tonight. Add the remaining checks
+before enabling export. Measure face quality separately on flat and curved regions.
+Report sampled errors as estimates. A low error against a coarse grid can hide a
+missing hole, so compare against analytic fixtures or a finer independent reference.
+
+## First baseline — 21 December 2026
+
+All 12 runs preserved positions and oriented triangles exactly on re-triangulation.
+Repeated pairing produced the same ordered faces. All outputs were watertight after
+triangulation and the mixed faces had the expected Euler characteristic (2 for the
+sphere and rounded box, 0 for the through-hole). No runtime triangles were removed.
+
+The 24 mm grid starts at (-12, -12, -12) mm plus the listed shift in cells along
+each axis. The sphere radius is 9.13 mm. The box half-extents are (7.23, 6.17, 5.31)
+mm before adding a 1.42 mm rounding radius or subtracting a 2.37 mm radius Z bore.
+The prototype allows up to 25 degrees between triangle normals, corner angles
+from 40 to 140 degrees and a longest-to-shortest edge ratio up to 3.
+
+Area is the percentage covered by quads, measured on the original triangles.
+Angle columns show absolute deviation from 90 degrees at quad corners. Edge CV
+is standard deviation divided by mean length over unique output edges.
+V4 is the percentage of vertices with four incident output edges.
+
+| Shape | Cell mm | Shift | Runtime tris | Quads | Area % | P95 ° | Worst ° | Edge CV | V4 % |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| sphere | 1.0 | 0.0 | 9384 | 2376 | 56.8 | 42.0 | 49.7 | 0.64 | 38.7 |
+| sphere | 1.0 | 0.5 | 9312 | 2334 | 56.0 | 42.1 | 49.8 | 0.61 | 38.4 |
+| sphere | 0.5 | 0.0 | 37632 | 9594 | 57.7 | 42.5 | 50.0 | 0.61 | 39.8 |
+| sphere | 0.5 | 0.5 | 37584 | 9606 | 56.9 | 41.9 | 49.9 | 0.63 | 39.8 |
+| rounded-box | 1.0 | 0.0 | 10376 | 5108 | 98.8 | 28.1 | 49.9 | 0.33 | 96.4 |
+| rounded-box | 1.0 | 0.5 | 11000 | 2814 | 72.0 | 39.9 | 47.4 | 0.63 | 46.7 |
+| rounded-box | 0.5 | 0.0 | 42400 | 15678 | 83.7 | 29.4 | 48.5 | 0.52 | 69.7 |
+| rounded-box | 0.5 | 0.5 | 41144 | 13664 | 85.5 | 30.5 | 49.3 | 0.62 | 62.6 |
+| through-hole | 1.0 | 0.0 | 8832 | 2856 | 75.4 | 35.3 | 44.7 | 0.54 | 58.9 |
+| through-hole | 1.0 | 0.5 | 7448 | 2926 | 85.7 | 33.1 | 43.1 | 0.48 | 72.2 |
+| through-hole | 0.5 | 0.0 | 33128 | 16246 | 98.4 | 28.7 | 49.5 | 0.28 | 95.3 |
+| through-hole | 0.5 | 0.5 | 33056 | 8134 | 76.4 | 31.3 | 47.5 | 0.67 | 44.6 |
+
+**Decision.** Keep pairing as a reversible final pass. On the coarse rounded box,
+shifting the grid cut quad coverage by 26.8 percentage points. Halving the cell
+size roughly quadrupled the sphere budget with little change in coverage. Next,
+compare feature-constrained edge operations and tangential relaxation against
+this baseline at matched triangle counts. Track edge CV and angle error alongside
+coverage. The current checks cannot exclude self-intersections or prove fidelity
+to features missing from the original grid.
+
+## Adaptive reduction experiment
+
+Run python tools/build.py --target core_tests --test in this worktree.
+The remesh function takes a padded DistanceGrid, a triangle target, a feature
+angle in degrees and a relaxation pass count. Pass its mesh to pairTriangles
+for editable faces. Check reached_target before relying on a budget.
+
+The reducer ranks local edge collapses by incident plane error and length,
+locks vertices on creases over 40 degrees and checks edge links and face
+orientation. It projects midpoints and tangential moves onto the trilinear
+field using bounded gradient steps. It stops early when constraints prevent
+further reduction. Exact grid hits are welded before reduction.
+
+Each row reached 50% of the original triangle count. Control uses zero
+relaxation passes, adaptive uses three. Error samples cover output vertices,
+triangle centroids and edge midpoints against the analytic field. These
+one-way absolute field residuals are estimates, not geometric guarantees.
+
+| Shape | Cell mm | Shift | Tris | Control area % | Adaptive area % | Control CV | Adaptive CV | Adaptive P95 ° | RMS mm | Max mm |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| sphere | 1.0 | 0.0 | 4692 | 63.7 | 76.4 | 0.41 | 0.28 | 40.2 | 0.02559 | 0.05099 |
+| sphere | 1.0 | 0.5 | 4656 | 63.5 | 76.0 | 0.39 | 0.29 | 40.6 | 0.02549 | 0.05349 |
+| sphere | 0.5 | 0.0 | 18816 | 63.2 | 74.8 | 0.40 | 0.31 | 41.6 | 0.00635 | 0.01653 |
+| sphere | 0.5 | 0.5 | 18792 | 65.0 | 75.5 | 0.40 | 0.31 | 41.7 | 0.00629 | 0.01347 |
+| rounded-box | 1.0 | 0.0 | 5188 | 81.3 | 84.5 | 0.33 | 0.26 | 37.5 | 0.04693 | 0.21521 |
+| rounded-box | 1.0 | 0.5 | 5500 | 78.5 | 84.7 | 0.44 | 0.28 | 38.9 | 0.04361 | 0.23052 |
+| rounded-box | 0.5 | 0.0 | 21200 | 80.5 | 85.3 | 0.37 | 0.27 | 37.3 | 0.01129 | 0.07278 |
+| rounded-box | 0.5 | 0.5 | 20572 | 81.6 | 85.4 | 0.42 | 0.28 | 34.8 | 0.01164 | 0.11621 |
+| through-hole | 1.0 | 0.0 | 4416 | 75.3 | 75.8 | 0.46 | 0.37 | 37.3 | 0.04849 | 0.30505 |
+| through-hole | 1.0 | 0.5 | 3724 | 77.2 | 77.6 | 0.37 | 0.33 | 38.0 | 0.08713 | 0.43917 |
+| through-hole | 0.5 | 0.0 | 16564 | 82.2 | 80.8 | 0.33 | 0.28 | 36.9 | 0.02445 | 0.20667 |
+| through-hole | 0.5 | 0.5 | 16528 | 85.3 | 79.5 | 0.47 | 0.32 | 36.1 | 0.02886 | 0.24750 |
+
+Edge CV improved in all 12 comparisons. Quad coverage improved in ten.
+On the shifted fine through-hole, coverage fell from 85.3% to 79.5%
+while CV fell from 0.47 to 0.32. Keep relaxation adjustable. Also tested
+an 8 mm grid-aligned sphere, a 1.32 mm hollow shell and a torus for closure,
+Euler characteristic and volume. The shell check excludes faces bridging
+its inner and outer walls.
+
+The next experiment should compare local edge flips and splits at the same
+budget, check self-intersections and measure reverse surface error. The
+current ranking uses local planes and midpoints, without accumulated quadrics
+or an optimized collapse position. The editor and export paths are unchanged.
+
+## Next milestones
+
+### 1. Control density and preserve features
+
+Start with the existing VolumeSampler â†’ DistanceGrid â†’ polygonize path. Follow
+src/editor/stlexportdialog.cpp for padded bounds and GPU sampling. Reject grids
+with a zero crossing at the border to avoid artificial caps. Keep the existing
+print and STL paths unchanged.
+
+Build adjacency and identify sharp edges, corners and thin features. Simplify
+with quadric-error edge collapses. Reject topology changes, inversions and
+excessive deviation. Split long edges, flip poor diagonals and relax tangentially.
+Project back with bounded steps using the sampled field and its gradient. Reject
+weak gradients and jumps across thin walls. Re-pair after remeshing.
+
+Compare against tonight's baseline at equal runtime triangle counts. Include a
+bevelled housing, a thin hollow part and a torus. If regular regions still show
+grid diagonals or broken loops, compare a direction-field approach on the same
+fixtures before choosing the default. Keep a triangle-only fallback. Warn when
+feature constraints prevent reaching the budget.
+
+### 2. Add a non-destructive Retopology output
+
+Expose it at the end of the selected shape or group's stack, after its booleans
+and SDF modifiers. Resolve the whole subtree in world space. Keep triangle and
+quad data out of the GLSL modifier chain. Save settings with the scene, support
+undo and regenerate derived geometry on demand.
+
+Start with **Generate**, **Cancel**, triangle budget, feature angle, deviation
+tolerance and a choice of quad-dominant or triangle output. Sample on the GL
+thread in bounded batches. Run mesh processing on a cancellable worker. Discard
+outdated results after edits or document switches. Show actual counts, estimated
+error and a stale indicator. Draw only true face edges in the wireframe. Add a
+toggle for the runtime triangulation and highlight poor faces.
+
+### 3. Export and verify
+
+Write an OBJ with explicit quad and triangle faces for editing, plus a triangulated
+option that respects chosen diagonals. Document scale and axis conventions. Reimport
+both into Blender and compare face counts, dimensions, normals, holes and silhouette.
+Check the triangulated version in a game engine. Repeat on an image-textured model
+to verify geometry generation works independently of viewport-only materials.
+
+Keep UV seams, material boundary constraints, texture baking, GLB and LODs as
+follow-up milestones. All-quad output and guided animation edge loops need separate
+quality criteria. The initial deliverable is geometry for static assets.
+
+## Direct quad export for rotational parts
+
+Use profile-obj with repeated --part IDs for cylinders, ring tori,
+solid revolved outlines and compatible untapered extrusions. Supported
+extruded profiles include rectangles, crosses, circles and outlines with
+matching opposite sides. A 2D transform can precede extrusion and a centred
+linear array can follow it. Parent modifiers and partial sweeps are unsupported.
+The exporter builds circular strips and square cap grids for rotational
+parts and splits corner normals at 40 degrees. It preserves part transforms.

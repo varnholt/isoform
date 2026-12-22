@@ -135,7 +135,7 @@ bool Editor::shouldQuit() const
 
 bool Editor::isBusy() const
 {
-   return _print_dialog.busy() || _stl_dialog.isBusy() || _viewport.isBuildingShader() || _viewport.isRefining() ||
+   return _retopology.busy() || _print_dialog.busy() || _stl_dialog.isBusy() || _viewport.isBuildingShader() || _viewport.isRefining() ||
           !_scene_bounds.isComplete();
 }
 
@@ -206,6 +206,7 @@ void Editor::frame()
    }
    _shadertoy_dialog.draw(_context);
    _stl_dialog.draw(_context, _sampler);
+   _retopology.draw(_context,_sampler);
    _print_dialog.draw(_context, _sampler);
    _shortcuts.draw();
    _log.draw();

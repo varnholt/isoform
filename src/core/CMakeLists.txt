@@ -27,6 +27,16 @@ add_library(
     marchingtetrahedra.cpp
     marchingtetrahedra.h
     mesh.cpp
+    extrudemesh.cpp
+    extrudemesh.h
+    revolvemesh.cpp
+    revolvemesh.h
+    surfacenets.cpp
+    surfacenets.h
+    remesh.cpp
+    remesh.h
+    retopology.cpp
+    retopology.h
     mesh.h
     nodelibrary.cpp
     nodelibrary.h

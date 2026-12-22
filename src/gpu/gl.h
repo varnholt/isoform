@@ -52,6 +52,11 @@ constexpr GLenum GL_NEAREST = 0x2600;
 constexpr GLenum GL_LINEAR = 0x2601;
 constexpr GLenum GL_CLAMP_TO_EDGE = 0x812F;
 constexpr GLenum GL_PACK_ALIGNMENT = 0x0D05;
+constexpr GLenum GL_DEPTH_ATTACHMENT = 0x8D00;
+constexpr GLenum GL_DEPTH_COMPONENT32F = 0x8CAC;
+constexpr GLenum GL_DEPTH = 0x1801;
+constexpr GLenum GL_LESS = 0x0201;
+constexpr GLenum GL_EQUAL = 0x0202;
 constexpr GLenum GL_DEPTH_TEST = 0x0B71;
 constexpr GLenum GL_BLEND = 0x0BE2;
 constexpr GLenum GL_SCISSOR_TEST = 0x0C11;
@@ -112,6 +117,10 @@ constexpr GLbitfield GL_SYNC_FLUSH_COMMANDS_BIT = 0x00000001;
    X(void, glCreateVertexArrays, (GLsizei count, GLuint * arrays))                                                            \
    X(void, glDeleteVertexArrays, (GLsizei count, const GLuint* arrays))                                                       \
    X(void, glBindVertexArray, (GLuint array))                                                                                 \
+   X(void, glDepthFunc, (GLenum function))                                                                                    \
+   X(void, glEnable, (GLenum capability))                                                                                     \
+   X(void, glClearBufferfv, (GLenum buffer, GLint drawbuffer, const GLfloat* value))                                          \
+   X(void, glColorMask, (GLboolean r, GLboolean g, GLboolean b, GLboolean a))                                                 \
    X(void, glDrawArrays, (GLenum mode, GLint first, GLsizei count))                                                           \
    X(void, glCreateBuffers, (GLsizei count, GLuint * buffers))                                                                \
    X(void, glDeleteBuffers, (GLsizei count, const GLuint* buffers))                                                           \
