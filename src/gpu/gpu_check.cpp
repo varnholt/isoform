@@ -303,6 +303,17 @@ bool checkViewport(const TestScene& test, const NodeLibrary& library, const std:
       std::printf("viewport: wire overlay failed %d %d\n", outline == original, diagonal == outline);
       return false;
    }
+   auto layers = std::make_shared<PolygonMesh>(*quad);
+   const auto rear = *position - axes[2] * 0.1f;
+   layers->positions.insert(layers->positions.end(), {rear - x * 0.5f, rear + x * 0.5f, rear + y * 0.5f});
+   layers->faces.push_back({{4, 5, 6, 6}});
+   settings.wire.mesh = layers;
+   settings.wire.diagonals = false;
+   if (renderWire() != outline)
+   {
+      std::printf("viewport: rear edges leaked through the front face\n");
+      return false;
+   }
    settings.wire = {};
    if (renderWire() != original)
    {

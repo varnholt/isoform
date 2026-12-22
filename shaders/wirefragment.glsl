@@ -5,6 +5,7 @@ layout(location = 2) uniform vec2 u_size;
 layout(location = 3) uniform float u_tolerance;
 layout(location = 4) uniform int u_diagonals;
 layout(location = 5) uniform float u_opacity;
+layout(location = 6) uniform int u_depth_only;
 in vec3 world;
 noperspective in vec3 bary;
 flat in float triangle;
@@ -12,6 +13,8 @@ layout(location = 0) out vec4 color;
 
 void main()
 {
+   if (u_depth_only != 0)
+      return;
    vec3 distance_px = bary / max(fwidth(bary), vec3(1e-6));
    float edge = min(distance_px.x, distance_px.z);
    if (triangle > 0.5 || u_diagonals != 0)

@@ -134,6 +134,7 @@ struct ViewTargets
    // the image at viewport size with the selection outline; this is what the editor shows
    GLuint output_framebuffer = 0;
    GLuint output_color = 0;
+   GLuint wire_depth = 0;
    glm::ivec2 output_size{0};
 
    glm::mat4 last_inverse_view_projection{1.0f};
@@ -254,6 +255,8 @@ void ViewportRenderer::Impl::resizeTargets(const glm::ivec2& scene, const glm::i
    if (output != output_size && mode == Output::Viewport)
    {
       deleteTexture(output_color);
+      glNamedFramebufferTexture(output_framebuffer, GL_DEPTH_ATTACHMENT, 0, 0);
+      deleteTexture(wire_depth);
       output_color = createTexture(GL_RGBA8, output.x, output.y, GL_LINEAR);
       glNamedFramebufferTexture(output_framebuffer, GL_COLOR_ATTACHMENT0, output_color, 0);
       output_size = output;
@@ -325,6 +328,7 @@ void ViewportRenderer::Impl::release()
       deleteTexture(target.scene_color);
       deleteTexture(target.scene_pick);
       deleteTexture(target.output_color);
+      deleteTexture(target.wire_depth);
       if (target.scene_framebuffer)
       {
          glDeleteFramebuffers(1, &target.scene_framebuffer);
@@ -654,6 +658,25 @@ void ViewportRenderer::Impl::drawWire(const WireOverlay& wire, const glm::mat4& 
    glProgramUniform1f(program, 5, wire.opacity);
    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, wire_buffer);
    glUseProgram(program);
+   // The SDF tolerance accommodates coarse approximations but can exceed
+   // the separation of two parts. Resolve occlusion on the actual mesh.
+   if (!wire_depth)
+   {
+      wire_depth = createTexture(GL_DEPTH_COMPONENT32F, size.x, size.y, GL_NEAREST);
+      glNamedFramebufferTexture(output_framebuffer, GL_DEPTH_ATTACHMENT, wire_depth, 0);
+   }
+   glEnable(GL_DEPTH_TEST);
+   glDepthFunc(GL_LESS);
+   constexpr float farDepth = 1.f;
+   glClearBufferfv(GL_DEPTH, 0, &farDepth);
+   glColorMask(0, 0, 0, 0);
+   glProgramUniform1i(program, 6, 1);
    glDrawArrays(GL_TRIANGLES, 0, wire_count);
+   glColorMask(1, 1, 1, 1);
+   glDepthFunc(GL_EQUAL);
+   glProgramUniform1i(program, 6, 0);
+   glDrawArrays(GL_TRIANGLES, 0, wire_count);
+   glDepthFunc(GL_LESS);
+   glDisable(GL_DEPTH_TEST);
    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, 0);
 }

@@ -392,3 +392,40 @@ TEST_CASE(quadFlowPreservesCreasesAndCoverage)
       }
    }
 }
+
+TEST_CASE(quadFlowLimitsFansOnRoundedPanels)
+{
+   const auto grid = fixtureGrid(1, 1.f, 0.15f);
+   auto reduced = remesh(grid, {3000, 40, 1, 0.25f, true});
+   CHECK(reduced && reduced->mesh.isWatertight());
+   if (!reduced)
+   {
+      return;
+   }
+   const auto& mesh = reduced->mesh;
+   std::vector<int> degree(mesh.positions.size());
+   size_t thin = 0;
+   for (size_t t = 0; t < mesh.indices.size(); t += 3)
+   {
+      const auto* v = mesh.indices.data() + t;
+      for (int i = 0; i < 3; i++)
+      {
+         ++degree[v[i]];
+      }
+      auto a = mesh.positions[v[0]], b = mesh.positions[v[1]], c = mesh.positions[v[2]];
+      const float longest = std::max({glm::distance(a, b), glm::distance(b, c), glm::distance(c, a)});
+      const float area2 = glm::length(glm::cross(b - a, c - a));
+      if (longest * longest > 10 * area2)
+      {
+         ++thin;
+      }
+   }
+   std::printf(
+      "rounded panel: %zu triangles, %zu thin, maximum degree %d\n",
+      mesh.triangleCount(),
+      thin,
+      *std::max_element(degree.begin(), degree.end())
+   );
+   CHECK(*std::max_element(degree.begin(), degree.end()) <= 12);
+   CHECK(thin * 20 < mesh.triangleCount());
+}

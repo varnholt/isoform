@@ -10,6 +10,8 @@ namespace
 {
 using V = glm::vec3;
 using Id = uint32_t;
+constexpr float preferredQuality = 0.098f;
+constexpr size_t maxFan = 10;
 struct Sample
 {
    float value = 0;
@@ -75,6 +77,7 @@ struct Edge
 {
    Id a, b;
    float cost;
+   float priority = 0;
 };
 
 V normal(V a, V b, V c)
@@ -225,7 +228,43 @@ bool followsSurface(const Mesh& mesh, const Adjacency& adj, const DistanceGrid& 
    return true;
 }
 
-size_t collapse(Mesh& m, const DistanceGrid& g, RemeshSettings settings)
+// A zero plane error alone allows a whole planar patch to collapse into
+// a single fan. Check surviving triangles in the one-ring before accepting
+// a move. A right isosceles triangle scores 0.25, a sliver approaches zero.
+float triangleQuality(V a, V b, V c)
+{
+   const auto u = b - a, v = c - b, w = a - c;
+   return glm::length(glm::cross(u, v)) / (glm::dot(u, u) + glm::dot(v, v) + glm::dot(w, w));
+}
+
+bool balancedStar(const Mesh& mesh, const Adjacency& adj, Id from, Id to, float minimum)
+{
+   const auto& p = mesh.positions;
+   const auto& a = adj.vertices[from];
+   const auto& b = adj.vertices[to];
+   // The endpoints lose one another and share two opposite vertices.
+   if (a.neighbours.size() + b.neighbours.size() > maxFan + 4)
+   {
+      return false;
+   }
+   for (auto t : a.faces)
+   {
+      auto* f = mesh.indices.data() + 3 * t;
+      if (std::find(f, f + 3, to) != f + 3)
+      {
+         continue;
+      }
+      auto pos = [&](Id i) { return p[i == from ? to : i]; };
+      const float after = triangleQuality(pos(f[0]), pos(f[1]), pos(f[2]));
+      if (after < minimum && after < triangleQuality(p[f[0]], p[f[1]], p[f[2]]))
+      {
+         return false;
+      }
+   }
+   return true;
+}
+
+size_t collapse(Mesh& m, const DistanceGrid& g, RemeshSettings settings, float minimum)
 {
    Adjacency adj(m, settings.feature_angle);
    auto& p = m.positions;
@@ -244,6 +283,17 @@ size_t collapse(Mesh& m, const DistanceGrid& g, RemeshSettings settings)
             std::swap(e.a, e.b);
          }
          e.cost = std::min(ab, ba);
+         if (settings.optimize_diagonals)
+         {
+            // Coarsen short edges before longer spans, even across a
+            // planar/curved transition. Prefer the less crowded survivor.
+            const float length = glm::length(delta) / g.cell_size;
+            e.priority = length + 2.f * e.cost / settings.deviation;
+            if (ab == ba && adj.vertices[e.a].neighbours.size() > adj.vertices[e.b].neighbours.size())
+            {
+               std::swap(e.a, e.b);
+            }
+         }
          continue;
       }
       e.cost = 0.05f * glm::dot(delta, delta);
@@ -261,6 +311,10 @@ size_t collapse(Mesh& m, const DistanceGrid& g, RemeshSettings settings)
       adj.edges.end(),
       [&](auto a, auto b)
       {
+         if (adaptive && settings.optimize_diagonals)
+         {
+            return a.priority < b.priority;
+         }
          if (adaptive && a.cost <= flat && b.cost <= flat)
          {
             return glm::distance(p[a.a], p[a.b]) < glm::distance(p[b.a], p[b.b]);
@@ -275,10 +329,19 @@ size_t collapse(Mesh& m, const DistanceGrid& g, RemeshSettings settings)
    }
    std::vector<bool> blocked(p.size());
    size_t count = 0;
-   for (auto [a, b, cost] : adj.edges)
+   for (const auto& edge : adj.edges)
    {
+      Id a = edge.a, b = edge.b;
+      const float cost = edge.cost;
       const bool enough = m.triangleCount() - 2 * count <= settings.target_triangles;
-      if (adaptive ? cost > (enough ? flat : settings.deviation) : enough)
+      if (adaptive && settings.optimize_diagonals)
+      {
+         if (cost > settings.deviation || (enough && (cost > flat || minimum < preferredQuality)))
+         {
+            continue;
+         }
+      }
+      else if (adaptive ? cost > (enough ? flat : settings.deviation) : enough)
       {
          break;
       }
@@ -293,7 +356,10 @@ size_t collapse(Mesh& m, const DistanceGrid& g, RemeshSettings settings)
             continue;
          }
          auto valid = [&](Id from, Id to)
-         { return safeMove(m, adj, from, to, p[to]) && (cost <= flat || followsSurface(m, adj, g, from, to, settings.deviation)); };
+         {
+            return (!settings.optimize_diagonals || balancedStar(m, adj, from, to, minimum)) && safeMove(m, adj, from, to, p[to]) &&
+                   (cost <= flat || followsSurface(m, adj, g, from, to, settings.deviation));
+         };
          if (!valid(b, a))
          {
             if (planeError(m, adj, a, b, flat) > cost || !valid(a, b))
@@ -365,11 +431,13 @@ size_t improveDiagonals(Mesh& m, float angle, float tolerance)
    };
    std::map<std::pair<Id, Id>, Side> first;
    std::vector<std::pair<Side, Side>> pairs;
+   std::vector<size_t> degree(m.positions.size());
    for (size_t t = 0; t < m.triangleCount(); t++)
    {
       const auto* v = m.indices.data() + 3 * t;
       for (int i = 0; i < 3; i++)
       {
+         ++degree[v[i]];
          Side side{v[i], v[(i + 1) % 3], v[(i + 2) % 3], t};
          auto [it, added] = first.emplace(std::minmax(side.a, side.b), side);
          if (!added)
@@ -380,11 +448,6 @@ size_t improveDiagonals(Mesh& m, float angle, float tolerance)
    }
    const auto threshold = std::cos(glm::radians(std::min(angle, 8.f)));
    const auto& p = m.positions;
-   auto quality = [](V a, V b, V c)
-   {
-      const auto u = b - a, v = c - b, w = a - c;
-      return glm::length(glm::cross(u, v)) / (glm::dot(u, u) + glm::dot(v, v) + glm::dot(w, w));
-   };
    size_t flips = 0;
    std::vector<bool> used(m.triangleCount());
    for (auto [s, r] : pairs)
@@ -394,9 +457,9 @@ size_t improveDiagonals(Mesh& m, float angle, float tolerance)
          continue;
       }
       auto a = p[s.a], b = p[s.b], c = p[s.c], d = p[r.c];
-      const float before = std::min(quality(a, b, c), quality(b, a, d));
-      const float after = std::min(quality(c, d, b), quality(d, c, a));
-      if (after <= before * 1.01f)
+      const float before = std::min(triangleQuality(a, b, c), triangleQuality(b, a, d));
+      const float after = std::min(triangleQuality(c, d, b), triangleQuality(d, c, a));
+      if (degree[s.c] >= maxFan || degree[r.c] >= maxFan || after <= before * 1.01f)
       {
          continue;
       }
@@ -413,6 +476,10 @@ size_t improveDiagonals(Mesh& m, float angle, float tolerance)
       const std::array<Id, 3> left{s.c, r.c, s.b}, right{r.c, s.c, s.a};
       std::copy(left.begin(), left.end(), m.indices.begin() + 3 * s.t);
       std::copy(right.begin(), right.end(), m.indices.begin() + 3 * r.t);
+      --degree[s.a];
+      --degree[s.b];
+      ++degree[s.c];
+      ++degree[r.c];
       used[s.t] = used[r.t] = true;
       ++flips;
    }
@@ -561,18 +628,30 @@ std::expected<RemeshResult, std::string> remesh(const DistanceGrid& g, RemeshSet
       }
    }
    size_t collapses = 0, moves = 0;
+   float minimum = preferredQuality;
    while (settings.deviation > 0 || mesh.triangleCount() > settings.target_triangles)
    {
       if (stop.stop_requested())
       {
          return std::unexpected("Cancelled");
       }
-      const auto removed = collapse(mesh, g, settings);
+      const auto removed = collapse(mesh, g, settings, minimum);
       if (!removed)
       {
+         // Only relax the shape preference if a pass stalls above budget.
+         // Crease, topology and local surface tests still apply.
+         if (settings.optimize_diagonals && mesh.triangleCount() > settings.target_triangles && minimum > 0.04f)
+         {
+            minimum *= 0.65f;
+            continue;
+         }
          break;
       }
       collapses += removed;
+      if (settings.optimize_diagonals && mesh.triangleCount() / 3 < settings.target_triangles && removed > mesh.triangleCount() / 100)
+      {
+         improveDiagonals(mesh, settings.feature_angle, settings.deviation * 0.25f);
+      }
    }
    for (int i = 0; i < settings.relaxation_passes; ++i)
    {
