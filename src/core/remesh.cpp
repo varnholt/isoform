@@ -289,7 +289,7 @@ size_t relax(Mesh& m, const DistanceGrid& g, float angle)
 }
 }  // namespace
 
-std::expected<RemeshResult, std::string> remesh(const DistanceGrid& g, RemeshSettings settings)
+std::expected<RemeshResult, std::string> remesh(const DistanceGrid& g, RemeshSettings settings, Mesh mesh, std::stop_token stop)
 {
    if (settings.target_triangles < 4 || !(settings.feature_angle > 0 && settings.feature_angle < 180) || settings.relaxation_passes < 0)
    {
@@ -330,7 +330,18 @@ std::expected<RemeshResult, std::string> remesh(const DistanceGrid& g, RemeshSet
          }
       }
    }
-   Mesh mesh = polygonize(g);
+   if (stop.stop_requested())
+   {
+      return std::unexpected("Cancelled");
+   }
+   if (mesh.indices.empty())
+   {
+      mesh = polygonize(g);
+   }
+   if (mesh.indices.size() % 3 || std::ranges::any_of(mesh.indices, [&](Id i) { return i >= mesh.positions.size(); }))
+   {
+      return std::unexpected("Invalid input indices");
+   }
    // Near-zero crossings on different edges may round to the same float
    // position even if none of the grid samples is exactly zero.
    bool coincident = false;
@@ -385,6 +396,10 @@ std::expected<RemeshResult, std::string> remesh(const DistanceGrid& g, RemeshSet
    size_t collapses = 0, moves = 0;
    while (mesh.triangleCount() > settings.target_triangles)
    {
+      if (stop.stop_requested())
+      {
+         return std::unexpected("Cancelled");
+      }
       const auto removed = collapse(mesh, g, settings);
       if (!removed)
       {
@@ -394,6 +409,10 @@ std::expected<RemeshResult, std::string> remesh(const DistanceGrid& g, RemeshSet
    }
    for (int i = 0; i < settings.relaxation_passes; ++i)
    {
+      if (stop.stop_requested())
+      {
+         return std::unexpected("Cancelled");
+      }
       moves += relax(mesh, g, settings.feature_angle);
    }
    const bool reached = mesh.triangleCount() <= settings.target_triangles;

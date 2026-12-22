@@ -26,6 +26,8 @@ FileFilter filterFor(FileKind kind)
          return {L"isoform scenes (*.isoform)\0*.isoform\0All files\0*.*\0", L"isoform"};
       case FileKind::ShaderCode:
          return {L"GLSL shaders (*.glsl)\0*.glsl\0All files\0*.*\0", L"glsl"};
+      case FileKind::Obj:
+         return {L"Wavefront OBJ (*.obj)\0*.obj\0", L"obj"};
       case FileKind::PrintedMesh:
          return {L"STL meshes (*.stl)\0*.stl\0All files\0*.*\0", L"stl"};
    }

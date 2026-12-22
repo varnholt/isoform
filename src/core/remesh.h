@@ -1,5 +1,6 @@
 #pragma once
 #include <expected>
+#include <stop_token>
 #include <string>
 #include "core/marchingtetrahedra.h"
 
@@ -19,4 +20,5 @@ struct RemeshResult
 };
 
 // Samples must enclose the entire surface. A constrained result may exceed the budget.
-std::expected<RemeshResult, std::string> remesh(const DistanceGrid& grid, RemeshSettings settings);
+std::expected<RemeshResult, std::string>
+remesh(const DistanceGrid& grid, RemeshSettings settings, Mesh input = {}, std::stop_token stop = {});

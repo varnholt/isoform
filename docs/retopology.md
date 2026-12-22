@@ -4,6 +4,29 @@ The first release should let an artist select a shape or group, set a triangle b
 inspect a quad-dominant wireframe and export editable geometry. The original SDF stays
 editable. Prioritize silhouette, feature preservation and regular spacing over quad count.
 
+## Editor preview
+
+Select a shape or group and open **Export > Retopology**. Generate processes the
+primary selection in world space. A group includes its internal booleans. A
+selected child excludes its siblings. The original scene stays editable.
+
+Try a Steam Deck stick at 0.5 mm and 8,000 triangles. Decrease cell size to
+resolve smaller details or increase it to fit the eight-million-sample limit.
+The crease angle locks steep transitions during reduction. Extra relaxation
+passes redistribute vertices. Counts include two runtime triangles per quad.
+
+Drag to orbit, Shift-drag to pan, and double-click to reset. Teal faces are
+quads and amber faces are triangles. Show diagonals reveals the triangulation.
+On Windows, save an OBJ and matching MTL using a fresh basename. The MTL
+represents one base material for the selection. Procedural details and
+individual child materials are omitted.
+
+The panel samples on the graphics thread and reduces the mesh on a worker.
+Cancellation is checked between reduction passes. If the sharp mesh cannot
+be reduced, the panel tries marching tetrahedra and labels that result.
+Changing the selection, scene or settings discards the preview. The settings
+are temporary and are not saved as a modifier in the scene.
+
 ## Export an inspection mesh
 
 Build isoform_cli. Run these commands from the repository root on Windows.
@@ -46,7 +69,7 @@ before enabling export. Measure face quality separately on flat and curved regio
 Report sampled errors as estimates. A low error against a coarse grid can hide a
 missing hole, so compare against analytic fixtures or a finer independent reference.
 
-## First baseline � 21 December 2026
+## First baseline — 21 December 2026
 
 All 12 runs preserved positions and oriented triangles exactly on re-triangulation.
 Repeated pairing produced the same ordered faces. All outputs were watertight after
@@ -64,7 +87,7 @@ Angle columns show absolute deviation from 90 degrees at quad corners. Edge CV
 is standard deviation divided by mean length over unique output edges.
 V4 is the percentage of vertices with four incident output edges.
 
-| Shape | Cell mm | Shift | Runtime tris | Quads | Area % | P95 � | Worst � | Edge CV | V4 % |
+| Shape | Cell mm | Shift | Runtime tris | Quads | Area % | P95 ° | Worst ° | Edge CV | V4 % |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | sphere | 1.0 | 0.0 | 9384 | 2376 | 56.8 | 42.0 | 49.7 | 0.64 | 38.7 |
 | sphere | 1.0 | 0.5 | 9312 | 2334 | 56.0 | 42.1 | 49.8 | 0.61 | 38.4 |
@@ -105,7 +128,7 @@ relaxation passes, adaptive uses three. Error samples cover output vertices,
 triangle centroids and edge midpoints against the analytic field. These
 one-way absolute field residuals are estimates, not geometric guarantees.
 
-| Shape | Cell mm | Shift | Tris | Control area % | Adaptive area % | Control CV | Adaptive CV | Adaptive P95 � | RMS mm | Max mm |
+| Shape | Cell mm | Shift | Tris | Control area % | Adaptive area % | Control CV | Adaptive CV | Adaptive P95 ° | RMS mm | Max mm |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | sphere | 1.0 | 0.0 | 4692 | 63.7 | 76.4 | 0.41 | 0.28 | 40.2 | 0.02559 | 0.05099 |
 | sphere | 1.0 | 0.5 | 4656 | 63.5 | 76.0 | 0.39 | 0.29 | 40.6 | 0.02549 | 0.05349 |
@@ -136,7 +159,7 @@ or an optimized collapse position. The editor and export paths are unchanged.
 
 ### 1. Control density and preserve features
 
-Start with the existing VolumeSampler → DistanceGrid → polygonize path. Follow
+Start with the existing VolumeSampler â†’ DistanceGrid â†’ polygonize path. Follow
 src/editor/stlexportdialog.cpp for padded bounds and GPU sampling. Reject grids
 with a zero crossing at the border to avoid artificial caps. Keep the existing
 print and STL paths unchanged.

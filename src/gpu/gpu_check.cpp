@@ -19,6 +19,9 @@
 #include "core/marchingtetrahedra.h"
 #include "core/nodelibrary.h"
 #include "core/outlinecurve.h"
+#include "core/remesh.h"
+#include "core/retopology.h"
+#include "core/samplingregion.h"
 #include "core/scene.h"
 #include "core/shadergenerator.h"
 #include "core/shadertoyexport.h"
@@ -477,6 +480,73 @@ bool checkMesh(const TestScene& test, const NodeLibrary& library)
       return false;
    }
    const auto mesh = polygonize(grid);
+
+   auto previewGrid = gridAround(*bounds, 2.f);
+   Mesh source;
+   if (!sampler.mesh(generated, previewGrid, source, error))
+   {
+      std::printf("Retopology sampling failed: %s\n", error.c_str());
+      return false;
+   }
+   const auto before = source.triangleCount();
+   auto reduced = remesh(previewGrid, {before / 2, 40.f, 2}, std::move(source));
+   if (!reduced)
+   {
+      std::printf("Retopology failed: %s\n", reduced.error().c_str());
+      return false;
+   }
+   const auto paired = pairTriangles(reduced->mesh);
+   if (!paired || !paired->triangulate().isWatertight() || reduced->mesh.triangleCount() >= before)
+   {
+      std::printf("Retopology failed to produce a smaller closed mesh\n");
+      return false;
+   }
+   std::printf("Retopology: %zu to %zu triangles, %zu faces\n", before, reduced->mesh.triangleCount(), paired->faces.size());
+
+   // Exercise the same selected-object path as the editor with a narrow neck and a flared cap.
+   Scene deck;
+   auto stick = deck.makeShape(requireType(library, "steam_deck_stick"), requireType(library, "union"));
+   const glm::vec3 centre(102.8f, 34.5f, 0.f);
+   stick.transform.position = centre;
+   const int stickId = deck.insert(stick, 0, 0);
+   auto field = generateObjectCode(deck, library, stickId);
+   auto region = sampler.findBounds(field, surfaceSearchBox(deck), error);
+   if (!region)
+   {
+      return false;
+   }
+   auto stickGrid = gridAround(*region, 0.5f);
+   Mesh raw;
+   if (!sampler.mesh(field, stickGrid, raw, error))
+   {
+      return false;
+   }
+   auto result = remesh(stickGrid, {8000, 40.f, 2}, std::move(raw));
+   if (!result)
+   {
+      std::printf("Stick reduction failed: %s\n", result.error().c_str());
+      return false;
+   }
+   float neck = 0, lip = 0;
+   for (auto point : result->mesh.positions)
+   {
+      const auto p = point - centre;
+      const float radius = glm::length(glm::vec2(p));
+      if (p.z > 6.f && p.z < 7.5f)
+      {
+         neck = std::max(neck, radius);
+      }
+      if (p.z > 9.f && p.z < 10.f)
+      {
+         lip = std::max(lip, radius);
+      }
+   }
+   std::printf("Stick retopology: %zu triangles, neck %.3f mm, lip %.3f mm\n", result->mesh.triangleCount(), neck, lip);
+   const auto faces = pairTriangles(result->mesh);
+   if (!faces || !faces->triangulate().isWatertight() || std::abs(neck - 4.7285f) > 0.25f || std::abs(lip - 8.05f) > 0.5f)
+   {
+      return false;
+   }
 
    // the largest grid the exporter offers must work too; it is sampled in slabs
    DistanceGrid large;

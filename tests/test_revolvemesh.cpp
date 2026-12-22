@@ -164,3 +164,33 @@ TEST_CASE(profileObjLinksMaterialForEachArrayCopy)
    CHECK(mtl.str().contains("newmtl " + name));
    CHECK(mtl.str().contains("Ke 2 1 0"));
 }
+
+TEST_CASE(objMixedFacesHaveThreeOrFourDistinctIndices)
+{
+   PolygonMesh mesh;
+   mesh.positions = {{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}, {2, 0, 0}};
+   mesh.faces = {{{0, 1, 2, 3}}, {{1, 4, 2, 2}}};
+   for (float sign : {1.f, -1.f})
+   {
+      auto copy = mesh;
+      ObjWriter writer;
+      glm::mat4 world(1);
+      world[0][0] = sign;
+      std::ostringstream data;
+      CHECK(writer.append(data, copy, world, 1, "mixed", true));
+      std::istringstream input(data.str());
+      std::string line;
+      int count = 0;
+      while (std::getline(input, line))
+      {
+         if (!line.starts_with("f "))
+         {
+            continue;
+         }
+         CHECK(std::count(line.begin(), line.end(), ' ') == (count == 0 ? 4 : 3));
+         ++count;
+      }
+      CHECK(count == 2);
+      CHECK(data.str().find("nan") == std::string::npos);
+   }
+}

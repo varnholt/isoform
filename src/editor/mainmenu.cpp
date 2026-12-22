@@ -233,6 +233,7 @@ std::optional<std::filesystem::path> MainMenu::draw(EditorContext& context, bool
    {
       item(context, Command::ExportShadertoy);
       item(context, Command::ExportStl);
+      ImGui::MenuItem("      Retopology...", nullptr, &context.show_retopology);
       item(context, Command::PrintLayout);
       extensionItems(context, "Export");
       ImGui::EndMenu();

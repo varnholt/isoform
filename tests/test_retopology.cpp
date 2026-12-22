@@ -307,3 +307,15 @@ TEST_CASE(remeshNearZeroCrossingsAtFloatPrecision)
    const auto result = remesh(grid, {4000});
    CHECK(result && result->mesh.isWatertight() && pairTriangles(result->mesh));
 }
+
+TEST_CASE(remeshHonoursCancellationAndValidatesSource)
+{
+   auto grid = fixtureGrid(0, 1.f, 0);
+   std::stop_source stop;
+   stop.request_stop();
+   auto cancelled = remesh(grid, {500}, polygonize(grid), stop.get_token());
+   CHECK(!cancelled && cancelled.error() == "Cancelled");
+   Mesh invalid;
+   invalid.indices = {0, 1, 2};
+   CHECK(!remesh(grid, {500}, invalid));
+}

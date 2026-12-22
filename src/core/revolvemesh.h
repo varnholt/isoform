@@ -14,7 +14,7 @@ writeRevolvedParts(std::ostream& out, Scene& scene, const std::vector<int>& ids,
 // MTL approximates the first enabled material on each selected part.
 void writePartMaterials(std::ostream& out, const Scene& scene, const NodeLibrary& library, const std::vector<int>& ids);
 
-// Appends a quad part in place. OBJ vertex and normal indices span all parts.
+// Appends a triangle or quad part in place. OBJ vertex and normal indices span all parts.
 class ObjWriter
 {
 public:

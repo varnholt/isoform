@@ -5,6 +5,7 @@
 #include <iomanip>
 #include <numbers>
 #include <set>
+#include <span>
 #include <sstream>
 #include "core/extrudemesh.h"
 #include "core/outlinecurve.h"
@@ -436,9 +437,17 @@ bool ObjWriter::append(std::ostream& data, PolygonMesh& mesh, const glm::mat4& w
    for (auto& f : mesh.faces)
    {
       auto& v = f.corners;
+      const bool quad = f.quad();
       if (det < 0)
       {
-         std::swap(v[1], v[3]);
+         if (quad)
+         {
+            std::swap(v[1], v[3]);
+         }
+         else
+         {
+            std::swap(v[0], v[1]);
+         }
       }
       const auto& p = mesh.positions;
       const auto n = glm::normalize(glm::cross(p[v[2]] - p[v[0]], p[v[3]] - p[v[1]]));
@@ -447,7 +456,7 @@ bool ObjWriter::append(std::ostream& data, PolygonMesh& mesh, const glm::mat4& w
          return false;
       }
       normals.push_back(n);
-      for (auto i : v)
+      for (auto i : std::span(v).first(quad ? 4 : 3))
       {
          adjacent[i].push_back(n);
       }
@@ -456,7 +465,7 @@ bool ObjWriter::append(std::ostream& data, PolygonMesh& mesh, const glm::mat4& w
    {
       std::array<size_t, 4> refs;
       int corner = 0;
-      for (auto i : mesh.faces[t].corners)
+      for (auto i : std::span(mesh.faces[t].corners).first(mesh.faces[t].quad() ? 4 : 3))
       {
          if (smooth[i])
          {
@@ -491,7 +500,7 @@ bool ObjWriter::append(std::ostream& data, PolygonMesh& mesh, const glm::mat4& w
       }
       corner = 0;
       data << "f";
-      for (auto i : mesh.faces[t].corners)
+      for (auto i : std::span(mesh.faces[t].corners).first(mesh.faces[t].quad() ? 4 : 3))
       {
          data << " " << offset + i << "//" << refs[corner++];
       }
