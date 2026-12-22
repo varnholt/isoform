@@ -7,20 +7,6 @@
 // @param corner_radius float length 3 min=0 label="Corner radius"
 // @param lip_height float length 3 min=0 label="Lid lip height"
 
-// exact 2D rounded rectangle (iq sdRoundBox), halfSize > radius assumed
-float enclosure_round_rect(vec2 q, vec2 halfSize, float radius)
-{
-   vec2 e = abs(q) - halfSize + radius;
-   return length(max(e, 0.0)) + min(max(e.x, e.y), 0.0) - radius;
-}
-
-// exact extrusion of a 2D distance between z0 and z1 (iq opExtrusion)
-float enclosure_extrude(float d2, float z, float z0, float z1)
-{
-   vec2 w = vec2(d2, abs(z - 0.5 * (z0 + z1)) - 0.5 * (z1 - z0));
-   return min(max(w.x, w.y), 0.0) + length(max(w, 0.0));
-}
-
 float sdf(vec3 p)
 {
    // stands on z = 0, open at the top; the top lip_height of the inner wall is cut back
@@ -31,11 +17,11 @@ float sdf(vec3 p)
    float radius = min(corner_radius, min(halfSize.x, halfSize.y));
    float lip = clamp(lip_height, 0.0, height - w);
 
-   float outer = enclosure_extrude(enclosure_round_rect(p.xy, halfSize, radius), p.z, 0.0, height);
+   float outer = extrudeRound(sdRoundBox2(p.xy, halfSize, radius), p.z, 0.0, height, 0.0);
    // the cavities reach past the top so the box stays open
-   float cavity = enclosure_extrude(enclosure_round_rect(p.xy, halfSize - w, max(radius - w, 0.0)), p.z, w, height + w);
-   float rebate = enclosure_extrude(enclosure_round_rect(p.xy, halfSize - 0.5 * w, max(radius - 0.5 * w, 0.0)), p.z,
-                                    height - lip, height + w);
+   float cavity = extrudeRound(sdRoundBox2(p.xy, halfSize - w, max(radius - w, 0.0)), p.z, w, height + w, 0.0);
+   float rebate = extrudeRound(sdRoundBox2(p.xy, halfSize - 0.5 * w, max(radius - 0.5 * w, 0.0)), p.z,
+                               height - lip, height + w, 0.0);
    // subtraction of exact distances: a lower bound
    return max(outer, -min(cavity, rebate));
 }

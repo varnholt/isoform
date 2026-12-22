@@ -390,6 +390,7 @@ public:
          "struct Surface\n{\n   float distance;\n   vec3 color;\n   float roughness;\n   float metallic;\n   vec3 emission;\n   "
          "float transmission;\n   float object_id;\n};\n\n";
       code += embeddedText("shaders/surface.glsl") + "\n";
+      code += embeddedText("shaders/sdf.glsl") + "\n";
       if (!_images.empty())
       {
          code += embeddedText("shaders/image_mapping.glsl") + "\n";
