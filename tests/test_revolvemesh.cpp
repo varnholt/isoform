@@ -241,3 +241,131 @@ TEST_CASE(deckProfilesKeepFlatFacesAndCircularLoops)
       CHECK(!profileMesh(part));
    }
 }
+
+TEST_CASE(profilePatchesFollowPrimitiveDimensions)
+{
+   for (const std::string type : {"box", "chamfer_box", "sphere", "capsule", "cone"})
+   {
+      SceneObject part;
+      part.shape.type_id = type;
+      part.shape.values = {{5, 0, 0}, {12, 0, 0}, {20, 0, 0}, {1, 0, 0}};
+      if (type == "sphere")
+      {
+         part.shape.values[1].x = 0;
+      }
+      auto result = profileMesh(part);
+      CHECK(result.has_value());
+      if (!result)
+      {
+         continue;
+      }
+      auto mesh = result->triangulate();
+      CHECK(mesh.isWatertight());
+      CHECK(mesh.volume() > 0);
+      CHECK(std::ranges::all_of(result->faces, [](const auto& face) { return face.quad(); }));
+      if (type == "box")
+      {
+         CHECK(result->faces.size() == 6);
+         CHECK(std::abs(mesh.volume() - 1200) < 1e-4);
+      }
+      if (type == "sphere")
+      {
+         for (auto p : mesh.positions)
+         {
+            CHECK(std::abs(glm::length(p - glm::vec3(0, 0, 5)) - 5) < 0.0001f);
+         }
+      }
+      if (type == "chamfer_box")
+      {
+         CHECK(std::ranges::count_if(mesh.positions, [](auto p) { return p.z == 20.f; }) == 4);
+      }
+   }
+}
+
+TEST_CASE(buttonProfilesAreClosedAndSeparate)
+{
+   for (auto type : {"steam_deck_abxy", "steam_deck_dpad", "steam_deck_led"})
+   {
+      SceneObject part;
+      part.shape.type_id = type;
+      auto result = profileMesh(part);
+      CHECK(result.has_value());
+      if (!result)
+      {
+         continue;
+      }
+      auto mesh = result->triangulate();
+      CHECK(mesh.isWatertight());
+      CHECK(mesh.volume() > 0);
+      CHECK(std::ranges::all_of(result->faces, [](const auto& face) { return face.quad(); }));
+      const int components = part.shape.type_id == "steam_deck_abxy" ? 4 : 1;
+      CHECK(result->positions.size() == result->faces.size() + 2 * components);
+      if (components == 4)
+      {
+         CHECK(std::ranges::any_of(mesh.positions, [](auto p) { return glm::distance(p, glm::vec3(0, -8.75f, 2.5f)) < 0.0001f; }));
+      }
+   }
+}
+
+TEST_CASE(profileBoreUsesContinuousLoopsAndRejectsBlindCuts)
+{
+   SceneObject plate;
+   plate.kind = SceneObject::Kind::Group;
+   plate.children.resize(2);
+   auto& base = plate.children[0];
+   base.shape.type_id = "box";
+   base.shape.values = {{12, 0, 0}, {20, 0, 0}, {3, 0, 0}};
+   auto& cutter = plate.children[1];
+   cutter.shape.type_id = "cylinder";
+   cutter.shape.values = {{2, 0, 0}, {6, 0, 0}};
+   cutter.transform.position = {1, 2, -1};
+   cutter.operation.type_id = "subtract";
+   auto result = profileMesh(plate);
+   CHECK(result && result->faces.size() == 128);
+   if (result)
+   {
+      auto mesh = result->triangulate();
+      CHECK(mesh.isWatertight());
+      CHECK(std::abs(mesh.volume() - (720 - 12 * 3.14159265)) < 1);
+      CHECK(
+         std::ranges::count_if(mesh.positions, [](auto p) { return std::abs(glm::length(glm::vec2(p) - glm::vec2(1, 2)) - 2) < 0.001f; }) ==
+         64
+      );
+   }
+   cutter.transform.position.z = 1;
+   CHECK(!profileMesh(plate));
+   cutter.transform.position = {9, 2, -1};
+   CHECK(!profileMesh(plate));
+}
+
+TEST_CASE(flatCylinderCapsUseOnlyTheRim)
+{
+   SceneObject object;
+   object.shape.type_id = "cylinder";
+   object.shape.values = {{10, 0, 0}, {5, 0, 0}};
+   auto result = profileMesh(object);
+   CHECK(result && result->positions.size() == 64 && result->faces.size() == 62);
+   if (result)
+   {
+      CHECK(result->triangulate().isWatertight());
+   }
+}
+
+TEST_CASE(profileExtrusionsKeepSimpleFaces)
+{
+   SceneObject part;
+   part.shape.type_id = "rectangle";
+   part.shape.values = {{100, 60, 0}, {3, 0, 0}};
+   auto& extrude = part.modifiers.emplace_back();
+   extrude.type_id = "extrude";
+   extrude.values = {{5, 0, 0}, {0, 0, 0}, {0, 0, 0}, {1, 0, 0}};
+   auto rounded = profileMesh(part);
+   CHECK(rounded && rounded->faces.size() == 46 && rounded->triangulate().isWatertight());
+   part.shape.values[1].x = 0;
+   auto box = profileMesh(part);
+   CHECK(box && box->faces.size() == 6);
+   part.shape.type_id = "circle";
+   part.shape.values = {{4, 0, 0}};
+   auto disc = profileMesh(part, 16);
+   CHECK(disc && disc->positions.size() == 32 && disc->triangulate().isWatertight());
+}

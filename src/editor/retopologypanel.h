@@ -31,7 +31,9 @@ private:
    Result _result;
    std::string _status;
    int _id = -1, _revision = -1, _generation = -1;
-   int _method = 0;
+   int _method = 3;
+   int _segments = 32;
+   float _deviation = 0.25f;
    int _budget = 8000, _passes = 2;
    float _step = 0.5f, _angle = 40, _yaw = 0.35f, _pitch = 0.48f, _zoom = 1;
    glm::vec2 _pan{0.f};

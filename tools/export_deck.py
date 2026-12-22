@@ -41,9 +41,8 @@ def main():
         files = []
         for name, ids, spacing in [
             ("shell", [2], 0.46),
-            ("buttons", [10, 11], 0.18),
-            ("ports", [16, 17, 18, 19], 0.085),
-            ("profiles", [4, 5, 6, 7, 8, 9, 12, 13, 14, 15], None),
+            ("ports", [16, 17, 18], 0.085),
+            ("profiles", [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 19], None),
         ]:
             target = root / (name + ".obj")
             command = [args.cli, "sdf-obj", source, "--resolution", str(spacing)] if spacing else [args.cli, "profile-obj", source]

@@ -23,4 +23,4 @@ struct PolygonMesh
 };
 
 // Open boundaries are allowed. Reject invalid triangles and inconsistent edge incidence.
-std::expected<PolygonMesh, std::string> pairTriangles(const Mesh& mesh);
+std::expected<PolygonMesh, std::string> pairTriangles(const Mesh& mesh, bool quadFlow = false, float creaseDegrees = 40.f);

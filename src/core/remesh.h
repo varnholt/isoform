@@ -9,6 +9,10 @@ struct RemeshSettings
    size_t target_triangles;
    float feature_angle = 40.f;
    int relaxation_passes = 3;
+   // Positive values enable local plane-error reduction in millimetres.
+   // Redundant planar edges can then disappear even below the budget.
+   float deviation = 0.f;
+   bool optimize_diagonals = false;
 };
 
 struct RemeshResult

@@ -78,7 +78,7 @@ P rotate(P p, int i)
 }
 
 // One central grid and four arm grids share the re-entrant corners.
-Side crossCap(Builder& b, float span, float bar, float r, float z, bool flip)
+Side crossCap(Builder& b, float span, float bar, float r, float z, bool flip, bool cap = true, int steps = 4, int arc = 6)
 {
    const float w = bar / 2, h = span / 2;
    Side rim;
@@ -87,36 +87,40 @@ Side crossCap(Builder& b, float span, float bar, float r, float z, bool flip)
    {
       const auto add = [&](P p) { rim.push_back(b.point(rotate(p, arm), z)); };
       add({w, -w});
-      for (int i = 1; i <= 4; i++)
+      for (int i = 1; i <= steps; i++)
       {
-         add({std::lerp(w, h - r, i / 4.f), -w});
+         add({std::lerp(w, h - r, float(i) / steps), -w});
       }
       if (r > 0)
       {
-         for (int i = 1; i <= 6; i++)
+         for (int i = 1; i <= arc; i++)
          {
-            float a = quarter * (i / 6.f - 1);
+            float a = quarter * (float(i) / arc - 1);
             add({h - r + r * std::cos(a), -w + r + r * std::sin(a)});
          }
       }
-      for (int i = 1; i <= 4; i++)
+      for (int i = 1; i <= steps; i++)
       {
-         add({h, std::lerp(-w + r, w - r, i / 4.f)});
+         add({h, std::lerp(-w + r, w - r, float(i) / steps)});
       }
       if (r > 0)
       {
-         for (int i = 1; i <= 6; i++)
+         for (int i = 1; i <= arc; i++)
          {
-            float a = quarter * i / 6.f;
+            float a = quarter * float(i) / arc;
             add({h - r + r * std::cos(a), w - r + r * std::sin(a)});
          }
       }
-      for (int i = 1; i < 4; i++)
+      for (int i = 1; i < steps; i++)
       {
-         add({std::lerp(h - r, w, i / 4.f), w});
+         add({std::lerp(h - r, w, float(i) / steps), w});
       }
    }
-   const int depth = r > 0 ? 7 : 4, width = r > 0 ? 10 : 4;
+   if (!cap)
+   {
+      return rim;
+   }
+   const int depth = steps + (r > 0 ? arc / 2 : 0), width = steps + (r > 0 ? arc : 0);
    for (int arm = 0; arm < 4; arm++)
    {
       auto slice = [&](int start, int count)
@@ -204,12 +208,38 @@ Contour makeContour(const std::vector<glm::vec3>& points)
 }
 }  // namespace
 
+// Match the raised tips and smooth intersection on the D-pad. Use the
+// same number of vertices on each inset so the rim is a continuous strip.
+PolygonMesh deckCross()
+{
+   Builder b;
+   auto previous = crossCap(b, 22.1f, 8.7f, 0.9f, -4.6f, true, true, 2, 4);
+   const auto start = b.mesh.positions.size();
+   for (float inset : {0.f, 0.1f, 0.4f, 0.8f})
+   {
+      auto rim = crossCap(b, 22.1f - 2 * inset, 8.7f - 2 * inset, 0.9f - inset, 0, false, inset == 0.8f, 2, 4);
+      b.bridge(previous, rim);
+      previous = std::move(rim);
+      float blend = std::sqrt(0.9f) - std::sqrt(inset);
+      for (auto id : previous)
+      {
+         b.mesh.positions[id].z = -blend * blend;
+      }
+   }
+   for (size_t i = start; i < b.mesh.positions.size(); ++i)
+   {
+      auto& p = b.mesh.positions[i];
+      p.z += 2.497f - 0.752f * std::pow(std::max(0.f, 1 - glm::length(P(p)) / 10.2f), 1.35f);
+   }
+   return std::move(b.mesh);
+}
+
 // A single central quad, four strips and rounded corner patches. Capsules
 // share the two centres on each end and omit the zero-length strips.
 std::expected<PolygonMesh, std::string> roundedPanel(P size, float radius, float bottom, float top, float bevel)
 {
    const P extent = size * 0.5f - radius;
-   if (extent.x <= 0 || extent.y < 0 || bevel <= 0 || bevel >= radius || top - bottom <= 2 * bevel)
+   if (extent.x <= 0 || extent.y < 0 || bevel < 0 || bevel >= radius || top - bottom <= 2 * bevel)
    {
       return std::unexpected("Unsupported rounded panel dimensions");
    }
@@ -277,6 +307,12 @@ std::expected<PolygonMesh, std::string> roundedPanel(P size, float radius, float
          }
       }
    };
+   if (bevel == 0)
+   {
+      layer(radius, bottom, true, true);
+      layer(radius, top, true, false);
+      return std::move(b.mesh);
+   }
    for (int i = 0; i <= 2; ++i)
    {
       float a = quarter * i / 2;

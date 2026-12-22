@@ -3,6 +3,7 @@
 #include <cmath>
 #include <glm/glm.hpp>
 #include <iomanip>
+#include <map>
 #include <numbers>
 #include <set>
 #include <span>
@@ -15,6 +16,85 @@ namespace
 using Point = glm::vec2;
 using Ring = std::vector<uint32_t>;
 constexpr float tau = 2 * std::numbers::pi_v<float>;
+
+// Six sewn patches. Only the rounded margins receive extra loops. With
+// zero core extent this becomes a cube sphere or a capsule without poles.
+std::expected<PolygonMesh, std::string> boxPatches(glm::vec3 size, float fillet, float centreZ, int steps)
+{
+   if (glm::any(glm::lessThanEqual(size, glm::vec3(0))) || fillet < 0)
+   {
+      return std::unexpected("Invalid box dimensions");
+   }
+   const auto half = size * 0.5f;
+   const float radius = std::min({fillet, half.x, half.y, half.z});
+   const auto core = half - radius;
+   std::array<std::vector<float>, 3> axis;
+   for (int k = 0; k < 3; ++k)
+   {
+      auto& samples = axis[k];
+      if (radius > 0)
+      {
+         for (int i = steps; i > 0; --i)
+         {
+            samples.push_back(-core[k] - radius * std::tan(tau * i / (8 * steps)));
+         }
+      }
+      samples.push_back(-core[k]);
+      if (core[k] > 0)
+      {
+         samples.push_back(core[k]);
+      }
+      if (radius > 0)
+      {
+         for (int i = 1; i <= steps; ++i)
+         {
+            samples.push_back(core[k] + radius * std::tan(tau * i / (8 * steps)));
+         }
+      }
+   }
+   PolygonMesh out;
+   std::map<std::array<size_t, 3>, uint32_t> shared;
+   for (int k = 0; k < 3; k++)
+   {
+      const int u = (k + 1) % 3, v = (k + 2) % 3;
+      for (bool upper : {false, true})
+      {
+         auto vertex = [&](size_t x, size_t y)
+         {
+            std::array<size_t, 3> coord{};
+            coord[k] = upper ? axis[k].size() - 1 : 0;
+            coord[u] = x;
+            coord[v] = y;
+            auto [it, added] = shared.emplace(coord, static_cast<uint32_t>(out.positions.size()));
+            if (added)
+            {
+               glm::vec3 p(axis[0][coord[0]], axis[1][coord[1]], axis[2][coord[2]]);
+               if (radius > 0)
+               {
+                  const auto nearest = glm::clamp(p, -core, core);
+                  p = nearest + radius * glm::normalize(p - nearest);
+               }
+               p.z += centreZ;
+               out.positions.push_back(p);
+            }
+            return it->second;
+         };
+         for (size_t y = 1; y < axis[v].size(); ++y)
+         {
+            for (size_t x = 1; x < axis[u].size(); ++x)
+            {
+               PolygonFace face{{vertex(x - 1, y - 1), vertex(x, y - 1), vertex(x, y), vertex(x - 1, y)}};
+               if (!upper)
+               {
+                  std::swap(face.corners[1], face.corners[3]);
+               }
+               out.faces.push_back(face);
+            }
+         }
+      }
+   }
+   return out;
+}
 
 struct Builder
 {
@@ -44,8 +124,23 @@ struct Builder
 
    // Map concentric squares to circles. Boundary indices reuse the exact
    // positions of the outer ring so the cap needs no welding or pole fan.
-   void cap(const Ring& rim, Point edge, float centre, bool bottom)
+   void cap(const Ring& rim, Point edge, float centre, bool bottom, bool curved = false)
    {
+      if (!curved && centre == edge.y)
+      {
+         // Zip opposite sides of a flat rim into parallel strips, with
+         // no centre vertices or pole. Keep curved caps on a sewn grid.
+         for (int i = 0; i < segments / 2 - 1; ++i)
+         {
+            PolygonFace f{{rim[i], rim[i + 1], rim[segments - 2 - i], rim[segments - 1 - i]}};
+            if (bottom)
+            {
+               std::swap(f.corners[1], f.corners[3]);
+            }
+            mesh.faces.push_back(f);
+         }
+         return;
+      }
       const int n = segments / 4;
       std::vector<uint32_t> grid((n + 1) * (n + 1));
       auto at = [&](int i, int j) -> uint32_t& { return grid[j * (n + 1) + i]; };
@@ -102,6 +197,118 @@ struct Builder
    }
 };
 
+// A through-bore needs two circular loops. Partition them at the rays to
+// the four outer corners, then stitch each arc to its matching straight side.
+std::expected<PolygonMesh, std::string> boredPlate(const SceneObject& group, int segments)
+{
+   if (group.children.size() != 2 || !group.modifiers.empty())
+   {
+      return std::unexpected("Expected a plate and cutter");
+   }
+   const auto& base = group.children[0];
+   const auto& cut = group.children[1];
+   auto plain = [](const SceneObject& o)
+   {
+      return o.visible && o.kind == SceneObject::Kind::Shape && o.modifiers.empty() && o.transform.rotation_degrees == glm::vec3(0) &&
+             o.transform.scale == glm::vec3(1);
+   };
+   if (!plain(base) || !plain(cut) || cut.operation.type_id != "subtract" || base.shape.type_id != "box" ||
+       cut.shape.type_id != "cylinder" || base.shape.values.size() < 3 || cut.shape.values.size() < 2)
+   {
+      return std::unexpected("Expected an upright cylindrical subtraction");
+   }
+   const auto& size = base.shape.values;
+   const Point half(size[1].x / 2, size[0].x / 2);
+   const float h = size[2].x, r = cut.shape.values[0].x;
+   const auto delta = cut.transform.position - base.transform.position;
+   if (!(r > 0 && h > 0 && delta.z < 0 && delta.z + cut.shape.values[1].x > h && std::abs(delta.x) + r < half.x &&
+         std::abs(delta.y) + r < half.y))
+   {
+      return std::unexpected("Cutter does not pass through the plate");
+   }
+   const Point corners[] = {{-half.x, -half.y}, {half.x, -half.y}, {half.x, half.y}, {-half.x, half.y}};
+   Builder b{segments, {}};
+   Ring outer, inner;
+   for (int side = 0; side < 4; ++side)
+   {
+      const auto a = corners[side] - Point(delta), d = corners[(side + 1) % 4] - Point(delta);
+      const float start = std::atan2(a.y, a.x);
+      float arc = std::atan2(d.y, d.x) - start;
+      if (arc < 0)
+      {
+         arc += tau;
+      }
+      for (int i = 0; i < segments / 4; i++)
+      {
+         float angle = start + arc * (4.f * i / segments);
+         Point dir(std::cos(angle), std::sin(angle));
+         const int axis = side % 2 == 0 ? 1 : 0;
+         Point outside = i == 0 ? a : dir * (a[axis] / dir[axis]);
+         auto vertex = [&](Point p)
+         {
+            b.mesh.positions.push_back(base.transform.position + glm::vec3(Point(delta) + p, 0));
+            return static_cast<uint32_t>(b.mesh.positions.size() - 1);
+         };
+         outer.push_back(vertex(outside));
+         inner.push_back(vertex(r * dir));
+      }
+   }
+   auto upper = [&](Ring ids)
+   {
+      for (auto& id : ids)
+      {
+         const auto p = b.mesh.positions[id];
+         id = static_cast<uint32_t>(b.mesh.positions.size());
+         b.mesh.positions.push_back(p + glm::vec3(0, 0, h));
+      }
+      return ids;
+   };
+   auto outside = upper(outer), inside = upper(inner);
+   b.bridge(outer, outside);
+   b.bridge(outside, inside);
+   b.bridge(inside, inner);
+   b.bridge(inner, outer);
+   return std::move(b.mesh);
+}
+
+// Invert the smooth intersection of the spherical crown and circular
+// wall in steam_deck_abxy.glsl. B has an off-axis crown, not a tilted base.
+PolygonMesh buttonCluster(int segments)
+{
+   Builder b{segments, {}};
+   for (Point offset : {Point(0, -8.75f), Point(8.75f, 0), Point(-8.75f, 0), Point(0, 8.75f)})
+   {
+      const bool asymmetric = offset.x > 0;
+      const float radius = asymmetric ? 8.f : 11.f;
+      const float peak = asymmetric ? 1.934f : 2.5f;
+      const Point shift = asymmetric ? Point(-1.72f, 0.1f) : Point(0);
+      const auto begin = b.mesh.positions.size();
+      auto last = b.ring({4.37f, -3.6f});
+      b.cap(last, {4.37f, -3.6f}, -3.6f, true);
+      const auto crown = b.mesh.positions.size();
+      for (float r : {4.37f, 4.32f, 4.17f, 3.92f, 3.47f})
+      {
+         auto next = b.ring({r, 0});
+         b.bridge(last, next);
+         last = std::move(next);
+      }
+      b.cap(last, {3.47f, 0}, 0, false, true);
+      for (size_t i = begin; i < b.mesh.positions.size(); ++i)
+      {
+         auto& p = b.mesh.positions[i];
+         if (i >= crown)
+         {
+            const auto delta = Point(p) - shift;
+            const float blend = std::max(0.f, std::sqrt(0.9f) - std::sqrt(std::max(0.f, 4.37f - glm::length(Point(p)))));
+            const float shell = radius - blend * blend;
+            p.z = peak - radius + std::sqrt(shell * shell - glm::dot(delta, delta));
+         }
+         p += glm::vec3(offset, 0);
+      }
+   }
+   return std::move(b.mesh);
+}
+
 // Clip the closed profile against radius zero. A solid needs a single
 // continuous outer chain. Multiple crossings can represent separate shells.
 std::expected<std::vector<Point>, std::string> profile(const SceneObject& o)
@@ -137,6 +344,14 @@ std::expected<std::vector<Point>, std::string> profile(const SceneObject& o)
          {{8.05f, 9.45f}, {7.4f, 11.4f}, {7.175f, 11.901f}, {6.95f, 12.14f}, {6.5f, 12.16f}, {4.5f, 11.8163f}, {2.5f, 11.5976f}, {0, 11.5f}}
       );
       return path;
+   }
+   if (shape.type_id == "cone" && o.modifiers.empty() && shape.values.size() >= 3)
+   {
+      const float a = shape.values[0].x, b = shape.values[1].x, h = shape.values[2].x;
+      if (a > 0 && b > 0 && h > 0)
+      {
+         return std::vector<Point>{{0, 0}, {a, 0}, {b, h}, {0, h}};
+      }
    }
    if (shape.type_id == "cylinder" && o.modifiers.empty() && shape.values.size() >= 2)
    {
@@ -260,14 +475,94 @@ std::expected<PolygonMesh, std::string> revolveMesh(const SceneObject& object, i
 
 std::expected<PolygonMesh, std::string> profileMesh(const SceneObject& part, int segments)
 {
+   if (segments < 8 || segments > 512 || segments % 8)
+   {
+      return std::unexpected("Invalid profile segment count");
+   }
+   if (part.kind == SceneObject::Kind::Group)
+   {
+      return boredPlate(part, segments);
+   }
+   const auto& values = part.shape.values;
+   const auto& type = part.shape.type_id;
+   if (part.modifiers.empty())
+   {
+      if ((type == "box" && values.size() >= 3) || (type == "chamfer_box" && values.size() >= 4))
+      {
+         return boxPatches(
+            {values[1].x, values[0].x, values[2].x}, type == "box" ? 0.f : values[3].x, values[2].x / 2, std::max(1, segments / 16)
+         );
+      }
+      if (type == "sphere" && values.size() >= 3 && values[1].x == 0)
+      {
+         return boxPatches(glm::vec3(2 * values[0].x), values[0].x, values[2].x ? values[0].x : 0.f, segments / 8);
+      }
+      if (type == "capsule" && values.size() >= 2)
+      {
+         float width = 2 * values[0].x, height = std::max(width, values[1].x);
+         return boxPatches({width, width, height}, width / 2, height / 2, segments / 8);
+      }
+   }
    if (part.modifiers.size() == 1 && part.modifiers.front().type_id == "extrude")
    {
+      const auto& mod = part.modifiers.front();
+      const auto& args = mod.values;
+      if (mod.enabled && args.size() >= 4 && args[2].x == 0 && args[0].x > 0)
+      {
+         const float h = args[0].x, z = args[3].x ? -h / 2 : 0.f;
+         if (type == "rectangle" && values.size() >= 2)
+         {
+            const auto size = glm::vec2(values[0]);
+            if (values[1].x == 0 && args[1].x == 0)
+            {
+               return boxPatches({size, h}, 0, z + h / 2, 1);
+            }
+            if (values[1].x > args[1].x && args[1].x >= 0 && args[1].x < h / 2 && size.x > 2 * values[1].x && size.y >= 2 * values[1].x)
+            {
+               return roundedPanel(size, values[1].x, z, z + h, args[1].x);
+            }
+         }
+         if (type == "circle" && !values.empty() && args[1].x == 0)
+         {
+            SceneObject cylinder;
+            cylinder.shape.type_id = "cylinder";
+            cylinder.shape.values = {values[0], args[0]};
+            auto result = revolveMesh(cylinder, segments);
+            if (result)
+            {
+               for (auto& p : result->positions)
+               {
+                  p.z += z;
+               }
+            }
+            return result;
+         }
+      }
       return extrudeMesh(part);
    }
    // Match the rounded extrusion dimensions in library/primitives/steam_deck_*.glsl.
    if (part.modifiers.empty())
    {
-      const auto& type = part.shape.type_id;
+      if (type == "steam_deck_abxy")
+      {
+         return buttonCluster(std::min(segments, 24));
+      }
+      if (type == "steam_deck_dpad")
+      {
+         return deckCross();
+      }
+      if (type == "steam_deck_led")
+      {
+         auto panel = roundedPanel({1.75f, 1.5f}, 0.55f, -0.2f, 0.12f, 0.02f);
+         if (panel)
+         {
+            for (auto& p : panel->positions)
+            {
+               p = {p.x, p.z, -p.y};
+            }
+         }
+         return panel;
+      }
       if (type == "steam_deck_glass")
       {
          return roundedPanel({173.8f, 106.7f}, 3.95f, -1, 0, 0.15f);

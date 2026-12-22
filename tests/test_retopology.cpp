@@ -319,3 +319,76 @@ TEST_CASE(remeshHonoursCancellationAndValidatesSource)
    invalid.indices = {0, 1, 2};
    CHECK(!remesh(grid, {500}, invalid));
 }
+
+TEST_CASE(adaptiveDissolvesFlatVerticesBelowBudget)
+{
+   Mesh cube;
+   for (int z : {-1, 1})
+   {
+      for (int y : {-1, 1})
+      {
+         for (int x : {-1, 1})
+         {
+            cube.positions.emplace_back(x * 6.f, y * 5.f, z * 4.f);
+         }
+      }
+   }
+   for (auto ring :
+        std::array<std::array<uint32_t, 4>, 6>{{{0, 2, 3, 1}, {4, 5, 7, 6}, {0, 1, 5, 4}, {1, 3, 7, 5}, {3, 2, 6, 7}, {2, 0, 4, 6}}})
+   {
+      auto id = static_cast<uint32_t>(cube.positions.size());
+      cube.positions.push_back((cube.positions[ring[0]] + cube.positions[ring[2]]) * 0.5f);
+      for (int j = 0; j < 4; j++)
+      {
+         cube.indices.insert(cube.indices.end(), {ring[j], ring[(j + 1) % 4], id});
+      }
+   }
+   auto grid = fixtureGrid(0, 1, 0);
+   for (int z = 0; z < 25; z++)
+   {
+      for (int y = 0; y < 25; y++)
+      {
+         for (int x = 0; x < 25; x++)
+         {
+            const auto d = glm::abs(glm::vec3(x, y, z) - 12.f) - glm::vec3(6, 5, 4);
+            grid.values[(z * 25 + y) * 25 + x] = std::max({d.x, d.y, d.z});
+         }
+      }
+   }
+   auto result = remesh(grid, {50000, 40, 0, 0.1f}, cube);
+   CHECK(result && result->mesh.isWatertight());
+   if (result)
+   {
+      CHECK(result->mesh.positions.size() == 8);
+      CHECK(result->mesh.triangleCount() == 12);
+      CHECK(result->mesh.volume() == cube.volume());
+   }
+}
+
+TEST_CASE(quadFlowPreservesCreasesAndCoverage)
+{
+   Mesh fold{{{0, 0, 0}, {1, 0, 0}, {1, 1, 0.3f}, {0, 1, 0}}, {0, 1, 2, 0, 2, 3}};
+   auto hard = pairTriangles(fold, true, 5);
+   auto soft = pairTriangles(fold, true, 40);
+   CHECK(hard && hard->faces.size() == 2);
+   CHECK(soft && soft->faces.size() == 1);
+   for (int shape = 0; shape < 3; shape++)
+   {
+      auto grid = fixtureGrid(shape, 1.f, 0.15f);
+      auto original = polygonize(grid);
+      auto result = remesh(grid, {1000, 40, 1, 0.25f, true}, original);
+      CHECK(result && result->mesh.isWatertight());
+      if (!result)
+      {
+         continue;
+      }
+      auto flow = pairTriangles(result->mesh, true);
+      CHECK(flow && oriented(flow->triangulate()) == oriented(result->mesh));
+      CHECK(std::abs(result->mesh.volume() / original.volume() - 1) < 0.05);
+      CHECK(result->mesh.triangleCount() < original.triangleCount());
+      if (flow)
+      {
+         report(*flow, shape, 1, 0.15f, "flow");
+      }
+   }
+}

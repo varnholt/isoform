@@ -177,7 +177,7 @@ void RetopologyPanel::start(EditorContext& context, VolumeSampler& sampler)
    _dirty = true;
    Result initial;
    std::optional<Scene> residual;
-   if (_method == 1)
+   if (_method != 0)
    {
       residual.emplace(doc.scene());
       // Split only hard unions. Keep Boolean cutters and deformed groups
@@ -188,17 +188,14 @@ void RetopologyPanel::start(EditorContext& context, VolumeSampler& sampler)
          {
             return false;
          }
-         if (part.kind == SceneObject::Kind::Group)
+         const bool group = part.kind == SceneObject::Kind::Group;
+         if (group && part.modifiers.empty() &&
+             std::ranges::all_of(
+                part.children,
+                [](const auto& child)
+                { return !child.visible || child.kind == SceneObject::Kind::Light || child.operation.type_id == "union"; }
+             ))
          {
-            if (!part.modifiers.empty() ||
-                std::ranges::any_of(
-                   part.children,
-                   [](const auto& child)
-                   { return child.visible && child.kind != SceneObject::Kind::Light && child.operation.type_id != "union"; }
-                ))
-            {
-               return true;
-            }
             bool sampled = false;
             for (auto& child : part.children)
             {
@@ -210,11 +207,11 @@ void RetopologyPanel::start(EditorContext& context, VolumeSampler& sampler)
             }
             return sampled;
          }
-         if (part.kind != SceneObject::Kind::Shape)
+         if (!group && part.kind != SceneObject::Kind::Shape)
          {
             return true;
          }
-         auto mesh = profileMesh(part);
+         auto mesh = profileMesh(part, _segments);
          if (!mesh)
          {
             return true;
@@ -236,24 +233,20 @@ void RetopologyPanel::start(EditorContext& context, VolumeSampler& sampler)
                std::swap(face.corners[1], face.corners[3]);
             }
          }
-         initial.profiles.emplace_back(part.id, std::move(*mesh));
+         initial.profiles.emplace_back(group ? part.children.front().id : part.id, std::move(*mesh));
          return false;
       };
+      bool transformed = false;
       for (auto* parent = residual->parentOf(_id); parent; parent = residual->parentOf(parent->id))
       {
-         if (!parent->modifiers.empty())
-         {
-            _status = "Parent modifiers require the sampled method.";
-            return;
-         }
+         transformed |= !parent->modifiers.empty();
       }
-      const bool sampled = collect(collect, *residual->find(_id));
+      const bool sampled = transformed || collect(collect, *residual->find(_id));
       if (initial.profiles.empty())
       {
-         _status = "No supported profiles in this selection. Use the sampled method.";
-         return;
+         residual.reset();
       }
-      if (!sampled)
+      if (!sampled && !initial.profiles.empty())
       {
          initial.combine({});
          _result = std::move(initial);
@@ -302,12 +295,21 @@ void RetopologyPanel::start(EditorContext& context, VolumeSampler& sampler)
       reserved += 2 * part.second.faces.size();
    }
    const RemeshSettings settings{
-      static_cast<size_t>(_budget) > reserved + 4 ? static_cast<size_t>(_budget) - reserved : 4, _angle, _passes
+      static_cast<size_t>(_budget) > reserved + 4 ? static_cast<size_t>(_budget) - reserved : 4,
+      _angle,
+      _passes,
+      _method >= 2 ? _deviation : 0.f,
+      _method == 3
    };
    _job = std::async(
       std::launch::async,
-      [result = std::move(initial), grid = std::move(grid), source = std::move(source), settings, token = _stop.get_token()](
-      ) mutable -> Outcome
+      [flow = _method == 3,
+       cleanup = _method == 1,
+       result = std::move(initial),
+       grid = std::move(grid),
+       source = std::move(source),
+       settings,
+       token = _stop.get_token()]() mutable -> Outcome
       {
          result.source = source.triangleCount();
          auto reduced = remesh(grid, settings, std::move(source), token);
@@ -326,7 +328,19 @@ void RetopologyPanel::start(EditorContext& context, VolumeSampler& sampler)
          {
             return std::unexpected("Cancelled");
          }
-         auto mixed = pairTriangles(reduced->mesh);
+         if (cleanup)
+         {
+            // Profile groups can still contain sampled parts. Dissolve their
+            // planar interiors after the legacy reduction and relaxation.
+            const auto count = reduced->mesh.triangleCount();
+            auto flat = remesh(grid, {count, settings.feature_angle, 0, grid.cell_size * 0.0001f, true}, std::move(reduced->mesh), token);
+            if (!flat)
+            {
+               return std::unexpected(flat.error());
+            }
+            reduced = std::move(flat);
+         }
+         auto mixed = pairTriangles(reduced->mesh, flow, settings.feature_angle);
          if (!mixed)
          {
             return std::unexpected(mixed.error());
@@ -429,7 +443,7 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
    {
       return;
    }
-   ImGui::SetNextWindowSize({430, 470}, ImGuiCond_Appearing);
+   ImGui::SetNextWindowSize({475, 605}, ImGuiCond_Appearing);
    if (ImGui::Begin("Retopology", &context.show_retopology))
    {
       if (!part || part->kind == SceneObject::Kind::Light || part->id == 0)
@@ -440,7 +454,19 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
       {
          ImGui::Text("Primary selection  %s", part->name.c_str());
          ImGui::BeginDisabled(busy());
-         bool changed = ImGui::Combo("Method", &_method, "Sampled\0Shape aware\0");
+         bool changed = ImGui::Combo("Method", &_method, "Fast / Sampled\0Shape Aware\0Adaptive\0Quad Flow\0");
+         if (_method != 0)
+         {
+            if (ImGui::SliderInt("Profile segments", &_segments, 8, 96, "%d", ImGuiSliderFlags_AlwaysClamp))
+            {
+               _segments = std::clamp(((_segments + 4) / 8) * 8, 8, 96);
+               changed = true;
+            }
+         }
+         if (_method >= 2)
+         {
+            changed |= ImGui::DragFloat("Local error (mm)", &_deviation, 0.01f, 0.001f, 10.f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
+         }
          changed |= ImGui::DragFloat("Cell size (mm)", &_step, 0.01f, 0.02f, 100.f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
          changed |= ImGui::DragInt("Triangle budget", &_budget, 100, 4, 500000, "%d", ImGuiSliderFlags_AlwaysClamp);
          changed |= ImGui::SliderFloat("Crease angle", &_angle, 5, 120, "%.0f deg", ImGuiSliderFlags_AlwaysClamp);
@@ -481,13 +507,17 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
             {
                ImGui::TextDisabled("%zu profile parts / %zu sampled faces", _result.profiles.size(), _result.sampledFaces);
             }
+            else if (_method == 1)
+            {
+               ImGui::TextDisabled("No profile match. Used sampled mesh with planar cleanup.");
+            }
             if (_result.fallback)
             {
                ImGui::TextDisabled("Used marching tetrahedra for this surface.");
             }
             else if (_result.source)
             {
-               ImGui::TextDisabled("Source triangles %zu", _result.source);
+               ImGui::TextDisabled("Sampled source triangles %zu", _result.source);
             }
             if (runtime > static_cast<size_t>(_budget))
             {
