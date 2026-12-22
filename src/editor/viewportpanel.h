@@ -127,6 +127,7 @@ private:
    std::size_t _script_step = 0;
    bool _script_down = false;
    bool _cube_dragged = false;
+   bool _swallow_click = false;  //!< the click that made a view active must not also act in it
 };
 
 #endif  // VIEWPORTPANEL_H

@@ -301,6 +301,7 @@ void ViewportPanel::draw(EditorContext& context, bool maximized)
                if (ImGui::IsMouseHoveringRect(pos, {pos.x + cell.x, pos.y + cell.y}) && _active != i)
                {
                   _active = i;
+                  _swallow_click = true;
                   _hovered_id = -1;
                   _frame_all = false;
                   _zoom_pending.reset();
@@ -427,6 +428,19 @@ void ViewportPanel::handleMouse(EditorContext& context, const glm::vec2& origin,
    const bool blocked = gizmo_hovered || ImGui::IsAnyItemHovered() || ImGuizmo::IsUsing();
    const ViewportToolExtension* tool =
       ((context.extensions != nullptr) && !context.active_tool.empty()) ? context.extensions->findTool(context.active_tool) : nullptr;
+
+   // The click that made this view active only activates it, as in 3ds Max: it does not pick, clear the selection,
+   // open the context menu or reach the active tool. Ignore mouse input until that click's buttons are released.
+   if (_swallow_click)
+   {
+      if (!ImGui::IsMouseDown(ImGuiMouseButton_Left) && !ImGui::IsMouseDown(ImGuiMouseButton_Right) &&
+          !ImGui::IsMouseDown(ImGuiMouseButton_Middle))
+      {
+         _swallow_click = false;
+      }
+      _hovered_id = -1;
+      return;
+   }
 
    if (inside)
    {
