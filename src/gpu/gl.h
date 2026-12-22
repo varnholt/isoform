@@ -76,6 +76,18 @@ constexpr GLenum GL_SHADER_STORAGE_BUFFER = 0x90D2;
 constexpr GLenum GL_DYNAMIC_DRAW = 0x88E8;
 constexpr GLenum GL_DYNAMIC_READ = 0x88E9;
 constexpr GLbitfield GL_BUFFER_UPDATE_BARRIER_BIT = 0x00000200;
+constexpr GLbitfield GL_TEXTURE_FETCH_BARRIER_BIT = 0x00000008;
+constexpr GLbitfield GL_SHADER_IMAGE_ACCESS_BARRIER_BIT = 0x00000020;
+constexpr GLenum GL_TEXTURE_3D = 0x806F;
+constexpr GLenum GL_TEXTURE_WRAP_R = 0x8072;
+constexpr GLenum GL_RED = 0x1903;
+constexpr GLenum GL_RED_INTEGER = 0x8D94;
+constexpr GLenum GL_INT = 0x1404;
+constexpr GLenum GL_R16F = 0x822D;
+constexpr GLenum GL_R32F = 0x822E;
+constexpr GLenum GL_R32I = 0x8235;
+constexpr GLenum GL_WRITE_ONLY = 0x88B9;
+constexpr GLenum GL_UNIFORM_BUFFER = 0x8A11;
 constexpr GLenum GL_SYNC_GPU_COMMANDS_COMPLETE = 0x9117;
 constexpr GLenum GL_ALREADY_SIGNALED = 0x911A;
 constexpr GLenum GL_CONDITION_SATISFIED = 0x911C;
@@ -87,6 +99,7 @@ constexpr GLbitfield GL_SYNC_FLUSH_COMMANDS_BIT = 0x00000001;
    X(const GLubyte*, glGetString, (GLenum name))                                                                              \
    X(GLenum, glGetGraphicsResetStatus, ())                                                                                    \
    X(void, glFlush, ())                                                                                                       \
+   X(void, glFinish, ())                                                                                                      \
    X(void, glScissor, (GLint x, GLint y, GLsizei width, GLsizei height))                                                      \
    X(void, glDisable, (GLenum cap))                                                                                           \
    X(void, glEnablei, (GLenum cap, GLuint index))                                                                             \
@@ -137,6 +150,13 @@ constexpr GLbitfield GL_SYNC_FLUSH_COMMANDS_BIT = 0x00000001;
    X(void, glDeleteTextures, (GLsizei count, const GLuint* textures))                                                         \
    X(void, glTextureStorage2D, (GLuint texture, GLsizei levels, GLenum format, GLsizei width, GLsizei height))                \
    X(void, glTextureParameteri, (GLuint texture, GLenum name, GLint value))                                                   \
+   X(void, glTextureStorage3D, (GLuint texture, GLsizei levels, GLenum format, GLsizei width, GLsizei height, GLsizei depth))  \
+   X(void,                                                                                                                    \
+     glTextureSubImage3D,                                                                                                     \
+     (GLuint, GLint, GLint, GLint, GLint, GLsizei, GLsizei, GLsizei, GLenum, GLenum, const void*))                            \
+   X(void,                                                                                                                    \
+     glBindImageTexture,                                                                                                      \
+     (GLuint unit, GLuint texture, GLint level, GLboolean layered, GLint layer, GLenum access, GLenum format))                \
    X(void, glBindTextureUnit, (GLuint unit, GLuint texture))                                                                  \
    X(void, glGetTextureImage, (GLuint texture, GLint level, GLenum format, GLenum type, GLsizei buffer_size, void* pixels))   \
    X(void,                                                                                                                    \

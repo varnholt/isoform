@@ -1,5 +1,5 @@
 // isoform_cli: works with scene files without the editor window, e.g. for scripts and agents.
-//   isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--cost] [--json]
+//   isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--cost] [--exact] [--json]
 //   isoform_cli export <scene> --out <file.stl> [--resolution 0.5] [--json]
 //   isoform_cli nodes [--json]
 //   isoform_cli validate <scene> [--json]
@@ -44,7 +44,7 @@ constexpr int max_size = 4096;
 constexpr float percent = 100.0f;
 
 constexpr auto usage_text = R"(usage:
-  isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--cost] [--json]
+  isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--cost] [--exact] [--json]
   isoform_cli export <scene> --out <file.stl> [--resolution 0.5] [--json]
   isoform_cli sdf-obj <scene> --part <id> [--part <id> ...] --out <file.obj> [--resolution 0.5]
   isoform_cli profile-obj <scene> --part <id> [--part <id> ...] --out <file.obj>
@@ -65,6 +65,7 @@ struct Arguments
    float resolution = 0.5f;
    bool grid = false;
    bool cost = false;
+   bool exact = false;
    bool json_output = false;
 };
 
@@ -116,6 +117,10 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       else if (argument == "--cost")
       {
          arguments.cost = true;
+      }
+      else if (argument == "--exact")
+      {
+         arguments.exact = true;
       }
       else if (argument == "--json")
       {
@@ -389,6 +394,7 @@ int runRender(const Arguments& arguments, const NodeLibrary& library)
    options.size = arguments.size;
    options.show_grid = arguments.grid;
    options.cost = arguments.cost;
+   options.exact = arguments.exact;
    options.folder = arguments.out;
    options.file_prefix = std::filesystem::path(arguments.scene).stem().string();
    SceneRenderResult result;
@@ -413,7 +419,9 @@ int runRender(const Arguments& arguments, const NodeLibrary& library)
       auto views_json = json::array();
       for (const auto& view : result.views)
       {
-         json view_json{{"view", sceneViewName(view.view)}, {"path", view.path.generic_string()}, {"coverage", view.coverage}};
+         json view_json{
+            {"view", sceneViewName(view.view)}, {"path", view.path.generic_string()}, {"coverage", view.coverage}, {"seconds", view.seconds}
+         };
          if (view.cost)
          {
             view_json["cost"] = costJson(*view.cost);
@@ -431,9 +439,19 @@ int runRender(const Arguments& arguments, const NodeLibrary& library)
       const auto size = result.bounds->max - result.bounds->min;
       std::printf("size: %.1f x %.1f x %.1f mm (X, Y, Z)\n", size.x, size.y, size.z);
    }
+   if (result.bake)
+   {
+      std::printf(
+         "stored distance field: %zu bricks, samples %.3f mm apart, %.2f s\n", result.bake->bricks, result.bake->sample_spacing_mm,
+         result.bake->seconds
+      );
+   }
    for (const auto& view : result.views)
    {
-      std::printf("%s: %s (model covers %.0f%%)\n", sceneViewName(view.view), view.path.generic_string().c_str(), view.coverage * percent);
+      std::printf(
+         "%s: %s (model covers %.0f%%, drawn in %.2f s)\n", sceneViewName(view.view), view.path.generic_string().c_str(),
+         view.coverage * percent, view.seconds
+      );
       if (view.cost)
       {
          printCost(*view.cost);

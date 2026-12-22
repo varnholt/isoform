@@ -32,6 +32,26 @@
 #define COST_LEAVE
 #endif
 
+// The viewport reads a stored copy of the distance far from surfaces (bakeddistance.glsl); elsewhere every step
+// computes the scene.
+#ifndef BAKED_DISTANCE
+float marchDistance(vec3 p)
+{
+   return map(p);
+}
+
+float shadowDistance(vec3 p, out bool measured)
+{
+   measured = true;
+   return map(p);
+}
+
+float occlusionDistance(vec3 p)
+{
+   return map(p);
+}
+#endif
+
 const int RAYMARCH_MAX_STEPS = 256;
 const float RAYMARCH_STEP_SCALE = 0.9;  // below 1 so deformed fields (twist, bend) are not overshot
 const float RAYMARCH_HIT_FRACTION = 0.0004;  // hit tolerance as a fraction of the ray distance
@@ -102,7 +122,7 @@ float raymarch(vec3 ro, vec3 rd, float t_min, float t_max)
    float t = t_min;
    for (int i = 0; i < RAYMARCH_MAX_STEPS; i++)
    {
-      float d = map(ro + rd * t);
+      float d = marchDistance(ro + rd * t);
       if (abs(d) < max(RAYMARCH_MIN_HIT, RAYMARCH_HIT_FRACTION * t))
       {
          return t;
@@ -141,7 +161,7 @@ float ambientOcclusion(vec3 p, vec3 n)
    for (int i = SHADING_ZERO + 1; i <= 5; i++)
    {
       float h = 0.8 * float(i);  // millimetres
-      occlusion += (h - map(p + n * h)) * falloff;
+      occlusion += (h - occlusionDistance(p + n * h)) * falloff;
       falloff *= 0.7;
    }
    COST_LEAVE;
@@ -153,9 +173,39 @@ float hitTolerance(float t)
    return max(RAYMARCH_MIN_HIT, RAYMARCH_HIT_FRACTION * t);
 }
 
+// where a shadow ray starts: off the surface by more than the stored field may be wrong when it reads only that
+float shadowStart(float hit_tolerance)
+{
+   float start = max(0.05, 4.0 * hit_tolerance);
+#ifdef BAKED_DISTANCE
+   if (bakeEnabled())
+   {
+      start = max(start, 2.0 * bake_limits.y);
+   }
+#endif
+   return start;
+}
+
 // from a hit at t, steps through the solid behind it (negative distance) and returns where the ray is out again
 float passThrough(vec3 ro, vec3 rd, float t, float t_max)
 {
+#ifdef BAKED_DISTANCE
+   // in the fast mode each step goes the whole distance to the surface plus the tolerance, so the march ends in a few
+   // steps instead of creeping up to the exit; the stored field cannot be used here, a pane is thinner than its spacing
+   if (bakeEnabled())
+   {
+      for (int i = 0; i < 96; i++)
+      {
+         float d = map(ro + rd * t);
+         if ((d > 2.0 * hitTolerance(t)) || (t > t_max))
+         {
+            break;
+         }
+         t += abs(d) + hitTolerance(t);
+      }
+      return t;
+   }
+#endif
    for (int i = 0; i < 96; i++)
    {
       float d = map(ro + rd * t);
@@ -186,13 +236,18 @@ float softShadow(vec3 ro, vec3 rd, float t_min, float t_max, float sharpness)
       bool hit = false;
       for (; steps < 64; steps++)
       {
-         float h = map(ro + rd * t);
+         bool measured;
+         float h = shadowDistance(ro + rd * t, measured);
          if (h < hitTolerance(t))
          {
             hit = true;
             break;
          }
-         penumbra = min(penumbra, sharpness * h / t);
+         // a mere bound on the distance would darken the penumbra where nothing is near
+         if (measured)
+         {
+            penumbra = min(penumbra, sharpness * h / t);
+         }
          t += clamp(h, 0.05, 20.0);
          if ((penumbra < 0.002) || (t > t_max))
          {
@@ -353,7 +408,7 @@ vec3 lightModel(vec3 p, vec3 n, vec3 rd, Surface s, bool draft, float hit_tolera
       float key_ndl = max(dot(n, DEFAULT_KEY_DIRECTION), 0.0);
       if (key_ndl > 0.0)
       {
-         float shadow = draft ? 1.0 : softShadow(p + n * 0.01, DEFAULT_KEY_DIRECTION, max(0.05, 4.0 * hit_tolerance), 1000.0, 10.0);
+         float shadow = draft ? 1.0 : softShadow(p + n * 0.01, DEFAULT_KEY_DIRECTION, shadowStart(hit_tolerance), 1000.0, 10.0);
          color += brdfLight(n, v, DEFAULT_KEY_DIRECTION, f0, albedo, roughness, ndv, key_ndl) * shadow * vec3(1.0, 0.96, 0.9) * 2.6;
       }
       float fill_ndl = max(dot(n, DEFAULT_FILL_DIRECTION), 0.0);
@@ -385,7 +440,7 @@ vec3 lightModel(vec3 p, vec3 n, vec3 rd, Surface s, bool draft, float hit_tolera
             // the ray stops at the light for a lamp; a parallel light reaches the whole scene
             float distance = length(light.position - p);
             float far = (light.type == 0) ? 1000.0 : max(distance - 1.0, 0.0);
-            shadow = softShadow(p + n * 0.01, to_light, max(0.05, 4.0 * hit_tolerance), far, shadowSharpness(light, distance));
+            shadow = softShadow(p + n * 0.01, to_light, shadowStart(hit_tolerance), far, shadowSharpness(light, distance));
          }
          color += brdfLight(n, v, to_light, f0, albedo, roughness, ndv, ndl) * light.color * light.intensity * attenuation * shadow;
       }

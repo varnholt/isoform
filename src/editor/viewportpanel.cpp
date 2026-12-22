@@ -36,6 +36,8 @@ constexpr float wheel_zoom_step = 0.85f;
 constexpr float click_tolerance_pixels = 4.0f;
 // The view renders at half resolution while it moves, and for a moment after the last wheel step.
 constexpr float navigating_resolution = 0.5f;
+// the scene's distances are stored this long after its last change, so edits in a row do not store each step
+constexpr double bake_settle_seconds = 0.4;
 constexpr float wheel_settle_seconds = 0.3f;
 constexpr auto shading_failure_warning =
    "The graphics driver shades this scene wrongly (magenta). The scene may be too large for its shader compiler.";
@@ -207,6 +209,11 @@ void ViewportPanel::updateScene(EditorContext& context)
          (_bounds != nullptr) ? &_bounds->objectBounds() : nullptr
       );
       _generator_errors = joined(generated.errors);
+      // the stored distances belong to the last scene; they are made again once this one stops changing
+      _renderer.clearBakedDistances();
+      _bake_scene = generated;
+      _bake_wanted = !_measuring_opened_scene;
+      _bake_after = ImGui::GetTime() + bake_settle_seconds;
       if (!_renderer.requestScene(generated, same_document))
       {
          _scene_error = _renderer.compileError();
@@ -379,6 +386,7 @@ void ViewportPanel::drawContents(EditorContext& context)
    const int width = std::max(1, static_cast<int>(_size.x * _pixel_scale));
    const int height = std::max(1, static_cast<int>(_size.y * _pixel_scale));
    keepModelInReach();
+   updateBakedDistances(context, dragging);
    {
       FrameTimer timer(FrameStage::Draw);
       _renderer.render(width, height, _cameras[_view].viewportCamera(_size.x / _size.y), settings, _view);
@@ -1192,6 +1200,45 @@ void ViewportPanel::frameBounds(const Bounds& bounds)
    else
    {
       _cameras[_view].frame(center, radius);
+   }
+}
+
+void ViewportPanel::updateBakedDistances(EditorContext& context, bool dragging)
+{
+   if (!context.settings.fast_rendering)
+   {
+      _renderer.clearBakedDistances();
+      _bake_wanted = true;  // made again when Fast is chosen
+      return;
+   }
+   if (!_bake_wanted || dragging || (ImGui::GetTime() < _bake_after) || _renderer.sceneBuildProgress().building ||
+       _measuring_opened_scene || (_bounds == nullptr))
+   {
+      return;
+   }
+   const auto box = _bounds->sceneBounds();
+   if (!box)
+   {
+      return;
+   }
+   std::string error;
+   if (_renderer.bakeDistances(_bake_scene, *box, error, false))
+   {
+      _bake_wanted = false;
+      const auto statistics = _renderer.bakeStatistics();
+      if (statistics)
+      {
+         context.log.add(
+            LogWindow::Level::Info,
+            "Stored the scene's distances: " + std::to_string(statistics->bricks) + " bricks in " +
+               std::to_string(static_cast<int>(statistics->seconds * 1000.0f)) + " ms"
+         );
+      }
+   }
+   else if (!error.empty())
+   {
+      _bake_wanted = false;
+      context.log.add(LogWindow::Level::Error, "Cannot store the scene's distances: " + error);
    }
 }
 

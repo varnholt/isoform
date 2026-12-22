@@ -20,6 +20,7 @@ struct Settings
    bool right_collapsed = false;
    bool show_grid = true;
    bool draft_shading = false;        //!< the viewport always uses its quick shading
+   bool fast_rendering = true;        //!< far from surfaces the viewport reads a stored copy of the distances
    bool draft_while_dragging = true;  //!< the viewport uses its quick shading while the view, a gizmo or a value is dragged
    float grid_spacing_mm = 10.0f;
    std::vector<std::filesystem::path> recent_files;  //!< newest first

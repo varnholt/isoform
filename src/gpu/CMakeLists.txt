@@ -8,6 +8,8 @@ add_library(
     cellsampler.h
     cellsamplercache.cpp
     cellsamplercache.h
+    distancebake.cpp
+    distancebake.h
     frametimings.h
     gl.cpp
     gl.h

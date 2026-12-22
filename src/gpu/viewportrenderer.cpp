@@ -30,9 +30,10 @@ constexpr auto glsl_version = "#version 450\n";
 constexpr auto scene_glsl_header = "#version 450\n#pragma optionNV(inline none)\n";
 
 // #line restarts the line count for each part, so a line number in the compiler log is the line within that part.
-// The source number names the part: 1 the generated scene code, 2 shading.glsl, 3 viewport.glsl (some drivers
-// print the index of the source string instead, which is one higher)
+// The source number names the part: 1 the generated scene code, 2 shading.glsl, 3 viewport.glsl, 4 bakeddistance.glsl
+// (some drivers print the index of the source string instead, which is one higher)
 constexpr auto scene_code_line = "#line 1 1\n";
+constexpr auto baked_distance_line = "\n#line 1 4\n";
 constexpr auto shading_line = "\n#line 1 2\n";
 constexpr auto viewport_main_line = "\n#line 1 3\n";
 
@@ -102,11 +103,13 @@ struct SceneShader
 // starts building the viewport program for some scene code
 void startSceneBuild(ProgramBuild& build, const std::string& code)
 {
+   const auto baked_distance = embeddedText("shaders/bakeddistance.glsl");
    const auto shading = embeddedText("shaders/shading.glsl");
    const auto viewport_main = embeddedText("shaders/viewport.glsl");
    const auto fullscreen = embeddedText("shaders/fullscreen.glsl");
    build.startGraphics(
-      {glsl_version, fullscreen}, {scene_glsl_header, scene_code_line, code, shading_line, shading, viewport_main_line, viewport_main}
+      {glsl_version, fullscreen},
+      {scene_glsl_header, scene_code_line, code, baked_distance_line, baked_distance, shading_line, shading, viewport_main_line, viewport_main}
    );
 }
 
@@ -225,6 +228,7 @@ struct ViewportRenderer::Impl : ViewTargets
 
    GLuint vertex_array = 0;
    GLuint parameter_buffer = 0;
+   DistanceBake bake;  //!< the scene's stored distance field, filled by bakeDistances for the parameters in use
    GLuint cost_per_part_buffer = 0;  //!< see resetCostPerPart; 0 until asked for
    int cost_part_count = 0;
    GLuint shading_failure_buffer = 0;  //!< the viewport shader's count of wrongly shaded pixels, for the program in use
@@ -494,6 +498,10 @@ bool ViewportRenderer::initialize(std::string& error, bool background, Output ou
    glCreateBuffers(1, &_impl->shading_failure_buffer);
    glNamedBufferData(_impl->shading_failure_buffer, sizeof(GLuint), nullptr, GL_DYNAMIC_READ);
    _impl->clearShadingFailures();
+   if (!_impl->bake.initialize(error))
+   {
+      return false;
+   }
    _impl->mode = output;
    _impl->select(0);
    _impl->uploadParameters({});
@@ -549,7 +557,36 @@ bool ViewportRenderer::setScene(const GeneratedScene& scene)
    _impl->activate(std::move(shader));
    _impl->failed_code.clear();
    _impl->uploadParameters(scene.parameters);
+   clearBakedDistances();
    return true;
+}
+
+bool ViewportRenderer::bakeDistances(const GeneratedScene& scene, const Bounds& box, std::string& error, bool wait)
+{
+   if (!_impl->bake.bake(scene, box, wait, error))
+   {
+      return false;
+   }
+   ++_impl->revision;
+   return true;
+}
+
+void ViewportRenderer::clearBakedDistances()
+{
+   if (_impl->bake.isFilled())
+   {
+      ++_impl->revision;
+      _impl->bake.clear();
+   }
+}
+
+std::optional<DistanceBake::Statistics> ViewportRenderer::bakeStatistics() const
+{
+   if (!_impl->bake.isFilled())
+   {
+      return std::nullopt;
+   }
+   return _impl->bake.statistics();
 }
 
 bool ViewportRenderer::requestScene(const GeneratedScene& scene, bool keep_previous)
@@ -674,6 +711,7 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, cost_per_part_binding, _impl->cost_per_part_buffer);
    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, scene_parameter_binding, _impl->parameter_buffer);
    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, shading_failure_binding, _impl->shading_failure_buffer);
+   _impl->bake.bind();
    glBindFramebuffer(GL_FRAMEBUFFER, _impl->scene_framebuffer);
    glViewport(0, 0, scene_size.x, scene_size.y);
    glUseProgram(scene_program);

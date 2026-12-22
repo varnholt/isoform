@@ -9,7 +9,9 @@
 #include <string>
 #include <vector>
 
+#include "core/bounds.h"
 #include "core/shadergenerator.h"
+#include "gpu/distancebake.h"
 
 /// \brief the camera a viewport frame is drawn with. Z is up, units are millimetres.
 struct ViewportCamera
@@ -98,6 +100,18 @@ public:
 
    /// \brief returns whether a program builds in the background, and for how long.
    SceneBuildProgress sceneBuildProgress() const;
+
+   /// \brief stores the distance field of the scene in use (its code and parameters as given to setScene) inside box,
+   /// so rays read it far from surfaces instead of computing the scene. Waits for the GPU. A new scene or new
+   /// parameters forget it again.
+   /// \param wait false: returns false with an empty error while the bake program still compiles in the background
+   bool bakeDistances(const GeneratedScene& scene, const Bounds& box, std::string& error, bool wait = true);
+
+   /// \brief forgets the stored distance field; rays compute the scene everywhere again.
+   void clearBakedDistances();
+
+   /// \brief returns the numbers of the stored distance field, if there is one.
+   std::optional<DistanceBake::Statistics> bakeStatistics() const;
 
    /// \brief returns the compiler log of the last failed compile, empty when the shader is fine.
    const std::string& compileError() const;

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <map>
 #include <glm/gtc/matrix_transform.hpp>
@@ -434,6 +435,7 @@ bool renderSceneViews(
       return false;
    }
    auto generated = generateSceneCode(scene, library, ParameterBinding::Live, &bounds.objectBounds());
+   const auto plain_code = generated.code;
    if (options.cost)
    {
       // the cost per part is timed with the GPU's clock
@@ -444,6 +446,17 @@ bool renderSceneViews(
    {
       error = "the scene shader does not compile:\n" + renderer.compileError();
       return false;
+   }
+   if (!options.exact && result.bounds)
+   {
+      auto baked = generated;
+      baked.code = plain_code;
+      if (!renderer.bakeDistances(baked, *result.bounds, error))
+      {
+         error = "cannot store the scene's distance field:\n" + error;
+         return false;
+      }
+      result.bake = renderer.bakeStatistics();
    }
 
    std::error_code folder_error;
@@ -457,6 +470,7 @@ bool renderSceneViews(
    settings.show_grid = options.show_grid;
    for (const auto view : options.views)
    {
+      const auto drawing_start = std::chrono::steady_clock::now();
       auto framed_view = frameView(view, framed, options.size);
       renderer.render(framed_view.width, framed_view.height, framed_view.camera, settings);
       for (auto pass = 0; pass < fit_passes; ++pass)
@@ -473,6 +487,8 @@ bool renderSceneViews(
       {
          renderer.render(framed_view.width, framed_view.height, framed_view.camera, settings);
       }
+      glFinish();
+      const auto drawing_seconds = std::chrono::duration<float>(std::chrono::steady_clock::now() - drawing_start).count();
       if (glGetGraphicsResetStatus() != GL_NO_ERROR)
       {
          error = std::string("the graphics driver was reset while drawing the ") + sceneViewName(view) +
@@ -485,6 +501,7 @@ bool renderSceneViews(
       rendered.view = view;
       rendered.path = options.folder / (options.file_prefix + "_" + sceneViewName(view) + ".png");
       rendered.coverage = measureCoverage(renderer, width, height);
+      rendered.seconds = drawing_seconds;
       if (!writeImage(rendered.path, renderer, width, height))
       {
          error = "cannot write " + rendered.path.string();

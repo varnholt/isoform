@@ -11,6 +11,7 @@
 #include "core/bounds.h"
 #include "core/nodelibrary.h"
 #include "core/scene.h"
+#include "gpu/distancebake.h"
 
 /// \brief a fixed direction to look at the scene from. Z is up; the front view looks along +Y.
 enum class SceneView
@@ -53,6 +54,7 @@ struct RenderedView
    SceneView view = SceneView::Front;
    std::filesystem::path path;
    float coverage = 0.0f;  //!< share of the image the model covers, 0..1; 0 means the view shows nothing
+   float seconds = 0.0f;   //!< drawing it, framing and every smoothing sample included
    std::optional<ViewCost> cost;
 };
 
@@ -62,6 +64,7 @@ struct SceneRenderResult
    std::vector<RenderedView> views;
    std::optional<Bounds> bounds;  //!< the measured box around the visible objects, if it could be measured
    std::vector<std::string> generator_messages;
+   std::optional<DistanceBake::Statistics> bake;  //!< the stored distance field the views were drawn with, if any
 };
 
 /// \brief how to draw the views.
@@ -73,6 +76,8 @@ struct SceneRenderOptions
    /// colour each pixel by how often the scene was evaluated for it, write a second image coloured by parts computed,
    /// and report the averages and the cost per part
    bool cost = false;
+   /// compute the scene at every step of every ray instead of reading its stored distance field far from surfaces
+   bool exact = false;
    std::filesystem::path folder;
    std::string file_prefix;  //!< files are named <prefix>_<view>.png
 };
