@@ -328,44 +328,7 @@ std::string vec3Literal(const glm::vec3& value)
    return "vec3(" + floatLiteral(value.x) + ", " + floatLiteral(value.y) + ", " + floatLiteral(value.z) + ")";
 }
 
-/// \brief GLSL for the scene lights: the struct, the count and the array; always at least one entry so it compiles.
-std::string lightCode(const std::vector<CollectedLight>& lights)
-{
-   std::string code =
-      "struct SceneLight\n"
-      "{\n"
-      "   int type;\n"
-      "   vec3 position;\n"
-      "   vec3 direction;\n"
-      "   vec3 color;\n"
-      "   float intensity;\n"
-      "   float range;\n"
-      "   float cos_hotspot;\n"
-      "   float cos_falloff;\n"
-      "   float softness;\n"
-      "   bool cast_shadows;\n"
-      "};\n\n";
-   code += "const int SCENE_LIGHT_COUNT = " + std::to_string(lights.size()) + ";\n";
-   code += "const SceneLight SCENE_LIGHTS[" + std::to_string(std::max<std::size_t>(lights.size(), 1)) + "] = SceneLight[" +
-           std::to_string(std::max<std::size_t>(lights.size(), 1)) + "](\n";
-   if (lights.empty())
-   {
-      code += "   SceneLight(0, vec3(0.0), vec3(0.0, 0.0, -1.0), vec3(1.0), 1.0, 1.0, 0.0, 0.0, 10.0, false)\n";
-   }
-   for (std::size_t i = 0; i < lights.size(); ++i)
-   {
-      const auto& light = lights[i];
-      const auto type = static_cast<int>(light.light.type);
-      const auto c = light.light.color;
-      code += "   SceneLight(" + std::to_string(type) + ", " + vec3Literal(light.position) + ", " + vec3Literal(light.direction) + ", " +
-              vec3Literal(c) + ", " + floatLiteral(light.light.intensity) + ", " + floatLiteral(light.light.range) + ", " +
-              floatLiteral(std::cos(glm::radians(light.light.hotspot_degrees))) + ", " +
-              floatLiteral(std::cos(glm::radians(light.light.falloff_degrees))) + ", " + floatLiteral(light.light.softness) + ", " +
-              (light.casts_shadow ? "true" : "false") + ")" + ((i + 1 < lights.size()) ? ",\n" : "\n");
-   }
-   code += ");\n\n";
-   return code;
-}
+constexpr auto light_float_stride = 16;  // floats per light in the live parameter buffer
 
 /// \brief finds the chain of objects from the root down to an id.
 bool findPath(const SceneObject& object, int id, std::vector<const SceneObject*>& path)
@@ -504,6 +467,73 @@ private:
          }
          code += "mat4 parameterMatrix(int first)\n{\n   return mat4(" + joined(entries) + ");\n}\n\n";
       }
+      return code;
+   }
+
+   /// \brief GLSL for the scene lights: the struct, the count and sceneLight(i); in Live mode the light values sit in
+   /// fixed slots of the parameter buffer, so moving or changing a light only changes values, not the code.
+   std::string lightCode(const std::vector<CollectedLight>& lights)
+   {
+      std::string code =
+         "struct SceneLight\n"
+         "{\n"
+         "   int type;\n"
+         "   vec3 position;\n"
+         "   vec3 direction;\n"
+         "   vec3 color;\n"
+         "   float intensity;\n"
+         "   float range;\n"
+         "   float cos_hotspot;\n"
+         "   float cos_falloff;\n"
+         "   float softness;\n"
+         "   bool cast_shadows;\n"
+         "};\n\n";
+      code += "const int SCENE_LIGHT_COUNT = " + std::to_string(lights.size()) + ";\n";
+      if (_binding == ParameterBinding::Live)
+      {
+         const auto base = static_cast<int>(_parameters.size());
+         for (const auto& light : lights)
+         {
+            _parameters.push_back(static_cast<float>(static_cast<int>(light.light.type)));
+            _parameters.insert(_parameters.end(), {light.position.x, light.position.y, light.position.z});
+            _parameters.insert(_parameters.end(), {light.direction.x, light.direction.y, light.direction.z});
+            _parameters.insert(_parameters.end(), {light.light.color.x, light.light.color.y, light.light.color.z});
+            _parameters.insert(
+               _parameters.end(),
+               {light.light.intensity,
+                light.light.range,
+                std::cos(glm::radians(light.light.hotspot_degrees)),
+                std::cos(glm::radians(light.light.falloff_degrees)),
+                light.light.softness,
+                light.casts_shadow ? 1.0f : 0.0f}
+            );
+         }
+         const std::string at = std::to_string(base) + " + i * " + std::to_string(light_float_stride);
+         code += "SceneLight sceneLight(int i)\n{\n   int b = " + at +
+                 ";\n   return SceneLight(int(P[b] + 0.5), vec3(P[b + 1], P[b + 2], P[b + 3]), "
+                 "vec3(P[b + 4], P[b + 5], P[b + 6]), vec3(P[b + 7], P[b + 8], P[b + 9]), "
+                 "P[b + 10], P[b + 11], P[b + 12], P[b + 13], P[b + 14], P[b + 15] > 0.0);\n}\n\n";
+         return code;
+      }
+      code += "const SceneLight SCENE_LIGHTS[" + std::to_string(std::max<std::size_t>(lights.size(), 1)) + "] = SceneLight[" +
+              std::to_string(std::max<std::size_t>(lights.size(), 1)) + "](\n";
+      if (lights.empty())
+      {
+         code += "   SceneLight(0, vec3(0.0), vec3(0.0, 0.0, -1.0), vec3(1.0), 1.0, 1.0, 0.0, 0.0, 10.0, false)\n";
+      }
+      for (std::size_t i = 0; i < lights.size(); ++i)
+      {
+         const auto& light = lights[i];
+         const auto type = static_cast<int>(light.light.type);
+         const auto c = light.light.color;
+         code += "   SceneLight(" + std::to_string(type) + ", " + vec3Literal(light.position) + ", " + vec3Literal(light.direction) + ", " +
+                 vec3Literal(c) + ", " + floatLiteral(light.light.intensity) + ", " + floatLiteral(light.light.range) + ", " +
+                 floatLiteral(std::cos(glm::radians(light.light.hotspot_degrees))) + ", " +
+                 floatLiteral(std::cos(glm::radians(light.light.falloff_degrees))) + ", " + floatLiteral(light.light.softness) + ", " +
+                 (light.casts_shadow ? "true" : "false") + ")" + ((i + 1 < lights.size()) ? ",\n" : "\n");
+      }
+      code += ");\n\n";
+      code += "SceneLight sceneLight(int i)\n{\n   return SCENE_LIGHTS[i];\n}\n\n";
       return code;
    }
 

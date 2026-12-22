@@ -16,7 +16,7 @@
 //   vec3 toDisplay(vec3 linear)                                 tone map and gamma for the screen
 //   vec3 lightKeyDirection(), lightFillDirection()               the two brightest lights, as directions towards them;
 //                                                               the atmosphere and reflections follow them
-// Lights come from the generated scene code: SceneLight SCENE_LIGHTS[SCENE_LIGHT_COUNT]. A scene without lights
+// Lights come from the generated scene code: sceneLight(i) for i below SCENE_LIGHT_COUNT. A scene without lights
 // keeps the built-in studio key and fill, so older scenes look as they did.
 
 // zero the compiler cannot see through: loops that start here are not unrolled, which keeps big scenes
@@ -39,16 +39,18 @@ vec3 lightKeyDirection()
 {
    for (int i = SHADING_ZERO; i < SCENE_LIGHT_COUNT; i++)
    {
-      if ((SCENE_LIGHTS[i].type == 0) && SCENE_LIGHTS[i].cast_shadows)
+      SceneLight light = sceneLight(i);
+      if ((light.type == 0) && light.cast_shadows)
       {
-         return -SCENE_LIGHTS[i].direction;
+         return -light.direction;
       }
    }
    for (int i = SHADING_ZERO; i < SCENE_LIGHT_COUNT; i++)
    {
-      if (SCENE_LIGHTS[i].type == 0)
+      SceneLight light = sceneLight(i);
+      if (light.type == 0)
       {
-         return -SCENE_LIGHTS[i].direction;
+         return -light.direction;
       }
    }
    return DEFAULT_KEY_DIRECTION;
@@ -60,11 +62,12 @@ vec3 lightFillDirection()
    int seen = 0;
    for (int i = SHADING_ZERO; i < SCENE_LIGHT_COUNT; i++)
    {
-      if (SCENE_LIGHTS[i].type == 0)
+      SceneLight light = sceneLight(i);
+      if (light.type == 0)
       {
          if (seen > 0)
          {
-            return -SCENE_LIGHTS[i].direction;
+            return -light.direction;
          }
          seen++;
       }
@@ -82,7 +85,8 @@ vec3 ambientLight()
    vec3 sum = vec3(0.0);
    for (int i = SHADING_ZERO; i < SCENE_LIGHT_COUNT; i++)
    {
-      sum += SCENE_LIGHTS[i].color * SCENE_LIGHTS[i].intensity;
+      SceneLight light = sceneLight(i);
+      sum += light.color * light.intensity;
    }
    // the sky is lit by the lamps too, but never so much that it flattens the picture
    return clamp(sum * 0.12, vec3(0.22), vec3(1.0));
@@ -354,7 +358,7 @@ vec3 lightModel(vec3 p, vec3 n, vec3 rd, Surface s, bool draft, float hit_tolera
    {
       for (int i = SHADING_ZERO; i < SCENE_LIGHT_COUNT; i++)
       {
-         SceneLight light = SCENE_LIGHTS[i];
+         SceneLight light = sceneLight(i);
          vec3 to_light;
          float attenuation;
          sampleLight(light, p, to_light, attenuation);
