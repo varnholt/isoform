@@ -437,9 +437,24 @@ private:
          context.outline_point = _hover.point;
          startDragging(context, points, on_plane);
       }
-      else if ((_hover.segment >= 0) && _insert_preview)
+      else if ((_hover.segment >= 0) && _insert_preview && on_plane)
       {
-         const int index = outlineediting::insertAt(points, _hover.segment, snapped(context, *_insert_preview));
+         // The hover and the marker follow the Offset 2D outline, but points are stored on the raw outline.
+         // Find the matching place on the raw edge, so the offset is not applied twice.
+         const int count = static_cast<int>(points.size());
+         const int segment = std::clamp(_hover.segment, 0, count - 1);
+         const int next = (segment + 1) % count;
+         const bool curved = points[static_cast<std::size_t>(next)].z == outlinecurve::handle;
+         const glm::vec2 raw =
+            curved
+               ? *on_plane
+               : snapped(
+                    context,
+                    closestOnSegment(
+                       *on_plane, glm::vec2(points[static_cast<std::size_t>(segment)]), glm::vec2(points[static_cast<std::size_t>(next)])
+                    )
+                 );
+         const int index = outlineediting::insertAt(points, segment, raw);
          if (index >= 0)
          {
             context.outline_point = index;
