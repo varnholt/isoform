@@ -53,6 +53,28 @@ std::vector<int> childIds(const SceneObject& group)
 }
 }  // namespace
 
+TEST_CASE(imageLayersRoundTripAndUpdateLive)
+{
+   Fixture f;
+   auto id = f.addShape(*f.box);
+   auto& layer = f.scene.find(id)->material.emplace_back();
+   layer.look = NodeInstance::fromType(*f.library.find("basic"));
+   layer.image = {std::make_shared<const std::string>("\0\xff\x01", 3), "logo.png", 2, 35, 90, 3, -2, 0.7f, false};
+   auto saved = sceneToJson(f.scene, f.library);
+   Scene copy;
+   std::string error;
+   CHECK(sceneFromJson(saved, f.library, copy, error));
+   CHECK(sceneToJson(copy, f.library) == saved);
+   const auto before = generateSceneCode(copy, f.library, ParameterBinding::Live);
+   CHECK(before.images.size() == 1);
+   CHECK(before.errors.empty());
+   layer.image.angle = 15;
+   const auto after = generateSceneCode(f.scene, f.library, ParameterBinding::Live);
+   CHECK(before.code == after.code);
+   CHECK(before.parameters != after.parameters);
+   CHECK(!generateSceneCode(f.scene, f.library, ParameterBinding::Baked).errors.empty());
+}
+
 TEST_CASE(referenceImagesRoundTripOutsideTheModel)
 {
    Fixture f;

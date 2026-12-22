@@ -13,20 +13,12 @@
 #include "editor/orbitcamera.h"
 #include "gpu/gl.h"
 
-#define STB_IMAGE_STATIC
-#define STB_IMAGE_IMPLEMENTATION
-#define STBI_ONLY_PNG
-#define STBI_ONLY_JPEG
-#define STBI_ONLY_BMP
-#define STBI_MAX_DIMENSIONS 8192
-#define STBI_NO_STDIO
-#include <stb_image.h>
+#include "gpu/image.h"
 
 namespace
 {
 using Plane = ImageReference::Plane;
 constexpr ViewPreset views[] = {ViewPreset::Front, ViewPreset::Left, ViewPreset::Top};
-constexpr int max_pixels = 16 * 1024 * 1024;
 
 std::string pathText(const std::filesystem::path& path)
 {
@@ -58,27 +50,21 @@ const ReferenceImages::Texture& ReferenceImages::texture(const ImageReference& r
    {
       return t;
    }
-   const auto* data = reinterpret_cast<const stbi_uc*>(ref.bytes->data());
-   const auto length = static_cast<int>(ref.bytes->size());
-   int w = 0, h = 0, channels = 0;
-   if (!stbi_info_from_memory(data, length, &w, &h, &channels) || w <= 0 || h <= 0 || w > max_pixels / h)
+   auto image = decodePixels(*ref.bytes);
+   if (image.rgba.empty())
    {
       return t;
    }
-   auto* pixels = stbi_load_from_memory(data, length, &w, &h, &channels, 4);
-   if (!pixels)
-   {
-      return t;
-   }
+   const int w = image.width, h = image.height;
    t.aspect = static_cast<float>(w) / h;
    glCreateTextures(GL_TEXTURE_2D, 1, &t.id);
    glTextureStorage2D(t.id, 1, GL_RGBA8, w, h);
-   glTextureSubImage2D(t.id, 0, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+   glTextureSubImage2D(t.id, 0, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, image.rgba.data());
    glTextureParameteri(t.id, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
    glTextureParameteri(t.id, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
    glTextureParameteri(t.id, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
    glTextureParameteri(t.id, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-   stbi_image_free(pixels);
+
    return t;
 }
 
