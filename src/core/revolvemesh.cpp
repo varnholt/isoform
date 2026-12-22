@@ -107,6 +107,37 @@ struct Builder
 std::expected<std::vector<Point>, std::string> profile(const SceneObject& o)
 {
    const auto& shape = o.shape;
+   // Piecewise linear samples of the boot, neck, flare and dish in steam_deck_stick.glsl.
+   if (shape.type_id == "steam_deck_stick" && o.modifiers.empty())
+   {
+      std::vector<Point> path{{0, -1.2f}, {14.45f, -1.2f}, {14.45f, 0}};
+      for (int i = 0; i <= 6; ++i)
+      {
+         float t = i / 6.f;
+         path.emplace_back(14.2f - 4.5f * t, 4.4f * t * t * (3 - 2 * t));
+      }
+      path.insert(
+         path.end(),
+         {{9.4f, 4.4f},
+          {9, 3.99f},
+          {8.6f, 3.58f},
+          {7.609f, 3.58f},
+          {6.565f, 4.3f},
+          {6.275f, 4.5f},
+          {4.775f, 5.25f},
+          {4.7285f, 5.25f},
+          {4.7285f, 8.0642f}}
+      );
+      for (float z : {8.14f, 8.26f, 8.45f, 8.7f, 9.45f})
+      {
+         path.emplace_back(4.7285f + 3.3056f * (1 - std::exp(-2.907f * (z - 8.0642f))), z);
+      }
+      path.insert(
+         path.end(),
+         {{8.05f, 9.45f}, {7.4f, 11.4f}, {7.175f, 11.901f}, {6.95f, 12.14f}, {6.5f, 12.16f}, {4.5f, 11.8163f}, {2.5f, 11.5976f}, {0, 11.5f}}
+      );
+      return path;
+   }
    if (shape.type_id == "cylinder" && o.modifiers.empty() && shape.values.size() >= 2)
    {
       float r = shape.values[0].x, h = shape.values[1].x;
@@ -227,6 +258,40 @@ std::expected<PolygonMesh, std::string> revolveMesh(const SceneObject& object, i
    return std::move(b.mesh);
 }
 
+std::expected<PolygonMesh, std::string> profileMesh(const SceneObject& part, int segments)
+{
+   if (part.modifiers.size() == 1 && part.modifiers.front().type_id == "extrude")
+   {
+      return extrudeMesh(part);
+   }
+   // Match the rounded extrusion dimensions in library/primitives/steam_deck_*.glsl.
+   if (part.modifiers.empty())
+   {
+      const auto& type = part.shape.type_id;
+      if (type == "steam_deck_glass")
+      {
+         return roundedPanel({173.8f, 106.7f}, 3.95f, -1, 0, 0.15f);
+      }
+      if (type == "steam_deck_display")
+      {
+         return roundedPanel({151.7f, 95.2f}, 1.2f, -0.2f, 0.05f, 0.02f);
+      }
+      if (type == "steam_deck_trackpad")
+      {
+         return roundedPanel({32.3f, 32.3f}, 3.2f, -1, 0.8f, 0.22f);
+      }
+      if (type == "steam_deck_pill_small")
+      {
+         return roundedPanel({8.6f, 3.4f}, 1.7f, -3.5f, 1.24f, 0.35f);
+      }
+      if (type == "steam_deck_pill_wide")
+      {
+         return roundedPanel({16.04f, 6.4f}, 3.2f, -1.5f, 0.40f, 0.15f);
+      }
+   }
+   return revolveMesh(part, segments);
+}
+
 std::expected<size_t, std::string>
 writeRevolvedParts(std::ostream& out, Scene& scene, const std::vector<int>& ids, int segments, const std::string& material_file)
 {
@@ -307,8 +372,7 @@ writeRevolvedParts(std::ostream& out, Scene& scene, const std::vector<int>& ids,
          part.shape.values.push_back(args[0]);
          part.modifiers.clear();
       }
-      auto base =
-         part.modifiers.size() == 1 && part.modifiers.front().type_id == "extrude" ? extrudeMesh(part) : revolveMesh(part, segments);
+      auto base = profileMesh(part, segments);
       if (!base)
       {
          return std::unexpected(o->name + ": " + base.error());

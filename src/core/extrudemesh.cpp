@@ -204,6 +204,92 @@ Contour makeContour(const std::vector<glm::vec3>& points)
 }
 }  // namespace
 
+// A single central quad, four strips and rounded corner patches. Capsules
+// share the two centres on each end and omit the zero-length strips.
+std::expected<PolygonMesh, std::string> roundedPanel(P size, float radius, float bottom, float top, float bevel)
+{
+   const P extent = size * 0.5f - radius;
+   if (extent.x <= 0 || extent.y < 0 || bevel <= 0 || bevel >= radius || top - bottom <= 2 * bevel)
+   {
+      return std::unexpected("Unsupported rounded panel dimensions");
+   }
+   Builder b;
+   const P centres[] = {{extent.x, extent.y}, {-extent.x, extent.y}, {-extent.x, -extent.y}, {extent.x, -extent.y}};
+   const bool capsule = extent.y == 0;
+   Side previous;
+   auto layer = [&](float r, float z, bool cap, bool flip)
+   {
+      Side row;
+      Id arcs[4][5]{};
+      for (int i = 0; i < 4; i++)
+      {
+         for (int j = 0; j <= 4; j++)
+         {
+            if (capsule && j == 4 && i % 2 == 1)
+            {
+               continue;
+            }
+            const float a = quarter * (i + j / 4.f);
+            arcs[i][j] = b.point(centres[i] + r * P(std::cos(a), std::sin(a)), z);
+            row.push_back(arcs[i][j]);
+         }
+      }
+      if (!previous.empty())
+      {
+         b.bridge(previous, row);
+      }
+      previous = row;
+      if (!cap)
+      {
+         return;
+      }
+      auto face = [&](Id a, Id x, Id y, Id d)
+      {
+         if (flip)
+         {
+            std::swap(x, d);
+         }
+         b.mesh.faces.push_back({{a, x, y, d}});
+      };
+      Id c[4];
+      for (int i = 0; i < 4; i++)
+      {
+         c[i] = capsule && i >= 2 ? c[3 - i] : b.point(centres[i], z);
+      }
+      if (!capsule)
+      {
+         face(c[0], c[1], c[2], c[3]);
+      }
+      for (int i = 0; i < 4; i++)
+      {
+         int next = (i + 1) % 4;
+         if (c[i] == c[next])
+         {
+            arcs[i][4] = arcs[next][0];
+         }
+         else
+         {
+            face(c[i], arcs[i][4], arcs[next][0], c[next]);
+         }
+         for (int j : {0, 2})
+         {
+            face(c[i], arcs[i][j], arcs[i][j + 1], arcs[i][j + 2]);
+         }
+      }
+   };
+   for (int i = 0; i <= 2; ++i)
+   {
+      float a = quarter * i / 2;
+      layer(radius - bevel + bevel * std::sin(a), bottom + bevel * (1 - std::cos(a)), i == 0, true);
+   }
+   for (int i = 0; i <= 2; ++i)
+   {
+      float a = quarter * i / 2;
+      layer(radius - bevel + bevel * std::cos(a), top - bevel + bevel * std::sin(a), i == 2, false);
+   }
+   return std::move(b.mesh);
+}
+
 std::expected<PolygonMesh, std::string> extrudeMesh(const SceneObject& o)
 {
    if (o.modifiers.size() != 1 || o.modifiers[0].type_id != "extrude" || !o.modifiers[0].enabled)

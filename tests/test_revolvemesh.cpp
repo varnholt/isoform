@@ -194,3 +194,50 @@ TEST_CASE(objMixedFacesHaveThreeOrFourDistinctIndices)
       CHECK(data.str().find("nan") == std::string::npos);
    }
 }
+
+TEST_CASE(deckProfilesKeepFlatFacesAndCircularLoops)
+{
+   for (const std::string type :
+        {"steam_deck_stick",
+         "steam_deck_glass",
+         "steam_deck_display",
+         "steam_deck_trackpad",
+         "steam_deck_pill_small",
+         "steam_deck_pill_wide"})
+   {
+      SceneObject part;
+      part.shape.type_id = type;
+      auto result = profileMesh(part);
+      CHECK(result.has_value());
+      if (!result)
+      {
+         continue;
+      }
+      const auto mesh = result->triangulate();
+      CHECK(mesh.isWatertight());
+      CHECK(mesh.volume() > 0);
+      CHECK(std::ranges::all_of(result->faces, [](const auto& face) { return face.quad(); }));
+      if (type == "steam_deck_stick")
+      {
+         CHECK(mesh.triangleCount() < 2400);
+         for (auto [r, z] : {std::pair{8.05f, 9.45f}, std::pair{4.7285f, 8.0642f}})
+         {
+            CHECK(
+               std::ranges::count_if(
+                  result->positions, [&](auto p) { return std::abs(p.z - z) < 1e-4f && std::abs(glm::length(glm::vec2(p)) - r) < 1e-4f; }
+               ) == 32
+            );
+         }
+      }
+      else
+      {
+         CHECK(mesh.triangleCount() < 300);
+         if (type == "steam_deck_display")
+         {
+            CHECK(std::ranges::none_of(result->positions, [](auto p) { return std::abs(p.x) < 74 && std::abs(p.y) < 46; }));
+         }
+      }
+      part.modifiers.emplace_back().type_id = "twist";
+      CHECK(!profileMesh(part));
+   }
+}

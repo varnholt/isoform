@@ -20,6 +20,9 @@ private:
    {
       std::shared_ptr<const PolygonMesh> mesh;
       size_t source = 0, quads = 0;
+      std::vector<std::pair<int, PolygonMesh>> profiles;
+      size_t sampledFaces = 0, sampledVertices = 0;
+      void combine(PolygonMesh sampled);
       bool fallback = false;
    };
    using Outcome = std::expected<Result, std::string>;
@@ -28,6 +31,7 @@ private:
    Result _result;
    std::string _status;
    int _id = -1, _revision = -1, _generation = -1;
+   int _method = 0;
    int _budget = 8000, _passes = 2;
    float _step = 0.5f, _angle = 40, _yaw = 0.35f, _pitch = 0.48f, _zoom = 1;
    glm::vec2 _pan{0.f};

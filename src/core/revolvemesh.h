@@ -7,6 +7,9 @@
 // contributes one side of the square grid that closes a solid end.
 std::expected<PolygonMesh, std::string> revolveMesh(const SceneObject& object, int segments = 48);
 
+// Local-space geometry shared by profile export and the viewport.
+std::expected<PolygonMesh, std::string> profileMesh(const SceneObject& part, int segments = 32);
+
 // Export explicit parts, preserving their world placement and crease normals.
 std::expected<size_t, std::string>
 writeRevolvedParts(std::ostream& out, Scene& scene, const std::vector<int>& ids, int segments = 48, const std::string& material_file = {});

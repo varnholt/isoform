@@ -139,6 +139,28 @@ void RetopologyPanel::preview()
    ImGui::GetWindowDrawList()->AddImage(static_cast<ImTextureID>(_texture), ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
 }
 
+void RetopologyPanel::Result::combine(PolygonMesh sampled)
+{
+   sampledFaces = sampled.faces.size();
+   sampledVertices = sampled.positions.size();
+   for (const auto& part : profiles)
+   {
+      const auto offset = static_cast<uint32_t>(sampled.positions.size());
+      const auto& local = part.second;
+      sampled.positions.insert(sampled.positions.end(), local.positions.begin(), local.positions.end());
+      for (auto face : local.faces)
+      {
+         for (auto& index : face.corners)
+         {
+            index += offset;
+         }
+         sampled.faces.push_back(face);
+      }
+   }
+   quads = std::ranges::count_if(sampled.faces, [](const auto& f) { return f.quad(); });
+   mesh = std::make_shared<PolygonMesh>(std::move(sampled));
+}
+
 void RetopologyPanel::start(EditorContext& context, VolumeSampler& sampler)
 {
    auto& doc = context.document;
@@ -153,7 +175,92 @@ void RetopologyPanel::start(EditorContext& context, VolumeSampler& sampler)
    _result = {};
    _status.clear();
    _dirty = true;
-   auto code = generateObjectCode(doc.scene(), context.library, _id);
+   Result initial;
+   std::optional<Scene> residual;
+   if (_method == 1)
+   {
+      residual.emplace(doc.scene());
+      // Split only hard unions. Keep Boolean cutters and deformed groups
+      // together so a procedural replacement cannot fill a cut.
+      auto collect = [&](auto&& self, SceneObject& part) -> bool
+      {
+         if (part.kind == SceneObject::Kind::Light)
+         {
+            return false;
+         }
+         if (part.kind == SceneObject::Kind::Group)
+         {
+            if (!part.modifiers.empty() ||
+                std::ranges::any_of(
+                   part.children,
+                   [](const auto& child)
+                   { return child.visible && child.kind != SceneObject::Kind::Light && child.operation.type_id != "union"; }
+                ))
+            {
+               return true;
+            }
+            bool sampled = false;
+            for (auto& child : part.children)
+            {
+               if (child.visible)
+               {
+                  child.visible = self(self, child);
+                  sampled |= child.visible;
+               }
+            }
+            return sampled;
+         }
+         if (part.kind != SceneObject::Kind::Shape)
+         {
+            return true;
+         }
+         auto mesh = profileMesh(part);
+         if (!mesh)
+         {
+            return true;
+         }
+         const auto world = doc.scene().worldMatrix(part.id);
+         const float det = glm::determinant(glm::mat3(world));
+         if (det == 0)
+         {
+            return true;
+         }
+         for (auto& position : mesh->positions)
+         {
+            position = V(world * glm::vec4(position, 1));
+         }
+         if (det < 0)
+         {
+            for (auto& face : mesh->faces)
+            {
+               std::swap(face.corners[1], face.corners[3]);
+            }
+         }
+         initial.profiles.emplace_back(part.id, std::move(*mesh));
+         return false;
+      };
+      for (auto* parent = residual->parentOf(_id); parent; parent = residual->parentOf(parent->id))
+      {
+         if (!parent->modifiers.empty())
+         {
+            _status = "Parent modifiers require the sampled method.";
+            return;
+         }
+      }
+      const bool sampled = collect(collect, *residual->find(_id));
+      if (initial.profiles.empty())
+      {
+         _status = "No supported profiles in this selection. Use the sampled method.";
+         return;
+      }
+      if (!sampled)
+      {
+         initial.combine({});
+         _result = std::move(initial);
+         return;
+      }
+   }
+   auto code = generateObjectCode(residual ? *residual : doc.scene(), context.library, _id);
    if (!code.errors.empty())
    {
       _status = code.errors.front();
@@ -189,12 +296,19 @@ void RetopologyPanel::start(EditorContext& context, VolumeSampler& sampler)
       return;
    }
    _stop = std::stop_source{};
-   const RemeshSettings settings{static_cast<size_t>(_budget), _angle, _passes};
+   size_t reserved = 0;
+   for (const auto& part : initial.profiles)
+   {
+      reserved += 2 * part.second.faces.size();
+   }
+   const RemeshSettings settings{
+      static_cast<size_t>(_budget) > reserved + 4 ? static_cast<size_t>(_budget) - reserved : 4, _angle, _passes
+   };
    _job = std::async(
       std::launch::async,
-      [grid = std::move(grid), source = std::move(source), settings, token = _stop.get_token()]() mutable -> Outcome
+      [result = std::move(initial), grid = std::move(grid), source = std::move(source), settings, token = _stop.get_token()](
+      ) mutable -> Outcome
       {
-         Result result;
          result.source = source.triangleCount();
          auto reduced = remesh(grid, settings, std::move(source), token);
          if (!reduced && !token.stop_requested())
@@ -217,8 +331,7 @@ void RetopologyPanel::start(EditorContext& context, VolumeSampler& sampler)
          {
             return std::unexpected(mixed.error());
          }
-         result.mesh = std::make_shared<PolygonMesh>(std::move(*mixed));
-         result.quads = std::ranges::count_if(result.mesh->faces, [](const auto& f) { return f.quad(); });
+         result.combine(std::move(*mixed));
          return result;
       }
    );
@@ -245,15 +358,34 @@ void RetopologyPanel::save(EditorContext& context)
    }
    std::ostringstream data;
    data << "mtllib " << mtl.filename().string() << "\n";
-   auto copy = *_result.mesh;
    ObjWriter writer;
-   if (!writer.append(data, copy, glm::mat4(1), _id, context.document.scene().find(_id)->name, true))
+   std::vector<int> ids;
+   auto append = [&](int id, PolygonMesh copy)
    {
-      _status = "Could not encode the mesh.";
-      return;
+      ids.push_back(id);
+      return writer.append(data, copy, glm::mat4(1), id, context.document.scene().find(id)->name, true);
+   };
+   if (_result.sampledFaces)
+   {
+      auto sampled = *_result.mesh;
+      sampled.positions.resize(_result.sampledVertices);
+      sampled.faces.resize(_result.sampledFaces);
+      if (!append(_id, std::move(sampled)))
+      {
+         _status = "Could not encode the sampled mesh.";
+         return;
+      }
+   }
+   for (const auto& part : _result.profiles)
+   {
+      if (!append(part.first, part.second))
+      {
+         _status = "Could not encode profile geometry.";
+         return;
+      }
    }
    std::ofstream material(mtl);
-   writePartMaterials(material, context.document.scene(), context.library, {_id});
+   writePartMaterials(material, context.document.scene(), context.library, ids);
    material.close();
    if (!material)
    {
@@ -308,7 +440,8 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
       {
          ImGui::Text("Primary selection  %s", part->name.c_str());
          ImGui::BeginDisabled(busy());
-         bool changed = ImGui::DragFloat("Cell size (mm)", &_step, 0.01f, 0.02f, 100.f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+         bool changed = ImGui::Combo("Method", &_method, "Sampled\0Shape aware\0");
+         changed |= ImGui::DragFloat("Cell size (mm)", &_step, 0.01f, 0.02f, 100.f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
          changed |= ImGui::DragInt("Triangle budget", &_budget, 100, 4, 500000, "%d", ImGuiSliderFlags_AlwaysClamp);
          changed |= ImGui::SliderFloat("Crease angle", &_angle, 5, 120, "%.0f deg", ImGuiSliderFlags_AlwaysClamp);
          changed |= ImGui::SliderInt("Relaxation passes", &_passes, 0, 8);
@@ -344,17 +477,21 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
             const auto tris = _result.mesh->faces.size() - _result.quads;
             const auto runtime = tris + 2 * _result.quads;
             ImGui::Text("Quads %zu    Triangles %zu    Runtime %zu", _result.quads, tris, runtime);
+            if (!_result.profiles.empty())
+            {
+               ImGui::TextDisabled("%zu profile parts / %zu sampled faces", _result.profiles.size(), _result.sampledFaces);
+            }
             if (_result.fallback)
             {
                ImGui::TextDisabled("Used marching tetrahedra for this surface.");
             }
-            else
+            else if (_result.source)
             {
                ImGui::TextDisabled("Source triangles %zu", _result.source);
             }
             if (runtime > static_cast<size_t>(_budget))
             {
-               ImGui::TextWrapped("Feature constraints prevented reaching the budget.");
+               ImGui::TextWrapped("Over budget. Profiles and protected features were retained.");
             }
             ImGui::Checkbox("Overlay in viewport", &_overlay);
             ImGui::SliderFloat("Opacity", &_opacity, 0.f, 1.f, "%.2f");
