@@ -416,6 +416,78 @@ bool checkGlassGrid(const NodeLibrary& library)
    const auto& sphere = requireType(library, "sphere");
    const auto& op = requireType(library, "union");
    constexpr int size = 65;
+   // The front view backs away while bounds refresh. At the same zoom the
+   // silhouette and picked surface must not move with the clipping planes.
+   Scene probe;
+   auto ball = probe.makeShape(sphere, op);
+   setValue(ball.shape, sphere, "radius", glm::vec3(10, 0, 0));
+   probe.insert(ball, 0, 0);
+   if (!renderer.setScene(generateSceneCode(probe, library, ParameterBinding::Live)))
+   {
+      return false;
+   }
+   for (float distance : {100.0f, 2000.0f})
+   {
+      auto view = camera;
+      view.position.z = distance;
+      view.view = glm::lookAt(view.position, glm::vec3(0), glm::vec3(0, 1, 0));
+      view.projection = glm::ortho(-15.f, 15.f, -15.f, 15.f, 0.1f, 2 * distance);
+      renderer.render(size, size, view, {});
+      const auto hit = renderer.pickPosition(size / 2, size / 2);
+      // 22 pixels from center is 10.15 mm, just outside the sphere.
+      if (!hit || std::abs(hit->z - 10.0f) > 0.02f || renderer.pickObject(size / 2 + 22, size / 2) != -1)
+      {
+         std::printf("Orthographic pick failed at %.0f mm\n", distance);
+         return false;
+      }
+   }
+   // Replace a one-pixel BMP without changing shader code, then check a planar decal.
+   auto& material = probe.find(ball.id)->material;
+   material = {basicMaterial(library, glm::vec3(0.5f), 0.5f, 0.f)};
+   auto& image = material.front().image;
+   for (int mode : {0, 1, 2})
+   {
+      std::string bmp(58, 0);
+      bmp[0] = 'B';
+      bmp[1] = 'M';
+      bmp[2] = 58;
+      bmp[10] = 54;
+      bmp[14] = 40;
+      bmp[18] = 1;
+      bmp[22] = 1;
+      bmp[26] = 1;
+      bmp[28] = 24;
+      bmp[mode == 1 ? 55 : 56] = static_cast<char>(255);
+      image.bytes = std::make_shared<const std::string>(bmp);
+      image.projection = mode == 2 ? 3 : 0;
+      image.repeat = mode != 2;
+      if (!renderer.setScene(generateSceneCode(probe, library, ParameterBinding::Live)))
+      {
+         return false;
+      }
+      renderer.render(size, size, camera, {});
+      const auto pixels = readTexture(renderer.colorTexture(), size, size);
+      const auto center = (size * size / 2) * 4;
+      if (pixels[center + (mode == 1 ? 1 : 0)] <= pixels[center + (mode == 1 ? 0 : 1)])
+      {
+         std::printf("Image mapping failed in mode %d\n", mode);
+         return false;
+      }
+   }
+   image.x = 100;
+   if (!renderer.setScene(generateSceneCode(probe, library, ParameterBinding::Live)))
+   {
+      return false;
+   }
+   renderer.render(size, size, camera, {});
+   const auto uncovered = readTexture(renderer.colorTexture(), size, size);
+   const auto pixel = (size * size / 2) * 4;
+   if (std::abs(int(uncovered[pixel]) - int(uncovered[pixel + 1])) > 15)
+   {
+      std::printf("Non-repeating image did not reveal the base material\n");
+      return false;
+   }
+   std::printf("Image mapping passed\n");
    for (int backing : {0, 1, 2})
    {
       Scene scene;
@@ -1002,6 +1074,55 @@ bool checkMaterialPreview(const NodeLibrary& library, const std::filesystem::pat
       std::printf("material preview: asynchronous and cached renders differ\n");
       return false;
    }
+   LayerPreview live;
+   std::vector<MaterialLayer> layers{basicMaterial(library, glm::vec3(1, 0, 0), 0.5f, 0.f)};
+   const auto renderLive = [&]() -> unsigned int
+   {
+      if (!live.request(library, layers, error))
+      {
+         return 0;
+      }
+      const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+      while (std::chrono::steady_clock::now() < limit)
+      {
+         if (auto result = live.poll(0, 0))
+         {
+            return *result;
+         }
+         std::this_thread::sleep_for(std::chrono::milliseconds(2));
+      }
+      return 0;
+   };
+   const auto red = renderLive();
+   if (!red)
+   {
+      return false;
+   }
+   const auto first = readTexture(red, 320, 320);
+   layers.push_back(basicMaterial(library, glm::vec3(0, 1, 0), 0.5f, 0.f));
+   const auto green = renderLive();
+   if (!green)
+   {
+      return false;
+   }
+   const auto second = readTexture(green, 320, 320);
+   const int mid = (160 * 320 + 160) * 4;
+   if (first[mid] <= first[mid + 1] || second[mid] >= second[mid + 1])
+   {
+      return false;
+   }
+   layers.back().amount = 0;
+   const auto updated = renderLive();
+   if (!updated || readTexture(updated, 320, 320) != first)
+   {
+      return false;
+   }
+   const auto rotated = live.poll(1, 0.2f).value_or(0);
+   if (!rotated || readTexture(rotated, 320, 320) == first)
+   {
+      return false;
+   }
+   std::printf("Live material layers and rotation passed\n");
    writeBmp(folder / "gpu_check_material.bmp", size, size, pixels);
    const auto at = [&](int x, int y) { return static_cast<std::size_t>((y * size + x) * rgba_channels); };
    const auto centre = at(size / 2, size / 2);

@@ -9,6 +9,7 @@ add_library(
     cellsamplercache.cpp
     cellsamplercache.h
     frametimings.h
+    image.cpp
     gl.cpp
     gl.h
     gpufence.cpp
@@ -27,6 +28,12 @@ add_library(
     viewportrenderer.h
     volumesampler.cpp
     volumesampler.h)
+FetchContent_Declare(
+    stb
+    GIT_REPOSITORY https://github.com/nothings/stb.git
+    GIT_TAG 21866938dc8288aec83f31bb02e655a0d3847cd7)
+FetchContent_MakeAvailable(stb)
+target_include_directories(gpu SYSTEM PRIVATE ${stb_SOURCE_DIR})
 target_link_libraries(gpu PUBLIC core glfw OpenGL::GL)
 
 # Asks laptops with two graphics chips for the faster one. Its source is compiled into every program

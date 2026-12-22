@@ -427,6 +427,14 @@ public:
          "struct Surface\n{\n   float distance;\n   vec3 color;\n   float roughness;\n   float metallic;\n   vec3 emission;\n   "
          "float transmission;\n   float object_id;\n};\n\n";
       code += embeddedText("shaders/surface.glsl") + "\n";
+      if (!_images.empty())
+      {
+         code += embeddedText("shaders/image_mapping.glsl") + "\n";
+         for (size_t i = 0; i < _images.size(); ++i)
+         {
+            code += "layout(binding = " + std::to_string(i + 2) + ") uniform sampler2D layer_image_" + std::to_string(i) + ";\n";
+         }
+      }
       code += preludeCode();
       code += pointListCode();
       code += libraryCode();
@@ -453,6 +461,7 @@ public:
       GeneratedScene result;
       result.code = std::move(code);
       result.parameters = std::move(_parameters);
+      result.images = std::move(_images);
       result.errors = std::move(_errors);
       return result;
    }
@@ -757,20 +766,25 @@ private:
       return transformedPoint(glm::inverse(transform.toParent()), "p");
    }
 
-   /// \brief returns the expression that maps the given point by an affine matrix.
+   /// \brief stores an affine matrix in the live buffer and returns its GLSL expression.
+   std::string liveMatrix(const glm::mat4& inverse)
+   {
+      const auto first = _parameters.size();
+      for (auto column = 0; column < 4; ++column)
+      {
+         for (auto row = 0; row < 4; ++row)
+         {
+            _parameters.push_back(inverse[column][row]);
+         }
+      }
+      return "parameterMatrix(" + std::to_string(first) + ")";
+   }
+
    std::string transformedPoint(const glm::mat4& inverse, const std::string& point)
    {
       if (_binding == ParameterBinding::Live)
       {
-         const auto first = _parameters.size();
-         for (auto column = 0; column < 4; ++column)
-         {
-            for (auto row = 0; row < 4; ++row)
-            {
-               _parameters.push_back(inverse[column][row]);
-            }
-         }
-         return "(parameterMatrix(" + std::to_string(first) + ") * vec4(" + point + ", 1.0)).xyz";
+         return "(" + liveMatrix(inverse) + " * vec4(" + point + ", 1.0)).xyz";
       }
 
       // baked code is read by people, so the common cases stay short
@@ -1254,14 +1268,53 @@ private:
             continue;
          }
          const auto layer_info = info(layer.space);
-         const auto look_call =
-            entryFunctionName(*look_type, "material") + "(" + layer_info + makeCall(*look_type, layer.look).arguments + ")";
+         auto look_call = entryFunctionName(*look_type, "material") + "(" + layer_info + makeCall(*look_type, layer.look).arguments + ")";
+         std::string alpha;
+         const auto& im = layer.image;
+         if (im.bytes)
+         {
+            const auto slot =
+               std::find_if(_images.begin(), _images.end(), [&](const auto& bytes) { return bytes == im.bytes || *bytes == *im.bytes; }) -
+               _images.begin();
+            if (_binding == ParameterBinding::Baked || slot >= 14)
+            {
+               addError(
+                  object,
+                  _binding == ParameterBinding::Baked ? "Image textures require live rendering"
+                                                      : "Image omitted: limit of 14 distinct images reached"
+               );
+            }
+            else
+            {
+               if (slot == static_cast<std::ptrdiff_t>(_images.size()))
+               {
+                  _images.push_back(im.bytes);
+               }
+               const auto scalar = [&](float v) { return parameterValue(amount_spec, glm::vec3(v)); };
+               std::string normal = "surface_normal";
+               if (layer.space != MaterialSpace::World)
+               {
+                  normal = "transpose(inverse(mat3(" + liveMatrix(world_to_object) + "))) * surface_normal";
+               }
+               const auto name = "texel_" + std::to_string(i);
+               infos += "   vec4 " + name + " = mappedImage(layer_image_" + std::to_string(slot) + ", " + layer_info + ".local, " + normal +
+                        ", " + std::to_string(im.projection) + ", " + scalar(im.width) + ", " + scalar(im.angle) + ", vec2(" +
+                        scalar(im.x) + ", " + scalar(im.y) + "), " + (im.repeat ? "true" : "false") + ");\n";
+               alpha = name + ".a * " + scalar(im.opacity);
+               const bool bottom = layers.empty() && base == default_look;
+               look_call = "imageLook(" + look_call + ", " + name + ".rgb, " + (bottom ? alpha : "1.0") + ")";
+            }
+         }
          if (layers.empty() && (base == default_look))
          {
             base = look_call;
             continue;
          }
          std::string coverage = parameterValue(amount_spec, glm::vec3(layer.amount));
+         if (!alpha.empty())
+         {
+            coverage += " * " + alpha;
+         }
          if (!layer.mask.type_id.empty())
          {
             const NodeType* mask_type = resolve(object, layer.mask, NodeKind::Mask);
@@ -1310,6 +1363,7 @@ private:
    std::vector<float> _parameters;
    std::vector<float> _baked_points;  //!< Baked mode: the point lists, written as a constant array
    bool _uses_point_lists = false;
+   std::vector<std::shared_ptr<const std::string>> _images;
    std::vector<std::string> _errors;
 };
 }  // namespace

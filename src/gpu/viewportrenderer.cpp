@@ -15,6 +15,7 @@
 #include "core/scene.h"
 #include "core/retopology.h"
 #include "gpu/gl.h"
+#include "gpu/image.h"
 #include "gpu/latestshaderbuild.h"
 #include "gpu/shaderprogram.h"
 
@@ -184,6 +185,36 @@ struct ViewTargets
 struct ViewportRenderer::Impl : ViewTargets
 {
    Output mode = Output::Viewport;
+   using Images = std::vector<std::shared_ptr<const std::string>>;
+   Images active_images, background_images;
+   std::vector<GLuint> textures;
+   void uploadImages(const Images& images)
+   {
+      if (active_images == images)
+      {
+         return;
+      }
+      for (auto& texture : textures)
+      {
+         deleteTexture(texture);
+      }
+      textures.clear();
+      active_images = images;
+      for (const auto& bytes : images)
+      {
+         auto image = decodePixels(*bytes);
+         if (image.rgba.empty())
+         {
+            image = {1, 1, {0, 0, 0, 0}};
+         }
+         auto& texture = textures.emplace_back();
+         glCreateTextures(GL_TEXTURE_2D, 1, &texture);
+         glTextureStorage2D(texture, 1, GL_SRGB8_ALPHA8, image.width, image.height);
+         glTextureSubImage2D(texture, 0, 0, 0, image.width, image.height, GL_RGBA, GL_UNSIGNED_BYTE, image.rgba.data());
+         glTextureParameteri(texture, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+         glTextureParameteri(texture, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+      }
+   }
    SceneShader scene_shader;         //!< the program in use; its parameters are in the parameter buffer
    std::vector<SceneShader> recent;  //!< inactive linked programs, oldest first
    void activate(SceneShader shader);
@@ -253,6 +284,7 @@ bool ViewportRenderer::Impl::reuse(const GeneratedScene& scene)
    }
    background.cancel();
    // Identical GLSL can describe different dimensions, transforms and materials.
+   uploadImages(scene.images);
    uploadParameters(scene.parameters);
    return true;
 }
@@ -370,6 +402,7 @@ bool ViewportRenderer::Impl::isRefining() const
 
 void ViewportRenderer::Impl::release()
 {
+   uploadImages({});
    std::swap(static_cast<ViewTargets&>(*this), saved.at(current));
    for (auto& target : saved)
    {
@@ -484,6 +517,7 @@ bool ViewportRenderer::setScene(const GeneratedScene& scene)
    }
    _impl->activate(std::move(shader));
    _impl->failed_code.clear();
+   _impl->uploadImages(scene.images);
    _impl->uploadParameters(scene.parameters);
    return true;
 }
@@ -506,6 +540,7 @@ bool ViewportRenderer::requestScene(const GeneratedScene& scene, bool keep_previ
    }
    // the program in use keeps its own parameters until the new one is ready
    _impl->background.request(scene.code);
+   _impl->background_images = scene.images;
    _impl->background_parameters = scene.parameters;
    return true;
 }
@@ -526,6 +561,7 @@ std::optional<bool> ViewportRenderer::pollScene()
    SceneShader shader;
    shader.take(std::move(result->program), result->code);
    _impl->activate(std::move(shader));
+   _impl->uploadImages(_impl->background_images);
    _impl->uploadParameters(_impl->background_parameters);
    _impl->failed_code.clear();
    _impl->compile_error.clear();
@@ -606,6 +642,10 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, scene_parameter_binding, _impl->parameter_buffer);
    glBindFramebuffer(GL_FRAMEBUFFER, _impl->scene_framebuffer);
    glViewport(0, 0, scene_size.x, scene_size.y);
+   for (GLuint i = 0; i < _impl->textures.size(); ++i)
+   {
+      glBindTextureUnit(i + 2, _impl->textures[i]);
+   }
    glUseProgram(scene_program);
    if (sample > 0)
    {

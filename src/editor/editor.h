@@ -113,7 +113,7 @@ private:
    CreatePanel _create_panel;
    MaterialsPanel _materials_panel;
    OutlinerPanel _outliner;
-   ModifyPanel _modify_panel;
+   ModifyPanel _modify_panel{_materials_panel};
    ViewportPanel _viewport;
    ShadertoyDialog _shadertoy_dialog;
    StlExportDialog _stl_dialog;
