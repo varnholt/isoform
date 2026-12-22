@@ -93,9 +93,13 @@ def measure(vertices, faces, crease=40, bounds=None):
     if not triangles:
         raise ValueError("Empty region")
     degrees = Counter()
+    neighbours = defaultdict(list)
     ratios, mixed = [], []
     for edge, incident in edges.items():
         degrees.update(edge)
+        a, b = edge
+        neighbours[a].append(b)
+        neighbours[b].append(a)
         if len(incident) != 2 or not all(i in areas for i in incident):
             continue
         a, b = incident
@@ -105,7 +109,22 @@ def measure(vertices, faces, crease=40, bounds=None):
             if len(faces[a]) != len(faces[b]):
                 mixed.append(ratio)
     used = {vertex for i in areas for vertex in faces[i]}
-    return dict(runtime_triangles=triangles, quads=len(errors)//4, thin_triangles=thin,
+    # Compare edges along a run, not the width of a bevel with its length.
+    runs = []
+    for i in used:
+        p = vertices[i]
+        if bounds and any(not bounds[k] <= x <= bounds[k+3] for k, x in enumerate(p)):
+            continue
+        for a in neighbours[i]:
+            for b in neighbours[i]:
+                if a >= b:
+                    continue
+                u, w = sub(vertices[a], p), sub(vertices[b], p)
+                if angle(u, w) > 150:
+                    lengths = math.hypot(*u), math.hypot(*w)
+                    runs.append(max(lengths) / min(lengths))
+    return dict(run_length_ratio_p95=p95(runs), run_pairs=len(runs),
+                runtime_triangles=triangles, quads=len(errors)//4, thin_triangles=thin,
                 thin_fraction=thin/triangles, adjacent_area_ratio_p95=p95(ratios),
                 mixed_area_ratio_p95=p95(mixed), mixed_edges=len(mixed),
                 quad_angle_error_p95_deg=p95(errors),

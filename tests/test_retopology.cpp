@@ -496,3 +496,26 @@ TEST_CASE(quadFlowGradesSpacingOnMirroredGrips)
       CHECK(p95 < 10.);
    }
 }
+
+TEST_CASE(runtimeBudgetIsACeiling)
+{
+   const auto grid = fixtureGrid(1, 1.f, 0.15f);
+   auto mesh = polygonize(grid);
+   const auto count = mesh.triangleCount();
+   auto unchanged = reduceToBudget(mesh, count + 100, 40.f);
+   CHECK(unchanged && *unchanged == count);
+   for (size_t budget : {1001, 500, 200})
+   {
+      auto fit = reduceToBudget(mesh, budget, 40.f);
+      CHECK(fit && *fit <= budget && *fit == mesh.triangleCount());
+      CHECK(mesh.isWatertight() && mesh.volume() > 0);
+      auto paired = pairTriangles(mesh, true);
+      CHECK(paired && paired->triangulate().triangleCount() <= budget);
+   }
+   CHECK(!reduceToBudget(mesh, 3, 40.f));
+   std::stop_source stop;
+   stop.request_stop();
+   CHECK(!reduceToBudget(mesh, 50, 40.f, stop.get_token()));
+   mesh.indices[0] = static_cast<uint32_t>(mesh.positions.size());
+   CHECK(!reduceToBudget(mesh, 100, 40.f));
+}

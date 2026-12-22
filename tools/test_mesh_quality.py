@@ -13,6 +13,8 @@ class MeshQualityTests(unittest.TestCase):
         report = measure(self.vertices, self.faces)
         self.assertEqual(report["adjacent_area_ratio_p95"], 3)
         self.assertEqual(report["quad_angle_error_p95_deg"], 0)
+        self.assertEqual(report["run_pairs"], 2)
+        self.assertEqual(report["run_length_ratio_p95"], 3)
         region = measure(self.vertices, self.faces, bounds=[0, 0, -1, 1, 1, 1])
         self.assertEqual(region["valence"], {2: 2, 3: 2})
         self.assertIsNone(region["adjacent_area_ratio_p95"])

@@ -264,7 +264,33 @@ bool balancedStar(const Mesh& mesh, const Adjacency& adj, Id from, Id to, float 
    return true;
 }
 
-size_t collapse(Mesh& m, const DistanceGrid& g, RemeshSettings settings, float minimum)
+// Keep existing endpoints on the source surface. Removing a corner costs
+// more than removing a sample along a crease, even on a short edge.
+float budgetCost(const Mesh& mesh, const Adjacency& adj, Id from, Id to)
+{
+   const auto& v = adj.vertices[from];
+   const auto delta = mesh.positions[to] - mesh.positions[from];
+   const float length2 = glm::dot(delta, delta);
+   float cost = 0.01f * length2;
+   for (auto t : v.faces)
+   {
+      const float d = glm::dot(delta, adj.normals[t]);
+      cost += d * d;
+   }
+   if (v.locked)
+   {
+      if (v.creases.size() != 2 || (v.creases[0] != to && v.creases[1] != to))
+      {
+         return cost + 16.f * length2;
+      }
+      const auto other = mesh.positions[v.creases[0] == to ? v.creases[1] : v.creases[0]] - mesh.positions[from];
+      const auto cross = glm::cross(delta, other);
+      cost += 4.f * glm::dot(cross, cross) / std::max(1e-12f, glm::dot(other, other));
+   }
+   return cost;
+}
+
+size_t collapse(Mesh& m, const DistanceGrid& g, RemeshSettings settings, float minimum, bool budgetOnly = false)
 {
    Adjacency adj(m, settings.feature_angle);
    auto& p = m.positions;
@@ -274,6 +300,16 @@ size_t collapse(Mesh& m, const DistanceGrid& g, RemeshSettings settings, float m
    for (auto& e : adj.edges)
    {
       const auto delta = p[e.b] - p[e.a];
+      if (budgetOnly)
+      {
+         const float ab = budgetCost(m, adj, e.a, e.b), ba = budgetCost(m, adj, e.b, e.a);
+         if (ab < ba)
+         {
+            std::swap(e.a, e.b);
+         }
+         e.cost = std::min(ab, ba);
+         continue;
+      }
       if (adaptive)
       {
          const auto ab = planeError(m, adj, e.a, e.b, flat);
@@ -349,7 +385,24 @@ size_t collapse(Mesh& m, const DistanceGrid& g, RemeshSettings settings, float m
       {
          continue;
       }
-      if (adaptive)
+      if (budgetOnly)
+      {
+         if (!linkValid(m, adj, a, b))
+         {
+            continue;
+         }
+         auto valid = [&](Id from, Id to)
+         { return safeMove(m, adj, from, to, p[to]) && (minimum == 0 || balancedStar(m, adj, from, to, minimum)); };
+         if (!valid(b, a))
+         {
+            if (!valid(a, b) || budgetCost(m, adj, a, b) > cost * 2.f)
+            {
+               continue;
+            }
+            std::swap(a, b);
+         }
+      }
+      else if (adaptive)
       {
          if (!linkValid(m, adj, a, b))
          {
@@ -527,11 +580,58 @@ balanceSpacing(Mesh& mesh, const DistanceGrid& grid, const RemeshSettings& setti
    for (Id i = 0; i < mesh.positions.size(); ++i)
    {
       const auto& vertex = adj.vertices[i];
-      if (vertex.locked || vertex.neighbours.empty())
+      if (vertex.neighbours.empty())
       {
          continue;
       }
       auto& p = mesh.positions[i];
+      if (vertex.locked)
+      {
+         // Slide along an unbranched, nearly straight crease. Leave
+         // corners, junctions and the end points of a feature fixed.
+         if (vertex.creases.size() != 2)
+         {
+            continue;
+         }
+         const auto a = mesh.positions[vertex.creases[0]], b = mesh.positions[vertex.creases[1]];
+         const auto u = a - p, v = b - p;
+         if (glm::dot(u, v) >= -0.995f * glm::length(u) * glm::length(v))
+         {
+            continue;
+         }
+         const auto axis = glm::normalize(b - a);
+         const float step = glm::dot((u + v) * 0.5f, axis);
+         if (std::abs(step) < 0.0001f * grid.cell_size)
+         {
+            continue;
+         }
+         const auto before = spacing(mesh, vertex, i, p);
+         for (float scale : {0.7f, 0.35f, 0.175f})
+         {
+            const auto q = p + axis * std::clamp(scale * step, -limit, limit);
+            const auto shift = q - original[i];
+            if (glm::length(shift) > limit || !safeMove(mesh, adj, i, i, q))
+            {
+               continue;
+            }
+            if (std::ranges::any_of(
+                   vertex.faces,
+                   [&](size_t t)
+                   { return std::abs(glm::dot(shift, adj.normals[t])) > std::min(settings.deviation, 0.05f * grid.cell_size); }
+                ))
+            {
+               continue;
+            }
+            const auto after = spacing(mesh, vertex, i, q);
+            if (after.worst >= std::min(0.12f, before.worst) && after.energy < before.energy)
+            {
+               p = q;
+               ++moved;
+               break;
+            }
+         }
+         continue;
+      }
       const auto surface = sample(grid, p);
       if (!surface || glm::length(surface->gradient) < 0.25f)
       {
@@ -812,4 +912,47 @@ std::expected<RemeshResult, std::string> remesh(const DistanceGrid& g, RemeshSet
    }
    const bool reached = mesh.triangleCount() <= settings.target_triangles;
    return RemeshResult{std::move(mesh), reached, collapses, moves};
+}
+
+std::expected<size_t, std::string> reduceToBudget(Mesh& mesh, size_t budget, float crease, std::stop_token stop)
+{
+   if (stop.stop_requested())
+   {
+      return std::unexpected("Cancelled");
+   }
+   if (!mesh.isWatertight() || std::ranges::any_of(mesh.indices, [&](Id i) { return i >= mesh.positions.size(); }))
+   {
+      return std::unexpected("Expected closed indexed geometry for budget reduction.");
+   }
+   if (mesh.triangleCount() <= budget)
+   {
+      return mesh.triangleCount();
+   }
+   if (budget < 4)
+   {
+      return std::unexpected("A closed mesh needs at least four triangles.");
+   }
+   const RemeshSettings settings{budget, crease, 0};
+   float quality = preferredQuality;
+   while (mesh.triangleCount() > budget)
+   {
+      if (stop.stop_requested())
+      {
+         return std::unexpected("Cancelled");
+      }
+      if (collapse(mesh, {}, settings, quality, true))
+      {
+         continue;
+      }
+      if (quality == 0)
+      {
+         return std::unexpected("Cannot reach the triangle budget without breaking the mesh. Increase the budget.");
+      }
+      quality = 0;
+   }
+   if (!mesh.isWatertight())
+   {
+      return std::unexpected("Budget reduction did not preserve the closed surface.");
+   }
+   return mesh.triangleCount();
 }
