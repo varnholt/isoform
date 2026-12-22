@@ -214,6 +214,11 @@ $env:ISOFORM_SNAPSHOT_MOUSE = ('0.4,0.5,0;' * 80) + '0.4,0.5,1;0.6,0.6,1;0.6,0.6
 isoform.exe
 ```
 
+The picture is saved after `ISOFORM_SNAPSHOT_FRAMES` frames (30 by default), but not before the
+editor has settled: the shader is built, the model is measured (so a zoom has framed it) and the
+viewport picture is smooth. After five minutes it is saved anyway. The README pictures are taken
+this way by `python tools/take_readme_pictures.py`.
+
 `link_status_ms` measures time spent querying link status on the main thread.
 It can overlap `finish_ms` or `bounds_ms`. For a separate diagnostic run, set
 `ISOFORM_SNAPSHOT_SYNC=1` to wait for GPU completion after the editor draw, UI

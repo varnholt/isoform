@@ -68,9 +68,11 @@ public:
    // ISOFORM_SNAPSHOT_INPUT entries are frame,x,y,buttons separated by semicolons (left=1, middle=4).
    void replayInput() const;
 
-   /// \brief counts a finished frame; saves the picture when it is time.
+   /// \brief counts a finished frame; saves the picture when it is time: after the asked-for number of frames, and
+   /// once the editor has settled (shader built, model measured, picture smoothed), so the camera and image are final.
+   /// \param editor_busy true while the editor still works on the picture
    /// \return true when the program should quit
-   bool frameDone(int framebuffer_width, int framebuffer_height);
+   bool frameDone(int framebuffer_width, int framebuffer_height, bool editor_busy);
 
 private:
    std::filesystem::path _path;
@@ -95,6 +97,7 @@ private:
    bool _synchronize = false;
 
    std::chrono::steady_clock::time_point _frame_start;
+   std::chrono::steady_clock::time_point _started;
    int _frames_before_capture = 0;
    std::string _panel;
    float _panel_scroll = 0.0f;
