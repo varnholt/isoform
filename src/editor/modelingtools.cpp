@@ -139,15 +139,7 @@ public:
       // Measure every creation step in profile coordinates, including the extrusion height.
       if (idle())
       {
-         _basis = glm::mat3(1.0f);
-         if (type->kind == NodeKind::Profile && context.profile_plane == profileplane::Plane::XZ)
-         {
-            _basis = glm::mat3({1, 0, 0}, {0, 0, 1}, {0, -1, 0});
-         }
-         if (type->kind == NodeKind::Profile && context.profile_plane == profileplane::Plane::YZ)
-         {
-            _basis = glm::mat3({0, -1, 0}, {0, 0, 1}, {-1, 0, 0});
-         }
+         _basis = (type->kind == NodeKind::Profile) ? profileplane::basisFor(context.profile_plane) : glm::mat3(1.0f);
       }
       ViewportInput local = input;
       local.ray_origin = glm::transpose(_basis) * input.ray_origin;
