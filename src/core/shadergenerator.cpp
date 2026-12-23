@@ -8,8 +8,10 @@
 #include <glm/trigonometric.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <limits>
@@ -40,6 +42,7 @@ constexpr auto full_precision = 9;     // digits that always give back the same 
 // let the box cut into the object
 constexpr auto bounds_padding_fraction = 0.02f;
 constexpr auto bounds_padding_mm = 0.01f;
+constexpr std::size_t member_values = 16;   // numbers per member in a group's table (see writeMemberTable)
 constexpr int grid_cells = 12;              // a point list's grid of pieces, along its longer side (outlinecurve::pieceGrid)
 constexpr std::size_t grid_entries = 2048;  // piece indices a live point list keeps room for in its grid
 // a list with Bezier handles has many short pieces and keeps room for this many times as many
@@ -121,22 +124,27 @@ void ballListLink(int list, int i, out vec4 a, out vec4 b, out vec4 bound)
 // was evaluated, and every group folds its members' records with the weights of their operations. The looks are only
 // computed afterwards, for the few shapes whose weight is left. A tree of whole surfaces, one per object, made the
 // viewport program of a big scene several times larger and slower to build.
-// A shape's record: its object id, weight, the point its look sees and its own distance (material layers use it).
+// A shape's record: its object id, its look function and where that reads its values, its weight, the point its look
+// sees and its own distance (material layers use it).
 constexpr auto surface_tracking_code = R"(const int SURFACE_SLOTS = 8;
 bool surface_tracking = false;
 int surface_slot_count = 0;
 int surface_slot_id[SURFACE_SLOTS];
+int surface_slot_look[SURFACE_SLOTS];
+int surface_slot_look_base[SURFACE_SLOTS];
 float surface_slot_weight[SURFACE_SLOTS];
 vec3 surface_slot_point[SURFACE_SLOTS];
 float surface_slot_shape[SURFACE_SLOTS];
 float surface_id = -1.0;  // the pick id of what was evaluated last
 
-void trackShape(int id, vec3 q, float shape_d)
+void trackShape(int id, int look, int look_base, vec3 q, float shape_d)
 {
    surface_id = float(id);
    // more shapes than slots at one point is not expected; the last one is overwritten
    int i = min(surface_slot_count, SURFACE_SLOTS - 1);
    surface_slot_id[i] = id;
+   surface_slot_look[i] = look;
+   surface_slot_look_base[i] = look_base;
    surface_slot_weight[i] = 1.0;
    surface_slot_point[i] = q;
    surface_slot_shape[i] = shape_d;
@@ -155,6 +163,8 @@ float trackMember(int first, int start, float a, float b, float w, float id_a)
       if (weight > 0.0)
       {
          surface_slot_id[n] = surface_slot_id[i];
+         surface_slot_look[n] = surface_slot_look[i];
+         surface_slot_look_base[n] = surface_slot_look_base[i];
          surface_slot_weight[n] = weight;
          surface_slot_point[n] = surface_slot_point[i];
          surface_slot_shape[n] = surface_slot_shape[i];
@@ -438,6 +448,20 @@ bool canBeSeeThrough(const NodeType& material)
    return !built;
 }
 
+/// \brief returns a function name for template code that depends on the code alone, not on the order the scene
+/// lists its objects in: adding a part elsewhere keeps the names, and with them the program.
+std::string templateName(const char* prefix, const std::string& key)
+{
+   std::uint64_t hash = 14695981039346656037ull;  // FNV-1a
+   for (const auto c : key)
+   {
+      hash = (hash ^ static_cast<unsigned char>(c)) * 1099511628211ull;
+   }
+   char digits[17];
+   std::snprintf(digits, sizeof(digits), "%016llx", static_cast<unsigned long long>(hash));
+   return std::string(prefix) + std::string(digits, 10);
+}
+
 std::string parameterList(const NodeType& type)
 {
    std::vector<std::string> declarations;
@@ -484,6 +508,10 @@ struct ObjectCall
 {
    std::string function;
    std::string arguments;  //!< ", a, b" after the point
+   std::string kind;       //!< live code: the shape or group template a group's member table names
+   std::size_t base = 0;   //!< live code: where the object's values start in P[]
+   std::string look;       //!< the shape's look template, empty without a look
+   std::size_t look_base = 0;
 
    std::string at(const std::string& point) const
    {
@@ -497,9 +525,12 @@ struct GroupMember
    int id = 0;
    ObjectCall call;
    bool distance_only = false;
-   NodeCall operation;         //!< no type for the base
-   std::string skip_distance;  //!< expression of the distance to the member's box in group units; empty when never skipped
-   std::string skip_margin;    //!< the member is skipped while skip_distance exceeds |d| plus this
+   NodeCall operation;                       //!< no type for the base
+   std::string skip_distance;                //!< expression of the distance to the member's box in group units; empty when never skipped
+   std::string skip_margin;                  //!< the member is skipped while skip_distance exceeds |d| plus this
+   std::string operation_kind;               //!< live code: the operation template, empty for the base
+   std::size_t operation_base = 0;           //!< live code: where the operation's values start in P[]
+   std::optional<std::array<float, 8>> box;  //!< live code: lo, hi, to group units, margin; nothing when never skipped
 };
 
 /// \brief a light in world space, ready for the generated code.
@@ -613,16 +644,30 @@ SceneObject withoutChildren(const SceneObject& object)
 class SceneCodeBuilder
 {
 public:
-   SceneCodeBuilder(const NodeLibrary& library, ParameterBinding binding, const ObjectBoundsMap* bounds)
-       : _library(library), _binding(binding), _bounds(bounds)
+   SceneCodeBuilder(const NodeLibrary& library, ParameterBinding binding, const ObjectBoundsMap* bounds, GroupLayout groups)
+       : _library(library),
+         _binding(binding),
+         _bounds(bounds),
+         _tables((binding == ParameterBinding::Live) && (groups == GroupLayout::Tables))
    {
    }
 
    GeneratedScene build(const Scene& scene)
    {
       const auto& root = scene.root();
-      const auto root_call = emitObject(root, CullContext{});
+      const auto live = (_binding == ParameterBinding::Live);
+      if (live)
+      {
+         // where the root group and the lights start in P[], so neither is written into the code
+         _parameters.insert(_parameters.end(), {0.0f, 0.0f});
+      }
+      auto root_call = emitObject(root, CullContext{});
       const auto root_included = root_call.has_value();
+      if (_tables && root_included)
+      {
+         _parameters[0] = static_cast<float>(root_call->base);
+         root_call->arguments = ", int(P[0])";
+      }
 
       std::string code;
       if (_binding == ParameterBinding::Live)
@@ -658,14 +703,39 @@ public:
       }
       limitShadowLights(lights);
       code += lightCode(lights);
+      const auto kinds = templateNumbers();
+      for (const auto& [slot, name] : _kind_fixups)
+      {
+         _parameters[slot] = static_cast<float>(kinds.at(name));
+      }
+      for (const auto& definitions : _definitions)
+      {
+         for (const auto& [name, definition] : definitions)
+         {
+            code += definition;
+         }
+      }
       code += _objects_code;
+      if (_tables)
+      {
+         code += operationCode(kinds) + groupCode(kinds);
+      }
       // skipped members measure their distance from the world point, which nested objects only see in local space
-      const std::string remember_point = (_bounds != nullptr) ? "   world_point = p;\n" : "";
+      const std::string remember_point = ((_bounds != nullptr) || (_binding == ParameterBinding::Live)) ? "   world_point = p;\n" : "";
       code += "float map(vec3 p)\n{\n" + std::string(costLive() ? cost_count : "") + remember_point + "   return " +
               (root_included ? root_call->at("p") : std::string(empty_distance)) + ";\n}\n\n";
-      code += root_included ? surfaceCode(root_call->at("p"), remember_point)
+      code += root_included ? surfaceCode(root_call->at("p"), remember_point, kinds)
                             : ("Surface mapSurface(vec3 p)\n{\n   return " + std::string(empty_surface) +
                                ";\n}\n\nfloat mapTransmission(vec3 p)\n{\n   return 0.0;\n}\n");
+
+      // the numbers of the look templates that baked code passes to its shapes
+      for (const auto& [name, number] : kinds)
+      {
+         for (auto at = code.find(kindPlaceholder(name)); at != std::string::npos; at = code.find(kindPlaceholder(name), at))
+         {
+            code.replace(at, kindPlaceholder(name).size(), std::to_string(number));
+         }
+      }
 
       GeneratedScene result;
       result.code = std::move(code);
@@ -690,7 +760,7 @@ private:
    {
       std::string code = std::string(costLive() ? cost_declarations : "") + surface_tracking_code;
 
-      if (_bounds != nullptr)
+      if ((_bounds != nullptr) || (_binding == ParameterBinding::Live))
       {
          code +=
             "vec3 world_point;\n\n"
@@ -708,36 +778,115 @@ private:
             entries.push_back("P[first + " + std::to_string(i) + "]");
          }
          code += "mat4 parameterMatrix(int first)\n{\n   return mat4(" + joined(entries) + ");\n}\n\n";
+         if (_tables)
+         {
+            // the same buffer seen four numbers at a time, for the groups' member tables
+            code += "layout(std430, binding = 0) readonly buffer SceneTables\n{\n   vec4 PV[];\n};\n\n";
+         }
       }
       return code;
+   }
+
+   /// \brief a switch over value with the given cases; nothing when there are none
+   static std::string switchCode(const std::string& value, const std::string& cases)
+   {
+      return cases.empty() ? std::string() : ("   switch (" + value + ")\n   {\n" + cases + "   }\n");
+   }
+
+   /// \brief live code: operationCombine() and operationWeight(), which a group's loop calls for its members
+   std::string operationCode(const std::map<std::string, int>& kinds) const
+   {
+      std::string combine;
+      std::string weight;
+      for (const auto& [name, expressions] : _operations)
+      {
+         const auto label = "      case " + std::to_string(kinds.at(name)) + ":\n         return ";
+         combine += label + expressions.first + ";\n";
+         weight += label + expressions.second + ";\n";
+      }
+      return "float operationCombine(int operation, float a, float c, int b)\n{\n" + switchCode("operation", combine) +
+             "   return min(a, c);\n}\n\nfloat operationWeight(int operation, float a, float c, int b)\n{\n" +
+             switchCode("operation", weight) + "   return 0.0;\n}\n\n";
+   }
+
+   /// \brief live code: per nesting depth the member dispatch member_<depth>() and a copy of every group template whose
+   /// members it computes, deepest first, so each function is defined before it is called.
+   std::string groupCode(const std::map<std::string, int>& kinds) const
+   {
+      std::string code;
+      for (auto depth = _deepest_group; depth >= 0; --depth)
+      {
+         const auto next = std::to_string(depth + 1);
+         std::string cases;
+         for (const auto& [name, definition] : _definitions[Template::Shape])
+         {
+            cases += "      case " + std::to_string(kinds.at(name)) + ":\n         return " + name + "(q, b, id, look, look_base);\n";
+         }
+         if (depth + 1 <= _deepest_group)
+         {
+            for (const auto& [name, definition] : _group_templates)
+            {
+               cases += "      case " + std::to_string(kinds.at(name)) + ":\n         return " + name + "_" + next + "(q, b);\n";
+            }
+         }
+         code += "float member_" + next + "(int kind, vec3 q, int b, int id, int look, int look_base)\n{\n" + switchCode("kind", cases) +
+                 "   return " + empty_distance + ";\n}\n\n";
+         for (const auto& [name, definition] : _group_templates)
+         {
+            code +=
+               std::regex_replace(std::regex_replace(definition, std::regex("@DEPTH@"), std::to_string(depth)), std::regex("@NEXT@"), next);
+         }
+      }
+      return code;
+   }
+
+   /// \brief numbers the templates that code and member tables name: in name order, so the numbers depend on which
+   /// templates the scene needs, not on where its objects are listed
+   std::map<std::string, int> templateNumbers() const
+   {
+      std::set<std::string> names;
+      for (const auto& [name, code] : _definitions[Template::Shape])
+      {
+         names.insert(name);
+      }
+      for (const auto& [name, code] : _definitions[Template::Look])
+      {
+         names.insert(name);
+      }
+      for (const auto& [name, code] : _group_templates)
+      {
+         names.insert(name);
+      }
+      for (const auto& [name, code] : _operations)
+      {
+         names.insert(name);
+      }
+      std::map<std::string, int> numbers;
+      for (const auto& name : names)
+      {
+         numbers.emplace(name, static_cast<int>(numbers.size()));
+      }
+      return numbers;
    }
 
    /// \brief returns lookOf() and transmissionOf(), which dispatch to the shapes' look functions, and mapSurface() and
    /// mapTransmission(): the scene walked with surface_tracking set, then the looks of the shapes whose records are
    /// left, mixed by their weights. Shadow rays only ask how see-through a surface is, and computing whole looks for
    /// them made the viewport much slower.
-   std::string surfaceCode(const std::string& root_call, const std::string& remember_point) const
+   std::string surfaceCode(const std::string& root_call, const std::string& remember_point, const std::map<std::string, int>& kinds) const
    {
-      const auto dispatch = [&](const char* type, const char* name, const char* prefix, const std::string& fallback, bool see_through)
+      const auto dispatch = [&](const char* type, const char* name, const char* prefix, const std::string& fallback, Template which)
       {
          std::string cases;
-         for (const auto& look : _look_calls)
+         for (const auto& [look, code] : _definitions[which])
          {
-            if (!see_through || look.see_through)
-            {
-               cases += "      case " + std::to_string(look.id) + ":\n         return " + prefix + std::to_string(look.function) +
-                        "(q, shape_d, " + look.base + ");\n";
-            }
+            cases += "      case " + std::to_string(kinds.at(look)) + ":\n         return " + prefix + look + "(q, shape_d, b);\n";
          }
-         std::string code = std::string(type) + " " + name + "(int id, vec3 q, float shape_d)\n{\n";
-         if (!cases.empty())
-         {
-            code += "   switch (id)\n   {\n" + cases + "   }\n";
-         }
-         return code + "   return " + fallback + ";\n}\n\n";
+         return std::string(type) + " " + name + "(int look, int b, vec3 q, float shape_d)\n{\n" + switchCode("look", cases) +
+                "   return " + fallback + ";\n}\n\n";
       };
-      std::string code = dispatch("Look", "lookOf", "look_", default_look, false);
-      code += dispatch("float", "transmissionOf", "transmission_", "0.0", true);
+      std::string code = dispatch("Look", "lookOf", "", default_look, Template::Look);
+      code += dispatch("float", "transmissionOf", "transmission_", "0.0", Template::Transmission);
       code += "float trackSurfaces(vec3 p)\n{\n" + remember_point +
               "   surface_world = p;\n"
               "   surface_tracking = true;\n"
@@ -756,7 +905,7 @@ private:
          "   for (int i = 0; i < surface_slot_count; i++)\n"
          "   {\n"
          "      float w = surface_slot_weight[i];\n"
-         "      Look look = lookOf(surface_slot_id[i], surface_slot_point[i], surface_slot_shape[i]);\n"
+         "      Look look = lookOf(surface_slot_look[i], surface_slot_look_base[i], surface_slot_point[i], surface_slot_shape[i]);\n"
          "      s.color += w * look.color;\n"
          "      s.roughness += w * look.roughness;\n"
          "      s.metallic += w * look.metallic;\n"
@@ -785,7 +934,8 @@ private:
          "   for (int i = 0; i < surface_slot_count; i++)\n"
          "   {\n"
          "      float w = surface_slot_weight[i];\n"
-         "      transmission += w * transmissionOf(surface_slot_id[i], surface_slot_point[i], surface_slot_shape[i]);\n"
+         "      transmission += w * transmissionOf(surface_slot_look[i], surface_slot_look_base[i], surface_slot_point[i], "
+         "surface_slot_shape[i]);\n"
          "      total += w;\n"
          "   }\n"
          "   return (total > 0.0) ? transmission / total : 0.0;\n"
@@ -831,7 +981,8 @@ private:
                 light.casts_shadow ? 1.0f : 0.0f}
             );
          }
-         const std::string at = std::to_string(base) + " + i * " + std::to_string(light_float_stride);
+         _parameters[1] = static_cast<float>(base);
+         const std::string at = "int(P[1]) + i * " + std::to_string(light_float_stride);
          code += "SceneLight sceneLight(int i)\n{\n   int b = " + at +
                  ";\n   return SceneLight(int(P[b] + 0.5), vec3(P[b + 1], P[b + 2], P[b + 3]), "
                  "vec3(P[b + 4], P[b + 5], P[b + 6]), vec3(P[b + 7], P[b + 8], P[b + 9]), "
@@ -1303,30 +1454,42 @@ private:
    std::optional<std::pair<std::string, std::string>>
    skipExpressions(const SceneObject& child, const NodeType& operation, const CullContext& context)
    {
+      if ((_bounds == nullptr) || (_bounds->find(child.id) == _bounds->end()))
+      {
+         return std::nullopt;
+      }
+      const auto box = skipBox(child, operation, context);
+      if (!box)
+      {
+         return std::nullopt;
+      }
+      const auto box_lo = vector3({(*box)[0], (*box)[1], (*box)[2]});
+      const auto box_hi = vector3({(*box)[3], (*box)[4], (*box)[5]});
+      const auto to_group_units = number((*box)[6]);
+      const auto margin = number((*box)[7]);
+      return std::make_pair("boxDistance(world_point, " + box_lo + ", " + box_hi + ") * " + to_group_units, margin);
+   }
+
+   /// \brief returns a member's box (lo, hi), the factor to the group's units and the margin, or nothing when it is
+   /// never skipped. A member without a measured box gets one that holds everything, so live code keeps its structure
+   /// while boxes come and go.
+   std::optional<std::array<float, 8>> skipBox(const SceneObject& child, const NodeType& operation, const CullContext& context) const
+   {
       if ((_bounds == nullptr) || !context.allowed)
       {
          return std::nullopt;
       }
-      const auto found = _bounds->find(child.id);
-      if ((found == _bounds->end()) && (_binding == ParameterBinding::Baked))
-      {
-         return std::nullopt;
-      }
-
-      // live code keeps its structure while boxes come and go: a member without a box gets one that holds everything
       auto lo = glm::vec3(-large_literal);
       auto hi = glm::vec3(large_literal);
-      if (found != _bounds->end())
+      if (const auto found = _bounds->find(child.id); found != _bounds->end())
       {
          const auto padding = bounds_padding_fraction * glm::length(found->second.max - found->second.min) + bounds_padding_mm;
          lo = found->second.min - glm::vec3(padding);
          hi = found->second.max + glm::vec3(padding);
       }
-      const auto box_lo = vector3(lo);
-      const auto box_hi = vector3(hi);
-      const auto to_group_units = number(1.0f / context.stretch);
-      const auto margin = number(largestLength(operation, child.operation) + context.pull);
-      return std::make_pair("boxDistance(world_point, " + box_lo + ", " + box_hi + ") * " + to_group_units, margin);
+      return std::array<float, 8>{
+         lo.x, lo.y, lo.z, hi.x, hi.y, hi.z, 1.0f / context.stretch, largestLength(operation, child.operation) + context.pull
+      };
    }
 
    /// \brief returns how members of a group may be skipped, given how the group's parent allows it.
@@ -1386,7 +1549,16 @@ private:
          member.id = child.id;
          member.call = std::move(*call);
          member.distance_only = distance_only;
-         if (operation_type != nullptr)
+         if ((operation_type != nullptr) && _tables)
+         {
+            member.operation_base = _parameters.size();
+            _template_base = member.operation_base;
+            member.operation = makeCall(*operation_type, child.operation);
+            _template_base.reset();
+            member.operation_kind = operationTemplate(member.operation);
+            member.box = skipBox(child, *operation_type, context);
+         }
+         else if (operation_type != nullptr)
          {
             member.operation = makeCall(*operation_type, child.operation);
             if (const auto skip = skipExpressions(child, *operation_type, context))
@@ -1453,6 +1625,136 @@ private:
          body += "   d = " + combine + "(d, " + operand + operation.arguments + ");\n";
       }
       return body + "   surface_id = id;\n";
+   }
+
+   /// \brief live code: the statements of a group template that fold its members into d, read from its member table
+   /// (see writeMemberTable). @NEXT@ stands for the depth of the members, filled in per copy of the template.
+   static std::string groupLoop(const std::string& point)
+   {
+      const auto member = [&](const std::string& r0, const std::string& r1) {
+         return "member_@NEXT@(int(" + r0 + ".x), " + point + ", int(" + r0 + ".y), int(" + r0 + ".z), int(" + r0 + ".w), int(" + r1 +
+                ".x))";
+      };
+      return "   int count = int(P[b]);\n"
+             "   if (count == 0)\n"
+             "   {\n"
+             "      surface_id = -1.0;\n"
+             "      return " +
+             std::string(empty_distance) +
+             ";\n"
+             "   }\n"
+             "   int table = int(P[b + 1]) / 4;\n"
+             "   int first = surface_slot_count;\n"
+             "   surface_id = -1.0;\n"
+             "   float d = " +
+             member("PV[table]", "PV[table + 1]") +
+             ";\n"
+             "   float id = surface_id;\n"
+             "   for (int i = 1; i < count; i++)\n"
+             "   {\n"
+             "      int m = table + 4 * i;\n"
+             "      vec4 r1 = PV[m + 1];\n"
+             "      int flags = int(r1.w);\n"
+             "      float c = 0.0;\n"
+             "      bool evaluate = true;\n"
+             "      // far from the box the box distance stands in, and the look and id of what is there already stay\n"
+             "      if ((flags & 1) != 0)\n"
+             "      {\n"
+             "         vec4 lo = PV[m + 2];\n"
+             "         vec4 hi = PV[m + 3];\n"
+             "         c = boxDistance(world_point, lo.xyz, hi.xyz) * lo.w;\n"
+             "         evaluate = (c <= abs(d) + hi.w);\n"
+             "      }\n"
+             "      if (evaluate)\n"
+             "      {\n"
+             "         vec4 r0 = PV[m];\n"
+             "         int start = surface_slot_count;\n"
+             "         c = " +
+             member("r0", "r1") +
+             ";\n"
+             "         if (surface_tracking)\n"
+             "         {\n"
+             "            // a sharp cut or intersection by a shape keeps the existing look; its record is dropped\n"
+             "            if ((flags & 2) != 0)\n"
+             "            {\n"
+             "               surface_slot_count = start;\n"
+             "               id = (abs(c) < abs(d)) ? r0.z : id;\n"
+             "            }\n"
+             "            else\n"
+             "            {\n"
+             "               id = trackMember(first, start, d, c, operationWeight(int(r1.y), d, c, int(r1.z)), id);\n"
+             "            }\n"
+             "         }\n"
+             "      }\n"
+             "      d = operationCombine(int(r1.y), d, c, int(r1.z));\n"
+             "   }\n"
+             "   surface_id = id;\n";
+   }
+
+   /// \brief live code: appends a group's member table to P[] and points the group's first two values at it. Per member
+   /// (member_values numbers): its template, where its values start, its id, its look template and where that reads,
+   /// its operation template and where that reads, flags (1: skipped far from its box, 2: a cut that keeps the look),
+   /// the box's low corner, the factor to the group's units, the box's high corner and the margin. Template numbers are
+   /// filled in by build().
+   void writeMemberTable(std::size_t group_base, const std::vector<GroupMember>& members)
+   {
+      // the table is read four numbers at a time (PV[]), so it starts at a multiple of four
+      _parameters.resize((_parameters.size() + 3) / 4 * 4, 0.0f);
+      const auto table = _parameters.size();
+      for (const auto& member : members)
+      {
+         const auto at = _parameters.size();
+         _parameters.resize(at + member_values, 0.0f);
+         const auto kind = [&](std::size_t slot, const std::string& name)
+         {
+            _parameters[slot] = -1.0f;
+            if (!name.empty())
+            {
+               _kind_fixups.emplace_back(slot, name);
+            }
+         };
+         kind(at, member.call.kind);
+         _parameters[at + 1] = static_cast<float>(member.call.base);
+         _parameters[at + 2] = static_cast<float>(member.id);
+         kind(at + 3, member.call.look);
+         _parameters[at + 4] = static_cast<float>(member.call.look_base);
+         kind(at + 5, member.operation_kind);
+         _parameters[at + 6] = static_cast<float>(member.operation_base);
+         _parameters[at + 7] = static_cast<float>((member.box ? 1 : 0) + (member.distance_only ? 2 : 0));
+         if (member.box)
+         {
+            const auto& box = *member.box;  // lo, hi, to group units, margin
+            const std::array<float, 8> values{box[0], box[1], box[2], box[6], box[3], box[4], box[5], box[7]};
+            std::copy(values.begin(), values.end(), _parameters.begin() + static_cast<std::ptrdiff_t>(at + 8));
+         }
+      }
+      _parameters[group_base] = static_cast<float>(members.size());
+      _parameters[group_base + 1] = static_cast<float>(table);
+   }
+
+   /// \brief live code: registers how an operation combines a member and weighs its look, with its values read from
+   /// P[] relative to b (the call's arguments were written that way); returns the template's name.
+   std::string operationTemplate(const NodeCall& operation)
+   {
+      const auto combine = entryFunctionName(*operation.type, "combine") + "(a, c" + operation.arguments + ")";
+      std::string weight = "0.0";  // cut faces keep the look of the shape being cut
+      if (operation.type->has_weight)
+      {
+         weight = entryFunctionName(*operation.type, "weight") + "(a, c" + operation.arguments + ")";
+      }
+      else if (operation.type->mode == BooleanMode::Union)
+      {
+         weight = "((c < a) ? 1.0 : 0.0)";
+      }
+      const auto name = templateName("operation_", combine + " " + weight);
+      _operations.try_emplace(name, combine, weight);
+      return name;
+   }
+
+   /// \brief marks a template's number in code; build() replaces the mark once all templates are known.
+   static std::string kindPlaceholder(const std::string& name)
+   {
+      return "@K:" + name + "@";
    }
 
    /// \brief writes the statements that move a point down a modifier stack.
@@ -1554,19 +1856,13 @@ private:
       const auto levels = warpChain(calls_2d, "warp2d", "vec2", "p", body);
       body += "   float d = " + entryFunctionName(profile, "sdf2d") + "(" + levels[0] + profile_call.arguments + ");\n";
       body += adjustChain(calls_2d, "adjust2d", levels, "d");
-      const auto [profile_entry, new_profile] = _templates.emplace("profile\n" + body, "profile_" + std::to_string(_templates.size()));
-      const auto& profile_name = profile_entry->second;
-      if (new_profile)
-      {
-         _objects_code += "float " + profile_name + "(int b, vec2 p)\n{\n" + body + "   return d;\n}\n\n";
-      }
-      const auto [lift_found, new_lift] =
-         _templates.emplace("lift " + lift.type->id + " " + profile_name, "lift_" + std::to_string(_templates.size()));
-      if (new_lift)
-      {
-         _objects_code += liftFunction(*lift.type, lift_found->second, profile_name);
-      }
-      return lift_found->second + "(" + point + lift.arguments + ", b)";
+      const auto profile_name = templateName("profile_", body);
+      _definitions[Template::Profile].try_emplace(
+         profile_name, "float " + profile_name + "(int b, vec2 p)\n{\n" + body + "   return d;\n}\n\n"
+      );
+      const auto lift_name = templateName("lift_", lift.type->id + " " + profile_name);
+      _definitions[Template::Lift].try_emplace(lift_name, liftFunction(*lift.type, lift_name, profile_name));
+      return lift_name + "(" + point + lift.arguments + ", b)";
    }
 
    /// \brief emits the functions of an object and of the objects below it.
@@ -1623,15 +1919,19 @@ private:
       // material layers in object space see the world point through the placements alone, no modifier warps
       const auto world_to_parent = _world_to_parent;
       const auto world_to_object = glm::inverse(object.transform.toParent()) * world_to_parent;
+      const auto live = (_binding == ParameterBinding::Live);
       if (!is_shape)
       {
          _world_to_parent = world_to_object;
+         _deepest_group = std::max(_deepest_group, _depth);
+         ++_depth;
          members = emitMembers(object, memberContext(object, modifiers, parent_context));
+         --_depth;
          _world_to_parent = world_to_parent;
       }
 
       const auto name = std::to_string(object.id);
-      if (!is_shape && members.empty())
+      if (!is_shape && members.empty() && !_tables)
       {
          _objects_code += "float obj_" + name + "(vec3 p)\n{\n   return " + empty_distance + ";\n}\n\n";
          return ObjectCall{"obj_" + name, ""};
@@ -1643,11 +1943,16 @@ private:
       std::vector<NodeCall> calls;
       std::vector<NodeCall> parent_calls;
       std::optional<NodeCall> lift;
-      // a shape's values start at b in P[] and its id is an argument, so shapes built alike share one function
+      // an object's values start at b in P[] and a shape's id is an argument, so objects built alike share one function;
+      // in live code a group starts with the number of its members and where its member table starts
       const auto first = _parameters.size();
-      if (is_shape && (_binding == ParameterBinding::Live))
+      if (live && (is_shape || _tables))
       {
          _template_base = first;
+      }
+      if (_tables && !is_shape)
+      {
+         _parameters.insert(_parameters.end(), {0.0f, 0.0f});
       }
       for (const auto& [type, instance] : modifiers)
       {
@@ -1691,12 +1996,12 @@ private:
          body = (costLive() ? costPartStart("id") : std::string()) + "   float d = " + evaluation + ";\n";
          if (!distance_only)
          {
-            body += "   if (surface_tracking) trackShape(id, " + levels[0] + ", d);\n";
+            body += "   if (surface_tracking) trackShape(id, look, look_base, " + levels[0] + ", d);\n";
          }
       }
       else
       {
-         body = groupBody(members, levels[0]);
+         body = _tables ? groupLoop(levels[0]) : groupBody(members, levels[0]);
       }
 
       body += adjustChain(calls, "adjust", levels, "d");
@@ -1705,31 +2010,44 @@ private:
          body += "   d *= " + *factor + ";\n";
       }
       body += adjustChain(parent_calls, "adjust", parent_levels, "d");
-      if (!is_shape)
+      if (!is_shape && !_tables)
       {
          _objects_code += "float obj_" + name + "(vec3 p)\n{\n" + points + body + "   return d;\n}\n\n";
          return ObjectCall{"obj_" + name, ""};
       }
-      if (costLive())
+      if (is_shape && costLive())
       {
          body += costPartEnd("id");
       }
       _template_base.reset();
-      const auto [found, added] = _templates.emplace("shape\n" + points + body, "shape_" + std::to_string(_templates.size()));
-      if (added)
+      if (!is_shape)
       {
-         _objects_code += "float " + found->second + "(vec3 p, int b, int id)\n{\n" + points + body + "   return d;\n}\n\n";
+         // one copy per nesting depth, as GLSL has no recursion: members are computed by member_<depth + 1>
+         const auto group_name = templateName("group_", points + body);
+         _group_templates.try_emplace(
+            group_name, "float " + group_name + "_@DEPTH@(vec3 p, int b)\n{\n" + points + body + "   return d;\n}\n\n"
+         );
+         writeMemberTable(first, members);
+         return ObjectCall{group_name + "_0", ", " + std::to_string(first), group_name, first};
       }
+      const auto shape_name = templateName("shape_", points + body);
+      _definitions[Template::Shape].try_emplace(
+         shape_name, "float " + shape_name + "(vec3 p, int b, int id, int look, int look_base)\n{\n" + points + body + "   return d;\n}\n\n"
+      );
+      ObjectCall call{shape_name, "", shape_name, live ? first : 0};
       if (!distance_only)
       {
-         emitLook(object, world_to_object);
+         std::tie(call.look, call.look_base) = emitLook(object, world_to_object);
       }
-      const auto base = (_binding == ParameterBinding::Live) ? std::to_string(first) : std::string("0");
-      return ObjectCall{found->second, ", " + base + ", " + name};
+      call.arguments = ", " + std::to_string(call.base) + ", " + name + ", " + (call.look.empty() ? "-1" : kindPlaceholder(call.look)) +
+                       ", " + std::to_string(call.look_base);
+      return call;
    }
 
    /// \brief emits the look function of a shape, shared with the shapes whose looks differ only in their values.
-   void emitLook(const SceneObject& object, const glm::mat4& world_to_object)
+   /// \brief emits the look function of a shape, shared with the shapes whose looks differ only in their values.
+   /// \return the look template and where the shape's values for it start in P[]
+   std::pair<std::string, std::size_t> emitLook(const SceneObject& object, const glm::mat4& world_to_object)
    {
       const auto first = _parameters.size();
       if (_binding == ParameterBinding::Live)
@@ -1738,12 +2056,10 @@ private:
       }
       const auto body = lookStatements(object, "q", world_to_object);
       _template_base.reset();
-      const auto [found, added] = _look_templates.emplace(body, static_cast<int>(_look_templates.size()));
-      const auto index = std::to_string(found->second);
-      if (added)
-      {
-         _objects_code += "Look look_" + index + "(vec3 q, float shape_d, int b)\n{\n" + body + "   return look;\n}\n\n";
-      }
+      const auto name = templateName("look_", body);
+      _definitions[Template::Look].try_emplace(
+         name, "Look " + name + "(vec3 q, float shape_d, int b)\n{\n" + body + "   return look;\n}\n\n"
+      );
       // shadow rays ask see-through looks for their transmission alone; opaque ones are left out of that
       const auto see_through = std::any_of(
          object.material.begin(),
@@ -1754,12 +2070,13 @@ private:
             return (type != nullptr) && canBeSeeThrough(*type);
          }
       );
-      if (see_through && _see_through_looks.insert(found->second).second)
+      if (see_through)
       {
-         _objects_code +=
-            "float transmission_" + index + "(vec3 q, float shape_d, int b)\n{\n" + body + "   return look.transmission;\n}\n\n";
+         _definitions[Template::Transmission].try_emplace(
+            name, "float transmission_" + name + "(vec3 q, float shape_d, int b)\n{\n" + body + "   return look.transmission;\n}\n\n"
+         );
       }
-      _look_calls.push_back(LookCall{object.id, found->second, std::to_string(first), see_through});
+      return {name, (_binding == ParameterBinding::Live) ? first : 0};
    }
 
    /// \brief declares the 3D texture a sculpted object reads and returns its name; empty (with an error) when it cannot be
@@ -1914,25 +2231,29 @@ private:
 
    const NodeLibrary& _library;
    ParameterBinding _binding;
+   bool _tables = false;  //!< live code whose groups read their members from tables (GroupLayout::Tables)
    const ObjectBoundsMap* _bounds = nullptr;
    // filled lazily while names are handed out, also from const code paths; argument order must not matter
    mutable std::map<std::string, const NodeType*> _used_types;  //!< sorted by id, so the code order depends on structure only
    mutable std::map<std::string, std::string> _tokens;          //!< node id -> identifier token in function names
    mutable std::set<std::string> _taken_tokens;
    std::string _objects_code;
-   std::optional<std::size_t> _template_base;      //!< while a template is written: its first slot in P[] (see slotIndex)
-   std::map<std::string, int> _look_templates;     //!< look function body -> its number
-   std::map<std::string, std::string> _templates;  //!< code of a shape, profile or lift template -> its function name
-   /// \brief a shape with a look: its id, the number of its look function and where its values start in P[].
-   struct LookCall
+   std::optional<std::size_t> _template_base;  //!< while a template is written: its first slot in P[] (see slotIndex)
+   enum Template
    {
-      int id = 0;
-      int function = 0;
-      std::string base;
-      bool see_through = false;
+      Profile,
+      Lift,
+      Shape,
+      Look,
+      Transmission,  //!< keyed by the name of its look
+      TemplateCount
    };
-   std::vector<LookCall> _look_calls;
-   std::set<int> _see_through_looks;  //!< look functions that have a transmission function
+   std::array<std::map<std::string, std::string>, TemplateCount> _definitions;  //!< per kind, in the order they need: name -> code
+   std::map<std::string, std::string> _group_templates;                         //!< live code: name -> code with @DEPTH@ and @NEXT@
+   std::map<std::string, std::pair<std::string, std::string>> _operations;      //!< live code: name -> combine and weight
+   std::vector<std::pair<std::size_t, std::string>> _kind_fixups;               //!< slots in P[] that hold a template's number
+   int _depth = 0;                                                              //!< nesting depth of the group being emitted; the root is 0
+   int _deepest_group = 0;                                                      //!< the deepest depth a group sits at
    glm::mat4 _world_to_parent{1.0f};  //!< while emitting a group's members: from the scene to the group's own space
    std::vector<float> _parameters;
    std::vector<float> _baked_points;  //!< Baked mode: the point lists, written as a constant array
@@ -1947,7 +2268,13 @@ private:
 };
 }  // namespace
 
-GeneratedScene generateSceneCode(const Scene& scene, const NodeLibrary& library, ParameterBinding binding, const ObjectBoundsMap* bounds)
+GeneratedScene generateSceneCode(
+   const Scene& scene,
+   const NodeLibrary& library,
+   ParameterBinding binding,
+   const ObjectBoundsMap* bounds,
+   GroupLayout groups
+)
 {
    // With no visible geometry there is nothing to cull. Use the same source as the viewport grid.
    const auto& children = scene.root().children;
@@ -1955,7 +2282,7 @@ GeneratedScene generateSceneCode(const Scene& scene, const NodeLibrary& library,
    {
       bounds = nullptr;
    }
-   SceneCodeBuilder builder(library, binding, bounds);
+   SceneCodeBuilder builder(library, binding, bounds, groups);
    return builder.build(scene);
 }
 
@@ -1981,5 +2308,5 @@ GeneratedScene generateObjectCode(const Scene& scene, const NodeLibrary& library
    }
    Scene single;
    single.root() = std::move(branch);
-   return generateSceneCode(single, library, ParameterBinding::Live);
+   return generateSceneCode(single, library, ParameterBinding::Live, nullptr, GroupLayout::Unrolled);
 }

@@ -29,13 +29,6 @@ namespace
 {
 constexpr auto glsl_version = "#version 450\n";
 
-// NVIDIA's compiler inlines every function by default. For a scene of a few hundred parts it then builds a wrong
-// viewport program without reporting anything: the march still finds the model, but its normals come out as NaN and
-// it shades black. Keeping function calls as calls avoids that at a small cost in speed. Other drivers ignore the
-// pragma. The volume and cell samplers leave it out: with it they ran much slower and, on the same driver, measured
-// boxes that left parts of a model out.
-constexpr auto scene_glsl_header = "#version 450\n#pragma optionNV(inline none)\n";
-
 // #line restarts the line count for each part, so a line number in the compiler log is the line within that part.
 // The source number names the part: 1 the generated scene code, 2 shading.glsl, 3 viewport.glsl, 4 bakeddistance.glsl
 // (some drivers print the index of the source string instead, which is one higher)
@@ -129,15 +122,7 @@ void startSceneBuild(ProgramBuild& build, const std::string& code)
    const auto fullscreen = embeddedText("shaders/fullscreen.glsl");
    build.startGraphics(
       {glsl_version, fullscreen},
-      {scene_glsl_header,
-       scene_code_line,
-       code,
-       baked_distance_line,
-       baked_distance,
-       shading_line,
-       shading,
-       viewport_main_line,
-       viewport_main}
+      {glsl_version, scene_code_line, code, baked_distance_line, baked_distance, shading_line, shading, viewport_main_line, viewport_main}
    );
 }
 

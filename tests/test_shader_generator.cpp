@@ -185,9 +185,6 @@ TEST_CASE(shaderGeneratorStructureChangesChangeTheCode)
    const auto second = addShape(scene, library, "sphere", "subtract");
    const auto with_cut = generateSceneCode(scene, library, ParameterBinding::Live);
    CHECK(with_modifier.code != with_cut.code);
-   const auto cutter = std::to_string(second);
-   CHECK(!contains(with_cut.code, "look_" + cutter + "("));
-   CHECK(contains(with_cut.code, "id = " + cutter + ".0;"));
 
    scene.find(second)->operation = NodeInstance::fromType(*library.find("subtract_smooth"));
    const auto with_smooth_cut = generateSceneCode(scene, library, ParameterBinding::Live);
@@ -284,9 +281,39 @@ TEST_CASE(shaderGeneratorHandlesEmptyScenesAndGroups)
    CHECK(contains(empty.code, "-1.0)"));
    CHECK(bracketsBalanced(empty.code));
 
-   const auto group = scene.insert(scene.makeGroup("empty", *library.find("union")), root_id, 0);
-   const auto generated = generateSceneCode(scene, library, ParameterBinding::Live);
-   CHECK(contains(generated.code, "float obj_" + std::to_string(group) + "(vec3 p)\n{\n   return 1e9;"));
+   scene.insert(scene.makeGroup("empty", *library.find("union")), root_id, 0);
+   for (const auto binding : {ParameterBinding::Live, ParameterBinding::Baked})
+   {
+      const auto generated = generateSceneCode(scene, library, binding);
+      CHECK(generated.errors.empty());
+      CHECK(bracketsBalanced(generated.code));
+   }
+}
+
+TEST_CASE(shaderGeneratorKeepsTheCodeWhenPartsOfAKnownKindComeAndGo)
+{
+   // the editor then only uploads new values instead of building a new viewport program, which can take seconds
+   const auto library = embeddedLibrary();
+   Scene scene;
+   addShape(scene, library, "box", "union");
+   addShape(scene, library, "sphere", "subtract");
+   const auto group = scene.insert(scene.makeGroup("parts", *library.find("union")), root_id, 0);
+   scene.insert(scene.makeShape(*library.find("box"), *library.find("union")), group, 0);
+   const auto before = generateSceneCode(scene, library, ParameterBinding::Live);
+
+   const auto added = scene.insert(scene.makeShape(*library.find("box"), *library.find("union")), root_id, 1);
+   const auto with_box = generateSceneCode(scene, library, ParameterBinding::Live);
+   CHECK(with_box.errors.empty());
+   CHECK(with_box.code == before.code);
+   CHECK(with_box.parameters != before.parameters);
+
+   scene.find(added)->transform.position = glm::vec3(5.0f, 0.0f, 0.0f);
+   scene.insert(scene.makeShape(*library.find("sphere"), *library.find("subtract")), group, 1);
+   CHECK(generateSceneCode(scene, library, ParameterBinding::Live).code == before.code);
+
+   // a kind of part the scene did not have yet needs code of its own
+   addShape(scene, library, "torus", "union");
+   CHECK(generateSceneCode(scene, library, ParameterBinding::Live).code != before.code);
 }
 
 TEST_CASE(shaderGeneratorCoversTheWholeLibrary)

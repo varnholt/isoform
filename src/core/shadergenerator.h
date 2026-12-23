@@ -59,9 +59,23 @@ constexpr int first_volume_texture_unit = 16;
 /// \brief the most sculpted objects one scene code can show (desktop GPUs offer 32 texture units per shader stage).
 constexpr int max_volume_textures = 16;
 
-/// \brief builds the GLSL for the visible part of a scene.
-GeneratedScene
-generateSceneCode(const Scene& scene, const NodeLibrary& library, ParameterBinding binding, const ObjectBoundsMap* bounds = nullptr);
+/// \brief how live code combines the members of a group.
+enum class GroupLayout
+{
+   Tables,    //!< fixed loops read each group's members from a table in P[]: parts of known kinds can come, go and change
+              //!< groups without new code (the editor's viewport)
+   Unrolled,  //!< every group gets its own straight-line function: faster to draw, but new code on every change of
+              //!< structure (one-off renders and measurements)
+};
+
+/// \brief builds the GLSL for the visible part of a scene. The group layout only matters for live code.
+GeneratedScene generateSceneCode(
+   const Scene& scene,
+   const NodeLibrary& library,
+   ParameterBinding binding,
+   const ObjectBoundsMap* bounds = nullptr,
+   GroupLayout groups = GroupLayout::Tables
+);
 
 /// \brief builds code whose map() is only the given object (in world space), e.g. to measure its bounds.
 GeneratedScene generateObjectCode(const Scene& scene, const NodeLibrary& library, int object_id);
