@@ -16,12 +16,41 @@
 //   vec3 toDisplay(vec3 linear)                                 tone map and gamma for the screen
 //   vec3 lightKeyDirection(), lightFillDirection()               the two brightest lights, as directions towards them;
 //                                                               the atmosphere and reflections follow them
-// Lights come from the generated scene code: SceneLight SCENE_LIGHTS[SCENE_LIGHT_COUNT]. A scene without lights
+// Lights come from the generated scene code: sceneLight(i) for i below SCENE_LIGHT_COUNT. A scene without lights
 // keeps the built-in studio key and fill, so older scenes look as they did.
 
 // zero the compiler cannot see through: loops that start here are not unrolled, which keeps big scenes
 // from inlining map() many times over and compiling for minutes
 #define SHADING_ZERO int(min(gl_FragCoord.x, 0.0))
+
+// the cost view (COST_VIEW) counts map() evaluations by what they are for; see cost_stage in the scene code
+#ifdef COST_VIEW
+#define COST_ENTER(stage) int cost_previous = cost_stage; cost_stage = stage
+#define COST_LEAVE cost_stage = cost_previous
+#else
+#define COST_ENTER(stage)
+#define COST_LEAVE
+#endif
+
+// The viewport reads a stored copy of the distance far from surfaces (bakeddistance.glsl); elsewhere every step
+// computes the scene.
+#ifndef BAKED_DISTANCE
+float marchDistance(vec3 p)
+{
+   return map(p);
+}
+
+float shadowDistance(vec3 p, out bool measured)
+{
+   measured = true;
+   return map(p);
+}
+
+float occlusionDistance(vec3 p)
+{
+   return map(p);
+}
+#endif
 
 const int RAYMARCH_MAX_STEPS = 256;
 const float RAYMARCH_STEP_SCALE = 0.9;  // below 1 so deformed fields (twist, bend) are not overshot
@@ -39,16 +68,18 @@ vec3 lightKeyDirection()
 {
    for (int i = SHADING_ZERO; i < SCENE_LIGHT_COUNT; i++)
    {
-      if ((SCENE_LIGHTS[i].type == 0) && SCENE_LIGHTS[i].cast_shadows)
+      SceneLight light = sceneLight(i);
+      if ((light.type == 0) && light.cast_shadows)
       {
-         return -SCENE_LIGHTS[i].direction;
+         return -light.direction;
       }
    }
    for (int i = SHADING_ZERO; i < SCENE_LIGHT_COUNT; i++)
    {
-      if (SCENE_LIGHTS[i].type == 0)
+      SceneLight light = sceneLight(i);
+      if (light.type == 0)
       {
-         return -SCENE_LIGHTS[i].direction;
+         return -light.direction;
       }
    }
    return DEFAULT_KEY_DIRECTION;
@@ -60,11 +91,12 @@ vec3 lightFillDirection()
    int seen = 0;
    for (int i = SHADING_ZERO; i < SCENE_LIGHT_COUNT; i++)
    {
-      if (SCENE_LIGHTS[i].type == 0)
+      SceneLight light = sceneLight(i);
+      if (light.type == 0)
       {
          if (seen > 0)
          {
-            return -SCENE_LIGHTS[i].direction;
+            return -light.direction;
          }
          seen++;
       }
@@ -82,10 +114,20 @@ vec3 ambientLight()
    vec3 sum = vec3(0.0);
    for (int i = SHADING_ZERO; i < SCENE_LIGHT_COUNT; i++)
    {
-      sum += SCENE_LIGHTS[i].color * SCENE_LIGHTS[i].intensity;
+      SceneLight light = sceneLight(i);
+      sum += light.color * light.intensity;
    }
    // the sky is lit by the lamps too, but never so much that it flattens the picture
    return clamp(sum * 0.12, vec3(0.22), vec3(1.0));
+}
+
+// Perspective rays spread with distance. Parallel rays instead have a fixed
+// pixel footprint, so the viewport caps their precision scale at the view height.
+float ray_precision_limit = 1e30;
+
+float hitTolerance(float t)
+{
+   return max(RAYMARCH_MIN_HIT, RAYMARCH_HIT_FRACTION * min(t, ray_precision_limit));
 }
 
 float raymarch(vec3 ro, vec3 rd, float t_min, float t_max)
@@ -93,8 +135,8 @@ float raymarch(vec3 ro, vec3 rd, float t_min, float t_max)
    float t = t_min;
    for (int i = 0; i < RAYMARCH_MAX_STEPS; i++)
    {
-      float d = map(ro + rd * t);
-      if (abs(d) < max(RAYMARCH_MIN_HIT, RAYMARCH_HIT_FRACTION * t))
+      float d = marchDistance(ro + rd * t);
+      if (abs(d) < hitTolerance(t))
       {
          return t;
       }
@@ -110,39 +152,68 @@ float raymarch(vec3 ro, vec3 rd, float t_min, float t_max)
 vec3 sceneNormal(vec3 p, float t)
 {
    // tetrahedron sampling: four map() calls instead of six
-   float e = max(0.0005 * t, 0.001);
+   float e = max(0.0005 * min(t, ray_precision_limit), 0.001);
    // a loop the compiler cannot unroll, so map() is inlined once here instead of four times (iq's trick);
    // the directions are (1,-1,-1), (-1,-1,1), (-1,1,-1), (1,1,1)
+   COST_ENTER(2);
    vec3 n = vec3(0.0);
    for (int i = SHADING_ZERO; i < 4; i++)
    {
       vec3 k = 2.0 * vec3(((i + 3) >> 1) & 1, (i >> 1) & 1, i & 1) - 1.0;
       n += k * map(p + k * e);
    }
+   COST_LEAVE;
    return normalize(n);
 }
 
 float ambientOcclusion(vec3 p, vec3 n)
 {
+   COST_ENTER(2);
    float occlusion = 0.0;
    float falloff = 1.0;
    for (int i = SHADING_ZERO + 1; i <= 5; i++)
    {
       float h = 0.8 * float(i);  // millimetres
-      occlusion += (h - map(p + n * h)) * falloff;
+      occlusion += (h - occlusionDistance(p + n * h)) * falloff;
       falloff *= 0.7;
    }
+   COST_LEAVE;
    return clamp(1.0 - 0.18 * occlusion, 0.0, 1.0);
 }
 
-float hitTolerance(float t)
+// where a shadow ray starts: off the surface by more than the stored field may be wrong when it reads only that
+float shadowStart(float hit_tolerance)
 {
-   return max(RAYMARCH_MIN_HIT, RAYMARCH_HIT_FRACTION * t);
+   float start = max(0.05, 4.0 * hit_tolerance);
+#ifdef BAKED_DISTANCE
+   if (bakeEnabled())
+   {
+      start = max(start, 2.0 * bake_limits.y);
+   }
+#endif
+   return start;
 }
 
 // from a hit at t, steps through the solid behind it (negative distance) and returns where the ray is out again
 float passThrough(vec3 ro, vec3 rd, float t, float t_max)
 {
+#ifdef BAKED_DISTANCE
+   // in the fast mode each step goes the whole distance to the surface plus the tolerance, so the march ends in a few
+   // steps instead of creeping up to the exit; the stored field cannot be used here, a pane is thinner than its spacing
+   if (bakeEnabled())
+   {
+      for (int i = 0; i < 96; i++)
+      {
+         float d = map(ro + rd * t);
+         if ((d > 2.0 * hitTolerance(t)) || (t > t_max))
+         {
+            break;
+         }
+         t += abs(d) + hitTolerance(t);
+      }
+      return t;
+   }
+#endif
    for (int i = 0; i < 96; i++)
    {
       float d = map(ro + rd * t);
@@ -163,6 +234,7 @@ float softShadow(vec3 ro, vec3 rd, float t_min, float t_max, float sharpness)
    // inside it, every step paid for the code of the whole surface function.
    // sharpness is how far away the light is over how large it is: a big or near lamp gives a small value and a
    // wide, soft penumbra (see shadowSharpness).
+   COST_ENTER(1);
    float penumbra = 1.0;
    float light = 1.0;
    float t = t_min;
@@ -172,13 +244,18 @@ float softShadow(vec3 ro, vec3 rd, float t_min, float t_max, float sharpness)
       bool hit = false;
       for (; steps < 64; steps++)
       {
-         float h = map(ro + rd * t);
+         bool measured;
+         float h = shadowDistance(ro + rd * t, measured);
          if (h < hitTolerance(t))
          {
             hit = true;
             break;
          }
-         penumbra = min(penumbra, sharpness * h / t);
+         // a mere bound on the distance would darken the penumbra where nothing is near
+         if (measured)
+         {
+            penumbra = min(penumbra, sharpness * h / t);
+         }
          t += clamp(h, 0.05, 20.0);
          if ((penumbra < 0.002) || (t > t_max))
          {
@@ -193,6 +270,7 @@ float softShadow(vec3 ro, vec3 rd, float t_min, float t_max, float sharpness)
       float transmission = (layer < SEE_THROUGH_SHADOW_LAYERS) ? mapSurface(ro + rd * t).transmission : 0.0;
       if (transmission <= 0.0)
       {
+         COST_LEAVE;
          return 0.0;
       }
       light *= transmission * 0.85;
@@ -203,6 +281,7 @@ float softShadow(vec3 ro, vec3 rd, float t_min, float t_max, float sharpness)
          break;
       }
    }
+   COST_LEAVE;
    return clamp(penumbra, 0.0, 1.0) * light;
 }
 
@@ -337,7 +416,7 @@ vec3 lightModel(vec3 p, vec3 n, vec3 rd, Surface s, bool draft, float hit_tolera
       float key_ndl = max(dot(n, DEFAULT_KEY_DIRECTION), 0.0);
       if (key_ndl > 0.0)
       {
-         float shadow = draft ? 1.0 : softShadow(p + n * 0.01, DEFAULT_KEY_DIRECTION, max(0.05, 4.0 * hit_tolerance), 1000.0, 10.0);
+         float shadow = draft ? 1.0 : softShadow(p + n * 0.01, DEFAULT_KEY_DIRECTION, shadowStart(hit_tolerance), 1000.0, 10.0);
          color += brdfLight(n, v, DEFAULT_KEY_DIRECTION, f0, albedo, roughness, ndv, key_ndl) * shadow * vec3(1.0, 0.96, 0.9) * 2.6;
       }
       float fill_ndl = max(dot(n, DEFAULT_FILL_DIRECTION), 0.0);
@@ -350,7 +429,7 @@ vec3 lightModel(vec3 p, vec3 n, vec3 rd, Surface s, bool draft, float hit_tolera
    {
       for (int i = SHADING_ZERO; i < SCENE_LIGHT_COUNT; i++)
       {
-         SceneLight light = SCENE_LIGHTS[i];
+         SceneLight light = sceneLight(i);
          vec3 to_light;
          float attenuation;
          sampleLight(light, p, to_light, attenuation);
@@ -369,7 +448,7 @@ vec3 lightModel(vec3 p, vec3 n, vec3 rd, Surface s, bool draft, float hit_tolera
             // the ray stops at the light for a lamp; a parallel light reaches the whole scene
             float distance = length(light.position - p);
             float far = (light.type == 0) ? 1000.0 : max(distance - 1.0, 0.0);
-            shadow = softShadow(p + n * 0.01, to_light, max(0.05, 4.0 * hit_tolerance), far, shadowSharpness(light, distance));
+            shadow = softShadow(p + n * 0.01, to_light, shadowStart(hit_tolerance), far, shadowSharpness(light, distance));
          }
          color += brdfLight(n, v, to_light, f0, albedo, roughness, ndv, ndl) * light.color * light.intensity * attenuation * shadow;
       }
@@ -428,10 +507,12 @@ vec3 shadeHit(vec3 ro, vec3 rd, float t, float t_max, vec3 n, Surface s, out vec
       // Approximate a parallel-sided pane: restore the incident direction at the exit.
       vec3 inside = draft ? rd : refract(rd, faceforward(n, rd, n), 1.0 / 1.12);
       // Retain camera distance for the hit tolerance, including at the entry point.
+      COST_ENTER(3);
       float thickness = passThrough(ro + (rd - inside) * t, inside, t, t_max) - t;
       ro += (inside - rd) * thickness;
       float exit_t = t + thickness;
       t = raymarch(ro, rd, exit_t, t_max);
+      COST_LEAVE;
       // A pane and an opaque solid can share one continuous negative interval.
       // On a miss, check the far boundary before showing the background through it.
       bool missed = t < 0.0;

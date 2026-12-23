@@ -42,14 +42,35 @@ smoothness and rounding in the point list.
 ![Editing the wing outline in the Top view](docs/images/toy_plane_outline.png)
 
 **Paint with material layers.** The hull is dark blue with a cream stripe: a second Basic layer masked
-by height. Each layer has its own look, mask and Space.
+by height. Each layer has its own look, mask and Space. The Add layer and Material menus
+show each preset on a sphere. The larger sphere in Modify previews all enabled layers together.
+Hover to enlarge it, drag to rotate the view and double-click to reset.
 
 ![The hull's material layers in the Modify panel](docs/images/toy_plane_materials.png)
+
+**Apply an image texture.** In Modify, select a material layer and expand **Image texture**.
+Load a PNG, JPEG or BMP. Triplanar mapping blends three projections around the shape.
+For a label, add a layer, choose Front, Side or Top and turn off Repeat. Adjust width and
+offsets in millimetres, angle in degrees and opacity. Transparent pixels reveal the underlying
+layer or the base material. A planar image projects through the object. Use a mask to limit it
+to one face.
+
+Images are embedded in the scene. The viewport supports 14 distinct images, each up to
+16 MiB, 16 megapixels and 8192 pixels per side. Shadertoy and mesh exports omit image textures.
 
 **Draft or full shading.** Draft shading (D) skips shadows and ambient occlusion and looks through
 one glass layer. Full shading adds a small refractive shift through the glass.
 
 ![Draft shading on the left, full shading on the right](docs/images/toy_plane_draft_vs_full.png)
+
+**Fast or Full drawing.** Fast, the default in the toolbar, stores the scene's distances once the
+scene stops changing for a moment. Rays then skip quickly through empty space, so big scenes like
+the plane draw about twice as fast. Full computes every part at every step. While you drag, both
+compute exactly. `isoform_cli render` draws Fast too; add `--exact` for Full, or `--cost` for a
+heat map of where the drawing time goes.
+
+If the graphics driver builds a wrong shader for a very large scene, the model shows magenta and
+the viewport says so, instead of drawing it black. `isoform_cli render` then fails with a message.
 
 **Light the scene.** The Lights section of the Create panel adds a Sun, an Omni or a Spot, named
 after the standard lights of 3ds Max. A new light starts above the middle of the view and shines
@@ -213,6 +234,11 @@ $env:ISOFORM_SNAPSHOT_TOOL = 'create:box'
 $env:ISOFORM_SNAPSHOT_MOUSE = ('0.4,0.5,0;' * 80) + '0.4,0.5,1;0.6,0.6,1;0.6,0.6,0;0.6,0.4,0;0.6,0.4,1;0.6,0.4,0'
 isoform.exe
 ```
+
+The picture is saved after `ISOFORM_SNAPSHOT_FRAMES` frames (30 by default), but not before the
+editor has settled: the shader is built, the model is measured (so a zoom has framed it) and the
+viewport picture is smooth. After five minutes it is saved anyway. The README pictures are taken
+this way by `python tools/take_readme_pictures.py`.
 
 `link_status_ms` measures time spent querying link status on the main thread.
 It can overlap `finish_ms` or `bounds_ms`. For a separate diagnostic run, set

@@ -53,6 +53,28 @@ std::vector<int> childIds(const SceneObject& group)
 }
 }  // namespace
 
+TEST_CASE(imageLayersRoundTripAndUpdateLive)
+{
+   Fixture f;
+   auto id = f.addShape(*f.box);
+   auto& layer = f.scene.find(id)->material.emplace_back();
+   layer.look = NodeInstance::fromType(*f.library.find("basic"));
+   layer.image = {std::make_shared<const std::string>("\0\xff\x01", 3), "logo.png", 2, 35, 90, 3, -2, 0.7f, false};
+   auto saved = sceneToJson(f.scene, f.library);
+   Scene copy;
+   std::string error;
+   CHECK(sceneFromJson(saved, f.library, copy, error));
+   CHECK(sceneToJson(copy, f.library) == saved);
+   const auto before = generateSceneCode(copy, f.library, ParameterBinding::Live);
+   CHECK(before.images.size() == 1);
+   CHECK(before.errors.empty());
+   layer.image.angle = 15;
+   const auto after = generateSceneCode(f.scene, f.library, ParameterBinding::Live);
+   CHECK(before.code == after.code);
+   CHECK(before.parameters != after.parameters);
+   CHECK(!generateSceneCode(f.scene, f.library, ParameterBinding::Baked).errors.empty());
+}
+
 TEST_CASE(referenceImagesRoundTripOutsideTheModel)
 {
    Fixture f;
@@ -325,6 +347,82 @@ TEST_CASE(outlinePointsAreSavedAndEditedWithoutRecompiling)
    CHECK(generateSceneCode(f.scene, f.library, ParameterBinding::Live).code == curved.code);
 }
 
+TEST_CASE(outlineInsertSplitsBezierEdgesWithoutChangingTheCurve)
+{
+   // a corner, a cubic edge to the next corner, and two straight edges back
+   const std::vector<glm::vec3> base = {
+      {0.0f, 0.0f, 0.0f},
+      {10.0f, -20.0f, outlinecurve::handle},
+      {20.0f, -20.0f, outlinecurve::handle},
+      {30.0f, 0.0f, 0.0f},
+      {30.0f, 30.0f, 0.0f},
+      {0.0f, 30.0f, 0.0f}
+   };
+   const auto before = outlinecurve::pieces(base);
+   const auto sameCurve = [&](const std::vector<glm::vec3>& other)
+   {
+      const auto pieces = outlinecurve::pieces(other);
+      for (int x = 0; x <= 30; x += 2)
+      {
+         for (int y = -10; y <= 30; y += 2)
+         {
+            const glm::vec2 p(static_cast<float>(x), static_cast<float>(y));
+            if (std::abs(outlinecurve::signedDistance(before, p) - outlinecurve::signedDistance(pieces, p)) > 0.2f)
+            {
+               return false;
+            }
+         }
+      }
+      return true;
+   };
+
+   // clicking the cubic edge near its middle splits it at the nearest curve point and keeps the shape
+   auto points = base;
+   const int index = outlinecurve::insertOnEdge(points, 0, {15.0f, -15.0f});
+   CHECK(index == 3);
+   if (index >= 0)
+   {
+      CHECK(points[static_cast<std::size_t>(index)].z != outlinecurve::handle);
+      CHECK(glm::length(glm::vec2(points[static_cast<std::size_t>(index)]) - glm::vec2(15.0f, -15.0f)) < 2.0f);
+   }
+   CHECK(points.size() == base.size() + 3);
+   CHECK(sameCurve(points));
+
+   // the halfway insert on a curved edge also keeps the shape, at the middle of the curve
+   auto halfway = base;
+   const int middle = outlinecurve::insertHalfway(halfway, 0);
+   CHECK(middle == 3);
+   if (middle >= 0)
+   {
+      CHECK(std::abs(glm::vec2(halfway[static_cast<std::size_t>(middle)]).x - 15.0f) < 0.01f);
+      CHECK(std::abs(glm::vec2(halfway[static_cast<std::size_t>(middle)]).y - (-15.0f)) < 0.01f);
+   }
+   CHECK(sameCurve(halfway));
+
+   // a quadratic edge splits into two quadratic edges
+   const std::vector<glm::vec3> quadratic = {
+      {0.0f, 0.0f, 0.0f}, {15.0f, 15.0f, outlinecurve::handle}, {30.0f, 0.0f, 0.0f}, {15.0f, -10.0f, 0.0f}
+   };
+   const auto before_quad = outlinecurve::pieces(quadratic);
+   auto split = quadratic;
+   const int quad_index = outlinecurve::insertOnEdge(split, 0, {15.0f, 7.5f});
+   CHECK(quad_index == 2);
+   CHECK(split.size() == quadratic.size() + 2);
+   if (quad_index >= 0)
+   {
+      const auto pieces = outlinecurve::pieces(split);
+      CHECK(std::abs(outlinecurve::signedDistance(pieces, {15.0f, 7.5f})) < 0.05f);
+      CHECK(std::abs(outlinecurve::signedDistance(before_quad, {15.0f, 7.5f})) < 0.05f);
+      CHECK(std::abs(outlinecurve::signedDistance(pieces, {5.0f, 5.0f}) - outlinecurve::signedDistance(before_quad, {5.0f, 5.0f})) < 0.2f);
+   }
+
+   // a straight edge still takes the point where it was clicked
+   auto straight = base;
+   const int straight_index = outlinecurve::insertOnEdge(straight, 3, {30.0f, 12.0f});
+   CHECK(straight_index == 4);
+   CHECK(straight[4] == glm::vec3(30.0f, 12.0f, outlinecurve::smooth));
+}
+
 TEST_CASE(smoothOutlinePointsLieOnTheOutline)
 {
    // a rounded corner pulls the outline inside its point; a smooth point keeps it there
@@ -539,6 +637,45 @@ TEST_CASE(lightsReachTheShaderWithAShadowLimit)
    CHECK(generated.code.find("float obj_" + std::to_string(sun)) == std::string::npos);
    CHECK(generated.code.find("float obj_" + std::to_string(hidden)) == std::string::npos);
    CHECK(generated.code.find("float obj_" + std::to_string(shape)) != std::string::npos);
+}
+
+TEST_CASE(lightsBeyondTheLimitAreAWarningNotAnError)
+{
+   Fixture f;
+   for (int i = 0; i <= Light::max_in_scene; ++i)
+   {
+      f.scene.insert(f.scene.makeLight(LightType::Point), 0, i + 1);
+   }
+   const auto generated = generateSceneCode(f.scene, f.library, ParameterBinding::Baked);
+   // lights left out are a note for the user, not a reason to stop a print export
+   CHECK(generated.errors.empty());
+   CHECK(generated.warnings.size() == 1);
+}
+
+TEST_CASE(liveLightEditsKeepTheShaderCode)
+{
+   Fixture f;
+   Scene& scene = f.scene;
+   f.addShape(*f.box);
+   const auto lamp = scene.insert(scene.makeLight(LightType::Point), 0, 1);
+   scene.insert(scene.makeLight(LightType::Directional), 0, 2);
+   const auto before = generateSceneCode(scene, f.library, ParameterBinding::Live);
+   CHECK(before.errors.empty());
+   // live lights sit in the parameter buffer, read through sceneLight(i); their values are not in the code
+   CHECK(before.code.find("SceneLight sceneLight(int i)") != std::string::npos);
+   CHECK(before.code.find("SCENE_LIGHTS") == std::string::npos);
+
+   // moving, recolouring or brightening a light only changes parameter values, not the code
+   scene.find(lamp)->transform.position = glm::vec3(40.0f, 12.0f, 30.0f);
+   scene.find(lamp)->light.color = glm::vec3(1.0f, 0.2f, 0.1f);
+   scene.find(lamp)->light.intensity = 2.5f;
+   const auto after = generateSceneCode(scene, f.library, ParameterBinding::Live);
+   CHECK(after.code == before.code);
+   CHECK(after.parameters != before.parameters);
+
+   // the light count is still part of the code
+   scene.insert(scene.makeLight(LightType::Spot), 0, 3);
+   CHECK(generateSceneCode(scene, f.library, ParameterBinding::Live).code != before.code);
 }
 
 TEST_CASE(sceneCheckNamesHandWrittenMistakes)

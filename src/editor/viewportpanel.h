@@ -81,15 +81,14 @@ private:
       Click,
    };
 
-   void updateScene(EditorContext& context);
+   void updateScene(EditorContext& context, bool gizmo_changed = false);
    void drawContents(EditorContext& context);
    void handleMouse(EditorContext& context, const glm::vec2& origin, const glm::vec2& size, bool gizmo_hovered);
    bool drawGizmo(EditorContext& context, const glm::vec2& origin, const glm::vec2& size);
-   void drawViewCube(const glm::vec2& origin, const glm::vec2& size);
-   void faceView(const glm::vec3& normal);
    void frameBounds(const Bounds& bounds);
    void frameObject(EditorContext& context, int id);
    void keepModelInReach();
+   void updateBakedDistances(EditorContext& context, bool dragging);
    bool modelOutOfView() const;
    void drawBringBack(EditorContext& context, const glm::vec2& origin, const glm::vec2& size);
    void acceptDrop(EditorContext& context);
@@ -101,6 +100,9 @@ private:
    glm::ivec2 toPixels(const glm::vec2& point) const;
 
    ViewportRenderer _renderer;
+   GeneratedScene _bake_scene;  //!< the scene last asked for, to store its distances once it stops changing
+   bool _bake_wanted = false;
+   double _bake_after = 0.0;  //!< ImGui time from which the store may be made
    ReferenceImages _references;
    std::array<OrbitCamera, 4> _cameras;
    int _active = 0;
@@ -109,6 +111,7 @@ private:
    int _scene_revision = -1;
    int _scene_generation = -1;
    std::string _scene_error;
+   std::string _shading_warning;      //!< set while the program in use shades pixels wrongly (see pollShadingFailures)
    std::string _generator_errors;     //!< problems of the requested scene code, shown once it is in use
    std::optional<int> _zoom_pending;  //!< zoom extents waits for the measured boxes instead of measuring itself
    Drag _drag = Drag::None;
@@ -123,10 +126,12 @@ private:
    const SceneBounds* _bounds = nullptr;
    std::optional<Bounds> _model_box;  //!< the last complete box around the scene, kept while objects are re-measured
    bool _waiting_for_bounds = false;
+   bool _measuring_opened_scene = false;  //!< only the grid shows until the opened scene's objects are measured
    std::vector<ScriptedMouse> _script;
    std::size_t _script_step = 0;
    bool _script_down = false;
    bool _cube_dragged = false;
+   bool _swallow_click = false;  //!< the click that made a view active must not also act in it
 };
 
 #endif  // VIEWPORTPANEL_H

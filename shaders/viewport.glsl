@@ -13,11 +13,32 @@ uniform int u_hovered_id;
 uniform int u_draft;  // 1: quick shading while modelling (see shadeDraft)
 uniform vec2 u_jitter;  // offset of this sample from the pixel centre, in pixels; the samples are averaged
 
+// Counts the model's pixels whose shading came out NaN or infinite. Only a wrongly compiled program does that, and the
+// GL reports nothing then, so the renderer reads this count to tell the user instead of showing a black model.
+layout(std430, binding = 1) buffer ShadingFailures
+{
+   uint shading_failures;
+};
+
 const float NO_HIT = -1.0;
+
+#ifdef COST_VIEW
+uniform int u_cost_stage;  // -1: every evaluation; 0..3: one kind (see cost_stage)
+uniform int u_cost_parts;  // 1: colour by parts computed instead of scene evaluations
+uniform int u_cost_sample_spacing;  // every this many pixels in x and y adds to cost_per_part; 0 for none
+
+// a colour ramp from blue (one) over green and yellow to red (2^top_exponent or more), on a log scale
+vec3 costColor(uint count, float top_exponent)
+{
+   float x = clamp(log2(float(count) + 1.0) / top_exponent, 0.0, 1.0);
+   return clamp(vec3(1.5 - abs(4.0 * x - 3.0), 1.5 - abs(4.0 * x - 2.0), 1.5 - abs(4.0 * x - 1.0)), 0.0, 1.0);
+}
+#endif
 
 const vec3 SELECTION_TINT = vec3(1.0, 0.55, 0.12);
 const float SELECTION_TINT_AMOUNT = 0.35;
 const float HOVER_BRIGHTEN = 0.12;
+const vec3 SHADING_FAILURE_COLOR = vec3(1.0, 0.0, 1.0);  // marks the pixels counted in shading_failures
 
 const float GRID_MAJOR_EVERY = 10.0;
 const vec3 GRID_MINOR_COLOR = vec3(0.55, 0.57, 0.62);
@@ -79,6 +100,14 @@ GridCoverage gridCoverage(vec2 ground, float ground_distance, float camera_heigh
    return coverage;
 }
 
+// returns true when every component is a number; tests the exponent bits, which fast-math compilers cannot assume away
+bool isFinite(vec3 v)
+{
+   const uint exponent = 0x7f800000u;
+   uvec3 bits = floatBitsToUint(v) & exponent;
+   return all(notEqual(bits, uvec3(exponent)));
+}
+
 // blends the grid over a display colour
 vec3 drawGrid(vec3 color, GridCoverage coverage)
 {
@@ -95,6 +124,12 @@ void main()
    vec2 ndc = (gl_FragCoord.xy + u_jitter) / u_resolution * 2.0 - 1.0;
    vec4 near_point = u_inverse_view_projection * vec4(ndc, -1.0, 1.0);
    vec4 far_point = u_inverse_view_projection * vec4(ndc, 1.0, 1.0);
+   // Orthographic zoom stays fixed when the editor moves the eye back to
+   // accommodate unknown bounds. Two NDC units span the visible height.
+   if (u_inverse_view_projection[2].w == 0.0)
+   {
+      ray_precision_limit = 2.0 * length(u_inverse_view_projection[1].xyz);
+   }
    vec3 ro = near_point.xyz / near_point.w;
    vec3 ray = far_point.xyz / far_point.w - ro;
    float t_max = length(ray);
@@ -106,6 +141,9 @@ void main()
    bool grid_visible = (u_show_grid != 0) && (t_ground > 0.0) && (t_ground < t_max);
    GridCoverage grid = gridCoverage(ground, t_ground, abs(ro.z));
 
+#ifdef COST_VIEW
+   cost_sampled = (u_cost_sample_spacing > 0) && all(equal(ivec2(gl_FragCoord.xy) % u_cost_sample_spacing, ivec2(0)));
+#endif
 #ifdef GRID_ONLY
    float t = NO_HIT;
 #else
@@ -133,6 +171,11 @@ void main()
          grid_weight = behind;
       }
       color = toDisplay(lit + behind * background(rd));
+      if (!isFinite(n) || !isFinite(lit) || !isFinite(behind))
+      {
+         atomicAdd(shading_failures, 1u);
+         color = SHADING_FAILURE_COLOR;
+      }
       if ((id == u_hovered_id) && (id != u_selected_id))
       {
          color = mix(color, vec3(1.0), HOVER_BRIGHTEN);
@@ -151,4 +194,12 @@ void main()
 
    out_color = vec4(color, 1.0);
    out_pick = vec4(object_id, t, 0.0, 0.0);
+#ifdef COST_VIEW
+   uint calls = (u_cost_stage < 0) ? (cost_calls[0] + cost_calls[1] + cost_calls[2] + cost_calls[3]) : cost_calls[u_cost_stage];
+   uint parts = (u_cost_stage < 0) ? (cost_parts[0] + cost_parts[1] + cost_parts[2] + cost_parts[3]) : cost_parts[u_cost_stage];
+   // evaluations reach red at 4096, parts (a few dozen per evaluation) at 65536
+   out_color = vec4((u_cost_parts != 0) ? costColor(parts, 16.0) : costColor(calls, 12.0), 1.0);
+   out_pick.z = float(calls);
+   out_pick.w = float(parts);
+#endif
 }

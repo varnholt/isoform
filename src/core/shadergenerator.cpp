@@ -39,7 +39,51 @@ constexpr auto full_precision = 9;     // digits that always give back the same 
 // let the box cut into the object
 constexpr auto bounds_padding_fraction = 0.02f;
 constexpr auto bounds_padding_mm = 0.01f;
+// the cost view's counters (COST_VIEW, see ViewportSettings::cost_stage)
+constexpr auto cost_declarations =
+   "#ifdef COST_VIEW\n"
+   "int cost_stage = 0;  // what map() is evaluated for: 0 view ray, 1 shadow, 2 normal and occlusion, 3 glass\n"
+   "uint cost_calls[4] = uint[4](0u, 0u, 0u, 0u);\n"
+   "uint cost_parts[4] = uint[4](0u, 0u, 0u, 0u);  // parts computed, by the same kinds\n"
+   "bool cost_sampled = false;  // this pixel adds its parts to cost_per_part\n"
+   "// for object id i: [2i] how often it was computed, [2i + 1] the GPU clock ticks it took, in units of 2^COST_TIME_SHIFT\n"
+   "layout(std430, binding = 3) buffer CostPerPart\n{\n   uint cost_per_part[];\n};\n"
+   "const int COST_TIME_SHIFT = 6;\n"
+   "#endif\n\n";
+// the outline's pieces, built from its points on the CPU (outlinecurve::pieces) with a bounding circle each
+constexpr auto point_list_piece_code = R"(int pointListPieceCount(int list)
+{
+   return int(SOURCE[int(SOURCE[list + 1] + 0.5)] + 0.5);
+}
+
+void pointListPiece(int list, int i, out vec2 start, out vec2 tangent, out vec2 end, out vec3 bound)
+{
+   int k = int(SOURCE[list + 1] + 0.5) + 1 + 9 * i;
+   start = vec2(SOURCE[k], SOURCE[k + 1]);
+   tangent = vec2(SOURCE[k + 2], SOURCE[k + 3]);
+   end = vec2(SOURCE[k + 4], SOURCE[k + 5]);
+   bound = vec3(SOURCE[k + 6], SOURCE[k + 7], SOURCE[k + 8]);
+}
+
+)";
+
+// with COST_VIEW defined, map() counts its evaluations per pixel for the viewport's cost view
+constexpr auto cost_count = "#ifdef COST_VIEW\n   cost_calls[cost_stage]++;\n#endif\n";
 constexpr auto lift_entry = "lift";
+
+// with COST_VIEW defined, a part's distance function counts that it was computed, per pixel, and on sampled pixels
+// also per part with the time it took (see CostPerPart)
+std::string costPartStart(int object_id)
+{
+   return "#ifdef COST_VIEW\n   cost_parts[cost_stage]++;\n   if (cost_sampled) atomicAdd(cost_per_part[" + std::to_string(2 * object_id) +
+          "], 1u);\n   uint cost_started = clock2x32ARB().x;\n#endif\n";
+}
+
+std::string costPartEnd(int object_id)
+{
+   return "#ifdef COST_VIEW\n   if (cost_sampled) atomicAdd(cost_per_part[" + std::to_string(2 * object_id + 1) +
+          "], (clock2x32ARB().x - cost_started) >> COST_TIME_SHIFT);\n#endif\n";
+}
 constexpr auto profile_function = "profile";
 /// \brief the prefix of a node kind's renamed entry functions and the entry functions it may define.
 struct EntryNames
@@ -328,44 +372,7 @@ std::string vec3Literal(const glm::vec3& value)
    return "vec3(" + floatLiteral(value.x) + ", " + floatLiteral(value.y) + ", " + floatLiteral(value.z) + ")";
 }
 
-/// \brief GLSL for the scene lights: the struct, the count and the array; always at least one entry so it compiles.
-std::string lightCode(const std::vector<CollectedLight>& lights)
-{
-   std::string code =
-      "struct SceneLight\n"
-      "{\n"
-      "   int type;\n"
-      "   vec3 position;\n"
-      "   vec3 direction;\n"
-      "   vec3 color;\n"
-      "   float intensity;\n"
-      "   float range;\n"
-      "   float cos_hotspot;\n"
-      "   float cos_falloff;\n"
-      "   float softness;\n"
-      "   bool cast_shadows;\n"
-      "};\n\n";
-   code += "const int SCENE_LIGHT_COUNT = " + std::to_string(lights.size()) + ";\n";
-   code += "const SceneLight SCENE_LIGHTS[" + std::to_string(std::max<std::size_t>(lights.size(), 1)) + "] = SceneLight[" +
-           std::to_string(std::max<std::size_t>(lights.size(), 1)) + "](\n";
-   if (lights.empty())
-   {
-      code += "   SceneLight(0, vec3(0.0), vec3(0.0, 0.0, -1.0), vec3(1.0), 1.0, 1.0, 0.0, 0.0, 10.0, false)\n";
-   }
-   for (std::size_t i = 0; i < lights.size(); ++i)
-   {
-      const auto& light = lights[i];
-      const auto type = static_cast<int>(light.light.type);
-      const auto c = light.light.color;
-      code += "   SceneLight(" + std::to_string(type) + ", " + vec3Literal(light.position) + ", " + vec3Literal(light.direction) + ", " +
-              vec3Literal(c) + ", " + floatLiteral(light.light.intensity) + ", " + floatLiteral(light.light.range) + ", " +
-              floatLiteral(std::cos(glm::radians(light.light.hotspot_degrees))) + ", " +
-              floatLiteral(std::cos(glm::radians(light.light.falloff_degrees))) + ", " + floatLiteral(light.light.softness) + ", " +
-              (light.casts_shadow ? "true" : "false") + ")" + ((i + 1 < lights.size()) ? ",\n" : "\n");
-   }
-   code += ");\n\n";
-   return code;
-}
+constexpr auto light_float_stride = 16;  // floats per light in the live parameter buffer
 
 /// \brief finds the chain of objects from the root down to an id.
 bool findPath(const SceneObject& object, int id, std::vector<const SceneObject*>& path)
@@ -427,6 +434,15 @@ public:
          "struct Surface\n{\n   float distance;\n   vec3 color;\n   float roughness;\n   float metallic;\n   vec3 emission;\n   "
          "float transmission;\n   float object_id;\n};\n\n";
       code += embeddedText("shaders/surface.glsl") + "\n";
+      code += embeddedText("shaders/sdf.glsl") + "\n";
+      if (!_images.empty())
+      {
+         code += embeddedText("shaders/image_mapping.glsl") + "\n";
+         for (size_t i = 0; i < _images.size(); ++i)
+         {
+            code += "layout(binding = " + std::to_string(i + 2) + ") uniform sampler2D layer_image_" + std::to_string(i) + ";\n";
+         }
+      }
       code += preludeCode();
       code += pointListCode();
       code += libraryCode();
@@ -435,7 +451,7 @@ public:
       collectLights(root, glm::mat4(1.0f), true, lights, skipped_lights);
       if (skipped_lights > 0)
       {
-         _errors.push_back(
+         _warnings.push_back(
             std::to_string(skipped_lights) + " light(s) are left out: a scene shines with at most " + std::to_string(Light::max_in_scene) +
             " lights"
          );
@@ -445,7 +461,7 @@ public:
       code += _objects_code;
       // skipped members measure their distance from the world point, which nested objects only see in local space
       const std::string remember_point = (_bounds != nullptr) ? "   world_point = p;\n" : "";
-      code += "float map(vec3 p)\n{\n" + remember_point + "   return " +
+      code += "float map(vec3 p)\n{\n" + std::string(costLive() ? cost_count : "") + remember_point + "   return " +
               (root_included ? ("obj_" + root_name + "(p)") : std::string(empty_distance)) + ";\n}\n\n";
       code += "Surface mapSurface(vec3 p)\n{\n" + remember_point + "   surface_world = p;\n   return " +
               (root_included ? ("objs_" + root_name + "(p)") : std::string(empty_surface)) + ";\n}\n";
@@ -453,28 +469,37 @@ public:
       GeneratedScene result;
       result.code = std::move(code);
       result.parameters = std::move(_parameters);
+      result.images = std::move(_images);
       result.errors = std::move(_errors);
+      result.warnings = std::move(_warnings);
       return result;
    }
 
 private:
+   /// \brief true when the code may be built for the viewport's cost view (COST_VIEW): only the viewport's live code
+   /// carries the counters, so exports and the samplers stay as they were.
+   bool costLive() const
+   {
+      return _binding == ParameterBinding::Live;
+   }
+
    std::string preludeCode() const
    {
       // b's material shows by weight w; the id follows whichever operand's surface is closer,
       // so clicking a cut face selects the cutter
-      std::string code =
-         "Surface blendSurfaces(Surface a, Surface b, float d, float w)\n"
-         "{\n"
-         "   Surface s;\n"
-         "   s.distance = d;\n"
-         "   s.color = mix(a.color, b.color, w);\n"
-         "   s.roughness = mix(a.roughness, b.roughness, w);\n"
-         "   s.metallic = mix(a.metallic, b.metallic, w);\n"
-         "   s.emission = mix(a.emission, b.emission, w);\n"
-         "   s.transmission = mix(a.transmission, b.transmission, w);\n"
-         "   s.object_id = (abs(b.distance) < abs(a.distance)) ? b.object_id : a.object_id;\n"
-         "   return s;\n"
-         "}\n\n";
+      std::string code = std::string(costLive() ? cost_declarations : "") +
+                         "Surface blendSurfaces(Surface a, Surface b, float d, float w)\n"
+                         "{\n"
+                         "   Surface s;\n"
+                         "   s.distance = d;\n"
+                         "   s.color = mix(a.color, b.color, w);\n"
+                         "   s.roughness = mix(a.roughness, b.roughness, w);\n"
+                         "   s.metallic = mix(a.metallic, b.metallic, w);\n"
+                         "   s.emission = mix(a.emission, b.emission, w);\n"
+                         "   s.transmission = mix(a.transmission, b.transmission, w);\n"
+                         "   s.object_id = (abs(b.distance) < abs(a.distance)) ? b.object_id : a.object_id;\n"
+                         "   return s;\n"
+                         "}\n\n";
 
       if (_bounds != nullptr)
       {
@@ -495,6 +520,73 @@ private:
          }
          code += "mat4 parameterMatrix(int first)\n{\n   return mat4(" + joined(entries) + ");\n}\n\n";
       }
+      return code;
+   }
+
+   /// \brief GLSL for the scene lights: the struct, the count and sceneLight(i); in Live mode the light values sit in
+   /// fixed slots of the parameter buffer, so moving or changing a light only changes values, not the code.
+   std::string lightCode(const std::vector<CollectedLight>& lights)
+   {
+      std::string code =
+         "struct SceneLight\n"
+         "{\n"
+         "   int type;\n"
+         "   vec3 position;\n"
+         "   vec3 direction;\n"
+         "   vec3 color;\n"
+         "   float intensity;\n"
+         "   float range;\n"
+         "   float cos_hotspot;\n"
+         "   float cos_falloff;\n"
+         "   float softness;\n"
+         "   bool cast_shadows;\n"
+         "};\n\n";
+      code += "const int SCENE_LIGHT_COUNT = " + std::to_string(lights.size()) + ";\n";
+      if (_binding == ParameterBinding::Live)
+      {
+         const auto base = static_cast<int>(_parameters.size());
+         for (const auto& light : lights)
+         {
+            _parameters.push_back(static_cast<float>(static_cast<int>(light.light.type)));
+            _parameters.insert(_parameters.end(), {light.position.x, light.position.y, light.position.z});
+            _parameters.insert(_parameters.end(), {light.direction.x, light.direction.y, light.direction.z});
+            _parameters.insert(_parameters.end(), {light.light.color.x, light.light.color.y, light.light.color.z});
+            _parameters.insert(
+               _parameters.end(),
+               {light.light.intensity,
+                light.light.range,
+                std::cos(glm::radians(light.light.hotspot_degrees)),
+                std::cos(glm::radians(light.light.falloff_degrees)),
+                light.light.softness,
+                light.casts_shadow ? 1.0f : 0.0f}
+            );
+         }
+         const std::string at = std::to_string(base) + " + i * " + std::to_string(light_float_stride);
+         code += "SceneLight sceneLight(int i)\n{\n   int b = " + at +
+                 ";\n   return SceneLight(int(P[b] + 0.5), vec3(P[b + 1], P[b + 2], P[b + 3]), "
+                 "vec3(P[b + 4], P[b + 5], P[b + 6]), vec3(P[b + 7], P[b + 8], P[b + 9]), "
+                 "P[b + 10], P[b + 11], P[b + 12], P[b + 13], P[b + 14], P[b + 15] > 0.0);\n}\n\n";
+         return code;
+      }
+      code += "const SceneLight SCENE_LIGHTS[" + std::to_string(std::max<std::size_t>(lights.size(), 1)) + "] = SceneLight[" +
+              std::to_string(std::max<std::size_t>(lights.size(), 1)) + "](\n";
+      if (lights.empty())
+      {
+         code += "   SceneLight(0, vec3(0.0), vec3(0.0, 0.0, -1.0), vec3(1.0), 1.0, 1.0, 0.0, 0.0, 10.0, false)\n";
+      }
+      for (std::size_t i = 0; i < lights.size(); ++i)
+      {
+         const auto& light = lights[i];
+         const auto type = static_cast<int>(light.light.type);
+         const auto c = light.light.color;
+         code += "   SceneLight(" + std::to_string(type) + ", " + vec3Literal(light.position) + ", " + vec3Literal(light.direction) + ", " +
+                 vec3Literal(c) + ", " + floatLiteral(light.light.intensity) + ", " + floatLiteral(light.light.range) + ", " +
+                 floatLiteral(std::cos(glm::radians(light.light.hotspot_degrees))) + ", " +
+                 floatLiteral(std::cos(glm::radians(light.light.falloff_degrees))) + ", " + floatLiteral(light.light.softness) + ", " +
+                 (light.casts_shadow ? "true" : "false") + ")" + ((i + 1 < lights.size()) ? ",\n" : "\n");
+      }
+      code += ");\n\n";
+      code += "SceneLight sceneLight(int i)\n{\n   return SCENE_LIGHTS[i];\n}\n\n";
       return code;
    }
 
@@ -519,30 +611,50 @@ private:
          code += "const float point_lists[" + size + "] = float[" + size + "](" + joined(numbers) + ");\n\n";
       }
       code += "int pointListCount(int list)\n{\n   return int(" + source + "[list] + 0.5);\n}\n\n";
-      code += "vec3 pointListPoint(int list, int i)\n{\n   int k = list + 1 + 3 * i;\n   return vec3(" + source + "[k], " + source +
+      code += "vec3 pointListPoint(int list, int i)\n{\n   int k = list + 2 + 3 * i;\n   return vec3(" + source + "[k], " + source +
               "[k + 1], " + source + "[k + 2]);\n}\n\n";
+      code += std::regex_replace(std::string(point_list_piece_code), std::regex("SOURCE"), source);
       return code;
    }
 
-   /// \brief returns the number that starts a point list: its count, then x, y and rounding per point. Live mode
-   /// keeps room for max_list_points, so moving, adding and removing points only changes values, never the code.
-   /// A list with Bezier handles keeps room for all of them flattened, so only its first handle changes the code.
+   /// \brief returns the number that starts a point list: its count and where its pieces start, then x, y and rounding
+   /// per point; where the pieces start their count, then per piece its start, tangent, end and bounding circle
+   /// (outlinecurve::pieces, outlinecurve::boundingCircle), so the shader does not build them for every evaluation.
+   /// Live mode keeps room for max_list_points, so moving, adding and removing points only changes values, never the
+   /// code. A list with Bezier handles keeps room for all of them flattened, so only its first handle changes the code.
    std::string pointList(const std::vector<glm::vec3>& points)
    {
+      constexpr int pieces_per_point = 3;  // the biarc into each point and the arc of its rounded corner
+      constexpr std::size_t values_per_piece = 9;
       _uses_point_lists = true;
       const auto flat = outlinecurve::flatten(points);
       const auto count = static_cast<int>(flat.size());
-      auto& target = (_binding == ParameterBinding::Live) ? _parameters : _baked_points;
+      const auto live = (_binding == ParameterBinding::Live);
+      auto& target = live ? _parameters : _baked_points;
       const auto first = target.size();
+      const int capacity =
+         !live ? count : (outlinecurve::hasHandles(points) ? max_list_points * outlinecurve::bezier_steps : max_list_points);
+      const auto pieces_start = first + 2 + 3 * static_cast<std::size_t>(capacity);
       target.push_back(static_cast<float>(count));
+      target.push_back(static_cast<float>(pieces_start));
       for (auto i = 0; i < count; ++i)
       {
          target.insert(target.end(), {flat[i].x, flat[i].y, flat[i].z});
       }
-      if (_binding == ParameterBinding::Live)
+      target.resize(pieces_start, 0.0f);
+      const auto pieces = outlinecurve::pieces(flat);
+      target.push_back(static_cast<float>(pieces.size()));
+      for (const auto& piece : pieces)
       {
-         const int capacity = outlinecurve::hasHandles(points) ? max_list_points * outlinecurve::bezier_steps : max_list_points;
-         target.resize(first + 1 + 3 * capacity, 0.0f);
+         const auto bound = outlinecurve::boundingCircle(piece);
+         target.insert(
+            target.end(),
+            {piece.start.x, piece.start.y, piece.tangent.x, piece.tangent.y, piece.end.x, piece.end.y, bound.x, bound.y, bound.z}
+         );
+      }
+      if (live)
+      {
+         target.resize(pieces_start + 1 + values_per_piece * static_cast<std::size_t>(pieces_per_point * capacity), 0.0f);
       }
       return std::to_string(first);
    }
@@ -757,20 +869,25 @@ private:
       return transformedPoint(glm::inverse(transform.toParent()), "p");
    }
 
-   /// \brief returns the expression that maps the given point by an affine matrix.
+   /// \brief stores an affine matrix in the live buffer and returns its GLSL expression.
+   std::string liveMatrix(const glm::mat4& inverse)
+   {
+      const auto first = _parameters.size();
+      for (auto column = 0; column < 4; ++column)
+      {
+         for (auto row = 0; row < 4; ++row)
+         {
+            _parameters.push_back(inverse[column][row]);
+         }
+      }
+      return "parameterMatrix(" + std::to_string(first) + ")";
+   }
+
    std::string transformedPoint(const glm::mat4& inverse, const std::string& point)
    {
       if (_binding == ParameterBinding::Live)
       {
-         const auto first = _parameters.size();
-         for (auto column = 0; column < 4; ++column)
-         {
-            for (auto row = 0; row < 4; ++row)
-            {
-               _parameters.push_back(inverse[column][row]);
-            }
-         }
-         return "(parameterMatrix(" + std::to_string(first) + ") * vec4(" + point + ", 1.0)).xyz";
+         return "(" + liveMatrix(inverse) + " * vec4(" + point + ", 1.0)).xyz";
       }
 
       // baked code is read by people, so the common cases stay short
@@ -1184,7 +1301,7 @@ private:
          const auto evaluation =
             is_profile ? emitProfile(object, *shape_type, calls_2d, *lift, levels[0])
                        : (entryFunctionName(*shape_type, "sdf") + "(" + levels[0] + makeCall(*shape_type, object.shape).arguments + ")");
-         distance_body = "   float d = " + evaluation + ";\n";
+         distance_body = (costLive() ? costPartStart(object.id) : std::string()) + "   float d = " + evaluation + ";\n";
          surface_body = "   float shape_d = " + evaluation + ";\n" + lookStatements(object, levels[0], world_to_object) +
                         "   Surface s = Surface(shape_d, look.color, look.roughness, look.metallic, look.emission, look.transmission, " +
                         floatLiteral(static_cast<float>(object.id)) + ");\n";
@@ -1205,6 +1322,10 @@ private:
       distance_body += adjustChain(parent_calls, "adjust", parent_levels, "d");
       surface_body += adjustChain(parent_calls, "adjust", parent_levels, "s.distance");
 
+      if (is_shape && costLive())
+      {
+         distance_body += costPartEnd(object.id);
+      }
       _objects_code += "float obj_" + name + "(vec3 p)\n{\n" + points + distance_body + "   return d;\n}\n\n";
       if (!distance_only)
       {
@@ -1254,14 +1375,53 @@ private:
             continue;
          }
          const auto layer_info = info(layer.space);
-         const auto look_call =
-            entryFunctionName(*look_type, "material") + "(" + layer_info + makeCall(*look_type, layer.look).arguments + ")";
+         auto look_call = entryFunctionName(*look_type, "material") + "(" + layer_info + makeCall(*look_type, layer.look).arguments + ")";
+         std::string alpha;
+         const auto& im = layer.image;
+         if (im.bytes)
+         {
+            const auto slot =
+               std::find_if(_images.begin(), _images.end(), [&](const auto& bytes) { return bytes == im.bytes || *bytes == *im.bytes; }) -
+               _images.begin();
+            if (_binding == ParameterBinding::Baked || slot >= 14)
+            {
+               addError(
+                  object,
+                  _binding == ParameterBinding::Baked ? "Image textures require live rendering"
+                                                      : "Image omitted: limit of 14 distinct images reached"
+               );
+            }
+            else
+            {
+               if (slot == static_cast<std::ptrdiff_t>(_images.size()))
+               {
+                  _images.push_back(im.bytes);
+               }
+               const auto scalar = [&](float v) { return parameterValue(amount_spec, glm::vec3(v)); };
+               std::string normal = "surface_normal";
+               if (layer.space != MaterialSpace::World)
+               {
+                  normal = "transpose(inverse(mat3(" + liveMatrix(world_to_object) + "))) * surface_normal";
+               }
+               const auto name = "texel_" + std::to_string(i);
+               infos += "   vec4 " + name + " = mappedImage(layer_image_" + std::to_string(slot) + ", " + layer_info + ".local, " + normal +
+                        ", " + std::to_string(im.projection) + ", " + scalar(im.width) + ", " + scalar(im.angle) + ", vec2(" +
+                        scalar(im.x) + ", " + scalar(im.y) + "), " + (im.repeat ? "true" : "false") + ");\n";
+               alpha = name + ".a * " + scalar(im.opacity);
+               const bool bottom = layers.empty() && base == default_look;
+               look_call = "imageLook(" + look_call + ", " + name + ".rgb, " + (bottom ? alpha : "1.0") + ")";
+            }
+         }
          if (layers.empty() && (base == default_look))
          {
             base = look_call;
             continue;
          }
          std::string coverage = parameterValue(amount_spec, glm::vec3(layer.amount));
+         if (!alpha.empty())
+         {
+            coverage += " * " + alpha;
+         }
          if (!layer.mask.type_id.empty())
          {
             const NodeType* mask_type = resolve(object, layer.mask, NodeKind::Mask);
@@ -1310,7 +1470,9 @@ private:
    std::vector<float> _parameters;
    std::vector<float> _baked_points;  //!< Baked mode: the point lists, written as a constant array
    bool _uses_point_lists = false;
+   std::vector<std::shared_ptr<const std::string>> _images;
    std::vector<std::string> _errors;
+   std::vector<std::string> _warnings;
 };
 }  // namespace
 

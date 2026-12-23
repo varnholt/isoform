@@ -148,6 +148,10 @@ std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, cons
    {
       text += commentLines("Left out: " + error);
    }
+   for (const auto& warning : generated.warnings)
+   {
+      text += commentLines("Note: " + warning);
+   }
    text += "\n";
    text += generated.code;
    text += "\n";

@@ -1,0 +1,14 @@
+#ifndef GPU_CHECKS_BOUNDSCHECKS_H
+#define GPU_CHECKS_BOUNDSCHECKS_H
+
+#include "gpu/checks/checkcommon.h"
+
+namespace gpucheck
+{
+bool checkUnionBounds(const CheckContext& context);
+bool checkCutterBounds(const CheckContext& context);
+// skipping far objects must not change the surface: same signs everywhere, same distances and ids near the surface
+bool checkCulling(const CheckContext& context);
+}  // namespace gpucheck
+
+#endif  // GPU_CHECKS_BOUNDSCHECKS_H

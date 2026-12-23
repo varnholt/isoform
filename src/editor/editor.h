@@ -17,12 +17,12 @@
 #include "editor/modifypanel.h"
 #include "editor/outlinerpanel.h"
 #include "editor/printdialog.h"
+#include "editor/retopologypanel.h"
 #include "editor/settings.h"
 #include "editor/shadertoydialog.h"
 #include "editor/shortcutswindow.h"
 #include "editor/statusbar.h"
 #include "editor/stlexportdialog.h"
-#include "editor/retopologypanel.h"
 #include "editor/toolbar.h"
 #include "editor/viewportpanel.h"
 #include "gpu/scenebounds.h"
@@ -113,7 +113,7 @@ private:
    CreatePanel _create_panel;
    MaterialsPanel _materials_panel;
    OutlinerPanel _outliner;
-   ModifyPanel _modify_panel;
+   ModifyPanel _modify_panel{_materials_panel};
    ViewportPanel _viewport;
    ShadertoyDialog _shadertoy_dialog;
    StlExportDialog _stl_dialog;

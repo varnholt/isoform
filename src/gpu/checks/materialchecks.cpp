@@ -1,0 +1,195 @@
+#include "gpu/checks/materialchecks.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <fstream>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "core/embeddedfiles.h"
+#include "core/shadertoyexport.h"
+#include "gpu/gl.h"
+#include "gpu/materialpreview.h"
+#include "gpu/shaderprogram.h"
+
+namespace gpucheck
+{
+bool checkShadertoy(const CheckContext& context)
+{
+   const auto& test = context.test;
+   const auto& library = context.library;
+   const auto& folder = context.folder;
+
+   ShadertoyOptions options;
+   const auto shadertoy = exportShadertoy(test.scene, library, options);
+   {
+      std::ofstream file(folder / "gpu_check_shadertoy.glsl");
+      file << shadertoy;
+   }
+
+   const std::string es_header = "#version 300 es\n";
+   // the inputs Shadertoy declares in front of every shader
+   const std::string fragment_prelude =
+      "precision highp float;\n"
+      "precision highp int;\n"
+      "uniform vec3 iResolution;\n"
+      "uniform float iTime;\n"
+      "uniform float iTimeDelta;\n"
+      "uniform float iFrameRate;\n"
+      "uniform int iFrame;\n"
+      "uniform vec4 iMouse;\n"
+      "uniform vec4 iDate;\n"
+      "uniform sampler2D iChannel0;\n"
+      "uniform sampler2D iChannel1;\n"
+      "uniform sampler2D iChannel2;\n"
+      "uniform sampler2D iChannel3;\n"
+      "#line 1 1\n";
+   const std::string fragment_main =
+      "\nout vec4 shadertoy_color;\n"
+      "void main()\n"
+      "{\n"
+      "   mainImage(shadertoy_color, gl_FragCoord.xy);\n"
+      "}\n";
+   const auto fullscreen = embeddedText("shaders/fullscreen.glsl");
+
+   ShaderProgram program;
+   std::string log;
+   if (!program.buildGraphics({es_header, fullscreen}, {es_header, fragment_prelude, shadertoy, fragment_main}, log))
+   {
+      std::printf("shadertoy: GLSL ES 3.00 compile failed:\n%s\n", log.c_str());
+      return false;
+   }
+   std::printf("shadertoy: GLSL ES 3.00 compile ok (%zu characters)\n", shadertoy.size());
+
+   GLuint texture = 0;
+   glCreateTextures(GL_TEXTURE_2D, 1, &texture);
+   glTextureStorage2D(texture, 1, GL_RGBA8, image_width, image_height);
+   GLuint framebuffer = 0;
+   glCreateFramebuffers(1, &framebuffer);
+   glNamedFramebufferTexture(framebuffer, GL_COLOR_ATTACHMENT0, texture, 0);
+   GLuint vertex_array = 0;
+   glCreateVertexArrays(1, &vertex_array);
+
+   glProgramUniform3f(program.id(), program.uniformLocation("iResolution"), image_width, image_height, 1.0f);
+   glProgramUniform1f(program.id(), program.uniformLocation("iTime"), 0.0f);
+   glProgramUniform4f(program.id(), program.uniformLocation("iMouse"), 0.0f, 0.0f, 0.0f, 0.0f);
+   glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+   glViewport(0, 0, image_width, image_height);
+   glBindVertexArray(vertex_array);
+   glUseProgram(program.id());
+   glDrawArrays(GL_TRIANGLES, 0, 3);
+   glUseProgram(0);
+   glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
+   const auto image_path = folder / "gpu_check_shadertoy.bmp";
+   writeBmp(image_path, image_width, image_height, readTexture(texture, image_width, image_height));
+   std::printf("shadertoy: wrote %s\n", image_path.string().c_str());
+
+   glDeleteVertexArrays(1, &vertex_array);
+   glDeleteFramebuffers(1, &framebuffer);
+   glDeleteTextures(1, &texture);
+   return true;
+}
+
+bool checkMaterialPreview(const CheckContext& context)
+{
+   const auto& library = context.library;
+   const auto& folder = context.folder;
+
+   constexpr int size = 96;
+   constexpr int min_difference = 24;
+   MaterialPreview preview;
+   std::string error;
+   const auto start = std::chrono::steady_clock::now();
+   if (!preview.initialize(error))
+   {
+      std::printf("material preview: initialize failed:\n%s\n", error.c_str());
+      return false;
+   }
+   const auto elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start);
+   std::printf("material preview: initialized in %.3f ms\n", elapsed.count());
+   auto ready = preview.pollPreview(library, "metal", size);
+   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+   while (!ready && std::chrono::steady_clock::now() < deadline)
+   {
+      std::this_thread::sleep_for(std::chrono::milliseconds(2));
+      ready = preview.pollPreview(library, "metal", size);
+   }
+   const auto texture = ready.value_or(0);
+   if (texture == 0)
+   {
+      std::printf("material preview: the metal ball did not render\n");
+      return false;
+   }
+   const auto pixels = readTexture(texture, size, size);
+   if (preview.render(library, "metal", size) != texture || readTexture(texture, size, size) != pixels)
+   {
+      std::printf("material preview: asynchronous and cached renders differ\n");
+      return false;
+   }
+   LayerPreview live;
+   std::vector<MaterialLayer> layers{basicMaterial(library, glm::vec3(1, 0, 0), 0.5f, 0.f)};
+   const auto renderLive = [&]() -> unsigned int
+   {
+      if (!live.request(library, layers, error))
+      {
+         return 0;
+      }
+      const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+      while (std::chrono::steady_clock::now() < limit)
+      {
+         if (auto result = live.poll(0, 0))
+         {
+            return *result;
+         }
+         std::this_thread::sleep_for(std::chrono::milliseconds(2));
+      }
+      return 0;
+   };
+   const auto red = renderLive();
+   if (!red)
+   {
+      return false;
+   }
+   const auto first = readTexture(red, 320, 320);
+   layers.push_back(basicMaterial(library, glm::vec3(0, 1, 0), 0.5f, 0.f));
+   const auto green = renderLive();
+   if (!green)
+   {
+      return false;
+   }
+   const auto second = readTexture(green, 320, 320);
+   const int mid = (160 * 320 + 160) * 4;
+   if (first[mid] <= first[mid + 1] || second[mid] >= second[mid + 1])
+   {
+      return false;
+   }
+   layers.back().amount = 0;
+   const auto updated = renderLive();
+   if (!updated || readTexture(updated, 320, 320) != first)
+   {
+      return false;
+   }
+   const auto rotated = live.poll(1, 0.2f).value_or(0);
+   if (!rotated || readTexture(rotated, 320, 320) == first)
+   {
+      return false;
+   }
+   std::printf("Live material layers and rotation passed\n");
+   writeBmp(folder / "gpu_check_material.bmp", size, size, pixels);
+   const auto at = [&](int x, int y) { return static_cast<std::size_t>((y * size + x) * rgba_channels); };
+   const auto centre = at(size / 2, size / 2);
+   const auto beside = at(1, size / 2);
+   int difference = 0;
+   for (int channel = 0; channel < 3; ++channel)
+   {
+      difference += std::abs(static_cast<int>(pixels[centre + channel]) - static_cast<int>(pixels[beside + channel]));
+   }
+   const bool ok = (difference >= min_difference);
+   std::printf("material preview: centre differs from the background by %d (%s)\n", difference, ok ? "ball visible" : "FAILED: empty");
+   return ok;
+}
+}  // namespace gpucheck

@@ -50,6 +50,18 @@ enum class MaterialSpace
 const char* materialSpaceName(MaterialSpace space);
 std::optional<MaterialSpace> materialSpaceFromName(const std::string& name);
 
+struct ImageMapping
+{
+   std::shared_ptr<const std::string> bytes;
+   std::string name;
+   int projection = 0;  // triplanar, XZ, YZ, XY
+   float width = 50;
+   float angle = 0;
+   float x = 0, y = 0;
+   float opacity = 1;
+   bool repeat = true;
+};
+
 struct MaterialLayer
 {
    NodeInstance look;  //!< a material node
@@ -57,6 +69,7 @@ struct MaterialLayer
    float amount = 1.0f;
    bool invert_mask = false;                     //!< the layer shows where the mask is 0; look.enabled switches the layer off
    MaterialSpace space = MaterialSpace::Object;  //!< where the look and the mask are laid out
+   ImageMapping image;
 };
 
 /// \brief how a scene light shines, named after the standard lights of 3ds Max.

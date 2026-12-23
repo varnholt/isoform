@@ -125,7 +125,7 @@ int main(int argc, char** argv)
       glClear(GL_COLOR_BUFFER_BIT);
       ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
       snapshot.waitForGpu(FrameStage::UiWait);
-      if (snapshot.frameDone(width, height))
+      if (snapshot.frameDone(width, height, editor.isBusy()))
       {
          break;
       }

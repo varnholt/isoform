@@ -6,6 +6,7 @@
 #include <imgui_internal.h>
 
 #include <algorithm>
+#include <cfloat>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -18,6 +19,8 @@ namespace
 {
 // Enough frames for fonts, the dock layout, the first shader compile and a full-resolution frame.
 constexpr int frames_before_capture = 30;
+// a scene that never settles is captured anyway after this long, so a scripted run always ends
+constexpr float settle_timeout_seconds = 300.0f;
 constexpr int bmp_header_size = 54;
 constexpr int bmp_info_size = 40;
 constexpr int bytes_per_pixel = 3;
@@ -233,21 +236,23 @@ void Snapshot::replayInput() const
    {
       return;
    }
+   auto& io = ImGui::GetIO();
+   io.ConfigInputTrickleEventQueue = false;
    for (auto it = _input.rbegin(); it != _input.rend(); ++it)
    {
       if (_frames < it->frame)
       {
          continue;
       }
-      auto& io = ImGui::GetIO();
-      io.ConfigInputTrickleEventQueue = false;
       io.AddMousePosEvent(it->x, it->y);
       for (int button = 0; button < 3; ++button)
       {
          io.AddMouseButtonEvent(button, (it->buttons & (1 << button)) != 0);
       }
-      break;
+      return;
    }
+   // without scripted input the real pointer stays out, so wherever it rests it cannot hover a control into the picture
+   io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
 }
 
 void Snapshot::waitForGpu(FrameStage stage) const
@@ -262,9 +267,10 @@ void Snapshot::waitForGpu(FrameStage stage) const
 void Snapshot::startTiming()
 {
    _frame_start = std::chrono::steady_clock::now();
+   _started = _frame_start;
 }
 
-bool Snapshot::frameDone(int framebuffer_width, int framebuffer_height)
+bool Snapshot::frameDone(int framebuffer_width, int framebuffer_height, bool editor_busy)
 {
    if (!isActive())
    {
@@ -281,6 +287,14 @@ bool Snapshot::frameDone(int framebuffer_width, int framebuffer_height)
    if (++_frames < _frames_before_capture)
    {
       return false;
+   }
+   if (editor_busy)
+   {
+      if (std::chrono::duration<float>(now - _started).count() < settle_timeout_seconds)
+      {
+         return false;
+      }
+      std::fprintf(stderr, "snapshot: the editor did not settle within %.0f s; capturing anyway\n", settle_timeout_seconds);
    }
    if (!_frame_times_path.empty())
    {

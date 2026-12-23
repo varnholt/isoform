@@ -55,14 +55,20 @@ bool drawRow(EditorContext& context, int index, glm::vec3& point)
    ImGui::SetNextItemWidth(-FLT_MIN);
    changed = widgets::lengthValue("##position", &point.x, 2, unit, -FLT_MAX, FLT_MAX) || changed;
    widgets::tooltip("Position on the outline's plane (for Revolve: distance from the axis, height)\nDrag to change, Ctrl+click to type.");
+   // Editing a handle row picks it too, as editing any other row does.
+   if (changed || ImGui::IsItemActivated())
+   {
+      context.outline_point = index;
+   }
    ImGui::TableNextColumn();
    if (point.z == outlinecurve::handle)
    {
       ImGui::TextDisabled("B");
       ImGui::TableNextColumn();
-      if (ImGui::SmallButton("Handle"))
+      if (ImGui::SmallButton("Corner"))
       {
          point.z = 0;
+         context.outline_point = index;
          changed = true;
       }
       widgets::tooltip("Convert this Bezier handle to a corner");
