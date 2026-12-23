@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <glm/geometric.hpp>
 #include <memory>
@@ -203,4 +204,35 @@ TEST_CASE(sculpt_long_move_pulls_a_broad_lump)
    CHECK(after.sample(top + glm::vec3(0.0f, -1.5f, 4.5f)) < 0.0f);
    // the far side of the ball stays where it was
    CHECK(std::abs(after.sample({0.0f, 0.0f, -ball_radius})) < 0.01f);
+}
+
+TEST_CASE(sculpt_fast_stroke_builds_up_like_a_slow_one)
+{
+   // the same stroke over the top of the ball, once in small mouse moves and once in two jumps of many dabs each
+   sculpt::BrushSettings settings;
+   settings.radius_mm = 4.0f;
+   const auto top = [](float x) { return glm::vec3(x, 0.0f, std::sqrt(ball_radius * ball_radius - x * x)); };
+   sculpt::Stroke slow(ballVolume(), settings);
+   for (float x = -6.0f; x <= 6.0f; x += 0.25f)
+   {
+      slow.moveTo(top(x));
+   }
+   sculpt::Stroke fast(ballVolume(), settings);
+   fast.moveTo(top(-6.0f));
+   fast.moveTo(top(0.0f));
+   fast.moveTo(top(6.0f));
+   CHECK(fast.dabCount() > 4);
+   // the ridge rises evenly and about as high; dabs placed on the surface from before the jump would sit under the
+   // clay the earlier ones added and build up in waves
+   float lowest = 1e9f;
+   float highest = -1e9f;
+   for (float x = -4.0f; x <= 4.0f; x += 0.5f)
+   {
+      const glm::vec3 probe = top(x) + glm::vec3(0.0f, 0.0f, 0.5f);
+      const float difference = fast.volume()->sample(probe) - slow.volume()->sample(probe);
+      CHECK(std::abs(difference) < 0.045f);
+      lowest = std::min(lowest, difference);
+      highest = std::max(highest, difference);
+   }
+   CHECK(highest - lowest < 0.025f);
 }

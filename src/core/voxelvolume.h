@@ -60,6 +60,10 @@ glm::ivec3 roundUpToBricks(const glm::ivec3& samples);
 /// \brief grows the volume's inside box by the samples from lo to hi (indices) that are inside the surface.
 void includeInside(VoxelVolume& volume, const glm::ivec3& lo, const glm::ivec3& hi, const float* values);
 
+/// \brief grows the volume's inside box by the samples from first to last (indices), all of them counted as inside;
+/// nothing when first is past last.
+void includeInsideSamples(VoxelVolume& volume, const glm::ivec3& first, const glm::ivec3& last);
+
 /// \brief builds a volume from values x fastest, then y, then z; size must be a multiple of brick_size.
 /// The volume gets a new revision and its inside box.
 VoxelVolume makeVoxelVolume(const glm::ivec3& size, const glm::vec3& origin, float cell_size, const std::vector<float>& distances);
