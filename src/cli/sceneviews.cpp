@@ -356,6 +356,12 @@ bool renderSceneViews(
       {
          renderer.render(framed_view.width, framed_view.height, framed_view.camera, settings);
       }
+      if (glGetGraphicsResetStatus() != GL_NO_ERROR)
+      {
+         error = std::string("the graphics driver was reset while drawing the ") + sceneViewName(view) +
+                 " view, which happens when the GPU is busy with one frame for too long";
+         return false;
+      }
       const auto width = framed_view.width;
       const auto height = framed_view.height;
       RenderedView rendered;
@@ -365,6 +371,22 @@ bool renderSceneViews(
       if (!writeImage(rendered.path, renderer, width, height))
       {
          error = "cannot write " + rendered.path.string();
+         return false;
+      }
+      // The image is written first, so the broken picture can be looked at.
+      if (const auto share = renderer.pollShadingFailures(true).value_or(0.0f); share > broken_shading_share)
+      {
+         error = std::string("the ") + sceneViewName(view) + " view is wrong: the shading of " +
+                 std::to_string(std::lround(share * 100.0f)) + "% of its pixels came out as invalid numbers (magenta in " +
+                 rendered.path.generic_string() +
+                 "). The graphics driver compiled the scene's shader incorrectly, which happens with very large scenes.";
+         return false;
+      }
+      if (result.bounds && (rendered.coverage <= 0.0f))
+      {
+         error = std::string("the ") + sceneViewName(view) +
+                 " view is wrong: it frames the model's measured box but hits no surface in it (see " + rendered.path.generic_string() +
+                 "). The graphics driver compiled the scene's shader incorrectly.";
          return false;
       }
       result.views.push_back(rendered);

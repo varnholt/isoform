@@ -36,6 +36,7 @@ constexpr Check checks[] = {
    {"Bounds worker", gpucheck::checkBoundsWorker},
    {"Library compiles", gpucheck::checkLibraryCompiles},
    {"Viewport", gpucheck::checkViewport},
+   {"Shading failures", gpucheck::checkShadingFailures},
    {"Glass grid", gpucheck::checkGlassGrid},
    {"Volume slabs", gpucheck::checkVolumeSlabs},
    {"Mesh", gpucheck::checkMesh},

@@ -3,8 +3,8 @@
 
 #include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
-#include <optional>
 #include <memory>
+#include <optional>
 #include <string>
 
 #include "core/shadergenerator.h"
@@ -50,6 +50,10 @@ struct SceneBuildProgress
    bool showing_previous = false;          //!< the last scene is drawn until the new one is ready; otherwise only the grid
 };
 
+/// share of wrongly shaded pixels above which a scene counts as broken: a few stray pixels (a ray starting inside a
+/// part, say) stay below it, a wrongly compiled program fails on most of the model
+constexpr float broken_shading_share = 0.01f;
+
 /// \brief draws the scene by raymarching its generated code into an offscreen image the editor shows.
 class ViewportRenderer
 {
@@ -92,6 +96,12 @@ public:
    /// \brief returns whether a still view is still being smoothed: drawing it again with the same camera and settings
    /// adds another sample, so the caller keeps drawing frames until this is false.
    bool isRefining() const;
+
+   /// \brief returns the share (0..1) of the pixels drawn since the scene program last changed whose shading came out
+   /// NaN or infinite; such pixels show magenta. A program the driver compiled wrongly fails on most of the model, and
+   /// the GL reports nothing then, so callers check this against broken_shading_share to tell the user.
+   /// \param wait waits for the frames drawn so far; otherwise returns no value until the GPU got past the last frame
+   std::optional<float> pollShadingFailures(bool wait);
 
    /// \brief returns the GL texture holding the last frame, for ImGui::Image (origin bottom left).
    unsigned int colorTexture() const;

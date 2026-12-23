@@ -37,6 +37,8 @@ bool OffscreenContext::create(std::string& error)
    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, gl_minor);
    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
    glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
+   // after a driver reset the context reports it (glGetGraphicsResetStatus) instead of the process being ended
+   glfwWindowHint(GLFW_CONTEXT_ROBUSTNESS, GLFW_LOSE_CONTEXT_ON_RESET);
    _window = glfwCreateWindow(window_size, window_size, "isoform_cli", nullptr, nullptr);
    if (_window == nullptr)
    {

@@ -59,6 +59,7 @@ constexpr GLenum GL_DEPTH = 0x1801;
 constexpr GLenum GL_LESS = 0x0201;
 constexpr GLenum GL_EQUAL = 0x0202;
 constexpr GLenum GL_DEPTH_TEST = 0x0B71;
+constexpr GLenum GL_NO_ERROR = 0;
 constexpr GLenum GL_BLEND = 0x0BE2;
 constexpr GLenum GL_SCISSOR_TEST = 0x0C11;
 constexpr GLenum GL_CULL_FACE = 0x0B44;
@@ -85,6 +86,9 @@ constexpr GLbitfield GL_SYNC_FLUSH_COMMANDS_BIT = 0x00000001;
 // Every function the renderer uses: return type, name, parameter list.
 #define GL_FUNCTION_LIST(X)                                                                                                   \
    X(const GLubyte*, glGetString, (GLenum name))                                                                              \
+   X(GLenum, glGetGraphicsResetStatus, ())                                                                                    \
+   X(void, glFlush, ())                                                                                                       \
+   X(void, glScissor, (GLint x, GLint y, GLsizei width, GLsizei height))                                                      \
    X(void, glDisable, (GLenum cap))                                                                                           \
    X(void, glEnablei, (GLenum cap, GLuint index))                                                                             \
    X(void, glDisablei, (GLenum cap, GLuint index))                                                                            \

@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <glm/gtc/matrix_transform.hpp>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -206,6 +207,50 @@ bool checkViewport(const CheckContext& context)
    writeBmp(front_path, image_width, image_height, readTexture(renderer.colorTexture(), image_width, image_height));
    std::printf("viewport: wrote %s (orthographic front, drawn with the last good shader)\n", front_path.string().c_str());
    return true;
+}
+
+// A program the driver compiled wrongly shades the model with invalid numbers and the GL says nothing. The renderer
+// counts such pixels: none for a sound scene, every model pixel when the surface colour is made NaN on purpose.
+bool checkShadingFailures(const CheckContext& context)
+{
+   ViewportRenderer renderer;
+   std::string error;
+   if (!renderer.initialize(error))
+   {
+      std::printf("shading failures: initialize failed:\n%s\n", error.c_str());
+      return false;
+   }
+   const auto camera = makeCamera();
+   const ViewportSettings settings;
+   auto failuresOf = [&](const GeneratedScene& scene) -> std::optional<float>
+   {
+      if (!renderer.setScene(scene))
+      {
+         std::printf("shading failures: scene shader failed:\n%s\n", renderer.compileError().c_str());
+         return std::nullopt;
+      }
+      renderer.render(image_width, image_height, camera, settings);
+      return renderer.pollShadingFailures(true);
+   };
+
+   auto scene = generateSceneCode(context.test.scene, context.library, ParameterBinding::Live);
+   const auto sound = failuresOf(scene);
+   // log of a negative number is NaN, which the compiler cannot fold away because it depends on the point
+   const std::string entry = "Surface mapSurface(vec3 p)";
+   scene.code.replace(scene.code.find(entry), entry.size(), "Surface mapSoundSurface(vec3 p)");
+   scene.code +=
+      "\nSurface mapSurface(vec3 p)\n{\n   Surface s = mapSoundSurface(p);\n   s.color = vec3(log(-1.0 - abs(p.x)));\n"
+      "   return s;\n}\n";
+   const auto broken = failuresOf(scene);
+   // the test scene covers far more of the image than the share that counts as broken
+   const bool ok = sound && (*sound <= broken_shading_share) && broken && (*broken > broken_shading_share);
+   std::printf(
+      "Shading failures %s: %.4f of the pixels in the sound scene, %.4f with NaN colours\n",
+      ok ? "passed" : "failed",
+      sound.value_or(-1.0f),
+      broken.value_or(-1.0f)
+   );
+   return ok;
 }
 
 // A ray can leave glass through the back of an opaque part touching it.

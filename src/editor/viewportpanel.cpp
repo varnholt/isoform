@@ -40,6 +40,8 @@ constexpr float click_tolerance_pixels = 4.0f;
 // The view renders at half resolution while it moves, and for a moment after the last wheel step.
 constexpr float navigating_resolution = 0.5f;
 constexpr float wheel_settle_seconds = 0.3f;
+constexpr auto shading_failure_warning =
+   "The graphics driver shades this scene wrongly (magenta). The scene may be too large for its shader compiler.";
 constexpr float overlay_margin = 8.0f;
 constexpr ImVec4 overlay_button_color{0.0f, 0.0f, 0.0f, 0.35f};
 constexpr float error_banner_alpha = 0.9f;
@@ -155,16 +157,25 @@ void ViewportPanel::updateScene(EditorContext& context, bool gizmo_changed)
          _frame_all = false;
          _zoom_pending.reset();
          _model_box.reset();
+         _measuring_opened_scene = true;
       }
       _scene_revision = context.document.revision();
       _scene_generation = context.document.generation();
       // The gizmo runs after this frame's measurements. Keep the live shader layout
       // but disable culling until the moved objects have fresh boxes.
       _waiting_for_bounds = _bounds && (gizmo_changed || !_bounds->isComplete());
+      // An opened scene shows only the grid until every object is measured. Without boxes every pixel computes every
+      // part, and one frame of a big model then runs past the time after which Windows resets the graphics driver.
+      _measuring_opened_scene = _measuring_opened_scene && _bounds && !_bounds->isComplete();
+      static const Scene nothing;
       const ObjectBoundsMap empty;
       const auto* boxes = _bounds ? &_bounds->objectBounds() : nullptr;
-      const GeneratedScene generated =
-         generateSceneCode(context.document.scene(), context.library, ParameterBinding::Live, gizmo_changed && boxes ? &empty : boxes);
+      const GeneratedScene generated = generateSceneCode(
+         _measuring_opened_scene ? nothing : context.document.scene(),
+         context.library,
+         ParameterBinding::Live,
+         gizmo_changed && boxes ? &empty : boxes
+      );
       _generator_errors = joined(generated.errors);
       if (!generated.warnings.empty())
       {
@@ -191,6 +202,17 @@ void ViewportPanel::updateScene(EditorContext& context, bool gizmo_changed)
          _scene_error = _renderer.compileError();
          context.log.add(LogWindow::Level::Error, "Viewport shader: " + _scene_error);
       }
+   }
+
+   // the count starts again with every new program, so a scene that draws right clears the warning
+   if (const auto share = _renderer.pollShadingFailures(false))
+   {
+      const auto warning = (*share > broken_shading_share) ? std::string(shading_failure_warning) : std::string();
+      if (!warning.empty() && (_shading_warning != warning))
+      {
+         context.log.add(LogWindow::Level::Error, "Viewport shader: " + warning);
+      }
+      _shading_warning = warning;
    }
 
    if (!gizmo_changed && _zoom_pending && (_bounds != nullptr))
@@ -788,11 +810,12 @@ void ViewportPanel::drawOverlay(EditorContext& context, const glm::vec2& origin,
 
    lighticons::draw(context, _cameras[_view], origin, size);
 
-   if (!_scene_error.empty())
+   const auto& banner_message = _scene_error.empty() ? _shading_warning : _scene_error;
+   if (!banner_message.empty())
    {
       // A banner across the top, so a broken node is noticed while the last good shader keeps drawing.
       ImDrawList* draw = ImGui::GetWindowDrawList();
-      const std::string first_line = _scene_error.substr(0, _scene_error.find('\n'));
+      const std::string first_line = banner_message.substr(0, banner_message.find('\n'));
       const std::string text = std::string(ICON_FA_TRIANGLE_EXCLAMATION "  ") + first_line;
       const float banner_height = ImGui::GetFrameHeight();
       const ImVec2 banner_min{origin.x, origin.y + size.y - banner_height};
@@ -803,7 +826,14 @@ void ViewportPanel::drawOverlay(EditorContext& context, const glm::vec2& origin,
       ImGui::InvisibleButton("##error_banner", {size.x, banner_height});
       if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
       {
-         ImGui::SetTooltip("%s\n\nThe view keeps showing the last scene that compiled.", _scene_error.c_str());
+         if (_scene_error.empty())
+         {
+            ImGui::SetTooltip("%s", banner_message.c_str());
+         }
+         else
+         {
+            ImGui::SetTooltip("%s\n\nThe view keeps showing the last scene that compiled.", _scene_error.c_str());
+         }
       }
    }
 }

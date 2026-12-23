@@ -107,6 +107,7 @@ private:
    int _scene_revision = -1;
    int _scene_generation = -1;
    std::string _scene_error;
+   std::string _shading_warning;      //!< set while the program in use shades pixels wrongly (see pollShadingFailures)
    std::string _generator_errors;     //!< problems of the requested scene code, shown once it is in use
    std::optional<int> _zoom_pending;  //!< zoom extents waits for the measured boxes instead of measuring itself
    Drag _drag = Drag::None;
@@ -121,6 +122,7 @@ private:
    const SceneBounds* _bounds = nullptr;
    std::optional<Bounds> _model_box;  //!< the last complete box around the scene, kept while objects are re-measured
    bool _waiting_for_bounds = false;
+   bool _measuring_opened_scene = false;  //!< only the grid shows until the opened scene's objects are measured
    std::vector<ScriptedMouse> _script;
    std::size_t _script_step = 0;
    bool _script_down = false;

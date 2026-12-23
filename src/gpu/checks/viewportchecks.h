@@ -6,6 +6,7 @@
 namespace gpucheck
 {
 bool checkViewport(const CheckContext& context);
+bool checkShadingFailures(const CheckContext& context);
 bool checkGlassGrid(const CheckContext& context);
 // compiles every primitive and profile of the library on its own, so a broken node file shows up here
 bool checkLibraryCompiles(const CheckContext& context);
