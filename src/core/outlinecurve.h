@@ -56,6 +56,23 @@ std::vector<glm::vec2> sample(const Piece& piece, float max_turn);
 /// piece that is farther away than one it has already measured.
 glm::vec3 boundingCircle(const Piece& piece);
 
+/// \brief a grid over the outline that lists, per cell, the only pieces an evaluation there has to read: every piece
+/// that can be nearest to a point of the cell, then every piece whose chord a crossing ray from the cell can meet or
+/// whose bulge can hold a point of the cell. Measuring only those gives exactly the full result.
+struct PieceGrid
+{
+   glm::vec2 origin{0.0f};
+   float cell_size = 1.0f;
+   int columns = 0;  // 0: no grid, evaluations read every piece
+   int rows = 0;
+   std::vector<int> first;  // per cell, row by row: where its pieces start in entries
+   std::vector<int> count;
+   std::vector<int> entries;  // piece indices
+};
+
+/// \brief returns the grid of pieces with at most max_cells cells along its longer side; no grid for an empty outline.
+PieceGrid pieceGrid(const std::vector<Piece>& pieces, int max_cells);
+
 /// \brief inserts a point on the edge that starts at point index, nearest to position; a Bezier edge is split there
 /// so the curve keeps its shape. Returns the new point's index, or -1 when the list is full.
 int insertOnEdge(std::vector<glm::vec3>& points, int index, const glm::vec2& position);
