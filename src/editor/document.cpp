@@ -66,6 +66,18 @@ void Document::cancelPending()
    ++_revision;
 }
 
+void Document::showWithoutUndo(const std::function<void(Scene&)>& change)
+{
+   change(_current.scene);
+   change(_committed.scene);
+   ++_revision;
+}
+
+int Document::historyRevision() const
+{
+   return _history_revision;
+}
+
 int Document::revision() const
 {
    return _revision;
@@ -135,6 +147,7 @@ void Document::undo()
    _committed = _current;
    validateSelection();
    ++_revision;
+   ++_history_revision;
 }
 
 void Document::redo()
@@ -149,6 +162,7 @@ void Document::redo()
    _committed = _current;
    validateSelection();
    ++_revision;
+   ++_history_revision;
 }
 
 void Document::reset(const Scene& scene, const std::filesystem::path& path)
@@ -160,6 +174,7 @@ void Document::reset(const Scene& scene, const std::filesystem::path& path)
    _redo.clear();
    _path = path;
    ++_revision;
+   ++_history_revision;
    ++_generation;
    _saved_stamp = _current.stamp;
 }

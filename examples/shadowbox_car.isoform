@@ -1,0 +1,275 @@
+{
+  "format": "isoform-scene",
+  "next_id": 5,
+  "objects": [
+    {
+      "children": [
+        {
+          "id": 2,
+          "kind": "shape",
+          "material": [],
+          "modifiers": [
+            {
+              "enabled": true,
+              "type": "extrude",
+              "values": {
+                "centred": true,
+                "height": 37.20000076293945,
+                "rounding": 0.0,
+                "taper": 0.0
+              }
+            }
+          ],
+          "name": "Front silhouette",
+          "operation": {
+            "enabled": true,
+            "type": "union",
+            "values": {}
+          },
+          "shape": {
+            "enabled": true,
+            "type": "outline",
+            "values": {
+              "points": [
+                [
+                  -40.0,
+                  4.0,
+                  3.0
+                ],
+                [
+                  40.0,
+                  4.0,
+                  3.0
+                ],
+                [
+                  40.0,
+                  16.0,
+                  5.0
+                ],
+                [
+                  30.0,
+                  20.0,
+                  -1.0
+                ],
+                [
+                  12.0,
+                  32.0,
+                  4.0
+                ],
+                [
+                  -14.0,
+                  32.0,
+                  4.0
+                ],
+                [
+                  -30.0,
+                  20.0,
+                  3.0
+                ],
+                [
+                  -40.0,
+                  18.0,
+                  3.0
+                ]
+              ]
+            }
+          },
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_degrees": [
+              90.0,
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          },
+          "visible": true
+        },
+        {
+          "id": 3,
+          "kind": "shape",
+          "material": [],
+          "modifiers": [
+            {
+              "enabled": true,
+              "type": "extrude",
+              "values": {
+                "centred": true,
+                "height": 90.0,
+                "rounding": 0.0,
+                "taper": 0.0
+              }
+            }
+          ],
+          "name": "Side silhouette",
+          "operation": {
+            "enabled": true,
+            "type": "intersect",
+            "values": {}
+          },
+          "shape": {
+            "enabled": true,
+            "type": "outline",
+            "values": {
+              "points": [
+                [
+                  16.0,
+                  4.0,
+                  3.0
+                ],
+                [
+                  -16.0,
+                  4.0,
+                  3.0
+                ],
+                [
+                  -16.0,
+                  18.0,
+                  5.0
+                ],
+                [
+                  -10.0,
+                  32.0,
+                  3.0
+                ],
+                [
+                  10.0,
+                  32.0,
+                  3.0
+                ],
+                [
+                  16.0,
+                  18.0,
+                  5.0
+                ]
+              ]
+            }
+          },
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_degrees": [
+              90.0,
+              0.0,
+              -90.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          },
+          "visible": true
+        },
+        {
+          "id": 4,
+          "kind": "shape",
+          "material": [],
+          "modifiers": [
+            {
+              "enabled": true,
+              "type": "extrude",
+              "values": {
+                "centred": true,
+                "height": 32.79999923706055,
+                "rounding": 0.0,
+                "taper": 0.0
+              }
+            }
+          ],
+          "name": "Top silhouette",
+          "operation": {
+            "enabled": true,
+            "type": "intersect",
+            "values": {}
+          },
+          "shape": {
+            "enabled": true,
+            "type": "outline",
+            "values": {
+              "points": [
+                [
+                  -40.0,
+                  -16.0,
+                  6.0
+                ],
+                [
+                  40.0,
+                  -13.0,
+                  9.0
+                ],
+                [
+                  40.0,
+                  13.0,
+                  9.0
+                ],
+                [
+                  -40.0,
+                  16.0,
+                  6.0
+                ]
+              ]
+            }
+          },
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              18.0
+            ],
+            "rotation_degrees": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          },
+          "visible": true
+        }
+      ],
+      "id": 1,
+      "kind": "group",
+      "modifiers": [],
+      "name": "ShadowBox",
+      "operation": {
+        "enabled": true,
+        "type": "union",
+        "values": {}
+      },
+      "transform": {
+        "position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_degrees": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "visible": true
+    }
+  ],
+  "version": 1
+}

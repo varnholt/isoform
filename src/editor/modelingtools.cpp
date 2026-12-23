@@ -13,6 +13,8 @@
 
 #include "core/creationsteps.h"
 #include "core/units.h"
+#include "editor/autoskeletoncommand.h"
+#include "editor/curvetubetool.h"
 #include "editor/editorextensions.h"
 #include "editor/outlineediting.h"
 #include "editor/scenecommands.h"
@@ -601,4 +603,6 @@ void registerModelingExtensions(EditorExtensions& extensions)
 
    outlineediting::addEditPointsTool(extensions);
    skeletonediting::addEditBallsTool(extensions);
+   autoskeletoncommand::addConvertToSkeleton(extensions);
+   curvetubetool::addCurveTubeTool(extensions);
 }

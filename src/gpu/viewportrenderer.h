@@ -40,6 +40,7 @@ struct ViewportSettings
    bool show_grid = true;
    float grid_spacing_mm = 10.0f;  //!< minor lines; every 10th line is drawn stronger
    int selected_object_id = -1;    //!< this object gets a selection outline and tint; -1 for none
+   bool tint_selected = true;      //!< false keeps the selected object's own colours (sculpting shows its mask and paint)
    int hovered_object_id = -1;     //!< this object gets a faint highlight; -1 for none
    float resolution_scale = 1.0f;  //!< below 1 while the user drags, so the view stays fluid
    bool draft = false;             //!< quick shading: no shadows, no ambient occlusion, one extra glass hit
@@ -55,6 +56,14 @@ struct PartComputations
 {
    std::uint32_t calls = 0;
    double ticks = 0.0;
+};
+
+/// \brief how long the GPU took to draw a whole image (a first sample, not a smoothing one).
+struct SceneTiming
+{
+   float milliseconds = 0.0f;
+   int pixels = 0;      //!< of the raymarched image, at its resolution scale
+   bool draft = false;  //!< drawn with ViewportSettings::draft
 };
 
 /// \brief how far a scene program building in the background has come.
@@ -120,6 +129,10 @@ public:
 
    /// \brief draws one frame at the given size in pixels.
    void render(int width, int height, const ViewportCamera& camera, const ViewportSettings& settings, int view = 0);
+
+   /// \brief returns the oldest measurement of a whole image the GPU has finished, once; measurements arrive a few frames
+   /// after the image was drawn.
+   std::optional<SceneTiming> pollSceneTiming();
 
    /// \brief returns whether a still view is still being smoothed: drawing it again with the same camera and settings
    /// adds another sample, so the caller keeps drawing frames until this is false.

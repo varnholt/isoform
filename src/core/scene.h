@@ -8,7 +8,9 @@
 #include <string>
 #include <vector>
 
+#include "core/animation.h"
 #include "core/nodelibrary.h"
+#include "core/sculptlayers.h"
 #include "core/skeleton.h"
 #include "core/voxelvolume.h"
 
@@ -139,6 +141,9 @@ struct SceneObject
    std::vector<MaterialLayer> material;        //!< shapes only, bottom (base) to top; empty: the default grey look
    std::vector<SceneObject> children;          //!< groups only
    std::shared_ptr<const VoxelVolume> volume;  //!< voxel objects only; an edit makes a new volume with a higher revision
+   SculptLayers sculpt_layers;                 //!< voxel objects only; with layers, volume is their sum (see sculptlayers)
+   SparseGrid<std::uint8_t> sculpt_mask;       //!< voxel objects only: 0 free to 255 protected from the brushes
+   SparseGrid<std::uint32_t> sculpt_paint;     //!< voxel objects only: painted colour, RGBA bytes (A: how much it covers)
    Light light;                                //!< lights only
 };
 
@@ -170,6 +175,7 @@ class Scene
 public:
    Scene();
    std::vector<ImageReference> references;
+   Animation animation;  //!< keyframes; the values in the tree are those of the time the editor shows
 
    /// \brief returns the root group (id 0); it has no operation and is never shown in the tree itself.
    SceneObject& root();

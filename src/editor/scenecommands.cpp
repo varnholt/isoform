@@ -7,6 +7,8 @@
 #include <map>
 #include <string>
 
+#include "core/shadowbox.h"
+
 namespace scenecommands
 {
 namespace
@@ -301,6 +303,24 @@ int createGroup(Document& document, const NodeLibrary& library)
    Scene& scene = document.scene();
    const auto [parent_id, index] = insertPlace(document);
    const int id = scene.insert(scene.makeGroup("Group", *operation), parent_id, index);
+   document.select(id);
+   document.touch();
+   return id;
+}
+
+int createShadowBox(Document& document, const NodeLibrary& library, const glm::vec3& world_position)
+{
+   Scene& scene = document.scene();
+   std::string error;
+   auto group = shadowbox::make(scene, library, shadowbox::defaultSilhouettes(), error);
+   if (!group)
+   {
+      return 0;
+   }
+   const auto [parent_id, index] = insertPlace(document);
+   const glm::mat4 to_parent = (parent_id == scene.root().id) ? glm::mat4(1.0f) : glm::inverse(scene.worldMatrix(parent_id));
+   group->transform.position = glm::vec3(to_parent * glm::vec4(world_position, 1.0f));
+   const int id = scene.insert(std::move(*group), parent_id, index);
    document.select(id);
    document.touch();
    return id;

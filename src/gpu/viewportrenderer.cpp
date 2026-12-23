@@ -1,10 +1,12 @@
 #include "gpu/viewportrenderer.h"
 #include "gpu/frametimings.h"
 #include "gpu/gpufence.h"
+#include "gpu/gputimer.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <deque>
 #include <glm/gtc/type_ptr.hpp>
 #include <glm/mat3x3.hpp>
 #include <glm/mat4x4.hpp>
@@ -19,6 +21,7 @@
 #include "gpu/gl.h"
 #include "gpu/image.h"
 #include "gpu/latestshaderbuild.h"
+#include "gpu/refinementmask.h"
 #include "gpu/shaderprogram.h"
 #include "gpu/volumetextures.h"
 
@@ -26,12 +29,23 @@ namespace
 {
 constexpr auto glsl_version = "#version 450\n";
 
-// NVIDIA's compiler inlines every function by default. For a scene of a few hundred parts it then builds a wrong
-// viewport program without reporting anything: the march still finds the model, but its normals come out as NaN and
-// it shades black. Keeping function calls as calls avoids that at a small cost in speed. Other drivers ignore the
+// NVIDIA's compiler inlines every function by default. For some programs that takes a minute or more (seven plain
+// shapes: 28 s, or 71 s with group tables), and for a scene of a few hundred parts it once built a wrong program whose
+// normals came out as NaN. Keeping function calls as calls avoids both at a cost in speed. Other drivers ignore the
 // pragma. The volume and cell samplers leave it out: with it they ran much slower and, on the same driver, measured
 // boxes that left parts of a model out.
-constexpr auto scene_glsl_header = "#version 450\n#pragma optionNV(inline none)\n";
+// With inlining off, that compiler also gets the built-in step() wrong: the Steam Deck screen lost its stars, mountains
+// and planet ring (#131). The scene code calls a plain replacement instead, under the same name.
+constexpr auto scene_glsl_header =
+   "#version 450\n#pragma optionNV(inline none)\n"
+   "float scene_step(float edge, float x) { return x < edge ? 0.0 : 1.0; }\n"
+   "vec2 scene_step(vec2 edge, vec2 x) { return vec2(scene_step(edge.x, x.x), scene_step(edge.y, x.y)); }\n"
+   "vec3 scene_step(vec3 edge, vec3 x) { return vec3(scene_step(edge.xy, x.xy), scene_step(edge.z, x.z)); }\n"
+   "vec4 scene_step(vec4 edge, vec4 x) { return vec4(scene_step(edge.xyz, x.xyz), scene_step(edge.w, x.w)); }\n"
+   "vec2 scene_step(float edge, vec2 x) { return scene_step(vec2(edge), x); }\n"
+   "vec3 scene_step(float edge, vec3 x) { return scene_step(vec3(edge), x); }\n"
+   "vec4 scene_step(float edge, vec4 x) { return scene_step(vec4(edge), x); }\n"
+   "#define step scene_step\n";
 
 // #line restarts the line count for each part, so a line number in the compiler log is the line within that part.
 // The source number names the part: 1 the generated scene code, 2 shading.glsl, 3 viewport.glsl, 4 bakeddistance.glsl
@@ -48,7 +62,9 @@ constexpr unsigned cost_values_per_part = 2;  // calls and time, see CostPerPart
 constexpr int cost_time_shift = 6;            // the time is counted in units of 2^6 ticks (COST_TIME_SHIFT)
 constexpr GLuint scene_color_unit = 0;
 constexpr GLuint scene_pick_unit = 1;
-constexpr GLuint matcap_unit = 0;  // the scene pass leaves the composite pass's units free; see viewport.glsl
+constexpr GLuint matcap_unit = 0;       // the scene pass leaves the composite pass's units free; see viewport.glsl
+constexpr GLuint first_color_unit = 1;  // the first sample, reused by later ones; see viewport.glsl
+constexpr GLuint first_pick_unit = 12;
 constexpr GLsizei fullscreen_triangle_vertices = 3;
 constexpr int pick_channels = 4;
 
@@ -57,8 +73,8 @@ constexpr int pick_channels = 4;
 // on its own, so every submission stays short.
 constexpr int max_band_pixels = 1 << 16;
 
-// A still view keeps adding samples offset by a fraction of a pixel and averages them, which smooths edges. Each
-// sample is one more raymarch of the whole image, drawn one per editor frame.
+// A still view keeps adding samples offset by a fraction of a pixel and averages them, which smooths edges. The first
+// sample is a raymarch of the whole image; the later ones only of the pixels they can still change (RefinementMask).
 constexpr int samples_per_pixel = 16;
 constexpr float no_hit = -1.0f;
 
@@ -72,9 +88,12 @@ struct SceneUniforms
    GLint show_grid = -1;
    GLint grid_spacing = -1;
    GLint selected_id = -1;
+   GLint tint_selected = -1;
    GLint hovered_id = -1;
    GLint draft = -1;
    GLint jitter = -1;
+   GLint reuse_first = -1;
+   GLint hit_coarseness = -1;
    GLint matcap = -1;
    GLint matcap_tint = -1;
    GLint view_rotation = -1;
@@ -98,9 +117,12 @@ struct SceneShader
       uniforms.show_grid = program.uniformLocation("u_show_grid");
       uniforms.grid_spacing = program.uniformLocation("u_grid_spacing");
       uniforms.selected_id = program.uniformLocation("u_selected_id");
+      uniforms.tint_selected = program.uniformLocation("u_tint_selected");
       uniforms.hovered_id = program.uniformLocation("u_hovered_id");
       uniforms.draft = program.uniformLocation("u_draft");
       uniforms.jitter = program.uniformLocation("u_jitter");
+      uniforms.reuse_first = program.uniformLocation("u_reuse_first");
+      uniforms.hit_coarseness = program.uniformLocation("u_hit_coarseness");
       uniforms.matcap = program.uniformLocation("u_matcap");
       uniforms.matcap_tint = program.uniformLocation("u_matcap_tint");
       uniforms.view_rotation = program.uniformLocation("u_view_rotation");
@@ -222,6 +244,7 @@ struct ViewTargets
    ViewportSettings last_settings;
    int samples = 0;  //!< averaged into the scene colour since the view last changed
    bool refining = false;
+   RefinementMask refinement;  //!< where samples after the first are drawn
 };
 }  // namespace
 
@@ -263,6 +286,7 @@ struct ViewportRenderer::Impl
    {
       std::vector<int> ids;
       std::vector<std::shared_ptr<const VoxelVolume>> volumes;
+      std::vector<SculptSurfaceColors> colors;
       bool operator==(const Volumes&) const = default;
    };
    Volumes active_volumes, background_volumes;
@@ -307,6 +331,7 @@ struct ViewportRenderer::Impl
    LatestShaderBuild background{startSceneBuild};
    std::vector<float> background_parameters;  //!< parameters for the code being built, uploaded when it is ready
    ShaderProgram composite_program;
+   ShaderProgram refinement_program;  //!< see RefinementMask
    ShaderProgram wire_program;
    GLuint wire_buffer = 0;
    GLsizei wire_count = 0;
@@ -321,9 +346,11 @@ struct ViewportRenderer::Impl
    DistanceBake bake;                //!< the scene's stored distance field, filled by bakeDistances for the parameters in use
    GLuint cost_per_part_buffer = 0;  //!< see resetCostPerPart; 0 until asked for
    int cost_part_count = 0;
-   GLuint shading_failure_buffer = 0;    //!< the viewport shader's count of wrongly shaded pixels, for the program in use
-   GpuFence shading_failures_ready;      //!< placed after a frame, so the count can be read without waiting
-   double shading_checked_pixels = 0.0;  //!< pixels drawn since the count was last cleared
+   GLuint shading_failure_buffer = 0;     //!< the viewport shader's count of wrongly shaded pixels, for the program in use
+   GpuFence shading_failures_ready;       //!< placed after a frame, so the count can be read without waiting
+   GpuTimer scene_timer;                  //!< times the whole images (first samples)
+   std::deque<SceneTiming> timed_images;  //!< what scene_timer measures, oldest first; milliseconds filled by pollSceneTiming
+   double shading_checked_pixels = 0.0;   //!< pixels drawn since the count was last cleared
 
    std::array<ViewTargets, 4> views;
    int active_view = 0;
@@ -409,7 +436,7 @@ bool ViewportRenderer::Impl::reuse(const GeneratedScene& scene)
    }
    background.cancel();
    // Identical GLSL can describe different dimensions, transforms and materials.
-   useVolumes({scene.volume_object_ids, scene.volumes});
+   useVolumes({scene.volume_object_ids, scene.volumes, scene.surface_colors});
    uploadImages(scene.images);
    uploadParameters(scene.parameters);
    return true;
@@ -443,6 +470,10 @@ void ViewportRenderer::Impl::resizeTargets(const glm::ivec2& scene, const glm::i
       target.scene_pick = createTexture(GL_RGBA32F, scene.x, scene.y, GL_NEAREST);
       glNamedFramebufferTexture(target.scene_framebuffer, GL_COLOR_ATTACHMENT0, target.scene_color, 0);
       glNamedFramebufferTexture(target.scene_framebuffer, GL_COLOR_ATTACHMENT1, target.scene_pick, 0);
+      if (mode == Output::Viewport)
+      {
+         target.refinement.resize(target.scene_framebuffer, scene);
+      }
       target.scene_size = scene;
       target.has_frame = false;
    }
@@ -530,6 +561,7 @@ void ViewportRenderer::Impl::release()
       deleteTexture(target.scene_pick);
       deleteTexture(target.output_color);
       deleteTexture(target.wire_depth);
+      target.refinement.release();
       if (target.scene_framebuffer)
       {
          glDeleteFramebuffers(1, &target.scene_framebuffer);
@@ -624,6 +656,10 @@ bool ViewportRenderer::initialize(std::string& error, bool background, Output ou
    {
       return false;
    }
+   if (!RefinementMask::buildProgram(_impl->refinement_program, error))
+   {
+      return false;
+   }
    _impl->composite_uniforms.output_size = _impl->composite_program.uniformLocation("u_output_size");
    _impl->composite_uniforms.selected_id = _impl->composite_program.uniformLocation("u_selected_id");
 
@@ -657,7 +693,7 @@ bool ViewportRenderer::setScene(const GeneratedScene& scene)
    }
    _impl->activate(std::move(shader));
    _impl->failed_code.clear();
-   _impl->useVolumes({scene.volume_object_ids, scene.volumes});
+   _impl->useVolumes({scene.volume_object_ids, scene.volumes, scene.surface_colors});
    _impl->uploadImages(scene.images);
    _impl->uploadParameters(scene.parameters);
    clearBakedDistances();
@@ -711,7 +747,7 @@ bool ViewportRenderer::requestScene(const GeneratedScene& scene, bool keep_previ
    // the program in use keeps its own parameters until the new one is ready
    _impl->background.request(scene.code);
    _impl->background_images = scene.images;
-   _impl->background_volumes = {scene.volume_object_ids, scene.volumes};
+   _impl->background_volumes = {scene.volume_object_ids, scene.volumes, scene.surface_colors};
    _impl->background_parameters = scene.parameters;
    return true;
 }
@@ -808,6 +844,7 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
    glProgramUniform1i(scene_program, scene_uniforms.show_grid, settings.show_grid ? 1 : 0);
    glProgramUniform1f(scene_program, scene_uniforms.grid_spacing, settings.grid_spacing_mm);
    glProgramUniform1i(scene_program, scene_uniforms.selected_id, settings.selected_object_id);
+   glProgramUniform1i(scene_program, scene_uniforms.tint_selected, settings.tint_selected ? 1 : 0);
    glProgramUniform1i(scene_program, scene_uniforms.hovered_id, settings.hovered_object_id);
    glProgramUniform1i(scene_program, scene_uniforms.draft, settings.draft ? 1 : 0);
    const auto matcap = !settings.matcap.empty() && _impl->loadMatcap(settings.matcap);
@@ -818,6 +855,10 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
    glBindTextureUnit(matcap_unit, matcap ? _impl->matcap_texture : 0);
    const auto offset = sampleOffset(sample);
    glProgramUniform2f(scene_program, scene_uniforms.jitter, offset.x, offset.y);
+   glProgramUniform1i(scene_program, scene_uniforms.reuse_first, (sample > 0) ? 1 : 0);
+   glProgramUniform1f(scene_program, scene_uniforms.hit_coarseness, std::min(1.0f / std::max(scale, 0.01f), 2.0f));
+   glBindTextureUnit(first_color_unit, (sample > 0) ? target.refinement.firstColor() : 0);
+   glBindTextureUnit(first_pick_unit, (sample > 0) ? target.refinement.firstPick() : 0);
    glProgramUniform1i(scene_program, scene_uniforms.cost_stage, settings.cost_stage);
    glProgramUniform1i(scene_program, scene_uniforms.cost_parts, settings.cost_parts ? 1 : 0);
    const auto counts_parts = (_impl->cost_per_part_buffer != 0) && (settings.cost_sample_spacing > 0);
@@ -832,7 +873,7 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
    {
       glBindTextureUnit(i + 2, _impl->textures[i]);
    }
-   VolumeTextures::shared().bind(_impl->active_volumes.ids, _impl->active_volumes.volumes);
+   VolumeTextures::shared().bind(_impl->active_volumes.ids, _impl->active_volumes.volumes, _impl->active_volumes.colors);
    glUseProgram(scene_program);
    if (sample > 0)
    {
@@ -841,8 +882,15 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
       glBlendFunci(0, GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA);
       glBlendColor(0.0f, 0.0f, 0.0f, 1.0f / static_cast<float>(sample + 1));
       glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+      RefinementMask::begin();
    }
+   const bool timed = (sample == 0) && _impl->scene_timer.begin();
    _impl->drawSceneBands(scene_size);
+   if (timed)
+   {
+      _impl->scene_timer.end();
+      _impl->timed_images.push_back({0.0f, scene_size.x * scene_size.y, settings.draft});
+   }
    _impl->shading_checked_pixels += static_cast<double>(scene_size.x) * static_cast<double>(scene_size.y);
    if (!_impl->shading_failures_ready.isPlaced())
    {
@@ -850,11 +898,22 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
    }
    if (sample > 0)
    {
+      RefinementMask::end();
+      glBindTextureUnit(first_color_unit, 0);
+      glBindTextureUnit(first_pick_unit, 0);
       glDisablei(GL_BLEND, 0);
       glBlendColor(0.0f, 0.0f, 0.0f, 0.0f);
       glColorMaski(1, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
    }
    ++target.samples;
+   if ((sample == 0) && target.refining)
+   {
+      target.refinement.mark(_impl->refinement_program, target.scene_color, target.scene_pick);
+   }
+   else if (target.refining)
+   {
+      target.refinement.narrow(_impl->refinement_program, target.scene_color, target.samples);
+   }
 
    if (_impl->mode == Output::Viewport)
    {
@@ -901,6 +960,19 @@ std::optional<float> ViewportRenderer::pollShadingFailures(bool wait)
       return 0.0f;
    }
    return static_cast<float>(std::min(1.0, failures / _impl->shading_checked_pixels));
+}
+
+std::optional<SceneTiming> ViewportRenderer::pollSceneTiming()
+{
+   const auto milliseconds = _impl->scene_timer.poll();
+   if (!milliseconds || _impl->timed_images.empty())
+   {
+      return std::nullopt;
+   }
+   auto timing = _impl->timed_images.front();
+   _impl->timed_images.pop_front();
+   timing.milliseconds = *milliseconds;
+   return timing;
 }
 
 bool ViewportRenderer::isRefining() const

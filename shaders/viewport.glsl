@@ -1,6 +1,10 @@
 // Editor viewport: raymarches the scene, draws the ground grid on Z = 0 and writes the pick target.
 // Comes after the generated scene code and shading.glsl. World units are millimetres, Z is up.
 
+// samples after the first are drawn only where they can still change the picture (see RefinementMask): the stencil
+// test then skips the other pixels before they are shaded, which the shader's buffer writes would otherwise prevent
+layout(early_fragment_tests) in;
+
 layout(location = 0) out vec4 out_color;
 layout(location = 1) out vec4 out_pick;  // x: object id (-1 for none), y: distance along the ray in millimetres (-1 for none)
 
@@ -9,13 +13,19 @@ uniform vec2 u_resolution;
 uniform int u_show_grid;
 uniform float u_grid_spacing;
 uniform int u_selected_id;
+uniform int u_tint_selected;  // 1: the selected object is tinted; 0 keeps its colours, e.g. a sculpt's mask and paint
 uniform int u_hovered_id;
 uniform int u_draft;  // 1: quick shading while modelling (see shadeDraft)
+uniform float u_hit_coarseness;  // see hit_coarseness
 uniform vec2 u_jitter;  // offset of this sample from the pixel centre, in pixels; the samples are averaged
 uniform int u_matcap;  // 1: MatCap display, every surface coloured from u_matcap_image by its normal (see matcapColor)
 uniform int u_matcap_tint;  // 1: the MatCap is tinted with each surface's material colour
 uniform mat3 u_view_rotation;  // world to view directions, for the MatCap lookup
 layout(binding = 0) uniform sampler2D u_matcap_image;  // a lit ball seen straight on, sRGB
+// 1: a smoothing sample after the first, which reuses the first sample's colours where it can (see reusedBackground)
+uniform int u_reuse_first;
+layout(binding = 1) uniform sampler2D u_first_color;  // the first sample's colour
+layout(binding = 12) uniform sampler2D u_first_pick;  // the first sample's pick target
 
 // Counts the model's pixels whose shading came out NaN or infinite. Only a wrongly compiled program does that, and the
 // GL reports nothing then, so the renderer reads this count to tell the user instead of showing a black model.
@@ -42,6 +52,9 @@ vec3 costColor(uint count, float top_exponent)
 const vec3 SELECTION_TINT = vec3(1.0, 0.55, 0.12);
 const float SELECTION_TINT_AMOUNT = 0.35;
 const float HOVER_BRIGHTEN = 0.12;
+// MatCap glass: a faint shell of the MatCap with stronger rims, so the form reads and what lies behind shows through
+const float MATCAP_GLASS_OPACITY = 0.22;
+const int MATCAP_GLASS_LAYERS = 3;  // glass surfaces a MatCap ray passes; the one after that is drawn opaque
 const vec3 SHADING_FAILURE_COLOR = vec3(1.0, 0.0, 1.0);  // marks the pixels counted in shading_failures
 
 const float GRID_MAJOR_EVERY = 10.0;
@@ -126,6 +139,48 @@ vec3 matcapColor(vec3 rd, vec3 n, vec3 material_color)
    return pow(clamp(linear, 0.0, 1.0), vec3(1.0 / 2.2));
 }
 
+// MatCap display with glass: a glass surface takes a faint layer of the MatCap, strongest at its rims, and the ray goes
+// straight on (no bending) to whatever lies behind. Returns the display colour gathered; behind is how much of what
+// the ray meets after the last surface (the background, the grid) still shows.
+vec3 matcapSeeThrough(vec3 ro, vec3 rd, float t, float t_max, vec3 n, Surface s, out float behind)
+{
+   vec3 color = vec3(0.0);
+   behind = 1.0;
+   for (int layer = SHADING_ZERO; layer <= MATCAP_GLASS_LAYERS; layer++)
+   {
+      float opacity = 1.0;
+      if ((layer < MATCAP_GLASS_LAYERS) && (s.transmission > 0.0))
+      {
+         float rim = pow(1.0 - clamp(abs(dot(n, rd)), 0.0, 1.0), 3.0);
+         opacity = mix(1.0, mix(MATCAP_GLASS_OPACITY, 1.0, rim), clamp(s.transmission, 0.0, 1.0));
+      }
+      color += behind * opacity * matcapColor(rd, n, s.color);
+      behind *= 1.0 - opacity;
+      if (behind <= 0.0)
+      {
+         break;
+      }
+      COST_ENTER(3);
+      float exit_t = passThrough(ro, rd, t, t_max);
+      t = raymarch(ro, rd, exit_t, t_max);
+      COST_LEAVE;
+      // a pane and an opaque solid can share one negative interval: on a miss, look at the far boundary
+      bool missed = t < 0.0;
+      if (missed)
+      {
+         t = exit_t;
+      }
+      vec3 p = ro + rd * t;
+      n = sceneNormal(p, t);
+      s = mapSurface(p);
+      if (missed && (s.transmission > 0.0))
+      {
+         break;
+      }
+   }
+   return color;
+}
+
 // returns true when every component is a number; tests the exponent bits, which fast-math compilers cannot assume away
 bool isFinite(vec3 v)
 {
@@ -133,6 +188,53 @@ bool isFinite(vec3 v)
    uvec3 bits = floatBitsToUint(v) & exponent;
    return all(notEqual(bits, uvec3(exponent)));
 }
+
+// the ray through a point of the image, in pixels (pixel centres at .5), from the near plane to the far plane
+void pixelRay(vec2 position, out vec3 ro, out vec3 rd, out float t_max)
+{
+   vec2 ndc = position / u_resolution * 2.0 - 1.0;
+   vec4 near_point = u_inverse_view_projection * vec4(ndc, -1.0, 1.0);
+   vec4 far_point = u_inverse_view_projection * vec4(ndc, 1.0, 1.0);
+   ro = near_point.xyz / near_point.w;
+   vec3 ray = far_point.xyz / far_point.w - ro;
+   t_max = length(ray);
+   rd = ray / t_max;
+}
+
+#if !defined(COST_VIEW) && !defined(GRID_ONLY)
+// Where the first samples of this pixel and all its neighbours missed the model (the ground grid's lines), a shifted
+// ray misses it too, unless it meets a detail thinner than a pixel, which unsmoothed edges of the mask (see
+// RefinementMask) leave out anyway. Returns the colour of the neighbour nearest the shifted point, without marching.
+bool reusedBackground(out vec3 color)
+{
+   if (u_reuse_first == 0)
+   {
+      return false;
+   }
+   ivec2 pixel = ivec2(gl_FragCoord.xy);
+   ivec2 last = textureSize(u_first_pick, 0) - 1;
+   vec2 position = gl_FragCoord.xy + u_jitter;
+   float best = 1e30;
+   for (int y = -1; y <= 1; y++)
+   {
+      for (int x = -1; x <= 1; x++)
+      {
+         ivec2 q = clamp(pixel + ivec2(x, y), ivec2(0), last);
+         if (texelFetch(u_first_pick, q, 0).y > 0.0)
+         {
+            return false;
+         }
+         float distance = length(vec2(q) + 0.5 - position);
+         if (distance < best)
+         {
+            best = distance;
+            color = texelFetch(u_first_color, q, 0).rgb;
+         }
+      }
+   }
+   return true;
+}
+#endif
 
 // blends the grid over a display colour
 vec3 drawGrid(vec3 color, GridCoverage coverage)
@@ -147,19 +249,17 @@ vec3 drawGrid(vec3 color, GridCoverage coverage)
 void main()
 {
    // the ray runs from the near plane to the far plane through this pixel; works for perspective and orthographic
-   vec2 ndc = (gl_FragCoord.xy + u_jitter) / u_resolution * 2.0 - 1.0;
-   vec4 near_point = u_inverse_view_projection * vec4(ndc, -1.0, 1.0);
-   vec4 far_point = u_inverse_view_projection * vec4(ndc, 1.0, 1.0);
+   vec3 ro;
+   vec3 rd;
+   float t_max;
+   pixelRay(gl_FragCoord.xy + u_jitter, ro, rd, t_max);
+   hit_coarseness = u_hit_coarseness;
    // Orthographic zoom stays fixed when the editor moves the eye back to
    // accommodate unknown bounds. Two NDC units span the visible height.
    if (u_inverse_view_projection[2].w == 0.0)
    {
       ray_precision_limit = 2.0 * length(u_inverse_view_projection[1].xyz);
    }
-   vec3 ro = near_point.xyz / near_point.w;
-   vec3 ray = far_point.xyz / far_point.w - ro;
-   float t_max = length(ray);
-   vec3 rd = ray / t_max;
 
    // the ground hit is computed for every pixel, outside any branch, so the grid's screen derivatives stay valid
    float t_ground = (abs(rd.z) > 1e-9) ? (-ro.z / rd.z) : NO_HIT;
@@ -173,10 +273,21 @@ void main()
 #ifdef GRID_ONLY
    float t = NO_HIT;
 #else
+#ifndef COST_VIEW
+   vec3 reused;
+   if (reusedBackground(reused))
+   {
+      // the pick target keeps the first sample; it is not written during smoothing samples
+      out_color = vec4(reused, 1.0);
+      out_pick = vec4(NO_HIT, NO_HIT, 0.0, 0.0);
+      return;
+   }
+#endif
    float t = raymarch(ro, rd, 0.0, t_max);
 #endif
    vec3 color;
    float object_id = NO_HIT;
+   float see_through = 0.0;  // 1 when the first hit is glass (see RefinementMask)
    vec3 grid_weight = vec3(1.0);
    if (t > 0.0)
    {
@@ -185,8 +296,10 @@ void main()
       surface_normal = n;
       Surface surface = mapSurface(p);
       object_id = surface.object_id;
+      see_through = (surface.transmission > 0.0) ? 1.0 : 0.0;
       int id = int(round(object_id));
-      if (id == u_selected_id)
+      bool tinted = (id == u_selected_id) && (u_tint_selected != 0);
+      if (tinted)
       {
          surface.color = mix(surface.color, SELECTION_TINT, SELECTION_TINT_AMOUNT);
       }
@@ -194,9 +307,12 @@ void main()
       vec3 lit = vec3(0.0);
       if (u_matcap != 0)
       {
-         // the MatCap shows the surface as opaque, so the grid stays hidden behind it
-         color = matcapColor(rd, n, surface.color);
-         if ((id == u_selected_id) && (u_matcap_tint == 0))
+         // glass lets the background and the grid show through
+         float see_through;
+         color = matcapSeeThrough(ro, rd, t, t_max, n, surface, see_through);
+         color += see_through * toDisplay(background(rd));
+         behind = vec3(see_through);
+         if (tinted && (u_matcap_tint == 0))
          {
             color = mix(color, SELECTION_TINT, SELECTION_TINT_AMOUNT);
          }
@@ -232,7 +348,7 @@ void main()
    }
 
    out_color = vec4(color, 1.0);
-   out_pick = vec4(object_id, t, 0.0, 0.0);
+   out_pick = vec4(object_id, t, see_through, 0.0);
 #ifdef COST_VIEW
    uint calls = (u_cost_stage < 0) ? (cost_calls[0] + cost_calls[1] + cost_calls[2] + cost_calls[3]) : cost_calls[u_cost_stage];
    uint parts = (u_cost_stage < 0) ? (cost_parts[0] + cost_parts[1] + cost_parts[2] + cost_parts[3]) : cost_parts[u_cost_stage];

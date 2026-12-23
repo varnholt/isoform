@@ -51,6 +51,37 @@ ball list holds exact positions and radii, Add child and Delete. The bear in
 
 ![The bear's balls and links in the Front view](docs/images/skeleton_bear_balls.png)
 
+**Build from silhouettes.** ShadowBox (Create panel, Structure) builds a shape from how it looks from
+the front, the side and the top, like ZBrush's ShadowBox. It is a group of three Outline shapes, each
+extruded straight through the model and intersected with the others. Select the ShadowBox and pick
+Front, Side or Top in the Modify panel: that silhouette is selected and Edit points starts; draw it in
+the matching view (F, L, T), for example over an image reference. Fit depths makes every extrusion
+reach past the other two again after a silhouette grew a lot. The car in
+`examples/shadowbox_car.isoform` is three silhouettes of 8, 6 and 4 points. Agents use
+`isoform_cli shadowbox` or the `add_shadowbox` tool of the MCP server.
+
+![A car built from three silhouettes](docs/images/shadowbox_car.png)
+
+**Turn any part into a skeleton.** Edit > Convert to skeleton (also in the toolbar) fits a Skeleton
+shape to the selected part or group, so a model built from primitives or sculpted can be posed ball by
+ball. The fit is plain geometry: balls sit on the middle line of every limb, as thick as the limb
+there, and a ball is only kept where the links between its neighbours would miss the shape. The
+original stays in the scene, hidden, right above the new skeleton, and the log says how much of it
+the skeleton covers. Round, limb-like shapes fit well (the bear: 27 balls, 92 % overlap); flat
+plates such as wings turn lumpy. Agents use `isoform_cli auto-skeleton` or the `auto_skeleton` tool
+of the MCP server.
+
+![The bear converted back into a skeleton: 27 balls](docs/images/auto_skeleton_bear.png)
+
+**Draw tubes on the surface.** The Curve tube tool (toolbar, next to Edit balls) works like ZBrush's
+CurveTube: drag over the model and a tube follows the stroke, for cables, veins, handles or horns. Its
+options set the radius, the end size (below 1 it tapers to a point), how far it lifts off the surface,
+the spacing of its balls and how much the wobble of the hand is smoothed out; Subtract carves a groove
+instead. The tube is a Skeleton shape whose balls form one chain, so Edit balls can reshape or pose it
+later. Agents use `isoform_cli curve-tube` or the `add_curve_tube` tool of the MCP server.
+
+![A tube drawn across the bear's chest with the Curve tube tool](docs/images/curve_tube_bear.png)
+
 **Paint with material layers.** The hull is dark blue with a cream stripe: a second Basic layer masked
 by height. Each layer has its own look, mask and Space. The Add layer and Material menus
 show each preset on a sphere. The larger sphere in Modify previews all enabled layers together.
@@ -87,8 +118,9 @@ the viewport says so, instead of drawing it black. `isoform_cli render` then fai
 scene's lights and materials) to a MatCap, as in sculpting apps: every surface takes its colour from a
 picture of a lit ball, so the form reads the same in any scene. Pick one of six from their pictures: red
 clay, white clay, grey skin, dark wax, chrome and toon. Tint with material colour keeps each part's colour
-on the ball. M toggles it. MatCap skips shadows, occlusion and glass, so big scenes draw faster: the plane
-about 2.5 times faster than full shading. `isoform_cli render` takes `--matcap <name>` and `--matcap-tint`.
+on the ball. M toggles it. Glass stays see-through: it shows as a faint layer of the MatCap with stronger
+rims, and what lies behind it shows. MatCap skips shadows, occlusion and refraction, so big scenes draw
+faster: the plane about 2.5 times faster than full shading. `isoform_cli render` takes `--matcap <name>` and `--matcap-tint`.
 The pictures are drawn by `tools/make_matcaps.py`.
 
 ![Full shading, the red clay MatCap, and white clay tinted with the materials](docs/images/toy_plane_matcap.png)
@@ -126,14 +158,58 @@ Subtract and X, Y, Z symmetry. Hold Alt to subtract and Shift to smooth with any
 change the size. The circle on the surface shows the brush. Each stroke is one undo step. The
 grid grows when a stroke reaches its border.
 
+Layers work as in ZBrush. Add a layer in the tool's Layers list and the next strokes go into it
+instead of into the sculpt itself (the Base row). Each layer has an eye to show or hide it and a
+strength: 0 leaves it out, 1 shows it as sculpted, 2 doubles it, below 0 turns it over. A layer
+shows at strength 1 again while you sculpt on it. Merge moves the selected layer into the base as
+it shows; Delete removes it with everything its strokes changed. Double-click a name to rename it.
+
+Masks protect parts of the surface from the brushes, as in ZBrush. Set Drag to Mask (or hold
+Ctrl in any mode) and drag to paint a mask; Alt erases it. Masked parts show dark blue in the
+editor. Invert, Blur and Clear change the whole mask; Cavity masks the hollows, Edges the sharp
+creases and ridges, and Facing view the surface that faces you. Masks are saved with the scene.
+
+Paint puts colour on a sculpt, like ZBrush's Polypaint. Set Drag to Paint, pick a colour (the same
+values as a material colour) and drag; Alt wipes the paint off. Fill paints the whole surface,
+Clear paint removes it. The paint replaces the material's colour where it covers and keeps its
+roughness, metal and the rest. Masked parts keep their paint. Paint is saved with the scene and
+shows in renders. The Shadertoy export leaves sculpt objects out (with their paint), and STL has no
+colour.
+
 Sculpts are saved in the scene file, compressed. STL export, print plates and retopology work on
 them. The Shadertoy export leaves them out and says so. `examples/sculpt_stone.isoform` is a
 pebble with a carved leaf, made with Dam Standard and Clay Buildup. Agents can sculpt too, with
-`isoform_cli sculpt` or the `sculpt_part` tool of the MCP server.
+`isoform_cli sculpt` or the `sculpt_part` tool of the MCP server, layers, masks and paint included.
 
 ![Sculpting the stone: the brush palette, the brush circle on the surface](docs/images/sculpt_editor.png)
 
 ![The carved stone](docs/images/sculpt_stone.png)
+
+**Animate.** The Timeline below the viewport plays the scene, like the time slider of 3ds Max. Drag
+in its bar to move to another time, or press Play. To animate, select an object, move to a time,
+change it (move, turn or scale it, or change a value of its shape or a modifier in the Modify panel)
+and press Set key. Set key keys what you changed since the time last moved, plus everything of the
+object that is animated already. A value's first key away from the start also keeps the old value
+at 0 s, so the change plays from the start. A change without a key is lost when the time moves,
+as in 3ds Max with Auto Key off. Delete key removes the selected object's keys at the shown time.
+The list next to it picks how the object moves between keys: smooth eases in and out, linear keeps
+an even speed, step jumps. Length and Loop set how long the animation runs and whether it starts
+again. Keys are saved in the scene file.
+
+A Skeleton can be posed. In Edit balls, switch to Pose and drag a ball: it swings about its parent,
+and everything hanging from it follows. The ball list shows the picked ball's Joint turn, and Clear
+pose turns every joint back. Set key keys the pose, so an arm can wave.
+
+The Shadertoy export plays the animation with `iTime`, with the same timing as the editor;
+lights keep the place they have at the shown time.
+`examples/animation_demo.isoform` has a bouncing ball, a turning box that swells, a ring that
+grows thicker and a waving Skeleton arm. Agents animate with `isoform_cli key` or the `set_keys`
+tool of the MCP server; `isoform_cli render --time` shows a moment and `isoform_cli shadertoy`
+writes the shader.
+
+![The Timeline with the arm's keys, and the arm posed halfway between them](docs/images/animation_timeline.png)
+
+![The exported Shadertoy at 0, 0.5 and 1 second](docs/images/animation_demo.png)
 
 ## Concepts
 
@@ -299,6 +375,11 @@ It can overlap `finish_ms` or `bounds_ms`. For a separate diagnostic run, set
 `ISOFORM_SNAPSHOT_SYNC=1` to wait for GPU completion after the editor draw, UI
 draw and swap. These waits change scheduling. Use the default mode for performance
 comparisons. Swap and presentation waits appear on the following frame.
+
+Object boxes are measured in two helper processes (the editor starts itself again with
+`ISOFORM_MEASURING_PROCESS=1`), because NVIDIA's driver finishes each new program inside the first call
+that uses it and holds up the whole process meanwhile. Set `ISOFORM_MEASURE_HERE=1` to measure in the
+editor instead, e.g. to compare frame times.
 
 ## Layout
 

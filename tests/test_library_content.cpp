@@ -9,7 +9,7 @@
 
 // Checks the content of the built-in node library as a whole: every file loads, every node is presentable in
 // the create panel, and the files can share one shader without name clashes. The GLSL itself is compiled by
-// tools/check_glsl.py --library.
+// tools/check_glsl.py (a scene that uses every node) and by gpu_check.
 
 namespace
 {

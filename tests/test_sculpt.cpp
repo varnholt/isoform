@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <glm/geometric.hpp>
 #include <memory>
@@ -9,6 +10,7 @@
 #include "core/sculpt.h"
 #include "core/shadertoyexport.h"
 #include "core/voxelcodec.h"
+#include "sculpttesthelpers.h"
 
 namespace
 {
@@ -18,21 +20,7 @@ constexpr float cell = 0.5f;
 /// \brief a ball of ball_radius around the origin, sampled like Convert to sculpt does
 std::shared_ptr<const VoxelVolume> ballVolume()
 {
-   const glm::ivec3 size(64);
-   const glm::vec3 origin(-16.0f);
-   std::vector<float> values(static_cast<std::size_t>(size.x) * size.y * size.z);
-   std::size_t i = 0;
-   for (int z = 0; z < size.z; ++z)
-   {
-      for (int y = 0; y < size.y; ++y)
-      {
-         for (int x = 0; x < size.x; ++x)
-         {
-            values[i++] = glm::length(origin + glm::vec3(x, y, z) * cell) - ball_radius;
-         }
-      }
-   }
-   return std::make_shared<const VoxelVolume>(makeVoxelVolume(size, origin, cell, values));
+   return sampledBall(ball_radius, 64, cell);
 }
 
 /// \brief returns the largest difference between two volumes of the same grid, near the surface (within 4 cells) and
@@ -181,4 +169,57 @@ TEST_CASE(sculpt_objects_are_left_out_of_shadertoy_with_a_note)
    const std::string code = exportShadertoy(scene, library, {});
    CHECK(code.find("sampler3D") == std::string::npos);
    CHECK(code.find("Left out: sculpt object \"Ball\"") != std::string::npos);
+}
+
+TEST_CASE(sculpt_long_move_pulls_a_broad_lump)
+{
+   // grab the top of the ball with a 3 mm brush and pull it up three brush radii
+   const auto volume = ballVolume();
+   sculpt::BrushSettings settings;
+   settings.brush = sculpt::Brush::Move;
+   settings.radius_mm = 3.0f;
+   const glm::vec3 top(0.0f, 0.0f, ball_radius);
+   const glm::vec3 drag(0.0f, 0.0f, 9.0f);
+   sculpt::Stroke stroke(volume, settings);
+   stroke.moveTo(top);
+   stroke.drag(drag);
+   const VoxelVolume& after = *stroke.volume();
+   // the grabbed point follows the mouse, and the area half a radius around it comes along most of the way (the
+   // falloff there is 0.56), instead of a thin horn
+   CHECK(after.sample(top + drag - glm::vec3(0.0f, 0.0f, 0.5f)) < 0.0f);
+   CHECK(after.sample(top + glm::vec3(1.5f, 0.0f, 4.5f)) < 0.0f);
+   CHECK(after.sample(top + glm::vec3(0.0f, -1.5f, 4.5f)) < 0.0f);
+   // the far side of the ball stays where it was
+   CHECK(std::abs(after.sample({0.0f, 0.0f, -ball_radius})) < 0.01f);
+}
+
+TEST_CASE(sculpt_fast_stroke_builds_up_like_a_slow_one)
+{
+   // the same stroke over the top of the ball, once in small mouse moves and once in two jumps of many dabs each
+   sculpt::BrushSettings settings;
+   settings.radius_mm = 4.0f;
+   const auto top = [](float x) { return glm::vec3(x, 0.0f, std::sqrt(ball_radius * ball_radius - x * x)); };
+   sculpt::Stroke slow(ballVolume(), settings);
+   for (float x = -6.0f; x <= 6.0f; x += 0.25f)
+   {
+      slow.moveTo(top(x));
+   }
+   sculpt::Stroke fast(ballVolume(), settings);
+   fast.moveTo(top(-6.0f));
+   fast.moveTo(top(0.0f));
+   fast.moveTo(top(6.0f));
+   CHECK(fast.dabCount() > 4);
+   // the ridge rises evenly and about as high; dabs placed on the surface from before the jump would sit under the
+   // clay the earlier ones added and build up in waves
+   float lowest = 1e9f;
+   float highest = -1e9f;
+   for (float x = -4.0f; x <= 4.0f; x += 0.5f)
+   {
+      const glm::vec3 probe = top(x) + glm::vec3(0.0f, 0.0f, 0.5f);
+      const float difference = fast.volume()->sample(probe) - slow.volume()->sample(probe);
+      CHECK(std::abs(difference) < 0.045f);
+      lowest = std::min(lowest, difference);
+      highest = std::max(highest, difference);
+   }
+   CHECK(highest - lowest < 0.025f);
 }

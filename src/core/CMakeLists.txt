@@ -17,10 +17,16 @@ add_custom_command(
 add_library(
     core STATIC
     ${EMBEDDED_TEXT_SOURCE}
+    animation.cpp
+    animation.h
+    autoskeleton.cpp
+    autoskeleton.h
     boundsrefinement.cpp
     boundsrefinement.h
     creationsteps.cpp
     creationsteps.h
+    curvetube.cpp
+    curvetube.h
     dualcontouring.cpp
     dualcontouring.h
     embeddedfiles.cpp
@@ -36,12 +42,22 @@ add_library(
     revolvemesh.h
     surfacenets.cpp
     surfacenets.h
+    gridsurface.cpp
+    gridsurface.h
     remesh.cpp
     remesh.h
     quadband.cpp
     quadband.h
     retopology.cpp
     retopology.h
+    supportloops.cpp
+    supportloops.h
+    regularize.cpp
+    regularize.h
+    crossfield.cpp
+    crossfield.h
+    fieldremesh.cpp
+    fieldremesh.h
     mesh.h
     nodelibrary.cpp
     nodelibrary.h
@@ -56,11 +72,20 @@ add_library(
     samplingregion.cpp
     samplingregion.h
     scene.cpp
+    shadowbox.cpp
+    shadowbox.h
     skeleton.cpp
     skeleton.h
+    sparsegrid.h
     scene.h
     sculpt.cpp
     sculpt.h
+    sculptlayers.cpp
+    sculptlayers.h
+    sculptmask.cpp
+    sculptmask.h
+    sculptpaint.cpp
+    sculptpaint.h
     scenecheck.cpp
     scenecheck.h
     scenejson.cpp

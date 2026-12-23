@@ -136,10 +136,19 @@ void includeInside(VoxelVolume& volume, const glm::ivec3& lo, const glm::ivec3& 
    }
    if (glm::any(glm::greaterThan(first, last)))
    {
+      return;  // nothing inside; adding lo to the empty markers would overflow
+   }
+   includeInsideSamples(volume, lo + first, lo + last);
+}
+
+void includeInsideSamples(VoxelVolume& volume, const glm::ivec3& first, const glm::ivec3& last)
+{
+   if (glm::any(glm::greaterThan(first, last)))
+   {
       return;
    }
-   const glm::vec3 low = volume.origin + glm::vec3(lo + first - 1) * volume.cell_size;
-   const glm::vec3 high = volume.origin + glm::vec3(lo + last + 1) * volume.cell_size;
+   const glm::vec3 low = volume.origin + glm::vec3(first - 1) * volume.cell_size;
+   const glm::vec3 high = volume.origin + glm::vec3(last + 1) * volume.cell_size;
    const bool empty = glm::any(glm::greaterThan(volume.inside.min, volume.inside.max));
    volume.inside.min = empty ? low : glm::min(volume.inside.min, low);
    volume.inside.max = empty ? high : glm::max(volume.inside.max, high);

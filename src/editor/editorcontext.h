@@ -59,7 +59,9 @@ struct EditorContext
    profileplane::Plane profile_plane = profileplane::Plane::XY;  //!< the plane new 2D profiles are drawn on
    const SceneBounds* scene_bounds = nullptr;                    //!< measured object boxes, for sizes and framing
    VolumeSampler* sampler = nullptr;                             //!< samples scene code on the GPU, e.g. to convert to a sculpt
-   int outline_point = -1;  //!< the point picked in the selected outline's point list and in Edit points, -1 for none
+   int outline_point = -1;          //!< the point picked in the selected outline's point list and in Edit points, -1 for none
+   int animated_revision = -1;      //!< the document revision the timeline's last shown time made; drawn like a gizmo drag
+   bool animation_playing = false;  //!< the timeline plays, so the editor needs frames without input
    bool tool_busy = false;  //!< a viewport tool is in the middle of an edit, so it stays one undo step  //!< where new objects appear: the
                             //!< surface at the view centre or the camera target
 };

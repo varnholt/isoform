@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -145,15 +146,46 @@ void hideSculpts(SceneObject& object, std::vector<std::string>& names)
       hideSculpts(child, names);
    }
 }
+
+/// \brief leaves out the boxes of moving objects: the ones a track drives, what hangs below them and the groups around
+/// them. Their boxes were measured where they stand at one moment, so skipping by them would cut them off elsewhere.
+/// \return true when the object or something below it moves
+bool dropMovingBoxes(const SceneObject& object, const std::set<int>& driven, bool carried, ObjectBoundsMap& bounds)
+{
+   const auto moves = carried || driven.contains(object.id);
+   auto holds_moving = moves;
+   for (const auto& child : object.children)
+   {
+      holds_moving = dropMovingBoxes(child, driven, moves, bounds) || holds_moving;
+   }
+   if (holds_moving)
+   {
+      bounds.erase(object.id);
+   }
+   return holds_moving;
+}
 }  // namespace
 
-std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, const ShadertoyOptions& options)
+std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, const ShadertoyOptions& options, const ObjectBoundsMap* bounds)
 {
    // sculpted objects are sampled grids in 3D textures, which a Shadertoy cannot load
    Scene shown = scene;
    std::vector<std::string> sculpts;
    hideSculpts(shown.root(), sculpts);
-   auto generated = generateSceneCode(shown, library, ParameterBinding::Baked);
+   const auto animated = !scene.animation.tracks.empty();
+   ObjectBoundsMap still_bounds;
+   if (animated && (bounds != nullptr))
+   {
+      still_bounds = *bounds;
+      std::set<int> driven;
+      for (const auto& track : scene.animation.tracks)
+      {
+         driven.insert(track.object_id);
+      }
+      dropMovingBoxes(scene.root(), driven, false, still_bounds);
+   }
+   auto generated = animated ? generateAnimatedSceneCode(shown, library, (bounds != nullptr) ? &still_bounds : nullptr)
+                             : generateSceneCode(shown, library, ParameterBinding::Baked, bounds);
    for (const auto& name : sculpts)
    {
       generated.errors.push_back(
@@ -167,6 +199,10 @@ std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, cons
    if (options.orbit_with_mouse)
    {
       text += "// Drag with the mouse to orbit the camera.\n";
+   }
+   if (animated)
+   {
+      text += "// The scene is animated: it plays with iTime" + std::string(scene.animation.loop ? " and loops" : "") + ".\n";
    }
    text += "// Paste this into the Image tab of a new Shadertoy.\n";
    for (const auto& error : generated.errors)
@@ -194,6 +230,20 @@ std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, cons
    text += "const bool AUTO_ROTATE = " + boolText(options.auto_rotate) + ";\n";
    text += "const bool GROUND_SHADOW = " + boolText(options.ground_shadow) + ";\n";
    text += "const int ANTIALIASING = " + std::to_string(std::clamp(options.antialiasing, 1, max_antialiasing)) + ";\n";
-   text += main_image_code;
+   std::string main_image = main_image_code;
+   if (animated)
+   {
+      // the same scene time the editor's timeline shows (animation::sceneTime)
+      const auto duration = floatText(std::max(scene.animation.duration, Animation::min_duration));
+      text += "const float ANIMATION_DURATION = " + duration + ";  // seconds\n";
+      text += "const bool ANIMATION_LOOP = " + boolText(scene.animation.loop) + ";\n";
+      const std::string entry = "void mainImage(out vec4 fragColor, in vec2 fragCoord)\n{\n";
+      main_image.replace(
+         main_image.find(entry),
+         entry.size(),
+         entry + "   animateScene(ANIMATION_LOOP ? mod(iTime, ANIMATION_DURATION) : min(iTime, ANIMATION_DURATION));\n"
+      );
+   }
+   text += main_image;
    return text;
 }

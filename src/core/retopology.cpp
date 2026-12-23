@@ -48,8 +48,9 @@ double score(const Mesh& mesh, const PolygonFace& face, glm::dvec3 a, glm::dvec3
       longest = std::max(longest, length);
       worst = std::max(worst, std::abs(glm::dot(glm::normalize(next), glm::normalize(prev))));
    }
-   // A narrow, straight bevel strip is useful even with a high aspect ratio.
-   const bool strip = flow && worst < 0.15 && alignment > 0.999;
+   // A narrow, straight bevel strip is useful even with a high aspect ratio,
+   // as is a near rectangular row along a feature line.
+   const bool strip = flow && ((worst < 0.15 && alignment > 0.999) || (worst < 0.34 && alignment > 0.985 && longest < 6 * shortest));
    if ((!strip && longest > 3 * shortest) || worst > std::cos(glm::radians(40.0)))
    {
       return -1;

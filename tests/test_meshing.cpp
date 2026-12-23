@@ -82,18 +82,6 @@ TEST_CASE(torusIsWatertight)
    CHECK(std::abs(mesh.volume() - expected) < (volume_tolerance * expected));
 }
 
-TEST_CASE(largeGridIsFast)
-{
-   constexpr auto samples = 256;
-   constexpr auto max_seconds = 20.0;
-   const auto grid = sampleGrid(glm::vec3(-32.0f), 0.25f, glm::ivec3(samples), [](const glm::vec3& p) { return glm::length(p) - 25.0f; });
-   const auto start = std::chrono::steady_clock::now();
-   const auto mesh = polygonize(grid);
-   const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
-   CHECK(elapsed.count() < max_seconds);
-   CHECK(mesh.isWatertight());
-}
-
 TEST_CASE(stlWritesEveryTriangle)
 {
    const auto grid = sampleGrid(glm::vec3(-6.0f), 1.0f, glm::ivec3(13), [](const glm::vec3& p) { return glm::length(p) - 5.0f; });

@@ -1,5 +1,5 @@
 // Shared renderer code: used by the editor viewport (GLSL 4.50) and by the Shadertoy export (GLSL ES 3.00),
-// so both show the same picture. Needs map() and mapSurface() from the generated scene code.
+// so both show the same picture. Needs map(), mapSurface() and mapTransmission() from the generated scene code.
 // World units are millimetres, Z is up.
 //
 // Functions:
@@ -124,10 +124,13 @@ vec3 ambientLight()
 // Perspective rays spread with distance. Parallel rays instead have a fixed
 // pixel footprint, so the viewport caps their precision scale at the view height.
 float ray_precision_limit = 1e30;
+// how much coarser than RAYMARCH_HIT_FRACTION a march may stop: an image drawn at a fraction of the resolution has
+// pixels that many times wider, so it needs no finer hits
+float hit_coarseness = 1.0;
 
 float hitTolerance(float t)
 {
-   return max(RAYMARCH_MIN_HIT, RAYMARCH_HIT_FRACTION * min(t, ray_precision_limit));
+   return max(RAYMARCH_MIN_HIT, RAYMARCH_HIT_FRACTION * hit_coarseness * min(t, ray_precision_limit));
 }
 
 float raymarch(vec3 ro, vec3 rd, float t_min, float t_max)
@@ -267,7 +270,7 @@ float softShadow(vec3 ro, vec3 rd, float t_min, float t_max, float sharpness)
          break;
       }
       steps++;
-      float transmission = (layer < SEE_THROUGH_SHADOW_LAYERS) ? mapSurface(ro + rd * t).transmission : 0.0;
+      float transmission = (layer < SEE_THROUGH_SHADOW_LAYERS) ? mapTransmission(ro + rd * t) : 0.0;
       if (transmission <= 0.0)
       {
          COST_LEAVE;

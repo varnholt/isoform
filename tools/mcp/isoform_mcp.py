@@ -1,4 +1,4 @@
-"""MCP server (stdio) that lets an agent list Isoform's node types, check a scene and render it to images.
+"""MCP server (stdio) that lets an agent list Isoform's node types, check, animate and render a scene, and export it.
 
 It runs the isoform_cli program, found through the ISOFORM_CLI environment variable or in the build folders of
 this repository. See README.md in this folder.
@@ -49,6 +49,14 @@ The outline profile is a closed loop of 3 to 32 points, each [x, y, rounding]. R
   on each side of the profile plane, otherwise it grows along +Z. Revolve uses x as the distance from the Z axis and
   y as the height, so a vase outline is drawn on the x >= 0 side. A profile lies on XY; rotation_degrees [90, 0, 0]
   stands it upright on XZ (extruding towards -Y), [90, 0, -90] on YZ (extruding towards -X).
+add_shadowbox builds a shape from its front, side and top silhouettes (three extruded outlines, intersected).
+A Skeleton ball is [x, y, z, radius, parent] or, posed, [x, y, z, radius, parent, rx, ry, rz]: the rotation (degrees,
+  X then Y then Z) turns the balls hanging from it about it, so an arm bends at the elbow ball.
+Animation: "animation": {"duration": 2, "loop": true, "tracks": [{"object": 1, "target": "position",
+  "interpolation": "smooth", "keys": [[0, x, y, z], [1.5, x, y, z]]}]}, time in seconds. Targets: position, rotation,
+  scale, shape.<parameter>, operation.<parameter>, modifier.<index>.<parameter> (0 = bottom of the stack), pose.<ball>
+  (ball index from 0). A number parameter's key is [time, value, 0, 0]. Use set_keys rather than writing it by hand;
+  render_scene with time shows a moment, export_shadertoy writes a shader that plays it with iTime.
 Use list_nodes for the node types and their parameters; omitted parameters take their defaults.
 Validate after editing, then render and look at the images."""
 
@@ -119,6 +127,7 @@ def render_scene(
     grid: bool = False,
     matcap: str = "",
     matcap_tint: bool = False,
+    time: float = -1.0,
 ) -> list:
     """Renders a scene with the editor's viewport renderer and returns the images.
 
@@ -129,12 +138,14 @@ def render_scene(
     grid: draw the 10 mm floor grid at Z = 0.
     matcap: colour every surface from a MatCap instead of lights and materials, which shows the form clearly and draws
     faster: clay_red, white_clay, grey_skin, dark_wax, chrome or toon. matcap_tint tints it with the material colours.
+    time: for an animated scene, the moment to show in seconds (negative: the values as saved).
     """
     scene = scene_file(scene_path, scene_json)
     folder = Path(out_dir) if out_dir else Path(tempfile.gettempdir()) / "isoform_mcp" / "renders"
     options = ["--grid"] if grid else []
     options += ["--matcap", matcap] if matcap else []
     options += ["--matcap-tint"] if matcap_tint else []
+    options += ["--time", str(time)] if time >= 0 else []
     _, result = run_cli("render", str(scene), "--out", str(folder), "--views", views, "--size", str(size), *options)
     content = [json.dumps(result, indent=1)]
     for view in result.get("views", []):
@@ -156,6 +167,16 @@ def sculpt_part(
     invert: bool = False,
     symmetry: str = "",
     resolution: float = 0.0,
+    layer: str = "",
+    layer_strength: float | None = None,
+    layer_visible: bool | None = None,
+    mask: str = "",
+    mask_stroke: str = "",
+    mask_erase: bool = False,
+    color: str = "",
+    paint: str = "",
+    paint_stroke: str = "",
+    paint_erase: bool = False,
 ) -> dict:
     """Sculpts a part like the editor's Sculpt tool and saves the result to out_path.
 
@@ -166,20 +187,208 @@ def sculpt_part(
     drag: Move only, "x,y,z" in mm: grabs the surface at the first stroke point and pulls it by this offset.
     radius in mm, strength 0..1, falloff: smooth, sharp, flat, linear. invert digs in instead of building up.
     symmetry: any of "xyz", mirrors every dab across the part's own planes.
-    Returns the grid size, the time taken and the number of dabs. Render out_path with render_scene to see it.
+    layer: sculpt layer the stroke goes into, made when missing ("base" or empty: the sculpt itself, as before).
+    A layer shows at strength 1 while it is sculpted; layer_strength (-1..2) and layer_visible are set after the
+    stroke, so they also work without a stroke to weaken, exaggerate or hide a layer.
+    mask (before the stroke, separated by ";", in order): invert, clear, blur, cavity, edges, facing:x,y,z (the surface
+    facing that world direction). mask_stroke: world points along which a mask is painted with the brush's radius and
+    strength (mask_erase: erased instead), also before the stroke. Masked parts are protected from the stroke.
+    color: "r,g,b" (0..1, the same values as a material colour) for painting. paint: "fill" (the whole surface) or
+    "clear". paint_stroke: world points along which color is painted with the brush's radius and strength
+    (paint_erase: wiped off). Painting also runs before the stroke; masked parts keep their paint.
+    Returns the grid size, the time taken, the number of dabs, the part's layers, masked_share and painted_share
+    (0..1 of the surface). Render out_path with render_scene to see it.
     """
     arguments = ["sculpt", scene_path, "--part", str(part_id), "--out", out_path, "--brush", brush]
     arguments += ["--radius", str(radius), "--strength", str(strength), "--falloff", falloff]
     if resolution > 0:
         arguments += ["--resolution", str(resolution)]
-    if invert:
-        arguments.append("--invert")
     if symmetry:
         arguments += ["--symmetry", symmetry]
+    for operation in filter(None, (part.strip() for part in mask.split(";"))):
+        arguments += ["--mask", operation]
+    if mask_stroke:
+        erase = ["--invert"] if mask_erase else []
+        arguments += erase + ["--mask-stroke", mask_stroke] + erase
+    if color:
+        arguments += ["--color", color]
+    if paint:
+        arguments += ["--paint", paint]
+    if paint_stroke:
+        erase = ["--invert"] if paint_erase else []
+        arguments += erase + ["--paint-stroke", paint_stroke] + erase
+    if invert:
+        arguments.append("--invert")
+    if layer:
+        arguments += ["--layer", layer]
     if stroke:
         arguments += ["--stroke", stroke]
     if drag:
         arguments += ["--drag", drag]
+    if layer and layer != "base":
+        if layer_strength is not None:
+            arguments += ["--layer-strength", str(layer_strength)]
+        if layer_visible is not None:
+            arguments += ["--layer-visible", "1" if layer_visible else "0"]
+    _, result = run_cli(*arguments)
+    return result
+
+
+@server.tool()
+def add_shadowbox(out_path: str, front: str = "", side: str = "", top: str = "", scene_path: str = "", at: str = "") -> dict:
+    """Adds a ShadowBox (as in ZBrush): the shape whose front, side and top silhouettes are the given outlines.
+
+    It becomes a group of three extruded outline shapes, intersected, and is saved to out_path; edit or render it
+    like any other scene. Points are "a,b[,rounding];a,b[,rounding];..." in world mm, rounding -1 smooth, 0 or left
+    out a sharp corner, r > 0 a rounded corner: front is (x, z), side (y, z), top (x, y). A silhouette left empty
+    keeps the default dome (about 40 mm wide, 45 mm high). scene_path: add to this scene; empty starts a new one.
+    at: "x,y,z" for the group's position. Returns the group id and the ids of the three silhouette shapes.
+    """
+    arguments = ["shadowbox"] + ([scene_path] if scene_path else []) + ["--out", out_path]
+    for name, value in (("--front", front), ("--side", side), ("--top", top), ("--at", at)):
+        if value:
+            arguments += [name, value]
+    _, result = run_cli(*arguments)
+    return result
+
+
+@server.tool()
+def auto_skeleton(scene_path: str, part_id: int, out_path: str, max_balls: int = 128, resolution: float = 0.0) -> dict:
+    """Fits a Skeleton shape (balls joined by tapered links, like ZSpheres) to a part or group, so it can be posed.
+
+    The skeleton goes right after the part, with its placement, operation and material, and the part is hidden.
+    max_balls: at most this many balls (1 to 128). resolution: mm between distance samples; 0 picks about 200 along
+    the longest side. Returns the new object id, the ball count and "overlap": the share of inside both the skeleton
+    and the part among inside either (1 is a perfect fit; limbs fit well, flat plates poorly).
+    The balls are in the scene file under the new object's "shape" values; edit them to pose the model.
+    """
+    arguments = ["auto-skeleton", scene_path, "--part", str(part_id), "--out", out_path, "--max-balls", str(max_balls)]
+    if resolution > 0:
+        arguments += ["--resolution", str(resolution)]
+    _, result = run_cli(*arguments)
+    return result
+
+
+@server.tool()
+def add_curve_tube(
+    out_path: str,
+    stroke: str,
+    scene_path: str = "",
+    radius: float = 2.0,
+    end_scale: float = 1.0,
+    spacing: float = 1.0,
+    smoothing: int = 2,
+    subtract: bool = False,
+) -> dict:
+    """Adds a tube along a stroke, like ZBrush's CurveTube: cables, veins, handles, horns; or a groove with subtract.
+
+    stroke: world points "x,y,z;x,y,z;..." of the tube's middle line, at least two; put them on or just above a
+    surface to lay the tube on it. radius in mm at the start, end_scale the end radius as a share of it (below 1
+    tapers), spacing balls apart in radii, smoothing evens out a wobbly stroke. The tube is a skeleton shape whose
+    balls form one chain. scene_path: add to this scene; empty starts a new one. Saves to out_path and returns the
+    new object id and its ball count.
+    """
+    arguments = ["curve-tube"] + ([scene_path] if scene_path else []) + ["--out", out_path, "--stroke", stroke]
+    arguments += ["--radius", str(radius), "--end-scale", str(end_scale), "--spacing", str(spacing)]
+    arguments += ["--smoothing", str(smoothing)]
+    if subtract:
+        arguments.append("--subtract")
+    _, result = run_cli(*arguments)
+    return result
+
+
+@server.tool()
+def set_keys(
+    scene_path: str,
+    out_path: str,
+    part_id: int = 0,
+    target: str = "",
+    keys: list[list[float]] | None = None,
+    interpolation: str = "",
+    clear: bool = False,
+    duration: float = 0.0,
+    loop: str = "",
+) -> dict:
+    """Animates a scene: sets keys on one value of one part and saves the result to out_path.
+
+    target: position, rotation, scale (the part's transform), shape.<parameter>, operation.<parameter>,
+    modifier.<index>.<parameter> (index 0 is the bottom of the stack) or pose.<ball> (a Skeleton ball's rotation, which
+    turns the balls hanging from it; ball index from 0). keys: [[time, value], ...] for a number or
+    [[time, x, y, z], ...] for a vector, time in seconds. interpolation: smooth (default for a new track), linear or
+    step. clear removes the part's keys on that target first (all its keys when target is empty).
+    duration (seconds, 0 keeps it) and loop ("on", "off", "" keeps it) set the whole animation's length and looping.
+    Returns the number of tracks and keys. Check the motion with render_scene(time=...) or export_shadertoy.
+    """
+    arguments = ["key", scene_path, "--out", out_path]
+    if part_id > 0:
+        arguments += ["--part", str(part_id)]
+    if target:
+        arguments += ["--target", target]
+    for key in keys or []:
+        arguments += ["--key", f"{key[0]}:" + ",".join(str(value) for value in key[1:])]
+    if interpolation:
+        arguments += ["--interpolation", interpolation]
+    if clear:
+        arguments.append("--clear")
+    if duration > 0:
+        arguments += ["--duration", str(duration)]
+    if loop:
+        arguments += ["--loop", loop]
+    _, result = run_cli(*arguments)
+    return result
+
+
+@server.tool()
+def export_shadertoy(
+    scene_path: str = "",
+    scene_json: str = "",
+    out_path: str = "",
+    camera_target: str = "",
+    camera_distance: float = 0.0,
+    yaw: float = 35.0,
+    pitch: float = 25.0,
+) -> dict:
+    """Writes the scene as one Shadertoy image tab (GLSL); an animated scene plays its keys with iTime.
+
+    camera_target "x,y,z" in mm and camera_distance in mm frame the view (empty and 0 frame the whole scene); yaw 0
+    looks from the front (-Y), pitch tilts down from above. Sculpt objects cannot go to Shadertoy and are left out.
+    out_path defaults to a temporary file. Returns the path, whether the scene is animated and any problems.
+    """
+    scene = scene_file(scene_path, scene_json)
+    path = out_path or str(Path(tempfile.gettempdir()) / "isoform_mcp" / "shadertoy.glsl")
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    arguments = ["shadertoy", str(scene), "--out", path, "--yaw", str(yaw), "--pitch", str(pitch)]
+    if camera_target:
+        arguments += ["--camera-target", camera_target]
+    if camera_distance > 0:
+        arguments += ["--camera-distance", str(camera_distance)]
+    _, result = run_cli(*arguments)
+    return result
+
+
+@server.tool()
+def retopologize_part(
+    scene_path: str,
+    part_id: int,
+    out_path: str,
+    method: str = "quadflow",
+    cell_size: float = 0.5,
+    budget: int = 8000,
+    local_error: float = 0.25,
+    profile_segments: int = 32,
+    crease_angle: float = 40.0,
+    relaxation_passes: int = 2,
+) -> dict:
+    """Runs the editor's Retopology panel on a part or group and writes the quads and triangles to out_path (OBJ).
+
+    method: fast, shape, adaptive or quadflow (Quad Flow: quad-dominant, rows of quads along rims and creases).
+    cell_size: mm between distance samples. budget: most runtime triangles (a quad counts as two).
+    local_error: mm the reduced surface may move. The sampled surface is written first, then the profile parts.
+    Returns quad, triangle and runtime triangle counts. Render out_path with tools/retopology_views.py to see it.
+    """
+    arguments = ["retopology", scene_path, "--part", str(part_id), "--out", out_path, "--method", method]
+    arguments += ["--resolution", str(cell_size), "--budget", str(budget), "--error", str(local_error)]
+    arguments += ["--segments", str(profile_segments), "--crease", str(crease_angle), "--passes", str(relaxation_passes)]
     _, result = run_cli(*arguments)
     return result
 

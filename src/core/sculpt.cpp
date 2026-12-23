@@ -7,7 +7,9 @@
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
 #include <glm/vector_relational.hpp>
+#include <limits>
 #include <numeric>
+#include <optional>
 #include <vector>
 
 namespace sculpt
@@ -30,12 +32,14 @@ constexpr float reach_behind = 0.5f;
 constexpr int repair_margin_cells = 3;
 constexpr int repair_passes = 2;
 constexpr int border_cells = 2;  // adding brushes grow the grid when they come this close to its border
-// Move traces each sample back along the drag in steps no longer than this share of the radius, so the warp never
-// folds the surface over itself, however far it is dragged
-constexpr float move_step_share = 0.25f;
-constexpr int max_move_steps = 128;
-constexpr float area_normal_share = 0.3f;  // the stroke's normal is measured over this share of the radius
-constexpr int surface_steps = 3;           // steps that pull a point onto the surface
+// a fast stroke puts this many dabs at most into one pass over the volume, so the block they share stays small
+constexpr int max_batch_dabs = 8;
+// Move: the brush reaches this much farther along the drag than the drag strictly needs to never fold space over itself
+constexpr float move_fold_margin = 1.25f;
+constexpr int move_search_steps = 20;         // halvings that find where a sample came from
+constexpr float area_normal_share = 0.3f;     // the stroke's normal is measured over this share of the radius
+constexpr int surface_steps = 3;              // steps that pull a point onto the surface
+constexpr float surface_normal_cells = 0.5f;  // ...along the normal measured over this many cells either side
 constexpr float default_samples_along_longest = 200.0f;
 // a new grid leaves room around the model for sculpting outward: this share of its longest side, at least a few cells
 constexpr float padding_share = 0.15f;
@@ -115,6 +119,40 @@ struct Block
       const float x11 = glm::mix(values[first + dy + dz], values[first + dy + dz + 1], t.x);
       return glm::mix(glm::mix(x00, x10, t.y), glm::mix(x01, x11, t.y), t.z);
    }
+
+   /// \brief smooth value at a point (a cubic B-spline over 4 x 4 x 4 samples): no kinks at the cell borders, so a
+   /// strongly stretched copy (a long Move drag) shows no ripples. Falls back to sample() near the block's edge.
+   float smoothSample(const VoxelVolume& volume, const glm::vec3& point) const
+   {
+      const glm::vec3 grid = (point - volume.origin) / volume.cell_size;
+      const glm::ivec3 base = glm::ivec3(glm::floor(grid));
+      if (glm::any(glm::lessThan(base - 1, lo - 1)) || glm::any(glm::greaterThan(base + 2, hi + 1)))
+      {
+         return sample(volume, point);
+      }
+      const glm::vec3 t = grid - glm::vec3(base);
+      std::array<glm::vec3, 4> weights;
+      const glm::vec3 one_minus = 1.0f - t;
+      weights[0] = one_minus * one_minus * one_minus / 6.0f;
+      weights[1] = (3.0f * t * t * t - 6.0f * t * t + 4.0f) / 6.0f;
+      weights[2] = (-3.0f * t * t * t + 3.0f * t * t + 3.0f * t + 1.0f) / 6.0f;
+      weights[3] = t * t * t / 6.0f;
+      float result = 0.0f;
+      for (int z = 0; z < 4; ++z)
+      {
+         for (int y = 0; y < 4; ++y)
+         {
+            const std::size_t row = offset(base + glm::ivec3(-1, y - 1, z - 1));
+            float line = 0.0f;
+            for (int x = 0; x < 4; ++x)
+            {
+               line += weights[static_cast<std::size_t>(x)].x * values[row + static_cast<std::size_t>(x)];
+            }
+            result += weights[static_cast<std::size_t>(y)].y * weights[static_cast<std::size_t>(z)].z * line;
+         }
+      }
+      return result;
+   }
 };
 
 Block readBlock(const VoxelVolume& volume, const glm::ivec3& lo, const glm::ivec3& hi)
@@ -149,56 +187,81 @@ std::shared_ptr<const VoxelVolume> withBlock(const VoxelVolume& volume, const Bl
    const glm::ivec3 count = volume.brickCount();
    const glm::ivec3 first = block.lo / VoxelVolume::brick_size;
    const glm::ivec3 last = block.hi / VoxelVolume::brick_size;
-   for (int bz = first.z; bz <= last.z; ++bz)
-   {
-      for (int by = first.y; by <= last.y; ++by)
+   constexpr int brick = VoxelVolume::brick_size;
+   // each slice of bricks also notes where the surface reaches: the new surface may reach further than the old
+   // inside box
+   std::vector<glm::ivec3> inside_first(static_cast<std::size_t>(last.z - first.z + 1), glm::ivec3(std::numeric_limits<int>::max()));
+   std::vector<glm::ivec3> inside_last(inside_first.size(), glm::ivec3(std::numeric_limits<int>::min()));
+   forEachSlice(
+      first.z,
+      last.z,
+      [&](int bz)
       {
-         for (int bx = first.x; bx <= last.x; ++bx)
+         glm::ivec3 lowest(std::numeric_limits<int>::max());
+         glm::ivec3 highest(std::numeric_limits<int>::min());
+         for (int by = first.y; by <= last.y; ++by)
          {
-            const auto index = static_cast<std::size_t>(bx + count.x * (by + count.y * bz));
-            auto brick = std::make_shared<VoxelVolume::Brick>(*volume.bricks[index]);
-            const glm::ivec3 base = glm::ivec3(bx, by, bz) * VoxelVolume::brick_size;
-            const glm::ivec3 from = glm::max(base, block.lo);
-            const glm::ivec3 to = glm::min(base + (VoxelVolume::brick_size - 1), block.hi);
-            for (int z = from.z; z <= to.z; ++z)
+            for (int bx = first.x; bx <= last.x; ++bx)
             {
-               for (int y = from.y; y <= to.y; ++y)
+               const auto index = static_cast<std::size_t>(bx + count.x * (by + count.y * bz));
+               auto data = std::make_shared<VoxelVolume::Brick>(*volume.bricks[index]);
+               const glm::ivec3 base = glm::ivec3(bx, by, bz) * brick;
+               const glm::ivec3 from = glm::max(base, block.lo);
+               const glm::ivec3 to = glm::min(base + (brick - 1), block.hi);
+               for (int z = from.z; z <= to.z; ++z)
                {
-                  for (int x = from.x; x <= to.x; ++x)
+                  for (int y = from.y; y <= to.y; ++y)
                   {
-                     const glm::ivec3 local = glm::ivec3(x, y, z) - base;
-                     (*brick)[static_cast<std::size_t>(local.x + VoxelVolume::brick_size * (local.y + VoxelVolume::brick_size * local.z))] =
-                        block[{x, y, z}];
+                     for (int x = from.x; x <= to.x; ++x)
+                     {
+                        const glm::ivec3 sample(x, y, z);
+                        const glm::ivec3 local = sample - base;
+                        const float value = block[sample];
+                        (*data)[static_cast<std::size_t>(local.x + brick * (local.y + brick * local.z))] = value;
+                        if (value <= 0.0f)
+                        {
+                           lowest = glm::min(lowest, sample);
+                           highest = glm::max(highest, sample);
+                        }
+                     }
                   }
                }
+               result->bricks[index] = std::move(data);
             }
-            result->bricks[index] = std::move(brick);
          }
+         inside_first[static_cast<std::size_t>(bz - first.z)] = lowest;
+         inside_last[static_cast<std::size_t>(bz - first.z)] = highest;
       }
-   }
-   // the new surface may reach further than the old inside box
-   const glm::ivec3 size = block.hi - block.lo + 1;
-   std::vector<float> interior(static_cast<std::size_t>(size.x) * size.y * size.z);
-   std::size_t i = 0;
-   for (int z = block.lo.z; z <= block.hi.z; ++z)
+   );
+   glm::ivec3 lowest(std::numeric_limits<int>::max());
+   glm::ivec3 highest(std::numeric_limits<int>::min());
+   for (std::size_t i = 0; i < inside_first.size(); ++i)
    {
-      for (int y = block.lo.y; y <= block.hi.y; ++y)
-      {
-         for (int x = block.lo.x; x <= block.hi.x; ++x)
-         {
-            interior[i++] = block[{x, y, z}];
-         }
-      }
+      lowest = glm::min(lowest, inside_first[i]);
+      highest = glm::max(highest, inside_last[i]);
    }
-   includeInside(*result, block.lo, block.hi, interior.data());
+   includeInsideSamples(*result, lowest, highest);
    return result;
 }
 
+float square(float value)
+{
+   return value * value;
+}
+
 /// \brief brings the distances in the block back towards true distances after a dab: no sample may lie farther from
-/// the surface than a neighbour on the same side plus the step between them. A dab that adds material leaves the old,
-/// too large distances around it, and rays stepping by them would pass through the new surface. The passes only ever
-/// shrink values, and leave the samples next to the surface alone, so the surface keeps its exact position.
-void repair(Block& block, float cell_size, const glm::vec3& center_in_samples, float reach_in_samples)
+/// the surface than a neighbour on the same side plus the step between them, nor farther than where the surface
+/// crosses the step to a neighbour on the other side. A dab that adds material leaves the old, too large distances
+/// around it, and rays stepping by them would pass through the new surface. The passes only ever shrink values, and
+/// keep each crossing between two samples where it was, so the surface keeps its position. Only samples within reach of
+/// one of the centres are looked at.
+void repair(
+   Block& block,
+   float cell_size,
+   const std::vector<glm::vec3>& centers_in_samples,
+   float reach_in_samples,
+   int passes = repair_passes
+)
 {
    struct Neighbour
    {
@@ -222,7 +285,7 @@ void repair(Block& block, float cell_size, const glm::vec3& center_in_samples, f
       }
    }
    std::vector<float> previous;
-   for (int pass = 0; pass < repair_passes; ++pass)
+   for (int pass = 0; pass < passes; ++pass)
    {
       previous = block.values;
       forEachSlice(
@@ -232,9 +295,25 @@ void repair(Block& block, float cell_size, const glm::vec3& center_in_samples, f
          {
             for (int y = block.lo.y; y <= block.hi.y; ++y)
             {
-               for (int x = block.lo.x; x <= block.hi.x; ++x)
+               // the row only needs the stretch that runs through one of the reach spheres
+               int first = block.hi.x + 1;
+               int last = block.lo.x - 1;
+               for (const glm::vec3& center : centers_in_samples)
                {
-                  if (glm::length(glm::vec3(x, y, z) - center_in_samples) > reach_in_samples)
+                  const float left =
+                     square(reach_in_samples) - square(static_cast<float>(y) - center.y) - square(static_cast<float>(z) - center.z);
+                  if (left >= 0.0f)
+                  {
+                     const float half = std::sqrt(left);
+                     first = std::min(first, static_cast<int>(std::ceil(center.x - half)));
+                     last = std::max(last, static_cast<int>(std::floor(center.x + half)));
+                  }
+               }
+               for (int x = std::max(first, block.lo.x); x <= std::min(last, block.hi.x); ++x)
+               {
+                  const glm::vec3 here(x, y, z);
+                  const auto near = [&](const glm::vec3& center) { return glm::length(here - center) <= reach_in_samples; };
+                  if ((centers_in_samples.size() > 1) && std::none_of(centers_in_samples.begin(), centers_in_samples.end(), near))
                   {
                      continue;
                   }
@@ -242,14 +321,17 @@ void repair(Block& block, float cell_size, const glm::vec3& center_in_samples, f
                   const float value = previous[static_cast<std::size_t>(at)];
                   const bool inside = value < 0.0f;
                   float magnitude = std::abs(value);
-                  if (magnitude <= cell_size)
-                  {
-                     continue;  // next to the surface: exact as it is
-                  }
+                  const bool next_to_surface = magnitude <= cell_size;
                   for (const Neighbour& neighbour : neighbours)
                   {
                      const float next = previous[static_cast<std::size_t>(at + neighbour.offset)];
-                     if ((next < 0.0f) == inside)
+                     if ((next < 0.0f) != inside)
+                     {
+                        // the surface crosses the step to this neighbour where the two values say; a field steeper
+                        // than that (a long Move drag) is scaled down on both sides, which keeps the crossing in place
+                        magnitude = std::min(magnitude, neighbour.step * std::abs(value) / (std::abs(value) + std::abs(next)));
+                     }
+                     else if (!next_to_surface)
                      {
                         magnitude = std::min(magnitude, std::abs(next) + neighbour.step);
                      }
@@ -262,43 +344,134 @@ void repair(Block& block, float cell_size, const glm::vec3& center_in_samples, f
    }
 }
 
-/// \brief applies one dab without mirroring.
-std::shared_ptr<const VoxelVolume>
-applyOnce(std::shared_ptr<const VoxelVolume> volume, const BrushSettings& settings, const Dab& dab, const VoxelVolume* move_source)
+/// \brief returns the steepest the falloff gets, in weight per radius.
+float steepestFalloff(Falloff falloff)
 {
-   const float radius = std::max(settings.radius_mm, 1e-3f);
-   const float reach = radius + ((settings.brush == Brush::Move) ? glm::length(dab.move) : 0.0f);
-   const glm::vec3 box_lo = glm::min(dab.center, dab.center + dab.move) - glm::vec3(reach);
-   const glm::vec3 box_hi = glm::max(dab.center, dab.center + dab.move) + glm::vec3(reach);
-   if (adds(settings))
+   constexpr int steps = 256;
+   float steepest = 0.0f;
+   for (int i = 0; i < steps; ++i)
    {
-      const float border = border_cells * volume->cell_size;
-      if (glm::any(glm::lessThan(box_lo, volume->boxMin() + border)) || glm::any(glm::greaterThan(box_hi, volume->boxMax() - border)))
-      {
-         volume = grownToCover(volume, box_lo - glm::vec3(border), box_hi + glm::vec3(border));
-      }
+      const float a = static_cast<float>(i) / steps;
+      const float b = static_cast<float>(i + 1) / steps;
+      steepest = std::max(steepest, std::abs(falloffWeight(falloff, b) - falloffWeight(falloff, a)) * steps);
    }
-   const VoxelVolume& source = (move_source != nullptr) ? *move_source : *volume;
-   const float cell = source.cell_size;
-   const int margin = repair_margin_cells + 1;
-   const glm::ivec3 lo = glm::max(glm::ivec3(glm::floor((box_lo - source.origin) / cell)) - margin, glm::ivec3(0));
-   const glm::ivec3 hi = glm::min(glm::ivec3(glm::ceil((box_hi - source.origin) / cell)) + margin, source.size - 1);
-   if (glm::any(glm::greaterThan(lo, hi)))
+   return steepest;
+}
+
+/// \brief the Move brush's map, as in ZBrush: every point moves by the drag times the brush's weight where it started,
+/// so the whole area under the brush travels as one piece and a long drag pulls out a broad lump. Ahead of the brush
+/// (along the drag) the weight reaches just far enough that no point overtakes another, so the map never folds space
+/// over itself and every point after the move came from exactly one start; across the drag and behind the brush it
+/// keeps its radius, so the far side of a part stays where it is.
+class MoveWarp
+{
+public:
+   MoveWarp(const Dab& dab, const BrushSettings& settings, float radius)
+       : _center(dab.center), _drag(dab.move), _radius(radius), _falloff(settings.falloff)
    {
-      return volume;
+      const float length = glm::length(_drag);
+      _direction = (length > 0.0f) ? _drag / length : glm::vec3(0.0f, 0.0f, 1.0f);
+      // a point ahead moves less than one behind it by the drag times the weight's change between them; stretching
+      // the weight along the drag keeps that change below their distance
+      _stretch = std::max(1.0f, length * steepestFalloff(_falloff) * move_fold_margin / radius);
    }
 
-   const Block old = readBlock(source, lo, hi);
-   Block next = old;
+   /// \brief returns half the size, per axis, of a box around the brush centre that holds every start it moves.
+   glm::vec3 reach() const
+   {
+      const glm::vec3 squared = _direction * _direction;
+      return _radius * glm::sqrt(1.0f + (_stretch * _stretch - 1.0f) * squared);
+   }
+
+   /// \brief returns where the point at p came from, or nothing when the move leaves it where it is.
+   std::optional<glm::vec3> start(const glm::vec3& p) const
+   {
+      // the starts that can land on p lie between p and p - drag; their nearest one to the brush must be inside it
+      const glm::vec3 offset = p - _center;
+      const float along = glm::dot(offset, _direction);
+      const glm::vec3 across = offset - _direction * along;
+      const float length = glm::length(_drag);
+      const float nearest = std::clamp(along, 0.0f, length);
+      const float ahead = along - nearest;  // the nearest start is ahead of the brush only when p is ahead of the drag
+      if (glm::dot(across, across) + square((ahead > 0.0f) ? (ahead / _stretch) : ahead) >= _radius * _radius)
+      {
+         return std::nullopt;
+      }
+      // the start is p - u * drag where weight(start) = u; weight(p - u * drag) - u only falls as u grows
+      float lo = 0.0f;
+      float hi = 1.0f;
+      for (int step = 0; step < move_search_steps; ++step)
+      {
+         const float mid = 0.5f * (lo + hi);
+         ((weight(p - _drag * mid) > mid) ? lo : hi) = mid;
+      }
+      return p - _drag * (0.5f * (lo + hi));
+   }
+
+private:
+   float weight(const glm::vec3& start) const
+   {
+      const glm::vec3 offset = start - _center;
+      const float along = glm::dot(offset, _direction);
+      const glm::vec3 across = offset - _direction * along;
+      const float scaled = (along > 0.0f) ? (along / _stretch) : along;
+      return falloffWeight(_falloff, std::sqrt(glm::dot(across, across) + square(scaled)) / _radius);
+   }
+
+   glm::vec3 _center;
+   glm::vec3 _drag;
+   glm::vec3 _direction{0.0f, 0.0f, 1.0f};
+   float _radius;
+   float _stretch = 1.0f;
+   Falloff _falloff;
+};
+
+/// \brief returns the direction a field grows fastest at a point, measured over step either side; nothing when it is
+/// flat there.
+template <typename Field>
+std::optional<glm::vec3> fieldNormal(const Field& field, const glm::vec3& point, float step)
+{
+   const glm::vec3 gradient{
+      field(point + glm::vec3(step, 0, 0)) - field(point - glm::vec3(step, 0, 0)),
+      field(point + glm::vec3(0, step, 0)) - field(point - glm::vec3(0, step, 0)),
+      field(point + glm::vec3(0, 0, step)) - field(point - glm::vec3(0, 0, step)),
+   };
+   const float length = glm::length(gradient);
+   return (length > 0.0f) ? std::optional<glm::vec3>(gradient / length) : std::nullopt;
+}
+
+/// \brief returns the point pulled onto a field's surface, along its normal measured over step.
+template <typename Field>
+glm::vec3 pulledOnto(const Field& field, const glm::vec3& point, float step)
+{
+   glm::vec3 result = point;
+   for (int i = 0; i < surface_steps; ++i)
+   {
+      result -= fieldNormal(field, result, step).value_or(glm::vec3(0.0f, 0.0f, 1.0f)) * field(result);
+   }
+   return result;
+}
+
+/// \brief applies one dab of any brush but Move to the block, reading the block as it was before the dab.
+void stamp(Block& block, const VoxelVolume& source, const BrushSettings& settings, const Dab& dab, const BrushMask& mask)
+{
+   const float radius = std::max(settings.radius_mm, 1e-3f);
+   const float cell = source.cell_size;
+   const glm::ivec3 lo = glm::max(glm::ivec3(glm::floor((dab.center - radius - source.origin) / cell)), block.lo);
+   const glm::ivec3 hi = glm::min(glm::ivec3(glm::ceil((dab.center + radius - source.origin) / cell)), block.hi);
+   if (glm::any(glm::greaterThan(lo, hi)))
+   {
+      return;
+   }
+   const Block& old = block;
    const float sign = settings.invert ? -1.0f : 1.0f;
    const float strength = std::clamp(settings.strength, 0.0f, 1.0f);
    const float height = strength * radius * height_per_dab;
    const glm::vec3 normal = glm::normalize(dab.normal);
-   const int move_steps = std::clamp(static_cast<int>(std::ceil(glm::length(dab.move) / (move_step_share * radius))), 1, max_move_steps);
-   const glm::vec3 move_step = dab.move / static_cast<float>(move_steps);
    const auto oldAt = [&](const glm::ivec3& index) { return old[index]; };
    const auto oldSample = [&](const glm::vec3& point) { return old.sample(source, point); };
-
+   const glm::ivec3 size = hi - lo + 1;
+   std::vector<float> results(static_cast<std::size_t>(size.x) * size.y * size.z);
    forEachSlice(
       lo.z,
       hi.z,
@@ -306,26 +479,24 @@ applyOnce(std::shared_ptr<const VoxelVolume> volume, const BrushSettings& settin
       {
          for (int y = lo.y; y <= hi.y; ++y)
          {
+            // only the stretch of the row inside the brush changes
+            const glm::vec3 row = source.origin + glm::vec3(0.0f, static_cast<float>(y), static_cast<float>(z)) * cell - dab.center;
+            const float left = square(radius) - square(row.y) - square(row.z);
+            const float half = std::sqrt(std::max(left, 0.0f)) / cell;
+            const float middle = (dab.center.x - source.origin.x) / cell;
+            const int first = (left > 0.0f) ? std::max(lo.x, static_cast<int>(std::floor(middle - half))) : hi.x + 1;
+            const int last = (left > 0.0f) ? std::min(hi.x, static_cast<int>(std::ceil(middle + half))) : lo.x - 1;
             for (int x = lo.x; x <= hi.x; ++x)
             {
                const glm::ivec3 index{x, y, z};
-               const glm::vec3 p = source.origin + glm::vec3(index) * cell;
-               if (settings.brush == Brush::Move)
+               const glm::ivec3 local = index - lo;
+               float& out = results[static_cast<std::size_t>(local.x + size.x * (local.y + static_cast<std::size_t>(size.y) * local.z))];
+               out = old[index];
+               if ((x < first) || (x > last))
                {
-                  // the drag runs in small steps, and the brush travels with the grabbed point: the surface near it
-                  // follows the mouse as a whole. Each sample is traced back through those steps to where it started.
-                  glm::vec3 start = p;
-                  for (int step = move_steps; step > 0; --step)
-                  {
-                     const glm::vec3 center = dab.center + move_step * static_cast<float>(step);
-                     start -= move_step * falloffWeight(settings.falloff, glm::length(start - center) / radius);
-                  }
-                  if (start != p)
-                  {
-                     next[index] = oldSample(start);
-                  }
                   continue;
                }
+               const glm::vec3 p = source.origin + glm::vec3(index) * cell;
                const float weight = falloffWeight(settings.falloff, glm::length(p - dab.center) / radius);
                if (weight <= 0.0f)
                {
@@ -382,14 +553,131 @@ applyOnce(std::shared_ptr<const VoxelVolume> volume, const BrushSettings& settin
                      break;
                   }
                }
-               next[index] = result;
+               out = glm::mix(d, result, mask.freedom(p));
             }
          }
       }
    );
-   const glm::vec3 center_in_samples = ((dab.center + dab.move * 0.5f) - source.origin) / cell;
-   repair(next, cell, center_in_samples, (reach + glm::length(dab.move) * 0.5f) / cell + repair_margin_cells);
-   return withBlock((move_source != nullptr) ? *move_source : *volume, next);
+   // the results go in only now, so every sample of the dab read the block as it was
+   forEachSlice(
+      lo.z,
+      hi.z,
+      [&](int z)
+      {
+         for (int y = lo.y; y <= hi.y; ++y)
+         {
+            const glm::ivec3 local = glm::ivec3(0, y, z) - lo;
+            const float* row = results.data() + static_cast<std::size_t>(size.x) * (local.y + static_cast<std::size_t>(size.y) * local.z);
+            std::copy(row, row + size.x, &block[{lo.x, y, z}]);
+         }
+      }
+   );
+}
+
+/// \brief applies a row of dabs of any brush but Move, without mirroring: the samples they reach are read once, every
+/// dab changes them in turn, and the distances are repaired and written back once, so a fast stroke with a big brush
+/// pays for the block once a frame instead of once a dab.
+std::shared_ptr<const VoxelVolume>
+applyBatch(std::shared_ptr<const VoxelVolume> volume, const BrushSettings& settings, const std::vector<Dab>& dabs, const BrushMask& mask)
+{
+   if (dabs.empty())
+   {
+      return volume;
+   }
+   const float radius = std::max(settings.radius_mm, 1e-3f);
+   // the dabs after the first sit on the surface the ones before them left (see below); that is at most their
+   // heights away from where they were placed
+   const float height = std::clamp(settings.strength, 0.0f, 1.0f) * radius * height_per_dab;
+   const float shift = std::min(height * static_cast<float>(dabs.size() - 1), radius);
+   glm::vec3 box_lo(std::numeric_limits<float>::max());
+   glm::vec3 box_hi(std::numeric_limits<float>::lowest());
+   for (const Dab& dab : dabs)
+   {
+      box_lo = glm::min(box_lo, dab.center - (radius + shift));
+      box_hi = glm::max(box_hi, dab.center + (radius + shift));
+   }
+   if (adds(settings))
+   {
+      const float border = border_cells * volume->cell_size;
+      if (glm::any(glm::lessThan(box_lo, volume->boxMin() + border)) || glm::any(glm::greaterThan(box_hi, volume->boxMax() - border)))
+      {
+         // growing costs a frame, so it takes a brush radius more: a stroke along the border then grows it seldom
+         const glm::vec3 slack(border + radius);
+         volume = grownToCover(volume, box_lo - slack, box_hi + slack);
+      }
+   }
+   const float cell = volume->cell_size;
+   const int margin = repair_margin_cells + 1;
+   const glm::ivec3 lo = glm::max(glm::ivec3(glm::floor((box_lo - volume->origin) / cell)) - margin, glm::ivec3(0));
+   const glm::ivec3 hi = glm::min(glm::ivec3(glm::ceil((box_hi - volume->origin) / cell)) + margin, volume->size - 1);
+   if (glm::any(glm::greaterThan(lo, hi)))
+   {
+      return volume;
+   }
+   Block block = readBlock(*volume, lo, hi);
+   std::vector<glm::vec3> centers;
+   const auto field = [&](const glm::vec3& at) { return block.sample(*volume, at); };
+   const glm::vec3 inner_lo = volume->origin + glm::vec3(lo) * cell + radius;
+   const glm::vec3 inner_hi = volume->origin + glm::vec3(hi) * cell - radius;
+   for (std::size_t i = 0; i < dabs.size(); ++i)
+   {
+      // a dab placed before the ones ahead of it went in would sit under the clay they added: it moves onto the
+      // surface as it is now, so a fast stroke builds up as evenly as a slow one
+      Dab dab = dabs[i];
+      if (i > 0)
+      {
+         dab.center = glm::clamp(pulledOnto(field, dab.center, cell * surface_normal_cells), inner_lo, inner_hi);
+         dab.normal = fieldNormal(field, dab.center, std::max(cell, radius * area_normal_share)).value_or(dab.normal);
+      }
+      stamp(block, *volume, settings, dab, mask);
+      centers.push_back((dab.center - volume->origin) / cell);
+   }
+   repair(block, cell, centers, radius / cell + repair_margin_cells);
+   return withBlock(*volume, block);
+}
+
+/// \brief applies one drag of the Move brush without mirroring, always from the stroke's first volume.
+std::shared_ptr<const VoxelVolume> moveOnce(const VoxelVolume& source, const BrushSettings& settings, const Dab& dab, const BrushMask& mask)
+{
+   const float radius = std::max(settings.radius_mm, 1e-3f);
+   const MoveWarp warp(dab, settings, radius);
+   const glm::vec3 box_lo = glm::min(dab.center, dab.center + dab.move) - warp.reach();
+   const glm::vec3 box_hi = glm::max(dab.center, dab.center + dab.move) + warp.reach();
+   const float cell = source.cell_size;
+   const int margin = repair_margin_cells + 1;
+   const glm::ivec3 lo = glm::max(glm::ivec3(glm::floor((box_lo - source.origin) / cell)) - margin, glm::ivec3(0));
+   const glm::ivec3 hi = glm::min(glm::ivec3(glm::ceil((box_hi - source.origin) / cell)) + margin, source.size - 1);
+   if (glm::any(glm::greaterThan(lo, hi)))
+   {
+      return std::make_shared<VoxelVolume>(source);
+   }
+   const Block old = readBlock(source, lo, hi);
+   Block next = old;
+   forEachSlice(
+      lo.z,
+      hi.z,
+      [&](int z)
+      {
+         for (int y = lo.y; y <= hi.y; ++y)
+         {
+            for (int x = lo.x; x <= hi.x; ++x)
+            {
+               const glm::ivec3 index{x, y, z};
+               // read smoothly: a long drag stretches the old grid, and the kinks of plain trilinear reads would
+               // show as ripples
+               const glm::vec3 point = source.origin + glm::vec3(index) * cell;
+               if (const auto start = warp.start(point))
+               {
+                  next[index] = glm::mix(old[index], old.smoothSample(source, *start), mask.freedom(point));
+               }
+            }
+         }
+      }
+   );
+   repair(
+      next, cell, {((box_lo + box_hi) * 0.5f - source.origin) / cell}, 0.5f * glm::length(box_hi - box_lo) / cell + repair_margin_cells
+   );
+   return withBlock(source, next);
 }
 }  // namespace
 
@@ -468,13 +756,12 @@ float dabSpacing(const BrushSettings& settings)
    return std::max(settings.radius_mm * spacing_share, 1e-3f);
 }
 
-std::shared_ptr<const VoxelVolume>
-applyDab(const VoxelVolume& volume, const BrushSettings& settings, const Dab& dab, const VoxelVolume& stroke_start)
+std::vector<glm::vec3> mirrorFactors(const glm::bvec3& symmetry)
 {
    std::vector<glm::vec3> mirrors{glm::vec3(1.0f)};
    for (int axis = 0; axis < 3; ++axis)
    {
-      if (!settings.symmetry[axis])
+      if (!symmetry[axis])
       {
          continue;
       }
@@ -486,46 +773,120 @@ applyDab(const VoxelVolume& volume, const BrushSettings& settings, const Dab& da
          mirrors.push_back(mirrored);
       }
    }
+   return mirrors;
+}
+
+DabPath::DabPath(float spacing) : _spacing(std::max(spacing, 1e-3f))
+{
+}
+
+std::vector<glm::vec3> DabPath::moveTo(const glm::vec3& point)
+{
+   if (!_started)
+   {
+      _started = true;
+      _last = point;
+      return {point};
+   }
+   const glm::vec3 offset = point - _last;
+   const int steps = static_cast<int>(glm::length(offset) / _spacing);
+   std::vector<glm::vec3> dabs;
+   if (steps == 0)
+   {
+      return dabs;
+   }
+   const glm::vec3 step = offset * (_spacing / glm::length(offset));
+   for (int i = 0; i < steps; ++i)
+   {
+      _last += step;
+      dabs.push_back(_last);
+   }
+   return dabs;
+}
+
+namespace
+{
+/// \brief applies a row of dabs and their mirrored copies, one after the other, in one pass over the volume: the same
+/// result as applying them one by one, but a fast stroke with a big brush reads, repairs and writes the samples once.
+std::shared_ptr<const VoxelVolume> applyDabs(
+   const VoxelVolume& volume,
+   const BrushSettings& settings,
+   const std::vector<Dab>& dabs,
+   const VoxelVolume& stroke_start,
+   const BrushMask& mask
+)
+{
+   const std::vector<glm::vec3> mirrors = mirrorFactors(settings.symmetry);
    std::shared_ptr<const VoxelVolume> result = std::make_shared<VoxelVolume>(volume);
    for (std::size_t i = 0; i < mirrors.size(); ++i)
    {
       const glm::vec3& m = mirrors[i];
-      Dab mirrored = dab;
-      mirrored.center *= m;
-      mirrored.normal *= m;
-      mirrored.move *= m;
-      // Move always starts from the stroke's first volume, so the drag never adds up frame by frame
-      const VoxelVolume* move_source = ((settings.brush == Brush::Move) && (i == 0)) ? &stroke_start : nullptr;
-      result = applyOnce(result, settings, mirrored, move_source);
+      std::vector<Dab> mirrored = dabs;
+      for (Dab& dab : mirrored)
+      {
+         dab.center *= m;
+         dab.normal *= m;
+         dab.move *= m;
+      }
+      if (settings.brush != Brush::Move)
+      {
+         result = applyBatch(result, settings, mirrored, mask);
+         continue;
+      }
+      for (const Dab& dab : mirrored)
+      {
+         // Move always starts from the stroke's first volume, so the drag never adds up frame by frame; the mirrored
+         // drags then go on top of it
+         result = (i == 0) ? moveOnce(stroke_start, settings, dab, mask) : moveOnce(*result, settings, dab, mask);
+      }
    }
    return result;
+}
+
+}  // namespace
+
+std::shared_ptr<const VoxelVolume>
+applyDab(const VoxelVolume& volume, const BrushSettings& settings, const Dab& dab, const VoxelVolume& stroke_start, const BrushMask& mask)
+{
+   return applyDabs(volume, settings, {dab}, stroke_start, mask);
+}
+
+float BrushMask::freedom(const glm::vec3& point) const
+{
+   if (grid.bricks.empty())
+   {
+      return 1.0f;
+   }
+   const glm::ivec3 index = glm::ivec3(glm::round((point - origin) / cell_size));
+   return 1.0f - static_cast<float>(grid.at(index)) / 255.0f;
+}
+
+BrushMask brushMask(const SparseGrid<std::uint8_t>& grid, const VoxelVolume& volume)
+{
+   BrushMask mask;
+   if (grid.matches(volume) && !grid.empty())
+   {
+      mask.grid = grid;
+   }
+   mask.origin = volume.origin;
+   mask.cell_size = volume.cell_size;
+   return mask;
 }
 
 glm::vec3 areaNormal(const VoxelVolume& volume, const glm::vec3& point, float radius)
 {
-   const float step = std::max(volume.cell_size, radius * area_normal_share);
-   const glm::vec3 gradient{
-      volume.sample(point + glm::vec3(step, 0, 0)) - volume.sample(point - glm::vec3(step, 0, 0)),
-      volume.sample(point + glm::vec3(0, step, 0)) - volume.sample(point - glm::vec3(0, step, 0)),
-      volume.sample(point + glm::vec3(0, 0, step)) - volume.sample(point - glm::vec3(0, 0, step)),
-   };
-   const float length = glm::length(gradient);
-   return (length > 0.0f) ? gradient / length : volume.normal(point);
+   const auto field = [&](const glm::vec3& at) { return volume.sample(at); };
+   return fieldNormal(field, point, std::max(volume.cell_size, radius * area_normal_share)).value_or(volume.normal(point));
 }
 
 glm::vec3 onSurface(const VoxelVolume& volume, const glm::vec3& point)
 {
-   glm::vec3 result = point;
-   for (int step = 0; step < surface_steps; ++step)
-   {
-      const float distance = volume.sample(result);
-      result -= volume.normal(result) * distance;
-   }
-   return result;
+   const auto field = [&](const glm::vec3& at) { return volume.sample(at); };
+   return pulledOnto(field, point, volume.cell_size * surface_normal_cells);
 }
 
-Stroke::Stroke(std::shared_ptr<const VoxelVolume> volume, const BrushSettings& settings)
-    : _start(volume), _volume(std::move(volume)), _settings(settings)
+Stroke::Stroke(std::shared_ptr<const VoxelVolume> volume, const BrushSettings& settings, const SparseGrid<std::uint8_t>& mask)
+    : _start(volume), _volume(std::move(volume)), _settings(settings), _mask(brushMask(mask, *_start))
 {
 }
 
@@ -557,12 +918,23 @@ void Stroke::moveTo(const glm::vec3& point)
    {
       return;
    }
+   // the dabs of one move go in together (see applyDabs), placed on the surface as it was before them
    const glm::vec3 from = _last;
    const glm::vec3 step = offset * (spacing / glm::length(offset));
+   std::vector<Dab> dabs;
    for (int i = 1; i <= steps; ++i)
    {
       _last = onSurface(*_volume, from + step * static_cast<float>(i));
-      place(_last);
+      Dab dab;
+      dab.center = _last;
+      dab.normal = areaNormal(*_volume, _last, _settings.radius_mm);
+      dabs.push_back(dab);
+      if ((static_cast<int>(dabs.size()) == max_batch_dabs) || (i == steps))
+      {
+         _volume = applyDabs(*_volume, _settings, dabs, *_start, _mask);
+         _dabs += static_cast<int>(dabs.size());
+         dabs.clear();
+      }
    }
 }
 
@@ -573,9 +945,13 @@ void Stroke::drag(const glm::vec3& offset)
       return;
    }
    // the drag reads from the volume the stroke started with, so that one grows when the drag nears the border
-   const float reach = _settings.radius_mm + glm::length(offset) + border_cells * _start->cell_size;
-   glm::vec3 lo = glm::min(_last, _last + offset) - glm::vec3(reach);
-   glm::vec3 hi = glm::max(_last, _last + offset) + glm::vec3(reach);
+   Dab dab;
+   dab.center = _last;
+   dab.normal = _grab_normal;
+   dab.move = offset;
+   const glm::vec3 reach = MoveWarp(dab, _settings, std::max(_settings.radius_mm, 1e-3f)).reach() + border_cells * _start->cell_size;
+   glm::vec3 lo = glm::min(_last, _last + offset) - reach;
+   glm::vec3 hi = glm::max(_last, _last + offset) + reach;
    for (int axis = 0; axis < 3; ++axis)
    {
       if (_settings.symmetry[axis])
@@ -585,11 +961,7 @@ void Stroke::drag(const glm::vec3& offset)
       }
    }
    _start = grownToCover(_start, lo, hi);
-   Dab dab;
-   dab.center = _last;
-   dab.normal = _grab_normal;
-   dab.move = offset;
-   _volume = applyDab(*_volume, _settings, dab, *_start);
+   _volume = applyDab(*_volume, _settings, dab, *_start, _mask);
    ++_dabs;
 }
 
@@ -613,7 +985,7 @@ void Stroke::place(const glm::vec3& center)
    Dab dab;
    dab.center = center;
    dab.normal = areaNormal(*_volume, center, _settings.radius_mm);
-   _volume = applyDab(*_volume, _settings, dab, *_start);
+   _volume = applyDab(*_volume, _settings, dab, *_start, _mask);
    ++_dabs;
 }
 
@@ -720,6 +1092,32 @@ SceneObject sculptObjectFrom(const SceneObject& original, std::shared_ptr<const 
    return result;
 }
 
+void commitStroke(SceneObject& object, const VoxelVolume& before, std::shared_ptr<const VoxelVolume> after)
+{
+   const glm::ivec3 shift = brickShift(before, *after);
+   const glm::ivec3 count = after->brickCount();
+   sculptlayers::recordStroke(object.sculpt_layers, object.volume, before, std::move(after));
+   if (count != before.brickCount())
+   {
+      if (object.sculpt_mask.matches(before))
+      {
+         object.sculpt_mask = object.sculpt_mask.shifted(shift, count);
+      }
+      if (object.sculpt_paint.matches(before))
+      {
+         object.sculpt_paint = object.sculpt_paint.shifted(shift, count);
+      }
+   }
+}
+
+void resampleObject(SceneObject& object, float cell_size)
+{
+   const auto before = object.volume;
+   sculptlayers::resample(object.sculpt_layers, object.volume, cell_size);
+   object.sculpt_mask = resampledGrid(object.sculpt_mask, *before, *object.volume);
+   object.sculpt_paint = resampledGrid(object.sculpt_paint, *before, *object.volume);
+}
+
 std::shared_ptr<const VoxelVolume> resampled(const VoxelVolume& volume, float cell_size)
 {
    const GridPlacement placement = gridAround({volume.boxMin(), volume.boxMax()}, cell_size);
@@ -740,6 +1138,20 @@ std::shared_ptr<const VoxelVolume> resampled(const VoxelVolume& volume, float ce
       }
    }
    return std::make_shared<const VoxelVolume>(makeVoxelVolume(size, origin, placement.cell_size, values));
+}
+
+std::shared_ptr<const VoxelVolume> repairedBox(const VoxelVolume& volume, const glm::ivec3& first, const glm::ivec3& last, int passes)
+{
+   const glm::ivec3 lo = glm::max(first - passes, glm::ivec3(0));
+   const glm::ivec3 hi = glm::min(last + passes, volume.size - 1);
+   if (glm::any(glm::greaterThan(lo, hi)))
+   {
+      return std::make_shared<VoxelVolume>(volume);
+   }
+   Block block = readBlock(volume, lo, hi);
+   const glm::vec3 center = glm::vec3(lo + hi) * 0.5f;
+   repair(block, volume.cell_size, {center}, 0.5f * glm::length(glm::vec3(hi - lo)) + 1.0f, passes);
+   return withBlock(volume, block);
 }
 
 std::shared_ptr<const VoxelVolume> grownToCover(const std::shared_ptr<const VoxelVolume>& volume, const glm::vec3& lo, const glm::vec3& hi)

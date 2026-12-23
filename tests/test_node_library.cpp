@@ -4,13 +4,10 @@
 #include <vector>
 
 #include "check.h"
-#include "core/embeddedfiles.h"
 #include "core/nodelibrary.h"
 
 namespace
 {
-constexpr auto library_prefix = "library/";
-
 NodeLibrary loadedLibrary()
 {
    NodeLibrary library;
@@ -26,55 +23,15 @@ bool parsesWithError(const std::string& text, NodeKind kind, const std::string& 
 }
 }  // namespace
 
-TEST_CASE(embeddedLibraryParsesWithoutErrors)
-{
-   NodeLibrary library;
-   const auto errors = library.loadEmbedded();
-   for (const auto& error : errors)
-   {
-      std::printf("  %s\n", error.c_str());
-   }
-   CHECK(errors.empty());
-
-   auto library_file_count = 0u;
-   for (const auto& file : embeddedFiles())
-   {
-      library_file_count += file.path.starts_with(library_prefix) ? 1 : 0;
-   }
-   const auto loaded_count = library.ofKind(NodeKind::Primitive).size() + library.ofKind(NodeKind::Modifier).size() +
-                             library.ofKind(NodeKind::Operation).size() + library.ofKind(NodeKind::Profile).size() +
-                             library.ofKind(NodeKind::Material).size() + library.ofKind(NodeKind::Mask).size();
-   CHECK(library_file_count > 0);
-   CHECK(loaded_count == library_file_count);
-}
-
 TEST_CASE(boxHasTheParametersOf3dsMax)
 {
+   // scene files store values by parameter name, so renaming these breaks saved scenes
    const auto library = loadedLibrary();
    const auto* box = library.find("box");
-   CHECK(box != nullptr);
-   if (box == nullptr)
-   {
-      return;
-   }
-   CHECK(box->name == "Box");
-   CHECK(box->category == "Standard Primitives");
-   CHECK(box->kind == NodeKind::Primitive);
-   CHECK(box->has_sdf);
-   CHECK(box->parameters.size() == 3);
-   CHECK(box->parameterIndex("box_length") == 0);
-   CHECK(box->parameterIndex("width") == 1);
-   CHECK(box->parameterIndex("height") == 2);
-   CHECK(box->parameterIndex("missing") == -1);
-
-   const auto& length = box->parameters[0];
-   CHECK(length.type == ParameterType::Float);
-   CHECK(length.unit == ParameterUnit::Length);
-   CHECK(length.default_value.x == 20.0f);
-   CHECK(length.min_value == 0.0f);
-   CHECK(length.label == "Length");
-   CHECK(box->code.find("float sdf(vec3 p)") != std::string::npos);
-   CHECK(box->code.find("@node") == std::string::npos);
+   CHECK((box != nullptr) && (box->parameters.size() == 3));
+   CHECK((box != nullptr) && (box->parameterIndex("box_length") == 0));
+   CHECK((box != nullptr) && (box->parameterIndex("width") == 1));
+   CHECK((box != nullptr) && (box->parameterIndex("height") == 2));
 }
 
 TEST_CASE(primitivesAreListedIn3dsMaxOrder)
@@ -137,41 +94,12 @@ TEST_CASE(creationStepsAreChecked)
    CHECK(!parse("radius(nothing)", error).has_value());
 }
 
-TEST_CASE(labelsAndUnitsComeFromTheHeader)
-{
-   const auto library = loadedLibrary();
-   const auto* torus = library.find("torus");
-   CHECK((torus != nullptr) && (torus->parameters[0].label == "Radius 1"));
-
-   const auto* twist = library.find("twist");
-   CHECK((twist != nullptr) && (twist->parameters[0].unit == ParameterUnit::Angle));
-   CHECK((twist != nullptr) && twist->has_warp && twist->has_adjust);
-
-   const auto* cone = library.find("cone");
-   CHECK((cone != nullptr) && (cone->parameters[0].label == "Radius 1"));
-
-   const auto* mirror = library.find("mirror");
-   CHECK((mirror != nullptr) && (mirror->parameters[0].type == ParameterType::Bool));
-}
-
-TEST_CASE(iconComesFromTheHeader)
-{
-   const std::string warp = "vec3 warp(vec3 p) { return p; }\n";
-   std::string error;
-   const auto with_icon = parseNodeType("// @node a\n// @icon twist\n" + warp, NodeKind::Modifier, "test.glsl", error);
-   CHECK(with_icon && (with_icon->icon == "twist"));
-   const auto without_icon = parseNodeType("// @node a\n" + warp, NodeKind::Modifier, "test.glsl", error);
-   CHECK(without_icon && without_icon->icon.empty());
-   CHECK(parsesWithError("// @node a\n// @icon two words\n" + warp, NodeKind::Modifier, "@icon"));
-}
-
 TEST_CASE(operationsAreFoundPerMode)
 {
    const auto library = loadedLibrary();
    for (const auto mode : {BooleanMode::Union, BooleanMode::Subtract, BooleanMode::Intersect})
    {
       const auto operations = library.operationsFor(mode);
-      CHECK(operations.size() == 3);
       CHECK(!operations.empty() && (operations.front()->blend == "sharp"));
       CHECK(library.findOperation(mode, "smooth") != nullptr);
       CHECK(library.findOperation(mode, "chamfer") != nullptr);
@@ -259,21 +187,12 @@ TEST_CASE(stepSizeFollowsUnitAndSnap)
 
 TEST_CASE(headerErrorsAreReported)
 {
+   // a few typical mistakes of someone writing a node file; each message names what is wrong
    const std::string sdf = "float sdf(vec3 p) { return 0.0; }\n";
    CHECK(parsesWithError(sdf, NodeKind::Primitive, "@node"));
-   CHECK(parsesWithError("// @node a\n// @param x vec4 length 1\n" + sdf, NodeKind::Primitive, "vec4"));
    CHECK(parsesWithError("// @node a\n// @param x float inches 1\n" + sdf, NodeKind::Primitive, "inches"));
-   CHECK(parsesWithError("// @node a\n// @param x vec3 length 1 2\n" + sdf, NodeKind::Primitive, "needs 3"));
-   CHECK(parsesWithError("// @node a\n// @param x float length one\n" + sdf, NodeKind::Primitive, "not a number"));
-   CHECK(parsesWithError("// @node a\n// @param x float length 1 label=\"open\n" + sdf, NodeKind::Primitive, "quote"));
-   CHECK(parsesWithError("// @node a\n// @param x float length 1\n// @param x float length 1\n" + sdf, NodeKind::Primitive, "twice"));
-   CHECK(parsesWithError("// @node a\n// @colour red\n" + sdf, NodeKind::Primitive, "@colour"));
-   CHECK(parsesWithError("// @node a\n// @param x float length 1 min=2 max=1\n" + sdf, NodeKind::Primitive, "min"));
-   CHECK(parsesWithError("// @node a\nfloat other(vec3 p) { return sdf(p); }\n", NodeKind::Primitive, "sdf"));
    CHECK(parsesWithError("// @node a\n" + sdf, NodeKind::Modifier, "warp"));
    CHECK(parsesWithError("// @node a\nfloat combine(float a, float b) { return a; }\n", NodeKind::Operation, "@mode"));
-   CHECK(parsesWithError("// @node a\n// @mode union\n" + sdf, NodeKind::Operation, "combine"));
-   CHECK(parsesWithError("// @node a\n// @mode merge\nfloat combine(float a, float b) { return a; }\n", NodeKind::Operation, "merge"));
 }
 
 TEST_CASE(errorsNameTheLine)

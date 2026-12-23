@@ -12,6 +12,42 @@ to this branch as requested. Leave main untouched.
 
 ## Resume here
 
+**Field-aligned casing (feature/quad-flow-remesh)** - after the rows and
+the evening out, `remeshAlongField()` in `src/core/fieldremesh.cpp`
+rebuilds the surface between feature lines and rows as quads along a cross
+field (`src/core/crossfield.cpp`, Instant Meshes style orientation and
+position fields on a vertex hierarchy). The surface is refined, vertices of
+one lattice point merge and snap, edges turn to join lattice neighbours.
+Feature line vertices slide and merge along straight stretches; rows and
+the vertices right beside them stay, so the trackpad rims keep quads on
+both sides. Lattice spacing follows the reduction's own vertex density,
+graded slowly; one scale factor brings the count back to what the
+reduction chose, flat parts take the full factor and curved parts only its
+square root, so the screen stays sparse. Deck: quad area 67% -> 75%, screen
+87 triangles (main 63), grips about 93% of main's triangles. Open: thin
+triangles 146 (main 76), grips slightly sparser than main, loops do not yet
+run from the openings into the grips.
+
+**Evening out the casing (feature/quad-flow-field)** - after the rows,
+`regularizeSurface()` in `src/core/regularize.cpp` turns edges of nearly
+flat triangle pairs towards six triangles per vertex and smooths vertices
+along the surface, keeping feature lines and rows. Vertices with nine or
+more edges on the Deck: 76 -> 10. Next: a cross field on the casing,
+aligned with feature lines and rows, to steer turns and moves, then a
+field-aligned remesh between the openings.
+
+**Support loops (feature/quad-flow-loops)** - Quad Flow rebuilds the faces
+around every closed feature line as rows of quads that grow outward until
+they reach the region boundary, another rim or the surrounding spacing
+(`src/core/supportloops.cpp`, called from `remesh()`, which measures the
+budget the rows need). Numbers and images are in the benchmark under
+"Support loops around openings". Reproduce with `isoform_cli retopology`
+and `tools/retopology_views.py` (see docs/retopology.md). Growing the rows
+farther (up to 24 cells, regions split halfway between rims) did not move
+the whole-mesh numbers: the casing keeps the fans of the triangle
+reduction. Next step: remesh the casing between the openings along the
+rows (field-aligned quads) instead of patching around each rim.
+
 The last measured default is `6314777`, with rim diagnostics in `71eccce`.
 The last default change was barely visible. The new core-only experiment
 constructs whole supporting strips from feature boundaries. The experimental fifth method has been removed. Keep the four existing

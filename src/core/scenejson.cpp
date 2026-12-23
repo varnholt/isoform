@@ -4,8 +4,11 @@
 #include <algorithm>
 #include <cmath>
 #include <fstream>
+#include <optional>
 #include <string_view>
 
+#include "core/sculptmask.h"
+#include "core/sculptpaint.h"
 #include "core/voxelcodec.h"
 
 namespace
@@ -119,21 +122,27 @@ json pointsToJson(const std::vector<glm::vec3>& points)
    return list;
 }
 
-/// a skeleton's balls, each [x, y, z, radius, parent]
+/// a skeleton's balls, each [x, y, z, radius, parent], plus the pose rotation [..., rx, ry, rz] when the ball is turned
 json ballsToJson(const std::vector<SkeletonBall>& balls)
 {
    auto list = json::array();
    for (const auto& ball : balls)
    {
-      list.push_back({ball.position.x, ball.position.y, ball.position.z, ball.radius, ball.parent});
+      json entry = {ball.position.x, ball.position.y, ball.position.z, ball.radius, ball.parent};
+      if (ball.rotation_degrees != glm::vec3(0.0f))
+      {
+         entry.insert(entry.end(), {ball.rotation_degrees.x, ball.rotation_degrees.y, ball.rotation_degrees.z});
+      }
+      list.push_back(entry);
    }
    return list;
 }
 
-/// a list of [x, y, z, radius, parent] entries; entries of another shape are left out
+/// a list of [x, y, z, radius, parent] or [x, y, z, radius, parent, rx, ry, rz] entries; others are left out
 std::vector<SkeletonBall> ballsFromJson(const json& value)
 {
    constexpr std::size_t ball_numbers = 5;
+   constexpr std::size_t posed_ball_numbers = 8;
    std::vector<SkeletonBall> balls;
    if (!value.is_array())
    {
@@ -141,18 +150,85 @@ std::vector<SkeletonBall> ballsFromJson(const json& value)
    }
    for (const auto& entry : value)
    {
-      if (!entry.is_array() || (entry.size() != ball_numbers) ||
+      if (!entry.is_array() || ((entry.size() != ball_numbers) && (entry.size() != posed_ball_numbers)) ||
           !std::all_of(entry.begin(), entry.end(), [](const json& number) { return number.is_number(); }))
       {
          continue;
       }
-      balls.push_back(
-         {{entry[0].get<float>(), entry[1].get<float>(), entry[2].get<float>()},
-          entry[3].get<float>(),
-          static_cast<int>(std::lround(entry[4].get<double>()))}
-      );
+      SkeletonBall ball{
+         {entry[0].get<float>(), entry[1].get<float>(), entry[2].get<float>()},
+         entry[3].get<float>(),
+         static_cast<int>(std::lround(entry[4].get<double>()))
+      };
+      if (entry.size() == posed_ball_numbers)
+      {
+         ball.rotation_degrees = {entry[5].get<float>(), entry[6].get<float>(), entry[7].get<float>()};
+      }
+      balls.push_back(ball);
    }
    return balls;
+}
+
+/// the keyframes: duration, loop and per track the object, target, interpolation and [time, x, y, z] keys; tracks of
+/// objects that are gone are left out
+json animationToJson(const Scene& scene)
+{
+   const Animation& animation = scene.animation;
+   auto tracks = json::array();
+   for (const auto& track : animation.tracks)
+   {
+      if ((scene.find(track.object_id) == nullptr) || track.keys.empty())
+      {
+         continue;
+      }
+      auto keys = json::array();
+      for (const auto& key : track.keys)
+      {
+         keys.push_back({key.time, key.value.x, key.value.y, key.value.z});
+      }
+      tracks.push_back(
+         {{"object", track.object_id}, {"target", track.target}, {"interpolation", interpolationName(track.interpolation)}, {"keys", keys}}
+      );
+   }
+   return {{"duration", animation.duration}, {"loop", animation.loop}, {"tracks", tracks}};
+}
+
+bool animationFromJson(const json& value, Animation& animation, std::string& error)
+{
+   animation.duration = std::max(value.value("duration", animation.duration), Animation::min_duration);
+   animation.loop = value.value("loop", animation.loop);
+   const auto tracks = value.find("tracks");
+   if (tracks == value.end())
+   {
+      return true;
+   }
+   if (!tracks->is_array())
+   {
+      error = "expected an array of animation tracks";
+      return false;
+   }
+   for (const auto& item : *tracks)
+   {
+      AnimationTrack track;
+      track.object_id = item.at("object").get<int>();
+      track.target = item.at("target").get<std::string>();
+      track.interpolation = interpolationFromName(item.value("interpolation", std::string("smooth"))).value_or(Interpolation::Smooth);
+      for (const auto& key : item.at("keys"))
+      {
+         if (!key.is_array() || (key.size() != 4) || !std::all_of(key.begin(), key.end(), [](const json& n) { return n.is_number(); }))
+         {
+            error = "an animation key must be [time, x, y, z]";
+            return false;
+         }
+         track.keys.push_back({key[0].get<float>(), {key[1].get<float>(), key[2].get<float>(), key[3].get<float>()}});
+      }
+      std::sort(track.keys.begin(), track.keys.end(), [](const AnimationKey& a, const AnimationKey& b) { return a.time < b.time; });
+      if (!track.keys.empty())
+      {
+         animation.tracks.push_back(std::move(track));
+      }
+   }
+   return true;
 }
 
 /// a list of [x, y] or [x, y, rounding] entries; anything else gives an empty list
@@ -367,6 +443,79 @@ const char* kindName(SceneObject::Kind kind)
    return kind_shape;
 }
 
+json volumeToJson(const VoxelVolume& volume)
+{
+   return {
+      {"size", json::array({volume.size.x, volume.size.y, volume.size.z})},
+      {"origin", vectorToJson(volume.origin)},
+      {"cell_size", volume.cell_size},
+      {"data", encodeImage(voxelcodec::encode(volume))},
+   };
+}
+
+/// \brief reads a volume: the grid's placement from layout, the compressed distances from data.
+std::optional<VoxelVolume> volumeFromJson(const json& layout, const json& data)
+{
+   const json& size = layout.value("size", json());
+   const bool size_valid =
+      size.is_array() && (size.size() == 3) && std::all_of(size.begin(), size.end(), [](const json& n) { return n.is_number_integer(); });
+   if (!size_valid || !data.is_string())
+   {
+      return std::nullopt;
+   }
+   const auto bytes = decodeImage(data.get_ref<const std::string&>(), max_volume_bytes);
+   if (!bytes)
+   {
+      return std::nullopt;
+   }
+   const glm::ivec3 samples{size[0].get<int>(), size[1].get<int>(), size[2].get<int>()};
+   return voxelcodec::decode(
+      *bytes, samples, vectorFromJson(layout.value("origin", json()), glm::vec3(0.0f)), layout.value("cell_size", 0.0f)
+   );
+}
+
+/// \brief reads the layers of a sculpt object whose volume (the base) is already read, and adds them up into its
+/// volume; true when there are none.
+bool layersFromJson(const json& data, SceneObject& object)
+{
+   if (!data.is_object())
+   {
+      return true;
+   }
+   const json& list = data.value("layers", json());
+   if (!list.is_array() || list.empty())
+   {
+      return true;
+   }
+   SculptLayers& layers = object.sculpt_layers;
+   layers.base = object.volume;
+   const VoxelVolume& base = *object.volume;
+   const json layout = {
+      {"size", json::array({base.size.x, base.size.y, base.size.z})}, {"origin", vectorToJson(base.origin)}, {"cell_size", base.cell_size}
+   };
+   for (const json& item : list)
+   {
+      if (!item.is_object())
+      {
+         return false;
+      }
+      const auto delta = volumeFromJson(layout, item.value("data", json()));
+      if (!delta)
+      {
+         return false;
+      }
+      SculptLayer layer;
+      layer.name = item.value("name", std::string("Layer"));
+      layer.strength = std::clamp(item.value("strength", 1.0f), min_layer_strength, max_layer_strength);
+      layer.visible = item.value("visible", true);
+      layer.delta = sculptlayers::deltaFrom(*delta);
+      layers.layers.push_back(std::move(layer));
+   }
+   layers.active = std::clamp(data.value("active", -1), -1, static_cast<int>(layers.layers.size()) - 1);
+   object.volume = sculptlayers::compose(layers);
+   return true;
+}
+
 json objectToJson(const SceneObject& object, const NodeLibrary& library)
 {
    json result;
@@ -400,13 +549,38 @@ json objectToJson(const SceneObject& object, const NodeLibrary& library)
    }
    if ((object.kind == SceneObject::Kind::Volume) && object.volume)
    {
-      const VoxelVolume& volume = *object.volume;
-      result["volume"] = {
-         {"size", json::array({volume.size.x, volume.size.y, volume.size.z})},
-         {"origin", vectorToJson(volume.origin)},
-         {"cell_size", volume.cell_size},
-         {"data", encodeImage(voxelcodec::encode(volume))},
-      };
+      // with layers the file holds the base and each layer's change; loading adds them up again
+      const SculptLayers& layers = object.sculpt_layers;
+      result["volume"] = volumeToJson(layers.base ? *layers.base : *object.volume);
+      if (layers.base)
+      {
+         json list = json::array();
+         for (const SculptLayer& layer : layers.layers)
+         {
+            list.push_back({
+               {"name", layer.name},
+               {"strength", layer.strength},
+               {"visible", layer.visible},
+               {"data", encodeImage(voxelcodec::encode(sculptlayers::deltaVolume(layer.delta, *layers.base)))},
+            });
+         }
+         result["sculpt_layers"] = {{"active", layers.active}, {"layers", std::move(list)}};
+      }
+      if (object.sculpt_mask.matches(*object.volume) && !object.sculpt_mask.empty())
+      {
+         result["sculpt_mask"] = encodeImage(voxelcodec::encode(sculptmask::toVolume(object.sculpt_mask, *object.volume)));
+      }
+      if (object.sculpt_paint.matches(*object.volume) && !object.sculpt_paint.empty())
+      {
+         // red, green, blue and coverage, each stored like a mask
+         json channels = json::array();
+         for (int channel = 0; channel < 4; ++channel)
+         {
+            const auto grid = sculptpaint::channel(object.sculpt_paint, channel);
+            channels.push_back(encodeImage(voxelcodec::encode(sculptmask::toVolume(grid, *object.volume))));
+         }
+         result["sculpt_paint"] = std::move(channels);
+      }
    }
    if ((object.kind == SceneObject::Kind::Shape) || (object.kind == SceneObject::Kind::Volume))
    {
@@ -507,24 +681,45 @@ bool objectFromJson(const json& data, const NodeLibrary& library, SceneObject& o
          error = "a sculpted object has no volume data";
          return false;
       }
-      const json& size = found->value("size", json());
-      const bool size_valid = size.is_array() && (size.size() == 3) &&
-                              std::all_of(size.begin(), size.end(), [](const json& n) { return n.is_number_integer(); });
-      const auto bytes = decodeImage(found->at("data").get_ref<const std::string&>(), max_volume_bytes);
-      std::optional<VoxelVolume> volume;
-      if (size_valid && bytes)
-      {
-         const glm::ivec3 samples{size[0].get<int>(), size[1].get<int>(), size[2].get<int>()};
-         volume = voxelcodec::decode(
-            *bytes, samples, vectorFromJson(found->value("origin", json()), glm::vec3(0.0f)), found->value("cell_size", 0.0f)
-         );
-      }
+      auto volume = volumeFromJson(*found, found->at("data"));
       if (!volume)
       {
          error = "the volume of sculpted object \"" + object.name + "\" is damaged";
          return false;
       }
       object.volume = std::make_shared<const VoxelVolume>(std::move(*volume));
+      if (!layersFromJson(data.value("sculpt_layers", json()), object))
+      {
+         error = "the sculpt layers of \"" + object.name + "\" are damaged";
+         return false;
+      }
+      if (const auto mask = data.find("sculpt_mask"); mask != data.end())
+      {
+         const auto values = volumeFromJson(*found, *mask);
+         if (!values)
+         {
+            error = "the mask of \"" + object.name + "\" is damaged";
+            return false;
+         }
+         object.sculpt_mask = sculptmask::fromVolume(*values);
+      }
+      if (const auto paint = data.find("sculpt_paint"); paint != data.end())
+      {
+         std::vector<sculptmask::Mask> channels;
+         for (const json& item : paint->is_array() ? *paint : json::array())
+         {
+            if (const auto values = volumeFromJson(*found, item))
+            {
+               channels.push_back(sculptmask::fromVolume(*values));
+            }
+         }
+         if (channels.size() != 4)
+         {
+            error = "the painted colour of \"" + object.name + "\" is damaged";
+            return false;
+         }
+         object.sculpt_paint = sculptpaint::fromChannels(channels[0], channels[1], channels[2], channels[3]);
+      }
    }
    if ((object.kind == SceneObject::Kind::Shape) || (object.kind == SceneObject::Kind::Volume))
    {
@@ -620,6 +815,10 @@ nlohmann::json sceneToJson(const Scene& scene, const NodeLibrary& library)
    result["version"] = format_version;
    result["next_id"] = scene.nextId();
    result["objects"] = objects;
+   if (scene.animation != Animation{})
+   {
+      result["animation"] = animationToJson(scene);
+   }
    for (const auto& ref : scene.references)
    {
       if (!ref.bytes || ref.bytes->empty())
@@ -707,6 +906,15 @@ bool sceneFromJson(const nlohmann::json& json_data, const NodeLibrary& library, 
                return false;
             }
             loaded.root().children.push_back(std::move(object));
+         }
+      }
+
+      if (const auto found = json_data.find("animation"); found != json_data.end())
+      {
+         if (!found->is_object() || !animationFromJson(*found, loaded.animation, error))
+         {
+            error = error.empty() ? "expected an animation object" : error;
+            return false;
          }
       }
 

@@ -265,6 +265,16 @@ void CreatePanel::draw(EditorContext& context)
       scenecommands::createGroup(context.document, context.library);
    }
    widgets::tooltip("Empty group\n\nChildren of a group are combined first; the group then adds, subtracts or intersects as one object.");
+   ImGui::SameLine();
+   if (tileButton("##shadowbox", ICON_FA_CUBES_STACKED, "ShadowBox", width, theme::text_dim))
+   {
+      scenecommands::createShadowBox(context.document, context.library, context.focus_point());
+   }
+   widgets::tooltip(
+      "ShadowBox: a shape built from its front, side and top silhouettes, as in ZBrush\n\nA group of three Outline shapes, each "
+      "extruded straight through and intersected with the others. Select the ShadowBox and pick a silhouette in the Modify "
+      "panel to draw it in its view."
+   );
 
    // Lights are separate objects, as in 3ds Max: Select them in the Scene list, aim them with Rotate, and
    // change them in the Modify panel. A new one starts above the middle of the view and shines down.

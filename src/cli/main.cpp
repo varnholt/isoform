@@ -3,8 +3,15 @@
 //      [--matcap <name>] [--matcap-tint] [--json]
 //   isoform_cli export <scene> --out <file.stl> [--resolution 0.5] [--json]
 //   isoform_cli sculpt <scene> --part <id> --out <scene> [--resolution <mm>] [brush options and strokes, see usage_text]
+//   isoform_cli shadowbox [<scene>] --out <scene> [--front ...] [--side ...] [--top ...] [--at x,y,z] [--json]
+//   isoform_cli auto-skeleton <scene> --part <id> --out <scene> [--resolution <mm>] [--max-balls <n>] [--json]
+//   isoform_cli curve-tube [<scene>] --out <scene> --stroke x,y,z;... [--radius <mm>] [--end-scale <s>] [--spacing <s>]
+//      [--smoothing <n>] [--subtract] [--json]
+//   isoform_cli retopology <scene> --part <id> --out <file.obj> [--method quadflow] [--resolution 0.5] [--budget 8000] ...
 //   isoform_cli nodes [--json]
 //   isoform_cli validate <scene> [--json]
+//   isoform_cli key <scene> --out <scene> [--part <id> --target <value> --key <time>:<value> ...] [animation options]
+//   isoform_cli shadertoy <scene> --out <file.glsl> [camera options]
 // Scenes are the editor's files (JSON). Rendering uses the viewport's renderer and generated code on a hidden window.
 
 #include <algorithm>
@@ -17,6 +24,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <glm/common.hpp>
 #include <iostream>
 #include <nlohmann/json.hpp>
 #include <optional>
@@ -26,9 +34,12 @@
 #include "core/revolvemesh.h"
 #include "core/surfacenets.h"
 
+#include "cli/animationcommands.h"
+#include "cli/curvetubecommand.h"
 #include "cli/nodelisting.h"
 #include "cli/offscreencontext.h"
 #include "cli/sceneviews.h"
+#include "cli/shadowboxcommand.h"
 #include "core/marchingtetrahedra.h"
 #include "core/matcaps.h"
 #include "core/nodelibrary.h"
@@ -36,9 +47,15 @@
 #include "core/scenecheck.h"
 #include "core/scenejson.h"
 #include "core/sculpt.h"
+#include "core/sculptmask.h"
+#include "core/sculptpaint.h"
 #include "core/shadergenerator.h"
 #include "core/stlwriter.h"
+#include "gpu/gl.h"
+#include "gpu/retopologyrun.h"
+#include "gpu/scenebounds.h"
 #include "gpu/sculptbake.h"
+#include "gpu/skeletonfit.h"
 #include "gpu/volumesampler.h"
 
 namespace
@@ -59,11 +76,46 @@ constexpr auto usage_text = R"(usage:
   isoform_cli sculpt <scene> --part <id> --out <scene> [--resolution <mm>] [--json]
       [--brush standard|clay|inflate|smooth|move|flatten|pinch|dam] [--radius <mm>] [--strength 0..1]
       [--falloff smooth|sharp|flat|linear] [--invert] [--symmetry xyz] [--stroke x,y,z;x,y,z;...] [--drag x,y,z]
+      [--layer <name>|base] [--layer-strength <-1..2>] [--layer-visible 0|1] [--merge-layer]
+      [--mask-stroke x,y,z;...] [--mask invert|clear|blur|cavity|edges|facing:x,y,z]
+      [--color r,g,b] [--paint-stroke x,y,z;...] [--paint fill|clear]
     Converts the part to a sculpt object (unless it is one), then sculpts it: options apply to the strokes after them,
     --stroke points are world positions near the surface, --drag moves the surface at the stroke's first point
     (Move brush). --resolution is the cell size of a new conversion.
+    --layer sends the strokes after it into a sculpt layer (made when missing; "base" for none); --layer-strength,
+    --layer-visible and --merge-layer (into the base) act on that layer. A stroke shows its layer at strength 1 again.
+    --mask-stroke paints a mask along the points (with --invert: erases it); masked parts are protected from the strokes
+    after it. --mask changes the whole mask; facing masks the surface facing the world direction x,y,z.
+    --paint-stroke paints --color (0..1 each, default white) along the points (with --invert: wipes it off); --paint
+    fill paints the whole surface, clear removes the paint. Masked parts keep their paint.
+  isoform_cli shadowbox [<scene>] --out <scene> [--front <points>] [--side <points>] [--top <points>] [--at x,y,z] [--json]
+    Adds a ShadowBox: the shape whose front, side and top silhouettes are the given outlines (the intersection of
+    three extruded Outline shapes, in a group). Points are "a,b[,rounding];..." with rounding -1 smooth, 0 (or left
+    out) a sharp corner, r > 0 a rounded corner. --front is (x, z), --side (y, z), --top (x, y), all world mm.
+    Silhouettes left out keep the default dome. Without <scene> it starts from an empty scene.
+  isoform_cli auto-skeleton <scene> --part <id> --out <scene> [--resolution <mm>] [--max-balls <n>] [--json]
+    Fits a Skeleton shape (balls joined by tapered links) to the part, so it can be posed: puts it right after the
+    part and hides the part. --resolution is the sampling cell size (default as for sculpt), --max-balls at most 128.
+  isoform_cli curve-tube [<scene>] --out <scene> --stroke x,y,z;x,y,z;... [--radius 2] [--end-scale 1] [--spacing 1]
+      [--smoothing 2] [--subtract] [--json]
+    Adds a tube along the stroke (world points of its middle line) as a Skeleton shape, like ZBrush's CurveTube:
+    --radius at the start, --end-scale the end radius as a share of it, --spacing balls apart in radii, --smoothing
+    evens out a wobbly stroke, --subtract carves a groove. Without <scene> it starts from an empty scene.
+  isoform_cli retopology <scene> --part <id> --out <file.obj> [--method fast|shape|adaptive|quadflow] [--resolution 0.5]
+      [--budget 8000] [--segments 32] [--error 0.25] [--crease 40] [--passes 2] [--json]
+    Runs the Retopology panel on a part or group and writes its polygons (sampled surface first, then profile parts).
+    --resolution is the cell size, --error the local error in mm, --budget the runtime triangle ceiling.
   isoform_cli nodes [--json]
   isoform_cli validate <scene> [--json]
+  isoform_cli key <scene> --out <scene> [--part <id> --target <value> --key <time>:<value> [--key ...]]
+      [--interpolation linear|smooth|step] [--clear] [--duration <s>] [--loop on|off] [--json]
+    Sets animation keys. Targets: position, rotation, scale, shape.<parameter>, operation.<parameter>,
+    modifier.<index>.<parameter> (0 is the bottom of the stack), pose.<ball> (a Skeleton ball's rotation, which turns
+    the balls hanging from it). A value is one number or x,y,z, e.g. --key 0:0,0,0 --key 2:0,0,40. --clear removes
+    the part's keys first (only the target's when one is given).
+  isoform_cli shadertoy <scene> --out <file.glsl> [--camera-target x,y,z] [--camera-distance <mm>] [--yaw <deg>] [--pitch <deg>]
+    Writes a Shadertoy image tab. An animated scene plays with iTime.
+render takes --time <s> to show an animated scene at that time.
 Scenes are Isoform scene files (JSON). Z is up, lengths are millimetres, angles degrees.
 --matcap colours every surface from a MatCap image instead of lights and materials (clay_red, white_clay,
 grey_skin, dark_wax, chrome, toon); --matcap-tint tints it with each surface's material colour.
@@ -87,7 +139,14 @@ struct Arguments
    bool matcap_tint = false;
    bool json_output = false;
    bool resolution_given = false;
+   int max_balls = max_skeleton_balls;
+   RetopologyOptions retopology;
    std::vector<std::pair<std::string, std::string>> sculpt_steps;  //!< brush options and strokes, in the order given
+   ShadowBoxRequest shadowbox;                                     //!< shadowbox only: the silhouettes and placement
+   CurveTubeRequest curve_tube;                                    //!< curve-tube only
+   KeyRequest key;
+   ShadertoyCamera camera;
+   std::optional<float> time;  //!< render: the animation time to show
 };
 
 std::optional<Arguments> parseArguments(int argc, char** argv)
@@ -108,7 +167,8 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       }
       else if (argument == "--part" &&
                (arguments.command == "revolve-obj" || arguments.command == "profile-obj" || arguments.command == "sdf-obj" ||
-                arguments.command == "sculpt") &&
+                arguments.command == "sculpt" || arguments.command == "auto-skeleton" || arguments.command == "key" ||
+                arguments.command == "retopology") &&
                has_value)
       {
          const std::string value = argv[++i];
@@ -134,15 +194,147 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
          arguments.resolution = std::strtof(argv[++i], nullptr);
          arguments.resolution_given = true;
       }
-      else if ((arguments.command == "sculpt") && (argument == "--invert"))
+      else if ((arguments.command == "retopology") && has_value &&
+               ((argument == "--method") || (argument == "--budget") || (argument == "--segments") || (argument == "--error") ||
+                (argument == "--crease") || (argument == "--passes")))
+      {
+         const std::string value = argv[++i];
+         auto& options = arguments.retopology;
+         if (argument == "--method")
+         {
+            static constexpr std::array<const char*, 4> methods = {"fast", "shape", "adaptive", "quadflow"};
+            const auto found = std::ranges::find(methods, value);
+            if (found == methods.end())
+            {
+               return std::nullopt;
+            }
+            options.method = static_cast<int>(found - methods.begin());
+         }
+         else if (argument == "--budget")
+         {
+            options.budget = static_cast<size_t>(std::max(4, std::atoi(value.c_str())));
+         }
+         else if (argument == "--segments")
+         {
+            options.segments = std::clamp(std::atoi(value.c_str()) / 8 * 8, 8, 96);
+         }
+         else if (argument == "--error")
+         {
+            options.deviation = std::strtof(value.c_str(), nullptr);
+         }
+         else if (argument == "--crease")
+         {
+            options.crease = std::strtof(value.c_str(), nullptr);
+         }
+         else
+         {
+            options.passes = std::clamp(std::atoi(value.c_str()), 0, 8);
+         }
+      }
+      else if ((arguments.command == "sculpt") && ((argument == "--invert") || (argument == "--merge-layer")))
       {
          arguments.sculpt_steps.emplace_back(argument, "");
       }
       else if ((arguments.command == "sculpt") && has_value &&
                ((argument == "--brush") || (argument == "--radius") || (argument == "--strength") || (argument == "--falloff") ||
-                (argument == "--symmetry") || (argument == "--stroke") || (argument == "--drag")))
+                (argument == "--symmetry") || (argument == "--stroke") || (argument == "--drag") || (argument == "--layer") ||
+                (argument == "--layer-strength") || (argument == "--layer-visible") || (argument == "--mask") ||
+                (argument == "--mask-stroke") || (argument == "--color") || (argument == "--paint") || (argument == "--paint-stroke")))
       {
          arguments.sculpt_steps.emplace_back(argument, argv[++i]);
+      }
+      else if ((arguments.command == "shadowbox") && has_value &&
+               ((argument == "--front") || (argument == "--side") || (argument == "--top") || (argument == "--at")))
+      {
+         std::string& target = (argument == "--front")  ? arguments.shadowbox.front
+                               : (argument == "--side") ? arguments.shadowbox.side
+                               : (argument == "--top")  ? arguments.shadowbox.top
+                                                        : arguments.shadowbox.position;
+         target = argv[++i];
+      }
+      else if ((arguments.command == "auto-skeleton") && (argument == "--max-balls") && has_value)
+      {
+         arguments.max_balls = std::atoi(argv[++i]);
+      }
+      else if ((arguments.command == "curve-tube") && (argument == "--subtract"))
+      {
+         arguments.curve_tube.subtract = true;
+      }
+      else if ((arguments.command == "curve-tube") && has_value &&
+               ((argument == "--stroke") || (argument == "--radius") || (argument == "--end-scale") || (argument == "--spacing") ||
+                (argument == "--smoothing")))
+      {
+         const std::string value = argv[++i];
+         curvetube::Settings& settings = arguments.curve_tube.settings;
+         if (argument == "--stroke")
+         {
+            arguments.curve_tube.stroke = value;
+         }
+         else if (argument == "--smoothing")
+         {
+            settings.smoothing = std::atoi(value.c_str());
+         }
+         else
+         {
+            float& target = (argument == "--radius")      ? settings.radius
+                            : (argument == "--end-scale") ? settings.end_scale
+                                                          : settings.spacing;
+            target = std::strtof(value.c_str(), nullptr);
+         }
+      }
+      else if ((arguments.command == "key") && has_value && (argument == "--target"))
+      {
+         arguments.key.target = argv[++i];
+      }
+      else if ((arguments.command == "key") && has_value && (argument == "--key"))
+      {
+         arguments.key.keys.emplace_back(argv[++i]);
+      }
+      else if ((arguments.command == "key") && has_value && (argument == "--interpolation"))
+      {
+         arguments.key.interpolation = argv[++i];
+      }
+      else if ((arguments.command == "key") && has_value && (argument == "--duration"))
+      {
+         arguments.key.duration = std::strtof(argv[++i], nullptr);
+      }
+      else if ((arguments.command == "key") && has_value && (argument == "--loop"))
+      {
+         const std::string value = argv[++i];
+         if ((value != "on") && (value != "off"))
+         {
+            return std::nullopt;
+         }
+         arguments.key.loop = (value == "on");
+      }
+      else if ((arguments.command == "key") && (argument == "--clear"))
+      {
+         arguments.key.clear = true;
+      }
+      else if ((arguments.command == "render") && has_value && (argument == "--time"))
+      {
+         arguments.time = std::strtof(argv[++i], nullptr);
+      }
+      else if ((arguments.command == "shadertoy") && has_value && (argument == "--camera-target"))
+      {
+         const auto numbers = numberList(argv[++i]);
+         if (!numbers || (numbers->size() != 3))
+         {
+            return std::nullopt;
+         }
+         arguments.camera.target = glm::vec3((*numbers)[0], (*numbers)[1], (*numbers)[2]);
+      }
+      else if ((arguments.command == "shadertoy") && has_value && (argument == "--camera-distance"))
+      {
+         arguments.camera.distance = std::strtof(argv[++i], nullptr);
+      }
+      else if ((arguments.command == "shadertoy") && has_value && (argument == "--yaw"))
+      {
+         arguments.camera.yaw_degrees = std::strtof(argv[++i], nullptr);
+      }
+      else if ((arguments.command == "shadertoy") && has_value && (argument == "--pitch"))
+      {
+         arguments.camera.pitch_degrees = std::strtof(argv[++i], nullptr);
       }
       else if (argument == "--grid")
       {
@@ -307,6 +499,13 @@ LoadedScene loadAndCheck(const std::string& path, const NodeLibrary& library)
    {
       result.problems.push_back(message);
    }
+   for (const auto& track : result.scene.animation.tracks)
+   {
+      if (const auto problem = animation::checkTarget(result.scene, library, track.object_id, track.target); !problem.empty())
+      {
+         result.problems.push_back("animation track: " + problem);
+      }
+   }
    return result;
 }
 
@@ -461,6 +660,38 @@ std::optional<sculpt::Falloff> falloffFromName(const std::string& name)
    return std::nullopt;
 }
 
+/// returns the share of the grid's samples near the surface that the mask protects (counted half for half masked)
+double maskedShare(const SparseGrid<std::uint8_t>& mask, const VoxelVolume& volume)
+{
+   if (!mask.matches(volume))
+   {
+      return 0.0;
+   }
+   double masked = 0.0;
+   double near = 0.0;
+   for (int z = 0; z < volume.size.z; ++z)
+   {
+      for (int y = 0; y < volume.size.y; ++y)
+      {
+         for (int x = 0; x < volume.size.x; ++x)
+         {
+            if (std::abs(volume.at({x, y, z})) <= volume.cell_size)
+            {
+               near += 1.0;
+               masked += mask.at({x, y, z}) / 255.0;
+            }
+         }
+      }
+   }
+   return (near > 0.0) ? masked / near : 0.0;
+}
+
+/// returns the share of the grid's samples near the surface that the paint covers
+double paintedShare(const SparseGrid<std::uint32_t>& paint, const VoxelVolume& volume)
+{
+   return maskedShare(sculptpaint::channel(paint, 3), volume);
+}
+
 /// converts a part to a sculpt object and applies the strokes given on the command line
 int runSculpt(const Arguments& arguments, const NodeLibrary& library)
 {
@@ -510,6 +741,7 @@ int runSculpt(const Arguments& arguments, const NodeLibrary& library)
    const glm::mat4 to_object = glm::inverse(scene.worldMatrix(id));
    const auto local = [&](const glm::vec3& point) { return glm::vec3(to_object * glm::vec4(point, 1.0f)); };
    sculpt::BrushSettings settings;
+   glm::vec3 paint_color(1.0f);
    int strokes = 0;
    int dabs = 0;
    double sculpt_ms = 0.0;
@@ -561,9 +793,135 @@ int runSculpt(const Arguments& arguments, const NodeLibrary& library)
          settings.symmetry =
             glm::bvec3(value.find('x') != std::string::npos, value.find('y') != std::string::npos, value.find('z') != std::string::npos);
       }
+      else if (option == "--layer")
+      {
+         SculptLayers& layers = object.sculpt_layers;
+         layers.active = (value == "base") ? -1 : sculptlayers::find(layers, value);
+         if ((value != "base") && (layers.active < 0))
+         {
+            sculptlayers::add(layers, object.volume, value);
+         }
+      }
+      else if ((option == "--layer-strength") || (option == "--layer-visible") || (option == "--merge-layer"))
+      {
+         SculptLayers& layers = object.sculpt_layers;
+         if (layers.active < 0)
+         {
+            std::fprintf(stderr, "%s needs a --layer before it\n", option.c_str());
+            return exit_usage;
+         }
+         if (option == "--layer-strength")
+         {
+            sculptlayers::setStrength(layers, object.volume, layers.active, std::strtof(value.c_str(), nullptr));
+         }
+         else if (option == "--layer-visible")
+         {
+            sculptlayers::setVisible(layers, object.volume, layers.active, value != "0");
+         }
+         else
+         {
+            sculptlayers::merge(layers, object.volume, layers.active);
+         }
+      }
+      else if (option == "--mask-stroke")
+      {
+         if (!object.sculpt_mask.matches(*object.volume))
+         {
+            object.sculpt_mask = SparseGrid<std::uint8_t>::matching(*object.volume);
+         }
+         sculptmask::MaskStroke stroke(object.volume, settings);
+         std::istringstream points(value);
+         std::string text;
+         while (std::getline(points, text, ';'))
+         {
+            const auto point = parsePoint(text);
+            if (!point)
+            {
+               return bad();
+            }
+            stroke.moveTo(object.sculpt_mask, local(*point));
+         }
+      }
+      else if (option == "--color")
+      {
+         const auto color = parsePoint(value);
+         if (!color)
+         {
+            return bad();
+         }
+         paint_color = glm::clamp(*color, glm::vec3(0.0f), glm::vec3(1.0f));
+      }
+      else if (option == "--paint-stroke")
+      {
+         sculptpaint::PaintStroke stroke(object.volume, settings, paint_color);
+         std::istringstream points(value);
+         std::string text;
+         while (std::getline(points, text, ';'))
+         {
+            const auto point = parsePoint(text);
+            if (!point)
+            {
+               return bad();
+            }
+            stroke.moveTo(object.sculpt_paint, local(*point), object.sculpt_mask);
+         }
+      }
+      else if (option == "--paint")
+      {
+         if (value == "fill")
+         {
+            object.sculpt_paint = sculptpaint::filled(object.sculpt_paint, *object.volume, paint_color, object.sculpt_mask);
+         }
+         else if (value == "clear")
+         {
+            object.sculpt_paint = {};
+         }
+         else
+         {
+            return bad();
+         }
+      }
+      else if (option == "--mask")
+      {
+         const VoxelVolume& volume = *object.volume;
+         if (value == "invert")
+         {
+            object.sculpt_mask = sculptmask::inverted(object.sculpt_mask, volume);
+         }
+         else if (value == "clear")
+         {
+            object.sculpt_mask = {};
+         }
+         else if (value == "blur")
+         {
+            object.sculpt_mask = sculptmask::blurred(object.sculpt_mask, volume);
+         }
+         else if (value == "cavity")
+         {
+            object.sculpt_mask = sculptmask::fromCavity(volume);
+         }
+         else if (value == "edges")
+         {
+            object.sculpt_mask = sculptmask::fromEdges(volume);
+         }
+         else if (value.starts_with("facing:"))
+         {
+            const auto direction = parsePoint(value.substr(7));
+            if (!direction || (glm::length(*direction) == 0.0f))
+            {
+               return bad();
+            }
+            object.sculpt_mask = sculptmask::fromFacing(volume, glm::mat3(to_object) * *direction);
+         }
+         else
+         {
+            return bad();
+         }
+      }
       else if (option == "--stroke")
       {
-         sculpt::Stroke stroke(object.volume, settings);
+         sculptlayers::prepareStroke(object.sculpt_layers, object.volume);
+         sculpt::Stroke stroke(object.volume, settings, object.sculpt_mask);
          std::istringstream points(value);
          std::string text;
          while (std::getline(points, text, ';'))
@@ -583,7 +941,8 @@ int runSculpt(const Arguments& arguments, const NodeLibrary& library)
                slowest_dab_ms = std::max(slowest_dab_ms, spent / (stroke.dabCount() - before));
             }
          }
-         object.volume = stroke.volume();
+         const auto before = object.volume;
+         sculpt::commitStroke(object, *before, stroke.volume());
          dabs += stroke.dabCount();
          ++strokes;
          last_stroke.emplace(std::move(stroke));
@@ -600,7 +959,8 @@ int runSculpt(const Arguments& arguments, const NodeLibrary& library)
          const double spent = milliseconds(clock() - start);
          sculpt_ms += spent;
          slowest_dab_ms = std::max(slowest_dab_ms, spent);
-         object.volume = last_stroke->volume();
+         const auto before = object.volume;
+         sculpt::commitStroke(object, *before, last_stroke->volume());
          ++dabs;
       }
    }
@@ -611,6 +971,11 @@ int runSculpt(const Arguments& arguments, const NodeLibrary& library)
       return exit_problems;
    }
    const VoxelVolume& volume = *object.volume;
+   json layers = json::array();
+   for (const SculptLayer& layer : object.sculpt_layers.layers)
+   {
+      layers.push_back({{"name", layer.name}, {"strength", layer.strength}, {"visible", layer.visible}});
+   }
    if (arguments.json_output)
    {
       std::cout << json{
@@ -622,6 +987,9 @@ int runSculpt(const Arguments& arguments, const NodeLibrary& library)
                       {"dabs", dabs},
                       {"sculpt_ms", sculpt_ms},
                       {"slowest_dab_ms", slowest_dab_ms},
+                      {"layers", layers},
+                      {"masked_share", maskedShare(object.sculpt_mask, volume)},
+                      {"painted_share", paintedShare(object.sculpt_paint, volume)},
                    }
                       .dump(1)
                 << "\n";
@@ -639,6 +1007,76 @@ int runSculpt(const Arguments& arguments, const NodeLibrary& library)
          dabs,
          sculpt_ms,
          slowest_dab_ms
+      );
+   }
+   return EXIT_SUCCESS;
+}
+
+/// fits a skeleton to a part and saves the scene with the Skeleton shape next to the hidden part
+int runAutoSkeleton(const Arguments& arguments, const NodeLibrary& library)
+{
+   if ((arguments.parts.size() != 1) || arguments.out.empty() || (arguments.max_balls < min_skeleton_balls) ||
+       (arguments.max_balls > max_skeleton_balls))
+   {
+      std::fprintf(stderr, "%s", usage_text);
+      return exit_usage;
+   }
+   auto loaded = loadAndCheck(arguments.scene, library);
+   if (!loaded.loaded)
+   {
+      printProblems(loaded.problems);
+      return exit_problems;
+   }
+   std::string error;
+   OffscreenContext context;
+   VolumeSampler sampler;
+   if (!context.create(error) || !sampler.initialize(error))
+   {
+      std::fprintf(stderr, "%s\n", error.c_str());
+      return exit_problems;
+   }
+   autoskeleton::Settings settings;
+   settings.max_balls = arguments.max_balls;
+   const auto start = std::chrono::steady_clock::now();
+   const auto conversion = convertToSkeleton(
+      sampler, loaded.scene, library, arguments.parts.front(), arguments.resolution_given ? arguments.resolution : 0.0f, settings, error
+   );
+   const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+   if (!conversion)
+   {
+      std::fprintf(stderr, "%s\n", error.c_str());
+      return exit_problems;
+   }
+   if (!saveScene(arguments.out, loaded.scene, library, error))
+   {
+      std::fprintf(stderr, "%s\n", error.c_str());
+      return exit_problems;
+   }
+   const auto& fit = conversion->fit;
+   if (arguments.json_output)
+   {
+      std::cout << json{
+                      {"ok", true},
+                      {"id", conversion->object_id},
+                      {"balls", fit.balls.size()},
+                      {"blend_mm", fit.blend},
+                      {"overlap", fit.overlap},
+                      {"disconnected_parts", fit.disconnected_parts},
+                      {"cell_size_mm", conversion->cell_size},
+                      {"ms", ms},
+                   }
+                      .dump(1)
+                << "\n";
+   }
+   else
+   {
+      std::printf(
+         "skeleton %d: %zu balls, overlap with the part %.0f %%, %d gaps bridged, %.0f ms\n",
+         conversion->object_id,
+         fit.balls.size(),
+         percent * fit.overlap,
+         fit.disconnected_parts,
+         ms
       );
    }
    return EXIT_SUCCESS;
@@ -662,6 +1100,10 @@ int runRender(const Arguments& arguments, const NodeLibrary& library)
    {
       printProblems(loaded.problems);
       return exit_problems;
+   }
+   if (arguments.time)
+   {
+      animation::apply(loaded.scene, library, animation::sceneTime(loaded.scene.animation, *arguments.time));
    }
 
    std::string error;
@@ -747,6 +1189,104 @@ int runRender(const Arguments& arguments, const NodeLibrary& library)
       }
    }
    return status;
+}
+
+int runKey(const Arguments& arguments, const NodeLibrary& library)
+{
+   if (arguments.out.empty() || (arguments.parts.size() > 1))
+   {
+      std::fprintf(stderr, "%s", usage_text);
+      return exit_usage;
+   }
+   auto loaded = loadAndCheck(arguments.scene, library);
+   if (!loaded.loaded)
+   {
+      printProblems(loaded.problems);
+      return exit_problems;
+   }
+   KeyRequest request = arguments.key;
+   request.part = arguments.parts.empty() ? 0 : arguments.parts.front();
+   auto problem = applyKeyRequest(loaded.scene, library, request);
+   std::string error;
+   if (problem.empty() && !saveScene(arguments.out, loaded.scene, library, error))
+   {
+      problem = error;
+   }
+   const Animation& animation = loaded.scene.animation;
+   std::size_t keys = 0;
+   for (const auto& track : animation.tracks)
+   {
+      keys += track.keys.size();
+   }
+   if (arguments.json_output)
+   {
+      std::cout << json{{"ok", problem.empty()},
+                        {"problem", problem},
+                        {"tracks", animation.tracks.size()},
+                        {"keys", keys},
+                        {"duration", animation.duration},
+                        {"loop", animation.loop}}
+                      .dump(1)
+                << "\n";
+   }
+   else if (!problem.empty())
+   {
+      std::fprintf(stderr, "%s\n", problem.c_str());
+   }
+   else
+   {
+      std::printf("%zu tracks, %zu keys, %.2f s%s\n", animation.tracks.size(), keys, animation.duration, animation.loop ? ", looping" : "");
+   }
+   return problem.empty() ? EXIT_SUCCESS : exit_problems;
+}
+
+int runShadertoy(const Arguments& arguments, const NodeLibrary& library)
+{
+   if (arguments.out.empty())
+   {
+      std::fprintf(stderr, "%s", usage_text);
+      return exit_usage;
+   }
+   auto loaded = loadAndCheck(arguments.scene, library);
+   if (!loaded.loaded)
+   {
+      printProblems(loaded.problems);
+      return exit_problems;
+   }
+   // measured boxes, as the render command and the editor use them: far parts are skipped and Twist or Taper do not
+   // darken the floor's shadows. Without a graphics driver the export works without them.
+   std::string error;
+   OffscreenContext context;
+   SceneBounds bounds;
+   const auto measured = context.create(error) && loadGlFunctions(error);
+   if (measured)
+   {
+      bounds.measureAll(loaded.scene, library);
+   }
+   else
+   {
+      std::fprintf(stderr, "exporting without measured boxes, which makes the shader slower: %s\n", error.c_str());
+   }
+   const auto problem = writeShadertoy(
+      loaded.scene, library, arguments.camera, arguments.out, measured ? &bounds.objectBounds() : nullptr, bounds.sceneBounds()
+   );
+   if (!problem.empty())
+   {
+      std::fprintf(stderr, "%s\n", problem.c_str());
+      return exit_problems;
+   }
+   if (arguments.json_output)
+   {
+      std::cout << json{{"path", arguments.out}, {"animated", !loaded.scene.animation.tracks.empty()}, {"problems", loaded.problems}}.dump(1
+                   )
+                << "\n";
+   }
+   else
+   {
+      printProblems(loaded.problems);
+      std::printf("%s%s\n", arguments.out.c_str(), loaded.scene.animation.tracks.empty() ? "" : " (animated)");
+   }
+   return loaded.problems.empty() ? EXIT_SUCCESS : exit_problems;
 }
 
 // More samples than this would need several gigabytes; the editor's dialog warns at the same size.
@@ -843,13 +1383,125 @@ int runExport(const Arguments& arguments, const NodeLibrary& library)
    std::printf("size: %.2f x %.2f x %.2f mm (X, Y, Z)\n", size.x, size.y, size.z);
    return status;
 }
+
+/// runs the Retopology panel's reduction on one part or group and writes the polygons as OBJ
+int runRetopologyCommand(const Arguments& arguments, const NodeLibrary& library)
+{
+   if ((arguments.parts.size() != 1) || !arguments.out.ends_with(".obj"))
+   {
+      std::fprintf(stderr, "%s", usage_text);
+      return exit_usage;
+   }
+   auto loaded = loadAndCheck(arguments.scene, library);
+   if (!loaded.loaded || !loaded.problems.empty())
+   {
+      printProblems(loaded.problems);
+      return exit_problems;
+   }
+   const int id = arguments.parts.front();
+   auto options = arguments.retopology;
+   options.cell_size = arguments.resolution;
+   if (!loaded.scene.find(id) || !(options.cell_size >= 0.02f && options.cell_size <= 100.f) || !(options.deviation > 0) ||
+       !(options.crease >= 5 && options.crease <= 120))
+   {
+      std::fprintf(stderr, "invalid part or retopology settings\n");
+      return exit_usage;
+   }
+   OffscreenContext context;
+   VolumeSampler sampler;
+   std::string error;
+   if (!context.create(error) || !sampler.initialize(error))
+   {
+      std::fprintf(stderr, "%s\n", error.c_str());
+      return exit_problems;
+   }
+   const auto started = std::chrono::steady_clock::now();
+   auto prepared = prepareRetopology(loaded.scene, library, id, options, sampler);
+   if (!prepared)
+   {
+      std::fprintf(stderr, "%s\n", prepared.error().c_str());
+      return exit_problems;
+   }
+   auto result = std::holds_alternative<RetopologyResult>(*prepared) ? std::move(std::get<RetopologyResult>(*prepared))
+                                                                     : runRetopology(std::get<RetopologyJob>(std::move(*prepared)));
+   if (!result)
+   {
+      std::fprintf(stderr, "%s\n", result.error().c_str());
+      return exit_problems;
+   }
+   const auto seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+   std::ostringstream data;
+   const auto mtl = std::filesystem::path(arguments.out).replace_extension(".mtl");
+   data << "mtllib " << mtl.filename().string() << "\n";
+   ObjWriter writer;
+   std::vector<int> ids;
+   auto append = [&](int part, PolygonMesh copy)
+   {
+      ids.push_back(part);
+      return writer.append(data, copy, glm::mat4(1), part, loaded.scene.find(part)->name, true);
+   };
+   bool written = true;
+   if (result->sampledFaces)
+   {
+      auto sampled = *result->mesh;
+      sampled.positions.resize(result->sampledVertices);
+      sampled.faces.resize(result->sampledFaces);
+      written = append(id, std::move(sampled));
+   }
+   for (const auto& part : result->profiles)
+   {
+      written = written && append(part.first, part.second);
+   }
+   std::ofstream materials(mtl);
+   writePartMaterials(materials, loaded.scene, library, ids);
+   materials.close();
+   std::ofstream file(arguments.out);
+   file << data.str();
+   file.close();
+   if (!written || !materials || !file)
+   {
+      std::fprintf(stderr, "could not write %s\n", arguments.out.c_str());
+      return exit_problems;
+   }
+   const auto triangles = result->mesh->faces.size() - result->quads;
+   const auto runtime = triangles + 2 * result->quads;
+   if (arguments.json_output)
+   {
+      std::cout << json{{"quads", result->quads},
+                        {"triangles", triangles},
+                        {"runtime_triangles", runtime},
+                        {"budget", options.budget},
+                        {"sampled_faces", result->sampledFaces},
+                        {"profile_parts", result->profiles.size()},
+                        {"profile_segments", result->segments},
+                        {"constrained", result->constrained},
+                        {"seconds", seconds}}
+                      .dump(1)
+                << "\n";
+   }
+   else
+   {
+      std::printf(
+         "%s: %zu quads, %zu triangles, runtime %zu / %zu, %.1f s\n",
+         arguments.out.c_str(),
+         result->quads,
+         triangles,
+         runtime,
+         options.budget,
+         seconds
+      );
+   }
+   return EXIT_SUCCESS;
+}
 }  // namespace
 
 int main(int argc, char** argv)
 {
    const auto arguments = parseArguments(argc, argv);
-   const auto needs_scene = arguments && ((arguments->command == "render") || (arguments->command == "export") ||
-                                          (arguments->command == "validate") || (arguments->command == "sculpt"));
+   const auto needs_scene =
+      arguments && ((arguments->command == "render") || (arguments->command == "export") || (arguments->command == "validate") ||
+                    (arguments->command == "sculpt") || (arguments->command == "auto-skeleton") || (arguments->command == "key") ||
+                    (arguments->command == "shadertoy") || (arguments->command == "retopology"));
    if (!arguments || (needs_scene && arguments->scene.empty()))
    {
       std::fprintf(stderr, "%s", usage_text);
@@ -922,6 +1574,38 @@ int main(int argc, char** argv)
    if (arguments->command == "sculpt")
    {
       return runSculpt(*arguments, library);
+   }
+   if (arguments->command == "shadowbox")
+   {
+      ShadowBoxRequest request = arguments->shadowbox;
+      request.scene = arguments->scene;
+      request.out = arguments->out;
+      request.json_output = arguments->json_output;
+      return runShadowBox(request, library);
+   }
+   if (arguments->command == "auto-skeleton")
+   {
+      return runAutoSkeleton(*arguments, library);
+   }
+   if (arguments->command == "curve-tube")
+   {
+      CurveTubeRequest request = arguments->curve_tube;
+      request.scene = arguments->scene;
+      request.out = arguments->out;
+      request.json_output = arguments->json_output;
+      return runCurveTube(request, library);
+   }
+   if (arguments->command == "key")
+   {
+      return runKey(*arguments, library);
+   }
+   if (arguments->command == "shadertoy")
+   {
+      return runShadertoy(*arguments, library);
+   }
+   if (arguments->command == "retopology")
+   {
+      return runRetopologyCommand(*arguments, library);
    }
    std::fprintf(stderr, "%s", usage_text);
    return exit_usage;

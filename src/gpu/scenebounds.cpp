@@ -77,16 +77,76 @@ std::size_t placementHash(const SceneObject& object, const NodeLibrary& library)
    return seed;
 }
 
+/// \brief the largest length among a node's values, e.g. an operation's blend radius
+float largestLength(const NodeLibrary& library, const NodeInstance& instance)
+{
+   const auto* type = library.find(instance.type_id);
+   auto largest = 0.0f;
+   for (auto i = 0u; (type != nullptr) && (i < type->parameters.size()) && (i < instance.values.size()); ++i)
+   {
+      if (type->parameters[i].unit == ParameterUnit::Length)
+      {
+         const auto value = glm::abs(instance.values[i]);
+         largest = std::max({largest, value.x, value.y, value.z});
+      }
+   }
+   return largest;
+}
+
 /// a visible object with the hash of everything its object code depends on
 struct Visit
 {
    int id = 0;
    std::size_t signature = 0;
+   bool from_members = false;  //!< a group whose box is exactly the enclosure of its members' boxes
 };
 
-/// returns the hash of an object's subtree; context is the hash of its ancestors' placement and stacks
-std::size_t visit(const SceneObject& object, const NodeLibrary& library, std::size_t context, std::vector<Visit>& visits)
+/// returns true when a modifier of the object changes distances, e.g. rounds or hollows it, so a group's box can no
+/// longer be built from its members' boxes. Warps only move points: they act on every member alike, and the members'
+/// boxes are measured with them.
+bool adjustsDistances(const SceneObject& object, const NodeLibrary& library)
 {
+   return std::any_of(
+      object.modifiers.begin(),
+      object.modifiers.end(),
+      [&](const NodeInstance& modifier)
+      {
+         const auto* type = library.find(modifier.type_id);
+         return modifier.enabled && ((type == nullptr) || type->has_adjust);
+      }
+   );
+}
+
+/// returns true when a group only joins its members with sharp unions: its surface is then the union of theirs, and
+/// its box exactly the enclosure of their boxes. Cuts and blends need measuring: a cut can leave a box far too big.
+bool joinsBySharpUnions(const SceneObject& group, const NodeLibrary& library)
+{
+   auto base = true;
+   for (const auto& child : group.children)
+   {
+      if (!child.visible || (child.kind == SceneObject::Kind::Light))
+      {
+         continue;
+      }
+      // the base's operation is never used
+      if (!base)
+      {
+         const auto* operation = library.find(child.operation.type_id);
+         if ((operation == nullptr) || (operation->mode != BooleanMode::Union) || (largestLength(library, child.operation) > 0.0f))
+         {
+            return false;
+         }
+      }
+      base = false;
+   }
+   return true;
+}
+
+/// returns the hash of an object's subtree; context is the hash of its ancestors' placement and stacks, adjusted
+/// whether one of them changes distances
+std::size_t visit(const SceneObject& object, const NodeLibrary& library, std::size_t context, bool adjusted, std::vector<Visit>& visits)
+{
+   adjusted = adjusted || adjustsDistances(object, library);
    const auto placement = placementHash(object, library);
    auto child_context = context;
    combine(child_context, placement);
@@ -99,7 +159,7 @@ std::size_t visit(const SceneObject& object, const NodeLibrary& library, std::si
       combine(subtree, object.volume->revision);
    }
    const auto first_visit = visits.size();
-   visits.push_back({object.id, 0});
+   visits.push_back({object.id, 0, (object.kind == SceneObject::Kind::Group) && !adjusted && joinsBySharpUnions(object, library)});
    for (const auto& child : object.children)
    {
       // lights have no surface to measure, so they take no part in the box of the scene
@@ -108,7 +168,7 @@ std::size_t visit(const SceneObject& object, const NodeLibrary& library, std::si
          continue;
       }
       combine(subtree, nodeHash(child.operation, library));
-      combine(subtree, visit(child, library, child_context, visits));
+      combine(subtree, visit(child, library, child_context, adjusted, visits));
    }
 
    auto signature = subtree;
@@ -130,22 +190,6 @@ Bounds overlap(const Bounds& a, const Bounds& b)
 Bounds enclosing(const Bounds& a, const Bounds& b)
 {
    return {glm::min(a.min, b.min), glm::max(a.max, b.max)};
-}
-
-/// \brief the largest length among a node's values, e.g. an operation's blend radius
-float largestLength(const NodeLibrary& library, const NodeInstance& instance)
-{
-   const auto* type = library.find(instance.type_id);
-   auto largest = 0.0f;
-   for (auto i = 0u; (type != nullptr) && (i < type->parameters.size()) && (i < instance.values.size()); ++i)
-   {
-      if (type->parameters[i].unit == ParameterUnit::Length)
-      {
-         const auto value = glm::abs(instance.values[i]);
-         largest = std::max({largest, value.x, value.y, value.z});
-      }
-   }
-   return largest;
 }
 
 /// \brief how boxes are combined when a member has none
@@ -242,7 +286,7 @@ void SceneBounds::advance(const Scene& scene, const NodeLibrary& library, float 
 {
    const auto start = std::chrono::steady_clock::now();
    std::vector<Visit> visits;
-   visit(scene.root(), library, 0, visits);
+   visit(scene.root(), library, 0, false, visits);
    // The synthetic root alone has no geometry. Avoid compiling and sampling an empty field.
    if (visits.size() == 1)
    {
@@ -254,7 +298,7 @@ void SceneBounds::advance(const Scene& scene, const NodeLibrary& library, float 
    // forget what is gone, hidden or changed at once, so a stale box never clips anything; a measurement of an older
    // state is dropped, so only the newest one gets a box
    std::unordered_map<int, std::size_t> current;
-   for (const auto& [id, signature] : visits)
+   for (const auto& [id, signature, from_members] : visits)
    {
       current[id] = signature;
       const auto known = _signatures.find(id);
@@ -285,7 +329,7 @@ void SceneBounds::advance(const Scene& scene, const NodeLibrary& library, float 
    // members before their groups: they build quickly, and their boxes stand in for a group's until it is measured
    for (auto visit = visits.rbegin(); (visit != visits.rend()) && (_jobs.size() < max_jobs); ++visit)
    {
-      const auto [id, signature] = *visit;
+      const auto [id, signature, from_members] = *visit;
       const auto busy = std::any_of(_jobs.begin(), _jobs.end(), [&](const Job& job) { return job.id == id; });
       if ((_signatures.count(id) != 0) || busy)
       {
@@ -321,23 +365,22 @@ void SceneBounds::advance(const Scene& scene, const NodeLibrary& library, float 
          _signatures[id] = signature;
          continue;
       }
-      // A sharp union's box is exactly the enclosure of its members. Wait for those
-      // jobs instead of compiling the whole scene again. Fall back to measurement
-      // when a member finished without a box.
-      if (id == scene.root().id &&
-          std::all_of(
-             scene.root().children.begin(),
-             scene.root().children.end(),
-             [](const auto& child)
-             { return !child.visible || child.kind == SceneObject::Kind::Light || child.operation.type_id == "union"; }
-          ))
+      // a group joined by sharp unions needs no program of its own: once its members' boxes are known, its box is
+      // their enclosure. A member without a box (nothing visible) leaves the group to be measured.
+      if (const SceneObject* object = scene.find(id); from_members && (object != nullptr))
       {
-         if (!_jobs.empty())
+         const auto waiting = std::any_of(
+            object->children.begin(),
+            object->children.end(),
+            [&](const SceneObject& child)
+            { return child.visible && (child.kind != SceneObject::Kind::Light) && (_signatures.count(child.id) == 0); }
+         );
+         if (waiting)
          {
             continue;
          }
          ObjectBoundsMap derived;
-         if (auto box = combinedBounds(scene.root(), library, _bounds, MissingMember::Unknown, derived))
+         if (const auto box = combinedBounds(*object, library, _bounds, MissingMember::Unknown, derived))
          {
             _bounds[id] = *box;
             _signatures[id] = signature;

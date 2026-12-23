@@ -4,11 +4,15 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <glm/geometric.hpp>
+#include <limits>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "core/shadergenerator.h"
 #include "gpu/gl.h"
+#include "gpu/measuringprocesses.h"
 #include "gpu/scenebounds.h"
 #include "gpu/shaderprogram.h"
 #include "gpu/volumesampler.h"
@@ -30,6 +34,93 @@ constexpr float cutter_far_radius_mm = 60.0f;
 constexpr float cutter_group_offset_mm = 40.0f;
 constexpr float cutter_bounds_slack_mm = 2.0f;
 constexpr float cutter_floor_depth_mm = 500.0f;
+
+// An upper bound on every sample's distance to the surface: the length of a path through the grid to the nearest sample
+// next to a sign change, plus one cell, as the surface lies between two samples of different sign. Field values above it
+// both it and the plain field would let rays skip the surface; values between the two are allowed, e.g. where a box
+// stands in for a distance that Twist shrank.
+std::vector<float> surfaceDistanceCeiling(const DistanceGrid& grid)
+{
+   const auto size = grid.size;
+   const auto index = [&](int x, int y, int z)
+   { return (static_cast<std::size_t>(z) * size.y + static_cast<std::size_t>(y)) * size.x + static_cast<std::size_t>(x); };
+   const auto inside = [&](int x, int y, int z)
+   { return (x >= 0) && (y >= 0) && (z >= 0) && (x < size.x) && (y < size.y) && (z < size.z); };
+
+   std::vector<float> path(grid.values.size(), std::numeric_limits<float>::max());
+   for (int z = 0; z < size.z; ++z)
+   {
+      for (int y = 0; y < size.y; ++y)
+      {
+         for (int x = 0; x < size.x; ++x)
+         {
+            const bool positive = grid.at(x, y, z) > 0.0f;
+            for (const auto& step : {glm::ivec3(1, 0, 0), glm::ivec3(0, 1, 0), glm::ivec3(0, 0, 1)})
+            {
+               const auto n = glm::ivec3(x, y, z) + step;
+               if (inside(n.x, n.y, n.z) && ((grid.at(n.x, n.y, n.z) > 0.0f) != positive))
+               {
+                  path[index(x, y, z)] = 0.0f;
+                  path[index(n.x, n.y, n.z)] = 0.0f;
+               }
+            }
+         }
+      }
+   }
+
+   // two sweeps over the 26 neighbours, the half already visited in each direction
+   std::vector<glm::ivec3> earlier;
+   for (int dz = -1; dz <= 1; ++dz)
+   {
+      for (int dy = -1; dy <= 1; ++dy)
+      {
+         for (int dx = -1; dx <= 1; ++dx)
+         {
+            if ((dz < 0) || ((dz == 0) && (dy < 0)) || ((dz == 0) && (dy == 0) && (dx < 0)))
+            {
+               earlier.emplace_back(dx, dy, dz);
+            }
+         }
+      }
+   }
+   const auto relax = [&](int x, int y, int z, int sign)
+   {
+      auto& value = path[index(x, y, z)];
+      for (const auto& offset : earlier)
+      {
+         const auto n = glm::ivec3(x, y, z) + sign * offset;
+         if (inside(n.x, n.y, n.z))
+         {
+            value = std::min(value, path[index(n.x, n.y, n.z)] + glm::length(glm::vec3(offset)));
+         }
+      }
+   };
+   for (int z = 0; z < size.z; ++z)
+   {
+      for (int y = 0; y < size.y; ++y)
+      {
+         for (int x = 0; x < size.x; ++x)
+         {
+            relax(x, y, z, 1);
+         }
+      }
+   }
+   for (int z = size.z - 1; z >= 0; --z)
+   {
+      for (int y = size.y - 1; y >= 0; --y)
+      {
+         for (int x = size.x - 1; x >= 0; --x)
+         {
+            relax(x, y, z, -1);
+         }
+      }
+   }
+   for (auto& value : path)
+   {
+      value = (value + 1.0f) * grid.cell_size;
+   }
+   return path;
+}
 
 // samples mapSurface's object id at every grid point into a buffer
 std::vector<float> sampleObjectIds(const GeneratedScene& scene, const DistanceGrid& grid)
@@ -166,6 +257,39 @@ bool checkUnionBounds(const CheckContext& context)
    return only && whole && !bounds.boundsOf(b) && only->min == whole->min && only->max == whole->max;
 }
 
+bool checkMeasuringProcesses(const CheckContext& context)
+{
+   const auto& library = context.library;
+   const Scene scene = cutterScene(library);
+   SceneBounds here;
+   here.measureAll(scene, library);
+
+   MeasuringProcesses::shared().start(1);
+   if (!MeasuringProcesses::shared().isAvailable())
+   {
+      std::printf("measuring processes: none started\n");
+      return false;
+   }
+   SceneBounds elsewhere;
+   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+   while (!elsewhere.isComplete() && (std::chrono::steady_clock::now() < deadline))
+   {
+      elsewhere.update(scene, library, 1.0f);
+      std::this_thread::sleep_for(std::chrono::milliseconds(2));
+   }
+   const auto& expected = here.objectBounds();
+   const auto& measured = elsewhere.objectBounds();
+   bool same = elsewhere.isComplete() && MeasuringProcesses::shared().isAvailable() && (expected.size() == measured.size());
+   for (const auto& [id, box] : expected)
+   {
+      const auto found = measured.find(id);
+      same = same && (found != measured.end()) && (glm::distance(box.min, found->second.min) < value_tolerance_mm) &&
+             (glm::distance(box.max, found->second.max) < value_tolerance_mm);
+   }
+   std::printf("measuring processes: %zu boxes, the same as measured here: %s\n", measured.size(), same ? "yes" : "no");
+   return same;
+}
+
 // what only cuts must never make the scene's box bigger
 bool checkCutterBounds(const CheckContext& context)
 {
@@ -229,17 +353,18 @@ bool checkCulling(const CheckContext& context)
       return false;
    }
 
+   const auto ceiling = surfaceDistanceCeiling(reference);
    std::size_t sign_changes = 0;
    std::size_t value_changes = 0;
    std::size_t id_changes = 0;
    std::size_t near_samples = 0;
-   std::size_t lower_values = 0;
+   std::size_t overshooting_values = 0;
    for (std::size_t i = 0; i < reference.values.size(); ++i)
    {
       const auto a = reference.values[i];
       const auto b = skipped.values[i];
       sign_changes += ((a > 0.0f) != (b > 0.0f)) ? 1 : 0;
-      lower_values += (b > a + value_tolerance_mm) ? 1 : 0;
+      overshooting_values += (b > std::max(a, ceiling[i]) + value_tolerance_mm) ? 1 : 0;
       if (std::abs(a) < near_surface_mm)
       {
          ++near_samples;
@@ -249,14 +374,14 @@ bool checkCulling(const CheckContext& context)
    }
    std::printf(
       "culling: %zu samples, %zu near the surface; sign changes %zu, near-surface distance changes %zu, id changes %zu, "
-      "values above the plain field %zu\n",
+      "values above the plain field and the distance to the surface %zu\n",
       reference.values.size(),
       near_samples,
       sign_changes,
       value_changes,
       id_changes,
-      lower_values
+      overshooting_values
    );
-   return (sign_changes == 0) && (value_changes == 0) && (id_changes == 0) && (lower_values == 0) && (near_samples > 0);
+   return (sign_changes == 0) && (value_changes == 0) && (id_changes == 0) && (overshooting_values == 0) && (near_samples > 0);
 }
 }  // namespace gpucheck

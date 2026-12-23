@@ -9,8 +9,10 @@
 #include <imgui_internal.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
 #include <glm/vec2.hpp>
@@ -22,6 +24,7 @@
 #include "core/shadergenerator.h"
 #include "editor/buildoverlay.h"
 #include "editor/createpanel.h"
+#include "editor/editorextensions.h"
 #include "editor/lighticons.h"
 #include "editor/materialspanel.h"
 #include "editor/modelingtools.h"
@@ -37,10 +40,12 @@ constexpr float orbit_degrees_per_pixel = 0.4f;
 constexpr float zoom_drag_speed = 0.01f;
 constexpr float wheel_zoom_step = 0.85f;
 constexpr float click_tolerance_pixels = 4.0f;
-// The view renders at half resolution while it moves, and for a moment after the last wheel step.
-constexpr float navigating_resolution = 0.5f;
+// the views other than the active one render at half resolution
+constexpr float inactive_view_resolution = 0.5f;
 // the scene's distances are stored this long after its last change, so edits in a row do not store each step
 constexpr double bake_settle_seconds = 0.4;
+// taking a finished viewport shader over should take a few ms; longer than this, the log says why the editor froze
+constexpr double slow_shader_handover_seconds = 1.0;
 constexpr float wheel_settle_seconds = 0.3f;
 constexpr auto shading_failure_warning =
    "The graphics driver shades this scene wrongly (magenta). The scene may be too large for its shader compiler.";
@@ -146,6 +151,9 @@ glm::vec3 ViewportPanel::focusPoint() const
 
 void ViewportPanel::updateScene(EditorContext& context, bool gizmo_changed)
 {
+   // a time the timeline shows moves objects away from their measured boxes, just like the gizmo does
+   const int revision = context.document.revision();
+   gizmo_changed = gizmo_changed || ((revision == context.animated_revision) && (revision != _scene_revision));
    // New measurements let the shader skip more empty space, so they count as a change too.
    // Each new box changes the live parameters. Batch them so the expensive unculled
    // scene is not redrawn on every intermediate measurement of a large model.
@@ -176,7 +184,8 @@ void ViewportPanel::updateScene(EditorContext& context, bool gizmo_changed)
          _measuring_opened_scene ? nothing : context.document.scene(),
          context.library,
          ParameterBinding::Live,
-         gizmo_changed && boxes ? &empty : boxes
+         gizmo_changed && boxes ? &empty : boxes,
+         GroupLayout::Editing
       );
       _generator_errors = joined(generated.errors);
       if (!generated.warnings.empty())
@@ -198,8 +207,20 @@ void ViewportPanel::updateScene(EditorContext& context, bool gizmo_changed)
       }
    }
 
+   const auto poll_start = std::chrono::steady_clock::now();
    if (const auto built = _renderer.pollScene())
    {
+      // NVIDIA reports a program complete and still finishes it in the first call that asks for its link status;
+      // nothing in the editor's process can do that work off the frame
+      if (const double waited = std::chrono::duration<double>(std::chrono::steady_clock::now() - poll_start).count();
+          waited > slow_shader_handover_seconds)
+      {
+         char note[160];
+         std::snprintf(
+            note, sizeof(note), "The graphics driver needed %.1f s to finish the viewport shader; the editor waited for it.", waited
+         );
+         context.log.add(LogWindow::Level::Info, note);
+      }
       if (*built)
       {
          _scene_error = _generator_errors;
@@ -344,14 +365,19 @@ void ViewportPanel::drawContents(EditorContext& context)
    settings.show_grid = context.settings.show_grid;
    settings.grid_spacing_mm = context.settings.grid_spacing_mm;
    settings.selected_object_id = context.document.primary();
+   // the tint would hide the mask and paint of the object being sculpted; its outline still shows the selection
+   settings.tint_selected = (context.active_tool != sculpt_tool_id);
    settings.hovered_object_id = _hovered_id;
-   // Moving the camera redraws everything, so it renders at lower resolution. Moving an object or dragging a value
-   // keeps full resolution: the picture is what the user aligns by. A focused text field is not a drag.
+   // Moving the camera redraws everything, so it renders at the resolution the GPU manages within a frame (see
+   // NavigationResolution). Moving an object or dragging a value keeps full resolution: the picture is what the user
+   // aligns by. A focused text field is not a drag.
    const bool navigating = ((_drag != Drag::None) && (_drag != Drag::Click)) || wheel_settling || _cube_dragged;
    const bool value_dragged = ImGui::IsAnyItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left);
    const bool dragging = navigating || ImGuizmo::IsUsing() || value_dragged;
-   settings.resolution_scale = navigating ? navigating_resolution : 1.0f;
+   const int width = std::max(1, static_cast<int>(_size.x * _pixel_scale));
+   const int height = std::max(1, static_cast<int>(_size.y * _pixel_scale));
    settings.draft = context.settings.draft_shading || (context.settings.draft_while_dragging && dragging);
+   settings.resolution_scale = (navigating && (_view == _active)) ? _navigation_resolution.choose(width * height) : 1.0f;
    if (context.settings.matcap_display)
    {
       settings.matcap = context.settings.matcap;
@@ -360,11 +386,9 @@ void ViewportPanel::drawContents(EditorContext& context)
    if (_view != _active)
    {
       settings.draft = true;
-      settings.resolution_scale = navigating_resolution;
+      settings.resolution_scale = inactive_view_resolution;
       settings.hovered_object_id = -1;
    }
-   const int width = std::max(1, static_cast<int>(_size.x * _pixel_scale));
-   const int height = std::max(1, static_cast<int>(_size.y * _pixel_scale));
    if (!ImGuizmo::IsUsing())
    {
       keepModelInReach();
@@ -385,6 +409,14 @@ void ViewportPanel::drawContents(EditorContext& context)
    {
       FrameTimer timer(FrameStage::Draw);
       _renderer.render(width, height, _cameras[_view].viewportCamera(_size.x / _size.y), settings, _view);
+   }
+   // images drawn the way navigating draws them tell how sharp the next navigating frames can be
+   while (const auto timing = _renderer.pollSceneTiming())
+   {
+      if (timing->draft == (context.settings.draft_shading || context.settings.draft_while_dragging))
+      {
+         _navigation_resolution.measured(timing->milliseconds, timing->pixels);
+      }
    }
 
    // The frame's origin is at the bottom left, so the image is drawn upside down.

@@ -4,6 +4,7 @@
 #include <glm/vec3.hpp>
 #include <string>
 
+#include "core/bounds.h"
 #include "core/scene.h"
 
 /// \brief settings for a Shadertoy export.
@@ -21,6 +22,9 @@ struct ShadertoyOptions
 
 /// \brief returns a complete single-tab Shadertoy shader (mainImage) with the scene baked in.
 /// The renderer part comes from shaders/shading.glsl, the same code the viewport uses.
-std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, const ShadertoyOptions& options);
+/// \param bounds measured object boxes, as the viewport has them: far parts are skipped, and Twist or Taper do not
+/// darken the soft shadows far from the part (see generateSceneCode)
+std::string
+exportShadertoy(const Scene& scene, const NodeLibrary& library, const ShadertoyOptions& options, const ObjectBoundsMap* bounds = nullptr);
 
 #endif  // SHADERTOYEXPORT_H

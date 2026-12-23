@@ -81,3 +81,18 @@ TEST_CASE(skeletonIsSavedAndEditedWithoutRecompiling)
    CHECK(after.parameters != before.parameters);
    CHECK(generateSceneCode(scene, library, ParameterBinding::Baked).errors.empty());
 }
+
+TEST_CASE(skeletonJointKeepsItsRadius)
+{
+   // a root ball of radius 10 with four limbs; on the side away from all of them the surface is the ball itself, so
+   // the blend must not swell it, however many links meet there
+   const std::vector<SkeletonBall> balls = {
+      {{0, 0, 0}, 10, -1}, {{0, 0, 30}, 6, 0}, {{25, 0, 10}, 6, 0}, {{-25, 0, 10}, 6, 0}, {{0, 25, 10}, 6, 0}
+   };
+   // (before, four links swelled it by 1.2 mm)
+   CHECK(std::abs(skeleton::distance(balls, 4.0f, {0, 0, -10})) < 0.05f);
+   CHECK(std::abs(skeleton::distance(balls, 4.0f, {0, -10, 0})) < 0.05f);
+   // the crease between two limbs is still filled
+   const glm::vec3 crease{10.0f, 0.0f, 14.0f};
+   CHECK(skeleton::distance(balls, 4.0f, crease) < skeleton::distance(balls, 0.0f, crease) - 0.3f);
+}

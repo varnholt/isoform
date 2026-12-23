@@ -188,3 +188,110 @@ using the original positions. Both full assemblies were watertight with
 rotating each quad to start at its lowest vertex index gave identical
 oriented polygon lists. The two full-view PNGs were byte-identical.
 This experiment gives no support for enabling the pass in the editor.
+
+## Support loops around openings
+
+Compare `fc739e1` (main before this change) with the support loop branch,
+using the issue settings and the same regions. Both meshes come from
+`isoform_cli retopology` (see [retopology.md](retopology.md)), which runs
+the panel's own code. Images are side by side, before on the left, from
+the fixed cameras in `tools/retopology_views.py`.
+
+Quad Flow rebuilds the faces around each closed feature line (the rim of
+an opening) as rows: one row of quads along the rim, then rows that grow
+about 1.3 times wider each and get coarser, at most halving their points,
+until they reach the spacing of the surrounding mesh. A row that comes
+within a row width of the region's boundary ends there and the next rows
+run on through that point, so rows fill the region instead of ending in
+one wide join. The region reaches up to 12 cells out and stops at other
+rims, so a narrow gap between two rims becomes a single row. A side is
+left unchanged when the rows would cross another feature, fold over, add
+slivers or exceed the budget. The budget kept free for the rows is
+measured: reduce with a small reserve, build the rows, and reduce further
+by what they still need (at most three tries).
+
+| Region | Area ratio p95 | Mixed ratio p95 | Corner error p95 | Median turn | Thin triangles |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Sampled geometry | 6.13 -> 6.08 | 8.20 -> 8.64 | 38.58 -> 37.16 | 20.54 -> 19.59 | 76 -> 82 |
+| Cutouts | 6.64 -> 5.62 | 8.86 -> 7.02 | 38.58 -> 34.69 | 22.33 -> 17.16 | 6 -> 10 |
+| Left grip | 5.48 -> 5.91 | 8.14 -> 8.64 | 35.58 -> 35.70 | 17.82 -> 17.76 | 7 -> 8 |
+| Right grip | 5.38 -> 5.70 | 7.37 -> 8.23 | 34.56 -> 33.15 | 17.76 -> 17.63 | 5 -> 6 |
+| Front strip | 5.51 -> 5.47 | 6.18 -> 6.98 | 43.20 -> 40.33 | 18.94 -> 18.30 | 14 -> 14 |
+
+Opening rims with quads on both sides (`tools/deck_rims.py`, by length):
+left pad 13.7% -> 25.3%, right pad 9.1% -> 23.4%, A 8.4% -> 15.4%.
+Runtime triangles 23,606 -> 23,994 of 24,000. Quads cover 65.6% -> 66.5%
+of the sampled area; vertices with seven or more edges 732 -> 751.
+
+The rows hold up at other budgets: at 20,000 the cutouts go from
+8.92 / 15.97 (area / mixed p95, without rows) to 7.23 / 10.21, at 28,000
+both pads keep about a third of their rim between quads. The grips pay for
+the rows with a slightly coarser reduction.
+
+What the rows do not fix: the casing between openings keeps the fans of
+the triangle reduction. Rows stop where their region does, after two to
+six rings, because a ring must not wrap around another opening, and the
+reduced mesh around them is coarse (3 to 5 mm edges) with its own high
+valence vertices. The joins between the last row and that mesh show as
+amber fans in the images. Reaching the grips with rows needs the casing
+itself to be remeshed along the rows (a field-aligned quad remesh between
+the openings), not patched around each rim.
+
+## Evening out the casing
+
+First step towards remeshing the casing between the openings. After the
+rows are built, Quad Flow evens out the reduced surface around them
+(`src/core/regularize.cpp`): it turns the shared edge of two nearly flat
+triangles (within 20 degrees) when that moves edges from crowded vertices
+to sparse ones, aiming at six triangles per vertex, and moves each free
+vertex half way to the middle of its neighbours along the surface. Feature
+lines and the rows stay as they are; no edge or triangle moves farther off
+the surface than the local error. The triangle count does not change.
+
+Same settings and regions as above: main, then the support loop branch
+(#119), then this step.
+
+| Region | Area ratio p95 | Mixed ratio p95 | Corner error p95 | Median turn | Thin triangles |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Sampled geometry | 6.13 / 6.08 / 6.12 | 8.20 / 8.64 / 8.68 | 38.58 / 37.16 / 36.73 | 20.54 / 19.59 / 19.99 | 76 / 82 / 86 |
+| Cutouts | 6.64 / 5.62 / 5.59 | 8.86 / 7.02 / 7.78 | 38.58 / 34.69 / 35.45 | 22.33 / 17.16 / 17.72 | 6 / 10 / 8 |
+| Left grip | 5.48 / 5.91 / 6.33 | 8.14 / 8.64 / 8.97 | 35.58 / 35.70 / 34.66 | 17.82 / 17.76 / 17.22 | 7 / 8 / 12 |
+| Right grip | 5.38 / 5.70 / 5.67 | 7.37 / 8.23 / 7.96 | 34.56 / 33.15 / 33.87 | 17.76 / 17.63 / 16.91 | 5 / 6 / 6 |
+
+| Whole sampled mesh | main | #119 | this step |
+| --- | ---: | ---: | ---: |
+| Vertices with seven or more edges (fans) | 732 | 751 | 560 |
+| Vertices with nine or more edges | 64 | 76 | 10 |
+| Share of the area covered by quads | 65.6% | 66.5% | 67.3% |
+| Quads | 4,083 | 4,327 | 4,413 |
+| Right pad rim with quads on both sides | 9.1% | 23.4% | 30.1% |
+
+The large fans are gone. What remains: quads still follow the reduced
+triangles rather than a direction field, so loops do not yet run from the
+openings into the grips, and evening out makes the left grip's face sizes
+a little less even. The next step is a cross field on the casing
+(aligned with feature lines and the rows) that steers which edges are
+turned and where vertices move, then a field-aligned remesh of the casing.
+
+## Field-aligned casing
+
+Same settings and regions; main, #119 (rows), #127 (evening out), the first
+version of the field-aligned remesh, and the current one. Images in
+`docs/images/quad_flow_remesh_*.png`.
+
+| Whole sampled mesh | main | #119 | #127 | first | now |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fan vertices (7+ edges) | 732 | 751 | 560 | 278 | 476 |
+| Vertices with 9+ edges | 64 | 76 | 10 | 15 | 27 |
+| Quad area | 65.6% | 66.5% | 67.3% | 85.3% | 75.3% |
+| Area ratio p95 | 6.13 | 6.08 | 6.12 | 5.20 | 5.67 |
+| Mixed ratio p95 | 8.20 | 8.64 | 8.68 | 7.36 | 8.03 |
+| Thin triangles | 76 | 82 | 86 | 142 | 146 |
+| Screen region triangles | 63 | 51 | 59 | 345 | 87 |
+| Left grip triangles | 1458 | 1442 | 1438 | 1262 | 1364 |
+| Right grip triangles | 1591 | 1559 | 1561 | 1440 | 1475 |
+| Left / right pad rim between quads | 13.7 / 9.1% | 25.3 / 23.4% | 25.9 / 30.1% | 4.1 / 3.9% | 30.7 / 31.4% |
+| Retopology time | | | about 7.2 s | 11-15 s | about 7.8 s |
+
+Regions: screen -75 -40 -4 75 40 1, left grip -155 -60 -45 -115 0 5, right
+grip 115 -60 -45 155 0 5.

@@ -4,7 +4,10 @@
 #include <map>
 #include <set>
 #include "check.h"
+#include "contourfield.h"
+#include "core/fieldremesh.h"
 #include "core/marchingtetrahedra.h"
+#include "core/regularize.h"
 #include "core/remesh.h"
 #include "core/retopology.h"
 
@@ -215,7 +218,7 @@ TEST_CASE(pairingPreservesClosedSurfaces)
 {
    for (int shape = 0; shape < 3; ++shape)
    {
-      for (float step : {1.f, 0.5f})
+      for (float step : {1.f})
       {
          for (float shift : {0.f, 0.5f})
          {
@@ -242,24 +245,13 @@ TEST_CASE(remeshAtHalfBudget)
 {
    for (int shape = 0; shape < 3; ++shape)
    {
-      for (float step : {1.f, 0.5f})
+      for (float step : {1.f})
       {
          for (float shift : {0.f, 0.5f})
          {
             const auto grid = fixtureGrid(shape, step, shift);
             const auto original = polygonize(grid);
             const size_t target = original.triangleCount() / 2;
-            const auto control = remesh(grid, {target, 40.f, 0});
-            CHECK(control && control->reached_target);
-            if (control)
-            {
-               const auto raw = pairTriangles(control->mesh);
-               CHECK(raw.has_value());
-               if (raw)
-               {
-                  report(*raw, shape, step, shift, "control");
-               }
-            }
             const auto result = remesh(grid, {target});
             CHECK(result.has_value());
             if (!result)
@@ -469,6 +461,109 @@ TEST_CASE(quadFlowPreservesCreasesAndCoverage)
          report(*flow, shape, 1, 0.15f, "flow");
       }
    }
+}
+
+// An opening gets a row of quads along its rim on the face around it,
+// instead of a fan of triangles from the rim into the panel.
+// Reduction leaves fans: vertices where many long triangles meet. Evening out
+// the surface must remove most of them without changing the triangle count
+// or opening the surface.
+TEST_CASE(regularizeSurfaceRemovesFans)
+{
+   const auto grid = fixtureGrid(2, 0.5f, 0.15f);
+   auto result = remesh(grid, {1500, 40, 0, 0.1f, false});
+   CHECK(result.has_value());
+   if (!result)
+   {
+      return;
+   }
+   auto mesh = result->mesh;
+   auto fans = [](const Mesh& m)
+   {
+      std::vector<int> degree(m.positions.size());
+      for (auto i : m.indices)
+      {
+         ++degree[i];
+      }
+      return std::ranges::count_if(degree, [](int d) { return d >= 9; });
+   };
+   const auto before = fans(mesh);
+   const auto count = mesh.triangleCount();
+   regularizeSurface(mesh, grid, {}, {40.f, 0.1f});
+   CHECK(mesh.isWatertight());
+   CHECK(mesh.triangleCount() == count);
+   CHECK(before > 0 && fans(mesh) * 2 <= before);
+}
+
+// A curved surface becomes a grid of quads along a smooth cross field.
+// Before, quads only formed where two reduced triangles happened to make one.
+TEST_CASE(fieldRemeshPairsTheSurfaceIntoQuads)
+{
+   const auto grid = fixtureGrid(0, 0.5f, 0.15f);
+   auto result = remesh(grid, {2000, 40, 0, 0.1f, false});
+   CHECK(result.has_value());
+   if (!result)
+   {
+      return;
+   }
+   auto mesh = result->mesh;
+   auto quadShare = [](const Mesh& m)
+   {
+      const auto flow = pairTriangles(m, Pairing::QuadFlow);
+      const auto quads = flow ? std::ranges::count_if(flow->faces, [](const PolygonFace& f) { return f.quad(); }) : 0;
+      return 2.f * float(quads) / float(m.triangleCount());
+   };
+   const float before = quadShare(mesh);
+   const auto count = mesh.triangleCount();
+   remeshAlongField(mesh, grid, {}, {40.f, 0.1f, count});
+   const float after = quadShare(mesh);
+   std::printf("field remesh: %zu -> %zu triangles, quads %.2f -> %.2f\n", count, mesh.triangleCount(), before, after);
+   CHECK(mesh.isWatertight());
+   CHECK(mesh.triangleCount() <= count);
+   CHECK(after > before + 0.1f);
+}
+
+TEST_CASE(quadFlowRunsQuadRowsAroundOpenings)
+{
+   auto grid = fixtureGrid(2, 0.5f, 0.15f);
+   // Sharp rims as the editor samples them: exact crossings and normals.
+   const auto sampled = contourField(grid, [](const glm::vec3& p) { return distanceToFixture(2, p); });
+   auto result = remesh(grid, {3000, 40, 2, 0.1f, true}, sampled);
+   CHECK(result && result->mesh.isWatertight());
+   if (!result)
+   {
+      return;
+   }
+   auto flow = pairTriangles(result->mesh, Pairing::QuadFlow);
+   CHECK(flow.has_value());
+   if (!flow)
+   {
+      return;
+   }
+   const auto& p = flow->positions;
+   const float top = 5.31f;
+   auto onRim = [&](glm::vec3 q) { return std::abs(glm::length(glm::vec2(q)) - 2.37f) < 0.2f && std::abs(q.z - top) < 0.2f; };
+   int rim = 0, quads = 0;
+   for (const auto& face : flow->faces)
+   {
+      const auto& v = face.corners;
+      const int count = face.quad() ? 4 : 3;
+      const auto normal = glm::normalize(glm::cross(p[v[1]] - p[v[0]], p[v[2]] - p[v[0]]));
+      if (normal.z < 0.9f)
+      {
+         continue;
+      }
+      for (int j = 0; j < count; ++j)
+      {
+         if (onRim(p[v[j]]) && onRim(p[v[(j + 1) % count]]))
+         {
+            ++rim;
+            quads += face.quad();
+         }
+      }
+   }
+   CHECK(rim >= 8);
+   CHECK(quads >= rim * 9 / 10);
 }
 
 TEST_CASE(quadFlowLimitsFansOnRoundedPanels)

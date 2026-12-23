@@ -1,8 +1,10 @@
 #ifndef SCULPT_H
 #define SCULPT_H
 
+#include <cstdint>
 #include <glm/vec3.hpp>
 #include <memory>
+#include <vector>
 
 #include "core/bounds.h"
 #include "core/scene.h"
@@ -64,18 +66,63 @@ struct Dab
    glm::vec3 move{0.0f};                //!< Move only: how far the grabbed point has been dragged since the stroke started
 };
 
+/// \brief parts of the surface the brushes leave alone (ZBrush masking): 0 free, 255 fully protected, per sample of the
+/// grid the stroke started on.
+struct BrushMask
+{
+   SparseGrid<std::uint8_t> grid;
+   glm::vec3 origin{0.0f};  //!< object-space position of the grid's sample (0, 0, 0)
+   float cell_size = 1.0f;
+
+   /// \brief returns how much of a brush's change goes through at a point: 1 where nothing is masked, 0 where fully.
+   float freedom(const glm::vec3& point) const;
+};
+
+/// \brief returns the mask of a volume's grid, ready for the brushes.
+BrushMask brushMask(const SparseGrid<std::uint8_t>& grid, const VoxelVolume& volume);
+
 /// \brief returns the distance between dabs along a stroke.
 float dabSpacing(const BrushSettings& settings);
+
+/// \brief returns the factors that mirror a point across the object's planes the symmetry asks for, the identity
+/// (1, 1, 1) first.
+std::vector<glm::vec3> mirrorFactors(const glm::bvec3& symmetry);
+
+/// \brief places dabs at even steps along the path of a brush that paints (a mask, colour) instead of shaping.
+class DabPath
+{
+public:
+   explicit DabPath(float spacing);
+
+   /// \brief moves the brush to a point and returns the dabs placed on the way; the first call places one there.
+   std::vector<glm::vec3> moveTo(const glm::vec3& point);
+
+private:
+   float _spacing;
+   bool _started = false;
+   glm::vec3 _last{0.0f};
+};
 
 /// \brief applies one dab and its mirrored copies.
 /// \param stroke_start the volume when the stroke began: Move always works from it, so dragging back undoes the drag
 /// \return the new volume with a new revision; it is grown first when an adding brush reaches the border of the grid
-std::shared_ptr<const VoxelVolume>
-applyDab(const VoxelVolume& volume, const BrushSettings& settings, const Dab& dab, const VoxelVolume& stroke_start);
+/// \param mask leaves the masked parts as they were
+std::shared_ptr<const VoxelVolume> applyDab(
+   const VoxelVolume& volume,
+   const BrushSettings& settings,
+   const Dab& dab,
+   const VoxelVolume& stroke_start,
+   const BrushMask& mask = {}
+);
 
 /// \brief returns a volume whose grid also covers the box from lo to hi (object space), grown by whole bricks; values in
 /// the new part continue the field outward. Returns the volume itself when it already covers the box or cannot grow.
 std::shared_ptr<const VoxelVolume> grownToCover(const std::shared_ptr<const VoxelVolume>& volume, const glm::vec3& lo, const glm::vec3& hi);
+
+/// \brief returns the volume with the distances from sample first to last (indices, plus passes samples around)
+/// brought back towards true distances, as after every dab; each pass reaches one sample farther. Values only shrink
+/// and the surface stays where it is.
+std::shared_ptr<const VoxelVolume> repairedBox(const VoxelVolume& volume, const glm::ivec3& first, const glm::ivec3& last, int passes);
 
 /// \brief the largest number of samples along one axis a grid may grow to.
 constexpr int max_grid_samples = 512;
@@ -113,6 +160,14 @@ Scene objectSpaceScene(const SceneObject& object, const NodeLibrary& library);
 /// of its first shape).
 SceneObject sculptObjectFrom(const SceneObject& original, std::shared_ptr<const VoxelVolume> volume, const NodeLibrary& library);
 
+/// \brief makes a finished stroke part of a sculpt object: before is the volume the stroke started from, after the one
+/// it left. The stroke goes into the active layer, and a grid the stroke grew carries the layers, the mask and the
+/// painted colour along.
+void commitStroke(SceneObject& object, const VoxelVolume& before, std::shared_ptr<const VoxelVolume> after);
+
+/// \brief samples a sculpt object's volume, layers, mask and painted colour again with another cell size.
+void resampleObject(SceneObject& object, float cell_size);
+
 /// \brief returns the volume sampled again with another cell size over the same box (more or less detail).
 std::shared_ptr<const VoxelVolume> resampled(const VoxelVolume& volume, float cell_size);
 
@@ -120,7 +175,8 @@ std::shared_ptr<const VoxelVolume> resampled(const VoxelVolume& volume, float ce
 class Stroke
 {
 public:
-   Stroke(std::shared_ptr<const VoxelVolume> volume, const BrushSettings& settings);
+   /// \param mask the object's mask on the volume's grid; masked parts stay as they are
+   Stroke(std::shared_ptr<const VoxelVolume> volume, const BrushSettings& settings, const SparseGrid<std::uint8_t>& mask = {});
 
    /// \brief moves the brush to a point near the surface, placing dabs every dabSpacing() on the way; the first
    /// call places the first dab. Move grabs the surface at the first point instead.
@@ -144,6 +200,7 @@ private:
    std::shared_ptr<const VoxelVolume> _start;
    std::shared_ptr<const VoxelVolume> _volume;
    BrushSettings _settings;
+   BrushMask _mask;
    bool _started = false;
    glm::vec3 _last{0.0f};  //!< where the last dab went, or the grabbed point for Move
    glm::vec3 _grab_normal{0.0f, 0.0f, 1.0f};
