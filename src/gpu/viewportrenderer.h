@@ -43,6 +43,8 @@ struct ViewportSettings
    int hovered_object_id = -1;     //!< this object gets a faint highlight; -1 for none
    float resolution_scale = 1.0f;  //!< below 1 while the user drags, so the view stays fluid
    bool draft = false;             //!< quick shading: no shadows, no ambient occlusion, one extra glass hit
+   std::string matcap;             //!< a built-in MatCap (see core/matcaps.h) colours every surface; empty for lit shading
+   bool matcap_tint = false;       //!< MatCap display: tint the MatCap with each surface's material colour
    int cost_stage = -1;            //!< for scene code built with COST_VIEW: which evaluations to count, -1 for all
    bool cost_parts = false;        //!< COST_VIEW: colour by parts computed instead of scene evaluations
    int cost_sample_spacing = 0;    //!< COST_VIEW: every this many pixels add to the cost per part (see resetCostPerPart); 0 for none

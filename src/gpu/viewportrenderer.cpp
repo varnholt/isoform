@@ -6,12 +6,14 @@
 #include <array>
 #include <cmath>
 #include <glm/gtc/type_ptr.hpp>
+#include <glm/mat3x3.hpp>
 #include <glm/mat4x4.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec4.hpp>
 #include <utility>
 
 #include "core/embeddedfiles.h"
+#include "core/matcaps.h"
 #include "core/retopology.h"
 #include "core/scene.h"
 #include "gpu/gl.h"
@@ -45,6 +47,7 @@ constexpr unsigned cost_values_per_part = 2;  // calls and time, see CostPerPart
 constexpr int cost_time_shift = 6;            // the time is counted in units of 2^6 ticks (COST_TIME_SHIFT)
 constexpr GLuint scene_color_unit = 0;
 constexpr GLuint scene_pick_unit = 1;
+constexpr GLuint matcap_unit = 0;  // the scene pass leaves the composite pass's units free; see viewport.glsl
 constexpr GLsizei fullscreen_triangle_vertices = 3;
 constexpr int pick_channels = 4;
 
@@ -71,6 +74,9 @@ struct SceneUniforms
    GLint hovered_id = -1;
    GLint draft = -1;
    GLint jitter = -1;
+   GLint matcap = -1;
+   GLint matcap_tint = -1;
+   GLint view_rotation = -1;
    GLint cost_stage = -1;
    GLint cost_parts = -1;
    GLint cost_sample_spacing = -1;
@@ -94,6 +100,9 @@ struct SceneShader
       uniforms.hovered_id = program.uniformLocation("u_hovered_id");
       uniforms.draft = program.uniformLocation("u_draft");
       uniforms.jitter = program.uniformLocation("u_jitter");
+      uniforms.matcap = program.uniformLocation("u_matcap");
+      uniforms.matcap_tint = program.uniformLocation("u_matcap_tint");
+      uniforms.view_rotation = program.uniformLocation("u_view_rotation");
       uniforms.cost_stage = program.uniformLocation("u_cost_stage");
       uniforms.cost_parts = program.uniformLocation("u_cost_parts");
       uniforms.cost_sample_spacing = program.uniformLocation("u_cost_sample_spacing");
@@ -247,6 +256,31 @@ struct ViewportRenderer::Impl
          glTextureParameteri(texture, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
          glTextureParameteri(texture, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
       }
+   }
+   GLuint matcap_texture = 0;
+   std::string matcap_loaded;  //!< the MatCap in matcap_texture
+   /// \brief loads a built-in MatCap into matcap_texture unless it is there already; returns false for an unknown name
+   bool loadMatcap(const std::string& name)
+   {
+      if (name == matcap_loaded)
+      {
+         return matcap_texture != 0;
+      }
+      deleteTexture(matcap_texture);
+      matcap_loaded = name;
+      const auto image = decodePixels(matcapImage(name));
+      if (image.rgba.empty())
+      {
+         return false;
+      }
+      glCreateTextures(GL_TEXTURE_2D, 1, &matcap_texture);
+      glTextureStorage2D(matcap_texture, 1, GL_SRGB8_ALPHA8, image.width, image.height);
+      glTextureSubImage2D(matcap_texture, 0, 0, 0, image.width, image.height, GL_RGBA, GL_UNSIGNED_BYTE, image.rgba.data());
+      glTextureParameteri(matcap_texture, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+      glTextureParameteri(matcap_texture, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+      glTextureParameteri(matcap_texture, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+      glTextureParameteri(matcap_texture, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+      return true;
    }
    SceneShader scene_shader;         //!< the program in use; its parameters are in the parameter buffer
    std::vector<SceneShader> recent;  //!< inactive linked programs, oldest first
@@ -470,6 +504,8 @@ bool ViewportRenderer::Impl::isRefining() const
 void ViewportRenderer::Impl::release()
 {
    uploadImages({});
+   deleteTexture(matcap_texture);
+   matcap_loaded.clear();
    for (auto& target : views)
    {
       deleteTexture(target.scene_color);
@@ -753,6 +789,12 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
    glProgramUniform1i(scene_program, scene_uniforms.selected_id, settings.selected_object_id);
    glProgramUniform1i(scene_program, scene_uniforms.hovered_id, settings.hovered_object_id);
    glProgramUniform1i(scene_program, scene_uniforms.draft, settings.draft ? 1 : 0);
+   const auto matcap = !settings.matcap.empty() && _impl->loadMatcap(settings.matcap);
+   glProgramUniform1i(scene_program, scene_uniforms.matcap, matcap ? 1 : 0);
+   glProgramUniform1i(scene_program, scene_uniforms.matcap_tint, settings.matcap_tint ? 1 : 0);
+   const glm::mat3 view_rotation(camera.view);
+   glProgramUniformMatrix3fv(scene_program, scene_uniforms.view_rotation, 1, GL_FALSE, glm::value_ptr(view_rotation));
+   glBindTextureUnit(matcap_unit, matcap ? _impl->matcap_texture : 0);
    const auto offset = sampleOffset(sample);
    glProgramUniform2f(scene_program, scene_uniforms.jitter, offset.x, offset.y);
    glProgramUniform1i(scene_program, scene_uniforms.cost_stage, settings.cost_stage);

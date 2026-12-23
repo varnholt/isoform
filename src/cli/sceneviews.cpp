@@ -469,6 +469,8 @@ bool renderSceneViews(
    }
    ViewportSettings settings;
    settings.show_grid = options.show_grid;
+   settings.matcap = options.matcap;
+   settings.matcap_tint = options.matcap_tint;
    for (const auto view : options.views)
    {
       const auto drawing_start = std::chrono::steady_clock::now();

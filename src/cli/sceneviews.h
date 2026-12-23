@@ -78,6 +78,8 @@ struct SceneRenderOptions
    bool cost = false;
    /// compute the scene at every step of every ray instead of reading its stored distance field far from surfaces
    bool exact = false;
+   std::string matcap;        //!< a built-in MatCap colours every surface instead of lights and materials; empty for none
+   bool matcap_tint = false;  //!< tint the MatCap with each surface's material colour
    std::filesystem::path folder;
    std::string file_prefix;  //!< files are named <prefix>_<view>.png
 };

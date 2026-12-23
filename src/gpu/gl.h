@@ -131,6 +131,7 @@ constexpr GLbitfield GL_SYNC_FLUSH_COMMANDS_BIT = 0x00000001;
    X(void, glProgramUniform3f, (GLuint program, GLint location, GLfloat x, GLfloat y, GLfloat z))                                        \
    X(void, glProgramUniform4f, (GLuint program, GLint location, GLfloat x, GLfloat y, GLfloat z, GLfloat w))                             \
    X(void, glProgramUniform3i, (GLuint program, GLint location, GLint x, GLint y, GLint z))                                              \
+   X(void, glProgramUniformMatrix3fv, (GLuint program, GLint location, GLsizei count, GLboolean transpose, const GLfloat* m))            \
    X(void, glProgramUniformMatrix4fv, (GLuint program, GLint location, GLsizei count, GLboolean transpose, const GLfloat* m))            \
    X(void, glCreateVertexArrays, (GLsizei count, GLuint * arrays))                                                                       \
    X(void, glDeleteVertexArrays, (GLsizei count, const GLuint* arrays))                                                                  \

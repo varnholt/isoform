@@ -43,6 +43,7 @@ struct ParameterSpec
    float max_value = std::numeric_limits<float>::infinity();
    float step = 0.0f;                      //!< one click of the field's arrows; 0 picks a step from the unit (see stepSize)
    std::vector<glm::vec3> default_points;  //!< points parameters only: x, y and corner rounding per point
+   std::vector<std::string> choices;       //!< count parameters only: a name for each value 0, 1, ..., shown as a list
 };
 
 /// \brief returns how many float components a parameter type has (bool counts as 1, a point list 3 per point).

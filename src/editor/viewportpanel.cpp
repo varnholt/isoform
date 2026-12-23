@@ -352,6 +352,11 @@ void ViewportPanel::drawContents(EditorContext& context)
    const bool dragging = navigating || ImGuizmo::IsUsing() || value_dragged;
    settings.resolution_scale = navigating ? navigating_resolution : 1.0f;
    settings.draft = context.settings.draft_shading || (context.settings.draft_while_dragging && dragging);
+   if (context.settings.matcap_display)
+   {
+      settings.matcap = context.settings.matcap;
+      settings.matcap_tint = context.settings.matcap_tint;
+   }
    if (_view != _active)
    {
       settings.draft = true;
@@ -805,7 +810,8 @@ void ViewportPanel::drawOverlay(EditorContext& context, const glm::vec2& origin,
       }
       for (const auto& [command, checked] :
            {std::pair{Command::ToggleDraftShading, context.settings.draft_shading},
-            std::pair{Command::ToggleDraftWhileDragging, context.settings.draft_while_dragging}})
+            std::pair{Command::ToggleDraftWhileDragging, context.settings.draft_while_dragging},
+            std::pair{Command::ToggleMatcap, context.settings.matcap_display}})
       {
          const CommandInfo& info = commandInfo(command);
          if (ImGui::MenuItem(info.label, info.shortcut, checked))

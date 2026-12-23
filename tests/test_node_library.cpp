@@ -220,6 +220,28 @@ TEST_CASE(parameterDefaults)
    CHECK(clampToSpec(type->parameters[1], glm::vec3(0.7f)) == glm::vec3(1.0f, 0.0f, 0.0f));
 }
 
+TEST_CASE(choicesNameTheValuesOfACount)
+{
+   const auto parse = [](const std::string& parameter)
+   {
+      std::string error;
+      return parseNodeType(
+         "// @node thing\n// @param " + parameter + "\nfloat sdf(vec3 p)\n{\n   return 0.0;\n}\n", NodeKind::Primitive, "test.glsl", error
+      );
+   };
+   const auto type = parse("kind float count 1 choices=Value|Gradient|Cells");
+   CHECK(type.has_value());
+   if (!type)
+   {
+      return;
+   }
+   const auto& kind = type->parameters[0];
+   CHECK((kind.choices == std::vector<std::string>{"Value", "Gradient", "Cells"}));
+   CHECK(clampToSpec(kind, glm::vec3(7.0f)).x == 2.0f);
+   CHECK(!parse("size float length 1 choices=Small|Large").has_value());
+   CHECK(!parse("kind float count 0 choices=One||Three").has_value());
+}
+
 TEST_CASE(stepSizeFollowsUnitAndSnap)
 {
    const float none = std::numeric_limits<float>::infinity();

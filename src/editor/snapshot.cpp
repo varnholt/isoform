@@ -168,6 +168,7 @@ Snapshot::Snapshot()
       {"scale", Command::ToolScale},
       {"maximize", Command::MaximizeViewport},
       {"draft", Command::ToggleDraftShading},
+      {"matcap", Command::ToggleMatcap},
    };
    std::stringstream stream(names);
    for (std::string name; std::getline(stream, name, ',');)
