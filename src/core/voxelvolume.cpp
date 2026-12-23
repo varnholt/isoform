@@ -134,6 +134,10 @@ void includeInside(VoxelVolume& volume, const glm::ivec3& lo, const glm::ivec3& 
          }
       }
    }
+   if (glm::any(glm::greaterThan(first, last)))
+   {
+      return;  // nothing inside; adding lo to the empty markers would overflow
+   }
    includeInsideSamples(volume, lo + first, lo + last);
 }
 

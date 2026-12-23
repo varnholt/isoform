@@ -167,6 +167,9 @@ def sculpt_part(
     invert: bool = False,
     symmetry: str = "",
     resolution: float = 0.0,
+    layer: str = "",
+    layer_strength: float | None = None,
+    layer_visible: bool | None = None,
 ) -> dict:
     """Sculpts a part like the editor's Sculpt tool and saves the result to out_path.
 
@@ -177,7 +180,10 @@ def sculpt_part(
     drag: Move only, "x,y,z" in mm: grabs the surface at the first stroke point and pulls it by this offset.
     radius in mm, strength 0..1, falloff: smooth, sharp, flat, linear. invert digs in instead of building up.
     symmetry: any of "xyz", mirrors every dab across the part's own planes.
-    Returns the grid size, the time taken and the number of dabs. Render out_path with render_scene to see it.
+    layer: sculpt layer the stroke goes into, made when missing ("base" or empty: the sculpt itself, as before).
+    A layer shows at strength 1 while it is sculpted; layer_strength (-1..2) and layer_visible are set after the
+    stroke, so they also work without a stroke to weaken, exaggerate or hide a layer.
+    Returns the grid size, the time taken, the number of dabs and the part's layers. Render out_path with render_scene to see it.
     """
     arguments = ["sculpt", scene_path, "--part", str(part_id), "--out", out_path, "--brush", brush]
     arguments += ["--radius", str(radius), "--strength", str(strength), "--falloff", falloff]
@@ -187,10 +193,17 @@ def sculpt_part(
         arguments.append("--invert")
     if symmetry:
         arguments += ["--symmetry", symmetry]
+    if layer:
+        arguments += ["--layer", layer]
     if stroke:
         arguments += ["--stroke", stroke]
     if drag:
         arguments += ["--drag", drag]
+    if layer and layer != "base":
+        if layer_strength is not None:
+            arguments += ["--layer-strength", str(layer_strength)]
+        if layer_visible is not None:
+            arguments += ["--layer-visible", "1" if layer_visible else "0"]
     _, result = run_cli(*arguments)
     return result
 

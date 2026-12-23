@@ -10,6 +10,7 @@
 
 #include "core/animation.h"
 #include "core/nodelibrary.h"
+#include "core/sculptlayers.h"
 #include "core/skeleton.h"
 #include "core/voxelvolume.h"
 
@@ -140,6 +141,7 @@ struct SceneObject
    std::vector<MaterialLayer> material;        //!< shapes only, bottom (base) to top; empty: the default grey look
    std::vector<SceneObject> children;          //!< groups only
    std::shared_ptr<const VoxelVolume> volume;  //!< voxel objects only; an edit makes a new volume with a higher revision
+   SculptLayers sculpt_layers;                 //!< voxel objects only; with layers, volume is their sum (see sculptlayers)
    Light light;                                //!< lights only
 };
 

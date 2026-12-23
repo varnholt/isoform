@@ -14,6 +14,7 @@
 #include <string>
 
 #include "core/sculpt.h"
+#include "core/sculptlayers.h"
 #include "core/units.h"
 #include "editor/editorcontext.h"
 #include "editor/editorextensions.h"
@@ -202,6 +203,7 @@ public:
       }
       drawBrushes();
       drawBrushSettings(context);
+      drawLayers(context, *selected);
       if (!_report.empty())
       {
          ImGui::Spacing();
@@ -323,6 +325,8 @@ private:
          settings.brush = sculpt::Brush::Smooth;
          settings.invert = false;
       }
+      sculptlayers::prepareStroke(target.sculpt_layers, target.volume);
+      _stroke_before = target.volume;
       _stroke.emplace(target.volume, settings);
       _stroke_object = target.id;
       _grab_world = _cursor->position;
@@ -384,6 +388,13 @@ private:
       {
          return;
       }
+      // the stroke goes into the active layer; skipped when the object no longer shows the stroke (undone meanwhile)
+      SceneObject* target = context.document.scene().find(_stroke_object);
+      if ((target != nullptr) && (target->volume == _stroke->volume()) && (_stroke_before != _stroke->volume()))
+      {
+         sculptlayers::recordStroke(target->sculpt_layers, target->volume, *_stroke_before, _stroke->volume());
+      }
+      _stroke_before.reset();
       if (_frames > 0)
       {
          char text[160];
@@ -401,6 +412,98 @@ private:
       _stroke_object = -1;
       _last_drag = -1.0f;
       context.tool_busy = false;
+   }
+
+   void drawLayers(EditorContext& context, SceneObject& object)
+   {
+      widgets::sectionHeading("Layers");
+      SculptLayers& layers = object.sculpt_layers;
+      const float strength_width = ImGui::GetFontSize() * 4.5f;
+      const float eye_width = ImGui::GetFrameHeight();
+      if (ImGui::Selectable("Base", layers.active < 0))
+      {
+         layers.active = -1;
+      }
+      widgets::tooltip("Strokes go into the sculpt itself, under every layer");
+      // top layer first, as in ZBrush and image editors
+      for (int i = static_cast<int>(layers.layers.size()) - 1; i >= 0; --i)
+      {
+         SculptLayer& layer = layers.layers[static_cast<std::size_t>(i)];
+         ImGui::PushID(i);
+         if (ImGui::Button(layer.visible ? ICON_FA_EYE : ICON_FA_EYE_SLASH, {eye_width, 0}))
+         {
+            sculptlayers::setVisible(layers, object.volume, i, !layer.visible);
+            context.document.touch();
+         }
+         widgets::tooltip("Show or hide what this layer changed");
+         ImGui::SameLine();
+         const float name_width = ImGui::GetContentRegionAvail().x - strength_width - ImGui::GetStyle().ItemSpacing.x;
+         if (_renaming == i)
+         {
+            ImGui::SetNextItemWidth(name_width);
+            if (!ImGui::IsAnyItemActive())
+            {
+               ImGui::SetKeyboardFocusHere();
+            }
+            if (ImGui::InputText("##name", _rename_text, sizeof(_rename_text), ImGuiInputTextFlags_EnterReturnsTrue) ||
+                ImGui::IsItemDeactivated())
+            {
+               if (_rename_text[0] != '\0')
+               {
+                  layer.name = _rename_text;
+                  context.document.touch();
+               }
+               _renaming = -1;
+            }
+         }
+         else
+         {
+            if (ImGui::Selectable(layer.name.c_str(), layers.active == i, ImGuiSelectableFlags_AllowDoubleClick, {name_width, 0}))
+            {
+               layers.active = i;
+               if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+               {
+                  _renaming = i;
+                  std::snprintf(_rename_text, sizeof(_rename_text), "%s", layer.name.c_str());
+               }
+            }
+            widgets::tooltip("Strokes go into the selected layer; it shows at strength 1 while you sculpt on it. Double-click to rename");
+         }
+         ImGui::SameLine();
+         ImGui::SetNextItemWidth(strength_width);
+         float strength = layer.strength;
+         widgets::NumberSpec spec{"%.2f", nullptr, 0.005f, 0.05f, min_layer_strength, max_layer_strength, true};
+         if (widgets::numberValue("##strength", &strength, 1, spec))
+         {
+            sculptlayers::setStrength(layers, object.volume, i, strength);
+            context.document.touch();
+         }
+         widgets::tooltip("How strongly the layer shows: 0 leaves it out, 1 as sculpted, 2 doubles it, below 0 turns it over");
+         ImGui::PopID();
+      }
+      const float width = (ImGui::GetContentRegionAvail().x - 2.0f * ImGui::GetStyle().ItemSpacing.x) / 3.0f;
+      if (ImGui::Button(ICON_FA_PLUS " Add", {width, 0}))
+      {
+         sculptlayers::add(layers, object.volume, "Layer " + std::to_string(layers.layers.size() + 1));
+         context.document.touch();
+      }
+      widgets::tooltip("Adds an empty layer on top; the next strokes go into it");
+      ImGui::SameLine();
+      ImGui::BeginDisabled(layers.active < 0);
+      if (ImGui::Button("Merge", {width, 0}))
+      {
+         sculptlayers::merge(layers, object.volume, layers.active);
+         context.document.touch();
+      }
+      widgets::tooltip("Moves the selected layer into the base as it shows now, at its strength");
+      ImGui::SameLine();
+      if (ImGui::Button(ICON_FA_TRASH " Delete", {width, 0}))
+      {
+         sculptlayers::remove(layers, object.volume, layers.active);
+         context.document.touch();
+      }
+      widgets::tooltip("Removes the selected layer and everything its strokes changed");
+      ImGui::EndDisabled();
    }
 
    void drawConvert(EditorContext& context, const SceneObject* selected)
@@ -533,6 +636,9 @@ private:
    float _detail_mm = 0.5f;
    std::optional<Cursor> _cursor;
    std::optional<sculpt::Stroke> _stroke;
+   std::shared_ptr<const VoxelVolume> _stroke_before;
+   int _renaming = -1;          //!< the layer whose name is being edited
+   char _rename_text[64] = {};  //!< the volume the stroke started from, to file it under its layer
    int _stroke_object = -1;
    glm::vec3 _grab_world{0.0f};
    glm::vec3 _drag_plane_normal{0.0f, 0.0f, 1.0f};
