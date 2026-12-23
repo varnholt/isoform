@@ -4,7 +4,7 @@
 #include <map>
 #include <set>
 #include "check.h"
-#include "core/dualcontouring.h"
+#include "contourfield.h"
 #include "core/marchingtetrahedra.h"
 #include "core/regularize.h"
 #include "core/remesh.h"
@@ -509,28 +509,8 @@ TEST_CASE(quadFlowRunsQuadRowsAroundOpenings)
 {
    auto grid = fixtureGrid(2, 0.5f, 0.15f);
    // Sharp rims as the editor samples them: exact crossings and normals.
-   const auto edges = dualcontouring::crossingEdges(grid);
-   std::vector<dualcontouring::Crossing> crossings;
-   for (const auto& edge : edges)
-   {
-      glm::vec3 inside = edge.from_value < 0 ? edge.from : edge.to, outside = edge.from_value < 0 ? edge.to : edge.from;
-      for (int i = 0; i < 30; ++i)
-      {
-         const auto middle = 0.5f * (inside + outside);
-         (distanceToFixture(2, middle) < 0 ? inside : outside) = middle;
-      }
-      const auto q = 0.5f * (inside + outside);
-      const float h = 1e-3f;
-      crossings.push_back(
-         {q,
-          glm::vec3(
-             distanceToFixture(2, q + glm::vec3(h, 0, 0)) - distanceToFixture(2, q - glm::vec3(h, 0, 0)),
-             distanceToFixture(2, q + glm::vec3(0, h, 0)) - distanceToFixture(2, q - glm::vec3(0, h, 0)),
-             distanceToFixture(2, q + glm::vec3(0, 0, h)) - distanceToFixture(2, q - glm::vec3(0, 0, h))
-          )}
-      );
-   }
-   auto result = remesh(grid, {3000, 40, 2, 0.1f, true}, dualcontouring::contour(grid, edges, crossings));
+   const auto sampled = contourField(grid, [](const glm::vec3& p) { return distanceToFixture(2, p); });
+   auto result = remesh(grid, {3000, 40, 2, 0.1f, true}, sampled);
    CHECK(result && result->mesh.isWatertight());
    if (!result)
    {
