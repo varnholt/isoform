@@ -49,6 +49,7 @@ struct GeneratedScene
    std::vector<std::shared_ptr<const std::string>> images;
    std::vector<int> volume_object_ids;                       //!< voxel objects in texture-unit order (Live mode)
    std::vector<std::shared_ptr<const VoxelVolume>> volumes;  //!< their volumes, in the same order
+   bool animated = false;  //!< generateAnimatedSceneCode: call animateScene(t) with the scene time before map()
 };
 
 /// \brief the texture unit of the first sculpted object's volume; units below are taken by images and stored distances.
@@ -60,6 +61,12 @@ constexpr int max_volume_textures = 16;
 /// \brief builds the GLSL for the visible part of a scene.
 GeneratedScene
 generateSceneCode(const Scene& scene, const NodeLibrary& library, ParameterBinding binding, const ObjectBoundsMap* bounds = nullptr);
+
+/// \brief builds Baked code whose animated values (Scene::animation) follow the scene time: the code defines
+/// `void animateScene(float t)`, which must be called with the scene time in seconds (animation::sceneTime) before
+/// map() or mapSurface(), once per pixel. Values without a track stay literals, so a still scene costs nothing more.
+/// Moving lights keep their place at the scene's current values (a warning says so).
+GeneratedScene generateAnimatedSceneCode(const Scene& scene, const NodeLibrary& library);
 
 /// \brief builds code whose map() is only the given object (in world space), e.g. to measure its bounds.
 GeneratedScene generateObjectCode(const Scene& scene, const NodeLibrary& library, int object_id);

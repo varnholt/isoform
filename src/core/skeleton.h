@@ -1,8 +1,10 @@
 #ifndef SKELETON_H
 #define SKELETON_H
 
+#include <glm/mat3x3.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
+#include <utility>
 #include <vector>
 
 /// \brief one ball of a Skeleton shape (library/primitives/skeleton.glsl), Isoform's answer to ZBrush's ZSpheres.
@@ -12,9 +14,10 @@
 /// its parent's.
 struct SkeletonBall
 {
-   glm::vec3 position{0.0f};  //!< object space, millimetres
-   float radius = 10.0f;      //!< millimetres
-   int parent = -1;           //!< index of the parent ball, -1 for the root
+   glm::vec3 position{0.0f};          //!< object space, millimetres
+   float radius = 10.0f;              //!< millimetres
+   int parent = -1;                   //!< index of the parent ball, -1 for the root
+   glm::vec3 rotation_degrees{0.0f};  //!< the pose: turns the ball's children about it, X, then Y, then Z (like a transform)
 
    bool operator==(const SkeletonBall&) const = default;
 };
@@ -40,6 +43,31 @@ struct Link
    float rb = 0.0f;
    glm::vec4 bound{0.0f};
 };
+
+/// \brief returns which balls each link joins (skeleton::links), in the same order: the parent and the child of a
+/// link, or the same ball twice for a link that is a single ball.
+std::vector<std::pair<int, int>> linkBalls(const std::vector<SkeletonBall>& balls);
+
+/// \brief returns the rotation matrix of Euler angles in degrees, applied X, then Y, then Z (Transform's order).
+glm::mat3 rotationMatrix(const glm::vec3& degrees);
+
+/// \brief returns Euler angles in degrees (rotationMatrix's order) for a rotation, choosing among the equal answers
+/// the one closest to near, so a joint turned a little at a time never jumps to another way of writing the same turn
+/// (which would make keys between them swing the long way).
+glm::vec3 eulerDegrees(const glm::mat3& rotation, const glm::vec3& near);
+
+/// \brief returns true when any ball is turned, so posed() moves something.
+bool isPosed(const std::vector<SkeletonBall>& balls);
+
+/// \brief returns the balls in their pose. Each ball's rotation turns its children, and everything below them, about
+/// the ball; the root stays where it is. Rotations are left in place, so posing twice turns twice.
+std::vector<SkeletonBall> posed(const std::vector<SkeletonBall>& balls);
+
+/// \brief returns the turn the pose gives to a ball's children: its own rotation after those of all its parents.
+glm::mat3 jointFrame(const std::vector<SkeletonBall>& balls, int index);
+
+/// \brief returns the position (the unposed one, as stored) that puts a ball at posed_position in the pose.
+glm::vec3 restPosition(const std::vector<SkeletonBall>& balls, int index, const glm::vec3& posed_position);
 
 /// \brief returns the pieces of the skeleton: a link from every ball to its parent, and a lone ball for a root
 /// without children. A link whose one end ball holds the other becomes that larger ball.

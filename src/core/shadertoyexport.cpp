@@ -153,7 +153,8 @@ std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, cons
    Scene shown = scene;
    std::vector<std::string> sculpts;
    hideSculpts(shown.root(), sculpts);
-   auto generated = generateSceneCode(shown, library, ParameterBinding::Baked);
+   const auto animated = !scene.animation.tracks.empty();
+   auto generated = animated ? generateAnimatedSceneCode(shown, library) : generateSceneCode(shown, library, ParameterBinding::Baked);
    for (const auto& name : sculpts)
    {
       generated.errors.push_back(
@@ -167,6 +168,10 @@ std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, cons
    if (options.orbit_with_mouse)
    {
       text += "// Drag with the mouse to orbit the camera.\n";
+   }
+   if (animated)
+   {
+      text += "// The scene is animated: it plays with iTime" + std::string(scene.animation.loop ? " and loops" : "") + ".\n";
    }
    text += "// Paste this into the Image tab of a new Shadertoy.\n";
    for (const auto& error : generated.errors)
@@ -194,6 +199,20 @@ std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, cons
    text += "const bool AUTO_ROTATE = " + boolText(options.auto_rotate) + ";\n";
    text += "const bool GROUND_SHADOW = " + boolText(options.ground_shadow) + ";\n";
    text += "const int ANTIALIASING = " + std::to_string(std::clamp(options.antialiasing, 1, max_antialiasing)) + ";\n";
-   text += main_image_code;
+   std::string main_image = main_image_code;
+   if (animated)
+   {
+      // the same scene time the editor's timeline shows (animation::sceneTime)
+      const auto duration = floatText(std::max(scene.animation.duration, Animation::min_duration));
+      text += "const float ANIMATION_DURATION = " + duration + ";  // seconds\n";
+      text += "const bool ANIMATION_LOOP = " + boolText(scene.animation.loop) + ";\n";
+      const std::string entry = "void mainImage(out vec4 fragColor, in vec2 fragCoord)\n{\n";
+      main_image.replace(
+         main_image.find(entry),
+         entry.size(),
+         entry + "   animateScene(ANIMATION_LOOP ? mod(iTime, ANIMATION_DURATION) : min(iTime, ANIMATION_DURATION));\n"
+      );
+   }
+   text += main_image;
    return text;
 }

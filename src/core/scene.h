@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "core/animation.h"
 #include "core/nodelibrary.h"
 #include "core/skeleton.h"
 #include "core/voxelvolume.h"
@@ -170,6 +171,7 @@ class Scene
 public:
    Scene();
    std::vector<ImageReference> references;
+   Animation animation;  //!< keyframes; the values in the tree are those of the time the editor shows
 
    /// \brief returns the root group (id 0); it has no operation and is never shown in the tree itself.
    SceneObject& root();

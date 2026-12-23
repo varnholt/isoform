@@ -117,6 +117,45 @@ constexpr auto lift_entry = "lift";
 // Trilinear reads leave the gradient jumping at every cell, which shades a sculpt like sand. Near the surface the
 // distance comes from a cubic B-spline instead, built from eight linear reads (Sigg and Hadwiger, GPU Gems 2,
 // chapter 20); it blends back to trilinear between 1.5 and 2.5 cells away.
+// what the animated code builds its moving parts with (generateAnimatedSceneCode); same order and maths as
+// skeleton::rotationMatrix and Transform::toParent
+constexpr auto animation_helper_code = R"(mat3 jointRotation(vec3 degrees)
+{
+   vec3 r = radians(degrees);
+   vec3 c = cos(r);
+   vec3 s = sin(r);
+   mat3 x = mat3(1.0, 0.0, 0.0, 0.0, c.x, s.x, 0.0, -s.x, c.x);
+   mat3 y = mat3(c.y, 0.0, -s.y, 0.0, 1.0, 0.0, s.y, 0.0, c.y);
+   mat3 z = mat3(c.z, s.z, 0.0, -s.z, c.z, 0.0, 0.0, 0.0, 1.0);
+   return z * y * x;
+}
+
+mat4 inverseTransform(vec3 position, vec3 degrees, vec3 scale)
+{
+   mat3 linear = mat3(1.0 / scale.x, 0.0, 0.0, 0.0, 1.0 / scale.y, 0.0, 0.0, 0.0, 1.0 / scale.z) * transpose(jointRotation(degrees));
+   return mat4(vec4(linear[0], 0.0), vec4(linear[1], 0.0), vec4(linear[2], 0.0), vec4(-(linear * position), 1.0));
+}
+
+)";
+// writes one posed skeleton link into the ball list, as skeleton::links stores it
+constexpr auto pose_link_code = R"(void poseLink(int k, vec3 a, float ra, vec3 b, float rb)
+{
+   point_lists[k] = a.x;
+   point_lists[k + 1] = a.y;
+   point_lists[k + 2] = a.z;
+   point_lists[k + 3] = ra;
+   point_lists[k + 4] = b.x;
+   point_lists[k + 5] = b.y;
+   point_lists[k + 6] = b.z;
+   point_lists[k + 7] = rb;
+   vec3 centre = 0.5 * (a + b);
+   point_lists[k + 8] = centre.x;
+   point_lists[k + 9] = centre.y;
+   point_lists[k + 10] = centre.z;
+   point_lists[k + 11] = 0.5 * length(b - a) + max(ra, rb);
+}
+
+)";
 constexpr auto sampled_volume_code = R"(float sampledVolume(sampler3D volume, vec3 p, vec3 origin, vec3 samples, float cell)
 {
    vec3 last = origin + (samples - 1.0) * cell;
@@ -498,9 +537,25 @@ SceneObject withoutChildren(const SceneObject& object)
 class SceneCodeBuilder
 {
 public:
-   SceneCodeBuilder(const NodeLibrary& library, ParameterBinding binding, const ObjectBoundsMap* bounds)
-       : _library(library), _binding(binding), _bounds(bounds)
+   SceneCodeBuilder(
+      const NodeLibrary& library,
+      ParameterBinding binding,
+      const ObjectBoundsMap* bounds,
+      const Animation* animation = nullptr
+   )
+       : _library(library), _binding(binding), _bounds(bounds), _animation(animation)
    {
+      if (_animation != nullptr)
+      {
+         for (std::size_t i = 0; i < _animation->tracks.size(); ++i)
+         {
+            const AnimationTrack& track = _animation->tracks[i];
+            if (!track.keys.empty())
+            {
+               _track_of.emplace(std::make_pair(track.object_id, track.target), i);
+            }
+         }
+      }
    }
 
    GeneratedScene build(const Scene& scene)
@@ -529,6 +584,7 @@ public:
       }
       code += preludeCode();
       code += pointListCode();
+      code += animationCode();
       code += libraryCode();
       code += _volume_declarations;
       std::vector<CollectedLight> lights;
@@ -559,6 +615,7 @@ public:
       result.warnings = std::move(_warnings);
       result.volume_object_ids = std::move(_volume_ids);
       result.volumes = std::move(_volumes);
+      result.animated = (_animation != nullptr);
       return result;
    }
 
@@ -695,7 +752,9 @@ private:
          }
          const auto size = std::to_string(_baked_points.size());
          source = "point_lists";
-         code += "const float point_lists[" + size + "] = float[" + size + "](" + joined(numbers) + ");\n\n";
+         // a posed skeleton's links are written by animateScene(), so the list cannot be constant then
+         code += std::string(_animated_point_lists ? "" : "const ") + "float point_lists[" + size + "] = float[" + size + "](" +
+                 joined(numbers) + ");\n\n";
       }
       if (_uses_point_lists)
       {
@@ -790,14 +849,18 @@ private:
    /// \brief returns the number that starts a ball list: its link count, then per link (skeleton::links) the first
    /// end and its radius, the second end and its radius, and the bounding sphere. Live mode keeps room for
    /// max_skeleton_balls links, so editing the balls only changes values, never the code.
-   std::string ballList(const std::vector<SkeletonBall>& balls)
+   std::string ballList(const std::vector<SkeletonBall>& balls, int object_id)
    {
       constexpr std::size_t values_per_link = 12;
       _uses_ball_lists = true;
       const auto live = (_binding == ParameterBinding::Live);
       auto& target = live ? _parameters : _baked_points;
       const auto first = target.size();
-      const auto links = skeleton::links(balls);
+      const auto links = skeleton::links(skeleton::posed(balls));
+      if (!live)
+      {
+         animatePose(balls, object_id, first);
+      }
       target.push_back(static_cast<float>(links.size()));
       for (const auto& link : links)
       {
@@ -1010,7 +1073,9 @@ private:
       return number(value.x);
    }
 
-   NodeCall makeCall(const NodeType& type, const NodeInstance& instance)
+   /// \brief returns the call arguments of a node. object_id and node ("shape", "operation", "modifier.<index>") say
+   /// which animation tracks drive its parameters in animated code; materials are never animated.
+   NodeCall makeCall(const NodeType& type, const NodeInstance& instance, int object_id = -1, const std::string& node = {})
    {
       markUsed(type);
       NodeCall call;
@@ -1025,7 +1090,12 @@ private:
          }
          if (spec.type == ParameterType::Balls)
          {
-            call.arguments += ", " + ballList(instance.balls);
+            call.arguments += ", " + ballList(instance.balls, object_id);
+            continue;
+         }
+         if (const auto animated = node.empty() ? std::nullopt : trackValue(object_id, node + "." + spec.name))
+         {
+            call.arguments += ", " + animatedParameter(spec, *animated);
             continue;
          }
          const auto value = (i < instance.values.size()) ? instance.values[i] : spec.default_value;
@@ -1034,10 +1104,194 @@ private:
       return call;
    }
 
-   /// \brief returns the expression for the object's local point, given the parent-space point p.
-   std::string localPoint(const Transform& transform)
+   /// \brief the GLSL of a parameter driven by a track's value (a vec3 global).
+   static std::string animatedParameter(const ParameterSpec& spec, const std::string& value)
    {
-      return transformedPoint(glm::inverse(transform.toParent()), "p");
+      std::string expression = value;
+      if (spec.type == ParameterType::Float)
+      {
+         expression += ".x";
+      }
+      else if (spec.type == ParameterType::Vec2)
+      {
+         expression += ".xy";
+      }
+      return (spec.unit == ParameterUnit::Angle) ? ("radians(" + expression + ")") : expression;
+   }
+
+   /// \brief in animated code: the global holding a track's value at the scene time, or nothing when the value is not
+   /// animated. The track's function and the global are declared on first use.
+   std::optional<std::string> trackValue(int object_id, const std::string& target)
+   {
+      if (_animation == nullptr)
+      {
+         return std::nullopt;
+      }
+      const auto found = _track_of.find({object_id, target});
+      if (found == _track_of.end())
+      {
+         return std::nullopt;
+      }
+      const auto name = "anim_" + std::to_string(found->second);
+      if (_declared_tracks.insert(found->second).second)
+      {
+         const AnimationTrack& track = _animation->tracks[found->second];
+         std::string function = "// object " + std::to_string(object_id) + ", " + track.target + "\nvec3 track_" +
+                                std::to_string(found->second) + "(float t)\n{\n";
+         const auto& keys = track.keys;
+         function += "   if (t <= " + floatLiteral(keys.front().time) + ") return " + vec3Literal(keys.front().value) + ";\n";
+         for (std::size_t i = 1; i < keys.size(); ++i)
+         {
+            const auto& from = keys[i - 1];
+            const auto& to = keys[i];
+            std::string value;
+            const auto fraction = "(t - " + floatLiteral(from.time) + ") / " + floatLiteral(std::max(to.time - from.time, 1e-6f));
+            switch (track.interpolation)
+            {
+               case Interpolation::Step:
+                  value = vec3Literal(from.value);
+                  break;
+               case Interpolation::Linear:
+                  value = "mix(" + vec3Literal(from.value) + ", " + vec3Literal(to.value) + ", " + fraction + ")";
+                  break;
+               case Interpolation::Smooth:
+                  value = "mix(" + vec3Literal(from.value) + ", " + vec3Literal(to.value) + ", smoothstep(0.0, 1.0, " + fraction + "))";
+                  break;
+            }
+            function += "   if (t < " + floatLiteral(to.time) + ") return " + value + ";\n";
+         }
+         function += "   return " + vec3Literal(keys.back().value) + ";\n}\n\n";
+         _animation_functions += function;
+         _animation_globals += "vec3 " + name + ";\n";
+         _animate_tracks += "   " + name + " = track_" + std::to_string(found->second) + "(t);\n";
+      }
+      return name;
+   }
+
+   /// \brief true when animated code moves the object's transform.
+   bool transformAnimated(const SceneObject& object) const
+   {
+      if (_animation == nullptr)
+      {
+         return false;
+      }
+      for (const auto* target : {"position", "rotation", "scale"})
+      {
+         if (_track_of.count({object.id, target}) != 0)
+         {
+            return true;
+         }
+      }
+      return false;
+   }
+
+   /// \brief in animated code: the global matrix from the object's parent space to its own space.
+   std::string animatedInverse(const SceneObject& object)
+   {
+      const auto name = "anim_inverse_" + std::to_string(object.id);
+      if (_declared_matrices.insert(object.id).second)
+      {
+         const auto& transform = object.transform;
+         const auto position = trackValue(object.id, "position").value_or(vec3Literal(transform.position));
+         const auto rotation = trackValue(object.id, "rotation").value_or(vec3Literal(transform.rotation_degrees));
+         const auto scale = trackValue(object.id, "scale").value_or(vec3Literal(transform.scale));
+         _animation_globals += "mat4 " + name + ";\n";
+         _animate_derived += "   " + name + " = inverseTransform(" + position + ", " + rotation + ", " + scale + ");\n";
+      }
+      return name;
+   }
+
+   /// \brief in animated code with pose tracks on this object: makes animateScene() pose the skeleton and write its
+   /// links over the baked ones from first on, in the order skeleton::links has them.
+   void animatePose(const std::vector<SkeletonBall>& balls, int object_id, std::size_t first)
+   {
+      if (_animation == nullptr)
+      {
+         return;
+      }
+      std::vector<std::optional<std::string>> rotations;
+      auto any = false;
+      for (std::size_t i = 0; i < balls.size(); ++i)
+      {
+         rotations.push_back(trackValue(object_id, "pose." + std::to_string(i)));
+         any = any || rotations.back().has_value();
+      }
+      if (!any)
+      {
+         return;
+      }
+      _animated_point_lists = true;
+      std::string code = "   // pose of object " + std::to_string(object_id) + "\n   {\n";
+      for (std::size_t i = 0; i < balls.size(); ++i)
+      {
+         const auto index = std::to_string(i);
+         const SkeletonBall& ball = balls[i];
+         const auto turned = rotations[i] || (ball.rotation_degrees != glm::vec3(0.0f));
+         const auto joint = turned ? ("jointRotation(" + rotations[i].value_or(vec3Literal(ball.rotation_degrees)) + ")") : std::string();
+         const int parent = ball.parent;
+         if ((parent < 0) || (parent >= static_cast<int>(i)))
+         {
+            code += "      mat3 m" + index + " = " + (turned ? joint : std::string("mat3(1.0)")) + ";\n";
+            code += "      vec3 p" + index + " = " + vec3Literal(ball.position) + ";\n";
+            continue;
+         }
+         const auto above = std::to_string(parent);
+         code += "      mat3 m" + index + " = m" + above + (turned ? (" * " + joint) : std::string()) + ";\n";
+         code += "      vec3 p" + index + " = p" + above + " + m" + above + " * " +
+                 vec3Literal(ball.position - balls[static_cast<std::size_t>(parent)].position) + ";\n";
+      }
+      const auto pairs = skeleton::linkBalls(balls);
+      for (std::size_t k = 0; k < pairs.size(); ++k)
+      {
+         const auto a = std::to_string(pairs[k].first);
+         const auto b = std::to_string(pairs[k].second);
+         code += "      poseLink(" + std::to_string(first + 1 + 12 * k) + ", p" + a + ", " +
+                 floatLiteral(balls[static_cast<std::size_t>(pairs[k].first)].radius) + ", p" + b + ", " +
+                 floatLiteral(balls[static_cast<std::size_t>(pairs[k].second)].radius) + ");\n";
+      }
+      _animate_derived += code + "   }\n";
+   }
+
+   /// \brief animated code: the helpers, the globals the scene reads and animateScene(t), which sets them for a scene
+   /// time; empty in other code.
+   std::string animationCode() const
+   {
+      if (_animation == nullptr)
+      {
+         return {};
+      }
+      std::string code = animation_helper_code;
+      if (_animated_point_lists)
+      {
+         code += pose_link_code;
+      }
+      code += _animation_functions + _animation_globals + "\n";
+      code += "void animateScene(float t)\n{\n" + _animate_tracks + _animate_derived + "}\n\n";
+      return code;
+   }
+
+   /// \brief a mat4 GLSL literal.
+   static std::string mat4Literal(const glm::mat4& matrix)
+   {
+      std::vector<std::string> entries;
+      for (auto column = 0; column < 4; ++column)
+      {
+         for (auto row = 0; row < 4; ++row)
+         {
+            entries.push_back(floatLiteral(matrix[column][row]));
+         }
+      }
+      return "mat4(" + joined(entries) + ")";
+   }
+
+   /// \brief returns the expression for the object's local point, given the parent-space point p.
+   std::string localPoint(const SceneObject& object)
+   {
+      if (transformAnimated(object))
+      {
+         return "(" + animatedInverse(object) + " * vec4(p, 1.0)).xyz";
+      }
+      return transformedPoint(glm::inverse(object.transform.toParent()), "p");
    }
 
    /// \brief stores an affine matrix in the live buffer and returns its GLSL expression.
@@ -1080,8 +1334,20 @@ private:
    }
 
    /// \brief returns the factor that corrects the distance for the object's scale; nothing when baked and unscaled.
-   std::optional<std::string> scaleFactor(const Transform& transform)
+   std::optional<std::string> scaleFactor(const SceneObject& object)
    {
+      if (const auto animated = trackValue(object.id, "scale"))
+      {
+         const auto name = "anim_scale_" + std::to_string(object.id);
+         if (_declared_scales.insert(object.id).second)
+         {
+            _animation_globals += "float " + name + ";\n";
+            _animate_derived +=
+               "   " + name + " = min(abs(" + *animated + ".x), min(abs(" + *animated + ".y), abs(" + *animated + ".z)));\n";
+         }
+         return name;
+      }
+      const auto& transform = object.transform;
       const auto scale = glm::abs(transform.scale);
       const auto factor = std::min(scale.x, std::min(scale.y, scale.z));
       if ((_binding == ParameterBinding::Baked) && (factor == 1.0f))
@@ -1180,7 +1446,7 @@ private:
          member.distance_only = distance_only;
          if (operation_type != nullptr)
          {
-            member.operation = makeCall(*operation_type, child.operation);
+            member.operation = makeCall(*operation_type, child.operation, child.id, "operation");
             if (const auto skip = skipExpressions(child, *operation_type, context))
             {
                std::tie(member.skip_distance, member.skip_margin) = *skip;
@@ -1314,6 +1580,10 @@ private:
       {
          side = "(step(0.0, " + vector3(position) + ") * 2.0 - 1.0)";
       }
+      else if (const auto animated = trackValue(object.id, "position"))
+      {
+         side = "(step(0.0, " + *animated + ") * 2.0 - 1.0)";
+      }
       else if (glm::any(glm::lessThan(position, glm::vec3(0.0f))))
       {
          side = vector3(glm::vec3(position.x < 0.0f ? -1.0f : 1.0f, position.y < 0.0f ? -1.0f : 1.0f, position.z < 0.0f ? -1.0f : 1.0f));
@@ -1364,7 +1634,7 @@ private:
       const auto name = std::to_string(object.id);
       const auto profile_name = "profile_" + name;
       const auto lift_name = "lift_" + name;
-      const auto profile_call = makeCall(profile, object.shape);
+      const auto profile_call = makeCall(profile, object.shape, object.id, "shape");
 
       std::string body;
       const auto levels = warpChain(calls_2d, "warp2d", "vec2", "p", body);
@@ -1429,11 +1699,32 @@ private:
       // material layers in object space see the world point through the placements alone, no modifier warps
       const auto world_to_parent = _world_to_parent;
       const auto world_to_object = glm::inverse(object.transform.toParent()) * world_to_parent;
+      // in animated code a moving object, or one inside a moving group, gets its matrix while the scene plays
+      const auto world_to_parent_code = _world_to_parent_code;
+      std::string world_to_object_code;
+      if (transformAnimated(object))
+      {
+         world_to_object_code = animatedInverse(object);
+         if (!world_to_parent_code.empty())
+         {
+            world_to_object_code += " * " + world_to_parent_code;
+         }
+         else if (world_to_parent != glm::mat4(1.0f))
+         {
+            world_to_object_code += " * " + mat4Literal(world_to_parent);
+         }
+      }
+      else if (!world_to_parent_code.empty())
+      {
+         world_to_object_code = mat4Literal(glm::inverse(object.transform.toParent())) + " * " + world_to_parent_code;
+      }
       if (!is_shape)
       {
          _world_to_parent = world_to_object;
+         _world_to_parent_code = world_to_object_code.empty() ? std::string() : ("(" + world_to_object_code + ")");
          members = emitMembers(object, memberContext(object, modifiers, parent_context));
          _world_to_parent = world_to_parent;
+         _world_to_parent_code = world_to_parent_code;
       }
 
       const auto name = std::to_string(object.id);
@@ -1452,7 +1743,8 @@ private:
       std::optional<NodeCall> lift;
       for (const auto& [type, instance] : modifiers)
       {
-         auto call = makeCall(*type, *instance);
+         const auto modifier_index = static_cast<std::size_t>(instance - object.modifiers.data());
+         auto call = makeCall(*type, *instance, object.id, "modifier." + std::to_string(modifier_index));
          if (type->parent_space)
          {
             parent_calls.push_back(std::move(call));
@@ -1469,7 +1761,7 @@ private:
 
       std::string points;
       const auto parent_levels = parentWarps(object, parent_calls, points);
-      const auto levels = warpChain(calls, "warp", "vec3", localPoint(object.transform), points);
+      const auto levels = warpChain(calls, "warp", "vec3", localPoint(object), points);
 
       std::string distance_body;
       std::string surface_body;
@@ -1488,10 +1780,12 @@ private:
          }
          else
          {
-            evaluation = entryFunctionName(*shape_type, "sdf") + "(" + levels[0] + makeCall(*shape_type, object.shape).arguments + ")";
+            evaluation = entryFunctionName(*shape_type, "sdf") + "(" + levels[0] +
+                         makeCall(*shape_type, object.shape, object.id, "shape").arguments + ")";
          }
          distance_body = (costLive() ? costPartStart(object.id) : std::string()) + "   float d = " + evaluation + ";\n";
-         surface_body = "   float shape_d = " + evaluation + ";\n" + lookStatements(object, levels[0], world_to_object) +
+         surface_body = "   float shape_d = " + evaluation + ";\n" +
+                        lookStatements(object, levels[0], world_to_object, world_to_object_code) +
                         "   Surface s = Surface(shape_d, look.color, look.roughness, look.metallic, look.emission, look.transmission, " +
                         floatLiteral(static_cast<float>(object.id)) + ");\n";
       }
@@ -1503,7 +1797,7 @@ private:
       distance_body += adjustChain(calls, "adjust", levels, "d");
       surface_body += adjustChain(calls, "adjust", levels, "s.distance");
 
-      if (const auto factor = scaleFactor(object.transform))
+      if (const auto factor = scaleFactor(object))
       {
          distance_body += "   d *= " + *factor + ";\n";
          surface_body += "   s.distance *= " + *factor + ";\n";
@@ -1551,7 +1845,12 @@ private:
 
    /// \brief GLSL statements that leave the shape's look in `look`, from its material layers bottom to top.
    /// The object, follow-modifiers and world infos differ only in their local point; each is declared when a layer uses it.
-   std::string lookStatements(const SceneObject& object, const std::string& warped_point, const glm::mat4& world_to_object)
+   std::string lookStatements(
+      const SceneObject& object,
+      const std::string& warped_point,
+      const glm::mat4& world_to_object,
+      const std::string& world_to_object_code
+   )
    {
       std::string infos;
       std::set<MaterialSpace> declared;
@@ -1562,7 +1861,11 @@ private:
          if (declared.insert(space).second)
          {
             std::string point = warped_point;
-            if (space == MaterialSpace::Object)
+            if ((space == MaterialSpace::Object) && !world_to_object_code.empty())
+            {
+               point = "(" + world_to_object_code + " * vec4(surface_world, 1.0)).xyz";
+            }
+            else if (space == MaterialSpace::Object)
             {
                point = transformedPoint(world_to_object, "surface_world");
             }
@@ -1676,6 +1979,17 @@ private:
    const NodeLibrary& _library;
    ParameterBinding _binding;
    const ObjectBoundsMap* _bounds = nullptr;
+   const Animation* _animation = nullptr;                         //!< animated code only: the tracks that drive it
+   std::map<std::pair<int, std::string>, std::size_t> _track_of;  //!< (object id, target) -> track index
+   std::set<std::size_t> _declared_tracks;
+   std::set<int> _declared_matrices;
+   std::set<int> _declared_scales;
+   std::string _animation_functions;  //!< one function per used track: its value at a scene time
+   std::string _animation_globals;    //!< the values animateScene() sets and the scene reads
+   std::string _animate_tracks;       //!< animateScene(): the track values first
+   std::string _animate_derived;      //!< then the matrices, scales and poses built from them
+   bool _animated_point_lists = false;
+   std::string _world_to_parent_code;  //!< animated code inside a moving group: _world_to_parent as GLSL, else empty
    // filled lazily while names are handed out, also from const code paths; argument order must not matter
    mutable std::map<std::string, const NodeType*> _used_types;  //!< sorted by id, so the code order depends on structure only
    mutable std::map<std::string, std::string> _tokens;          //!< node id -> identifier token in function names
@@ -1705,6 +2019,22 @@ GeneratedScene generateSceneCode(const Scene& scene, const NodeLibrary& library,
    }
    SceneCodeBuilder builder(library, binding, bounds);
    return builder.build(scene);
+}
+
+GeneratedScene generateAnimatedSceneCode(const Scene& scene, const NodeLibrary& library)
+{
+   SceneCodeBuilder builder(library, ParameterBinding::Baked, nullptr, &scene.animation);
+   auto result = builder.build(scene);
+   for (const auto& track : scene.animation.tracks)
+   {
+      const SceneObject* object = scene.find(track.object_id);
+      if ((object != nullptr) && (object->kind == SceneObject::Kind::Light))
+      {
+         result.warnings.push_back("light \"" + object->name + "\" stays where it is at the shown time: moving lights are not exported");
+         break;
+      }
+   }
+   return result;
 }
 
 GeneratedScene generateObjectCode(const Scene& scene, const NodeLibrary& library, int object_id)
