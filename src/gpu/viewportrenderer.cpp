@@ -83,6 +83,7 @@ struct SceneUniforms
    GLint show_grid = -1;
    GLint grid_spacing = -1;
    GLint selected_id = -1;
+   GLint tint_selected = -1;
    GLint hovered_id = -1;
    GLint draft = -1;
    GLint jitter = -1;
@@ -109,6 +110,7 @@ struct SceneShader
       uniforms.show_grid = program.uniformLocation("u_show_grid");
       uniforms.grid_spacing = program.uniformLocation("u_grid_spacing");
       uniforms.selected_id = program.uniformLocation("u_selected_id");
+      uniforms.tint_selected = program.uniformLocation("u_tint_selected");
       uniforms.hovered_id = program.uniformLocation("u_hovered_id");
       uniforms.draft = program.uniformLocation("u_draft");
       uniforms.jitter = program.uniformLocation("u_jitter");
@@ -820,6 +822,7 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
    glProgramUniform1i(scene_program, scene_uniforms.show_grid, settings.show_grid ? 1 : 0);
    glProgramUniform1f(scene_program, scene_uniforms.grid_spacing, settings.grid_spacing_mm);
    glProgramUniform1i(scene_program, scene_uniforms.selected_id, settings.selected_object_id);
+   glProgramUniform1i(scene_program, scene_uniforms.tint_selected, settings.tint_selected ? 1 : 0);
    glProgramUniform1i(scene_program, scene_uniforms.hovered_id, settings.hovered_object_id);
    glProgramUniform1i(scene_program, scene_uniforms.draft, settings.draft ? 1 : 0);
    const auto matcap = !settings.matcap.empty() && _impl->loadMatcap(settings.matcap);

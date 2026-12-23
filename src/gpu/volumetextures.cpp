@@ -1,6 +1,7 @@
 #include "gpu/volumetextures.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 
@@ -10,9 +11,10 @@ namespace
 {
 // textures of objects no code has bound for a while are freed once there are more than this many
 constexpr std::size_t kept_textures = 32;
-// a fully masked surface shows this much of mask_grey over its own colour
-constexpr float mask_cover = 0.85f;
-constexpr float mask_grey = 0.02f;
+// a fully masked surface shows this much of mask_color over its own colour. A dark blue, not grey: lighting brightens a
+// dark grey until it reads as plain shading
+constexpr float mask_cover = 0.9f;
+constexpr std::array<float, 3> mask_color = {0.015f, 0.03f, 0.16f};
 }  // namespace
 
 VolumeTextures& VolumeTextures::shared()
@@ -135,7 +137,7 @@ void VolumeTextures::update(ColorTexture& texture, const SculptSurfaceColors& co
          continue;
       }
       // the shader shows colour * (1 - a) + rgb. The paint replaces the material's colour by its coverage p; over that
-      // a masked sample turns towards dark grey by q, as in ZBrush: a = 1 - (1 - p)(1 - q), rgb = paint p (1 - q) + grey q
+      // a masked sample turns towards the mask colour by q: a = 1 - (1 - p)(1 - q), rgb = paint p (1 - q) + mask colour q
       for (std::size_t i = 0; i < static_cast<std::size_t>(VoxelVolume::brick_samples); ++i)
       {
          const float q = (mask ? static_cast<float>((*mask)[i]) / 255.0f : 0.0f) * mask_cover;
@@ -144,7 +146,7 @@ void VolumeTextures::update(ColorTexture& texture, const SculptSurfaceColors& co
          for (int channel = 0; channel < 3; ++channel)
          {
             const float painted_channel = static_cast<float>((value >> (8 * channel)) & 0xffu) / 255.0f;
-            const float rgb = painted_channel * p * (1.0f - q) + mask_grey * q;
+            const float rgb = painted_channel * p * (1.0f - q) + mask_color[static_cast<std::size_t>(channel)] * q;
             texels[i * 4 + static_cast<std::size_t>(channel)] = static_cast<std::uint8_t>(std::lround(rgb * 255.0f));
          }
          texels[i * 4 + 3] = static_cast<std::uint8_t>(std::lround((1.0f - (1.0f - p) * (1.0f - q)) * 255.0f));
