@@ -3,6 +3,8 @@
 //      [--matcap <name>] [--matcap-tint] [--json]
 //   isoform_cli export <scene> --out <file.stl> [--resolution 0.5] [--json]
 //   isoform_cli sculpt <scene> --part <id> --out <scene> [--resolution <mm>] [brush options and strokes, see usage_text]
+//   isoform_cli curve-tube [<scene>] --out <scene> --stroke x,y,z;... [--radius <mm>] [--end-scale <s>] [--spacing <s>]
+//      [--smoothing <n>] [--subtract] [--json]
 //   isoform_cli nodes [--json]
 //   isoform_cli validate <scene> [--json]
 // Scenes are the editor's files (JSON). Rendering uses the viewport's renderer and generated code on a hidden window.
@@ -26,6 +28,7 @@
 #include "core/revolvemesh.h"
 #include "core/surfacenets.h"
 
+#include "cli/curvetubecommand.h"
 #include "cli/nodelisting.h"
 #include "cli/offscreencontext.h"
 #include "cli/sceneviews.h"
@@ -62,6 +65,11 @@ constexpr auto usage_text = R"(usage:
     Converts the part to a sculpt object (unless it is one), then sculpts it: options apply to the strokes after them,
     --stroke points are world positions near the surface, --drag moves the surface at the stroke's first point
     (Move brush). --resolution is the cell size of a new conversion.
+  isoform_cli curve-tube [<scene>] --out <scene> --stroke x,y,z;x,y,z;... [--radius 2] [--end-scale 1] [--spacing 1]
+      [--smoothing 2] [--subtract] [--json]
+    Adds a tube along the stroke (world points of its middle line) as a Skeleton shape, like ZBrush's CurveTube:
+    --radius at the start, --end-scale the end radius as a share of it, --spacing balls apart in radii, --smoothing
+    evens out a wobbly stroke, --subtract carves a groove. Without <scene> it starts from an empty scene.
   isoform_cli nodes [--json]
   isoform_cli validate <scene> [--json]
 Scenes are Isoform scene files (JSON). Z is up, lengths are millimetres, angles degrees.
@@ -88,6 +96,7 @@ struct Arguments
    bool json_output = false;
    bool resolution_given = false;
    std::vector<std::pair<std::string, std::string>> sculpt_steps;  //!< brush options and strokes, in the order given
+   CurveTubeRequest curve_tube;                                    //!< curve-tube only
 };
 
 std::optional<Arguments> parseArguments(int argc, char** argv)
@@ -143,6 +152,32 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
                 (argument == "--symmetry") || (argument == "--stroke") || (argument == "--drag")))
       {
          arguments.sculpt_steps.emplace_back(argument, argv[++i]);
+      }
+      else if ((arguments.command == "curve-tube") && (argument == "--subtract"))
+      {
+         arguments.curve_tube.subtract = true;
+      }
+      else if ((arguments.command == "curve-tube") && has_value &&
+               ((argument == "--stroke") || (argument == "--radius") || (argument == "--end-scale") || (argument == "--spacing") ||
+                (argument == "--smoothing")))
+      {
+         const std::string value = argv[++i];
+         curvetube::Settings& settings = arguments.curve_tube.settings;
+         if (argument == "--stroke")
+         {
+            arguments.curve_tube.stroke = value;
+         }
+         else if (argument == "--smoothing")
+         {
+            settings.smoothing = std::atoi(value.c_str());
+         }
+         else
+         {
+            float& target = (argument == "--radius")      ? settings.radius
+                            : (argument == "--end-scale") ? settings.end_scale
+                                                          : settings.spacing;
+            target = std::strtof(value.c_str(), nullptr);
+         }
       }
       else if (argument == "--grid")
       {
@@ -922,6 +957,14 @@ int main(int argc, char** argv)
    if (arguments->command == "sculpt")
    {
       return runSculpt(*arguments, library);
+   }
+   if (arguments->command == "curve-tube")
+   {
+      CurveTubeRequest request = arguments->curve_tube;
+      request.scene = arguments->scene;
+      request.out = arguments->out;
+      request.json_output = arguments->json_output;
+      return runCurveTube(request, library);
    }
    std::fprintf(stderr, "%s", usage_text);
    return exit_usage;
