@@ -81,7 +81,7 @@ jobs:
         shell: bash
         run: |
           mkdir isoform
-          cp build/src/editor/isoform${{ matrix.exe }} README.md ROADMAP.md LICENSE isoform/
+          cp build/src/editor/isoform${{ matrix.exe }} build/src/cli/isoform_cli${{ matrix.exe }} README.md ROADMAP.md LICENSE isoform/
           if [ "${{ matrix.name }}" = windows ]; then
             7z a -tzip isoform-${{ matrix.name }}.zip isoform > /dev/null
           else
