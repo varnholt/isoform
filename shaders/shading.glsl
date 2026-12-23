@@ -1,5 +1,5 @@
 // Shared renderer code: used by the editor viewport (GLSL 4.50) and by the Shadertoy export (GLSL ES 3.00),
-// so both show the same picture. Needs map() and mapSurface() from the generated scene code.
+// so both show the same picture. Needs map(), mapSurface() and mapTransmission() from the generated scene code.
 // World units are millimetres, Z is up.
 //
 // Functions:
@@ -270,7 +270,7 @@ float softShadow(vec3 ro, vec3 rd, float t_min, float t_max, float sharpness)
          break;
       }
       steps++;
-      float transmission = (layer < SEE_THROUGH_SHADOW_LAYERS) ? mapSurface(ro + rd * t).transmission : 0.0;
+      float transmission = (layer < SEE_THROUGH_SHADOW_LAYERS) ? mapTransmission(ro + rd * t) : 0.0;
       if (transmission <= 0.0)
       {
          COST_LEAVE;

@@ -29,9 +29,11 @@ enum class ParameterBinding
 ///     vec2 x, out int first)` with `int pointListCellPiece(int k)` (-1 outside the grid: all pieces), reading P[] (in Baked mode the
 ///     constant array point_lists holds the lists)
 ///   - the library functions the scene uses, renamed per node type
-///   - one distance function and one surface function per visible object
+///   - one distance function per group, and per shape a distance function and a look function that it may share with
+///     shapes built alike (they read their values from P[] relative to an argument)
 ///   - `float map(vec3 p)`: signed distance in millimetres at a world point (Z is up)
 ///   - `Surface mapSurface(vec3 p)`: distance plus the material and the id of the object whose surface is nearest
+///   - `float mapTransmission(vec3 p)`: how see-through the surface at p is (mapSurface(p).transmission, cheaper)
 /// An empty scene maps to a large positive distance (1e9) and object id -1.
 /// Voxel (sculpted) objects (SceneObject::Kind::Volume) sample `layout(binding = N) uniform sampler3D volume_<id>;` in
 /// both modes, where N is first_volume_texture_unit plus the index of the id in GeneratedScene::volume_object_ids; every

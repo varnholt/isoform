@@ -124,6 +124,56 @@ ivec2 ballListChildren(int list, int i)
 
 )";
 
+// mapSurface() walks the same distance functions as map() with surface_tracking set: every shape records where it
+// was evaluated, and every group folds its members' records with the weights of their operations. The looks are only
+// computed afterwards, for the few shapes whose weight is left. A tree of whole surfaces, one per object, made the
+// viewport program of a big scene several times larger and slower to build.
+// A shape's record: its object id, weight, the point its look sees and its own distance (material layers use it).
+constexpr auto surface_tracking_code = R"(const int SURFACE_SLOTS = 8;
+bool surface_tracking = false;
+int surface_slot_count = 0;
+int surface_slot_id[SURFACE_SLOTS];
+float surface_slot_weight[SURFACE_SLOTS];
+vec3 surface_slot_point[SURFACE_SLOTS];
+float surface_slot_shape[SURFACE_SLOTS];
+float surface_id = -1.0;  // the pick id of what was evaluated last
+
+void trackShape(int id, vec3 q, float shape_d)
+{
+   surface_id = float(id);
+   // more shapes than slots at one point is not expected; the last one is overwritten
+   int i = min(surface_slot_count, SURFACE_SLOTS - 1);
+   surface_slot_id[i] = id;
+   surface_slot_weight[i] = 1.0;
+   surface_slot_point[i] = q;
+   surface_slot_shape[i] = shape_d;
+   surface_slot_count = i + 1;
+}
+
+// folds a member (records from start on, distance b) into what came before it (records from first on, distance a):
+// the member's look shows by weight w; the id follows the closer surface, so clicking a cut face selects the cutter
+float trackMember(int first, int start, float a, float b, float w, float id_a)
+{
+   float id = (abs(b) < abs(a)) ? surface_id : id_a;
+   int n = first;
+   for (int i = first; i < surface_slot_count; i++)
+   {
+      float weight = surface_slot_weight[i] * ((i < start) ? (1.0 - w) : w);
+      if (weight > 0.0)
+      {
+         surface_slot_id[n] = surface_slot_id[i];
+         surface_slot_weight[n] = weight;
+         surface_slot_point[n] = surface_slot_point[i];
+         surface_slot_shape[n] = surface_slot_shape[i];
+         n++;
+      }
+   }
+   surface_slot_count = n;
+   return id;
+}
+
+)";
+
 // with COST_VIEW defined, map() counts its evaluations per pixel for the viewport's cost view
 constexpr auto cost_count = "#ifdef COST_VIEW\n   cost_calls[cost_stage]++;\n#endif\n";
 constexpr auto lift_entry = "lift";
@@ -214,16 +264,16 @@ constexpr auto sampled_volume_code = R"(float sampledVolume(sampler3D volume, ve
 
 // with COST_VIEW defined, a part's distance function counts that it was computed, per pixel, and on sampled pixels
 // also per part with the time it took (see CostPerPart)
-std::string costPartStart(int object_id)
+std::string costPartStart(const std::string& object_id)
 {
-   return "#ifdef COST_VIEW\n   cost_parts[cost_stage]++;\n   if (cost_sampled) atomicAdd(cost_per_part[" + std::to_string(2 * object_id) +
+   return "#ifdef COST_VIEW\n   cost_parts[cost_stage]++;\n   if (cost_sampled) atomicAdd(cost_per_part[2 * " + object_id +
           "], 1u);\n   uint cost_started = clock2x32ARB().x;\n#endif\n";
 }
 
-std::string costPartEnd(int object_id)
+std::string costPartEnd(const std::string& object_id)
 {
-   return "#ifdef COST_VIEW\n   if (cost_sampled) atomicAdd(cost_per_part[" + std::to_string(2 * object_id + 1) +
-          "], (clock2x32ARB().x - cost_started) >> COST_TIME_SHIFT);\n#endif\n";
+   return "#ifdef COST_VIEW\n   if (cost_sampled) atomicAdd(cost_per_part[2 * " + object_id +
+          " + 1], (clock2x32ARB().x - cost_started) >> COST_TIME_SHIFT);\n#endif\n";
 }
 constexpr auto profile_function = "profile";
 /// \brief the prefix of a node kind's renamed entry functions and the entry functions it may define.
@@ -393,6 +443,49 @@ std::string renameDefinition(const std::string& code, const char* entry, const s
    return renamed;
 }
 
+/// \brief true unless every Look the material builds has no transmission: shadow rays then need not compute it.
+/// Code it cannot read through (a Look built field by field, or none built at all) counts as see-through.
+bool canBeSeeThrough(const NodeType& material)
+{
+   const auto& code = material.code;
+   if (code.find(".transmission") != std::string::npos)
+   {
+      return true;
+   }
+   static const std::regex constructor(R"(\bLook\s*\()");
+   auto built = false;
+   for (std::sregex_iterator it(code.cbegin(), code.cend(), constructor), end; it != end; ++it)
+   {
+      built = true;
+      // split the arguments at the commas outside brackets
+      std::vector<std::string> arguments(1);
+      auto depth = 0;
+      for (auto position = static_cast<std::size_t>(it->position(0) + it->length(0)); position < code.size(); ++position)
+      {
+         const auto c = code[position];
+         if ((c == ')') && (depth == 0))
+         {
+            break;
+         }
+         depth += ((c == '(') ? 1 : 0) - ((c == ')') ? 1 : 0);
+         if ((c == ',') && (depth == 0))
+         {
+            arguments.emplace_back();
+            continue;
+         }
+         if (!std::isspace(static_cast<unsigned char>(c)))
+         {
+            arguments.back() += c;
+         }
+      }
+      if ((arguments.size() >= 5) && (arguments[4] != "0.0") && (arguments[4] != "0"))
+      {
+         return true;
+      }
+   }
+   return !built;
+}
+
 std::string parameterList(const NodeType& type)
 {
    std::vector<std::string> declarations;
@@ -434,10 +527,23 @@ struct NodeCall
    std::string arguments;  //!< ", a, b" after the fixed arguments; empty when the node has no parameters
 };
 
+/// \brief how a parent computes an object's distance: function(point + arguments).
+struct ObjectCall
+{
+   std::string function;
+   std::string arguments;  //!< ", a, b" after the point
+
+   std::string at(const std::string& point) const
+   {
+      return function + "(" + point + arguments + ")";
+   }
+};
+
 /// \brief one combined child of a group: its id and how it joins the children before it.
 struct GroupMember
 {
    int id = 0;
+   ObjectCall call;
    bool distance_only = false;
    NodeCall operation;         //!< no type for the base
    std::string skip_distance;  //!< expression of the distance to the member's box in group units; empty when never skipped
@@ -581,8 +687,8 @@ public:
    GeneratedScene build(const Scene& scene)
    {
       const auto& root = scene.root();
-      const auto root_included = emitObject(root, CullContext{});
-      const auto root_name = std::to_string(root.id);
+      const auto root_call = emitObject(root, CullContext{});
+      const auto root_included = root_call.has_value();
 
       std::string code;
       if (_binding == ParameterBinding::Live)
@@ -623,9 +729,10 @@ public:
       // skipped members measure their distance from the world point, which nested objects only see in local space
       const std::string remember_point = (_bounds != nullptr) ? "   world_point = p;\n" : "";
       code += "float map(vec3 p)\n{\n" + std::string(costLive() ? cost_count : "") + remember_point + "   return " +
-              (root_included ? ("obj_" + root_name + "(p)") : std::string(empty_distance)) + ";\n}\n\n";
-      code += "Surface mapSurface(vec3 p)\n{\n" + remember_point + "   surface_world = p;\n   return " +
-              (root_included ? ("objs_" + root_name + "(p)") : std::string(empty_surface)) + ";\n}\n";
+              (root_included ? root_call->at("p") : std::string(empty_distance)) + ";\n}\n\n";
+      code += root_included ? surfaceCode(root_call->at("p"), remember_point)
+                            : ("Surface mapSurface(vec3 p)\n{\n   return " + std::string(empty_surface) +
+                               ";\n}\n\nfloat mapTransmission(vec3 p)\n{\n   return 0.0;\n}\n");
 
       GeneratedScene result;
       result.code = std::move(code);
@@ -650,21 +757,7 @@ private:
 
    std::string preludeCode() const
    {
-      // b's material shows by weight w; the id follows whichever operand's surface is closer,
-      // so clicking a cut face selects the cutter
-      std::string code = std::string(costLive() ? cost_declarations : "") +
-                         "Surface blendSurfaces(Surface a, Surface b, float d, float w)\n"
-                         "{\n"
-                         "   Surface s;\n"
-                         "   s.distance = d;\n"
-                         "   s.color = mix(a.color, b.color, w);\n"
-                         "   s.roughness = mix(a.roughness, b.roughness, w);\n"
-                         "   s.metallic = mix(a.metallic, b.metallic, w);\n"
-                         "   s.emission = mix(a.emission, b.emission, w);\n"
-                         "   s.transmission = mix(a.transmission, b.transmission, w);\n"
-                         "   s.object_id = (abs(b.distance) < abs(a.distance)) ? b.object_id : a.object_id;\n"
-                         "   return s;\n"
-                         "}\n\n";
+      std::string code = std::string(costLive() ? cost_declarations : "") + surface_tracking_code;
 
       if (_bounds != nullptr)
       {
@@ -685,6 +778,87 @@ private:
          }
          code += "mat4 parameterMatrix(int first)\n{\n   return mat4(" + joined(entries) + ");\n}\n\n";
       }
+      return code;
+   }
+
+   /// \brief returns lookOf() and transmissionOf(), which dispatch to the shapes' look functions, and mapSurface() and
+   /// mapTransmission(): the scene walked with surface_tracking set, then the looks of the shapes whose records are
+   /// left, mixed by their weights. Shadow rays only ask how see-through a surface is, and computing whole looks for
+   /// them made the viewport much slower.
+   std::string surfaceCode(const std::string& root_call, const std::string& remember_point) const
+   {
+      const auto dispatch = [&](const char* type, const char* name, const char* prefix, const std::string& fallback, bool see_through)
+      {
+         std::string cases;
+         for (const auto& look : _look_calls)
+         {
+            if (!see_through || look.see_through)
+            {
+               cases += "      case " + std::to_string(look.id) + ":\n         return " + prefix + std::to_string(look.function) +
+                        "(q, shape_d, " + look.base + ");\n";
+            }
+         }
+         std::string code = std::string(type) + " " + name + "(int id, vec3 q, float shape_d)\n{\n";
+         if (!cases.empty())
+         {
+            code += "   switch (id)\n   {\n" + cases + "   }\n";
+         }
+         return code + "   return " + fallback + ";\n}\n\n";
+      };
+      std::string code = dispatch("Look", "lookOf", "look_", default_look, false);
+      code += dispatch("float", "transmissionOf", "transmission_", "0.0", true);
+      code += "float trackSurfaces(vec3 p)\n{\n" + remember_point +
+              "   surface_world = p;\n"
+              "   surface_tracking = true;\n"
+              "   surface_slot_count = 0;\n"
+              "   float d = " +
+              root_call +
+              ";\n"
+              "   surface_tracking = false;\n"
+              "   return d;\n"
+              "}\n\n";
+      code +=
+         "Surface mapSurface(vec3 p)\n"
+         "{\n"
+         "   Surface s = Surface(trackSurfaces(p), vec3(0.0), 0.0, 0.0, vec3(0.0), 0.0, surface_id);\n"
+         "   float total = 0.0;\n"
+         "   for (int i = 0; i < surface_slot_count; i++)\n"
+         "   {\n"
+         "      float w = surface_slot_weight[i];\n"
+         "      Look look = lookOf(surface_slot_id[i], surface_slot_point[i], surface_slot_shape[i]);\n"
+         "      s.color += w * look.color;\n"
+         "      s.roughness += w * look.roughness;\n"
+         "      s.metallic += w * look.metallic;\n"
+         "      s.emission += w * look.emission;\n"
+         "      s.transmission += w * look.transmission;\n"
+         "      total += w;\n"
+         "   }\n"
+         "   if (total <= 0.0)\n"
+         "   {\n"
+         "      s.roughness = 1.0;\n"
+         "      return s;\n"
+         "   }\n"
+         "   s.color /= total;\n"
+         "   s.roughness /= total;\n"
+         "   s.metallic /= total;\n"
+         "   s.emission /= total;\n"
+         "   s.transmission /= total;\n"
+         "   return s;\n"
+         "}\n\n";
+      code +=
+         "float mapTransmission(vec3 p)\n"
+         "{\n"
+         "   trackSurfaces(p);\n"
+         "   float transmission = 0.0;\n"
+         "   float total = 0.0;\n"
+         "   for (int i = 0; i < surface_slot_count; i++)\n"
+         "   {\n"
+         "      float w = surface_slot_weight[i];\n"
+         "      transmission += w * transmissionOf(surface_slot_id[i], surface_slot_point[i], surface_slot_shape[i]);\n"
+         "      total += w;\n"
+         "   }\n"
+         "   return (total > 0.0) ? transmission / total : 0.0;\n"
+         "}\n";
       return code;
    }
 
@@ -832,7 +1006,7 @@ private:
       target.resize(grid_start, 0.0f);
       const auto entry_capacity = outlinecurve::hasHandles(points) ? handle_grid_entries_factor * grid_entries : grid_entries;
       pieceGrid(target, live ? outlinecurve::pieceGrid(pieces, grid_cells) : outlinecurve::PieceGrid{}, live, entry_capacity);
-      return std::to_string(first);
+      return live ? slotIndex(first) : std::to_string(first);
    }
 
    /// \brief appends a point list's grid of pieces (outlinecurve::pieceGrid): origin, cells per mm, columns and rows,
@@ -915,7 +1089,7 @@ private:
       {
          target.resize(first + 1 + values_per_link * static_cast<std::size_t>(max_skeleton_balls), 0.0f);
       }
-      return std::to_string(first);
+      return live ? slotIndex(first) : std::to_string(first);
    }
 
    /// \brief returns the library code of every used node type with its entry functions renamed.
@@ -976,8 +1150,12 @@ private:
       {
          return {};
       }
-      const auto code = renameDefinition(type.code.substr(span->first, span->second - span->first), lift_entry, name, parameterList(type));
-      return std::regex_replace(code, std::regex(std::string("\\b") + profile_function + "\\s*\\("), profile_name + "(") + "\n\n";
+      // the lift passes on b, where the object's values start (see slotIndex), to its profile
+      const auto parameters = parameterList(type);
+      const auto code = renameDefinition(
+         type.code.substr(span->first, span->second - span->first), lift_entry, name, parameters.empty() ? "int b" : parameters + ", int b"
+      );
+      return std::regex_replace(code, std::regex(std::string("\\b") + profile_function + "\\s*\\("), profile_name + "(b, ") + "\n\n";
    }
 
    void addError(const SceneObject& object, const std::string& message)
@@ -1050,6 +1228,17 @@ private:
       _tokens.emplace(type.id, token);
    }
 
+   /// \brief returns the GLSL expression for a slot in P[]: the plain index, or while code for a template is written
+   /// (_template_base set) its offset from the template's argument b, so equal code can be shared between objects.
+   std::string slotIndex(std::size_t index) const
+   {
+      if (!_template_base)
+      {
+         return std::to_string(index);
+      }
+      return "b + " + std::to_string(index - *_template_base);
+   }
+
    /// \brief returns the GLSL expression for one number: a slot in P[] (Live) or a literal (Baked).
    std::string number(float value)
    {
@@ -1059,7 +1248,7 @@ private:
       }
       const auto index = _parameters.size();
       _parameters.push_back(value);
-      return "P[" + std::to_string(index) + "]";
+      return "P[" + slotIndex(index) + "]";
    }
 
    std::string vector3(const glm::vec3& value)
@@ -1336,7 +1525,7 @@ private:
             _parameters.push_back(inverse[column][row]);
          }
       }
-      return "parameterMatrix(" + std::to_string(first) + ")";
+      return "parameterMatrix(" + slotIndex(first) + ")";
    }
 
    std::string transformedPoint(const glm::mat4& inverse, const std::string& point)
@@ -1509,12 +1698,14 @@ private:
          const bool leaf = (child.kind == SceneObject::Kind::Shape) || (child.kind == SceneObject::Kind::Volume);
          const bool distance_only =
             leaf && operation_type != nullptr && !operation_type->has_weight && operation_type->mode != BooleanMode::Union;
-         if (!emitObject(child, context, distance_only))
+         auto call = emitObject(child, context, distance_only);
+         if (!call)
          {
             continue;
          }
          GroupMember member;
          member.id = child.id;
+         member.call = std::move(*call);
          member.distance_only = distance_only;
          if (operation_type != nullptr)
          {
@@ -1529,12 +1720,12 @@ private:
       return members;
    }
 
-   /// \brief returns the statements that fold a group's members into d and s.
-   std::pair<std::string, std::string> groupBodies(const std::vector<GroupMember>& members, const std::string& point) const
+   /// \brief returns the statements that fold a group's members into d; while surface_tracking is set they also fold
+   /// the members' shape records (see surface_tracking_code) and leave the group's pick id in surface_id.
+   std::string groupBody(const std::vector<GroupMember>& members, const std::string& point) const
    {
-      const auto base = std::to_string(members.front().id);
-      auto distance_body = "   float d = obj_" + base + "(" + point + ");\n";
-      auto surface_body = "   Surface s = objs_" + base + "(" + point + ");\n";
+      auto body = "   int first = surface_slot_count;\n   surface_id = -1.0;\n   float d = " + members.front().call.at(point) +
+                  ";\n   float id = surface_id;\n";
       for (auto i = 1u; i < members.size(); ++i)
       {
          const auto child = std::to_string(members[i].id);
@@ -1542,67 +1733,47 @@ private:
          const auto& operation = member.operation;
          const auto combine = entryFunctionName(*operation.type, "combine");
          const auto operand = "c" + child;
+         const auto start = "start" + child;
 
-         // A sharp cut or intersection keeps the existing look. A leaf has a fixed
-         // pick id, so neither its material nor a full Surface blend is needed.
+         // A sharp cut or intersection keeps the existing look. A leaf has a fixed pick id, so its record is dropped.
+         std::string tracking;
          if (member.distance_only)
          {
-            const auto distance = "obj_" + child + "(" + point + ")";
-            const auto fold = [&](const std::string& field)
-            { return "   " + field + " = " + combine + "(" + field + ", " + operand + operation.arguments + ");\n"; };
-            const auto measure = [&](const std::string& field)
-            {
-               std::string code = "   float " + operand + " = ";
-               if (member.skip_distance.empty())
-               {
-                  return code + distance + ";\n";
-               }
-               return code + member.skip_distance + ";\n   if (" + operand + " <= abs(" + field + ") + " + member.skip_margin + ") " +
-                      operand + " = " + distance + ";\n";
-            };
-            distance_body += measure("d") + fold("d");
-            surface_body += measure("s.distance") + "   if (abs(" + operand + ") < abs(s.distance)) s.object_id = " + child + ".0;\n" +
-                            fold("s.distance");
-            continue;
+            tracking = "surface_slot_count = " + start + ";\n      if (abs(" + operand + ") < abs(d)) id = " + child + ".0;";
          }
-
+         else
+         {
+            std::string weight;
+            if (operation.type->has_weight)
+            {
+               weight = entryFunctionName(*operation.type, "weight") + "(d, " + operand + operation.arguments + ")";
+            }
+            else if (operation.type->mode == BooleanMode::Union)
+            {
+               weight = "((" + operand + " < d) ? 1.0 : 0.0)";
+            }
+            else
+            {
+               // cut faces keep the look of the shape being cut
+               weight = "0.0";
+            }
+            tracking = "id = trackMember(first, " + start + ", d, " + operand + ", " + weight + ", id);";
+         }
+         const auto evaluate = "int " + start + " = surface_slot_count;\n      " + operand + " = " + member.call.at(point) +
+                               ";\n      if (surface_tracking)\n      {\n         " + tracking + "\n      }\n";
          if (member.skip_distance.empty())
          {
-            distance_body += "   d = " + combine + "(d, obj_" + child + "(" + point + ")" + operation.arguments + ");\n";
-            surface_body += "   Surface " + operand + " = objs_" + child + "(" + point + ");\n";
+            body += "   float " + operand + ";\n   {\n      " + evaluate + "   }\n";
          }
          else
          {
-            // far from the box the box distance stands in; the surface keeps the look and id of what is there already
-            const auto skip = "b" + child;
-            distance_body += "   float " + skip + " = " + member.skip_distance + ";\n";
-            distance_body += "   d = " + combine + "(d, (" + skip + " > abs(d) + " + member.skip_margin + ") ? " + skip + " : obj_" +
-                             child + "(" + point + ")" + operation.arguments + ");\n";
-            surface_body += "   float " + skip + " = " + member.skip_distance + ";\n";
-            surface_body += "   Surface " + operand + " = s;\n";
-            surface_body += "   " + operand + ".distance = " + skip + ";\n";
-            surface_body += "   if (" + skip + " <= abs(s.distance) + " + member.skip_margin + ")\n   {\n      " + operand + " = objs_" +
-                            child + "(" + point + ");\n   }\n";
+            // far from the box the box distance stands in, and the look and id of what is there already stay
+            body += "   float " + operand + " = " + member.skip_distance + ";\n   if (" + operand + " <= abs(d) + " + member.skip_margin +
+                    ")\n   {\n      " + evaluate + "   }\n";
          }
-
-         std::string weight;
-         if (operation.type->has_weight)
-         {
-            weight = entryFunctionName(*operation.type, "weight") + "(s.distance, " + operand + ".distance" + operation.arguments + ")";
-         }
-         else if (operation.type->mode == BooleanMode::Union)
-         {
-            weight = "((" + operand + ".distance < s.distance) ? 1.0 : 0.0)";
-         }
-         else
-         {
-            // cut faces keep the look of the shape being cut
-            weight = "0.0";
-         }
-         surface_body += "   s = blendSurfaces(s, " + operand + ", " + combine + "(s.distance, " + operand + ".distance" +
-                         operation.arguments + "), " + weight + ");\n";
+         body += "   d = " + combine + "(d, " + operand + operation.arguments + ");\n";
       }
-      return {distance_body, surface_body};
+      return body + "   surface_id = id;\n";
    }
 
    /// \brief writes the statements that move a point down a modifier stack.
@@ -1703,27 +1874,33 @@ private:
       const std::string& point
    )
    {
-      const auto name = std::to_string(object.id);
-      const auto profile_name = "profile_" + name;
-      const auto lift_name = "lift_" + name;
       const auto profile_call = makeCall(profile, object.shape, object.id, "shape");
-
       std::string body;
       const auto levels = warpChain(calls_2d, "warp2d", "vec2", "p", body);
       body += "   float d = " + entryFunctionName(profile, "sdf2d") + "(" + levels[0] + profile_call.arguments + ");\n";
       body += adjustChain(calls_2d, "adjust2d", levels, "d");
-      _objects_code += "float " + profile_name + "(vec2 p)\n{\n" + body + "   return d;\n}\n\n";
-      _objects_code += liftFunction(*lift.type, lift_name, profile_name);
-      return lift_name + "(" + point + lift.arguments + ")";
+      const auto [profile_entry, new_profile] = _templates.emplace("profile\n" + body, "profile_" + std::to_string(_templates.size()));
+      const auto& profile_name = profile_entry->second;
+      if (new_profile)
+      {
+         _objects_code += "float " + profile_name + "(int b, vec2 p)\n{\n" + body + "   return d;\n}\n\n";
+      }
+      const auto [lift_found, new_lift] =
+         _templates.emplace("lift " + lift.type->id + " " + profile_name, "lift_" + std::to_string(_templates.size()));
+      if (new_lift)
+      {
+         _objects_code += liftFunction(*lift.type, lift_found->second, profile_name);
+      }
+      return lift_found->second + "(" + point + lift.arguments + ", b)";
    }
 
    /// \brief emits the functions of an object and of the objects below it.
    /// \return false when the object is left out (unknown node type, wrong stack); errors say why
-   bool emitObject(const SceneObject& object, const CullContext& parent_context, bool distance_only = false)
+   std::optional<ObjectCall> emitObject(const SceneObject& object, const CullContext& parent_context, bool distance_only = false)
    {
       if (object.kind == SceneObject::Kind::Light)
       {
-         return false;  // lights are collected before the objects are emitted
+         return std::nullopt;  // lights are collected before the objects are emitted
       }
       std::string volume_name;
       if (object.kind == SceneObject::Kind::Volume)
@@ -1731,14 +1908,14 @@ private:
          volume_name = volumeSampler(object);
          if (volume_name.empty())
          {
-            return false;
+            return std::nullopt;
          }
       }
       const auto problem = stackProblem(object, _library);
       if (!problem.empty())
       {
          addError(object, problem);
-         return false;
+         return std::nullopt;
       }
 
       std::vector<std::pair<const NodeType*, const NodeInstance*>> modifiers;
@@ -1751,7 +1928,7 @@ private:
          const auto* type = resolve(object, modifier, NodeKind::Modifier);
          if (type == nullptr)
          {
-            return false;
+            return std::nullopt;
          }
          modifiers.emplace_back(type, &modifier);
       }
@@ -1765,7 +1942,7 @@ private:
          shape_type = resolve(object, object.shape, NodeKind::Primitive);
          if (shape_type == nullptr)
          {
-            return false;
+            return std::nullopt;
          }
       }
       // material layers in object space see the world point through the placements alone, no modifier warps
@@ -1803,8 +1980,7 @@ private:
       if (!is_shape && members.empty())
       {
          _objects_code += "float obj_" + name + "(vec3 p)\n{\n   return " + empty_distance + ";\n}\n\n";
-         _objects_code += "Surface objs_" + name + "(vec3 p)\n{\n   return " + empty_surface + ";\n}\n\n";
-         return true;
+         return ObjectCall{"obj_" + name, ""};
       }
 
       // a profile's stack splits at its lift: 2D modifiers below it, 3D ones above
@@ -1813,6 +1989,12 @@ private:
       std::vector<NodeCall> calls;
       std::vector<NodeCall> parent_calls;
       std::optional<NodeCall> lift;
+      // a shape's values start at b in P[] and its id is an argument, so shapes built alike share one function
+      const auto first = _parameters.size();
+      if (is_shape && (_binding == ParameterBinding::Live))
+      {
+         _template_base = first;
+      }
       for (const auto& [type, instance] : modifiers)
       {
          const auto modifier_index = static_cast<std::size_t>(instance - object.modifiers.data());
@@ -1835,8 +2017,7 @@ private:
       const auto parent_levels = parentWarps(object, parent_calls, points);
       const auto levels = warpChain(calls, "warp", "vec3", localPoint(object), points);
 
-      std::string distance_body;
-      std::string surface_body;
+      std::string body;
       if (is_shape)
       {
          std::string evaluation;
@@ -1855,44 +2036,83 @@ private:
             evaluation = entryFunctionName(*shape_type, "sdf") + "(" + levels[0] +
                          makeCall(*shape_type, object.shape, object.id, "shape").arguments + ")";
          }
-         distance_body = (costLive() ? costPartStart(object.id) : std::string()) + "   float d = " + evaluation + ";\n";
-         surface_body = "   float shape_d = " + evaluation + ";\n" +
-                        lookStatements(object, levels[0], world_to_object, world_to_object_code) +
-                        (is_volume ? surfaceColorStatements(object, levels[0]) : std::string()) +
-                        "   Surface s = Surface(shape_d, look.color, look.roughness, look.metallic, look.emission, look.transmission, " +
-                        floatLiteral(static_cast<float>(object.id)) + ");\n";
+         body = (costLive() ? costPartStart("id") : std::string()) + "   float d = " + evaluation + ";\n";
+         if (!distance_only)
+         {
+            body += "   if (surface_tracking) trackShape(id, " + levels[0] + ", d);\n";
+         }
       }
       else
       {
-         std::tie(distance_body, surface_body) = groupBodies(members, levels[0]);
+         body = groupBody(members, levels[0]);
       }
 
-      distance_body += adjustChain(calls, "adjust", levels, "d");
-      surface_body += adjustChain(calls, "adjust", levels, "s.distance");
-
+      body += adjustChain(calls, "adjust", levels, "d");
       if (const auto factor = scaleFactor(object))
       {
-         distance_body += "   d *= " + *factor + ";\n";
-         surface_body += "   s.distance *= " + *factor + ";\n";
+         body += "   d *= " + *factor + ";\n";
       }
-      distance_body += adjustChain(parent_calls, "adjust", parent_levels, "d");
-      surface_body += adjustChain(parent_calls, "adjust", parent_levels, "s.distance");
+      body += adjustChain(parent_calls, "adjust", parent_levels, "d");
       if (const auto floor = boxFloor(object, modifiers, parent_context))
       {
-         distance_body += raiseToFloor("d", *floor);
-         surface_body += raiseToFloor("s.distance", *floor);
+         body += raiseToFloor("d", *floor);
       }
-
-      if (is_shape && costLive())
+      if (!is_shape)
       {
-         distance_body += costPartEnd(object.id);
+         _objects_code += "float obj_" + name + "(vec3 p)\n{\n" + points + body + "   return d;\n}\n\n";
+         return ObjectCall{"obj_" + name, ""};
       }
-      _objects_code += "float obj_" + name + "(vec3 p)\n{\n" + points + distance_body + "   return d;\n}\n\n";
+      if (costLive())
+      {
+         body += costPartEnd("id");
+      }
+      _template_base.reset();
+      const auto [found, added] = _templates.emplace("shape\n" + points + body, "shape_" + std::to_string(_templates.size()));
+      if (added)
+      {
+         _objects_code += "float " + found->second + "(vec3 p, int b, int id)\n{\n" + points + body + "   return d;\n}\n\n";
+      }
       if (!distance_only)
       {
-         _objects_code += "Surface objs_" + name + "(vec3 p)\n{\n" + points + surface_body + "   return s;\n}\n\n";
+         emitLook(object, world_to_object, world_to_object_code, is_volume);
       }
-      return true;
+      const auto base = (_binding == ParameterBinding::Live) ? std::to_string(first) : std::string("0");
+      return ObjectCall{found->second, ", " + base + ", " + name};
+   }
+
+   /// \brief emits the look function of a shape, shared with the shapes whose looks differ only in their values.
+   void emitLook(const SceneObject& object, const glm::mat4& world_to_object, const std::string& world_to_object_code, bool is_volume)
+   {
+      const auto first = _parameters.size();
+      if (_binding == ParameterBinding::Live)
+      {
+         _template_base = first;
+      }
+      const auto body = lookStatements(object, "q", world_to_object, world_to_object_code) +
+                        (is_volume ? surfaceColorStatements(object, "q") : std::string());
+      _template_base.reset();
+      const auto [found, added] = _look_templates.emplace(body, static_cast<int>(_look_templates.size()));
+      const auto index = std::to_string(found->second);
+      if (added)
+      {
+         _objects_code += "Look look_" + index + "(vec3 q, float shape_d, int b)\n{\n" + body + "   return look;\n}\n\n";
+      }
+      // shadow rays ask see-through looks for their transmission alone; opaque ones are left out of that
+      const auto see_through = std::any_of(
+         object.material.begin(),
+         object.material.end(),
+         [&](const MaterialLayer& layer)
+         {
+            const auto* type = layer.look.enabled ? _library.find(layer.look.type_id) : nullptr;
+            return (type != nullptr) && canBeSeeThrough(*type);
+         }
+      );
+      if (see_through && _see_through_looks.insert(found->second).second)
+      {
+         _objects_code +=
+            "float transmission_" + index + "(vec3 q, float shape_d, int b)\n{\n" + body + "   return look.transmission;\n}\n\n";
+      }
+      _look_calls.push_back(LookCall{object.id, found->second, std::to_string(first), see_through});
    }
 
    /// \brief declares the 3D texture a sculpted object reads and returns its name; empty (with an error) when it cannot be
@@ -2106,6 +2326,19 @@ private:
    mutable std::map<std::string, std::string> _tokens;          //!< node id -> identifier token in function names
    mutable std::set<std::string> _taken_tokens;
    std::string _objects_code;
+   std::optional<std::size_t> _template_base;      //!< while a template is written: its first slot in P[] (see slotIndex)
+   std::map<std::string, int> _look_templates;     //!< look function body -> its number
+   std::map<std::string, std::string> _templates;  //!< code of a shape, profile or lift template -> its function name
+   /// \brief a shape with a look: its id, the number of its look function and where its values start in P[].
+   struct LookCall
+   {
+      int id = 0;
+      int function = 0;
+      std::string base;
+      bool see_through = false;
+   };
+   std::vector<LookCall> _look_calls;
+   std::set<int> _see_through_looks;  //!< look functions that have a transmission function
    glm::mat4 _world_to_parent{1.0f};  //!< while emitting a group's members: from the scene to the group's own space
    std::vector<float> _parameters;
    std::vector<float> _baked_points;  //!< Baked mode: the point lists, written as a constant array
