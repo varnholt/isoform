@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "editor/editorcontext.h"
+#include "editor/navigationresolution.h"
 #include "editor/orbitcamera.h"
 #include "editor/referenceimages.h"
 #include "gpu/scenebounds.h"
@@ -100,6 +101,7 @@ private:
    glm::ivec2 toPixels(const glm::vec2& point) const;
 
    ViewportRenderer _renderer;
+   NavigationResolution _navigation_resolution;
    GeneratedScene _bake_scene;  //!< the scene last asked for, to store its distances once it stops changing
    bool _bake_wanted = false;
    double _bake_after = 0.0;  //!< ImGui time from which the store may be made

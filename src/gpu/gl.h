@@ -60,6 +60,9 @@ constexpr GLenum GL_LESS = 0x0201;
 constexpr GLenum GL_EQUAL = 0x0202;
 constexpr GLenum GL_DEPTH_TEST = 0x0B71;
 constexpr GLenum GL_NONE = 0;
+constexpr GLenum GL_TIME_ELAPSED = 0x88BF;
+constexpr GLenum GL_QUERY_RESULT = 0x8866;
+constexpr GLenum GL_QUERY_RESULT_AVAILABLE = 0x8867;
 constexpr GLenum GL_ZERO = 0;
 constexpr GLenum GL_ALWAYS = 0x0207;
 constexpr GLenum GL_KEEP = 0x1E00;
@@ -152,6 +155,12 @@ constexpr GLbitfield GL_SYNC_FLUSH_COMMANDS_BIT = 0x00000001;
    X(void, glStencilFunc, (GLenum function, GLint reference, GLuint mask))                                                               \
    X(void, glStencilOp, (GLenum stencil_fail, GLenum depth_fail, GLenum pass))                                                           \
    X(void, glStencilMask, (GLuint mask))                                                                                                 \
+   X(void, glCreateQueries, (GLenum target, GLsizei count, GLuint * queries))                                                            \
+   X(void, glDeleteQueries, (GLsizei count, const GLuint* queries))                                                                      \
+   X(void, glBeginQuery, (GLenum target, GLuint query))                                                                                  \
+   X(void, glEndQuery, (GLenum target))                                                                                                  \
+   X(void, glGetQueryObjectiv, (GLuint query, GLenum name, GLint * value))                                                               \
+   X(void, glGetQueryObjectui64v, (GLuint query, GLenum name, GLuint64 * value))                                                         \
    X(void, glColorMask, (GLboolean r, GLboolean g, GLboolean b, GLboolean a))                                                            \
    X(void, glDrawArrays, (GLenum mode, GLint first, GLsizei count))                                                                      \
    X(void, glCreateBuffers, (GLsizei count, GLuint * buffers))                                                                           \

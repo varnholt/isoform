@@ -1,10 +1,12 @@
 #include "gpu/viewportrenderer.h"
 #include "gpu/frametimings.h"
 #include "gpu/gpufence.h"
+#include "gpu/gputimer.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <deque>
 #include <glm/gtc/type_ptr.hpp>
 #include <glm/mat3x3.hpp>
 #include <glm/mat4x4.hpp>
@@ -79,6 +81,7 @@ struct SceneUniforms
    GLint draft = -1;
    GLint jitter = -1;
    GLint reuse_first = -1;
+   GLint hit_coarseness = -1;
    GLint matcap = -1;
    GLint matcap_tint = -1;
    GLint view_rotation = -1;
@@ -106,6 +109,7 @@ struct SceneShader
       uniforms.draft = program.uniformLocation("u_draft");
       uniforms.jitter = program.uniformLocation("u_jitter");
       uniforms.reuse_first = program.uniformLocation("u_reuse_first");
+      uniforms.hit_coarseness = program.uniformLocation("u_hit_coarseness");
       uniforms.matcap = program.uniformLocation("u_matcap");
       uniforms.matcap_tint = program.uniformLocation("u_matcap_tint");
       uniforms.view_rotation = program.uniformLocation("u_view_rotation");
@@ -328,9 +332,11 @@ struct ViewportRenderer::Impl
    DistanceBake bake;                //!< the scene's stored distance field, filled by bakeDistances for the parameters in use
    GLuint cost_per_part_buffer = 0;  //!< see resetCostPerPart; 0 until asked for
    int cost_part_count = 0;
-   GLuint shading_failure_buffer = 0;    //!< the viewport shader's count of wrongly shaded pixels, for the program in use
-   GpuFence shading_failures_ready;      //!< placed after a frame, so the count can be read without waiting
-   double shading_checked_pixels = 0.0;  //!< pixels drawn since the count was last cleared
+   GLuint shading_failure_buffer = 0;     //!< the viewport shader's count of wrongly shaded pixels, for the program in use
+   GpuFence shading_failures_ready;       //!< placed after a frame, so the count can be read without waiting
+   GpuTimer scene_timer;                  //!< times the whole images (first samples)
+   std::deque<SceneTiming> timed_images;  //!< what scene_timer measures, oldest first; milliseconds filled by pollSceneTiming
+   double shading_checked_pixels = 0.0;   //!< pixels drawn since the count was last cleared
 
    std::array<ViewTargets, 4> views;
    int active_view = 0;
@@ -835,6 +841,7 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
    const auto offset = sampleOffset(sample);
    glProgramUniform2f(scene_program, scene_uniforms.jitter, offset.x, offset.y);
    glProgramUniform1i(scene_program, scene_uniforms.reuse_first, (sample > 0) ? 1 : 0);
+   glProgramUniform1f(scene_program, scene_uniforms.hit_coarseness, std::min(1.0f / std::max(scale, 0.01f), 2.0f));
    glBindTextureUnit(first_color_unit, (sample > 0) ? target.refinement.firstColor() : 0);
    glBindTextureUnit(first_pick_unit, (sample > 0) ? target.refinement.firstPick() : 0);
    glProgramUniform1i(scene_program, scene_uniforms.cost_stage, settings.cost_stage);
@@ -862,7 +869,13 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
       glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
       RefinementMask::begin();
    }
+   const bool timed = (sample == 0) && _impl->scene_timer.begin();
    _impl->drawSceneBands(scene_size);
+   if (timed)
+   {
+      _impl->scene_timer.end();
+      _impl->timed_images.push_back({0.0f, scene_size.x * scene_size.y, settings.draft});
+   }
    _impl->shading_checked_pixels += static_cast<double>(scene_size.x) * static_cast<double>(scene_size.y);
    if (!_impl->shading_failures_ready.isPlaced())
    {
@@ -932,6 +945,19 @@ std::optional<float> ViewportRenderer::pollShadingFailures(bool wait)
       return 0.0f;
    }
    return static_cast<float>(std::min(1.0, failures / _impl->shading_checked_pixels));
+}
+
+std::optional<SceneTiming> ViewportRenderer::pollSceneTiming()
+{
+   const auto milliseconds = _impl->scene_timer.poll();
+   if (!milliseconds || _impl->timed_images.empty())
+   {
+      return std::nullopt;
+   }
+   auto timing = _impl->timed_images.front();
+   _impl->timed_images.pop_front();
+   timing.milliseconds = *milliseconds;
+   return timing;
 }
 
 bool ViewportRenderer::isRefining() const

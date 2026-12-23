@@ -15,6 +15,8 @@ add_library(
     gl.h
     gpufence.cpp
     gpufence.h
+    gputimer.cpp
+    gputimer.h
     image.cpp
     latestshaderbuild.cpp
     latestshaderbuild.h

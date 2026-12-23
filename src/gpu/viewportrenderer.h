@@ -57,6 +57,14 @@ struct PartComputations
    double ticks = 0.0;
 };
 
+/// \brief how long the GPU took to draw a whole image (a first sample, not a smoothing one).
+struct SceneTiming
+{
+   float milliseconds = 0.0f;
+   int pixels = 0;      //!< of the raymarched image, at its resolution scale
+   bool draft = false;  //!< drawn with ViewportSettings::draft
+};
+
 /// \brief how far a scene program building in the background has come.
 struct SceneBuildProgress
 {
@@ -120,6 +128,10 @@ public:
 
    /// \brief draws one frame at the given size in pixels.
    void render(int width, int height, const ViewportCamera& camera, const ViewportSettings& settings, int view = 0);
+
+   /// \brief returns the oldest measurement of a whole image the GPU has finished, once; measurements arrive a few frames
+   /// after the image was drawn.
+   std::optional<SceneTiming> pollSceneTiming();
 
    /// \brief returns whether a still view is still being smoothed: drawing it again with the same camera and settings
    /// adds another sample, so the caller keeps drawing frames until this is false.

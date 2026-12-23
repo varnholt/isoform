@@ -37,8 +37,8 @@ constexpr float orbit_degrees_per_pixel = 0.4f;
 constexpr float zoom_drag_speed = 0.01f;
 constexpr float wheel_zoom_step = 0.85f;
 constexpr float click_tolerance_pixels = 4.0f;
-// The view renders at half resolution while it moves, and for a moment after the last wheel step.
-constexpr float navigating_resolution = 0.5f;
+// the views other than the active one render at half resolution
+constexpr float inactive_view_resolution = 0.5f;
 // the scene's distances are stored this long after its last change, so edits in a row do not store each step
 constexpr double bake_settle_seconds = 0.4;
 constexpr float wheel_settle_seconds = 0.3f;
@@ -345,13 +345,16 @@ void ViewportPanel::drawContents(EditorContext& context)
    settings.grid_spacing_mm = context.settings.grid_spacing_mm;
    settings.selected_object_id = context.document.primary();
    settings.hovered_object_id = _hovered_id;
-   // Moving the camera redraws everything, so it renders at lower resolution. Moving an object or dragging a value
-   // keeps full resolution: the picture is what the user aligns by. A focused text field is not a drag.
+   // Moving the camera redraws everything, so it renders at the resolution the GPU manages within a frame (see
+   // NavigationResolution). Moving an object or dragging a value keeps full resolution: the picture is what the user
+   // aligns by. A focused text field is not a drag.
    const bool navigating = ((_drag != Drag::None) && (_drag != Drag::Click)) || wheel_settling || _cube_dragged;
    const bool value_dragged = ImGui::IsAnyItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left);
    const bool dragging = navigating || ImGuizmo::IsUsing() || value_dragged;
-   settings.resolution_scale = navigating ? navigating_resolution : 1.0f;
+   const int width = std::max(1, static_cast<int>(_size.x * _pixel_scale));
+   const int height = std::max(1, static_cast<int>(_size.y * _pixel_scale));
    settings.draft = context.settings.draft_shading || (context.settings.draft_while_dragging && dragging);
+   settings.resolution_scale = (navigating && (_view == _active)) ? _navigation_resolution.choose(width * height) : 1.0f;
    if (context.settings.matcap_display)
    {
       settings.matcap = context.settings.matcap;
@@ -360,11 +363,9 @@ void ViewportPanel::drawContents(EditorContext& context)
    if (_view != _active)
    {
       settings.draft = true;
-      settings.resolution_scale = navigating_resolution;
+      settings.resolution_scale = inactive_view_resolution;
       settings.hovered_object_id = -1;
    }
-   const int width = std::max(1, static_cast<int>(_size.x * _pixel_scale));
-   const int height = std::max(1, static_cast<int>(_size.y * _pixel_scale));
    if (!ImGuizmo::IsUsing())
    {
       keepModelInReach();
@@ -385,6 +386,14 @@ void ViewportPanel::drawContents(EditorContext& context)
    {
       FrameTimer timer(FrameStage::Draw);
       _renderer.render(width, height, _cameras[_view].viewportCamera(_size.x / _size.y), settings, _view);
+   }
+   // images drawn the way navigating draws them tell how sharp the next navigating frames can be
+   while (const auto timing = _renderer.pollSceneTiming())
+   {
+      if (timing->draft == (context.settings.draft_shading || context.settings.draft_while_dragging))
+      {
+         _navigation_resolution.measured(timing->milliseconds, timing->pixels);
+      }
    }
 
    // The frame's origin is at the bottom left, so the image is drawn upside down.

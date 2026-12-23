@@ -15,6 +15,7 @@ uniform float u_grid_spacing;
 uniform int u_selected_id;
 uniform int u_hovered_id;
 uniform int u_draft;  // 1: quick shading while modelling (see shadeDraft)
+uniform float u_hit_coarseness;  // see hit_coarseness
 uniform vec2 u_jitter;  // offset of this sample from the pixel centre, in pixels; the samples are averaged
 uniform int u_matcap;  // 1: MatCap display, every surface coloured from u_matcap_image by its normal (see matcapColor)
 uniform int u_matcap_tint;  // 1: the MatCap is tinted with each surface's material colour
@@ -206,6 +207,7 @@ void main()
    vec3 rd;
    float t_max;
    pixelRay(gl_FragCoord.xy + u_jitter, ro, rd, t_max);
+   hit_coarseness = u_hit_coarseness;
    // Orthographic zoom stays fixed when the editor moves the eye back to
    // accommodate unknown bounds. Two NDC units span the visible height.
    if (u_inverse_view_projection[2].w == 0.0)
