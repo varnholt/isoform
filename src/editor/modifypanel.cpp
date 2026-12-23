@@ -4,6 +4,9 @@
 #include <imgui.h>
 #include <imgui_stdlib.h>
 #include <cctype>
+#include <fstream>
+#include "editor/filedialog.h"
+#include "gpu/image.h"
 
 #include <algorithm>
 #include <map>
@@ -576,6 +579,74 @@ std::string ModifyPanel::layerLabel(const EditorContext& context, const Material
    return label + (layer.invert_mask ? "  (not on " : "  (on ") + mask->name + ")";
 }
 
+void ModifyPanel::drawPreview(EditorContext& context, const SceneObject& object)
+{
+   const float size = std::min(theme::px(128.f), ImGui::GetContentRegionAvail().x);
+   if (size <= 0)
+   {
+      return;
+   }
+   ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (ImGui::GetContentRegionAvail().x - size) * 0.5f);
+   ImGui::InvisibleButton("##material_ball", {size, size});
+   if (!ImGui::IsItemVisible())
+   {
+      return;
+   }
+   const auto& doc = context.document;
+   if (_ball_revision != doc.revision() || _ball_generation != doc.generation() || _ball_object != object.id)
+   {
+      _ball_object = object.id;
+      _ball_revision = doc.revision();
+      _ball_generation = doc.generation();
+      _ball_texture = 0;
+      std::string error;
+      _ball_pending = _ball.request(context.library, object.material, error);
+      if (!_ball_pending && !error.empty())
+      {
+         context.log.add(LogWindow::Level::Error, "Material preview: " + error);
+      }
+   }
+   const bool dragging = ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left);
+   if (dragging)
+   {
+      const auto delta = ImGui::GetIO().MouseDelta;
+      _yaw -= delta.x * 0.015f;
+      _pitch = std::clamp(_pitch + delta.y * 0.015f, -1.95f, 1.05f);
+   }
+   const bool reset = ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+   if (reset)
+   {
+      _yaw = _pitch = 0;
+   }
+   if (_ball_pending || (_ball_texture && (dragging || reset)))
+   {
+      if (auto texture = _ball.poll(_yaw, _pitch))
+      {
+         _ball_texture = *texture;
+         _ball_pending = false;
+      }
+   }
+   auto* draw = ImGui::GetWindowDrawList();
+   const auto pos = ImGui::GetItemRectMin();
+   if (!_ball_texture)
+   {
+      draw->AddText(
+         {pos.x, pos.y + size * 0.45f}, ImGui::GetColorU32(ImGuiCol_TextDisabled), _ball_pending ? "Rendering..." : "Unavailable"
+      );
+      return;
+   }
+   draw->AddImageRounded(
+      static_cast<ImTextureID>(_ball_texture), pos, ImGui::GetItemRectMax(), {0, 1}, {1, 0}, IM_COL32_WHITE, theme::px(6.f)
+   );
+   if ((ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort) || dragging) && ImGui::BeginTooltip())
+   {
+      const float large = theme::px(280.f);
+      ImGui::Image(static_cast<ImTextureID>(_ball_texture), {large, large}, {0, 1}, {1, 0});
+      ImGui::TextDisabled("Drag to rotate. Double-click to reset.");
+      ImGui::EndTooltip();
+   }
+}
+
 void ModifyPanel::drawMaterial(EditorContext& context, SceneObject& object)
 {
    widgets::sectionHeading("Material");
@@ -589,9 +660,10 @@ void ModifyPanel::drawMaterial(EditorContext& context, SceneObject& object)
    // Adding a layer puts it above the selected one, like the Modifier List does for modifiers.
    if (ImGui::BeginCombo("##add_layer", ICON_FA_PLUS "  Add layer", ImGuiComboFlags_HeightLarge))
    {
+      _materials.prepareThumbnails(context);
       for (const NodeType* type : materials)
       {
-         if (ImGui::Selectable(type->name.c_str()))
+         if (_materials.materialOption(*type))
          {
             MaterialLayer layer;
             layer.look = NodeInstance::fromType(*type);
@@ -619,6 +691,7 @@ void ModifyPanel::drawMaterial(EditorContext& context, SceneObject& object)
       return;
    }
 
+   drawPreview(context, object);
    std::optional<int> remove_index;
    std::optional<std::pair<int, int>> reorder;
    for (int index = static_cast<int>(layers.size()) - 1; index >= 0; --index)
@@ -690,9 +763,10 @@ void ModifyPanel::drawMaterial(EditorContext& context, SceneObject& object)
    const NodeType* look_type = context.library.find(layer.look.type_id);
    if (ImGui::BeginCombo("##look", (look_type != nullptr) ? look_type->name.c_str() : layer.look.type_id.c_str()))
    {
+      _materials.prepareThumbnails(context);
       for (const NodeType* type : materials)
       {
-         if (ImGui::Selectable(type->name.c_str(), type == look_type))
+         if (_materials.materialOption(*type, type == look_type))
          {
             layer.look = NodeInstance::fromType(*type);
             context.document.touch();
@@ -702,6 +776,72 @@ void ModifyPanel::drawMaterial(EditorContext& context, SceneObject& object)
    }
    drawValues(context, layer.look);
    drawLayerSpace(context, layer);
+   auto& im = layer.image;
+   if (ImGui::CollapsingHeader("Image texture"))
+   {
+      ImGui::PushID("image_mapping");
+      bool load = false;
+#ifdef _WIN32
+      if (ImGui::Button(im.bytes ? "Replace image..." : "Load image..."))
+      {
+         if (auto file = askForFileToOpen(FileKind::Image))
+         {
+            const auto path = file->u8string();
+            _image_path.assign(path.begin(), path.end());
+            load = true;
+         }
+      }
+#else
+      load = ImGui::InputTextWithHint("##texture", "PNG, JPEG or BMP path", &_image_path, ImGuiInputTextFlags_EnterReturnsTrue);
+      ImGui::SameLine();
+      load |= ImGui::Button("Load");
+#endif
+      if (load)
+      {
+         const std::filesystem::path path(std::u8string(_image_path.begin(), _image_path.end()));
+         std::ifstream file(path, std::ios::binary | std::ios::ate);
+         const std::streamoff size = file.tellg();
+         _image_error = "Cannot load image. Use PNG, JPEG or BMP up to 16 MiB and 16 megapixels.";
+         if (size > 0 && size <= static_cast<std::streamoff>(ImageReference::max_bytes))
+         {
+            auto bytes = std::make_shared<std::string>(static_cast<size_t>(size), '\0');
+            file.seekg(0);
+            if (file.read(bytes->data(), size) && !decodePixels(*bytes).rgba.empty())
+            {
+               im.bytes = bytes;
+               const auto name = path.filename().u8string();
+               im.name.assign(name.begin(), name.end());
+               _image_error.clear();
+               context.document.touch();
+            }
+         }
+      }
+      if (!_image_error.empty())
+      {
+         ImGui::TextWrapped("%s", _image_error.c_str());
+      }
+      if (im.bytes)
+      {
+         ImGui::TextWrapped("%s", im.name.c_str());
+         bool changed = ImGui::Combo("Projection", &im.projection, "Triplanar\0Front (XZ)\0Side (YZ)\0Top (XY)\0");
+         changed |= ImGui::Checkbox("Repeat", &im.repeat);
+         changed |= ImGui::DragFloat("Width (mm)", &im.width, 0.1f, 0.001f, 1000000.f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
+         changed |= ImGui::DragFloat("Offset U (mm)", &im.x, 0.1f);
+         changed |= ImGui::DragFloat("Offset V (mm)", &im.y, 0.1f);
+         changed |= ImGui::DragFloat("Angle (deg)", &im.angle, 0.5f);
+         changed |= ImGui::SliderFloat("Image opacity", &im.opacity, 0, 1);
+         if (ImGui::Button("Remove texture"))
+         {
+            im = {};
+            changed = true;
+         }
+         if (changed)
+         {
+            context.document.touch();
+         }
+      }
+      ImGui::PopID();
+   }
    if (is_base)
    {
       return;

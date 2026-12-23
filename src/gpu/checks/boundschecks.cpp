@@ -1,0 +1,262 @@
+#include "gpu/checks/boundschecks.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <string>
+#include <vector>
+
+#include "core/shadergenerator.h"
+#include "gpu/gl.h"
+#include "gpu/scenebounds.h"
+#include "gpu/shaderprogram.h"
+#include "gpu/volumesampler.h"
+
+namespace gpucheck
+{
+namespace
+{
+// culling checks: far-away cutters and a grid around everything
+constexpr float far_offset_mm = 150.0f;
+constexpr float side_offset_mm = 90.0f;
+constexpr float small_radius_mm = 8.0f;
+constexpr float comparison_cell_mm = 1.0f;
+constexpr float near_surface_mm = 2.0f;  // distances and ids must match exactly within this band
+constexpr float value_tolerance_mm = 1e-3f;
+// cutter bounds check: balls of this radius, cutters much larger
+constexpr float cutter_ball_radius_mm = 10.0f;
+constexpr float cutter_far_radius_mm = 60.0f;
+constexpr float cutter_group_offset_mm = 40.0f;
+constexpr float cutter_bounds_slack_mm = 2.0f;
+constexpr float cutter_floor_depth_mm = 500.0f;
+
+// samples mapSurface's object id at every grid point into a buffer
+std::vector<float> sampleObjectIds(const GeneratedScene& scene, const DistanceGrid& grid)
+{
+   constexpr auto id_sampler_code = R"(
+layout(local_size_x = 64) in;
+layout(std430, binding = 1) writeonly buffer SampledIds
+{
+   float ids[];
+};
+uniform vec3 u_origin;
+uniform float u_cell_size;
+uniform ivec3 u_size;
+void main()
+{
+   int index = int(gl_GlobalInvocationID.x);
+   if (index >= u_size.x * u_size.y * u_size.z)
+   {
+      return;
+   }
+   ivec3 k = ivec3(index % u_size.x, (index / u_size.x) % u_size.y, index / (u_size.x * u_size.y));
+   ids[index] = mapSurface(u_origin + vec3(k) * u_cell_size).object_id;
+}
+)";
+   constexpr int group_size = 64;
+   ShaderProgram program;
+   std::string log;
+   if (!program.buildCompute({"#version 450\n", scene.code, id_sampler_code}, log))
+   {
+      std::printf("culling: id sampler failed:\n%s\n", log.c_str());
+      return {};
+   }
+   const auto count = static_cast<std::size_t>(grid.size.x) * static_cast<std::size_t>(grid.size.y) * static_cast<std::size_t>(grid.size.z);
+   GLuint buffers[2] = {0, 0};
+   glCreateBuffers(2, buffers);
+   glNamedBufferData(
+      buffers[0],
+      static_cast<GLsizeiptr>(std::max<std::size_t>(scene.parameters.size(), 1) * sizeof(float)),
+      scene.parameters.empty() ? nullptr : scene.parameters.data(),
+      GL_DYNAMIC_DRAW
+   );
+   glNamedBufferData(buffers[1], static_cast<GLsizeiptr>(count * sizeof(float)), nullptr, GL_DYNAMIC_READ);
+   glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, buffers[0]);
+   glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, buffers[1]);
+   glProgramUniform3f(program.id(), program.uniformLocation("u_origin"), grid.origin.x, grid.origin.y, grid.origin.z);
+   glProgramUniform1f(program.id(), program.uniformLocation("u_cell_size"), grid.cell_size);
+   glProgramUniform3i(program.id(), program.uniformLocation("u_size"), grid.size.x, grid.size.y, grid.size.z);
+   glUseProgram(program.id());
+   glDispatchCompute(static_cast<GLuint>((count + group_size - 1) / group_size), 1, 1);
+   glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+   std::vector<float> ids(count);
+   glGetNamedBufferSubData(buffers[1], 0, static_cast<GLsizeiptr>(count * sizeof(float)), ids.data());
+   glUseProgram(0);
+   glDeleteBuffers(2, buffers);
+   return ids;
+}
+
+// adds a far subtracted sphere, a group whose intersecting cutter is far away and a far added sphere to the test scene
+Scene cullingScene(const TestScene& test, const NodeLibrary& library)
+{
+   auto scene = test.scene;
+   const auto& sphere_type = requireType(library, "sphere");
+   const auto add_sphere = [&](const char* operation, const glm::vec3& position, int parent)
+   {
+      auto sphere = scene.makeShape(sphere_type, requireType(library, operation));
+      setValue(sphere.shape, sphere_type, "radius", glm::vec3(small_radius_mm, 0.0f, 0.0f));
+      sphere.transform.position = position;
+      scene.insert(sphere, parent, static_cast<int>(scene.find(parent)->children.size()));
+   };
+   add_sphere("subtract_smooth", {far_offset_mm, 0.0f, 12.0f}, 0);
+   const auto group =
+      scene.insert(scene.makeGroup("Clipped", requireType(library, "union")), 0, static_cast<int>(scene.root().children.size()));
+   add_sphere("union", {0.0f, side_offset_mm, 10.0f}, group);
+   add_sphere("intersect", {-far_offset_mm, side_offset_mm, 10.0f}, group);
+   add_sphere("union", {0.0f, -side_offset_mm, 10.0f}, 0);
+   return scene;
+}
+
+// a ball with big cutters (a subtracted sphere and half space), a ball clipped by a large sphere, and a floor (an
+// added half space) that keeps the scene as a whole from being measured, so its box is built from its members' boxes
+Scene cutterScene(const NodeLibrary& library)
+{
+   Scene scene;
+   const auto add = [&](const char* shape, const char* operation, const glm::vec3& position, float radius, int parent)
+   {
+      const auto& type = requireType(library, shape);
+      auto object = scene.makeShape(type, requireType(library, operation));
+      if (radius > 0.0f)
+      {
+         setValue(object.shape, type, "radius", glm::vec3(radius, 0.0f, 0.0f));
+      }
+      object.transform.position = position;
+      scene.insert(object, parent, static_cast<int>(scene.find(parent)->children.size()));
+   };
+   add("sphere", "union", {0.0f, 0.0f, 0.0f}, cutter_ball_radius_mm, 0);
+   add("sphere", "subtract", {cutter_far_radius_mm, 0.0f, 0.0f}, cutter_far_radius_mm, 0);
+   add("half_space", "subtract", {0.0f, 0.0f, -cutter_ball_radius_mm}, 0.0f, 0);
+   const auto group =
+      scene.insert(scene.makeGroup("Clipped", requireType(library, "union")), 0, static_cast<int>(scene.root().children.size()));
+   add("sphere", "union", {0.0f, cutter_group_offset_mm, 0.0f}, cutter_ball_radius_mm, group);
+   add("sphere", "intersect", {0.0f, cutter_group_offset_mm, 0.0f}, cutter_far_radius_mm, group);
+   add("half_space", "union", {0.0f, 0.0f, -cutter_floor_depth_mm}, 0.0f, 0);
+   return scene;
+}
+}  // namespace
+
+bool checkUnionBounds(const CheckContext& context)
+{
+   const auto& library = context.library;
+
+   Scene scene;
+   const auto& sphere = requireType(library, "sphere");
+   const auto& add = requireType(library, "union");
+   const auto a = scene.insert(scene.makeShape(sphere, add), 0, 0);
+   const auto b = scene.insert(scene.makeShape(sphere, add), 0, 1);
+   SceneBounds bounds;
+   for (float x : {51.0f, -72.0f})
+   {
+      scene.find(b)->transform.position.x = x;
+      bounds.measureAll(scene, library);
+      const auto left = bounds.boundsOf(a);
+      const auto right = bounds.boundsOf(b);
+      const auto whole = bounds.sceneBounds();
+      if (!left || !right || !whole || whole->min != glm::min(left->min, right->min) || whole->max != glm::max(left->max, right->max) ||
+          whole->min.x > x || whole->max.x < x)
+      {
+         return false;
+      }
+   }
+   scene.find(b)->visible = false;
+   bounds.measureAll(scene, library);
+   const auto only = bounds.boundsOf(a);
+   const auto whole = bounds.sceneBounds();
+   return only && whole && !bounds.boundsOf(b) && only->min == whole->min && only->max == whole->max;
+}
+
+// what only cuts must never make the scene's box bigger
+bool checkCutterBounds(const CheckContext& context)
+{
+   const auto& library = context.library;
+
+   std::string error;
+   if (!loadGlFunctions(error))
+   {
+      std::printf("cutter bounds: initialize failed:\n%s\n", error.c_str());
+      return false;
+   }
+   SceneBounds bounds;
+   bounds.measureAll(cutterScene(library), library);
+   const auto box = bounds.sceneBounds();
+   const auto reach = cutter_ball_radius_mm + cutter_bounds_slack_mm;
+   const auto held = box.has_value() && glm::all(glm::greaterThanEqual(box->min, glm::vec3(-reach))) &&
+                     glm::all(glm::lessThanEqual(box->max, glm::vec3(reach, cutter_group_offset_mm + reach, reach)));
+   std::printf("cutter bounds: cutters left out of the scene box: %s\n", held ? "yes" : "no");
+   bounds.update(Scene(), library, 0.0f);
+   const bool empty = bounds.isComplete() && !bounds.sceneBounds() && bounds.objectBounds().empty();
+   std::printf("empty bounds: complete immediately with no stale boxes: %s\n", empty ? "yes" : "no");
+   return held && empty;
+}
+
+bool checkCulling(const CheckContext& context)
+{
+   const auto& test = context.test;
+   const auto& library = context.library;
+
+   VolumeSampler sampler;
+   std::string error;
+   if (!sampler.initialize(error))
+   {
+      std::printf("culling: initialize failed:\n%s\n", error.c_str());
+      return false;
+   }
+   const auto scene = cullingScene(test, library);
+   SceneBounds bounds;
+   const auto start = std::chrono::steady_clock::now();
+   bounds.measureAll(scene, library);
+   const auto milliseconds = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+   std::printf("culling: measured %zu objects in %.1f ms\n", bounds.objectBounds().size(), milliseconds);
+
+   const auto plain = generateSceneCode(scene, library, ParameterBinding::Live);
+   const auto culled = generateSceneCode(scene, library, ParameterBinding::Live, &bounds.objectBounds());
+   DistanceGrid reference;
+   reference.cell_size = comparison_cell_mm;
+   reference.origin = glm::vec3(-far_offset_mm - 2.0f * small_radius_mm, -side_offset_mm - 2.0f * small_radius_mm, -small_radius_mm);
+   reference.size = glm::ivec3((-2.0f * reference.origin) / comparison_cell_mm) + 1;
+   reference.size.z = static_cast<int>(4.0f * twist_height_mm / comparison_cell_mm);
+   auto skipped = reference;
+   if (!sampler.sample(plain, reference, error) || !sampler.sample(culled, skipped, error))
+   {
+      std::printf("culling: sampling failed:\n%s\n", error.c_str());
+      return false;
+   }
+   const auto plain_ids = sampleObjectIds(plain, reference);
+   const auto culled_ids = sampleObjectIds(culled, reference);
+   if (plain_ids.empty() || culled_ids.empty())
+   {
+      return false;
+   }
+
+   std::size_t sign_changes = 0;
+   std::size_t value_changes = 0;
+   std::size_t id_changes = 0;
+   std::size_t near_samples = 0;
+   std::size_t lower_values = 0;
+   for (std::size_t i = 0; i < reference.values.size(); ++i)
+   {
+      const auto a = reference.values[i];
+      const auto b = skipped.values[i];
+      sign_changes += ((a > 0.0f) != (b > 0.0f)) ? 1 : 0;
+      lower_values += (b > a + value_tolerance_mm) ? 1 : 0;
+      if (std::abs(a) < near_surface_mm)
+      {
+         ++near_samples;
+         value_changes += (std::abs(a - b) > value_tolerance_mm) ? 1 : 0;
+         id_changes += (plain_ids[i] != culled_ids[i]) ? 1 : 0;
+      }
+   }
+   std::printf(
+      "culling: %zu samples, %zu near the surface; sign changes %zu, near-surface distance changes %zu, id changes %zu, "
+      "values above the plain field %zu\n",
+      reference.values.size(),
+      near_samples,
+      sign_changes,
+      value_changes,
+      id_changes,
+      lower_values
+   );
+   return (sign_changes == 0) && (value_changes == 0) && (id_changes == 0) && (lower_values == 0) && (near_samples > 0);
+}
+}  // namespace gpucheck

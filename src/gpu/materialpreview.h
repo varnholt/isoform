@@ -5,6 +5,7 @@
 #include <string>
 
 #include "core/nodelibrary.h"
+#include "core/scene.h"
 #include "gpu/viewportrenderer.h"
 
 /// \brief renders a small ball per material, shaded like the viewport, and keeps each image as a texture.
@@ -41,6 +42,18 @@ private:
    std::string _pending;
    ViewportRenderer _renderer;
    std::map<std::string, unsigned int> _textures;
+   bool _ready = false;
+};
+
+// Own a separate shader queue so browsing presets cannot cancel the live ball.
+class LayerPreview
+{
+public:
+   bool request(const NodeLibrary& library, const std::vector<MaterialLayer>& layers, std::string& error);
+   std::optional<unsigned int> poll(float yaw, float pitch);
+
+private:
+   ViewportRenderer _renderer;
    bool _ready = false;
 };
 

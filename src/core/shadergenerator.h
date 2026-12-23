@@ -23,7 +23,9 @@ enum class ParameterBinding
 ///   - shaders/surface.glsl (SurfaceInfo, Look, noise and edge helpers for materials); set `surface_normal` before
 ///     calling mapSurface() so materials and masks know which way the surface faces
 ///   - when a node has a points parameter: `int pointListCount(int list)` and `vec3 pointListPoint(int list, int i)`
-///     (x, y, rounding), reading P[] (in Baked mode the constant array point_lists holds the lists)
+///     (x, y, rounding), and the outline's pieces built from them: `int pointListPieceCount(int list)` and
+///     `void pointListPiece(int list, int i, out vec2 start, out vec2 tangent, out vec2 end, out vec3 bound)` (bound:
+///     a circle around the piece, centre and radius), reading P[] (in Baked mode the constant array point_lists holds the lists)
 ///   - the library functions the scene uses, renamed per node type
 ///   - one distance function and one surface function per visible object
 ///   - `float map(vec3 p)`: signed distance in millimetres at a world point (Z is up)
@@ -38,8 +40,10 @@ enum class ParameterBinding
 struct GeneratedScene
 {
    std::string code;
-   std::vector<float> parameters;       //!< Live mode: the contents of P[]; empty in Baked mode
-   std::vector<std::string> errors;     //!< unknown node types and similar; the affected objects are left out
+   std::vector<float> parameters;      //!< Live mode: the contents of P[]; empty in Baked mode
+   std::vector<std::string> errors;    //!< unknown node types and similar; the affected objects are left out
+   std::vector<std::string> warnings;  //!< notes that do not stop the scene, e.g. lights left out of the shader
+   std::vector<std::shared_ptr<const std::string>> images;
    std::vector<int> volume_object_ids;  //!< voxel objects in texture-unit order (Live mode)
 };
 

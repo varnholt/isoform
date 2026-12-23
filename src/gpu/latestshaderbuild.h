@@ -70,6 +70,12 @@ private:
    };
 
    void remember(std::size_t code_size, float seconds);
+   /// \brief returns true when builds run on the worker context instead of the calling one.
+   bool hasWorker() const;
+   /// \brief polls a build on the worker context; also starts one once requests have settled.
+   std::optional<Result> pollWorker();
+   /// \brief polls a build on the calling context; also starts one once requests have settled.
+   std::optional<Result> pollNative();
 
    Starter _starter;
    float _settle_seconds;

@@ -2,8 +2,10 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <glm/gtc/matrix_transform.hpp>
+#include <map>
 
 #include "core/shadergenerator.h"
 #include "gpu/gl.h"
@@ -28,8 +30,9 @@ constexpr float frame_margin = 1.04f;           // a thin border around the mode
 constexpr float max_aspect = 4.0f;              // images of long, thin models stay at most this much wider than tall
 constexpr float field_of_view_degrees = 35.0f;
 constexpr float minimum_radius_mm = 1.0f;
-constexpr int coverage_samples = 48;  // per image side
-constexpr int fit_samples = 96;       // per image side, to find the part of the first picture the model covers
+constexpr int coverage_samples = 48;    // per image side
+constexpr int cost_sample_spacing = 4;  // every 4th pixel in x and y counts the cost per part: enough, and quick
+constexpr int fit_samples = 96;         // per image side, to find the part of the first picture the model covers
 constexpr int fit_passes = 2;
 constexpr glm::vec3 three_quarter_direction{0.75f, -1.0f, 0.65f};
 
@@ -260,6 +263,117 @@ float measureCoverage(const ViewportRenderer& renderer, int width, int height)
    return static_cast<float>(hits) / static_cast<float>(coverage_samples * coverage_samples);
 }
 
+// averages each kind of scene evaluation and part computation over the model's pixels, from a grid of samples; one
+// frame per kind
+void measureStageCosts(ViewportRenderer& renderer, const FramedView& framed, ViewportSettings settings, ViewCost& cost)
+{
+   for (auto stage = 0; stage < static_cast<int>(cost.evaluations.size()); ++stage)
+   {
+      settings.cost_stage = stage;
+      renderer.render(framed.width, framed.height, framed.camera, settings);
+      auto evaluations = 0.0;
+      auto parts = 0.0;
+      auto hits = 0;
+      for (auto row = 0; row < coverage_samples; ++row)
+      {
+         for (auto column = 0; column < coverage_samples; ++column)
+         {
+            const auto x = (column * framed.width + framed.width / 2) / coverage_samples;
+            const auto y = (row * framed.height + framed.height / 2) / coverage_samples;
+            if (renderer.pickObject(x, y) >= 0)
+            {
+               evaluations += renderer.pickCost(x, y);
+               parts += renderer.pickPartCost(x, y);
+               ++hits;
+            }
+         }
+      }
+      const auto index = static_cast<std::size_t>(stage);
+      cost.evaluations.at(index) = (hits > 0) ? static_cast<float>(evaluations / hits) : 0.0f;
+      cost.parts.at(index) = (hits > 0) ? static_cast<float>(parts / hits) : 0.0f;
+   }
+}
+
+bool byTime(const PartCost& a, const PartCost& b)
+{
+   return a.time_share > b.time_share;
+}
+
+// notes for every object below `object` which top-level object it belongs to
+void collectTopParts(const SceneObject& object, const SceneObject& top, std::map<int, const SceneObject*>& top_of)
+{
+   top_of[object.id] = &top;
+   for (const auto& child : object.children)
+   {
+      collectTopParts(child, top, top_of);
+   }
+}
+
+// sums the cost per part by the scene's top-level objects
+std::vector<PartCost> sumByTopPart(const Scene& scene, const std::vector<PartCost>& parts)
+{
+   std::map<int, const SceneObject*> top_of;
+   for (const auto& top : scene.root().children)
+   {
+      collectTopParts(top, top, top_of);
+   }
+   std::map<int, PartCost> sums;
+   for (const auto& part : parts)
+   {
+      const auto found = top_of.find(part.id);
+      if (found == top_of.end())
+      {
+         continue;
+      }
+      auto& sum = sums[found->second->id];
+      sum.id = found->second->id;
+      sum.name = found->second->name;
+      sum.share += part.share;
+      sum.time_share += part.time_share;
+   }
+   std::vector<PartCost> tops;
+   for (const auto& [id, sum] : sums)
+   {
+      tops.push_back(sum);
+   }
+   std::sort(tops.begin(), tops.end(), byTime);
+   return tops;
+}
+
+// counts each part's computations over every cost_sample_spacing-th pixel of one frame
+std::vector<PartCost> measurePartCosts(const Scene& scene, ViewportRenderer& renderer, const FramedView& framed, ViewportSettings settings)
+{
+   renderer.resetCostPerPart(scene.nextId());
+   settings.cost_sample_spacing = cost_sample_spacing;
+   renderer.render(framed.width, framed.height, framed.camera, settings);
+   const auto counts = renderer.readCostPerPart();
+   auto calls = 0.0;
+   auto ticks = 0.0;
+   for (const auto& count : counts)
+   {
+      calls += count.calls;
+      ticks += count.ticks;
+   }
+   std::vector<PartCost> parts;
+   for (auto id = 0; id < static_cast<int>(counts.size()); ++id)
+   {
+      const auto& count = counts.at(static_cast<std::size_t>(id));
+      if (count.calls == 0)
+      {
+         continue;
+      }
+      const auto* object = scene.find(id);
+      parts.push_back(
+         {id,
+          (object != nullptr) ? object->name : std::string(),
+          static_cast<float>(count.calls / calls),
+          (ticks > 0.0) ? static_cast<float>(count.ticks / ticks) : 0.0f}
+      );
+   }
+   std::sort(parts.begin(), parts.end(), byTime);
+   return parts;
+}
+
 bool writeImage(const std::filesystem::path& path, const ViewportRenderer& renderer, int width, int height)
 {
    std::vector<unsigned char> pixels(static_cast<std::size_t>(width * height * rgba_channels));
@@ -320,12 +434,30 @@ bool renderSceneViews(
    {
       return false;
    }
-   const auto generated = generateSceneCode(scene, library, ParameterBinding::Live, &bounds.objectBounds());
+   auto generated = generateSceneCode(scene, library, ParameterBinding::Live, &bounds.objectBounds());
+   const auto plain_code = generated.code;
+   if (options.cost)
+   {
+      // the cost per part is timed with the GPU's clock
+      generated.code = "#extension GL_ARB_shader_clock : require\n#define COST_VIEW\n" + generated.code;
+   }
    result.generator_messages = generated.errors;
+   result.generator_messages.insert(result.generator_messages.end(), generated.warnings.begin(), generated.warnings.end());
    if (!renderer.setScene(generated))
    {
       error = "the scene shader does not compile:\n" + renderer.compileError();
       return false;
+   }
+   if (!options.exact && result.bounds)
+   {
+      auto baked = generated;
+      baked.code = plain_code;
+      if (!renderer.bakeDistances(baked, *result.bounds, error))
+      {
+         error = "cannot store the scene's distance field:\n" + error;
+         return false;
+      }
+      result.bake = renderer.bakeStatistics();
    }
 
    std::error_code folder_error;
@@ -339,6 +471,7 @@ bool renderSceneViews(
    settings.show_grid = options.show_grid;
    for (const auto view : options.views)
    {
+      const auto drawing_start = std::chrono::steady_clock::now();
       auto framed_view = frameView(view, framed, options.size);
       renderer.render(framed_view.width, framed_view.height, framed_view.camera, settings);
       for (auto pass = 0; pass < fit_passes; ++pass)
@@ -355,16 +488,58 @@ bool renderSceneViews(
       {
          renderer.render(framed_view.width, framed_view.height, framed_view.camera, settings);
       }
+      glFinish();
+      const auto drawing_seconds = std::chrono::duration<float>(std::chrono::steady_clock::now() - drawing_start).count();
+      if (glGetGraphicsResetStatus() != GL_NO_ERROR)
+      {
+         error = std::string("the graphics driver was reset while drawing the ") + sceneViewName(view) +
+                 " view, which happens when the GPU is busy with one frame for too long";
+         return false;
+      }
       const auto width = framed_view.width;
       const auto height = framed_view.height;
       RenderedView rendered;
       rendered.view = view;
       rendered.path = options.folder / (options.file_prefix + "_" + sceneViewName(view) + ".png");
       rendered.coverage = measureCoverage(renderer, width, height);
+      rendered.seconds = drawing_seconds;
       if (!writeImage(rendered.path, renderer, width, height))
       {
          error = "cannot write " + rendered.path.string();
          return false;
+      }
+      // The image is written first, so the broken picture can be looked at.
+      if (const auto share = renderer.pollShadingFailures(true).value_or(0.0f); share > broken_shading_share)
+      {
+         error = std::string("the ") + sceneViewName(view) + " view is wrong: the shading of " +
+                 std::to_string(std::lround(share * 100.0f)) + "% of its pixels came out as invalid numbers (magenta in " +
+                 rendered.path.generic_string() +
+                 "). The graphics driver compiled the scene's shader incorrectly, which happens with very large scenes.";
+         return false;
+      }
+      if (result.bounds && (rendered.coverage <= 0.0f))
+      {
+         error = std::string("the ") + sceneViewName(view) +
+                 " view is wrong: it frames the model's measured box but hits no surface in it (see " + rendered.path.generic_string() +
+                 "). The graphics driver compiled the scene's shader incorrectly.";
+         return false;
+      }
+      if (options.cost)
+      {
+         ViewCost cost;
+         auto parts_settings = settings;
+         parts_settings.cost_parts = true;
+         renderer.render(width, height, framed_view.camera, parts_settings);
+         cost.parts_path = options.folder / (options.file_prefix + "_" + sceneViewName(view) + "_parts.png");
+         if (!writeImage(cost.parts_path, renderer, width, height))
+         {
+            error = "cannot write " + cost.parts_path.string();
+            return false;
+         }
+         measureStageCosts(renderer, framed_view, settings, cost);
+         cost.per_part = measurePartCosts(scene, renderer, framed_view, settings);
+         cost.per_top_part = sumByTopPart(scene, cost.per_part);
+         rendered.cost = std::move(cost);
       }
       result.views.push_back(rendered);
    }

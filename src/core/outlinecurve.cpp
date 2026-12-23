@@ -2,7 +2,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <glm/common.hpp>
 #include <glm/geometric.hpp>
+#include <optional>
+
+#include "core/parameter.h"
 
 namespace
 {
@@ -216,6 +220,171 @@ std::vector<glm::vec2> sample(const Piece& piece, float max_turn)
    }
    result.back() = piece.end;
    return result;
+}
+
+glm::vec3 boundingCircle(const Piece& piece)
+{
+   constexpr float max_turn = 0.05f;  // radians between samples; the arc bulges less than 0.0004 of a radius between them
+   constexpr float slack = 1e-3f;     // of the chord, for that bulge and for rounding
+   constexpr float slack_mm = 1e-4f;
+   const glm::vec2 centre = 0.5f * (piece.start + piece.end);
+   auto radius = 0.0f;
+   for (const auto& point : sample(piece, max_turn))
+   {
+      radius = std::max(radius, glm::length(point - centre));
+   }
+   return {centre, radius + slack * glm::length(piece.end - piece.start) + slack_mm};
+}
+
+namespace
+{
+struct BezierEdge
+{
+   bool cubic = false;
+   glm::vec2 a{0.0f};
+   glm::vec2 b{0.0f};
+   glm::vec2 c{0.0f};
+   glm::vec2 d{0.0f};
+
+   glm::vec2 at(float t) const
+   {
+      const float u = 1.0f - t;
+      if (cubic)
+      {
+         return u * u * u * a + 3.0f * u * u * t * b + 3.0f * u * t * t * c + t * t * t * d;
+      }
+      return u * u * a + 2.0f * u * t * b + t * t * c;
+   }
+};
+
+/// \brief the Bezier on the edge that starts at point index, as flatten reads it; empty when the edge is straight.
+std::optional<BezierEdge> bezierEdge(const std::vector<glm::vec3>& points, int index)
+{
+   const int count = static_cast<int>(points.size());
+   const auto at = [&](int i) { return points[static_cast<std::size_t>((i + count) % count)]; };
+   if ((count < 2) || (at(index + 1).z != outlinecurve::handle))
+   {
+      return std::nullopt;
+   }
+   BezierEdge edge;
+   edge.a = glm::vec2(at(index));
+   edge.b = glm::vec2(at(index + 1));
+   if (at(index + 2).z == outlinecurve::handle)
+   {
+      edge.cubic = true;
+      edge.c = glm::vec2(at(index + 2));
+      edge.d = glm::vec2(at(index + 3));
+   }
+   else
+   {
+      edge.c = glm::vec2(at(index + 2));
+   }
+   return edge;
+}
+
+// Splits the Bezier at t and writes the two halves in place of the old edge; returns the new anchor's index.
+int splitBezier(std::vector<glm::vec3>& points, int index, const BezierEdge& edge, float t)
+{
+   const int added = edge.cubic ? 3 : 2;
+   if (static_cast<int>(points.size()) + added > max_list_points)
+   {
+      return -1;
+   }
+   const auto at = [&](int i) { return points.begin() + i; };
+   const int count = static_cast<int>(points.size());
+   const glm::vec2 q0 = glm::mix(edge.a, edge.b, t);
+   const glm::vec2 q1 = glm::mix(edge.b, edge.c, t);
+   if (!edge.cubic)
+   {
+      // a, q0, anchor, q1, c: two quadratic parts
+      const glm::vec2 anchor = glm::mix(q0, q1, t);
+      points[static_cast<std::size_t>((index + 1) % count)] = glm::vec3(q0, outlinecurve::handle);
+      const int anchor_index = (index + 2) % count;
+      points.insert(at(anchor_index), {glm::vec3(anchor, 0.0f), glm::vec3(q1, outlinecurve::handle)});
+      return anchor_index;
+   }
+   // a, q0, r0, anchor, r1, q2, d: two cubic parts
+   const glm::vec2 q2 = glm::mix(edge.c, edge.d, t);
+   const glm::vec2 r0 = glm::mix(q0, q1, t);
+   const glm::vec2 r1 = glm::mix(q1, q2, t);
+   const glm::vec2 anchor = glm::mix(r0, r1, t);
+   points[static_cast<std::size_t>((index + 1) % count)] = glm::vec3(q0, outlinecurve::handle);
+   points[static_cast<std::size_t>((index + 2) % count)] = glm::vec3(r0, outlinecurve::handle);
+   const int anchor_index = (index + 3) % count;
+   points.insert(at(anchor_index), {glm::vec3(anchor, 0.0f), glm::vec3(r1, outlinecurve::handle), glm::vec3(q2, outlinecurve::handle)});
+   return anchor_index;
+}
+
+float nearestOnBezier(const BezierEdge& edge, const glm::vec2& position)
+{
+   constexpr int samples = 64;
+   float best_t = 0.0f;
+   float best = glm::dot(edge.at(0.0f) - position, edge.at(0.0f) - position);
+   for (int i = 1; i <= samples; ++i)
+   {
+      const float t = static_cast<float>(i) / samples;
+      const glm::vec2 p = edge.at(t) - position;
+      const float distance = glm::dot(p, p);
+      if (distance < best)
+      {
+         best = distance;
+         best_t = t;
+      }
+   }
+   // refine by ternary search in the bracket around the best sample
+   float lo = std::max(best_t - 1.0f / samples, 0.0f);
+   float hi = std::min(best_t + 1.0f / samples, 1.0f);
+   for (int step = 0; step < 24; ++step)
+   {
+      const float m0 = lo + (hi - lo) / 3.0f;
+      const float m1 = hi - (hi - lo) / 3.0f;
+      const glm::vec2 p0 = edge.at(m0) - position;
+      const glm::vec2 p1 = edge.at(m1) - position;
+      if (glm::dot(p0, p0) < glm::dot(p1, p1))
+      {
+         hi = m1;
+      }
+      else
+      {
+         lo = m0;
+      }
+   }
+   return 0.5f * (lo + hi);
+}
+}  // namespace
+
+int insertOnEdge(std::vector<glm::vec3>& points, int index, const glm::vec2& position)
+{
+   if (static_cast<int>(points.size()) >= max_list_points)
+   {
+      return -1;
+   }
+   index = std::clamp(index, 0, static_cast<int>(points.size()) - 1);
+   if (const auto edge = bezierEdge(points, index))
+   {
+      return splitBezier(points, index, *edge, nearestOnBezier(*edge, position));
+   }
+   const int at = index + 1;
+   points.insert(points.begin() + at, glm::vec3(position, outlinecurve::smooth));
+   return at;
+}
+
+int insertHalfway(std::vector<glm::vec3>& points, int index)
+{
+   if (static_cast<int>(points.size()) >= max_list_points)
+   {
+      return -1;
+   }
+   index = std::clamp(index, 0, static_cast<int>(points.size()) - 1);
+   if (const auto edge = bezierEdge(points, index))
+   {
+      return splitBezier(points, index, *edge, 0.5f);
+   }
+   const glm::vec2 from(points[static_cast<std::size_t>(index)]);
+   const glm::vec2 to(points[static_cast<std::size_t>((index + 1) % points.size())]);
+   const int at = index + 1;
+   points.insert(points.begin() + at, glm::vec3(0.5f * (from + to), outlinecurve::smooth));
+   return at;
 }
 
 float signedDistance(const std::vector<Piece>& pieces, const glm::vec2& x)

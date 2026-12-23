@@ -1,6 +1,7 @@
 #ifndef SCENEVIEWS_H
 #define SCENEVIEWS_H
 
+#include <array>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -10,6 +11,7 @@
 #include "core/bounds.h"
 #include "core/nodelibrary.h"
 #include "core/scene.h"
+#include "gpu/distancebake.h"
 
 /// \brief a fixed direction to look at the scene from. Z is up; the front view looks along +Y.
 enum class SceneView
@@ -26,12 +28,34 @@ std::optional<SceneView> sceneViewFromName(std::string_view name);
 /// \brief returns the name of a view as used on the command line and in file names.
 const char* sceneViewName(SceneView view);
 
+/// \brief how much of a view's drawing one part took.
+struct PartCost
+{
+   int id = 0;
+   std::string name;
+   float share = 0.0f;       //!< of all part computations in the view, 0..1
+   float time_share = 0.0f;  //!< of the GPU time all parts took, 0..1; measured, so it varies a little between runs
+};
+
+/// \brief what drawing a view cost (SceneRenderOptions::cost). Each array is by kind: the view ray, shadows, normals and
+/// occlusion, and glass.
+struct ViewCost
+{
+   std::array<float, 4> evaluations{};  //!< average scene evaluations per model pixel
+   std::array<float, 4> parts{};        //!< average parts computed per model pixel
+   std::filesystem::path parts_path;    //!< the image coloured by parts computed
+   std::vector<PartCost> per_part;      //!< by time, most expensive first; parts never computed are left out
+   std::vector<PartCost> per_top_part;  //!< the same summed by the scene's top-level objects, most expensive first
+};
+
 /// \brief what drawing one view produced.
 struct RenderedView
 {
    SceneView view = SceneView::Front;
    std::filesystem::path path;
    float coverage = 0.0f;  //!< share of the image the model covers, 0..1; 0 means the view shows nothing
+   float seconds = 0.0f;   //!< drawing it, framing and every smoothing sample included
+   std::optional<ViewCost> cost;
 };
 
 /// \brief what drawing a scene produced.
@@ -40,6 +64,7 @@ struct SceneRenderResult
    std::vector<RenderedView> views;
    std::optional<Bounds> bounds;  //!< the measured box around the visible objects, if it could be measured
    std::vector<std::string> generator_messages;
+   std::optional<DistanceBake::Statistics> bake;  //!< the stored distance field the views were drawn with, if any
 };
 
 /// \brief how to draw the views.
@@ -48,6 +73,11 @@ struct SceneRenderOptions
    std::vector<SceneView> views;
    int size = 512;  //!< the longer side of each image in pixels; the other follows the model's shape in that view
    bool show_grid = false;
+   /// colour each pixel by how often the scene was evaluated for it, write a second image coloured by parts computed,
+   /// and report the averages and the cost per part
+   bool cost = false;
+   /// compute the scene at every step of every ray instead of reading its stored distance field far from surfaces
+   bool exact = false;
    std::filesystem::path folder;
    std::string file_prefix;  //!< files are named <prefix>_<view>.png
 };

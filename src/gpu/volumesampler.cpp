@@ -60,7 +60,8 @@ struct VolumeSampler::Impl
    {
       ShaderProgram grid_program;
       SamplerUniforms grid_uniforms;
-      ShaderProgram crossing_program;  //!< built when the first mesh of this code needs it
+      ShaderProgram crossing_program;   //!< built when the first mesh of this code needs it
+      ShaderProgram object_id_program;  //!< built when the first object id grid of this code needs it
       uint64_t last_use = 0;
    };
 
@@ -76,6 +77,7 @@ struct VolumeSampler::Impl
 
    CompiledScene* prepare(const GeneratedScene& scene, std::string& error);
    void reserveDistances(std::size_t count);
+   void sampleGrid(const ShaderProgram& program, const SamplerUniforms& uniforms, const DistanceGrid& grid, std::vector<float>& values);
 };
 
 VolumeSampler::Impl::CompiledScene* VolumeSampler::Impl::prepare(const GeneratedScene& scene, std::string& error)
@@ -118,6 +120,42 @@ void VolumeSampler::Impl::reserveDistances(std::size_t count)
    {
       glNamedBufferData(distance_buffer, static_cast<GLsizeiptr>(count * sizeof(float)), nullptr, GL_DYNAMIC_READ);
       distance_capacity = count;
+   }
+}
+
+void VolumeSampler::Impl::sampleGrid(
+   const ShaderProgram& program,
+   const SamplerUniforms& uniforms,
+   const DistanceGrid& grid,
+   std::vector<float>& values
+)
+{
+   const auto layer_samples = static_cast<std::size_t>(grid.size.x) * static_cast<std::size_t>(grid.size.y);
+   const auto slab_layers = static_cast<int>(std::clamp<std::size_t>(max_slab_samples / layer_samples, 1, grid.size.z));
+   const auto slab_capacity = layer_samples * static_cast<std::size_t>(slab_layers);
+   reserveDistances(slab_capacity);
+
+   values.resize(layer_samples * static_cast<std::size_t>(grid.size.z));
+
+   const auto id = program.id();
+   glProgramUniform1f(id, uniforms.cell_size, grid.cell_size);
+   glBindBufferBase(GL_SHADER_STORAGE_BUFFER, scene_parameter_binding, parameter_buffer);
+   glBindBufferBase(GL_SHADER_STORAGE_BUFFER, distance_binding, distance_buffer);
+
+   for (int slab_z = 0; slab_z < grid.size.z; slab_z += slab_layers)
+   {
+      const auto layers = std::min(slab_layers, grid.size.z - slab_z);
+      const auto origin_z = grid.origin.z + static_cast<float>(slab_z) * grid.cell_size;
+      glProgramUniform3f(id, uniforms.origin, grid.origin.x, grid.origin.y, origin_z);
+      glProgramUniform3i(id, uniforms.slab_size, grid.size.x, grid.size.y, layers);
+      glUseProgram(id);
+      glDispatchCompute(groupCount(grid.size.x), groupCount(grid.size.y), groupCount(layers));
+      glUseProgram(0);
+      glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+
+      const auto slab_samples = layer_samples * static_cast<std::size_t>(layers);
+      const auto first_sample = layer_samples * static_cast<std::size_t>(slab_z);
+      glGetNamedBufferSubData(distance_buffer, 0, static_cast<GLsizeiptr>(slab_samples * sizeof(float)), values.data() + first_sample);
    }
 }
 
@@ -170,37 +208,36 @@ bool VolumeSampler::sample(const GeneratedScene& scene, DistanceGrid& grid, std:
    {
       return false;
    }
+   _impl->sampleGrid(compiled_scene->grid_program, compiled_scene->grid_uniforms, grid, grid.values);
+   return true;
+}
 
-   const auto layer_samples = static_cast<std::size_t>(grid.size.x) * static_cast<std::size_t>(grid.size.y);
-   const auto slab_layers = static_cast<int>(std::clamp<std::size_t>(max_slab_samples / layer_samples, 1, grid.size.z));
-   const auto slab_capacity = layer_samples * static_cast<std::size_t>(slab_layers);
-   _impl->reserveDistances(slab_capacity);
-
-   grid.values.resize(layer_samples * static_cast<std::size_t>(grid.size.z));
-
-   const auto program = compiled_scene->grid_program.id();
-   glProgramUniform1f(program, compiled_scene->grid_uniforms.cell_size, grid.cell_size);
-   glBindBufferBase(GL_SHADER_STORAGE_BUFFER, scene_parameter_binding, _impl->parameter_buffer);
-   glBindBufferBase(GL_SHADER_STORAGE_BUFFER, distance_binding, _impl->distance_buffer);
-
-   for (int slab_z = 0; slab_z < grid.size.z; slab_z += slab_layers)
+bool VolumeSampler::sampleObjectIds(const GeneratedScene& scene, DistanceGrid& grid, std::string& error)
+{
+   if ((grid.size.x <= 0) || (grid.size.y <= 0) || (grid.size.z <= 0))
    {
-      const auto layers = std::min(slab_layers, grid.size.z - slab_z);
-      const auto origin_z = grid.origin.z + static_cast<float>(slab_z) * grid.cell_size;
-      glProgramUniform3f(program, compiled_scene->grid_uniforms.origin, grid.origin.x, grid.origin.y, origin_z);
-      glProgramUniform3i(program, compiled_scene->grid_uniforms.slab_size, grid.size.x, grid.size.y, layers);
-      glUseProgram(program);
-      glDispatchCompute(groupCount(grid.size.x), groupCount(grid.size.y), groupCount(layers));
-      glUseProgram(0);
-      glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
-
-      const auto slab_samples = layer_samples * static_cast<std::size_t>(layers);
-      const auto first_sample = layer_samples * static_cast<std::size_t>(slab_z);
-      glGetNamedBufferSubData(
-         _impl->distance_buffer, 0, static_cast<GLsizeiptr>(slab_samples * sizeof(float)), grid.values.data() + first_sample
-      );
+      error = "the grid has no samples";
+      return false;
    }
-
+   auto* compiled_scene = _impl->prepare(scene, error);
+   if (compiled_scene == nullptr)
+   {
+      return false;
+   }
+   auto& program = compiled_scene->object_id_program;
+   if (!program.isValid())
+   {
+      const auto sampler_main = embeddedText("shaders/volumeobjectids.glsl");
+      if (!program.buildCompute({compute_header, scene.code, sampler_main_line, sampler_main}, error))
+      {
+         return false;
+      }
+   }
+   SamplerUniforms uniforms;  //!< the id program has the same uniforms as the distance program
+   uniforms.origin = program.uniformLocation("u_origin");
+   uniforms.cell_size = program.uniformLocation("u_cell_size");
+   uniforms.slab_size = program.uniformLocation("u_slab_size");
+   _impl->sampleGrid(program, uniforms, grid, grid.values);
    return true;
 }
 

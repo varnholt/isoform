@@ -396,10 +396,15 @@ private:
       {
          return hover;
       }
-      // near the drawn outline or near the control polygon: the new point goes where the mouse is on it
+      // near the drawn outline or near the control polygon: the new point goes where the mouse is on it.
+      // A Bezier edge is only picked on its curve; its control points are handles, not places to insert.
       std::vector<Segment> segments = curveSegments(points);
       for (std::size_t i = 0; i < points.size(); ++i)
       {
+         if ((points[i].z == outlinecurve::handle) || (points[(i + 1) % points.size()].z == outlinecurve::handle))
+         {
+            continue;
+         }
          segments.push_back({glm::vec2(points[i]), glm::vec2(points[(i + 1) % points.size()]), static_cast<int>(i)});
       }
       nearest = theme::px(segment_pick_distance);
@@ -432,9 +437,24 @@ private:
          context.outline_point = _hover.point;
          startDragging(context, points, on_plane);
       }
-      else if ((_hover.segment >= 0) && _insert_preview)
+      else if ((_hover.segment >= 0) && _insert_preview && on_plane)
       {
-         const int index = outlineediting::insertAt(points, _hover.segment, snapped(context, *_insert_preview));
+         // The hover and the marker follow the Offset 2D outline, but points are stored on the raw outline.
+         // Find the matching place on the raw edge, so the offset is not applied twice.
+         const int count = static_cast<int>(points.size());
+         const int segment = std::clamp(_hover.segment, 0, count - 1);
+         const int next = (segment + 1) % count;
+         const bool curved = points[static_cast<std::size_t>(next)].z == outlinecurve::handle;
+         const glm::vec2 raw =
+            curved
+               ? *on_plane
+               : snapped(
+                    context,
+                    closestOnSegment(
+                       *on_plane, glm::vec2(points[static_cast<std::size_t>(segment)]), glm::vec2(points[static_cast<std::size_t>(next)])
+                    )
+                 );
+         const int index = outlineediting::insertAt(points, segment, raw);
          if (index >= 0)
          {
             context.outline_point = index;
@@ -552,21 +572,16 @@ int insertAfter(std::vector<glm::vec3>& points, int index)
    {
       return -1;
    }
-   index = std::clamp(index, 0, static_cast<int>(points.size()) - 1);
-   const glm::vec3& from = points[static_cast<std::size_t>(index)];
-   const glm::vec3& to = points[(static_cast<std::size_t>(index) + 1) % points.size()];
-   return insertAt(points, index, 0.5f * (glm::vec2(from) + glm::vec2(to)));
+   return outlinecurve::insertHalfway(points, std::clamp(index, 0, static_cast<int>(points.size()) - 1));
 }
 
 int insertAt(std::vector<glm::vec3>& points, int index, const glm::vec2& position)
 {
-   if (static_cast<int>(points.size()) >= max_list_points)
+   if (points.empty())
    {
       return -1;
    }
-   const int at = std::clamp(index + 1, 0, static_cast<int>(points.size()));
-   points.insert(points.begin() + at, glm::vec3(position, outlinecurve::smooth));
-   return at;
+   return outlinecurve::insertOnEdge(points, index, position);
 }
 
 bool remove(std::vector<glm::vec3>& points, int index)
