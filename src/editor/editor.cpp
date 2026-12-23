@@ -206,7 +206,7 @@ void Editor::frame()
    }
    _shadertoy_dialog.draw(_context);
    _stl_dialog.draw(_context, _sampler);
-   _retopology.draw(_context,_sampler);
+   _retopology.draw(_context, _sampler);
    _print_dialog.draw(_context, _sampler);
    _shortcuts.draw();
    _log.draw();
