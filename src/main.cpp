@@ -27,7 +27,8 @@ const char* const glsl_version = "#version 450 core";
 const char* const layout_file = "layout.ini";
 // Without input the loop sleeps up to this long, so an idle editor costs next to nothing.
 constexpr double idle_wait_seconds = 0.1;
-// helper processes that measure object boxes: a big object's long build does not hold up the small ones
+// helper processes that measure object boxes when ISOFORM_MEASURE_PROCESSES is set: a big object's long build does not
+// hold up the small ones
 constexpr int measuring_processes = 2;
 
 float displayScale(GLFWwindow* window)
@@ -45,9 +46,9 @@ int main(int argc, char** argv)
    {
       return MeasuringProcesses::runHelper();
    }
-   // started first, so they have their contexts by the time the first object is measured; the variable turns them off
-   // to compare frame times
-   if (std::getenv("ISOFORM_MEASURE_HERE") == nullptr)
+   // off by default: with the scene drawn from data the helpers make adding an object slower, not faster (issue #137);
+   // started first when asked for, so they have their contexts by the time the first object is measured
+   if (std::getenv("ISOFORM_MEASURE_PROCESSES") != nullptr)
    {
       MeasuringProcesses::shared().start(measuring_processes);
    }
