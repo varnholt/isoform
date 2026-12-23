@@ -83,6 +83,12 @@ bool contains(const std::string& text, const std::string& part)
    return text.find(part) != std::string::npos;
 }
 
+// a shape is computed by a function it may share with shapes built alike, which gets the shape's id as last argument
+bool callsShape(const std::string& code, int id)
+{
+   return contains(code, ", " + std::to_string(id) + ")");
+}
+
 void dumpForValidation(const std::string& file_name, const std::string& text)
 {
    const auto* folder = std::getenv(dump_folder_variable);
@@ -161,9 +167,10 @@ TEST_CASE(profilesBecomeSolidsThroughTheirLift)
    CHECK(live.errors.empty());
    CHECK(contains(baked.code, "float prof_test_square_sdf2d(vec2 p, float size)"));
    CHECK(contains(baked.code, "vec2 mod_test_shift_warp2d(vec2 p, vec2 offset)"));
-   CHECK(contains(baked.code, "float profile_" + name + "(vec2 p)"));
-   CHECK(contains(baked.code, "float lift_" + name + "(vec3 p, float height)"));
-   CHECK(contains(baked.code, "profile_" + name + "(p.xy)"));
+   CHECK(callsShape(baked.code, id));
+   CHECK(contains(baked.code, "(int b, vec2 p)"));
+   CHECK(contains(baked.code, "(vec3 p, float height, int b)"));
+   CHECK(contains(baked.code, "(b, p.xy)"));
    CHECK(contains(baked.code, "float halfHeight(float h)"));
    CHECK(!contains(baked.code, "float lift(vec3 p)"));
    CHECK(contains(baked.code, "mod_twist_warp("));
@@ -224,9 +231,9 @@ TEST_CASE(objectCodeHoldsOneObjectWhereItSits)
 
    const auto code = generateObjectCode(scene, library, inner);
    CHECK(code.errors.empty());
-   CHECK(contains(code.code, "obj_" + std::to_string(inner) + "("));
+   CHECK(callsShape(code.code, inner));
    CHECK(contains(code.code, "mod_twist_warp("));
-   CHECK(!contains(code.code, "obj_" + std::to_string(sibling) + "("));
+   CHECK(!callsShape(code.code, sibling));
    CHECK(!contains(code.code, "prim_box_sdf"));
    dumpForValidation("object_live.frag", code.code);
 

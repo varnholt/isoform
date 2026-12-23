@@ -634,9 +634,9 @@ TEST_CASE(lightsReachTheShaderWithAShadowLimit)
    CHECK(casters == 2u);
 
    // the object code has no function for the lights, and the hidden light's id is not in the tree
-   CHECK(generated.code.find("float obj_" + std::to_string(sun)) == std::string::npos);
-   CHECK(generated.code.find("float obj_" + std::to_string(hidden)) == std::string::npos);
-   CHECK(generated.code.find("float obj_" + std::to_string(shape)) != std::string::npos);
+   CHECK(generated.code.find(", " + std::to_string(sun) + ")") == std::string::npos);
+   CHECK(generated.code.find(", " + std::to_string(hidden) + ")") == std::string::npos);
+   CHECK(generated.code.find(", " + std::to_string(shape) + ")") != std::string::npos);
 }
 
 TEST_CASE(lightsBeyondTheLimitAreAWarningNotAnError)

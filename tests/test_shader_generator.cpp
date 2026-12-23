@@ -35,6 +35,12 @@ bool contains(const std::string& text, const std::string& part)
    return text.find(part) != std::string::npos;
 }
 
+// a shape is computed by a function it may share with shapes built alike, which gets the shape's id as last argument
+bool callsShape(const std::string& code, int id)
+{
+   return contains(code, ", " + std::to_string(id) + ")");
+}
+
 bool bracketsBalanced(const std::string& code)
 {
    auto braces = 0;
@@ -180,8 +186,8 @@ TEST_CASE(shaderGeneratorStructureChangesChangeTheCode)
    const auto with_cut = generateSceneCode(scene, library, ParameterBinding::Live);
    CHECK(with_modifier.code != with_cut.code);
    const auto cutter = std::to_string(second);
-   CHECK(!contains(with_cut.code, "objs_" + cutter + "("));
-   CHECK(contains(with_cut.code, "s.object_id = " + cutter + ".0;"));
+   CHECK(!contains(with_cut.code, "look_" + cutter + "("));
+   CHECK(contains(with_cut.code, "id = " + cutter + ".0;"));
 
    scene.find(second)->operation = NodeInstance::fromType(*library.find("subtract_smooth"));
    const auto with_smooth_cut = generateSceneCode(scene, library, ParameterBinding::Live);
@@ -243,8 +249,8 @@ TEST_CASE(shaderGeneratorSkipsHiddenObjectsAndDisabledModifiers)
    const auto generated = generateSceneCode(scene, library, ParameterBinding::Baked);
 
    CHECK(generated.errors.empty());
-   CHECK(contains(generated.code, "obj_" + std::to_string(shown) + "("));
-   CHECK(!contains(generated.code, "obj_" + std::to_string(hidden) + "("));
+   CHECK(callsShape(generated.code, shown));
+   CHECK(!callsShape(generated.code, hidden));
    CHECK(!contains(generated.code, "prim_sphere_sdf"));
    CHECK(!contains(generated.code, "mod_ripple_adjust"));
 }
@@ -263,9 +269,9 @@ TEST_CASE(shaderGeneratorReportsUnknownNodeTypes)
    const auto generated = generateSceneCode(scene, library, ParameterBinding::Live);
 
    CHECK(generated.errors.size() == 2);
-   CHECK(contains(generated.code, "obj_" + std::to_string(good) + "("));
-   CHECK(!contains(generated.code, "obj_" + std::to_string(bad_shape) + "("));
-   CHECK(!contains(generated.code, "obj_" + std::to_string(bad_modifier) + "("));
+   CHECK(callsShape(generated.code, good));
+   CHECK(!callsShape(generated.code, bad_shape));
+   CHECK(!callsShape(generated.code, bad_modifier));
 }
 
 TEST_CASE(shaderGeneratorHandlesEmptyScenesAndGroups)
