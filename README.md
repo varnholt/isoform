@@ -300,6 +300,11 @@ It can overlap `finish_ms` or `bounds_ms`. For a separate diagnostic run, set
 draw and swap. These waits change scheduling. Use the default mode for performance
 comparisons. Swap and presentation waits appear on the following frame.
 
+Object boxes are measured in two helper processes (the editor starts itself again with
+`ISOFORM_MEASURING_PROCESS=1`), because NVIDIA's driver finishes each new program inside the first call
+that uses it and holds up the whole process meanwhile. Set `ISOFORM_MEASURE_HERE=1` to measure in the
+editor instead, e.g. to compare frame times.
+
 ## Layout
 
 - `src/core` - scene, node library, shader generation, meshing, exporters (no window, no GPU)

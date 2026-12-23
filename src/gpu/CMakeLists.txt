@@ -20,6 +20,8 @@ add_library(
     latestshaderbuild.h
     materialpreview.cpp
     materialpreview.h
+    measuringprocesses.cpp
+    measuringprocesses.h
     programbuild.cpp
     programbuild.h
     scenebounds.cpp

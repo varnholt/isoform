@@ -8,6 +8,7 @@
 #include <imgui_impl_opengl3.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -16,6 +17,7 @@
 #include "editor/settings.h"
 #include "editor/snapshot.h"
 #include "editor/theme.h"
+#include "gpu/measuringprocesses.h"
 
 namespace
 {
@@ -25,6 +27,8 @@ const char* const glsl_version = "#version 450 core";
 const char* const layout_file = "layout.ini";
 // Without input the loop sleeps up to this long, so an idle editor costs next to nothing.
 constexpr double idle_wait_seconds = 0.1;
+// helper processes that measure object boxes: a big object's long build does not hold up the small ones
+constexpr int measuring_processes = 2;
 
 float displayScale(GLFWwindow* window)
 {
@@ -37,6 +41,16 @@ float displayScale(GLFWwindow* window)
 
 int main(int argc, char** argv)
 {
+   if (MeasuringProcesses::isHelper())
+   {
+      return MeasuringProcesses::runHelper();
+   }
+   // started first, so they have their contexts by the time the first object is measured; the variable turns them off
+   // to compare frame times
+   if (std::getenv("ISOFORM_MEASURE_HERE") == nullptr)
+   {
+      MeasuringProcesses::shared().start(measuring_processes);
+   }
    if (!glfwInit())
    {
       return 1;
