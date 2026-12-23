@@ -117,6 +117,8 @@ def render_scene(
     views: str = "front,side,top,three_quarter",
     size: int = 512,
     grid: bool = False,
+    matcap: str = "",
+    matcap_tint: bool = False,
 ) -> list:
     """Renders a scene with the editor's viewport renderer and returns the images.
 
@@ -125,10 +127,15 @@ def render_scene(
     Also returns the PNG paths, the model's size in mm and any problems.
     Give a scene file path or the scene as JSON text. out_dir defaults to a temporary folder.
     grid: draw the 10 mm floor grid at Z = 0.
+    matcap: colour every surface from a MatCap instead of lights and materials, which shows the form clearly and draws
+    faster: clay_red, white_clay, grey_skin, dark_wax, chrome or toon. matcap_tint tints it with the material colours.
     """
     scene = scene_file(scene_path, scene_json)
     folder = Path(out_dir) if out_dir else Path(tempfile.gettempdir()) / "isoform_mcp" / "renders"
-    _, result = run_cli("render", str(scene), "--out", str(folder), "--views", views, "--size", str(size), *(["--grid"] if grid else []))
+    options = ["--grid"] if grid else []
+    options += ["--matcap", matcap] if matcap else []
+    options += ["--matcap-tint"] if matcap_tint else []
+    _, result = run_cli("render", str(scene), "--out", str(folder), "--views", views, "--size", str(size), *options)
     content = [json.dumps(result, indent=1)]
     for view in result.get("views", []):
         content.append(Image(path=view["path"]))
