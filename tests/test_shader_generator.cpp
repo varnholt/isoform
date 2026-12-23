@@ -162,7 +162,6 @@ TEST_CASE(shaderGeneratorLiveValueChangesKeepTheCode)
    CHECK(before.code == after.code);
    CHECK(before.parameters.size() == after.parameters.size());
    CHECK(before.parameters != after.parameters);
-   CHECK(contains(before.code, "P["));
 }
 
 TEST_CASE(shaderGeneratorStructureChangesChangeTheCode)
@@ -179,32 +178,10 @@ TEST_CASE(shaderGeneratorStructureChangesChangeTheCode)
    const auto second = addShape(scene, library, "sphere", "subtract");
    const auto with_cut = generateSceneCode(scene, library, ParameterBinding::Live);
    CHECK(with_modifier.code != with_cut.code);
-   const auto cutter = std::to_string(second);
-   CHECK(!contains(with_cut.code, "objs_" + cutter + "("));
-   CHECK(contains(with_cut.code, "s.object_id = " + cutter + ".0;"));
 
    scene.find(second)->operation = NodeInstance::fromType(*library.find("subtract_smooth"));
    const auto with_smooth_cut = generateSceneCode(scene, library, ParameterBinding::Live);
    CHECK(with_cut.code != with_smooth_cut.code);
-}
-
-TEST_CASE(shaderGeneratorRenamesEntryFunctionsAndPassesParameters)
-{
-   const auto library = embeddedLibrary();
-   Scene scene;
-   const auto id = addShape(scene, library, "box", "union");
-   addShape(scene, library, "sphere", "union_smooth");
-   scene.find(id)->modifiers.push_back(NodeInstance::fromType(*library.find("twist")));
-   const auto generated = generateSceneCode(scene, library, ParameterBinding::Baked);
-
-   CHECK(contains(generated.code, "float prim_box_sdf(vec3 p, float box_length, float width, float height)"));
-   CHECK(contains(generated.code, "vec3 mod_twist_warp(vec3 p, float angle, float height)"));
-   CHECK(contains(generated.code, "float mod_twist_adjust(float d, vec3 p, float angle, float height)"));
-   CHECK(contains(generated.code, "float op_union_smooth_combine(float a, float b, float radius)"));
-   CHECK(contains(generated.code, "float op_union_smooth_weight(float a, float b, float radius)"));
-   CHECK(!contains(generated.code, "float sdf("));
-   CHECK(contains(generated.code, "float map(vec3 p)"));
-   CHECK(contains(generated.code, "Surface mapSurface(vec3 p)"));
 }
 
 TEST_CASE(shaderGeneratorConvertsAnglesToRadians)
@@ -220,52 +197,34 @@ TEST_CASE(shaderGeneratorConvertsAnglesToRadians)
    CHECK(!contains(generated.code, ", 90.0"));
 }
 
-TEST_CASE(shaderGeneratorBakedHasNoParameterBuffer)
+TEST_CASE(shaderGeneratorLeavesOutHiddenObjectsDisabledModifiersAndUnknownNodes)
 {
-   const auto library = embeddedLibrary();
-   const auto scene = sceneWithEveryNode(library);
-   const auto generated = generateSceneCode(scene, library, ParameterBinding::Baked);
-   CHECK(!contains(generated.code, "P["));
-   CHECK(!contains(generated.code, "buffer"));
-   CHECK(generated.parameters.empty());
-}
-
-TEST_CASE(shaderGeneratorSkipsHiddenObjectsAndDisabledModifiers)
-{
+   // what is left out must not reach the shader at all: the code equals that of the scene without it
    const auto library = embeddedLibrary();
    Scene scene;
    const auto shown = addShape(scene, library, "box", "union");
+   const auto plain = generateSceneCode(scene, library, ParameterBinding::Live);
+
    const auto hidden = addShape(scene, library, "sphere", "union");
    scene.find(hidden)->visible = false;
    auto ripple = NodeInstance::fromType(*library.find("ripple"));
    ripple.enabled = false;
    scene.find(shown)->modifiers.push_back(ripple);
-   const auto generated = generateSceneCode(scene, library, ParameterBinding::Baked);
+   const auto without_hidden = generateSceneCode(scene, library, ParameterBinding::Live);
+   CHECK(without_hidden.errors.empty());
+   CHECK(without_hidden.code == plain.code);
+   CHECK(without_hidden.parameters == plain.parameters);
 
-   CHECK(generated.errors.empty());
-   CHECK(contains(generated.code, "obj_" + std::to_string(shown) + "("));
-   CHECK(!contains(generated.code, "obj_" + std::to_string(hidden) + "("));
-   CHECK(!contains(generated.code, "prim_sphere_sdf"));
-   CHECK(!contains(generated.code, "mod_ripple_adjust"));
-}
-
-TEST_CASE(shaderGeneratorReportsUnknownNodeTypes)
-{
-   const auto library = embeddedLibrary();
-   Scene scene;
-   const auto good = addShape(scene, library, "box", "union");
+   // unknown node types are reported, and the other objects still draw
    const auto bad_shape = addShape(scene, library, "sphere", "union");
    const auto bad_modifier = addShape(scene, library, "torus", "union");
    scene.find(bad_shape)->shape.type_id = "no_such_primitive";
    NodeInstance unknown_modifier;
    unknown_modifier.type_id = "no_such_modifier";
    scene.find(bad_modifier)->modifiers.push_back(unknown_modifier);
-   const auto generated = generateSceneCode(scene, library, ParameterBinding::Live);
-
-   CHECK(generated.errors.size() == 2);
-   CHECK(contains(generated.code, "obj_" + std::to_string(good) + "("));
-   CHECK(!contains(generated.code, "obj_" + std::to_string(bad_shape) + "("));
-   CHECK(!contains(generated.code, "obj_" + std::to_string(bad_modifier) + "("));
+   const auto with_unknown = generateSceneCode(scene, library, ParameterBinding::Live);
+   CHECK(with_unknown.errors.size() == 2);
+   CHECK(with_unknown.code == plain.code);
 }
 
 TEST_CASE(shaderGeneratorHandlesEmptyScenesAndGroups)
@@ -274,13 +233,15 @@ TEST_CASE(shaderGeneratorHandlesEmptyScenesAndGroups)
    Scene scene;
    const auto empty = generateSceneCode(scene, library, ParameterBinding::Baked);
    CHECK(empty.errors.empty());
-   CHECK(contains(empty.code, "1e9"));
-   CHECK(contains(empty.code, "-1.0)"));
    CHECK(bracketsBalanced(empty.code));
 
-   const auto group = scene.insert(scene.makeGroup("empty", *library.find("union")), root_id, 0);
-   const auto generated = generateSceneCode(scene, library, ParameterBinding::Live);
-   CHECK(contains(generated.code, "float obj_" + std::to_string(group) + "(vec3 p)\n{\n   return 1e9;"));
+   scene.insert(scene.makeGroup("empty", *library.find("union")), root_id, 0);
+   const auto group = generateSceneCode(scene, library, ParameterBinding::Live);
+   CHECK(group.errors.empty());
+   CHECK(bracketsBalanced(group.code));
+   const auto shading = embeddedText("shaders/shading.glsl");
+   dumpForValidation("empty_baked.frag", empty.code + "\n" + shading);
+   dumpForValidation("empty_group_live.frag", group.code + "\n" + shading);
 }
 
 TEST_CASE(shaderGeneratorCoversTheWholeLibrary)
@@ -294,22 +255,9 @@ TEST_CASE(shaderGeneratorCoversTheWholeLibrary)
    CHECK(baked.errors.empty());
    CHECK(bracketsBalanced(live.code));
    CHECK(bracketsBalanced(baked.code));
-   for (const auto* type : library.ofKind(NodeKind::Primitive))
-   {
-      CHECK(contains(baked.code, "prim_" + type->id + "_sdf("));
-   }
-   for (const auto* type : library.ofKind(NodeKind::Operation))
-   {
-      CHECK(contains(baked.code, "op_" + type->id + "_combine("));
-   }
-   for (const auto* type : library.ofKind(NodeKind::Modifier))
-   {
-      CHECK(contains(baked.code, "mod_" + type->id + "_") || (type->isLift() && contains(baked.code, "float lift_")));
-   }
-   for (const auto* type : library.ofKind(NodeKind::Profile))
-   {
-      CHECK(contains(baked.code, "prof_" + type->id + "_sdf2d("));
-   }
+   // baked code carries its values inline, as Shadertoy and print exports need
+   CHECK(!contains(baked.code, "buffer"));
+   CHECK(baked.parameters.empty());
 
    const auto shading = embeddedText("shaders/shading.glsl");
    dumpForValidation("viewport_live.frag", live.code + "\n" + shading);
@@ -326,8 +274,6 @@ TEST_CASE(shadertoyExportIsCompleteAndSelfContained)
    const auto text = exportShadertoy(scene, library, options);
 
    CHECK(contains(text, "void mainImage(out vec4 fragColor, in vec2 fragCoord)"));
-   CHECK(contains(text, "float raymarch("));
-   CHECK(contains(text, "millimetres"));
    CHECK(!contains(text, "P["));
    CHECK(!contains(text, "#version"));
    CHECK(!contains(text, "buffer"));

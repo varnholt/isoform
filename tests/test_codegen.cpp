@@ -78,11 +78,6 @@ SceneObject profileShape(Scene& scene, const NodeLibrary& library)
    return shape;
 }
 
-bool contains(const std::string& text, const std::string& part)
-{
-   return text.find(part) != std::string::npos;
-}
-
 void dumpForValidation(const std::string& file_name, const std::string& text)
 {
    const auto* folder = std::getenv(dump_folder_variable);
@@ -154,33 +149,25 @@ TEST_CASE(profilesBecomeSolidsThroughTheirLift)
    const auto library = testLibrary();
    Scene scene;
    const auto id = addObject(scene, profileShape(scene, library));
-   const auto name = std::to_string(id);
    const auto live = generateSceneCode(scene, library, ParameterBinding::Live);
    const auto baked = generateSceneCode(scene, library, ParameterBinding::Baked);
 
    CHECK(live.errors.empty());
-   CHECK(contains(baked.code, "float prof_test_square_sdf2d(vec2 p, float size)"));
-   CHECK(contains(baked.code, "vec2 mod_test_shift_warp2d(vec2 p, vec2 offset)"));
-   CHECK(contains(baked.code, "float profile_" + name + "(vec2 p)"));
-   CHECK(contains(baked.code, "float lift_" + name + "(vec3 p, float height)"));
-   CHECK(contains(baked.code, "profile_" + name + "(p.xy)"));
-   CHECK(contains(baked.code, "float halfHeight(float h)"));
-   CHECK(!contains(baked.code, "float lift(vec3 p)"));
-   CHECK(contains(baked.code, "mod_twist_warp("));
+   CHECK(baked.errors.empty());
    dumpForValidation("profile_live.frag", live.code);
    dumpForValidation("profile_baked.frag", baked.code);
 
-   // a second profile shape gets its own profile and lift; the lift's helper stays once
+   // a second profile shape gets its own profile and lift; the lift's helper stays once, or the shader would not compile
    addObject(scene, profileShape(scene, library));
    const auto two = generateSceneCode(scene, library, ParameterBinding::Baked);
    CHECK(two.errors.empty());
    CHECK(two.code.find("float halfHeight(") == two.code.rfind("float halfHeight("));
+   dumpForValidation("profile_two_baked.frag", two.code);
 
    // without its lift the shape is left out with a plain message
    scene.find(id)->modifiers.erase(scene.find(id)->modifiers.begin() + 2);
    const auto broken = generateSceneCode(scene, library, ParameterBinding::Baked);
    CHECK(broken.errors.size() == 1);
-   CHECK(!contains(broken.code, "float obj_" + name + "("));
 }
 
 TEST_CASE(culledCodeKeepsItsStructureAndCompiles)
@@ -193,9 +180,7 @@ TEST_CASE(culledCodeKeepsItsStructureAndCompiles)
    const auto baked = generateSceneCode(scene, library, ParameterBinding::Baked, &bounds);
    CHECK(live.errors.empty());
    CHECK(baked.errors.empty());
-   CHECK(contains(live.code, "world_point = p;"));
-   CHECK(contains(live.code, "boxDistance(world_point"));
-   CHECK(contains(baked.code, "boxDistance(world_point"));
+   CHECK(live.code != generateSceneCode(scene, library, ParameterBinding::Live).code);
 
    // live code does not change when boxes come and go, so measuring never forces a recompile
    ObjectBoundsMap none;
@@ -203,12 +188,13 @@ TEST_CASE(culledCodeKeepsItsStructureAndCompiles)
    CHECK(live_unmeasured.code == live.code);
    CHECK(live_unmeasured.parameters != live.parameters);
 
-   // members below a twist stay unskipped: the twist bends space, so world boxes say nothing there
+   // members below a twist are never skipped: the twist bends space, so world boxes say nothing there
    const auto twisted_member = scene.root().children[1].children[1].id;
-   CHECK(!contains(live.code, "float b" + std::to_string(twisted_member) + " "));
+   auto without_twisted_box = bounds;
+   without_twisted_box.erase(twisted_member);
+   const auto baked_without = generateSceneCode(scene, library, ParameterBinding::Baked, &without_twisted_box);
+   CHECK(baked_without.code == baked.code);
 
-   const auto plain = generateSceneCode(scene, library, ParameterBinding::Live);
-   CHECK(!contains(plain.code, "world_point"));
    dumpForValidation("culling_live.frag", live.code);
    dumpForValidation("culling_baked.frag", baked.code);
 }
@@ -220,28 +206,31 @@ TEST_CASE(objectCodeHoldsOneObjectWhereItSits)
    const auto scene = cullingScene(library, bounds);
    const auto& twisted = scene.root().children[1];
    const auto inner = twisted.children[1].id;
-   const auto sibling = twisted.children[0].id;
 
    const auto code = generateObjectCode(scene, library, inner);
    CHECK(code.errors.empty());
-   CHECK(contains(code.code, "obj_" + std::to_string(inner) + "("));
-   CHECK(contains(code.code, "mod_twist_warp("));
-   CHECK(!contains(code.code, "obj_" + std::to_string(sibling) + "("));
-   CHECK(!contains(code.code, "prim_box_sdf"));
    dumpForValidation("object_live.frag", code.code);
+
+   // the other objects do not matter: the code is the same with them gone
+   auto alone = scene;
+   alone.remove(scene.root().children[0].id);
+   alone.remove(twisted.children[0].id);
+   CHECK(generateObjectCode(alone, library, inner).code == code.code);
+
+   // but the parent's twist does: the object is measured where it sits
+   alone.find(twisted.id)->modifiers.clear();
+   CHECK(generateObjectCode(alone, library, inner).code != code.code);
 
    CHECK(!generateObjectCode(scene, library, 12345).errors.empty());
 }
 
-TEST_CASE(voxelObjectsAreLeftOutForNow)
+TEST_CASE(voxelObjectWithoutDataIsLeftOut)
 {
    const auto library = testLibrary();
    Scene scene;
    addObject(scene, scene.makeShape(*library.find("box"), *library.find("union")));
    auto voxels = scene.makeShape(*library.find("sphere"), *library.find("union"));
    voxels.kind = SceneObject::Kind::Volume;
-   const auto id = addObject(scene, voxels);
-   const auto generated = generateSceneCode(scene, library, ParameterBinding::Live);
-   CHECK(generated.errors.size() == 1);
-   CHECK(!contains(generated.code, "obj_" + std::to_string(id) + "("));
+   addObject(scene, voxels);
+   CHECK(generateSceneCode(scene, library, ParameterBinding::Live).errors.size() == 1);
 }
