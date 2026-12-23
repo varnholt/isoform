@@ -175,11 +175,14 @@ void RetopologyPanel::start(EditorContext& context, VolumeSampler& sampler)
    _result = {};
    _status.clear();
    _dirty = true;
+   const auto pairing = _method == 3 ? Pairing::QuadFlow : Pairing::Geometric;
    Result initial;
+   const auto budget = static_cast<size_t>(_budget);
+   size_t reserved = 0;
    std::optional<Scene> residual;
    if (_method != 0)
    {
-      residual.emplace(doc.scene());
+      initial.segments = _segments;
       // Split only hard unions. Keep Boolean cutters and deformed groups
       // together so a procedural replacement cannot fill a cut.
       auto collect = [&](auto&& self, SceneObject& part) -> bool
@@ -211,7 +214,7 @@ void RetopologyPanel::start(EditorContext& context, VolumeSampler& sampler)
          {
             return true;
          }
-         auto mesh = profileMesh(part, _segments);
+         auto mesh = profileMesh(part, initial.segments);
          if (!mesh)
          {
             return true;
@@ -236,12 +239,62 @@ void RetopologyPanel::start(EditorContext& context, VolumeSampler& sampler)
          initial.profiles.emplace_back(group ? part.children.front().id : part.id, std::move(*mesh));
          return false;
       };
-      bool transformed = false;
-      for (auto* parent = residual->parentOf(_id); parent; parent = residual->parentOf(parent->id))
+      bool sampled = true;
+      for (;;)
       {
-         transformed |= !parent->modifiers.empty();
+         residual.emplace(doc.scene());
+         initial.profiles.clear();
+         bool transformed = false;
+         for (auto* parent = residual->parentOf(_id); parent; parent = residual->parentOf(parent->id))
+         {
+            transformed |= !parent->modifiers.empty();
+         }
+         sampled = transformed || collect(collect, *residual->find(_id));
+         reserved = 0;
+         for (const auto& part : initial.profiles)
+         {
+            reserved += part.second.faces.size() + std::ranges::count_if(part.second.faces, [](const auto& face) { return face.quad(); });
+         }
+         // Leave room for the sampled surface when reducing an assembly.
+         if (initial.segments <= 8 || reserved <= (sampled ? budget * 2 / 5 : budget))
+         {
+            break;
+         }
+         initial.segments -= 8;
       }
-      const bool sampled = transformed || collect(collect, *residual->find(_id));
+      // At very low budgets the fixed bevels and caps alone can exceed
+      // the limit. Keep the parts separate and reduce their triangulations.
+      const size_t allowance = sampled ? budget * 3 / 5 : budget;
+      if (reserved > allowance)
+      {
+         initial.constrained = true;
+         const size_t original = reserved;
+         reserved = 0;
+         for (auto& part : initial.profiles)
+         {
+            auto mesh = part.second.triangulate();
+            const auto quota = std::max<size_t>(4, mesh.triangleCount() * allowance / original);
+            const auto fit = reduceToBudget(mesh, quota, _angle);
+            if (!fit)
+            {
+               _status = fit.error();
+               return;
+            }
+            auto paired = pairTriangles(mesh, pairing, _angle);
+            if (!paired)
+            {
+               _status = paired.error();
+               return;
+            }
+            reserved += *fit;
+            part.second = std::move(*paired);
+         }
+      }
+      if (reserved + (sampled ? 4 : 0) > budget)
+      {
+         _status = "Budget too small to keep all parts closed. Increase the triangle budget.";
+         return;
+      }
       if (initial.profiles.empty())
       {
          residual.reset();
@@ -289,21 +342,11 @@ void RetopologyPanel::start(EditorContext& context, VolumeSampler& sampler)
       return;
    }
    _stop = std::stop_source{};
-   size_t reserved = 0;
-   for (const auto& part : initial.profiles)
-   {
-      reserved += 2 * part.second.faces.size();
-   }
-   const RemeshSettings settings{
-      static_cast<size_t>(_budget) > reserved + 4 ? static_cast<size_t>(_budget) - reserved : 4,
-      _angle,
-      _passes,
-      _method >= 2 ? _deviation : 0.f,
-      _method == 3
-   };
+   const RemeshSettings settings{budget - reserved, _angle, _passes, _method >= 2 ? _deviation : 0.f, _method == 3};
    _job = std::async(
       std::launch::async,
-      [flow = _method == 3,
+      [budget,
+       pairing,
        cleanup = _method == 1,
        result = std::move(initial),
        grid = std::move(grid),
@@ -340,12 +383,25 @@ void RetopologyPanel::start(EditorContext& context, VolumeSampler& sampler)
             }
             reduced = std::move(flat);
          }
-         auto mixed = pairTriangles(reduced->mesh, flow, settings.feature_angle);
+         if (reduced->mesh.triangleCount() > settings.target_triangles)
+         {
+            result.constrained = true;
+            auto fit = reduceToBudget(reduced->mesh, settings.target_triangles, settings.feature_angle, token);
+            if (!fit)
+            {
+               return std::unexpected(fit.error());
+            }
+         }
+         auto mixed = pairTriangles(reduced->mesh, pairing, settings.feature_angle);
          if (!mixed)
          {
             return std::unexpected(mixed.error());
          }
          result.combine(std::move(*mixed));
+         if (result.mesh->faces.size() + result.quads > budget)
+         {
+            return std::unexpected("Combined mesh exceeds triangle budget.");
+         }
          return result;
       }
    );
@@ -502,7 +558,7 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
 #endif
             const auto tris = _result.mesh->faces.size() - _result.quads;
             const auto runtime = tris + 2 * _result.quads;
-            ImGui::Text("Quads %zu    Triangles %zu    Runtime %zu", _result.quads, tris, runtime);
+            ImGui::Text("Quads %zu    Triangles %zu    Runtime %zu / %d", _result.quads, tris, runtime, _budget);
             if (!_result.profiles.empty())
             {
                ImGui::TextDisabled("%zu profile parts / %zu sampled faces", _result.profiles.size(), _result.sampledFaces);
@@ -519,9 +575,13 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
             {
                ImGui::TextDisabled("Sampled source triangles %zu", _result.source);
             }
-            if (runtime > static_cast<size_t>(_budget))
+            if (!_result.profiles.empty() && _result.segments < _segments)
             {
-               ImGui::TextWrapped("Over budget. Profiles and protected features were retained.");
+               ImGui::TextDisabled("Profile segments reduced to %d for budget.", _result.segments);
+            }
+            if (_result.constrained)
+            {
+               ImGui::TextWrapped("Budget took priority over local error and crease preservation.");
             }
             ImGui::Checkbox("Overlay in viewport", &_overlay);
             ImGui::SliderFloat("Opacity", &_opacity, 0.f, 1.f, "%.2f");

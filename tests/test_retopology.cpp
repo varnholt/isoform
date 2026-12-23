@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 #include <glm/glm.hpp>
+#include <map>
 #include <set>
 #include "check.h"
 #include "core/marchingtetrahedra.h"
@@ -49,6 +50,62 @@ DistanceGrid fixtureGrid(int shape, float step, float shift)
       }
    }
    return grid;
+}
+
+// A closed mesh can still hide a section of the rim inside a quad.
+// Follow only visible edges near the known opening. Integrate the signed
+// turn about its axis so that a small cycle on one side cannot pass.
+bool wrapsBore(const PolygonMesh& mesh, float height, float tolerance)
+{
+   const auto& p = mesh.positions;
+   std::vector<std::vector<uint32_t>> ring(p.size());
+   auto nearRim = [&](glm::vec3 q) { return std::hypot(glm::length(glm::vec2(q)) - 2.37f, q.z - height) <= tolerance; };
+   for (const auto& face : mesh.faces)
+   {
+      const auto& v = face.corners;
+      const int count = face.quad() ? 4 : 3;
+      for (int j = 0; j < count; ++j)
+      {
+         const auto a = v[j], b = v[(j + 1) % count];
+         if (nearRim(p[a]) && nearRim(p[b]) && nearRim((p[a] + p[b]) * 0.5f))
+         {
+            ring[a].push_back(b);
+            ring[b].push_back(a);
+         }
+      }
+   }
+   std::vector<bool> visited(p.size());
+   std::vector<double> phase(p.size());
+   for (uint32_t start = 0; start < p.size(); ++start)
+   {
+      if (visited[start] || ring[start].empty())
+      {
+         continue;
+      }
+      std::vector<uint32_t> todo{start};
+      visited[start] = true;
+      while (!todo.empty())
+      {
+         const auto a = todo.back();
+         todo.pop_back();
+         for (auto b : ring[a])
+         {
+            const glm::dvec2 u(p[a]), v(p[b]);
+            const auto next = phase[a] + std::atan2(u.x * v.y - u.y * v.x, glm::dot(u, v));
+            if (!visited[b])
+            {
+               phase[b] = next;
+               visited[b] = true;
+               todo.push_back(b);
+            }
+            else if (std::abs(next - phase[b]) > 6.)
+            {
+               return true;
+            }
+         }
+      }
+   }
+   return false;
 }
 
 void report(const PolygonMesh& mesh, int shape, float step, float shift, const char* label = "baseline")
@@ -119,6 +176,19 @@ void report(const PolygonMesh& mesh, int shape, float step, float shift, const c
 TEST_CASE(pairOnlyWellShapedNeighbours)
 {
    Mesh m{{{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}}, {0, 1, 2, 0, 2, 3}};
+   FlowConstraints flow;
+   CHECK(pairTriangles(m, Pairing::QuadFlow, 40, &flow).has_value());
+   CHECK(flow.size() == 4);
+   for (size_t i = 0; i < flow.size(); ++i)
+   {
+      CHECK(flow[i].size() == 2);
+      for (const auto& link : flow[i])
+      {
+         CHECK(link.neighbour != (i + 2) % 4);
+         CHECK(std::abs(glm::length(link.across) - 1.f) < 1.e-5f);
+         CHECK(std::abs(glm::dot(link.across, m.positions[i] - m.positions[link.neighbour])) < 1.e-5f);
+      }
+   }
    const auto square = pairTriangles(m);
    CHECK(square && square->faces.size() == 1 && square->faces.front().quad());
    CHECK(square && oriented(square->triangulate()) == oriented(m));
@@ -368,8 +438,8 @@ TEST_CASE(adaptiveDissolvesFlatVerticesBelowBudget)
 TEST_CASE(quadFlowPreservesCreasesAndCoverage)
 {
    Mesh fold{{{0, 0, 0}, {1, 0, 0}, {1, 1, 0.3f}, {0, 1, 0}}, {0, 1, 2, 0, 2, 3}};
-   auto hard = pairTriangles(fold, true, 5);
-   auto soft = pairTriangles(fold, true, 40);
+   auto hard = pairTriangles(fold, Pairing::QuadFlow, 5);
+   auto soft = pairTriangles(fold, Pairing::QuadFlow, 40);
    CHECK(hard && hard->faces.size() == 2);
    CHECK(soft && soft->faces.size() == 1);
    for (int shape = 0; shape < 3; shape++)
@@ -382,12 +452,20 @@ TEST_CASE(quadFlowPreservesCreasesAndCoverage)
       {
          continue;
       }
-      auto flow = pairTriangles(result->mesh, true);
+      auto flow = pairTriangles(result->mesh, Pairing::QuadFlow);
+      auto repeated = pairTriangles(result->mesh, Pairing::QuadFlow);
+      CHECK(flow && repeated && flow->faces == repeated->faces);
+      CHECK(flow && flow->positions == result->mesh.positions);
       CHECK(flow && oriented(flow->triangulate()) == oriented(result->mesh));
       CHECK(std::abs(result->mesh.volume() / original.volume() - 1) < 0.05);
       CHECK(result->mesh.triangleCount() < original.triangleCount());
       if (flow)
       {
+         if (shape == 2)
+         {
+            CHECK(wrapsBore(*flow, 5.31f, grid.cell_size));
+            CHECK(wrapsBore(*flow, -5.31f, grid.cell_size));
+         }
          report(*flow, shape, 1, 0.15f, "flow");
       }
    }
@@ -428,4 +506,126 @@ TEST_CASE(quadFlowLimitsFansOnRoundedPanels)
    );
    CHECK(*std::max_element(degree.begin(), degree.end()) <= 12);
    CHECK(thin * 20 < mesh.triangleCount());
+}
+
+TEST_CASE(quadFlowGradesSpacingOnMirroredGrips)
+{
+   auto grid = fixtureGrid(0, 0.75f, 0.15f);
+   size_t index = 0;
+   for (int z = 0; z < grid.size.z; z++)
+   {
+      for (int y = 0; y < grid.size.y; y++)
+      {
+         for (int x = 0; x < grid.size.x; x++)
+         {
+            const auto p = grid.origin + grid.cell_size * glm::vec3(x, y, z);
+            const auto q = glm::abs(glm::vec3(std::abs(p.x) - 5.8f, p.y, p.z)) - glm::vec3(1.25f, 6.f, 1.f);
+            grid.values[index++] = glm::length(glm::max(q, 0.f)) + std::min(0.f, std::max({q.x, q.y, q.z})) - 2.65f;
+         }
+      }
+   }
+   const auto source = polygonize(grid);
+   auto reduced = remesh(grid, {3600, 40, 2, 0.25f, true}, source);
+   CHECK(reduced && reduced->mesh.isWatertight());
+   if (!reduced)
+   {
+      return;
+   }
+   CHECK(std::abs(reduced->mesh.volume() / source.volume() - 1) < 0.05);
+   const auto paired = pairTriangles(reduced->mesh, Pairing::QuadFlow);
+   CHECK(paired.has_value());
+   if (!paired)
+   {
+      return;
+   }
+   std::map<std::pair<uint32_t, uint32_t>, std::pair<double, bool>> edges;
+   std::array<std::vector<double>, 2> ratios;
+   for (const auto& f : paired->faces)
+   {
+      const auto& v = f.corners;
+      const auto& p = paired->positions;
+      const auto area = [&](int a, int b) { return glm::length(glm::cross(p[v[a]] - p[v[0]], p[v[b]] - p[v[0]])); };
+      const double size = area(1, 2) + (f.quad() ? area(2, 3) : 0);
+      CHECK(size > 0);
+      const int count = f.quad() ? 4 : 3;
+      for (int i = 0; i < count; i++)
+      {
+         const auto a = v[i], b = v[(i + 1) % count];
+         CHECK((p[a].x > 0) == (p[b].x > 0));
+         auto [it, added] = edges.emplace(std::minmax(a, b), std::pair{size, f.quad()});
+         if (!added && it->second.second != f.quad())
+         {
+            const double other = it->second.first;
+            ratios[p[a].x > 0].push_back(std::max(size, other) / std::min(size, other));
+         }
+      }
+   }
+   // Use polygon edges only. Hidden diagonals can mask a break in a row.
+   std::vector<std::vector<glm::vec3>> directions(paired->positions.size());
+   for (const auto& entry : edges)
+   {
+      const auto [a, b] = entry.first;
+      const auto u = glm::normalize(paired->positions[a] - paired->positions[b]);
+      directions[a].push_back(u);
+      directions[b].push_back(-u);
+   }
+   std::array<std::vector<float>, 2> turns;
+   for (size_t i = 0; i < directions.size(); ++i)
+   {
+      for (auto u : directions[i])
+      {
+         float best = 1;
+         for (auto v : directions[i])
+         {
+            best = std::min(best, glm::dot(u, v));
+         }
+         turns[paired->positions[i].x > 0].push_back(glm::degrees(std::acos(std::clamp(-best, -1.f, 1.f))));
+      }
+   }
+   for (auto& side : turns)
+   {
+      CHECK(!side.empty());
+      if (side.empty())
+      {
+         continue;
+      }
+      std::sort(side.begin(), side.end());
+      std::printf("grip median turn %.3f degrees\n", side[side.size() / 2]);
+      CHECK(side[side.size() / 2] < 16.f);
+   }
+   for (auto& side : ratios)
+   {
+      CHECK(!side.empty());
+      if (side.empty())
+      {
+         continue;
+      }
+      std::sort(side.begin(), side.end());
+      const double p95 = side[(side.size() * 95 - 1) / 100];
+      std::printf("grip mixed ratio p95 %.3f\n", p95);
+      CHECK(p95 < 6.);
+   }
+}
+
+TEST_CASE(runtimeBudgetIsACeiling)
+{
+   const auto grid = fixtureGrid(1, 1.f, 0.15f);
+   auto mesh = polygonize(grid);
+   const auto count = mesh.triangleCount();
+   auto unchanged = reduceToBudget(mesh, count + 100, 40.f);
+   CHECK(unchanged && *unchanged == count);
+   for (size_t budget : {1001, 500, 200})
+   {
+      auto fit = reduceToBudget(mesh, budget, 40.f);
+      CHECK(fit && *fit <= budget && *fit == mesh.triangleCount());
+      CHECK(mesh.isWatertight() && mesh.volume() > 0);
+      auto paired = pairTriangles(mesh, Pairing::QuadFlow);
+      CHECK(paired && paired->triangulate().triangleCount() <= budget);
+   }
+   CHECK(!reduceToBudget(mesh, 3, 40.f));
+   std::stop_source stop;
+   stop.request_stop();
+   CHECK(!reduceToBudget(mesh, 50, 40.f, stop.get_token()));
+   mesh.indices[0] = static_cast<uint32_t>(mesh.positions.size());
+   CHECK(!reduceToBudget(mesh, 100, 40.f));
 }

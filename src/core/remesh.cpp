@@ -5,6 +5,7 @@
 #include <glm/glm.hpp>
 #include <map>
 #include <optional>
+#include "core/retopology.h"
 
 namespace
 {
@@ -264,7 +265,33 @@ bool balancedStar(const Mesh& mesh, const Adjacency& adj, Id from, Id to, float 
    return true;
 }
 
-size_t collapse(Mesh& m, const DistanceGrid& g, RemeshSettings settings, float minimum)
+// Keep existing endpoints on the source surface. Removing a corner costs
+// more than removing a sample along a crease, even on a short edge.
+float budgetCost(const Mesh& mesh, const Adjacency& adj, Id from, Id to)
+{
+   const auto& v = adj.vertices[from];
+   const auto delta = mesh.positions[to] - mesh.positions[from];
+   const float length2 = glm::dot(delta, delta);
+   float cost = 0.01f * length2;
+   for (auto t : v.faces)
+   {
+      const float d = glm::dot(delta, adj.normals[t]);
+      cost += d * d;
+   }
+   if (v.locked)
+   {
+      if (v.creases.size() != 2 || (v.creases[0] != to && v.creases[1] != to))
+      {
+         return cost + 16.f * length2;
+      }
+      const auto other = mesh.positions[v.creases[0] == to ? v.creases[1] : v.creases[0]] - mesh.positions[from];
+      const auto cross = glm::cross(delta, other);
+      cost += 4.f * glm::dot(cross, cross) / std::max(1e-12f, glm::dot(other, other));
+   }
+   return cost;
+}
+
+size_t collapse(Mesh& m, const DistanceGrid& g, RemeshSettings settings, float minimum, bool budgetOnly = false)
 {
    Adjacency adj(m, settings.feature_angle);
    auto& p = m.positions;
@@ -274,6 +301,16 @@ size_t collapse(Mesh& m, const DistanceGrid& g, RemeshSettings settings, float m
    for (auto& e : adj.edges)
    {
       const auto delta = p[e.b] - p[e.a];
+      if (budgetOnly)
+      {
+         const float ab = budgetCost(m, adj, e.a, e.b), ba = budgetCost(m, adj, e.b, e.a);
+         if (ab < ba)
+         {
+            std::swap(e.a, e.b);
+         }
+         e.cost = std::min(ab, ba);
+         continue;
+      }
       if (adaptive)
       {
          const auto ab = planeError(m, adj, e.a, e.b, flat);
@@ -349,7 +386,24 @@ size_t collapse(Mesh& m, const DistanceGrid& g, RemeshSettings settings, float m
       {
          continue;
       }
-      if (adaptive)
+      if (budgetOnly)
+      {
+         if (!linkValid(m, adj, a, b))
+         {
+            continue;
+         }
+         auto valid = [&](Id from, Id to)
+         { return safeMove(m, adj, from, to, p[to]) && (minimum == 0 || balancedStar(m, adj, from, to, minimum)); };
+         if (!valid(b, a))
+         {
+            if (!valid(a, b) || budgetCost(m, adj, a, b) > cost * 2.f)
+            {
+               continue;
+            }
+            std::swap(a, b);
+         }
+      }
+      else if (adaptive)
       {
          if (!linkValid(m, adj, a, b))
          {
@@ -484,6 +538,428 @@ size_t improveDiagonals(Mesh& m, float angle, float tolerance)
       ++flips;
    }
    return flips;
+}
+
+// Compare areas in log space so a 2:1 change costs the same at any
+// scale. Recompute the incident triangles after each accepted vertex move.
+struct Spacing
+{
+   float energy = 0;
+   float worst = 1;
+};
+
+Spacing spacing(const Mesh& mesh, const Vertex& vertex, Id id, V point)
+{
+   Spacing result;
+   float mean = 0;
+   int count = 0;
+   for (auto t : vertex.faces)
+   {
+      const auto* v = mesh.indices.data() + 3 * t;
+      auto pos = [&](Id i) { return i == id ? point : mesh.positions[i]; };
+      const auto a = pos(v[0]), b = pos(v[1]), c = pos(v[2]);
+      const float area = glm::length(normal(a, b, c));
+      if (!(area > 0))
+      {
+         return {INFINITY, 0};
+      }
+      const float logArea = std::log(area);
+      const float delta = logArea - mean;
+      mean += delta / float(++count);
+      const float quality = triangleQuality(a, b, c);
+      result.energy += delta * (logArea - mean) + 2.f * (1.f - std::sqrt(12.f) * quality);
+      result.worst = std::min(result.worst, quality);
+   }
+   return result;
+}
+
+// Match only mutual continuations on the polygon boundary. A diagonal
+// hidden by pairing must never compete with the visible edge of a strip.
+struct Span
+{
+   Id a, middle, b;
+};
+
+struct AreaPair
+{
+   // The paired mesh owns these faces throughout relaxation.
+   const PolygonFace* first;
+   const PolygonFace* second;
+};
+
+struct RowConstraints
+{
+   std::vector<Span> spans;
+   std::vector<AreaPair> pairs;
+   std::vector<std::array<Id, 4>> quads;
+};
+
+std::vector<RowConstraints> traceRows(const PolygonMesh& mesh, float crease)
+{
+   const auto& p = mesh.positions;
+   std::vector<std::vector<Id>> ring(p.size());
+   std::vector<RowConstraints> rows(p.size());
+   // Register a shared edge once with every vertex that can change
+   // either polygon's area. Never compare across a deliberate crease.
+   std::map<std::pair<Id, Id>, const PolygonFace*> sides;
+   const float threshold = std::cos(glm::radians(crease));
+   auto faceNormal = [&](const PolygonFace& face)
+   {
+      const auto& v = face.corners;
+      return glm::normalize(glm::cross(p[v[2]] - p[v[0]], p[v[3]] - p[v[1]]));
+   };
+   for (const auto& face : mesh.faces)
+   {
+      const auto& v = face.corners;
+      const int count = face.quad() ? 4 : 3;
+      for (int j = 0; j < count; ++j)
+      {
+         auto [it, added] = sides.emplace(std::minmax(v[j], v[(j + 1) % count]), &face);
+         if (!added && glm::dot(faceNormal(face), faceNormal(*it->second)) > threshold)
+         {
+            const AreaPair pair{&face, it->second};
+            for (int k = 0; k < count; ++k)
+            {
+               rows[v[k]].pairs.push_back(pair);
+            }
+            const auto& other = *it->second;
+            for (int k = 0; k < (other.quad() ? 4 : 3); ++k)
+            {
+               auto x = other.corners[k];
+               if (x != v[j] && x != v[(j + 1) % count])
+               {
+                  rows[x].pairs.push_back(pair);
+               }
+            }
+         }
+         // The surface is closed, so each outgoing half-edge occurs once.
+         ring[v[j]].push_back(v[(j + 1) % count]);
+         if (face.quad())
+         {
+            rows[v[j]].quads.push_back(v);
+         }
+      }
+   }
+   for (Id i = 0; i < p.size(); ++i)
+   {
+      // Avoid quadratic work at exceptional high-valence poles.
+      if (ring[i].size() > maxFan)
+      {
+         continue;
+      }
+      const auto opposite = [&](Id a)
+      {
+         const auto axis = glm::normalize(p[a] - p[i]);
+         // Allow about 35 degrees of curvature between successive edges.
+         float best = -0.82f;
+         Id result = i;
+         for (auto b : ring[i])
+         {
+            const float dot = glm::dot(axis, glm::normalize(p[b] - p[i]));
+            if (dot < best)
+            {
+               best = dot;
+               result = b;
+            }
+         }
+         return result;
+      };
+      for (auto a : ring[i])
+      {
+         const auto b = opposite(a);
+         if (b != i && a < b && opposite(b) == a)
+         {
+            // Moving either end can undo the straightening at the centre.
+            for (auto j : {a, i, b})
+            {
+               rows[j].spans.push_back({a, i, b});
+            }
+         }
+      }
+   }
+   return rows;
+}
+
+float rowEnergy(const Mesh& mesh, const RowConstraints& row, Id id, V point)
+{
+   const auto pos = [&](Id i) { return i == id ? point : mesh.positions[i]; };
+   float energy = 0;
+   auto area = [&](const PolygonFace& face)
+   {
+      const auto& v = face.corners;
+      auto a = pos(v[0]), c = pos(v[2]);
+      float result = glm::length(normal(a, pos(v[1]), c));
+      if (face.quad())
+      {
+         result += glm::length(normal(a, c, pos(v[3])));
+      }
+      return result;
+   };
+   for (const auto& pair : row.pairs)
+   {
+      const float a = area(*pair.first), b = area(*pair.second);
+      // Ignore gradual transitions. Saturate the penalty at a large
+      // mismatch so broad planes do not pull small detail off its rim.
+      if (!(a > 0 && b > 0))
+      {
+         return INFINITY;
+      }
+      const float excess = std::max(0.f, 1.f - 4.f * std::min(a, b) / std::max(a, b));
+      energy += 100.f * excess * excess;
+   }
+   for (auto [a, middle, b] : row.spans)
+   {
+      const auto u = pos(a) - pos(middle), v = pos(b) - pos(middle);
+      const float la = glm::length(u), lb = glm::length(v);
+      if (!(la > 0 && lb > 0))
+      {
+         return INFINITY;
+      }
+      const float ratio = (la - lb) / (la + lb);
+      const float imbalance = ratio * ratio;
+      // The normalized midpoint error contains both bending and length
+      // imbalance. Subtract the collinear part to weight them separately.
+      const auto offset = (u + v) / (la + lb);
+      const float bend = glm::dot(offset, offset) - imbalance;
+      // Prefer low bend while allowing gradual changes of scale. The quadratic
+      // term in imbalance discourages abrupt jumps on otherwise straight rows.
+      energy += 350.f * bend + 10.f * imbalance + 150.f * imbalance * imbalance;
+   }
+   for (const auto& q : row.quads)
+   {
+      std::array<V, 4> edges;
+      for (int j = 0; j < 4; ++j)
+      {
+         const auto edge = pos(q[(j + 1) % 4]) - pos(q[j]);
+         const auto length = glm::length(edge);
+         if (!(length > 0))
+         {
+            return INFINITY;
+         }
+         edges[j] = edge / length;
+      }
+      // A fourth power mainly penalizes the most skewed corners.
+      for (int j = 0; j < 4; ++j)
+      {
+         const float cosine = glm::dot(edges[j], edges[(j + 1) % 4]);
+         energy += 80.f * cosine * cosine * cosine * cosine;
+      }
+   }
+   return energy;
+}
+
+size_t balanceSpacing(
+   Mesh& mesh,
+   const DistanceGrid& grid,
+   const RemeshSettings& settings,
+   const std::vector<V>& original,
+   const Adjacency& adj,
+   const FlowConstraints& flow,
+   const std::vector<RowConstraints>& rows
+)
+{
+   const float limit = 1.5f * grid.cell_size;
+   size_t moved = 0;
+   for (Id i = 0; i < mesh.positions.size(); ++i)
+   {
+      const auto& vertex = adj.vertices[i];
+      if (vertex.neighbours.empty())
+      {
+         continue;
+      }
+      auto& p = mesh.positions[i];
+      if (vertex.locked)
+      {
+         // Slide along an unbranched, nearly straight crease. Leave
+         // corners, junctions and the end points of a feature fixed.
+         if (vertex.creases.size() != 2)
+         {
+            continue;
+         }
+         const auto a = mesh.positions[vertex.creases[0]], b = mesh.positions[vertex.creases[1]];
+         const auto u = a - p, v = b - p;
+         if (glm::dot(u, v) >= -0.995f * glm::length(u) * glm::length(v))
+         {
+            continue;
+         }
+         const auto axis = glm::normalize(b - a);
+         const float step = glm::dot((u + v) * 0.5f, axis);
+         if (std::abs(step) < 0.0001f * grid.cell_size)
+         {
+            continue;
+         }
+         const auto before = spacing(mesh, vertex, i, p);
+         for (float scale : {0.7f, 0.35f, 0.175f})
+         {
+            const auto q = p + axis * std::clamp(scale * step, -limit, limit);
+            const auto shift = q - original[i];
+            if (glm::length(shift) > limit || !safeMove(mesh, adj, i, i, q))
+            {
+               continue;
+            }
+            if (std::ranges::any_of(
+                   vertex.faces,
+                   [&](size_t t)
+                   { return std::abs(glm::dot(shift, adj.normals[t])) > std::min(settings.deviation, 0.05f * grid.cell_size); }
+                ))
+            {
+               continue;
+            }
+            const auto after = spacing(mesh, vertex, i, q);
+            if (after.worst >= std::min(0.12f, before.worst) && after.energy < before.energy)
+            {
+               p = q;
+               ++moved;
+               break;
+            }
+         }
+         continue;
+      }
+      const auto surface = sample(grid, p);
+      if (!surface || glm::length(surface->gradient) < 0.25f)
+      {
+         continue;
+      }
+      const auto n = glm::normalize(surface->gradient);
+      // Try both the neighbour average and the patch centroid. The latter
+      // pulls the shared vertex towards larger triangles.
+      V uniform(0), weighted(0);
+      float total = 0;
+      for (auto t : vertex.faces)
+      {
+         const auto* v = mesh.indices.data() + 3 * t;
+         const auto a = mesh.positions[v[0]] - p, b = mesh.positions[v[1]] - p, c = mesh.positions[v[2]] - p;
+         const float area = glm::length(normal(a, b, c));
+         weighted += area * (a + b + c);
+         total += area;
+      }
+      if (!(total > 0))
+      {
+         continue;
+      }
+      weighted /= 3.f * total;
+      for (auto j : vertex.neighbours)
+      {
+         uniform += mesh.positions[j] - p;
+      }
+      uniform /= float(vertex.neighbours.size());
+      // Near junctions, opposing edges on the two sides of a cut can
+      // belong to different runs. Give the field fit more weight and limit displacement there.
+      const bool freeStrip =
+         !rows.empty() &&
+         std::count_if(vertex.neighbours.begin(), vertex.neighbours.end(), [&](Id j) { return adj.vertices[j].locked; }) < 2;
+      V correction(0);
+      float count = 0;
+      auto energy = [&](V point)
+      {
+         auto value = spacing(mesh, vertex, i, point);
+         if (!flow.empty())
+         {
+            for (const auto& link : flow[i])
+            {
+               const auto edge = mesh.positions[link.neighbour] - point;
+               const float error = glm::dot(edge, link.across);
+               value.energy += 10.f * error * error / std::max(glm::dot(edge, edge), 1.e-12f);
+            }
+         }
+         if (!rows.empty())
+         {
+            value.energy += (freeStrip ? 1.f : 0.2f) * rowEnergy(mesh, rows[i], i, point);
+         }
+         return value;
+      };
+      if (!flow.empty())
+      {
+         for (const auto& link : flow[i])
+         {
+            correction += link.across * glm::dot(mesh.positions[link.neighbour] - p, link.across);
+            ++count;
+         }
+         correction *= 2.f / std::max(count, 2.f);
+      }
+      auto best = energy(p);
+      V midpoint(0), descent(0);
+      if (!rows.empty() && !rows[i].spans.empty())
+      {
+         for (auto [a, middle, b] : rows[i].spans)
+         {
+            if (middle == i)
+            {
+               midpoint += 0.5f * ((mesh.positions[a] - p) + (mesh.positions[b] - p));
+            }
+         }
+         // Estimate a downhill step per coordinate. Project and validate it
+         // exactly as for the centroid proposals below.
+         const float h = 0.01f * grid.cell_size;
+         for (int k = 0; k < 3; ++k)
+         {
+            V step(0);
+            step[k] = h;
+            const float plus = energy(p + step).energy, minus = energy(p - step).energy;
+            const float floor = 0.00001f * std::max(1.f, best.energy);
+            descent[k] = 0.5f * h * (minus - plus) / std::max(floor, plus + minus - 2 * best.energy);
+         }
+         if (!std::isfinite(glm::length(descent)))
+         {
+            descent = V(0);
+         }
+      }
+      V candidate = p;
+      for (auto delta : {uniform, weighted, correction, midpoint, descent})
+      {
+         delta -= n * glm::dot(delta, n);
+         const float length = glm::length(delta);
+         if (length < 0.0001f * grid.cell_size)
+         {
+            continue;
+         }
+         // Permit longer slides only on smooth strips. Test the path
+         // through the distance grid as well as the incident face planes.
+         const float travel = freeStrip ? 2.f * limit : limit;
+         delta *= std::min(0.8f, travel / length);
+         for (float scale : {1.f, 0.5f, 0.25f, 0.125f})
+         {
+            const auto q = project(grid, p + scale * delta);
+            if (!q || glm::distance(*q, original[i]) > travel || !safeMove(mesh, adj, i, i, *q))
+            {
+               continue;
+            }
+            const auto shift = *q - original[i];
+            // Bound displacement against each original face plane across
+            // all passes, while allowing longer motion along a flat strip.
+            if (std::ranges::any_of(vertex.faces, [&](size_t t) { return std::abs(glm::dot(shift, adj.normals[t])) > settings.deviation; }))
+            {
+               continue;
+            }
+            const auto mid = sample(grid, original[i] + 0.5f * shift);
+            if (!mid || std::abs(mid->value) > settings.deviation)
+            {
+               continue;
+            }
+            if (glm::length(shift) > limit)
+            {
+               const auto early = sample(grid, original[i] + 0.25f * shift);
+               const auto late = sample(grid, original[i] + 0.75f * shift);
+               if (!early || !late || std::abs(early->value) > settings.deviation || std::abs(late->value) > settings.deviation)
+               {
+                  continue;
+               }
+            }
+            auto trial = energy(*q);
+            if (trial.energy < best.energy && trial.worst >= std::min(0.12f, best.worst))
+            {
+               best = trial;
+               candidate = *q;
+            }
+         }
+      }
+      if (candidate != p)
+      {
+         p = candidate;
+         ++moved;
+      }
+   }
+   return moved;
 }
 
 size_t relax(Mesh& m, const DistanceGrid& g, float angle, float deviation)
@@ -675,6 +1151,78 @@ std::expected<RemeshResult, std::string> remesh(const DistanceGrid& g, RemeshSet
          }
       }
    }
+   if (settings.optimize_diagonals && settings.deviation > 0 && settings.relaxation_passes > 0)
+   {
+      // Topology stays fixed. Preserve the same creases and reference normals.
+      const Adjacency reference(mesh, settings.feature_angle);
+      const auto original = mesh.positions;
+      FlowConstraints flow;
+      for (int pass = 0; pass < settings.relaxation_passes; ++pass)
+      {
+         if (stop.stop_requested())
+         {
+            return std::unexpected("Cancelled");
+         }
+         moves += balanceSpacing(mesh, g, settings, original, reference, flow, {});
+      }
+      // Fit the visible edges only after spacing has settled. Keep the
+      // original displacement limits across both stages.
+      if (auto paired = pairTriangles(mesh, Pairing::QuadFlow, settings.feature_angle, &flow))
+      {
+         const auto rows = traceRows(*paired, settings.feature_angle);
+         for (int pass = 0; pass < 3 * std::min(2, settings.relaxation_passes); ++pass)
+         {
+            if (stop.stop_requested())
+            {
+               return std::unexpected("Cancelled");
+            }
+            moves += balanceSpacing(mesh, g, settings, original, reference, flow, rows);
+         }
+      }
+   }
    const bool reached = mesh.triangleCount() <= settings.target_triangles;
    return RemeshResult{std::move(mesh), reached, collapses, moves};
+}
+
+std::expected<size_t, std::string> reduceToBudget(Mesh& mesh, size_t budget, float crease, std::stop_token stop)
+{
+   if (stop.stop_requested())
+   {
+      return std::unexpected("Cancelled");
+   }
+   if (!mesh.isWatertight() || std::ranges::any_of(mesh.indices, [&](Id i) { return i >= mesh.positions.size(); }))
+   {
+      return std::unexpected("Expected closed indexed geometry for budget reduction.");
+   }
+   if (mesh.triangleCount() <= budget)
+   {
+      return mesh.triangleCount();
+   }
+   if (budget < 4)
+   {
+      return std::unexpected("A closed mesh needs at least four triangles.");
+   }
+   const RemeshSettings settings{budget, crease, 0};
+   float quality = preferredQuality;
+   while (mesh.triangleCount() > budget)
+   {
+      if (stop.stop_requested())
+      {
+         return std::unexpected("Cancelled");
+      }
+      if (collapse(mesh, {}, settings, quality, true))
+      {
+         continue;
+      }
+      if (quality == 0)
+      {
+         return std::unexpected("Cannot reach the triangle budget without breaking the mesh. Increase the budget.");
+      }
+      quality = 0;
+   }
+   if (!mesh.isWatertight())
+   {
+      return std::unexpected("Budget reduction did not preserve the closed surface.");
+   }
+   return mesh.triangleCount();
 }

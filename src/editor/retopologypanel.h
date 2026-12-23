@@ -24,6 +24,8 @@ private:
       size_t sampledFaces = 0, sampledVertices = 0;
       void combine(PolygonMesh sampled);
       bool fallback = false;
+      bool constrained = false;
+      int segments = 0;
    };
    using Outcome = std::expected<Result, std::string>;
    std::future<Outcome> _job;

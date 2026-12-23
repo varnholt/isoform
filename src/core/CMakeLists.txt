@@ -35,6 +35,8 @@ add_library(
     surfacenets.h
     remesh.cpp
     remesh.h
+    quadband.cpp
+    quadband.h
     retopology.cpp
     retopology.h
     mesh.h
