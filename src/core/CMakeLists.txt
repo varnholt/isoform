@@ -74,6 +74,8 @@ add_library(
     sculptlayers.h
     sculptmask.cpp
     sculptmask.h
+    sculptpaint.cpp
+    sculptpaint.h
     scenecheck.cpp
     scenecheck.h
     scenejson.cpp

@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <glm/vec3.hpp>
 #include <memory>
+#include <vector>
 
 #include "core/bounds.h"
 #include "core/scene.h"
@@ -83,6 +84,25 @@ BrushMask brushMask(const SparseGrid<std::uint8_t>& grid, const VoxelVolume& vol
 /// \brief returns the distance between dabs along a stroke.
 float dabSpacing(const BrushSettings& settings);
 
+/// \brief returns the factors that mirror a point across the object's planes the symmetry asks for, the identity
+/// (1, 1, 1) first.
+std::vector<glm::vec3> mirrorFactors(const glm::bvec3& symmetry);
+
+/// \brief places dabs at even steps along the path of a brush that paints (a mask, colour) instead of shaping.
+class DabPath
+{
+public:
+   explicit DabPath(float spacing);
+
+   /// \brief moves the brush to a point and returns the dabs placed on the way; the first call places one there.
+   std::vector<glm::vec3> moveTo(const glm::vec3& point);
+
+private:
+   float _spacing;
+   bool _started = false;
+   glm::vec3 _last{0.0f};
+};
+
 /// \brief applies one dab and its mirrored copies.
 /// \param stroke_start the volume when the stroke began: Move always works from it, so dragging back undoes the drag
 /// \return the new volume with a new revision; it is grown first when an adding brush reaches the border of the grid
@@ -141,10 +161,11 @@ Scene objectSpaceScene(const SceneObject& object, const NodeLibrary& library);
 SceneObject sculptObjectFrom(const SceneObject& original, std::shared_ptr<const VoxelVolume> volume, const NodeLibrary& library);
 
 /// \brief makes a finished stroke part of a sculpt object: before is the volume the stroke started from, after the one
-/// it left. The stroke goes into the active layer, and a grid the stroke grew carries the layers and the mask along.
+/// it left. The stroke goes into the active layer, and a grid the stroke grew carries the layers, the mask and the
+/// painted colour along.
 void commitStroke(SceneObject& object, const VoxelVolume& before, std::shared_ptr<const VoxelVolume> after);
 
-/// \brief samples a sculpt object's volume and layers again with another cell size; the mask is cleared.
+/// \brief samples a sculpt object's volume, layers, mask and painted colour again with another cell size.
 void resampleObject(SceneObject& object, float cell_size);
 
 /// \brief returns the volume sampled again with another cell size over the same box (more or less detail).

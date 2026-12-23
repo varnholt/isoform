@@ -173,6 +173,10 @@ def sculpt_part(
     mask: str = "",
     mask_stroke: str = "",
     mask_erase: bool = False,
+    color: str = "",
+    paint: str = "",
+    paint_stroke: str = "",
+    paint_erase: bool = False,
 ) -> dict:
     """Sculpts a part like the editor's Sculpt tool and saves the result to out_path.
 
@@ -189,7 +193,11 @@ def sculpt_part(
     mask (before the stroke, separated by ";", in order): invert, clear, blur, cavity, edges, facing:x,y,z (the surface
     facing that world direction). mask_stroke: world points along which a mask is painted with the brush's radius and
     strength (mask_erase: erased instead), also before the stroke. Masked parts are protected from the stroke.
-    Returns the grid size, the time taken, the number of dabs, the part's layers and masked_share (0..1 of the surface). Render out_path with render_scene to see it.
+    color: "r,g,b" (0..1, the same values as a material colour) for painting. paint: "fill" (the whole surface) or
+    "clear". paint_stroke: world points along which color is painted with the brush's radius and strength
+    (paint_erase: wiped off). Painting also runs before the stroke; masked parts keep their paint.
+    Returns the grid size, the time taken, the number of dabs, the part's layers, masked_share and painted_share
+    (0..1 of the surface). Render out_path with render_scene to see it.
     """
     arguments = ["sculpt", scene_path, "--part", str(part_id), "--out", out_path, "--brush", brush]
     arguments += ["--radius", str(radius), "--strength", str(strength), "--falloff", falloff]
@@ -202,6 +210,13 @@ def sculpt_part(
     if mask_stroke:
         erase = ["--invert"] if mask_erase else []
         arguments += erase + ["--mask-stroke", mask_stroke] + erase
+    if color:
+        arguments += ["--color", color]
+    if paint:
+        arguments += ["--paint", paint]
+    if paint_stroke:
+        erase = ["--invert"] if paint_erase else []
+        arguments += erase + ["--paint-stroke", paint_stroke] + erase
     if invert:
         arguments.append("--invert")
     if layer:

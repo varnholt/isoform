@@ -41,14 +41,6 @@ std::size_t sampleOffset(const glm::ivec3& local)
    return static_cast<std::size_t>(local.x + brick * (local.y + brick * local.z));
 }
 
-/// \brief true when one of the brick's samples lies within the band around the surface.
-bool nearSurface(const VoxelVolume& volume, std::size_t index)
-{
-   const float band = surface_band_cells * volume.cell_size;
-   const auto& values = *volume.bricks[index];
-   return std::any_of(values.begin(), values.end(), [band](float value) { return std::abs(value) < band; });
-}
-
 /// \brief fills every brick near the surface (and every brick the old mask holds, when given) with value(sample, old
 /// value), spread over the processor's cores; bricks that end up all zero stay empty.
 template <typename Value>
@@ -186,24 +178,17 @@ void paintDab(Mask& mask, const VoxelVolume& volume, const sculpt::BrushSettings
 }
 }  // namespace
 
+bool nearSurface(const VoxelVolume& volume, std::size_t brick)
+{
+   const float band = surface_band_cells * volume.cell_size;
+   const auto& values = *volume.bricks[brick];
+   return std::any_of(values.begin(), values.end(), [band](float value) { return std::abs(value) < band; });
+}
+
 Mask painted(const Mask& mask, const VoxelVolume& volume, const sculpt::BrushSettings& settings, const glm::vec3& center)
 {
    Mask result = mask.matches(volume) ? mask : Mask::matching(volume);
-   std::vector<glm::vec3> mirrors{glm::vec3(1.0f)};
-   for (int axis = 0; axis < 3; ++axis)
-   {
-      if (settings.symmetry[axis])
-      {
-         const auto count = mirrors.size();
-         for (std::size_t i = 0; i < count; ++i)
-         {
-            glm::vec3 mirrored = mirrors[i];
-            mirrored[axis] = -mirrored[axis];
-            mirrors.push_back(mirrored);
-         }
-      }
-   }
-   for (const glm::vec3& mirror : mirrors)
+   for (const glm::vec3& mirror : sculpt::mirrorFactors(settings.symmetry))
    {
       paintDab(result, volume, settings, center * mirror);
    }
@@ -211,31 +196,15 @@ Mask painted(const Mask& mask, const VoxelVolume& volume, const sculpt::BrushSet
 }
 
 MaskStroke::MaskStroke(std::shared_ptr<const VoxelVolume> volume, const sculpt::BrushSettings& settings)
-    : _volume(std::move(volume)), _settings(settings)
+    : _volume(std::move(volume)), _settings(settings), _path(sculpt::dabSpacing(settings))
 {
 }
 
 void MaskStroke::moveTo(Mask& mask, const glm::vec3& point)
 {
-   if (!_started)
+   for (const glm::vec3& dab : _path.moveTo(point))
    {
-      _started = true;
-      _last = point;
-      mask = painted(mask, *_volume, _settings, point);
-      return;
-   }
-   const float spacing = sculpt::dabSpacing(_settings);
-   const glm::vec3 offset = point - _last;
-   const int steps = static_cast<int>(glm::length(offset) / spacing);
-   if (steps == 0)
-   {
-      return;
-   }
-   const glm::vec3 step = offset * (spacing / glm::length(offset));
-   for (int i = 0; i < steps; ++i)
-   {
-      _last += step;
-      mask = painted(mask, *_volume, _settings, _last);
+      mask = painted(mask, *_volume, _settings, dab);
    }
 }
 

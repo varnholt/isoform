@@ -117,6 +117,7 @@ void VolumeTextures::update(ColorTexture& texture, const SculptSurfaceColors& co
       glTextureParameteri(texture.name, GL_TEXTURE_WRAP_R, static_cast<GLint>(GL_CLAMP_TO_EDGE));
       texture.size = volume.size;
       texture.mask.assign(volume.bricks.size(), nullptr);
+      texture.paint.assign(volume.bricks.size(), nullptr);
    }
    const bool show = _show_masks && colors.mask.matches(volume);
    const bool redo = fresh || (texture.shows_mask != show);  // a new texture holds no defined values: every brick goes up
@@ -124,22 +125,29 @@ void VolumeTextures::update(ColorTexture& texture, const SculptSurfaceColors& co
    const glm::ivec3 count = volume.brickCount();
    constexpr int brick = VoxelVolume::brick_size;
    std::vector<std::uint8_t> texels(static_cast<std::size_t>(VoxelVolume::brick_samples) * 4);
+   const bool painted = colors.paint.matches(volume);
    for (std::size_t index = 0; index < texture.mask.size(); ++index)
    {
       const auto& mask = show ? colors.mask.bricks[index] : nullptr;
-      if (!redo && (texture.mask[index] == mask))
+      const auto& paint = painted ? colors.paint.bricks[index] : nullptr;
+      if (!redo && (texture.mask[index] == mask) && (texture.paint[index] == paint))
       {
          continue;
       }
-      // the shader shows colour * (1 - a) + rgb: a masked sample turns towards dark grey, as in ZBrush
+      // the shader shows colour * (1 - a) + rgb. The paint replaces the material's colour by its coverage p; over that
+      // a masked sample turns towards dark grey by q, as in ZBrush: a = 1 - (1 - p)(1 - q), rgb = paint p (1 - q) + grey q
       for (std::size_t i = 0; i < static_cast<std::size_t>(VoxelVolume::brick_samples); ++i)
       {
-         const float cover = (mask ? static_cast<float>((*mask)[i]) / 255.0f : 0.0f) * mask_cover;
-         const auto grey = static_cast<std::uint8_t>(std::lround(cover * mask_grey * 255.0f));
-         texels[i * 4 + 0] = grey;
-         texels[i * 4 + 1] = grey;
-         texels[i * 4 + 2] = grey;
-         texels[i * 4 + 3] = static_cast<std::uint8_t>(std::lround(cover * 255.0f));
+         const float q = (mask ? static_cast<float>((*mask)[i]) / 255.0f : 0.0f) * mask_cover;
+         const std::uint32_t value = paint ? (*paint)[i] : 0u;
+         const float p = static_cast<float>(value >> 24) / 255.0f;
+         for (int channel = 0; channel < 3; ++channel)
+         {
+            const float painted_channel = static_cast<float>((value >> (8 * channel)) & 0xffu) / 255.0f;
+            const float rgb = painted_channel * p * (1.0f - q) + mask_grey * q;
+            texels[i * 4 + static_cast<std::size_t>(channel)] = static_cast<std::uint8_t>(std::lround(rgb * 255.0f));
+         }
+         texels[i * 4 + 3] = static_cast<std::uint8_t>(std::lround((1.0f - (1.0f - p) * (1.0f - q)) * 255.0f));
       }
       const glm::ivec3 position(
          static_cast<int>(index) % count.x, (static_cast<int>(index) / count.x) % count.y, static_cast<int>(index) / (count.x * count.y)
@@ -158,6 +166,7 @@ void VolumeTextures::update(ColorTexture& texture, const SculptSurfaceColors& co
          texels.data()
       );
       texture.mask[index] = mask;
+      texture.paint[index] = paint;
    }
 }
 

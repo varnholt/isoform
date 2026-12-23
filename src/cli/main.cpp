@@ -23,6 +23,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <glm/common.hpp>
 #include <iostream>
 #include <nlohmann/json.hpp>
 #include <optional>
@@ -46,6 +47,7 @@
 #include "core/scenejson.h"
 #include "core/sculpt.h"
 #include "core/sculptmask.h"
+#include "core/sculptpaint.h"
 #include "core/shadergenerator.h"
 #include "core/stlwriter.h"
 #include "gpu/sculptbake.h"
@@ -72,6 +74,7 @@ constexpr auto usage_text = R"(usage:
       [--falloff smooth|sharp|flat|linear] [--invert] [--symmetry xyz] [--stroke x,y,z;x,y,z;...] [--drag x,y,z]
       [--layer <name>|base] [--layer-strength <-1..2>] [--layer-visible 0|1] [--merge-layer]
       [--mask-stroke x,y,z;...] [--mask invert|clear|blur|cavity|edges|facing:x,y,z]
+      [--color r,g,b] [--paint-stroke x,y,z;...] [--paint fill|clear]
     Converts the part to a sculpt object (unless it is one), then sculpts it: options apply to the strokes after them,
     --stroke points are world positions near the surface, --drag moves the surface at the stroke's first point
     (Move brush). --resolution is the cell size of a new conversion.
@@ -79,6 +82,8 @@ constexpr auto usage_text = R"(usage:
     --layer-visible and --merge-layer (into the base) act on that layer. A stroke shows its layer at strength 1 again.
     --mask-stroke paints a mask along the points (with --invert: erases it); masked parts are protected from the strokes
     after it. --mask changes the whole mask; facing masks the surface facing the world direction x,y,z.
+    --paint-stroke paints --color (0..1 each, default white) along the points (with --invert: wipes it off); --paint
+    fill paints the whole surface, clear removes the paint. Masked parts keep their paint.
   isoform_cli shadowbox [<scene>] --out <scene> [--front <points>] [--side <points>] [--top <points>] [--at x,y,z] [--json]
     Adds a ShadowBox: the shape whose front, side and top silhouettes are the given outlines (the intersection of
     three extruded Outline shapes, in a group). Points are "a,b[,rounding];..." with rounding -1 smooth, 0 (or left
@@ -187,7 +192,7 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
                ((argument == "--brush") || (argument == "--radius") || (argument == "--strength") || (argument == "--falloff") ||
                 (argument == "--symmetry") || (argument == "--stroke") || (argument == "--drag") || (argument == "--layer") ||
                 (argument == "--layer-strength") || (argument == "--layer-visible") || (argument == "--mask") ||
-                (argument == "--mask-stroke")))
+                (argument == "--mask-stroke") || (argument == "--color") || (argument == "--paint") || (argument == "--paint-stroke")))
       {
          arguments.sculpt_steps.emplace_back(argument, argv[++i]);
       }
@@ -634,6 +639,12 @@ double maskedShare(const SparseGrid<std::uint8_t>& mask, const VoxelVolume& volu
    return (near > 0.0) ? masked / near : 0.0;
 }
 
+/// returns the share of the grid's samples near the surface that the paint covers
+double paintedShare(const SparseGrid<std::uint32_t>& paint, const VoxelVolume& volume)
+{
+   return maskedShare(sculptpaint::channel(paint, 3), volume);
+}
+
 /// converts a part to a sculpt object and applies the strokes given on the command line
 int runSculpt(const Arguments& arguments, const NodeLibrary& library)
 {
@@ -683,6 +694,7 @@ int runSculpt(const Arguments& arguments, const NodeLibrary& library)
    const glm::mat4 to_object = glm::inverse(scene.worldMatrix(id));
    const auto local = [&](const glm::vec3& point) { return glm::vec3(to_object * glm::vec4(point, 1.0f)); };
    sculpt::BrushSettings settings;
+   glm::vec3 paint_color(1.0f);
    int strokes = 0;
    int dabs = 0;
    double sculpt_ms = 0.0;
@@ -781,6 +793,45 @@ int runSculpt(const Arguments& arguments, const NodeLibrary& library)
                return bad();
             }
             stroke.moveTo(object.sculpt_mask, local(*point));
+         }
+      }
+      else if (option == "--color")
+      {
+         const auto color = parsePoint(value);
+         if (!color)
+         {
+            return bad();
+         }
+         paint_color = glm::clamp(*color, glm::vec3(0.0f), glm::vec3(1.0f));
+      }
+      else if (option == "--paint-stroke")
+      {
+         sculptpaint::PaintStroke stroke(object.volume, settings, paint_color);
+         std::istringstream points(value);
+         std::string text;
+         while (std::getline(points, text, ';'))
+         {
+            const auto point = parsePoint(text);
+            if (!point)
+            {
+               return bad();
+            }
+            stroke.moveTo(object.sculpt_paint, local(*point), object.sculpt_mask);
+         }
+      }
+      else if (option == "--paint")
+      {
+         if (value == "fill")
+         {
+            object.sculpt_paint = sculptpaint::filled(object.sculpt_paint, *object.volume, paint_color, object.sculpt_mask);
+         }
+         else if (value == "clear")
+         {
+            object.sculpt_paint = {};
+         }
+         else
+         {
+            return bad();
          }
       }
       else if (option == "--mask")
@@ -891,6 +942,7 @@ int runSculpt(const Arguments& arguments, const NodeLibrary& library)
                       {"slowest_dab_ms", slowest_dab_ms},
                       {"layers", layers},
                       {"masked_share", maskedShare(object.sculpt_mask, volume)},
+                      {"painted_share", paintedShare(object.sculpt_paint, volume)},
                    }
                       .dump(1)
                 << "\n";

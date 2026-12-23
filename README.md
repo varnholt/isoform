@@ -164,15 +164,22 @@ strength: 0 leaves it out, 1 shows it as sculpted, 2 doubles it, below 0 turns i
 shows at strength 1 again while you sculpt on it. Merge moves the selected layer into the base as
 it shows; Delete removes it with everything its strokes changed. Double-click a name to rename it.
 
-Masks protect parts of the surface from the brushes, as in ZBrush. Turn on Paint mask (or hold
-Ctrl with any brush) and drag to paint a mask; Alt erases it. Masked parts show dark grey in the
+Masks protect parts of the surface from the brushes, as in ZBrush. Set Drag to Mask (or hold
+Ctrl in any mode) and drag to paint a mask; Alt erases it. Masked parts show dark grey in the
 editor. Invert, Blur and Clear change the whole mask; Cavity masks the hollows, Edges the sharp
 creases and ridges, and Facing view the surface that faces you. Masks are saved with the scene.
+
+Paint puts colour on a sculpt, like ZBrush's Polypaint. Set Drag to Paint, pick a colour (the same
+values as a material colour) and drag; Alt wipes the paint off. Fill paints the whole surface,
+Clear paint removes it. The paint replaces the material's colour where it covers and keeps its
+roughness, metal and the rest. Masked parts keep their paint. Paint is saved with the scene and
+shows in renders. The Shadertoy export leaves sculpt objects out (with their paint), and STL has no
+colour.
 
 Sculpts are saved in the scene file, compressed. STL export, print plates and retopology work on
 them. The Shadertoy export leaves them out and says so. `examples/sculpt_stone.isoform` is a
 pebble with a carved leaf, made with Dam Standard and Clay Buildup. Agents can sculpt too, with
-`isoform_cli sculpt` or the `sculpt_part` tool of the MCP server, layers and masks included.
+`isoform_cli sculpt` or the `sculpt_part` tool of the MCP server, layers, masks and paint included.
 
 ![Sculpting the stone: the brush palette, the brush circle on the surface](docs/images/sculpt_editor.png)
 

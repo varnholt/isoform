@@ -59,7 +59,8 @@ private:
    {
       unsigned int name = 0;
       glm::ivec3 size{0};
-      std::vector<std::shared_ptr<const SparseGrid<std::uint8_t>::Brick>> mask;  //!< the mask bricks the texture holds
+      std::vector<std::shared_ptr<const SparseGrid<std::uint8_t>::Brick>> mask;    //!< the mask bricks the texture holds
+      std::vector<std::shared_ptr<const SparseGrid<std::uint32_t>::Brick>> paint;  //!< the paint bricks it holds
       bool shows_mask = false;
       uint64_t last_use = 0;
    };
