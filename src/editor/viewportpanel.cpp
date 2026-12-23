@@ -976,12 +976,6 @@ void ViewportPanel::frameBounds(const Bounds& bounds)
 
 void ViewportPanel::updateBakedDistances(EditorContext& context, bool dragging)
 {
-   if (!context.settings.fast_rendering)
-   {
-      _renderer.clearBakedDistances();
-      _bake_wanted = true;  // made again when Fast is chosen
-      return;
-   }
    if (!_bake_wanted || dragging || (ImGui::GetTime() < _bake_after) || _renderer.sceneBuildProgress().building ||
        _measuring_opened_scene || (_bounds == nullptr))
    {

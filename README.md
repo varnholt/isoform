@@ -63,11 +63,12 @@ one glass layer. Full shading adds a small refractive shift through the glass.
 
 ![Draft shading on the left, full shading on the right](docs/images/toy_plane_draft_vs_full.png)
 
-**Fast or Full drawing.** Fast, the default in the toolbar, stores the scene's distances once the
-scene stops changing for a moment. Rays then skip quickly through empty space, so big scenes like
-the plane draw about twice as fast. Full computes every part at every step. While you drag, both
-compute exactly. `isoform_cli render` draws Fast too; add `--exact` for Full, or `--cost` for a
-heat map of where the drawing time goes.
+**Stored distances.** Once the scene stops changing for a moment, the viewport stores its distances.
+Rays then skip quickly through empty space, so big scenes like the plane draw about twice as fast,
+and close to surfaces every part is still computed exactly. Until the copy is made, and while you
+drag, everything is computed exactly. `isoform_cli render` draws the same way; `--cost` shows a heat
+map of where the drawing time goes, and `--exact` skips the stored copy, only as a check for tests
+and comparisons.
 
 If the graphics driver builds a wrong shader for a very large scene, the model shows magenta and
 the viewport says so, instead of drawing it black. `isoform_cli render` then fails with a message.

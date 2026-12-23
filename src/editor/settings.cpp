@@ -77,7 +77,6 @@ void Settings::load(const std::filesystem::path& path)
    right_collapsed = json.value("right_collapsed", right_collapsed);
    show_grid = json.value("show_grid", show_grid);
    draft_shading = json.value("draft_shading", draft_shading);
-   fast_rendering = json.value("fast_rendering", fast_rendering);
    draft_while_dragging = json.value("draft_while_dragging", draft_while_dragging);
    grid_spacing_mm = json.value("grid_spacing_mm", grid_spacing_mm);
    window_width = json.value("window_width", window_width);
@@ -109,7 +108,6 @@ void Settings::save(const std::filesystem::path& path) const
    json["right_collapsed"] = right_collapsed;
    json["show_grid"] = show_grid;
    json["draft_shading"] = draft_shading;
-   json["fast_rendering"] = fast_rendering;
    json["draft_while_dragging"] = draft_while_dragging;
    json["grid_spacing_mm"] = grid_spacing_mm;
    json["window_width"] = window_width;

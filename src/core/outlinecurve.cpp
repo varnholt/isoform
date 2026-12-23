@@ -1,6 +1,7 @@
 #include "core/outlinecurve.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
@@ -234,6 +235,79 @@ glm::vec3 boundingCircle(const Piece& piece)
       radius = std::max(radius, glm::length(point - centre));
    }
    return {centre, radius + slack * glm::length(piece.end - piece.start) + slack_mm};
+}
+
+PieceGrid pieceGrid(const std::vector<Piece>& pieces, int max_cells)
+{
+   PieceGrid grid;
+   if (pieces.empty() || (max_cells < 1))
+   {
+      return grid;
+   }
+   std::vector<glm::vec3> bounds;
+   glm::vec2 low(1e20f);
+   glm::vec2 high(-1e20f);
+   for (const auto& piece : pieces)
+   {
+      const auto bound = boundingCircle(piece);
+      bounds.push_back(bound);
+      low = glm::min(low, glm::vec2(bound) - bound.z);
+      high = glm::max(high, glm::vec2(bound) + bound.z);
+   }
+   const auto size = high - low;
+   grid.cell_size = std::max(std::max(size.x, size.y) / static_cast<float>(max_cells), 1e-6f);
+   grid.origin = low;
+   grid.columns = std::clamp(static_cast<int>(std::ceil(size.x / grid.cell_size)), 1, max_cells);
+   grid.rows = std::clamp(static_cast<int>(std::ceil(size.y / grid.cell_size)), 1, max_cells);
+   // margins for rounding: a cell is taken a little larger than it is, and a piece a little nearer
+   const float margin = 1e-3f * grid.cell_size + 1e-5f;
+   for (auto row = 0; row < grid.rows; ++row)
+   {
+      for (auto column = 0; column < grid.columns; ++column)
+      {
+         const glm::vec2 cell_low = grid.origin + grid.cell_size * glm::vec2(column, row) - margin;
+         const glm::vec2 cell_high = cell_low + grid.cell_size + 2.0f * margin;
+         const std::array<glm::vec2, 4> corners{
+            cell_low, glm::vec2(cell_high.x, cell_low.y), glm::vec2(cell_low.x, cell_high.y), cell_high
+         };
+         // no point of the cell is farther than this from its nearest piece: an end of each piece lies on it
+         auto farthest_nearest = 1e20f;
+         std::vector<float> nearest(pieces.size());
+         for (std::size_t i = 0; i < pieces.size(); ++i)
+         {
+            auto farthest = 0.0f;
+            for (const auto& corner : corners)
+            {
+               farthest = std::max(farthest, std::min(glm::length(corner - pieces[i].start), glm::length(corner - pieces[i].end)));
+            }
+            farthest_nearest = std::min(farthest_nearest, farthest);
+            const glm::vec2 centre(bounds[i]);
+            nearest[i] = std::max(glm::length(centre - glm::clamp(centre, cell_low, cell_high)) - bounds[i].z, 0.0f);
+         }
+         std::vector<int> candidates;
+         std::vector<int> crossed;
+         for (std::size_t i = 0; i < pieces.size(); ++i)
+         {
+            const glm::vec3& bound = bounds[i];
+            if (nearest[i] <= farthest_nearest + margin)
+            {
+               candidates.push_back(static_cast<int>(i));
+            }
+            // the crossing ray runs from the point towards +x, and the chord and bulge lie within the circle
+            else if ((bound.y - bound.z <= cell_high.y) && (bound.y + bound.z >= cell_low.y) && (bound.x + bound.z >= cell_low.x))
+            {
+               crossed.push_back(static_cast<int>(i));
+            }
+         }
+         // nearest first, so the far ones are skipped by their circles sooner
+         std::sort(candidates.begin(), candidates.end(), [&nearest](int a, int b) { return nearest[a] < nearest[b]; });
+         grid.first.push_back(static_cast<int>(grid.entries.size()));
+         grid.count.push_back(static_cast<int>(candidates.size() + crossed.size()));
+         grid.entries.insert(grid.entries.end(), candidates.begin(), candidates.end());
+         grid.entries.insert(grid.entries.end(), crossed.begin(), crossed.end());
+      }
+   }
+   return grid;
 }
 
 namespace
