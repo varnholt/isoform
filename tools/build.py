@@ -62,7 +62,8 @@ def main():
     targets = " ".join(f"--target {t}" for t in args.target)
     commands.append(f'cmake --build "{build_dir}" {targets}')
     if args.test:
-        commands.append(f'"{build_dir / "tests" / "core_tests.exe"}"')
+        tests = "core_tests.exe" if os.name == "nt" else "core_tests"
+        commands.append(f'"{build_dir / "tests" / tests}"')
     return run(commands)
 
 
