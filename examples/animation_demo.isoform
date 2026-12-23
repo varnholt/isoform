@@ -1,0 +1,443 @@
+{
+  "animation": {
+    "duration": 2.0,
+    "loop": true,
+    "tracks": [
+      {
+        "interpolation": "smooth",
+        "keys": [
+          [
+            0.0,
+            -45.0,
+            0.0,
+            10.0
+          ],
+          [
+            0.5,
+            -45.0,
+            0.0,
+            40.0
+          ],
+          [
+            1.0,
+            -45.0,
+            0.0,
+            10.0
+          ],
+          [
+            1.5,
+            -45.0,
+            0.0,
+            40.0
+          ],
+          [
+            2.0,
+            -45.0,
+            0.0,
+            10.0
+          ]
+        ],
+        "object": 1,
+        "target": "position"
+      },
+      {
+        "interpolation": "linear",
+        "keys": [
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            2.0,
+            0.0,
+            0.0,
+            360.0
+          ]
+        ],
+        "object": 2,
+        "target": "rotation"
+      },
+      {
+        "interpolation": "smooth",
+        "keys": [
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            1.0,
+            5.0,
+            0.0,
+            0.0
+          ],
+          [
+            2.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        "object": 2,
+        "target": "modifier.0.radius"
+      },
+      {
+        "interpolation": "smooth",
+        "keys": [
+          [
+            0.0,
+            2.0,
+            0.0,
+            0.0
+          ],
+          [
+            1.0,
+            6.0,
+            0.0,
+            0.0
+          ],
+          [
+            2.0,
+            2.0,
+            0.0,
+            0.0
+          ]
+        ],
+        "object": 3,
+        "target": "shape.radius2"
+      },
+      {
+        "interpolation": "smooth",
+        "keys": [
+          [
+            0.0,
+            0.0,
+            -30.0,
+            0.0
+          ],
+          [
+            1.0,
+            0.0,
+            30.0,
+            0.0
+          ],
+          [
+            2.0,
+            0.0,
+            -30.0,
+            0.0
+          ]
+        ],
+        "object": 4,
+        "target": "pose.1"
+      },
+      {
+        "interpolation": "smooth",
+        "keys": [
+          [
+            0.0,
+            0.0,
+            -40.0,
+            0.0
+          ],
+          [
+            1.0,
+            0.0,
+            40.0,
+            0.0
+          ],
+          [
+            2.0,
+            0.0,
+            -40.0,
+            0.0
+          ]
+        ],
+        "object": 4,
+        "target": "pose.2"
+      }
+    ]
+  },
+  "format": "isoform-scene",
+  "next_id": 5,
+  "objects": [
+    {
+      "id": 1,
+      "kind": "shape",
+      "material": [
+        {
+          "amount": 1.0,
+          "invert_mask": false,
+          "look": {
+            "enabled": true,
+            "type": "basic",
+            "values": {
+              "color": [
+                0.8500000238418579,
+                0.30000001192092896,
+                0.25
+              ],
+              "metallic": 0.0,
+              "roughness": 0.4000000059604645
+            }
+          },
+          "space": "follow_modifiers"
+        }
+      ],
+      "modifiers": [],
+      "name": "Bouncing ball",
+      "operation": {
+        "enabled": true,
+        "type": "union",
+        "values": {}
+      },
+      "shape": {
+        "enabled": true,
+        "type": "sphere",
+        "values": {
+          "base_to_pivot": false,
+          "hemisphere": 0.0,
+          "radius": 10.0
+        }
+      },
+      "transform": {
+        "position": [
+          -45.0,
+          0.0,
+          10.0
+        ],
+        "rotation_degrees": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "visible": true
+    },
+    {
+      "id": 2,
+      "kind": "shape",
+      "material": [
+        {
+          "amount": 1.0,
+          "invert_mask": false,
+          "look": {
+            "enabled": true,
+            "type": "basic",
+            "values": {
+              "color": [
+                0.30000001192092896,
+                0.550000011920929,
+                0.8500000238418579
+              ],
+              "metallic": 0.0,
+              "roughness": 0.5
+            }
+          },
+          "space": "follow_modifiers"
+        }
+      ],
+      "modifiers": [
+        {
+          "enabled": true,
+          "type": "inflate",
+          "values": {
+            "radius": 0.0
+          }
+        }
+      ],
+      "name": "Spinning box",
+      "operation": {
+        "enabled": true,
+        "type": "union",
+        "values": {}
+      },
+      "shape": {
+        "enabled": true,
+        "type": "box",
+        "values": {
+          "box_length": 16.0,
+          "height": 40.0,
+          "width": 16.0
+        }
+      },
+      "transform": {
+        "position": [
+          -12.0,
+          0.0,
+          20.0
+        ],
+        "rotation_degrees": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "visible": true
+    },
+    {
+      "id": 3,
+      "kind": "shape",
+      "material": [
+        {
+          "amount": 1.0,
+          "invert_mask": false,
+          "look": {
+            "enabled": true,
+            "type": "basic",
+            "values": {
+              "color": [
+                0.949999988079071,
+                0.75,
+                0.30000001192092896
+              ],
+              "metallic": 0.800000011920929,
+              "roughness": 0.30000001192092896
+            }
+          },
+          "space": "follow_modifiers"
+        }
+      ],
+      "modifiers": [],
+      "name": "Pulsing ring",
+      "operation": {
+        "enabled": true,
+        "type": "union",
+        "values": {}
+      },
+      "shape": {
+        "enabled": true,
+        "type": "torus",
+        "values": {
+          "radius1": 12.0,
+          "radius2": 3.0
+        }
+      },
+      "transform": {
+        "position": [
+          18.0,
+          0.0,
+          16.0
+        ],
+        "rotation_degrees": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "visible": true
+    },
+    {
+      "id": 4,
+      "kind": "shape",
+      "material": [
+        {
+          "amount": 1.0,
+          "invert_mask": false,
+          "look": {
+            "enabled": true,
+            "type": "basic",
+            "values": {
+              "color": [
+                0.5,
+                0.75,
+                0.44999998807907104
+              ],
+              "metallic": 0.0,
+              "roughness": 0.6000000238418579
+            }
+          },
+          "space": "follow_modifiers"
+        }
+      ],
+      "modifiers": [],
+      "name": "Waving arm",
+      "operation": {
+        "enabled": true,
+        "type": "union",
+        "values": {}
+      },
+      "shape": {
+        "enabled": true,
+        "type": "skeleton",
+        "values": {
+          "balls": [
+            [
+              0.0,
+              0.0,
+              6.0,
+              8.0,
+              -1
+            ],
+            [
+              0.0,
+              0.0,
+              20.0,
+              6.0,
+              0
+            ],
+            [
+              0.0,
+              0.0,
+              34.0,
+              5.0,
+              1
+            ],
+            [
+              0.0,
+              0.0,
+              46.0,
+              4.0,
+              2
+            ],
+            [
+              0.0,
+              0.0,
+              55.0,
+              3.5,
+              3
+            ]
+          ],
+          "blend": 3.0
+        }
+      },
+      "transform": {
+        "position": [
+          48.0,
+          0.0,
+          0.0
+        ],
+        "rotation_degrees": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "visible": true
+    }
+  ],
+  "version": 1
+}

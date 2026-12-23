@@ -135,6 +135,32 @@ pebble with a carved leaf, made with Dam Standard and Clay Buildup. Agents can s
 
 ![The carved stone](docs/images/sculpt_stone.png)
 
+**Animate.** The Timeline below the viewport plays the scene, like the time slider of 3ds Max. Drag
+in its bar to move to another time, or press Play. To animate, select an object, move to a time,
+change it (move, turn or scale it, or change a value of its shape or a modifier in the Modify panel)
+and press Set key. Set key keys what you changed since the time last moved, plus everything of the
+object that is animated already. A value's first key away from the start also keeps the old value
+at 0 s, so the change plays from the start. A change without a key is lost when the time moves,
+as in 3ds Max with Auto Key off. Delete key removes the selected object's keys at the shown time.
+The list next to it picks how the object moves between keys: smooth eases in and out, linear keeps
+an even speed, step jumps. Length and Loop set how long the animation runs and whether it starts
+again. Keys are saved in the scene file.
+
+A Skeleton can be posed. In Edit balls, switch to Pose and drag a ball: it swings about its parent,
+and everything hanging from it follows. The ball list shows the picked ball's Joint turn, and Clear
+pose turns every joint back. Set key keys the pose, so an arm can wave.
+
+The Shadertoy export plays the animation with `iTime`, with the same timing as the editor;
+lights keep the place they have at the shown time.
+`examples/animation_demo.isoform` has a bouncing ball, a turning box that swells, a ring that
+grows thicker and a waving Skeleton arm. Agents animate with `isoform_cli key` or the `set_keys`
+tool of the MCP server; `isoform_cli render --time` shows a moment and `isoform_cli shadertoy`
+writes the shader.
+
+![The Timeline with the arm's keys, and the arm posed halfway between them](docs/images/animation_timeline.png)
+
+![The exported Shadertoy at 0, 0.5 and 1 second](docs/images/animation_demo.png)
+
 ## Concepts
 
 - **Scene tree.** Shapes and groups. Inside a group the children are combined from top to bottom: the
