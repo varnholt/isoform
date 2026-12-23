@@ -20,11 +20,18 @@
 /// it reads them back and refines, on a worker thread when the level is large, and then queues the next. The object is looked for in
 /// growing cubes around the origin until its box keeps clear of the cube's edge; whatever still reaches the largest one (a half space) has
 /// no box.
+///
+/// When helper processes run (see MeasuringProcesses), a measurement that does not wait goes to one of them instead,
+/// so the editor never builds its program; code reading sculpt volumes is measured here, since only this process
+/// holds their textures.
 class BoundsMeasurement
 {
 public:
    /// \brief takes the code to measure and the buffers to sample with.
    BoundsMeasurement(GeneratedScene code, CellBuffers buffers);
+   ~BoundsMeasurement();
+   BoundsMeasurement(BoundsMeasurement&& other) noexcept = default;
+   BoundsMeasurement& operator=(BoundsMeasurement&& other) noexcept = default;
 
    /// \brief takes the next step if it is ready.
    /// \param wait waits for the driver and the GPU instead of returning when they are busy
@@ -45,6 +52,11 @@ public:
 
 private:
    struct Feed;
+   struct Elsewhere;
+
+   /// \brief starts or polls the measurement in a helper process.
+   /// \return true while it is there, false once it is done or measuring falls back to this process
+   bool stepElsewhere(bool wait);
 
    void startSearch();
    void feedLevel();
@@ -56,6 +68,8 @@ private:
    std::size_t _search = 0;                      //!< index of the search cube
    std::optional<BoundsRefinement> _refinement;  //!< empty while a worker refines
    std::shared_ptr<Feed> _feed;                  //!< the worker's refinement, shared so a dropped one can finish
+   std::shared_ptr<Elsewhere> _elsewhere;        //!< the measurement in a helper process, shared with its thread
+   bool _here = false;                           //!< measured in this process
    std::optional<Bounds> _result;
    std::string _error;
    bool _parameters_uploaded = false;

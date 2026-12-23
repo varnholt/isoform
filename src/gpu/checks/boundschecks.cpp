@@ -4,12 +4,15 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <glm/geometric.hpp>
 #include <limits>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "core/shadergenerator.h"
 #include "gpu/gl.h"
+#include "gpu/measuringprocesses.h"
 #include "gpu/scenebounds.h"
 #include "gpu/shaderprogram.h"
 #include "gpu/volumesampler.h"
@@ -252,6 +255,39 @@ bool checkUnionBounds(const CheckContext& context)
    const auto only = bounds.boundsOf(a);
    const auto whole = bounds.sceneBounds();
    return only && whole && !bounds.boundsOf(b) && only->min == whole->min && only->max == whole->max;
+}
+
+bool checkMeasuringProcesses(const CheckContext& context)
+{
+   const auto& library = context.library;
+   const Scene scene = cutterScene(library);
+   SceneBounds here;
+   here.measureAll(scene, library);
+
+   MeasuringProcesses::shared().start(1);
+   if (!MeasuringProcesses::shared().isAvailable())
+   {
+      std::printf("measuring processes: none started\n");
+      return false;
+   }
+   SceneBounds elsewhere;
+   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+   while (!elsewhere.isComplete() && (std::chrono::steady_clock::now() < deadline))
+   {
+      elsewhere.update(scene, library, 1.0f);
+      std::this_thread::sleep_for(std::chrono::milliseconds(2));
+   }
+   const auto& expected = here.objectBounds();
+   const auto& measured = elsewhere.objectBounds();
+   bool same = elsewhere.isComplete() && MeasuringProcesses::shared().isAvailable() && (expected.size() == measured.size());
+   for (const auto& [id, box] : expected)
+   {
+      const auto found = measured.find(id);
+      same = same && (found != measured.end()) && (glm::distance(box.min, found->second.min) < value_tolerance_mm) &&
+             (glm::distance(box.max, found->second.max) < value_tolerance_mm);
+   }
+   std::printf("measuring processes: %zu boxes, the same as measured here: %s\n", measured.size(), same ? "yes" : "no");
+   return same;
 }
 
 // what only cuts must never make the scene's box bigger

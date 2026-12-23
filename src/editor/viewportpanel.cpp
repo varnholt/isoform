@@ -9,8 +9,10 @@
 #include <imgui_internal.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
 #include <glm/vec2.hpp>
@@ -42,6 +44,8 @@ constexpr float click_tolerance_pixels = 4.0f;
 constexpr float navigating_resolution = 0.5f;
 // the scene's distances are stored this long after its last change, so edits in a row do not store each step
 constexpr double bake_settle_seconds = 0.4;
+// taking a finished viewport shader over should take a few ms; longer than this, the log says why the editor froze
+constexpr double slow_shader_handover_seconds = 1.0;
 constexpr float wheel_settle_seconds = 0.3f;
 constexpr auto shading_failure_warning =
    "The graphics driver shades this scene wrongly (magenta). The scene may be too large for its shader compiler.";
@@ -202,8 +206,20 @@ void ViewportPanel::updateScene(EditorContext& context, bool gizmo_changed)
       }
    }
 
+   const auto poll_start = std::chrono::steady_clock::now();
    if (const auto built = _renderer.pollScene())
    {
+      // NVIDIA reports a program complete and still finishes it in the first call that asks for its link status;
+      // nothing in the editor's process can do that work off the frame
+      if (const double waited = std::chrono::duration<double>(std::chrono::steady_clock::now() - poll_start).count();
+          waited > slow_shader_handover_seconds)
+      {
+         char note[160];
+         std::snprintf(
+            note, sizeof(note), "The graphics driver needed %.1f s to finish the viewport shader; the editor waited for it.", waited
+         );
+         context.log.add(LogWindow::Level::Info, note);
+      }
       if (*built)
       {
          _scene_error = _generator_errors;
