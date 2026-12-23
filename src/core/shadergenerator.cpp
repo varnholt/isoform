@@ -1378,26 +1378,67 @@ private:
       {
          return std::nullopt;
       }
-      const auto found = _bounds->find(child.id);
-      if ((found == _bounds->end()) && (_binding == ParameterBinding::Baked))
+      const auto box = paddedBox(child.id);
+      if (!box && (_binding == ParameterBinding::Baked))
       {
          return std::nullopt;
       }
 
       // live code keeps its structure while boxes come and go: a member without a box gets one that holds everything
-      auto lo = glm::vec3(-large_literal);
-      auto hi = glm::vec3(large_literal);
-      if (found != _bounds->end())
-      {
-         const auto padding = bounds_padding_fraction * glm::length(found->second.max - found->second.min) + bounds_padding_mm;
-         lo = found->second.min - glm::vec3(padding);
-         hi = found->second.max + glm::vec3(padding);
-      }
-      const auto box_lo = vector3(lo);
-      const auto box_hi = vector3(hi);
-      const auto to_group_units = number(1.0f / context.stretch);
+      const auto [lo, hi] = box.value_or(std::make_pair(glm::vec3(-large_literal), glm::vec3(large_literal)));
       const auto margin = number(largestLength(operation, child.operation) + context.pull);
-      return std::make_pair("boxDistance(world_point, " + box_lo + ", " + box_hi + ") * " + to_group_units, margin);
+      return std::make_pair(boxDistanceExpression(lo, hi, context), margin);
+   }
+
+   /// \brief returns the object's measured box with some room around it, or nothing when it has none.
+   std::optional<std::pair<glm::vec3, glm::vec3>> paddedBox(int id) const
+   {
+      const auto found = _bounds->find(id);
+      if (found == _bounds->end())
+      {
+         return std::nullopt;
+      }
+      const auto padding = bounds_padding_fraction * glm::length(found->second.max - found->second.min) + bounds_padding_mm;
+      return std::make_pair(found->second.min - glm::vec3(padding), found->second.max + glm::vec3(padding));
+   }
+
+   /// \brief returns the expression of the distance from the world point to a box, in the units of the group the
+   /// context belongs to: a lower bound on the distance to anything inside the box.
+   std::string boxDistanceExpression(const glm::vec3& lo, const glm::vec3& hi, const CullContext& context)
+   {
+      return "boxDistance(world_point, " + vector3(lo) + ", " + vector3(hi) + ") * " + number(1.0f / context.stretch);
+   }
+
+   /// \brief returns the expression of the distance to an object's measured box, which its distance should not go
+   /// below, or nothing. Modifiers like Twist and Taper shrink the distance so rays never skip the surface; far from the
+   /// object that leaves it far below the real one (Twist never reports more than about its height over its angle),
+   /// which slows rays down and darkens soft shadows. Outside the box, the box distance is a closer lower bound.
+   std::optional<std::string> boxFloor(
+      const SceneObject& object,
+      const std::vector<std::pair<const NodeType*, const NodeInstance*>>& modifiers,
+      const CullContext& context
+   )
+   {
+      const auto shrinks = std::ranges::any_of(modifiers, [](const auto& modifier) { return modifier.first->has_adjust; });
+      if (!shrinks || (_bounds == nullptr) || !context.allowed)
+      {
+         return std::nullopt;
+      }
+      const auto box = paddedBox(object.id);
+      if (!box && (_binding == ParameterBinding::Baked))
+      {
+         return std::nullopt;
+      }
+      // as with skipping, live code keeps its structure: without a box the floor is zero everywhere
+      const auto [lo, hi] = box.value_or(std::make_pair(glm::vec3(-large_literal), glm::vec3(large_literal)));
+      return boxDistanceExpression(lo, hi, context);
+   }
+
+   /// \brief returns the statement that keeps a distance at or above the box floor; inside the object the distance is
+   /// below zero and the box distance zero, so it stays as it is.
+   static std::string raiseToFloor(const std::string& field, const std::string& floor)
+   {
+      return "   " + field + " = (" + field + " < 0.0) ? " + field + " : max(" + field + ", " + floor + ");\n";
    }
 
    /// \brief returns how members of a group may be skipped, given how the group's parent allows it.
@@ -1815,6 +1856,11 @@ private:
       }
       distance_body += adjustChain(parent_calls, "adjust", parent_levels, "d");
       surface_body += adjustChain(parent_calls, "adjust", parent_levels, "s.distance");
+      if (const auto floor = boxFloor(object, modifiers, parent_context))
+      {
+         distance_body += raiseToFloor("d", *floor);
+         surface_body += raiseToFloor("s.distance", *floor);
+      }
 
       if (is_shape && costLive())
       {

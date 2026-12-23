@@ -25,6 +25,7 @@ private:
    ShadertoyOptions _options;
    std::string _code;
    int _code_revision = -1;
+   bool _code_has_all_boxes = false;  //!< made once every object was measured; until then it is made again
    std::string _status;
 };
 

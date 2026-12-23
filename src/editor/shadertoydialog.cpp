@@ -21,6 +21,11 @@ constexpr float shadertoy_yaw_offset_degrees = 90.0f;
 constexpr float angle_speed = 0.5f;
 constexpr int max_antialiasing = 4;
 constexpr float code_rows = 14.0f;
+
+bool allBoxesMeasured(const EditorContext& context)
+{
+   return context.scene_bounds && context.scene_bounds->isComplete();
+}
 }  // namespace
 
 void ShadertoyDialog::open(const OrbitCamera& camera)
@@ -37,8 +42,10 @@ void ShadertoyDialog::open(const OrbitCamera& camera)
 
 void ShadertoyDialog::regenerate(const EditorContext& context)
 {
-   _code = exportShadertoy(context.document.scene(), context.library, _options);
+   const auto* bounds = context.scene_bounds ? &context.scene_bounds->objectBounds() : nullptr;
+   _code = exportShadertoy(context.document.scene(), context.library, _options, bounds);
    _code_revision = context.document.revision();
+   _code_has_all_boxes = allBoxesMeasured(context);
 }
 
 void ShadertoyDialog::draw(EditorContext& context)
@@ -53,7 +60,8 @@ void ShadertoyDialog::draw(EditorContext& context)
    {
       return;
    }
-   bool changed = (_code_revision != context.document.revision());
+   // the measured boxes let the code skip far parts and keep Twist and Taper from darkening the floor
+   bool changed = (_code_revision != context.document.revision()) || (!_code_has_all_boxes && allBoxesMeasured(context));
 
    widgets::sectionHeading("Camera");
    changed = widgets::lengthField("Target", &_options.camera_target.x, 3, context.settings.display_unit, -FLT_MAX, FLT_MAX) || changed;
