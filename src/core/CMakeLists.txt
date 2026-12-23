@@ -48,6 +48,10 @@ add_library(
     supportloops.h
     regularize.cpp
     regularize.h
+    crossfield.cpp
+    crossfield.h
+    fieldremesh.cpp
+    fieldremesh.h
     mesh.h
     nodelibrary.cpp
     nodelibrary.h
