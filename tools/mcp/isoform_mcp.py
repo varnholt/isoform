@@ -220,6 +220,34 @@ def auto_skeleton(scene_path: str, part_id: int, out_path: str, max_balls: int =
     return result
 
 
+@server.tool()
+def add_curve_tube(
+    out_path: str,
+    stroke: str,
+    scene_path: str = "",
+    radius: float = 2.0,
+    end_scale: float = 1.0,
+    spacing: float = 1.0,
+    smoothing: int = 2,
+    subtract: bool = False,
+) -> dict:
+    """Adds a tube along a stroke, like ZBrush's CurveTube: cables, veins, handles, horns; or a groove with subtract.
+
+    stroke: world points "x,y,z;x,y,z;..." of the tube's middle line, at least two; put them on or just above a
+    surface to lay the tube on it. radius in mm at the start, end_scale the end radius as a share of it (below 1
+    tapers), spacing balls apart in radii, smoothing evens out a wobbly stroke. The tube is a skeleton shape whose
+    balls form one chain. scene_path: add to this scene; empty starts a new one. Saves to out_path and returns the
+    new object id and its ball count.
+    """
+    arguments = ["curve-tube"] + ([scene_path] if scene_path else []) + ["--out", out_path, "--stroke", stroke]
+    arguments += ["--radius", str(radius), "--end-scale", str(end_scale), "--spacing", str(spacing)]
+    arguments += ["--smoothing", str(smoothing)]
+    if subtract:
+        arguments.append("--subtract")
+    _, result = run_cli(*arguments)
+    return result
+
+
 def main():
     server.run()
 

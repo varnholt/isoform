@@ -23,6 +23,8 @@ add_library(
     boundsrefinement.h
     creationsteps.cpp
     creationsteps.h
+    curvetube.cpp
+    curvetube.h
     dualcontouring.cpp
     dualcontouring.h
     embeddedfiles.cpp

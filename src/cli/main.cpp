@@ -5,6 +5,8 @@
 //   isoform_cli sculpt <scene> --part <id> --out <scene> [--resolution <mm>] [brush options and strokes, see usage_text]
 //   isoform_cli shadowbox [<scene>] --out <scene> [--front ...] [--side ...] [--top ...] [--at x,y,z] [--json]
 //   isoform_cli auto-skeleton <scene> --part <id> --out <scene> [--resolution <mm>] [--max-balls <n>] [--json]
+//   isoform_cli curve-tube [<scene>] --out <scene> --stroke x,y,z;... [--radius <mm>] [--end-scale <s>] [--spacing <s>]
+//      [--smoothing <n>] [--subtract] [--json]
 //   isoform_cli nodes [--json]
 //   isoform_cli validate <scene> [--json]
 // Scenes are the editor's files (JSON). Rendering uses the viewport's renderer and generated code on a hidden window.
@@ -28,6 +30,7 @@
 #include "core/revolvemesh.h"
 #include "core/surfacenets.h"
 
+#include "cli/curvetubecommand.h"
 #include "cli/nodelisting.h"
 #include "cli/offscreencontext.h"
 #include "cli/sceneviews.h"
@@ -74,6 +77,11 @@ constexpr auto usage_text = R"(usage:
   isoform_cli auto-skeleton <scene> --part <id> --out <scene> [--resolution <mm>] [--max-balls <n>] [--json]
     Fits a Skeleton shape (balls joined by tapered links) to the part, so it can be posed: puts it right after the
     part and hides the part. --resolution is the sampling cell size (default as for sculpt), --max-balls at most 128.
+  isoform_cli curve-tube [<scene>] --out <scene> --stroke x,y,z;x,y,z;... [--radius 2] [--end-scale 1] [--spacing 1]
+      [--smoothing 2] [--subtract] [--json]
+    Adds a tube along the stroke (world points of its middle line) as a Skeleton shape, like ZBrush's CurveTube:
+    --radius at the start, --end-scale the end radius as a share of it, --spacing balls apart in radii, --smoothing
+    evens out a wobbly stroke, --subtract carves a groove. Without <scene> it starts from an empty scene.
   isoform_cli nodes [--json]
   isoform_cli validate <scene> [--json]
 Scenes are Isoform scene files (JSON). Z is up, lengths are millimetres, angles degrees.
@@ -102,6 +110,7 @@ struct Arguments
    int max_balls = max_skeleton_balls;
    std::vector<std::pair<std::string, std::string>> sculpt_steps;  //!< brush options and strokes, in the order given
    ShadowBoxRequest shadowbox;                                     //!< shadowbox only: the silhouettes and placement
+   CurveTubeRequest curve_tube;                                    //!< curve-tube only
 };
 
 std::optional<Arguments> parseArguments(int argc, char** argv)
@@ -170,6 +179,32 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       else if ((arguments.command == "auto-skeleton") && (argument == "--max-balls") && has_value)
       {
          arguments.max_balls = std::atoi(argv[++i]);
+      }
+      else if ((arguments.command == "curve-tube") && (argument == "--subtract"))
+      {
+         arguments.curve_tube.subtract = true;
+      }
+      else if ((arguments.command == "curve-tube") && has_value &&
+               ((argument == "--stroke") || (argument == "--radius") || (argument == "--end-scale") || (argument == "--spacing") ||
+                (argument == "--smoothing")))
+      {
+         const std::string value = argv[++i];
+         curvetube::Settings& settings = arguments.curve_tube.settings;
+         if (argument == "--stroke")
+         {
+            arguments.curve_tube.stroke = value;
+         }
+         else if (argument == "--smoothing")
+         {
+            settings.smoothing = std::atoi(value.c_str());
+         }
+         else
+         {
+            float& target = (argument == "--radius")      ? settings.radius
+                            : (argument == "--end-scale") ? settings.end_scale
+                                                          : settings.spacing;
+            target = std::strtof(value.c_str(), nullptr);
+         }
       }
       else if (argument == "--grid")
       {
@@ -1032,6 +1067,14 @@ int main(int argc, char** argv)
    if (arguments->command == "auto-skeleton")
    {
       return runAutoSkeleton(*arguments, library);
+   }
+   if (arguments->command == "curve-tube")
+   {
+      CurveTubeRequest request = arguments->curve_tube;
+      request.scene = arguments->scene;
+      request.out = arguments->out;
+      request.json_output = arguments->json_output;
+      return runCurveTube(request, library);
    }
    std::fprintf(stderr, "%s", usage_text);
    return exit_usage;

@@ -73,6 +73,15 @@ of the MCP server.
 
 ![The bear converted back into a skeleton: 27 balls](docs/images/auto_skeleton_bear.png)
 
+**Draw tubes on the surface.** The Curve tube tool (toolbar, next to Edit balls) works like ZBrush's
+CurveTube: drag over the model and a tube follows the stroke, for cables, veins, handles or horns. Its
+options set the radius, the end size (below 1 it tapers to a point), how far it lifts off the surface,
+the spacing of its balls and how much the wobble of the hand is smoothed out; Subtract carves a groove
+instead. The tube is a Skeleton shape whose balls form one chain, so Edit balls can reshape or pose it
+later. Agents use `isoform_cli curve-tube` or the `add_curve_tube` tool of the MCP server.
+
+![A tube drawn across the bear's chest with the Curve tube tool](docs/images/curve_tube_bear.png)
+
 **Paint with material layers.** The hull is dark blue with a cream stripe: a second Basic layer masked
 by height. Each layer has its own look, mask and Space. The Add layer and Material menus
 show each preset on a sphere. The larger sphere in Modify previews all enabled layers together.
