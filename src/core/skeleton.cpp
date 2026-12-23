@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <glm/geometric.hpp>
+#include <glm/vec2.hpp>
 
 namespace
 {
@@ -34,37 +35,56 @@ namespace skeleton
 {
 std::vector<Link> links(const std::vector<SkeletonBall>& balls)
 {
-   std::vector<Link> result;
-   std::vector<bool> has_children(balls.size(), false);
-   for (const auto& entry : balls)
+   struct Piece
    {
-      if ((entry.parent >= 0) && (entry.parent < static_cast<int>(balls.size())))
-      {
-         has_children[static_cast<std::size_t>(entry.parent)] = true;
-      }
-   }
+      int parent = -1;  //!< the ball the piece hangs from, -1 for the root
+      int ball = -1;    //!< the ball at its second end
+      Link link;
+   };
+   std::vector<Piece> pieces;
    for (std::size_t i = 0; i < balls.size(); ++i)
    {
       const SkeletonBall& child = balls[i];
       if ((child.parent < 0) || (child.parent >= static_cast<int>(balls.size())))
       {
-         if (!has_children[i])
-         {
-            result.push_back(ball(child.position, child.radius));
-         }
+         // the root ball is a piece of its own; every other ball comes with the link that leads to it
+         pieces.push_back({-1, static_cast<int>(i), ball(child.position, child.radius)});
          continue;
       }
       const SkeletonBall& parent = balls[static_cast<std::size_t>(child.parent)];
       const float length = glm::length(child.position - parent.position);
-      // a round cone needs each end ball to stick out of the other; otherwise the larger ball is all there is
+      // a round cone needs each end ball to stick out of the other; otherwise the larger ball is all there is. A parent
+      // that holds its child is there already.
       if ((length < min_link_length_mm) || (std::abs(parent.radius - child.radius) >= length))
       {
-         const SkeletonBall& larger = (parent.radius >= child.radius) ? parent : child;
-         result.push_back(ball(larger.position, larger.radius));
+         if (child.radius > parent.radius)
+         {
+            pieces.push_back({child.parent, static_cast<int>(i), ball(child.position, child.radius)});
+         }
          continue;
       }
       Link link{parent.position, parent.radius, child.position, child.radius, {}};
       link.bound = boundingSphere(link);
+      pieces.push_back({child.parent, static_cast<int>(i), link});
+   }
+   // the links that hang from one ball follow each other, so each piece can name the links that start at its ball
+   std::stable_sort(pieces.begin(), pieces.end(), [](const Piece& a, const Piece& b) { return a.parent < b.parent; });
+   std::vector<Link> result;
+   for (const Piece& piece : pieces)
+   {
+      Link link = piece.link;
+      for (std::size_t j = 0; j < pieces.size(); ++j)
+      {
+         if (pieces[j].parent != piece.ball)
+         {
+            continue;
+         }
+         if (link.child_count == 0)
+         {
+            link.first_child = static_cast<int>(j);
+         }
+         ++link.child_count;
+      }
       result.push_back(link);
    }
    return result;
@@ -102,11 +122,59 @@ float roundCone(const glm::vec3& p, const Link& link)
    return (std::sqrt(x2 * a2 * il2) + y * rr) * il2 - link.ra;
 }
 
+float smoothMin(float a, float b, float k)
+{
+   const float h = std::max(k - std::abs(a - b), 0.0f) / k;
+   return std::min(a, b) - h * h * k * 0.25f;
+}
+
+float smoothMax(float a, float b, float k)
+{
+   return -smoothMin(-a, -b, k);
+}
+
+glm::vec2 pastEnds(const Link& link, const glm::vec3& p)
+{
+   // the round cone touches each end ball on a circle; returns how far p lies past the plane of each circle, out
+   // towards the ball (first end, second end)
+   const glm::vec3 ba = link.b - link.a;
+   const float length = glm::length(ba);
+   const float along = glm::dot(p - link.a, ba / length);
+   const float sine = (link.ra - link.rb) / length;
+   return {link.ra * sine - along, along - (length + link.rb * sine)};
+}
+
+BlendPieces blendPieces(const std::vector<Link>& pieces, std::size_t index, const glm::vec3& p, float value, float blend)
+{
+   const float softness = blend * end_cut_softness;
+   const Link& link = pieces[index];
+   const bool lone = (link.a == link.b);
+   BlendPieces result;
+   result.ball = glm::length(p - link.b) - link.rb;
+   if (!lone)
+   {
+      const glm::vec2 past = pastEnds(link, p);
+      result.body = smoothMax(smoothMax(value, past.x, softness), past.y, softness);
+      result.ball = smoothMax(result.ball, -past.y, softness);
+   }
+   // the ball stops where the links that hang from it start
+   for (int j = link.first_child; j < link.first_child + link.child_count; ++j)
+   {
+      const Link& other = pieces[static_cast<std::size_t>(j)];
+      if (other.a != other.b)
+      {
+         result.ball = smoothMax(result.ball, -pastEnds(other, p).x, softness);
+      }
+   }
+   return result;
+}
+
 float distance(const std::vector<SkeletonBall>& balls, float blend, const glm::vec3& p)
 {
+   const std::vector<Link> pieces = links(balls);
    std::vector<float> values;
    float nearest = 1e9f;
-   for (const Link& link : links(balls))
+   for (const Link& link : pieces)
    {
       values.push_back(roundCone(p, link));
       nearest = std::min(nearest, values.back());
@@ -115,13 +183,17 @@ float distance(const std::vector<SkeletonBall>& balls, float blend, const glm::v
    {
       return nearest;
    }
-   // the smooth minimum of every link, starting from the nearest one, as the shader does; links farther than blend
-   // from the nearest change nothing, which lets the shader skip them
+   // iq's polynomial smooth minimum, as the shader does, over every ball and every link's body (blendPieces), starting
+   // from the nearest distance; pieces farther than blend from the nearest change nothing. Each ball counts once, and
+   // a link's body ends where it touches its balls, so a ball where several links meet keeps its radius and a straight
+   // chain stays straight. The piece the surface belongs to, blended with itself, lowers the distance by a quarter
+   // blend, which the end gives back.
    float d = nearest;
-   for (const float value : values)
+   for (std::size_t i = 0; i < pieces.size(); ++i)
    {
-      const float h = std::max(blend - std::abs(d - value), 0.0f) / blend;
-      d = std::min(d, value) - h * h * blend * 0.25f;
+      const BlendPieces piece = blendPieces(pieces, i, p, values[i], blend);
+      d = smoothMin(d, piece.body, blend);
+      d = smoothMin(d, piece.ball, blend);
    }
    return d + 0.25f * blend;
 }

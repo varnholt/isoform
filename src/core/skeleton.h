@@ -39,18 +39,36 @@ struct Link
    glm::vec3 b{0.0f};
    float rb = 0.0f;
    glm::vec4 bound{0.0f};
+   int first_child = 0;  //!< the links that hang from the ball at b: first_child, and the child_count - 1 after it
+   int child_count = 0;
 };
 
-/// \brief returns the pieces of the skeleton: a link from every ball to its parent, and a lone ball for a root
-/// without children. A link whose one end ball holds the other becomes that larger ball.
+/// \brief returns the pieces of the skeleton: the root ball, then a link from every other ball to its parent, the links
+/// that hang from one ball next to each other. A link whose child ball holds the parent becomes that child ball; one
+/// whose parent holds the child is left out.
 std::vector<Link> links(const std::vector<SkeletonBall>& balls);
 
 /// \brief returns iq's round cone distance, as the shader computes it.
 float roundCone(const glm::vec3& p, const Link& link);
 
+/// \brief how softly a link's body ends where it touches its balls, as a share of the blend radius.
+constexpr float end_cut_softness = 1.0f;
+
+/// \brief what a piece adds to the blend: the body of its link, cut off softly where it touches its end balls, and
+/// its second end ball, cut off where its own link and the links that hang from it start. A ball piece has no body.
+struct BlendPieces
+{
+   float body = 1e9f;
+   float ball = 1e9f;
+};
+
+/// \brief returns the blend pieces of pieces[index] at p, value being its round cone distance there.
+BlendPieces blendPieces(const std::vector<Link>& pieces, std::size_t index, const glm::vec3& p, float value, float blend);
+
 /// \brief returns the distance from p to the skeleton's surface, as the shader computes it: iq's polynomial smooth
-/// minimum of radius blend (0: a plain union) over the links, started from the nearest link's distance so the result
-/// stays continuous, then raised by a quarter blend so a lone link keeps its exact size.
+/// minimum of radius blend (0: a plain union) over every ball and every link's body (blendPieces), started from the
+/// nearest link's distance so the result stays continuous, then raised by a quarter blend so a lone link keeps its
+/// exact size. Every ball counts once, so a ball where several links meet keeps its radius.
 float distance(const std::vector<SkeletonBall>& balls, float blend, const glm::vec3& p);
 
 /// \brief keeps a ball list valid: within the ball count limits (a too short list gets the defaults), radii at least

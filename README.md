@@ -87,8 +87,9 @@ the viewport says so, instead of drawing it black. `isoform_cli render` then fai
 scene's lights and materials) to a MatCap, as in sculpting apps: every surface takes its colour from a
 picture of a lit ball, so the form reads the same in any scene. Pick one of six from their pictures: red
 clay, white clay, grey skin, dark wax, chrome and toon. Tint with material colour keeps each part's colour
-on the ball. M toggles it. MatCap skips shadows, occlusion and glass, so big scenes draw faster: the plane
-about 2.5 times faster than full shading. `isoform_cli render` takes `--matcap <name>` and `--matcap-tint`.
+on the ball. M toggles it. Glass stays see-through: it shows as a faint layer of the MatCap with stronger
+rims, and what lies behind it shows. MatCap skips shadows, occlusion and refraction, so big scenes draw
+faster: the plane about 2.5 times faster than full shading. `isoform_cli render` takes `--matcap <name>` and `--matcap-tint`.
 The pictures are drawn by `tools/make_matcaps.py`.
 
 ![Full shading, the red clay MatCap, and white clay tinted with the materials](docs/images/toy_plane_matcap.png)
