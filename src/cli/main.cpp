@@ -59,9 +59,12 @@ constexpr auto usage_text = R"(usage:
   isoform_cli sculpt <scene> --part <id> --out <scene> [--resolution <mm>] [--json]
       [--brush standard|clay|inflate|smooth|move|flatten|pinch|dam] [--radius <mm>] [--strength 0..1]
       [--falloff smooth|sharp|flat|linear] [--invert] [--symmetry xyz] [--stroke x,y,z;x,y,z;...] [--drag x,y,z]
+      [--layer <name>|base] [--layer-strength <-1..2>] [--layer-visible 0|1] [--merge-layer]
     Converts the part to a sculpt object (unless it is one), then sculpts it: options apply to the strokes after them,
     --stroke points are world positions near the surface, --drag moves the surface at the stroke's first point
     (Move brush). --resolution is the cell size of a new conversion.
+    --layer sends the strokes after it into a sculpt layer (made when missing; "base" for none); --layer-strength,
+    --layer-visible and --merge-layer (into the base) act on that layer. A stroke shows its layer at strength 1 again.
   isoform_cli nodes [--json]
   isoform_cli validate <scene> [--json]
 Scenes are Isoform scene files (JSON). Z is up, lengths are millimetres, angles degrees.
@@ -134,13 +137,14 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
          arguments.resolution = std::strtof(argv[++i], nullptr);
          arguments.resolution_given = true;
       }
-      else if ((arguments.command == "sculpt") && (argument == "--invert"))
+      else if ((arguments.command == "sculpt") && ((argument == "--invert") || (argument == "--merge-layer")))
       {
          arguments.sculpt_steps.emplace_back(argument, "");
       }
       else if ((arguments.command == "sculpt") && has_value &&
                ((argument == "--brush") || (argument == "--radius") || (argument == "--strength") || (argument == "--falloff") ||
-                (argument == "--symmetry") || (argument == "--stroke") || (argument == "--drag")))
+                (argument == "--symmetry") || (argument == "--stroke") || (argument == "--drag") || (argument == "--layer") ||
+                (argument == "--layer-strength") || (argument == "--layer-visible")))
       {
          arguments.sculpt_steps.emplace_back(argument, argv[++i]);
       }
@@ -561,8 +565,39 @@ int runSculpt(const Arguments& arguments, const NodeLibrary& library)
          settings.symmetry =
             glm::bvec3(value.find('x') != std::string::npos, value.find('y') != std::string::npos, value.find('z') != std::string::npos);
       }
+      else if (option == "--layer")
+      {
+         SculptLayers& layers = object.sculpt_layers;
+         layers.active = (value == "base") ? -1 : sculptlayers::find(layers, value);
+         if ((value != "base") && (layers.active < 0))
+         {
+            sculptlayers::add(layers, object.volume, value);
+         }
+      }
+      else if ((option == "--layer-strength") || (option == "--layer-visible") || (option == "--merge-layer"))
+      {
+         SculptLayers& layers = object.sculpt_layers;
+         if (layers.active < 0)
+         {
+            std::fprintf(stderr, "%s needs a --layer before it\n", option.c_str());
+            return exit_usage;
+         }
+         if (option == "--layer-strength")
+         {
+            sculptlayers::setStrength(layers, object.volume, layers.active, std::strtof(value.c_str(), nullptr));
+         }
+         else if (option == "--layer-visible")
+         {
+            sculptlayers::setVisible(layers, object.volume, layers.active, value != "0");
+         }
+         else
+         {
+            sculptlayers::merge(layers, object.volume, layers.active);
+         }
+      }
       else if (option == "--stroke")
       {
+         sculptlayers::prepareStroke(object.sculpt_layers, object.volume);
          sculpt::Stroke stroke(object.volume, settings);
          std::istringstream points(value);
          std::string text;
@@ -583,7 +618,8 @@ int runSculpt(const Arguments& arguments, const NodeLibrary& library)
                slowest_dab_ms = std::max(slowest_dab_ms, spent / (stroke.dabCount() - before));
             }
          }
-         object.volume = stroke.volume();
+         const auto before = object.volume;
+         sculptlayers::recordStroke(object.sculpt_layers, object.volume, *before, stroke.volume());
          dabs += stroke.dabCount();
          ++strokes;
          last_stroke.emplace(std::move(stroke));
@@ -600,7 +636,8 @@ int runSculpt(const Arguments& arguments, const NodeLibrary& library)
          const double spent = milliseconds(clock() - start);
          sculpt_ms += spent;
          slowest_dab_ms = std::max(slowest_dab_ms, spent);
-         object.volume = last_stroke->volume();
+         const auto before = object.volume;
+         sculptlayers::recordStroke(object.sculpt_layers, object.volume, *before, last_stroke->volume());
          ++dabs;
       }
    }
@@ -611,6 +648,11 @@ int runSculpt(const Arguments& arguments, const NodeLibrary& library)
       return exit_problems;
    }
    const VoxelVolume& volume = *object.volume;
+   json layers = json::array();
+   for (const SculptLayer& layer : object.sculpt_layers.layers)
+   {
+      layers.push_back({{"name", layer.name}, {"strength", layer.strength}, {"visible", layer.visible}});
+   }
    if (arguments.json_output)
    {
       std::cout << json{
@@ -622,6 +664,7 @@ int runSculpt(const Arguments& arguments, const NodeLibrary& library)
                       {"dabs", dabs},
                       {"sculpt_ms", sculpt_ms},
                       {"slowest_dab_ms", slowest_dab_ms},
+                      {"layers", layers},
                    }
                       .dump(1)
                 << "\n";

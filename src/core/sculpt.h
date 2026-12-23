@@ -77,6 +77,11 @@ applyDab(const VoxelVolume& volume, const BrushSettings& settings, const Dab& da
 /// the new part continue the field outward. Returns the volume itself when it already covers the box or cannot grow.
 std::shared_ptr<const VoxelVolume> grownToCover(const std::shared_ptr<const VoxelVolume>& volume, const glm::vec3& lo, const glm::vec3& hi);
 
+/// \brief returns the volume with the distances from sample first to last (indices, plus passes samples around)
+/// brought back towards true distances, as after every dab; each pass reaches one sample farther. Values only shrink
+/// and the surface stays where it is.
+std::shared_ptr<const VoxelVolume> repairedBox(const VoxelVolume& volume, const glm::ivec3& first, const glm::ivec3& last, int passes);
+
 /// \brief the largest number of samples along one axis a grid may grow to.
 constexpr int max_grid_samples = 512;
 

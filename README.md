@@ -127,10 +127,16 @@ Subtract and X, Y, Z symmetry. Hold Alt to subtract and Shift to smooth with any
 change the size. The circle on the surface shows the brush. Each stroke is one undo step. The
 grid grows when a stroke reaches its border.
 
+Layers work as in ZBrush. Add a layer in the tool's Layers list and the next strokes go into it
+instead of into the sculpt itself (the Base row). Each layer has an eye to show or hide it and a
+strength: 0 leaves it out, 1 shows it as sculpted, 2 doubles it, below 0 turns it over. A layer
+shows at strength 1 again while you sculpt on it. Merge moves the selected layer into the base as
+it shows; Delete removes it with everything its strokes changed. Double-click a name to rename it.
+
 Sculpts are saved in the scene file, compressed. STL export, print plates and retopology work on
 them. The Shadertoy export leaves them out and says so. `examples/sculpt_stone.isoform` is a
 pebble with a carved leaf, made with Dam Standard and Clay Buildup. Agents can sculpt too, with
-`isoform_cli sculpt` or the `sculpt_part` tool of the MCP server.
+`isoform_cli sculpt` or the `sculpt_part` tool of the MCP server, layers included.
 
 ![Sculpting the stone: the brush palette, the brush circle on the surface](docs/images/sculpt_editor.png)
 

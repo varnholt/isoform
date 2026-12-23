@@ -58,9 +58,12 @@ add_library(
     scene.cpp
     skeleton.cpp
     skeleton.h
+    sparsegrid.h
     scene.h
     sculpt.cpp
     sculpt.h
+    sculptlayers.cpp
+    sculptlayers.h
     scenecheck.cpp
     scenecheck.h
     scenejson.cpp

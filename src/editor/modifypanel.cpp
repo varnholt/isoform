@@ -577,7 +577,7 @@ void ModifyPanel::drawVolume(EditorContext& context, SceneObject& object)
    ImGui::BeginDisabled(!changed_cell);
    if (ImGui::Button(ICON_FA_ARROWS_ROTATE "  Resample", {-FLT_MIN, 0}))
    {
-      object.volume = sculpt::resampled(volume, _volume_cell);
+      sculptlayers::resample(object.sculpt_layers, object.volume, _volume_cell);
       _volume_cell = object.volume->cell_size;
       context.document.touch();
    }

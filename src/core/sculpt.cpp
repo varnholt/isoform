@@ -255,7 +255,13 @@ float square(float value)
 /// around it, and rays stepping by them would pass through the new surface. The passes only ever shrink values, and
 /// keep each crossing between two samples where it was, so the surface keeps its position. Only samples within reach of
 /// one of the centres are looked at.
-void repair(Block& block, float cell_size, const std::vector<glm::vec3>& centers_in_samples, float reach_in_samples)
+void repair(
+   Block& block,
+   float cell_size,
+   const std::vector<glm::vec3>& centers_in_samples,
+   float reach_in_samples,
+   int passes = repair_passes
+)
 {
    struct Neighbour
    {
@@ -279,7 +285,7 @@ void repair(Block& block, float cell_size, const std::vector<glm::vec3>& centers
       }
    }
    std::vector<float> previous;
-   for (int pass = 0; pass < repair_passes; ++pass)
+   for (int pass = 0; pass < passes; ++pass)
    {
       previous = block.values;
       forEachSlice(
@@ -1044,6 +1050,20 @@ std::shared_ptr<const VoxelVolume> resampled(const VoxelVolume& volume, float ce
       }
    }
    return std::make_shared<const VoxelVolume>(makeVoxelVolume(size, origin, placement.cell_size, values));
+}
+
+std::shared_ptr<const VoxelVolume> repairedBox(const VoxelVolume& volume, const glm::ivec3& first, const glm::ivec3& last, int passes)
+{
+   const glm::ivec3 lo = glm::max(first - passes, glm::ivec3(0));
+   const glm::ivec3 hi = glm::min(last + passes, volume.size - 1);
+   if (glm::any(glm::greaterThan(lo, hi)))
+   {
+      return std::make_shared<VoxelVolume>(volume);
+   }
+   Block block = readBlock(volume, lo, hi);
+   const glm::vec3 center = glm::vec3(lo + hi) * 0.5f;
+   repair(block, volume.cell_size, {center}, 0.5f * glm::length(glm::vec3(hi - lo)) + 1.0f, passes);
+   return withBlock(volume, block);
 }
 
 std::shared_ptr<const VoxelVolume> grownToCover(const std::shared_ptr<const VoxelVolume>& volume, const glm::vec3& lo, const glm::vec3& hi)
