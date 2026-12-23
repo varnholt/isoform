@@ -497,29 +497,6 @@ offset(const DistanceGrid& grid, const std::vector<V>& chain, const std::vector<
    return result;
 }
 
-// Limit each width to a share of the room left at that point, then smooth
-// along the chain so the row does not wobble. Smoothing only ever lowers it.
-std::vector<float> fitWidths(const std::vector<V>& chain, const std::vector<V>& boundary, float wanted, float share)
-{
-   const size_t n = chain.size();
-   std::vector<float> widths;
-   for (const auto& p : chain)
-   {
-      widths.push_back(std::min(wanted, share * distanceToLoop(boundary, p)));
-   }
-   for (int pass = 0; pass < 4; ++pass)
-   {
-      auto next = widths;
-      for (size_t i = 0; i < n; ++i)
-      {
-         const float average = 0.25f * widths[(i + n - 1) % n] + 0.5f * widths[i] + 0.25f * widths[(i + 1) % n];
-         next[i] = std::min(widths[i], average);
-      }
-      widths = std::move(next);
-   }
-   return widths;
-}
-
 std::vector<V> surfaceNormals(const DistanceGrid& grid, const std::vector<V>& chain)
 {
    std::vector<V> result;
@@ -558,6 +535,46 @@ std::vector<V> resample(const DistanceGrid& grid, const std::vector<V>& chain, s
    return result;
 }
 
+// `count` evenly spaced points strictly inside an open chain.
+std::vector<V> resampleOpen(const DistanceGrid& grid, const std::vector<V>& chain, size_t count)
+{
+   std::vector<float> at{0};
+   for (size_t i = 1; i < chain.size(); ++i)
+   {
+      at.push_back(at.back() + glm::distance(chain[i - 1], chain[i]));
+   }
+   std::vector<V> result;
+   size_t segment = 0;
+   for (size_t k = 1; k <= count; ++k)
+   {
+      const float target = at.back() * float(k) / float(count + 1);
+      while (segment + 2 < chain.size() && at[segment + 1] < target)
+      {
+         ++segment;
+      }
+      const float length = at[segment + 1] - at[segment];
+      const float t = length > 0 ? std::clamp((target - at[segment]) / length, 0.f, 1.f) : 0.f;
+      const V point = glm::mix(chain[segment], chain[segment + 1], t);
+      result.push_back(projectToSurface(grid, point).value_or(point));
+   }
+   return result;
+}
+
+// What a triangle of a band between two rows costs: badly shaped ones a lot,
+// slivers more, folded ones are not allowed.
+float bandCost(const std::vector<V>& p, const std::vector<V>& up, Id a, Id b, Id c)
+{
+   const float quality = triangleQuality(p[a], p[b], p[c]);
+   const V normal = glm::cross(p[b] - p[a], p[c] - p[a]);
+   const V reference = up[a] + up[b] + up[c];
+   if (quality < 0.02f || glm::dot(normal, reference) <= 0.25f * glm::length(normal) * glm::length(reference))
+   {
+      return INFINITY;
+   }
+   const float shape = 0.1443f / quality;
+   return shape * shape + (thin(p[a], p[b], p[c]) ? 500.f : 0.f);
+}
+
 // Join two closed rows that run in the same direction, the outer one to the
 // left of the inner one, with one triangle per edge. Dynamic programming over
 // the monotone paths picks well shaped triangles while staying close to an
@@ -589,18 +606,7 @@ std::optional<std::vector<Triangle>> zipperFrom(
       return t;
    };
    const auto ta = arc(inner), tb = arc(outer);
-   auto cost = [&](Id a, Id b, Id c)
-   {
-      const float quality = triangleQuality(p[a], p[b], p[c]);
-      const V normal = glm::cross(p[b] - p[a], p[c] - p[a]);
-      const V reference = up[a] + up[b] + up[c];
-      if (quality < 0.02f || glm::dot(normal, reference) <= 0.25f * glm::length(normal) * glm::length(reference))
-      {
-         return INFINITY;
-      }
-      const float shape = 0.1443f / quality;
-      return shape * shape + (thin(p[a], p[b], p[c]) ? 500.f : 0.f);
-   };
+   auto cost = [&](Id a, Id b, Id c) { return bandCost(p, up, a, b, c); };
    const size_t width = m + 1;
    std::vector<float> best((n + 1) * width, INFINITY);
    std::vector<char> fromInner((n + 1) * width);
@@ -694,6 +700,160 @@ zipper(const std::vector<V>& p, const std::vector<V>& up, const std::vector<Id>&
       }
    }
    return best;
+}
+
+// The band between two open chains that start and end at the same vertices,
+// the outer one to the left of the inner one, by the same dynamic programming
+// as zipperFrom().
+std::optional<std::vector<Triangle>>
+zipOpen(const std::vector<V>& p, const std::vector<V>& up, const std::vector<Id>& inner, const std::vector<Id>& outer)
+{
+   const size_t n = inner.size() - 1, m = outer.size() - 1;
+   if (n + m < 2)
+   {
+      return {};
+   }
+   auto arc = [&](const std::vector<Id>& chain)
+   {
+      std::vector<float> t{0};
+      for (size_t i = 1; i < chain.size(); ++i)
+      {
+         t.push_back(t.back() + glm::distance(p[chain[i - 1]], p[chain[i]]));
+      }
+      for (auto& value : t)
+      {
+         value /= std::max(t.back(), 1e-12f);
+      }
+      return t;
+   };
+   const auto ta = arc(inner), tb = arc(outer);
+   const size_t width = m + 1;
+   std::vector<float> best((n + 1) * width, INFINITY);
+   std::vector<char> fromInner((n + 1) * width);
+   // Both first edges are rungs already; so are both last ones.
+   best[1 * width + 0] = 0;
+   best[0 * width + 1] = 0;
+   const float balance = 4.f * float(n + m);
+   for (size_t i = 0; i <= n; ++i)
+   {
+      for (size_t j = 0; j <= m; ++j)
+      {
+         const float here = best[i * width + j];
+         if (!std::isfinite(here))
+         {
+            continue;
+         }
+         if (i < n && !(i + 1 == n && j == m))
+         {
+            const float skew = ta[i + 1] - tb[j];
+            const float value = here + bandCost(p, up, inner[i], inner[i + 1], outer[j]) + balance * skew * skew;
+            if (value < best[(i + 1) * width + j])
+            {
+               best[(i + 1) * width + j] = value;
+               fromInner[(i + 1) * width + j] = 1;
+            }
+         }
+         if (j < m && !(i == n && j + 1 == m))
+         {
+            const float skew = ta[i] - tb[j + 1];
+            const float value = here + bandCost(p, up, outer[j + 1], outer[j], inner[i]) + balance * skew * skew;
+            if (value < best[i * width + j + 1])
+            {
+               best[i * width + j + 1] = value;
+               fromInner[i * width + j + 1] = 0;
+            }
+         }
+      }
+   }
+   size_t i = n - 1, j = m;
+   if (best[n * width + m - 1] < best[(n - 1) * width + m])
+   {
+      i = n;
+      j = m - 1;
+   }
+   if (!std::isfinite(best[i * width + j]))
+   {
+      return {};
+   }
+   std::vector<Triangle> triangles;
+   while (i + j > 1)
+   {
+      if (fromInner[i * width + j])
+      {
+         --i;
+         triangles.push_back({inner[i], inner[i + 1], outer[j]});
+      }
+      else
+      {
+         --j;
+         triangles.push_back({outer[j + 1], outer[j], inner[i]});
+      }
+   }
+   return triangles;
+}
+
+// Join two closed rows like zipper(). Where the inner row already reached the
+// outer one, they share vertices; the bands between those are joined one by one.
+std::optional<std::vector<Triangle>>
+join(const std::vector<V>& p, const std::vector<V>& up, const std::vector<Id>& inner, const std::vector<Id>& outer)
+{
+   std::unordered_map<Id, size_t> slot;
+   for (size_t j = 0; j < outer.size(); ++j)
+   {
+      slot[outer[j]] = j;
+   }
+   std::vector<std::pair<size_t, size_t>> shared;
+   for (size_t i = 0; i < inner.size(); ++i)
+   {
+      if (const auto it = slot.find(inner[i]); it != slot.end())
+      {
+         shared.emplace_back(i, it->second);
+      }
+   }
+   if (shared.empty())
+   {
+      return zipper(p, up, inner, outer);
+   }
+   size_t turns = 0;
+   for (size_t k = 0; k < shared.size(); ++k)
+   {
+      turns += shared[(k + 1) % shared.size()].second <= shared[k].second;
+   }
+   if (turns != 1)
+   {
+      return {};
+   }
+   auto chain = [](const std::vector<Id>& row, size_t from, size_t to)
+   {
+      std::vector<Id> result{row[from]};
+      for (size_t i = (from + 1) % row.size();; i = (i + 1) % row.size())
+      {
+         result.push_back(row[i]);
+         if (i == to)
+         {
+            break;
+         }
+      }
+      return result;
+   };
+   std::vector<Triangle> triangles;
+   for (size_t k = 0; k < shared.size(); ++k)
+   {
+      const auto [i0, j0] = shared[k];
+      const auto [i1, j1] = shared[(k + 1) % shared.size()];
+      const auto a = chain(inner, i0, i1), b = chain(outer, j0, j1);
+      if (a.size() == 2 && b.size() == 2)
+      {
+         continue;
+      }
+      const auto band = zipOpen(p, up, a, b);
+      if (!band)
+      {
+         return {};
+      }
+      triangles.insert(triangles.end(), band->begin(), band->end());
+   }
+   return triangles;
 }
 
 // Flip the longest edge of each sliver inside the patch when both new
@@ -791,19 +951,23 @@ struct Patch
 };
 
 // Rebuild the region as rows that follow the loop: a support row with one
-// vertex per rim vertex, then rows of decreasing density until the spacing
-// of the surrounding mesh is reached, then the join to the region's outer
-// boundary.
+// vertex per rim vertex, then rows that grow gradually wider and coarser
+// towards the spacing of the surrounding mesh. Where a row comes close to the
+// region's outer boundary it ends there: it takes over the boundary vertex,
+// and the following rows run on through it. So rows fill the region up to its
+// boundary instead of ending in one wide join.
 std::optional<Patch>
 rebuild(const Mesh& mesh, const Topology& topology, const DistanceGrid& grid, const std::vector<Id>& loop, const Region& region)
 {
+   constexpr int max_rows = 24;
    const auto& p = mesh.positions;
    const size_t n = loop.size();
-   std::vector<V> rim, rimNormals;
+   std::vector<V> rimNormals;
+   std::vector<float> lengths;
    for (size_t i = 0; i < n; ++i)
    {
       const Id v = loop[i], next = loop[(i + 1) % n], previous = loop[(i + n - 1) % n];
-      rim.push_back(p[v]);
+      lengths.push_back(glm::distance(p[v], p[next]));
       V normal(0);
       for (Id t = topology.face(v, next), a = next; t != none;)
       {
@@ -819,26 +983,17 @@ rebuild(const Mesh& mesh, const Topology& topology, const DistanceGrid& grid, co
       }
       rimNormals.push_back(glm::normalize(normal));
    }
-   std::vector<float> lengths;
-   for (size_t i = 0; i < n; ++i)
-   {
-      lengths.push_back(glm::distance(rim[i], rim[(i + 1) % n]));
-   }
-   const auto [shortest, longest] = std::ranges::minmax(lengths);
    std::ranges::nth_element(lengths, lengths.begin() + n / 2);
+   const std::vector<Id> boundary(region.outer.rbegin(), region.outer.rend());
+   const size_t m = boundary.size();
    std::vector<V> outer;
-   for (Id b : region.outer)
+   std::unordered_map<Id, size_t> slot;
+   for (size_t j = 0; j < m; ++j)
    {
-      outer.push_back(p[b]);
+      outer.push_back(p[boundary[j]]);
+      slot[boundary[j]] = j;
    }
-   const size_t m = region.outer.size();
    const float outerSpacing = perimeter(outer) / float(m);
-   const float least = 0.2f * grid.cell_size;
-   const auto supportWidths = fitWidths(rim, outer, std::min(lengths[n / 2], 1.5f * grid.cell_size), 0.4f);
-   if (std::ranges::min(supportWidths) < least)
-   {
-      return {};
-   }
    Patch patch;
    std::vector<V> all = p;
    std::vector<V> up(p.size(), V(0));
@@ -851,89 +1006,253 @@ rebuild(const Mesh& mesh, const Topology& topology, const DistanceGrid& grid, co
          up[f[k]] += normal;
       }
    }
-   auto addRow = [&](const std::vector<V>& points, const std::vector<V>& normals)
+   auto add = [&](V point, V normal)
    {
-      std::vector<Id> ids;
-      for (size_t i = 0; i < points.size(); ++i)
-      {
-         ids.push_back(Id(all.size()));
-         all.push_back(points[i]);
-         up.push_back(normals[i]);
-         patch.positions.push_back(points[i]);
-      }
-      return ids;
+      all.push_back(point);
+      up.push_back(normal);
+      patch.positions.push_back(point);
+      return Id(all.size() - 1);
    };
-   // The support row follows the rim one vertex per rim vertex, so the strip
-   // between them is quads, except where tight corners crowd the rim samples
-   // closer than the strip is wide. There it keeps every other one or fewer.
-   auto carrier = offset(grid, rim, rimNormals, supportWidths);
-   if (!carrier)
-   {
-      return {};
-   }
-   std::vector<V> kept, keptNormals;
-   float travelled = INFINITY;
-   for (size_t i = 0; i < n; ++i)
-   {
-      const float rest = glm::distance((*carrier)[i], (*carrier)[0]);
-      if (travelled >= 0.6f * supportWidths[i] && (i == 0 || rest >= 0.6f * supportWidths[i]))
-      {
-         kept.push_back((*carrier)[i]);
-         keptNormals.push_back(rimNormals[i]);
-         travelled = 0;
-      }
-      travelled += glm::distance((*carrier)[i], (*carrier)[(i + 1) % n]);
-   }
-   const auto supportRow = addRow(kept, keptNormals);
-   const auto strip = zipper(all, up, loop, supportRow);
-   if (!strip)
-   {
-      return {};
-   }
-   patch.triangles.insert(patch.triangles.end(), strip->begin(), strip->end());
-   // Coarser rows: evenly spaced, at most halving the vertex count per row
-   // and about as far apart as their vertices, so faces stay close to square.
-   // The first one also spreads out the dense rim samples of tight corners.
-   auto row = supportRow;
-   bool uneven = longest > 2.5f * shortest;
-   for (int rows = 0; rows < 4; ++rows)
+   std::vector<Id> row = loop;
+   std::vector<std::pair<std::vector<Id>, size_t>> rows{{row, 0}};
+   std::vector<V> normals = rimNormals;
+   float width = std::min(lengths[n / 2], 1.5f * grid.cell_size);
+   for (int step = 0; step < max_rows; ++step)
    {
       const size_t count = row.size();
-      if (count * 10 <= m * 13 && !uneven)
+      std::vector<V> chain;
+      for (Id id : row)
+      {
+         chain.push_back(all[id]);
+      }
+      // How far each free vertex moves: a full row width, or half the room
+      // left; within a row and a quarter of the boundary it ends there.
+      std::vector<float> widths(count, 0.f);
+      std::vector<size_t> target(count, SIZE_MAX);
+      bool free = false;
+      for (size_t i = 0; i < count; ++i)
+      {
+         if (const auto it = slot.find(row[i]); it != slot.end())
+         {
+            target[i] = it->second;
+            continue;
+         }
+         free = true;
+         const float room = distanceToLoop(outer, chain[i]);
+         widths[i] = std::min(width, 0.5f * room);
+         if (room <= 1.25f * width)
+         {
+            size_t nearest = 0;
+            for (size_t j = 1; j < m; ++j)
+            {
+               if (glm::distance(outer[j], chain[i]) < glm::distance(outer[nearest], chain[i]))
+               {
+                  nearest = j;
+               }
+            }
+            // Only where a boundary vertex is close by; between widely
+            // spaced ones the final join spreads the row out instead.
+            if (glm::distance(outer[nearest], chain[i]) <= 1.5f * width)
+            {
+               target[i] = nearest;
+            }
+         }
+      }
+      if (!free)
       {
          break;
       }
-      const size_t target = std::max<size_t>(m, (count + 1) / 2);
-      const float spacing = std::min(perimeter(*carrier) / float(target), outerSpacing);
-      const auto widths = fitWidths(*carrier, outer, spacing, 0.45f);
-      if (std::ranges::min(widths) < least)
+      for (int pass = 0; pass < 4; ++pass)
+      {
+         auto smoothed = widths;
+         for (size_t i = 0; i < count; ++i)
+         {
+            if (slot.contains(row[i]))
+            {
+               continue;
+            }
+            const size_t before = (i + count - 1) % count, after = (i + 1) % count;
+            const float a = slot.contains(row[before]) ? widths[i] : widths[before];
+            const float b = slot.contains(row[after]) ? widths[i] : widths[after];
+            smoothed[i] = std::min(widths[i], 0.25f * a + 0.5f * widths[i] + 0.25f * b);
+         }
+         widths = std::move(smoothed);
+      }
+      const auto moved = offset(grid, chain, normals, widths);
+      if (!moved)
       {
          break;
       }
-      auto next = offset(grid, *carrier, surfaceNormals(grid, *carrier), widths);
-      if (!next)
+      // A row reaches the boundary in its own direction only: drop endings
+      // that would step back along it.
+      size_t start = SIZE_MAX;
+      for (size_t i = 0; i < count && start == SIZE_MAX; ++i)
       {
-         break;
+         if (slot.contains(row[i]))
+         {
+            start = i;
+         }
       }
-      const auto points = resample(grid, *next, target);
-      const auto ids = addRow(points, surfaceNormals(grid, points));
-      const auto join = zipper(all, up, row, ids);
-      if (!join)
+      for (size_t i = 0; i < count && start == SIZE_MAX; ++i)
+      {
+         if (target[i] != SIZE_MAX)
+         {
+            start = i;
+         }
+      }
+      auto ends = target;
+      if (start != SIZE_MAX)
+      {
+         size_t last = target[start], travelled = 0;
+         for (size_t k = 1; k <= count; ++k)
+         {
+            const size_t i = (start + k) % count;
+            if (ends[i] == SIZE_MAX)
+            {
+               continue;
+            }
+            const size_t advance = (ends[i] + m - last) % m;
+            if (2 * advance > m && !slot.contains(row[i]))
+            {
+               ends[i] = SIZE_MAX;
+               continue;
+            }
+            travelled += advance;
+            last = ends[i];
+         }
+         if (travelled > m)
+         {
+            for (size_t i = 0; i < count; ++i)
+            {
+               if (!slot.contains(row[i]))
+               {
+                  ends[i] = SIZE_MAX;
+               }
+            }
+         }
+      }
+      // The next row: boundary vertices where it ended, new points elsewhere.
+      // The support row keeps one point per rim vertex, fewer where tight
+      // corners crowd them; later rows are resampled evenly between the
+      // places where they end, at most halving the number of points.
+      const float next = std::max(width, std::min(outerSpacing, 1.3f * width));
+      std::vector<Id> built;
+      auto anchored = [&](size_t i) { return ends[i] != SIZE_MAX; };
+      size_t first = 0;
+      while (first + 1 < count && !anchored(first))
+      {
+         ++first;
+      }
+      if (step == 0)
+      {
+         float travelled = INFINITY;
+         for (size_t k = 0; k < count; ++k)
+         {
+            const size_t i = (first + k) % count;
+            const size_t following = (i + 1) % count;
+            if (anchored(i))
+            {
+               built.push_back(boundary[ends[i]]);
+               travelled = 0;
+            }
+            else if (travelled >= 0.6f * width)
+            {
+               built.push_back(add((*moved)[i], rimNormals[i]));
+               travelled = 0;
+            }
+            const V here = anchored(i) ? outer[ends[i]] : (*moved)[i];
+            const V there = anchored(following) ? outer[ends[following]] : (*moved)[following];
+            travelled += glm::distance(here, there);
+         }
+      }
+      else if (std::none_of(ends.begin(), ends.end(), [](size_t e) { return e != SIZE_MAX; }))
+      {
+         const size_t wanted = size_t(std::lround(perimeter(*moved) / next));
+         for (const auto& point : resample(grid, *moved, std::clamp(wanted, (count + 1) / 2, count)))
+         {
+            built.push_back(add(point, V(0)));
+         }
+      }
+      else
+      {
+         for (size_t k = 0; k < count;)
+         {
+            const size_t i = (first + k) % count;
+            built.push_back(boundary[ends[i]]);
+            std::vector<V> span{outer[ends[i]]};
+            size_t j = k + 1;
+            for (; j < count && !anchored((first + j) % count); ++j)
+            {
+               span.push_back((*moved)[(first + j) % count]);
+            }
+            const size_t inside = span.size() - 1;
+            span.push_back(outer[ends[(first + j) % count]]);
+            if (inside)
+            {
+               const size_t wanted = size_t(std::max(0l, std::lround(perimeter(span) / next) - 1));
+               for (const auto& point : resampleOpen(grid, span, std::clamp(wanted, (inside + 1) / 2, inside)))
+               {
+                  built.push_back(add(point, V(0)));
+               }
+            }
+            k = j;
+         }
+      }
+      // Two places where the row ended at the same boundary vertex merge.
+      std::vector<Id> merged;
+      for (Id id : built)
+      {
+         if (merged.empty() || merged.back() != id)
+         {
+            merged.push_back(id);
+         }
+      }
+      while (merged.size() > 1 && merged.front() == merged.back())
+      {
+         merged.pop_back();
+      }
+      if (merged.size() < 3)
       {
          return {};
       }
-      patch.triangles.insert(patch.triangles.end(), join->begin(), join->end());
-      carrier = std::move(next);
-      row = ids;
-      uneven = false;
+      normals.clear();
+      for (Id id : merged)
+      {
+         const auto s = sampleGrid(grid, all[id]);
+         normals.push_back(s ? glm::normalize(s->gradient) : V(0));
+         if (id >= p.size())
+         {
+            up[id] = normals.back();
+         }
+      }
+      const auto band = join(all, up, row, merged);
+      if (!band)
+      {
+         // The previous row stays the last one.
+         break;
+      }
+      patch.triangles.insert(patch.triangles.end(), band->begin(), band->end());
+      row = std::move(merged);
+      rows.emplace_back(row, patch.triangles.size());
+      width = next;
    }
-   std::vector<Id> boundary(region.outer.rbegin(), region.outer.rend());
-   const auto join = zipper(all, up, row, boundary);
-   if (!join)
+   // Join the last row to the boundary; if that folds, end the rows one
+   // earlier, down to the rim itself.
+   for (;;)
    {
-      return {};
+      const auto last = join(all, up, rows.back().first, boundary);
+      if (last)
+      {
+         patch.triangles.resize(rows.back().second);
+         patch.triangles.insert(patch.triangles.end(), last->begin(), last->end());
+         break;
+      }
+      rows.pop_back();
+      if (rows.empty())
+      {
+         return {};
+      }
    }
-   patch.triangles.insert(patch.triangles.end(), join->begin(), join->end());
    flipSlivers(all, up, patch.triangles);
    return patch;
 }
@@ -1001,9 +1320,11 @@ std::optional<Replacement> plan(const Mesh& mesh, const Topology& topology, cons
    {
       return {};
    }
-   for (float reach : {6.f * grid.cell_size, 3.5f * grid.cell_size, 0.f})
+   // As far out as the rows fit cleanly, then closer in. A neighbouring rim
+   // stops the region, so a narrow gap between two rims becomes one row.
+   for (float reach : {12.f, 6.f, 3.f, 0.f})
    {
-      auto area = reach > 0 ? region(mesh, topology, loop, reach) : fan;
+      auto area = reach > 0 ? region(mesh, topology, loop, reach * grid.cell_size) : fan;
       auto patch = area ? rebuild(mesh, topology, grid, loop, *area) : std::nullopt;
       if (!patch)
       {

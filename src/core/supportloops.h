@@ -15,9 +15,11 @@ struct SupportLoopReport
    size_t rejected = 0;  //!< sides left unchanged because a strip would not fit cleanly
 };
 
-/// \brief gives every closed feature line (the rim of an opening, a bevel around a cutout) a row of quads
-/// that follows it, then joins that row to the existing mesh with an evenly spread transition, so the
-/// rim no longer ends in fans of long triangles. Quads are stored as triangle pairs sharing their
-/// shorter diagonal. A side keeps its old triangles when the strip would cross another feature,
-/// fold over, leave the surface or exceed the budget. The mesh must be closed and consistently wound.
+/// \brief gives every closed feature line (the rim of an opening, a bevel around a cutout) rows of quads
+/// that follow it: a support row close to the rim, then rows that grow gradually wider and coarser until
+/// they reach the surrounding mesh, another rim or the spacing of the surface around them. A row that
+/// reaches the boundary ends there, so a narrow gap between two rims becomes a single row. Quads are
+/// stored as triangle pairs sharing their shorter diagonal. A side keeps its old triangles when the rows
+/// would cross another feature, fold over, leave the surface or exceed the budget. The mesh must be
+/// closed and consistently wound.
 SupportLoopReport addSupportLoops(Mesh& mesh, const DistanceGrid& grid, const SupportLoopSettings& settings);

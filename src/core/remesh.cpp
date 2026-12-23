@@ -15,8 +15,6 @@ using V = glm::vec3;
 using Id = uint32_t;
 constexpr float preferredQuality = 0.098f;
 constexpr size_t maxFan = 10;
-// One part in this many of the Quad Flow budget is kept for rows along feature lines.
-constexpr size_t supportShare = 16;
 struct Vertex
 {
    std::vector<Id> neighbours;
@@ -1108,16 +1106,45 @@ std::expected<RemeshResult, std::string> remesh(const DistanceGrid& g, RemeshSet
       }
       return true;
    };
-   // Rows along feature lines cost more triangles than the fans they replace.
-   // Quad Flow keeps a small share of the budget free for them.
-   const size_t reserve = settings.optimize_diagonals ? settings.target_triangles / supportShare : 0;
-   if (!simplify(mesh, settings.target_triangles - reserve))
+   if (!settings.optimize_diagonals)
    {
-      return std::unexpected("Cancelled");
+      if (!simplify(mesh, settings.target_triangles))
+      {
+         return std::unexpected("Cancelled");
+      }
    }
-   if (settings.optimize_diagonals)
+   else
    {
-      addSupportLoops(mesh, g, {settings.feature_angle, settings.target_triangles});
+      // Rows along feature lines cost more triangles than the fans they
+      // replace. Start with a small reserve, measure what the rows need and
+      // reduce the rest of the surface further until they fit.
+      const auto source = mesh;
+      const SupportLoopSettings rows{settings.feature_angle, settings.target_triangles};
+      size_t reserve = settings.target_triangles / 50;
+      for (int attempt = 0;; ++attempt)
+      {
+         mesh = source;
+         if (!simplify(mesh, settings.target_triangles - reserve))
+         {
+            return std::unexpected("Cancelled");
+         }
+         auto supported = mesh;
+         addSupportLoops(supported, g, {settings.feature_angle, SIZE_MAX});
+         const size_t over =
+            supported.triangleCount() > settings.target_triangles ? supported.triangleCount() - settings.target_triangles : 0;
+         if (!over)
+         {
+            mesh = std::move(supported);
+            break;
+         }
+         reserve += over + over / 10;
+         if (attempt == 2 || 2 * reserve > settings.target_triangles)
+         {
+            // The rows that still fit go to the long rims first.
+            addSupportLoops(mesh, g, rows);
+            break;
+         }
+      }
    }
    if (settings.optimize_diagonals && settings.deviation > 0 && settings.relaxation_passes > 0)
    {
