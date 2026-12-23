@@ -100,10 +100,17 @@ constexpr auto ball_list_code = R"(int ballListLinkCount(int list)
 
 void ballListLink(int list, int i, out vec4 a, out vec4 b, out vec4 bound)
 {
-   int k = list + 1 + 12 * i;
+   int k = list + 1 + 14 * i;
    a = vec4(SOURCE[k], SOURCE[k + 1], SOURCE[k + 2], SOURCE[k + 3]);
    b = vec4(SOURCE[k + 4], SOURCE[k + 5], SOURCE[k + 6], SOURCE[k + 7]);
    bound = vec4(SOURCE[k + 8], SOURCE[k + 9], SOURCE[k + 10], SOURCE[k + 11]);
+}
+
+// the links that hang from the ball at link i's second end: the first one and how many
+ivec2 ballListChildren(int list, int i)
+{
+   int k = list + 1 + 14 * i;
+   return ivec2(int(SOURCE[k + 12] + 0.5), int(SOURCE[k + 13] + 0.5));
 }
 
 )";
@@ -788,11 +795,12 @@ private:
    }
 
    /// \brief returns the number that starts a ball list: its link count, then per link (skeleton::links) the first
-   /// end and its radius, the second end and its radius, and the bounding sphere. Live mode keeps room for
+   /// end and its radius, the second end and its radius, the bounding sphere, and the first and number of the links
+   /// that hang from its second end. Live mode keeps room for
    /// max_skeleton_balls links, so editing the balls only changes values, never the code.
    std::string ballList(const std::vector<SkeletonBall>& balls)
    {
-      constexpr std::size_t values_per_link = 12;
+      constexpr std::size_t values_per_link = 14;
       _uses_ball_lists = true;
       const auto live = (_binding == ParameterBinding::Live);
       auto& target = live ? _parameters : _baked_points;
@@ -814,7 +822,9 @@ private:
              link.bound.x,
              link.bound.y,
              link.bound.z,
-             link.bound.w}
+             link.bound.w,
+             static_cast<float>(link.first_child),
+             static_cast<float>(link.child_count)}
          );
       }
       if (live)
