@@ -146,6 +146,9 @@ glm::vec3 ViewportPanel::focusPoint() const
 
 void ViewportPanel::updateScene(EditorContext& context, bool gizmo_changed)
 {
+   // a time the timeline shows moves objects away from their measured boxes, just like the gizmo does
+   const int revision = context.document.revision();
+   gizmo_changed = gizmo_changed || ((revision == context.animated_revision) && (revision != _scene_revision));
    // New measurements let the shader skip more empty space, so they count as a change too.
    // Each new box changes the live parameters. Batch them so the expensive unculled
    // scene is not redrawn on every intermediate measurement of a large model.
