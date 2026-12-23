@@ -42,6 +42,8 @@ constexpr auto bounds_padding_fraction = 0.02f;
 constexpr auto bounds_padding_mm = 0.01f;
 constexpr int grid_cells = 12;              // a point list's grid of pieces, along its longer side (outlinecurve::pieceGrid)
 constexpr std::size_t grid_entries = 2048;  // piece indices a live point list keeps room for in its grid
+// a list with Bezier handles has many short pieces and keeps room for this many times as many
+constexpr std::size_t handle_grid_entries_factor = 8;
 // the cost view's counters (COST_VIEW, see ViewportSettings::cost_stage)
 constexpr auto cost_declarations =
    "#ifdef COST_VIEW\n"
@@ -68,20 +70,27 @@ void pointListPiece(int list, int i, out vec2 start, out vec2 tangent, out vec2 
    bound = vec3(SOURCE[k + 6], SOURCE[k + 7], SOURCE[k + 8]);
 }
 
-// the pieces to read for x (outlinecurve::pieceGrid): returns how many and sets where their indices start, or returns
-// -1 when x is outside the grid and every piece has to be read
-int pointListCell(int list, vec2 x, out int first)
+// the pieces to read for x (outlinecurve::pieceGrid): returns how many and sets where their indices start, and the
+// cell's anchor (x, y, and 1 inside the chords or -1 outside), or returns -1 when x is outside the grid or in a cell
+// that reads every piece
+int pointListCell(int list, vec2 x, out int first, out vec3 anchor)
 {
    int g = int(SOURCE[int(SOURCE[list + 1] + 0.5) + 1] + 0.5);
    first = 0;
+   anchor = vec3(0.0);
    int columns = int(SOURCE[g + 3] + 0.5);
    vec2 c = floor((x - vec2(SOURCE[g], SOURCE[g + 1])) * SOURCE[g + 2]);
    if ((columns == 0) || (c.x < 0.0) || (c.y < 0.0) || (c.x >= float(columns)) || (c.y >= SOURCE[g + 4]))
    {
       return -1;
    }
-   int cell = g + 5 + 2 * (int(c.y) * columns + int(c.x));
+   int cell = g + 5 + 5 * (int(c.y) * columns + int(c.x));
+   if (SOURCE[cell + 1] < 0.0)
+   {
+      return -1;
+   }
    first = int(SOURCE[cell] + 0.5);
+   anchor = vec3(SOURCE[cell + 2], SOURCE[cell + 3], SOURCE[cell + 4]);
    return int(SOURCE[cell + 1] + 0.5);
 }
 
@@ -750,20 +759,22 @@ private:
          );
       }
       target.resize(grid_start, 0.0f);
-      pieceGrid(target, live ? outlinecurve::pieceGrid(pieces, grid_cells) : outlinecurve::PieceGrid{}, live);
+      const auto entry_capacity = outlinecurve::hasHandles(points) ? handle_grid_entries_factor * grid_entries : grid_entries;
+      pieceGrid(target, live ? outlinecurve::pieceGrid(pieces, grid_cells) : outlinecurve::PieceGrid{}, live, entry_capacity);
       return std::to_string(first);
    }
 
    /// \brief appends a point list's grid of pieces (outlinecurve::pieceGrid): origin, cells per mm, columns and rows,
-   /// per cell where its piece indices start and how many, then the indices. Live mode keeps room for grid_cells
-   /// squared cells and grid_entries indices; a grid that does not fit is left out, as in Baked mode, where exports
-   /// stay small: then every evaluation reads every piece.
-   static void pieceGrid(std::vector<float>& target, const outlinecurve::PieceGrid& grid, bool live)
+   /// per cell where its piece indices start, how many (-1: every piece) and its anchor (x, y, 1 inside or -1 outside),
+   /// then the indices. Live mode keeps room for grid_cells squared cells and entry_capacity indices; a grid that does
+   /// not fit is left out, as in Baked mode, where exports stay small: then every evaluation reads every piece.
+   static void pieceGrid(std::vector<float>& target, const outlinecurve::PieceGrid& grid, bool live, std::size_t entry_capacity)
    {
+      constexpr std::size_t values_per_cell = 5;
       const auto start = target.size();
       const auto cells = static_cast<std::size_t>(grid.columns * grid.rows);
-      const auto fits = (grid.entries.size() <= grid_entries);
-      const auto entries_start = start + 5 + 2 * (live ? static_cast<std::size_t>(grid_cells * grid_cells) : cells);
+      const auto fits = (grid.entries.size() <= entry_capacity);
+      const auto entries_start = start + 5 + values_per_cell * (live ? static_cast<std::size_t>(grid_cells * grid_cells) : cells);
       target.insert(
          target.end(),
          {grid.origin.x, grid.origin.y, 1.0f / grid.cell_size, static_cast<float>(fits ? grid.columns : 0), static_cast<float>(grid.rows)}
@@ -772,8 +783,14 @@ private:
       {
          for (std::size_t i = 0; i < cells; ++i)
          {
-            target.push_back(static_cast<float>(entries_start + grid.first[i]));
-            target.push_back(static_cast<float>(grid.count[i]));
+            target.insert(
+               target.end(),
+               {static_cast<float>(entries_start + grid.first[i]),
+                static_cast<float>(grid.count[i]),
+                grid.anchor[i].x,
+                grid.anchor[i].y,
+                grid.anchor_inside[i] ? 1.0f : -1.0f}
+            );
          }
          target.resize(entries_start, 0.0f);
          for (const auto entry : grid.entries)
@@ -783,7 +800,7 @@ private:
       }
       if (live)
       {
-         target.resize(entries_start + grid_entries, 0.0f);
+         target.resize(entries_start + entry_capacity, 0.0f);
       }
    }
 

@@ -31,6 +31,37 @@ float curvature(const glm::vec2& p, const glm::vec2& t, const glm::vec2& q)
    return 2.0f * cross(t, u) / std::max(glm::dot(u, u), tiny_squared);
 }
 
+/// \brief returns the distance from x to the chord of a piece, the straight line from its start to its end.
+float chordDistance(const outlinecurve::Piece& piece, const glm::vec2& x)
+{
+   const glm::vec2 u = piece.end - piece.start;
+   const float along = std::clamp(glm::dot(x - piece.start, u) / std::max(glm::dot(u, u), tiny_squared), 0.0f, 1.0f);
+   return glm::length(x - (piece.start + along * u));
+}
+
+/// \brief returns whether x is inside the polygon of the pieces' chords: iq's crossing test, as the shader runs it.
+bool insideChords(const std::vector<outlinecurve::Piece>& pieces, const glm::vec2& x)
+{
+   bool inside = false;
+   for (const auto& piece : pieces)
+   {
+      const glm::vec2 u = piece.end - piece.start;
+      if (glm::dot(u, u) < tiny_squared)
+      {
+         continue;
+      }
+      const glm::vec2 w = x - piece.start;
+      const bool above_start = x.y >= piece.start.y;
+      const bool below_end = x.y < piece.end.y;
+      const bool left = u.x * w.y > u.y * w.x;
+      if ((above_start && below_end && left) || (!above_start && !below_end && !left))
+      {
+         inside = !inside;
+      }
+   }
+   return inside;
+}
+
 /// \brief where a point's outline arrives (a, along ta) and leaves (b, along tb); a == b unless the corner is rounded.
 struct Anchors
 {
@@ -285,26 +316,62 @@ PieceGrid pieceGrid(const std::vector<Piece>& pieces, int max_cells)
             nearest[i] = std::max(glm::length(centre - glm::clamp(centre, cell_low, cell_high)) - bounds[i].z, 0.0f);
          }
          std::vector<int> candidates;
-         std::vector<int> crossed;
+         std::vector<int> reaching;
          for (std::size_t i = 0; i < pieces.size(); ++i)
          {
-            const glm::vec3& bound = bounds[i];
             if (nearest[i] <= farthest_nearest + margin)
             {
                candidates.push_back(static_cast<int>(i));
             }
-            // the crossing ray runs from the point towards +x, and the chord and bulge lie within the circle
-            else if ((bound.y - bound.z <= cell_high.y) && (bound.y + bound.z >= cell_low.y) && (bound.x + bound.z >= cell_low.x))
+            // the chord and the bulge lie within the circle: a piece whose circle misses the cell can neither cross
+            // the segment from the anchor nor hold a point of the cell in its bulge
+            else if (nearest[i] <= margin)
             {
-               crossed.push_back(static_cast<int>(i));
+               reaching.push_back(static_cast<int>(i));
             }
          }
          // nearest first, so the far ones are skipped by their circles sooner
          std::sort(candidates.begin(), candidates.end(), [&nearest](int a, int b) { return nearest[a] < nearest[b]; });
          grid.first.push_back(static_cast<int>(grid.entries.size()));
-         grid.count.push_back(static_cast<int>(candidates.size() + crossed.size()));
-         grid.entries.insert(grid.entries.end(), candidates.begin(), candidates.end());
-         grid.entries.insert(grid.entries.end(), crossed.begin(), crossed.end());
+         // deep inside a round outline nearly every piece is about as near; such a cell reads every piece instead of
+         // a list, which keeps the grid small enough to fit
+         const auto listed = candidates.size() + reaching.size();
+         if (3 * listed > pieces.size())
+         {
+            grid.count.push_back(-1);
+         }
+         else
+         {
+            grid.count.push_back(static_cast<int>(listed));
+            grid.entries.insert(grid.entries.end(), candidates.begin(), candidates.end());
+            grid.entries.insert(grid.entries.end(), reaching.begin(), reaching.end());
+         }
+         // the anchor: of a few points inside the cell, the one farthest from every chord, so the GPU's rounding
+         // cannot put it on the other side of one
+         auto anchor = 0.5f * (cell_low + cell_high);
+         auto clearance = -1.0f;
+         for (const auto fx : {0.5f, 0.3f, 0.7f})
+         {
+            for (const auto fy : {0.5f, 0.3f, 0.7f})
+            {
+               const auto point = glm::mix(cell_low, cell_high, glm::vec2(fx, fy));
+               auto nearest_chord = 1e20f;
+               for (std::size_t i = 0; i < pieces.size(); ++i)
+               {
+                  if (nearest[i] <= margin)
+                  {
+                     nearest_chord = std::min(nearest_chord, chordDistance(pieces[i], point));
+                  }
+               }
+               if (nearest_chord > clearance)
+               {
+                  clearance = nearest_chord;
+                  anchor = point;
+               }
+            }
+         }
+         grid.anchor.push_back(anchor);
+         grid.anchor_inside.push_back(insideChords(pieces, anchor));
       }
    }
    return grid;

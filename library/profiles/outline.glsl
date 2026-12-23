@@ -13,7 +13,8 @@
 // Lines and arcs only, so the distance is exact: the nearest piece gives it. Inside is iq's crossing test on the
 // polygon of piece ends, flipped inside each arc's bulge (between the arc and its chord). src/core/outlinecurve.cpp
 // builds the pieces from the points, each with a circle around it that lets far pieces be skipped, and a grid that
-// lists per cell the only pieces that matter there.
+// lists per cell the only pieces that matter there; inside the grid the crossing test runs from the cell's anchor, a
+// point whose side is known, so pieces far from the cell need not be read.
 
 // the bend of an arc from p, leaving along unit tangent t, to q: signed curvature (0 for a straight piece)
 float outlineCurvature(vec2 p, vec2 t, vec2 q)
@@ -24,7 +25,9 @@ float outlineCurvature(vec2 p, vec2 t, vec2 q)
 
 // one piece from p (leaving along unit tangent t) to q: a line, or a circular arc when it bends. Lowers d to the
 // distance of x when closer; flips s when the crossing ray of x meets its chord, and again when x is in its bulge.
-void outlinePiece(vec2 x, vec2 p, vec2 t, vec2 q, vec3 bound, inout float d, inout float s)
+// With an anchor (o, from the piece grid) the crossing test runs on the segment from o to x instead of a ray: s then
+// starts as the anchor's side.
+void outlinePiece(vec2 x, vec2 p, vec2 t, vec2 q, vec3 bound, bool anchored, vec2 o, inout float d, inout float s)
 {
    vec2 u = q - p;
    if (dot(u, u) < 1e-12)
@@ -32,11 +35,29 @@ void outlinePiece(vec2 x, vec2 p, vec2 t, vec2 q, vec3 bound, inout float d, ino
       return;
    }
    vec2 w = x - p;
-   // iq's crossing test on the chord
-   bvec3 c = bvec3(x.y >= p.y, x.y < q.y, u.x * w.y > u.y * w.x);
-   if (all(c) || all(not(c)))
+   if (anchored)
    {
-      s = -s;
+      // the chord separates o from x: its ends lie on either side of the line through o and x (an end on the line
+      // counts to its left, as in iq's test), and o and x on either side of the chord (x on it counts as right of it,
+      // as in the crossing test)
+      vec2 e = x - o;
+      bool p_left = e.x * (p.y - o.y) >= e.y * (p.x - o.x);
+      bool q_left = e.x * (q.y - o.y) >= e.y * (q.x - o.x);
+      bool x_left = u.x * w.y > u.y * w.x;
+      bool o_left = u.x * (o.y - p.y) > u.y * (o.x - p.x);
+      if ((p_left != q_left) && (x_left != o_left))
+      {
+         s = -s;
+      }
+   }
+   else
+   {
+      // iq's crossing test on the chord
+      bvec3 c = bvec3(x.y >= p.y, x.y < q.y, u.x * w.y > u.y * w.x);
+      if (all(c) || all(not(c)))
+      {
+         s = -s;
+      }
    }
    // beyond the circle around the piece and its chord by more than the nearest piece so far: this piece is not nearer,
    // and x is not in its bulge, so the result is exactly the same without measuring it
@@ -75,19 +96,21 @@ float sdf2d(vec2 p)
    // the pieces come built from the points (src/core/outlinecurve.cpp), not built again for every evaluation
    // inside the grid only the pieces listed for x's cell can change the result; outside it every piece is read
    int first;
-   int listed = pointListCell(points, p, first);
-   int n = (listed < 0) ? pointListPieceCount(points) : listed;
+   vec3 anchor;
+   int listed = pointListCell(points, p, first, anchor);
+   bool anchored = listed >= 0;
+   int n = anchored ? listed : pointListPieceCount(points);
    float d = 1e20;
-   float s = 1.0;
+   float s = anchored ? -anchor.z : 1.0;
    for (int j = 0; j < n; ++j)
    {
-      int i = (listed < 0) ? j : pointListCellPiece(first + j);
+      int i = anchored ? pointListCellPiece(first + j) : j;
       vec2 start;
       vec2 tangent;
       vec2 end;
       vec3 bound;
       pointListPiece(points, i, start, tangent, end, bound);
-      outlinePiece(p, start, tangent, end, bound, d, s);
+      outlinePiece(p, start, tangent, end, bound, anchored, anchor.xy, d, s);
    }
    return s * d;
 }
