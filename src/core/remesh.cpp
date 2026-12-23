@@ -6,6 +6,7 @@
 #include <map>
 #include <optional>
 #include "core/gridsurface.h"
+#include "core/regularize.h"
 #include "core/retopology.h"
 #include "core/supportloops.h"
 
@@ -1119,7 +1120,7 @@ std::expected<RemeshResult, std::string> remesh(const DistanceGrid& g, RemeshSet
       // replace. Start with a small reserve, measure what the rows need and
       // reduce the rest of the surface further until they fit.
       const auto source = mesh;
-      const SupportLoopSettings rows{settings.feature_angle, settings.target_triangles};
+      std::vector<bool> rows;
       size_t reserve = settings.target_triangles / 50;
       for (int attempt = 0;; ++attempt)
       {
@@ -1129,22 +1130,26 @@ std::expected<RemeshResult, std::string> remesh(const DistanceGrid& g, RemeshSet
             return std::unexpected("Cancelled");
          }
          auto supported = mesh;
-         addSupportLoops(supported, g, {settings.feature_angle, SIZE_MAX});
+         auto report = addSupportLoops(supported, g, {settings.feature_angle, SIZE_MAX});
          const size_t over =
             supported.triangleCount() > settings.target_triangles ? supported.triangleCount() - settings.target_triangles : 0;
          if (!over)
          {
             mesh = std::move(supported);
+            rows = std::move(report.rows);
             break;
          }
          reserve += over + over / 10;
          if (attempt == 2 || 2 * reserve > settings.target_triangles)
          {
             // The rows that still fit go to the long rims first.
-            addSupportLoops(mesh, g, rows);
+            rows = addSupportLoops(mesh, g, {settings.feature_angle, settings.target_triangles}).rows;
             break;
          }
       }
+      // Even out the reduced surface between the rows so it pairs into quads
+      // instead of fans.
+      regularizeSurface(mesh, g, rows, {settings.feature_angle, settings.deviation});
    }
    if (settings.optimize_diagonals && settings.deviation > 0 && settings.relaxation_passes > 0)
    {

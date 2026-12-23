@@ -6,6 +6,7 @@
 #include "check.h"
 #include "contourfield.h"
 #include "core/marchingtetrahedra.h"
+#include "core/regularize.h"
 #include "core/remesh.h"
 #include "core/retopology.h"
 
@@ -463,6 +464,36 @@ TEST_CASE(quadFlowPreservesCreasesAndCoverage)
 
 // An opening gets a row of quads along its rim on the face around it,
 // instead of a fan of triangles from the rim into the panel.
+// Reduction leaves fans: vertices where many long triangles meet. Evening out
+// the surface must remove most of them without changing the triangle count
+// or opening the surface.
+TEST_CASE(regularizeSurfaceRemovesFans)
+{
+   const auto grid = fixtureGrid(2, 0.5f, 0.15f);
+   auto result = remesh(grid, {1500, 40, 0, 0.1f, false});
+   CHECK(result.has_value());
+   if (!result)
+   {
+      return;
+   }
+   auto mesh = result->mesh;
+   auto fans = [](const Mesh& m)
+   {
+      std::vector<int> degree(m.positions.size());
+      for (auto i : m.indices)
+      {
+         ++degree[i];
+      }
+      return std::ranges::count_if(degree, [](int d) { return d >= 9; });
+   };
+   const auto before = fans(mesh);
+   const auto count = mesh.triangleCount();
+   regularizeSurface(mesh, grid, {}, {40.f, 0.1f});
+   CHECK(mesh.isWatertight());
+   CHECK(mesh.triangleCount() == count);
+   CHECK(before > 0 && fans(mesh) * 2 <= before);
+}
+
 TEST_CASE(quadFlowRunsQuadRowsAroundOpenings)
 {
    auto grid = fixtureGrid(2, 0.5f, 0.15f);

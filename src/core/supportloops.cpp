@@ -1382,21 +1382,24 @@ bool replace(Mesh& mesh, const Replacement& replacement)
    return true;
 }
 
-// Drop vertices that no triangle uses any more.
-void compact(Mesh& mesh)
+// Drop vertices that no triangle uses any more, and their marks.
+void compact(Mesh& mesh, std::vector<bool>& marks)
 {
    std::vector<Id> index(mesh.positions.size(), none);
    Mesh result;
+   std::vector<bool> kept;
    for (auto& i : mesh.indices)
    {
       if (index[i] == none)
       {
          index[i] = Id(result.positions.size());
          result.positions.push_back(mesh.positions[i]);
+         kept.push_back(marks[i]);
       }
       result.indices.push_back(index[i]);
    }
    mesh = std::move(result);
+   marks = std::move(kept);
 }
 }  // namespace
 
@@ -1407,6 +1410,7 @@ SupportLoopReport addSupportLoops(Mesh& mesh, const DistanceGrid& grid, const Su
    report.loops = loops.size();
    // Long rims first: when the budget runs short, the large openings matter most.
    std::ranges::stable_sort(loops, [&](const auto& a, const auto& b) { return a.size() > b.size(); });
+   report.rows.assign(mesh.positions.size(), false);
    for (auto& loop : loops)
    {
       // Each side of the loop in turn: the region left of it, then of its reverse.
@@ -1418,6 +1422,11 @@ SupportLoopReport addSupportLoops(Mesh& mesh, const DistanceGrid& grid, const Su
          if (fits && replace(mesh, *replacement))
          {
             ++report.strips;
+            report.rows.resize(mesh.positions.size(), true);
+            for (Id v : loop)
+            {
+               report.rows[v] = true;
+            }
          }
          else
          {
@@ -1427,7 +1436,7 @@ SupportLoopReport addSupportLoops(Mesh& mesh, const DistanceGrid& grid, const Su
    }
    if (report.strips)
    {
-      compact(mesh);
+      compact(mesh, report.rows);
    }
    return report;
 }
