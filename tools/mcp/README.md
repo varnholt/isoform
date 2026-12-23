@@ -13,6 +13,8 @@ Tools:
   returns the images, their PNG paths, the model size in mm and any problems.
 - `sculpt_part` - converts a part to a sculpt object if needed and runs one brush stroke on it (any of the
   editor's eight brushes, with radius, strength, falloff, invert and symmetry), then saves the scene.
+- `retopologize_part` - runs the Retopology panel (Quad Flow by default) on a part or group and writes the
+  quad-dominant mesh as OBJ, with its quad and triangle counts.
 
 Scenes can be given as a file path or as JSON text. The server's instructions describe the scene format.
 

@@ -22,6 +22,8 @@ add_library(
     materialpreview.h
     programbuild.cpp
     programbuild.h
+    retopologyrun.cpp
+    retopologyrun.h
     scenebounds.cpp
     scenebounds.h
     sculptbake.cpp

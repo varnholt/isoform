@@ -1,0 +1,65 @@
+#pragma once
+#include <expected>
+#include <memory>
+#include <optional>
+#include <stop_token>
+#include <string>
+#include <variant>
+#include "core/bounds.h"
+#include "core/remesh.h"
+#include "core/retopology.h"
+#include "core/scene.h"
+
+class NodeLibrary;
+class VolumeSampler;
+
+/// \brief the settings of the Retopology panel. Methods: 0 fast, 1 shape aware, 2 adaptive, 3 Quad Flow.
+struct RetopologyOptions
+{
+   int method = 3;
+   int segments = 32;
+   float deviation = 0.25f;
+   float cell_size = 0.5f;
+   size_t budget = 8000;
+   float crease = 40.f;
+   int passes = 2;
+};
+
+/// \brief a retopologized group: the sampled surface followed by the procedural profile parts.
+struct RetopologyResult
+{
+   std::shared_ptr<const PolygonMesh> mesh;
+   size_t source = 0, quads = 0;
+   std::vector<std::pair<int, PolygonMesh>> profiles;
+   size_t sampledFaces = 0, sampledVertices = 0;
+   bool fallback = false;
+   bool constrained = false;
+   int segments = 0;
+   void combine(PolygonMesh sampled);
+};
+
+/// \brief the sampled part of a retopology, ready to reduce on any thread.
+struct RetopologyJob
+{
+   RetopologyResult result;
+   DistanceGrid grid;
+   Mesh source;
+   RemeshSettings settings;
+   Pairing pairing;
+   bool cleanup;
+   size_t budget;
+};
+
+/// \brief replaces profile parts and samples the rest of the object. Needs the sampler's GL context.
+/// Returns a finished result if nothing is left to sample. Pass known bounds to skip measuring them.
+std::expected<std::variant<RetopologyJob, RetopologyResult>, std::string> prepareRetopology(
+   const Scene& scene,
+   const NodeLibrary& library,
+   int id,
+   const RetopologyOptions& options,
+   VolumeSampler& sampler,
+   std::optional<Bounds> bounds = {}
+);
+
+/// \brief reduces the sampled surface, pairs it into quads and adds the profile parts.
+std::expected<RetopologyResult, std::string> runRetopology(RetopologyJob job, std::stop_token stop = {});

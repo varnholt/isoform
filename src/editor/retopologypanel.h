@@ -3,6 +3,7 @@
 #include "core/remesh.h"
 #include "core/revolvemesh.h"
 #include "editor/editorcontext.h"
+#include "gpu/retopologyrun.h"
 #include "gpu/volumesampler.h"
 
 class RetopologyPanel
@@ -16,17 +17,7 @@ public:
    }
 
 private:
-   struct Result
-   {
-      std::shared_ptr<const PolygonMesh> mesh;
-      size_t source = 0, quads = 0;
-      std::vector<std::pair<int, PolygonMesh>> profiles;
-      size_t sampledFaces = 0, sampledVertices = 0;
-      void combine(PolygonMesh sampled);
-      bool fallback = false;
-      bool constrained = false;
-      int segments = 0;
-   };
+   using Result = RetopologyResult;
    using Outcome = std::expected<Result, std::string>;
    std::future<Outcome> _job;
    std::stop_source _stop;

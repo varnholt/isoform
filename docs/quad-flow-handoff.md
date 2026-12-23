@@ -12,6 +12,18 @@ to this branch as requested. Leave main untouched.
 
 ## Resume here
 
+**Support loops (feature/quad-flow-loops)** - Quad Flow now rebuilds the
+faces around every closed feature line as rows of quads
+(`src/core/supportloops.cpp`, called from `remesh()` with one sixteenth of
+the budget held back). Numbers and images are in the benchmark under
+"Support loops around openings". Reproduce with `isoform_cli retopology`
+and `tools/retopology_views.py` (see docs/retopology.md). Still open: the
+casing between openings keeps decimation fans, the grips are not yet
+reached by rows, narrow gaps between two rims get thin rows, and the
+result depends on the reserved share. Next step: grow rows outward from
+the opening rows until they meet the grip silhouette, instead of zipping
+them into the decimated surface after at most four rows.
+
 The last measured default is `6314777`, with rim diagnostics in `71eccce`.
 The last default change was barely visible. The new core-only experiment
 constructs whole supporting strips from feature boundaries. The experimental fifth method has been removed. Keep the four existing

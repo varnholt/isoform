@@ -188,3 +188,37 @@ using the original positions. Both full assemblies were watertight with
 rotating each quad to start at its lowest vertex index gave identical
 oriented polygon lists. The two full-view PNGs were byte-identical.
 This experiment gives no support for enabling the pass in the editor.
+
+## Support loops around openings
+
+Compare `fc739e1` (main before this change) with the support loop branch,
+using the issue settings and the same regions. Both meshes come from
+`isoform_cli retopology` (see [retopology.md](retopology.md)), which runs
+the panel's own code. Images are side by side, before on the left, from
+the fixed cameras in `tools/retopology_views.py`.
+
+Quad Flow now keeps one sixteenth of the sampled budget free, then rebuilds
+the faces around each closed feature line (the rim of an opening): one row
+of quads along the rim, up to four evenly spaced rows that thin out
+towards the surrounding spacing, and a join to the remaining mesh that
+spreads the extra edges evenly. A side is left unchanged when the rows
+would cross another feature, fold over, add slivers or exceed the budget.
+
+| Region | Area ratio p95 | Mixed ratio p95 | Corner error p95 | Median turn | Thin triangles |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Sampled geometry | 6.13 -> 6.14 | 8.20 -> 8.75 | 38.58 -> 37.05 | 20.54 -> 19.34 | 76 -> 79 |
+| Cutouts | 6.64 -> 5.51 | 8.86 -> 7.01 | 38.58 -> 33.61 | 22.33 -> 16.63 | 6 -> 10 |
+| Left grip | 5.48 -> 5.54 | 8.14 -> 7.99 | 35.58 -> 36.13 | 17.82 -> 17.26 | 7 -> 7 |
+| Right grip | 5.38 -> 5.73 | 7.37 -> 8.16 | 34.56 -> 33.10 | 17.76 -> 18.27 | 5 -> 6 |
+| Front strip | 5.51 -> 6.23 | 6.18 -> 8.52 | 43.20 -> 40.51 | 18.94 -> 17.95 | 14 -> 14 |
+
+Opening rims with quads on both sides (`tools/deck_rims.py`, by length):
+left pad 13.7% -> 24.9%, right pad 9.1% -> 21.9%, A 8.4% -> 15.4%,
+X 11.3% -> 12.9%. The screen and the B well are unchanged.
+Runtime triangles 23,606 -> 23,994 of 24,000; sampled quads 4,083 -> 4,307.
+
+The result is sensitive to the reserved share: a twelfth instead of a
+sixteenth lost the right pad's rows. The grips pay for the rows with a
+slightly coarser reduction, and the casing away from the openings still has
+the fans of the triangle reduction. Narrow gaps, such as between a pad and
+the screen, get dense thin rows.

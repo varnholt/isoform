@@ -3,6 +3,7 @@
 //      [--matcap <name>] [--matcap-tint] [--json]
 //   isoform_cli export <scene> --out <file.stl> [--resolution 0.5] [--json]
 //   isoform_cli sculpt <scene> --part <id> --out <scene> [--resolution <mm>] [brush options and strokes, see usage_text]
+//   isoform_cli retopology <scene> --part <id> --out <file.obj> [--method quadflow] [--resolution 0.5] [--budget 8000] ...
 //   isoform_cli nodes [--json]
 //   isoform_cli validate <scene> [--json]
 // Scenes are the editor's files (JSON). Rendering uses the viewport's renderer and generated code on a hidden window.
@@ -38,6 +39,7 @@
 #include "core/sculpt.h"
 #include "core/shadergenerator.h"
 #include "core/stlwriter.h"
+#include "gpu/retopologyrun.h"
 #include "gpu/sculptbake.h"
 #include "gpu/volumesampler.h"
 
@@ -62,6 +64,10 @@ constexpr auto usage_text = R"(usage:
     Converts the part to a sculpt object (unless it is one), then sculpts it: options apply to the strokes after them,
     --stroke points are world positions near the surface, --drag moves the surface at the stroke's first point
     (Move brush). --resolution is the cell size of a new conversion.
+  isoform_cli retopology <scene> --part <id> --out <file.obj> [--method fast|shape|adaptive|quadflow] [--resolution 0.5]
+      [--budget 8000] [--segments 32] [--error 0.25] [--crease 40] [--passes 2] [--json]
+    Runs the Retopology panel on a part or group and writes its polygons (sampled surface first, then profile parts).
+    --resolution is the cell size, --error the local error in mm, --budget the runtime triangle ceiling.
   isoform_cli nodes [--json]
   isoform_cli validate <scene> [--json]
 Scenes are Isoform scene files (JSON). Z is up, lengths are millimetres, angles degrees.
@@ -87,6 +93,7 @@ struct Arguments
    bool matcap_tint = false;
    bool json_output = false;
    bool resolution_given = false;
+   RetopologyOptions retopology;
    std::vector<std::pair<std::string, std::string>> sculpt_steps;  //!< brush options and strokes, in the order given
 };
 
@@ -108,7 +115,7 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       }
       else if (argument == "--part" &&
                (arguments.command == "revolve-obj" || arguments.command == "profile-obj" || arguments.command == "sdf-obj" ||
-                arguments.command == "sculpt") &&
+                arguments.command == "sculpt" || arguments.command == "retopology") &&
                has_value)
       {
          const std::string value = argv[++i];
@@ -133,6 +140,43 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       {
          arguments.resolution = std::strtof(argv[++i], nullptr);
          arguments.resolution_given = true;
+      }
+      else if ((arguments.command == "retopology") && has_value &&
+               ((argument == "--method") || (argument == "--budget") || (argument == "--segments") || (argument == "--error") ||
+                (argument == "--crease") || (argument == "--passes")))
+      {
+         const std::string value = argv[++i];
+         auto& options = arguments.retopology;
+         if (argument == "--method")
+         {
+            static constexpr std::array<const char*, 4> methods = {"fast", "shape", "adaptive", "quadflow"};
+            const auto found = std::ranges::find(methods, value);
+            if (found == methods.end())
+            {
+               return std::nullopt;
+            }
+            options.method = static_cast<int>(found - methods.begin());
+         }
+         else if (argument == "--budget")
+         {
+            options.budget = static_cast<size_t>(std::max(4, std::atoi(value.c_str())));
+         }
+         else if (argument == "--segments")
+         {
+            options.segments = std::clamp(std::atoi(value.c_str()) / 8 * 8, 8, 96);
+         }
+         else if (argument == "--error")
+         {
+            options.deviation = std::strtof(value.c_str(), nullptr);
+         }
+         else if (argument == "--crease")
+         {
+            options.crease = std::strtof(value.c_str(), nullptr);
+         }
+         else
+         {
+            options.passes = std::clamp(std::atoi(value.c_str()), 0, 8);
+         }
       }
       else if ((arguments.command == "sculpt") && (argument == "--invert"))
       {
@@ -843,13 +887,124 @@ int runExport(const Arguments& arguments, const NodeLibrary& library)
    std::printf("size: %.2f x %.2f x %.2f mm (X, Y, Z)\n", size.x, size.y, size.z);
    return status;
 }
+
+/// runs the Retopology panel's reduction on one part or group and writes the polygons as OBJ
+int runRetopologyCommand(const Arguments& arguments, const NodeLibrary& library)
+{
+   if ((arguments.parts.size() != 1) || !arguments.out.ends_with(".obj"))
+   {
+      std::fprintf(stderr, "%s", usage_text);
+      return exit_usage;
+   }
+   auto loaded = loadAndCheck(arguments.scene, library);
+   if (!loaded.loaded || !loaded.problems.empty())
+   {
+      printProblems(loaded.problems);
+      return exit_problems;
+   }
+   const int id = arguments.parts.front();
+   auto options = arguments.retopology;
+   options.cell_size = arguments.resolution;
+   if (!loaded.scene.find(id) || !(options.cell_size >= 0.02f && options.cell_size <= 100.f) || !(options.deviation > 0) ||
+       !(options.crease >= 5 && options.crease <= 120))
+   {
+      std::fprintf(stderr, "invalid part or retopology settings\n");
+      return exit_usage;
+   }
+   OffscreenContext context;
+   VolumeSampler sampler;
+   std::string error;
+   if (!context.create(error) || !sampler.initialize(error))
+   {
+      std::fprintf(stderr, "%s\n", error.c_str());
+      return exit_problems;
+   }
+   const auto started = std::chrono::steady_clock::now();
+   auto prepared = prepareRetopology(loaded.scene, library, id, options, sampler);
+   if (!prepared)
+   {
+      std::fprintf(stderr, "%s\n", prepared.error().c_str());
+      return exit_problems;
+   }
+   auto result = std::holds_alternative<RetopologyResult>(*prepared) ? std::move(std::get<RetopologyResult>(*prepared))
+                                                                     : runRetopology(std::get<RetopologyJob>(std::move(*prepared)));
+   if (!result)
+   {
+      std::fprintf(stderr, "%s\n", result.error().c_str());
+      return exit_problems;
+   }
+   const auto seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+   std::ostringstream data;
+   const auto mtl = std::filesystem::path(arguments.out).replace_extension(".mtl");
+   data << "mtllib " << mtl.filename().string() << "\n";
+   ObjWriter writer;
+   std::vector<int> ids;
+   auto append = [&](int part, PolygonMesh copy)
+   {
+      ids.push_back(part);
+      return writer.append(data, copy, glm::mat4(1), part, loaded.scene.find(part)->name, true);
+   };
+   bool written = true;
+   if (result->sampledFaces)
+   {
+      auto sampled = *result->mesh;
+      sampled.positions.resize(result->sampledVertices);
+      sampled.faces.resize(result->sampledFaces);
+      written = append(id, std::move(sampled));
+   }
+   for (const auto& part : result->profiles)
+   {
+      written = written && append(part.first, part.second);
+   }
+   std::ofstream materials(mtl);
+   writePartMaterials(materials, loaded.scene, library, ids);
+   materials.close();
+   std::ofstream file(arguments.out);
+   file << data.str();
+   file.close();
+   if (!written || !materials || !file)
+   {
+      std::fprintf(stderr, "could not write %s\n", arguments.out.c_str());
+      return exit_problems;
+   }
+   const auto triangles = result->mesh->faces.size() - result->quads;
+   const auto runtime = triangles + 2 * result->quads;
+   if (arguments.json_output)
+   {
+      std::cout << json{{"quads", result->quads},
+                        {"triangles", triangles},
+                        {"runtime_triangles", runtime},
+                        {"budget", options.budget},
+                        {"sampled_faces", result->sampledFaces},
+                        {"profile_parts", result->profiles.size()},
+                        {"profile_segments", result->segments},
+                        {"constrained", result->constrained},
+                        {"seconds", seconds}}
+                      .dump(1)
+                << "\n";
+   }
+   else
+   {
+      std::printf(
+         "%s: %zu quads, %zu triangles, runtime %zu / %zu, %.1f s\n",
+         arguments.out.c_str(),
+         result->quads,
+         triangles,
+         runtime,
+         options.budget,
+         seconds
+      );
+   }
+   return EXIT_SUCCESS;
+}
 }  // namespace
 
 int main(int argc, char** argv)
 {
    const auto arguments = parseArguments(argc, argv);
-   const auto needs_scene = arguments && ((arguments->command == "render") || (arguments->command == "export") ||
-                                          (arguments->command == "validate") || (arguments->command == "sculpt"));
+   const auto needs_scene =
+      arguments && ((arguments->command == "render") || (arguments->command == "export") || (arguments->command == "validate") ||
+                    (arguments->command == "sculpt") || (arguments->command == "retopology"));
    if (!arguments || (needs_scene && arguments->scene.empty()))
    {
       std::fprintf(stderr, "%s", usage_text);
@@ -922,6 +1077,10 @@ int main(int argc, char** argv)
    if (arguments->command == "sculpt")
    {
       return runSculpt(*arguments, library);
+   }
+   if (arguments->command == "retopology")
+   {
+      return runRetopologyCommand(*arguments, library);
    }
    std::fprintf(stderr, "%s", usage_text);
    return exit_usage;

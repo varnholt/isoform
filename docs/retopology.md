@@ -51,6 +51,14 @@ can remove fine details, change connectivity or leave visible grid patterns.
 Check narrow gaps, disconnected parts and self-intersections before use.
 The sample export is a dense inspection mesh, not a game-ready LOD.
 
+To run the Retopology panel itself without the editor, use the retopology
+command. It takes the panel's settings and writes the same polygons as its
+Save button. tools/retopology_views.py draws matching wireframe views of the
+result from fixed cameras, for before and after comparisons.
+
+    build/src/cli/isoform_cli.exe retopology examples/steam_deck.isoform --part 1 --resolution 1.15 --error 0.25 --budget 24000 --out build/deck.obj
+    python tools/retopology_views.py build/deck.obj --out build/deck-views
+
 The CPU reduction and triangle pairing experiments below run in core_tests.
 They are separate from the CLI extraction paths. The STL pipeline is unchanged.
 

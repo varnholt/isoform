@@ -5,7 +5,9 @@
 #include <glm/glm.hpp>
 #include <map>
 #include <optional>
+#include "core/gridsurface.h"
 #include "core/retopology.h"
+#include "core/supportloops.h"
 
 namespace
 {
@@ -13,60 +15,8 @@ using V = glm::vec3;
 using Id = uint32_t;
 constexpr float preferredQuality = 0.098f;
 constexpr size_t maxFan = 10;
-struct Sample
-{
-   float value = 0;
-   V gradient{0.f};
-};
-
-// Trilinear value and its analytic gradient in world units.
-std::optional<Sample> sample(const DistanceGrid& g, V p)
-{
-   const V u = (p - g.origin) / g.cell_size;
-   if (!glm::all(glm::greaterThanEqual(u, V(0))) || !glm::all(glm::lessThan(u, V(g.size - 1))))
-   {
-      return {};
-   }
-   const glm::ivec3 cell(u);
-   const V f = u - V(cell);
-   Sample s;
-   for (int i = 0; i < 8; i++)
-   {
-      const glm::ivec3 corner(i & 1, (i >> 1) & 1, i >> 2);
-      const auto q = cell + corner;
-      const float d = g.at(q.x, q.y, q.z);
-      const V sign = 2.f * V(corner) - 1.f;
-      const V w = V(1) - V(corner) + sign * f;
-      s.value += d * w.x * w.y * w.z;
-      s.gradient += d * sign * V(w.y * w.z, w.x * w.z, w.x * w.y);
-   }
-   s.gradient /= g.cell_size;
-   return s;
-}
-
-std::optional<V> project(const DistanceGrid& grid, V start)
-{
-   V p = start;
-   for (int i = 0; i < 5; ++i)
-   {
-      const auto s = sample(grid, p);
-      if (!s || glm::dot(s->gradient, s->gradient) < 0.0625f)
-      {
-         return {};
-      }
-      if (std::abs(s->value) < grid.cell_size * 0.0001f)
-      {
-         return p;
-      }
-      p -= s->gradient * (s->value / glm::dot(s->gradient, s->gradient));
-      if (glm::distance(p, start) > 0.35f * grid.cell_size)
-      {
-         return {};
-      }
-   }
-   return {};
-}
-
+// One part in this many of the Quad Flow budget is kept for rows along feature lines.
+constexpr size_t supportShare = 16;
 struct Vertex
 {
    std::vector<Id> neighbours;
@@ -219,7 +169,7 @@ bool followsSurface(const Mesh& mesh, const Adjacency& adj, const DistanceGrid& 
       int steps = std::max(2, static_cast<int>(std::ceil(glm::distance(a, b) / g.cell_size)));
       for (int i = 1; i < steps; i++)
       {
-         auto s = sample(g, glm::mix(a, b, float(i) / steps));
+         auto s = sampleGrid(g, glm::mix(a, b, float(i) / steps));
          if (!s || std::abs(s->value) > tolerance)
          {
             return false;
@@ -429,7 +379,7 @@ size_t collapse(Mesh& m, const DistanceGrid& g, RemeshSettings settings, float m
          {
             continue;
          }
-         const auto q = project(g, (p[a] + p[b]) * 0.5f);
+         const auto q = projectToSurface(g, (p[a] + p[b]) * 0.5f);
          if (!q || !safeMove(m, adj, a, b, *q) || !safeMove(m, adj, b, a, *q))
          {
             continue;
@@ -815,7 +765,7 @@ size_t balanceSpacing(
          }
          continue;
       }
-      const auto surface = sample(grid, p);
+      const auto surface = sampleGrid(grid, p);
       if (!surface || glm::length(surface->gradient) < 0.25f)
       {
          continue;
@@ -919,7 +869,7 @@ size_t balanceSpacing(
          delta *= std::min(0.8f, travel / length);
          for (float scale : {1.f, 0.5f, 0.25f, 0.125f})
          {
-            const auto q = project(grid, p + scale * delta);
+            const auto q = projectToSurface(grid, p + scale * delta);
             if (!q || glm::distance(*q, original[i]) > travel || !safeMove(mesh, adj, i, i, *q))
             {
                continue;
@@ -931,15 +881,15 @@ size_t balanceSpacing(
             {
                continue;
             }
-            const auto mid = sample(grid, original[i] + 0.5f * shift);
+            const auto mid = sampleGrid(grid, original[i] + 0.5f * shift);
             if (!mid || std::abs(mid->value) > settings.deviation)
             {
                continue;
             }
             if (glm::length(shift) > limit)
             {
-               const auto early = sample(grid, original[i] + 0.25f * shift);
-               const auto late = sample(grid, original[i] + 0.75f * shift);
+               const auto early = sampleGrid(grid, original[i] + 0.25f * shift);
+               const auto late = sampleGrid(grid, original[i] + 0.75f * shift);
                if (!early || !late || std::abs(early->value) > settings.deviation || std::abs(late->value) > settings.deviation)
                {
                   continue;
@@ -974,7 +924,7 @@ size_t relax(Mesh& m, const DistanceGrid& g, float angle, float deviation)
          continue;
       }
       auto& p = m.positions[i];
-      const auto s = sample(g, p);
+      const auto s = sampleGrid(g, p);
       if (!s || glm::length(s->gradient) < 0.25f)
       {
          continue;
@@ -986,7 +936,7 @@ size_t relax(Mesh& m, const DistanceGrid& g, float angle, float deviation)
       }
       delta /= float(v.neighbours.size());
       const V n = glm::normalize(s->gradient);
-      const auto q = project(g, p + 0.5f * (delta - n * glm::dot(n, delta)));
+      const auto q = projectToSurface(g, p + 0.5f * (delta - n * glm::dot(n, delta)));
       if (q && glm::distance(p, *q) < (deviation > 0 ? std::min(deviation, 0.5f * g.cell_size) : 0.5f * g.cell_size) &&
           safeMove(m, adj, i, i, *q))
       {
@@ -1104,52 +1054,70 @@ std::expected<RemeshResult, std::string> remesh(const DistanceGrid& g, RemeshSet
       }
    }
    size_t collapses = 0, moves = 0;
-   float minimum = preferredQuality;
-   while (settings.deviation > 0 || mesh.triangleCount() > settings.target_triangles)
+   // Reduce, relax and rotate diagonals. Returns false when cancelled.
+   auto simplify = [&](Mesh& mesh, size_t target)
    {
-      if (stop.stop_requested())
-      {
-         return std::unexpected("Cancelled");
-      }
-      const auto removed = collapse(mesh, g, settings, minimum);
-      if (!removed)
-      {
-         // Only relax the shape preference if a pass stalls above budget.
-         // Crease, topology and local surface tests still apply.
-         if (settings.optimize_diagonals && mesh.triangleCount() > settings.target_triangles && minimum > 0.04f)
-         {
-            minimum *= 0.65f;
-            continue;
-         }
-         break;
-      }
-      collapses += removed;
-      if (settings.optimize_diagonals && mesh.triangleCount() / 3 < settings.target_triangles && removed > mesh.triangleCount() / 100)
-      {
-         improveDiagonals(mesh, settings.feature_angle, settings.deviation * 0.25f);
-      }
-   }
-   for (int i = 0; i < settings.relaxation_passes; ++i)
-   {
-      if (stop.stop_requested())
-      {
-         return std::unexpected("Cancelled");
-      }
-      moves += relax(mesh, g, settings.feature_angle, settings.deviation);
-   }
-   if (settings.optimize_diagonals)
-   {
-      for (int pass = 0; pass < 10; ++pass)
+      float minimum = preferredQuality;
+      while (settings.deviation > 0 || mesh.triangleCount() > target)
       {
          if (stop.stop_requested())
          {
-            return std::unexpected("Cancelled");
+            return false;
          }
-         if (!improveDiagonals(mesh, settings.feature_angle, settings.deviation * 0.25f))
+         auto pass = settings;
+         pass.target_triangles = target;
+         const auto removed = collapse(mesh, g, pass, minimum);
+         if (!removed)
          {
+            // Only relax the shape preference if a pass stalls above budget.
+            // Crease, topology and local surface tests still apply.
+            if (settings.optimize_diagonals && mesh.triangleCount() > target && minimum > 0.04f)
+            {
+               minimum *= 0.65f;
+               continue;
+            }
             break;
          }
+         collapses += removed;
+         if (settings.optimize_diagonals && mesh.triangleCount() / 3 < target && removed > mesh.triangleCount() / 100)
+         {
+            improveDiagonals(mesh, settings.feature_angle, settings.deviation * 0.25f);
+         }
       }
+      for (int i = 0; i < settings.relaxation_passes; ++i)
+      {
+         if (stop.stop_requested())
+         {
+            return false;
+         }
+         moves += relax(mesh, g, settings.feature_angle, settings.deviation);
+      }
+      if (settings.optimize_diagonals)
+      {
+         for (int pass = 0; pass < 10; ++pass)
+         {
+            if (stop.stop_requested())
+            {
+               return false;
+            }
+            if (!improveDiagonals(mesh, settings.feature_angle, settings.deviation * 0.25f))
+            {
+               break;
+            }
+         }
+      }
+      return true;
+   };
+   // Rows along feature lines cost more triangles than the fans they replace.
+   // Quad Flow keeps a small share of the budget free for them.
+   const size_t reserve = settings.optimize_diagonals ? settings.target_triangles / supportShare : 0;
+   if (!simplify(mesh, settings.target_triangles - reserve))
+   {
+      return std::unexpected("Cancelled");
+   }
+   if (settings.optimize_diagonals)
+   {
+      addSupportLoops(mesh, g, {settings.feature_angle, settings.target_triangles});
    }
    if (settings.optimize_diagonals && settings.deviation > 0 && settings.relaxation_passes > 0)
    {
