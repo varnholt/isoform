@@ -54,6 +54,8 @@ add_library(
     samplingregion.h
     scene.cpp
     scene.h
+    sculpt.cpp
+    sculpt.h
     scenecheck.cpp
     scenecheck.h
     scenejson.cpp
@@ -67,8 +69,13 @@ add_library(
     stlwriter.cpp
     stlwriter.h
     units.cpp
-    units.h)
+    units.h
+    voxelcodec.cpp
+    voxelcodec.h
+    voxelvolume.cpp
+    voxelvolume.h)
 target_include_directories(core PUBLIC ${PROJECT_SOURCE_DIR}/src)
+target_include_directories(core SYSTEM PRIVATE ${stb_SOURCE_DIR})
 target_link_libraries(core PUBLIC nlohmann_json::nlohmann_json glm::glm)
 target_compile_definitions(core PUBLIC APP_VERSION="${PROJECT_VERSION}" GLM_ENABLE_EXPERIMENTAL)
 if(MSVC)

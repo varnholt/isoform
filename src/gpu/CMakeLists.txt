@@ -24,17 +24,16 @@ add_library(
     programbuild.h
     scenebounds.cpp
     scenebounds.h
+    sculptbake.cpp
+    sculptbake.h
     shaderprogram.cpp
     shaderprogram.h
     viewportrenderer.cpp
     viewportrenderer.h
+    volumetextures.cpp
+    volumetextures.h
     volumesampler.cpp
     volumesampler.h)
-FetchContent_Declare(
-    stb
-    GIT_REPOSITORY https://github.com/nothings/stb.git
-    GIT_TAG 21866938dc8288aec83f31bb02e655a0d3847cd7)
-FetchContent_MakeAvailable(stb)
 target_include_directories(gpu SYSTEM PRIVATE ${stb_SOURCE_DIR})
 target_link_libraries(gpu PUBLIC core glfw OpenGL::GL)
 
@@ -53,5 +52,6 @@ add_executable(
     checks/meshchecks.cpp
     checks/boundschecks.cpp
     checks/materialchecks.cpp
-    checks/workerchecks.cpp)
+    checks/workerchecks.cpp
+    checks/sculptchecks.cpp)
 target_link_libraries(gpu_check PRIVATE gpu fast_gpu)

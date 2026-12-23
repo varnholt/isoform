@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <string>
+#include <vector>
 
 #include "core/embeddedfiles.h"
 #include "core/shadergenerator.h"
@@ -130,11 +132,34 @@ std::string commentLines(const std::string& text)
    }
    return comment + "\n";
 }
+/// \brief hides every visible sculpt object below this one and collects their names.
+void hideSculpts(SceneObject& object, std::vector<std::string>& names)
+{
+   for (auto& child : object.children)
+   {
+      if (child.visible && (child.kind == SceneObject::Kind::Volume))
+      {
+         child.visible = false;
+         names.push_back(child.name);
+      }
+      hideSculpts(child, names);
+   }
+}
 }  // namespace
 
 std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, const ShadertoyOptions& options)
 {
-   const auto generated = generateSceneCode(scene, library, ParameterBinding::Baked);
+   // sculpted objects are sampled grids in 3D textures, which a Shadertoy cannot load
+   Scene shown = scene;
+   std::vector<std::string> sculpts;
+   hideSculpts(shown.root(), sculpts);
+   auto generated = generateSceneCode(shown, library, ParameterBinding::Baked);
+   for (const auto& name : sculpts)
+   {
+      generated.errors.push_back(
+         "sculpt object \"" + name + "\": it holds sampled data, which Shadertoy code cannot carry; export it as STL instead"
+      );
+   }
 
    std::string text;
    text += "// Made with isoform " APP_VERSION ", a signed distance field modeler.\n";

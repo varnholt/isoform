@@ -71,6 +71,49 @@ void pointListPiece(int list, int i, out vec2 start, out vec2 tangent, out vec2 
 constexpr auto cost_count = "#ifdef COST_VIEW\n   cost_calls[cost_stage]++;\n#endif\n";
 constexpr auto lift_entry = "lift";
 
+// a sculpted object's distance: its grid read with the hardware's trilinear filter; outside the grid, the border value
+// plus the distance to the grid's box
+// Trilinear reads leave the gradient jumping at every cell, which shades a sculpt like sand. Near the surface the
+// distance comes from a cubic B-spline instead, built from eight linear reads (Sigg and Hadwiger, GPU Gems 2,
+// chapter 20); it blends back to trilinear between 1.5 and 2.5 cells away.
+constexpr auto sampled_volume_code = R"(float sampledVolume(sampler3D volume, vec3 p, vec3 origin, vec3 samples, float cell)
+{
+   vec3 last = origin + (samples - 1.0) * cell;
+   vec3 q = clamp(p, origin, last);
+   vec3 coord = (q - origin) / cell;
+   float d = texture(volume, (coord + 0.5) / samples).r;
+   float near_surface = 1.0 - smoothstep(1.5 * cell, 2.5 * cell, abs(d));
+   if (near_surface > 0.0)
+   {
+      vec3 i = floor(coord);
+      vec3 f = coord - i;
+      vec3 f2 = f * f;
+      vec3 f3 = f2 * f;
+      vec3 w0 = (1.0 - 3.0 * f + 3.0 * f2 - f3) / 6.0;
+      vec3 w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0;
+      vec3 w2 = (1.0 + 3.0 * f + 3.0 * f2 - 3.0 * f3) / 6.0;
+      vec3 w3 = f3 / 6.0;
+      vec3 g0 = w0 + w1;
+      vec3 g1 = w2 + w3;
+      vec3 t0 = (i - 1.0 + w1 / g0 + 0.5) / samples;
+      vec3 t1 = (i + 1.0 + w3 / g1 + 0.5) / samples;
+      float c000 = texture(volume, vec3(t0.x, t0.y, t0.z)).r;
+      float c100 = texture(volume, vec3(t1.x, t0.y, t0.z)).r;
+      float c010 = texture(volume, vec3(t0.x, t1.y, t0.z)).r;
+      float c110 = texture(volume, vec3(t1.x, t1.y, t0.z)).r;
+      float c001 = texture(volume, vec3(t0.x, t0.y, t1.z)).r;
+      float c101 = texture(volume, vec3(t1.x, t0.y, t1.z)).r;
+      float c011 = texture(volume, vec3(t0.x, t1.y, t1.z)).r;
+      float c111 = texture(volume, vec3(t1.x, t1.y, t1.z)).r;
+      float z0 = g0.y * (g0.x * c000 + g1.x * c100) + g1.y * (g0.x * c010 + g1.x * c110);
+      float z1 = g0.y * (g0.x * c001 + g1.x * c101) + g1.y * (g0.x * c011 + g1.x * c111);
+      d = mix(d, g0.z * z0 + g1.z * z1, near_surface);
+   }
+   return d + length(p - q);
+}
+
+)";
+
 // with COST_VIEW defined, a part's distance function counts that it was computed, per pixel, and on sampled pixels
 // also per part with the time it took (see CostPerPart)
 std::string costPartStart(int object_id)
@@ -446,6 +489,7 @@ public:
       code += preludeCode();
       code += pointListCode();
       code += libraryCode();
+      code += _volume_declarations;
       std::vector<CollectedLight> lights;
       std::size_t skipped_lights = 0;
       collectLights(root, glm::mat4(1.0f), true, lights, skipped_lights);
@@ -472,6 +516,8 @@ public:
       result.images = std::move(_images);
       result.errors = std::move(_errors);
       result.warnings = std::move(_warnings);
+      result.volume_object_ids = std::move(_volume_ids);
+      result.volumes = std::move(_volumes);
       return result;
    }
 
@@ -997,8 +1043,9 @@ private:
                continue;
             }
          }
-         const bool distance_only = child.kind == SceneObject::Kind::Shape && operation_type != nullptr && !operation_type->has_weight &&
-                                    operation_type->mode != BooleanMode::Union;
+         const bool leaf = (child.kind == SceneObject::Kind::Shape) || (child.kind == SceneObject::Kind::Volume);
+         const bool distance_only =
+            leaf && operation_type != nullptr && !operation_type->has_weight && operation_type->mode != BooleanMode::Union;
          if (!emitObject(child, context, distance_only))
          {
             continue;
@@ -1211,10 +1258,14 @@ private:
       {
          return false;  // lights are collected before the objects are emitted
       }
+      std::string volume_name;
       if (object.kind == SceneObject::Kind::Volume)
       {
-         addError(object, "voxel objects are not supported yet");
-         return false;
+         volume_name = volumeSampler(object);
+         if (volume_name.empty())
+         {
+            return false;
+         }
       }
       const auto problem = stackProblem(object, _library);
       if (!problem.empty())
@@ -1238,10 +1289,11 @@ private:
          modifiers.emplace_back(type, &modifier);
       }
 
-      const auto is_shape = (object.kind == SceneObject::Kind::Shape);
+      const auto is_volume = (object.kind == SceneObject::Kind::Volume);
+      const auto is_shape = (object.kind == SceneObject::Kind::Shape) || is_volume;
       const NodeType* shape_type = nullptr;
       std::vector<GroupMember> members;
-      if (is_shape)
+      if (is_shape && !is_volume)
       {
          shape_type = resolve(object, object.shape, NodeKind::Primitive);
          if (shape_type == nullptr)
@@ -1268,7 +1320,7 @@ private:
       }
 
       // a profile's stack splits at its lift: 2D modifiers below it, 3D ones above
-      const auto is_profile = is_shape && (shape_type->kind == NodeKind::Profile);
+      const auto is_profile = is_shape && !is_volume && (shape_type->kind == NodeKind::Profile);
       std::vector<NodeCall> calls_2d;
       std::vector<NodeCall> calls;
       std::vector<NodeCall> parent_calls;
@@ -1298,9 +1350,21 @@ private:
       std::string surface_body;
       if (is_shape)
       {
-         const auto evaluation =
-            is_profile ? emitProfile(object, *shape_type, calls_2d, *lift, levels[0])
-                       : (entryFunctionName(*shape_type, "sdf") + "(" + levels[0] + makeCall(*shape_type, object.shape).arguments + ")");
+         std::string evaluation;
+         if (is_volume)
+         {
+            const VoxelVolume& volume = *object.volume;
+            evaluation = "sampledVolume(" + volume_name + ", " + levels[0] + ", " + vector3(volume.origin) + ", " +
+                         vector3(glm::vec3(volume.size)) + ", " + number(volume.cell_size) + ")";
+         }
+         else if (is_profile)
+         {
+            evaluation = emitProfile(object, *shape_type, calls_2d, *lift, levels[0]);
+         }
+         else
+         {
+            evaluation = entryFunctionName(*shape_type, "sdf") + "(" + levels[0] + makeCall(*shape_type, object.shape).arguments + ")";
+         }
          distance_body = (costLive() ? costPartStart(object.id) : std::string()) + "   float d = " + evaluation + ";\n";
          surface_body = "   float shape_d = " + evaluation + ";\n" + lookStatements(object, levels[0], world_to_object) +
                         "   Surface s = Surface(shape_d, look.color, look.roughness, look.metallic, look.emission, look.transmission, " +
@@ -1332,6 +1396,32 @@ private:
          _objects_code += "Surface objs_" + name + "(vec3 p)\n{\n" + points + surface_body + "   return s;\n}\n\n";
       }
       return true;
+   }
+
+   /// \brief declares the 3D texture a sculpted object reads and returns its name; empty (with an error) when it cannot be
+   /// read here. Texture units are handed out in the order the objects are emitted (see GeneratedScene::volumes).
+   std::string volumeSampler(const SceneObject& object)
+   {
+      if (!object.volume || object.volume->bricks.empty())
+      {
+         addError(object, "the sculpted object has no volume");
+         return {};
+      }
+      if (_volume_ids.size() >= static_cast<std::size_t>(max_volume_textures))
+      {
+         addError(object, "at most " + std::to_string(max_volume_textures) + " sculpted objects can be shown at once");
+         return {};
+      }
+      if (_volume_ids.empty())
+      {
+         _volume_declarations += sampled_volume_code;
+      }
+      const auto name = "volume_" + std::to_string(object.id);
+      _volume_declarations += "layout(binding = " + std::to_string(first_volume_texture_unit + static_cast<int>(_volume_ids.size())) +
+                              ") uniform sampler3D " + name + ";\n\n";
+      _volume_ids.push_back(object.id);
+      _volumes.push_back(object.volume);
+      return name;
    }
 
    /// \brief GLSL statements that leave the shape's look in `look`, from its material layers bottom to top.
@@ -1473,6 +1563,9 @@ private:
    std::vector<std::shared_ptr<const std::string>> _images;
    std::vector<std::string> _errors;
    std::vector<std::string> _warnings;
+   std::string _volume_declarations;  //!< the samplers of the sculpted objects, placed before the objects' functions
+   std::vector<int> _volume_ids;
+   std::vector<std::shared_ptr<const VoxelVolume>> _volumes;
 };
 }  // namespace
 

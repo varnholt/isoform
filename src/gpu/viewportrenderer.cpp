@@ -18,6 +18,7 @@
 #include "gpu/image.h"
 #include "gpu/latestshaderbuild.h"
 #include "gpu/shaderprogram.h"
+#include "gpu/volumetextures.h"
 
 namespace
 {
@@ -248,6 +249,22 @@ struct ViewportRenderer::Impl
          glTextureParameteri(texture, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
       }
    }
+   /// \brief the sculpted objects' volumes the program in use reads (GeneratedScene::volumes)
+   struct Volumes
+   {
+      std::vector<int> ids;
+      std::vector<std::shared_ptr<const VoxelVolume>> volumes;
+      bool operator==(const Volumes&) const = default;
+   };
+   Volumes active_volumes, background_volumes;
+   void useVolumes(const Volumes& volumes)
+   {
+      if (!(active_volumes == volumes))
+      {
+         active_volumes = volumes;
+         ++revision;
+      }
+   }
    SceneShader scene_shader;         //!< the program in use; its parameters are in the parameter buffer
    std::vector<SceneShader> recent;  //!< inactive linked programs, oldest first
    void activate(SceneShader shader);
@@ -358,6 +375,7 @@ bool ViewportRenderer::Impl::reuse(const GeneratedScene& scene)
    }
    background.cancel();
    // Identical GLSL can describe different dimensions, transforms and materials.
+   useVolumes({scene.volume_object_ids, scene.volumes});
    uploadImages(scene.images);
    uploadParameters(scene.parameters);
    return true;
@@ -603,6 +621,7 @@ bool ViewportRenderer::setScene(const GeneratedScene& scene)
    }
    _impl->activate(std::move(shader));
    _impl->failed_code.clear();
+   _impl->useVolumes({scene.volume_object_ids, scene.volumes});
    _impl->uploadImages(scene.images);
    _impl->uploadParameters(scene.parameters);
    clearBakedDistances();
@@ -656,6 +675,7 @@ bool ViewportRenderer::requestScene(const GeneratedScene& scene, bool keep_previ
    // the program in use keeps its own parameters until the new one is ready
    _impl->background.request(scene.code);
    _impl->background_images = scene.images;
+   _impl->background_volumes = {scene.volume_object_ids, scene.volumes};
    _impl->background_parameters = scene.parameters;
    return true;
 }
@@ -676,6 +696,7 @@ std::optional<bool> ViewportRenderer::pollScene()
    SceneShader shader;
    shader.take(std::move(result->program), result->code);
    _impl->activate(std::move(shader));
+   _impl->useVolumes(_impl->background_volumes);
    _impl->uploadImages(_impl->background_images);
    _impl->uploadParameters(_impl->background_parameters);
    _impl->failed_code.clear();
@@ -769,6 +790,7 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
    {
       glBindTextureUnit(i + 2, _impl->textures[i]);
    }
+   VolumeTextures::shared().bind(_impl->active_volumes.ids, _impl->active_volumes.volumes);
    glUseProgram(scene_program);
    if (sample > 0)
    {

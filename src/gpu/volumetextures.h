@@ -2,34 +2,52 @@
 #define VOLUMETEXTURES_H
 
 #include <cstdint>
+#include <memory>
 #include <unordered_map>
 #include <vector>
 
-#include "core/scene.h"
+#include "core/shadergenerator.h"
 
-/// \brief GPU copies (3D textures) of the scene's voxel objects. Generated Live code samples voxel object i of
-/// GeneratedScene::volume_object_ids from texture unit i; every program that runs scene code binds them first.
+/// \brief GPU copies (3D textures) of the sculpted objects' volumes. Generated Live code samples voxel object i of
+/// GeneratedScene::volume_object_ids from texture unit first_volume_texture_unit + i; every program that runs scene code
+/// calls bind() with its code first.
+///
+/// One texture per object: a new revision of its volume uploads only the bricks that changed, so a sculpt stroke sends
+/// a few kilobytes per frame. The textures are shared by all programs of the process (shared GL contexts).
 class VolumeTextures
 {
 public:
-   VolumeTextures();
-   ~VolumeTextures();
+   /// \brief returns the textures of this process; use them only while a GL context is current.
+   static VolumeTextures& shared();
+
    VolumeTextures(const VolumeTextures&) = delete;
    VolumeTextures& operator=(const VolumeTextures&) = delete;
 
-   /// \brief uploads volumes that are new or changed (by revision) and frees those no longer in the scene.
-   void sync(const Scene& scene);
+   /// \brief uploads the code's volumes that are new or changed and binds them to their texture units.
+   void bind(const GeneratedScene& scene);
 
-   /// \brief binds the textures of these voxel objects to texture units 0, 1, 2, ... in this order.
-   void bind(const std::vector<int>& volume_object_ids) const;
+   /// \brief binds the volumes of these objects in this order, uploading what changed.
+   void bind(const std::vector<int>& object_ids, const std::vector<std::shared_ptr<const VoxelVolume>>& volumes);
+
+   /// \brief frees every texture; call before the GL context goes away.
+   void release();
 
 private:
+   VolumeTextures() = default;
+
    struct Texture
    {
       unsigned int name = 0;
+      glm::ivec3 size{0};
       uint64_t revision = 0;
+      std::vector<std::shared_ptr<const VoxelVolume::Brick>> bricks;  //!< what the texture holds, to find changed bricks
+      uint64_t last_use = 0;
    };
-   std::unordered_map<int, Texture> _textures;
+
+   void update(Texture& texture, const VoxelVolume& volume);
+
+   std::unordered_map<int, Texture> _textures;  //!< by object id
+   uint64_t _use_counter = 0;
 };
 
 #endif  // VOLUMETEXTURES_H

@@ -14,6 +14,7 @@
 #include "gpu/gl.h"
 #include "gpu/programbuild.h"
 #include "gpu/shaderprogram.h"
+#include "gpu/volumetextures.h"
 
 namespace
 {
@@ -262,6 +263,7 @@ bool DistanceBake::bake(const GeneratedScene& scene, const Bounds& box, bool wai
       return false;
    }
    clear();
+   VolumeTextures::shared().bind(scene);
    const auto program_id = program->id();
    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, scene_parameter_binding, _impl->parameter_buffer);
 

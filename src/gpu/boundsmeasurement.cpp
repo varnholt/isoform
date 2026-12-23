@@ -6,6 +6,8 @@
 #include <thread>
 #include <utility>
 
+#include "gpu/volumetextures.h"
+
 namespace
 {
 // objects are looked for in cubes around the origin of these half sizes, in this order, until the box found keeps clear
@@ -94,6 +96,7 @@ bool BoundsMeasurement::step(CellSamplerCache& programs, bool wait)
       _buffers.setParameters(_code.parameters);
       _parameters_uploaded = true;
    }
+   VolumeTextures::shared().bind(_code);
    sampler->dispatch(*_refinement, _buffers);
    _fence.place();
    return false;
