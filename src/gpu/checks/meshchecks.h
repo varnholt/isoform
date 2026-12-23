@@ -17,6 +17,9 @@ bool checkTwistBounds(const CheckContext& context);
 // neighbouring samples never differ by more than their spacing, so marching can trust the distance. The points run
 // one way, then the other: the order must not matter.
 bool checkOutlineDistances(const CheckContext& context);
+// A skeleton with a root, a tapered chain, an even branch and a ball inside its parent, blended: every sample of a
+// grid through it must match the CPU distance (src/core/skeleton.cpp), whichever links the shader skips.
+bool checkSkeletonDistances(const CheckContext& context);
 }  // namespace gpucheck
 
 #endif  // GPU_CHECKS_MESHCHECKS_H

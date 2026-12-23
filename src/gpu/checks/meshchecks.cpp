@@ -13,6 +13,7 @@
 #include "core/retopology.h"
 #include "core/samplingregion.h"
 #include "core/shadergenerator.h"
+#include "core/skeleton.h"
 #include "gpu/volumesampler.h"
 
 namespace gpucheck
@@ -404,6 +405,76 @@ bool checkOutlineDistances(const CheckContext& context)
       ok ? "right" : "WRONG",
       steepest,
       largest_difference
+   );
+   return ok;
+}
+
+bool checkSkeletonDistances(const CheckContext& context)
+{
+   constexpr float tolerance_mm = 1e-3f;
+   constexpr float blend_mm = 4.0f;
+   const auto& library = context.library;
+   VolumeSampler sampler;
+   std::string error;
+   if (!sampler.initialize(error))
+   {
+      std::printf("skeleton: initialize failed:\n%s\n", error.c_str());
+      return false;
+   }
+   const auto& type = requireType(library, "skeleton");
+   Scene scene;
+   auto object = scene.makeShape(type, requireType(library, "union"));
+   object.shape.balls = {
+      {{0.0f, 0.0f, 0.0f}, 12.0f, -1},
+      {{0.0f, 0.0f, 30.0f}, 8.0f, 0},
+      {{0.0f, 5.0f, 55.0f}, 4.0f, 1},
+      {{25.0f, 0.0f, 5.0f}, 6.0f, 0},
+      {{-25.0f, 0.0f, 5.0f}, 6.0f, 0},
+      {{2.0f, 0.0f, 0.0f}, 3.0f, 0},
+   };
+   setValue(object.shape, type, "blend", glm::vec3(blend_mm, 0.0f, 0.0f));
+   const auto balls = object.shape.balls;
+   scene.insert(object, 0, 0);
+
+   DistanceGrid grid;
+   grid.cell_size = 1.5f;
+   grid.origin = glm::vec3(-40.0f, -20.0f, -20.0f);
+   grid.size = glm::ivec3(54, 27, 54);
+   if (!sampler.sample(generateSceneCode(scene, library, ParameterBinding::Live), grid, error))
+   {
+      std::printf("skeleton: sampling failed:\n%s\n", error.c_str());
+      return false;
+   }
+   auto largest_difference = 0.0f;
+   for (int z = 0; z < grid.size.z; ++z)
+   {
+      for (int y = 0; y < grid.size.y; ++y)
+      {
+         for (int x = 0; x < grid.size.x; ++x)
+         {
+            const glm::vec3 position = grid.origin + glm::vec3(x, y, z) * grid.cell_size;
+            largest_difference = std::max(largest_difference, std::abs(grid.at(x, y, z) - skeleton::distance(balls, blend_mm, position)));
+         }
+      }
+   }
+   // neighbouring samples never differ by more than their spacing, so marching can trust the distance
+   auto steepest = 0.0f;
+   for (int z = 0; z < grid.size.z; ++z)
+   {
+      for (int y = 0; y < grid.size.y; ++y)
+      {
+         for (int x = 0; x + 1 < grid.size.x; ++x)
+         {
+            steepest = std::max(steepest, std::abs(grid.at(x + 1, y, z) - grid.at(x, y, z)) / grid.cell_size);
+         }
+      }
+   }
+   const bool ok = (largest_difference <= tolerance_mm) && (steepest <= 1.0f + tolerance_mm);
+   std::printf(
+      "skeleton: largest difference to the CPU distance %.5f mm, steepest change %.4f per mm (%s)\n",
+      largest_difference,
+      steepest,
+      ok ? "right" : "WRONG"
    );
    return ok;
 }

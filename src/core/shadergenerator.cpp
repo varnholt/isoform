@@ -1,5 +1,6 @@
 #include "core/shadergenerator.h"
 #include "core/outlinecurve.h"
+#include "core/skeleton.h"
 
 #include <glm/mat3x3.hpp>
 #include <glm/mat4x4.hpp>
@@ -87,6 +88,22 @@ int pointListCell(int list, vec2 x, out int first)
 int pointListCellPiece(int k)
 {
    return int(SOURCE[k] + 0.5);
+}
+
+)";
+
+// a skeleton's links, built from its balls on the CPU (skeleton::links) with a bounding sphere each
+constexpr auto ball_list_code = R"(int ballListLinkCount(int list)
+{
+   return int(SOURCE[list] + 0.5);
+}
+
+void ballListLink(int list, int i, out vec4 a, out vec4 b, out vec4 bound)
+{
+   int k = list + 1 + 12 * i;
+   a = vec4(SOURCE[k], SOURCE[k + 1], SOURCE[k + 2], SOURCE[k + 3]);
+   b = vec4(SOURCE[k + 4], SOURCE[k + 5], SOURCE[k + 6], SOURCE[k + 7]);
+   bound = vec4(SOURCE[k + 8], SOURCE[k + 9], SOURCE[k + 10], SOURCE[k + 11]);
 }
 
 )";
@@ -617,7 +634,7 @@ private:
    /// \brief returns the helpers that read point lists: from P[] in Live mode, from a constant array in Baked mode.
    std::string pointListCode() const
    {
-      if (!_uses_point_lists)
+      if (!_uses_point_lists && !_uses_ball_lists)
       {
          return {};
       }
@@ -634,10 +651,17 @@ private:
          source = "point_lists";
          code += "const float point_lists[" + size + "] = float[" + size + "](" + joined(numbers) + ");\n\n";
       }
-      code += "int pointListCount(int list)\n{\n   return int(" + source + "[list] + 0.5);\n}\n\n";
-      code += "vec3 pointListPoint(int list, int i)\n{\n   int k = list + 2 + 3 * i;\n   return vec3(" + source + "[k], " + source +
-              "[k + 1], " + source + "[k + 2]);\n}\n\n";
-      code += std::regex_replace(std::string(point_list_piece_code), std::regex("SOURCE"), source);
+      if (_uses_point_lists)
+      {
+         code += "int pointListCount(int list)\n{\n   return int(" + source + "[list] + 0.5);\n}\n\n";
+         code += "vec3 pointListPoint(int list, int i)\n{\n   int k = list + 2 + 3 * i;\n   return vec3(" + source + "[k], " + source +
+                 "[k + 1], " + source + "[k + 2]);\n}\n\n";
+         code += std::regex_replace(std::string(point_list_piece_code), std::regex("SOURCE"), source);
+      }
+      if (_uses_ball_lists)
+      {
+         code += std::regex_replace(std::string(ball_list_code), std::regex("SOURCE"), source);
+      }
       return code;
    }
 
@@ -715,6 +739,43 @@ private:
       {
          target.resize(entries_start + grid_entries, 0.0f);
       }
+   }
+
+   /// \brief returns the number that starts a ball list: its link count, then per link (skeleton::links) the first
+   /// end and its radius, the second end and its radius, and the bounding sphere. Live mode keeps room for
+   /// max_skeleton_balls links, so editing the balls only changes values, never the code.
+   std::string ballList(const std::vector<SkeletonBall>& balls)
+   {
+      constexpr std::size_t values_per_link = 12;
+      _uses_ball_lists = true;
+      const auto live = (_binding == ParameterBinding::Live);
+      auto& target = live ? _parameters : _baked_points;
+      const auto first = target.size();
+      const auto links = skeleton::links(balls);
+      target.push_back(static_cast<float>(links.size()));
+      for (const auto& link : links)
+      {
+         target.insert(
+            target.end(),
+            {link.a.x,
+             link.a.y,
+             link.a.z,
+             link.ra,
+             link.b.x,
+             link.b.y,
+             link.b.z,
+             link.rb,
+             link.bound.x,
+             link.bound.y,
+             link.bound.z,
+             link.bound.w}
+         );
+      }
+      if (live)
+      {
+         target.resize(first + 1 + values_per_link * static_cast<std::size_t>(max_skeleton_balls), 0.0f);
+      }
+      return std::to_string(first);
    }
 
    /// \brief returns the library code of every used node type with its entry functions renamed.
@@ -888,7 +949,8 @@ private:
          case ParameterType::Vec3:
             return vector3(value);
          case ParameterType::Points:
-            break;  // makeCall passes point lists
+         case ParameterType::Balls:
+            break;  // makeCall passes point and ball lists
          case ParameterType::Bool:
          {
             const auto flag = (value.x != 0.0f);
@@ -913,6 +975,11 @@ private:
          if (spec.type == ParameterType::Points)
          {
             call.arguments += ", " + pointList(instance.points);
+            continue;
+         }
+         if (spec.type == ParameterType::Balls)
+         {
+            call.arguments += ", " + ballList(instance.balls);
             continue;
          }
          const auto value = (i < instance.values.size()) ? instance.values[i] : spec.default_value;
@@ -1528,6 +1595,7 @@ private:
    std::vector<float> _parameters;
    std::vector<float> _baked_points;  //!< Baked mode: the point lists, written as a constant array
    bool _uses_point_lists = false;
+   bool _uses_ball_lists = false;
    std::vector<std::shared_ptr<const std::string>> _images;
    std::vector<std::string> _errors;
    std::vector<std::string> _warnings;

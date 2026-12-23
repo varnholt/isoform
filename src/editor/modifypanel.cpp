@@ -21,6 +21,7 @@
 #include "editor/pointlisteditor.h"
 #include "editor/profileplane.h"
 #include "editor/scenecommands.h"
+#include "editor/skeletonediting.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
 
@@ -511,9 +512,19 @@ bool ModifyPanel::drawValues(EditorContext& context, NodeInstance& instance)
    for (std::size_t i = 0; i < type->parameters.size(); ++i)
    {
       const ParameterSpec& spec = type->parameters[i];
-      const bool edited = (spec.type == ParameterType::Points)
-                             ? pointlisteditor::draw(context, spec, instance.points)
-                             : widgets::parameter(spec, instance.values[i], context.settings.display_unit);
+      bool edited = false;
+      if (spec.type == ParameterType::Points)
+      {
+         edited = pointlisteditor::draw(context, spec, instance.points);
+      }
+      else if (spec.type == ParameterType::Balls)
+      {
+         edited = skeletonediting::drawList(context, spec, instance.balls);
+      }
+      else
+      {
+         edited = widgets::parameter(spec, instance.values[i], context.settings.display_unit);
+      }
       changed = edited || changed;
    }
    if (changed)

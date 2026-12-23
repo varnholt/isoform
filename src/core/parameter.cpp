@@ -17,6 +17,8 @@ int componentCount(ParameterType type)
       case ParameterType::Vec3:
       case ParameterType::Points:
          return 3;
+      case ParameterType::Balls:
+         return 5;
    }
    return 1;
 }
@@ -33,6 +35,7 @@ const char* glslTypeName(ParameterType type)
          return "vec3";
       case ParameterType::Bool:
       case ParameterType::Points:
+      case ParameterType::Balls:
          return "int";
    }
    return "float";
@@ -43,9 +46,9 @@ glm::vec3 clampToSpec(const ParameterSpec& spec, const glm::vec3& value)
    constexpr auto bool_threshold = 0.5f;
 
    glm::vec3 result{0.0f};
-   if (spec.type == ParameterType::Points)
+   if (isListType(spec.type))
    {
-      return result;  // the points live in NodeInstance::points
+      return result;  // the lists live in NodeInstance::points and NodeInstance::balls
    }
    const auto count = componentCount(spec.type);
    for (auto i = 0; i < count; ++i)

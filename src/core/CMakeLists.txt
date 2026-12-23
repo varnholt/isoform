@@ -56,6 +56,8 @@ add_library(
     samplingregion.cpp
     samplingregion.h
     scene.cpp
+    skeleton.cpp
+    skeleton.h
     scene.h
     scenecheck.cpp
     scenecheck.h

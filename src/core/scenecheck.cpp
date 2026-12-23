@@ -155,6 +155,10 @@ private:
             {
                checkPoints(value, where + " \"" + name + "\"");
             }
+            else if (type->parameters[static_cast<std::size_t>(index)].type == ParameterType::Balls)
+            {
+               checkBalls(value, where + " \"" + name + "\"");
+            }
          }
       }
    }
@@ -177,6 +181,38 @@ private:
          if (!valid)
          {
             _messages.push_back(where + ": every point must be [x, y] or [x, y, rounding], found " + point.dump());
+            return;
+         }
+      }
+   }
+
+   void checkBalls(const json& balls, const std::string& where)
+   {
+      const auto count = balls.is_array() ? static_cast<int>(balls.size()) : 0;
+      if ((count < min_skeleton_balls) || (count > max_skeleton_balls))
+      {
+         _messages.push_back(
+            where + ": needs a list of " + std::to_string(min_skeleton_balls) + " to " + std::to_string(max_skeleton_balls) +
+            " balls, each [x, y, z, radius, parent]"
+         );
+         return;
+      }
+      for (auto i = 0; i < count; ++i)
+      {
+         const auto& ball = balls[static_cast<std::size_t>(i)];
+         const auto valid = ball.is_array() && (ball.size() == 5) &&
+                            std::all_of(ball.begin(), ball.end(), [](const json& number) { return number.is_number(); });
+         if (!valid)
+         {
+            _messages.push_back(where + ": every ball must be [x, y, z, radius, parent], found " + ball.dump());
+            return;
+         }
+         const auto parent = ball[4].get<double>();
+         if ((i == 0) ? (parent != -1.0) : ((parent < 0.0) || (parent >= i)))
+         {
+            _messages.push_back(
+               where + ": ball " + std::to_string(i) + " needs an earlier ball as its parent (the first ball is the root, parent -1)"
+            );
             return;
          }
       }

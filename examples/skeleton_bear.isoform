@@ -1,0 +1,312 @@
+{
+ "format": "isoform-scene",
+ "version": 1,
+ "next_id": 6,
+ "objects": [
+  {
+   "id": 1,
+   "name": "Bear",
+   "kind": "group",
+   "operation": {
+    "type": "union"
+   },
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "children": [
+    {
+     "id": 2,
+     "name": "Body",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "skeleton",
+      "values": {
+       "balls": [
+        [
+         0,
+         0,
+         40,
+         14,
+         -1
+        ],
+        [
+         0,
+         0,
+         55,
+         16,
+         0
+        ],
+        [
+         0,
+         0,
+         72,
+         15,
+         1
+        ],
+        [
+         0,
+         0,
+         86,
+         8,
+         2
+        ],
+        [
+         0,
+         0,
+         101,
+         17,
+         3
+        ],
+        [
+         0,
+         -16,
+         95,
+         9,
+         4
+        ],
+        [
+         15,
+         0,
+         78,
+         8,
+         2
+        ],
+        [
+         -15,
+         0,
+         78,
+         8,
+         2
+        ],
+        [
+         25,
+         -3,
+         62,
+         6,
+         6
+        ],
+        [
+         -25,
+         -3,
+         62,
+         6,
+         7
+        ],
+        [
+         29,
+         -7,
+         47,
+         6.5,
+         8
+        ],
+        [
+         -29,
+         -7,
+         47,
+         6.5,
+         9
+        ],
+        [
+         9,
+         0,
+         33,
+         10,
+         0
+        ],
+        [
+         -9,
+         0,
+         33,
+         10,
+         0
+        ],
+        [
+         11,
+         -2,
+         18,
+         8,
+         12
+        ],
+        [
+         -11,
+         -2,
+         18,
+         8,
+         13
+        ],
+        [
+         11,
+         -9,
+         5,
+         8,
+         14
+        ],
+        [
+         -11,
+         -9,
+         5,
+         8,
+         15
+        ],
+        [
+         13,
+         1,
+         117,
+         8,
+         4
+        ],
+        [
+         -13,
+         1,
+         117,
+         8,
+         4
+        ]
+       ],
+       "blend": 5
+      }
+     },
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.32,
+          0.17,
+          0.08
+         ],
+         "roughness": 0.6
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 3,
+     "name": "Nose",
+     "operation": {
+      "type": "union_smooth",
+      "values": {
+       "radius": 1
+      }
+     },
+     "shape": {
+      "type": "sphere",
+      "values": {
+       "radius": 3.2
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       -24.5,
+       97
+      ]
+     },
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.08,
+          0.06,
+          0.05
+         ],
+         "roughness": 0.45
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 4,
+     "name": "Eye left",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "sphere",
+      "values": {
+       "radius": 2.6
+      }
+     },
+     "transform": {
+      "position": [
+       6.5,
+       -15.5,
+       107
+      ]
+     },
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.05,
+          0.05,
+          0.05
+         ],
+         "roughness": 0.45
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 5,
+     "name": "Eye right",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "sphere",
+      "values": {
+       "radius": 2.6
+      }
+     },
+     "transform": {
+      "position": [
+       -6.5,
+       -15.5,
+       107
+      ]
+     },
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.05,
+          0.05,
+          0.05
+         ],
+         "roughness": 0.45
+        }
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

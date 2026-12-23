@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <charconv>
+#include <cmath>
 #include <regex>
 
 namespace
@@ -107,6 +108,10 @@ std::optional<ParameterType> parseType(std::string_view text)
    {
       return ParameterType::Points;
    }
+   if (text == "balls")
+   {
+      return ParameterType::Balls;
+   }
    return std::nullopt;
 }
 
@@ -194,7 +199,7 @@ bool parseParameter(std::string_view text, ParameterSpec& spec, std::string& err
    const auto type = parseType(tokens[1]);
    if (!type)
    {
-      error = "unknown parameter type '" + tokens[1] + "' (expected float, vec2, vec3, bool or points)";
+      error = "unknown parameter type '" + tokens[1] + "' (expected float, vec2, vec3, bool, points or balls)";
       return false;
    }
    spec.type = *type;
@@ -208,8 +213,9 @@ bool parseParameter(std::string_view text, ParameterSpec& spec, std::string& err
    spec.label = defaultLabel(spec.name);
 
    const auto components = componentCount(spec.type);
-   const auto is_list = (spec.type == ParameterType::Points);
-   const auto max_defaults = is_list ? (components * max_list_points) : components;
+   const auto is_list = isListType(spec.type);
+   const auto max_count = (spec.type == ParameterType::Balls) ? max_skeleton_balls : max_list_points;
+   const auto max_defaults = is_list ? (components * max_count) : components;
    std::vector<float> defaults;
    for (auto i = name_type_unit_count; i < tokens.size(); ++i)
    {
@@ -282,6 +288,24 @@ bool parseParameter(std::string_view text, ParameterSpec& spec, std::string& err
    }
 
    const auto default_count = static_cast<int>(defaults.size());
+   if (spec.type == ParameterType::Balls)
+   {
+      // x, y, z, radius and parent index per ball
+      if ((default_count % components != 0) || (default_count < components * min_skeleton_balls))
+      {
+         error = "parameter '" + spec.name + "' needs at least " + std::to_string(min_skeleton_balls) +
+                 " default ball(s) of 5 numbers each (x y z radius parent), found " + std::to_string(default_count) + " numbers";
+         return false;
+      }
+      std::vector<SkeletonBall> balls;
+      for (auto i = 0; i < default_count; i += components)
+      {
+         balls.push_back({{defaults[i], defaults[i + 1], defaults[i + 2]}, defaults[i + 3], static_cast<int>(std::lround(defaults[i + 4]))}
+         );
+      }
+      spec.default_balls = skeleton::clampBalls(balls, balls);
+      return true;
+   }
    if (is_list)
    {
       // x, y and corner rounding per point
@@ -348,6 +372,18 @@ int NodeType::parameterIndex(std::string_view parameter_name) const
    for (auto i = 0u; i < parameters.size(); ++i)
    {
       if (parameters[i].name == parameter_name)
+      {
+         return static_cast<int>(i);
+      }
+   }
+   return -1;
+}
+
+int NodeType::ballListIndex() const
+{
+   for (auto i = 0u; i < parameters.size(); ++i)
+   {
+      if (parameters[i].type == ParameterType::Balls)
       {
          return static_cast<int>(i);
       }
@@ -489,6 +525,11 @@ std::optional<NodeType> parseNodeType(std::string_view text, NodeKind kind, std:
          if ((spec.type == ParameterType::Points) && (type.pointListIndex() >= 0))
          {
             error = located(origin, line_number, "a node has at most one points parameter");
+            return std::nullopt;
+         }
+         if ((spec.type == ParameterType::Balls) && (type.ballListIndex() >= 0))
+         {
+            error = located(origin, line_number, "a node has at most one balls parameter");
             return std::nullopt;
          }
          type.parameters.push_back(spec);

@@ -33,6 +33,8 @@ const char* typeName(ParameterType type)
          return "bool";
       case ParameterType::Points:
          return "points";
+      case ParameterType::Balls:
+         return "balls";
    }
    return "float";
 }
@@ -91,6 +93,17 @@ json valueJson(const ParameterSpec& spec)
          }
          return points;
       }
+      case ParameterType::Balls:
+      {
+         auto balls = json::array();
+         for (const auto& ball : spec.default_balls)
+         {
+            balls.push_back(
+               {shortest(ball.position.x), shortest(ball.position.y), shortest(ball.position.z), shortest(ball.radius), ball.parent}
+            );
+         }
+         return balls;
+      }
       case ParameterType::Bool:
          return spec.default_value.x != 0.0f;
       case ParameterType::Float:
@@ -123,6 +136,11 @@ json parameterJson(const ParameterSpec& spec)
    {
       result["min_points"] = min_list_points;
       result["max_points"] = max_list_points;
+   }
+   if (spec.type == ParameterType::Balls)
+   {
+      result["min_balls"] = min_skeleton_balls;
+      result["max_balls"] = max_skeleton_balls;
    }
    return result;
 }

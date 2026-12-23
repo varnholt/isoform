@@ -41,6 +41,16 @@ smoothness and rounding in the point list.
 
 ![Editing the wing outline in the Top view](docs/images/toy_plane_outline.png)
 
+**Block out with a skeleton.** A Skeleton shape (Create panel, Organic) is a tree of balls, like
+ZBrush's ZSpheres: each ball hangs from a parent and a tapered link joins the two, blended by the
+Blend radius. Edit balls in the Modify panel shows them over the model. Drag a ball to grow a child
+out of it, or switch to Move or Radius (Ctrl and Shift do the same while dragging); the ring around
+the picked ball always sizes it. X symmetry mirrors every edit across the object's X = 0 plane. The
+ball list holds exact positions and radii, Add child and Delete. The bear in
+`examples/skeleton_bear.isoform` is one Skeleton shape with 20 balls, plus a nose and two eyes.
+
+![The bear's balls and links in the Front view](docs/images/skeleton_bear_balls.png)
+
 **Paint with material layers.** The hull is dark blue with a cream stripe: a second Basic layer masked
 by height. Each layer has its own look, mask and Space. The Add layer and Material menus
 show each preset on a sphere. The larger sphere in Modify previews all enabled layers together.
@@ -220,12 +230,15 @@ float sdf(vec3 p)
   thin shell (Shell modifier), so what sits inside stays its own surface. Older four-argument
   `Look` constructors default to zero transmission.
 - Profiles (`library/profiles`, user folder `nodes/profiles`) define `float sdf2d(vec2 p)` in the XY plane.
-- Parameter types: `float vec2 vec3 bool points`. A `points` parameter (at most one per node) is a list of
+- Parameter types: `float vec2 vec3 bool points balls`. A `points` parameter (at most one per node) is a list of
   3 to 32 points with x, y and a rounding radius; its defaults are the numbers of each point in turn
   (`// @param points points length 0 0 0  10 0 2  5 8 0`). In GLSL it arrives as an `int`: read it with
   `pointListCount(points)` and `pointListPoint(points, i)` (a `vec3`). Moving, adding or removing points
-  changes values only, so the viewport does not recompile. Units: `length` (mm), `angle` (degrees in the UI, radians
-  in GLSL), `scalar`, `count`, `color`.
+  changes values only, so the viewport does not recompile. A `balls` parameter (at most one per node) is a tree of
+  1 to 128 balls, five numbers each: x, y, z, radius and the index of the parent ball (-1 for the first). It arrives
+  as an `int` too; `ballListLinkCount(balls)` and `ballListLink(balls, i, a, b, bound)` give the links, ends and
+  radii in `a` and `b`, a bounding sphere in `bound` (see `library/primitives/skeleton.glsl`). Units: `length`
+  (mm), `angle` (degrees in the UI, radians in GLSL), `scalar`, `count`, `color`.
 
 ## Building
 
