@@ -31,7 +31,18 @@ constexpr auto glsl_version = "#version 450\n";
 // it shades black. Keeping function calls as calls avoids that at a small cost in speed. Other drivers ignore the
 // pragma. The volume and cell samplers leave it out: with it they ran much slower and, on the same driver, measured
 // boxes that left parts of a model out.
-constexpr auto scene_glsl_header = "#version 450\n#pragma optionNV(inline none)\n";
+// With inlining off, that compiler also gets the built-in step() wrong: the Steam Deck screen lost its stars, mountains
+// and planet ring (#131). The scene code calls a plain replacement instead, under the same name.
+constexpr auto scene_glsl_header =
+   "#version 450\n#pragma optionNV(inline none)\n"
+   "float scene_step(float edge, float x) { return x < edge ? 0.0 : 1.0; }\n"
+   "vec2 scene_step(vec2 edge, vec2 x) { return vec2(scene_step(edge.x, x.x), scene_step(edge.y, x.y)); }\n"
+   "vec3 scene_step(vec3 edge, vec3 x) { return vec3(scene_step(edge.xy, x.xy), scene_step(edge.z, x.z)); }\n"
+   "vec4 scene_step(vec4 edge, vec4 x) { return vec4(scene_step(edge.xyz, x.xyz), scene_step(edge.w, x.w)); }\n"
+   "vec2 scene_step(float edge, vec2 x) { return scene_step(vec2(edge), x); }\n"
+   "vec3 scene_step(float edge, vec3 x) { return scene_step(vec3(edge), x); }\n"
+   "vec4 scene_step(float edge, vec4 x) { return scene_step(vec4(edge), x); }\n"
+   "#define step scene_step\n";
 
 // #line restarts the line count for each part, so a line number in the compiler log is the line within that part.
 // The source number names the part: 1 the generated scene code, 2 shading.glsl, 3 viewport.glsl, 4 bakeddistance.glsl
