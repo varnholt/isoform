@@ -3,11 +3,16 @@
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
 
+#include <cstdint>
 #include <cstdio>
+#include <map>
 #include <string>
 
+#include "core/matcaps.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
+#include "gpu/gl.h"
+#include "gpu/image.h"
 
 namespace
 {
@@ -20,7 +25,81 @@ constexpr float unit_field_width = 64.0f;
 constexpr float min_grid_snap_mm = 0.01f;
 constexpr float max_grid_snap_mm = 1000.0f;
 constexpr float grid_snap_speed = 0.05f;
+constexpr float shading_field_width = 92.0f;
+constexpr float matcap_thumbnail_size = 56.0f;
+constexpr int matcap_thumbnails_per_row = 3;
 constexpr float angle_choices[] = {1.0f, 5.0f, 15.0f, 45.0f, 90.0f};
+
+// the picture of a built-in MatCap as a texture for the picker; made on first use and kept while the program runs
+ImTextureID matcapThumbnail(std::string_view name)
+{
+   static std::map<std::string, GLuint, std::less<>> textures;
+   auto found = textures.find(name);
+   if (found == textures.end())
+   {
+      GLuint texture = 0;
+      const auto image = decodePixels(matcapImage(name));
+      if (!image.rgba.empty())
+      {
+         glCreateTextures(GL_TEXTURE_2D, 1, &texture);
+         glTextureStorage2D(texture, 1, GL_RGBA8, image.width, image.height);
+         glTextureSubImage2D(texture, 0, 0, 0, image.width, image.height, GL_RGBA, GL_UNSIGNED_BYTE, image.rgba.data());
+         glTextureParameteri(texture, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+         glTextureParameteri(texture, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+      }
+      found = textures.emplace(std::string(name), texture).first;
+   }
+   return static_cast<ImTextureID>(static_cast<std::intptr_t>(found->second));
+}
+
+// the viewport's shading: Lit (scene lights and materials) or a MatCap picked from its picture
+void shadingPicker(EditorContext& context)
+{
+   Settings& settings = context.settings;
+   const Matcap* current = nullptr;
+   for (const Matcap& matcap : matcaps())
+   {
+      current = (matcap.name == settings.matcap) ? &matcap : current;
+   }
+   const std::string preview = (settings.matcap_display && (current != nullptr)) ? std::string(current->label) : "Lit";
+   ImGui::SameLine();
+   ImGui::SetNextItemWidth(theme::px(shading_field_width));
+   if (ImGui::BeginCombo("##shading", preview.c_str(), ImGuiComboFlags_HeightLarge))
+   {
+      if (ImGui::Selectable("Lit: scene lights and materials", !settings.matcap_display))
+      {
+         settings.matcap_display = false;
+      }
+      ImGui::SeparatorText("MatCap");
+      const float size = theme::px(matcap_thumbnail_size);
+      int index = 0;
+      for (const Matcap& matcap : matcaps())
+      {
+         if ((index % matcap_thumbnails_per_row) != 0)
+         {
+            ImGui::SameLine();
+         }
+         ++index;
+         const bool chosen = settings.matcap_display && (matcap.name == settings.matcap);
+         ImGui::PushID(index);
+         ImGui::PushStyleColor(ImGuiCol_Button, chosen ? theme::accent : ImVec4(0, 0, 0, 0));
+         if (ImGui::ImageButton("##matcap", matcapThumbnail(matcap.name), {size, size}))
+         {
+            settings.matcap_display = true;
+            settings.matcap = std::string(matcap.name);
+         }
+         ImGui::PopStyleColor();
+         widgets::tooltip(std::string(matcap.label).c_str());
+         ImGui::PopID();
+      }
+      ImGui::Checkbox("Tint with material colour", &settings.matcap_tint);
+      ImGui::EndCombo();
+   }
+   widgets::tooltip(
+      "Lit: the scene's lights, shadows and materials. MatCap: every surface coloured from a picture of a lit ball, as in "
+      "sculpting apps, so the form reads clearly; it skips shadows and occlusion, so big scenes draw faster (M toggles it)."
+   );
+}
 
 std::string tooltipText(Command command, const char* explanation)
 {
@@ -253,27 +332,7 @@ void Toolbar::draw(EditorContext& context, ViewPreset view, bool viewport_maximi
       "Quick shading for modelling: no shadows, no ambient occlusion, glass as one flat layer. Exports always use full "
       "shading. View > Draft While Dragging uses it only while you drag."
    );
-   ImGui::SameLine();
-   ImGui::SetNextItemWidth(theme::px(unit_field_width));
-   if (ImGui::BeginCombo("##quality", context.settings.fast_rendering ? "Fast" : "Full"))
-   {
-      if (ImGui::Selectable("Fast", context.settings.fast_rendering))
-      {
-         context.settings.fast_rendering = true;
-      }
-      if (ImGui::Selectable("Full", !context.settings.fast_rendering))
-      {
-         context.settings.fast_rendering = false;
-      }
-      ImGui::EndCombo();
-   }
-   if (ImGui::IsItemHovered())
-   {
-      ImGui::SetTooltip(
-         "Fast: away from surfaces, rays read a stored copy of the scene's distances, made once the scene stops changing. "
-         "Full: the scene is computed at every step."
-      );
-   }
+   shadingPicker(context);
    gap();
    ImGui::SameLine();
    ImGui::SetNextItemWidth(theme::px(unit_field_width));

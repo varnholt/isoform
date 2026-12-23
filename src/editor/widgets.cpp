@@ -417,6 +417,23 @@ bool parameter(const ParameterSpec& spec, glm::vec3& value, DisplayUnit unit)
       rowLabel(label);
       changed = ImGui::ColorEdit3("##value", &value.x, ImGuiColorEditFlags_Float);
    }
+   else if (!spec.choices.empty())
+   {
+      rowLabel(label);
+      const auto chosen = std::clamp(static_cast<int>(value.x), 0, static_cast<int>(spec.choices.size()) - 1);
+      if (ImGui::BeginCombo("##value", spec.choices[chosen].c_str()))
+      {
+         for (int i = 0; i < static_cast<int>(spec.choices.size()); ++i)
+         {
+            if (ImGui::Selectable(spec.choices[i].c_str(), i == chosen) && (i != chosen))
+            {
+               value.x = static_cast<float>(i);
+               changed = true;
+            }
+         }
+         ImGui::EndCombo();
+      }
+   }
    else if (spec.unit == ParameterUnit::Length)
    {
       const float min_mm = std::isfinite(spec.min_value) ? spec.min_value : -FLT_MAX;

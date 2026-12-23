@@ -47,6 +47,7 @@ struct ParameterSpec
    float step = 0.0f;                        //!< one click of the field's arrows; 0 picks a step from the unit (see stepSize)
    std::vector<glm::vec3> default_points;    //!< points parameters only: x, y and corner rounding per point
    std::vector<SkeletonBall> default_balls;  //!< balls parameters only
+   std::vector<std::string> choices;         //!< count parameters only: a name for each value 0, 1, ..., shown as a list
 };
 
 /// \brief returns true for the parameter types that hold a list (points, balls) outside NodeInstance::values.

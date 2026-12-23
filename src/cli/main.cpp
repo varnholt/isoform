@@ -1,7 +1,6 @@
 // isoform_cli: works with scene files without the editor window, e.g. for scripts and agents.
-//   isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--cost] [--exact] [--json]
-//   isoform_cli export <scene> --out <file.stl> [--resolution 0.5] [--json]
-//   isoform_cli nodes [--json]
+//   isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--cost] [--exact] [--matcap
+//   <name>] [--matcap-tint] [--json] isoform_cli export <scene> --out <file.stl> [--resolution 0.5] [--json] isoform_cli nodes [--json]
 //   isoform_cli validate <scene> [--json]
 // Scenes are the editor's files (JSON). Rendering uses the viewport's renderer and generated code on a hidden window.
 
@@ -25,6 +24,7 @@
 #include "cli/offscreencontext.h"
 #include "cli/sceneviews.h"
 #include "core/marchingtetrahedra.h"
+#include "core/matcaps.h"
 #include "core/nodelibrary.h"
 #include "core/samplingregion.h"
 #include "core/scenecheck.h"
@@ -44,14 +44,17 @@ constexpr int max_size = 4096;
 constexpr float percent = 100.0f;
 
 constexpr auto usage_text = R"(usage:
-  isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--cost] [--exact] [--json]
+  isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--cost] [--exact] [--matcap <name>] [--matcap-tint] [--json]
   isoform_cli export <scene> --out <file.stl> [--resolution 0.5] [--json]
   isoform_cli sdf-obj <scene> --part <id> [--part <id> ...] --out <file.obj> [--resolution 0.5]
   isoform_cli profile-obj <scene> --part <id> [--part <id> ...] --out <file.obj>
   isoform_cli nodes [--json]
   isoform_cli validate <scene> [--json]
 Scenes are Isoform scene files (JSON). Z is up, lengths are millimetres, angles degrees.
+--matcap colours every surface from a MatCap image instead of lights and materials (clay_red, white_clay,
+grey_skin, dark_wax, chrome, toon); --matcap-tint tints it with each surface's material colour.
 Each view is framed tightly to the model; --size is the longer image side, the other follows the model's shape.
+--exact skips the stored distances; it is a check for tests and comparisons, the pictures look the same.
 )";
 
 struct Arguments
@@ -66,6 +69,8 @@ struct Arguments
    bool grid = false;
    bool cost = false;
    bool exact = false;
+   std::string matcap;
+   bool matcap_tint = false;
    bool json_output = false;
 };
 
@@ -121,6 +126,14 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       else if (argument == "--exact")
       {
          arguments.exact = true;
+      }
+      else if ((argument == "--matcap") && has_value)
+      {
+         arguments.matcap = argv[++i];
+      }
+      else if (argument == "--matcap-tint")
+      {
+         arguments.matcap_tint = true;
       }
       else if (argument == "--json")
       {
@@ -372,6 +385,11 @@ sampleParts(std::ostream& out, const Scene& scene, const NodeLibrary& library, c
 int runRender(const Arguments& arguments, const NodeLibrary& library)
 {
    const auto views = parseViews(arguments.views);
+   if (!arguments.matcap.empty() && !isMatcap(arguments.matcap))
+   {
+      std::fprintf(stderr, "unknown MatCap: %s\n", arguments.matcap.c_str());
+      return exit_usage;
+   }
    if (!views || arguments.out.empty() || (arguments.size < min_size) || (arguments.size > max_size))
    {
       std::fprintf(stderr, "%s", usage_text);
@@ -397,6 +415,8 @@ int runRender(const Arguments& arguments, const NodeLibrary& library)
    options.show_grid = arguments.grid;
    options.cost = arguments.cost;
    options.exact = arguments.exact;
+   options.matcap = arguments.matcap;
+   options.matcap_tint = arguments.matcap_tint;
    options.folder = arguments.out;
    options.file_prefix = std::filesystem::path(arguments.scene).stem().string();
    SceneRenderResult result;

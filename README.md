@@ -73,14 +73,32 @@ one glass layer. Full shading adds a small refractive shift through the glass.
 
 ![Draft shading on the left, full shading on the right](docs/images/toy_plane_draft_vs_full.png)
 
-**Fast or Full drawing.** Fast, the default in the toolbar, stores the scene's distances once the
-scene stops changing for a moment. Rays then skip quickly through empty space, so big scenes like
-the plane draw about twice as fast. Full computes every part at every step. While you drag, both
-compute exactly. `isoform_cli render` draws Fast too; add `--exact` for Full, or `--cost` for a
-heat map of where the drawing time goes.
+**Stored distances.** Once the scene stops changing for a moment, the viewport stores its distances.
+Rays then skip quickly through empty space, so big scenes like the plane draw about twice as fast,
+and close to surfaces every part is still computed exactly. Until the copy is made, and while you
+drag, everything is computed exactly. `isoform_cli render` draws the same way; `--cost` shows a heat
+map of where the drawing time goes, and `--exact` skips the stored copy, only as a check for tests
+and comparisons.
 
 If the graphics driver builds a wrong shader for a very large scene, the model shows magenta and
 the viewport says so, instead of drawing it black. `isoform_cli render` then fails with a message.
+
+**MatCap display.** The shading list in the toolbar, next to Draft, switches the viewport from Lit (the
+scene's lights and materials) to a MatCap, as in sculpting apps: every surface takes its colour from a
+picture of a lit ball, so the form reads the same in any scene. Pick one of six from their pictures: red
+clay, white clay, grey skin, dark wax, chrome and toon. Tint with material colour keeps each part's colour
+on the ball. M toggles it. MatCap skips shadows, occlusion and glass, so big scenes draw faster: the plane
+about 2.5 times faster than full shading. `isoform_cli render` takes `--matcap <name>` and `--matcap-tint`.
+The pictures are drawn by `tools/make_matcaps.py`.
+
+![Full shading, the red clay MatCap, and white clay tinted with the materials](docs/images/toy_plane_matcap.png)
+
+**Surface noise.** The Surface Noise modifier moves a surface in and out by 3D noise, for skin, stone or
+cast textures without modelling them. Choose value, gradient or cell noise, a scale (the size of one noise
+cell) and a strength in millimetres, up to six octaves of finer detail and a seed. A negative strength
+turns bumps into dents. `examples/noise_demo.isoform` shows the three kinds.
+
+![Value, gradient and cell noise on three spheres](docs/images/surface_noise.png)
 
 **Light the scene.** The Lights section of the Create panel adds a Sun, an Omni or a Spot, named
 after the standard lights of 3ds Max. A new light starts above the middle of the view and shines

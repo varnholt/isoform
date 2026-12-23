@@ -21,6 +21,7 @@ namespace
 constexpr int frames_before_capture = 30;
 // a scene that never settles is captured anyway after this long, so a scripted run always ends
 constexpr float settle_timeout_seconds = 300.0f;
+constexpr int alt_held = 8;  // ISOFORM_SNAPSHOT_INPUT buttons bit that holds the Alt key
 constexpr int bmp_header_size = 54;
 constexpr int bmp_info_size = 40;
 constexpr int bytes_per_pixel = 3;
@@ -167,6 +168,7 @@ Snapshot::Snapshot()
       {"scale", Command::ToolScale},
       {"maximize", Command::MaximizeViewport},
       {"draft", Command::ToggleDraftShading},
+      {"matcap", Command::ToggleMatcap},
    };
    std::stringstream stream(names);
    for (std::string name; std::getline(stream, name, ',');)
@@ -249,6 +251,7 @@ void Snapshot::replayInput() const
       {
          io.AddMouseButtonEvent(button, (it->buttons & (1 << button)) != 0);
       }
+      io.AddKeyEvent(ImGuiMod_Alt, (it->buttons & alt_held) != 0);
       return;
    }
    // without scripted input the real pointer stays out, so wherever it rests it cannot hover a control into the picture

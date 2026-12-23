@@ -423,6 +423,7 @@ void Editor::handleShortcuts()
       {ImGuiKey_W, false, false, true, Command::MaximizeViewport},
       {ImGuiKey_G, false, false, false, Command::ToggleGrid},
       {ImGuiKey_D, false, false, false, Command::ToggleDraftShading},
+      {ImGuiKey_M, false, false, false, Command::ToggleMatcap},
       {ImGuiKey_E, true, false, false, Command::ExportShadertoy},
       {ImGuiKey_E, true, true, false, Command::ExportStl},
       {ImGuiKey_F1, false, false, false, Command::ShowShortcuts},
@@ -540,6 +541,9 @@ void Editor::run(Command command)
          break;
       case Command::ToggleDraftWhileDragging:
          _settings.draft_while_dragging = !_settings.draft_while_dragging;
+         break;
+      case Command::ToggleMatcap:
+         _settings.matcap_display = !_settings.matcap_display;
          break;
       case Command::ExportShadertoy:
          _shadertoy_dialog.open(_viewport.camera());

@@ -12,7 +12,8 @@
 // leaves each end along its tangent; a smooth point's tangent is the one of the circle through it and its neighbours.
 // Lines and arcs only, so the distance is exact: the nearest piece gives it. Inside is iq's crossing test on the
 // polygon of piece ends, flipped inside each arc's bulge (between the arc and its chord). src/core/outlinecurve.cpp
-// builds the pieces from the points, each with a circle around it that lets far pieces be skipped.
+// builds the pieces from the points, each with a circle around it that lets far pieces be skipped, and a grid that
+// lists per cell the only pieces that matter there.
 
 // the bend of an arc from p, leaving along unit tangent t, to q: signed curvature (0 for a straight piece)
 float outlineCurvature(vec2 p, vec2 t, vec2 q)
@@ -72,11 +73,15 @@ float sdf2d(vec2 p)
       return 1e9;
    }
    // the pieces come built from the points (src/core/outlinecurve.cpp), not built again for every evaluation
-   int n = pointListPieceCount(points);
+   // inside the grid only the pieces listed for x's cell can change the result; outside it every piece is read
+   int first;
+   int listed = pointListCell(points, p, first);
+   int n = (listed < 0) ? pointListPieceCount(points) : listed;
    float d = 1e20;
    float s = 1.0;
-   for (int i = 0; i < n; ++i)
+   for (int j = 0; j < n; ++j)
    {
+      int i = (listed < 0) ? j : pointListCellPiece(first + j);
       vec2 start;
       vec2 tangent;
       vec2 end;
