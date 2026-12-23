@@ -272,3 +272,26 @@ openings into the grips, and evening out makes the left grip's face sizes
 a little less even. The next step is a cross field on the casing
 (aligned with feature lines and the rows) that steers which edges are
 turned and where vertices move, then a field-aligned remesh of the casing.
+
+## Field-aligned casing
+
+Same settings and regions; main, #119 (rows), #127 (evening out), the first
+version of the field-aligned remesh, and the current one. Images in
+`docs/images/quad_flow_remesh_*.png`.
+
+| Whole sampled mesh | main | #119 | #127 | first | now |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fan vertices (7+ edges) | 732 | 751 | 560 | 278 | 476 |
+| Vertices with 9+ edges | 64 | 76 | 10 | 15 | 27 |
+| Quad area | 65.6% | 66.5% | 67.3% | 85.3% | 75.3% |
+| Area ratio p95 | 6.13 | 6.08 | 6.12 | 5.20 | 5.67 |
+| Mixed ratio p95 | 8.20 | 8.64 | 8.68 | 7.36 | 8.03 |
+| Thin triangles | 76 | 82 | 86 | 142 | 146 |
+| Screen region triangles | 63 | 51 | 59 | 345 | 87 |
+| Left grip triangles | 1458 | 1442 | 1438 | 1262 | 1364 |
+| Right grip triangles | 1591 | 1559 | 1561 | 1440 | 1475 |
+| Left / right pad rim between quads | 13.7 / 9.1% | 25.3 / 23.4% | 25.9 / 30.1% | 4.1 / 3.9% | 30.7 / 31.4% |
+| Retopology time | | | about 7.2 s | 11-15 s | about 7.8 s |
+
+Regions: screen -75 -40 -4 75 40 1, left grip -155 -60 -45 -115 0 5, right
+grip 115 -60 -45 155 0 5.

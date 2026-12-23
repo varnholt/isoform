@@ -5,6 +5,7 @@
 #include <set>
 #include "check.h"
 #include "contourfield.h"
+#include "core/fieldremesh.h"
 #include "core/marchingtetrahedra.h"
 #include "core/regularize.h"
 #include "core/remesh.h"
@@ -492,6 +493,34 @@ TEST_CASE(regularizeSurfaceRemovesFans)
    CHECK(mesh.isWatertight());
    CHECK(mesh.triangleCount() == count);
    CHECK(before > 0 && fans(mesh) * 2 <= before);
+}
+
+// A curved surface becomes a grid of quads along a smooth cross field.
+// Before, quads only formed where two reduced triangles happened to make one.
+TEST_CASE(fieldRemeshPairsTheSurfaceIntoQuads)
+{
+   const auto grid = fixtureGrid(0, 0.5f, 0.15f);
+   auto result = remesh(grid, {2000, 40, 0, 0.1f, false});
+   CHECK(result.has_value());
+   if (!result)
+   {
+      return;
+   }
+   auto mesh = result->mesh;
+   auto quadShare = [](const Mesh& m)
+   {
+      const auto flow = pairTriangles(m, Pairing::QuadFlow);
+      const auto quads = flow ? std::ranges::count_if(flow->faces, [](const PolygonFace& f) { return f.quad(); }) : 0;
+      return 2.f * float(quads) / float(m.triangleCount());
+   };
+   const float before = quadShare(mesh);
+   const auto count = mesh.triangleCount();
+   remeshAlongField(mesh, grid, {}, {40.f, 0.1f, count});
+   const float after = quadShare(mesh);
+   std::printf("field remesh: %zu -> %zu triangles, quads %.2f -> %.2f\n", count, mesh.triangleCount(), before, after);
+   CHECK(mesh.isWatertight());
+   CHECK(mesh.triangleCount() <= count);
+   CHECK(after > before + 0.1f);
 }
 
 TEST_CASE(quadFlowRunsQuadRowsAroundOpenings)

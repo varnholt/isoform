@@ -12,6 +12,22 @@ to this branch as requested. Leave main untouched.
 
 ## Resume here
 
+**Field-aligned casing (feature/quad-flow-remesh)** - after the rows and
+the evening out, `remeshAlongField()` in `src/core/fieldremesh.cpp`
+rebuilds the surface between feature lines and rows as quads along a cross
+field (`src/core/crossfield.cpp`, Instant Meshes style orientation and
+position fields on a vertex hierarchy). The surface is refined, vertices of
+one lattice point merge and snap, edges turn to join lattice neighbours.
+Feature line vertices slide and merge along straight stretches; rows and
+the vertices right beside them stay, so the trackpad rims keep quads on
+both sides. Lattice spacing follows the reduction's own vertex density,
+graded slowly; one scale factor brings the count back to what the
+reduction chose, flat parts take the full factor and curved parts only its
+square root, so the screen stays sparse. Deck: quad area 67% -> 75%, screen
+87 triangles (main 63), grips about 93% of main's triangles. Open: thin
+triangles 146 (main 76), grips slightly sparser than main, loops do not yet
+run from the openings into the grips.
+
 **Evening out the casing (feature/quad-flow-field)** - after the rows,
 `regularizeSurface()` in `src/core/regularize.cpp` turns edges of nearly
 flat triangle pairs towards six triangles per vertex and smooths vertices

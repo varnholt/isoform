@@ -5,6 +5,7 @@
 #include <glm/glm.hpp>
 #include <map>
 #include <optional>
+#include "core/fieldremesh.h"
 #include "core/gridsurface.h"
 #include "core/regularize.h"
 #include "core/retopology.h"
@@ -1150,6 +1151,8 @@ std::expected<RemeshResult, std::string> remesh(const DistanceGrid& g, RemeshSet
       // Even out the reduced surface between the rows so it pairs into quads
       // instead of fans.
       regularizeSurface(mesh, g, rows, {settings.feature_angle, settings.deviation});
+      // Rebuild the surface between the rows as quads along a cross field.
+      remeshAlongField(mesh, g, rows, {settings.feature_angle, settings.deviation, settings.target_triangles}, stop);
    }
    if (settings.optimize_diagonals && settings.deviation > 0 && settings.relaxation_passes > 0)
    {
