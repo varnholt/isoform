@@ -11,11 +11,13 @@ add_library(
     distancebake.cpp
     distancebake.h
     frametimings.h
-    image.cpp
     gl.cpp
     gl.h
     gpufence.cpp
     gpufence.h
+    gputimer.cpp
+    gputimer.h
+    image.cpp
     latestshaderbuild.cpp
     latestshaderbuild.h
     materialpreview.cpp
@@ -24,6 +26,8 @@ add_library(
     measuringprocesses.h
     programbuild.cpp
     programbuild.h
+    refinementmask.cpp
+    refinementmask.h
     scenebounds.cpp
     scenebounds.h
     sculptbake.cpp
@@ -34,10 +38,10 @@ add_library(
     skeletonfit.h
     viewportrenderer.cpp
     viewportrenderer.h
-    volumetextures.cpp
-    volumetextures.h
     volumesampler.cpp
-    volumesampler.h)
+    volumesampler.h
+    volumetextures.cpp
+    volumetextures.h)
 target_include_directories(gpu SYSTEM PRIVATE ${stb_SOURCE_DIR})
 target_link_libraries(gpu PUBLIC core glfw OpenGL::GL)
 
@@ -50,12 +54,12 @@ target_sources(fast_gpu INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/highperformancegpu
 # editor.
 add_executable(
     gpu_check
-    gpu_check.cpp
-    checks/checkcommon.cpp
-    checks/viewportchecks.cpp
-    checks/meshchecks.cpp
     checks/boundschecks.cpp
+    checks/checkcommon.cpp
     checks/materialchecks.cpp
+    checks/meshchecks.cpp
+    checks/sculptchecks.cpp
+    checks/viewportchecks.cpp
     checks/workerchecks.cpp
-    checks/sculptchecks.cpp)
+    gpu_check.cpp)
 target_link_libraries(gpu_check PRIVATE gpu fast_gpu)

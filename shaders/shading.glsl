@@ -124,10 +124,13 @@ vec3 ambientLight()
 // Perspective rays spread with distance. Parallel rays instead have a fixed
 // pixel footprint, so the viewport caps their precision scale at the view height.
 float ray_precision_limit = 1e30;
+// how much coarser than RAYMARCH_HIT_FRACTION a march may stop: an image drawn at a fraction of the resolution has
+// pixels that many times wider, so it needs no finer hits
+float hit_coarseness = 1.0;
 
 float hitTolerance(float t)
 {
-   return max(RAYMARCH_MIN_HIT, RAYMARCH_HIT_FRACTION * min(t, ray_precision_limit));
+   return max(RAYMARCH_MIN_HIT, RAYMARCH_HIT_FRACTION * hit_coarseness * min(t, ray_precision_limit));
 }
 
 float raymarch(vec3 ro, vec3 rd, float t_min, float t_max)

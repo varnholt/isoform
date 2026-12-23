@@ -57,17 +57,22 @@ std::vector<glm::vec2> sample(const Piece& piece, float max_turn);
 glm::vec3 boundingCircle(const Piece& piece);
 
 /// \brief a grid over the outline that lists, per cell, the only pieces an evaluation there has to read: every piece
-/// that can be nearest to a point of the cell, then every piece whose chord a crossing ray from the cell can meet or
-/// whose bulge can hold a point of the cell. Measuring only those gives exactly the full result.
+/// that can be nearest to a point of the cell, then every other piece that reaches into the cell. Each cell also keeps
+/// an anchor point inside it, away from every chord, and whether that point is inside the polygon of chords: a point of
+/// the cell is inside when the anchor is and the segment between them crosses an even number of chords (then flipped
+/// in each arc's bulge, as everywhere). Only pieces reaching into the cell can cross that segment, so measuring the
+/// listed pieces gives exactly the full result.
 struct PieceGrid
 {
    glm::vec2 origin{0.0f};
    float cell_size = 1.0f;
    int columns = 0;  // 0: no grid, evaluations read every piece
    int rows = 0;
-   std::vector<int> first;  // per cell, row by row: where its pieces start in entries
-   std::vector<int> count;
-   std::vector<int> entries;  // piece indices
+   std::vector<int> first;           // per cell, row by row: where its pieces start in entries
+   std::vector<int> count;           // -1: the cell reads every piece
+   std::vector<glm::vec2> anchor;    // per cell: a point inside it, away from every chord
+   std::vector<bool> anchor_inside;  // per cell: the anchor is inside the polygon of chords
+   std::vector<int> entries;         // piece indices
 };
 
 /// \brief returns the grid of pieces with at most max_cells cells along its longer side; no grid for an empty outline.
