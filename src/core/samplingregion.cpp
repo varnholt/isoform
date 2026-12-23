@@ -31,6 +31,17 @@ void collectOrigins(const Scene& scene, const SceneObject& group, Bounds& box)
       {
          include(box, glm::vec3(transform * glm::vec4(point.x, point.y, 0.0f, 1.0f)));
       }
+      if (child.volume)
+      {
+         // a sculpted object reaches as far as its grid
+         for (int corner = 0; corner < 8; ++corner)
+         {
+            const glm::vec3 lo = child.volume->boxMin();
+            const glm::vec3 hi = child.volume->boxMax();
+            const glm::vec3 point{(corner & 1) ? hi.x : lo.x, (corner & 2) ? hi.y : lo.y, (corner & 4) ? hi.z : lo.z};
+            include(box, glm::vec3(transform * glm::vec4(point, 1.0f)));
+         }
+      }
       for (const auto& ball : child.shape.balls)
       {
          include(box, glm::vec3(transform * glm::vec4(ball.position, 1.0f)));

@@ -6,6 +6,8 @@
 #include <fstream>
 #include <string_view>
 
+#include "core/voxelcodec.h"
+
 namespace
 {
 constexpr auto format_name = "isoform-scene";
@@ -16,6 +18,9 @@ constexpr auto vec3_components = 3;
 constexpr auto kind_shape = "shape";
 constexpr auto kind_group = "group";
 constexpr auto kind_light = "light";
+constexpr auto kind_volume = "volume";
+// a sculpted volume's compressed distances may be larger than an image; this keeps a broken file from asking for more
+constexpr std::size_t max_volume_bytes = std::size_t{256} * 1024 * 1024;
 
 using json = nlohmann::json;
 
@@ -48,15 +53,15 @@ std::string encodeImage(const std::string& bytes)
    return result;
 }
 
-std::shared_ptr<const std::string> decodeImage(const std::string& data)
+std::shared_ptr<const std::string> decodeImage(const std::string& data, std::size_t max_bytes = ImageReference::max_bytes)
 {
-   if (data.empty() || data.size() % 4 || data.size() > (ImageReference::max_bytes + 2) / 3 * 4)
+   if (data.empty() || data.size() % 4 || data.size() > (max_bytes + 2) / 3 * 4)
    {
       return {};
    }
    const auto padding = data.ends_with("==") ? 2u : data.ends_with("=") ? 1u : 0u;
    const auto size = data.size() / 4 * 3 - padding;
-   if (size > ImageReference::max_bytes)
+   if (size > max_bytes)
    {
       return {};
    }
@@ -354,8 +359,9 @@ const char* kindName(SceneObject::Kind kind)
          return kind_group;
       case SceneObject::Kind::Light:
          return kind_light;
-      case SceneObject::Kind::Shape:
       case SceneObject::Kind::Volume:
+         return kind_volume;
+      case SceneObject::Kind::Shape:
          break;
    }
    return kind_shape;
@@ -392,9 +398,22 @@ json objectToJson(const SceneObject& object, const NodeLibrary& library)
       result["light"] = lightToJson(object.light);
       return result;
    }
-   if (object.kind == SceneObject::Kind::Shape)
+   if ((object.kind == SceneObject::Kind::Volume) && object.volume)
    {
-      result["shape"] = nodeToJson(object.shape, library);
+      const VoxelVolume& volume = *object.volume;
+      result["volume"] = {
+         {"size", json::array({volume.size.x, volume.size.y, volume.size.z})},
+         {"origin", vectorToJson(volume.origin)},
+         {"cell_size", volume.cell_size},
+         {"data", encodeImage(voxelcodec::encode(volume))},
+      };
+   }
+   if ((object.kind == SceneObject::Kind::Shape) || (object.kind == SceneObject::Kind::Volume))
+   {
+      if (object.kind == SceneObject::Kind::Shape)
+      {
+         result["shape"] = nodeToJson(object.shape, library);
+      }
       auto layers = json::array();
       for (const auto& layer : object.material)
       {
@@ -449,9 +468,10 @@ bool objectFromJson(const json& data, const NodeLibrary& library, SceneObject& o
    object.id = data.value("id", 0);
    object.name = data.value("name", std::string());
    const auto kind = data.value("kind", std::string(kind_shape));
-   object.kind = (kind == kind_group)   ? SceneObject::Kind::Group
-                 : (kind == kind_light) ? SceneObject::Kind::Light
-                                        : SceneObject::Kind::Shape;
+   object.kind = (kind == kind_group)    ? SceneObject::Kind::Group
+                 : (kind == kind_light)  ? SceneObject::Kind::Light
+                 : (kind == kind_volume) ? SceneObject::Kind::Volume
+                                         : SceneObject::Kind::Shape;
    object.visible = data.value("visible", true);
    if (const auto found = data.find("operation"); found != data.end())
    {
@@ -479,9 +499,36 @@ bool objectFromJson(const json& data, const NodeLibrary& library, SceneObject& o
       object.modifiers.clear();
       return true;
    }
-   if (object.kind == SceneObject::Kind::Shape)
+   if (object.kind == SceneObject::Kind::Volume)
    {
-      if (const auto found = data.find("shape"); found != data.end())
+      const auto found = data.find("volume");
+      if ((found == data.end()) || !found->is_object() || !found->contains("data") || !found->at("data").is_string())
+      {
+         error = "a sculpted object has no volume data";
+         return false;
+      }
+      const json& size = found->value("size", json());
+      const bool size_valid = size.is_array() && (size.size() == 3) &&
+                              std::all_of(size.begin(), size.end(), [](const json& n) { return n.is_number_integer(); });
+      const auto bytes = decodeImage(found->at("data").get_ref<const std::string&>(), max_volume_bytes);
+      std::optional<VoxelVolume> volume;
+      if (size_valid && bytes)
+      {
+         const glm::ivec3 samples{size[0].get<int>(), size[1].get<int>(), size[2].get<int>()};
+         volume = voxelcodec::decode(
+            *bytes, samples, vectorFromJson(found->value("origin", json()), glm::vec3(0.0f)), found->value("cell_size", 0.0f)
+         );
+      }
+      if (!volume)
+      {
+         error = "the volume of sculpted object \"" + object.name + "\" is damaged";
+         return false;
+      }
+      object.volume = std::make_shared<const VoxelVolume>(std::move(*volume));
+   }
+   if ((object.kind == SceneObject::Kind::Shape) || (object.kind == SceneObject::Kind::Volume))
+   {
+      if (const auto found = data.find("shape"); (object.kind == SceneObject::Kind::Shape) && (found != data.end()))
       {
          object.shape = nodeFromJson(*found, library);
       }

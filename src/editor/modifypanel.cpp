@@ -15,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/sculpt.h"
 #include "core/stackrules.h"
 #include "editor/editorextensions.h"
 #include "editor/modifiericons.h"
@@ -142,7 +143,7 @@ void ModifyPanel::draw(EditorContext& context)
    {
       drawStackEntryValues(context, *object);
       drawTransform(context, *object);
-      if (object->kind == SceneObject::Kind::Shape)
+      if ((object->kind == SceneObject::Kind::Shape) || (object->kind == SceneObject::Kind::Volume))
       {
          drawMaterial(context, *object);
       }
@@ -401,6 +402,10 @@ void ModifyPanel::drawStack(EditorContext& context, SceneObject& object)
          {
             ImGui::Text(ICON_FA_FOLDER "  Group (%d objects)", static_cast<int>(object.children.size()));
          }
+         else if (object.kind == SceneObject::Kind::Volume)
+         {
+            ImGui::TextUnformatted(ICON_FA_HAND_DOTS "  Sculpt");
+         }
          else
          {
             const NodeType* type = context.library.find(object.shape.type_id);
@@ -489,6 +494,11 @@ void ModifyPanel::drawStackEntryValues(EditorContext& context, SceneObject& obje
    {
       return;
    }
+   if (object.kind == SceneObject::Kind::Volume)
+   {
+      drawVolume(context, object);
+      return;
+   }
    const NodeType* type = context.library.find(object.shape.type_id);
    widgets::sectionHeading((type != nullptr) ? type->name.c_str() : "Shape");
    ImGui::PushID("shape");
@@ -532,6 +542,47 @@ bool ModifyPanel::drawValues(EditorContext& context, NodeInstance& instance)
       context.document.touch();
    }
    return changed;
+}
+
+void ModifyPanel::drawVolume(EditorContext& context, SceneObject& object)
+{
+   widgets::sectionHeading("Sculpt");
+   if (!object.volume)
+   {
+      ImGui::TextDisabled("No volume.");
+      return;
+   }
+   const VoxelVolume& volume = *object.volume;
+   if (const ViewportToolExtension* tool = (context.extensions != nullptr) ? context.extensions->findTool(sculpt_tool_id) : nullptr)
+   {
+      const bool active = (context.active_tool == tool->id);
+      if (ImGui::Button(active ? ICON_FA_HAND_DOTS "  Stop sculpting" : ICON_FA_HAND_DOTS "  Sculpt", {-FLT_MIN, 0}))
+      {
+         context.active_tool = active ? std::string() : tool->id;
+      }
+      widgets::tooltip("Shape the surface with brushes in the viewport; the brushes show here while sculpting");
+   }
+   widgets::rowLabel("Grid");
+   ImGui::Text("%d x %d x %d samples", volume.size.x, volume.size.y, volume.size.z);
+   widgets::tooltip("The volume stores the distance to the surface at every grid point; strokes near the border grow it");
+   widgets::rowLabel("Detail");
+   if (_volume_object != object.id)
+   {
+      _volume_object = object.id;
+      _volume_cell = volume.cell_size;
+   }
+   widgets::lengthValue("##cell", &_volume_cell, 1, context.settings.display_unit, 0.01f, 100.0f);
+   widgets::tooltip("Distance between grid points: smaller keeps finer detail but needs more memory and slower strokes");
+   const bool changed_cell = std::abs(_volume_cell - volume.cell_size) > 1e-6f;
+   ImGui::BeginDisabled(!changed_cell);
+   if (ImGui::Button(ICON_FA_ARROWS_ROTATE "  Resample", {-FLT_MIN, 0}))
+   {
+      object.volume = sculpt::resampled(volume, _volume_cell);
+      _volume_cell = object.volume->cell_size;
+      context.document.touch();
+   }
+   ImGui::EndDisabled();
+   widgets::tooltip("Samples the volume again with the detail above; finer grids cannot add detail that is not there yet");
 }
 
 void ModifyPanel::drawTransform(EditorContext& context, SceneObject& object)

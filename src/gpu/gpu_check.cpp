@@ -15,6 +15,7 @@
 #include "gpu/checks/checkcommon.h"
 #include "gpu/checks/materialchecks.h"
 #include "gpu/checks/meshchecks.h"
+#include "gpu/checks/sculptchecks.h"
 #include "gpu/checks/viewportchecks.h"
 #include "gpu/checks/workerchecks.h"
 #include "gpu/gl.h"
@@ -48,6 +49,7 @@ constexpr Check checks[] = {
    {"Material preview", gpucheck::checkMaterialPreview},
    {"Outline distances", gpucheck::checkOutlineDistances},
    {"Skeleton distances", gpucheck::checkSkeletonDistances},
+   {"Sculpt conversion", gpucheck::checkSculptConversion},
 };
 }  // namespace
 

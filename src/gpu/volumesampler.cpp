@@ -13,6 +13,7 @@
 #include "gpu/cellsamplercache.h"
 #include "gpu/gl.h"
 #include "gpu/shaderprogram.h"
+#include "gpu/volumetextures.h"
 
 namespace
 {
@@ -105,6 +106,7 @@ VolumeSampler::Impl::CompiledScene* VolumeSampler::Impl::prepare(const Generated
       found = compiled.emplace(scene.code, std::move(built)).first;
    }
    found->second.last_use = ++use_counter;
+   VolumeTextures::shared().bind(scene);
 
    // an empty buffer cannot be bound, so a scene without parameters still gets one float
    static const float unused_parameter = 0.0f;
@@ -354,6 +356,7 @@ std::optional<Bounds> VolumeSampler::findBounds(const GeneratedScene& scene, con
    std::vector<float> distances;
    while (!refinement.isDone())
    {
+      VolumeTextures::shared().bind(scene);
       sampler->dispatch(refinement, buffers);
       buffers.readDistances(refinement.sampleCount(), distances);
       refinement.feed(distances);

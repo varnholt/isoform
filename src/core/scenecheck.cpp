@@ -69,7 +69,15 @@ public:
          return;
       }
 
-      if (const auto found = object.find("shape"); found != object.end())
+      if (kind == "volume")
+      {
+         // a sculpted object carries its sampled distances instead of a shape
+         if (const auto found = object.find("volume"); (found == object.end()) || !found->is_object())
+         {
+            _messages.push_back(where + ": a sculpted object needs its \"volume\"");
+         }
+      }
+      else if (const auto found = object.find("shape"); found != object.end())
       {
          // a shape is a primitive, or a profile that a lift modifier turns into a solid
          const auto* type = _library.find(found->value("type", std::string()));

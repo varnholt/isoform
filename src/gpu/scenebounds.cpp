@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <chrono>
 #include <functional>
+#include <glm/common.hpp>
+#include <glm/vector_relational.hpp>
 #include <limits>
 #include <unordered_map>
 #include <vector>
@@ -292,6 +294,32 @@ void SceneBounds::advance(const Scene& scene, const NodeLibrary& library, float 
       if (!_jobs.empty() && (millisecondsSince(start) > time_budget_ms))
       {
          break;
+      }
+      // a sculpt object without modifiers knows its box: no need to measure it on the GPU, also during a stroke
+      if (const SceneObject* object = scene.find(id);
+          (object != nullptr) && (object->kind == SceneObject::Kind::Volume) && object->volume &&
+          std::none_of(object->modifiers.begin(), object->modifiers.end(), [](const NodeInstance& m) { return m.enabled; }))
+      {
+         const Bounds& inside = object->volume->inside;
+         if (glm::all(glm::lessThanEqual(inside.min, inside.max)))
+         {
+            const glm::mat4 world = scene.worldMatrix(id);
+            Bounds box{glm::vec3(std::numeric_limits<float>::max()), glm::vec3(std::numeric_limits<float>::lowest())};
+            for (int corner = 0; corner < 8; ++corner)
+            {
+               const glm::vec3 point{
+                  (corner & 1) ? inside.max.x : inside.min.x,
+                  (corner & 2) ? inside.max.y : inside.min.y,
+                  (corner & 4) ? inside.max.z : inside.min.z
+               };
+               const glm::vec3 placed = glm::vec3(world * glm::vec4(point, 1.0f));
+               box.min = glm::min(box.min, placed);
+               box.max = glm::max(box.max, placed);
+            }
+            _bounds[id] = box;
+         }
+         _signatures[id] = signature;
+         continue;
       }
       // A sharp union's box is exactly the enclosure of its members. Wait for those
       // jobs instead of compiling the whole scene again. Fall back to measurement

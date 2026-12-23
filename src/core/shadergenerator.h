@@ -33,12 +33,13 @@ enum class ParameterBinding
 ///   - `float map(vec3 p)`: signed distance in millimetres at a world point (Z is up)
 ///   - `Surface mapSurface(vec3 p)`: distance plus the material and the id of the object whose surface is nearest
 /// An empty scene maps to a large positive distance (1e9) and object id -1.
-/// Voxel objects (SceneObject::Kind::Volume) sample `layout(binding = N) uniform sampler3D volume_<id>;` in Live
-/// mode, where N is the index of the id in GeneratedScene::volume_object_ids. Baked code cannot hold them: they are
-/// left out and reported in errors.
+/// Voxel (sculpted) objects (SceneObject::Kind::Volume) sample `layout(binding = N) uniform sampler3D volume_<id>;` in
+/// both modes, where N is first_volume_texture_unit plus the index of the id in GeneratedScene::volume_object_ids; every
+/// program that runs the code binds GeneratedScene::volumes there first (gpu/volumetextures.h). Code with sculpted
+/// objects needs GLSL 4.50 and those textures, so the Shadertoy export leaves them out.
 /// Objects with an entry in the bounds map are skipped cheaply while the point is far from their box.
 /// The code has no #version line, so it can be placed into a viewport shader, a compute shader or a Shadertoy tab.
-/// Baked code is valid GLSL ES 3.00 and GLSL 4.50.
+/// Baked code without sculpted objects is valid GLSL ES 3.00 and GLSL 4.50.
 struct GeneratedScene
 {
    std::string code;
@@ -46,8 +47,15 @@ struct GeneratedScene
    std::vector<std::string> errors;    //!< unknown node types and similar; the affected objects are left out
    std::vector<std::string> warnings;  //!< notes that do not stop the scene, e.g. lights left out of the shader
    std::vector<std::shared_ptr<const std::string>> images;
-   std::vector<int> volume_object_ids;  //!< voxel objects in texture-unit order (Live mode)
+   std::vector<int> volume_object_ids;                       //!< voxel objects in texture-unit order (Live mode)
+   std::vector<std::shared_ptr<const VoxelVolume>> volumes;  //!< their volumes, in the same order
 };
+
+/// \brief the texture unit of the first sculpted object's volume; units below are taken by images and stored distances.
+constexpr int first_volume_texture_unit = 16;
+
+/// \brief the most sculpted objects one scene code can show (desktop GPUs offer 32 texture units per shader stage).
+constexpr int max_volume_textures = 16;
 
 /// \brief builds the GLSL for the visible part of a scene.
 GeneratedScene

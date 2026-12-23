@@ -1,0 +1,571 @@
+// The voxel module: Convert to sculpt, and the sculpt tool with its brushes (see core/sculpt.h).
+#include <IconsFontAwesome6.h>
+#include <imgui.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <glm/geometric.hpp>
+#include <glm/mat3x3.hpp>
+#include <glm/matrix.hpp>
+#include <memory>
+#include <optional>
+#include <string>
+
+#include "core/sculpt.h"
+#include "core/units.h"
+#include "editor/editorcontext.h"
+#include "editor/editorextensions.h"
+#include "editor/theme.h"
+#include "editor/widgets.h"
+#include "gpu/sculptbake.h"
+
+namespace
+{
+constexpr float min_radius_px = 2.0f;
+constexpr float max_radius_px = 400.0f;
+constexpr float min_radius_mm = 0.05f;
+constexpr float max_radius_mm = 500.0f;
+constexpr float radius_key_factor = 1.15f;  // [ and ] change the brush size by this factor
+constexpr int cursor_segments = 48;
+constexpr float cursor_thickness = 2.0f;
+constexpr float normal_line_share = 0.5f;  // the cursor's normal line is this share of the radius long
+// a surface point under the mouse belongs to the sculpt object when the object's own distance there is this small,
+// in cells; points on other objects are ignored
+constexpr float surface_tolerance_cells = 3.0f;
+constexpr float parallel_epsilon = 1e-5f;
+
+/// \brief returns how far the object's space is scaled in the world, on average.
+float worldScale(const glm::mat4& world)
+{
+   const glm::mat3 linear(world);
+   return (glm::length(linear[0]) + glm::length(linear[1]) + glm::length(linear[2])) / 3.0f;
+}
+
+/// \brief returns the world length that covers this many viewport pixels at a world point.
+float worldLengthOfPixels(const ViewportInput& input, const glm::vec3& point, float pixels)
+{
+   const glm::vec4 clip = input.view_projection * glm::vec4(point, 1.0f);
+   if (clip.w <= 0.0f)
+   {
+      return 0.0f;
+   }
+   const glm::vec3 ndc = glm::vec3(clip) / clip.w;
+   const glm::vec3 shifted = ndc + glm::vec3(2.0f * pixels / std::max(input.viewport_size.x, 1.0f), 0.0f, 0.0f);
+   const glm::vec4 back = glm::inverse(input.view_projection) * glm::vec4(shifted, 1.0f);
+   return glm::length(glm::vec3(back) / back.w - point);
+}
+
+std::optional<ImVec2> toScreen(const ViewportInput& input, const glm::vec3& point)
+{
+   const auto at = input.toScreen(point);
+   return at ? std::optional<ImVec2>(ImVec2{at->x, at->y}) : std::nullopt;
+}
+
+const char* brushTooltip(sculpt::Brush brush)
+{
+   switch (brush)
+   {
+      case sculpt::Brush::Standard:
+         return "Raises the surface along the stroke; Alt digs in";
+      case sculpt::Brush::ClayBuildup:
+         return "Builds up flat layers like strips of clay; Alt scrapes them off";
+      case sculpt::Brush::Inflate:
+         return "Swells the surface outward along its own directions; Alt shrinks it";
+      case sculpt::Brush::Smooth:
+         return "Evens out bumps and dents (also Shift with any brush)";
+      case sculpt::Brush::Move:
+         return "Grabs the surface under the brush and drags it with the mouse";
+      case sculpt::Brush::Flatten:
+         return "Presses the surface onto a flat plane";
+      case sculpt::Brush::Pinch:
+         return "Pulls the surface towards the stroke, sharpening ridges and creases; Alt spreads it";
+      case sculpt::Brush::DamStandard:
+         return "Cuts a sharp crease along the stroke; Alt raises a sharp ridge";
+   }
+   return "";
+}
+
+/// \brief the sculpt tool: brushes on the selected sculpt object.
+class SculptTool
+{
+public:
+   bool update(EditorContext& context, const ViewportInput& input)
+   {
+      const bool cancel = ImGui::IsKeyPressed(ImGuiKey_Escape, false) || (input.hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right));
+      if (cancel)
+      {
+         finishStroke(context);
+         _cursor.reset();
+         return false;
+      }
+      Scene& scene = context.document.scene();
+      SceneObject* target = scene.find(context.document.primary());
+      if ((target == nullptr) || (target->kind != SceneObject::Kind::Volume) || !target->volume)
+      {
+         finishStroke(context);
+         _cursor.reset();
+         if (input.hovered)
+         {
+            context.hint = "Sculpt: select a sculpt object, or turn the selected part into one with Convert to sculpt in the Modify panel";
+         }
+         return true;
+      }
+      if (_stroke && (_stroke_object != target->id))
+      {
+         finishStroke(context);
+      }
+      if (input.hovered && !ImGui::GetIO().WantTextInput)
+      {
+         if (ImGui::IsKeyPressed(ImGuiKey_LeftBracket))
+         {
+            scaleRadius(1.0f / radius_key_factor);
+         }
+         if (ImGui::IsKeyPressed(ImGuiKey_RightBracket))
+         {
+            scaleRadius(radius_key_factor);
+         }
+      }
+
+      const glm::mat4 world = scene.worldMatrix(target->id);
+      const glm::mat4 to_object = glm::inverse(world);
+      const float scale = worldScale(world);
+      const VoxelVolume& volume = *target->volume;
+      updateCursor(input, world, to_object, scale, volume);
+
+      if (input.left_clicked && _cursor && !_stroke)
+      {
+         startStroke(context, input, *target, scale);
+      }
+      if (_stroke && input.left_down)
+      {
+         continueStroke(context, input, *target, to_object);
+      }
+      if (_stroke && !input.left_down)
+      {
+         finishStroke(context);
+      }
+      if (input.hovered)
+      {
+         context.hint = std::string("Sculpt (") + sculpt::brushName(_settings.brush) +
+                        "): drag on the surface | Alt: subtract | Shift: smooth | [ ]: brush size | Esc or right-click: stop";
+      }
+      return true;
+   }
+
+   void drawOverlay(EditorContext&, const ViewportInput& input, ImDrawList& draw) const
+   {
+      if (!_cursor || !input.hovered)
+      {
+         return;
+      }
+      const glm::vec3 normal = _cursor->normal;
+      const glm::vec3 helper = (std::abs(normal.z) < 0.9f) ? glm::vec3(0.0f, 0.0f, 1.0f) : glm::vec3(1.0f, 0.0f, 0.0f);
+      const glm::vec3 u = glm::normalize(glm::cross(normal, helper));
+      const glm::vec3 v = glm::cross(normal, u);
+      const bool subtract = _settings.invert != ImGui::GetIO().KeyAlt;
+      const bool smooth = ImGui::GetIO().KeyShift || (_settings.brush == sculpt::Brush::Smooth);
+      const ImU32 color = theme::color(smooth ? theme::success : (subtract ? theme::danger : theme::accent));
+      ImVec2 points[cursor_segments];
+      int count = 0;
+      for (int i = 0; i < cursor_segments; ++i)
+      {
+         const float angle = 2.0f * 3.14159265f * static_cast<float>(i) / cursor_segments;
+         const glm::vec3 point = _cursor->position + (u * std::cos(angle) + v * std::sin(angle)) * _cursor->radius;
+         if (const auto at = toScreen(input, point))
+         {
+            points[count++] = *at;
+         }
+      }
+      if (count == cursor_segments)
+      {
+         draw.AddPolyline(points, count, color, ImDrawFlags_Closed, theme::px(cursor_thickness));
+      }
+      const auto from = toScreen(input, _cursor->position);
+      const auto to = toScreen(input, _cursor->position + normal * (_cursor->radius * normal_line_share));
+      if (from && to)
+      {
+         draw.AddLine(*from, *to, color, theme::px(cursor_thickness));
+      }
+   }
+
+   void drawOptions(EditorContext& context)
+   {
+      Scene& scene = context.document.scene();
+      SceneObject* selected = scene.find(context.document.primary());
+      const bool is_sculpt = (selected != nullptr) && (selected->kind == SceneObject::Kind::Volume);
+      if (!is_sculpt)
+      {
+         drawConvert(context, selected);
+         return;
+      }
+      drawBrushes();
+      drawBrushSettings(context);
+      if (!_report.empty())
+      {
+         ImGui::Spacing();
+         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+         ImGui::TextWrapped("%s", _report.c_str());
+         ImGui::PopStyleColor();
+      }
+   }
+
+   /// \brief Convert to sculpt for the menu, the toolbar and the options.
+   void convert(EditorContext& context)
+   {
+      const int id = context.document.primary();
+      const SceneObject* object = context.document.scene().find(id);
+      if ((object == nullptr) || (context.sampler == nullptr))
+      {
+         return;
+      }
+      if (object->kind == SceneObject::Kind::Volume)
+      {
+         context.active_tool = sculpt_tool_id;
+         return;
+      }
+      std::string error;
+      const auto start = std::chrono::steady_clock::now();
+      if (!convertToSculpt(*context.sampler, context.document.scene(), context.library, id, _auto_detail ? 0.0f : _detail_mm, error))
+      {
+         context.log.add(LogWindow::Level::Error, "Convert to sculpt: " + error);
+         return;
+      }
+      context.document.touch();
+      const SceneObject* converted = context.document.scene().find(id);
+      const auto ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+      const glm::ivec3 size = converted->volume->size;
+      char text[200];
+      std::snprintf(
+         text,
+         sizeof(text),
+         "Converted \"%s\" to a sculpt: %d x %d x %d samples, %s apart, in %.0f ms",
+         converted->name.c_str(),
+         size.x,
+         size.y,
+         size.z,
+         formatLength(converted->volume->cell_size, context.settings.display_unit).c_str(),
+         ms
+      );
+      context.log.add(LogWindow::Level::Info, text);
+      context.active_tool = sculpt_tool_id;
+   }
+
+   static bool canConvert(const EditorContext& context)
+   {
+      const SceneObject* object = context.document.scene().find(context.document.primary());
+      return (object != nullptr) && (object->kind != SceneObject::Kind::Light) && (object->kind != SceneObject::Kind::Volume);
+   }
+
+private:
+   struct Cursor
+   {
+      glm::vec3 position{0.0f};  //!< world
+      glm::vec3 normal{0.0f, 0.0f, 1.0f};
+      glm::vec3 local{0.0f};  //!< object space
+      float radius = 1.0f;    //!< world millimetres
+   };
+
+   void scaleRadius(float factor)
+   {
+      if (_radius_on_screen)
+      {
+         _radius_px = std::clamp(_radius_px * factor, min_radius_px, max_radius_px);
+      }
+      else
+      {
+         _settings.radius_mm = std::clamp(_settings.radius_mm * factor, min_radius_mm, max_radius_mm);
+      }
+   }
+
+   void updateCursor(const ViewportInput& input, const glm::mat4& world, const glm::mat4& to_object, float scale, const VoxelVolume& volume)
+   {
+      // while a stroke runs the cursor follows the stroke, even where the picture lags a frame behind
+      std::optional<glm::vec3> hit;
+      if (input.hovered && input.surface_at)
+      {
+         hit = input.surface_at(input.mouse);
+      }
+      if (!hit)
+      {
+         if (!_stroke)
+         {
+            _cursor.reset();
+         }
+         return;
+      }
+      const glm::vec3 local = glm::vec3(to_object * glm::vec4(*hit, 1.0f));
+      if (std::abs(volume.sample(local)) > surface_tolerance_cells * volume.cell_size + 0.1f * _settings.radius_mm)
+      {
+         if (!_stroke)
+         {
+            _cursor.reset();
+         }
+         return;
+      }
+      Cursor cursor;
+      cursor.position = *hit;
+      cursor.local = local;
+      cursor.radius = _radius_on_screen ? worldLengthOfPixels(input, *hit, _radius_px) : _settings.radius_mm;
+      const glm::vec3 local_normal = sculpt::areaNormal(volume, local, cursor.radius / scale);
+      cursor.normal = glm::normalize(glm::transpose(glm::inverse(glm::mat3(world))) * local_normal);
+      _cursor = cursor;
+   }
+
+   void startStroke(EditorContext& context, const ViewportInput& input, SceneObject& target, float scale)
+   {
+      sculpt::BrushSettings settings = _settings;
+      settings.radius_mm = _cursor->radius / scale;
+      settings.invert = _settings.invert != input.alt;
+      if (input.shift)
+      {
+         settings.brush = sculpt::Brush::Smooth;
+         settings.invert = false;
+      }
+      _stroke.emplace(target.volume, settings);
+      _stroke_object = target.id;
+      _grab_world = _cursor->position;
+      _drag_plane_normal = input.ray_direction;
+      _frames = 0;
+      _total_ms = 0.0;
+      _slowest_ms = 0.0;
+      context.tool_busy = true;
+      apply(context, target, [&] { _stroke->moveTo(_cursor->local); });
+   }
+
+   void continueStroke(EditorContext& context, const ViewportInput& input, SceneObject& target, const glm::mat4& to_object)
+   {
+      if (_stroke->settings().brush == sculpt::Brush::Move)
+      {
+         // the grabbed point follows the mouse on the plane facing the camera through it
+         const float facing = glm::dot(input.ray_direction, _drag_plane_normal);
+         if (std::abs(facing) < parallel_epsilon)
+         {
+            return;
+         }
+         const float t = glm::dot(_grab_world - input.ray_origin, _drag_plane_normal) / facing;
+         const glm::vec3 offset = input.ray_origin + input.ray_direction * t - _grab_world;
+         if (glm::length(offset) == _last_drag)
+         {
+            return;
+         }
+         _last_drag = glm::length(offset);
+         apply(context, target, [&] { _stroke->drag(glm::mat3(to_object) * offset); });
+         return;
+      }
+      if (_cursor)
+      {
+         apply(context, target, [&] { _stroke->moveTo(_cursor->local); });
+      }
+   }
+
+   template <typename Step>
+   void apply(EditorContext& context, SceneObject& target, const Step& step)
+   {
+      const int before = _stroke->dabCount();
+      const auto start = std::chrono::steady_clock::now();
+      step();
+      if (_stroke->dabCount() == before)
+      {
+         return;
+      }
+      const auto ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+      ++_frames;
+      _total_ms += ms;
+      _slowest_ms = std::max(_slowest_ms, ms);
+      target.volume = _stroke->volume();
+      context.document.touch();
+   }
+
+   void finishStroke(EditorContext& context)
+   {
+      if (!_stroke)
+      {
+         return;
+      }
+      if (_frames > 0)
+      {
+         char text[160];
+         std::snprintf(
+            text,
+            sizeof(text),
+            "Last stroke: %d dabs; brush work %.1f ms per frame on average, %.1f ms at most",
+            _stroke->dabCount(),
+            _total_ms / _frames,
+            _slowest_ms
+         );
+         _report = text;
+      }
+      _stroke.reset();
+      _stroke_object = -1;
+      _last_drag = -1.0f;
+      context.tool_busy = false;
+   }
+
+   void drawConvert(EditorContext& context, const SceneObject* selected)
+   {
+      ImGui::TextWrapped(
+         "Sculpting works on sculpt objects: a part or group sampled into a grid of distances. Select a part or group and "
+         "convert it; it keeps its place, position and material."
+      );
+      ImGui::Checkbox("Automatic detail", &_auto_detail);
+      widgets::tooltip("Picks the grid spacing from the object's size, about 200 samples along its longest side");
+      if (!_auto_detail)
+      {
+         widgets::rowLabel("Detail");
+         widgets::lengthValue("##detail", &_detail_mm, 1, context.settings.display_unit, 0.01f, 100.0f);
+         widgets::tooltip("Distance between grid points: smaller keeps finer detail but needs more memory and slower strokes");
+      }
+      ImGui::BeginDisabled(!canConvert(context));
+      if (ImGui::Button(ICON_FA_CUBES_STACKED "  Convert to sculpt", {-FLT_MIN, 0}))
+      {
+         convert(context);
+      }
+      ImGui::EndDisabled();
+      if (selected == nullptr)
+      {
+         ImGui::TextDisabled("Nothing selected.");
+      }
+   }
+
+   void drawBrushes()
+   {
+      widgets::sectionHeading("Brush");
+      const float width = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+      for (int i = 0; i < sculpt::brush_count; ++i)
+      {
+         const auto brush = static_cast<sculpt::Brush>(i);
+         const bool active = (_settings.brush == brush);
+         if (active)
+         {
+            ImGui::PushStyleColor(ImGuiCol_Button, theme::accent_soft);
+            ImGui::PushStyleColor(ImGuiCol_Border, theme::accent);
+         }
+         if (ImGui::Button(sculpt::brushName(brush), {width, 0}))
+         {
+            _settings.brush = brush;
+         }
+         if (active)
+         {
+            ImGui::PopStyleColor(2);
+         }
+         widgets::tooltip(brushTooltip(brush));
+         if ((i % 2) == 0)
+         {
+            ImGui::SameLine();
+         }
+      }
+   }
+
+   void drawBrushSettings(EditorContext& context)
+   {
+      widgets::sectionHeading("Settings");
+      widgets::rowLabel("Size on");
+      int mode = _radius_on_screen ? 0 : 1;
+      ImGui::RadioButton("Screen", &mode, 0);
+      widgets::tooltip("The brush keeps its size on the screen while you zoom");
+      ImGui::SameLine();
+      ImGui::RadioButton("Model", &mode, 1);
+      widgets::tooltip("The brush keeps its size on the model, in millimetres");
+      _radius_on_screen = (mode == 0);
+
+      widgets::rowLabel("Radius");
+      if (_radius_on_screen)
+      {
+         widgets::NumberSpec spec{"%.0f px", nullptr, 0.5f, 5.0f, min_radius_px, max_radius_px, true};
+         widgets::numberValue("##radius_px", &_radius_px, 1, spec);
+      }
+      else
+      {
+         widgets::lengthValue("##radius_mm", &_settings.radius_mm, 1, context.settings.display_unit, min_radius_mm, max_radius_mm);
+      }
+      widgets::tooltip("Brush radius; [ and ] change it while sculpting");
+
+      widgets::rowLabel("Strength");
+      widgets::NumberSpec strength{"%.2f", nullptr, 0.005f, 0.05f, 0.0f, 1.0f, true};
+      widgets::numberValue("##strength", &_settings.strength, 1, strength);
+      widgets::tooltip("How much each dab of the brush changes the surface");
+
+      widgets::rowLabel("Falloff");
+      ImGui::SetNextItemWidth(-FLT_MIN);
+      if (ImGui::BeginCombo("##falloff", sculpt::falloffName(_settings.falloff)))
+      {
+         for (int i = 0; i < sculpt::falloff_count; ++i)
+         {
+            const auto falloff = static_cast<sculpt::Falloff>(i);
+            if (ImGui::Selectable(sculpt::falloffName(falloff), _settings.falloff == falloff))
+            {
+               _settings.falloff = falloff;
+            }
+         }
+         ImGui::EndCombo();
+      }
+      widgets::tooltip("How the effect fades from the brush centre to its edge");
+
+      widgets::rowLabel("Subtract");
+      ImGui::Checkbox("##subtract", &_settings.invert);
+      widgets::tooltip("Dig in instead of building up; holding Alt while sculpting flips this");
+
+      widgets::rowLabel("Symmetry");
+      const char* const axes[] = {"X", "Y", "Z"};
+      for (int axis = 0; axis < 3; ++axis)
+      {
+         if (axis > 0)
+         {
+            ImGui::SameLine();
+         }
+         bool on = _settings.symmetry[axis];
+         if (ImGui::Checkbox(axes[axis], &on))
+         {
+            _settings.symmetry[axis] = on;
+         }
+         widgets::tooltip("Mirror every dab across the object's own plane through its centre, along this axis");
+      }
+      ImGui::Spacing();
+      ImGui::TextDisabled("Shift while sculpting smooths with any brush.");
+   }
+
+   sculpt::BrushSettings _settings;
+   bool _radius_on_screen = true;
+   float _radius_px = 40.0f;
+   bool _auto_detail = true;
+   float _detail_mm = 0.5f;
+   std::optional<Cursor> _cursor;
+   std::optional<sculpt::Stroke> _stroke;
+   int _stroke_object = -1;
+   glm::vec3 _grab_world{0.0f};
+   glm::vec3 _drag_plane_normal{0.0f, 0.0f, 1.0f};
+   float _last_drag = -1.0f;
+   int _frames = 0;
+   double _total_ms = 0.0;
+   double _slowest_ms = 0.0;
+   std::string _report;
+};
+}  // namespace
+
+void registerVoxelExtensions(EditorExtensions& extensions)
+{
+   auto tool = std::make_shared<SculptTool>();
+
+   MenuItemExtension convert;
+   convert.menu_path = "Edit/Convert to sculpt";
+   convert.icon = ICON_FA_CUBES_STACKED;
+   convert.tooltip = "Turns the selected part or group into a sculpt object that the Sculpt brushes can shape";
+   convert.show_in_toolbar = true;
+   convert.run = [tool](EditorContext& context) { tool->convert(context); };
+   convert.is_enabled = [](const EditorContext& context) { return SculptTool::canConvert(context); };
+   extensions.addMenuItem(std::move(convert));
+
+   ViewportToolExtension sculpt_tool;
+   sculpt_tool.id = sculpt_tool_id;
+   sculpt_tool.name = "Sculpt";
+   sculpt_tool.icon = ICON_FA_HAND_DOTS;
+   sculpt_tool.shortcut = "C";
+   sculpt_tool.tooltip = "Shape a sculpt object with brushes: Standard, Clay Buildup, Inflate, Smooth, Move, Flatten, Pinch, Dam Standard";
+   sculpt_tool.update = [tool](EditorContext& context, const ViewportInput& input) { return tool->update(context, input); };
+   sculpt_tool.draw_overlay = [tool](EditorContext& context, const ViewportInput& input, ImDrawList& draw)
+   { tool->drawOverlay(context, input, draw); };
+   sculpt_tool.draw_options = [tool](EditorContext& context) { tool->drawOptions(context); };
+   extensions.addViewportTool(std::move(sculpt_tool));
+}

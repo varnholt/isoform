@@ -1,11 +1,17 @@
 // isoform_cli: works with scene files without the editor window, e.g. for scripts and agents.
-//   isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--cost] [--exact] [--matcap
-//   <name>] [--matcap-tint] [--json] isoform_cli export <scene> --out <file.stl> [--resolution 0.5] [--json] isoform_cli nodes [--json]
+//   isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--cost] [--exact]
+//      [--matcap <name>] [--matcap-tint] [--json]
+//   isoform_cli export <scene> --out <file.stl> [--resolution 0.5] [--json]
+//   isoform_cli sculpt <scene> --part <id> --out <scene> [--resolution <mm>] [brush options and strokes, see usage_text]
+//   isoform_cli nodes [--json]
 //   isoform_cli validate <scene> [--json]
 // Scenes are the editor's files (JSON). Rendering uses the viewport's renderer and generated code on a hidden window.
 
+#include <algorithm>
 #include <array>
+#include <cctype>
 #include <charconv>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -29,8 +35,10 @@
 #include "core/samplingregion.h"
 #include "core/scenecheck.h"
 #include "core/scenejson.h"
+#include "core/sculpt.h"
 #include "core/shadergenerator.h"
 #include "core/stlwriter.h"
+#include "gpu/sculptbake.h"
 #include "gpu/volumesampler.h"
 
 namespace
@@ -48,6 +56,12 @@ constexpr auto usage_text = R"(usage:
   isoform_cli export <scene> --out <file.stl> [--resolution 0.5] [--json]
   isoform_cli sdf-obj <scene> --part <id> [--part <id> ...] --out <file.obj> [--resolution 0.5]
   isoform_cli profile-obj <scene> --part <id> [--part <id> ...] --out <file.obj>
+  isoform_cli sculpt <scene> --part <id> --out <scene> [--resolution <mm>] [--json]
+      [--brush standard|clay|inflate|smooth|move|flatten|pinch|dam] [--radius <mm>] [--strength 0..1]
+      [--falloff smooth|sharp|flat|linear] [--invert] [--symmetry xyz] [--stroke x,y,z;x,y,z;...] [--drag x,y,z]
+    Converts the part to a sculpt object (unless it is one), then sculpts it: options apply to the strokes after them,
+    --stroke points are world positions near the surface, --drag moves the surface at the stroke's first point
+    (Move brush). --resolution is the cell size of a new conversion.
   isoform_cli nodes [--json]
   isoform_cli validate <scene> [--json]
 Scenes are Isoform scene files (JSON). Z is up, lengths are millimetres, angles degrees.
@@ -72,6 +86,8 @@ struct Arguments
    std::string matcap;
    bool matcap_tint = false;
    bool json_output = false;
+   bool resolution_given = false;
+   std::vector<std::pair<std::string, std::string>> sculpt_steps;  //!< brush options and strokes, in the order given
 };
 
 std::optional<Arguments> parseArguments(int argc, char** argv)
@@ -91,7 +107,9 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
          arguments.out = argv[++i];
       }
       else if (argument == "--part" &&
-               (arguments.command == "revolve-obj" || arguments.command == "profile-obj" || arguments.command == "sdf-obj") && has_value)
+               (arguments.command == "revolve-obj" || arguments.command == "profile-obj" || arguments.command == "sdf-obj" ||
+                arguments.command == "sculpt") &&
+               has_value)
       {
          const std::string value = argv[++i];
          int id = 0;
@@ -114,6 +132,17 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       else if ((argument == "--resolution") && has_value)
       {
          arguments.resolution = std::strtof(argv[++i], nullptr);
+         arguments.resolution_given = true;
+      }
+      else if ((arguments.command == "sculpt") && (argument == "--invert"))
+      {
+         arguments.sculpt_steps.emplace_back(argument, "");
+      }
+      else if ((arguments.command == "sculpt") && has_value &&
+               ((argument == "--brush") || (argument == "--radius") || (argument == "--strength") || (argument == "--falloff") ||
+                (argument == "--symmetry") || (argument == "--stroke") || (argument == "--drag")))
+      {
+         arguments.sculpt_steps.emplace_back(argument, argv[++i]);
       }
       else if (argument == "--grid")
       {
@@ -382,6 +411,239 @@ sampleParts(std::ostream& out, const Scene& scene, const NodeLibrary& library, c
    return count;
 }
 
+std::optional<glm::vec3> parsePoint(const std::string& text)
+{
+   glm::vec3 point{0.0f};
+   std::istringstream stream(text);
+   char comma = 0;
+   if (!(stream >> point.x >> comma >> point.y >> comma >> point.z))
+   {
+      return std::nullopt;
+   }
+   return point;
+}
+
+std::optional<sculpt::Brush> brushFromName(const std::string& name)
+{
+   static const std::pair<const char*, sculpt::Brush> names[] = {
+      {"standard", sculpt::Brush::Standard},
+      {"clay", sculpt::Brush::ClayBuildup},
+      {"inflate", sculpt::Brush::Inflate},
+      {"smooth", sculpt::Brush::Smooth},
+      {"move", sculpt::Brush::Move},
+      {"flatten", sculpt::Brush::Flatten},
+      {"pinch", sculpt::Brush::Pinch},
+      {"dam", sculpt::Brush::DamStandard},
+   };
+   for (const auto& [text, brush] : names)
+   {
+      if (name == text)
+      {
+         return brush;
+      }
+   }
+   return std::nullopt;
+}
+
+std::optional<sculpt::Falloff> falloffFromName(const std::string& name)
+{
+   for (int i = 0; i < sculpt::falloff_count; ++i)
+   {
+      std::string candidate = sculpt::falloffName(static_cast<sculpt::Falloff>(i));
+      std::transform(
+         candidate.begin(), candidate.end(), candidate.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); }
+      );
+      if (candidate == name)
+      {
+         return static_cast<sculpt::Falloff>(i);
+      }
+   }
+   return std::nullopt;
+}
+
+/// converts a part to a sculpt object and applies the strokes given on the command line
+int runSculpt(const Arguments& arguments, const NodeLibrary& library)
+{
+   if ((arguments.parts.size() != 1) || arguments.out.empty())
+   {
+      std::fprintf(stderr, "%s", usage_text);
+      return exit_usage;
+   }
+   auto loaded = loadAndCheck(arguments.scene, library);
+   if (!loaded.loaded)
+   {
+      printProblems(loaded.problems);
+      return exit_problems;
+   }
+   Scene& scene = loaded.scene;
+   const int id = arguments.parts.front();
+   const SceneObject* part = scene.find(id);
+   if (part == nullptr)
+   {
+      std::fprintf(stderr, "no part with id %d\n", id);
+      return exit_problems;
+   }
+
+   std::string error;
+   OffscreenContext context;
+   VolumeSampler sampler;
+   if (!context.create(error) || !sampler.initialize(error))
+   {
+      std::fprintf(stderr, "%s\n", error.c_str());
+      return exit_problems;
+   }
+   const auto clock = std::chrono::steady_clock::now;
+   const auto milliseconds = [](auto duration) { return std::chrono::duration<double, std::milli>(duration).count(); };
+   double convert_ms = 0.0;
+   if (part->kind != SceneObject::Kind::Volume)
+   {
+      const auto start = clock();
+      if (!convertToSculpt(sampler, scene, library, id, arguments.resolution_given ? arguments.resolution : 0.0f, error))
+      {
+         std::fprintf(stderr, "%s\n", error.c_str());
+         return exit_problems;
+      }
+      convert_ms = milliseconds(clock() - start);
+   }
+
+   SceneObject& object = *scene.find(id);
+   const glm::mat4 to_object = glm::inverse(scene.worldMatrix(id));
+   const auto local = [&](const glm::vec3& point) { return glm::vec3(to_object * glm::vec4(point, 1.0f)); };
+   sculpt::BrushSettings settings;
+   int strokes = 0;
+   int dabs = 0;
+   double sculpt_ms = 0.0;
+   double slowest_dab_ms = 0.0;
+   std::optional<sculpt::Stroke> last_stroke;
+   for (const auto& [option, value] : arguments.sculpt_steps)
+   {
+      const auto bad = [&]()
+      {
+         std::fprintf(stderr, "bad value for %s: %s\n", option.c_str(), value.c_str());
+         return exit_usage;
+      };
+      if (option == "--brush")
+      {
+         const auto brush = brushFromName(value);
+         if (!brush)
+         {
+            return bad();
+         }
+         settings.brush = *brush;
+      }
+      else if (option == "--radius")
+      {
+         settings.radius_mm = std::strtof(value.c_str(), nullptr);
+         if (!(settings.radius_mm > 0.0f))
+         {
+            return bad();
+         }
+      }
+      else if (option == "--strength")
+      {
+         settings.strength = std::strtof(value.c_str(), nullptr);
+      }
+      else if (option == "--falloff")
+      {
+         const auto falloff = falloffFromName(value);
+         if (!falloff)
+         {
+            return bad();
+         }
+         settings.falloff = *falloff;
+      }
+      else if (option == "--invert")
+      {
+         settings.invert = !settings.invert;
+      }
+      else if (option == "--symmetry")
+      {
+         settings.symmetry =
+            glm::bvec3(value.find('x') != std::string::npos, value.find('y') != std::string::npos, value.find('z') != std::string::npos);
+      }
+      else if (option == "--stroke")
+      {
+         sculpt::Stroke stroke(object.volume, settings);
+         std::istringstream points(value);
+         std::string text;
+         while (std::getline(points, text, ';'))
+         {
+            const auto point = parsePoint(text);
+            if (!point)
+            {
+               return bad();
+            }
+            const int before = stroke.dabCount();
+            const auto start = clock();
+            stroke.moveTo(local(*point));
+            const double spent = milliseconds(clock() - start);
+            sculpt_ms += spent;
+            if (stroke.dabCount() > before)
+            {
+               slowest_dab_ms = std::max(slowest_dab_ms, spent / (stroke.dabCount() - before));
+            }
+         }
+         object.volume = stroke.volume();
+         dabs += stroke.dabCount();
+         ++strokes;
+         last_stroke.emplace(std::move(stroke));
+      }
+      else if (option == "--drag")
+      {
+         const auto offset = parsePoint(value);
+         if (!offset || !last_stroke || (last_stroke->settings().brush != sculpt::Brush::Move))
+         {
+            return bad();
+         }
+         const auto start = clock();
+         last_stroke->drag(glm::vec3(to_object * glm::vec4(*offset, 0.0f)));
+         const double spent = milliseconds(clock() - start);
+         sculpt_ms += spent;
+         slowest_dab_ms = std::max(slowest_dab_ms, spent);
+         object.volume = last_stroke->volume();
+         ++dabs;
+      }
+   }
+
+   if (!saveScene(arguments.out, scene, library, error))
+   {
+      std::fprintf(stderr, "%s\n", error.c_str());
+      return exit_problems;
+   }
+   const VoxelVolume& volume = *object.volume;
+   if (arguments.json_output)
+   {
+      std::cout << json{
+                      {"ok", true},
+                      {"grid", {volume.size.x, volume.size.y, volume.size.z}},
+                      {"cell_size_mm", volume.cell_size},
+                      {"convert_ms", convert_ms},
+                      {"strokes", strokes},
+                      {"dabs", dabs},
+                      {"sculpt_ms", sculpt_ms},
+                      {"slowest_dab_ms", slowest_dab_ms},
+                   }
+                      .dump(1)
+                << "\n";
+   }
+   else
+   {
+      std::printf(
+         "grid %d x %d x %d, cell %.3g mm; converted in %.0f ms; %d strokes, %d dabs in %.1f ms (slowest dab %.2f ms)\n",
+         volume.size.x,
+         volume.size.y,
+         volume.size.z,
+         volume.cell_size,
+         convert_ms,
+         strokes,
+         dabs,
+         sculpt_ms,
+         slowest_dab_ms
+      );
+   }
+   return EXIT_SUCCESS;
+}
+
 int runRender(const Arguments& arguments, const NodeLibrary& library)
 {
    const auto views = parseViews(arguments.views);
@@ -586,8 +848,8 @@ int runExport(const Arguments& arguments, const NodeLibrary& library)
 int main(int argc, char** argv)
 {
    const auto arguments = parseArguments(argc, argv);
-   const auto needs_scene =
-      arguments && ((arguments->command == "render") || (arguments->command == "export") || (arguments->command == "validate"));
+   const auto needs_scene = arguments && ((arguments->command == "render") || (arguments->command == "export") ||
+                                          (arguments->command == "validate") || (arguments->command == "sculpt"));
    if (!arguments || (needs_scene && arguments->scene.empty()))
    {
       std::fprintf(stderr, "%s", usage_text);
@@ -656,6 +918,10 @@ int main(int argc, char** argv)
    if (arguments->command == "export")
    {
       return runExport(*arguments, library);
+   }
+   if (arguments->command == "sculpt")
+   {
+      return runSculpt(*arguments, library);
    }
    std::fprintf(stderr, "%s", usage_text);
    return exit_usage;

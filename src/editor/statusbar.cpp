@@ -67,7 +67,17 @@ void StatusBar::draw(const EditorContext& context, const std::string& message)
    ImGui::PushStyleColor(ImGuiCol_WindowBg, theme::app_background);
    ImGui::Begin("##status", nullptr, flags);
 
-   ImGui::TextColored(theme::accent_hovered, "%s", toolName(context.tool));
+   // a viewport tool (Measure, Sculpt, ...) owns the mouse and keys while it is active, so it names itself instead
+   const ViewportToolExtension* viewport_tool =
+      ((context.extensions != nullptr) && !context.active_tool.empty()) ? context.extensions->findTool(context.active_tool) : nullptr;
+   if (viewport_tool != nullptr)
+   {
+      ImGui::TextColored(theme::accent_hovered, "%s %s", viewport_tool->icon.c_str(), viewport_tool->name.c_str());
+   }
+   else
+   {
+      ImGui::TextColored(theme::accent_hovered, "%s", toolName(context.tool));
+   }
    separator();
    const auto& selection = context.document.selection();
    const SceneObject* primary = context.document.scene().find(context.document.primary());
@@ -83,8 +93,11 @@ void StatusBar::draw(const EditorContext& context, const std::string& message)
    {
       ImGui::Text("%d objects (last: %s)", static_cast<int>(selection.size()), primary->name.c_str());
    }
-   separator();
-   ImGui::TextColored(theme::text_dim, "%s", keyHelp(context.tool));
+   if (viewport_tool == nullptr)
+   {
+      separator();
+      ImGui::TextColored(theme::text_dim, "%s", keyHelp(context.tool));
+   }
    if (!context.hint.empty())
    {
       separator();

@@ -72,7 +72,14 @@ set(JSON_BuildTests
     OFF
     CACHE BOOL "" FORCE)
 
+# stb: image reading (gpu) and the deflate compression of sculpted volumes in scene files (core)
+FetchContent_Declare(
+    stb
+    GIT_REPOSITORY https://github.com/nothings/stb.git
+    GIT_TAG 21866938dc8288aec83f31bb02e655a0d3847cd7)
+
 FetchContent_MakeAvailable(
+    stb
     nlohmann_json
     glm
     glfw

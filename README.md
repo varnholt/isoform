@@ -113,6 +113,28 @@ a spot. A scene without lights keeps the built-in studio key and fill, so older 
 
 ![The lights in the Front view, with the rim spot selected in the Modify panel](docs/images/steam_deck_lights_editor.png)
 
+**Sculpt.** Select a part or group and choose Edit > Convert to sculpt, the toolbar button, or
+Convert to sculpt in the Sculpt tool's options. The part is sampled into a grid of distances and
+replaced by a sculpt object. It keeps its name, place in the tree, position and material. The grid
+spacing is picked from the part's size (about 200 samples along its longest side); turn off
+Automatic detail to set it yourself. The Modify panel shows the grid and can resample it later.
+
+Then pick the Sculpt tool (C, or the hand in the Modify panel) and drag on the surface. The
+brushes follow ZBrush: Standard, Clay Buildup, Inflate, Smooth, Move, Flatten, Pinch and Dam
+Standard. The options set the radius (on the screen or in millimetres), strength, falloff,
+Subtract and X, Y, Z symmetry. Hold Alt to subtract and Shift to smooth with any brush; [ and ]
+change the size. The circle on the surface shows the brush. Each stroke is one undo step. The
+grid grows when a stroke reaches its border.
+
+Sculpts are saved in the scene file, compressed. STL export, print plates and retopology work on
+them. The Shadertoy export leaves them out and says so. `examples/sculpt_stone.isoform` is a
+pebble with a carved leaf, made with Dam Standard and Clay Buildup. Agents can sculpt too, with
+`isoform_cli sculpt` or the `sculpt_part` tool of the MCP server.
+
+![Sculpting the stone: the brush palette, the brush circle on the surface](docs/images/sculpt_editor.png)
+
+![The carved stone](docs/images/sculpt_stone.png)
+
 ## Concepts
 
 - **Scene tree.** Shapes and groups. Inside a group the children are combined from top to bottom: the
@@ -171,6 +193,7 @@ quadratic curve.
 | Nudge selection | Cursor keys (Shift x10, Ctrl x0.1), Page Up / Down for depth |
 | Views | P perspective, T top, F front, L left, B bottom |
 | Zoom to selection | Z |
+| Sculpt tool / brush size | C / [ and ] |
 | Undo / Redo | Ctrl+Z / Ctrl+Y |
 | Group / Duplicate | Ctrl+G / Ctrl+D |
 

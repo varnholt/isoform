@@ -114,6 +114,9 @@ private:
    std::vector<ViewportToolExtension> _viewport_tools;
 };
 
+/// \brief the id of the voxel module's sculpt tool, so other panels can start it
+constexpr const char* sculpt_tool_id = "sculpt";
+
 /// \brief registration entry points of the modules; the editor calls each once at start-up.
 void registerModelingExtensions(EditorExtensions& extensions);  //!< drag creation, measure (editor work)
 void registerAssetExtensions(EditorExtensions& extensions);     //!< mesh, UV, bake, paint, asset export

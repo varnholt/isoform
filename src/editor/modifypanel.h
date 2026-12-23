@@ -32,6 +32,7 @@ private:
    void drawStackEntryValues(EditorContext& context, SceneObject& object);
    void drawTransform(EditorContext& context, SceneObject& object);
    void drawMaterial(EditorContext& context, SceneObject& object);
+   void drawVolume(EditorContext& context, SceneObject& object);
    bool drawValues(EditorContext& context, NodeInstance& instance);
    void drawLayerSpace(EditorContext& context, MaterialLayer& layer);
    std::string layerLabel(const EditorContext& context, const MaterialLayer& layer, bool is_base) const;
@@ -45,8 +46,10 @@ private:
    float _yaw = 0, _pitch = 0;
    std::string _image_path, _image_error;
    int _object_id = -1;
-   int _stack_index = -1;  //!< selected stack entry: -1 is the base, otherwise an index into the modifiers
-   int _layer_index = 0;   //!< selected material layer: 0 is the base
+   int _stack_index = -1;      //!< selected stack entry: -1 is the base, otherwise an index into the modifiers
+   int _layer_index = 0;       //!< selected material layer: 0 is the base
+   int _volume_object = -1;    //!< the sculpt object whose detail field shows
+   float _volume_cell = 0.0f;  //!< the detail (cell size) being typed in before Resample
 };
 
 #endif  // MODIFYPANEL_H
