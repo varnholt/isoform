@@ -8,6 +8,7 @@
 #include <string_view>
 
 #include "core/sculptmask.h"
+#include "core/sculptpaint.h"
 #include "core/voxelcodec.h"
 
 namespace
@@ -496,6 +497,17 @@ json objectToJson(const SceneObject& object, const NodeLibrary& library)
       {
          result["sculpt_mask"] = encodeImage(voxelcodec::encode(sculptmask::toVolume(object.sculpt_mask, *object.volume)));
       }
+      if (object.sculpt_paint.matches(*object.volume) && !object.sculpt_paint.empty())
+      {
+         // red, green, blue and coverage, each stored like a mask
+         json channels = json::array();
+         for (int channel = 0; channel < 4; ++channel)
+         {
+            const auto grid = sculptpaint::channel(object.sculpt_paint, channel);
+            channels.push_back(encodeImage(voxelcodec::encode(sculptmask::toVolume(grid, *object.volume))));
+         }
+         result["sculpt_paint"] = std::move(channels);
+      }
    }
    if ((object.kind == SceneObject::Kind::Shape) || (object.kind == SceneObject::Kind::Volume))
    {
@@ -617,6 +629,23 @@ bool objectFromJson(const json& data, const NodeLibrary& library, SceneObject& o
             return false;
          }
          object.sculpt_mask = sculptmask::fromVolume(*values);
+      }
+      if (const auto paint = data.find("sculpt_paint"); paint != data.end())
+      {
+         std::vector<sculptmask::Mask> channels;
+         for (const json& item : paint->is_array() ? *paint : json::array())
+         {
+            if (const auto values = volumeFromJson(*found, item))
+            {
+               channels.push_back(sculptmask::fromVolume(*values));
+            }
+         }
+         if (channels.size() != 4)
+         {
+            error = "the painted colour of \"" + object.name + "\" is damaged";
+            return false;
+         }
+         object.sculpt_paint = sculptpaint::fromChannels(channels[0], channels[1], channels[2], channels[3]);
       }
    }
    if ((object.kind == SceneObject::Kind::Shape) || (object.kind == SceneObject::Kind::Volume))

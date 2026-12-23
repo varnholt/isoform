@@ -16,6 +16,7 @@
 #include "core/sculpt.h"
 #include "core/sculptlayers.h"
 #include "core/sculptmask.h"
+#include "core/sculptpaint.h"
 #include "core/units.h"
 #include "editor/editorcontext.h"
 #include "editor/editorextensions.h"
@@ -99,6 +100,12 @@ public:
       const bool cancel = ImGui::IsKeyPressed(ImGuiKey_Escape, false) || (input.hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right));
       if (cancel)
       {
+         if (_mask_stroke || _paint_stroke)
+         {
+            _mask_stroke.reset();
+            _paint_stroke.reset();
+            context.tool_busy = false;
+         }
          finishStroke(context);
          _cursor.reset();
          return false;
@@ -138,27 +145,39 @@ public:
       updateCursor(input, world, to_object, scale, volume);
 
       _view_direction = input.ray_direction;
-      if (input.left_clicked && _cursor && !_stroke && !_mask_stroke)
+      if (input.left_clicked && _cursor && !_stroke && !_mask_stroke && !_paint_stroke)
       {
-         if (_paint_mask || input.ctrl)
+         if ((_mode == DragMode::Mask) || input.ctrl)
          {
             startMaskStroke(context, input, *target, scale);
+         }
+         else if (_mode == DragMode::Paint)
+         {
+            startPaintStroke(context, input, *target, scale);
          }
          else
          {
             startStroke(context, input, *target, scale);
          }
       }
-      if (_mask_stroke)
+      if (_mask_stroke || _paint_stroke)
       {
          if (input.left_down && _cursor)
          {
-            _mask_stroke->moveTo(target->sculpt_mask, _cursor->local);
+            if (_mask_stroke)
+            {
+               _mask_stroke->moveTo(target->sculpt_mask, _cursor->local);
+            }
+            else
+            {
+               _paint_stroke->moveTo(target->sculpt_paint, _cursor->local, target->sculpt_mask);
+            }
             context.document.touch();
          }
          if (!input.left_down)
          {
             _mask_stroke.reset();
+            _paint_stroke.reset();
             context.tool_busy = false;
          }
       }
@@ -172,9 +191,9 @@ public:
       }
       if (input.hovered)
       {
-         context.hint =
-            std::string("Sculpt (") + sculpt::brushName(_settings.brush) +
-            "): drag on the surface | Alt: subtract | Shift: smooth | Ctrl: paint mask | [ ]: brush size | Esc or right-click: stop";
+         context.hint = std::string("Sculpt (") + sculpt::brushName(_settings.brush) +
+                        "): drag on the surface | Alt: subtract or erase | Shift: smooth | Ctrl: paint mask | [ ]: brush size | Esc or "
+                        "right-click: stop";
       }
       return true;
    }
@@ -191,8 +210,12 @@ public:
       const glm::vec3 v = glm::cross(normal, u);
       const bool subtract = _settings.invert != ImGui::GetIO().KeyAlt;
       const bool smooth = ImGui::GetIO().KeyShift || (_settings.brush == sculpt::Brush::Smooth);
-      const bool masking = _paint_mask || ImGui::GetIO().KeyCtrl;
-      const ImU32 color = theme::color(masking ? theme::text : (smooth ? theme::success : (subtract ? theme::danger : theme::accent)));
+      const bool masking = (_mode == DragMode::Mask) || ImGui::GetIO().KeyCtrl;
+      ImU32 color = theme::color(masking ? theme::text : (smooth ? theme::success : (subtract ? theme::danger : theme::accent)));
+      if (!masking && (_mode == DragMode::Paint))
+      {
+         color = ImGui::ColorConvertFloat4ToU32({_paint_color.r, _paint_color.g, _paint_color.b, 1.0f});
+      }
       ImVec2 points[cursor_segments];
       int count = 0;
       for (int i = 0; i < cursor_segments; ++i)
@@ -226,9 +249,11 @@ public:
          drawConvert(context, selected);
          return;
       }
+      drawDragMode();
       drawBrushes();
       drawBrushSettings(context);
       drawMask(context, *selected);
+      drawPaint(context, *selected);
       drawLayers(context, *selected);
       if (!_report.empty())
       {
@@ -377,6 +402,15 @@ private:
       context.tool_busy = true;
    }
 
+   void startPaintStroke(EditorContext& context, const ViewportInput& input, SceneObject& target, float scale)
+   {
+      sculpt::BrushSettings settings = _settings;
+      settings.radius_mm = _cursor->radius / scale;
+      settings.invert = input.alt;  // Alt wipes the paint off
+      _paint_stroke.emplace(target.volume, settings, _paint_color);
+      context.tool_busy = true;
+   }
+
    void continueStroke(EditorContext& context, const ViewportInput& input, SceneObject& target, const glm::mat4& to_object)
    {
       if (_stroke->settings().brush == sculpt::Brush::Move)
@@ -453,17 +487,57 @@ private:
       context.tool_busy = false;
    }
 
+   void drawDragMode()
+   {
+      ImGui::AlignTextToFramePadding();
+      ImGui::TextUnformatted("Drag");
+      ImGui::SameLine();
+      int mode = static_cast<int>(_mode);
+      ImGui::RadioButton("Sculpt", &mode, static_cast<int>(DragMode::Sculpt));
+      widgets::tooltip("Dragging shapes the surface with the brush");
+      ImGui::SameLine();
+      ImGui::RadioButton("Mask", &mode, static_cast<int>(DragMode::Mask));
+      widgets::tooltip(
+         "Dragging paints a mask (also Ctrl in any mode); Alt erases it. Masked parts show dark grey and the "
+         "brushes and paint leave them alone"
+      );
+      ImGui::SameLine();
+      ImGui::RadioButton("Paint", &mode, static_cast<int>(DragMode::Paint));
+      widgets::tooltip("Dragging paints colour onto the surface; Alt wipes it off");
+      _mode = static_cast<DragMode>(mode);
+   }
+
+   void drawPaint(EditorContext& context, SceneObject& object)
+   {
+      widgets::sectionHeading("Paint");
+      widgets::rowLabel("Colour");
+      ImGui::SetNextItemWidth(-FLT_MIN);
+      ImGui::ColorEdit3("##paint_color", &_paint_color.r, ImGuiColorEditFlags_Float);
+      widgets::tooltip(
+         "The colour the Paint mode puts on, in the same values as a material colour; it replaces the material's colour where it covers"
+      );
+      const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+      if (ImGui::Button("Fill", {half, 0}))
+      {
+         object.sculpt_paint = sculptpaint::filled(object.sculpt_paint, *object.volume, _paint_color, object.sculpt_mask);
+         context.document.touch();
+      }
+      widgets::tooltip("Paints the whole surface with the colour, except where masked");
+      ImGui::SameLine();
+      ImGui::BeginDisabled(object.sculpt_paint.empty());
+      if (ImGui::Button("Clear paint", {half, 0}))
+      {
+         object.sculpt_paint = {};
+         context.document.touch();
+      }
+      ImGui::EndDisabled();
+      widgets::tooltip("Removes all paint: the material's colour shows again");
+   }
+
    void drawMask(EditorContext& context, SceneObject& object)
    {
       widgets::sectionHeading("Mask");
-      if (ImGui::Checkbox("Paint mask", &_paint_mask))
-      {
-         _mask_stroke.reset();
-      }
-      widgets::tooltip(
-         "Dragging paints a mask instead of sculpting (also Ctrl with any brush); Alt erases it. Masked parts "
-         "show darker and the brushes leave them alone"
-      );
+      ImGui::TextDisabled("Drag with Mask on (or Ctrl) to paint it; Alt erases.");
       const auto replace = [&](SparseGrid<std::uint8_t> mask)
       {
          object.sculpt_mask = std::move(mask);
@@ -734,8 +808,16 @@ private:
    float _detail_mm = 0.5f;
    std::optional<Cursor> _cursor;
    std::optional<sculpt::Stroke> _stroke;
+   enum class DragMode
+   {
+      Sculpt,
+      Mask,
+      Paint,
+   };
    std::optional<sculptmask::MaskStroke> _mask_stroke;
-   bool _paint_mask = false;
+   std::optional<sculptpaint::PaintStroke> _paint_stroke;
+   DragMode _mode = DragMode::Sculpt;
+   glm::vec3 _paint_color{0.8f, 0.25f, 0.2f};
    glm::vec3 _view_direction{0.0f, 1.0f, 0.0f};  //!< where the camera looked last, in the world
    std::shared_ptr<const VoxelVolume> _stroke_before;
    int _renaming = -1;          //!< the layer whose name is being edited

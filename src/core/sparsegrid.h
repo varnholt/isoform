@@ -100,6 +100,45 @@ struct SparseGrid
    }
 };
 
+/// \brief returns the grid moved from one volume's grid onto another's that covers the same space with another cell
+/// size (Detail changed): each new sample takes the value of the nearest old one.
+template <typename T>
+SparseGrid<T> resampledGrid(const SparseGrid<T>& grid, const VoxelVolume& from, const VoxelVolume& to)
+{
+   SparseGrid<T> result = SparseGrid<T>::matching(to);
+   if (!grid.matches(from) || grid.empty())
+   {
+      return result;
+   }
+   constexpr int size = VoxelVolume::brick_size;
+   const glm::ivec3 count = to.brickCount();
+   for (std::size_t index = 0; index < result.bricks.size(); ++index)
+   {
+      const auto b = static_cast<int>(index);
+      const glm::ivec3 base = glm::ivec3(b % count.x, (b / count.x) % count.y, b / (count.x * count.y)) * size;
+      auto data = std::make_shared<typename SparseGrid<T>::Brick>();
+      bool any = false;
+      for (int z = 0; z < size; ++z)
+      {
+         for (int y = 0; y < size; ++y)
+         {
+            for (int x = 0; x < size; ++x)
+            {
+               const glm::vec3 point = to.origin + glm::vec3(base + glm::ivec3(x, y, z)) * to.cell_size;
+               const T value = grid.at(glm::ivec3(glm::round((point - from.origin) / from.cell_size)));
+               (*data)[static_cast<std::size_t>(x + size * (y + size * z))] = value;
+               any = any || (value != T{});
+            }
+         }
+      }
+      if (any)
+      {
+         result.bricks[index] = std::move(data);
+      }
+   }
+   return result;
+}
+
 /// \brief returns how many bricks the grid of one volume lies inside the grid of another along each axis: brick b of
 /// from is brick b + offset of to. Both grids must share their cell size and be placed on the same brick raster.
 inline glm::ivec3 brickShift(const VoxelVolume& from, const VoxelVolume& to)

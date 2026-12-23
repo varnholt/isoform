@@ -756,6 +756,54 @@ float dabSpacing(const BrushSettings& settings)
    return std::max(settings.radius_mm * spacing_share, 1e-3f);
 }
 
+std::vector<glm::vec3> mirrorFactors(const glm::bvec3& symmetry)
+{
+   std::vector<glm::vec3> mirrors{glm::vec3(1.0f)};
+   for (int axis = 0; axis < 3; ++axis)
+   {
+      if (!symmetry[axis])
+      {
+         continue;
+      }
+      const auto count = mirrors.size();
+      for (std::size_t i = 0; i < count; ++i)
+      {
+         glm::vec3 mirrored = mirrors[i];
+         mirrored[axis] = -mirrored[axis];
+         mirrors.push_back(mirrored);
+      }
+   }
+   return mirrors;
+}
+
+DabPath::DabPath(float spacing) : _spacing(std::max(spacing, 1e-3f))
+{
+}
+
+std::vector<glm::vec3> DabPath::moveTo(const glm::vec3& point)
+{
+   if (!_started)
+   {
+      _started = true;
+      _last = point;
+      return {point};
+   }
+   const glm::vec3 offset = point - _last;
+   const int steps = static_cast<int>(glm::length(offset) / _spacing);
+   std::vector<glm::vec3> dabs;
+   if (steps == 0)
+   {
+      return dabs;
+   }
+   const glm::vec3 step = offset * (_spacing / glm::length(offset));
+   for (int i = 0; i < steps; ++i)
+   {
+      _last += step;
+      dabs.push_back(_last);
+   }
+   return dabs;
+}
+
 namespace
 {
 /// \brief applies a row of dabs and their mirrored copies, one after the other, in one pass over the volume: the same
@@ -768,21 +816,7 @@ std::shared_ptr<const VoxelVolume> applyDabs(
    const BrushMask& mask
 )
 {
-   std::vector<glm::vec3> mirrors{glm::vec3(1.0f)};
-   for (int axis = 0; axis < 3; ++axis)
-   {
-      if (!settings.symmetry[axis])
-      {
-         continue;
-      }
-      const auto count = mirrors.size();
-      for (std::size_t i = 0; i < count; ++i)
-      {
-         glm::vec3 mirrored = mirrors[i];
-         mirrored[axis] = -mirrored[axis];
-         mirrors.push_back(mirrored);
-      }
-   }
+   const std::vector<glm::vec3> mirrors = mirrorFactors(settings.symmetry);
    std::shared_ptr<const VoxelVolume> result = std::make_shared<VoxelVolume>(volume);
    for (std::size_t i = 0; i < mirrors.size(); ++i)
    {
@@ -1063,16 +1097,25 @@ void commitStroke(SceneObject& object, const VoxelVolume& before, std::shared_pt
    const glm::ivec3 shift = brickShift(before, *after);
    const glm::ivec3 count = after->brickCount();
    sculptlayers::recordStroke(object.sculpt_layers, object.volume, before, std::move(after));
-   if (object.sculpt_mask.matches(before) && (count != before.brickCount()))
+   if (count != before.brickCount())
    {
-      object.sculpt_mask = object.sculpt_mask.shifted(shift, count);
+      if (object.sculpt_mask.matches(before))
+      {
+         object.sculpt_mask = object.sculpt_mask.shifted(shift, count);
+      }
+      if (object.sculpt_paint.matches(before))
+      {
+         object.sculpt_paint = object.sculpt_paint.shifted(shift, count);
+      }
    }
 }
 
 void resampleObject(SceneObject& object, float cell_size)
 {
+   const auto before = object.volume;
    sculptlayers::resample(object.sculpt_layers, object.volume, cell_size);
-   object.sculpt_mask = {};
+   object.sculpt_mask = resampledGrid(object.sculpt_mask, *before, *object.volume);
+   object.sculpt_paint = resampledGrid(object.sculpt_paint, *before, *object.volume);
 }
 
 std::shared_ptr<const VoxelVolume> resampled(const VoxelVolume& volume, float cell_size)

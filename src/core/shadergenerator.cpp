@@ -498,6 +498,7 @@ SceneObject withoutChildren(const SceneObject& object)
    copy.material = object.material;
    copy.volume = object.volume;
    copy.sculpt_mask = object.sculpt_mask;
+   copy.sculpt_paint = object.sculpt_paint;
    copy.light = object.light;
    return copy;
 }
@@ -1562,24 +1563,31 @@ private:
       return name;
    }
 
-   /// \brief for a voxel object with a mask: declares its colour texture and returns the GLSL statements that tint `look`
+   /// \brief for a voxel object with paint or a mask: declares its colour texture and returns the GLSL statements that tint `look`
    /// with it; nothing otherwise.
    std::string surfaceColorStatements(const SceneObject& object, const std::string& point)
    {
       const VoxelVolume& volume = *object.volume;
-      if (!object.sculpt_mask.matches(volume) || object.sculpt_mask.empty())
+      const bool masked = object.sculpt_mask.matches(volume) && !object.sculpt_mask.empty();
+      const bool painted = object.sculpt_paint.matches(volume) && !object.sculpt_paint.empty();
+      if (!masked && !painted)
       {
          return {};
       }
       const int index = static_cast<int>(_surface_colors.size());
       if (static_cast<int>(_volume_ids.size()) + index >= max_volume_textures)
       {
-         addError(object, "the mask is not shown: too many sculpted objects in the scene");
+         addError(object, "the paint and mask are not shown: too many sculpted objects in the scene");
          return {};
       }
       const auto name = "colors_" + std::to_string(object.id);
       _volume_declarations += "layout(binding = " + std::to_string(surfaceColorTextureUnit(index)) + ") uniform sampler3D " + name + ";\n";
-      _surface_colors.push_back({object.id, object.volume, object.sculpt_mask});
+      _surface_colors.push_back(
+         {object.id,
+          object.volume,
+          masked ? object.sculpt_mask : SparseGrid<std::uint8_t>{},
+          painted ? object.sculpt_paint : SparseGrid<std::uint32_t>{}}
+      );
       const std::string coordinate =
          "((" + point + " - " + vector3(volume.origin) + ") / " + number(volume.cell_size) + " + 0.5) / " + vector3(glm::vec3(volume.size));
       return "   vec4 tint = texture(" + name + ", " + coordinate + ");\n   look.color = look.color * (1.0 - tint.a) + tint.rgb;\n";

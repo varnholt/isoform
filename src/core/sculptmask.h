@@ -18,6 +18,9 @@ namespace sculptmask
 {
 using Mask = SparseGrid<std::uint8_t>;
 
+/// \brief true when one of the brick's samples lies close enough to the surface for the whole-mask functions.
+bool nearSurface(const VoxelVolume& volume, std::size_t brick);
+
 /// \brief returns the mask with one dab painted in (or erased with settings.invert), mirrored like the brushes.
 Mask painted(const Mask& mask, const VoxelVolume& volume, const sculpt::BrushSettings& settings, const glm::vec3& center);
 
@@ -33,8 +36,7 @@ public:
 private:
    std::shared_ptr<const VoxelVolume> _volume;
    sculpt::BrushSettings _settings;
-   bool _started = false;
-   glm::vec3 _last{0.0f};
+   sculpt::DabPath _path;
 };
 
 /// \brief returns the mask turned over near the surface: protected parts become free and the other way round.
