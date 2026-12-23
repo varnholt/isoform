@@ -42,11 +42,10 @@ constexpr auto full_precision = 9;     // digits that always give back the same 
 // let the box cut into the object
 constexpr auto bounds_padding_fraction = 0.02f;
 constexpr auto bounds_padding_mm = 0.01f;
-constexpr std::size_t member_values = 16;
-constexpr auto standard_category =
-   "Standard Primitives";  // the shapes every viewport program can show   // numbers per member in a group's table (see writeMemberTable)
-constexpr int grid_cells = 12;              // a point list's grid of pieces, along its longer side (outlinecurve::pieceGrid)
-constexpr std::size_t grid_entries = 2048;  // piece indices a live point list keeps room for in its grid
+constexpr std::size_t member_values = 16;                  // numbers per member in a group's table (see writeMemberTable)
+constexpr auto standard_category = "Standard Primitives";  // the shapes every viewport program can show
+constexpr int grid_cells = 12;                             // a point list's grid of pieces, along its longer side (outlinecurve::pieceGrid)
+constexpr std::size_t grid_entries = 2048;                 // piece indices a live point list keeps room for in its grid
 // a list with Bezier handles has many short pieces and keeps room for this many times as many
 constexpr std::size_t handle_grid_entries_factor = 8;
 // the cost view's counters (COST_VIEW, see ViewportSettings::cost_stage)
@@ -2430,12 +2429,8 @@ private:
 
    /// \brief emits the look function of a shape, shared with the shapes whose looks differ only in their values.
    /// \return the look template and where the shape's values for it start in P[]
-   std::pair<std::string, std::size_t> emitLook(
-      const SceneObject& object,
-      const glm::mat4& world_to_object,
-      const std::string& world_to_object_code,
-      bool is_volume
-   )
+   std::pair<std::string, std::size_t>
+   emitLook(const SceneObject& object, const glm::mat4& world_to_object, const std::string& world_to_object_code, bool is_volume)
    {
       const auto first = _parameters.size();
       if (_binding == ParameterBinding::Live)

@@ -34,8 +34,8 @@
 #include "core/revolvemesh.h"
 #include "core/surfacenets.h"
 
-#include "cli/curvetubecommand.h"
 #include "cli/animationcommands.h"
+#include "cli/curvetubecommand.h"
 #include "cli/nodelisting.h"
 #include "cli/offscreencontext.h"
 #include "cli/sceneviews.h"
@@ -1483,8 +1483,7 @@ int main(int argc, char** argv)
    const auto needs_scene =
       arguments && ((arguments->command == "render") || (arguments->command == "export") || (arguments->command == "validate") ||
                     (arguments->command == "sculpt") || (arguments->command == "auto-skeleton") || (arguments->command == "key") ||
-                    (arguments->command == "shadertoy") ||
-                    (arguments->command == "retopology"));
+                    (arguments->command == "shadertoy") || (arguments->command == "retopology"));
    if (!arguments || (needs_scene && arguments->scene.empty()))
    {
       std::fprintf(stderr, "%s", usage_text);

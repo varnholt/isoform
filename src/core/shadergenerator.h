@@ -66,8 +66,8 @@ struct GeneratedScene
    std::vector<std::shared_ptr<const std::string>> images;
    std::vector<int> volume_object_ids;                       //!< voxel objects in texture-unit order (Live mode)
    std::vector<std::shared_ptr<const VoxelVolume>> volumes;  //!< their volumes, in the same order
-   bool animated = false;  //!< generateAnimatedSceneCode: call animateScene(t) with the scene time before map()
-   std::vector<SculptSurfaceColors> surface_colors;          //!< painted or masked voxel objects, see surfaceColorTextureUnit
+   bool animated = false;                            //!< generateAnimatedSceneCode: call animateScene(t) with the scene time before map()
+   std::vector<SculptSurfaceColors> surface_colors;  //!< painted or masked voxel objects, see surfaceColorTextureUnit
 };
 
 /// \brief the texture unit of the first sculpted object's volume; units below are taken by images and stored distances.
