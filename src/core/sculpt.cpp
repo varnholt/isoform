@@ -453,7 +453,7 @@ glm::vec3 pulledOnto(const Field& field, const glm::vec3& point, float step)
 }
 
 /// \brief applies one dab of any brush but Move to the block, reading the block as it was before the dab.
-void stamp(Block& block, const VoxelVolume& source, const BrushSettings& settings, const Dab& dab)
+void stamp(Block& block, const VoxelVolume& source, const BrushSettings& settings, const Dab& dab, const BrushMask& mask)
 {
    const float radius = std::max(settings.radius_mm, 1e-3f);
    const float cell = source.cell_size;
@@ -553,7 +553,7 @@ void stamp(Block& block, const VoxelVolume& source, const BrushSettings& setting
                      break;
                   }
                }
-               out = result;
+               out = glm::mix(d, result, mask.freedom(p));
             }
          }
       }
@@ -578,7 +578,7 @@ void stamp(Block& block, const VoxelVolume& source, const BrushSettings& setting
 /// dab changes them in turn, and the distances are repaired and written back once, so a fast stroke with a big brush
 /// pays for the block once a frame instead of once a dab.
 std::shared_ptr<const VoxelVolume>
-applyBatch(std::shared_ptr<const VoxelVolume> volume, const BrushSettings& settings, const std::vector<Dab>& dabs)
+applyBatch(std::shared_ptr<const VoxelVolume> volume, const BrushSettings& settings, const std::vector<Dab>& dabs, const BrushMask& mask)
 {
    if (dabs.empty())
    {
@@ -629,7 +629,7 @@ applyBatch(std::shared_ptr<const VoxelVolume> volume, const BrushSettings& setti
          dab.center = glm::clamp(pulledOnto(field, dab.center, cell * surface_normal_cells), inner_lo, inner_hi);
          dab.normal = fieldNormal(field, dab.center, std::max(cell, radius * area_normal_share)).value_or(dab.normal);
       }
-      stamp(block, *volume, settings, dab);
+      stamp(block, *volume, settings, dab, mask);
       centers.push_back((dab.center - volume->origin) / cell);
    }
    repair(block, cell, centers, radius / cell + repair_margin_cells);
@@ -637,7 +637,7 @@ applyBatch(std::shared_ptr<const VoxelVolume> volume, const BrushSettings& setti
 }
 
 /// \brief applies one drag of the Move brush without mirroring, always from the stroke's first volume.
-std::shared_ptr<const VoxelVolume> moveOnce(const VoxelVolume& source, const BrushSettings& settings, const Dab& dab)
+std::shared_ptr<const VoxelVolume> moveOnce(const VoxelVolume& source, const BrushSettings& settings, const Dab& dab, const BrushMask& mask)
 {
    const float radius = std::max(settings.radius_mm, 1e-3f);
    const MoveWarp warp(dab, settings, radius);
@@ -665,9 +665,10 @@ std::shared_ptr<const VoxelVolume> moveOnce(const VoxelVolume& source, const Bru
                const glm::ivec3 index{x, y, z};
                // read smoothly: a long drag stretches the old grid, and the kinks of plain trilinear reads would
                // show as ripples
-               if (const auto start = warp.start(source.origin + glm::vec3(index) * cell))
+               const glm::vec3 point = source.origin + glm::vec3(index) * cell;
+               if (const auto start = warp.start(point))
                {
-                  next[index] = old.smoothSample(source, *start);
+                  next[index] = glm::mix(old[index], old.smoothSample(source, *start), mask.freedom(point));
                }
             }
          }
@@ -759,8 +760,13 @@ namespace
 {
 /// \brief applies a row of dabs and their mirrored copies, one after the other, in one pass over the volume: the same
 /// result as applying them one by one, but a fast stroke with a big brush reads, repairs and writes the samples once.
-std::shared_ptr<const VoxelVolume>
-applyDabs(const VoxelVolume& volume, const BrushSettings& settings, const std::vector<Dab>& dabs, const VoxelVolume& stroke_start)
+std::shared_ptr<const VoxelVolume> applyDabs(
+   const VoxelVolume& volume,
+   const BrushSettings& settings,
+   const std::vector<Dab>& dabs,
+   const VoxelVolume& stroke_start,
+   const BrushMask& mask
+)
 {
    std::vector<glm::vec3> mirrors{glm::vec3(1.0f)};
    for (int axis = 0; axis < 3; ++axis)
@@ -790,14 +796,14 @@ applyDabs(const VoxelVolume& volume, const BrushSettings& settings, const std::v
       }
       if (settings.brush != Brush::Move)
       {
-         result = applyBatch(result, settings, mirrored);
+         result = applyBatch(result, settings, mirrored, mask);
          continue;
       }
       for (const Dab& dab : mirrored)
       {
          // Move always starts from the stroke's first volume, so the drag never adds up frame by frame; the mirrored
          // drags then go on top of it
-         result = (i == 0) ? moveOnce(stroke_start, settings, dab) : moveOnce(*result, settings, dab);
+         result = (i == 0) ? moveOnce(stroke_start, settings, dab, mask) : moveOnce(*result, settings, dab, mask);
       }
    }
    return result;
@@ -806,9 +812,31 @@ applyDabs(const VoxelVolume& volume, const BrushSettings& settings, const std::v
 }  // namespace
 
 std::shared_ptr<const VoxelVolume>
-applyDab(const VoxelVolume& volume, const BrushSettings& settings, const Dab& dab, const VoxelVolume& stroke_start)
+applyDab(const VoxelVolume& volume, const BrushSettings& settings, const Dab& dab, const VoxelVolume& stroke_start, const BrushMask& mask)
 {
-   return applyDabs(volume, settings, {dab}, stroke_start);
+   return applyDabs(volume, settings, {dab}, stroke_start, mask);
+}
+
+float BrushMask::freedom(const glm::vec3& point) const
+{
+   if (grid.bricks.empty())
+   {
+      return 1.0f;
+   }
+   const glm::ivec3 index = glm::ivec3(glm::round((point - origin) / cell_size));
+   return 1.0f - static_cast<float>(grid.at(index)) / 255.0f;
+}
+
+BrushMask brushMask(const SparseGrid<std::uint8_t>& grid, const VoxelVolume& volume)
+{
+   BrushMask mask;
+   if (grid.matches(volume) && !grid.empty())
+   {
+      mask.grid = grid;
+   }
+   mask.origin = volume.origin;
+   mask.cell_size = volume.cell_size;
+   return mask;
 }
 
 glm::vec3 areaNormal(const VoxelVolume& volume, const glm::vec3& point, float radius)
@@ -823,8 +851,8 @@ glm::vec3 onSurface(const VoxelVolume& volume, const glm::vec3& point)
    return pulledOnto(field, point, volume.cell_size * surface_normal_cells);
 }
 
-Stroke::Stroke(std::shared_ptr<const VoxelVolume> volume, const BrushSettings& settings)
-    : _start(volume), _volume(std::move(volume)), _settings(settings)
+Stroke::Stroke(std::shared_ptr<const VoxelVolume> volume, const BrushSettings& settings, const SparseGrid<std::uint8_t>& mask)
+    : _start(volume), _volume(std::move(volume)), _settings(settings), _mask(brushMask(mask, *_start))
 {
 }
 
@@ -869,7 +897,7 @@ void Stroke::moveTo(const glm::vec3& point)
       dabs.push_back(dab);
       if ((static_cast<int>(dabs.size()) == max_batch_dabs) || (i == steps))
       {
-         _volume = applyDabs(*_volume, _settings, dabs, *_start);
+         _volume = applyDabs(*_volume, _settings, dabs, *_start, _mask);
          _dabs += static_cast<int>(dabs.size());
          dabs.clear();
       }
@@ -899,7 +927,7 @@ void Stroke::drag(const glm::vec3& offset)
       }
    }
    _start = grownToCover(_start, lo, hi);
-   _volume = applyDab(*_volume, _settings, dab, *_start);
+   _volume = applyDab(*_volume, _settings, dab, *_start, _mask);
    ++_dabs;
 }
 
@@ -923,7 +951,7 @@ void Stroke::place(const glm::vec3& center)
    Dab dab;
    dab.center = center;
    dab.normal = areaNormal(*_volume, center, _settings.radius_mm);
-   _volume = applyDab(*_volume, _settings, dab, *_start);
+   _volume = applyDab(*_volume, _settings, dab, *_start, _mask);
    ++_dabs;
 }
 
@@ -1028,6 +1056,23 @@ SceneObject sculptObjectFrom(const SceneObject& original, std::shared_ptr<const 
    }
    result.volume = std::move(volume);
    return result;
+}
+
+void commitStroke(SceneObject& object, const VoxelVolume& before, std::shared_ptr<const VoxelVolume> after)
+{
+   const glm::ivec3 shift = brickShift(before, *after);
+   const glm::ivec3 count = after->brickCount();
+   sculptlayers::recordStroke(object.sculpt_layers, object.volume, before, std::move(after));
+   if (object.sculpt_mask.matches(before) && (count != before.brickCount()))
+   {
+      object.sculpt_mask = object.sculpt_mask.shifted(shift, count);
+   }
+}
+
+void resampleObject(SceneObject& object, float cell_size)
+{
+   sculptlayers::resample(object.sculpt_layers, object.volume, cell_size);
+   object.sculpt_mask = {};
 }
 
 std::shared_ptr<const VoxelVolume> resampled(const VoxelVolume& volume, float cell_size)

@@ -142,6 +142,7 @@ struct SceneObject
    std::vector<SceneObject> children;          //!< groups only
    std::shared_ptr<const VoxelVolume> volume;  //!< voxel objects only; an edit makes a new volume with a higher revision
    SculptLayers sculpt_layers;                 //!< voxel objects only; with layers, volume is their sum (see sculptlayers)
+   SparseGrid<std::uint8_t> sculpt_mask;       //!< voxel objects only: 0 free to 255 protected from the brushes
    Light light;                                //!< lights only
 };
 

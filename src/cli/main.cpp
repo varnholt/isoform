@@ -45,6 +45,7 @@
 #include "core/scenecheck.h"
 #include "core/scenejson.h"
 #include "core/sculpt.h"
+#include "core/sculptmask.h"
 #include "core/shadergenerator.h"
 #include "core/stlwriter.h"
 #include "gpu/sculptbake.h"
@@ -70,11 +71,14 @@ constexpr auto usage_text = R"(usage:
       [--brush standard|clay|inflate|smooth|move|flatten|pinch|dam] [--radius <mm>] [--strength 0..1]
       [--falloff smooth|sharp|flat|linear] [--invert] [--symmetry xyz] [--stroke x,y,z;x,y,z;...] [--drag x,y,z]
       [--layer <name>|base] [--layer-strength <-1..2>] [--layer-visible 0|1] [--merge-layer]
+      [--mask-stroke x,y,z;...] [--mask invert|clear|blur|cavity|edges|facing:x,y,z]
     Converts the part to a sculpt object (unless it is one), then sculpts it: options apply to the strokes after them,
     --stroke points are world positions near the surface, --drag moves the surface at the stroke's first point
     (Move brush). --resolution is the cell size of a new conversion.
     --layer sends the strokes after it into a sculpt layer (made when missing; "base" for none); --layer-strength,
     --layer-visible and --merge-layer (into the base) act on that layer. A stroke shows its layer at strength 1 again.
+    --mask-stroke paints a mask along the points (with --invert: erases it); masked parts are protected from the strokes
+    after it. --mask changes the whole mask; facing masks the surface facing the world direction x,y,z.
   isoform_cli shadowbox [<scene>] --out <scene> [--front <points>] [--side <points>] [--top <points>] [--at x,y,z] [--json]
     Adds a ShadowBox: the shape whose front, side and top silhouettes are the given outlines (the intersection of
     three extruded Outline shapes, in a group). Points are "a,b[,rounding];..." with rounding -1 smooth, 0 (or left
@@ -182,7 +186,8 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       else if ((arguments.command == "sculpt") && has_value &&
                ((argument == "--brush") || (argument == "--radius") || (argument == "--strength") || (argument == "--falloff") ||
                 (argument == "--symmetry") || (argument == "--stroke") || (argument == "--drag") || (argument == "--layer") ||
-                (argument == "--layer-strength") || (argument == "--layer-visible")))
+                (argument == "--layer-strength") || (argument == "--layer-visible") || (argument == "--mask") ||
+                (argument == "--mask-stroke")))
       {
          arguments.sculpt_steps.emplace_back(argument, argv[++i]);
       }
@@ -603,6 +608,32 @@ std::optional<sculpt::Falloff> falloffFromName(const std::string& name)
    return std::nullopt;
 }
 
+/// returns the share of the grid's samples near the surface that the mask protects (counted half for half masked)
+double maskedShare(const SparseGrid<std::uint8_t>& mask, const VoxelVolume& volume)
+{
+   if (!mask.matches(volume))
+   {
+      return 0.0;
+   }
+   double masked = 0.0;
+   double near = 0.0;
+   for (int z = 0; z < volume.size.z; ++z)
+   {
+      for (int y = 0; y < volume.size.y; ++y)
+      {
+         for (int x = 0; x < volume.size.x; ++x)
+         {
+            if (std::abs(volume.at({x, y, z})) <= volume.cell_size)
+            {
+               near += 1.0;
+               masked += mask.at({x, y, z}) / 255.0;
+            }
+         }
+      }
+   }
+   return (near > 0.0) ? masked / near : 0.0;
+}
+
 /// converts a part to a sculpt object and applies the strokes given on the command line
 int runSculpt(const Arguments& arguments, const NodeLibrary& library)
 {
@@ -733,10 +764,66 @@ int runSculpt(const Arguments& arguments, const NodeLibrary& library)
             sculptlayers::merge(layers, object.volume, layers.active);
          }
       }
+      else if (option == "--mask-stroke")
+      {
+         if (!object.sculpt_mask.matches(*object.volume))
+         {
+            object.sculpt_mask = SparseGrid<std::uint8_t>::matching(*object.volume);
+         }
+         sculptmask::MaskStroke stroke(object.volume, settings);
+         std::istringstream points(value);
+         std::string text;
+         while (std::getline(points, text, ';'))
+         {
+            const auto point = parsePoint(text);
+            if (!point)
+            {
+               return bad();
+            }
+            stroke.moveTo(object.sculpt_mask, local(*point));
+         }
+      }
+      else if (option == "--mask")
+      {
+         const VoxelVolume& volume = *object.volume;
+         if (value == "invert")
+         {
+            object.sculpt_mask = sculptmask::inverted(object.sculpt_mask, volume);
+         }
+         else if (value == "clear")
+         {
+            object.sculpt_mask = {};
+         }
+         else if (value == "blur")
+         {
+            object.sculpt_mask = sculptmask::blurred(object.sculpt_mask, volume);
+         }
+         else if (value == "cavity")
+         {
+            object.sculpt_mask = sculptmask::fromCavity(volume);
+         }
+         else if (value == "edges")
+         {
+            object.sculpt_mask = sculptmask::fromEdges(volume);
+         }
+         else if (value.starts_with("facing:"))
+         {
+            const auto direction = parsePoint(value.substr(7));
+            if (!direction || (glm::length(*direction) == 0.0f))
+            {
+               return bad();
+            }
+            object.sculpt_mask = sculptmask::fromFacing(volume, glm::mat3(to_object) * *direction);
+         }
+         else
+         {
+            return bad();
+         }
+      }
       else if (option == "--stroke")
       {
          sculptlayers::prepareStroke(object.sculpt_layers, object.volume);
-         sculpt::Stroke stroke(object.volume, settings);
+         sculpt::Stroke stroke(object.volume, settings, object.sculpt_mask);
          std::istringstream points(value);
          std::string text;
          while (std::getline(points, text, ';'))
@@ -757,7 +844,7 @@ int runSculpt(const Arguments& arguments, const NodeLibrary& library)
             }
          }
          const auto before = object.volume;
-         sculptlayers::recordStroke(object.sculpt_layers, object.volume, *before, stroke.volume());
+         sculpt::commitStroke(object, *before, stroke.volume());
          dabs += stroke.dabCount();
          ++strokes;
          last_stroke.emplace(std::move(stroke));
@@ -775,7 +862,7 @@ int runSculpt(const Arguments& arguments, const NodeLibrary& library)
          sculpt_ms += spent;
          slowest_dab_ms = std::max(slowest_dab_ms, spent);
          const auto before = object.volume;
-         sculptlayers::recordStroke(object.sculpt_layers, object.volume, *before, last_stroke->volume());
+         sculpt::commitStroke(object, *before, last_stroke->volume());
          ++dabs;
       }
    }
@@ -803,6 +890,7 @@ int runSculpt(const Arguments& arguments, const NodeLibrary& library)
                       {"sculpt_ms", sculpt_ms},
                       {"slowest_dab_ms", slowest_dab_ms},
                       {"layers", layers},
+                      {"masked_share", maskedShare(object.sculpt_mask, volume)},
                    }
                       .dump(1)
                 << "\n";

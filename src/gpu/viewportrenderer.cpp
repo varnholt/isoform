@@ -274,6 +274,7 @@ struct ViewportRenderer::Impl
    {
       std::vector<int> ids;
       std::vector<std::shared_ptr<const VoxelVolume>> volumes;
+      std::vector<SculptSurfaceColors> colors;
       bool operator==(const Volumes&) const = default;
    };
    Volumes active_volumes, background_volumes;
@@ -420,7 +421,7 @@ bool ViewportRenderer::Impl::reuse(const GeneratedScene& scene)
    }
    background.cancel();
    // Identical GLSL can describe different dimensions, transforms and materials.
-   useVolumes({scene.volume_object_ids, scene.volumes});
+   useVolumes({scene.volume_object_ids, scene.volumes, scene.surface_colors});
    uploadImages(scene.images);
    uploadParameters(scene.parameters);
    return true;
@@ -668,7 +669,7 @@ bool ViewportRenderer::setScene(const GeneratedScene& scene)
    }
    _impl->activate(std::move(shader));
    _impl->failed_code.clear();
-   _impl->useVolumes({scene.volume_object_ids, scene.volumes});
+   _impl->useVolumes({scene.volume_object_ids, scene.volumes, scene.surface_colors});
    _impl->uploadImages(scene.images);
    _impl->uploadParameters(scene.parameters);
    clearBakedDistances();
@@ -722,7 +723,7 @@ bool ViewportRenderer::requestScene(const GeneratedScene& scene, bool keep_previ
    // the program in use keeps its own parameters until the new one is ready
    _impl->background.request(scene.code);
    _impl->background_images = scene.images;
-   _impl->background_volumes = {scene.volume_object_ids, scene.volumes};
+   _impl->background_volumes = {scene.volume_object_ids, scene.volumes, scene.surface_colors};
    _impl->background_parameters = scene.parameters;
    return true;
 }
@@ -843,7 +844,7 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
    {
       glBindTextureUnit(i + 2, _impl->textures[i]);
    }
-   VolumeTextures::shared().bind(_impl->active_volumes.ids, _impl->active_volumes.volumes);
+   VolumeTextures::shared().bind(_impl->active_volumes.ids, _impl->active_volumes.volumes, _impl->active_volumes.colors);
    glUseProgram(scene_program);
    if (sample > 0)
    {
