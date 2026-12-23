@@ -107,9 +107,9 @@ bool samplePart(
 {
    const auto& object = scene.root().children.front();
    auto code = generateSceneCode(scene, library, ParameterBinding::Live);
-   if (!code.errors.empty() || !code.volume_object_ids.empty())
+   if (!code.errors.empty())
    {
-      error = code.errors.empty() ? "Voxel objects are not supported." : code.errors.front();
+      error = code.errors.front();
       return false;
    }
    const auto bounds = sampler.findBounds(code, surfaceSearchBox(scene), error);

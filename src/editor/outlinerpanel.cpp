@@ -214,9 +214,10 @@ void OutlinerPanel::drawObject(EditorContext& context, const SceneObject& object
    if (ImGui::BeginDragDropSource())
    {
       ImGui::SetDragDropPayload(object_payload, &object.id, sizeof(object.id));
-      const char* icon = (object.kind == SceneObject::Kind::Group)   ? ICON_FA_FOLDER
-                         : (object.kind == SceneObject::Kind::Light) ? lightIcon(object.light)
-                                                                     : ICON_FA_CUBE;
+      const char* icon = (object.kind == SceneObject::Kind::Group)    ? ICON_FA_FOLDER
+                         : (object.kind == SceneObject::Kind::Light)  ? lightIcon(object.light)
+                         : (object.kind == SceneObject::Kind::Volume) ? ICON_FA_HAND_DOTS
+                                                                      : ICON_FA_CUBE;
       ImGui::Text("%s %s", icon, object.name.c_str());
       ImGui::EndDragDropSource();
    }
@@ -297,9 +298,10 @@ void OutlinerPanel::drawRowContents(EditorContext& context, const SceneObject& o
    }
    ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
 
-   const char* icon = is_group   ? (_collapsed.contains(object.id) ? ICON_FA_FOLDER : ICON_FA_FOLDER_OPEN)
-                      : is_light ? lightIcon(object.light)
-                                 : ICON_FA_CUBE;
+   const char* icon = is_group                                     ? (_collapsed.contains(object.id) ? ICON_FA_FOLDER : ICON_FA_FOLDER_OPEN)
+                      : is_light                                   ? lightIcon(object.light)
+                      : (object.kind == SceneObject::Kind::Volume) ? ICON_FA_HAND_DOTS
+                                                                   : ICON_FA_CUBE;
    ImGui::AlignTextToFramePadding();
    ImGui::PushStyleColor(ImGuiCol_Text, (is_group || is_light) ? theme::warning : theme::text_dim);
    ImGui::TextUnformatted(icon);

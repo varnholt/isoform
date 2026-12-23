@@ -84,6 +84,7 @@ Editor::Editor() : _context{_document, _library, _settings, _commands, _log}
    _context.focus_point = [this]() { return _viewport.focusPoint(); };
    _context.extensions = &_extensions;
    _context.scene_bounds = &_scene_bounds;
+   _context.sampler = &_sampler;
    registerModelingExtensions(_extensions);
    registerAssetExtensions(_extensions);
    registerVoxelExtensions(_extensions);
