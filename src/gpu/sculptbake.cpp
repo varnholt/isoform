@@ -14,7 +14,7 @@ bakeObjectVolume(VolumeSampler& sampler, const Scene& scene, const NodeLibrary& 
       return nullptr;
    }
    const Scene local = sculpt::objectSpaceScene(*object, library);
-   const GeneratedScene code = generateSceneCode(local, library, ParameterBinding::Live);
+   const GeneratedScene code = generateSceneCode(local, library, ParameterBinding::Live, nullptr, GroupLayout::Unrolled);
    if (!code.errors.empty())
    {
       error = code.errors.front();

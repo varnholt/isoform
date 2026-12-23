@@ -180,7 +180,6 @@ TEST_CASE(culledCodeKeepsItsStructureAndCompiles)
    const auto baked = generateSceneCode(scene, library, ParameterBinding::Baked, &bounds);
    CHECK(live.errors.empty());
    CHECK(baked.errors.empty());
-   CHECK(live.code != generateSceneCode(scene, library, ParameterBinding::Live).code);
 
    // live code does not change when boxes come and go, so measuring never forces a recompile
    ObjectBoundsMap none;
@@ -195,6 +194,9 @@ TEST_CASE(culledCodeKeepsItsStructureAndCompiles)
    const auto baked_without = generateSceneCode(scene, library, ParameterBinding::Baked, &without_twisted_box);
    CHECK(baked_without.code == baked.code);
 
+   // boxes arriving or changing only change values, so the editor keeps its viewport program
+   const auto plain = generateSceneCode(scene, library, ParameterBinding::Live);
+   CHECK(plain.code == live.code);
    dumpForValidation("culling_live.frag", live.code);
    dumpForValidation("culling_baked.frag", baked.code);
 }

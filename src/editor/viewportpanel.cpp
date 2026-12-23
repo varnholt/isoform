@@ -184,7 +184,8 @@ void ViewportPanel::updateScene(EditorContext& context, bool gizmo_changed)
          _measuring_opened_scene ? nothing : context.document.scene(),
          context.library,
          ParameterBinding::Live,
-         gizmo_changed && boxes ? &empty : boxes
+         gizmo_changed && boxes ? &empty : boxes,
+         GroupLayout::Editing
       );
       _generator_errors = joined(generated.errors);
       if (!generated.warnings.empty())

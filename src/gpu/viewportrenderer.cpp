@@ -29,9 +29,9 @@ namespace
 {
 constexpr auto glsl_version = "#version 450\n";
 
-// NVIDIA's compiler inlines every function by default. For a scene of a few hundred parts it then builds a wrong
-// viewport program without reporting anything: the march still finds the model, but its normals come out as NaN and
-// it shades black. Keeping function calls as calls avoids that at a small cost in speed. Other drivers ignore the
+// NVIDIA's compiler inlines every function by default. For some programs that takes a minute or more (seven plain
+// shapes: 28 s, or 71 s with group tables), and for a scene of a few hundred parts it once built a wrong program whose
+// normals came out as NaN. Keeping function calls as calls avoids both at a cost in speed. Other drivers ignore the
 // pragma. The volume and cell samplers leave it out: with it they ran much slower and, on the same driver, measured
 // boxes that left parts of a model out.
 // With inlining off, that compiler also gets the built-in step() wrong: the Steam Deck screen lost its stars, mountains

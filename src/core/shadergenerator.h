@@ -83,9 +83,25 @@ constexpr int surfaceColorTextureUnit(int i)
    return first_volume_texture_unit + max_volume_textures - 1 - i;
 }
 
-/// \brief builds the GLSL for the visible part of a scene.
-GeneratedScene
-generateSceneCode(const Scene& scene, const NodeLibrary& library, ParameterBinding binding, const ObjectBoundsMap* bounds = nullptr);
+/// \brief how live code combines the members of a group.
+enum class GroupLayout
+{
+   Tables,    //!< fixed loops read each group's members from a table in P[]: parts of known kinds can come, go and change
+              //!< groups without new code
+   Editing,   //!< tables, and the code also holds the standard shapes (box, sphere, ...), so creating the first one needs
+              //!< no new code either (the editor's viewport)
+   Unrolled,  //!< every group gets its own straight-line function: faster to draw, but new code on every change of
+              //!< structure (one-off renders and measurements)
+};
+
+/// \brief builds the GLSL for the visible part of a scene. The group layout only matters for live code.
+GeneratedScene generateSceneCode(
+   const Scene& scene,
+   const NodeLibrary& library,
+   ParameterBinding binding,
+   const ObjectBoundsMap* bounds = nullptr,
+   GroupLayout groups = GroupLayout::Tables
+);
 
 /// \brief builds Baked code whose animated values (Scene::animation) follow the scene time: the code defines
 /// `void animateScene(float t)`, which must be called with the scene time in seconds (animation::sceneTime) before

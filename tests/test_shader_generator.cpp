@@ -244,6 +244,37 @@ TEST_CASE(shaderGeneratorHandlesEmptyScenesAndGroups)
    dumpForValidation("empty_group_live.frag", group.code + "\n" + shading);
 }
 
+TEST_CASE(shaderGeneratorKeepsTheCodeWhenPartsOfAKnownKindComeAndGo)
+{
+   // the editor then only uploads new values instead of building a new viewport program, which can take seconds
+   const auto library = embeddedLibrary();
+   Scene scene;
+   addShape(scene, library, "box", "union");
+   addShape(scene, library, "sphere", "subtract");
+   const auto group = scene.insert(scene.makeGroup("parts", *library.find("union")), root_id, 0);
+   scene.insert(scene.makeShape(*library.find("box"), *library.find("union")), group, 0);
+   const auto before = generateSceneCode(scene, library, ParameterBinding::Live);
+
+   const auto added = scene.insert(scene.makeShape(*library.find("box"), *library.find("union")), root_id, 1);
+   const auto with_box = generateSceneCode(scene, library, ParameterBinding::Live);
+   CHECK(with_box.errors.empty());
+   CHECK(with_box.code == before.code);
+   CHECK(with_box.parameters != before.parameters);
+
+   scene.find(added)->transform.position = glm::vec3(5.0f, 0.0f, 0.0f);
+   scene.insert(scene.makeShape(*library.find("sphere"), *library.find("subtract")), group, 1);
+   CHECK(generateSceneCode(scene, library, ParameterBinding::Live).code == before.code);
+
+   // a kind of part the scene did not have yet needs code of its own
+   addShape(scene, library, "capsule", "union");
+   CHECK(generateSceneCode(scene, library, ParameterBinding::Live).code != before.code);
+
+   // except for the standard shapes while editing: they are there before the first one is created
+   const auto editing = generateSceneCode(scene, library, ParameterBinding::Live, nullptr, GroupLayout::Editing);
+   addShape(scene, library, "torus", "union");
+   CHECK(generateSceneCode(scene, library, ParameterBinding::Live, nullptr, GroupLayout::Editing).code == editing.code);
+}
+
 TEST_CASE(shaderGeneratorCoversTheWholeLibrary)
 {
    const auto library = embeddedLibrary();

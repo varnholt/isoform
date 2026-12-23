@@ -434,7 +434,7 @@ bool renderSceneViews(
    {
       return false;
    }
-   auto generated = generateSceneCode(scene, library, ParameterBinding::Live, &bounds.objectBounds());
+   auto generated = generateSceneCode(scene, library, ParameterBinding::Live, &bounds.objectBounds(), GroupLayout::Unrolled);
    const auto plain_code = generated.code;
    if (options.cost)
    {
