@@ -50,6 +50,13 @@ std::size_t nodeHash(const NodeInstance& node, const NodeLibrary& library)
    {
       combineVector(seed, point);
    }
+   combine(seed, node.balls.size());
+   for (const auto& ball : node.balls)
+   {
+      combineVector(seed, ball.position);
+      combineFloat(seed, ball.radius);
+      combine(seed, static_cast<std::size_t>(ball.parent + 1));
+   }
    if (const auto* type = library.find(node.type_id))
    {
       combine(seed, std::hash<std::string>{}(type->code));

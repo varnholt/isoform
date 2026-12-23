@@ -35,6 +35,7 @@ enum class Command
    ToggleGrid,
    ToggleDraftShading,
    ToggleDraftWhileDragging,
+   ToggleMatcap,
    ExportShadertoy,
    ExportStl,
    PrintLayout,

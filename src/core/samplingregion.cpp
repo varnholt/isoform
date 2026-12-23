@@ -42,6 +42,10 @@ void collectOrigins(const Scene& scene, const SceneObject& group, Bounds& box)
             include(box, glm::vec3(transform * glm::vec4(point, 1.0f)));
          }
       }
+      for (const auto& ball : child.shape.balls)
+      {
+         include(box, glm::vec3(transform * glm::vec4(ball.position, 1.0f)));
+      }
       collectOrigins(scene, child, box);
    }
 }

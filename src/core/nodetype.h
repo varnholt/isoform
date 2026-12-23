@@ -44,7 +44,7 @@ enum class BooleanMode
 ///   // @create base(size.x, size.y) height(size.z)   primitives and profiles: drag creation steps (creationsteps.h)
 /// Profiles (library/profiles) define float sdf2d(vec2 p). A shape whose base is a profile needs exactly one lift
 /// modifier on its stack; modifiers below the lift are 2D (warp2d/adjust2d), the ones above are 3D (warp/adjust).
-/// Param types: float vec2 vec3 bool points. Units: length angle scalar count color.
+/// Param types: float vec2 vec3 bool points balls. Units: length angle scalar count color.
 /// Materials and masks get a SurfaceInfo (world position, local position, world normal) and may call map() and the
 /// helpers of shaders/surface.glsl (noise, fbm, surfaceCurvature, surfaceOcclusion).
 /// Parameters are available inside the entry functions under their own names; the generator passes
@@ -91,6 +91,9 @@ struct NodeType
 
    /// \brief returns the index of the points parameter (there is at most one) or -1.
    int pointListIndex() const;
+
+   /// \brief returns the index of the balls parameter (there is at most one) or -1.
+   int ballListIndex() const;
 };
 
 /// \brief parses a node file; returns nothing and fills error when the header or entry points are wrong.

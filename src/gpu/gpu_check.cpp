@@ -48,6 +48,7 @@ constexpr Check checks[] = {
    {"Union bounds", gpucheck::checkUnionBounds},
    {"Material preview", gpucheck::checkMaterialPreview},
    {"Outline distances", gpucheck::checkOutlineDistances},
+   {"Skeleton distances", gpucheck::checkSkeletonDistances},
    {"Sculpt conversion", gpucheck::checkSculptConversion},
 };
 }  // namespace

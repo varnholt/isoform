@@ -46,6 +46,7 @@ const char* iconFor(const std::string& id)
       {"link", ICON_FA_LINK},
       {"arc", ICON_FA_CIRCLE_NOTCH},
       {"outline", ICON_FA_DRAW_POLYGON},
+      {"skeleton", ICON_FA_CIRCLE_NODES},
    };
    const auto it = icons.find(id);
    return (it != icons.end()) ? it->second : ICON_FA_SHAPES;
@@ -68,6 +69,10 @@ std::string tooltipFor(const NodeType& type, bool drag_placement)
    if (type.pointListIndex() >= 0)
    {
       text += "\nDraw its shape point by point: Modify panel, Edit points.";
+   }
+   if (type.ballListIndex() >= 0)
+   {
+      text += "\nGrow it ball by ball, like ZSpheres: Modify panel, Edit balls.";
    }
    if (!type.parameters.empty())
    {

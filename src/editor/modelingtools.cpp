@@ -16,6 +16,7 @@
 #include "editor/editorextensions.h"
 #include "editor/outlineediting.h"
 #include "editor/scenecommands.h"
+#include "editor/skeletonediting.h"
 #include "editor/theme.h"
 
 namespace
@@ -599,4 +600,5 @@ void registerModelingExtensions(EditorExtensions& extensions)
    extensions.addViewportTool(std::move(measure_tool));
 
    outlineediting::addEditPointsTool(extensions);
+   skeletonediting::addEditBallsTool(extensions);
 }

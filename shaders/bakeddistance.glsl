@@ -7,7 +7,7 @@
 //                                never above it far from them
 //   float marchDistance(vec3 p)  a distance safe to step by: from the store far from surfaces, map(p) near them
 //   float shadowDistance(vec3 p, out bool measured)  for shadow rays: the store alone when it is filled
-//   float occlusionDistance(vec3 p)  for the ambient occlusion: the store alone when it is filled
+//   float occlusionDistance(vec3 p)  for the ambient occlusion: the scene itself (see there)
 
 #define BAKED_DISTANCE
 
@@ -101,7 +101,9 @@ float shadowDistance(vec3 p, out bool measured)
    return map(p);
 }
 
+// the ambient occlusion computes the scene itself: its samples lie within a few millimetres of the surface, where the
+// store's small error near curved surfaces showed as fine stripes in the shading. It costs about 5-10 % of a frame.
 float occlusionDistance(vec3 p)
 {
-   return bakeEnabled() ? bakedDistance(p) : map(p);
+   return map(p);
 }

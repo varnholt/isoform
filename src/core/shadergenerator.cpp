@@ -1,5 +1,6 @@
 #include "core/shadergenerator.h"
 #include "core/outlinecurve.h"
+#include "core/skeleton.h"
 
 #include <glm/mat3x3.hpp>
 #include <glm/mat4x4.hpp>
@@ -39,6 +40,8 @@ constexpr auto full_precision = 9;     // digits that always give back the same 
 // let the box cut into the object
 constexpr auto bounds_padding_fraction = 0.02f;
 constexpr auto bounds_padding_mm = 0.01f;
+constexpr int grid_cells = 12;              // a point list's grid of pieces, along its longer side (outlinecurve::pieceGrid)
+constexpr std::size_t grid_entries = 2048;  // piece indices a live point list keeps room for in its grid
 // the cost view's counters (COST_VIEW, see ViewportSettings::cost_stage)
 constexpr auto cost_declarations =
    "#ifdef COST_VIEW\n"
@@ -58,11 +61,49 @@ constexpr auto point_list_piece_code = R"(int pointListPieceCount(int list)
 
 void pointListPiece(int list, int i, out vec2 start, out vec2 tangent, out vec2 end, out vec3 bound)
 {
-   int k = int(SOURCE[list + 1] + 0.5) + 1 + 9 * i;
+   int k = int(SOURCE[list + 1] + 0.5) + 2 + 9 * i;
    start = vec2(SOURCE[k], SOURCE[k + 1]);
    tangent = vec2(SOURCE[k + 2], SOURCE[k + 3]);
    end = vec2(SOURCE[k + 4], SOURCE[k + 5]);
    bound = vec3(SOURCE[k + 6], SOURCE[k + 7], SOURCE[k + 8]);
+}
+
+// the pieces to read for x (outlinecurve::pieceGrid): returns how many and sets where their indices start, or returns
+// -1 when x is outside the grid and every piece has to be read
+int pointListCell(int list, vec2 x, out int first)
+{
+   int g = int(SOURCE[int(SOURCE[list + 1] + 0.5) + 1] + 0.5);
+   first = 0;
+   int columns = int(SOURCE[g + 3] + 0.5);
+   vec2 c = floor((x - vec2(SOURCE[g], SOURCE[g + 1])) * SOURCE[g + 2]);
+   if ((columns == 0) || (c.x < 0.0) || (c.y < 0.0) || (c.x >= float(columns)) || (c.y >= SOURCE[g + 4]))
+   {
+      return -1;
+   }
+   int cell = g + 5 + 2 * (int(c.y) * columns + int(c.x));
+   first = int(SOURCE[cell] + 0.5);
+   return int(SOURCE[cell + 1] + 0.5);
+}
+
+int pointListCellPiece(int k)
+{
+   return int(SOURCE[k] + 0.5);
+}
+
+)";
+
+// a skeleton's links, built from its balls on the CPU (skeleton::links) with a bounding sphere each
+constexpr auto ball_list_code = R"(int ballListLinkCount(int list)
+{
+   return int(SOURCE[list] + 0.5);
+}
+
+void ballListLink(int list, int i, out vec4 a, out vec4 b, out vec4 bound)
+{
+   int k = list + 1 + 12 * i;
+   a = vec4(SOURCE[k], SOURCE[k + 1], SOURCE[k + 2], SOURCE[k + 3]);
+   b = vec4(SOURCE[k + 4], SOURCE[k + 5], SOURCE[k + 6], SOURCE[k + 7]);
+   bound = vec4(SOURCE[k + 8], SOURCE[k + 9], SOURCE[k + 10], SOURCE[k + 11]);
 }
 
 )";
@@ -639,7 +680,7 @@ private:
    /// \brief returns the helpers that read point lists: from P[] in Live mode, from a constant array in Baked mode.
    std::string pointListCode() const
    {
-      if (!_uses_point_lists)
+      if (!_uses_point_lists && !_uses_ball_lists)
       {
          return {};
       }
@@ -656,10 +697,17 @@ private:
          source = "point_lists";
          code += "const float point_lists[" + size + "] = float[" + size + "](" + joined(numbers) + ");\n\n";
       }
-      code += "int pointListCount(int list)\n{\n   return int(" + source + "[list] + 0.5);\n}\n\n";
-      code += "vec3 pointListPoint(int list, int i)\n{\n   int k = list + 2 + 3 * i;\n   return vec3(" + source + "[k], " + source +
-              "[k + 1], " + source + "[k + 2]);\n}\n\n";
-      code += std::regex_replace(std::string(point_list_piece_code), std::regex("SOURCE"), source);
+      if (_uses_point_lists)
+      {
+         code += "int pointListCount(int list)\n{\n   return int(" + source + "[list] + 0.5);\n}\n\n";
+         code += "vec3 pointListPoint(int list, int i)\n{\n   int k = list + 2 + 3 * i;\n   return vec3(" + source + "[k], " + source +
+                 "[k + 1], " + source + "[k + 2]);\n}\n\n";
+         code += std::regex_replace(std::string(point_list_piece_code), std::regex("SOURCE"), source);
+      }
+      if (_uses_ball_lists)
+      {
+         code += std::regex_replace(std::string(ball_list_code), std::regex("SOURCE"), source);
+      }
       return code;
    }
 
@@ -689,7 +737,10 @@ private:
       }
       target.resize(pieces_start, 0.0f);
       const auto pieces = outlinecurve::pieces(flat);
+      const auto piece_capacity = live ? static_cast<std::size_t>(pieces_per_point * capacity) : pieces.size();
+      const auto grid_start = pieces_start + 2 + values_per_piece * piece_capacity;
       target.push_back(static_cast<float>(pieces.size()));
+      target.push_back(static_cast<float>(grid_start));
       for (const auto& piece : pieces)
       {
          const auto bound = outlinecurve::boundingCircle(piece);
@@ -698,9 +749,77 @@ private:
             {piece.start.x, piece.start.y, piece.tangent.x, piece.tangent.y, piece.end.x, piece.end.y, bound.x, bound.y, bound.z}
          );
       }
+      target.resize(grid_start, 0.0f);
+      pieceGrid(target, live ? outlinecurve::pieceGrid(pieces, grid_cells) : outlinecurve::PieceGrid{}, live);
+      return std::to_string(first);
+   }
+
+   /// \brief appends a point list's grid of pieces (outlinecurve::pieceGrid): origin, cells per mm, columns and rows,
+   /// per cell where its piece indices start and how many, then the indices. Live mode keeps room for grid_cells
+   /// squared cells and grid_entries indices; a grid that does not fit is left out, as in Baked mode, where exports
+   /// stay small: then every evaluation reads every piece.
+   static void pieceGrid(std::vector<float>& target, const outlinecurve::PieceGrid& grid, bool live)
+   {
+      const auto start = target.size();
+      const auto cells = static_cast<std::size_t>(grid.columns * grid.rows);
+      const auto fits = (grid.entries.size() <= grid_entries);
+      const auto entries_start = start + 5 + 2 * (live ? static_cast<std::size_t>(grid_cells * grid_cells) : cells);
+      target.insert(
+         target.end(),
+         {grid.origin.x, grid.origin.y, 1.0f / grid.cell_size, static_cast<float>(fits ? grid.columns : 0), static_cast<float>(grid.rows)}
+      );
+      if (fits)
+      {
+         for (std::size_t i = 0; i < cells; ++i)
+         {
+            target.push_back(static_cast<float>(entries_start + grid.first[i]));
+            target.push_back(static_cast<float>(grid.count[i]));
+         }
+         target.resize(entries_start, 0.0f);
+         for (const auto entry : grid.entries)
+         {
+            target.push_back(static_cast<float>(entry));
+         }
+      }
       if (live)
       {
-         target.resize(pieces_start + 1 + values_per_piece * static_cast<std::size_t>(pieces_per_point * capacity), 0.0f);
+         target.resize(entries_start + grid_entries, 0.0f);
+      }
+   }
+
+   /// \brief returns the number that starts a ball list: its link count, then per link (skeleton::links) the first
+   /// end and its radius, the second end and its radius, and the bounding sphere. Live mode keeps room for
+   /// max_skeleton_balls links, so editing the balls only changes values, never the code.
+   std::string ballList(const std::vector<SkeletonBall>& balls)
+   {
+      constexpr std::size_t values_per_link = 12;
+      _uses_ball_lists = true;
+      const auto live = (_binding == ParameterBinding::Live);
+      auto& target = live ? _parameters : _baked_points;
+      const auto first = target.size();
+      const auto links = skeleton::links(balls);
+      target.push_back(static_cast<float>(links.size()));
+      for (const auto& link : links)
+      {
+         target.insert(
+            target.end(),
+            {link.a.x,
+             link.a.y,
+             link.a.z,
+             link.ra,
+             link.b.x,
+             link.b.y,
+             link.b.z,
+             link.rb,
+             link.bound.x,
+             link.bound.y,
+             link.bound.z,
+             link.bound.w}
+         );
+      }
+      if (live)
+      {
+         target.resize(first + 1 + values_per_link * static_cast<std::size_t>(max_skeleton_balls), 0.0f);
       }
       return std::to_string(first);
    }
@@ -876,7 +995,8 @@ private:
          case ParameterType::Vec3:
             return vector3(value);
          case ParameterType::Points:
-            break;  // makeCall passes point lists
+         case ParameterType::Balls:
+            break;  // makeCall passes point and ball lists
          case ParameterType::Bool:
          {
             const auto flag = (value.x != 0.0f);
@@ -901,6 +1021,11 @@ private:
          if (spec.type == ParameterType::Points)
          {
             call.arguments += ", " + pointList(instance.points);
+            continue;
+         }
+         if (spec.type == ParameterType::Balls)
+         {
+            call.arguments += ", " + ballList(instance.balls);
             continue;
          }
          const auto value = (i < instance.values.size()) ? instance.values[i] : spec.default_value;
@@ -1560,6 +1685,7 @@ private:
    std::vector<float> _parameters;
    std::vector<float> _baked_points;  //!< Baked mode: the point lists, written as a constant array
    bool _uses_point_lists = false;
+   bool _uses_ball_lists = false;
    std::vector<std::shared_ptr<const std::string>> _images;
    std::vector<std::string> _errors;
    std::vector<std::string> _warnings;

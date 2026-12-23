@@ -1,0 +1,73 @@
+#ifndef SKELETON_H
+#define SKELETON_H
+
+#include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
+#include <vector>
+
+/// \brief one ball of a Skeleton shape (library/primitives/skeleton.glsl), Isoform's answer to ZBrush's ZSpheres.
+///
+/// The balls form a tree: every ball but the first names an earlier ball as its parent, and a tapered round link
+/// joins it to that parent. Parents always come before their children in the list, so a ball's index is larger than
+/// its parent's.
+struct SkeletonBall
+{
+   glm::vec3 position{0.0f};  //!< object space, millimetres
+   float radius = 10.0f;      //!< millimetres
+   int parent = -1;           //!< index of the parent ball, -1 for the root
+
+   bool operator==(const SkeletonBall&) const = default;
+};
+
+/// \brief the fewest and the most balls a skeleton holds. The shader keeps room for the most, so adding or removing
+/// a ball never recompiles.
+constexpr int min_skeleton_balls = 1;
+constexpr int max_skeleton_balls = 128;
+
+/// \brief the Skeleton shape on the CPU: the links the shader measures, and the edits the editor makes.
+namespace skeleton
+{
+/// \brief the smallest radius a ball may have, millimetres.
+constexpr float min_radius = 0.05f;
+
+/// \brief one piece of the surface: a round cone from a (radius ra) to b (radius rb), or a ball when a == b. bound is
+/// a sphere (centre, radius) around it, so the shader can skip links that are farther away than the nearest so far.
+struct Link
+{
+   glm::vec3 a{0.0f};
+   float ra = 0.0f;
+   glm::vec3 b{0.0f};
+   float rb = 0.0f;
+   glm::vec4 bound{0.0f};
+};
+
+/// \brief returns the pieces of the skeleton: a link from every ball to its parent, and a lone ball for a root
+/// without children. A link whose one end ball holds the other becomes that larger ball.
+std::vector<Link> links(const std::vector<SkeletonBall>& balls);
+
+/// \brief returns iq's round cone distance, as the shader computes it.
+float roundCone(const glm::vec3& p, const Link& link);
+
+/// \brief returns the distance from p to the skeleton's surface, as the shader computes it: iq's polynomial smooth
+/// minimum of radius blend (0: a plain union) over the links, started from the nearest link's distance so the result
+/// stays continuous, then raised by a quarter blend so a lone link keeps its exact size.
+float distance(const std::vector<SkeletonBall>& balls, float blend, const glm::vec3& p);
+
+/// \brief keeps a ball list valid: within the ball count limits (a too short list gets the defaults), radii at least
+/// min_radius, and every parent an earlier ball (a wrong parent makes the ball hang from the root, or a root when it
+/// is the first).
+std::vector<SkeletonBall> clampBalls(std::vector<SkeletonBall> balls, const std::vector<SkeletonBall>& defaults);
+
+/// \brief appends a child of parent at position with radius; returns its index, or -1 when the list is full.
+int addChild(std::vector<SkeletonBall>& balls, int parent, const glm::vec3& position, float radius);
+
+/// \brief removes a ball; its children hang from its parent instead. Removing the root makes its first child the new
+/// root and hangs the other children from it. Returns false when the index is wrong or the ball is the last one.
+bool removeBall(std::vector<SkeletonBall>& balls, int index);
+
+/// \brief returns the ball that mirrors this one across the object's X = 0 plane, the ball itself when it sits on
+/// the plane, or -1 when there is none.
+int mirrorOf(const std::vector<SkeletonBall>& balls, int index);
+}  // namespace skeleton
+
+#endif  // SKELETON_H

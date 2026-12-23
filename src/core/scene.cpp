@@ -130,6 +130,10 @@ NodeInstance NodeInstance::fromType(const NodeType& type)
       {
          instance.points = parameter.default_points;
       }
+      if (parameter.type == ParameterType::Balls)
+      {
+         instance.balls = parameter.default_balls;
+      }
    }
    return instance;
 }

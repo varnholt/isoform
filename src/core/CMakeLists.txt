@@ -1,7 +1,8 @@
-# The node library (library/) and the renderer shaders (shaders/) are compiled into the program, so
-# it runs without them. Users can add their own nodes from a folder at run time.
+# The node library (library/), the renderer shaders (shaders/) and the MatCap images
+# (resources/matcaps/) are compiled into the program, so it runs without them.
+# Users can add their own nodes from a folder at run time.
 file(GLOB_RECURSE EMBEDDED_TEXT_FILES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/library/*.glsl
-     ${PROJECT_SOURCE_DIR}/shaders/*.glsl)
+     ${PROJECT_SOURCE_DIR}/shaders/*.glsl ${PROJECT_SOURCE_DIR}/resources/matcaps/*.png)
 set(EMBEDDED_TEXT_SOURCE ${PROJECT_BINARY_DIR}/embedded/embedded_text_files.cpp)
 add_custom_command(
     OUTPUT ${EMBEDDED_TEXT_SOURCE}
@@ -24,6 +25,8 @@ add_library(
     dualcontouring.h
     embeddedfiles.cpp
     embeddedfiles.h
+    matcaps.cpp
+    matcaps.h
     marchingtetrahedra.cpp
     marchingtetrahedra.h
     mesh.cpp
@@ -53,6 +56,8 @@ add_library(
     samplingregion.cpp
     samplingregion.h
     scene.cpp
+    skeleton.cpp
+    skeleton.h
     scene.h
     sculpt.cpp
     sculpt.h

@@ -41,6 +41,16 @@ smoothness and rounding in the point list.
 
 ![Editing the wing outline in the Top view](docs/images/toy_plane_outline.png)
 
+**Block out with a skeleton.** A Skeleton shape (Create panel, Organic) is a tree of balls, like
+ZBrush's ZSpheres: each ball hangs from a parent and a tapered link joins the two, blended by the
+Blend radius. Edit balls in the Modify panel shows them over the model. Drag a ball to grow a child
+out of it, or switch to Move or Radius (Ctrl and Shift do the same while dragging); the ring around
+the picked ball always sizes it. X symmetry mirrors every edit across the object's X = 0 plane. The
+ball list holds exact positions and radii, Add child and Delete. The bear in
+`examples/skeleton_bear.isoform` is one Skeleton shape with 20 balls, plus a nose and two eyes.
+
+![The bear's balls and links in the Front view](docs/images/skeleton_bear_balls.png)
+
 **Paint with material layers.** The hull is dark blue with a cream stripe: a second Basic layer masked
 by height. Each layer has its own look, mask and Space. The Add layer and Material menus
 show each preset on a sphere. The larger sphere in Modify previews all enabled layers together.
@@ -63,14 +73,32 @@ one glass layer. Full shading adds a small refractive shift through the glass.
 
 ![Draft shading on the left, full shading on the right](docs/images/toy_plane_draft_vs_full.png)
 
-**Fast or Full drawing.** Fast, the default in the toolbar, stores the scene's distances once the
-scene stops changing for a moment. Rays then skip quickly through empty space, so big scenes like
-the plane draw about twice as fast. Full computes every part at every step. While you drag, both
-compute exactly. `isoform_cli render` draws Fast too; add `--exact` for Full, or `--cost` for a
-heat map of where the drawing time goes.
+**Stored distances.** Once the scene stops changing for a moment, the viewport stores its distances.
+Rays then skip quickly through empty space, so big scenes like the plane draw about twice as fast,
+and close to surfaces every part is still computed exactly. Until the copy is made, and while you
+drag, everything is computed exactly. `isoform_cli render` draws the same way; `--cost` shows a heat
+map of where the drawing time goes, and `--exact` skips the stored copy, only as a check for tests
+and comparisons.
 
 If the graphics driver builds a wrong shader for a very large scene, the model shows magenta and
 the viewport says so, instead of drawing it black. `isoform_cli render` then fails with a message.
+
+**MatCap display.** The shading list in the toolbar, next to Draft, switches the viewport from Lit (the
+scene's lights and materials) to a MatCap, as in sculpting apps: every surface takes its colour from a
+picture of a lit ball, so the form reads the same in any scene. Pick one of six from their pictures: red
+clay, white clay, grey skin, dark wax, chrome and toon. Tint with material colour keeps each part's colour
+on the ball. M toggles it. MatCap skips shadows, occlusion and glass, so big scenes draw faster: the plane
+about 2.5 times faster than full shading. `isoform_cli render` takes `--matcap <name>` and `--matcap-tint`.
+The pictures are drawn by `tools/make_matcaps.py`.
+
+![Full shading, the red clay MatCap, and white clay tinted with the materials](docs/images/toy_plane_matcap.png)
+
+**Surface noise.** The Surface Noise modifier moves a surface in and out by 3D noise, for skin, stone or
+cast textures without modelling them. Choose value, gradient or cell noise, a scale (the size of one noise
+cell) and a strength in millimetres, up to six octaves of finer detail and a seed. A negative strength
+turns bumps into dents. `examples/noise_demo.isoform` shows the three kinds.
+
+![Value, gradient and cell noise on three spheres](docs/images/surface_noise.png)
 
 **Light the scene.** The Lights section of the Create panel adds a Sun, an Omni or a Spot, named
 after the standard lights of 3ds Max. A new light starts above the middle of the view and shines
@@ -225,12 +253,15 @@ float sdf(vec3 p)
   thin shell (Shell modifier), so what sits inside stays its own surface. Older four-argument
   `Look` constructors default to zero transmission.
 - Profiles (`library/profiles`, user folder `nodes/profiles`) define `float sdf2d(vec2 p)` in the XY plane.
-- Parameter types: `float vec2 vec3 bool points`. A `points` parameter (at most one per node) is a list of
+- Parameter types: `float vec2 vec3 bool points balls`. A `points` parameter (at most one per node) is a list of
   3 to 32 points with x, y and a rounding radius; its defaults are the numbers of each point in turn
   (`// @param points points length 0 0 0  10 0 2  5 8 0`). In GLSL it arrives as an `int`: read it with
   `pointListCount(points)` and `pointListPoint(points, i)` (a `vec3`). Moving, adding or removing points
-  changes values only, so the viewport does not recompile. Units: `length` (mm), `angle` (degrees in the UI, radians
-  in GLSL), `scalar`, `count`, `color`.
+  changes values only, so the viewport does not recompile. A `balls` parameter (at most one per node) is a tree of
+  1 to 128 balls, five numbers each: x, y, z, radius and the index of the parent ball (-1 for the first). It arrives
+  as an `int` too; `ballListLinkCount(balls)` and `ballListLink(balls, i, a, b, bound)` give the links, ends and
+  radii in `a` and `b`, a bounding sphere in `bound` (see `library/primitives/skeleton.glsl`). Units: `length`
+  (mm), `angle` (degrees in the UI, radians in GLSL), `scalar`, `count`, `color`.
 
 ## Building
 

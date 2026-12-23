@@ -25,7 +25,9 @@ enum class ParameterBinding
 ///   - when a node has a points parameter: `int pointListCount(int list)` and `vec3 pointListPoint(int list, int i)`
 ///     (x, y, rounding), and the outline's pieces built from them: `int pointListPieceCount(int list)` and
 ///     `void pointListPiece(int list, int i, out vec2 start, out vec2 tangent, out vec2 end, out vec3 bound)` (bound:
-///     a circle around the piece, centre and radius), reading P[] (in Baked mode the constant array point_lists holds the lists)
+///     a circle around the piece, centre and radius), and the pieces that matter near x: `int pointListCell(int list,
+///     vec2 x, out int first)` with `int pointListCellPiece(int k)` (-1 outside the grid: all pieces), reading P[] (in Baked mode the
+///     constant array point_lists holds the lists)
 ///   - the library functions the scene uses, renamed per node type
 ///   - one distance function and one surface function per visible object
 ///   - `float map(vec3 p)`: signed distance in millimetres at a world point (Z is up)
