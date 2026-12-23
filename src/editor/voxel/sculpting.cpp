@@ -498,7 +498,7 @@ private:
       ImGui::SameLine();
       ImGui::RadioButton("Mask", &mode, static_cast<int>(DragMode::Mask));
       widgets::tooltip(
-         "Dragging paints a mask (also Ctrl in any mode); Alt erases it. Masked parts show dark grey and the "
+         "Dragging paints a mask (also Ctrl in any mode); Alt erases it. Masked parts show dark blue and the "
          "brushes and paint leave them alone"
       );
       ImGui::SameLine();

@@ -22,6 +22,7 @@
 #include "core/shadergenerator.h"
 #include "editor/buildoverlay.h"
 #include "editor/createpanel.h"
+#include "editor/editorextensions.h"
 #include "editor/lighticons.h"
 #include "editor/materialspanel.h"
 #include "editor/modelingtools.h"
@@ -344,6 +345,8 @@ void ViewportPanel::drawContents(EditorContext& context)
    settings.show_grid = context.settings.show_grid;
    settings.grid_spacing_mm = context.settings.grid_spacing_mm;
    settings.selected_object_id = context.document.primary();
+   // the tint would hide the mask and paint of the object being sculpted; its outline still shows the selection
+   settings.tint_selected = (context.active_tool != sculpt_tool_id);
    settings.hovered_object_id = _hovered_id;
    // Moving the camera redraws everything, so it renders at lower resolution. Moving an object or dragging a value
    // keeps full resolution: the picture is what the user aligns by. A focused text field is not a drag.

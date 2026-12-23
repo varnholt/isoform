@@ -40,6 +40,7 @@ struct ViewportSettings
    bool show_grid = true;
    float grid_spacing_mm = 10.0f;  //!< minor lines; every 10th line is drawn stronger
    int selected_object_id = -1;    //!< this object gets a selection outline and tint; -1 for none
+   bool tint_selected = true;      //!< false keeps the selected object's own colours (sculpting shows its mask and paint)
    int hovered_object_id = -1;     //!< this object gets a faint highlight; -1 for none
    float resolution_scale = 1.0f;  //!< below 1 while the user drags, so the view stays fluid
    bool draft = false;             //!< quick shading: no shadows, no ambient occlusion, one extra glass hit

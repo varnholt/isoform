@@ -9,6 +9,7 @@ uniform vec2 u_resolution;
 uniform int u_show_grid;
 uniform float u_grid_spacing;
 uniform int u_selected_id;
+uniform int u_tint_selected;  // 1: the selected object is tinted; 0 keeps its colours, e.g. a sculpt's mask and paint
 uniform int u_hovered_id;
 uniform int u_draft;  // 1: quick shading while modelling (see shadeDraft)
 uniform vec2 u_jitter;  // offset of this sample from the pixel centre, in pixels; the samples are averaged
@@ -231,7 +232,8 @@ void main()
       Surface surface = mapSurface(p);
       object_id = surface.object_id;
       int id = int(round(object_id));
-      if (id == u_selected_id)
+      bool tinted = (id == u_selected_id) && (u_tint_selected != 0);
+      if (tinted)
       {
          surface.color = mix(surface.color, SELECTION_TINT, SELECTION_TINT_AMOUNT);
       }
@@ -244,7 +246,7 @@ void main()
          color = matcapSeeThrough(ro, rd, t, t_max, n, surface, see_through);
          color += see_through * toDisplay(background(rd));
          behind = vec3(see_through);
-         if ((id == u_selected_id) && (u_matcap_tint == 0))
+         if (tinted && (u_matcap_tint == 0))
          {
             color = mix(color, SELECTION_TINT, SELECTION_TINT_AMOUNT);
          }

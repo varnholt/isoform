@@ -134,7 +134,7 @@ shows at strength 1 again while you sculpt on it. Merge moves the selected layer
 it shows; Delete removes it with everything its strokes changed. Double-click a name to rename it.
 
 Masks protect parts of the surface from the brushes, as in ZBrush. Set Drag to Mask (or hold
-Ctrl in any mode) and drag to paint a mask; Alt erases it. Masked parts show dark grey in the
+Ctrl in any mode) and drag to paint a mask; Alt erases it. Masked parts show dark blue in the
 editor. Invert, Blur and Clear change the whole mask; Cavity masks the hollows, Edges the sharp
 creases and ridges, and Facing view the surface that faces you. Masks are saved with the scene.
 
