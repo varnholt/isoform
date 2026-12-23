@@ -69,6 +69,10 @@ std::string tooltipFor(const NodeType& type, bool drag_placement)
    {
       text += "\nDraw its shape point by point: Modify panel, Edit points.";
    }
+   if (type.ballListIndex() >= 0)
+   {
+      text += "\nGrow it ball by ball, like ZSpheres: Modify panel, Edit balls.";
+   }
    if (!type.parameters.empty())
    {
       text += "\n\nParameters:";
