@@ -1,0 +1,44 @@
+#ifndef ANIMATIONCOMMANDS_H
+#define ANIMATIONCOMMANDS_H
+
+#include <glm/vec3.hpp>
+#include <optional>
+#include <string>
+#include <vector>
+
+class NodeLibrary;
+class Scene;
+
+/// \brief what `isoform_cli key` changes in a scene's animation.
+struct KeyRequest
+{
+   int part = 0;                   //!< object id; 0 when only the duration or looping changes
+   std::string target;             //!< see AnimationTrack::target
+   std::vector<std::string> keys;  //!< "time:x" or "time:x,y,z", seconds and the value's units
+   std::string interpolation;      //!< linear, smooth or step; empty keeps the track's
+   std::optional<float> duration;  //!< seconds
+   std::optional<bool> loop;
+   bool clear = false;  //!< removes the part's keys before adding new ones (all its tracks, or the target's)
+};
+
+/// \brief applies a key request to a scene.
+/// \return an empty text, or what is wrong (then the scene may be partly changed)
+std::string applyKeyRequest(Scene& scene, const NodeLibrary& library, const KeyRequest& request);
+
+/// \brief where the camera of a command line Shadertoy export looks from.
+struct ShadertoyCamera
+{
+   std::optional<glm::vec3> target;  //!< millimetres; nothing frames the scene's search box
+   std::optional<float> distance;    //!< millimetres
+   float yaw_degrees = 35.0f;
+   float pitch_degrees = 25.0f;
+};
+
+/// \brief writes a Shadertoy image tab for the scene; an animated scene plays with iTime.
+/// \return an empty text, or what went wrong
+std::string writeShadertoy(const Scene& scene, const NodeLibrary& library, const ShadertoyCamera& camera, const std::string& path);
+
+/// \brief reads a list of numbers separated by commas ("1.5,0,-2"), or nothing.
+std::optional<std::vector<float>> numberList(const std::string& text);
+
+#endif  // ANIMATIONCOMMANDS_H

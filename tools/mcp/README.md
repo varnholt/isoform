@@ -13,6 +13,9 @@ Tools:
   returns the images, their PNG paths, the model size in mm and any problems.
 - `sculpt_part` - converts a part to a sculpt object if needed and runs one brush stroke on it (any of the
   editor's eight brushes, with radius, strength, falloff, invert and symmetry), then saves the scene.
+- `set_keys` - animates a scene: keys on a part's position, rotation, scale, a shape, boolean or modifier parameter,
+  or a Skeleton ball's pose, plus the animation's length and looping. `render_scene` takes a `time` to show a moment.
+- `export_shadertoy` - writes the scene as a Shadertoy image tab; an animated scene plays its keys with `iTime`.
 
 Scenes can be given as a file path or as JSON text. The server's instructions describe the scene format.
 
@@ -31,11 +34,14 @@ Set the `ISOFORM_CLI` environment variable to use another one.
 
 ## The command line tool alone
 
-    isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--json]
+    isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--time s] [--json]
     isoform_cli nodes [--json]
     isoform_cli validate <scene> [--json]
     isoform_cli sculpt <scene> --part <id> --out <scene> [--brush standard] [--stroke "x,y,z;x,y,z"] [--drag x,y,z]
                 [--radius 5] [--strength 0.5] [--falloff smooth] [--invert] [--symmetry xyz] [--resolution mm] [--json]
+    isoform_cli key <scene> --out <scene> [--part <id> --target position --key 0:0,0,0 --key 2:0,0,40] [--interpolation smooth]
+                [--clear] [--duration 2] [--loop on|off] [--json]
+    isoform_cli shadertoy <scene> --out <file.glsl> [--camera-target x,y,z] [--camera-distance mm] [--yaw 35] [--pitch 25] [--json]
 
 It needs an OpenGL 4.5 driver; the window it opens stays hidden. The exit code is 1 when the scene has problems
 or a view shows nothing (the images are still written), 2 for wrong arguments.

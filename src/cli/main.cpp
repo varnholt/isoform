@@ -5,6 +5,8 @@
 //   isoform_cli sculpt <scene> --part <id> --out <scene> [--resolution <mm>] [brush options and strokes, see usage_text]
 //   isoform_cli nodes [--json]
 //   isoform_cli validate <scene> [--json]
+//   isoform_cli key <scene> --out <scene> [--part <id> --target <value> --key <time>:<value> ...] [animation options]
+//   isoform_cli shadertoy <scene> --out <file.glsl> [camera options]
 // Scenes are the editor's files (JSON). Rendering uses the viewport's renderer and generated code on a hidden window.
 
 #include <algorithm>
@@ -26,6 +28,7 @@
 #include "core/revolvemesh.h"
 #include "core/surfacenets.h"
 
+#include "cli/animationcommands.h"
 #include "cli/nodelisting.h"
 #include "cli/offscreencontext.h"
 #include "cli/sceneviews.h"
@@ -64,6 +67,15 @@ constexpr auto usage_text = R"(usage:
     (Move brush). --resolution is the cell size of a new conversion.
   isoform_cli nodes [--json]
   isoform_cli validate <scene> [--json]
+  isoform_cli key <scene> --out <scene> [--part <id> --target <value> --key <time>:<value> [--key ...]]
+      [--interpolation linear|smooth|step] [--clear] [--duration <s>] [--loop on|off] [--json]
+    Sets animation keys. Targets: position, rotation, scale, shape.<parameter>, operation.<parameter>,
+    modifier.<index>.<parameter> (0 is the bottom of the stack), pose.<ball> (a Skeleton ball's rotation, which turns
+    the balls hanging from it). A value is one number or x,y,z, e.g. --key 0:0,0,0 --key 2:0,0,40. --clear removes
+    the part's keys first (only the target's when one is given).
+  isoform_cli shadertoy <scene> --out <file.glsl> [--camera-target x,y,z] [--camera-distance <mm>] [--yaw <deg>] [--pitch <deg>]
+    Writes a Shadertoy image tab. An animated scene plays with iTime.
+render takes --time <s> to show an animated scene at that time.
 Scenes are Isoform scene files (JSON). Z is up, lengths are millimetres, angles degrees.
 --matcap colours every surface from a MatCap image instead of lights and materials (clay_red, white_clay,
 grey_skin, dark_wax, chrome, toon); --matcap-tint tints it with each surface's material colour.
@@ -88,6 +100,9 @@ struct Arguments
    bool json_output = false;
    bool resolution_given = false;
    std::vector<std::pair<std::string, std::string>> sculpt_steps;  //!< brush options and strokes, in the order given
+   KeyRequest key;
+   ShadertoyCamera camera;
+   std::optional<float> time;  //!< render: the animation time to show
 };
 
 std::optional<Arguments> parseArguments(int argc, char** argv)
@@ -108,7 +123,7 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       }
       else if (argument == "--part" &&
                (arguments.command == "revolve-obj" || arguments.command == "profile-obj" || arguments.command == "sdf-obj" ||
-                arguments.command == "sculpt") &&
+                arguments.command == "sculpt" || arguments.command == "key") &&
                has_value)
       {
          const std::string value = argv[++i];
@@ -143,6 +158,60 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
                 (argument == "--symmetry") || (argument == "--stroke") || (argument == "--drag")))
       {
          arguments.sculpt_steps.emplace_back(argument, argv[++i]);
+      }
+      else if ((arguments.command == "key") && has_value && (argument == "--target"))
+      {
+         arguments.key.target = argv[++i];
+      }
+      else if ((arguments.command == "key") && has_value && (argument == "--key"))
+      {
+         arguments.key.keys.emplace_back(argv[++i]);
+      }
+      else if ((arguments.command == "key") && has_value && (argument == "--interpolation"))
+      {
+         arguments.key.interpolation = argv[++i];
+      }
+      else if ((arguments.command == "key") && has_value && (argument == "--duration"))
+      {
+         arguments.key.duration = std::strtof(argv[++i], nullptr);
+      }
+      else if ((arguments.command == "key") && has_value && (argument == "--loop"))
+      {
+         const std::string value = argv[++i];
+         if ((value != "on") && (value != "off"))
+         {
+            return std::nullopt;
+         }
+         arguments.key.loop = (value == "on");
+      }
+      else if ((arguments.command == "key") && (argument == "--clear"))
+      {
+         arguments.key.clear = true;
+      }
+      else if ((arguments.command == "render") && has_value && (argument == "--time"))
+      {
+         arguments.time = std::strtof(argv[++i], nullptr);
+      }
+      else if ((arguments.command == "shadertoy") && has_value && (argument == "--camera-target"))
+      {
+         const auto numbers = numberList(argv[++i]);
+         if (!numbers || (numbers->size() != 3))
+         {
+            return std::nullopt;
+         }
+         arguments.camera.target = glm::vec3((*numbers)[0], (*numbers)[1], (*numbers)[2]);
+      }
+      else if ((arguments.command == "shadertoy") && has_value && (argument == "--camera-distance"))
+      {
+         arguments.camera.distance = std::strtof(argv[++i], nullptr);
+      }
+      else if ((arguments.command == "shadertoy") && has_value && (argument == "--yaw"))
+      {
+         arguments.camera.yaw_degrees = std::strtof(argv[++i], nullptr);
+      }
+      else if ((arguments.command == "shadertoy") && has_value && (argument == "--pitch"))
+      {
+         arguments.camera.pitch_degrees = std::strtof(argv[++i], nullptr);
       }
       else if (argument == "--grid")
       {
@@ -306,6 +375,13 @@ LoadedScene loadAndCheck(const std::string& path, const NodeLibrary& library)
    for (const auto& message : generateSceneCode(result.scene, library, ParameterBinding::Live).errors)
    {
       result.problems.push_back(message);
+   }
+   for (const auto& track : result.scene.animation.tracks)
+   {
+      if (const auto problem = animation::checkTarget(result.scene, library, track.object_id, track.target); !problem.empty())
+      {
+         result.problems.push_back("animation track: " + problem);
+      }
    }
    return result;
 }
@@ -663,6 +739,10 @@ int runRender(const Arguments& arguments, const NodeLibrary& library)
       printProblems(loaded.problems);
       return exit_problems;
    }
+   if (arguments.time)
+   {
+      animation::apply(loaded.scene, library, animation::sceneTime(loaded.scene.animation, *arguments.time));
+   }
 
    std::string error;
    OffscreenContext context;
@@ -747,6 +827,88 @@ int runRender(const Arguments& arguments, const NodeLibrary& library)
       }
    }
    return status;
+}
+
+int runKey(const Arguments& arguments, const NodeLibrary& library)
+{
+   if (arguments.out.empty() || (arguments.parts.size() > 1))
+   {
+      std::fprintf(stderr, "%s", usage_text);
+      return exit_usage;
+   }
+   auto loaded = loadAndCheck(arguments.scene, library);
+   if (!loaded.loaded)
+   {
+      printProblems(loaded.problems);
+      return exit_problems;
+   }
+   KeyRequest request = arguments.key;
+   request.part = arguments.parts.empty() ? 0 : arguments.parts.front();
+   auto problem = applyKeyRequest(loaded.scene, library, request);
+   std::string error;
+   if (problem.empty() && !saveScene(arguments.out, loaded.scene, library, error))
+   {
+      problem = error;
+   }
+   const Animation& animation = loaded.scene.animation;
+   std::size_t keys = 0;
+   for (const auto& track : animation.tracks)
+   {
+      keys += track.keys.size();
+   }
+   if (arguments.json_output)
+   {
+      std::cout << json{{"ok", problem.empty()},
+                        {"problem", problem},
+                        {"tracks", animation.tracks.size()},
+                        {"keys", keys},
+                        {"duration", animation.duration},
+                        {"loop", animation.loop}}
+                      .dump(1)
+                << "\n";
+   }
+   else if (!problem.empty())
+   {
+      std::fprintf(stderr, "%s\n", problem.c_str());
+   }
+   else
+   {
+      std::printf("%zu tracks, %zu keys, %.2f s%s\n", animation.tracks.size(), keys, animation.duration, animation.loop ? ", looping" : "");
+   }
+   return problem.empty() ? EXIT_SUCCESS : exit_problems;
+}
+
+int runShadertoy(const Arguments& arguments, const NodeLibrary& library)
+{
+   if (arguments.out.empty())
+   {
+      std::fprintf(stderr, "%s", usage_text);
+      return exit_usage;
+   }
+   auto loaded = loadAndCheck(arguments.scene, library);
+   if (!loaded.loaded)
+   {
+      printProblems(loaded.problems);
+      return exit_problems;
+   }
+   const auto problem = writeShadertoy(loaded.scene, library, arguments.camera, arguments.out);
+   if (!problem.empty())
+   {
+      std::fprintf(stderr, "%s\n", problem.c_str());
+      return exit_problems;
+   }
+   if (arguments.json_output)
+   {
+      std::cout << json{{"path", arguments.out}, {"animated", !loaded.scene.animation.tracks.empty()}, {"problems", loaded.problems}}.dump(1
+                   )
+                << "\n";
+   }
+   else
+   {
+      printProblems(loaded.problems);
+      std::printf("%s%s\n", arguments.out.c_str(), loaded.scene.animation.tracks.empty() ? "" : " (animated)");
+   }
+   return loaded.problems.empty() ? EXIT_SUCCESS : exit_problems;
 }
 
 // More samples than this would need several gigabytes; the editor's dialog warns at the same size.
@@ -848,8 +1010,9 @@ int runExport(const Arguments& arguments, const NodeLibrary& library)
 int main(int argc, char** argv)
 {
    const auto arguments = parseArguments(argc, argv);
-   const auto needs_scene = arguments && ((arguments->command == "render") || (arguments->command == "export") ||
-                                          (arguments->command == "validate") || (arguments->command == "sculpt"));
+   const auto needs_scene =
+      arguments && ((arguments->command == "render") || (arguments->command == "export") || (arguments->command == "validate") ||
+                    (arguments->command == "sculpt") || (arguments->command == "key") || (arguments->command == "shadertoy"));
    if (!arguments || (needs_scene && arguments->scene.empty()))
    {
       std::fprintf(stderr, "%s", usage_text);
@@ -922,6 +1085,14 @@ int main(int argc, char** argv)
    if (arguments->command == "sculpt")
    {
       return runSculpt(*arguments, library);
+   }
+   if (arguments->command == "key")
+   {
+      return runKey(*arguments, library);
+   }
+   if (arguments->command == "shadertoy")
+   {
+      return runShadertoy(*arguments, library);
    }
    std::fprintf(stderr, "%s", usage_text);
    return exit_usage;

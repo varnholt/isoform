@@ -1,4 +1,4 @@
-"""MCP server (stdio) that lets an agent list Isoform's node types, check a scene and render it to images.
+"""MCP server (stdio) that lets an agent list Isoform's node types, check, animate and render a scene, and export it.
 
 It runs the isoform_cli program, found through the ISOFORM_CLI environment variable or in the build folders of
 this repository. See README.md in this folder.
@@ -49,6 +49,13 @@ The outline profile is a closed loop of 3 to 32 points, each [x, y, rounding]. R
   on each side of the profile plane, otherwise it grows along +Z. Revolve uses x as the distance from the Z axis and
   y as the height, so a vase outline is drawn on the x >= 0 side. A profile lies on XY; rotation_degrees [90, 0, 0]
   stands it upright on XZ (extruding towards -Y), [90, 0, -90] on YZ (extruding towards -X).
+A Skeleton ball is [x, y, z, radius, parent] or, posed, [x, y, z, radius, parent, rx, ry, rz]: the rotation (degrees,
+  X then Y then Z) turns the balls hanging from it about it, so an arm bends at the elbow ball.
+Animation: "animation": {"duration": 2, "loop": true, "tracks": [{"object": 1, "target": "position",
+  "interpolation": "smooth", "keys": [[0, x, y, z], [1.5, x, y, z]]}]}, time in seconds. Targets: position, rotation,
+  scale, shape.<parameter>, operation.<parameter>, modifier.<index>.<parameter> (0 = bottom of the stack), pose.<ball>
+  (ball index from 0). A number parameter's key is [time, value, 0, 0]. Use set_keys rather than writing it by hand;
+  render_scene with time shows a moment, export_shadertoy writes a shader that plays it with iTime.
 Use list_nodes for the node types and their parameters; omitted parameters take their defaults.
 Validate after editing, then render and look at the images."""
 
@@ -119,6 +126,7 @@ def render_scene(
     grid: bool = False,
     matcap: str = "",
     matcap_tint: bool = False,
+    time: float = -1.0,
 ) -> list:
     """Renders a scene with the editor's viewport renderer and returns the images.
 
@@ -129,12 +137,14 @@ def render_scene(
     grid: draw the 10 mm floor grid at Z = 0.
     matcap: colour every surface from a MatCap instead of lights and materials, which shows the form clearly and draws
     faster: clay_red, white_clay, grey_skin, dark_wax, chrome or toon. matcap_tint tints it with the material colours.
+    time: for an animated scene, the moment to show in seconds (negative: the values as saved).
     """
     scene = scene_file(scene_path, scene_json)
     folder = Path(out_dir) if out_dir else Path(tempfile.gettempdir()) / "isoform_mcp" / "renders"
     options = ["--grid"] if grid else []
     options += ["--matcap", matcap] if matcap else []
     options += ["--matcap-tint"] if matcap_tint else []
+    options += ["--time", str(time)] if time >= 0 else []
     _, result = run_cli("render", str(scene), "--out", str(folder), "--views", views, "--size", str(size), *options)
     content = [json.dumps(result, indent=1)]
     for view in result.get("views", []):
@@ -180,6 +190,75 @@ def sculpt_part(
         arguments += ["--stroke", stroke]
     if drag:
         arguments += ["--drag", drag]
+    _, result = run_cli(*arguments)
+    return result
+
+
+@server.tool()
+def set_keys(
+    scene_path: str,
+    out_path: str,
+    part_id: int = 0,
+    target: str = "",
+    keys: list[list[float]] | None = None,
+    interpolation: str = "",
+    clear: bool = False,
+    duration: float = 0.0,
+    loop: str = "",
+) -> dict:
+    """Animates a scene: sets keys on one value of one part and saves the result to out_path.
+
+    target: position, rotation, scale (the part's transform), shape.<parameter>, operation.<parameter>,
+    modifier.<index>.<parameter> (index 0 is the bottom of the stack) or pose.<ball> (a Skeleton ball's rotation, which
+    turns the balls hanging from it; ball index from 0). keys: [[time, value], ...] for a number or
+    [[time, x, y, z], ...] for a vector, time in seconds. interpolation: smooth (default for a new track), linear or
+    step. clear removes the part's keys on that target first (all its keys when target is empty).
+    duration (seconds, 0 keeps it) and loop ("on", "off", "" keeps it) set the whole animation's length and looping.
+    Returns the number of tracks and keys. Check the motion with render_scene(time=...) or export_shadertoy.
+    """
+    arguments = ["key", scene_path, "--out", out_path]
+    if part_id > 0:
+        arguments += ["--part", str(part_id)]
+    if target:
+        arguments += ["--target", target]
+    for key in keys or []:
+        arguments += ["--key", f"{key[0]}:" + ",".join(str(value) for value in key[1:])]
+    if interpolation:
+        arguments += ["--interpolation", interpolation]
+    if clear:
+        arguments.append("--clear")
+    if duration > 0:
+        arguments += ["--duration", str(duration)]
+    if loop:
+        arguments += ["--loop", loop]
+    _, result = run_cli(*arguments)
+    return result
+
+
+@server.tool()
+def export_shadertoy(
+    scene_path: str = "",
+    scene_json: str = "",
+    out_path: str = "",
+    camera_target: str = "",
+    camera_distance: float = 0.0,
+    yaw: float = 35.0,
+    pitch: float = 25.0,
+) -> dict:
+    """Writes the scene as one Shadertoy image tab (GLSL); an animated scene plays its keys with iTime.
+
+    camera_target "x,y,z" in mm and camera_distance in mm frame the view (empty and 0 frame the whole scene); yaw 0
+    looks from the front (-Y), pitch tilts down from above. Sculpt objects cannot go to Shadertoy and are left out.
+    out_path defaults to a temporary file. Returns the path, whether the scene is animated and any problems.
+    """
+    scene = scene_file(scene_path, scene_json)
+    path = out_path or str(Path(tempfile.gettempdir()) / "isoform_mcp" / "shadertoy.glsl")
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    arguments = ["shadertoy", str(scene), "--out", path, "--yaw", str(yaw), "--pitch", str(pitch)]
+    if camera_target:
+        arguments += ["--camera-target", camera_target]
+    if camera_distance > 0:
+        arguments += ["--camera-distance", str(camera_distance)]
     _, result = run_cli(*arguments)
     return result
 
