@@ -2,8 +2,8 @@
 
 Opens the scene, waits until frame <start_frame> (late enough for the shader build), orbits with Alt+middle drag
 for 120 frames, lets go and lets the picture smooth. Prints the frame times while orbiting and while still, and how
-long the still view took to finish smoothing. Set ISOFORM_SNAPSHOT_SYNC=1 to wait for the GPU every frame, so each
-time is the real cost of that frame. ISOFORM_MEASURE_COMMANDS replaces the snapshot commands (default "maximize"; add
+long the still view took to finish smoothing (until five idle frames in a row). Set ISOFORM_SNAPSHOT_SYNC=1 to wait
+for the GPU every frame, so each time is the real cost of that frame. ISOFORM_MEASURE_COMMANDS replaces the snapshot commands (default "maximize"; add
 "zoom" to fill the view with the model).
 
 usage: python tools/measure_orbit.py <isoform.exe> <scene> <output prefix> [start_frame]
@@ -39,9 +39,13 @@ def summary(name, xs):
 summary("orbit", orbit)
 summary("still(accumulating)", still)
 print("frames before orbit (last 5):", [round(x,1) for x in times[start-5:start]])
-# the renderer draws nothing once the still view is smooth, so the draw stage drops to almost nothing
+# the renderer draws nothing once the still view is smooth, so the draw stage drops to almost nothing; expensive
+# frames can alternate with idle ones while boxes are still measured, so the view counts as smooth only after
+# idle_run idle frames in a row
+idle_run = 5
 stages = list(csv.DictReader(open(out + ".txt.stages.csv")))
-smooth = next((i for i in range(end, len(stages)) if float(stages[i]["draw_ms"]) < 0.05), None)
+idle = [float(row["draw_ms"]) < 0.05 for row in stages]
+smooth = next((i for i in range(end, len(stages) - idle_run + 1) if all(idle[i:i + idle_run])), None)
 if smooth is None:
     print("still view: not smooth by the last frame")
 else:
