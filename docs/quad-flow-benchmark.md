@@ -272,3 +272,21 @@ openings into the grips, and evening out makes the left grip's face sizes
 a little less even. The next step is a cross field on the casing
 (aligned with feature lines and the rows) that steers which edges are
 turned and where vertices move, then a field-aligned remesh of the casing.
+
+## Field-aligned casing
+
+Same settings and regions; main, #119 (rows), #127 (evening out), then the
+field-aligned remesh. Images in `docs/images/quad_flow_remesh_*.png`.
+
+| Whole sampled mesh | main | #119 | #127 | field |
+| --- | ---: | ---: | ---: | ---: |
+| Fan vertices (7+ edges) | 732 | 751 | 560 | 278 |
+| Vertices with 9+ edges | 64 | 76 | 10 | 15 |
+| Quad area | 65.6% | 66.5% | 67.3% | 85.3% |
+| Area ratio p95 | 6.13 | 6.08 | 6.12 | 5.20 |
+| Mixed ratio p95 | 8.20 | 8.64 | 8.68 | 7.36 |
+| Corner error p95 | 38.58 | 37.16 | 36.73 | 34.47 |
+| Thin triangles | 76 | 82 | 86 | 142 |
+| Runtime triangles (assembly) | 23,606 | 23,994 | 23,994 | 23,932 |
+
+Screen region (-75 -40 -4 75 40 1): 59 triangles on #127, 345 here.

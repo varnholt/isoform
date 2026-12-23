@@ -209,6 +209,23 @@ public:
    {
       _rows.resize(_surface.p.size(), false);
       markFeatures();
+      // The vertices just outside the rows keep their place too, so the
+      // triangles beside a row keep pairing with each other, not with it.
+      std::vector<bool> beside(_surface.p.size(), false);
+      for (Id v = 0; v < _surface.p.size(); ++v)
+      {
+         if (_rows[v])
+         {
+            for (Id w : _surface.neighbours(v))
+            {
+               beside[w] = true;
+            }
+         }
+      }
+      for (Id v = 0; v < _surface.p.size(); ++v)
+      {
+         _surface.locked[v] = _surface.locked[v] || beside[v];
+      }
    }
 
    // Locked and free vertices the surface has.
@@ -279,7 +296,7 @@ private:
    CrossField _field;
    size_t _vertices = 0;     // free vertices the lattice should have
    std::vector<bool> _rows;  // the rows around openings: never change
-   static constexpr float grade = 0.05f;
+   static constexpr float grade = 0.1f;
    static constexpr float minimumQuality = 0.06f;  // thinner triangles are slivers
 
    bool offSurface(V point) const
