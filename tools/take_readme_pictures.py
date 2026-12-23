@@ -18,6 +18,7 @@ from PIL import Image
 repo = Path(__file__).resolve().parent.parent
 plane = repo / "examples/toy_plane.isoform"
 deck = repo / "examples/steam_deck.isoform"
+bear = repo / "examples/skeleton_bear.isoform"
 
 # object ids in the example scenes
 plane_wings = 45
@@ -26,6 +27,7 @@ plane_bubble = 24
 plane_wing_outline = 35
 plane_hull = 1
 deck_rim_spot = 22
+bear_body = 2
 
 # the part of a maximized viewport the plane fills, for the draft and full shading pair
 plane_crop = (500, 360, 940, 740)
@@ -81,6 +83,7 @@ def main():
             ("toy_plane_outline", plane, {"select": plane_wing_outline, "commands": "top,zoom", "tool": "edit_points"}),
             ("toy_plane_materials", plane, {"select": plane_hull, "panel": "modify:1"}),
             ("steam_deck_lights_editor", deck, {"select": deck_rim_spot, "commands": "front,zoom"}),
+            ("skeleton_bear_balls", bear, {"select": bear_body, "commands": "front,zoom", "tool": "edit_balls"}),
         ]
         for name, scene, options in shots:
             snapshot(editor, folder, name, scene, **options).save(out / f"{name}.png")
