@@ -497,6 +497,7 @@ SceneObject withoutChildren(const SceneObject& object)
    copy.transform = object.transform;
    copy.material = object.material;
    copy.volume = object.volume;
+   copy.sculpt_mask = object.sculpt_mask;
    copy.light = object.light;
    return copy;
 }
@@ -566,6 +567,7 @@ public:
       result.warnings = std::move(_warnings);
       result.volume_object_ids = std::move(_volume_ids);
       result.volumes = std::move(_volumes);
+      result.surface_colors = std::move(_surface_colors);
       return result;
    }
 
@@ -1502,6 +1504,7 @@ private:
          }
          distance_body = (costLive() ? costPartStart(object.id) : std::string()) + "   float d = " + evaluation + ";\n";
          surface_body = "   float shape_d = " + evaluation + ";\n" + lookStatements(object, levels[0], world_to_object) +
+                        (is_volume ? surfaceColorStatements(object, levels[0]) : std::string()) +
                         "   Surface s = Surface(shape_d, look.color, look.roughness, look.metallic, look.emission, look.transmission, " +
                         floatLiteral(static_cast<float>(object.id)) + ");\n";
       }
@@ -1542,7 +1545,7 @@ private:
          addError(object, "the sculpted object has no volume");
          return {};
       }
-      if (_volume_ids.size() >= static_cast<std::size_t>(max_volume_textures))
+      if (_volume_ids.size() + _surface_colors.size() >= static_cast<std::size_t>(max_volume_textures))
       {
          addError(object, "at most " + std::to_string(max_volume_textures) + " sculpted objects can be shown at once");
          return {};
@@ -1557,6 +1560,29 @@ private:
       _volume_ids.push_back(object.id);
       _volumes.push_back(object.volume);
       return name;
+   }
+
+   /// \brief for a voxel object with a mask: declares its colour texture and returns the GLSL statements that tint `look`
+   /// with it; nothing otherwise.
+   std::string surfaceColorStatements(const SceneObject& object, const std::string& point)
+   {
+      const VoxelVolume& volume = *object.volume;
+      if (!object.sculpt_mask.matches(volume) || object.sculpt_mask.empty())
+      {
+         return {};
+      }
+      const int index = static_cast<int>(_surface_colors.size());
+      if (static_cast<int>(_volume_ids.size()) + index >= max_volume_textures)
+      {
+         addError(object, "the mask is not shown: too many sculpted objects in the scene");
+         return {};
+      }
+      const auto name = "colors_" + std::to_string(object.id);
+      _volume_declarations += "layout(binding = " + std::to_string(surfaceColorTextureUnit(index)) + ") uniform sampler3D " + name + ";\n";
+      _surface_colors.push_back({object.id, object.volume, object.sculpt_mask});
+      const std::string coordinate =
+         "((" + point + " - " + vector3(volume.origin) + ") / " + number(volume.cell_size) + " + 0.5) / " + vector3(glm::vec3(volume.size));
+      return "   vec4 tint = texture(" + name + ", " + coordinate + ");\n   look.color = look.color * (1.0 - tint.a) + tint.rgb;\n";
    }
 
    /// \brief GLSL statements that leave the shape's look in `look`, from its material layers bottom to top.
@@ -1699,6 +1725,7 @@ private:
    std::vector<std::shared_ptr<const std::string>> _images;
    std::vector<std::string> _errors;
    std::vector<std::string> _warnings;
+   std::vector<SculptSurfaceColors> _surface_colors;
    std::string _volume_declarations;  //!< the samplers of the sculpted objects, placed before the objects' functions
    std::vector<int> _volume_ids;
    std::vector<std::shared_ptr<const VoxelVolume>> _volumes;

@@ -159,6 +159,9 @@ def sculpt_part(
     layer: str = "",
     layer_strength: float | None = None,
     layer_visible: bool | None = None,
+    mask: str = "",
+    mask_stroke: str = "",
+    mask_erase: bool = False,
 ) -> dict:
     """Sculpts a part like the editor's Sculpt tool and saves the result to out_path.
 
@@ -172,16 +175,24 @@ def sculpt_part(
     layer: sculpt layer the stroke goes into, made when missing ("base" or empty: the sculpt itself, as before).
     A layer shows at strength 1 while it is sculpted; layer_strength (-1..2) and layer_visible are set after the
     stroke, so they also work without a stroke to weaken, exaggerate or hide a layer.
-    Returns the grid size, the time taken, the number of dabs and the part's layers. Render out_path with render_scene to see it.
+    mask (before the stroke, separated by ";", in order): invert, clear, blur, cavity, edges, facing:x,y,z (the surface
+    facing that world direction). mask_stroke: world points along which a mask is painted with the brush's radius and
+    strength (mask_erase: erased instead), also before the stroke. Masked parts are protected from the stroke.
+    Returns the grid size, the time taken, the number of dabs, the part's layers and masked_share (0..1 of the surface). Render out_path with render_scene to see it.
     """
     arguments = ["sculpt", scene_path, "--part", str(part_id), "--out", out_path, "--brush", brush]
     arguments += ["--radius", str(radius), "--strength", str(strength), "--falloff", falloff]
     if resolution > 0:
         arguments += ["--resolution", str(resolution)]
-    if invert:
-        arguments.append("--invert")
     if symmetry:
         arguments += ["--symmetry", symmetry]
+    for operation in filter(None, (part.strip() for part in mask.split(";"))):
+        arguments += ["--mask", operation]
+    if mask_stroke:
+        erase = ["--invert"] if mask_erase else []
+        arguments += erase + ["--mask-stroke", mask_stroke] + erase
+    if invert:
+        arguments.append("--invert")
     if layer:
         arguments += ["--layer", layer]
     if stroke:

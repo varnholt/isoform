@@ -7,6 +7,7 @@
 #include <optional>
 #include <string_view>
 
+#include "core/sculptmask.h"
 #include "core/voxelcodec.h"
 
 namespace
@@ -491,6 +492,10 @@ json objectToJson(const SceneObject& object, const NodeLibrary& library)
          }
          result["sculpt_layers"] = {{"active", layers.active}, {"layers", std::move(list)}};
       }
+      if (object.sculpt_mask.matches(*object.volume) && !object.sculpt_mask.empty())
+      {
+         result["sculpt_mask"] = encodeImage(voxelcodec::encode(sculptmask::toVolume(object.sculpt_mask, *object.volume)));
+      }
    }
    if ((object.kind == SceneObject::Kind::Shape) || (object.kind == SceneObject::Kind::Volume))
    {
@@ -602,6 +607,16 @@ bool objectFromJson(const json& data, const NodeLibrary& library, SceneObject& o
       {
          error = "the sculpt layers of \"" + object.name + "\" are damaged";
          return false;
+      }
+      if (const auto mask = data.find("sculpt_mask"); mask != data.end())
+      {
+         const auto values = volumeFromJson(*found, *mask);
+         if (!values)
+         {
+            error = "the mask of \"" + object.name + "\" is damaged";
+            return false;
+         }
+         object.sculpt_mask = sculptmask::fromVolume(*values);
       }
    }
    if ((object.kind == SceneObject::Kind::Shape) || (object.kind == SceneObject::Kind::Volume))

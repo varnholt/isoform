@@ -23,6 +23,8 @@ struct SparseGrid
    glm::ivec3 brick_count{0};
    std::vector<std::shared_ptr<const Brick>> bricks;  //!< brick x fastest, then y, then z; null: every value is T{}
 
+   bool operator==(const SparseGrid&) const = default;  //!< the same bricks, not just the same values
+
    /// \brief returns an empty grid with the bricks of this volume.
    static SparseGrid matching(const VoxelVolume& volume)
    {

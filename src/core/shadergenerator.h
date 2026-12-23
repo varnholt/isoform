@@ -40,6 +40,18 @@ enum class ParameterBinding
 /// Objects with an entry in the bounds map are skipped cheaply while the point is far from their box.
 /// The code has no #version line, so it can be placed into a viewport shader, a compute shader or a Shadertoy tab.
 /// Baked code without sculpted objects is valid GLSL ES 3.00 and GLSL 4.50.
+/// \brief what colours the surface of a voxel object besides its material: its mask (shown darker in the editor).
+/// The generated code reads it from `layout(binding = surfaceColorTextureUnit(i)) uniform sampler3D colors_<id>;`, an
+/// RGBA texture on the volume's grid that holds a colour to add (rgb) and how much of the material's colour it
+/// replaces (a); gpu/volumetextures.h fills it.
+struct SculptSurfaceColors
+{
+   int object_id = 0;
+   std::shared_ptr<const VoxelVolume> volume;  //!< the grid the colours sit on
+   SparseGrid<std::uint8_t> mask;
+   bool operator==(const SculptSurfaceColors&) const = default;
+};
+
 struct GeneratedScene
 {
    std::string code;
@@ -49,6 +61,7 @@ struct GeneratedScene
    std::vector<std::shared_ptr<const std::string>> images;
    std::vector<int> volume_object_ids;                       //!< voxel objects in texture-unit order (Live mode)
    std::vector<std::shared_ptr<const VoxelVolume>> volumes;  //!< their volumes, in the same order
+   std::vector<SculptSurfaceColors> surface_colors;          //!< voxel objects with a mask (Live mode), see surfaceColorTextureUnit
 };
 
 /// \brief the texture unit of the first sculpted object's volume; units below are taken by images and stored distances.
@@ -56,6 +69,13 @@ constexpr int first_volume_texture_unit = 16;
 
 /// \brief the most sculpted objects one scene code can show (desktop GPUs offer 32 texture units per shader stage).
 constexpr int max_volume_textures = 16;
+
+/// \brief the texture unit of the i-th entry of GeneratedScene::surface_colors: they share the sculpted objects' units,
+/// handed out from the top down.
+constexpr int surfaceColorTextureUnit(int i)
+{
+   return first_volume_texture_unit + max_volume_textures - 1 - i;
+}
 
 /// \brief builds the GLSL for the visible part of a scene.
 GeneratedScene

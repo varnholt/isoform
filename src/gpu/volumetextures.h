@@ -26,8 +26,16 @@ public:
    /// \brief uploads the code's volumes that are new or changed and binds them to their texture units.
    void bind(const GeneratedScene& scene);
 
-   /// \brief binds the volumes of these objects in this order, uploading what changed.
-   void bind(const std::vector<int>& object_ids, const std::vector<std::shared_ptr<const VoxelVolume>>& volumes);
+   /// \brief binds the volumes of these objects in this order, and their surface colours, uploading what changed.
+   void bind(
+      const std::vector<int>& object_ids,
+      const std::vector<std::shared_ptr<const VoxelVolume>>& volumes,
+      const std::vector<SculptSurfaceColors>& colors = {}
+   );
+
+   /// \brief shows the masks of sculpted objects (darker) in every picture from now on; the editor does, renders for
+   /// files do not.
+   void setShowMasks(bool show);
 
    /// \brief frees every texture; call before the GL context goes away.
    void release();
@@ -46,7 +54,21 @@ private:
 
    void update(Texture& texture, const VoxelVolume& volume);
 
-   std::unordered_map<int, Texture> _textures;  //!< by object id
+   /// \brief an object's surface colours (SculptSurfaceColors) as an RGBA texture on its volume's grid.
+   struct ColorTexture
+   {
+      unsigned int name = 0;
+      glm::ivec3 size{0};
+      std::vector<std::shared_ptr<const SparseGrid<std::uint8_t>::Brick>> mask;  //!< the mask bricks the texture holds
+      bool shows_mask = false;
+      uint64_t last_use = 0;
+   };
+
+   void update(ColorTexture& texture, const SculptSurfaceColors& colors);
+
+   std::unordered_map<int, Texture> _textures;     //!< by object id
+   std::unordered_map<int, ColorTexture> _colors;  //!< by object id
+   bool _show_masks = false;
    uint64_t _use_counter = 0;
 };
 
