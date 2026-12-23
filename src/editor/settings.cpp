@@ -79,7 +79,6 @@ void Settings::load(const std::filesystem::path& path)
    right_collapsed = json.value("right_collapsed", right_collapsed);
    show_grid = json.value("show_grid", show_grid);
    draft_shading = json.value("draft_shading", draft_shading);
-   fast_rendering = json.value("fast_rendering", fast_rendering);
    matcap_display = json.value("matcap_display", matcap_display);
    matcap = json.value("matcap", matcap);
    matcap = isMatcap(matcap) ? matcap : std::string(matcaps().front().name);
@@ -115,7 +114,6 @@ void Settings::save(const std::filesystem::path& path) const
    json["right_collapsed"] = right_collapsed;
    json["show_grid"] = show_grid;
    json["draft_shading"] = draft_shading;
-   json["fast_rendering"] = fast_rendering;
    json["matcap_display"] = matcap_display;
    json["matcap"] = matcap;
    json["matcap_tint"] = matcap_tint;

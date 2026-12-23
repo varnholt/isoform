@@ -54,6 +54,7 @@ Scenes are Isoform scene files (JSON). Z is up, lengths are millimetres, angles 
 --matcap colours every surface from a MatCap image instead of lights and materials (clay_red, white_clay,
 grey_skin, dark_wax, chrome, toon); --matcap-tint tints it with each surface's material colour.
 Each view is framed tightly to the model; --size is the longer image side, the other follows the model's shape.
+--exact skips the stored distances; it is a check for tests and comparisons, the pictures look the same.
 )";
 
 struct Arguments
