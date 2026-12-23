@@ -4,8 +4,8 @@
 #include <array>
 #include <chrono>
 #include <cmath>
-#include <map>
 #include <glm/gtc/matrix_transform.hpp>
+#include <map>
 
 #include "core/shadergenerator.h"
 #include "gpu/gl.h"
@@ -30,9 +30,9 @@ constexpr float frame_margin = 1.04f;           // a thin border around the mode
 constexpr float max_aspect = 4.0f;              // images of long, thin models stay at most this much wider than tall
 constexpr float field_of_view_degrees = 35.0f;
 constexpr float minimum_radius_mm = 1.0f;
-constexpr int coverage_samples = 48;  // per image side
+constexpr int coverage_samples = 48;    // per image side
 constexpr int cost_sample_spacing = 4;  // every 4th pixel in x and y counts the cost per part: enough, and quick
-constexpr int fit_samples = 96;       // per image side, to find the part of the first picture the model covers
+constexpr int fit_samples = 96;         // per image side, to find the part of the first picture the model covers
 constexpr int fit_passes = 2;
 constexpr glm::vec3 three_quarter_direction{0.75f, -1.0f, 0.65f};
 

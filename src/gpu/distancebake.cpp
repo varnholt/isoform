@@ -29,10 +29,10 @@ constexpr GLuint atlas_unit = 13;
 constexpr GLuint index_unit = 14;
 constexpr GLuint coarse_unit = 15;
 
-constexpr int brick_intervals = 8;                      // samples per brick side minus one; matches both shaders
-constexpr int brick_samples = brick_intervals + 1;      // the local work group size of distancebake.glsl
+constexpr int brick_intervals = 8;                  // samples per brick side minus one; matches both shaders
+constexpr int brick_samples = brick_intervals + 1;  // the local work group size of distancebake.glsl
 constexpr int brick_sample_count = brick_samples * brick_samples * brick_samples;
-constexpr int max_texture_size = 2048;                  // the least GL_MAX_3D_TEXTURE_SIZE OpenGL 4.5 guarantees
+constexpr int max_texture_size = 2048;  // the least GL_MAX_3D_TEXTURE_SIZE OpenGL 4.5 guarantees
 constexpr int max_slots_per_axis = max_texture_size / brick_samples;
 constexpr int max_coarse_cells_per_axis = 512;
 
@@ -121,8 +121,8 @@ struct CoarseGrid
 struct DistanceBake::Impl
 {
    std::unordered_map<std::string, ShaderProgram> programs;  //!< by scene code
-   ProgramBuild build;        //!< a program building in the background (see bake's wait)
-   std::string build_code;    //!< the scene code it is built from
+   ProgramBuild build;                                       //!< a program building in the background (see bake's wait)
+   std::string build_code;                                   //!< the scene code it is built from
    Uniforms uniforms;
    GLuint parameter_buffer = 0;
    GLuint coarse_buffer = 0;
@@ -206,7 +206,9 @@ void DistanceBake::Impl::sampleCoarse(GLuint program, CoarseGrid& grid)
       glUseProgram(0);
       glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
       glGetNamedBufferSubData(
-         coarse_buffer, 0, static_cast<GLsizeiptr>(layer * static_cast<std::size_t>(layers) * sizeof(float)),
+         coarse_buffer,
+         0,
+         static_cast<GLsizeiptr>(layer * static_cast<std::size_t>(layers) * sizeof(float)),
          grid.distances.data() + layer * static_cast<std::size_t>(z)
       );
    }
@@ -342,17 +344,14 @@ bool DistanceBake::bake(const GeneratedScene& scene, const Bounds& box, bool wai
    const auto brick_count = std::max<std::size_t>(bricks.size(), 1);
    glm::ivec3 slots_per_axis;
    slots_per_axis.x = std::min(max_slots_per_axis, static_cast<int>(std::ceil(std::cbrt(static_cast<double>(brick_count)))));
-   slots_per_axis.y = std::min(
-      max_slots_per_axis, static_cast<int>(std::ceil(std::sqrt(static_cast<double>(brick_count) / slots_per_axis.x)))
-   );
+   slots_per_axis.y =
+      std::min(max_slots_per_axis, static_cast<int>(std::ceil(std::sqrt(static_cast<double>(brick_count) / slots_per_axis.x))));
    slots_per_axis.z = static_cast<int>((brick_count + slots_per_axis.x * slots_per_axis.y - 1) / (slots_per_axis.x * slots_per_axis.y));
    _impl->atlas = create3dTexture(GL_R16F, slots_per_axis * brick_samples, GL_LINEAR);
 
    if (!bricks.empty())
    {
-      glNamedBufferData(
-         _impl->brick_buffer, static_cast<GLsizeiptr>(bricks.size() * sizeof(bricks[0])), bricks.data(), GL_DYNAMIC_DRAW
-      );
+      glNamedBufferData(_impl->brick_buffer, static_cast<GLsizeiptr>(bricks.size() * sizeof(bricks[0])), bricks.data(), GL_DYNAMIC_DRAW);
       glBindBufferBase(GL_SHADER_STORAGE_BUFFER, brick_list_binding, _impl->brick_buffer);
       glBindImageTexture(atlas_image_unit, _impl->atlas, 0, GL_TRUE, 0, GL_WRITE_ONLY, GL_R16F);
       glProgramUniform1i(program_id, _impl->uniforms.pass, 1);

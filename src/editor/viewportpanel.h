@@ -102,7 +102,7 @@ private:
    ViewportRenderer _renderer;
    GeneratedScene _bake_scene;  //!< the scene last asked for, to store its distances once it stops changing
    bool _bake_wanted = false;
-   double _bake_after = 0.0;    //!< ImGui time from which the store may be made
+   double _bake_after = 0.0;  //!< ImGui time from which the store may be made
    ReferenceImages _references;
    std::array<OrbitCamera, 4> _cameras;
    int _active = 0;

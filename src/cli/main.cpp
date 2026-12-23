@@ -181,11 +181,13 @@ json costJson(const ViewCost& cost)
    {
       per_top_part.push_back({{"id", part.id}, {"name", part.name}, {"share", part.share}, {"time_share", part.time_share}});
    }
-   return {{"evaluations_per_pixel", evaluations},
-           {"parts_per_pixel", parts},
-           {"parts_image", cost.parts_path.generic_string()},
-           {"per_top_part", per_top_part},
-           {"per_part", per_part}};
+   return {
+      {"evaluations_per_pixel", evaluations},
+      {"parts_per_pixel", parts},
+      {"parts_image", cost.parts_path.generic_string()},
+      {"per_top_part", per_top_part},
+      {"per_part", per_part}
+   };
 }
 
 void printCost(const ViewCost& cost)
@@ -442,15 +444,20 @@ int runRender(const Arguments& arguments, const NodeLibrary& library)
    if (result.bake)
    {
       std::printf(
-         "stored distance field: %zu bricks, samples %.3f mm apart, %.2f s\n", result.bake->bricks, result.bake->sample_spacing_mm,
+         "stored distance field: %zu bricks, samples %.3f mm apart, %.2f s\n",
+         result.bake->bricks,
+         result.bake->sample_spacing_mm,
          result.bake->seconds
       );
    }
    for (const auto& view : result.views)
    {
       std::printf(
-         "%s: %s (model covers %.0f%%, drawn in %.2f s)\n", sceneViewName(view.view), view.path.generic_string().c_str(),
-         view.coverage * percent, view.seconds
+         "%s: %s (model covers %.0f%%, drawn in %.2f s)\n",
+         sceneViewName(view.view),
+         view.path.generic_string().c_str(),
+         view.coverage * percent,
+         view.seconds
       );
       if (view.cost)
       {

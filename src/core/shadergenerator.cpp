@@ -488,18 +488,18 @@ private:
       // b's material shows by weight w; the id follows whichever operand's surface is closer,
       // so clicking a cut face selects the cutter
       std::string code = std::string(costLive() ? cost_declarations : "") +
-         "Surface blendSurfaces(Surface a, Surface b, float d, float w)\n"
-         "{\n"
-         "   Surface s;\n"
-         "   s.distance = d;\n"
-         "   s.color = mix(a.color, b.color, w);\n"
-         "   s.roughness = mix(a.roughness, b.roughness, w);\n"
-         "   s.metallic = mix(a.metallic, b.metallic, w);\n"
-         "   s.emission = mix(a.emission, b.emission, w);\n"
-         "   s.transmission = mix(a.transmission, b.transmission, w);\n"
-         "   s.object_id = (abs(b.distance) < abs(a.distance)) ? b.object_id : a.object_id;\n"
-         "   return s;\n"
-         "}\n\n";
+                         "Surface blendSurfaces(Surface a, Surface b, float d, float w)\n"
+                         "{\n"
+                         "   Surface s;\n"
+                         "   s.distance = d;\n"
+                         "   s.color = mix(a.color, b.color, w);\n"
+                         "   s.roughness = mix(a.roughness, b.roughness, w);\n"
+                         "   s.metallic = mix(a.metallic, b.metallic, w);\n"
+                         "   s.emission = mix(a.emission, b.emission, w);\n"
+                         "   s.transmission = mix(a.transmission, b.transmission, w);\n"
+                         "   s.object_id = (abs(b.distance) < abs(a.distance)) ? b.object_id : a.object_id;\n"
+                         "   return s;\n"
+                         "}\n\n";
 
       if (_bounds != nullptr)
       {
@@ -632,7 +632,8 @@ private:
       const auto live = (_binding == ParameterBinding::Live);
       auto& target = live ? _parameters : _baked_points;
       const auto first = target.size();
-      const int capacity = !live ? count : (outlinecurve::hasHandles(points) ? max_list_points * outlinecurve::bezier_steps : max_list_points);
+      const int capacity =
+         !live ? count : (outlinecurve::hasHandles(points) ? max_list_points * outlinecurve::bezier_steps : max_list_points);
       const auto pieces_start = first + 2 + 3 * static_cast<std::size_t>(capacity);
       target.push_back(static_cast<float>(count));
       target.push_back(static_cast<float>(pieces_start));
