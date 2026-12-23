@@ -48,8 +48,9 @@ std::vector<Link> links(const std::vector<SkeletonBall>& balls);
 /// \brief returns iq's round cone distance, as the shader computes it.
 float roundCone(const glm::vec3& p, const Link& link);
 
-/// \brief returns the distance from p to the skeleton's surface: the links blended with iq's smooth minimum of
-/// radius blend (0: a plain union), as the shader computes it.
+/// \brief returns the distance from p to the skeleton's surface, as the shader computes it: iq's polynomial smooth
+/// minimum of radius blend (0: a plain union) over the links, started from the nearest link's distance so the result
+/// stays continuous, then raised by a quarter blend so a lone link keeps its exact size.
 float distance(const std::vector<SkeletonBall>& balls, float blend, const glm::vec3& p);
 
 /// \brief keeps a ball list valid: within the ball count limits (a too short list gets the defaults), radii at least

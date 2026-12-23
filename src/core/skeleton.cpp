@@ -16,16 +16,6 @@ float dot2(const glm::vec3& v)
    return glm::dot(v, v);
 }
 
-float smoothMin(float a, float b, float k)
-{
-   if (k <= 0.0f)
-   {
-      return std::min(a, b);
-   }
-   const float h = std::max(k - std::abs(a - b), 0.0f) / k;
-   return std::min(a, b) - h * h * k * 0.25f;
-}
-
 glm::vec4 boundingSphere(const skeleton::Link& link)
 {
    const glm::vec3 centre = 0.5f * (link.a + link.b);
@@ -114,12 +104,26 @@ float roundCone(const glm::vec3& p, const Link& link)
 
 float distance(const std::vector<SkeletonBall>& balls, float blend, const glm::vec3& p)
 {
-   float d = 1e9f;
+   std::vector<float> values;
+   float nearest = 1e9f;
    for (const Link& link : links(balls))
    {
-      d = smoothMin(d, roundCone(p, link), blend);
+      values.push_back(roundCone(p, link));
+      nearest = std::min(nearest, values.back());
    }
-   return d;
+   if (blend <= 0.0f)
+   {
+      return nearest;
+   }
+   // the smooth minimum of every link, starting from the nearest one, as the shader does; links farther than blend
+   // from the nearest change nothing, which lets the shader skip them
+   float d = nearest;
+   for (const float value : values)
+   {
+      const float h = std::max(blend - std::abs(d - value), 0.0f) / blend;
+      d = std::min(d, value) - h * h * blend * 0.25f;
+   }
+   return d + 0.25f * blend;
 }
 
 std::vector<SkeletonBall> clampBalls(std::vector<SkeletonBall> balls, const std::vector<SkeletonBall>& defaults)

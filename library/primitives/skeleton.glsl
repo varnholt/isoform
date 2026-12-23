@@ -6,7 +6,8 @@
 // @param blend float length 4 min=0 label="Blend radius"
 // A tree of balls, like ZBrush's ZSpheres: every ball but the first hangs from an earlier ball, and a tapered round
 // link joins the two. Each ball is [x, y, z, radius, parent index]. The links come built from the balls
-// (src/core/skeleton.cpp), each with a sphere around it, and are blended with the smooth minimum of radius blend.
+// (src/core/skeleton.cpp), each with a sphere around it, so links out of reach are not measured. Links within the
+// blend radius of the nearest one are blended with iq's polynomial smooth minimum.
 
 // iq's round cone from a.xyz (radius a.w) to b.xyz (radius b.w); a ball when the ends are the same point
 float skeletonRoundCone(vec3 p, vec4 a, vec4 b)
@@ -39,25 +40,58 @@ float skeletonRoundCone(vec3 p, vec4 a, vec4 b)
    return (sqrt(x2 * a2 * il2) + y * rr) * il2 - a.w;
 }
 
+vec4 skeletonBound(int list, int i)
+{
+   vec4 a;
+   vec4 b;
+   vec4 bound;
+   ballListLink(list, i, a, b, bound);
+   return bound;
+}
+
 float sdf(vec3 p)
 {
    int n = ballListLinkCount(balls);
-   float d = 1e9;
+   // a link's distance lies within its bounding sphere's distance, plus or minus the sphere's radius
+   float m = 1e9;
+   for (int i = 0; i < n; ++i)
+   {
+      vec4 bound = skeletonBound(balls, i);
+      m = min(m, length(p - bound.xyz) + bound.w);
+   }
+   // the nearest link; a link that cannot come nearer than the nearest so far is not measured
    for (int i = 0; i < n; ++i)
    {
       vec4 a;
       vec4 b;
       vec4 bound;
       ballListLink(balls, i, a, b, bound);
-      // farther than the nearest link so far plus the blend: this link changes nothing, so it is not measured
-      if (length(p - bound.xyz) - bound.w >= d + blend)
+      if (length(p - bound.xyz) - bound.w < m)
       {
-         continue;
+         m = min(m, skeletonRoundCone(p, a, b));
       }
-      float link = skeletonRoundCone(p, a, b);
-      // iq's polynomial smooth minimum, as smin in shaders/sdf.glsl
-      float h = (blend > 0.0) ? (max(blend - abs(d - link), 0.0) / blend) : 0.0;
-      d = min(d, link) - h * h * blend * 0.25;
    }
-   return d;
+   if (blend <= 0.0)
+   {
+      return m;
+   }
+   // iq's polynomial smooth minimum of every link within the blend radius of the nearest one, nearest included,
+   // starting from the nearest distance. The start takes no order of the links: where two links swap places as the
+   // nearest the result stays the same, and a link that comes within reach starts with no effect. The nearest link
+   // blended with itself lowers the distance by a quarter blend, which the end gives back.
+   float d = m;
+   for (int i = 0; i < n; ++i)
+   {
+      vec4 a;
+      vec4 b;
+      vec4 bound;
+      ballListLink(balls, i, a, b, bound);
+      if (length(p - bound.xyz) - bound.w < m + blend)
+      {
+         float link = skeletonRoundCone(p, a, b);
+         float h = max(blend - abs(d - link), 0.0) / blend;
+         d = min(d, link) - h * h * blend * 0.25;
+      }
+   }
+   return d + 0.25 * blend;
 }
