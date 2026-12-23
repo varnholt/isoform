@@ -1,9 +1,10 @@
 #include "core/sculpt.h"
 
+#include "core/parallelfor.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <execution>
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
 #include <glm/vector_relational.hpp>
@@ -70,9 +71,7 @@ void forEachSlice(int first, int last, const Work& work)
    {
       return;
    }
-   std::vector<int> slices(static_cast<std::size_t>(last - first + 1));
-   std::iota(slices.begin(), slices.end(), first);
-   std::for_each(std::execution::par, slices.begin(), slices.end(), work);
+   parallelFor(static_cast<std::size_t>(last - first + 1), [&](std::size_t i) { work(first + static_cast<int>(i)); });
 }
 
 /// \brief a dense copy of a box of samples plus one sample all around, so a dab reads and writes plain arrays instead

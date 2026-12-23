@@ -1,6 +1,6 @@
 # The node library (library/), the renderer shaders (shaders/) and the MatCap images
-# (resources/matcaps/) are compiled into the program, so it runs without them.
-# Users can add their own nodes from a folder at run time.
+# (resources/matcaps/) are compiled into the program, so it runs without them. Users can add their
+# own nodes from a folder at run time.
 file(GLOB_RECURSE EMBEDDED_TEXT_FILES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/library/*.glsl
      ${PROJECT_SOURCE_DIR}/shaders/*.glsl ${PROJECT_SOURCE_DIR}/resources/matcaps/*.png)
 set(EMBEDDED_TEXT_SOURCE ${PROJECT_BINARY_DIR}/embedded/embedded_text_files.cpp)
@@ -65,6 +65,7 @@ add_library(
     nodetype.h
     outlinecurve.cpp
     outlinecurve.h
+    parallelfor.h
     parameter.cpp
     parameter.h
     printlayout.cpp
