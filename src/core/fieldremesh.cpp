@@ -224,6 +224,7 @@ public:
       }
       for (Id v = 0; v < _surface.p.size(); ++v)
       {
+         _rows[v] = _rows[v] || beside[v];
          _surface.locked[v] = _surface.locked[v] || beside[v];
       }
    }
@@ -264,6 +265,8 @@ public:
          removeSlivers();
          improveTriangles();
       }
+      removeThreeFans();
+      removeSlivers();
       return _report;
    }
 
@@ -295,8 +298,10 @@ private:
    std::unordered_set<uint64_t> _feature;  // edges on feature lines
    CrossField _field;
    size_t _vertices = 0;     // free vertices the lattice should have
-   std::vector<bool> _rows;  // the rows around openings: never change
+   std::vector<bool> _rows;  // the rows around openings and the vertices beside them: never change
    static constexpr float grade = 0.1f;
+   static constexpr float curvedPanel = 0.995f;    // faces turning more make a vertex curved
+   static constexpr float curvedShare = 0.5f;      // curved parts follow the scale only this much
    static constexpr float minimumQuality = 0.06f;  // thinner triangles are slivers
 
    bool offSurface(V point) const
@@ -357,33 +362,45 @@ private:
       }
    }
 
-   // Lattice spacing from the current edge lengths, graded so it grows by at
-   // most `grade` per millimetre, scaled so about `_vertices` free vertices
-   // remain.
+   // Lattice spacing: the spacing of a square grid with the reduction's
+   // vertex density, graded so it grows by at most `grade` per millimetre,
+   // then scaled so about `_vertices` free vertices remain. Flat parts take
+   // the full scale, curved parts only its square root, so broad panels stay
+   // sparse while bends keep their density.
    void sizeField()
    {
       const auto& s = _surface;
       const size_t count = s.p.size();
-      std::vector<float> sum(count, 0.f);
-      std::vector<int> edges(count, 0);
-      forEachEdge(
-         [&](Id a, Id b)
-         {
-            const float length = glm::distance(s.p[a], s.p[b]);
-            sum[a] += length;
-            sum[b] += length;
-            ++edges[a];
-            ++edges[b];
-         }
-      );
-      _size.assign(count, 1.f);
-      for (Id v = 0; v < count; ++v)
+      // The spacing of a square grid with the reduction's vertex density, and
+      // whether the surface bends at the vertex.
+      std::vector<float> area(count, 0.f);
+      std::vector<bool> curved(count, false);
+      std::vector<V> first(count, V(0));
+      for (uint32_t t = 0; t < s.faces.size(); ++t)
       {
-         if (edges[v])
+         const V n = glm::normalize(s.normal(t));
+         for (Id v : s.faces[t])
          {
-            _size[v] = sum[v] / float(edges[v]);
+            area[v] += glm::length(s.normal(t)) / 6.f;
+            if (glm::length(first[v]) == 0)
+            {
+               first[v] = n;
+            }
+            else if (glm::dot(first[v], n) < curvedPanel)
+            {
+               curved[v] = true;
+            }
          }
       }
+      std::vector<float> local(count, 1.f);
+      for (Id v = 0; v < count; ++v)
+      {
+         if (area[v] > 0)
+         {
+            local[v] = std::sqrt(area[v]);
+         }
+      }
+      // Spacing grows by at most `grade` per millimetre, before scaling.
       for (int pass = 0; pass < 200; ++pass)
       {
          bool changed = false;
@@ -391,14 +408,14 @@ private:
             [&](Id a, Id b)
             {
                const float limit = grade * glm::distance(s.p[a], s.p[b]);
-               if (_size[a] > _size[b] + limit)
+               if (local[a] > local[b] + limit)
                {
-                  _size[a] = _size[b] + limit;
+                  local[a] = local[b] + limit;
                   changed = true;
                }
-               else if (_size[b] > _size[a] + limit)
+               else if (local[b] > local[a] + limit)
                {
-                  _size[b] = _size[a] + limit;
+                  local[b] = local[a] + limit;
                   changed = true;
                }
             }
@@ -408,44 +425,51 @@ private:
             break;
          }
       }
-      // A square lattice has one point per h * h of area.
-      double points = 0;
-      for (uint32_t t = 0; t < s.faces.size(); ++t)
+      auto build = [&](float factor)
       {
-         const auto& f = s.faces[t];
-         if (free(f[0]) || free(f[1]) || free(f[2]))
+         // Curved parts follow the scale less than flat ones: the reduction
+         // already spent its vertices where the shape bends.
+         for (Id v = 0; v < count; ++v)
          {
-            const float h = (_size[f[0]] + _size[f[1]] + _size[f[2]]) / 3.f;
-            points += 0.5 * glm::length(s.normal(t)) / (h * h);
+            _size[v] = local[v] * (curved[v] ? std::pow(factor, curvedShare) : factor);
          }
-      }
-      const float factor = float(std::sqrt(points / double(std::max<size_t>(_vertices, 1))));
-      for (float& h : _size)
+         // A square lattice has one point per h * h of area.
+         double points = 0;
+         for (uint32_t t = 0; t < s.faces.size(); ++t)
+         {
+            const auto& f = s.faces[t];
+            float h = 0;
+            int corners = 0;
+            for (Id v : f)
+            {
+               if (free(v))
+               {
+                  h += _size[v];
+                  ++corners;
+               }
+            }
+            if (corners)
+            {
+               h /= float(corners);
+               points += corners / 3. * 0.5 * glm::length(s.normal(t)) / (h * h);
+            }
+         }
+         return points;
+      };
+      _size.resize(count);
+      float low = 0.05f, high = 20.f;
+      for (int step = 0; step < 16; ++step)
       {
-         h *= factor;
+         const float middle = std::sqrt(low * high);
+         (build(middle) > double(_vertices) ? low : high) = middle;
       }
+      build(high);
    }
 
    V project(V point) const
    {
       const auto projected = projectToSurface(_grid, point);
       return projected ? *projected : point;
-   }
-
-   // Feature lines and the edges of the rows stay; any other edge, also one
-   // between two locked vertices across the free surface, may be split.
-   bool kept(Id a, Id b) const
-   {
-      if (_feature.contains(key(a, b)))
-      {
-         return true;
-      }
-      if (!_rows[a] || !_rows[b])
-      {
-         return false;
-      }
-      const auto e = _surface.edge(a, b);
-      return !e || (_rows[e->c] || _rows[e->d]);
    }
 
    // Split free edges until they are shorter than about half the lattice spacing.
@@ -471,7 +495,7 @@ private:
                   return;
                }
                const float length = glm::distance(s.p[a], s.p[b]);
-               if (length > 0.3f * (_size[a] + _size[b]))
+               if (length > 0.35f * (_size[a] + _size[b]))
                {
                   edges.push_back({length, a, b});
                }
@@ -598,7 +622,7 @@ private:
             f.directions[v] = glm::normalize(sum[v] - f.normals[v] * glm::dot(f.normals[v], sum[v]));
          }
       }
-      f.smooth(30);
+      f.smooth(10);
    }
 
    // A triangle after a change is acceptable if it turns little, is not a
@@ -892,6 +916,34 @@ private:
       return total;
    }
 
+   // A free vertex with only three triangles is a corner inside a quad once
+   // paired: merge it into one of its neighbours.
+   void removeThreeFans()
+   {
+      auto& s = _surface;
+      for (Id v = 0; v < s.p.size(); ++v)
+      {
+         if (!free(v) || s.around[v].size() != 3)
+         {
+            continue;
+         }
+         for (Id i : s.neighbours(v))
+         {
+            const auto e = s.edge(i, v);
+            const auto ni = s.neighbours(i);
+            const auto nv = s.neighbours(v);
+            if (!e || std::ranges::count_if(ni, [&](Id w) { return std::ranges::find(nv, w) != nv.end(); }) != 2 ||
+                !movable(v, s.p[i], i, s.p[i]))
+            {
+               continue;
+            }
+            s.collapse(i, v, *e);
+            ++_report.collapses;
+            break;
+         }
+      }
+   }
+
    // Merges or turns away the slivers that refining and merging left.
    void removeSlivers()
    {
@@ -1031,7 +1083,7 @@ FieldRemeshReport remeshAlongField(
    // The budget is a ceiling: keep the triangle count the reduction chose.
    const auto budget = int64_t(settings.budget ? std::min(settings.budget, mesh.triangleCount()) : mesh.triangleCount());
    // Vertices beside feature lines and rows rarely all merge: start a little lower.
-   auto target = std::max<int64_t>(16, ((budget - offset) / 2 - int64_t(locked)) * 9 / 10);
+   auto target = std::max<int64_t>(16, ((budget - offset) / 2 - int64_t(locked)) * 7 / 10);
    FieldRemeshReport best;
    std::optional<Mesh> chosen;
    std::vector<bool> chosenSettled;
@@ -1048,14 +1100,14 @@ FieldRemeshReport remeshAlongField(
          chosenSettled = std::move(settled);
          best = report;
       }
-      if (count <= budget && count * 100 >= budget * 97)
+      if (count <= budget && count * 100 >= budget * 95)
       {
          break;
       }
-      // Aim between the two closest attempts; each free vertex costs about
-      // two triangles.
+      // Aim between the two closest attempts, else assume each target vertex
+      // costs about four triangles (merging never catches every vertex).
       tried.emplace_back(target, count);
-      const int64_t goal = budget * 99 / 100;
+      const int64_t goal = budget * 98 / 100;
       std::optional<std::pair<int64_t, int64_t>> below, above;
       for (const auto& t : tried)
       {
@@ -1074,7 +1126,7 @@ FieldRemeshReport remeshAlongField(
       }
       else
       {
-         target = std::max<int64_t>(16, target - (count - goal) / 2);
+         target = std::max<int64_t>(16, target - (count - goal) / 4);
       }
    }
    if (!chosen || stop.stop_requested())

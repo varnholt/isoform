@@ -506,12 +506,11 @@ TEST_CASE(regularizeSurfaceRemovesFans)
    CHECK(before > 0 && fans(mesh) * 2 <= before);
 }
 
-// The surface between feature lines becomes a grid of quads along a smooth
-// cross field. Before, quads only formed where two reduced triangles happened
-// to make one.
+// A curved surface becomes a grid of quads along a smooth cross field.
+// Before, quads only formed where two reduced triangles happened to make one.
 TEST_CASE(fieldRemeshPairsTheSurfaceIntoQuads)
 {
-   const auto grid = fixtureGrid(1, 0.5f, 0.15f);
+   const auto grid = fixtureGrid(0, 0.5f, 0.15f);
    auto result = remesh(grid, {2000, 40, 0, 0.1f, false});
    CHECK(result.has_value());
    if (!result)
