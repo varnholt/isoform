@@ -3,6 +3,7 @@
 //      [--matcap <name>] [--matcap-tint] [--json]
 //   isoform_cli export <scene> --out <file.stl> [--resolution 0.5] [--json]
 //   isoform_cli sculpt <scene> --part <id> --out <scene> [--resolution <mm>] [brush options and strokes, see usage_text]
+//   isoform_cli auto-skeleton <scene> --part <id> --out <scene> [--resolution <mm>] [--max-balls <n>] [--json]
 //   isoform_cli nodes [--json]
 //   isoform_cli validate <scene> [--json]
 // Scenes are the editor's files (JSON). Rendering uses the viewport's renderer and generated code on a hidden window.
@@ -39,6 +40,7 @@
 #include "core/shadergenerator.h"
 #include "core/stlwriter.h"
 #include "gpu/sculptbake.h"
+#include "gpu/skeletonfit.h"
 #include "gpu/volumesampler.h"
 
 namespace
@@ -62,6 +64,9 @@ constexpr auto usage_text = R"(usage:
     Converts the part to a sculpt object (unless it is one), then sculpts it: options apply to the strokes after them,
     --stroke points are world positions near the surface, --drag moves the surface at the stroke's first point
     (Move brush). --resolution is the cell size of a new conversion.
+  isoform_cli auto-skeleton <scene> --part <id> --out <scene> [--resolution <mm>] [--max-balls <n>] [--json]
+    Fits a Skeleton shape (balls joined by tapered links) to the part, so it can be posed: puts it right after the
+    part and hides the part. --resolution is the sampling cell size (default as for sculpt), --max-balls at most 128.
   isoform_cli nodes [--json]
   isoform_cli validate <scene> [--json]
 Scenes are Isoform scene files (JSON). Z is up, lengths are millimetres, angles degrees.
@@ -87,6 +92,7 @@ struct Arguments
    bool matcap_tint = false;
    bool json_output = false;
    bool resolution_given = false;
+   int max_balls = max_skeleton_balls;
    std::vector<std::pair<std::string, std::string>> sculpt_steps;  //!< brush options and strokes, in the order given
 };
 
@@ -108,7 +114,7 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       }
       else if (argument == "--part" &&
                (arguments.command == "revolve-obj" || arguments.command == "profile-obj" || arguments.command == "sdf-obj" ||
-                arguments.command == "sculpt") &&
+                arguments.command == "sculpt" || arguments.command == "auto-skeleton") &&
                has_value)
       {
          const std::string value = argv[++i];
@@ -143,6 +149,10 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
                 (argument == "--symmetry") || (argument == "--stroke") || (argument == "--drag")))
       {
          arguments.sculpt_steps.emplace_back(argument, argv[++i]);
+      }
+      else if ((arguments.command == "auto-skeleton") && (argument == "--max-balls") && has_value)
+      {
+         arguments.max_balls = std::atoi(argv[++i]);
       }
       else if (argument == "--grid")
       {
@@ -644,6 +654,76 @@ int runSculpt(const Arguments& arguments, const NodeLibrary& library)
    return EXIT_SUCCESS;
 }
 
+/// fits a skeleton to a part and saves the scene with the Skeleton shape next to the hidden part
+int runAutoSkeleton(const Arguments& arguments, const NodeLibrary& library)
+{
+   if ((arguments.parts.size() != 1) || arguments.out.empty() || (arguments.max_balls < min_skeleton_balls) ||
+       (arguments.max_balls > max_skeleton_balls))
+   {
+      std::fprintf(stderr, "%s", usage_text);
+      return exit_usage;
+   }
+   auto loaded = loadAndCheck(arguments.scene, library);
+   if (!loaded.loaded)
+   {
+      printProblems(loaded.problems);
+      return exit_problems;
+   }
+   std::string error;
+   OffscreenContext context;
+   VolumeSampler sampler;
+   if (!context.create(error) || !sampler.initialize(error))
+   {
+      std::fprintf(stderr, "%s\n", error.c_str());
+      return exit_problems;
+   }
+   autoskeleton::Settings settings;
+   settings.max_balls = arguments.max_balls;
+   const auto start = std::chrono::steady_clock::now();
+   const auto conversion = convertToSkeleton(
+      sampler, loaded.scene, library, arguments.parts.front(), arguments.resolution_given ? arguments.resolution : 0.0f, settings, error
+   );
+   const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+   if (!conversion)
+   {
+      std::fprintf(stderr, "%s\n", error.c_str());
+      return exit_problems;
+   }
+   if (!saveScene(arguments.out, loaded.scene, library, error))
+   {
+      std::fprintf(stderr, "%s\n", error.c_str());
+      return exit_problems;
+   }
+   const auto& fit = conversion->fit;
+   if (arguments.json_output)
+   {
+      std::cout << json{
+                      {"ok", true},
+                      {"id", conversion->object_id},
+                      {"balls", fit.balls.size()},
+                      {"blend_mm", fit.blend},
+                      {"overlap", fit.overlap},
+                      {"disconnected_parts", fit.disconnected_parts},
+                      {"cell_size_mm", conversion->cell_size},
+                      {"ms", ms},
+                   }
+                      .dump(1)
+                << "\n";
+   }
+   else
+   {
+      std::printf(
+         "skeleton %d: %zu balls, overlap with the part %.0f %%, %d gaps bridged, %.0f ms\n",
+         conversion->object_id,
+         fit.balls.size(),
+         percent * fit.overlap,
+         fit.disconnected_parts,
+         ms
+      );
+   }
+   return EXIT_SUCCESS;
+}
+
 int runRender(const Arguments& arguments, const NodeLibrary& library)
 {
    const auto views = parseViews(arguments.views);
@@ -848,8 +928,9 @@ int runExport(const Arguments& arguments, const NodeLibrary& library)
 int main(int argc, char** argv)
 {
    const auto arguments = parseArguments(argc, argv);
-   const auto needs_scene = arguments && ((arguments->command == "render") || (arguments->command == "export") ||
-                                          (arguments->command == "validate") || (arguments->command == "sculpt"));
+   const auto needs_scene =
+      arguments && ((arguments->command == "render") || (arguments->command == "export") || (arguments->command == "validate") ||
+                    (arguments->command == "sculpt") || (arguments->command == "auto-skeleton"));
    if (!arguments || (needs_scene && arguments->scene.empty()))
    {
       std::fprintf(stderr, "%s", usage_text);
@@ -922,6 +1003,10 @@ int main(int argc, char** argv)
    if (arguments->command == "sculpt")
    {
       return runSculpt(*arguments, library);
+   }
+   if (arguments->command == "auto-skeleton")
+   {
+      return runAutoSkeleton(*arguments, library);
    }
    std::fprintf(stderr, "%s", usage_text);
    return exit_usage;

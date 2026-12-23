@@ -28,6 +28,8 @@ add_library(
     sculptbake.h
     shaderprogram.cpp
     shaderprogram.h
+    skeletonfit.cpp
+    skeletonfit.h
     viewportrenderer.cpp
     viewportrenderer.h
     volumetextures.cpp

@@ -17,6 +17,8 @@ add_custom_command(
 add_library(
     core STATIC
     ${EMBEDDED_TEXT_SOURCE}
+    autoskeleton.cpp
+    autoskeleton.h
     boundsrefinement.cpp
     boundsrefinement.h
     creationsteps.cpp

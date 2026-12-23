@@ -184,6 +184,23 @@ def sculpt_part(
     return result
 
 
+@server.tool()
+def auto_skeleton(scene_path: str, part_id: int, out_path: str, max_balls: int = 128, resolution: float = 0.0) -> dict:
+    """Fits a Skeleton shape (balls joined by tapered links, like ZSpheres) to a part or group, so it can be posed.
+
+    The skeleton goes right after the part, with its placement, operation and material, and the part is hidden.
+    max_balls: at most this many balls (1 to 128). resolution: mm between distance samples; 0 picks about 200 along
+    the longest side. Returns the new object id, the ball count and "overlap": the share of inside both the skeleton
+    and the part among inside either (1 is a perfect fit; limbs fit well, flat plates poorly).
+    The balls are in the scene file under the new object's "shape" values; edit them to pose the model.
+    """
+    arguments = ["auto-skeleton", scene_path, "--part", str(part_id), "--out", out_path, "--max-balls", str(max_balls)]
+    if resolution > 0:
+        arguments += ["--resolution", str(resolution)]
+    _, result = run_cli(*arguments)
+    return result
+
+
 def main():
     server.run()
 

@@ -51,6 +51,17 @@ ball list holds exact positions and radii, Add child and Delete. The bear in
 
 ![The bear's balls and links in the Front view](docs/images/skeleton_bear_balls.png)
 
+**Turn any part into a skeleton.** Edit > Convert to skeleton (also in the toolbar) fits a Skeleton
+shape to the selected part or group, so a model built from primitives or sculpted can be posed ball by
+ball. The fit is plain geometry: balls sit on the middle line of every limb, as thick as the limb
+there, and a ball is only kept where the links between its neighbours would miss the shape. The
+original stays in the scene, hidden, right above the new skeleton, and the log says how much of it
+the skeleton covers. Round, limb-like shapes fit well (the bear: 27 balls, 92 % overlap); flat
+plates such as wings turn lumpy. Agents use `isoform_cli auto-skeleton` or the `auto_skeleton` tool
+of the MCP server.
+
+![The bear converted back into a skeleton: 27 balls](docs/images/auto_skeleton_bear.png)
+
 **Paint with material layers.** The hull is dark blue with a cream stripe: a second Basic layer masked
 by height. Each layer has its own look, mask and Space. The Add layer and Material menus
 show each preset on a sphere. The larger sphere in Modify previews all enabled layers together.
