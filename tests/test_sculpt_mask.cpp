@@ -1,3 +1,4 @@
+#include <glm/common.hpp>
 #include <glm/geometric.hpp>
 #include <memory>
 #include <string>
@@ -7,6 +8,7 @@
 #include "core/scenejson.h"
 #include "core/sculpt.h"
 #include "core/sculptmask.h"
+#include "sculpttesthelpers.h"
 
 namespace
 {
@@ -14,22 +16,7 @@ constexpr float ball_radius = 10.0f;
 
 std::shared_ptr<const VoxelVolume> maskBall()
 {
-   const glm::ivec3 size(64);
-   const glm::vec3 origin(-16.0f);
-   const float cell = 0.5f;
-   std::vector<float> values(static_cast<std::size_t>(size.x) * size.y * size.z);
-   std::size_t i = 0;
-   for (int z = 0; z < size.z; ++z)
-   {
-      for (int y = 0; y < size.y; ++y)
-      {
-         for (int x = 0; x < size.x; ++x)
-         {
-            values[i++] = glm::length(origin + glm::vec3(x, y, z) * cell) - ball_radius;
-         }
-      }
-   }
-   return std::make_shared<const VoxelVolume>(makeVoxelVolume(size, origin, cell, values));
+   return sampledBall(ball_radius, 64, 0.5f);
 }
 }  // namespace
 
@@ -71,7 +58,7 @@ TEST_CASE(sculpt_mask_protects_from_brushes_and_is_saved)
    CHECK((found != nullptr) && found->sculpt_mask.matches(*found->volume));
    if ((found != nullptr) && found->sculpt_mask.matches(*found->volume))
    {
-      const glm::ivec3 sample(52, 32, 32);  // on the +x side
+      const glm::ivec3 sample = glm::ivec3(glm::round((side - found->volume->origin) / found->volume->cell_size));
       CHECK(std::abs(static_cast<int>(found->sculpt_mask.at(sample)) - static_cast<int>(mask.at(sample))) <= 1);
    }
 }
