@@ -135,6 +135,48 @@ def render_scene(
     return content
 
 
+@server.tool()
+def sculpt_part(
+    scene_path: str,
+    part_id: int,
+    out_path: str,
+    brush: str = "standard",
+    stroke: str = "",
+    drag: str = "",
+    radius: float = 5.0,
+    strength: float = 0.5,
+    falloff: str = "smooth",
+    invert: bool = False,
+    symmetry: str = "",
+    resolution: float = 0.0,
+) -> dict:
+    """Sculpts a part like the editor's Sculpt tool and saves the result to out_path.
+
+    A part or group that is not a sculpt object yet is converted first: its subtree is sampled into a grid of
+    distances (resolution: mm between samples; 0 picks about 200 samples along the longest side).
+    brush: standard, clay, inflate, smooth, move, flatten, pinch, dam (Dam Standard).
+    stroke: world points "x,y,z;x,y,z;..." near the surface; dabs are placed along the line through them.
+    drag: Move only, "x,y,z" in mm: grabs the surface at the first stroke point and pulls it by this offset.
+    radius in mm, strength 0..1, falloff: smooth, sharp, flat, linear. invert digs in instead of building up.
+    symmetry: any of "xyz", mirrors every dab across the part's own planes.
+    Returns the grid size, the time taken and the number of dabs. Render out_path with render_scene to see it.
+    """
+    arguments = ["sculpt", scene_path, "--part", str(part_id), "--out", out_path, "--brush", brush]
+    arguments += ["--radius", str(radius), "--strength", str(strength), "--falloff", falloff]
+    if resolution > 0:
+        arguments += ["--resolution", str(resolution)]
+    if invert:
+        arguments.append("--invert")
+    if symmetry:
+        arguments += ["--symmetry", symmetry]
+    if stroke:
+        arguments += ["--stroke", stroke]
+    if drag:
+        arguments += ["--drag", drag]
+    _, result = run_cli(*arguments)
+    return result
+
+
 def main():
     server.run()
 
