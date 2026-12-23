@@ -49,6 +49,7 @@ The outline profile is a closed loop of 3 to 32 points, each [x, y, rounding]. R
   on each side of the profile plane, otherwise it grows along +Z. Revolve uses x as the distance from the Z axis and
   y as the height, so a vase outline is drawn on the x >= 0 side. A profile lies on XY; rotation_degrees [90, 0, 0]
   stands it upright on XZ (extruding towards -Y), [90, 0, -90] on YZ (extruding towards -X).
+add_shadowbox builds a shape from its front, side and top silhouettes (three extruded outlines, intersected).
 Use list_nodes for the node types and their parameters; omitted parameters take their defaults.
 Validate after editing, then render and look at the images."""
 
@@ -180,6 +181,24 @@ def sculpt_part(
         arguments += ["--stroke", stroke]
     if drag:
         arguments += ["--drag", drag]
+    _, result = run_cli(*arguments)
+    return result
+
+
+@server.tool()
+def add_shadowbox(out_path: str, front: str = "", side: str = "", top: str = "", scene_path: str = "", at: str = "") -> dict:
+    """Adds a ShadowBox (as in ZBrush): the shape whose front, side and top silhouettes are the given outlines.
+
+    It becomes a group of three extruded outline shapes, intersected, and is saved to out_path; edit or render it
+    like any other scene. Points are "a,b[,rounding];a,b[,rounding];..." in world mm, rounding -1 smooth, 0 or left
+    out a sharp corner, r > 0 a rounded corner: front is (x, z), side (y, z), top (x, y). A silhouette left empty
+    keeps the default dome (about 40 mm wide, 45 mm high). scene_path: add to this scene; empty starts a new one.
+    at: "x,y,z" for the group's position. Returns the group id and the ids of the three silhouette shapes.
+    """
+    arguments = ["shadowbox"] + ([scene_path] if scene_path else []) + ["--out", out_path]
+    for name, value in (("--front", front), ("--side", side), ("--top", top), ("--at", at)):
+        if value:
+            arguments += [name, value]
     _, result = run_cli(*arguments)
     return result
 

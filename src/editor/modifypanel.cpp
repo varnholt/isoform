@@ -22,6 +22,7 @@
 #include "editor/pointlisteditor.h"
 #include "editor/profileplane.h"
 #include "editor/scenecommands.h"
+#include "editor/shadowboxediting.h"
 #include "editor/skeletonediting.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
@@ -492,6 +493,7 @@ void ModifyPanel::drawStackEntryValues(EditorContext& context, SceneObject& obje
    }
    if (object.kind == SceneObject::Kind::Group)
    {
+      shadowboxediting::drawGroupSection(context, object);
       return;
    }
    if (object.kind == SceneObject::Kind::Volume)
@@ -499,6 +501,7 @@ void ModifyPanel::drawStackEntryValues(EditorContext& context, SceneObject& obje
       drawVolume(context, object);
       return;
    }
+   shadowboxediting::drawSilhouetteNote(context, object);
    const NodeType* type = context.library.find(object.shape.type_id);
    widgets::sectionHeading((type != nullptr) ? type->name.c_str() : "Shape");
    ImGui::PushID("shape");

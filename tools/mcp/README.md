@@ -13,6 +13,7 @@ Tools:
   returns the images, their PNG paths, the model size in mm and any problems.
 - `sculpt_part` - converts a part to a sculpt object if needed and runs one brush stroke on it (any of the
   editor's eight brushes, with radius, strength, falloff, invert and symmetry), then saves the scene.
+- `add_shadowbox` - adds a ShadowBox: a shape built from its front, side and top silhouettes, and saves the scene.
 
 Scenes can be given as a file path or as JSON text. The server's instructions describe the scene format.
 
@@ -36,6 +37,8 @@ Set the `ISOFORM_CLI` environment variable to use another one.
     isoform_cli validate <scene> [--json]
     isoform_cli sculpt <scene> --part <id> --out <scene> [--brush standard] [--stroke "x,y,z;x,y,z"] [--drag x,y,z]
                 [--radius 5] [--strength 0.5] [--falloff smooth] [--invert] [--symmetry xyz] [--resolution mm] [--json]
+    isoform_cli shadowbox [<scene>] --out <scene> [--front "x,z,r;..."] [--side "y,z,r;..."] [--top "x,y,r;..."]
+                [--at x,y,z] [--json]
 
 It needs an OpenGL 4.5 driver; the window it opens stays hidden. The exit code is 1 when the scene has problems
 or a view shows nothing (the images are still written), 2 for wrong arguments.
