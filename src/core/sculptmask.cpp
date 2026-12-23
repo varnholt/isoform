@@ -1,8 +1,9 @@
 #include "core/sculptmask.h"
 
+#include "core/parallelfor.h"
+
 #include <algorithm>
 #include <cmath>
-#include <execution>
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
 #include <numeric>
@@ -47,13 +48,9 @@ template <typename Value>
 Mask filled(const VoxelVolume& volume, const Mask* old, const Value& value)
 {
    Mask result = Mask::matching(volume);
-   std::vector<std::size_t> indices(volume.bricks.size());
-   std::iota(indices.begin(), indices.end(), std::size_t{0});
    const glm::ivec3 count = volume.brickCount();
-   std::for_each(
-      std::execution::par,
-      indices.begin(),
-      indices.end(),
+   parallelFor(
+      volume.bricks.size(),
       [&](std::size_t index)
       {
          const bool held = (old != nullptr) && old->matches(volume) && old->bricks[index];
