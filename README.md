@@ -63,6 +63,15 @@ one glass layer. Full shading adds a small refractive shift through the glass.
 
 ![Draft shading on the left, full shading on the right](docs/images/toy_plane_draft_vs_full.png)
 
+**Fast or Full drawing.** Fast, the default in the toolbar, stores the scene's distances once the
+scene stops changing for a moment. Rays then skip quickly through empty space, so big scenes like
+the plane draw about twice as fast. Full computes every part at every step. While you drag, both
+compute exactly. `isoform_cli render` draws Fast too; add `--exact` for Full, or `--cost` for a
+heat map of where the drawing time goes.
+
+If the graphics driver builds a wrong shader for a very large scene, the model shows magenta and
+the viewport says so, instead of drawing it black. `isoform_cli render` then fails with a message.
+
 **Light the scene.** The Lights section of the Create panel adds a Sun, an Omni or a Spot, named
 after the standard lights of 3ds Max. A new light starts above the middle of the view and shines
 straight down. Lights are scene objects: click their icon in the viewport or their row in the Scene

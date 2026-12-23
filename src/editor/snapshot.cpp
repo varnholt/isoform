@@ -6,6 +6,7 @@
 #include <imgui_internal.h>
 
 #include <algorithm>
+#include <cfloat>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -235,21 +236,23 @@ void Snapshot::replayInput() const
    {
       return;
    }
+   auto& io = ImGui::GetIO();
+   io.ConfigInputTrickleEventQueue = false;
    for (auto it = _input.rbegin(); it != _input.rend(); ++it)
    {
       if (_frames < it->frame)
       {
          continue;
       }
-      auto& io = ImGui::GetIO();
-      io.ConfigInputTrickleEventQueue = false;
       io.AddMousePosEvent(it->x, it->y);
       for (int button = 0; button < 3; ++button)
       {
          io.AddMouseButtonEvent(button, (it->buttons & (1 << button)) != 0);
       }
-      break;
+      return;
    }
+   // without scripted input the real pointer stays out, so wherever it rests it cannot hover a control into the picture
+   io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
 }
 
 void Snapshot::waitForGpu(FrameStage stage) const
