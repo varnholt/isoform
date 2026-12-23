@@ -253,27 +253,6 @@ void Toolbar::draw(EditorContext& context, ViewPreset view, bool viewport_maximi
       "Quick shading for modelling: no shadows, no ambient occlusion, glass as one flat layer. Exports always use full "
       "shading. View > Draft While Dragging uses it only while you drag."
    );
-   ImGui::SameLine();
-   ImGui::SetNextItemWidth(theme::px(unit_field_width));
-   if (ImGui::BeginCombo("##quality", context.settings.fast_rendering ? "Fast" : "Full"))
-   {
-      if (ImGui::Selectable("Fast", context.settings.fast_rendering))
-      {
-         context.settings.fast_rendering = true;
-      }
-      if (ImGui::Selectable("Full", !context.settings.fast_rendering))
-      {
-         context.settings.fast_rendering = false;
-      }
-      ImGui::EndCombo();
-   }
-   if (ImGui::IsItemHovered())
-   {
-      ImGui::SetTooltip(
-         "Fast: away from surfaces, rays read a stored copy of the scene's distances, made once the scene stops changing. "
-         "Full: the scene is computed at every step."
-      );
-   }
    gap();
    ImGui::SameLine();
    ImGui::SetNextItemWidth(theme::px(unit_field_width));
