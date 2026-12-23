@@ -56,6 +56,10 @@ int createShape(
 /// \brief creates an empty group at the same place a shape would go and selects it.
 int createGroup(Document& document, const NodeLibrary& library);
 
+/// \brief creates a ShadowBox (core/shadowbox.h) with the default silhouettes at a world position and selects it.
+/// \return the new group id, or 0 when the library lacks the nodes it needs
+int createShadowBox(Document& document, const NodeLibrary& library, const glm::vec3& world_position);
+
 /// \brief creates a light above the given world point, aiming straight down, and selects it.
 /// \return the new object id
 int createLight(Document& document, LightType type, const glm::vec3& world_position);

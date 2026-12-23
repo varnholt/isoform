@@ -3,6 +3,7 @@
 //      [--matcap <name>] [--matcap-tint] [--json]
 //   isoform_cli export <scene> --out <file.stl> [--resolution 0.5] [--json]
 //   isoform_cli sculpt <scene> --part <id> --out <scene> [--resolution <mm>] [brush options and strokes, see usage_text]
+//   isoform_cli shadowbox [<scene>] --out <scene> [--front ...] [--side ...] [--top ...] [--at x,y,z] [--json]
 //   isoform_cli nodes [--json]
 //   isoform_cli validate <scene> [--json]
 // Scenes are the editor's files (JSON). Rendering uses the viewport's renderer and generated code on a hidden window.
@@ -29,6 +30,7 @@
 #include "cli/nodelisting.h"
 #include "cli/offscreencontext.h"
 #include "cli/sceneviews.h"
+#include "cli/shadowboxcommand.h"
 #include "core/marchingtetrahedra.h"
 #include "core/matcaps.h"
 #include "core/nodelibrary.h"
@@ -62,6 +64,11 @@ constexpr auto usage_text = R"(usage:
     Converts the part to a sculpt object (unless it is one), then sculpts it: options apply to the strokes after them,
     --stroke points are world positions near the surface, --drag moves the surface at the stroke's first point
     (Move brush). --resolution is the cell size of a new conversion.
+  isoform_cli shadowbox [<scene>] --out <scene> [--front <points>] [--side <points>] [--top <points>] [--at x,y,z] [--json]
+    Adds a ShadowBox: the shape whose front, side and top silhouettes are the given outlines (the intersection of
+    three extruded Outline shapes, in a group). Points are "a,b[,rounding];..." with rounding -1 smooth, 0 (or left
+    out) a sharp corner, r > 0 a rounded corner. --front is (x, z), --side (y, z), --top (x, y), all world mm.
+    Silhouettes left out keep the default dome. Without <scene> it starts from an empty scene.
   isoform_cli nodes [--json]
   isoform_cli validate <scene> [--json]
 Scenes are Isoform scene files (JSON). Z is up, lengths are millimetres, angles degrees.
@@ -88,6 +95,7 @@ struct Arguments
    bool json_output = false;
    bool resolution_given = false;
    std::vector<std::pair<std::string, std::string>> sculpt_steps;  //!< brush options and strokes, in the order given
+   ShadowBoxRequest shadowbox;                                     //!< shadowbox only: the silhouettes and placement
 };
 
 std::optional<Arguments> parseArguments(int argc, char** argv)
@@ -143,6 +151,15 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
                 (argument == "--symmetry") || (argument == "--stroke") || (argument == "--drag")))
       {
          arguments.sculpt_steps.emplace_back(argument, argv[++i]);
+      }
+      else if ((arguments.command == "shadowbox") && has_value &&
+               ((argument == "--front") || (argument == "--side") || (argument == "--top") || (argument == "--at")))
+      {
+         std::string& target = (argument == "--front")  ? arguments.shadowbox.front
+                               : (argument == "--side") ? arguments.shadowbox.side
+                               : (argument == "--top")  ? arguments.shadowbox.top
+                                                        : arguments.shadowbox.position;
+         target = argv[++i];
       }
       else if (argument == "--grid")
       {
@@ -922,6 +939,14 @@ int main(int argc, char** argv)
    if (arguments->command == "sculpt")
    {
       return runSculpt(*arguments, library);
+   }
+   if (arguments->command == "shadowbox")
+   {
+      ShadowBoxRequest request = arguments->shadowbox;
+      request.scene = arguments->scene;
+      request.out = arguments->out;
+      request.json_output = arguments->json_output;
+      return runShadowBox(request, library);
    }
    std::fprintf(stderr, "%s", usage_text);
    return exit_usage;

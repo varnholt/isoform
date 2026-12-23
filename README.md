@@ -51,6 +51,17 @@ ball list holds exact positions and radii, Add child and Delete. The bear in
 
 ![The bear's balls and links in the Front view](docs/images/skeleton_bear_balls.png)
 
+**Build from silhouettes.** ShadowBox (Create panel, Structure) builds a shape from how it looks from
+the front, the side and the top, like ZBrush's ShadowBox. It is a group of three Outline shapes, each
+extruded straight through the model and intersected with the others. Select the ShadowBox and pick
+Front, Side or Top in the Modify panel: that silhouette is selected and Edit points starts; draw it in
+the matching view (F, L, T), for example over an image reference. Fit depths makes every extrusion
+reach past the other two again after a silhouette grew a lot. The car in
+`examples/shadowbox_car.isoform` is three silhouettes of 8, 6 and 4 points. Agents use
+`isoform_cli shadowbox` or the `add_shadowbox` tool of the MCP server.
+
+![A car built from three silhouettes](docs/images/shadowbox_car.png)
+
 **Paint with material layers.** The hull is dark blue with a cream stripe: a second Basic layer masked
 by height. Each layer has its own look, mask and Space. The Add layer and Material menus
 show each preset on a sphere. The larger sphere in Modify previews all enabled layers together.
