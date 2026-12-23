@@ -442,6 +442,7 @@ bool renderSceneViews(
       generated.code = "#extension GL_ARB_shader_clock : require\n#define COST_VIEW\n" + generated.code;
    }
    result.generator_messages = generated.errors;
+   result.generator_messages.insert(result.generator_messages.end(), generated.warnings.begin(), generated.warnings.end());
    if (!renderer.setScene(generated))
    {
       error = "the scene shader does not compile:\n" + renderer.compileError();

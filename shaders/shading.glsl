@@ -16,7 +16,7 @@
 //   vec3 toDisplay(vec3 linear)                                 tone map and gamma for the screen
 //   vec3 lightKeyDirection(), lightFillDirection()               the two brightest lights, as directions towards them;
 //                                                               the atmosphere and reflections follow them
-// Lights come from the generated scene code: SceneLight SCENE_LIGHTS[SCENE_LIGHT_COUNT]. A scene without lights
+// Lights come from the generated scene code: sceneLight(i) for i below SCENE_LIGHT_COUNT. A scene without lights
 // keeps the built-in studio key and fill, so older scenes look as they did.
 
 // zero the compiler cannot see through: loops that start here are not unrolled, which keeps big scenes
@@ -68,16 +68,18 @@ vec3 lightKeyDirection()
 {
    for (int i = SHADING_ZERO; i < SCENE_LIGHT_COUNT; i++)
    {
-      if ((SCENE_LIGHTS[i].type == 0) && SCENE_LIGHTS[i].cast_shadows)
+      SceneLight light = sceneLight(i);
+      if ((light.type == 0) && light.cast_shadows)
       {
-         return -SCENE_LIGHTS[i].direction;
+         return -light.direction;
       }
    }
    for (int i = SHADING_ZERO; i < SCENE_LIGHT_COUNT; i++)
    {
-      if (SCENE_LIGHTS[i].type == 0)
+      SceneLight light = sceneLight(i);
+      if (light.type == 0)
       {
-         return -SCENE_LIGHTS[i].direction;
+         return -light.direction;
       }
    }
    return DEFAULT_KEY_DIRECTION;
@@ -89,11 +91,12 @@ vec3 lightFillDirection()
    int seen = 0;
    for (int i = SHADING_ZERO; i < SCENE_LIGHT_COUNT; i++)
    {
-      if (SCENE_LIGHTS[i].type == 0)
+      SceneLight light = sceneLight(i);
+      if (light.type == 0)
       {
          if (seen > 0)
          {
-            return -SCENE_LIGHTS[i].direction;
+            return -light.direction;
          }
          seen++;
       }
@@ -111,10 +114,20 @@ vec3 ambientLight()
    vec3 sum = vec3(0.0);
    for (int i = SHADING_ZERO; i < SCENE_LIGHT_COUNT; i++)
    {
-      sum += SCENE_LIGHTS[i].color * SCENE_LIGHTS[i].intensity;
+      SceneLight light = sceneLight(i);
+      sum += light.color * light.intensity;
    }
    // the sky is lit by the lamps too, but never so much that it flattens the picture
    return clamp(sum * 0.12, vec3(0.22), vec3(1.0));
+}
+
+// Perspective rays spread with distance. Parallel rays instead have a fixed
+// pixel footprint, so the viewport caps their precision scale at the view height.
+float ray_precision_limit = 1e30;
+
+float hitTolerance(float t)
+{
+   return max(RAYMARCH_MIN_HIT, RAYMARCH_HIT_FRACTION * min(t, ray_precision_limit));
 }
 
 float raymarch(vec3 ro, vec3 rd, float t_min, float t_max)
@@ -123,7 +136,7 @@ float raymarch(vec3 ro, vec3 rd, float t_min, float t_max)
    for (int i = 0; i < RAYMARCH_MAX_STEPS; i++)
    {
       float d = marchDistance(ro + rd * t);
-      if (abs(d) < max(RAYMARCH_MIN_HIT, RAYMARCH_HIT_FRACTION * t))
+      if (abs(d) < hitTolerance(t))
       {
          return t;
       }
@@ -139,7 +152,7 @@ float raymarch(vec3 ro, vec3 rd, float t_min, float t_max)
 vec3 sceneNormal(vec3 p, float t)
 {
    // tetrahedron sampling: four map() calls instead of six
-   float e = max(0.0005 * t, 0.001);
+   float e = max(0.0005 * min(t, ray_precision_limit), 0.001);
    // a loop the compiler cannot unroll, so map() is inlined once here instead of four times (iq's trick);
    // the directions are (1,-1,-1), (-1,-1,1), (-1,1,-1), (1,1,1)
    COST_ENTER(2);
@@ -166,11 +179,6 @@ float ambientOcclusion(vec3 p, vec3 n)
    }
    COST_LEAVE;
    return clamp(1.0 - 0.18 * occlusion, 0.0, 1.0);
-}
-
-float hitTolerance(float t)
-{
-   return max(RAYMARCH_MIN_HIT, RAYMARCH_HIT_FRACTION * t);
 }
 
 // where a shadow ray starts: off the surface by more than the stored field may be wrong when it reads only that
@@ -421,7 +429,7 @@ vec3 lightModel(vec3 p, vec3 n, vec3 rd, Surface s, bool draft, float hit_tolera
    {
       for (int i = SHADING_ZERO; i < SCENE_LIGHT_COUNT; i++)
       {
-         SceneLight light = SCENE_LIGHTS[i];
+         SceneLight light = sceneLight(i);
          vec3 to_light;
          float attenuation;
          sampleLight(light, p, to_light, attenuation);

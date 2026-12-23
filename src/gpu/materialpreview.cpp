@@ -1,5 +1,6 @@
 #include "gpu/materialpreview.h"
 
+#include <cmath>
 #include <glm/gtc/matrix_transform.hpp>
 
 #include "core/scene.h"
@@ -15,8 +16,7 @@ constexpr float near_plane_mm = 1.0f;
 constexpr float far_plane_mm = 500.0f;
 const glm::vec3 view_direction{0.45f, -1.0f, 0.55f};
 
-// a scene of one default sphere at the origin wearing the material as its base layer
-Scene makeBallScene(const NodeLibrary& library, const NodeType& material)
+Scene makeBallScene(const NodeLibrary& library, const std::vector<MaterialLayer>& layers)
 {
    Scene scene;
    const NodeType* sphere = library.find("sphere");
@@ -26,17 +26,26 @@ Scene makeBallScene(const NodeLibrary& library, const NodeType& material)
       return scene;
    }
    SceneObject ball = scene.makeShape(*sphere, *operation);
-   MaterialLayer base;
-   base.look = NodeInstance::fromType(material);
-   ball.material.push_back(std::move(base));
+   ball.material = layers;
    scene.insert(std::move(ball), 0, 0);
    return scene;
 }
 
-ViewportCamera makeBallCamera()
+Scene makeBallScene(const NodeLibrary& library, const NodeType& material)
+{
+   MaterialLayer base;
+   base.look = NodeInstance::fromType(material);
+   return makeBallScene(library, {base});
+}
+
+ViewportCamera makeBallCamera(float yaw = 0, float pitch = 0)
 {
    ViewportCamera camera;
-   camera.position = glm::normalize(view_direction) * camera_distance_mm;
+   const auto direction = glm::normalize(view_direction);
+   const float azimuth = std::atan2(direction.y, direction.x) + yaw;
+   const float elevation = std::asin(direction.z) + pitch;
+   camera.position =
+      camera_distance_mm * glm::vec3(std::cos(elevation) * std::cos(azimuth), std::cos(elevation) * std::sin(azimuth), std::sin(elevation));
    camera.view = glm::lookAt(camera.position, glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, 1.0f));
    camera.projection = glm::perspective(glm::radians(field_of_view_degrees), 1.0f, near_plane_mm, far_plane_mm);
    return camera;
@@ -125,4 +134,40 @@ void MaterialPreview::clear()
    }
    _pending.clear();
    _textures.clear();
+}
+
+bool LayerPreview::request(const NodeLibrary& library, const std::vector<MaterialLayer>& layers, std::string& error)
+{
+   if (!_ready)
+   {
+      _ready = _renderer.initialize(error, true, ViewportRenderer::Output::MaterialBall);
+      if (!_ready)
+      {
+         return false;
+      }
+   }
+   const auto scene = generateSceneCode(makeBallScene(library, layers), library, ParameterBinding::Live);
+   if (!scene.errors.empty())
+   {
+      error = scene.errors.front();
+      return false;
+   }
+   return _renderer.requestScene(scene, true);
+}
+
+std::optional<unsigned int> LayerPreview::poll(float yaw, float pitch)
+{
+   const auto result = _renderer.pollScene();
+   if (result && !*result)
+   {
+      return 0;
+   }
+   if (_renderer.sceneBuildProgress().building)
+   {
+      return std::nullopt;
+   }
+   ViewportSettings settings;
+   settings.show_grid = false;
+   _renderer.render(320, 320, makeBallCamera(yaw, pitch), settings);
+   return _renderer.colorTexture();
 }

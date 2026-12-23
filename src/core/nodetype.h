@@ -49,6 +49,8 @@ enum class BooleanMode
 /// helpers of shaders/surface.glsl (noise, fbm, surfaceCurvature, surfaceOcclusion).
 /// Parameters are available inside the entry functions under their own names; the generator passes
 /// them as extra function arguments. Other helper functions in the file must have unique names.
+/// The distance helpers of shaders/sdf.glsl (sdRoundBox2, sdCross2, sdEllipsoid, sdSegment2, extrudeRound, smin,
+/// smax) are part of every scene; use them instead of copying them, and do not redefine them.
 struct NodeType
 {
    std::string id;

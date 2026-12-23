@@ -141,8 +141,7 @@ bool samplePart(
    if (looks.size() > 1)
    {
       auto distances = std::move(grid.values);
-      code.code += "\n#define map(p) (mapSurface(p).object_id)\n";
-      if (!sampler.sample(code, grid, error))
+      if (!sampler.sampleObjectIds(code, grid, error))
       {
          return false;
       }

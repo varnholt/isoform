@@ -354,6 +354,21 @@ json objectToJson(const SceneObject& object, const NodeLibrary& library)
             {"invert_mask", layer.invert_mask},
             {"space", materialSpaceName(layer.space)}
          };
+         const auto& im = layer.image;
+         if (im.bytes)
+         {
+            entry["image"] = {
+               {"data", encodeImage(*im.bytes)},
+               {"name", im.name},
+               {"projection", im.projection},
+               {"width", im.width},
+               {"angle", im.angle},
+               {"x", im.x},
+               {"y", im.y},
+               {"opacity", im.opacity},
+               {"repeat", im.repeat}
+            };
+         }
          if (!layer.mask.type_id.empty())
          {
             entry["mask"] = nodeToJson(layer.mask, library);
@@ -429,6 +444,26 @@ bool objectFromJson(const json& data, const NodeLibrary& library, SceneObject& o
             if (const auto mask = entry.find("mask"); mask != entry.end())
             {
                layer.mask = nodeFromJson(*mask, library);
+            }
+            if (entry.contains("image"))
+            {
+               const auto& image = entry.at("image");
+               auto& im = layer.image;
+               im.bytes = decodeImage(image.at("data").get_ref<const std::string&>());
+               im.name = image.value("name", "Image");
+               im.projection = image.value("projection", 0);
+               im.width = image.value("width", 50.f);
+               im.angle = image.value("angle", 0.f);
+               im.x = image.value("x", 0.f);
+               im.y = image.value("y", 0.f);
+               im.opacity = image.value("opacity", 1.f);
+               im.repeat = image.value("repeat", true);
+               if (!im.bytes || im.projection < 0 || im.projection > 3 || !(im.width >= 0.001f && im.width <= 1000000.f) ||
+                   !(im.opacity >= 0 && im.opacity <= 1))
+               {
+                  error = "Invalid material image";
+                  return false;
+               }
             }
             layer.amount = entry.value("amount", 1.0f);
             layer.invert_mask = entry.value("invert_mask", false);
