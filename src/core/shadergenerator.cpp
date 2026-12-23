@@ -519,7 +519,7 @@ public:
          "float transmission;\n   float object_id;\n};\n\n";
       code += embeddedText("shaders/surface.glsl") + "\n";
       code += embeddedText("shaders/sdf.glsl") + "\n";
-      if (!_images.empty())
+      if (!_images.empty() || _images_left_out)
       {
          code += embeddedText("shaders/image_mapping.glsl") + "\n";
          for (size_t i = 0; i < _images.size(); ++i)
@@ -1605,6 +1605,9 @@ private:
                   _binding == ParameterBinding::Baked ? "Image textures require live rendering"
                                                       : "Image omitted: limit of 14 distinct images reached"
                );
+               // the layer looks as if its picture were blank, so a lit display stays dark instead of glowing white
+               look_call = "imageLook(" + look_call + ", vec3(0.0), 0.0)";
+               _images_left_out = true;
             }
             else
             {
@@ -1687,6 +1690,7 @@ private:
    bool _uses_point_lists = false;
    bool _uses_ball_lists = false;
    std::vector<std::shared_ptr<const std::string>> _images;
+   bool _images_left_out = false;  //!< an image layer was dropped, so the code still needs imageLook
    std::vector<std::string> _errors;
    std::vector<std::string> _warnings;
    std::string _volume_declarations;  //!< the samplers of the sculpted objects, placed before the objects' functions
