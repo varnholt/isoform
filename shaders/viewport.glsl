@@ -12,6 +12,10 @@ uniform int u_selected_id;
 uniform int u_hovered_id;
 uniform int u_draft;  // 1: quick shading while modelling (see shadeDraft)
 uniform vec2 u_jitter;  // offset of this sample from the pixel centre, in pixels; the samples are averaged
+uniform int u_matcap;  // 1: MatCap display, every surface coloured from u_matcap_image by its normal (see matcapColor)
+uniform int u_matcap_tint;  // 1: the MatCap is tinted with each surface's material colour
+uniform mat3 u_view_rotation;  // world to view directions, for the MatCap lookup
+layout(binding = 0) uniform sampler2D u_matcap_image;  // a lit ball seen straight on, sRGB
 
 // Counts the model's pixels whose shading came out NaN or infinite. Only a wrongly compiled program does that, and the
 // GL reports nothing then, so the renderer reads this count to tell the user instead of showing a black model.
@@ -100,6 +104,28 @@ GridCoverage gridCoverage(vec2 ground, float ground_distance, float camera_heigh
    return coverage;
 }
 
+// MatCap display, as in sculpting apps: the colour comes from a picture of a lit ball, looked up where the reflected
+// view ray points, so lights, shadows and materials play no part and the form reads the same in every scene.
+// Returns a display colour, already tone mapped by the picture itself.
+vec3 matcapColor(vec3 rd, vec3 n, vec3 material_color)
+{
+   vec3 view_ray = u_view_rotation * rd;
+   vec3 view_normal = u_view_rotation * n;
+   // a perspective view sees the sides of a part at an angle; reflecting the view ray keeps them from smearing
+   vec3 r = reflect(view_ray, view_normal);
+   float m = 2.0 * sqrt(r.x * r.x + r.y * r.y + (r.z + 1.0) * (r.z + 1.0));
+   vec2 uv = r.xy / max(m, 1e-4) + 0.5;
+   vec3 linear = texture(u_matcap_image, vec2(uv.x, 1.0 - uv.y)).rgb;
+   if (u_matcap_tint != 0)
+   {
+      // keep the ball's light and dark, take the hue from the material; highlights stay white
+      float brightness = dot(linear, vec3(0.2126, 0.7152, 0.0722));
+      vec3 highlight = max(linear - vec3(0.75), vec3(0.0));
+      linear = material_color * brightness * 2.0 + highlight;
+   }
+   return pow(clamp(linear, 0.0, 1.0), vec3(1.0 / 2.2));
+}
+
 // returns true when every component is a number; tests the exponent bits, which fast-math compilers cannot assume away
 bool isFinite(vec3 v)
 {
@@ -165,12 +191,25 @@ void main()
          surface.color = mix(surface.color, SELECTION_TINT, SELECTION_TINT_AMOUNT);
       }
       vec3 behind = vec3(0.0);
-      vec3 lit = shadeHit(ro, rd, t, t_max, n, surface, behind, u_draft != 0);
+      vec3 lit = vec3(0.0);
+      if (u_matcap != 0)
+      {
+         // the MatCap shows the surface as opaque, so the grid stays hidden behind it
+         color = matcapColor(rd, n, surface.color);
+         if ((id == u_selected_id) && (u_matcap_tint == 0))
+         {
+            color = mix(color, SELECTION_TINT, SELECTION_TINT_AMOUNT);
+         }
+      }
+      else
+      {
+         lit = shadeHit(ro, rd, t, t_max, n, surface, behind, u_draft != 0);
+         color = toDisplay(lit + behind * background(rd));
+      }
       if (t_ground >= t)
       {
          grid_weight = behind;
       }
-      color = toDisplay(lit + behind * background(rd));
       if (!isFinite(n) || !isFinite(lit) || !isFinite(behind))
       {
          atomicAdd(shading_failures, 1u);

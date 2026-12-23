@@ -4,6 +4,8 @@
 #include <fstream>
 #include <nlohmann/json.hpp>
 
+#include "core/matcaps.h"
+
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -78,6 +80,10 @@ void Settings::load(const std::filesystem::path& path)
    show_grid = json.value("show_grid", show_grid);
    draft_shading = json.value("draft_shading", draft_shading);
    fast_rendering = json.value("fast_rendering", fast_rendering);
+   matcap_display = json.value("matcap_display", matcap_display);
+   matcap = json.value("matcap", matcap);
+   matcap = isMatcap(matcap) ? matcap : std::string(matcaps().front().name);
+   matcap_tint = json.value("matcap_tint", matcap_tint);
    draft_while_dragging = json.value("draft_while_dragging", draft_while_dragging);
    grid_spacing_mm = json.value("grid_spacing_mm", grid_spacing_mm);
    window_width = json.value("window_width", window_width);
@@ -110,6 +116,9 @@ void Settings::save(const std::filesystem::path& path) const
    json["show_grid"] = show_grid;
    json["draft_shading"] = draft_shading;
    json["fast_rendering"] = fast_rendering;
+   json["matcap_display"] = matcap_display;
+   json["matcap"] = matcap;
+   json["matcap_tint"] = matcap_tint;
    json["draft_while_dragging"] = draft_while_dragging;
    json["grid_spacing_mm"] = grid_spacing_mm;
    json["window_width"] = window_width;
