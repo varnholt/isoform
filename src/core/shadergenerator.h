@@ -63,7 +63,9 @@ constexpr int max_volume_textures = 16;
 enum class GroupLayout
 {
    Tables,    //!< fixed loops read each group's members from a table in P[]: parts of known kinds can come, go and change
-              //!< groups without new code (the editor's viewport)
+              //!< groups without new code
+   Editing,   //!< tables, and the code also holds the standard shapes (box, sphere, ...), so creating the first one needs
+              //!< no new code either (the editor's viewport)
    Unrolled,  //!< every group gets its own straight-line function: faster to draw, but new code on every change of
               //!< structure (one-off renders and measurements)
 };

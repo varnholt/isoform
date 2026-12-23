@@ -312,8 +312,13 @@ TEST_CASE(shaderGeneratorKeepsTheCodeWhenPartsOfAKnownKindComeAndGo)
    CHECK(generateSceneCode(scene, library, ParameterBinding::Live).code == before.code);
 
    // a kind of part the scene did not have yet needs code of its own
-   addShape(scene, library, "torus", "union");
+   addShape(scene, library, "capsule", "union");
    CHECK(generateSceneCode(scene, library, ParameterBinding::Live).code != before.code);
+
+   // except for the standard shapes while editing: they are there before the first one is created
+   const auto editing = generateSceneCode(scene, library, ParameterBinding::Live, nullptr, GroupLayout::Editing);
+   addShape(scene, library, "torus", "union");
+   CHECK(generateSceneCode(scene, library, ParameterBinding::Live, nullptr, GroupLayout::Editing).code == editing.code);
 }
 
 TEST_CASE(shaderGeneratorCoversTheWholeLibrary)

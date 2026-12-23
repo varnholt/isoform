@@ -42,7 +42,9 @@ constexpr auto full_precision = 9;     // digits that always give back the same 
 // let the box cut into the object
 constexpr auto bounds_padding_fraction = 0.02f;
 constexpr auto bounds_padding_mm = 0.01f;
-constexpr std::size_t member_values = 16;   // numbers per member in a group's table (see writeMemberTable)
+constexpr std::size_t member_values = 16;
+constexpr auto standard_category =
+   "Standard Primitives";  // the shapes every viewport program can show   // numbers per member in a group's table (see writeMemberTable)
 constexpr int grid_cells = 12;              // a point list's grid of pieces, along its longer side (outlinecurve::pieceGrid)
 constexpr std::size_t grid_entries = 2048;  // piece indices a live point list keeps room for in its grid
 // a list with Bezier handles has many short pieces and keeps room for this many times as many
@@ -648,7 +650,8 @@ public:
        : _library(library),
          _binding(binding),
          _bounds(bounds),
-         _tables((binding == ParameterBinding::Live) && (groups == GroupLayout::Tables))
+         _tables((binding == ParameterBinding::Live) && (groups != GroupLayout::Unrolled)),
+         _standard_shapes(_tables && (groups == GroupLayout::Editing))
    {
    }
 
@@ -662,6 +665,10 @@ public:
          _parameters.insert(_parameters.end(), {0.0f, 0.0f});
       }
       auto root_call = emitObject(root, CullContext{});
+      if (_standard_shapes)
+      {
+         emitStandardShapes();
+      }
       const auto root_included = root_call.has_value();
       if (_tables && root_included)
       {
@@ -2044,6 +2051,25 @@ private:
       return call;
    }
 
+   /// \brief adds the functions of a new standard shape (box, sphere, ...) as the editor creates
+   /// it, so creating the first one only changes values and does not build a new program.
+   void emitStandardShapes()
+   {
+      const auto* join = _library.find("union");
+      if (join == nullptr)
+      {
+         return;
+      }
+      Scene scratch;
+      for (const auto* type : _library.ofKind(NodeKind::Primitive))
+      {
+         if (type->category == standard_category)
+         {
+            emitObject(scratch.makeShape(*type, *join), CullContext{});
+         }
+      }
+   }
+
    /// \brief emits the look function of a shape, shared with the shapes whose looks differ only in their values.
    /// \brief emits the look function of a shape, shared with the shapes whose looks differ only in their values.
    /// \return the look template and where the shape's values for it start in P[]
@@ -2231,7 +2257,8 @@ private:
 
    const NodeLibrary& _library;
    ParameterBinding _binding;
-   bool _tables = false;  //!< live code whose groups read their members from tables (GroupLayout::Tables)
+   bool _tables = false;           //!< live code whose groups read their members from tables (GroupLayout::Tables)
+   bool _standard_shapes = false;  //!< the code also holds the standard shapes (GroupLayout::Editing)
    const ObjectBoundsMap* _bounds = nullptr;
    // filled lazily while names are handed out, also from const code paths; argument order must not matter
    mutable std::map<std::string, const NodeType*> _used_types;  //!< sorted by id, so the code order depends on structure only
