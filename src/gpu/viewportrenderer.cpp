@@ -19,6 +19,7 @@
 #include "gpu/gl.h"
 #include "gpu/image.h"
 #include "gpu/latestshaderbuild.h"
+#include "gpu/refinementmask.h"
 #include "gpu/shaderprogram.h"
 #include "gpu/volumetextures.h"
 
@@ -48,7 +49,9 @@ constexpr unsigned cost_values_per_part = 2;  // calls and time, see CostPerPart
 constexpr int cost_time_shift = 6;            // the time is counted in units of 2^6 ticks (COST_TIME_SHIFT)
 constexpr GLuint scene_color_unit = 0;
 constexpr GLuint scene_pick_unit = 1;
-constexpr GLuint matcap_unit = 0;  // the scene pass leaves the composite pass's units free; see viewport.glsl
+constexpr GLuint matcap_unit = 0;       // the scene pass leaves the composite pass's units free; see viewport.glsl
+constexpr GLuint first_color_unit = 1;  // the first sample, reused by later ones; see viewport.glsl
+constexpr GLuint first_pick_unit = 12;
 constexpr GLsizei fullscreen_triangle_vertices = 3;
 constexpr int pick_channels = 4;
 
@@ -57,8 +60,8 @@ constexpr int pick_channels = 4;
 // on its own, so every submission stays short.
 constexpr int max_band_pixels = 1 << 16;
 
-// A still view keeps adding samples offset by a fraction of a pixel and averages them, which smooths edges. Each
-// sample is one more raymarch of the whole image, drawn one per editor frame.
+// A still view keeps adding samples offset by a fraction of a pixel and averages them, which smooths edges. The first
+// sample is a raymarch of the whole image; the later ones only of the pixels they can still change (RefinementMask).
 constexpr int samples_per_pixel = 16;
 constexpr float no_hit = -1.0f;
 
@@ -75,6 +78,7 @@ struct SceneUniforms
    GLint hovered_id = -1;
    GLint draft = -1;
    GLint jitter = -1;
+   GLint reuse_first = -1;
    GLint matcap = -1;
    GLint matcap_tint = -1;
    GLint view_rotation = -1;
@@ -101,6 +105,7 @@ struct SceneShader
       uniforms.hovered_id = program.uniformLocation("u_hovered_id");
       uniforms.draft = program.uniformLocation("u_draft");
       uniforms.jitter = program.uniformLocation("u_jitter");
+      uniforms.reuse_first = program.uniformLocation("u_reuse_first");
       uniforms.matcap = program.uniformLocation("u_matcap");
       uniforms.matcap_tint = program.uniformLocation("u_matcap_tint");
       uniforms.view_rotation = program.uniformLocation("u_view_rotation");
@@ -222,6 +227,7 @@ struct ViewTargets
    ViewportSettings last_settings;
    int samples = 0;  //!< averaged into the scene colour since the view last changed
    bool refining = false;
+   RefinementMask refinement;  //!< where samples after the first are drawn
 };
 }  // namespace
 
@@ -307,6 +313,7 @@ struct ViewportRenderer::Impl
    LatestShaderBuild background{startSceneBuild};
    std::vector<float> background_parameters;  //!< parameters for the code being built, uploaded when it is ready
    ShaderProgram composite_program;
+   ShaderProgram refinement_program;  //!< see RefinementMask
    ShaderProgram wire_program;
    GLuint wire_buffer = 0;
    GLsizei wire_count = 0;
@@ -443,6 +450,10 @@ void ViewportRenderer::Impl::resizeTargets(const glm::ivec2& scene, const glm::i
       target.scene_pick = createTexture(GL_RGBA32F, scene.x, scene.y, GL_NEAREST);
       glNamedFramebufferTexture(target.scene_framebuffer, GL_COLOR_ATTACHMENT0, target.scene_color, 0);
       glNamedFramebufferTexture(target.scene_framebuffer, GL_COLOR_ATTACHMENT1, target.scene_pick, 0);
+      if (mode == Output::Viewport)
+      {
+         target.refinement.resize(target.scene_framebuffer, scene);
+      }
       target.scene_size = scene;
       target.has_frame = false;
    }
@@ -530,6 +541,7 @@ void ViewportRenderer::Impl::release()
       deleteTexture(target.scene_pick);
       deleteTexture(target.output_color);
       deleteTexture(target.wire_depth);
+      target.refinement.release();
       if (target.scene_framebuffer)
       {
          glDeleteFramebuffers(1, &target.scene_framebuffer);
@@ -621,6 +633,10 @@ bool ViewportRenderer::initialize(std::string& error, bool background, Output ou
    const auto fullscreen = embeddedText("shaders/fullscreen.glsl");
    const auto composite = embeddedText("shaders/viewportcomposite.glsl");
    if (!_impl->composite_program.buildGraphics({glsl_version, fullscreen}, {glsl_version, composite}, error))
+   {
+      return false;
+   }
+   if (!RefinementMask::buildProgram(_impl->refinement_program, error))
    {
       return false;
    }
@@ -818,6 +834,9 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
    glBindTextureUnit(matcap_unit, matcap ? _impl->matcap_texture : 0);
    const auto offset = sampleOffset(sample);
    glProgramUniform2f(scene_program, scene_uniforms.jitter, offset.x, offset.y);
+   glProgramUniform1i(scene_program, scene_uniforms.reuse_first, (sample > 0) ? 1 : 0);
+   glBindTextureUnit(first_color_unit, (sample > 0) ? target.refinement.firstColor() : 0);
+   glBindTextureUnit(first_pick_unit, (sample > 0) ? target.refinement.firstPick() : 0);
    glProgramUniform1i(scene_program, scene_uniforms.cost_stage, settings.cost_stage);
    glProgramUniform1i(scene_program, scene_uniforms.cost_parts, settings.cost_parts ? 1 : 0);
    const auto counts_parts = (_impl->cost_per_part_buffer != 0) && (settings.cost_sample_spacing > 0);
@@ -841,6 +860,7 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
       glBlendFunci(0, GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA);
       glBlendColor(0.0f, 0.0f, 0.0f, 1.0f / static_cast<float>(sample + 1));
       glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+      RefinementMask::begin();
    }
    _impl->drawSceneBands(scene_size);
    _impl->shading_checked_pixels += static_cast<double>(scene_size.x) * static_cast<double>(scene_size.y);
@@ -850,11 +870,22 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
    }
    if (sample > 0)
    {
+      RefinementMask::end();
+      glBindTextureUnit(first_color_unit, 0);
+      glBindTextureUnit(first_pick_unit, 0);
       glDisablei(GL_BLEND, 0);
       glBlendColor(0.0f, 0.0f, 0.0f, 0.0f);
       glColorMaski(1, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
    }
    ++target.samples;
+   if ((sample == 0) && target.refining)
+   {
+      target.refinement.mark(_impl->refinement_program, target.scene_color, target.scene_pick);
+   }
+   else if (target.refining)
+   {
+      target.refinement.narrow(_impl->refinement_program, target.scene_color, target.samples);
+   }
 
    if (_impl->mode == Output::Viewport)
    {

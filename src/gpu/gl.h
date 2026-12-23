@@ -59,6 +59,15 @@ constexpr GLenum GL_DEPTH = 0x1801;
 constexpr GLenum GL_LESS = 0x0201;
 constexpr GLenum GL_EQUAL = 0x0202;
 constexpr GLenum GL_DEPTH_TEST = 0x0B71;
+constexpr GLenum GL_NONE = 0;
+constexpr GLenum GL_ZERO = 0;
+constexpr GLenum GL_ALWAYS = 0x0207;
+constexpr GLenum GL_KEEP = 0x1E00;
+constexpr GLenum GL_REPLACE = 0x1E01;
+constexpr GLenum GL_STENCIL = 0x1802;
+constexpr GLenum GL_STENCIL_TEST = 0x0B90;
+constexpr GLenum GL_DEPTH24_STENCIL8 = 0x88F0;
+constexpr GLenum GL_DEPTH_STENCIL_ATTACHMENT = 0x821A;
 constexpr GLenum GL_NO_ERROR = 0;
 constexpr GLenum GL_BLEND = 0x0BE2;
 constexpr GLenum GL_SCISSOR_TEST = 0x0C11;
@@ -139,6 +148,10 @@ constexpr GLbitfield GL_SYNC_FLUSH_COMMANDS_BIT = 0x00000001;
    X(void, glDepthFunc, (GLenum function))                                                                                               \
    X(void, glEnable, (GLenum capability))                                                                                                \
    X(void, glClearBufferfv, (GLenum buffer, GLint drawbuffer, const GLfloat* value))                                                     \
+   X(void, glClearNamedFramebufferiv, (GLuint framebuffer, GLenum buffer, GLint drawbuffer, const GLint* value))                         \
+   X(void, glStencilFunc, (GLenum function, GLint reference, GLuint mask))                                                               \
+   X(void, glStencilOp, (GLenum stencil_fail, GLenum depth_fail, GLenum pass))                                                           \
+   X(void, glStencilMask, (GLuint mask))                                                                                                 \
    X(void, glColorMask, (GLboolean r, GLboolean g, GLboolean b, GLboolean a))                                                            \
    X(void, glDrawArrays, (GLenum mode, GLint first, GLsizei count))                                                                      \
    X(void, glCreateBuffers, (GLsizei count, GLuint * buffers))                                                                           \
