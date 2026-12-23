@@ -9,15 +9,17 @@
 #include <vector>
 
 #include "core/nodelibrary.h"
+#include "core/skeleton.h"
 #include "core/voxelvolume.h"
 
 /// \brief a node type used in the scene with its own parameter values.
 struct NodeInstance
 {
-   std::string type_id;            //!< id of the NodeType in the library
-   std::vector<glm::vec3> values;  //!< one per parameter of the type, in its order; unused components are 0
-   bool enabled = true;            //!< a disabled modifier is skipped, like the light bulb in a 3ds Max stack
-   std::vector<glm::vec3> points;  //!< the points parameter's list, if the type has one: x, y, corner rounding (mm; -1: smooth)
+   std::string type_id;              //!< id of the NodeType in the library
+   std::vector<glm::vec3> values;    //!< one per parameter of the type, in its order; unused components are 0
+   bool enabled = true;              //!< a disabled modifier is skipped, like the light bulb in a 3ds Max stack
+   std::vector<glm::vec3> points;    //!< the points parameter's list, if the type has one: x, y, corner rounding (mm; -1: smooth)
+   std::vector<SkeletonBall> balls;  //!< the balls parameter's tree, if the type has one (a Skeleton shape)
 
    /// \brief creates an instance with the type's default values.
    static NodeInstance fromType(const NodeType& type);

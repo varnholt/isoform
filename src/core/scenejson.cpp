@@ -114,6 +114,42 @@ json pointsToJson(const std::vector<glm::vec3>& points)
    return list;
 }
 
+/// a skeleton's balls, each [x, y, z, radius, parent]
+json ballsToJson(const std::vector<SkeletonBall>& balls)
+{
+   auto list = json::array();
+   for (const auto& ball : balls)
+   {
+      list.push_back({ball.position.x, ball.position.y, ball.position.z, ball.radius, ball.parent});
+   }
+   return list;
+}
+
+/// a list of [x, y, z, radius, parent] entries; entries of another shape are left out
+std::vector<SkeletonBall> ballsFromJson(const json& value)
+{
+   constexpr std::size_t ball_numbers = 5;
+   std::vector<SkeletonBall> balls;
+   if (!value.is_array())
+   {
+      return balls;
+   }
+   for (const auto& entry : value)
+   {
+      if (!entry.is_array() || (entry.size() != ball_numbers) ||
+          !std::all_of(entry.begin(), entry.end(), [](const json& number) { return number.is_number(); }))
+      {
+         continue;
+      }
+      balls.push_back(
+         {{entry[0].get<float>(), entry[1].get<float>(), entry[2].get<float>()},
+          entry[3].get<float>(),
+          static_cast<int>(std::lround(entry[4].get<double>()))}
+      );
+   }
+   return balls;
+}
+
 /// a list of [x, y] or [x, y, rounding] entries; anything else gives an empty list
 std::vector<glm::vec3> pointsFromJson(const json& value)
 {
@@ -142,7 +178,8 @@ json parameterToJson(const ParameterSpec& spec, const glm::vec3& value)
       case ParameterType::Bool:
          return value.x != 0.0f;
       case ParameterType::Points:
-         break;  // written from NodeInstance::points by the caller
+      case ParameterType::Balls:
+         break;  // written from NodeInstance::points and NodeInstance::balls by the caller
    }
    return value.x;
 }
@@ -184,6 +221,11 @@ json nodeToJson(const NodeInstance& node, const NodeLibrary& library)
    for (auto i = 0u; (i < type->parameters.size()) && (i < node.values.size()); ++i)
    {
       const auto& spec = type->parameters[i];
+      if (spec.type == ParameterType::Balls)
+      {
+         values[spec.name] = ballsToJson(node.balls);
+         continue;
+      }
       values[spec.name] = (spec.type == ParameterType::Points) ? pointsToJson(node.points) : parameterToJson(spec, node.values[i]);
    }
    for (std::size_t i = 0; i < node.points.size(); ++i)
@@ -232,6 +274,14 @@ NodeInstance nodeFromJson(const json& data, const NodeLibrary& library)
    for (auto i = 0u; i < type->parameters.size(); ++i)
    {
       const auto& spec = type->parameters[i];
+      if (spec.type == ParameterType::Balls)
+      {
+         const auto found = has_named ? named->find(spec.name) : named;
+         const auto balls = (has_named && (found != named->end())) ? ballsFromJson(*found) : spec.default_balls;
+         node.balls = skeleton::clampBalls(balls, spec.default_balls);
+         node.values.emplace_back(0.0f);
+         continue;
+      }
       if (spec.type == ParameterType::Points)
       {
          const auto found = has_named ? named->find(spec.name) : named;

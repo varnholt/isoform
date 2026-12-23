@@ -67,7 +67,7 @@ LIBRARY_HEADERS = {
     "es300": "#version 300 es\nprecision highp float;\nprecision highp int;\nout vec4 library_color;\n",
     "glsl450": "#version 450\nlayout(location = 0) out vec4 library_color;\n",
 }
-PARAMETER_TYPES = {"float": "float", "vec2": "vec2", "vec3": "vec3", "bool": "int", "points": "int"}
+PARAMETER_TYPES = {"float": "float", "vec2": "vec2", "vec3": "vec3", "bool": "int", "points": "int", "balls": "int"}
 # what the generator defines for nodes with a points parameter (a point list starts at an index into P)
 POINT_LIST_STUB = """uniform float P[97];
 int pointListCount(int list)
@@ -90,6 +90,20 @@ void pointListPiece(int list, int i, out vec2 start, out vec2 tangent, out vec2 
    tangent = vec2(P[k + 2], P[k + 3]);
    end = vec2(P[k + 4], P[k + 5]);
    bound = vec3(P[k + 6], P[k + 7], P[k + 8]);
+}
+"""
+# what the generator defines for nodes with a balls parameter (a ball list starts at an index into P)
+BALL_LIST_STUB = """uniform float P[97];
+int ballListLinkCount(int list)
+{
+   return int(P[list] + 0.5);
+}
+void ballListLink(int list, int i, out vec4 a, out vec4 b, out vec4 bound)
+{
+   int k = list + 1 + 12 * i;
+   a = vec4(P[k], P[k + 1], P[k + 2], P[k + 3]);
+   b = vec4(P[k + 4], P[k + 5], P[k + 6], P[k + 7]);
+   bound = vec4(P[k + 8], P[k + 9], P[k + 10], P[k + 11]);
 }
 """
 PROFILE_STUB = "float profile(vec2 q)\n{\n   return length(q) - 1.0;\n}\n"
@@ -129,6 +143,8 @@ def library_stub_source(path, target):
     stub = PROFILE_STUB if re.search(r"\bfloat\s+lift\s*\(", code) else ""
     if any(declaration.startswith("uniform int ") for declaration in declarations) and ("pointListPoint" in code or "pointListPiece" in code):
         stub += POINT_LIST_STUB
+    elif any(declaration.startswith("uniform int ") for declaration in declarations) and "ballListLink" in code:
+        stub += BALL_LIST_STUB
     main = "void main()\n{\n   float v = 0.0;\n" + "".join(f"   v += {call};\n" for call in calls)
     main += "   library_color = vec4(v);\n}\n"
     return LIBRARY_HEADERS[target] + "\n".join(declarations) + "\n" + stub + code + "\n" + main

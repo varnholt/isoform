@@ -2,9 +2,11 @@
 #define PARAMETER_H
 
 #include <glm/vec3.hpp>
+
 #include <limits>
 #include <string>
 #include <vector>
+#include "core/skeleton.h"
 
 /// \brief the GLSL type a node parameter has in generated code.
 enum class ParameterType
@@ -14,6 +16,7 @@ enum class ParameterType
    Vec3,
    Bool,
    Points,  //!< a closed outline: a list of points (x, y, corner rounding, -1 for smooth); see NodeInstance::points
+   Balls,   //!< a skeleton: a tree of balls (x, y, z, radius, parent index); see NodeInstance::balls
 };
 
 /// \brief the fewest and the most points a point list holds. The shader keeps room for the most, so adding or
@@ -41,11 +44,19 @@ struct ParameterSpec
    glm::vec3 default_value{0.0f};  //!< unused components are 0
    float min_value = -std::numeric_limits<float>::infinity();
    float max_value = std::numeric_limits<float>::infinity();
-   float step = 0.0f;                      //!< one click of the field's arrows; 0 picks a step from the unit (see stepSize)
-   std::vector<glm::vec3> default_points;  //!< points parameters only: x, y and corner rounding per point
+   float step = 0.0f;                        //!< one click of the field's arrows; 0 picks a step from the unit (see stepSize)
+   std::vector<glm::vec3> default_points;    //!< points parameters only: x, y and corner rounding per point
+   std::vector<SkeletonBall> default_balls;  //!< balls parameters only
 };
 
-/// \brief returns how many float components a parameter type has (bool counts as 1, a point list 3 per point).
+/// \brief returns true for the parameter types that hold a list (points, balls) outside NodeInstance::values.
+inline bool isListType(ParameterType type)
+{
+   return (type == ParameterType::Points) || (type == ParameterType::Balls);
+}
+
+/// \brief returns how many float components a parameter type has (bool counts as 1, a point list 3 per point, a
+/// ball list 5 per ball).
 int componentCount(ParameterType type);
 
 /// \brief returns the GLSL type name ("float", "vec2", "vec3", "int" for bool and for a point list, which arrives as
