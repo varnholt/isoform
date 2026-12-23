@@ -16,6 +16,9 @@ Tools:
 - `add_shadowbox` - adds a ShadowBox: a shape built from its front, side and top silhouettes, and saves the scene.
 - `auto_skeleton` - fits a Skeleton shape to a part or group so it can be posed, and saves the scene.
 - `add_curve_tube` - adds a tube (or with subtract a groove) along a stroke of world points, and saves the scene.
+- `set_keys` - animates a scene: keys on a part's position, rotation, scale, a shape, boolean or modifier parameter,
+  or a Skeleton ball's pose, plus the animation's length and looping. `render_scene` takes a `time` to show a moment.
+- `export_shadertoy` - writes the scene as a Shadertoy image tab; an animated scene plays its keys with `iTime`.
 
 Scenes can be given as a file path or as JSON text. The server's instructions describe the scene format.
 
@@ -34,7 +37,7 @@ Set the `ISOFORM_CLI` environment variable to use another one.
 
 ## The command line tool alone
 
-    isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--json]
+    isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--time s] [--json]
     isoform_cli nodes [--json]
     isoform_cli validate <scene> [--json]
     isoform_cli sculpt <scene> --part <id> --out <scene> [--brush standard] [--stroke "x,y,z;x,y,z"] [--drag x,y,z]
@@ -44,6 +47,9 @@ Set the `ISOFORM_CLI` environment variable to use another one.
     isoform_cli auto-skeleton <scene> --part <id> --out <scene> [--resolution mm] [--max-balls 128] [--json]
     isoform_cli curve-tube [<scene>] --out <scene> --stroke "x,y,z;x,y,z;..." [--radius 2] [--end-scale 1]
                 [--spacing 1] [--smoothing 2] [--subtract] [--json]
+    isoform_cli key <scene> --out <scene> [--part <id> --target position --key 0:0,0,0 --key 2:0,0,40] [--interpolation smooth]
+                [--clear] [--duration 2] [--loop on|off] [--json]
+    isoform_cli shadertoy <scene> --out <file.glsl> [--camera-target x,y,z] [--camera-distance mm] [--yaw 35] [--pitch 25] [--json]
 
 It needs an OpenGL 4.5 driver; the window it opens stays hidden. The exit code is 1 when the scene has problems
 or a view shows nothing (the images are still written), 2 for wrong arguments.

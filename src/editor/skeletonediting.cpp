@@ -7,6 +7,8 @@
 #include <cfloat>
 #include <cmath>
 #include <glm/geometric.hpp>
+#include <glm/gtc/quaternion.hpp>
+#include <glm/gtx/quaternion.hpp>
 #include <glm/matrix.hpp>
 #include <memory>
 #include <optional>
@@ -33,6 +35,7 @@ constexpr float max_visible_rows = 10.0f;
 constexpr float number_column_width = 24.0f;
 constexpr float parent_column_width = 40.0f;
 constexpr int circle_segments = 32;
+constexpr float rotation_speed_degrees = 0.5f;  // joint turn field change per pixel of mouse drag
 
 /// \brief what a drag on a ball does.
 enum class Mode
@@ -40,6 +43,7 @@ enum class Mode
    Grow,    //!< pulls a new child ball out of the ball
    Move,    //!< moves the ball on the view plane
    Radius,  //!< makes the ball larger or smaller
+   Pose,    //!< swings the ball about its parent by turning the parent's joint
 };
 
 /// \brief what the tool and the Modify panel share: the picked ball, the drag mode and symmetry.
@@ -158,6 +162,8 @@ public:
       }
       const glm::mat4 to_world = context.document.scene().worldMatrix(object->id);
       const int picked = pickedBall(object->id, *balls);
+      // the balls show and are picked where the pose puts them
+      const std::vector<SkeletonBall> shown = skeleton::posed(*balls);
 
       if ((_drag != Drag::None) && (input.left_released || !input.left_down))
       {
@@ -165,15 +171,15 @@ public:
       }
       if (_drag != Drag::None)
       {
-         drag(context, *object, *balls, to_world, input);
+         drag(context, *object, *balls, shown, to_world, input);
          return true;
       }
 
-      _hover_ball = input.hovered ? ballAt(*balls, to_world, input) : -1;
-      _hover_ring = input.hovered && (picked >= 0) && onRing(*balls, picked, to_world, input);
+      _hover_ball = input.hovered ? ballAt(shown, to_world, input) : -1;
+      _hover_ring = input.hovered && (picked >= 0) && onRing(shown, picked, to_world, input);
       if (input.left_clicked)
       {
-         press(context, *object, *balls, to_world, input);
+         press(context, *object, *balls, shown, to_world, input);
       }
       const bool typing = ImGui::GetIO().WantTextInput;
       if (!typing && ImGui::IsKeyPressed(ImGuiKey_Delete, false) && (picked >= 0))
@@ -184,7 +190,7 @@ public:
       if (input.hovered)
       {
          context.hint =
-            "Edit balls: drag a ball to grow a child (Grow), move it (Ctrl) or size it (Shift, or drag the ring) | "
+            "Edit balls: drag a ball to grow a child (Grow), move it (Ctrl), size it (Shift, or drag the ring) or swing it (Pose) | "
             "click: pick | Delete: remove the picked ball | Esc or right-click: done";
       }
       return true;
@@ -193,11 +199,13 @@ public:
    void drawOverlay(EditorContext& context, const ViewportInput& input, ImDrawList& draw)
    {
       SceneObject* object = context.document.scene().find(context.document.primary());
-      const std::vector<SkeletonBall>* balls = skeletonediting::ballsOf(object, context.library);
-      if (balls == nullptr)
+      const std::vector<SkeletonBall>* rest = skeletonediting::ballsOf(object, context.library);
+      if (rest == nullptr)
       {
          return;
       }
+      const std::vector<SkeletonBall> posed_balls = skeleton::posed(*rest);
+      const std::vector<SkeletonBall>* balls = &posed_balls;
       const glm::mat4 to_world = context.document.scene().worldMatrix(object->id);
       const int picked = pickedBall(object->id, *balls);
       for (const SkeletonBall& ball : *balls)
@@ -245,8 +253,9 @@ public:
    {
       ImGui::TextWrapped(
          "Edit balls: press on a ball and drag. Grow pulls a new child ball out of it, Move moves it on the view plane, "
-         "Radius sizes it. Ctrl moves and Shift sizes in any mode; the ring around the picked ball always sizes it. "
-         "Exact values, the mode and symmetry are in the ball list below."
+         "Radius sizes it, Pose swings it about its parent by turning the parent's joint. Ctrl moves and Shift sizes in any "
+         "mode; the ring around the picked ball always sizes it. Exact values, the mode and symmetry are in the ball list "
+         "below."
       );
    }
 
@@ -258,6 +267,7 @@ private:
       Grow,
       Move,
       Radius,
+      Pose,
    };
 
    /// \brief the ball's centre and radius on the screen (x, y, radius in pixels).
@@ -352,6 +362,7 @@ private:
       EditorContext& context,
       SceneObject& object,
       std::vector<SkeletonBall>& balls,
+      const std::vector<SkeletonBall>& shown,
       const glm::mat4& to_world,
       const ViewportInput& input
    )
@@ -360,7 +371,7 @@ private:
       _press_mouse = input.screen_origin + input.mouse;
       if (_hover_ring && (picked >= 0))
       {
-         startRadius(context, balls, picked, to_world, input);
+         startRadius(context, balls, shown, picked, to_world, input);
          return;
       }
       if (_hover_ball < 0)
@@ -375,10 +386,19 @@ private:
       const Mode mode = input.ctrl ? Mode::Move : (input.shift ? Mode::Radius : state().mode);
       if (mode == Mode::Radius)
       {
-         startRadius(context, balls, index, to_world, input);
+         startRadius(context, balls, shown, index, to_world, input);
          return;
       }
-      const glm::vec3 centre = glm::vec3(to_world * glm::vec4(balls[static_cast<std::size_t>(index)].position, 1.0f));
+      const glm::vec3 centre = glm::vec3(to_world * glm::vec4(shown[static_cast<std::size_t>(index)].position, 1.0f));
+      if (mode == Mode::Pose)
+      {
+         startPose(context, balls, shown, index, centre);
+         if (_drag == Drag::Pose)
+         {
+            pick(object.id, _ball);  // the list shows the joint that turns
+         }
+         return;
+      }
       if (mode == Mode::Move)
       {
          _drag = Drag::Move;
@@ -389,22 +409,87 @@ private:
          return;
       }
       // Grow: the child starts where the ray enters the ball, and follows the mouse on the view plane through there
-      const float t = hitBall(balls[static_cast<std::size_t>(index)], to_world, input).value_or(0.0f);
+      const float t = hitBall(shown[static_cast<std::size_t>(index)], to_world, input).value_or(0.0f);
       _plane_point = input.ray_origin + glm::normalize(input.ray_direction) * t;
       _grab_offset = glm::vec3(0.0f);
       _drag = Drag::Pending;
       context.tool_busy = true;
    }
 
+   /// \brief Pose: a drag on a ball turns its parent's joint, so the ball swings about the parent towards the mouse.
+   void startPose(
+      EditorContext& context,
+      const std::vector<SkeletonBall>& balls,
+      const std::vector<SkeletonBall>& shown,
+      int index,
+      const glm::vec3& centre
+   )
+   {
+      const int joint = balls[static_cast<std::size_t>(index)].parent;
+      if (joint < 0)
+      {
+         return;  // the root has nothing to swing about: move the object instead
+      }
+      const auto j = static_cast<std::size_t>(joint);
+      const int above = balls[j].parent;
+      _ball = joint;
+      _mirror = state().symmetry ? skeleton::mirrorOf(balls, joint) : -1;
+      _plane_point = centre;
+      _pose_from = shown[static_cast<std::size_t>(index)].position - shown[j].position;
+      _pose_above = (above >= 0) ? skeleton::jointFrame(balls, above) : glm::mat3(1.0f);
+      _pose_start = skeleton::rotationMatrix(balls[j].rotation_degrees);
+      _drag = Drag::Pose;
+      context.tool_busy = true;
+   }
+
+   /// \brief turns the joint so the swung ball points at the mouse on the view plane.
+   void dragPose(
+      EditorContext& context,
+      std::vector<SkeletonBall>& balls,
+      const std::vector<SkeletonBall>& shown,
+      const glm::mat4& to_world,
+      const ViewportInput& input
+   )
+   {
+      const auto on_plane = viewPlanePoint(_plane_point, input);
+      if (!on_plane || (glm::length(_pose_from) <= 0.0f))
+      {
+         return;
+      }
+      const glm::vec3 pivot = shown[static_cast<std::size_t>(_ball)].position;
+      const glm::vec3 to = glm::vec3(glm::inverse(to_world) * glm::vec4(*on_plane, 1.0f)) - pivot;
+      if (glm::length(to) <= 0.0f)
+      {
+         return;
+      }
+      // the ball's whole branch turns by swing, in the object's space; the joint's own rotation takes it
+      const glm::mat3 swing = glm::mat3_cast(glm::rotation(glm::normalize(_pose_from), glm::normalize(to)));
+      const glm::mat3 joint = glm::transpose(_pose_above) * swing * _pose_above * _pose_start;
+      SkeletonBall& ball = balls[static_cast<std::size_t>(_ball)];
+      const glm::vec3 degrees = skeleton::eulerDegrees(joint, ball.rotation_degrees);
+      if (degrees == ball.rotation_degrees)
+      {
+         return;
+      }
+      ball.rotation_degrees = degrees;
+      if ((_mirror >= 0) && (_mirror != _ball) && (_mirror < static_cast<int>(balls.size())))
+      {
+         // the mirror image across X = 0 turns the other way about Y and Z
+         balls[static_cast<std::size_t>(_mirror)].rotation_degrees = {degrees.x, -degrees.y, -degrees.z};
+      }
+      context.document.touch();
+   }
+
    void startRadius(
       EditorContext& context,
       const std::vector<SkeletonBall>& balls,
+      const std::vector<SkeletonBall>& shown,
       int index,
       const glm::mat4& to_world,
       const ViewportInput& input
    )
    {
-      const auto circle = screenCircle(balls, index, to_world, input);
+      const auto circle = screenCircle(shown, index, to_world, input);
       _ball = index;
       _mirror = state().symmetry ? skeleton::mirrorOf(balls, index) : -1;
       _start_radius = balls[static_cast<std::size_t>(index)].radius;
@@ -417,11 +502,20 @@ private:
       EditorContext& context,
       SceneObject& object,
       std::vector<SkeletonBall>& balls,
+      const std::vector<SkeletonBall>& shown,
       const glm::mat4& to_world,
       const ViewportInput& input
    )
    {
       const glm::vec2 mouse = input.screen_origin + input.mouse;
+      if (_drag == Drag::Pose)
+      {
+         if ((_ball >= 0) && (_ball < static_cast<int>(balls.size())))
+         {
+            dragPose(context, balls, shown, to_world, input);
+         }
+         return;
+      }
       if (_drag == Drag::Pending)
       {
          if (glm::length(mouse - _press_mouse) < theme::px(drag_threshold))
@@ -429,6 +523,7 @@ private:
             return;
          }
          startGrowing(context, object, balls, to_world);
+         return;  // the next frame sees the new ball in the pose
       }
       if ((_ball < 0) || (_ball >= static_cast<int>(balls.size())))
       {
@@ -439,7 +534,7 @@ private:
          ((_mirror >= 0) && (_mirror < static_cast<int>(balls.size()))) ? &balls[static_cast<std::size_t>(_mirror)] : nullptr;
       if (_drag == Drag::Radius)
       {
-         const auto circle = screenCircle(balls, _ball, to_world, input);
+         const auto circle = screenCircle(shown, _ball, to_world, input);
          if (!circle)
          {
             return;
@@ -461,7 +556,10 @@ private:
       {
          return;
       }
-      glm::vec3 position = snapped(context, glm::vec3(glm::inverse(to_world) * glm::vec4(*on_plane + _grab_offset, 1.0f)));
+      // the mouse moves the ball where the pose shows it; the stored position is the one before the pose
+      glm::vec3 position = skeleton::restPosition(
+         balls, _ball, snapped(context, glm::vec3(glm::inverse(to_world) * glm::vec4(*on_plane + _grab_offset, 1.0f)))
+      );
       if (mirror == &ball)
       {
          position.x = 0.0f;  // a ball on the mirror plane stays on it
@@ -484,10 +582,14 @@ private:
       const float radius = balls[static_cast<std::size_t>(parent)].radius * child_radius_share;
       const int mirror_parent = state().symmetry ? skeleton::mirrorOf(balls, parent) : -1;
       _ball = skeleton::addChild(balls, parent, start, radius);
+      if (_ball >= 0)
+      {
+         balls[static_cast<std::size_t>(_ball)].position = skeleton::restPosition(balls, _ball, start);
+      }
       _mirror = -1;
       if ((_ball >= 0) && (mirror_parent >= 0) && (skeleton::mirrorOf(balls, _ball) != _ball))
       {
-         _mirror = skeleton::addChild(balls, mirror_parent, mirrored(start), radius);
+         _mirror = skeleton::addChild(balls, mirror_parent, mirrored(balls[static_cast<std::size_t>(_ball)].position), radius);
       }
       _drag = (_ball >= 0) ? Drag::Grow : Drag::None;
       pick(object.id, (_ball >= 0) ? _ball : parent);
@@ -515,6 +617,9 @@ private:
    glm::vec3 _grab_offset{0.0f};
    float _start_radius = 0.0f;
    float _start_distance = 1.0f;
+   glm::vec3 _pose_from{0.0f};   //!< Pose: from the joint to the swung ball when the drag started, object space
+   glm::mat3 _pose_above{1.0f};  //!< Pose: the turn of the joints above the turned one
+   glm::mat3 _pose_start{1.0f};  //!< Pose: the turned joint's own rotation when the drag started
 };
 
 /// \brief the button that switches Edit balls on and off, highlighted while it runs.
@@ -541,7 +646,7 @@ void drawModeChoice()
 {
    EditState& edit = state();
    const float spacing = ImGui::GetStyle().ItemInnerSpacing.x;
-   const float width = (ImGui::GetContentRegionAvail().x - 2.0f * spacing) / 3.0f;
+   const float width = (ImGui::GetContentRegionAvail().x - 3.0f * spacing) / 4.0f;
    const auto option = [&](const char* label, Mode mode, const char* tip)
    {
       const bool active = (edit.mode == mode);
@@ -565,6 +670,13 @@ void drawModeChoice()
    option(ICON_FA_UP_DOWN_LEFT_RIGHT "  Move", Mode::Move, "Drag a ball: move it on the view plane (Ctrl in any mode)");
    ImGui::SameLine(0, spacing);
    option(ICON_FA_CIRCLE_DOT "  Radius", Mode::Radius, "Drag a ball: make it larger or smaller (Shift in any mode, or drag its ring)");
+   ImGui::SameLine(0, spacing);
+   option(
+      ICON_FA_PERSON_WALKING "  Pose",
+      Mode::Pose,
+      "Drag a ball: swing it about its parent. The parent's joint turns, and everything hanging from it follows.\n"
+      "Set a key in the Timeline to animate the pose."
+   );
    ImGui::Checkbox("X symmetry", &edit.symmetry);
    widgets::tooltip(
       "Mirror across the object's X = 0 plane: a ball grown from a mirrored ball gets a mirrored twin, and moving, sizing\n"
@@ -616,6 +728,33 @@ bool drawRow(EditorContext& context, int object_id, int index, SkeletonBall& bal
    ImGui::PopID();
    return changed || sized;
 }
+/// \brief the picked ball's joint turn, which turns the balls hanging from it, and a button that clears the pose.
+bool drawPose(std::vector<SkeletonBall>& balls, int picked)
+{
+   SkeletonBall& ball = balls[static_cast<std::size_t>(picked)];
+   widgets::rowLabel("Joint turn");
+   widgets::NumberSpec rotation;
+   rotation.format = "%.1f\xc2\xb0";
+   rotation.speed = rotation_speed_degrees;
+   rotation.step = stepSize(ParameterUnit::Angle, -FLT_MAX, FLT_MAX, 0.0f, widgets::stepSnap());
+   bool changed = widgets::numberValue("##joint", &ball.rotation_degrees.x, 3, rotation);
+   widgets::tooltip(
+      "Pose: turns the balls hanging from the picked ball about it, in degrees around X, then Y, then Z.\n"
+      "The stored positions stay as they are; Pose mode in the viewport sets this by dragging a child."
+   );
+   ImGui::BeginDisabled(!skeleton::isPosed(balls));
+   if (ImGui::Button(ICON_FA_ROTATE_LEFT "  Clear pose", {-FLT_MIN, 0}))
+   {
+      for (SkeletonBall& entry : balls)
+      {
+         entry.rotation_degrees = glm::vec3(0.0f);
+      }
+      changed = true;
+   }
+   ImGui::EndDisabled();
+   widgets::tooltip("Turn every joint back to zero");
+   return changed;
+}
 }  // namespace
 
 namespace skeletonediting
@@ -655,6 +794,11 @@ bool drawList(EditorContext& context, const ParameterSpec& spec, std::vector<Ske
          changed = drawRow(context, object_id, i, balls[static_cast<std::size_t>(i)], picked) || changed;
       }
       ImGui::EndTable();
+   }
+
+   if (picked >= 0)
+   {
+      changed = drawPose(balls, picked) || changed;
    }
 
    const float spacing = ImGui::GetStyle().ItemInnerSpacing.x;

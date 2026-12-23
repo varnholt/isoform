@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 #include <glm/geometric.hpp>
+#include <glm/gtc/constants.hpp>
+#include <glm/trigonometric.hpp>
 #include <glm/vec2.hpp>
 
 namespace
@@ -33,22 +35,27 @@ skeleton::Link ball(const glm::vec3& at, float radius)
 
 namespace skeleton
 {
-std::vector<Link> links(const std::vector<SkeletonBall>& balls)
+namespace
 {
-   struct Piece
-   {
-      int parent = -1;  //!< the ball the piece hangs from, -1 for the root
-      int ball = -1;    //!< the ball at its second end
-      Link link;
-   };
-   std::vector<Piece> pieces;
+struct Piece
+{
+   int parent = -1;  //!< the ball the piece hangs from, -1 for the root
+   int a = -1;       //!< the balls the piece joins; the same ball twice for a piece that is a single ball
+   int b = -1;
+};
+
+// the root ball, then every other ball with the link that leads to it; the pieces that hang from one ball follow each
+// other
+std::vector<Piece> pieces(const std::vector<SkeletonBall>& balls)
+{
+   std::vector<Piece> result;
    for (std::size_t i = 0; i < balls.size(); ++i)
    {
       const SkeletonBall& child = balls[i];
+      const int index = static_cast<int>(i);
       if ((child.parent < 0) || (child.parent >= static_cast<int>(balls.size())))
       {
-         // the root ball is a piece of its own; every other ball comes with the link that leads to it
-         pieces.push_back({-1, static_cast<int>(i), ball(child.position, child.radius)});
+         result.push_back({-1, index, index});
          continue;
       }
       const SkeletonBall& parent = balls[static_cast<std::size_t>(child.parent)];
@@ -59,23 +66,45 @@ std::vector<Link> links(const std::vector<SkeletonBall>& balls)
       {
          if (child.radius > parent.radius)
          {
-            pieces.push_back({child.parent, static_cast<int>(i), ball(child.position, child.radius)});
+            result.push_back({child.parent, index, index});
          }
          continue;
       }
-      Link link{parent.position, parent.radius, child.position, child.radius, {}};
-      link.bound = boundingSphere(link);
-      pieces.push_back({child.parent, static_cast<int>(i), link});
+      result.push_back({child.parent, child.parent, index});
    }
-   // the links that hang from one ball follow each other, so each piece can name the links that start at its ball
-   std::stable_sort(pieces.begin(), pieces.end(), [](const Piece& a, const Piece& b) { return a.parent < b.parent; });
-   std::vector<Link> result;
-   for (const Piece& piece : pieces)
+   std::stable_sort(result.begin(), result.end(), [](const Piece& a, const Piece& b) { return a.parent < b.parent; });
+   return result;
+}
+}  // namespace
+
+std::vector<std::pair<int, int>> linkBalls(const std::vector<SkeletonBall>& balls)
+{
+   std::vector<std::pair<int, int>> result;
+   for (const Piece& piece : pieces(balls))
    {
-      Link link = piece.link;
-      for (std::size_t j = 0; j < pieces.size(); ++j)
+      result.emplace_back(piece.a, piece.b);
+   }
+   return result;
+}
+
+std::vector<Link> links(const std::vector<SkeletonBall>& balls)
+{
+   const std::vector<Piece> all = pieces(balls);
+   std::vector<Link> result;
+   for (const Piece& piece : all)
+   {
+      const SkeletonBall& first = balls[static_cast<std::size_t>(piece.a)];
+      const SkeletonBall& second = balls[static_cast<std::size_t>(piece.b)];
+      Link link = ball(first.position, first.radius);
+      if (piece.a != piece.b)
       {
-         if (pieces[j].parent != piece.ball)
+         link = {first.position, first.radius, second.position, second.radius, {}};
+         link.bound = boundingSphere(link);
+      }
+      // each piece names the pieces that start at its second ball
+      for (std::size_t j = 0; j < all.size(); ++j)
+      {
+         if (all[j].parent != piece.b)
          {
             continue;
          }
@@ -88,6 +117,110 @@ std::vector<Link> links(const std::vector<SkeletonBall>& balls)
       result.push_back(link);
    }
    return result;
+}
+
+glm::mat3 rotationMatrix(const glm::vec3& degrees)
+{
+   const glm::vec3 r = glm::radians(degrees);
+   const glm::mat3 x(1.0f, 0.0f, 0.0f, 0.0f, std::cos(r.x), std::sin(r.x), 0.0f, -std::sin(r.x), std::cos(r.x));
+   const glm::mat3 y(std::cos(r.y), 0.0f, -std::sin(r.y), 0.0f, 1.0f, 0.0f, std::sin(r.y), 0.0f, std::cos(r.y));
+   const glm::mat3 z(std::cos(r.z), std::sin(r.z), 0.0f, -std::sin(r.z), std::cos(r.z), 0.0f, 0.0f, 0.0f, 1.0f);
+   return z * y * x;
+}
+
+glm::vec3 eulerDegrees(const glm::mat3& rotation, const glm::vec3& near)
+{
+   constexpr float lock = 1e-5f;
+   const auto unwrap = [](float degrees, float target) { return degrees + 360.0f * std::round((target - degrees) / 360.0f); };
+   const float sin_y = std::clamp(-rotation[0][2], -1.0f, 1.0f);
+   const float first = std::asin(sin_y);
+   glm::vec3 best(0.0f);
+   float best_distance = -1.0f;
+   for (const float y : {first, glm::pi<float>() - first})
+   {
+      // Z from the first column; straight up or down (gimbal lock) Z stays where it was and X takes the whole turn
+      const float cos_y = std::cos(y);
+      const float z = (std::abs(cos_y) > lock) ? std::atan2(rotation[0][1] / cos_y, rotation[0][0] / cos_y) : glm::radians(near.z);
+      const glm::mat3 rest = glm::transpose(rotationMatrix({0.0f, glm::degrees(y), glm::degrees(z)})) * rotation;
+      const float x = std::atan2(rest[1][2], rest[1][1]);
+      const glm::vec3 candidate(unwrap(glm::degrees(x), near.x), unwrap(glm::degrees(y), near.y), unwrap(glm::degrees(z), near.z));
+      const glm::vec3 offset = glm::abs(candidate - near);
+      const float distance = offset.x + offset.y + offset.z;
+      if ((best_distance < 0.0f) || (distance < best_distance))
+      {
+         best = candidate;
+         best_distance = distance;
+      }
+   }
+   return best;
+}
+
+bool isPosed(const std::vector<SkeletonBall>& balls)
+{
+   return std::any_of(balls.begin(), balls.end(), [](const SkeletonBall& entry) { return entry.rotation_degrees != glm::vec3(0.0f); });
+}
+
+namespace
+{
+/// \brief the joint frames of all balls; parents come before their children, so one pass is enough.
+std::vector<glm::mat3> jointFrames(const std::vector<SkeletonBall>& balls)
+{
+   std::vector<glm::mat3> frames(balls.size(), glm::mat3(1.0f));
+   for (std::size_t i = 0; i < balls.size(); ++i)
+   {
+      const int parent = balls[i].parent;
+      const glm::mat3 above =
+         ((parent >= 0) && (parent < static_cast<int>(i))) ? frames[static_cast<std::size_t>(parent)] : glm::mat3(1.0f);
+      frames[i] = above * rotationMatrix(balls[i].rotation_degrees);
+   }
+   return frames;
+}
+}  // namespace
+
+std::vector<SkeletonBall> posed(const std::vector<SkeletonBall>& balls)
+{
+   if (!isPosed(balls))
+   {
+      return balls;
+   }
+   const auto frames = jointFrames(balls);
+   std::vector<SkeletonBall> result = balls;
+   for (std::size_t i = 0; i < balls.size(); ++i)
+   {
+      const int parent = balls[i].parent;
+      if ((parent < 0) || (parent >= static_cast<int>(i)))
+      {
+         continue;
+      }
+      const auto p = static_cast<std::size_t>(parent);
+      result[i].position = result[p].position + frames[p] * (balls[i].position - balls[p].position);
+   }
+   return result;
+}
+
+glm::mat3 jointFrame(const std::vector<SkeletonBall>& balls, int index)
+{
+   if ((index < 0) || (index >= static_cast<int>(balls.size())))
+   {
+      return glm::mat3(1.0f);
+   }
+   return jointFrames(balls)[static_cast<std::size_t>(index)];
+}
+
+glm::vec3 restPosition(const std::vector<SkeletonBall>& balls, int index, const glm::vec3& posed_position)
+{
+   if ((index < 0) || (index >= static_cast<int>(balls.size())))
+   {
+      return posed_position;
+   }
+   const int parent = balls[static_cast<std::size_t>(index)].parent;
+   if ((parent < 0) || (parent >= index) || !isPosed(balls))
+   {
+      return posed_position;
+   }
+   const auto shown = posed(balls);
+   const auto p = static_cast<std::size_t>(parent);
+   return balls[p].position + glm::transpose(jointFrame(balls, parent)) * (posed_position - shown[p].position);
 }
 
 float roundCone(const glm::vec3& p, const Link& link)
@@ -226,7 +359,7 @@ int addChild(std::vector<SkeletonBall>& balls, int parent, const glm::vec3& posi
    {
       return -1;
    }
-   balls.push_back({position, std::max(radius, min_radius), parent});
+   balls.push_back({position, std::max(radius, min_radius), parent, glm::vec3(0.0f)});
    return static_cast<int>(balls.size()) - 1;
 }
 

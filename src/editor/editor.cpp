@@ -15,6 +15,7 @@
 #include "editor/filedialog.h"
 #include "editor/scenecommands.h"
 #include "editor/theme.h"
+#include "editor/timelinepanel.h"
 #include "editor/widgets.h"
 
 namespace
@@ -29,7 +30,7 @@ const char* const untitled_name = "Untitled";
 constexpr float left_share = 0.20f;
 constexpr float right_share = 0.24f;
 constexpr float create_share = 0.48f;
-constexpr float bottom_share = 0.25f;
+constexpr float bottom_height = 112.0f;  // the Timeline: its title and two rows of controls
 // Time per frame for measuring object boxes: a few ms keep the view fluid, while the GPU and the driver do the work.
 constexpr float bounds_budget_ms = 6.0f;
 constexpr float left_width_min = 250.0f;
@@ -86,6 +87,7 @@ Editor::Editor() : _context{_document, _library, _settings, _commands, _log}
    _context.scene_bounds = &_scene_bounds;
    _context.sampler = &_sampler;
    registerModelingExtensions(_extensions);
+   timelinepanel::addTimelinePanel(_extensions);
    registerAssetExtensions(_extensions);
    registerVoxelExtensions(_extensions);
    registerPluginExtensions(_extensions);
@@ -136,8 +138,8 @@ bool Editor::shouldQuit() const
 
 bool Editor::isBusy() const
 {
-   return _retopology.busy() || _print_dialog.busy() || _stl_dialog.isBusy() || _viewport.isBuildingShader() || _viewport.isRefining() ||
-          !_scene_bounds.isComplete();
+   return _context.animation_playing || _retopology.busy() || _print_dialog.busy() || _stl_dialog.isBusy() ||
+          _viewport.isBuildingShader() || _viewport.isRefining() || !_scene_bounds.isComplete();
 }
 
 void Editor::post(Command command)
@@ -247,7 +249,7 @@ void Editor::drawDockspace()
    ImGui::PopStyleColor();
    ImGui::PopStyleVar(3);
    // The id names the layout version, so a changed set of panels gets its own default layout.
-   const ImGuiID dock_id = ImGui::GetID("main_dockspace_v2");
+   const ImGuiID dock_id = ImGui::GetID("main_dockspace_v3");
    if (_reset_layout || (ImGui::DockBuilderGetNode(dock_id) == nullptr))
    {
       buildDefaultLayout(dock_id);
@@ -356,7 +358,8 @@ void Editor::buildDefaultLayout(unsigned int dockspace_id)
    // The bottom strip is split off before the viewport docks, so the viewport keeps the top part.
    const bool has_bottom =
       std::ranges::any_of(_extensions.panels(), [](const PanelExtension& panel) { return panel.slot == DockSlot::Bottom; });
-   const ImGuiID bottom_node = has_bottom ? ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, bottom_share, nullptr, &center) : 0;
+   const float bottom = std::min(theme::px(bottom_height) / size.y, 0.4f);
+   const ImGuiID bottom_node = has_bottom ? ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, bottom, nullptr, &center) : 0;
    ImGui::DockBuilderDockWindow(panel_names::viewport, center);
    for (const PanelExtension& panel : _extensions.panels())
    {

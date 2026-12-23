@@ -2,6 +2,8 @@
 # views with the viewport's renderer on a hidden window. tools/mcp wraps it for agents.
 add_executable(
     isoform_cli
+    animationcommands.cpp
+    animationcommands.h
     curvetubecommand.cpp
     curvetubecommand.h
     main.cpp

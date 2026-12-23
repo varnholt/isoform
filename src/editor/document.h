@@ -3,6 +3,7 @@
 
 #include <deque>
 #include <filesystem>
+#include <functional>
 #include <vector>
 
 #include "core/scene.h"
@@ -21,6 +22,14 @@ public:
 
    /// \brief marks the scene as changed.
    void touch();
+
+   /// \brief changes what the scene shows without an undo step or an unsaved-changes mark, e.g. the animated values
+   /// at another time of the timeline. The change is made to the state undo returns to as well.
+   void showWithoutUndo(const std::function<void(Scene&)>& change);
+
+   /// \brief returns a number that grows with every undo, redo, New and Open: whenever the scene was replaced by
+   /// another state, whose animated values may belong to another time.
+   int historyRevision() const;
 
    /// \brief closes a pending change into an undo step unless the user is still dragging something.
    void endFrame(bool interacting);
@@ -85,6 +94,7 @@ private:
    std::deque<State> _undo;
    std::vector<State> _redo;
    int _revision = 0;
+   int _history_revision = 0;
    int _generation = 0;
    int _next_stamp = 0;
    int _saved_stamp = 0;
