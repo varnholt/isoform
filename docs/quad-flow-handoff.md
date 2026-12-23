@@ -12,6 +12,14 @@ to this branch as requested. Leave main untouched.
 
 ## Resume here
 
+**Evening out the casing (feature/quad-flow-field)** - after the rows,
+`regularizeSurface()` in `src/core/regularize.cpp` turns edges of nearly
+flat triangle pairs towards six triangles per vertex and smooths vertices
+along the surface, keeping feature lines and rows. Vertices with nine or
+more edges on the Deck: 76 -> 10. Next: a cross field on the casing,
+aligned with feature lines and rows, to steer turns and moves, then a
+field-aligned remesh between the openings.
+
 **Support loops (feature/quad-flow-loops)** - Quad Flow rebuilds the faces
 around every closed feature line as rows of quads that grow outward until
 they reach the region boundary, another rim or the surrounding spacing

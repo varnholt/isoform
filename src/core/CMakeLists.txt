@@ -46,6 +46,8 @@ add_library(
     retopology.h
     supportloops.cpp
     supportloops.h
+    regularize.cpp
+    regularize.h
     mesh.h
     nodelibrary.cpp
     nodelibrary.h

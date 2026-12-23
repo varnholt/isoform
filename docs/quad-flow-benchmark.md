@@ -236,3 +236,39 @@ valence vertices. The joins between the last row and that mesh show as
 amber fans in the images. Reaching the grips with rows needs the casing
 itself to be remeshed along the rows (a field-aligned quad remesh between
 the openings), not patched around each rim.
+
+## Evening out the casing
+
+First step towards remeshing the casing between the openings. After the
+rows are built, Quad Flow evens out the reduced surface around them
+(`src/core/regularize.cpp`): it turns the shared edge of two nearly flat
+triangles (within 20 degrees) when that moves edges from crowded vertices
+to sparse ones, aiming at six triangles per vertex, and moves each free
+vertex half way to the middle of its neighbours along the surface. Feature
+lines and the rows stay as they are; no edge or triangle moves farther off
+the surface than the local error. The triangle count does not change.
+
+Same settings and regions as above: main, then the support loop branch
+(#119), then this step.
+
+| Region | Area ratio p95 | Mixed ratio p95 | Corner error p95 | Median turn | Thin triangles |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Sampled geometry | 6.13 / 6.08 / 6.12 | 8.20 / 8.64 / 8.68 | 38.58 / 37.16 / 36.73 | 20.54 / 19.59 / 19.99 | 76 / 82 / 86 |
+| Cutouts | 6.64 / 5.62 / 5.59 | 8.86 / 7.02 / 7.78 | 38.58 / 34.69 / 35.45 | 22.33 / 17.16 / 17.72 | 6 / 10 / 8 |
+| Left grip | 5.48 / 5.91 / 6.33 | 8.14 / 8.64 / 8.97 | 35.58 / 35.70 / 34.66 | 17.82 / 17.76 / 17.22 | 7 / 8 / 12 |
+| Right grip | 5.38 / 5.70 / 5.67 | 7.37 / 8.23 / 7.96 | 34.56 / 33.15 / 33.87 | 17.76 / 17.63 / 16.91 | 5 / 6 / 6 |
+
+| Whole sampled mesh | main | #119 | this step |
+| --- | ---: | ---: | ---: |
+| Vertices with seven or more edges (fans) | 732 | 751 | 560 |
+| Vertices with nine or more edges | 64 | 76 | 10 |
+| Share of the area covered by quads | 65.6% | 66.5% | 67.3% |
+| Quads | 4,083 | 4,327 | 4,413 |
+| Right pad rim with quads on both sides | 9.1% | 23.4% | 30.1% |
+
+The large fans are gone. What remains: quads still follow the reduced
+triangles rather than a direction field, so loops do not yet run from the
+openings into the grips, and evening out makes the left grip's face sizes
+a little less even. The next step is a cross field on the casing
+(aligned with feature lines and the rows) that steers which edges are
+turned and where vertices move, then a field-aligned remesh of the casing.

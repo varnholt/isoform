@@ -1,5 +1,6 @@
 #pragma once
 #include <cstddef>
+#include <vector>
 #include "core/marchingtetrahedra.h"
 
 struct SupportLoopSettings
@@ -10,9 +11,10 @@ struct SupportLoopSettings
 
 struct SupportLoopReport
 {
-   size_t loops = 0;     //!< closed feature lines found
-   size_t strips = 0;    //!< sides that received a supporting strip
-   size_t rejected = 0;  //!< sides left unchanged because a strip would not fit cleanly
+   size_t loops = 0;        //!< closed feature lines found
+   size_t strips = 0;       //!< sides that received a supporting strip
+   size_t rejected = 0;     //!< sides left unchanged because a strip would not fit cleanly
+   std::vector<bool> rows;  //!< per vertex of the result: true on the rims that got rows and on the rows
 };
 
 /// \brief gives every closed feature line (the rim of an opening, a bevel around a cutout) rows of quads
