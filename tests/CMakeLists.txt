@@ -1,6 +1,7 @@
 # Every tests/*.cpp file is part of the test program; tests/check.h holds the tiny check macros.
+# tests/contourfield.h samples a field the way the editor does, for several tests.
 file(GLOB TEST_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp)
-add_executable(core_tests ${TEST_SOURCES} check.h)
+add_executable(core_tests ${TEST_SOURCES} check.h contourfield.h)
 target_link_libraries(core_tests PRIVATE core)
 add_test(NAME core_tests COMMAND core_tests)
 

@@ -366,6 +366,33 @@ def export_shadertoy(
     return result
 
 
+@server.tool()
+def retopologize_part(
+    scene_path: str,
+    part_id: int,
+    out_path: str,
+    method: str = "quadflow",
+    cell_size: float = 0.5,
+    budget: int = 8000,
+    local_error: float = 0.25,
+    profile_segments: int = 32,
+    crease_angle: float = 40.0,
+    relaxation_passes: int = 2,
+) -> dict:
+    """Runs the editor's Retopology panel on a part or group and writes the quads and triangles to out_path (OBJ).
+
+    method: fast, shape, adaptive or quadflow (Quad Flow: quad-dominant, rows of quads along rims and creases).
+    cell_size: mm between distance samples. budget: most runtime triangles (a quad counts as two).
+    local_error: mm the reduced surface may move. The sampled surface is written first, then the profile parts.
+    Returns quad, triangle and runtime triangle counts. Render out_path with tools/retopology_views.py to see it.
+    """
+    arguments = ["retopology", scene_path, "--part", str(part_id), "--out", out_path, "--method", method]
+    arguments += ["--resolution", str(cell_size), "--budget", str(budget), "--error", str(local_error)]
+    arguments += ["--segments", str(profile_segments), "--crease", str(crease_angle), "--passes", str(relaxation_passes)]
+    _, result = run_cli(*arguments)
+    return result
+
+
 def main():
     server.run()
 

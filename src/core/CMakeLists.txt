@@ -42,12 +42,16 @@ add_library(
     revolvemesh.h
     surfacenets.cpp
     surfacenets.h
+    gridsurface.cpp
+    gridsurface.h
     remesh.cpp
     remesh.h
     quadband.cpp
     quadband.h
     retopology.cpp
     retopology.h
+    supportloops.cpp
+    supportloops.h
     mesh.h
     nodelibrary.cpp
     nodelibrary.h

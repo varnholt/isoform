@@ -19,6 +19,8 @@ Tools:
 - `set_keys` - animates a scene: keys on a part's position, rotation, scale, a shape, boolean or modifier parameter,
   or a Skeleton ball's pose, plus the animation's length and looping. `render_scene` takes a `time` to show a moment.
 - `export_shadertoy` - writes the scene as a Shadertoy image tab; an animated scene plays its keys with `iTime`.
+- `retopologize_part` - runs the Retopology panel (Quad Flow by default) on a part or group and writes the
+  quad-dominant mesh as OBJ, with its quad and triangle counts.
 
 Scenes can be given as a file path or as JSON text. The server's instructions describe the scene format.
 

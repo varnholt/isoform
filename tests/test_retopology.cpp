@@ -4,6 +4,7 @@
 #include <map>
 #include <set>
 #include "check.h"
+#include "contourfield.h"
 #include "core/marchingtetrahedra.h"
 #include "core/remesh.h"
 #include "core/retopology.h"
@@ -458,6 +459,51 @@ TEST_CASE(quadFlowPreservesCreasesAndCoverage)
          report(*flow, shape, 1, 0.15f, "flow");
       }
    }
+}
+
+// An opening gets a row of quads along its rim on the face around it,
+// instead of a fan of triangles from the rim into the panel.
+TEST_CASE(quadFlowRunsQuadRowsAroundOpenings)
+{
+   auto grid = fixtureGrid(2, 0.5f, 0.15f);
+   // Sharp rims as the editor samples them: exact crossings and normals.
+   const auto sampled = contourField(grid, [](const glm::vec3& p) { return distanceToFixture(2, p); });
+   auto result = remesh(grid, {3000, 40, 2, 0.1f, true}, sampled);
+   CHECK(result && result->mesh.isWatertight());
+   if (!result)
+   {
+      return;
+   }
+   auto flow = pairTriangles(result->mesh, Pairing::QuadFlow);
+   CHECK(flow.has_value());
+   if (!flow)
+   {
+      return;
+   }
+   const auto& p = flow->positions;
+   const float top = 5.31f;
+   auto onRim = [&](glm::vec3 q) { return std::abs(glm::length(glm::vec2(q)) - 2.37f) < 0.2f && std::abs(q.z - top) < 0.2f; };
+   int rim = 0, quads = 0;
+   for (const auto& face : flow->faces)
+   {
+      const auto& v = face.corners;
+      const int count = face.quad() ? 4 : 3;
+      const auto normal = glm::normalize(glm::cross(p[v[1]] - p[v[0]], p[v[2]] - p[v[0]]));
+      if (normal.z < 0.9f)
+      {
+         continue;
+      }
+      for (int j = 0; j < count; ++j)
+      {
+         if (onRim(p[v[j]]) && onRim(p[v[(j + 1) % count]]))
+         {
+            ++rim;
+            quads += face.quad();
+         }
+      }
+   }
+   CHECK(rim >= 8);
+   CHECK(quads >= rim * 9 / 10);
 }
 
 TEST_CASE(quadFlowLimitsFansOnRoundedPanels)

@@ -28,6 +28,8 @@ add_library(
     programbuild.h
     refinementmask.cpp
     refinementmask.h
+    retopologyrun.cpp
+    retopologyrun.h
     scenebounds.cpp
     scenebounds.h
     sculptbake.cpp

@@ -188,3 +188,51 @@ using the original positions. Both full assemblies were watertight with
 rotating each quad to start at its lowest vertex index gave identical
 oriented polygon lists. The two full-view PNGs were byte-identical.
 This experiment gives no support for enabling the pass in the editor.
+
+## Support loops around openings
+
+Compare `fc739e1` (main before this change) with the support loop branch,
+using the issue settings and the same regions. Both meshes come from
+`isoform_cli retopology` (see [retopology.md](retopology.md)), which runs
+the panel's own code. Images are side by side, before on the left, from
+the fixed cameras in `tools/retopology_views.py`.
+
+Quad Flow rebuilds the faces around each closed feature line (the rim of
+an opening) as rows: one row of quads along the rim, then rows that grow
+about 1.3 times wider each and get coarser, at most halving their points,
+until they reach the spacing of the surrounding mesh. A row that comes
+within a row width of the region's boundary ends there and the next rows
+run on through that point, so rows fill the region instead of ending in
+one wide join. The region reaches up to 12 cells out and stops at other
+rims, so a narrow gap between two rims becomes a single row. A side is
+left unchanged when the rows would cross another feature, fold over, add
+slivers or exceed the budget. The budget kept free for the rows is
+measured: reduce with a small reserve, build the rows, and reduce further
+by what they still need (at most three tries).
+
+| Region | Area ratio p95 | Mixed ratio p95 | Corner error p95 | Median turn | Thin triangles |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Sampled geometry | 6.13 -> 6.08 | 8.20 -> 8.64 | 38.58 -> 37.16 | 20.54 -> 19.59 | 76 -> 82 |
+| Cutouts | 6.64 -> 5.62 | 8.86 -> 7.02 | 38.58 -> 34.69 | 22.33 -> 17.16 | 6 -> 10 |
+| Left grip | 5.48 -> 5.91 | 8.14 -> 8.64 | 35.58 -> 35.70 | 17.82 -> 17.76 | 7 -> 8 |
+| Right grip | 5.38 -> 5.70 | 7.37 -> 8.23 | 34.56 -> 33.15 | 17.76 -> 17.63 | 5 -> 6 |
+| Front strip | 5.51 -> 5.47 | 6.18 -> 6.98 | 43.20 -> 40.33 | 18.94 -> 18.30 | 14 -> 14 |
+
+Opening rims with quads on both sides (`tools/deck_rims.py`, by length):
+left pad 13.7% -> 25.3%, right pad 9.1% -> 23.4%, A 8.4% -> 15.4%.
+Runtime triangles 23,606 -> 23,994 of 24,000. Quads cover 65.6% -> 66.5%
+of the sampled area; vertices with seven or more edges 732 -> 751.
+
+The rows hold up at other budgets: at 20,000 the cutouts go from
+8.92 / 15.97 (area / mixed p95, without rows) to 7.23 / 10.21, at 28,000
+both pads keep about a third of their rim between quads. The grips pay for
+the rows with a slightly coarser reduction.
+
+What the rows do not fix: the casing between openings keeps the fans of
+the triangle reduction. Rows stop where their region does, after two to
+six rings, because a ring must not wrap around another opening, and the
+reduced mesh around them is coarse (3 to 5 mm edges) with its own high
+valence vertices. The joins between the last row and that mesh show as
+amber fans in the images. Reaching the grips with rows needs the casing
+itself to be remeshed along the rows (a field-aligned quad remesh between
+the openings), not patched around each rim.
