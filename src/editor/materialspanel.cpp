@@ -141,13 +141,13 @@ void MaterialsPanel::applyToSelection(EditorContext& context, const NodeType& ma
    }
 }
 
-void MaterialsPanel::draw(EditorContext& context)
+void MaterialsPanel::prepareThumbnails(EditorContext& context)
 {
-   if (!ImGui::Begin(panel_names::materials))
+   if (_thumbnail_frame == ImGui::GetFrameCount())
    {
-      ImGui::End();
       return;
    }
+   _thumbnail_frame = ImGui::GetFrameCount();
    if (!_initialized)
    {
       _initialized = true;
@@ -165,7 +165,36 @@ void MaterialsPanel::draw(EditorContext& context)
       _failed.clear();
    }
    renderMissingPreview(context);
+}
 
+bool MaterialsPanel::materialOption(const NodeType& material, bool selected) const
+{
+   const auto pos = ImGui::GetCursorScreenPos();
+   const float side = ImGui::GetFrameHeight() * 1.5f;
+   const float gap = ImGui::GetStyle().ItemInnerSpacing.x;
+   ImGui::PushID(material.id.c_str());
+   const bool clicked = ImGui::Selectable("##preset", selected, 0, {0, side});
+   auto* draw = ImGui::GetWindowDrawList();
+   if (auto texture = _preview.texture(material.id))
+   {
+      draw->AddImage(textureId(texture), pos, {pos.x + side, pos.y + side}, {0, 1}, {1, 0});
+   }
+   draw->AddText(
+      {pos.x + side + gap, pos.y + (side - ImGui::GetTextLineHeight()) * 0.5f}, ImGui::GetColorU32(ImGuiCol_Text), material.name.c_str()
+   );
+   ImGui::PopID();
+   return clicked;
+}
+
+void MaterialsPanel::draw(EditorContext& context)
+{
+   if (!ImGui::Begin(panel_names::materials))
+   {
+      ImGui::End();
+      return;
+   }
+   prepareThumbnails(context);
+   const auto materials = context.library.ofKind(NodeKind::Material);
    const bool has_selection = !context.document.selection().empty();
    ImGui::PushStyleColor(ImGuiCol_Text, theme::text_dim);
    ImGui::TextWrapped("%s", has_selection ? "Click to apply to the selection or drag onto a shape." : "Drag a material onto a shape.");

@@ -81,12 +81,10 @@ private:
       Click,
    };
 
-   void updateScene(EditorContext& context);
+   void updateScene(EditorContext& context, bool gizmo_changed = false);
    void drawContents(EditorContext& context);
    void handleMouse(EditorContext& context, const glm::vec2& origin, const glm::vec2& size, bool gizmo_hovered);
    bool drawGizmo(EditorContext& context, const glm::vec2& origin, const glm::vec2& size);
-   void drawViewCube(const glm::vec2& origin, const glm::vec2& size);
-   void faceView(const glm::vec3& normal);
    void frameBounds(const Bounds& bounds);
    void frameObject(EditorContext& context, int id);
    void keepModelInReach();
@@ -129,6 +127,7 @@ private:
    std::size_t _script_step = 0;
    bool _script_down = false;
    bool _cube_dragged = false;
+   bool _swallow_click = false;  //!< the click that made a view active must not also act in it
 };
 
 #endif  // VIEWPORTPANEL_H

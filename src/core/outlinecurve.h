@@ -52,6 +52,14 @@ std::vector<Piece> pieces(const std::vector<glm::vec3>& points);
 /// \brief returns points along a piece, start and end included, no further apart than max_turn radians of arc.
 std::vector<glm::vec2> sample(const Piece& piece, float max_turn);
 
+/// \brief inserts a point on the edge that starts at point index, nearest to position; a Bezier edge is split there
+/// so the curve keeps its shape. Returns the new point's index, or -1 when the list is full.
+int insertOnEdge(std::vector<glm::vec3>& points, int index, const glm::vec2& position);
+
+/// \brief inserts a point halfway along the edge that starts at point index, splitting a Bezier edge in two equal
+/// parts. Returns the new point's index, or -1 when the list is full.
+int insertHalfway(std::vector<glm::vec3>& points, int index);
+
 /// \brief returns the signed distance from x to the outline (negative inside), as the shader computes it.
 float signedDistance(const std::vector<Piece>& pieces, const glm::vec2& x);
 }  // namespace outlinecurve

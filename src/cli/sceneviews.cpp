@@ -322,6 +322,7 @@ bool renderSceneViews(
    }
    const auto generated = generateSceneCode(scene, library, ParameterBinding::Live, &bounds.objectBounds());
    result.generator_messages = generated.errors;
+   result.generator_messages.insert(result.generator_messages.end(), generated.warnings.begin(), generated.warnings.end());
    if (!renderer.setScene(generated))
    {
       error = "the scene shader does not compile:\n" + renderer.compileError();

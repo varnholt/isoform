@@ -12,6 +12,40 @@ namespace
 constexpr std::size_t kept_timings = 16;
 // an earlier build counts as similar when its code size is within this share of the new one
 constexpr float similar_size_share = 0.25f;
+
+LatestShaderBuild::Result runWorker(GLFWwindow* window, LatestShaderBuild::Starter start, std::string code, std::stop_token stop)
+{
+   LatestShaderBuild::Result result;
+   result.code = code;
+   glfwMakeContextCurrent(window);
+   if (glfwGetCurrentContext() != window)
+   {
+      result.log = "Could not activate shader compiler context";
+      return result;
+   }
+   // Drop abandoned GL objects before releasing the worker context. A driver
+   // call already in progress cannot be interrupted, but no later stage need run.
+   if (!stop.stop_requested())
+   {
+      ProgramBuild build(stop);
+      start(build, code);
+      if (!stop.stop_requested() && build.finish(result.program, result.log))
+      {
+         GpuFence fence;
+         fence.place();
+         while (!stop.stop_requested() && !fence.reached(false))
+         {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+         }
+         if (stop.stop_requested())
+         {
+            result.program = ShaderProgram();
+         }
+      }
+   }
+   glfwMakeContextCurrent(nullptr);
+   return result;
+}
 }  // namespace
 
 LatestShaderBuild::LatestShaderBuild(Starter starter, float settle_seconds) : _starter(std::move(starter)), _settle_seconds(settle_seconds)
@@ -71,78 +105,54 @@ void LatestShaderBuild::cancel()
    _busy = false;
 }
 
+bool LatestShaderBuild::hasWorker() const
+{
+   return _worker != nullptr;
+}
+
 std::optional<LatestShaderBuild::Result> LatestShaderBuild::poll()
 {
    if (!_busy)
    {
       return std::nullopt;
    }
-   if (_worker)
+   return hasWorker() ? pollWorker() : pollNative();
+}
+
+std::optional<LatestShaderBuild::Result> LatestShaderBuild::pollWorker()
+{
+   if (_result.valid())
    {
-      if (_result.valid())
+      if (_result.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
       {
-         if (_result.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
-         {
-            return std::nullopt;
-         }
-         auto result = _result.get();
-         // A build that ran to the end for the code wanted now is used, even when an edit and its undo
-         // asked to stop it on the way: the same code gives the same program. Cancelled builds come back empty.
-         if ((result.code != _code) || (_stop.stop_requested() && !result.program.isValid()))
-         {
-            return std::nullopt;
-         }
-         _busy = false;
-         if (result.program.isValid())
-         {
-            remember(result.code.size(), elapsedSeconds());
-         }
-         _code.clear();
-         return result;
+         return std::nullopt;
       }
-      if (elapsedSeconds() >= _settle_seconds)
+      auto result = _result.get();
+      // A build that ran to the end for the code wanted now is used, even when an edit and its undo
+      // asked to stop it on the way: the same code gives the same program. Cancelled builds come back empty.
+      if ((result.code != _code) || (_stop.stop_requested() && !result.program.isValid()))
       {
-         _since = Clock::now();
-         _stop = std::stop_source();
-         _result = std::async(
-            std::launch::async,
-            [window = _worker, start = _starter, code = _code, stop = _stop.get_token()]
-            {
-               Result result;
-               result.code = code;
-               glfwMakeContextCurrent(window);
-               if (glfwGetCurrentContext() != window)
-               {
-                  result.log = "Could not activate shader compiler context";
-                  return result;
-               }
-               // Drop abandoned GL objects before releasing the worker context. A driver
-               // call already in progress cannot be interrupted, but no later stage need run.
-               if (!stop.stop_requested())
-               {
-                  ProgramBuild build(stop);
-                  start(build, code);
-                  if (!stop.stop_requested() && build.finish(result.program, result.log))
-                  {
-                     GpuFence fence;
-                     fence.place();
-                     while (!stop.stop_requested() && !fence.reached(false))
-                     {
-                        std::this_thread::sleep_for(std::chrono::milliseconds(1));
-                     }
-                     if (stop.stop_requested())
-                     {
-                        result.program = ShaderProgram();
-                     }
-                  }
-               }
-               glfwMakeContextCurrent(nullptr);
-               return result;
-            }
-         );
+         return std::nullopt;
       }
-      return std::nullopt;
+      _busy = false;
+      if (result.program.isValid())
+      {
+         remember(result.code.size(), elapsedSeconds());
+      }
+      _code.clear();
+      return result;
    }
+   if (elapsedSeconds() >= _settle_seconds)
+   {
+      _since = Clock::now();
+      _stop = std::stop_source();
+      _result = std::async(std::launch::async, runWorker, _worker, _starter, _code, _stop.get_token());
+   }
+   return std::nullopt;
+}
+
+std::optional<LatestShaderBuild::Result> LatestShaderBuild::pollNative()
+{
    if (!_build.isStarted())
    {
       if (elapsedSeconds() < _settle_seconds)

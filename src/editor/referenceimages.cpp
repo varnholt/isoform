@@ -11,22 +11,15 @@
 #include "editor/editorcontext.h"
 #include "editor/filedialog.h"
 #include "editor/orbitcamera.h"
+#include "editor/viewportoverlay.h"
 #include "gpu/gl.h"
 
-#define STB_IMAGE_STATIC
-#define STB_IMAGE_IMPLEMENTATION
-#define STBI_ONLY_PNG
-#define STBI_ONLY_JPEG
-#define STBI_ONLY_BMP
-#define STBI_MAX_DIMENSIONS 8192
-#define STBI_NO_STDIO
-#include <stb_image.h>
+#include "gpu/image.h"
 
 namespace
 {
 using Plane = ImageReference::Plane;
 constexpr ViewPreset views[] = {ViewPreset::Front, ViewPreset::Left, ViewPreset::Top};
-constexpr int max_pixels = 16 * 1024 * 1024;
 
 std::string pathText(const std::filesystem::path& path)
 {
@@ -58,27 +51,21 @@ const ReferenceImages::Texture& ReferenceImages::texture(const ImageReference& r
    {
       return t;
    }
-   const auto* data = reinterpret_cast<const stbi_uc*>(ref.bytes->data());
-   const auto length = static_cast<int>(ref.bytes->size());
-   int w = 0, h = 0, channels = 0;
-   if (!stbi_info_from_memory(data, length, &w, &h, &channels) || w <= 0 || h <= 0 || w > max_pixels / h)
+   auto image = decodePixels(*ref.bytes);
+   if (image.rgba.empty())
    {
       return t;
    }
-   auto* pixels = stbi_load_from_memory(data, length, &w, &h, &channels, 4);
-   if (!pixels)
-   {
-      return t;
-   }
+   const int w = image.width, h = image.height;
    t.aspect = static_cast<float>(w) / h;
    glCreateTextures(GL_TEXTURE_2D, 1, &t.id);
    glTextureStorage2D(t.id, 1, GL_RGBA8, w, h);
-   glTextureSubImage2D(t.id, 0, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+   glTextureSubImage2D(t.id, 0, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, image.rgba.data());
    glTextureParameteri(t.id, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
    glTextureParameteri(t.id, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
    glTextureParameteri(t.id, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
    glTextureParameteri(t.id, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-   stbi_image_free(pixels);
+
    return t;
 }
 
@@ -252,24 +239,23 @@ void ReferenceImages::draw(const Scene& scene, const OrbitCamera& camera, glm::v
       const auto tint = IM_COL32(255, 255, 255, static_cast<int>(ref.opacity * 255 + 0.5f));
       // ImGui interpolates UVs affinely. Subdivide only in perspective views.
       const int steps = view.orthographic ? 1 : 24;
-      const auto project = [&](float x, float y)
-      {
-         const glm::vec3 p = ref.center + ref.width_mm * ((x - 0.5f) * right + (0.5f - y) * up / t.aspect);
-         return transform * glm::vec4(p, 1);
-      };
-      const auto screen = [&](glm::vec4 p)
-      { return ImVec2(origin.x + size.x * (0.5f + 0.5f * p.x / p.w), origin.y + size.y * (0.5f - 0.5f * p.y / p.w)); };
+      const auto pointAt = [&](float x, float y) { return ref.center + ref.width_mm * ((x - 0.5f) * right + (0.5f - y) * up / t.aspect); };
       for (int y = 0; y < steps; ++y)
       {
          for (int x = 0; x < steps; ++x)
          {
             const float u = float(x) / steps, v = float(y) / steps, r = float(x + 1) / steps, b = float(y + 1) / steps;
-            const auto a = project(u, v), c = project(r, v), d = project(r, b), e = project(u, b);
-            if (std::min({a.w, c.w, d.w, e.w}) <= 0.001f)
+            const auto a = viewportoverlay::worldToScreen(transform, {origin.x, origin.y}, {size.x, size.y}, pointAt(u, v));
+            const auto c = viewportoverlay::worldToScreen(transform, {origin.x, origin.y}, {size.x, size.y}, pointAt(r, v));
+            const auto d = viewportoverlay::worldToScreen(transform, {origin.x, origin.y}, {size.x, size.y}, pointAt(r, b));
+            const auto e = viewportoverlay::worldToScreen(transform, {origin.x, origin.y}, {size.x, size.y}, pointAt(u, b));
+            if (!a || !c || !d || !e)
             {
                continue;
             }
-            draw->AddImageQuad(t.id, screen(a), screen(c), screen(d), screen(e), {u, v}, {r, v}, {r, b}, {u, b}, tint);
+            draw->AddImageQuad(
+               t.id, ImVec2{a->x, a->y}, ImVec2{c->x, c->y}, ImVec2{d->x, d->y}, ImVec2{e->x, e->y}, {u, v}, {r, v}, {r, b}, {u, b}, tint
+            );
          }
       }
    }

@@ -111,6 +111,12 @@ void main()
    vec2 ndc = (gl_FragCoord.xy + u_jitter) / u_resolution * 2.0 - 1.0;
    vec4 near_point = u_inverse_view_projection * vec4(ndc, -1.0, 1.0);
    vec4 far_point = u_inverse_view_projection * vec4(ndc, 1.0, 1.0);
+   // Orthographic zoom stays fixed when the editor moves the eye back to
+   // accommodate unknown bounds. Two NDC units span the visible height.
+   if (u_inverse_view_projection[2].w == 0.0)
+   {
+      ray_precision_limit = 2.0 * length(u_inverse_view_projection[1].xyz);
+   }
    vec3 ro = near_point.xyz / near_point.w;
    vec3 ray = far_point.xyz / far_point.w - ro;
    float t_max = length(ray);

@@ -3,8 +3,8 @@
 
 #include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
-#include <optional>
 #include <memory>
+#include <optional>
 #include <string>
 
 #include "core/shadergenerator.h"

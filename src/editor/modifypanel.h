@@ -4,6 +4,7 @@
 #include <string>
 
 #include "editor/editorcontext.h"
+#include "editor/materialspanel.h"
 
 /// \brief the selected object's settings, laid out like the 3ds Max Modify panel.
 ///
@@ -14,6 +15,9 @@
 class ModifyPanel
 {
 public:
+   explicit ModifyPanel(MaterialsPanel& materials) : _materials(materials)
+   {
+   }
    /// \brief draws the panel's window.
    void draw(EditorContext& context);
 
@@ -32,6 +36,14 @@ private:
    void drawLayerSpace(EditorContext& context, MaterialLayer& layer);
    std::string layerLabel(const EditorContext& context, const MaterialLayer& layer, bool is_base) const;
 
+   void drawPreview(EditorContext& context, const SceneObject& object);
+   MaterialsPanel& _materials;
+   LayerPreview _ball;
+   int _ball_revision = -1, _ball_generation = -1, _ball_object = -1;
+   unsigned int _ball_texture = 0;
+   bool _ball_pending = false;
+   float _yaw = 0, _pitch = 0;
+   std::string _image_path, _image_error;
    int _object_id = -1;
    int _stack_index = -1;  //!< selected stack entry: -1 is the base, otherwise an index into the modifiers
    int _layer_index = 0;   //!< selected material layer: 0 is the base

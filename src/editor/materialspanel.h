@@ -20,7 +20,11 @@ public:
    /// \brief draws the panel's window.
    void draw(EditorContext& context);
 
+   void prepareThumbnails(EditorContext& context);
+   bool materialOption(const NodeType& material, bool selected = false) const;
+
 private:
+   int _thumbnail_frame = -1;
    void renderMissingPreview(EditorContext& context);
    bool materialTile(const NodeType& material, float width);
    void applyToSelection(EditorContext& context, const NodeType& material);
