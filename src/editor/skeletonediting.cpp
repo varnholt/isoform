@@ -210,7 +210,7 @@ public:
          const auto to = input.toScreen(glm::vec3(to_world * glm::vec4(ball.position, 1.0f)));
          if (from && to)
          {
-            draw.AddLine({from->x, from->y}, {to->x, to->y}, theme::color(theme::warning, link_alpha), theme::px(line_thickness));
+            draw.AddLine({from->x, from->y}, {to->x, to->y}, theme::color(theme::accent_hovered, link_alpha), theme::px(line_thickness));
          }
       }
       for (int i = 0; i < static_cast<int>(balls->size()); ++i)
@@ -267,12 +267,7 @@ private:
       const SkeletonBall& ball = balls[static_cast<std::size_t>(index)];
       const glm::vec3 centre = glm::vec3(to_world * glm::vec4(ball.position, 1.0f));
       const float radius = ball.radius * matrixScale(to_world);
-      glm::vec3 side = glm::cross(input.ray_direction, glm::vec3(0.0f, 0.0f, 1.0f));
-      if (glm::length(side) < 1e-3f)
-      {
-         side = glm::cross(input.ray_direction, glm::vec3(1.0f, 0.0f, 0.0f));
-      }
-      side = glm::normalize(side);
+      const glm::vec3 side = screenRight(input);
       const auto at = input.toScreen(centre);
       const auto edge = input.toScreen(centre + side * radius);
       if (!at || !edge)
@@ -280,6 +275,19 @@ private:
          return std::nullopt;
       }
       return glm::vec3(*at, std::max(glm::length(*edge - *at), min_screen_distance));
+   }
+
+   /// \brief returns the world direction that points right on the screen, as a unit vector.
+   static glm::vec3 screenRight(const ViewportInput& input)
+   {
+      const glm::mat4 to_world = glm::inverse(input.view_projection);
+      const auto unproject = [&](float x)
+      {
+         const glm::vec4 point = to_world * glm::vec4(x, 0.0f, 0.5f, 1.0f);
+         return glm::vec3(point) / point.w;
+      };
+      const glm::vec3 right = unproject(1.0f) - unproject(0.0f);
+      return (glm::length(right) > 0.0f) ? glm::normalize(right) : glm::vec3(1.0f, 0.0f, 0.0f);
    }
 
    /// \brief returns the nearest ball the mouse ray hits, or -1.
