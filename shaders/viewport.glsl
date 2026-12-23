@@ -42,6 +42,9 @@ vec3 costColor(uint count, float top_exponent)
 const vec3 SELECTION_TINT = vec3(1.0, 0.55, 0.12);
 const float SELECTION_TINT_AMOUNT = 0.35;
 const float HOVER_BRIGHTEN = 0.12;
+// MatCap glass: a faint shell of the MatCap with stronger rims, so the form reads and what lies behind shows through
+const float MATCAP_GLASS_OPACITY = 0.22;
+const int MATCAP_GLASS_LAYERS = 3;  // glass surfaces a MatCap ray passes; the one after that is drawn opaque
 const vec3 SHADING_FAILURE_COLOR = vec3(1.0, 0.0, 1.0);  // marks the pixels counted in shading_failures
 
 const float GRID_MAJOR_EVERY = 10.0;
@@ -126,6 +129,48 @@ vec3 matcapColor(vec3 rd, vec3 n, vec3 material_color)
    return pow(clamp(linear, 0.0, 1.0), vec3(1.0 / 2.2));
 }
 
+// MatCap display with glass: a glass surface takes a faint layer of the MatCap, strongest at its rims, and the ray goes
+// straight on (no bending) to whatever lies behind. Returns the display colour gathered; behind is how much of what
+// the ray meets after the last surface (the background, the grid) still shows.
+vec3 matcapSeeThrough(vec3 ro, vec3 rd, float t, float t_max, vec3 n, Surface s, out float behind)
+{
+   vec3 color = vec3(0.0);
+   behind = 1.0;
+   for (int layer = SHADING_ZERO; layer <= MATCAP_GLASS_LAYERS; layer++)
+   {
+      float opacity = 1.0;
+      if ((layer < MATCAP_GLASS_LAYERS) && (s.transmission > 0.0))
+      {
+         float rim = pow(1.0 - clamp(abs(dot(n, rd)), 0.0, 1.0), 3.0);
+         opacity = mix(1.0, mix(MATCAP_GLASS_OPACITY, 1.0, rim), clamp(s.transmission, 0.0, 1.0));
+      }
+      color += behind * opacity * matcapColor(rd, n, s.color);
+      behind *= 1.0 - opacity;
+      if (behind <= 0.0)
+      {
+         break;
+      }
+      COST_ENTER(3);
+      float exit_t = passThrough(ro, rd, t, t_max);
+      t = raymarch(ro, rd, exit_t, t_max);
+      COST_LEAVE;
+      // a pane and an opaque solid can share one negative interval: on a miss, look at the far boundary
+      bool missed = t < 0.0;
+      if (missed)
+      {
+         t = exit_t;
+      }
+      vec3 p = ro + rd * t;
+      n = sceneNormal(p, t);
+      s = mapSurface(p);
+      if (missed && (s.transmission > 0.0))
+      {
+         break;
+      }
+   }
+   return color;
+}
+
 // returns true when every component is a number; tests the exponent bits, which fast-math compilers cannot assume away
 bool isFinite(vec3 v)
 {
@@ -194,8 +239,11 @@ void main()
       vec3 lit = vec3(0.0);
       if (u_matcap != 0)
       {
-         // the MatCap shows the surface as opaque, so the grid stays hidden behind it
-         color = matcapColor(rd, n, surface.color);
+         // glass lets the background and the grid show through
+         float see_through;
+         color = matcapSeeThrough(ro, rd, t, t_max, n, surface, see_through);
+         color += see_through * toDisplay(background(rd));
+         behind = vec3(see_through);
          if ((id == u_selected_id) && (u_matcap_tint == 0))
          {
             color = mix(color, SELECTION_TINT, SELECTION_TINT_AMOUNT);
