@@ -182,3 +182,25 @@ TEST_CASE(sculpt_objects_are_left_out_of_shadertoy_with_a_note)
    CHECK(code.find("sampler3D") == std::string::npos);
    CHECK(code.find("Left out: sculpt object \"Ball\"") != std::string::npos);
 }
+
+TEST_CASE(sculpt_long_move_pulls_a_broad_lump)
+{
+   // grab the top of the ball with a 3 mm brush and pull it up three brush radii
+   const auto volume = ballVolume();
+   sculpt::BrushSettings settings;
+   settings.brush = sculpt::Brush::Move;
+   settings.radius_mm = 3.0f;
+   const glm::vec3 top(0.0f, 0.0f, ball_radius);
+   const glm::vec3 drag(0.0f, 0.0f, 9.0f);
+   sculpt::Stroke stroke(volume, settings);
+   stroke.moveTo(top);
+   stroke.drag(drag);
+   const VoxelVolume& after = *stroke.volume();
+   // the grabbed point follows the mouse, and the area half a radius around it comes along most of the way (the
+   // falloff there is 0.56), instead of a thin horn
+   CHECK(after.sample(top + drag - glm::vec3(0.0f, 0.0f, 0.5f)) < 0.0f);
+   CHECK(after.sample(top + glm::vec3(1.5f, 0.0f, 4.5f)) < 0.0f);
+   CHECK(after.sample(top + glm::vec3(0.0f, -1.5f, 4.5f)) < 0.0f);
+   // the far side of the ball stays where it was
+   CHECK(std::abs(after.sample({0.0f, 0.0f, -ball_radius})) < 0.01f);
+}
