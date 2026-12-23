@@ -1,5 +1,6 @@
 #include "core/nodetype.h"
 
+#include <algorithm>
 #include <cctype>
 #include <charconv>
 #include <regex>
@@ -254,9 +255,28 @@ bool parseParameter(std::string_view text, ParameterSpec& spec, std::string& err
             return false;
          }
       }
+      else if (key == "choices")
+      {
+         // choices=Value|Gradient|Cells names the values 0, 1 and 2 of a count
+         spec.choices.clear();
+         for (std::size_t start = 0; start <= value.size();)
+         {
+            const auto end = std::min(value.find('|', start), value.size());
+            spec.choices.push_back(value.substr(start, end - start));
+            start = end + 1;
+         }
+         if ((spec.unit != ParameterUnit::Count) || (spec.type != ParameterType::Float) ||
+             std::ranges::any_of(spec.choices, [](const std::string& choice) { return choice.empty(); }))
+         {
+            error = "choices of parameter '" + spec.name + "' need a float count and names separated by |";
+            return false;
+         }
+         spec.min_value = 0.0f;
+         spec.max_value = static_cast<float>(spec.choices.size() - 1);
+      }
       else
       {
-         error = "unknown option '" + key + "' on parameter '" + spec.name + "' (expected min, max, step or label)";
+         error = "unknown option '" + key + "' on parameter '" + spec.name + "' (expected min, max, step, label or choices)";
          return false;
       }
    }
