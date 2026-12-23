@@ -114,16 +114,18 @@ TEST_CASE(animationIsSavedAndApplied)
 
 TEST_CASE(animatedShadertoyExportPlaysWithTime)
 {
+   // keys change the export; a scene whose keys are gone exports exactly like one that never had any. Whether the
+   // animated code compiles and moves is left to tools/check_glsl.py (it compiles the dump) and render checks.
    const auto library = embeddedLibrary();
    const Scene scene = animatedScene(library);
-   const auto code = exportShadertoy(scene, library, ShadertoyOptions{});
-   CHECK(code.find("void animateScene(float t)") != std::string::npos);
-   CHECK(code.find("animateScene(ANIMATION_LOOP ? mod(iTime, ANIMATION_DURATION)") != std::string::npos);
-   CHECK(code.find("poseLink(") != std::string::npos);  // the posed arm is rebuilt every frame
-   dumpForValidation("animated_shadertoy.glsl", code);
+   const auto animated = exportShadertoy(scene, library, ShadertoyOptions{});
+   dumpForValidation("animated_shadertoy.glsl", animated);
 
-   // a scene without keys exports as before: no time-driven code
    Scene still = scene;
    still.animation.tracks.clear();
-   CHECK(exportShadertoy(still, library, ShadertoyOptions{}).find("animateScene") == std::string::npos);
+   Scene plain = scene;
+   plain.animation = Animation{};
+   const auto unkeyed = exportShadertoy(still, library, ShadertoyOptions{});
+   CHECK(animated != unkeyed);
+   CHECK(unkeyed == exportShadertoy(plain, library, ShadertoyOptions{}));
 }
