@@ -6,6 +6,8 @@
 #include <string>
 #include <vector>
 
+#include "core/bounds.h"
+
 class NodeLibrary;
 class Scene;
 
@@ -35,8 +37,18 @@ struct ShadertoyCamera
 };
 
 /// \brief writes a Shadertoy image tab for the scene; an animated scene plays with iTime.
+/// \param bounds measured object boxes (see exportShadertoy), or nothing
+/// \param scene_box the measured box around the scene, which the camera frames; without it the camera frames the box the
+/// surface is searched in
 /// \return an empty text, or what went wrong
-std::string writeShadertoy(const Scene& scene, const NodeLibrary& library, const ShadertoyCamera& camera, const std::string& path);
+std::string writeShadertoy(
+   const Scene& scene,
+   const NodeLibrary& library,
+   const ShadertoyCamera& camera,
+   const std::string& path,
+   const ObjectBoundsMap* bounds = nullptr,
+   const std::optional<Bounds>& scene_box = std::nullopt
+);
 
 /// \brief reads a list of numbers separated by commas ("1.5,0,-2"), or nothing.
 std::optional<std::vector<float>> numberList(const std::string& text);

@@ -129,3 +129,23 @@ TEST_CASE(animatedShadertoyExportPlaysWithTime)
    CHECK(animated != unkeyed);
    CHECK(unkeyed == exportShadertoy(plain, library, ShadertoyOptions{}));
 }
+
+TEST_CASE(animatedExportIgnoresTheBoxesOfMovingParts)
+{
+   // boxes are measured with the scene standing still; skipping a moving part by one would cut it off elsewhere
+   const auto library = embeddedLibrary();
+   Scene scene = animatedScene(library);
+   const int still = scene.insert(scene.makeShape(*library.find("box"), *library.find("union")), root_id, 2);
+   scene.find(still)->transform.position = glm::vec3(60.0f, 0.0f, 0.0f);
+   const int ball = scene.root().children[0].id;
+   const int arm = scene.root().children[1].id;
+   const Bounds near_origin{glm::vec3(-10.0f), glm::vec3(10.0f)};
+   const ObjectBoundsMap still_only{{still, {glm::vec3(50.0f, -10.0f, -10.0f), glm::vec3(70.0f, 10.0f, 10.0f)}}};
+   ObjectBoundsMap all = still_only;
+   all.emplace(ball, near_origin);
+   all.emplace(arm, near_origin);
+
+   const auto with_all = exportShadertoy(scene, library, ShadertoyOptions{}, &all);
+   CHECK(with_all == exportShadertoy(scene, library, ShadertoyOptions{}, &still_only));
+   CHECK(with_all != exportShadertoy(scene, library, ShadertoyOptions{}));
+}

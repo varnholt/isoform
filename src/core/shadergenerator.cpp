@@ -2726,9 +2726,9 @@ GeneratedScene generateSceneCode(
    return builder.build(scene);
 }
 
-GeneratedScene generateAnimatedSceneCode(const Scene& scene, const NodeLibrary& library)
+GeneratedScene generateAnimatedSceneCode(const Scene& scene, const NodeLibrary& library, const ObjectBoundsMap* bounds)
 {
-   SceneCodeBuilder builder(library, ParameterBinding::Baked, nullptr, GroupLayout::Unrolled, &scene.animation);
+   SceneCodeBuilder builder(library, ParameterBinding::Baked, bounds, GroupLayout::Unrolled, &scene.animation);
    auto result = builder.build(scene);
    for (const auto& track : scene.animation.tracks)
    {

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -145,6 +146,24 @@ void hideSculpts(SceneObject& object, std::vector<std::string>& names)
       hideSculpts(child, names);
    }
 }
+
+/// \brief leaves out the boxes of moving objects: the ones a track drives, what hangs below them and the groups around
+/// them. Their boxes were measured where they stand at one moment, so skipping by them would cut them off elsewhere.
+/// \return true when the object or something below it moves
+bool dropMovingBoxes(const SceneObject& object, const std::set<int>& driven, bool carried, ObjectBoundsMap& bounds)
+{
+   const auto moves = carried || driven.contains(object.id);
+   auto holds_moving = moves;
+   for (const auto& child : object.children)
+   {
+      holds_moving = dropMovingBoxes(child, driven, moves, bounds) || holds_moving;
+   }
+   if (holds_moving)
+   {
+      bounds.erase(object.id);
+   }
+   return holds_moving;
+}
 }  // namespace
 
 std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, const ShadertoyOptions& options, const ObjectBoundsMap* bounds)
@@ -154,8 +173,19 @@ std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, cons
    std::vector<std::string> sculpts;
    hideSculpts(shown.root(), sculpts);
    const auto animated = !scene.animation.tracks.empty();
-   auto generated =
-      animated ? generateAnimatedSceneCode(shown, library) : generateSceneCode(shown, library, ParameterBinding::Baked, bounds);
+   ObjectBoundsMap still_bounds;
+   if (animated && (bounds != nullptr))
+   {
+      still_bounds = *bounds;
+      std::set<int> driven;
+      for (const auto& track : scene.animation.tracks)
+      {
+         driven.insert(track.object_id);
+      }
+      dropMovingBoxes(scene.root(), driven, false, still_bounds);
+   }
+   auto generated = animated ? generateAnimatedSceneCode(shown, library, (bounds != nullptr) ? &still_bounds : nullptr)
+                             : generateSceneCode(shown, library, ParameterBinding::Baked, bounds);
    for (const auto& name : sculpts)
    {
       generated.errors.push_back(

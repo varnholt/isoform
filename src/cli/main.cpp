@@ -51,7 +51,9 @@
 #include "core/sculptpaint.h"
 #include "core/shadergenerator.h"
 #include "core/stlwriter.h"
+#include "gpu/gl.h"
 #include "gpu/retopologyrun.h"
+#include "gpu/scenebounds.h"
 #include "gpu/sculptbake.h"
 #include "gpu/skeletonfit.h"
 #include "gpu/volumesampler.h"
@@ -1251,7 +1253,23 @@ int runShadertoy(const Arguments& arguments, const NodeLibrary& library)
       printProblems(loaded.problems);
       return exit_problems;
    }
-   const auto problem = writeShadertoy(loaded.scene, library, arguments.camera, arguments.out);
+   // measured boxes, as the render command and the editor use them: far parts are skipped and Twist or Taper do not
+   // darken the floor's shadows. Without a graphics driver the export works without them.
+   std::string error;
+   OffscreenContext context;
+   SceneBounds bounds;
+   const auto measured = context.create(error) && loadGlFunctions(error);
+   if (measured)
+   {
+      bounds.measureAll(loaded.scene, library);
+   }
+   else
+   {
+      std::fprintf(stderr, "exporting without measured boxes, which makes the shader slower: %s\n", error.c_str());
+   }
+   const auto problem = writeShadertoy(
+      loaded.scene, library, arguments.camera, arguments.out, measured ? &bounds.objectBounds() : nullptr, bounds.sceneBounds()
+   );
    if (!problem.empty())
    {
       std::fprintf(stderr, "%s\n", problem.c_str());

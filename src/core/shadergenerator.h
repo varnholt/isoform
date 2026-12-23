@@ -107,7 +107,9 @@ GeneratedScene generateSceneCode(
 /// `void animateScene(float t)`, which must be called with the scene time in seconds (animation::sceneTime) before
 /// map() or mapSurface(), once per pixel. Values without a track stay literals, so a still scene costs nothing more.
 /// Moving lights keep their place at the scene's current values (a warning says so).
-GeneratedScene generateAnimatedSceneCode(const Scene& scene, const NodeLibrary& library);
+/// Objects with an entry in the bounds map are skipped far from their box, as in generateSceneCode; leave out the boxes
+/// of whatever moves.
+GeneratedScene generateAnimatedSceneCode(const Scene& scene, const NodeLibrary& library, const ObjectBoundsMap* bounds = nullptr);
 
 /// \brief builds code whose map() is only the given object (in world space), e.g. to measure its bounds.
 GeneratedScene generateObjectCode(const Scene& scene, const NodeLibrary& library, int object_id);

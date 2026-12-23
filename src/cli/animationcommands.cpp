@@ -13,6 +13,8 @@ namespace
 {
 // a camera this many times the search box's half diagonal away sees all of it
 constexpr float framing_distance_factor = 1.2f;
+// the measured box is tight, and the picture is wider than high: the camera stays further away from it
+constexpr float measured_framing_distance_factor = 2.4f;
 constexpr float min_framing_distance_mm = 50.0f;
 }  // namespace
 
@@ -118,18 +120,26 @@ std::string applyKeyRequest(Scene& scene, const NodeLibrary& library, const KeyR
    return {};
 }
 
-std::string writeShadertoy(const Scene& scene, const NodeLibrary& library, const ShadertoyCamera& camera, const std::string& path)
+std::string writeShadertoy(
+   const Scene& scene,
+   const NodeLibrary& library,
+   const ShadertoyCamera& camera,
+   const std::string& path,
+   const ObjectBoundsMap* bounds,
+   const std::optional<Bounds>& scene_box
+)
 {
-   const Bounds search = surfaceSearchBox(scene);
+   const Bounds search = scene_box.value_or(surfaceSearchBox(scene));
    const glm::vec3 centre = 0.5f * (search.min + search.max);
    const float radius = 0.5f * glm::length(search.max - search.min);
    ShadertoyOptions options;
    options.camera_target = camera.target.value_or(centre);
-   options.camera_distance = camera.distance.value_or(std::max(framing_distance_factor * radius, min_framing_distance_mm));
+   const float factor = scene_box ? measured_framing_distance_factor : framing_distance_factor;
+   options.camera_distance = camera.distance.value_or(std::max(factor * radius, min_framing_distance_mm));
    options.camera_yaw_degrees = camera.yaw_degrees;
    options.camera_pitch_degrees = camera.pitch_degrees;
    std::ofstream file(path, std::ios::binary);
-   file << exportShadertoy(scene, library, options);
+   file << exportShadertoy(scene, library, options, bounds);
    file.close();
    return file ? std::string() : ("could not write " + path);
 }
