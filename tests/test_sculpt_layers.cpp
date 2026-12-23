@@ -7,6 +7,7 @@
 #include "core/scenejson.h"
 #include "core/sculpt.h"
 #include "core/sculptlayers.h"
+#include "sculpttesthelpers.h"
 
 namespace
 {
@@ -14,22 +15,7 @@ constexpr float ball_radius = 10.0f;
 
 std::shared_ptr<const VoxelVolume> layerBall()
 {
-   const glm::ivec3 size(48);
-   const glm::vec3 origin(-12.0f);
-   const float cell = 0.5f;
-   std::vector<float> values(static_cast<std::size_t>(size.x) * size.y * size.z);
-   std::size_t i = 0;
-   for (int z = 0; z < size.z; ++z)
-   {
-      for (int y = 0; y < size.y; ++y)
-      {
-         for (int x = 0; x < size.x; ++x)
-         {
-            values[i++] = glm::length(origin + glm::vec3(x, y, z) * cell) - ball_radius;
-         }
-      }
-   }
-   return std::make_shared<const VoxelVolume>(makeVoxelVolume(size, origin, cell, values));
+   return sampledBall(ball_radius, 48, 0.5f);
 }
 
 /// \brief sculpts a bump on top of the ball into the active layer, as the editor does; the bump grows the grid upward.

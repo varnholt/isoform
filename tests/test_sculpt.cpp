@@ -10,6 +10,7 @@
 #include "core/sculpt.h"
 #include "core/shadertoyexport.h"
 #include "core/voxelcodec.h"
+#include "sculpttesthelpers.h"
 
 namespace
 {
@@ -19,21 +20,7 @@ constexpr float cell = 0.5f;
 /// \brief a ball of ball_radius around the origin, sampled like Convert to sculpt does
 std::shared_ptr<const VoxelVolume> ballVolume()
 {
-   const glm::ivec3 size(64);
-   const glm::vec3 origin(-16.0f);
-   std::vector<float> values(static_cast<std::size_t>(size.x) * size.y * size.z);
-   std::size_t i = 0;
-   for (int z = 0; z < size.z; ++z)
-   {
-      for (int y = 0; y < size.y; ++y)
-      {
-         for (int x = 0; x < size.x; ++x)
-         {
-            values[i++] = glm::length(origin + glm::vec3(x, y, z) * cell) - ball_radius;
-         }
-      }
-   }
-   return std::make_shared<const VoxelVolume>(makeVoxelVolume(size, origin, cell, values));
+   return sampledBall(ball_radius, 64, cell);
 }
 
 /// \brief returns the largest difference between two volumes of the same grid, near the surface (within 4 cells) and
