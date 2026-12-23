@@ -147,13 +147,13 @@ void hideSculpts(SceneObject& object, std::vector<std::string>& names)
 }
 }  // namespace
 
-std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, const ShadertoyOptions& options)
+std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, const ShadertoyOptions& options, const ObjectBoundsMap* bounds)
 {
    // sculpted objects are sampled grids in 3D textures, which a Shadertoy cannot load
    Scene shown = scene;
    std::vector<std::string> sculpts;
    hideSculpts(shown.root(), sculpts);
-   auto generated = generateSceneCode(shown, library, ParameterBinding::Baked);
+   auto generated = generateSceneCode(shown, library, ParameterBinding::Baked, bounds);
    for (const auto& name : sculpts)
    {
       generated.errors.push_back(

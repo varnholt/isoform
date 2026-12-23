@@ -37,7 +37,8 @@ enum class ParameterBinding
 /// both modes, where N is first_volume_texture_unit plus the index of the id in GeneratedScene::volume_object_ids; every
 /// program that runs the code binds GeneratedScene::volumes there first (gpu/volumetextures.h). Code with sculpted
 /// objects needs GLSL 4.50 and those textures, so the Shadertoy export leaves them out.
-/// Objects with an entry in the bounds map are skipped cheaply while the point is far from their box.
+/// Objects with an entry in the bounds map are skipped cheaply while the point is far from their box, and objects whose
+/// modifiers shrink the distance (Twist, Taper) report at least the distance to their box.
 /// The code has no #version line, so it can be placed into a viewport shader, a compute shader or a Shadertoy tab.
 /// Baked code without sculpted objects is valid GLSL ES 3.00 and GLSL 4.50.
 struct GeneratedScene
