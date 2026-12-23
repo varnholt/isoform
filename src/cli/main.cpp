@@ -1,10 +1,11 @@
 // isoform_cli: works with scene files without the editor window, e.g. for scripts and agents.
-//   isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--json]
+//   isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--cost] [--exact] [--json]
 //   isoform_cli export <scene> --out <file.stl> [--resolution 0.5] [--json]
 //   isoform_cli nodes [--json]
 //   isoform_cli validate <scene> [--json]
 // Scenes are the editor's files (JSON). Rendering uses the viewport's renderer and generated code on a hidden window.
 
+#include <array>
 #include <charconv>
 #include <cmath>
 #include <cstdio>
@@ -43,7 +44,7 @@ constexpr int max_size = 4096;
 constexpr float percent = 100.0f;
 
 constexpr auto usage_text = R"(usage:
-  isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--json]
+  isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--cost] [--exact] [--json]
   isoform_cli export <scene> --out <file.stl> [--resolution 0.5] [--json]
   isoform_cli sdf-obj <scene> --part <id> [--part <id> ...] --out <file.obj> [--resolution 0.5]
   isoform_cli profile-obj <scene> --part <id> [--part <id> ...] --out <file.obj>
@@ -63,6 +64,8 @@ struct Arguments
    int size = 512;
    float resolution = 0.5f;
    bool grid = false;
+   bool cost = false;
+   bool exact = false;
    bool json_output = false;
 };
 
@@ -111,6 +114,14 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       {
          arguments.grid = true;
       }
+      else if (argument == "--cost")
+      {
+         arguments.cost = true;
+      }
+      else if (argument == "--exact")
+      {
+         arguments.exact = true;
+      }
       else if (argument == "--json")
       {
          arguments.json_output = true;
@@ -146,6 +157,67 @@ std::optional<std::vector<SceneView>> parseViews(const std::string& list)
       start = end + 1;
    }
    return views;
+}
+
+constexpr std::array<const char*, 4> cost_kinds = {"view_ray", "shadows", "normals_and_occlusion", "glass"};
+constexpr std::size_t printed_part_costs = 15;
+
+json costJson(const ViewCost& cost)
+{
+   json evaluations;
+   json parts;
+   for (auto kind = 0u; kind < cost_kinds.size(); ++kind)
+   {
+      evaluations[cost_kinds.at(kind)] = cost.evaluations.at(kind);
+      parts[cost_kinds.at(kind)] = cost.parts.at(kind);
+   }
+   auto per_part = json::array();
+   for (const auto& part : cost.per_part)
+   {
+      per_part.push_back({{"id", part.id}, {"name", part.name}, {"share", part.share}, {"time_share", part.time_share}});
+   }
+   auto per_top_part = json::array();
+   for (const auto& part : cost.per_top_part)
+   {
+      per_top_part.push_back({{"id", part.id}, {"name", part.name}, {"share", part.share}, {"time_share", part.time_share}});
+   }
+   return {
+      {"evaluations_per_pixel", evaluations},
+      {"parts_per_pixel", parts},
+      {"parts_image", cost.parts_path.generic_string()},
+      {"per_top_part", per_top_part},
+      {"per_part", per_part}
+   };
+}
+
+void printCost(const ViewCost& cost)
+{
+   std::printf(
+      "  scene evaluations per model pixel: view ray %.0f, shadows %.0f, normals and occlusion %.0f, glass %.0f\n",
+      cost.evaluations[0],
+      cost.evaluations[1],
+      cost.evaluations[2],
+      cost.evaluations[3]
+   );
+   std::printf(
+      "  parts computed per model pixel:    view ray %.0f, shadows %.0f, normals and occlusion %.0f, glass %.0f\n",
+      cost.parts[0],
+      cost.parts[1],
+      cost.parts[2],
+      cost.parts[3]
+   );
+   std::printf("  coloured by parts computed: %s\n", cost.parts_path.generic_string().c_str());
+   const auto print_parts = [](const char* heading, const std::vector<PartCost>& parts, std::size_t limit)
+   {
+      std::printf("  %s (share of GPU time, share of computations):\n", heading);
+      for (auto i = 0u; (i < parts.size()) && (i < limit); ++i)
+      {
+         const auto& part = parts[i];
+         std::printf("    %5.1f%%  %5.1f%%  %s (id %d)\n", part.time_share * percent, part.share * percent, part.name.c_str(), part.id);
+      }
+   };
+   print_parts("by top-level object", cost.per_top_part, cost.per_top_part.size());
+   print_parts("most expensive single parts", cost.per_part, printed_part_costs);
 }
 
 json boundsJson(const Bounds& bounds)
@@ -323,6 +395,8 @@ int runRender(const Arguments& arguments, const NodeLibrary& library)
    options.views = *views;
    options.size = arguments.size;
    options.show_grid = arguments.grid;
+   options.cost = arguments.cost;
+   options.exact = arguments.exact;
    options.folder = arguments.out;
    options.file_prefix = std::filesystem::path(arguments.scene).stem().string();
    SceneRenderResult result;
@@ -347,7 +421,14 @@ int runRender(const Arguments& arguments, const NodeLibrary& library)
       auto views_json = json::array();
       for (const auto& view : result.views)
       {
-         views_json.push_back({{"view", sceneViewName(view.view)}, {"path", view.path.generic_string()}, {"coverage", view.coverage}});
+         json view_json{
+            {"view", sceneViewName(view.view)}, {"path", view.path.generic_string()}, {"coverage", view.coverage}, {"seconds", view.seconds}
+         };
+         if (view.cost)
+         {
+            view_json["cost"] = costJson(*view.cost);
+         }
+         views_json.push_back(view_json);
       }
       json output{{"views", views_json}, {"problems", loaded.problems}};
       output["bounds_mm"] = result.bounds ? boundsJson(*result.bounds) : json();
@@ -360,9 +441,28 @@ int runRender(const Arguments& arguments, const NodeLibrary& library)
       const auto size = result.bounds->max - result.bounds->min;
       std::printf("size: %.1f x %.1f x %.1f mm (X, Y, Z)\n", size.x, size.y, size.z);
    }
+   if (result.bake)
+   {
+      std::printf(
+         "stored distance field: %zu bricks, samples %.3f mm apart, %.2f s\n",
+         result.bake->bricks,
+         result.bake->sample_spacing_mm,
+         result.bake->seconds
+      );
+   }
    for (const auto& view : result.views)
    {
-      std::printf("%s: %s (model covers %.0f%%)\n", sceneViewName(view.view), view.path.generic_string().c_str(), view.coverage * percent);
+      std::printf(
+         "%s: %s (model covers %.0f%%, drawn in %.2f s)\n",
+         sceneViewName(view.view),
+         view.path.generic_string().c_str(),
+         view.coverage * percent,
+         view.seconds
+      );
+      if (view.cost)
+      {
+         printCost(*view.cost);
+      }
    }
    return status;
 }

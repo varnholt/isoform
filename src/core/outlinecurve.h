@@ -52,6 +52,10 @@ std::vector<Piece> pieces(const std::vector<glm::vec3>& points);
 /// \brief returns points along a piece, start and end included, no further apart than max_turn radians of arc.
 std::vector<glm::vec2> sample(const Piece& piece, float max_turn);
 
+/// \brief returns a circle (centre x, y and radius) around a piece and its chord, so the shader can skip measuring a
+/// piece that is farther away than one it has already measured.
+glm::vec3 boundingCircle(const Piece& piece);
+
 /// \brief inserts a point on the edge that starts at point index, nearest to position; a Bezier edge is split there
 /// so the curve keeps its shape. Returns the new point's index, or -1 when the list is full.
 int insertOnEdge(std::vector<glm::vec3>& points, int index, const glm::vec2& position);

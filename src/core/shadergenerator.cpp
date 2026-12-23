@@ -39,7 +39,51 @@ constexpr auto full_precision = 9;     // digits that always give back the same 
 // let the box cut into the object
 constexpr auto bounds_padding_fraction = 0.02f;
 constexpr auto bounds_padding_mm = 0.01f;
+// the cost view's counters (COST_VIEW, see ViewportSettings::cost_stage)
+constexpr auto cost_declarations =
+   "#ifdef COST_VIEW\n"
+   "int cost_stage = 0;  // what map() is evaluated for: 0 view ray, 1 shadow, 2 normal and occlusion, 3 glass\n"
+   "uint cost_calls[4] = uint[4](0u, 0u, 0u, 0u);\n"
+   "uint cost_parts[4] = uint[4](0u, 0u, 0u, 0u);  // parts computed, by the same kinds\n"
+   "bool cost_sampled = false;  // this pixel adds its parts to cost_per_part\n"
+   "// for object id i: [2i] how often it was computed, [2i + 1] the GPU clock ticks it took, in units of 2^COST_TIME_SHIFT\n"
+   "layout(std430, binding = 3) buffer CostPerPart\n{\n   uint cost_per_part[];\n};\n"
+   "const int COST_TIME_SHIFT = 6;\n"
+   "#endif\n\n";
+// the outline's pieces, built from its points on the CPU (outlinecurve::pieces) with a bounding circle each
+constexpr auto point_list_piece_code = R"(int pointListPieceCount(int list)
+{
+   return int(SOURCE[int(SOURCE[list + 1] + 0.5)] + 0.5);
+}
+
+void pointListPiece(int list, int i, out vec2 start, out vec2 tangent, out vec2 end, out vec3 bound)
+{
+   int k = int(SOURCE[list + 1] + 0.5) + 1 + 9 * i;
+   start = vec2(SOURCE[k], SOURCE[k + 1]);
+   tangent = vec2(SOURCE[k + 2], SOURCE[k + 3]);
+   end = vec2(SOURCE[k + 4], SOURCE[k + 5]);
+   bound = vec3(SOURCE[k + 6], SOURCE[k + 7], SOURCE[k + 8]);
+}
+
+)";
+
+// with COST_VIEW defined, map() counts its evaluations per pixel for the viewport's cost view
+constexpr auto cost_count = "#ifdef COST_VIEW\n   cost_calls[cost_stage]++;\n#endif\n";
 constexpr auto lift_entry = "lift";
+
+// with COST_VIEW defined, a part's distance function counts that it was computed, per pixel, and on sampled pixels
+// also per part with the time it took (see CostPerPart)
+std::string costPartStart(int object_id)
+{
+   return "#ifdef COST_VIEW\n   cost_parts[cost_stage]++;\n   if (cost_sampled) atomicAdd(cost_per_part[" + std::to_string(2 * object_id) +
+          "], 1u);\n   uint cost_started = clock2x32ARB().x;\n#endif\n";
+}
+
+std::string costPartEnd(int object_id)
+{
+   return "#ifdef COST_VIEW\n   if (cost_sampled) atomicAdd(cost_per_part[" + std::to_string(2 * object_id + 1) +
+          "], (clock2x32ARB().x - cost_started) >> COST_TIME_SHIFT);\n#endif\n";
+}
 constexpr auto profile_function = "profile";
 /// \brief the prefix of a node kind's renamed entry functions and the entry functions it may define.
 struct EntryNames
@@ -417,7 +461,7 @@ public:
       code += _objects_code;
       // skipped members measure their distance from the world point, which nested objects only see in local space
       const std::string remember_point = (_bounds != nullptr) ? "   world_point = p;\n" : "";
-      code += "float map(vec3 p)\n{\n" + remember_point + "   return " +
+      code += "float map(vec3 p)\n{\n" + std::string(costLive() ? cost_count : "") + remember_point + "   return " +
               (root_included ? ("obj_" + root_name + "(p)") : std::string(empty_distance)) + ";\n}\n\n";
       code += "Surface mapSurface(vec3 p)\n{\n" + remember_point + "   surface_world = p;\n   return " +
               (root_included ? ("objs_" + root_name + "(p)") : std::string(empty_surface)) + ";\n}\n";
@@ -432,23 +476,30 @@ public:
    }
 
 private:
+   /// \brief true when the code may be built for the viewport's cost view (COST_VIEW): only the viewport's live code
+   /// carries the counters, so exports and the samplers stay as they were.
+   bool costLive() const
+   {
+      return _binding == ParameterBinding::Live;
+   }
+
    std::string preludeCode() const
    {
       // b's material shows by weight w; the id follows whichever operand's surface is closer,
       // so clicking a cut face selects the cutter
-      std::string code =
-         "Surface blendSurfaces(Surface a, Surface b, float d, float w)\n"
-         "{\n"
-         "   Surface s;\n"
-         "   s.distance = d;\n"
-         "   s.color = mix(a.color, b.color, w);\n"
-         "   s.roughness = mix(a.roughness, b.roughness, w);\n"
-         "   s.metallic = mix(a.metallic, b.metallic, w);\n"
-         "   s.emission = mix(a.emission, b.emission, w);\n"
-         "   s.transmission = mix(a.transmission, b.transmission, w);\n"
-         "   s.object_id = (abs(b.distance) < abs(a.distance)) ? b.object_id : a.object_id;\n"
-         "   return s;\n"
-         "}\n\n";
+      std::string code = std::string(costLive() ? cost_declarations : "") +
+                         "Surface blendSurfaces(Surface a, Surface b, float d, float w)\n"
+                         "{\n"
+                         "   Surface s;\n"
+                         "   s.distance = d;\n"
+                         "   s.color = mix(a.color, b.color, w);\n"
+                         "   s.roughness = mix(a.roughness, b.roughness, w);\n"
+                         "   s.metallic = mix(a.metallic, b.metallic, w);\n"
+                         "   s.emission = mix(a.emission, b.emission, w);\n"
+                         "   s.transmission = mix(a.transmission, b.transmission, w);\n"
+                         "   s.object_id = (abs(b.distance) < abs(a.distance)) ? b.object_id : a.object_id;\n"
+                         "   return s;\n"
+                         "}\n\n";
 
       if (_bounds != nullptr)
       {
@@ -560,30 +611,50 @@ private:
          code += "const float point_lists[" + size + "] = float[" + size + "](" + joined(numbers) + ");\n\n";
       }
       code += "int pointListCount(int list)\n{\n   return int(" + source + "[list] + 0.5);\n}\n\n";
-      code += "vec3 pointListPoint(int list, int i)\n{\n   int k = list + 1 + 3 * i;\n   return vec3(" + source + "[k], " + source +
+      code += "vec3 pointListPoint(int list, int i)\n{\n   int k = list + 2 + 3 * i;\n   return vec3(" + source + "[k], " + source +
               "[k + 1], " + source + "[k + 2]);\n}\n\n";
+      code += std::regex_replace(std::string(point_list_piece_code), std::regex("SOURCE"), source);
       return code;
    }
 
-   /// \brief returns the number that starts a point list: its count, then x, y and rounding per point. Live mode
-   /// keeps room for max_list_points, so moving, adding and removing points only changes values, never the code.
-   /// A list with Bezier handles keeps room for all of them flattened, so only its first handle changes the code.
+   /// \brief returns the number that starts a point list: its count and where its pieces start, then x, y and rounding
+   /// per point; where the pieces start their count, then per piece its start, tangent, end and bounding circle
+   /// (outlinecurve::pieces, outlinecurve::boundingCircle), so the shader does not build them for every evaluation.
+   /// Live mode keeps room for max_list_points, so moving, adding and removing points only changes values, never the
+   /// code. A list with Bezier handles keeps room for all of them flattened, so only its first handle changes the code.
    std::string pointList(const std::vector<glm::vec3>& points)
    {
+      constexpr int pieces_per_point = 3;  // the biarc into each point and the arc of its rounded corner
+      constexpr std::size_t values_per_piece = 9;
       _uses_point_lists = true;
       const auto flat = outlinecurve::flatten(points);
       const auto count = static_cast<int>(flat.size());
-      auto& target = (_binding == ParameterBinding::Live) ? _parameters : _baked_points;
+      const auto live = (_binding == ParameterBinding::Live);
+      auto& target = live ? _parameters : _baked_points;
       const auto first = target.size();
+      const int capacity =
+         !live ? count : (outlinecurve::hasHandles(points) ? max_list_points * outlinecurve::bezier_steps : max_list_points);
+      const auto pieces_start = first + 2 + 3 * static_cast<std::size_t>(capacity);
       target.push_back(static_cast<float>(count));
+      target.push_back(static_cast<float>(pieces_start));
       for (auto i = 0; i < count; ++i)
       {
          target.insert(target.end(), {flat[i].x, flat[i].y, flat[i].z});
       }
-      if (_binding == ParameterBinding::Live)
+      target.resize(pieces_start, 0.0f);
+      const auto pieces = outlinecurve::pieces(flat);
+      target.push_back(static_cast<float>(pieces.size()));
+      for (const auto& piece : pieces)
       {
-         const int capacity = outlinecurve::hasHandles(points) ? max_list_points * outlinecurve::bezier_steps : max_list_points;
-         target.resize(first + 1 + 3 * capacity, 0.0f);
+         const auto bound = outlinecurve::boundingCircle(piece);
+         target.insert(
+            target.end(),
+            {piece.start.x, piece.start.y, piece.tangent.x, piece.tangent.y, piece.end.x, piece.end.y, bound.x, bound.y, bound.z}
+         );
+      }
+      if (live)
+      {
+         target.resize(pieces_start + 1 + values_per_piece * static_cast<std::size_t>(pieces_per_point * capacity), 0.0f);
       }
       return std::to_string(first);
    }
@@ -1230,7 +1301,7 @@ private:
          const auto evaluation =
             is_profile ? emitProfile(object, *shape_type, calls_2d, *lift, levels[0])
                        : (entryFunctionName(*shape_type, "sdf") + "(" + levels[0] + makeCall(*shape_type, object.shape).arguments + ")");
-         distance_body = "   float d = " + evaluation + ";\n";
+         distance_body = (costLive() ? costPartStart(object.id) : std::string()) + "   float d = " + evaluation + ";\n";
          surface_body = "   float shape_d = " + evaluation + ";\n" + lookStatements(object, levels[0], world_to_object) +
                         "   Surface s = Surface(shape_d, look.color, look.roughness, look.metallic, look.emission, look.transmission, " +
                         floatLiteral(static_cast<float>(object.id)) + ");\n";
@@ -1251,6 +1322,10 @@ private:
       distance_body += adjustChain(parent_calls, "adjust", parent_levels, "d");
       surface_body += adjustChain(parent_calls, "adjust", parent_levels, "s.distance");
 
+      if (is_shape && costLive())
+      {
+         distance_body += costPartEnd(object.id);
+      }
       _objects_code += "float obj_" + name + "(vec3 p)\n{\n" + points + distance_body + "   return d;\n}\n\n";
       if (!distance_only)
       {
