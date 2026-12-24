@@ -947,7 +947,8 @@ public:
       code += "float map(vec3 p)\n{\n" + std::string(costLive() ? cost_count : "") + remember_point + "   return " +
               (root_included ? root_call->at("p") : std::string(empty_distance)) + ";\n}\n\n";
       code += root_included ? surfaceCode(root_call->at("p"), remember_point, kinds)
-                            : ("Surface mapSurface(vec3 p)\n{\n   return " + std::string(empty_surface) +
+                            : ("Surface trackedSurface(float d)\n{\n   return " + std::string(empty_surface) +
+                               ";\n}\n\nSurface mapSurface(vec3 p)\n{\n   return " + std::string(empty_surface) +
                                ";\n}\n\nfloat mapTransmission(vec3 p)\n{\n   return 0.0;\n}\n");
 
       // the numbers of the look templates that baked code passes to its shapes
@@ -1095,7 +1096,8 @@ private:
 
    /// \brief returns lookOf() and transmissionOf(), which dispatch to the shapes' look functions, and mapSurface() and
    /// mapTransmission(): the scene walked with surface_tracking set, then the looks of the shapes whose records are
-   /// left, mixed by their weights. Shadow rays only ask how see-through a surface is, and computing whole looks for
+   /// left, mixed by their weights. trackedSurface(d) is the second half alone, for a caller that walked the scene
+   /// itself. Shadow rays only ask how see-through a surface is, and computing whole looks for
    /// them made the viewport much slower.
    std::string surfaceCode(const std::string& root_call, const std::string& remember_point, const std::map<std::string, int>& kinds) const
    {
@@ -1122,9 +1124,9 @@ private:
               "   return d;\n"
               "}\n\n";
       code +=
-         "Surface mapSurface(vec3 p)\n"
+         "Surface trackedSurface(float d)\n"
          "{\n"
-         "   Surface s = Surface(trackSurfaces(p), vec3(0.0), 0.0, 0.0, vec3(0.0), 0.0, surface_id);\n"
+         "   Surface s = Surface(d, vec3(0.0), 0.0, 0.0, vec3(0.0), 0.0, surface_id);\n"
          "   float total = 0.0;\n"
          "   for (int i = 0; i < surface_slot_count; i++)\n"
          "   {\n"
@@ -1148,6 +1150,10 @@ private:
          "   s.emission /= total;\n"
          "   s.transmission /= total;\n"
          "   return s;\n"
+         "}\n\n"
+         "Surface mapSurface(vec3 p)\n"
+         "{\n"
+         "   return trackedSurface(trackSurfaces(p));\n"
          "}\n\n";
       code +=
          "float mapTransmission(vec3 p)\n"
@@ -2243,12 +2249,10 @@ private:
 
    /// \brief live code: the statements of a group template that fold its members into d, read from its member table
    /// (see writeMemberTable). @NEXT@ stands for the depth of the members, filled in per copy of the template.
+   /// The first member is evaluated in the loop as well: every call site of member_@NEXT@ inlines all the templates
+   /// below it, and a second one doubles the scene code at every depth (WebGL 2 compilers give up on it).
    static std::string groupLoop(const std::string& point)
    {
-      const auto member = [&](const std::string& r0, const std::string& r1) {
-         return "member_@NEXT@(int(" + r0 + ".x), " + point + ", int(" + r0 + ".y), int(" + r0 + ".z), int(" + r0 + ".w), int(" + r1 +
-                ".x))";
-      };
       return "   int count = int(P[b]);\n"
              "   if (count == 0)\n"
              "   {\n"
@@ -2260,11 +2264,9 @@ private:
              "   int table = int(P[b + 1]) / 4;\n"
              "   int first = surface_slot_count;\n"
              "   surface_id = -1.0;\n"
-             "   float d = " +
-             member("PV[table]", "PV[table + 1]") +
-             ";\n"
-             "   float id = surface_id;\n"
-             "   for (int i = 1; i < count; i++)\n"
+             "   float d = 0.0;\n"
+             "   float id = -1.0;\n"
+             "   for (int i = 0; i < count; i++)\n"
              "   {\n"
              "      int m = table + 4 * i;\n"
              "      vec4 r1 = PV[m + 1];\n"
@@ -2272,7 +2274,7 @@ private:
              "      float c = 0.0;\n"
              "      bool evaluate = true;\n"
              "      // far from the box the box distance stands in, and the look and id of what is there already stay\n"
-             "      if ((flags & 1) != 0)\n"
+             "      if ((i > 0) && ((flags & 1) != 0))\n"
              "      {\n"
              "         vec4 lo = PV[m + 2];\n"
              "         vec4 hi = PV[m + 3];\n"
@@ -2283,10 +2285,14 @@ private:
              "      {\n"
              "         vec4 r0 = PV[m];\n"
              "         int start = surface_slot_count;\n"
-             "         c = " +
-             member("r0", "r1") +
-             ";\n"
-             "         if (surface_tracking)\n"
+             "         c = member_@NEXT@(int(r0.x), " +
+             point +
+             ", int(r0.y), int(r0.z), int(r0.w), int(r1.x));\n"
+             "         if (i == 0)\n"
+             "         {\n"
+             "            id = surface_id;\n"
+             "         }\n"
+             "         else if (surface_tracking)\n"
              "         {\n"
              "            // a sharp cut or intersection by a shape keeps the existing look; its record is dropped\n"
              "            if ((flags & 2) != 0)\n"
@@ -2300,7 +2306,7 @@ private:
              "            }\n"
              "         }\n"
              "      }\n"
-             "      d = operationCombine(int(r1.y), d, c, int(r1.z));\n"
+             "      d = (i == 0) ? c : operationCombine(int(r1.y), d, c, int(r1.z));\n"
              "   }\n"
              "   surface_id = id;\n";
    }

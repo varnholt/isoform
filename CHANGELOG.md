@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- Big scenes build faster: the scene code is no longer repeated for the first
+  part of every group. In the browser the viewport shades only the first
+  surface a ray meets, so its graphics program no longer crashes the browser's
+  GPU process.
+
 ## 0.4.0 - 2026-12-24
 
 ### Fixes

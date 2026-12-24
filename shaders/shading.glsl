@@ -35,6 +35,12 @@
 // The viewport reads a stored copy of the distance far from surfaces (bakeddistance.glsl); elsewhere every step
 // computes the scene.
 #ifndef BAKED_DISTANCE
+bool storedMarchDistance(vec3 p, out float d)
+{
+   d = 0.0;
+   return false;
+}
+
 float marchDistance(vec3 p)
 {
    return map(p);
