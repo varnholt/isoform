@@ -549,6 +549,9 @@ void Editor::run(Command command)
       case Command::ToggleMatcap:
          _settings.matcap_display = !_settings.matcap_display;
          break;
+      case Command::TogglePrintChecks:
+         _settings.print_checks = !_settings.print_checks;
+         break;
       case Command::ExportShadertoy:
          _shadertoy_dialog.open(_viewport.camera());
          break;

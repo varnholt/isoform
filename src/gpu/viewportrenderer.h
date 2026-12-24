@@ -49,6 +49,10 @@ struct ViewportSettings
    int cost_stage = -1;            //!< for scene code built with COST_VIEW: which evaluations to count, -1 for all
    bool cost_parts = false;        //!< COST_VIEW: colour by parts computed instead of scene evaluations
    int cost_sample_spacing = 0;    //!< COST_VIEW: every this many pixels add to the cost per part (see resetCostPerPart); 0 for none
+   bool print_check = false;       //!< colour overhangs and thin walls (shaders/printcheck.glsl)
+   float print_min_wall_mm = 0.8f;
+   float print_overhang_degrees = 45.0f;  //!< from the vertical
+   float print_plate_z = 0.0f;            //!< the build plate: the model's lowest point
 };
 
 /// \brief how often a part was computed for the cost view, and how long that took.

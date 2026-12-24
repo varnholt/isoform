@@ -1,5 +1,5 @@
 // Editor viewport: raymarches the scene, draws the ground grid on Z = 0 and writes the pick target.
-// Comes after the generated scene code and shading.glsl. World units are millimetres, Z is up.
+// Comes after the generated scene code, shading.glsl and printcheck.glsl. World units are millimetres, Z is up.
 
 // samples after the first are drawn only where they can still change the picture (see RefinementMask): the stencil
 // test then skips the other pixels before they are shaded, which the shader's buffer writes would otherwise prevent
@@ -335,6 +335,7 @@ void main()
       {
          color = mix(color, vec3(1.0), HOVER_BRIGHTEN);
       }
+      color = printCheckColor(color, p, n);
    }
    else
    {

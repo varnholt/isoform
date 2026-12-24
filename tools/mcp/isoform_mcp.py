@@ -133,6 +133,7 @@ def render_scene(
     matcap: str = "",
     matcap_tint: bool = False,
     time: float = -1.0,
+    print_check: bool = False,
 ) -> list:
     """Renders a scene with the editor's viewport renderer and returns the images.
 
@@ -144,6 +145,7 @@ def render_scene(
     matcap: colour every surface from a MatCap instead of lights and materials, which shows the form clearly and draws
     faster: clay_red, white_clay, grey_skin, dark_wax, chrome or toon. matcap_tint tints it with the material colours.
     time: for an animated scene, the moment to show in seconds (negative: the values as saved).
+    print_check: colour overhangs red and walls thinner than 0.8 mm blue (see check_print for numbers).
     """
     scene = scene_file(scene_path, scene_json)
     folder = Path(out_dir) if out_dir else Path(tempfile.gettempdir()) / "isoform_mcp" / "renders"
@@ -151,11 +153,32 @@ def render_scene(
     options += ["--matcap", matcap] if matcap else []
     options += ["--matcap-tint"] if matcap_tint else []
     options += ["--time", str(time)] if time >= 0 else []
+    options += ["--print-check"] if print_check else []
     _, result = run_cli("render", str(scene), "--out", str(folder), "--views", views, "--size", str(size), *options)
     content = [json.dumps(result, indent=1)]
     for view in result.get("views", []):
         content.append(Image(path=view["path"]))
     return content
+
+
+@server.tool()
+def check_print(
+    scene_path: str = "", scene_json: str = "", min_wall: float = 0.8, overhang: float = 45.0, resolution: float = 0.2
+) -> dict:
+    """Checks a scene for 3D printing: overhangs and thin walls.
+
+    Overhangs are surfaces facing down more steeply than overhang degrees from the vertical (a wall is 0, a ceiling
+    90) that do not rest on the build plate, which is the model's lowest point. Thin walls are where a ray straight
+    into the model leaves it again within min_wall mm (both sides of a wall count). Returns the areas in mm2 and the
+    patches, largest first, each with its area, centre and box (thin walls also the thinnest measurement).
+    resolution is the sampling cell in mm; walls near it in thickness are measured roughly.
+    render_scene with print_check shows the same in colour.
+    """
+    scene = scene_file(scene_path, scene_json)
+    _, result = run_cli(
+        "print-check", str(scene), "--min-wall", str(min_wall), "--overhang", str(overhang), "--resolution", str(resolution)
+    )
+    return result
 
 
 @server.tool()

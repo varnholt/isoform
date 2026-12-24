@@ -11,6 +11,8 @@ Tools:
   and missing or repeated object ids.
 - `render_scene` - renders front, side, top and three-quarter views with the editor's own viewport renderer and
   returns the images, their PNG paths, the model size in mm and any problems.
+- `check_print` - checks a scene for 3D printing: overhangs that need support and walls thinner than a minimum,
+  as areas and patches with their positions. `render_scene` with `print_check` colours them in the images.
 - `sculpt_part` - converts a part to a sculpt object if needed and runs one brush stroke on it (any of the
   editor's eight brushes, with radius, strength, falloff, invert and symmetry), then saves the scene.
 - `add_shadowbox` - adds a ShadowBox: a shape built from its front, side and top silhouettes, and saves the scene.

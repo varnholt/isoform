@@ -87,6 +87,8 @@ add_library(
     parallelfor.h
     parameter.cpp
     parameter.h
+    printcheck.cpp
+    printcheck.h
     printlayout.cpp
     printlayout.h
     samplingregion.cpp

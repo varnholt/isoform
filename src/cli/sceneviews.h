@@ -10,6 +10,7 @@
 
 #include "core/bounds.h"
 #include "core/nodelibrary.h"
+#include "core/printcheck.h"
 #include "core/scene.h"
 #include "gpu/distancebake.h"
 
@@ -80,6 +81,8 @@ struct SceneRenderOptions
    bool exact = false;
    std::string matcap;        //!< a built-in MatCap colours every surface instead of lights and materials; empty for none
    bool matcap_tint = false;  //!< tint the MatCap with each surface's material colour
+   bool print_check = false;  //!< colour overhangs red and thin walls blue (shaders/printcheck.glsl)
+   printcheck::Limits print_limits;
    std::filesystem::path folder;
    std::string file_prefix;  //!< files are named <prefix>_<view>.png
 };
