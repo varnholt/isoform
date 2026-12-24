@@ -275,6 +275,29 @@ def auto_skeleton(scene_path: str, part_id: int, out_path: str, max_balls: int =
 
 
 @server.tool()
+def list_plugins(plugin_folder: str = "") -> dict:
+    """Lists Isoform's compiled plugins (.dll/.so/.dylib), whether each is on, why one did not load, and the export
+    formats each adds. plugin_folder: empty uses the plugins folder next to the program."""
+    arguments = ["plugins"]
+    if plugin_folder:
+        arguments += ["--plugins", plugin_folder]
+    _, result = run_cli(*arguments)
+    return result
+
+
+@server.tool()
+def export_mesh(scene_path: str, out_path: str, format: str = "stl", resolution: float = 0.5, plugin_folder: str = "") -> dict:
+    """Exports the scene's surface as a triangle mesh in millimetres: STL, or a format a compiled plugin adds
+    (list_plugins shows their ids, e.g. "ply_points"). resolution: mm between samples (0.05 to 10).
+    Returns the triangle count, whether the mesh is watertight, its size and any scene problems."""
+    arguments = ["export", scene_path, "--out", out_path, "--resolution", str(resolution), "--format", format]
+    if plugin_folder:
+        arguments += ["--plugins", plugin_folder]
+    _, result = run_cli(*arguments)
+    return result
+
+
+@server.tool()
 def add_curve_tube(
     out_path: str,
     stroke: str,
@@ -368,6 +391,32 @@ def export_shadertoy(
         arguments += ["--camera-target", camera_target]
     if camera_distance > 0:
         arguments += ["--camera-distance", str(camera_distance)]
+    _, result = run_cli(*arguments)
+    return result
+
+
+@server.tool()
+def export_asset(
+    scene_path: str = "",
+    scene_json: str = "",
+    part_id: int = 1,
+    out_path: str = "",
+    texture_size: int = 1024,
+    cell_size: float = 0.5,
+) -> dict:
+    """Exports one part as a textured game asset: retopologized mesh, UV charts and baked texture maps.
+
+    The maps are baked from the part's field: colour (material mixed with sculpt paint), tangent-space normal, and
+    ambient occlusion / roughness / metallic in one image (R, G, B, as glTF reads them). out_path ending in .glb
+    writes one binary glTF 2.0 file (metres, Y up, textures embedded); .obj writes OBJ + MTL + three PNGs next to
+    it (millimetres, Z up). cell_size is the retopology sampling in mm: raise it for large parts. out_path defaults
+    to a temporary .glb. Returns the path, triangle, vertex and chart counts and the seconds taken.
+    """
+    scene = scene_file(scene_path, scene_json)
+    path = out_path or str(Path(tempfile.gettempdir()) / "isoform_mcp" / "asset.glb")
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    arguments = ["export-asset", str(scene), "--part", str(part_id), "--out", path, "--texture-size", str(texture_size),
+                 "--resolution", str(cell_size)]
     _, result = run_cli(*arguments)
     return result
 

@@ -9,12 +9,14 @@
 
 #include "editor/filedialog.h"
 #include "editor/theme.h"
+#include "editor/toolbar.h"
 #include "editor/widgets.h"
 
 namespace
 {
-const char* const popup_name = ICON_FA_CODE "  Export to Shadertoy";
-constexpr float dialog_width = 720.0f;
+const char* const window_name = ICON_FA_CODE "  Export to Shadertoy";
+// narrow enough to sit beside the model at the right edge, where the Modify panel is
+constexpr float dialog_width = 560.0f;
 constexpr float dialog_height = 640.0f;
 // Shadertoy's yaw 0 looks from -Y like a front view; the editor's yaw 0 looks from +X.
 constexpr float shadertoy_yaw_offset_degrees = 90.0f;
@@ -35,7 +37,7 @@ void ShadertoyDialog::open(const OrbitCamera& camera)
    _options.camera_yaw_degrees = camera.yaw_degrees + shadertoy_yaw_offset_degrees;
    _options.camera_pitch_degrees = camera.pitch_degrees;
    _open = true;
-   _request_popup = true;
+   _request_focus = true;
    _code_revision = -1;
    _status.clear();
 }
@@ -50,14 +52,23 @@ void ShadertoyDialog::regenerate(const EditorContext& context)
 
 void ShadertoyDialog::draw(EditorContext& context)
 {
-   if (_request_popup)
+   if (!_open)
    {
-      ImGui::OpenPopup(popup_name);
-      _request_popup = false;
+      return;
    }
+   // A plain window at the right edge, not a dimming modal in the middle: the model stays in view behind it (#165).
+   const ImGuiViewport* main = ImGui::GetMainViewport();
+   ImGui::SetNextWindowPos({main->WorkPos.x + main->WorkSize.x, main->WorkPos.y + Toolbar::height()}, ImGuiCond_Appearing, {1.0f, 0.0f});
    ImGui::SetNextWindowSize({theme::px(dialog_width), theme::px(dialog_height)}, ImGuiCond_Appearing);
-   if (!ImGui::BeginPopupModal(popup_name, &_open))
+   if (_request_focus)
    {
+      ImGui::SetNextWindowFocus();
+      _request_focus = false;
+   }
+   const bool visible = ImGui::Begin(window_name, &_open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking);
+   if (!visible || !_open)
+   {
+      ImGui::End();
       return;
    }
    // the measured boxes let the code skip far parts and keep Twist and Taper from darkening the floor
@@ -126,11 +137,10 @@ void ShadertoyDialog::draw(EditorContext& context)
    if (ImGui::Button("Close"))
    {
       _open = false;
-      ImGui::CloseCurrentPopup();
    }
    if (!_status.empty())
    {
       ImGui::TextColored(theme::text_dim, "%s", _status.c_str());
    }
-   ImGui::EndPopup();
+   ImGui::End();
 }

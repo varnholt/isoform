@@ -1,15 +1,16 @@
 // isoform_cli: works with scene files without the editor window, e.g. for scripts and agents.
 //   isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--cost] [--exact]
 //      [--matcap <name>] [--matcap-tint] [--gl 41] [--json]
-//   isoform_cli export <scene> --out <file.stl> [--resolution 0.5] [--json]
+//   isoform_cli export <scene> --out <file.stl> [--resolution 0.5] [--format stl|<plugin format>] [--plugins <folder>] [--json]
 //   isoform_cli sculpt <scene> --part <id> --out <scene> [--resolution <mm>] [brush options and strokes, see usage_text]
 //   isoform_cli shadowbox [<scene>] --out <scene> [--front ...] [--side ...] [--top ...] [--at x,y,z] [--json]
 //   isoform_cli auto-skeleton <scene> --part <id> --out <scene> [--resolution <mm>] [--max-balls <n>] [--json]
 //   isoform_cli curve-tube [<scene>] --out <scene> --stroke x,y,z;... [--radius <mm>] [--end-scale <s>] [--spacing <s>]
 //      [--smoothing <n>] [--subtract] [--json]
 //   isoform_cli retopology <scene> --part <id> --out <file.obj> [--method quadflow] [--resolution 0.5] [--budget 8000] ...
-//   isoform_cli export-asset <scene> --part <id> --out <file.obj> [retopology options] [--texture-size 1024]
+//   isoform_cli export-asset <scene> --part <id> --out <file.glb|file.obj> [retopology options] [--texture-size 1024]
 //   isoform_cli nodes [--json]
+//   isoform_cli plugins [--plugins <folder>] [--json]
 //   isoform_cli validate <scene> [--json]
 //   isoform_cli key <scene> --out <scene> [--part <id> --target <value> --key <time>:<value> ...] [animation options]
 //   isoform_cli shadertoy <scene> --out <file.glsl> [camera options]
@@ -27,6 +28,7 @@
 #include <fstream>
 #include <glm/common.hpp>
 #include <iostream>
+#include <limits>
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <sstream>
@@ -36,11 +38,14 @@
 #include "core/surfacenets.h"
 #include "gpu/glversion.h"
 
+#include "asset/assetwriter.h"
+#include "asset/mapbake.h"
 #include "asset/uvobjwriter.h"
 #include "cli/animationcommands.h"
 #include "cli/curvetubecommand.h"
 #include "cli/nodelisting.h"
 #include "cli/offscreencontext.h"
+#include "cli/plugincommands.h"
 #include "cli/sceneviews.h"
 #include "cli/shadowboxcommand.h"
 #include "core/marchingtetrahedra.h"
@@ -59,6 +64,7 @@
 #include "gpu/scenebounds.h"
 #include "gpu/sculptbake.h"
 #include "gpu/skeletonfit.h"
+#include "gpu/surfacesampler.h"
 #include "gpu/volumesampler.h"
 
 namespace
@@ -73,7 +79,7 @@ constexpr float percent = 100.0f;
 
 constexpr auto usage_text = R"(usage:
   isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--cost] [--exact] [--matcap <name>] [--matcap-tint] [--json]
-  isoform_cli export <scene> --out <file.stl> [--resolution 0.5] [--json]
+  isoform_cli export <scene> --out <file.stl> [--resolution 0.5] [--format stl|<plugin format>] [--plugins <folder>] [--json]
   isoform_cli sdf-obj <scene> --part <id> [--part <id> ...] --out <file.obj> [--resolution 0.5]
   isoform_cli profile-obj <scene> --part <id> [--part <id> ...] --out <file.obj>
   isoform_cli sculpt <scene> --part <id> --out <scene> [--resolution <mm>] [--json]
@@ -108,10 +114,12 @@ constexpr auto usage_text = R"(usage:
       [--budget 8000] [--segments 32] [--error 0.25] [--crease 40] [--passes 2] [--json]
     Runs the Retopology panel on a part or group and writes its polygons (sampled surface first, then profile parts).
     --resolution is the cell size, --error the local error in mm, --budget the runtime triangle ceiling.
-  isoform_cli export-asset <scene> --part <id> --out <file.obj> [retopology options] [--texture-size 1024] [--json]
+  isoform_cli export-asset <scene> --part <id> --out <file.glb|file.obj> [retopology options] [--texture-size 1024] [--json]
     Retopologizes the part like the retopology command, unwraps it into non-overlapping UV charts packed for a
     texture of --texture-size pixels and writes one OBJ object with texture coordinates.
   isoform_cli nodes [--json]
+  isoform_cli plugins [--plugins <folder>] [--json]
+    Lists the compiled plugins (default: the plugins folder next to the program) and the export formats they add.
   isoform_cli validate <scene> [--json]
   isoform_cli key <scene> --out <scene> [--part <id> --target <value> --key <time>:<value> [--key ...]]
       [--interpolation linear|smooth|step] [--clear] [--duration <s>] [--loop on|off] [--json]
@@ -154,6 +162,8 @@ struct Arguments
    KeyRequest key;
    ShadertoyCamera camera;
    std::optional<float> time;  //!< render: the animation time to show
+   std::string format;         //!< export: stl or the id of a plugin export format
+   std::string plugin_folder;  //!< export, plugins: where compiled plugins are; empty for next to the program
 };
 
 std::optional<Arguments> parseArguments(int argc, char** argv)
@@ -195,6 +205,14 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
             return std::nullopt;
          }
          arguments.parts.push_back(id);
+      }
+      else if ((arguments.command == "export") && (argument == "--format") && has_value)
+      {
+         arguments.format = argv[++i];
+      }
+      else if (((arguments.command == "export") || (arguments.command == "plugins")) && (argument == "--plugins") && has_value)
+      {
+         arguments.plugin_folder = argv[++i];
       }
       else if ((argument == "--views") && has_value)
       {
@@ -1366,7 +1384,10 @@ int runExport(const Arguments& arguments, const NodeLibrary& library)
       std::fprintf(stderr, "the shape produced no triangles\n");
       return exit_problems;
    }
-   if (!writeStl(arguments.out, mesh, error))
+   const bool written = (arguments.format.empty() || (arguments.format == "stl"))
+                           ? writeStl(arguments.out, mesh, error)
+                           : writeWithPlugin(pluginFolderOrDefault(arguments.plugin_folder), arguments.format, mesh, arguments.out, error);
+   if (!written)
    {
       std::fprintf(stderr, "could not write %s: %s\n", arguments.out.c_str(), error.c_str());
       return exit_problems;
@@ -1409,6 +1430,7 @@ int runExport(const Arguments& arguments, const NodeLibrary& library)
 int writeUnwrappedAsset(
    const Arguments& arguments,
    const Scene& scene,
+   const NodeLibrary& library,
    const RetopologyResult& result,
    std::chrono::steady_clock::time_point started
 )
@@ -1446,11 +1468,34 @@ int writeUnwrappedAsset(
       std::fprintf(stderr, "%s\n", error.c_str());
       return exit_problems;
    }
-   std::ofstream file(arguments.out);
-   const auto* part = scene.find(arguments.parts.front());
-   if (!writeUvObj(file, *unwrapped, part ? part->name : std::string(), std::string()) || !(file.close(), file))
+   // bake the maps from the part's own field, then write the format the extension asks for
+   glm::vec3 low(std::numeric_limits<float>::max());
+   glm::vec3 high(std::numeric_limits<float>::lowest());
+   for (const auto& position : unwrapped->positions)
    {
-      std::fprintf(stderr, "could not write %s\n", arguments.out.c_str());
+      low = glm::min(low, position);
+      high = glm::max(high, position);
+   }
+   const auto occlusion_distance = std::max(0.04f * glm::length(high - low), 0.1f);
+   const auto code = generateObjectCode(scene, library, arguments.parts.front());
+   SurfaceSampler surface_sampler;
+   BakedMaps maps;
+   if (!bakeMaps(surface_sampler, code, *unwrapped, arguments.texture_size, occlusion_distance, maps, error))
+   {
+      std::fprintf(stderr, "%s\n", error.c_str());
+      return exit_problems;
+   }
+   const auto* part = scene.find(arguments.parts.front());
+   const auto name = part ? part->name : std::string("part");
+   auto extension = std::filesystem::path(arguments.out).extension().string();
+   std::transform(
+      extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); }
+   );
+   const auto written = (extension == ".glb") ? writeGlb(arguments.out, *unwrapped, maps, name, error)
+                                              : writeObjWithMaps(arguments.out, *unwrapped, maps, name, error);
+   if (!written)
+   {
+      std::fprintf(stderr, "%s\n", error.c_str());
       return exit_problems;
    }
    const auto seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
@@ -1460,6 +1505,7 @@ int writeUnwrappedAsset(
                         {"vertices", unwrapped->positions.size()},
                         {"source_vertices", joined.positions.size()},
                         {"charts", unwrapped->chart_count},
+                        {"baked_texels", maps.texels},
                         {"texture_size", arguments.texture_size},
                         {"seconds", seconds}}
                       .dump(1)
@@ -1483,7 +1529,8 @@ int writeUnwrappedAsset(
 /// runs the Retopology panel's reduction on one part or group and writes the polygons as OBJ
 int runRetopologyCommand(const Arguments& arguments, const NodeLibrary& library)
 {
-   if ((arguments.parts.size() != 1) || !arguments.out.ends_with(".obj"))
+   const auto asset_format = (arguments.command == "export-asset") && arguments.out.ends_with(".glb");
+   if ((arguments.parts.size() != 1) || !(arguments.out.ends_with(".obj") || asset_format))
    {
       std::fprintf(stderr, "%s", usage_text);
       return exit_usage;
@@ -1527,7 +1574,7 @@ int runRetopologyCommand(const Arguments& arguments, const NodeLibrary& library)
    }
    if (arguments.command == "export-asset")
    {
-      return writeUnwrappedAsset(arguments, loaded.scene, *result, started);
+      return writeUnwrappedAsset(arguments, loaded.scene, library, *result, started);
    }
    const auto seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
    std::ostringstream data;
@@ -1666,6 +1713,10 @@ int main(int argc, char** argv)
    if (arguments->command == "render")
    {
       return runRender(*arguments, library);
+   }
+   if (arguments->command == "plugins")
+   {
+      return runPluginList(pluginFolderOrDefault(arguments->plugin_folder), arguments->json_output);
    }
    if (arguments->command == "export")
    {
