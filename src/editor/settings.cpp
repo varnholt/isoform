@@ -1,6 +1,7 @@
 #include "editor/settings.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <fstream>
 #include <nlohmann/json.hpp>
 
@@ -150,4 +151,21 @@ std::filesystem::path programFolder()
    }
 #endif
    return std::filesystem::current_path();
+}
+
+std::filesystem::path settingsFolder()
+{
+#ifdef __APPLE__
+   if (const char* home = std::getenv("HOME"); (home != nullptr) && (*home != '\0'))
+   {
+      const auto folder = std::filesystem::path(home) / "Library" / "Application Support" / "Isoform";
+      std::error_code error;
+      std::filesystem::create_directories(folder, error);
+      if (!error)
+      {
+         return folder;
+      }
+   }
+#endif
+   return programFolder();
 }

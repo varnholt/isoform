@@ -133,19 +133,24 @@ jobs:
         run: xvfb-run -a ctest --test-dir build -R '^cli_(render|turntable)$' --no-tests=error --output-on-failure
 
       - name: Package
-        if: matrix.name != 'macos'
         shell: bash
         run: |
           mkdir isoform
-          cp build/src/editor/isoform${{ matrix.exe }} build/src/cli/isoform_cli${{ matrix.exe }} README.md ROADMAP.md LICENSE isoform/
+          if [ "${{ matrix.name }}" = macos ]; then
+            # the editor is an app bundle; ad-hoc signed, as Apple Silicon wants every program signed
+            cp -R build/src/editor/Isoform.app isoform/
+            codesign --force --deep --sign - isoform/Isoform.app
+          else
+            cp build/src/editor/isoform${{ matrix.exe }} isoform/
+          fi
+          cp build/src/cli/isoform_cli${{ matrix.exe }} README.md ROADMAP.md LICENSE isoform/
           if [ "${{ matrix.name }}" = windows ]; then
             7z a -tzip isoform-${{ matrix.name }}.zip isoform > /dev/null
           else
-            zip -qr isoform-${{ matrix.name }}.zip isoform
+            zip -qry isoform-${{ matrix.name }}.zip isoform
           fi
 
       - uses: actions/upload-artifact@v4
-        if: matrix.name != 'macos'
         with:
           name: isoform-${{ matrix.name }}
           path: isoform-${{ matrix.name }}.zip
@@ -193,7 +198,8 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           merge-multiple: true
+      # the macOS build stays a CI download until the editor was tried on a Mac (#145)
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" isoform-*.zip --repo "$GITHUB_REPOSITORY" --title "Isoform ${GITHUB_REF_NAME#v}" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" isoform-windows.zip isoform-linux.zip --repo "$GITHUB_REPOSITORY" --title "Isoform ${GITHUB_REF_NAME#v}" --generate-notes
