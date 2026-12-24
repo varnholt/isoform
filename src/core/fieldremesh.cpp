@@ -1122,13 +1122,8 @@ private:
 };
 }  // namespace
 
-FieldRemeshReport remeshAlongField(
-   Mesh& mesh,
-   const DistanceGrid& grid,
-   const std::vector<bool>& fixed,
-   const FieldRemeshSettings& settings,
-   std::stop_token stop
-)
+FieldRemeshReport
+remeshAlongField(Mesh& mesh, const DistanceGrid& grid, const std::vector<bool>& fixed, const FieldRemeshSettings& settings, StopToken stop)
 {
    // A closed surface has about two triangles per vertex. Aim the free
    // vertices at what the budget leaves, then correct by what came out.
@@ -1142,7 +1137,7 @@ FieldRemeshReport remeshAlongField(
    std::optional<Mesh> chosen;
    std::vector<bool> chosenSettled;
    std::vector<std::pair<int64_t, int64_t>> tried;  // target, triangles
-   for (int attempt = 0; attempt < 3 && !stop.stop_requested(); ++attempt)
+   for (int attempt = 0; attempt < 3 && !stop.stopRequested(); ++attempt)
    {
       FieldRemesher remesher(mesh, grid, fixed, settings);
       const auto report = remesher.run(size_t(target));
@@ -1183,7 +1178,7 @@ FieldRemeshReport remeshAlongField(
          target = std::max<int64_t>(16, target - (count - goal) / 4);
       }
    }
-   if (!chosen || stop.stop_requested())
+   if (!chosen || stop.stopRequested())
    {
       return {};
    }

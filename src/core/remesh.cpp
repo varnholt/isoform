@@ -1175,7 +1175,7 @@ size_t relax(Mesh& m, const DistanceGrid& g, float angle, float deviation)
 }
 }  // namespace
 
-std::expected<RemeshResult, std::string> remesh(const DistanceGrid& g, RemeshSettings settings, Mesh mesh, std::stop_token stop)
+std::expected<RemeshResult, std::string> remesh(const DistanceGrid& g, RemeshSettings settings, Mesh mesh, StopToken stop)
 {
    if (!std::isfinite(settings.deviation) || settings.deviation < 0 || settings.target_triangles < 4 ||
        !(settings.feature_angle > 0 && settings.feature_angle < 180) || settings.relaxation_passes < 0)
@@ -1217,7 +1217,7 @@ std::expected<RemeshResult, std::string> remesh(const DistanceGrid& g, RemeshSet
          }
       }
    }
-   if (stop.stop_requested())
+   if (stop.stopRequested())
    {
       return std::unexpected("Cancelled");
    }
@@ -1287,7 +1287,7 @@ std::expected<RemeshResult, std::string> remesh(const DistanceGrid& g, RemeshSet
       float minimum = preferredQuality;
       while (settings.deviation > 0 || mesh.triangleCount() > target)
       {
-         if (stop.stop_requested())
+         if (stop.stopRequested())
          {
             return false;
          }
@@ -1313,7 +1313,7 @@ std::expected<RemeshResult, std::string> remesh(const DistanceGrid& g, RemeshSet
       }
       for (int i = 0; i < settings.relaxation_passes; ++i)
       {
-         if (stop.stop_requested())
+         if (stop.stopRequested())
          {
             return false;
          }
@@ -1323,7 +1323,7 @@ std::expected<RemeshResult, std::string> remesh(const DistanceGrid& g, RemeshSet
       {
          for (int pass = 0; pass < 10; ++pass)
          {
-            if (stop.stop_requested())
+            if (stop.stopRequested())
             {
                return false;
             }
@@ -1389,7 +1389,7 @@ std::expected<RemeshResult, std::string> remesh(const DistanceGrid& g, RemeshSet
       FlowConstraints flow;
       for (int pass = 0; pass < settings.relaxation_passes; ++pass)
       {
-         if (stop.stop_requested())
+         if (stop.stopRequested())
          {
             return std::unexpected("Cancelled");
          }
@@ -1402,7 +1402,7 @@ std::expected<RemeshResult, std::string> remesh(const DistanceGrid& g, RemeshSet
          const auto rows = traceRows(*paired, settings.feature_angle);
          for (int pass = 0; pass < 3 * std::min(2, settings.relaxation_passes); ++pass)
          {
-            if (stop.stop_requested())
+            if (stop.stopRequested())
             {
                return std::unexpected("Cancelled");
             }
@@ -1415,9 +1415,9 @@ std::expected<RemeshResult, std::string> remesh(const DistanceGrid& g, RemeshSet
    return RemeshResult{std::move(mesh), reached, collapses, moves};
 }
 
-std::expected<size_t, std::string> reduceToBudget(Mesh& mesh, size_t budget, float crease, std::stop_token stop)
+std::expected<size_t, std::string> reduceToBudget(Mesh& mesh, size_t budget, float crease, StopToken stop)
 {
-   if (stop.stop_requested())
+   if (stop.stopRequested())
    {
       return std::unexpected("Cancelled");
    }
@@ -1437,7 +1437,7 @@ std::expected<size_t, std::string> reduceToBudget(Mesh& mesh, size_t budget, flo
    float quality = preferredQuality;
    while (mesh.triangleCount() > budget)
    {
-      if (stop.stop_requested())
+      if (stop.stopRequested())
       {
          return std::unexpected("Cancelled");
       }
