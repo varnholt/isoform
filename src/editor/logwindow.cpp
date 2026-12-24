@@ -1,5 +1,7 @@
 #include "editor/logwindow.h"
 
+#include <cstdio>
+
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
 
@@ -14,6 +16,10 @@ constexpr float default_height = 300.0f;
 void LogWindow::add(Level level, const std::string& message)
 {
    _entries.push_back({level, message});
+#ifdef __EMSCRIPTEN__
+   // also in the browser's console, where page problems are looked for
+   std::fprintf((level == Level::Error) ? stderr : stdout, "%s\n", message.c_str());
+#endif
    if (level == Level::Error)
    {
       ++_error_count;

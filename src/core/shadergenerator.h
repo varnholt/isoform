@@ -73,8 +73,13 @@ struct GeneratedScene
 /// \brief the texture unit of the first sculpted object's volume; units below are taken by images and stored distances.
 constexpr int first_volume_texture_unit = 16;
 
-/// \brief the most sculpted objects one scene code can show (desktop GPUs offer 32 texture units per shader stage).
+/// \brief the most sculpted objects one scene code can show (desktop GPUs offer 32 texture units per shader stage;
+/// WebGL 2 offers 32 in all, and the browser build reads its scene tables from the units above these).
+#ifdef __EMSCRIPTEN__
+constexpr int max_volume_textures = 4;
+#else
 constexpr int max_volume_textures = 16;
+#endif
 
 /// \brief the texture unit of the i-th entry of GeneratedScene::surface_colors: they share the sculpted objects' units,
 /// handed out from the top down.

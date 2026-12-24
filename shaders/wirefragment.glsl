@@ -24,7 +24,7 @@ void main()
 
    // Match the near-plane ray origin used by the SDF pick pass.
    vec2 uv = gl_FragCoord.xy / u_size;
-   vec2 hit = texelFetch(u_pick, ivec2(uv * textureSize(u_pick, 0)), 0).xy;
+   vec2 hit = texelFetch(u_pick, ivec2(uv * vec2(textureSize(u_pick, 0))), 0).xy;
    vec4 near_point = u_inverse * vec4(uv * 2.0 - 1.0, -1.0, 1.0);
    if (hit.x < 0.0 || abs(length(world - near_point.xyz / near_point.w) - hit.y) > u_tolerance)
       discard;

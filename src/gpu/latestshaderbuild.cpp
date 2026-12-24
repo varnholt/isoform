@@ -54,6 +54,10 @@ LatestShaderBuild::LatestShaderBuild(Starter starter, float settle_seconds) : _s
 
 bool LatestShaderBuild::enableWorker()
 {
+#ifdef __EMSCRIPTEN__
+   // a WebGL context belongs to the page and shares nothing with other contexts: shaders build where they are used
+   return false;
+#endif
    if (_worker || !glfwGetCurrentContext())
    {
       return _worker != nullptr;
