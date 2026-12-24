@@ -8,7 +8,7 @@
 //   isoform_cli curve-tube [<scene>] --out <scene> --stroke x,y,z;... [--radius <mm>] [--end-scale <s>] [--spacing <s>]
 //      [--smoothing <n>] [--subtract] [--json]
 //   isoform_cli retopology <scene> --part <id> --out <file.obj> [--method quadflow] [--resolution 0.5] [--budget 8000] ...
-//   isoform_cli export-asset <scene> --part <id> --out <file.obj> [retopology options] [--texture-size 1024]
+//   isoform_cli export-asset <scene> --part <id> --out <file.glb|file.obj> [retopology options] [--texture-size 1024]
 //   isoform_cli nodes [--json]
 //   isoform_cli validate <scene> [--json]
 //   isoform_cli key <scene> --out <scene> [--part <id> --target <value> --key <time>:<value> ...] [animation options]
@@ -27,6 +27,7 @@
 #include <fstream>
 #include <glm/common.hpp>
 #include <iostream>
+#include <limits>
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <sstream>
@@ -35,6 +36,8 @@
 #include "core/revolvemesh.h"
 #include "core/surfacenets.h"
 
+#include "asset/assetwriter.h"
+#include "asset/mapbake.h"
 #include "asset/uvobjwriter.h"
 #include "cli/animationcommands.h"
 #include "cli/curvetubecommand.h"
@@ -58,6 +61,7 @@
 #include "gpu/scenebounds.h"
 #include "gpu/sculptbake.h"
 #include "gpu/skeletonfit.h"
+#include "gpu/surfacesampler.h"
 #include "gpu/volumesampler.h"
 
 namespace
@@ -107,7 +111,7 @@ constexpr auto usage_text = R"(usage:
       [--budget 8000] [--segments 32] [--error 0.25] [--crease 40] [--passes 2] [--json]
     Runs the Retopology panel on a part or group and writes its polygons (sampled surface first, then profile parts).
     --resolution is the cell size, --error the local error in mm, --budget the runtime triangle ceiling.
-  isoform_cli export-asset <scene> --part <id> --out <file.obj> [retopology options] [--texture-size 1024] [--json]
+  isoform_cli export-asset <scene> --part <id> --out <file.glb|file.obj> [retopology options] [--texture-size 1024] [--json]
     Retopologizes the part like the retopology command, unwraps it into non-overlapping UV charts packed for a
     texture of --texture-size pixels and writes one OBJ object with texture coordinates.
   isoform_cli nodes [--json]
@@ -1399,6 +1403,7 @@ int runExport(const Arguments& arguments, const NodeLibrary& library)
 int writeUnwrappedAsset(
    const Arguments& arguments,
    const Scene& scene,
+   const NodeLibrary& library,
    const RetopologyResult& result,
    std::chrono::steady_clock::time_point started
 )
@@ -1436,11 +1441,34 @@ int writeUnwrappedAsset(
       std::fprintf(stderr, "%s\n", error.c_str());
       return exit_problems;
    }
-   std::ofstream file(arguments.out);
-   const auto* part = scene.find(arguments.parts.front());
-   if (!writeUvObj(file, *unwrapped, part ? part->name : std::string(), std::string()) || !(file.close(), file))
+   // bake the maps from the part's own field, then write the format the extension asks for
+   glm::vec3 low(std::numeric_limits<float>::max());
+   glm::vec3 high(std::numeric_limits<float>::lowest());
+   for (const auto& position : unwrapped->positions)
    {
-      std::fprintf(stderr, "could not write %s\n", arguments.out.c_str());
+      low = glm::min(low, position);
+      high = glm::max(high, position);
+   }
+   const auto occlusion_distance = std::max(0.04f * glm::length(high - low), 0.1f);
+   const auto code = generateObjectCode(scene, library, arguments.parts.front());
+   SurfaceSampler surface_sampler;
+   BakedMaps maps;
+   if (!bakeMaps(surface_sampler, code, *unwrapped, arguments.texture_size, occlusion_distance, maps, error))
+   {
+      std::fprintf(stderr, "%s\n", error.c_str());
+      return exit_problems;
+   }
+   const auto* part = scene.find(arguments.parts.front());
+   const auto name = part ? part->name : std::string("part");
+   auto extension = std::filesystem::path(arguments.out).extension().string();
+   std::transform(
+      extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); }
+   );
+   const auto written = (extension == ".glb") ? writeGlb(arguments.out, *unwrapped, maps, name, error)
+                                              : writeObjWithMaps(arguments.out, *unwrapped, maps, name, error);
+   if (!written)
+   {
+      std::fprintf(stderr, "%s\n", error.c_str());
       return exit_problems;
    }
    const auto seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
@@ -1450,6 +1478,7 @@ int writeUnwrappedAsset(
                         {"vertices", unwrapped->positions.size()},
                         {"source_vertices", joined.positions.size()},
                         {"charts", unwrapped->chart_count},
+                        {"baked_texels", maps.texels},
                         {"texture_size", arguments.texture_size},
                         {"seconds", seconds}}
                       .dump(1)
@@ -1473,7 +1502,8 @@ int writeUnwrappedAsset(
 /// runs the Retopology panel's reduction on one part or group and writes the polygons as OBJ
 int runRetopologyCommand(const Arguments& arguments, const NodeLibrary& library)
 {
-   if ((arguments.parts.size() != 1) || !arguments.out.ends_with(".obj"))
+   const auto asset_format = (arguments.command == "export-asset") && arguments.out.ends_with(".glb");
+   if ((arguments.parts.size() != 1) || !(arguments.out.ends_with(".obj") || asset_format))
    {
       std::fprintf(stderr, "%s", usage_text);
       return exit_usage;
@@ -1517,7 +1547,7 @@ int runRetopologyCommand(const Arguments& arguments, const NodeLibrary& library)
    }
    if (arguments.command == "export-asset")
    {
-      return writeUnwrappedAsset(arguments, loaded.scene, *result, started);
+      return writeUnwrappedAsset(arguments, loaded.scene, library, *result, started);
    }
    const auto seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
    std::ostringstream data;
