@@ -85,12 +85,17 @@ jobs:
           - name: linux
             os: ubuntu-24.04
             exe: ''
-          # macOS stops at OpenGL 4.1; the editor's 4.1 path (ISOFORM_GL=41) is the one it uses there
+          # macOS stops at OpenGL 4.1, so the editor builds there but needs a Metal or Vulkan
+          # renderer before it can run; the core tests run everywhere. macOS is not packaged and
+          # GitHub's Mac runners are sometimes unavailable for a long time, so a macOS failure or
+          # timeout does not fail the build.
           - name: macos
             os: macos-15
             exe: ''
+            optional: true
     runs-on: ${{ matrix.os }}
     name: ${{ matrix.name }}
+    continue-on-error: ${{ matrix.optional == true }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
