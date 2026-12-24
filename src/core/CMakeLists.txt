@@ -40,6 +40,8 @@ add_library(
     creationsteps.h
     curvetube.cpp
     curvetube.h
+    distancetransform.cpp
+    distancetransform.h
     dualcontouring.cpp
     dualcontouring.h
     embeddedfiles.cpp

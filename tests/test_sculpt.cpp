@@ -193,6 +193,35 @@ TEST_CASE(sculpt_long_move_pulls_a_broad_lump)
    CHECK(std::abs(after.sample({0.0f, 0.0f, -ball_radius})) < 0.01f);
 }
 
+TEST_CASE(sculpt_long_move_leaves_no_gap_for_rays)
+{
+   // pull a thin lump far out of the top of the ball: the space beside it was measured to the ball, so it read as far
+   // from any surface, and rays stepping by those distances jumped over the lump and showed it cut off and broken
+   const auto volume = ballVolume();
+   sculpt::BrushSettings settings;
+   settings.brush = sculpt::Brush::Move;
+   settings.radius_mm = 3.0f;
+   const glm::vec3 top(0.0f, 0.0f, ball_radius);
+   const glm::vec3 drag(0.0f, 0.0f, 14.0f);
+   sculpt::Stroke stroke(volume, settings);
+   stroke.moveTo(top);
+   for (int step = 1; step <= 10; ++step)
+   {
+      stroke.drag(drag * (static_cast<float>(step) / 10.0f));
+   }
+   stroke.finish();
+   const VoxelVolume& after = *stroke.volume();
+   const glm::vec3 middle = top + drag * 0.5f;
+   CHECK(after.sample(middle) < 0.0f);
+   // a point 5 mm beside the middle of the lump is at most 5 mm from its surface, whichever way it is read
+   for (const glm::vec3& side : {glm::vec3(5.0f, 0.0f, 0.0f), glm::vec3(0.0f, -5.0f, 0.0f), glm::vec3(-3.5f, 3.5f, 0.0f)})
+   {
+      CHECK(after.sample(middle + side) < 5.0f);
+   }
+   // the surface itself stays where the drag put it
+   CHECK(std::abs(after.sample(top + drag - glm::vec3(0.0f, 0.0f, 0.5f))) < 1.0f);
+}
+
 TEST_CASE(sculpt_fast_stroke_builds_up_like_a_slow_one)
 {
    // the same stroke over the top of the ball, once in small mouse moves and once in two jumps of many dabs each

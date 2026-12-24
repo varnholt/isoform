@@ -12,8 +12,9 @@ enum class FileKind
    Image,
    ShaderCode,  //!< .glsl
    Obj,
-   PrintedMesh,  //!< .stl
-   Other,        //!< any file, e.g. a plugin's export format; the suggested name carries the extension
+   PrintedMesh,    //!< .stl
+   TexturedAsset,  //!< .glb or .obj with texture maps
+   Other,          //!< any file, e.g. a plugin's export format; the suggested name carries the extension
 };
 
 /// \brief asks for a file to open with the system dialog; empty when cancelled or unavailable.
