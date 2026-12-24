@@ -102,6 +102,7 @@ struct SceneUniforms
    GLint draft = -1;
    GLint jitter = -1;
    GLint reuse_first = -1;
+   GLint listed = -1;
    GLint hit_coarseness = -1;
    GLint matcap = -1;
    GLint matcap_tint = -1;
@@ -136,6 +137,7 @@ struct SceneShader
       uniforms.draft = program.uniformLocation("u_draft");
       uniforms.jitter = program.uniformLocation("u_jitter");
       uniforms.reuse_first = program.uniformLocation("u_reuse_first");
+      uniforms.listed = program.uniformLocation("u_listed");
       uniforms.hit_coarseness = program.uniformLocation("u_hit_coarseness");
       uniforms.matcap = program.uniformLocation("u_matcap");
       uniforms.matcap_tint = program.uniformLocation("u_matcap_tint");
@@ -355,7 +357,7 @@ struct ViewportRenderer::Impl
    LatestShaderBuild background{startSceneBuild};
    std::vector<float> background_parameters;  //!< parameters for the code being built, uploaded when it is ready
    ShaderProgram composite_program;
-   ShaderProgram refinement_program;  //!< see RefinementMask
+   RefinementMask::Programs refinement_programs;
    ShaderProgram wire_program;
    GLuint wire_buffer = 0;
    GLsizei wire_count = 0;
@@ -700,7 +702,7 @@ bool ViewportRenderer::initialize(std::string& error, bool background, Output ou
    {
       return false;
    }
-   if (!RefinementMask::buildProgram(_impl->refinement_program, error))
+   if (!RefinementMask::buildPrograms(_impl->refinement_programs, error))
    {
       return false;
    }
@@ -911,6 +913,9 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
    const auto offset = sampleOffset(sample);
    glProgramUniform2f(scene_program, scene_uniforms.jitter, offset.x, offset.y);
    glProgramUniform1i(scene_program, scene_uniforms.reuse_first, (sample > 0) ? 1 : 0);
+   // the last samples are shaded only for the pixels they can still change, listed side by side (see RefinementMask)
+   const bool listed = (sample > 0) && target.refinement.isListed();
+   glProgramUniform1i(scene_program, scene_uniforms.listed, listed ? 1 : 0);
    glProgramUniform1f(scene_program, scene_uniforms.hit_coarseness, std::min(1.0f / std::max(scale, 0.01f), 2.0f));
    glBindTextureUnit(first_color_unit, (sample > 0) ? target.refinement.firstColor() : 0);
    glBindTextureUnit(first_pick_unit, (sample > 0) ? target.refinement.firstPick() : 0);
@@ -927,7 +932,11 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, scene_parameter_binding, _impl->parameter_buffer);
    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, shading_failure_binding, _impl->shading_failure_buffer);
    _impl->bake.bind();
-   glBindFramebuffer(GL_FRAMEBUFFER, target.scene_framebuffer);
+   if (listed)
+   {
+      target.refinement.bindList();
+   }
+   glBindFramebuffer(GL_FRAMEBUFFER, listed ? target.refinement.listedFramebuffer() : target.scene_framebuffer);
    glViewport(0, 0, scene_size.x, scene_size.y);
    for (GLuint i = 0; i < _impl->textures.size(); ++i)
    {
@@ -935,14 +944,9 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
    }
    VolumeTextures::shared().bind(_impl->active_volumes.ids, _impl->active_volumes.volumes, _impl->active_volumes.colors);
    glUseProgram(scene_program);
-   if (sample > 0)
+   if ((sample > 0) && !listed)
    {
-      // later samples blend into the running average with weight 1/(n+1); the pick target keeps the centre sample
-      glEnablei(GL_BLEND, 0);
-      glBlendFunci(0, GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA);
-      glBlendColor(0.0f, 0.0f, 0.0f, 1.0f / static_cast<float>(sample + 1));
-      glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
-      RefinementMask::begin();
+      RefinementMask::begin(sample);
    }
    const bool timed = (sample == 0) && !spread && _impl->scene_timer.begin();
    const auto first_row = target.spread_row;
@@ -975,21 +979,25 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
    target.spread_row = 0;
    if (sample > 0)
    {
-      RefinementMask::end();
       glBindTextureUnit(first_color_unit, 0);
       glBindTextureUnit(first_pick_unit, 0);
-      glDisablei(GL_BLEND, 0);
-      glBlendColor(0.0f, 0.0f, 0.0f, 0.0f);
-      glColorMaski(1, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+      if (listed)
+      {
+         target.refinement.resolve(_impl->refinement_programs, target.scene_framebuffer, sample);
+      }
+      else
+      {
+         RefinementMask::end();
+      }
    }
    ++target.samples;
    if ((sample == 0) && target.refining)
    {
-      target.refinement.mark(_impl->refinement_program, target.scene_color, target.scene_pick);
+      target.refinement.mark(_impl->refinement_programs, target.scene_color, target.scene_pick);
    }
    else if (target.refining)
    {
-      target.refinement.narrow(_impl->refinement_program, target.scene_color, target.samples);
+      target.refinement.narrow(_impl->refinement_programs, target.scene_color, target.samples);
    }
 
    if (_impl->mode == Output::Viewport)
