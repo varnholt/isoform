@@ -11,6 +11,9 @@
   part of every group. In the browser the viewport shades only the first
   surface a ray meets, so its graphics program no longer crashes the browser's
   GPU process, and the scene now shows in the viewport instead of a black area.
+- Every item in the main menu has an icon, including the shape types, units,
+  tools and module items, and an action shows the same icon in the menu, the
+  toolbar and the Create panel.
 
 ## 0.4.0 - 2026-12-24
 
