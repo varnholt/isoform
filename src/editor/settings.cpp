@@ -84,6 +84,9 @@ void Settings::load(const std::filesystem::path& path)
    matcap = isMatcap(matcap) ? matcap : std::string(matcaps().front().name);
    matcap_tint = json.value("matcap_tint", matcap_tint);
    draft_while_dragging = json.value("draft_while_dragging", draft_while_dragging);
+   print_checks = json.value("print_checks", print_checks);
+   print_min_wall_mm = json.value("print_min_wall_mm", print_min_wall_mm);
+   print_overhang_degrees = json.value("print_overhang_degrees", print_overhang_degrees);
    grid_spacing_mm = json.value("grid_spacing_mm", grid_spacing_mm);
    window_width = json.value("window_width", window_width);
    window_height = json.value("window_height", window_height);
@@ -118,6 +121,9 @@ void Settings::save(const std::filesystem::path& path) const
    json["matcap"] = matcap;
    json["matcap_tint"] = matcap_tint;
    json["draft_while_dragging"] = draft_while_dragging;
+   json["print_checks"] = print_checks;
+   json["print_min_wall_mm"] = print_min_wall_mm;
+   json["print_overhang_degrees"] = print_overhang_degrees;
    json["grid_spacing_mm"] = grid_spacing_mm;
    json["window_width"] = window_width;
    json["window_height"] = window_height;

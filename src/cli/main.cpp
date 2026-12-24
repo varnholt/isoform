@@ -2,6 +2,7 @@
 //   isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--cost] [--exact]
 //      [--matcap <name>] [--matcap-tint] [--json]
 //   isoform_cli export <scene> --out <file.stl> [--resolution 0.5] [--json]
+//   isoform_cli print-check <scene> [--min-wall 0.8] [--overhang 45] [--resolution 0.2] [--json]
 //   isoform_cli sculpt <scene> --part <id> --out <scene> [--resolution <mm>] [brush options and strokes, see usage_text]
 //   isoform_cli shadowbox [<scene>] --out <scene> [--front ...] [--side ...] [--top ...] [--at x,y,z] [--json]
 //   isoform_cli auto-skeleton <scene> --part <id> --out <scene> [--resolution <mm>] [--max-balls <n>] [--json]
@@ -43,6 +44,7 @@
 #include "core/marchingtetrahedra.h"
 #include "core/matcaps.h"
 #include "core/nodelibrary.h"
+#include "core/printcheck.h"
 #include "core/samplingregion.h"
 #include "core/scenecheck.h"
 #include "core/scenejson.h"
@@ -69,8 +71,12 @@ constexpr int max_size = 4096;
 constexpr float percent = 100.0f;
 
 constexpr auto usage_text = R"(usage:
-  isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--cost] [--exact] [--matcap <name>] [--matcap-tint] [--json]
+  isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--cost] [--exact] [--matcap <name>] [--matcap-tint] [--print-check] [--json]
   isoform_cli export <scene> --out <file.stl> [--resolution 0.5] [--json]
+  isoform_cli print-check <scene> [--min-wall 0.8] [--overhang 45] [--resolution 0.2] [--json]
+    Reports what a 3D printer would struggle with: overhangs (surfaces facing down more than --overhang degrees from
+    the vertical, away from the build plate at the model's lowest point) and walls thinner than --min-wall mm, each as
+    patches with area, centre and box. render --print-check colours the same in the images (red overhang, blue thin).
   isoform_cli sdf-obj <scene> --part <id> [--part <id> ...] --out <file.obj> [--resolution 0.5]
   isoform_cli profile-obj <scene> --part <id> [--part <id> ...] --out <file.obj>
   isoform_cli sculpt <scene> --part <id> --out <scene> [--resolution <mm>] [--json]
@@ -135,6 +141,8 @@ struct Arguments
    bool grid = false;
    bool cost = false;
    bool exact = false;
+   bool print_check = false;
+   printcheck::Limits print_limits;
    std::string matcap;
    bool matcap_tint = false;
    bool json_output = false;
@@ -343,6 +351,18 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       else if (argument == "--cost")
       {
          arguments.cost = true;
+      }
+      else if (argument == "--print-check")
+      {
+         arguments.print_check = true;
+      }
+      else if ((argument == "--min-wall") && has_value)
+      {
+         arguments.print_limits.min_wall_mm = std::strtof(argv[++i], nullptr);
+      }
+      else if ((argument == "--overhang") && has_value)
+      {
+         arguments.print_limits.overhang_degrees = std::strtof(argv[++i], nullptr);
       }
       else if (argument == "--exact")
       {
@@ -1118,6 +1138,8 @@ int runRender(const Arguments& arguments, const NodeLibrary& library)
    options.size = arguments.size;
    options.show_grid = arguments.grid;
    options.cost = arguments.cost;
+   options.print_check = arguments.print_check;
+   options.print_limits = arguments.print_limits;
    options.exact = arguments.exact;
    options.matcap = arguments.matcap;
    options.matcap_tint = arguments.matcap_tint;
@@ -1384,6 +1406,113 @@ int runExport(const Arguments& arguments, const NodeLibrary& library)
    return status;
 }
 
+json regionsJson(const std::vector<printcheck::Region>& regions, bool thin)
+{
+   json result = json::array();
+   for (const auto& region : regions)
+   {
+      json entry{
+         {"area_mm2", region.area_mm2},
+         {"centre_mm", {region.centre.x, region.centre.y, region.centre.z}},
+         {"bounds_mm", {{region.low.x, region.low.y, region.low.z}, {region.high.x, region.high.y, region.high.z}}}
+      };
+      if (thin)
+      {
+         entry["thinnest_mm"] = region.thinnest_mm;
+      }
+      result.push_back(entry);
+   }
+   return result;
+}
+
+void printRegions(const char* heading, const std::vector<printcheck::Region>& regions, bool thin)
+{
+   constexpr std::size_t printed_regions = 10;
+   std::printf("%s: %zu patches\n", heading, regions.size());
+   for (std::size_t i = 0; i < std::min(regions.size(), printed_regions); ++i)
+   {
+      const auto& region = regions[i];
+      std::printf("  %8.2f mm2 around (%.1f, %.1f, %.1f)", region.area_mm2, region.centre.x, region.centre.y, region.centre.z);
+      if (thin)
+      {
+         std::printf(", thinnest %.2f mm", region.thinnest_mm);
+      }
+      std::printf("\n");
+   }
+}
+
+/// samples the scene like export does and reports its overhangs and thin walls (core/printcheck.h)
+int runPrintCheck(const Arguments& arguments, const NodeLibrary& library)
+{
+   constexpr float default_resolution = 0.2f;
+   const float resolution = arguments.resolution_given ? arguments.resolution : default_resolution;
+   if ((resolution < min_resolution_mm) || (resolution > max_resolution_mm) || (arguments.print_limits.min_wall_mm <= 0.0f))
+   {
+      std::fprintf(stderr, "%s", usage_text);
+      return exit_usage;
+   }
+   auto loaded = loadAndCheck(arguments.scene, library);
+   if (!loaded.loaded)
+   {
+      printProblems(loaded.problems);
+      return exit_problems;
+   }
+   std::string error;
+   OffscreenContext context;
+   VolumeSampler sampler;
+   if (!context.create(error) || !sampler.initialize(error))
+   {
+      std::fprintf(stderr, "%s\n", error.c_str());
+      return exit_problems;
+   }
+   const GeneratedScene code = generateSceneCode(loaded.scene, library, ParameterBinding::Baked);
+   const auto bounds = sampler.findBounds(code, surfaceSearchBox(loaded.scene), error);
+   if (!bounds.has_value())
+   {
+      std::fprintf(stderr, "the scene has no surface to check: %s\n", error.c_str());
+      return exit_problems;
+   }
+   DistanceGrid grid = gridAround(*bounds, resolution);
+   if (sampleCount(grid) > max_samples)
+   {
+      std::fprintf(stderr, "the grid would have %.0f million samples: use a coarser --resolution\n", sampleCount(grid) / 1.0e6);
+      return exit_problems;
+   }
+   Mesh mesh;
+   if (!sampler.mesh(code, grid, mesh, error))
+   {
+      std::fprintf(stderr, "could not sample the shape: %s\n", error.c_str());
+      return exit_problems;
+   }
+   const auto report = printcheck::check(mesh, grid, arguments.print_limits);
+   const auto status = loaded.problems.empty() ? EXIT_SUCCESS : exit_problems;
+   if (arguments.json_output)
+   {
+      std::cout << json{{"min_wall_mm", arguments.print_limits.min_wall_mm},
+                        {"overhang_degrees", arguments.print_limits.overhang_degrees},
+                        {"resolution_mm", resolution},
+                        {"plate_z_mm", report.plate_z},
+                        {"surface_area_mm2", report.surface_area_mm2},
+                        {"overhang_area_mm2", report.overhang_area_mm2},
+                        {"thin_wall_area_mm2", report.thin_area_mm2},
+                        {"overhangs", regionsJson(report.overhangs, false)},
+                        {"thin_walls", regionsJson(report.thin_walls, true)},
+                        {"problems", loaded.problems}}
+                       .dump(1)
+                << "\n";
+      return status;
+   }
+   printProblems(loaded.problems);
+   std::printf(
+      "surface %.1f mm2, build plate at Z %.2f mm, checked at %.2f mm resolution\n", report.surface_area_mm2, report.plate_z, resolution
+   );
+   std::printf("overhang beyond %.0f degrees: %.1f mm2\n", arguments.print_limits.overhang_degrees, report.overhang_area_mm2);
+   printRegions("overhangs", report.overhangs, false);
+   std::printf("walls thinner than %.2f mm: %.1f mm2 (both sides count)\n", arguments.print_limits.min_wall_mm, report.thin_area_mm2);
+   printRegions("thin walls", report.thin_walls, true);
+   return status;
+}
+
 /// runs the Retopology panel's reduction on one part or group and writes the polygons as OBJ
 int runRetopologyCommand(const Arguments& arguments, const NodeLibrary& library)
 {
@@ -1500,8 +1629,8 @@ int main(int argc, char** argv)
    const auto arguments = parseArguments(argc, argv);
    const auto needs_scene =
       arguments && ((arguments->command == "render") || (arguments->command == "export") || (arguments->command == "validate") ||
-                    (arguments->command == "sculpt") || (arguments->command == "auto-skeleton") || (arguments->command == "key") ||
-                    (arguments->command == "shadertoy") || (arguments->command == "retopology"));
+                    (arguments->command == "print-check") || (arguments->command == "sculpt") || (arguments->command == "auto-skeleton") ||
+                    (arguments->command == "key") || (arguments->command == "shadertoy") || (arguments->command == "retopology"));
    if (!arguments || (needs_scene && arguments->scene.empty()))
    {
       std::fprintf(stderr, "%s", usage_text);
@@ -1566,6 +1695,10 @@ int main(int argc, char** argv)
    if (arguments->command == "render")
    {
       return runRender(*arguments, library);
+   }
+   if (arguments->command == "print-check")
+   {
+      return runPrintCheck(*arguments, library);
    }
    if (arguments->command == "export")
    {

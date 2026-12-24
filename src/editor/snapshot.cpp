@@ -169,6 +169,7 @@ Snapshot::Snapshot()
       {"maximize", Command::MaximizeViewport},
       {"draft", Command::ToggleDraftShading},
       {"matcap", Command::ToggleMatcap},
+      {"print_checks", Command::TogglePrintChecks},
    };
    std::stringstream stream(names);
    for (std::string name; std::getline(stream, name, ',');)

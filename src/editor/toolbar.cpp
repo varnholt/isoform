@@ -333,6 +333,14 @@ void Toolbar::draw(EditorContext& context, ViewPreset view, bool viewport_maximi
       "shading. View > Draft While Dragging uses it only while you drag."
    );
    shadingPicker(context);
+   commandButton(
+      context,
+      Command::TogglePrintChecks,
+      context.settings.print_checks,
+      true,
+      "Colours what a 3D printer struggles with: red overhangs that need support, blue walls that are too thin. "
+      "The limits are set in the box that opens in the viewport."
+   );
    gap();
    ImGui::SameLine();
    ImGui::SetNextItemWidth(theme::px(unit_field_width));

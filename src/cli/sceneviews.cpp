@@ -471,6 +471,10 @@ bool renderSceneViews(
    settings.show_grid = options.show_grid;
    settings.matcap = options.matcap;
    settings.matcap_tint = options.matcap_tint;
+   settings.print_check = options.print_check;
+   settings.print_min_wall_mm = options.print_limits.min_wall_mm;
+   settings.print_overhang_degrees = options.print_limits.overhang_degrees;
+   settings.print_plate_z = result.bounds ? result.bounds->min.z : 0.0f;
    for (const auto view : options.views)
    {
       const auto drawing_start = std::chrono::steady_clock::now();
