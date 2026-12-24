@@ -31,10 +31,12 @@ add_test(NAME cli_turntable
 
 # Frames a given box from a turned, raised three-quarter camera; fails when the view shows nothing,
 # as when the camera looks past the box.
-add_test(NAME cli_render_frame
-         COMMAND isoform_cli render ${PROJECT_SOURCE_DIR}/examples/sample_scene.isoform --out
-                 ${CMAKE_CURRENT_BINARY_DIR}/cli_render_frame --views three_quarter --size 48 --yaw 40
-                 --pitch 15 --frame -80,-80,-20,80,80,80)
+add_test(
+    NAME cli_render_frame
+    COMMAND
+        isoform_cli render ${PROJECT_SOURCE_DIR}/examples/sample_scene.isoform --out
+        ${CMAKE_CURRENT_BINARY_DIR}/cli_render_frame --views three_quarter --size 48 --yaw 40
+        --pitch 15 --frame -80,-80,-20,80,80,80)
 
 # Exports with the example plugin's PLY format; fails when the plugin does not load or writes
 # nothing.
