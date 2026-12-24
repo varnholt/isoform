@@ -21,7 +21,7 @@ private:
    void regenerate(const EditorContext& context);
 
    bool _open = false;
-   bool _request_popup = false;
+   bool _request_focus = false;
    ShadertoyOptions _options;
    std::string _code;
    int _code_revision = -1;
