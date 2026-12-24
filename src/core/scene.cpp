@@ -4,6 +4,7 @@
 #include <charconv>
 #include <glm/common.hpp>
 #include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtx/euler_angles.hpp>
 
 namespace
 {
@@ -149,6 +150,28 @@ glm::mat4 Transform::toParent() const
    matrix = glm::rotate(matrix, glm::radians(rotation_degrees.y), y_axis);
    matrix = glm::rotate(matrix, glm::radians(rotation_degrees.x), x_axis);
    return glm::scale(matrix, scale);
+}
+
+Transform Transform::fromMatrix(const glm::mat4& matrix)
+{
+   Transform transform;
+   transform.position = glm::vec3(matrix[3]);
+   glm::mat3 rotation(matrix);
+   for (int axis = 0; axis < 3; ++axis)
+   {
+      transform.scale[axis] = glm::length(rotation[axis]);
+      if (transform.scale[axis] > 0.0f)
+      {
+         rotation[axis] /= transform.scale[axis];
+      }
+   }
+   // toParent applies X, then Y, then Z, so the rotation is Rz * Ry * Rx.
+   float z = 0.0f;
+   float y = 0.0f;
+   float x = 0.0f;
+   glm::extractEulerAngleZYX(glm::mat4(rotation), z, y, x);
+   transform.rotation_degrees = glm::degrees(glm::vec3(x, y, z));
+   return transform;
 }
 
 Scene::Scene()

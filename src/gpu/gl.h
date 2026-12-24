@@ -234,11 +234,17 @@ constexpr GLbitfield GL_MAP_COHERENT_BIT = 0x0080;
    X(GLenum, glClientWaitSync, (GLsync sync, GLbitfield flags, GLuint64 timeout))                                                        \
    X(void, glDeleteSync, (GLsync sync))
 
+// The loaded functions live in a namespace, so they never clash with the functions of a GL library linked into the
+// same program (Emscripten links its WebGL functions under the standard names).
+namespace glfunctions
+{
 #define GL_DECLARE_FUNCTION(return_type, name, parameters)     \
    using PFN_##name = return_type(GL_LOADER_CALL*) parameters; \
    extern PFN_##name name;
 GL_FUNCTION_LIST(GL_DECLARE_FUNCTION)
 #undef GL_DECLARE_FUNCTION
+}  // namespace glfunctions
+using namespace glfunctions;
 
 /// \brief loads every function above through GLFW; needs a current OpenGL 4.5 context. Also lets the driver build
 /// shaders on its own threads when it offers GL_KHR_parallel_shader_compile.

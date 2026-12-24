@@ -83,6 +83,15 @@ later. Agents use `isoform_cli curve-tube` or the `add_curve_tube` tool of the M
 
 ![A tube drawn across the bear's chest with the Curve tube tool](docs/images/curve_tube_bear.png)
 
+**Repeat a part along a stroke.** The Repeat along curve tool (toolbar, next to Curve tube) works like
+ZBrush's Insert Multi Mesh curve: select a part, such as a rivet or a scale, then drag over the model.
+Copies of the part line up along the stroke, each standing on the surface and turned along the stroke.
+Circles show where they will go while you drag. The options set the spacing (in part sizes), the size,
+an end size to let them shrink, a lift off the surface, smoothing, and whether they follow the curve or
+keep the part's own rotation. Subtract carves them out, for a row of holes. The copies go into a new
+group and stay ordinary objects. Agents use `isoform_cli repeat-along` or the `repeat_along_curve` tool
+of the MCP server.
+
 **Paint with material layers.** The hull is dark blue with a cream stripe: a second Basic layer masked
 by height. Each layer has its own look, mask and Space. The Add layer and Material menus
 show each preset on a sphere. The larger sphere in Modify previews all enabled layers together.
@@ -368,6 +377,9 @@ Needs CMake 3.25+, a C++23 compiler and an OpenGL 4.5 GPU. Dependencies are down
 python tools/build.py            # configure and build into build/
 python tools/build.py --test     # also run the core tests
 ```
+
+On Linux the editor's Open and Save dialogs come from `zenity` (most desktops) or `kdialog` (KDE).
+Install one of them, for example `sudo apt install zenity`.
 
 ## Profiling editor frames
 

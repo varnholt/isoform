@@ -27,6 +27,7 @@ constexpr float spacing_share = 0.25f;        // dab distance along the stroke, 
 constexpr float crease_width = 0.35f;         // the Dam Standard cut is this share of the radius wide
 constexpr float crease_depth_per_dab = 0.5f;  // Dam Standard: how deep each dab cuts, as a share of the radius
 constexpr float min_crease_cells = 2.0f;      // the Dam Standard cut is at least this many cells wide on each side
+constexpr float smooth_reach_share = 0.25f;   // Smooth averages the samples this share of the radius around each point
 // Adding brushes leave the far side of thin parts alone: their effect fades out this share of the radius behind the
 // dab's surface point, so a large brush on a thin plate does not fill the space behind it.
 constexpr float reach_behind = 0.5f;
@@ -476,6 +477,12 @@ glm::vec3 pulledOnto(const Field& field, const glm::vec3& point, float step)
    return result;
 }
 
+/// \brief returns how far around a point the Smooth brush reads; nothing for the other brushes.
+float smoothReach(const BrushSettings& settings)
+{
+   return (settings.brush == Brush::Smooth) ? smooth_reach_share * std::max(settings.radius_mm, 1e-3f) : 0.0f;
+}
+
 /// \brief applies one dab of any brush but Move to the block, reading the block as it was before the dab.
 void stamp(Block& block, const VoxelVolume& source, const BrushSettings& settings, const Dab& dab, const BrushMask& mask)
 {
@@ -492,8 +499,27 @@ void stamp(Block& block, const VoxelVolume& source, const BrushSettings& setting
    const float strength = std::clamp(settings.strength, 0.0f, 1.0f);
    const float height = strength * radius * height_per_dab;
    const glm::vec3 normal = glm::normalize(dab.normal);
-   const auto oldAt = [&](const glm::ivec3& index) { return old[index]; };
    const auto oldSample = [&](const glm::vec3& point) { return old.sample(source, point); };
+   // Smooth: the average over a neighbourhood that grows with the brush, weighted 1-2-1 along each axis; averaging
+   // only the direct neighbours would soften shapes one cell wide, far smaller than the brush
+   const float reach = std::max(smoothReach(settings), cell);
+   const auto blurred = [&](const glm::vec3& point)
+   {
+      constexpr std::array<float, 3> axis_weights{0.25f, 0.5f, 0.25f};
+      float sum = 0.0f;
+      for (int z = 0; z < 3; ++z)
+      {
+         for (int y = 0; y < 3; ++y)
+         {
+            for (int x = 0; x < 3; ++x)
+            {
+               const glm::vec3 offset = glm::vec3(x - 1, y - 1, z - 1) * reach;
+               sum += axis_weights[x] * axis_weights[y] * axis_weights[z] * oldSample(point + offset);
+            }
+         }
+      }
+      return sum;
+   };
    const glm::ivec3 size = hi - lo + 1;
    std::vector<float> results(static_cast<std::size_t>(size.x) * size.y * size.z);
    forEachSlice(
@@ -550,14 +576,8 @@ void stamp(Block& block, const VoxelVolume& source, const BrushSettings& setting
                      result = glm::mix(d, along, std::min(1.0f, weight * front * strength * 0.5f));
                      break;
                   case Brush::Smooth:
-                  {
-                     const float average =
-                        (oldAt(index + glm::ivec3(1, 0, 0)) + oldAt(index - glm::ivec3(1, 0, 0)) + oldAt(index + glm::ivec3(0, 1, 0)) +
-                         oldAt(index - glm::ivec3(0, 1, 0)) + oldAt(index + glm::ivec3(0, 0, 1)) + oldAt(index - glm::ivec3(0, 0, 1))) /
-                        6.0f;
-                     result = glm::mix(d, average, std::min(1.0f, weight * strength));
+                     result = glm::mix(d, blurred(p), std::min(1.0f, weight * strength));
                      break;
-                  }
                   case Brush::Move:
                      break;
                   case Brush::Pinch:
@@ -612,7 +632,8 @@ applyBatch(std::shared_ptr<const VoxelVolume> volume, const BrushSettings& setti
    // the dabs after the first sit on the surface the ones before them left (see below); that is at most their
    // heights away from where they were placed
    const float height = std::clamp(settings.strength, 0.0f, 1.0f) * radius * height_per_dab;
-   const float shift = std::min(height * static_cast<float>(dabs.size() - 1), radius);
+   // Smooth also reads a little past the brush
+   const float shift = std::min(height * static_cast<float>(dabs.size() - 1), radius) + smoothReach(settings);
    glm::vec3 box_lo(std::numeric_limits<float>::max());
    glm::vec3 box_hi(std::numeric_limits<float>::lowest());
    for (const Dab& dab : dabs)
