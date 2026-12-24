@@ -256,7 +256,11 @@ The arrows at the window edges hide and restore the side panels. View > Reset La
 the default arrangement.
 
 In the Outline point list, pick an anchor and choose **Bezier to next point**. Drag the two blue
-handles in the viewport. Each cubic uses 24 straight segments for both display and distance
+handles in the viewport. **Tangent handles** (in the point list and in the Edit points options) gives
+the picked point two round handles in line, like a Bezier vertex in 3ds Max: drag one to bend the
+outline there and the other turns with it while the point is Smooth. Untick Smooth to move them
+separately for a corner; moving the point carries its handles along. **Remove handles** makes it a
+corner again. Each cubic uses 24 straight segments for both display and distance
 measurements. The handles count toward the 32-point limit. A single remaining handle gives a
 quadratic curve.
 

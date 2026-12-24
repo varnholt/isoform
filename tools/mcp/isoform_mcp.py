@@ -49,6 +49,10 @@ The outline profile is a closed loop of 3 to 32 points, each [x, y, rounding]. R
   on each side of the profile plane, otherwise it grows along +Z. Revolve uses x as the distance from the Z axis and
   y as the height, so a vase outline is drawn on the x >= 0 side. A profile lies on XY; rotation_degrees [90, 0, 0]
   stands it upright on XZ (extruding towards -Y), [90, 0, -90] on YZ (extruding towards -X).
+  Bezier curves: list indices in "bezier_handles" next to "values" mark entries as handles, not points. Two handles
+  between two points make a cubic edge (each handle sets the direction at the point next to it), one a quadratic.
+  A point with handles on both sides and rounding -1 keeps them in line (a tangent point), e.g. a corner at [20, -20]
+  rounded off by handles: [..., [10, -29, 0], [20, -20, -1], [29, -11, 0], ...] with both handle indices listed.
 add_shadowbox builds a shape from its front, side and top silhouettes (three extruded outlines, intersected).
 A Skeleton ball is [x, y, z, radius, parent] or, posed, [x, y, z, radius, parent, rx, ry, rz]: the rotation (degrees,
   X then Y then Z) turns the balls hanging from it about it, so an arm bends at the elbow ball.

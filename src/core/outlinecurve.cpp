@@ -452,7 +452,10 @@ int splitBezier(std::vector<glm::vec3>& points, int index, const BezierEdge& edg
    points[static_cast<std::size_t>((index + 1) % count)] = glm::vec3(q0, outlinecurve::handle);
    points[static_cast<std::size_t>((index + 2) % count)] = glm::vec3(r0, outlinecurve::handle);
    const int anchor_index = (index + 3) % count;
-   points.insert(at(anchor_index), {glm::vec3(anchor, 0.0f), glm::vec3(r1, outlinecurve::handle), glm::vec3(q2, outlinecurve::handle)});
+   // the split point's handles are in line, so it starts smooth: dragging one of them turns the other with it
+   points.insert(
+      at(anchor_index), {glm::vec3(anchor, outlinecurve::smooth), glm::vec3(r1, outlinecurve::handle), glm::vec3(q2, outlinecurve::handle)}
+   );
    return anchor_index;
 }
 

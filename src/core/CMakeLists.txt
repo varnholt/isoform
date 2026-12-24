@@ -65,6 +65,8 @@ add_library(
     nodetype.h
     outlinecurve.cpp
     outlinecurve.h
+    outlinetangents.cpp
+    outlinetangents.h
     parallelfor.h
     parameter.cpp
     parameter.h
