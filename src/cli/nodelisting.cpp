@@ -35,6 +35,8 @@ const char* typeName(ParameterType type)
          return "points";
       case ParameterType::Balls:
          return "balls";
+      case ParameterType::Text:
+         return "text";
    }
    return "float";
 }
@@ -104,6 +106,8 @@ json valueJson(const ParameterSpec& spec)
          }
          return balls;
       }
+      case ParameterType::Text:
+         return spec.default_text;
       case ParameterType::Bool:
          return spec.default_value.x != 0.0f;
       case ParameterType::Float:

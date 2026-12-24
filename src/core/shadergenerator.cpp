@@ -1,6 +1,7 @@
 #include "core/shadergenerator.h"
 #include "core/outlinecurve.h"
 #include "core/skeleton.h"
+#include "core/textoutline.h"
 
 #include <glm/mat3x3.hpp>
 #include <glm/mat4x4.hpp>
@@ -48,6 +49,12 @@ constexpr int grid_cells = 12;                             // a point list's gri
 constexpr std::size_t grid_entries = 2048;                 // piece indices a live point list keeps room for in its grid
 // a list with Bezier handles has many short pieces and keeps room for this many times as many
 constexpr std::size_t handle_grid_entries_factor = 8;
+// a text's grid of pieces has more cells, its letters are small next to the whole line; room is kept in steps of these
+constexpr int text_grid_cells = 48;
+// the most values one constant array of baked point lists holds; longer lists are split (see pointListCode)
+constexpr std::size_t baked_chunk_size = 1024;
+constexpr std::size_t text_piece_room = 256;
+constexpr std::size_t text_entry_room = 4096;
 // the cost view's counters (COST_VIEW, see ViewportSettings::cost_stage)
 constexpr auto cost_declarations =
    "#ifdef COST_VIEW\n"
@@ -101,6 +108,102 @@ int pointListCell(int list, vec2 x, out int first, out vec3 anchor)
 int pointListCellPiece(int k)
 {
    return int(SOURCE[k] + 0.5);
+}
+
+// the bend of an arc from p, leaving along unit tangent t, to q: signed curvature (0 for a straight piece)
+float outlineCurvature(vec2 p, vec2 t, vec2 q)
+{
+   vec2 u = q - p;
+   return 2.0 * (t.x * u.y - t.y * u.x) / max(dot(u, u), 1e-12);
+}
+
+// one piece from p (leaving along unit tangent t) to q: a line, or a circular arc when it bends. Lowers d to the
+// distance of x when closer; flips s when the crossing ray of x meets its chord, and again when x is in its bulge.
+// With an anchor (o, from the piece grid) the crossing test runs on the segment from o to x instead of a ray: s then
+// starts as the anchor's side.
+void outlinePiece(vec2 x, vec2 p, vec2 t, vec2 q, vec3 bound, bool anchored, vec2 o, inout float d, inout float s)
+{
+   vec2 u = q - p;
+   if (dot(u, u) < 1e-12)
+   {
+      return;
+   }
+   vec2 w = x - p;
+   if (anchored)
+   {
+      // the chord separates o from x: its ends lie on either side of the line through o and x (an end on the line
+      // counts to its left, as in iq's test), and o and x on either side of the chord (x on it counts as right of it,
+      // as in the crossing test)
+      vec2 e = x - o;
+      bool p_left = e.x * (p.y - o.y) >= e.y * (p.x - o.x);
+      bool q_left = e.x * (q.y - o.y) >= e.y * (q.x - o.x);
+      bool x_left = u.x * w.y > u.y * w.x;
+      bool o_left = u.x * (o.y - p.y) > u.y * (o.x - p.x);
+      if ((p_left != q_left) && (x_left != o_left))
+      {
+         s = -s;
+      }
+   }
+   else
+   {
+      // iq's crossing test on the chord
+      bvec3 c = bvec3(x.y >= p.y, x.y < q.y, u.x * w.y > u.y * w.x);
+      if (all(c) || all(not(c)))
+      {
+         s = -s;
+      }
+   }
+   // beyond the circle around the piece and its chord by more than the nearest piece so far: this piece is not nearer,
+   // and x is not in its bulge, so the result is exactly the same without measuring it
+   if (length(x - bound.xy) - bound.z >= d)
+   {
+      return;
+   }
+   vec2 n = vec2(-t.y, t.x);
+   float k = outlineCurvature(p, t, q);
+   // is x in the arc's wedge (for a line: beside the piece)? The tests are scaled by k so a line needs no centre.
+   float from_start = n.y * w.x - n.x * w.y;
+   vec2 wu = w - u;
+   float to_end = k * (w.x * u.y - w.y * u.x) + (n.x * wu.y - n.y * wu.x);
+   bool major = dot(t, u) < 0.0;
+   bool within = major ? ((from_start >= 0.0) || (to_end >= 0.0)) : ((from_start >= 0.0) && (to_end >= 0.0));
+   // distance to the circle (|x - centre| - radius), written so it stays exact as k goes to 0
+   float power = k * dot(w, w) - 2.0 * dot(w, n);
+   float to_circle = abs(power) / (1.0 + length(k * w - n));
+   d = min(d, within ? to_circle : min(length(w), length(x - q)));
+   // inside the circle and on the side of the chord the arc bulges to (the right for k > 0); on the chord counts as
+   // right of it, as in the crossing test. A piece bulging less than 1e-4 mm (its sagitta, k |u|^2 / 8) is a line:
+   // rounding there would flip far away points.
+   bool left = u.x * w.y > u.y * w.x;
+   if ((abs(k) * dot(u, u) > 8e-4) && (k * power < 0.0) && (left == (k < 0.0)))
+   {
+      s = -s;
+   }
+}
+
+// the signed distance from x to a list's pieces (negative inside): lines and arcs, so the nearest piece gives it
+// exactly; inside by crossings, so several closed loops (the letters of a text, with their holes) work alike
+float pointListDistance(int list, vec2 x)
+{
+   // inside the grid only the pieces listed for x's cell can change the result; outside it every piece is read
+   int first;
+   vec3 anchor;
+   int listed = pointListCell(list, x, first, anchor);
+   bool anchored = listed >= 0;
+   int n = anchored ? listed : pointListPieceCount(list);
+   float d = 1e20;
+   float s = anchored ? -anchor.z : 1.0;
+   for (int j = 0; j < n; ++j)
+   {
+      int i = anchored ? pointListCellPiece(first + j) : j;
+      vec2 start;
+      vec2 tangent;
+      vec2 end;
+      vec3 bound;
+      pointListPiece(list, i, start, tangent, end, bound);
+      outlinePiece(x, start, tangent, end, bound, anchored, anchor.xy, d, s);
+   }
+   return s * d;
 }
 
 )";
@@ -390,6 +493,38 @@ std::string floatLiteral(float value)
       }
    }
    return text;
+}
+
+/// \brief rewrites every SOURCE[index] of code as a call function(index), brackets inside the index included.
+std::string readThrough(const std::string& code, const std::string& function)
+{
+   constexpr std::string_view source = "SOURCE[";
+   std::string result;
+   std::vector<bool> is_call;  // per open bracket: was it a SOURCE[
+   for (std::size_t i = 0; i < code.size(); ++i)
+   {
+      if (code.compare(i, source.size(), source) == 0)
+      {
+         result += function + "(";
+         is_call.push_back(true);
+         i += source.size() - 1;
+      }
+      else if (code[i] == '[')
+      {
+         result += '[';
+         is_call.push_back(false);
+      }
+      else if ((code[i] == ']') && !is_call.empty())
+      {
+         result += is_call.back() ? ')' : ']';
+         is_call.pop_back();
+      }
+      else
+      {
+         result += code[i];
+      }
+   }
+   return result;
 }
 
 std::string joined(const std::vector<std::string>& parts)
@@ -1157,7 +1292,31 @@ private:
       }
       std::string code;
       std::string source = "P";
-      if (_binding == ParameterBinding::Baked)
+      // a long constant array is more than some drivers accept in one constructor (a text's many pieces): then the
+      // values are split over several arrays and read through a function
+      const auto chunked =
+         (_binding == ParameterBinding::Baked) && (_baked_points.size() > baked_chunk_size) && !_uses_ball_lists && !_animated_point_lists;
+      if (chunked)
+      {
+         std::string reader = "float pointListValue(int i)\n{\n";
+         for (std::size_t start = 0; start < _baked_points.size(); start += baked_chunk_size)
+         {
+            const auto end = std::min(start + baked_chunk_size, _baked_points.size());
+            std::vector<std::string> numbers;
+            for (auto i = start; i < end; ++i)
+            {
+               numbers.push_back(floatLiteral(_baked_points[i]));
+            }
+            const auto name = "point_lists_" + std::to_string(start / baked_chunk_size);
+            const auto size = std::to_string(end - start);
+            code += "const float " + name + "[" + size + "] = float[" + size + "](" + joined(numbers) + ");\n";
+            // clamped, as compilers check constant indices even in branches that are never taken
+            reader += "   if (i < " + std::to_string(end) + ")\n   {\n      return " + name + "[clamp(i - " + std::to_string(start) +
+                      ", 0, " + std::to_string(end - start - 1) + ")];\n   }\n";
+         }
+         code += "\n" + reader + "   return 0.0;\n}\n\n";
+      }
+      else if (_binding == ParameterBinding::Baked)
       {
          std::vector<std::string> numbers;
          for (const auto value : _baked_points)
@@ -1172,10 +1331,12 @@ private:
       }
       if (_uses_point_lists)
       {
-         code += "int pointListCount(int list)\n{\n   return int(" + source + "[list] + 0.5);\n}\n\n";
-         code += "vec3 pointListPoint(int list, int i)\n{\n   int k = list + 2 + 3 * i;\n   return vec3(" + source + "[k], " + source +
-                 "[k + 1], " + source + "[k + 2]);\n}\n\n";
-         code += std::regex_replace(std::string(point_list_piece_code), std::regex("SOURCE"), source);
+         std::string lists = "int pointListCount(int list)\n{\n   return int(SOURCE[list] + 0.5);\n}\n\n";
+         lists +=
+            "vec3 pointListPoint(int list, int i)\n{\n   int k = list + 2 + 3 * i;\n   return vec3(SOURCE[k], SOURCE[k + 1], SOURCE[k + "
+            "2]);\n}\n\n";
+         lists += point_list_piece_code;
+         code += chunked ? readThrough(lists, "pointListValue") : std::regex_replace(lists, std::regex("SOURCE"), source);
       }
       if (_uses_ball_lists)
       {
@@ -1228,17 +1389,56 @@ private:
       return live ? slotIndex(first) : std::to_string(first);
    }
 
+   /// \brief returns the number that starts a text's list: the same layout as a point list (pointList) without points,
+   /// holding the pieces of its letters 1 high (textoutline::pieces); the shader scales them. Live mode rounds the room
+   /// for pieces and grid entries up, so most edits of the text and its spacing only change values.
+   std::string textList(const std::string& text, float spacing, int alignment)
+   {
+      constexpr std::size_t values_per_piece = 9;
+      _uses_point_lists = true;
+      const auto live = (_binding == ParameterBinding::Live);
+      auto& target = live ? _parameters : _baked_points;
+      const auto first = target.size();
+      const auto pieces = textoutline::pieces(text, spacing, static_cast<textoutline::Alignment>(std::clamp(alignment, 0, 2)));
+      const auto pieces_start = first + 2;
+      target.push_back(0.0f);  // no points
+      target.push_back(static_cast<float>(pieces_start));
+      const auto roundUp = [](std::size_t value, std::size_t step) { return ((value + step) / step) * step; };
+      const auto piece_capacity = live ? roundUp(pieces.size(), text_piece_room) : pieces.size();
+      const auto grid_start = pieces_start + 2 + values_per_piece * piece_capacity;
+      target.push_back(static_cast<float>(pieces.size()));
+      target.push_back(static_cast<float>(grid_start));
+      for (const auto& piece : pieces)
+      {
+         const auto bound = outlinecurve::boundingCircle(piece);
+         target.insert(
+            target.end(),
+            {piece.start.x, piece.start.y, piece.tangent.x, piece.tangent.y, piece.end.x, piece.end.y, bound.x, bound.y, bound.z}
+         );
+      }
+      target.resize(grid_start, 0.0f);
+      const auto grid = live ? outlinecurve::pieceGrid(pieces, text_grid_cells) : outlinecurve::PieceGrid{};
+      pieceGrid(target, grid, live, roundUp(grid.entries.size(), text_entry_room), text_grid_cells);
+      return live ? slotIndex(first) : std::to_string(first);
+   }
+
    /// \brief appends a point list's grid of pieces (outlinecurve::pieceGrid): origin, cells per mm, columns and rows,
    /// per cell where its piece indices start, how many (-1: every piece) and its anchor (x, y, 1 inside or -1 outside),
    /// then the indices. Live mode keeps room for grid_cells squared cells and entry_capacity indices; a grid that does
    /// not fit is left out, as in Baked mode, where exports stay small: then every evaluation reads every piece.
-   static void pieceGrid(std::vector<float>& target, const outlinecurve::PieceGrid& grid, bool live, std::size_t entry_capacity)
+   static void pieceGrid(
+      std::vector<float>& target,
+      const outlinecurve::PieceGrid& grid,
+      bool live,
+      std::size_t entry_capacity,
+      int max_cells = grid_cells
+   )
    {
       constexpr std::size_t values_per_cell = 5;
       const auto start = target.size();
       const auto cells = static_cast<std::size_t>(grid.columns * grid.rows);
       const auto fits = (grid.entries.size() <= entry_capacity);
-      const auto entries_start = start + 5 + values_per_cell * (live ? static_cast<std::size_t>(grid_cells * grid_cells) : cells);
+      const auto entries_start = start + 5 + values_per_cell * (live ? static_cast<std::size_t>(max_cells * max_cells) : cells);
       target.insert(
          target.end(),
          {grid.origin.x, grid.origin.y, 1.0f / grid.cell_size, static_cast<float>(fits ? grid.columns : 0), static_cast<float>(grid.rows)}
@@ -1498,7 +1698,8 @@ private:
             return vector3(value);
          case ParameterType::Points:
          case ParameterType::Balls:
-            break;  // makeCall passes point and ball lists
+         case ParameterType::Text:
+            break;  // makeCall passes point and ball lists and texts
          case ParameterType::Bool:
          {
             const auto flag = (value.x != 0.0f);
@@ -1525,6 +1726,17 @@ private:
          if (spec.type == ParameterType::Points)
          {
             call.arguments += ", " + pointList(instance.points);
+            continue;
+         }
+         if (spec.type == ParameterType::Text)
+         {
+            // spacing and alignment shape the layout on the CPU, so the shader only reads the finished pieces
+            const auto valueOf = [&](const char* name)
+            {
+               const auto index = type.parameterIndex(name);
+               return ((index >= 0) && (static_cast<std::size_t>(index) < instance.values.size())) ? instance.values[index].x : 0.0f;
+            };
+            call.arguments += ", " + textList(instance.text, valueOf("spacing"), static_cast<int>(std::lround(valueOf("align"))));
             continue;
          }
          if (spec.type == ParameterType::Balls)

@@ -1331,7 +1331,8 @@ int runExport(const Arguments& arguments, const NodeLibrary& library)
       std::fprintf(stderr, "%s\n", error.c_str());
       return exit_problems;
    }
-   const GeneratedScene code = generateSceneCode(loaded.scene, library, ParameterBinding::Baked);
+   // live values: long point lists and texts are more than a shader's constant data holds
+   const GeneratedScene code = generateSceneCode(loaded.scene, library, ParameterBinding::Live, nullptr, GroupLayout::Unrolled);
    const auto bounds = sampler.findBounds(code, surfaceSearchBox(loaded.scene), error);
    if (!bounds.has_value())
    {

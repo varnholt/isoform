@@ -260,7 +260,8 @@ json parameterToJson(const ParameterSpec& spec, const glm::vec3& value)
          return value.x != 0.0f;
       case ParameterType::Points:
       case ParameterType::Balls:
-         break;  // written from NodeInstance::points and NodeInstance::balls by the caller
+      case ParameterType::Text:
+         break;  // written from NodeInstance::points, balls and text by the caller
    }
    return value.x;
 }
@@ -305,6 +306,11 @@ json nodeToJson(const NodeInstance& node, const NodeLibrary& library)
       if (spec.type == ParameterType::Balls)
       {
          values[spec.name] = ballsToJson(node.balls);
+         continue;
+      }
+      if (spec.type == ParameterType::Text)
+      {
+         values[spec.name] = node.text;
          continue;
       }
       values[spec.name] = (spec.type == ParameterType::Points) ? pointsToJson(node.points) : parameterToJson(spec, node.values[i]);
@@ -360,6 +366,13 @@ NodeInstance nodeFromJson(const json& data, const NodeLibrary& library)
          const auto found = has_named ? named->find(spec.name) : named;
          const auto balls = (has_named && (found != named->end())) ? ballsFromJson(*found) : spec.default_balls;
          node.balls = skeleton::clampBalls(balls, spec.default_balls);
+         node.values.emplace_back(0.0f);
+         continue;
+      }
+      if (spec.type == ParameterType::Text)
+      {
+         const auto found = has_named ? named->find(spec.name) : named;
+         node.text = (has_named && (found != named->end()) && found->is_string()) ? found->get<std::string>() : spec.default_text;
          node.values.emplace_back(0.0f);
          continue;
       }

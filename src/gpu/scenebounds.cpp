@@ -50,6 +50,7 @@ std::size_t nodeHash(const NodeInstance& node, const NodeLibrary& library)
    {
       combineVector(seed, point);
    }
+   combine(seed, std::hash<std::string>{}(node.text));
    combine(seed, node.balls.size());
    for (const auto& ball : node.balls)
    {

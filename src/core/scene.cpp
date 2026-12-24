@@ -134,6 +134,10 @@ NodeInstance NodeInstance::fromType(const NodeType& type)
       {
          instance.balls = parameter.default_balls;
       }
+      if (parameter.type == ParameterType::Text)
+      {
+         instance.text = parameter.default_text;
+      }
    }
    return instance;
 }
