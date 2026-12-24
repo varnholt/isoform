@@ -11,6 +11,7 @@
 
 #include "core/retopology.h"
 #include "core/shadergenerator.h"
+#include "gpu/gl.h"
 #include "gpu/viewportrenderer.h"
 
 namespace gpucheck
@@ -230,7 +231,16 @@ bool checkShadingFailures(const CheckContext& context)
          return std::nullopt;
       }
       renderer.render(image_width, image_height, camera, settings);
-      return renderer.pollShadingFailures(true);
+      // the count read without waiting, once the GPU is done, matches the one read by waiting
+      glFinish();
+      const auto unwaited = renderer.pollShadingFailures(false);
+      const auto waited = renderer.pollShadingFailures(true);
+      if (!unwaited || !waited || (std::abs(*unwaited - *waited) > 1e-6f))
+      {
+         std::printf("shading failures: %.4f without waiting, %.4f waiting\n", unwaited.value_or(-1.0f), waited.value_or(-1.0f));
+         return std::nullopt;
+      }
+      return waited;
    };
 
    auto scene = generateSceneCode(context.test.scene, context.library, ParameterBinding::Live);

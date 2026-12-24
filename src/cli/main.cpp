@@ -78,9 +78,10 @@ constexpr int exit_usage = 2;
 constexpr int min_size = 16;
 constexpr int max_size = 4096;
 constexpr float percent = 100.0f;
+constexpr int max_turntable_frames = 720;
 
 constexpr auto usage_text = R"(usage:
-  isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--cost] [--exact] [--matcap <name>] [--matcap-tint] [--print-check] [--json]
+  isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--cost] [--exact] [--matcap <name>] [--matcap-tint] [--print-check] [--time <s>] [--turntable <frames>] [--json]
   isoform_cli export <scene> --out <file.stl> [--resolution 0.5] [--format stl|<plugin format>] [--plugins <folder>] [--json]
   isoform_cli print-check <scene> [--min-wall 0.8] [--overhang 45] [--resolution 0.2] [--json]
     Reports what a 3D printer would struggle with: overhangs (surfaces facing down more than --overhang degrees from
@@ -143,7 +144,9 @@ constexpr auto usage_text = R"(usage:
     the part's keys first (only the target's when one is given).
   isoform_cli shadertoy <scene> --out <file.glsl> [--camera-target x,y,z] [--camera-distance <mm>] [--yaw <deg>] [--pitch <deg>]
     Writes a Shadertoy image tab. An animated scene plays with iTime.
-render takes --time <s> to show an animated scene at that time.
+render takes --time <s> to show an animated scene at that time, and --turntable <frames> to draw one turn around the
+model in that many frames instead of the views (<scene>_turntable_000.png, ...), from the height of the three-quarter
+view and with one camera, so the model keeps its size: for a turntable video.
 Scenes are Isoform scene files (JSON). Z is up, lengths are millimetres, angles degrees.
 --matcap colours every surface from a MatCap image instead of lights and materials (clay_red, white_clay,
 grey_skin, dark_wax, chrome, toon); --matcap-tint tints it with each surface's material colour.
@@ -179,6 +182,7 @@ struct Arguments
    KeyRequest key;
    ShadertoyCamera camera;
    std::optional<float> time;  //!< render: the animation time to show
+   int turntable_frames = 0;   //!< render: frames of one turn around the model instead of the views
    std::string format;         //!< export: stl or the id of a plugin export format
    std::string plugin_folder;  //!< export, plugins: where compiled plugins are; empty for next to the program
 };
@@ -391,6 +395,14 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       else if ((arguments.command == "key") && (argument == "--clear"))
       {
          arguments.key.clear = true;
+      }
+      else if ((arguments.command == "render") && has_value && (argument == "--turntable"))
+      {
+         arguments.turntable_frames = std::atoi(argv[++i]);
+         if ((arguments.turntable_frames < 1) || (arguments.turntable_frames > max_turntable_frames))
+         {
+            return std::nullopt;
+         }
       }
       else if ((arguments.command == "render") && has_value && (argument == "--time"))
       {
@@ -1209,6 +1221,7 @@ int runRender(const Arguments& arguments, const NodeLibrary& library)
    }
    SceneRenderOptions options;
    options.views = *views;
+   options.turntable_frames = arguments.turntable_frames;
    options.size = arguments.size;
    options.show_grid = arguments.grid;
    options.cost = arguments.cost;
@@ -1231,7 +1244,7 @@ int runRender(const Arguments& arguments, const NodeLibrary& library)
    {
       if (view.coverage <= 0.0f)
       {
-         loaded.problems.push_back(std::string("the ") + sceneViewName(view.view) + " view shows nothing");
+         loaded.problems.push_back(std::string("the ") + view.name + " view shows nothing");
       }
    }
    const auto status = loaded.problems.empty() ? EXIT_SUCCESS : exit_problems;
@@ -1241,9 +1254,7 @@ int runRender(const Arguments& arguments, const NodeLibrary& library)
       auto views_json = json::array();
       for (const auto& view : result.views)
       {
-         json view_json{
-            {"view", sceneViewName(view.view)}, {"path", view.path.generic_string()}, {"coverage", view.coverage}, {"seconds", view.seconds}
-         };
+         json view_json{{"view", view.name}, {"path", view.path.generic_string()}, {"coverage", view.coverage}, {"seconds", view.seconds}};
          if (view.cost)
          {
             view_json["cost"] = costJson(*view.cost);
@@ -1274,7 +1285,7 @@ int runRender(const Arguments& arguments, const NodeLibrary& library)
    {
       std::printf(
          "%s: %s (model covers %.0f%%, drawn in %.2f s)\n",
-         sceneViewName(view.view),
+         view.name.c_str(),
          view.path.generic_string().c_str(),
          view.coverage * percent,
          view.seconds

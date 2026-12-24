@@ -23,6 +23,12 @@ add_test(NAME cli_render
          COMMAND isoform_cli render ${PROJECT_SOURCE_DIR}/examples/sample_scene.isoform --out
                  ${CMAKE_CURRENT_BINARY_DIR}/cli_render --views front --size 64)
 
+# Draws a short turntable; fails when a frame shows nothing, as when the shared camera misses the
+# model.
+add_test(NAME cli_turntable
+         COMMAND isoform_cli render ${PROJECT_SOURCE_DIR}/examples/sample_scene.isoform --out
+                 ${CMAKE_CURRENT_BINARY_DIR}/cli_turntable --turntable 4 --size 48)
+
 # Exports with the example plugin's PLY format; fails when the plugin does not load or writes
 # nothing.
 if(BUILD_EXAMPLE_PLUGINS)
