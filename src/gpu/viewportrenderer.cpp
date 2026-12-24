@@ -36,8 +36,10 @@ namespace
 // boxes that left parts of a model out.
 // With inlining off, that compiler also gets the built-in step() wrong: the Steam Deck screen lost its stars, mountains
 // and planet ring (#131). The scene code calls a plain replacement instead, under the same name.
+// On the OpenGL 4.1 path the pragma is left out: there the same compiler builds wrong programs with it, which read the
+// scene's buffer textures from inside called functions, and macOS ignores it anyway.
+constexpr auto no_inlining = "#pragma optionNV(inline none)\n";
 constexpr auto scene_glsl_header =
-   "#pragma optionNV(inline none)\n"
    "float scene_step(float edge, float x) { return x < edge ? 0.0 : 1.0; }\n"
    "vec2 scene_step(vec2 edge, vec2 x) { return vec2(scene_step(edge.x, x.x), scene_step(edge.y, x.y)); }\n"
    "vec3 scene_step(vec3 edge, vec3 x) { return vec3(scene_step(edge.xy, x.xy), scene_step(edge.z, x.z)); }\n"
@@ -157,6 +159,7 @@ void startSceneBuild(ProgramBuild& build, const std::string& code)
    build.startGraphics(
       {glversion::glslHeader(), fullscreen},
       {glversion::glslHeader(),
+       glversion::isPortable() ? "" : no_inlining,
        scene_glsl_header,
        scene_code_line,
        code,
@@ -1119,12 +1122,12 @@ void ViewportRenderer::Impl::drawWire(const WireOverlay& wire, const glm::mat4& 
       uploaded = wire.mesh;
    }
    const auto program = wire_program.id();
-   glProgramUniformMatrix4fv(program, 0, 1, GL_FALSE, glm::value_ptr(vp));
-   glProgramUniformMatrix4fv(program, 1, 1, GL_FALSE, glm::value_ptr(inverse));
-   glProgramUniform2f(program, 2, static_cast<float>(size.x), static_cast<float>(size.y));
-   glProgramUniform1f(program, 3, wire.tolerance);
-   glProgramUniform1i(program, 4, wire.diagonals);
-   glProgramUniform1f(program, 5, wire.opacity);
+   glProgramUniformMatrix4fv(program, wire_program.uniformLocation("u_view_projection"), 1, GL_FALSE, glm::value_ptr(vp));
+   glProgramUniformMatrix4fv(program, wire_program.uniformLocation("u_inverse"), 1, GL_FALSE, glm::value_ptr(inverse));
+   glProgramUniform2f(program, wire_program.uniformLocation("u_size"), static_cast<float>(size.x), static_cast<float>(size.y));
+   glProgramUniform1f(program, wire_program.uniformLocation("u_tolerance"), wire.tolerance);
+   glProgramUniform1i(program, wire_program.uniformLocation("u_diagonals"), wire.diagonals);
+   glProgramUniform1f(program, wire_program.uniformLocation("u_opacity"), wire.opacity);
    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, wire_buffer);
    glUseProgram(program);
    // The SDF tolerance accommodates coarse approximations but can exceed
@@ -1140,11 +1143,12 @@ void ViewportRenderer::Impl::drawWire(const WireOverlay& wire, const glm::mat4& 
    constexpr float farDepth = 1.f;
    glClearBufferfv(GL_DEPTH, 0, &farDepth);
    glColorMask(0, 0, 0, 0);
-   glProgramUniform1i(program, 6, 1);
+   const auto depth_only = wire_program.uniformLocation("u_depth_only");
+   glProgramUniform1i(program, depth_only, 1);
    glDrawArrays(GL_TRIANGLES, 0, wire_count);
    glColorMask(1, 1, 1, 1);
    glDepthFunc(GL_EQUAL);
-   glProgramUniform1i(program, 6, 0);
+   glProgramUniform1i(program, depth_only, 0);
    glDrawArrays(GL_TRIANGLES, 0, wire_count);
    glDepthFunc(GL_LESS);
    glDisable(GL_DEPTH_TEST);

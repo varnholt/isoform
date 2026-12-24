@@ -13,12 +13,17 @@ namespace glversion
 {
 bool isPortable()
 {
+#ifdef __APPLE__
+   // macOS offers nothing newer
+   return true;
+#else
    static const bool portable = []
    {
       const auto* value = std::getenv(environment_variable);
       return (value != nullptr) && (std::strcmp(value, portable_value) == 0);
    }();
    return portable;
+#endif
 }
 
 int major()

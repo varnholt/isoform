@@ -63,7 +63,9 @@ constexpr auto cost_declarations =
    "uint cost_parts[4] = uint[4](0u, 0u, 0u, 0u);  // parts computed, by the same kinds\n"
    "bool cost_sampled = false;  // this pixel adds its parts to cost_per_part\n"
    "// for object id i: [2i] how often it was computed, [2i + 1] the GPU clock ticks it took, in units of 2^COST_TIME_SHIFT\n"
+   "#ifndef ISOFORM_GL41\n"
    "layout(std430, binding = 3) buffer CostPerPart\n{\n   uint cost_per_part[];\n};\n"
+   "#endif\n"
    "const int COST_TIME_SHIFT = 6;\n"
    "#endif\n\n";
 // the outline's pieces, built from its points on the CPU (outlinecurve::pieces) with a bounding circle each
@@ -377,16 +379,16 @@ constexpr auto sampled_volume_code = R"(float sampledVolume(sampler3D volume, ve
 )";
 
 // with COST_VIEW defined, a part's distance function counts that it was computed, per pixel, and on sampled pixels
-// also per part with the time it took (see CostPerPart)
+// also per part with the time it took (see CostPerPart; not on OpenGL 4.1, which has no atomics or GPU clock)
 std::string costPartStart(const std::string& object_id)
 {
-   return "#ifdef COST_VIEW\n   cost_parts[cost_stage]++;\n   if (cost_sampled) atomicAdd(cost_per_part[2 * " + object_id +
-          "], 1u);\n   uint cost_started = clock2x32ARB().x;\n#endif\n";
+   return "#ifdef COST_VIEW\n   cost_parts[cost_stage]++;\n#ifndef ISOFORM_GL41\n   if (cost_sampled) atomicAdd(cost_per_part[2 * " +
+          object_id + "], 1u);\n   uint cost_started = clock2x32ARB().x;\n#endif\n#endif\n";
 }
 
 std::string costPartEnd(const std::string& object_id)
 {
-   return "#ifdef COST_VIEW\n   if (cost_sampled) atomicAdd(cost_per_part[2 * " + object_id +
+   return "#if defined(COST_VIEW) && !defined(ISOFORM_GL41)\n   if (cost_sampled) atomicAdd(cost_per_part[2 * " + object_id +
           " + 1], (clock2x32ARB().x - cost_started) >> COST_TIME_SHIFT);\n#endif\n";
 }
 constexpr auto profile_function = "profile";
