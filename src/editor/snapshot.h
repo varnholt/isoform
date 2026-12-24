@@ -16,7 +16,7 @@
 ///   ISOFORM_FORCE_SHADER_WORKER=1      exercises shared-context compilation without native parallel compile
 ///   ISOFORM_SNAPSHOT_COMMANDS=<names>  comma-separated commands run first: stl, shadertoy, shortcuts,
 ///                                      top, front, left, perspective, zoom, rotate, scale, maximize,
-///                                      draft, matcap
+///                                      draft, matcap, print_checks
 ///   ISOFORM_SNAPSHOT_SCENE=<file>      opens this scene first
 ///   ISOFORM_SNAPSHOT_FRAMES=<count>    frames to draw before saving, e.g. more for a big scene's shader build
 ///   ISOFORM_SNAPSHOT_SELECT=<id>       selects an object first

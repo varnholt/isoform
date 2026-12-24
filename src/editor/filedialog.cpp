@@ -30,6 +30,8 @@ FileFilter filterFor(FileKind kind)
          return {L"Wavefront OBJ (*.obj)\0*.obj\0", L"obj"};
       case FileKind::PrintedMesh:
          return {L"STL meshes (*.stl)\0*.stl\0All files\0*.*\0", L"stl"};
+      case FileKind::Other:
+         break;
    }
    return {L"All files\0*.*\0", L""};
 }

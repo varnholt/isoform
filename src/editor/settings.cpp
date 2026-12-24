@@ -69,6 +69,7 @@ void Settings::load(const std::filesystem::path& path)
    snap_enabled = json.value("snap_enabled", snap_enabled);
    grid_snap_mm = json.value("grid_snap_mm", grid_snap_mm);
    angle_snap_degrees = json.value("angle_snap_degrees", angle_snap_degrees);
+   surface_snap = json.value("surface_snap", surface_snap);
    gizmo_local = json.value("gizmo_local", gizmo_local);
    view_count = json.value("view_count", 1);
    if (view_count != 2 && view_count != 4)
@@ -84,6 +85,9 @@ void Settings::load(const std::filesystem::path& path)
    matcap = isMatcap(matcap) ? matcap : std::string(matcaps().front().name);
    matcap_tint = json.value("matcap_tint", matcap_tint);
    draft_while_dragging = json.value("draft_while_dragging", draft_while_dragging);
+   print_checks = json.value("print_checks", print_checks);
+   print_min_wall_mm = json.value("print_min_wall_mm", print_min_wall_mm);
+   print_overhang_degrees = json.value("print_overhang_degrees", print_overhang_degrees);
    grid_spacing_mm = json.value("grid_spacing_mm", grid_spacing_mm);
    window_width = json.value("window_width", window_width);
    window_height = json.value("window_height", window_height);
@@ -108,6 +112,7 @@ void Settings::save(const std::filesystem::path& path) const
    json["snap_enabled"] = snap_enabled;
    json["grid_snap_mm"] = grid_snap_mm;
    json["angle_snap_degrees"] = angle_snap_degrees;
+   json["surface_snap"] = surface_snap;
    json["gizmo_local"] = gizmo_local;
    json["view_count"] = view_count;
    json["left_collapsed"] = left_collapsed;
@@ -118,6 +123,9 @@ void Settings::save(const std::filesystem::path& path) const
    json["matcap"] = matcap;
    json["matcap_tint"] = matcap_tint;
    json["draft_while_dragging"] = draft_while_dragging;
+   json["print_checks"] = print_checks;
+   json["print_min_wall_mm"] = print_min_wall_mm;
+   json["print_overhang_degrees"] = print_overhang_degrees;
    json["grid_spacing_mm"] = grid_spacing_mm;
    json["window_width"] = window_width;
    json["window_height"] = window_height;

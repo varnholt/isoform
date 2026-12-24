@@ -14,16 +14,20 @@ struct Settings
    bool snap_enabled = false;  //!< gizmo snapping; Ctrl while dragging inverts it
    float grid_snap_mm = 1.0f;  //!< move snap step
    float angle_snap_degrees = 15.0f;
-   bool gizmo_local = false;  //!< gizmo axes follow the object instead of the world
+   bool surface_snap = false;  //!< creating and placing turn shapes to the surface under the cursor (3ds Max AutoGrid)
+   bool gizmo_local = false;   //!< gizmo axes follow the object instead of the world
    int view_count = 1;
    bool left_collapsed = false;
    bool right_collapsed = false;
    bool show_grid = true;
-   bool draft_shading = false;        //!< the viewport always uses its quick shading
-   bool matcap_display = false;       //!< the viewport colours surfaces from a MatCap instead of lights and materials
-   std::string matcap = "clay_red";   //!< the built-in MatCap the MatCap display uses (see core/matcaps.h)
-   bool matcap_tint = false;          //!< the MatCap display tints the MatCap with each surface's material colour
-   bool draft_while_dragging = true;  //!< the viewport uses its quick shading while the view, a gizmo or a value is dragged
+   bool draft_shading = false;            //!< the viewport always uses its quick shading
+   bool matcap_display = false;           //!< the viewport colours surfaces from a MatCap instead of lights and materials
+   std::string matcap = "clay_red";       //!< the built-in MatCap the MatCap display uses (see core/matcaps.h)
+   bool matcap_tint = false;              //!< the MatCap display tints the MatCap with each surface's material colour
+   bool print_checks = false;             //!< the viewport colours overhangs and thin walls (shaders/printcheck.glsl)
+   float print_min_wall_mm = 0.8f;        //!< print checks: walls thinner than this are coloured
+   float print_overhang_degrees = 45.0f;  //!< print checks: surfaces facing down more steeply (from the vertical) are coloured
+   bool draft_while_dragging = true;      //!< the viewport uses its quick shading while the view, a gizmo or a value is dragged
    float grid_spacing_mm = 10.0f;
    std::vector<std::filesystem::path> recent_files;  //!< newest first
    int window_width = 1600;

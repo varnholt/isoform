@@ -10,6 +10,9 @@ namespace modelingtools
 /// \brief id of the viewport tool that places the Create panel's chosen shape by dragging.
 constexpr const char* create_tool_id = "create";
 
+/// \brief id of the viewport tool that puts the selected object on the surface under the cursor.
+constexpr const char* place_tool_id = "place";
+
 /// \brief id of the viewport tool that measures between two surface points.
 constexpr const char* measure_tool_id = "measure";
 

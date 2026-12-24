@@ -28,6 +28,7 @@
 #include "editor/lighticons.h"
 #include "editor/materialspanel.h"
 #include "editor/modelingtools.h"
+#include "editor/printcheckpanel.h"
 #include "editor/scenecommands.h"
 #include "editor/theme.h"
 #include "editor/viewcube.h"
@@ -168,6 +169,7 @@ void ViewportPanel::updateScene(EditorContext& context, bool gizmo_changed)
          _zoom_pending.reset();
          _model_box.reset();
          _measuring_opened_scene = true;
+         _opened_at = ImGui::GetTime();
       }
       _scene_revision = context.document.revision();
       _scene_generation = context.document.generation();
@@ -382,6 +384,11 @@ void ViewportPanel::drawContents(EditorContext& context)
       settings.matcap = context.settings.matcap;
       settings.matcap_tint = context.settings.matcap_tint;
    }
+   settings.print_check = context.settings.print_checks;
+   settings.print_min_wall_mm = context.settings.print_min_wall_mm;
+   settings.print_overhang_degrees = context.settings.print_overhang_degrees;
+   const std::optional<Bounds> scene_box = (_bounds != nullptr) ? _bounds->sceneBounds() : std::nullopt;
+   settings.print_plate_z = scene_box ? scene_box->min.z : 0.0f;
    if (_view != _active)
    {
       settings.draft = true;
@@ -438,6 +445,12 @@ void ViewportPanel::drawContents(EditorContext& context)
    acceptDrop(context);
    viewcube::draw(_cameras[_view], _origin, _size, _cube_dragged);
    buildoverlay::draw(_renderer.sceneBuildProgress(), _origin, _size);
+   if (_measuring_opened_scene && (_bounds != nullptr))
+   {
+      // a big scene takes a while; without a word the empty grid looks like a failed open (#168)
+      const auto progress = _bounds->progress();
+      buildoverlay::drawMeasuring(progress.measured, progress.total, static_cast<float>(ImGui::GetTime() - _opened_at), _origin, _size);
+   }
    drawOverlay(context, _origin, _size);
    drawBringBack(context, _origin, _size);
    handleMouse(context, _origin, _size, gizmo_hovered);
@@ -842,7 +855,8 @@ void ViewportPanel::drawOverlay(EditorContext& context, const glm::vec2& origin,
       for (const auto& [command, checked] :
            {std::pair{Command::ToggleDraftShading, context.settings.draft_shading},
             std::pair{Command::ToggleDraftWhileDragging, context.settings.draft_while_dragging},
-            std::pair{Command::ToggleMatcap, context.settings.matcap_display}})
+            std::pair{Command::ToggleMatcap, context.settings.matcap_display},
+            std::pair{Command::TogglePrintChecks, context.settings.print_checks}})
       {
          const CommandInfo& info = commandInfo(command);
          if (ImGui::MenuItem(info.label, info.shortcut, checked))
@@ -854,6 +868,10 @@ void ViewportPanel::drawOverlay(EditorContext& context, const glm::vec2& origin,
    }
 
    lighticons::draw(context, _cameras[_view], origin, size);
+   if (_view == _active)
+   {
+      printcheckpanel::draw(context, origin, size);
+   }
 
    const auto& banner_message = _scene_error.empty() ? _shading_warning : _scene_error;
    if (!banner_message.empty())

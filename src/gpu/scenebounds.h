@@ -53,6 +53,16 @@ public:
    /// \brief returns true when every visible object has been measured since its last change.
    bool isComplete() const;
 
+   /// \brief how far measuring has come, as of the last update()
+   struct Progress
+   {
+      int measured = 0;  //!< visible objects and groups with an up-to-date measurement
+      int total = 0;     //!< visible objects and groups to measure
+   };
+
+   /// \brief returns how many of the visible objects are measured, e.g. to show while an opened scene waits for them.
+   Progress progress() const;
+
    /// \brief forgets every measurement, e.g. after loading another scene.
    void clear();
 
@@ -66,7 +76,7 @@ private:
    };
 
    void advance(const Scene& scene, const NodeLibrary& library, float time_budget_ms, bool wait);
-   void stepJobs(bool wait, std::chrono::steady_clock::time_point start, float time_budget_ms);
+   void stepJobs(bool wait, std::chrono::steady_clock::time_point start, float time_budget_ms, std::size_t& sample_budget);
    CellBuffers spareBuffers();
 
    CellSamplerCache _programs;
@@ -77,6 +87,7 @@ private:
    std::unordered_map<int, std::size_t> _signatures;  //!< hash of an object's code and values when it was measured
    std::optional<Bounds> _scene_bounds;
    bool _complete = false;
+   Progress _progress;
 };
 
 #endif  // SCENEBOUNDS_H

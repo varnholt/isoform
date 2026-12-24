@@ -282,6 +282,61 @@ bool checkBoundsAfterMove(const CheckContext& context)
    return kept && dropped;
 }
 
+// a posed skeleton (the timeline turns its balls) is measured again, so culling never cuts off a swung limb (#163)
+bool checkBoundsAfterPose(const CheckContext& context)
+{
+   constexpr float arm_length_mm = 50.0f;
+   constexpr float swung_reach_mm = 40.0f;
+   const auto& library = context.library;
+   Scene scene;
+   auto object = scene.makeShape(requireType(library, "skeleton"), requireType(library, "union"));
+   object.shape.balls = {
+      {{0.0f, 0.0f, 0.0f}, 10.0f, -1},
+      {{0.0f, 0.0f, arm_length_mm}, 6.0f, 0},
+   };
+   const auto arm = scene.insert(object, 0, 0);
+   SceneBounds bounds;
+   bounds.measureAll(scene, library);
+
+   // the timeline turns the root ball, which swings the arm from pointing up to pointing sideways
+   scene.find(arm)->shape.balls[0].rotation_degrees.x = 90.0f;
+   const bool dropped = !bounds.currentBounds(scene, library).contains(arm);
+   bounds.measureAll(scene, library);
+   const auto box = bounds.boundsOf(arm);
+   const bool swung = box.has_value() && (std::max(-box->min.y, box->max.y) > swung_reach_mm) && (box->max.z < swung_reach_mm);
+   std::printf("bounds after a pose: stale box dropped %s, new box follows the arm %s\n", dropped ? "yes" : "no", swung ? "yes" : "no");
+   return dropped && swung;
+}
+
+// an opened scene shows how many of its objects are measured while the viewport waits for them (#168)
+bool checkMeasuringProgress(const CheckContext& context)
+{
+   constexpr int object_count = 3;
+   const auto& library = context.library;
+   Scene scene;
+   for (int i = 0; i < object_count; ++i)
+   {
+      const auto id = scene.insert(scene.makeShape(requireType(library, "sphere"), requireType(library, "union")), 0, i);
+      scene.find(id)->transform.position.x = static_cast<float>(i) * 30.0f;
+   }
+   SceneBounds bounds;
+   bounds.update(scene, library, 0.0f);
+   const auto started = bounds.progress();
+   bounds.measureAll(scene, library);
+   const auto done = bounds.progress();
+   const bool counted = (started.total == object_count) && (started.measured < object_count) && (done.total == object_count) &&
+                        (done.measured == object_count);
+   std::printf(
+      "measuring progress: %d of %d after the first step, %d of %d at the end (%s)\n",
+      started.measured,
+      started.total,
+      done.measured,
+      done.total,
+      counted ? "right" : "wrong"
+   );
+   return counted;
+}
+
 bool checkMeasuringProcesses(const CheckContext& context)
 {
    const auto& library = context.library;

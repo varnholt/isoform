@@ -106,6 +106,11 @@ constexpr GLenum GL_ALREADY_SIGNALED = 0x911A;
 constexpr GLenum GL_CONDITION_SATISFIED = 0x911C;
 constexpr GLenum GL_WAIT_FAILED = 0x911D;
 constexpr GLbitfield GL_SYNC_FLUSH_COMMANDS_BIT = 0x00000001;
+constexpr GLbitfield GL_SHADER_STORAGE_BARRIER_BIT = 0x00002000;
+constexpr GLbitfield GL_MAP_READ_BIT = 0x0001;
+constexpr GLbitfield GL_MAP_WRITE_BIT = 0x0002;
+constexpr GLbitfield GL_MAP_PERSISTENT_BIT = 0x0040;
+constexpr GLbitfield GL_MAP_COHERENT_BIT = 0x0080;
 
 // Every function the renderer uses: return type, name, parameter list.
 #define GL_FUNCTION_LIST(X)                                                                                                              \
@@ -168,6 +173,8 @@ constexpr GLbitfield GL_SYNC_FLUSH_COMMANDS_BIT = 0x00000001;
    X(void, glNamedBufferData, (GLuint buffer, GLsizeiptr size, const void* data, GLenum usage))                                          \
    X(void, glNamedBufferSubData, (GLuint buffer, GLintptr offset, GLsizeiptr size, const void* data))                                    \
    X(void, glGetNamedBufferSubData, (GLuint buffer, GLintptr offset, GLsizeiptr size, void* data))                                       \
+   X(void, glNamedBufferStorage, (GLuint buffer, GLsizeiptr size, const void* data, GLbitfield flags))                                   \
+   X(void*, glMapNamedBufferRange, (GLuint buffer, GLintptr offset, GLsizeiptr length, GLbitfield access))                               \
    X(void, glBindBufferBase, (GLenum target, GLuint index, GLuint buffer))                                                               \
    X(void, glCreateTextures, (GLenum target, GLsizei count, GLuint * textures))                                                          \
    X(void, glTextureSubImage2D, (GLuint, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, const void*))                            \

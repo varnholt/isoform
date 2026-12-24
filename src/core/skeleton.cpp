@@ -418,4 +418,14 @@ int mirrorOf(const std::vector<SkeletonBall>& balls, int index)
    }
    return -1;
 }
+
+float draggedRadius(float start_radius, float start_pixels, float press_pixels, float mouse_pixels)
+{
+   if (start_pixels <= 0.0f)
+   {
+      return start_radius;
+   }
+   const float pixels = start_pixels + (mouse_pixels - press_pixels);
+   return std::max(start_radius * pixels / start_pixels, min_radius);
+}
 }  // namespace skeleton

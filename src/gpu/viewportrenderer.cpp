@@ -48,12 +48,15 @@ constexpr auto scene_glsl_header =
    "#define step scene_step\n";
 
 // #line restarts the line count for each part, so a line number in the compiler log is the line within that part.
-// The source number names the part: 1 the generated scene code, 2 shading.glsl, 3 viewport.glsl, 4 bakeddistance.glsl
+// The source number names the part: 1 the generated scene code, 2 shading.glsl, 3 viewport.glsl, 4 bakeddistance.glsl,
+// 5 printcheck.glsl
 // (some drivers print the index of the source string instead, which is one higher)
 constexpr auto scene_code_line = "#line 1 1\n";
 constexpr auto baked_distance_line = "\n#line 1 4\n";
 constexpr auto shading_line = "\n#line 1 2\n";
 constexpr auto viewport_main_line = "\n#line 1 3\n";
+constexpr float print_plate_margin_mm = 0.3f;  // surfaces this close above the plate rest on it
+constexpr auto print_check_line = "\n#line 1 5\n";
 
 constexpr GLint scene_parameter_binding = 0;
 constexpr GLint shading_failure_binding = 1;
@@ -99,6 +102,11 @@ struct SceneUniforms
    GLint view_rotation = -1;
    GLint cost_stage = -1;
    GLint cost_parts = -1;
+   GLint print_check = -1;
+   GLint print_min_wall = -1;
+   GLint print_overhang = -1;
+   GLint print_plate_z = -1;
+   GLint print_plate_margin = -1;
    GLint cost_sample_spacing = -1;
 };
 
@@ -128,6 +136,11 @@ struct SceneShader
       uniforms.view_rotation = program.uniformLocation("u_view_rotation");
       uniforms.cost_stage = program.uniformLocation("u_cost_stage");
       uniforms.cost_parts = program.uniformLocation("u_cost_parts");
+      uniforms.print_check = program.uniformLocation("u_print_check");
+      uniforms.print_min_wall = program.uniformLocation("u_print_min_wall");
+      uniforms.print_overhang = program.uniformLocation("u_print_overhang");
+      uniforms.print_plate_z = program.uniformLocation("u_print_plate_z");
+      uniforms.print_plate_margin = program.uniformLocation("u_print_plate_margin");
       uniforms.cost_sample_spacing = program.uniformLocation("u_cost_sample_spacing");
       code = built_code;
    }
@@ -138,6 +151,7 @@ void startSceneBuild(ProgramBuild& build, const std::string& code)
 {
    const auto baked_distance = embeddedText("shaders/bakeddistance.glsl");
    const auto shading = embeddedText("shaders/shading.glsl");
+   const auto print_check = embeddedText("shaders/printcheck.glsl");
    const auto viewport_main = embeddedText("shaders/viewport.glsl");
    const auto fullscreen = embeddedText("shaders/fullscreen.glsl");
    build.startGraphics(
@@ -150,6 +164,8 @@ void startSceneBuild(ProgramBuild& build, const std::string& code)
        baked_distance,
        shading_line,
        shading,
+       print_check_line,
+       print_check,
        viewport_main_line,
        viewport_main}
    );
@@ -864,6 +880,11 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
    glBindTextureUnit(first_pick_unit, (sample > 0) ? target.refinement.firstPick() : 0);
    glProgramUniform1i(scene_program, scene_uniforms.cost_stage, settings.cost_stage);
    glProgramUniform1i(scene_program, scene_uniforms.cost_parts, settings.cost_parts ? 1 : 0);
+   glProgramUniform1i(scene_program, scene_uniforms.print_check, settings.print_check ? 1 : 0);
+   glProgramUniform1f(scene_program, scene_uniforms.print_min_wall, settings.print_min_wall_mm);
+   glProgramUniform1f(scene_program, scene_uniforms.print_overhang, settings.print_overhang_degrees);
+   glProgramUniform1f(scene_program, scene_uniforms.print_plate_z, settings.print_plate_z);
+   glProgramUniform1f(scene_program, scene_uniforms.print_plate_margin, print_plate_margin_mm);
    const auto counts_parts = (_impl->cost_per_part_buffer != 0) && (settings.cost_sample_spacing > 0);
    glProgramUniform1i(scene_program, scene_uniforms.cost_sample_spacing, counts_parts ? settings.cost_sample_spacing : 0);
    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, cost_per_part_binding, _impl->cost_per_part_buffer);

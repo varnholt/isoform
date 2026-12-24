@@ -40,6 +40,8 @@ add_library(
     creationsteps.h
     curvetube.cpp
     curvetube.h
+    distancetransform.cpp
+    distancetransform.h
     dualcontouring.cpp
     dualcontouring.h
     embeddedfiles.cpp
@@ -82,9 +84,13 @@ add_library(
     outlinecurve.h
     outlinetangents.cpp
     outlinetangents.h
+    surfaceframe.cpp
+    surfaceframe.h
     parallelfor.h
     parameter.cpp
     parameter.h
+    printcheck.cpp
+    printcheck.h
     printlayout.cpp
     printlayout.h
     samplingregion.cpp
