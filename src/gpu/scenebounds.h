@@ -76,7 +76,7 @@ private:
    };
 
    void advance(const Scene& scene, const NodeLibrary& library, float time_budget_ms, bool wait);
-   void stepJobs(bool wait, std::chrono::steady_clock::time_point start, float time_budget_ms);
+   void stepJobs(bool wait, std::chrono::steady_clock::time_point start, float time_budget_ms, std::size_t& sample_budget);
    CellBuffers spareBuffers();
 
    CellSamplerCache _programs;

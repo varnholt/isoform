@@ -16,6 +16,9 @@ namespace
 {
 // measurements under way at once; enough to keep the driver's compile threads and the GPU busy
 constexpr std::size_t max_jobs = 16;
+// samples queued on the GPU per frame, over all measurements: about as many as one long dispatch (see CellSampler), so
+// the frame they land in stays short. Waiting callers queue without a limit.
+constexpr std::size_t samples_per_frame = std::size_t{1} << 21;
 
 void combine(std::size_t& seed, std::size_t value)
 {
@@ -327,7 +330,8 @@ void SceneBounds::advance(const Scene& scene, const NodeLibrary& library, float 
       }
    }
 
-   stepJobs(wait, start, time_budget_ms);
+   auto sample_budget = wait ? std::numeric_limits<std::size_t>::max() : samples_per_frame;
+   stepJobs(wait, start, time_budget_ms, sample_budget);
 
    // members before their groups: they build quickly, and their boxes stand in for a group's until it is measured
    for (auto visit = visits.rbegin(); (visit != visits.rend()) && (_jobs.size() < max_jobs); ++visit)
@@ -392,7 +396,7 @@ void SceneBounds::advance(const Scene& scene, const NodeLibrary& library, float 
       }
       _jobs.push_back({id, signature, BoundsMeasurement(generateObjectCode(scene, library, id), spareBuffers())});
       // starts the program build at once, so the driver works on it until the next frame
-      _jobs.back().measurement.step(_programs, false);
+      _jobs.back().measurement.step(_programs, false, sample_budget);
    }
 
    // groups that could not be measured as a whole get boxes from their members, so far ones can still be skipped
@@ -412,7 +416,7 @@ void SceneBounds::advance(const Scene& scene, const NodeLibrary& library, float 
    }
 }
 
-void SceneBounds::stepJobs(bool wait, std::chrono::steady_clock::time_point start, float time_budget_ms)
+void SceneBounds::stepJobs(bool wait, std::chrono::steady_clock::time_point start, float time_budget_ms, std::size_t& sample_budget)
 {
    // each job once, in turn, so a slow one does not hold the others back; at least one per call, so a tiny budget
    // still makes progress
@@ -420,7 +424,7 @@ void SceneBounds::stepJobs(bool wait, std::chrono::steady_clock::time_point star
    {
       auto job = std::move(_jobs.front());
       _jobs.pop_front();
-      if (!job.measurement.step(_programs, wait))
+      if (!job.measurement.step(_programs, wait, sample_budget))
       {
          _jobs.push_back(std::move(job));
       }

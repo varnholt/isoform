@@ -1,7 +1,10 @@
 #include "gpu/cellsampler.h"
 
 #include <algorithm>
+#include <atomic>
+#include <cstring>
 #include <glm/vec4.hpp>
+#include <limits>
 #include <utility>
 
 #include "gpu/gl.h"
@@ -14,6 +17,14 @@ constexpr auto sampler_main_line = "\n#line 1 2\n";
 constexpr GLuint parameter_binding = 0;  // the scene code reads its parameters here
 constexpr GLuint distance_binding = 1;
 constexpr GLuint cell_binding = 2;
+constexpr GLuint finish_binding = 3;
+
+// mapped once for good and kept in step with the GPU's writes, so reading needs no call to the driver
+constexpr GLbitfield read_mapping = GL_MAP_READ_BIT | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
+constexpr GLbitfield write_mapping = GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
+// a level whose finish number has not shown up after this long is checked with the driver instead, in case a driver
+// does not keep the mapped memory in step on its own
+constexpr std::chrono::seconds finish_number_patience{5};
 
 // samples per dispatch; keeps each dispatch short, well below the driver's timeout
 constexpr std::size_t max_dispatch_samples = std::size_t{1} << 21;
@@ -33,12 +44,23 @@ layout(std430, binding = 2) readonly buffer Cells
    vec4 cells[];
 };
 
+layout(std430, binding = 3) writeonly buffer Finish
+{
+   int finish;
+};
+
 uniform int u_first_sample;  // first child of this dispatch
 uniform int u_sample_count;  // children of all cells
 uniform int u_split;         // children per cell along each axis
+uniform int u_finish;        // not 0: only write this number, after the level's samples
 
 void main()
 {
+   if (u_finish != 0)
+   {
+      finish = u_finish;
+      return;
+   }
    int index = u_first_sample + int(gl_GlobalInvocationID.x);
    if (index >= u_sample_count)
    {
@@ -53,22 +75,27 @@ void main()
 }
 )";
 
-// grows a buffer to hold at least count items of item_size bytes; its old content is dropped
-void reserve(GLuint buffer, std::size_t& capacity, std::size_t count, std::size_t item_size, GLenum usage)
+// replaces a buffer by one of the given size, mapped for good with the given access
+void* createMapped(GLuint& buffer, std::size_t size, GLbitfield access, const void* content = nullptr)
 {
-   if (count > capacity)
+   // the driver frees an old buffer once the GPU is done with it
+   if (buffer != 0)
    {
-      glNamedBufferData(buffer, static_cast<GLsizeiptr>(count * item_size), nullptr, usage);
-      capacity = count;
+      glDeleteBuffers(1, &buffer);
    }
+   const auto bytes = static_cast<GLsizeiptr>(size);
+   glCreateBuffers(1, &buffer);
+   glNamedBufferStorage(buffer, bytes, content, access);
+   return glMapNamedBufferRange(buffer, 0, bytes, access);
 }
 }  // namespace
 
 CellBuffers::CellBuffers()
 {
    glCreateBuffers(1, &_parameters);
-   glCreateBuffers(1, &_cells);
-   glCreateBuffers(1, &_distances);
+   // 0 means "sample", so it is never a finish number
+   const int no_finish = 0;
+   _finish_data = static_cast<const int*>(createMapped(_finish, sizeof(int), read_mapping, &no_finish));
 }
 
 CellBuffers::~CellBuffers()
@@ -80,6 +107,13 @@ CellBuffers::CellBuffers(CellBuffers&& other) noexcept
     : _parameters(std::exchange(other._parameters, 0)),
       _cells(std::exchange(other._cells, 0)),
       _distances(std::exchange(other._distances, 0)),
+      _finish(std::exchange(other._finish, 0)),
+      _cell_data(std::exchange(other._cell_data, nullptr)),
+      _distance_data(std::exchange(other._distance_data, nullptr)),
+      _finish_data(std::exchange(other._finish_data, nullptr)),
+      _finish_mark(std::exchange(other._finish_mark, 0)),
+      _queued(std::exchange(other._queued, false)),
+      _queued_at(other._queued_at),
       _cell_capacity(std::exchange(other._cell_capacity, 0)),
       _distance_capacity(std::exchange(other._distance_capacity, 0))
 {
@@ -93,6 +127,13 @@ CellBuffers& CellBuffers::operator=(CellBuffers&& other) noexcept
       _parameters = std::exchange(other._parameters, 0);
       _cells = std::exchange(other._cells, 0);
       _distances = std::exchange(other._distances, 0);
+      _finish = std::exchange(other._finish, 0);
+      _cell_data = std::exchange(other._cell_data, nullptr);
+      _distance_data = std::exchange(other._distance_data, nullptr);
+      _finish_data = std::exchange(other._finish_data, nullptr);
+      _finish_mark = std::exchange(other._finish_mark, 0);
+      _queued = std::exchange(other._queued, false);
+      _queued_at = other._queued_at;
       _cell_capacity = std::exchange(other._cell_capacity, 0);
       _distance_capacity = std::exchange(other._distance_capacity, 0);
    }
@@ -108,15 +149,68 @@ void CellBuffers::setParameters(const std::vector<float>& parameters)
    glNamedBufferData(_parameters, static_cast<GLsizeiptr>(count * sizeof(float)), data, GL_DYNAMIC_DRAW);
 }
 
-void CellBuffers::readDistances(std::size_t count, std::vector<float>& distances) const
+bool CellBuffers::isFinished(bool wait)
 {
+   if (!_queued)
+   {
+      return true;
+   }
+   // the GPU writes the number after the last distance
+   const auto written = *static_cast<const volatile int*>(_finish_data);
+   std::atomic_thread_fence(std::memory_order_acquire);
+   const bool late = (Clock::now() - _queued_at) > finish_number_patience;
+   if ((written != _finish_mark) && !wait && !late)
+   {
+      return false;
+   }
+   if (written != _finish_mark)
+   {
+      // waits for everything queued; coherent mapped memory then holds the GPU's writes
+      glFinish();
+   }
+   _queued = false;
+   return true;
+}
+
+void CellBuffers::readDistances(std::size_t count, std::vector<float>& distances)
+{
+   isFinished(true);
    distances.resize(count);
-   glGetNamedBufferSubData(_distances, 0, static_cast<GLsizeiptr>(count * sizeof(float)), distances.data());
+   std::memcpy(distances.data(), _distance_data, count * sizeof(float));
+}
+
+void CellBuffers::queueLevel(const std::vector<BoundsRefinement::Cell>& cells, std::size_t samples)
+{
+   // the last level was read, so the GPU no longer needs these cells; only a measurement that was dropped before its
+   // level was read may still sample them, and its distances are never used
+   if (cells.size() > _cell_capacity)
+   {
+      _cell_data = static_cast<glm::vec4*>(createMapped(_cells, cells.size() * sizeof(glm::vec4), write_mapping));
+      _cell_capacity = cells.size();
+   }
+   for (std::size_t i = 0; i < cells.size(); ++i)
+   {
+      _cell_data[i] = glm::vec4(cells[i].centre, cells[i].size);
+   }
+   if (samples > _distance_capacity)
+   {
+      _distance_data = static_cast<const float*>(createMapped(_distances, samples * sizeof(float), read_mapping));
+      _distance_capacity = samples;
+   }
+}
+
+int CellBuffers::markFinish()
+{
+   _finish_mark = (_finish_mark == std::numeric_limits<int>::max()) ? 1 : (_finish_mark + 1);
+   _queued = true;
+   _queued_at = Clock::now();
+   return _finish_mark;
 }
 
 void CellBuffers::release()
 {
-   for (auto* buffer : {&_parameters, &_cells, &_distances})
+   // deleting a buffer also ends its mapping
+   for (auto* buffer : {&_parameters, &_cells, &_distances, &_finish})
    {
       if (*buffer != 0)
       {
@@ -124,6 +218,10 @@ void CellBuffers::release()
          *buffer = 0;
       }
    }
+   _cell_data = nullptr;
+   _distance_data = nullptr;
+   _finish_data = nullptr;
+   _queued = false;
    _cell_capacity = 0;
    _distance_capacity = 0;
 }
@@ -150,6 +248,7 @@ void CellSampler::take(ShaderProgram program)
    _first_sample = _program.uniformLocation("u_first_sample");
    _sample_count = _program.uniformLocation("u_sample_count");
    _split = _program.uniformLocation("u_split");
+   _finish = _program.uniformLocation("u_finish");
 }
 
 bool CellSampler::isValid() const
@@ -159,23 +258,17 @@ bool CellSampler::isValid() const
 
 void CellSampler::dispatch(const BoundsRefinement& refinement, CellBuffers& buffers) const
 {
-   const auto& cells = refinement.cells();
    const auto samples = refinement.sampleCount();
-   std::vector<glm::vec4> packed(cells.size());
-   for (std::size_t i = 0; i < cells.size(); ++i)
-   {
-      packed[i] = glm::vec4(cells[i].centre, cells[i].size);
-   }
-   reserve(buffers._cells, buffers._cell_capacity, packed.size(), sizeof(glm::vec4), GL_DYNAMIC_DRAW);
-   glNamedBufferSubData(buffers._cells, 0, static_cast<GLsizeiptr>(packed.size() * sizeof(glm::vec4)), packed.data());
-   reserve(buffers._distances, buffers._distance_capacity, samples, sizeof(float), GL_DYNAMIC_READ);
+   buffers.queueLevel(refinement.cells(), samples);
 
    const auto program = _program.id();
    glProgramUniform1i(program, _sample_count, static_cast<GLint>(samples));
    glProgramUniform1i(program, _split, refinement.split());
+   glProgramUniform1i(program, _finish, 0);
    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, parameter_binding, buffers._parameters);
    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, distance_binding, buffers._distances);
    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, cell_binding, buffers._cells);
+   glBindBufferBase(GL_SHADER_STORAGE_BUFFER, finish_binding, buffers._finish);
    glUseProgram(program);
    for (std::size_t first = 0; first < samples; first += max_dispatch_samples)
    {
@@ -183,6 +276,11 @@ void CellSampler::dispatch(const BoundsRefinement& refinement, CellBuffers& buff
       glProgramUniform1i(program, _first_sample, static_cast<GLint>(first));
       glDispatchCompute(static_cast<GLuint>((count + group_size - 1) / group_size), 1, 1);
    }
+   // the barrier makes the finish number wait for every distance written above
+   glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
+   glProgramUniform1i(program, _finish, buffers.markFinish());
+   glDispatchCompute(1, 1, 1);
    glUseProgram(0);
-   glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+   // sends the work on its way now: nothing else may do that before the finish number is looked for
+   glFlush();
 }
