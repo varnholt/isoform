@@ -155,8 +155,10 @@ jobs:
           name: isoform-${{ matrix.name }}
           path: isoform-${{ matrix.name }}.zip
 
+  # preview and release also run when the optional macOS job was cancelled (no runner free);
+  # they publish only the Windows and Linux zips, so a missing zip still fails them
   preview:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.format.result == 'success' && needs.build.result != 'skipped'
     needs: [build, format]
     runs-on: ubuntu-latest
     concurrency: main-preview
@@ -189,7 +191,7 @@ jobs:
           fi
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.build.result != 'skipped'
     needs: build
     runs-on: ubuntu-latest
     permissions:
