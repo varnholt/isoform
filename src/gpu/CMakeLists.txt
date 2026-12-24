@@ -22,6 +22,8 @@ add_library(
     latestshaderbuild.h
     materialpreview.cpp
     materialpreview.h
+    glversion.cpp
+    glversion.h
     measuringprocesses.cpp
     measuringprocesses.h
     programbuild.cpp

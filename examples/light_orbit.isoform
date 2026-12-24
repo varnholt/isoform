@@ -1,0 +1,338 @@
+{
+ "format": "isoform-scene",
+ "version": 1,
+ "next_id": 7,
+ "objects": [
+  {
+   "id": 1,
+   "kind": "shape",
+   "name": "Pedestal",
+   "visible": true,
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.75,
+        0.75,
+        0.72
+       ],
+       "metallic": 0.0,
+       "roughness": 0.7
+      }
+     },
+     "space": "follow_modifiers"
+    }
+   ],
+   "modifiers": [],
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "cylinder",
+    "values": {
+     "radius": 14.0,
+     "height": 6.0
+    }
+   },
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "id": 2,
+   "kind": "shape",
+   "name": "Ring",
+   "visible": true,
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.95,
+        0.75,
+        0.3
+       ],
+       "metallic": 0.8,
+       "roughness": 0.3
+      }
+     },
+     "space": "follow_modifiers"
+    }
+   ],
+   "modifiers": [],
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "torus",
+    "values": {
+     "radius1": 9.0,
+     "radius2": 2.5
+    }
+   },
+   "transform": {
+    "position": [
+     0,
+     0,
+     18
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "id": 3,
+   "kind": "shape",
+   "name": "Ball",
+   "visible": true,
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.9,
+        0.9,
+        0.92
+       ],
+       "metallic": 0.0,
+       "roughness": 0.2
+      }
+     },
+     "space": "follow_modifiers"
+    }
+   ],
+   "modifiers": [],
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "sphere",
+    "values": {
+     "radius": 5.0
+    }
+   },
+   "transform": {
+    "position": [
+     0,
+     0,
+     11
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "id": 4,
+   "kind": "group",
+   "name": "Lamp arm",
+   "visible": true,
+   "children": [
+    {
+     "id": 5,
+     "kind": "light",
+     "name": "Circling lamp",
+     "visible": true,
+     "transform": {
+      "position": [
+       40,
+       0,
+       30
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     },
+     "light": {
+      "type": "point",
+      "color": [
+       1.0,
+       0.6,
+       0.3
+      ],
+      "intensity": 1.6,
+      "range": 400.0,
+      "hotspot_degrees": 30.0,
+      "falloff_degrees": 45.0,
+      "softness": 8.0,
+      "cast_shadows": true
+     }
+    }
+   ],
+   "modifiers": [],
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "id": 6,
+   "kind": "light",
+   "name": "Sky",
+   "visible": true,
+   "transform": {
+    "position": [
+     0,
+     0,
+     100
+    ],
+    "rotation_degrees": [
+     -30,
+     0,
+     20
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "light": {
+    "type": "directional",
+    "color": [
+     0.35,
+     0.4,
+     0.55
+    ],
+    "intensity": 0.6,
+    "range": 400.0,
+    "hotspot_degrees": 30.0,
+    "falloff_degrees": 45.0,
+    "softness": 8.0,
+    "cast_shadows": false
+   }
+  }
+ ],
+ "animation": {
+  "duration": 6.0,
+  "loop": true,
+  "tracks": [
+   {
+    "object": 4,
+    "target": "rotation",
+    "interpolation": "linear",
+    "keys": [
+     [
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      6,
+      0,
+      0,
+      360
+     ]
+    ]
+   },
+   {
+    "object": 5,
+    "target": "light.color",
+    "interpolation": "smooth",
+    "keys": [
+     [
+      0,
+      1.0,
+      0.6,
+      0.3
+     ],
+     [
+      2,
+      0.4,
+      0.7,
+      1.2
+     ],
+     [
+      4,
+      1.2,
+      0.4,
+      0.8
+     ],
+     [
+      6,
+      1.0,
+      0.6,
+      0.3
+     ]
+    ]
+   }
+  ]
+ }
+}

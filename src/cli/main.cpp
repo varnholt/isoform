@@ -1,6 +1,6 @@
 // isoform_cli: works with scene files without the editor window, e.g. for scripts and agents.
 //   isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--cost] [--exact]
-//      [--matcap <name>] [--matcap-tint] [--json]
+//      [--matcap <name>] [--matcap-tint] [--gl 41] [--json]
 //   isoform_cli export <scene> --out <file.stl> [--resolution 0.5] [--json]
 //   isoform_cli sculpt <scene> --part <id> --out <scene> [--resolution <mm>] [brush options and strokes, see usage_text]
 //   isoform_cli shadowbox [<scene>] --out <scene> [--front ...] [--side ...] [--top ...] [--at x,y,z] [--json]
@@ -35,6 +35,7 @@
 #include <vector>
 #include "core/revolvemesh.h"
 #include "core/surfacenets.h"
+#include "gpu/glversion.h"
 
 #include "asset/assetwriter.h"
 #include "asset/mapbake.h"
@@ -119,7 +120,7 @@ constexpr auto usage_text = R"(usage:
   isoform_cli key <scene> --out <scene> [--part <id> --target <value> --key <time>:<value> [--key ...]]
       [--interpolation linear|smooth|step] [--clear] [--duration <s>] [--loop on|off] [--json]
     Sets animation keys. Targets: position, rotation, scale, shape.<parameter>, operation.<parameter>,
-    modifier.<index>.<parameter> (0 is the bottom of the stack), pose.<ball> (a Skeleton ball's rotation, which turns
+    modifier.<index>.<parameter> (0 is the bottom of the stack), material.<layer>.<parameter>, light.color, pose.<ball> (a Skeleton ball's rotation, which turns
     the balls hanging from it). A value is one number or x,y,z, e.g. --key 0:0,0,0 --key 2:0,0,40. --clear removes
     the part's keys first (only the target's when one is given).
   isoform_cli shadertoy <scene> --out <file.glsl> [--camera-target x,y,z] [--camera-distance <mm>] [--yaw <deg>] [--pitch <deg>]
@@ -171,7 +172,15 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
    {
       const std::string argument = argv[i];
       const auto has_value = (i + 1) < argc;
-      if ((argument == "--out") && has_value)
+      if ((argument == "--gl") && has_value)
+      {
+         // "--gl 41" renders with OpenGL 4.1 core, as on macOS; must come before the first context is made
+         if (std::string_view(argv[++i]) == "41")
+         {
+            glversion::forcePortable();
+         }
+      }
+      else if ((argument == "--out") && has_value)
       {
          arguments.out = argv[++i];
       }
@@ -1335,7 +1344,8 @@ int runExport(const Arguments& arguments, const NodeLibrary& library)
       std::fprintf(stderr, "%s\n", error.c_str());
       return exit_problems;
    }
-   const GeneratedScene code = generateSceneCode(loaded.scene, library, ParameterBinding::Baked);
+   // live values: long point lists and texts are more than a shader's constant data holds
+   const GeneratedScene code = generateSceneCode(loaded.scene, library, ParameterBinding::Live, nullptr, GroupLayout::Unrolled);
    const auto bounds = sampler.findBounds(code, surfaceSearchBox(loaded.scene), error);
    if (!bounds.has_value())
    {

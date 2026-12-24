@@ -29,8 +29,10 @@ constexpr float steps_per_cell = 256.0f;  // near the surface, distances are rou
 constexpr float fine_band_cells = 4.0f;
 constexpr float coarse_factor = 64.0f;
 constexpr float largest_code = 32767.0f;
+constexpr float largest_exact_code = 16777215.0f;  // 65536 cells at Precision::Everywhere: never reached
 constexpr int deflate_quality = 8;
-constexpr unsigned char version = 2;
+constexpr unsigned char near_surface_version = 2;
+constexpr unsigned char exact_version = 3;
 constexpr int max_samples_per_axis = 1024;  // keeps a damaged file from asking for an enormous grid
 
 uint32_t zigzag(int32_t value)
@@ -41,6 +43,17 @@ uint32_t zigzag(int32_t value)
 int32_t unzigzag(uint32_t value)
 {
    return static_cast<int32_t>(value >> 1) ^ -static_cast<int32_t>(value & 1);
+}
+
+int32_t toExactCode(float distance, float cell_size)
+{
+   const float code = std::min(std::round(std::abs(distance) / cell_size * steps_per_cell), largest_exact_code);
+   return static_cast<int32_t>(std::copysign(code, distance));
+}
+
+float fromExactCode(int32_t code, float cell_size)
+{
+   return static_cast<float>(code) / steps_per_cell * cell_size;
 }
 
 int32_t toCode(float distance, float cell_size)
@@ -72,18 +85,19 @@ int32_t predict(const int32_t* row, int x)
 }
 }  // namespace
 
-std::string encode(const VoxelVolume& volume)
+std::string encode(const VoxelVolume& volume, Precision precision)
 {
+   const bool exact = (precision == Precision::Everywhere);
    const std::vector<float> values = volume.distances();
    std::vector<unsigned char> packed;
    packed.reserve(values.size());
-   packed.push_back(version);
+   packed.push_back(exact ? exact_version : near_surface_version);
    std::vector<int32_t> row(static_cast<std::size_t>(volume.size.x));
    for (std::size_t first = 0; first < values.size(); first += row.size())
    {
       for (std::size_t x = 0; x < row.size(); ++x)
       {
-         row[x] = toCode(values[first + x], volume.cell_size);
+         row[x] = exact ? toExactCode(values[first + x], volume.cell_size) : toCode(values[first + x], volume.cell_size);
       }
       for (int x = 0; x < static_cast<int>(row.size()); ++x)
       {
@@ -125,10 +139,12 @@ std::optional<VoxelVolume> decode(const std::string& bytes, const glm::ivec3& si
    }
    const std::vector<unsigned char> packed(inflated, inflated + length);
    STBI_FREE(inflated);
-   if (packed.empty() || (packed[0] != version))
+   if (packed.empty() || ((packed[0] != near_surface_version) && (packed[0] != exact_version)))
    {
       return std::nullopt;
    }
+   const bool exact = (packed[0] == exact_version);
+   const int32_t largest = static_cast<int32_t>(exact ? largest_exact_code : largest_code);
 
    std::vector<float> values(count);
    std::vector<int32_t> row(static_cast<std::size_t>(size.x));
@@ -155,11 +171,11 @@ std::optional<VoxelVolume> decode(const std::string& bytes, const glm::ivec3& si
          }
          row[static_cast<std::size_t>(x)] = predict(row.data(), x) + unzigzag(code);
          const int32_t value = row[static_cast<std::size_t>(x)];
-         if (std::abs(value) > static_cast<int32_t>(largest_code))
+         if (std::abs(value) > largest)
          {
             return std::nullopt;
          }
-         values[first + static_cast<std::size_t>(x)] = fromCode(value, cell_size);
+         values[first + static_cast<std::size_t>(x)] = exact ? fromExactCode(value, cell_size) : fromCode(value, cell_size);
       }
    }
    if (at != packed.size())

@@ -5,6 +5,7 @@
 
 #include "check.h"
 #include "core/outlinecurve.h"
+#include "core/outlinetangents.h"
 #include "core/scenecheck.h"
 #include "core/scenejson.h"
 #include "core/shadergenerator.h"
@@ -660,4 +661,40 @@ TEST_CASE(sceneCheckNamesHandWrittenMistakes)
       {"id": 1, "operation": {"type": "union"}, "shape": {"type": "metal"}}]})");
    const auto messages = checkSceneJson(scene, fixture.library);
    CHECK(messages.size() == 3u);
+}
+
+TEST_CASE(outlineTangentHandlesStayInLineThroughASmoothPoint)
+{
+   std::vector<glm::vec3> points = {{0.0f, 0.0f, 0.0f}, {30.0f, 0.0f, 0.0f}, {30.0f, 30.0f, 0.0f}, {0.0f, 30.0f, 0.0f}};
+   const auto inLine = [&](int index)
+   {
+      const glm::vec2 here(points[static_cast<std::size_t>(index)]);
+      const glm::vec2 in = glm::vec2(points[static_cast<std::size_t>(outlinetangents::ownHandle(points, index, -1))]) - here;
+      const glm::vec2 out = glm::vec2(points[static_cast<std::size_t>(outlinetangents::ownHandle(points, index, 1))]) - here;
+      return (std::abs(in.x * out.y - in.y * out.x) < 1e-3f) && (glm::dot(in, out) < 0.0f);
+   };
+
+   // the corner gets two handles in line, along the diagonal the outline turns through, and the curve still meets it
+   const int index = outlinetangents::addTangents(points, 1);
+   CHECK(index >= 0);
+   CHECK(points.size() == 8);
+   CHECK(inLine(index));
+   const auto flat = outlinecurve::flatten(points);
+   CHECK(std::ranges::find(flat, glm::vec3(30.0f, 0.0f, 0.0f)) != flat.end());
+
+   // dragging one handle turns the other with it and keeps its length; the point carries both along
+   const int outgoing = outlinetangents::ownHandle(points, index, 1);
+   const int incoming = outlinetangents::ownHandle(points, index, -1);
+   const float length = glm::length(glm::vec2(points[static_cast<std::size_t>(incoming)]) - glm::vec2(30.0f, 0.0f));
+   outlinetangents::movePoint(points, outgoing, {45.0f, 5.0f});
+   outlinetangents::followHandle(points, outgoing);
+   CHECK(inLine(index));
+   CHECK(std::abs(glm::length(glm::vec2(points[static_cast<std::size_t>(incoming)]) - glm::vec2(30.0f, 0.0f)) - length) < 1e-3f);
+   outlinetangents::movePoint(points, index, {32.0f, 0.0f});
+   CHECK(glm::vec2(points[static_cast<std::size_t>(outgoing)]) == glm::vec2(47.0f, 5.0f));
+
+   // removing the handles gives back the plain corner
+   const int corner = outlinetangents::removeTangents(points, index);
+   CHECK(points.size() == 4);
+   CHECK(points[static_cast<std::size_t>(corner)] == glm::vec3(32.0f, 0.0f, 0.0f));
 }

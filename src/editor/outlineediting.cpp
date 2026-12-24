@@ -4,6 +4,7 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <cfloat>
 #include <cmath>
 #include <glm/geometric.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -14,6 +15,7 @@
 #include <string>
 
 #include "core/outlinecurve.h"
+#include "core/outlinetangents.h"
 #include "editor/editorcontext.h"
 #include "editor/editorextensions.h"
 #include "editor/theme.h"
@@ -172,8 +174,8 @@ public:
       if (input.hovered)
       {
          context.hint =
-            "Edit points: drag a point to move it | click the outline to add a point | Delete: remove the "
-            "picked point | Esc or right-click: done";
+            "Edit points: drag a point to move it | drag a round handle to bend | click the outline to add a point | "
+            "Delete: remove the picked point | Esc or right-click: done";
       }
       return true;
    }
@@ -201,7 +203,9 @@ public:
       {
          const auto& from = screen[static_cast<std::size_t>(i)];
          const auto& to = screen[static_cast<std::size_t>((i + 1) % count)];
-         if (from && to)
+         const bool between_handles = ((*points)[static_cast<std::size_t>(i)].z == outlinecurve::handle) &&
+                                      ((*points)[static_cast<std::size_t>((i + 1) % count)].z == outlinecurve::handle);
+         if (from && to && !between_handles)
          {
             draw.AddLine({from->x, from->y}, {to->x, to->y}, theme::color(theme::text_dim, control_line_alpha), theme::px(1.0f));
          }
@@ -269,9 +273,17 @@ public:
          const float half = theme::px(handle_half_size) * ((_hover.point == i) ? 1.4f : 1.0f);
          const ImVec2 lo{at->x - half, at->y - half};
          const ImVec2 hi{at->x + half, at->y + half};
-         const auto color = (*points)[i].z == outlinecurve::handle ? theme::accent : theme::text;
-         draw.AddRectFilled(lo, hi, theme::color(picked ? theme::danger : color));
-         draw.AddRect(lo, hi, theme::color(theme::app_background));
+         if ((*points)[i].z == outlinecurve::handle)
+         {
+            // tangent handles are round, as in other vector editors; points stay square
+            draw.AddCircleFilled({at->x, at->y}, half, theme::color(picked ? theme::danger : theme::accent));
+            draw.AddCircle({at->x, at->y}, half, theme::color(theme::app_background));
+         }
+         else
+         {
+            draw.AddRectFilled(lo, hi, theme::color(picked ? theme::danger : theme::text));
+            draw.AddRect(lo, hi, theme::color(theme::app_background));
+         }
          const std::string label = std::to_string(i + 1);
          draw.AddText(
             {at->x + theme::px(label_offset), at->y - theme::px(label_offset) - ImGui::GetTextLineHeight()},
@@ -295,8 +307,9 @@ public:
       std::vector<glm::vec3>* points = outlineediting::pointsOf(object, context.library);
       ImGui::TextWrapped(
          "Edit points: drag a point to move it, click the outline between two points to add one. Snap (S) moves in grid "
-         "steps. The bright line is the outline the surface follows; the thin one joins the points. Smooth, rounding and "
-         "exact values are in the point list below."
+         "steps. The bright line is the outline the surface follows; the thin one joins the points. Tangent handles give "
+         "the picked point two round handles: drag one to bend the outline; a smooth point turns the other with it. "
+         "Smooth, rounding and exact values are in the point list below."
       );
       if (points == nullptr)
       {
@@ -323,6 +336,35 @@ public:
       if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
       {
          ImGui::SetTooltip("Switch to the view that looks straight at the outline's plane (Top for Extrude, Front for Revolve)");
+      }
+      drawTangentButton(context, *points);
+   }
+
+   /// \brief Tangent handles on or off for the picked point, so they are reachable without the point list.
+   static void drawTangentButton(EditorContext& context, std::vector<glm::vec3>& points)
+   {
+      const int picked = context.outline_point;
+      const bool point = (picked >= 0) && (picked < static_cast<int>(points.size())) &&
+                         (points[static_cast<std::size_t>(picked)].z != outlinecurve::handle);
+      const bool has = point && outlinetangents::hasTangents(points, picked);
+      ImGui::BeginDisabled(!point);
+      if (ImGui::Button(has ? ICON_FA_BEZIER_CURVE "  Remove tangent handles" : ICON_FA_BEZIER_CURVE "  Tangent handles", {-FLT_MIN, 0}))
+      {
+         const int index = has ? outlinetangents::removeTangents(points, picked) : outlinetangents::addTangents(points, picked);
+         if (index >= 0)
+         {
+            context.outline_point = index;
+            context.document.touch();
+         }
+      }
+      ImGui::EndDisabled();
+      if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled))
+      {
+         ImGui::SetTooltip(
+            point ? (has ? "Remove the picked point's handles: its edges turn straight and it becomes a corner"
+                         : "Give the picked point two tangent handles in line; drag one to bend the outline there")
+                  : "Click a point (a square, not a round handle) first"
+         );
       }
    }
 
@@ -485,8 +527,9 @@ private:
       const glm::vec2 target = snapped(context, *on_plane + _grab_offset);
       if ((target.x != point.x) || (target.y != point.y))
       {
-         point.x = target.x;
-         point.y = target.y;
+         // a point carries its own handles along; a moved handle turns its smooth point's other handle with it
+         outlinetangents::movePoint(points, _dragging, target);
+         outlinetangents::followHandle(points, _dragging);
          context.document.touch();
       }
    }

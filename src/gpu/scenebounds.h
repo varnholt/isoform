@@ -38,6 +38,11 @@ public:
    /// not be measured as a whole but whose added members all could.
    const ObjectBoundsMap& objectBounds() const;
 
+   /// \brief returns the boxes that still hold for this scene: objectBounds() without those of objects that changed
+   /// since their measurement, or whose members did. Use it right after an edit, before the next update() has
+   /// noticed it.
+   ObjectBoundsMap currentBounds(const Scene& scene, const NodeLibrary& library) const;
+
    /// \brief returns the box of one object, if measured.
    std::optional<Bounds> boundsOf(int id) const;
 
