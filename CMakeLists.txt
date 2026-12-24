@@ -79,48 +79,61 @@ FetchContent_Declare(
     GIT_REPOSITORY https://github.com/nothings/stb.git
     GIT_TAG 21866938dc8288aec83f31bb02e655a0d3847cd7)
 
-# A WebAssembly build (emcmake cmake) builds the core library and its tests for now; the editor
-# needs a WebGL 2 renderer first (issue #150).
 if(EMSCRIPTEN)
-    # scene files report parse errors as exceptions; meshing needs more than the default heap and
-    # stack
+    # The browser build (emcmake cmake, issue #150): GLFW and WebGL 2 come with Emscripten. Scene
+    # files report parse errors as exceptions; meshing needs more than the default heap and stack.
     add_compile_options(-fwasm-exceptions)
     add_link_options(-fwasm-exceptions -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=8MB)
-    FetchContent_MakeAvailable(stb nlohmann_json glm inter_font)
-    add_subdirectory(src/core)
-    if(BUILD_TESTS)
-        enable_testing()
-        add_subdirectory(tests)
-    endif()
-    return()
+    FetchContent_MakeAvailable(
+        stb
+        nlohmann_json
+        glm
+        imgui
+        imguizmo
+        inter_font
+        icon_font
+        icon_font_headers)
+    add_library(glfw INTERFACE)
+    target_compile_options(glfw INTERFACE --use-port=contrib.glfw3)
+    target_link_options(glfw INTERFACE --use-port=contrib.glfw3)
+    add_library(OpenGL::GL INTERFACE IMPORTED)
+    target_link_options(OpenGL::GL INTERFACE -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2
+                        -sGL_ENABLE_GET_PROC_ADDRESS=1)
+else()
+    FetchContent_MakeAvailable(
+        stb
+        nlohmann_json
+        glm
+        glfw
+        imgui
+        imguizmo
+        inter_font
+        icon_font
+        icon_font_headers)
+    find_package(OpenGL REQUIRED)
 endif()
-
-FetchContent_MakeAvailable(
-    stb
-    nlohmann_json
-    glm
-    glfw
-    imgui
-    imguizmo
-    inter_font
-    icon_font
-    icon_font_headers)
-find_package(OpenGL REQUIRED)
 
 # One CMakeLists.txt per part: core (no window, no GPU), gpu (OpenGL renderer and volume sampler),
 # editor (the program), cli (the headless command line tool) and tests.
 add_subdirectory(src/core)
 add_subdirectory(src/gpu)
 # Optional modules, built when their folder is there; the editor links them when the targets exist.
-foreach(module asset voxel plugins)
+# The browser cannot load compiled plugins or start the command line tool.
+set(MODULES asset voxel plugins)
+if(EMSCRIPTEN)
+    list(REMOVE_ITEM MODULES plugins)
+endif()
+foreach(module ${MODULES})
     if(EXISTS ${PROJECT_SOURCE_DIR}/src/${module}/CMakeLists.txt)
         add_subdirectory(src/${module})
     endif()
 endforeach()
 add_subdirectory(src/editor)
-add_subdirectory(src/cli)
-if(BUILD_EXAMPLE_PLUGINS)
-    add_subdirectory(plugins/examples)
+if(NOT EMSCRIPTEN)
+    add_subdirectory(src/cli)
+    if(BUILD_EXAMPLE_PLUGINS)
+        add_subdirectory(plugins/examples)
+    endif()
 endif()
 if(BUILD_TESTS)
     enable_testing()
