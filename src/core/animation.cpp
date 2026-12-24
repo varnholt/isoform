@@ -16,6 +16,8 @@ constexpr auto shape_prefix = "shape.";
 constexpr auto operation_prefix = "operation.";
 constexpr auto modifier_prefix = "modifier.";
 constexpr auto pose_prefix = "pose.";
+constexpr auto material_prefix = "material.";
+constexpr auto light_color_target = "light.color";
 
 /// \brief reads a whole non-negative number, or nothing.
 std::optional<int> indexFrom(std::string_view text)
@@ -28,6 +30,12 @@ std::optional<int> indexFrom(std::string_view text)
       return std::nullopt;
    }
    return value;
+}
+
+/// \brief true for the parameter types a track can drive: numbers, 2D and 3D values and switches.
+bool animatable(ParameterType type)
+{
+   return (type == ParameterType::Float) || (type == ParameterType::Vec2) || (type == ParameterType::Vec3) || (type == ParameterType::Bool);
 }
 
 /// \brief the slot of a named number, 2D or 3D parameter in a node, or nullptr.
@@ -45,7 +53,7 @@ glm::vec3* parameterValue(NodeInstance& node, std::string_view name, const NodeL
       {
          continue;
       }
-      if ((spec.type != ParameterType::Float) && (spec.type != ParameterType::Vec2) && (spec.type != ParameterType::Vec3))
+      if (!animatable(spec.type))
       {
          return nullptr;
       }
@@ -96,6 +104,17 @@ std::optional<std::pair<NodeInstance*, std::string_view>> nodeTarget(SceneObject
          return std::nullopt;
       }
       return std::make_pair(&object.modifiers[static_cast<std::size_t>(*index)], rest.substr(dot + 1));
+   }
+   if (target.starts_with(material_prefix) && (object.kind == SceneObject::Kind::Shape))
+   {
+      const auto rest = target.substr(std::string_view(material_prefix).size());
+      const auto dot = rest.find('.');
+      const auto index = (dot == std::string_view::npos) ? std::nullopt : indexFrom(rest.substr(0, dot));
+      if (!index || (*index >= static_cast<int>(object.material.size())))
+      {
+         return std::nullopt;
+      }
+      return std::make_pair(&object.material[static_cast<std::size_t>(*index)].look, rest.substr(dot + 1));
    }
    return std::nullopt;
 }
@@ -212,6 +231,10 @@ glm::vec3* targetValue(SceneObject& object, const std::string& target, const Nod
    {
       return &object.transform.scale;
    }
+   if (target == light_color_target)
+   {
+      return (object.kind == SceneObject::Kind::Light) ? &object.light.color : nullptr;
+   }
    if (target.starts_with(pose_prefix))
    {
       auto* balls = ballsOf(object);
@@ -234,6 +257,7 @@ std::vector<std::string> targetsOf(const SceneObject& object, const NodeLibrary&
    std::vector<std::string> targets{position_target, rotation_target, scale_target};
    if (object.kind == SceneObject::Kind::Light)
    {
+      targets.push_back(light_color_target);
       return targets;
    }
    const auto add_node = [&](const NodeInstance& node, const std::string& prefix)
@@ -245,7 +269,7 @@ std::vector<std::string> targetsOf(const SceneObject& object, const NodeLibrary&
       }
       for (const ParameterSpec& spec : type->parameters)
       {
-         if ((spec.type == ParameterType::Float) || (spec.type == ParameterType::Vec2) || (spec.type == ParameterType::Vec3))
+         if (animatable(spec.type))
          {
             targets.push_back(prefix + spec.name);
          }
@@ -259,6 +283,13 @@ std::vector<std::string> targetsOf(const SceneObject& object, const NodeLibrary&
    for (std::size_t i = 0; i < object.modifiers.size(); ++i)
    {
       add_node(object.modifiers[i], std::string(modifier_prefix) + std::to_string(i) + ".");
+   }
+   if (object.kind == SceneObject::Kind::Shape)
+   {
+      for (std::size_t i = 0; i < object.material.size(); ++i)
+      {
+         add_node(object.material[i].look, std::string(material_prefix) + std::to_string(i) + ".");
+      }
    }
    if ((object.kind == SceneObject::Kind::Shape) && !object.shape.balls.empty())
    {
@@ -290,6 +321,11 @@ void apply(Scene& scene, const NodeLibrary& library, float time)
          if (const ParameterSpec* spec = parameterSpec(*node->first, node->second, library))
          {
             animated = clampToSpec(*spec, animated);
+            if (spec->type == ParameterType::Bool)
+            {
+               // a switch is on from halfway up, the same rule as the exported code
+               animated = glm::vec3((animated.x > 0.5f) ? 1.0f : 0.0f, 0.0f, 0.0f);
+            }
          }
       }
       *value = animated;
