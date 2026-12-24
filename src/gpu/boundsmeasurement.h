@@ -37,6 +37,10 @@ public:
    /// \return true once the measurement is done
    bool step(CellSamplerCache& programs, bool wait);
 
+   /// \brief takes the next step like step(), but queues a level only while sample_budget is not used up, and takes
+   /// the level's samples from it. One level may overdraw it.
+   bool step(CellSamplerCache& programs, bool wait, std::size_t& sample_budget);
+
    /// \brief returns true once the box is found, or known to be missing.
    bool isDone() const;
 

@@ -1,8 +1,10 @@
 #include "gpu/boundsmeasurement.h"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <glm/vector_relational.hpp>
+#include <limits>
 #include <thread>
 #include <utility>
 
@@ -119,6 +121,12 @@ bool BoundsMeasurement::stepElsewhere(bool wait)
 
 bool BoundsMeasurement::step(CellSamplerCache& programs, bool wait)
 {
+   auto unlimited = std::numeric_limits<std::size_t>::max();
+   return step(programs, wait, unlimited);
+}
+
+bool BoundsMeasurement::step(CellSamplerCache& programs, bool wait, std::size_t& sample_budget)
+{
    if (_done)
    {
       return true;
@@ -167,6 +175,12 @@ bool BoundsMeasurement::step(CellSamplerCache& programs, bool wait)
    {
       return true;
    }
+   // the GPU works through queued levels in the frame they were queued in: too many at once make that frame slow
+   if (sample_budget == 0)
+   {
+      return false;
+   }
+   sample_budget -= std::min(sample_budget, _refinement->sampleCount());
    if (!_parameters_uploaded)
    {
       _buffers.setParameters(_code.parameters);
