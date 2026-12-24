@@ -24,7 +24,7 @@ jobs:
         run: cmake-format --check $(git ls-files 'CMakeLists.txt' '*/CMakeLists.txt' 'cmake/*.cmake')
 
   wasm:
-    # WebAssembly build of the core library; its tests run in Node.js (issue #150)
+    # WebAssembly build: the editor page and the core tests, which run in Node.js (issue #150)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -39,6 +39,15 @@ jobs:
         run: cmake --build build-wasm
       - name: Test
         run: node build-wasm/tests/core_tests.js
+      - name: Collect the page
+        run: |
+          mkdir isoform-web
+          cp build-wasm/src/editor/isoform.html isoform-web/index.html
+          cp build-wasm/src/editor/isoform.js build-wasm/src/editor/isoform.wasm isoform-web/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: browser-page
+          path: isoform-web
 
   build:
     strategy:
