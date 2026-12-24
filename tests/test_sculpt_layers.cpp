@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <cmath>
 #include <glm/geometric.hpp>
 #include <memory>
 #include <string>
@@ -86,4 +88,66 @@ TEST_CASE(sculpt_layer_shows_hides_and_scales_its_strokes)
    sculptlayers::merge(layers, volume, 0);
    CHECK(layers.layers.empty() && !layers.base);
    CHECK(std::abs(heightAtTop(*volume) - half) < 0.01f);
+}
+
+// a user carves a deep groove into a layer, saves and opens the file again: the groove comes back as it was, not
+// faint and grainy (#167)
+TEST_CASE(sculpt_layer_with_deep_groove_survives_scene_file)
+{
+   std::shared_ptr<const VoxelVolume> volume = layerBall();
+   SculptLayers layers;
+   sculptlayers::add(layers, volume, "Groove");
+   sculptlayers::prepareStroke(layers, volume);
+   sculpt::BrushSettings settings;
+   settings.brush = sculpt::Brush::Standard;
+   settings.invert = true;
+   settings.radius_mm = 4.0f;
+   settings.strength = 1.0f;
+   sculpt::Stroke stroke(volume, settings);
+   for (int pass = 0; pass < 40; ++pass)
+   {
+      stroke.moveTo({-3.0f, 0.0f, ball_radius});
+      stroke.moveTo({3.0f, 0.0f, ball_radius});
+   }
+   const auto before = volume;
+   sculptlayers::recordStroke(layers, volume, *before, stroke.volume());
+   const float depth = ball_radius - heightAtTop(*volume);
+   // three cells deep: samples near the groove lie more than four cells from the base's surface, where the file used
+   // to keep only coarse steps
+   CHECK(depth > 3.0f * volume->cell_size);
+
+   NodeLibrary library;
+   library.loadEmbedded();
+   Scene scene;
+   SceneObject object = scene.makeGroup("Ball", *library.findOperation(BooleanMode::Union, "sharp"));
+   object.kind = SceneObject::Kind::Volume;
+   object.volume = volume;
+   object.sculpt_layers = layers;
+   const int id = scene.insert(object, 0, 0);
+   Scene loaded;
+   std::string error;
+   CHECK(sceneFromJson(sceneToJson(scene, library), library, loaded, error));
+   const SceneObject* found = loaded.find(id);
+   CHECK((found != nullptr) && found->volume && (found->volume->size == volume->size));
+   if ((found == nullptr) || !found->volume || (found->volume->size != volume->size))
+   {
+      return;
+   }
+   // near the sculpted surface the loaded distances match to a fraction of a cell, so its shading looks the same
+   float largest = 0.0f;
+   for (int z = 0; z < volume->size.z; ++z)
+   {
+      for (int y = 0; y < volume->size.y; ++y)
+      {
+         for (int x = 0; x < volume->size.x; ++x)
+         {
+            const float original = volume->at({x, y, z});
+            if (std::abs(original) <= 2.0f * volume->cell_size)
+            {
+               largest = std::max(largest, std::abs(original - found->volume->at({x, y, z})));
+            }
+         }
+      }
+   }
+   CHECK(largest <= volume->cell_size / 100.0f);
 }
