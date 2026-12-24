@@ -306,6 +306,15 @@ void Toolbar::draw(EditorContext& context, ViewPreset view, bool viewport_maximi
       ImGui::EndCombo();
    }
    widgets::tooltip("Rotate snap angle");
+   ImGui::SameLine();
+   if (widgets::toolButton(
+          ICON_FA_LAYER_GROUP,
+          context.settings.surface_snap,
+          "Snap to surface: new shapes and the Place tool sit on the surface under the cursor, turned to its normal"
+       ))
+   {
+      context.settings.surface_snap = !context.settings.surface_snap;
+   }
    gap();
    commandButton(context, Command::ViewPerspective, view == ViewPreset::Perspective, true);
    commandButton(context, Command::ViewTop, view == ViewPreset::Top, true);
