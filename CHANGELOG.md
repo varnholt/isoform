@@ -4,6 +4,9 @@
 
 ### Fixes
 
+- The browser page waits for its service worker before it reloads itself on
+  the first visit. Over a slow connection it could come back too early and
+  never start.
 - Big scenes build faster: the scene code is no longer repeated for the first
   part of every group. In the browser the viewport shades only the first
   surface a ray meets, so its graphics program no longer crashes the browser's

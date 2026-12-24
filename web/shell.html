@@ -15,6 +15,16 @@
 <div id="status">Loading Isoform...</div>
 <!-- Isoform works in the background on Web Workers, which share memory only on a cross-origin isolated
      page. Hosts that cannot send those headers (GitHub Pages) get them from this service worker. -->
+<script>
+  // The helper reloads as soon as its service worker starts installing. On a slow connection the
+  // page then comes back before the worker controls it, stays without isolation and never starts.
+  // Reload only once the worker is active.
+  window.coi = {
+    doReload: function () {
+      navigator.serviceWorker.ready.then(function () { window.location.reload(); });
+    }
+  };
+</script>
 <script src="coi-serviceworker.js"></script>
 <script>
   var Module = {
