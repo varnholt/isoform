@@ -70,3 +70,27 @@ TEST_CASE(autoSkeletonFindsTheLimbsOfABranchingShape)
    CHECK(reaches({-30, 0, -20}));
    CHECK(result.overlap > 0.85f);
 }
+
+TEST_CASE(autoSkeletonKeepsRoundEarsRound)
+{
+   // the head of the example teddy bear (examples/skeleton_bear.isoform): a big ball with a snout and two round ears,
+   // blended like the Skeleton shape blends them, sampled as Convert to skeleton samples it
+   const std::vector<SkeletonBall> head = {
+      {{0, 0, 86}, 8, -1}, {{0, 0, 101}, 17, 0}, {{0, -16, 95}, 9, 1}, {{13, 1, 117}, 8, 1}, {{-13, 1, 117}, 8, 1}
+   };
+   const VoxelVolume volume =
+      sampled([&](const glm::vec3& p) { return skeleton::distance(head, 5.0f, p); }, {-30, -30, 80}, {30, 22, 130}, 0.5555f);
+   const auto result = autoskeleton::fit(volume);
+
+   for (const float side : {1.0f, -1.0f})
+   {
+      // each ear keeps a ball of about its own size (before, a cone ran from the head to a tiny ball at the ear's rim,
+      // and the ears came out pointed like a cat's)
+      const glm::vec3 ear{13.0f * side, 1.0f, 117.0f};
+      const auto big_ball = [&](const SkeletonBall& ball) { return (glm::distance(ball.position, ear) < 4.0f) && (ball.radius > 6.0f); };
+      CHECK(std::ranges::any_of(result.balls, big_ball));
+      // the ear's outer side and top are still filled
+      CHECK(skeleton::distance(result.balls, result.blend, {18.0f * side, 1.0f, 117.0f}) < 0.0f);
+      CHECK(skeleton::distance(result.balls, result.blend, {13.0f * side, 1.0f, 122.0f}) < 0.0f);
+   }
+}
