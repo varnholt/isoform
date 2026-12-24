@@ -54,6 +54,88 @@ layout(std430, binding = 1) buffer ShadingFailures
 
 const float NO_HIT = -1.0;
 
+// WebGL 2 shades each pixel's first hit only, like draft mode: no glass, shadows, MatCap glass or print check. The full
+// shading inlines the scene so many times that ANGLE cannot take it: SwiftShader's GPU process crashes, and Direct3D
+// compiles for minutes.
+#ifdef ISOFORM_WEBGL
+#define FIRST_HIT_SHADING
+#endif
+
+#ifdef FIRST_HIT_SHADING
+// The march to the first hit, the normal there and the surface's look, in one loop around a single map() call. Called
+// one after the other, each would inline the whole scene. Returns the distance along the ray, or NO_HIT for a miss;
+// n and surface are set on a hit.
+float firstHit(vec3 ro, vec3 rd, float t_max, out vec3 n, out Surface surface)
+{
+   const int normal_samples = 4;  // the tetrahedron of sceneNormal()
+   float t = 0.0;
+   float e = 0.0;
+   int stage = -1;  // -1 while marching, then each normal sample, then the look
+   n = vec3(0.0);
+   for (int i = 0; i < RAYMARCH_MAX_STEPS + normal_samples + 1; i++)
+   {
+      vec3 p = ro + rd * t;
+      vec3 k = vec3(0.0);
+      if (stage < 0)
+      {
+         if (i >= RAYMARCH_MAX_STEPS)
+         {
+            break;
+         }
+         float stored;
+         if (storedMarchDistance(p, stored))
+         {
+            t += stored * RAYMARCH_STEP_SCALE;
+            if (t > t_max)
+            {
+               break;
+            }
+            continue;
+         }
+      }
+      else if (stage < normal_samples)
+      {
+         k = 2.0 * vec3(((stage + 3) >> 1) & 1, (stage >> 1) & 1, stage & 1) - 1.0;
+      }
+      else
+      {
+         // what trackSurfaces() does before it walks the scene
+         n = normalize(n);
+         surface_normal = n;
+         surface_world = p;
+         surface_tracking = true;
+         surface_slot_count = 0;
+      }
+      float d = map(p + k * e);
+      if (stage >= normal_samples)
+      {
+         surface_tracking = false;
+         surface = trackedSurface(d);
+         return t;
+      }
+      if (stage >= 0)
+      {
+         n += k * d;
+         stage++;
+      }
+      else if (abs(d) < hitTolerance(t))
+      {
+         stage = 0;
+         e = max(0.0005 * min(t, ray_precision_limit), 0.001);
+      }
+      else
+      {
+         t += d * RAYMARCH_STEP_SCALE;
+         if (t > t_max)
+         {
+            break;
+         }
+      }
+   }
+   return NO_HIT;
+}
+#endif
+
 #ifdef COST_VIEW
 uniform int u_cost_stage;  // -1: every evaluation; 0..3: one kind (see cost_stage)
 uniform int u_cost_parts;  // 1: colour by parts computed instead of scene evaluations
@@ -324,6 +406,10 @@ void main()
 #ifdef COST_VIEW
    cost_sampled = (u_cost_sample_spacing > 0) && all(equal(ivec2(fragment) % u_cost_sample_spacing, ivec2(0)));
 #endif
+#ifdef FIRST_HIT_SHADING
+   vec3 hit_normal = vec3(0.0, 0.0, 1.0);
+   Surface hit_surface;
+#endif
 #ifdef GRID_ONLY
    float t = NO_HIT;
 #else
@@ -337,7 +423,11 @@ void main()
       return;
    }
 #endif
+#ifdef FIRST_HIT_SHADING
+   float t = firstHit(ro, rd, t_max, hit_normal, hit_surface);
+#else
    float t = raymarch(ro, rd, 0.0, t_max);
+#endif
 #endif
    vec3 color;
    float object_id = NO_HIT;
@@ -346,9 +436,14 @@ void main()
    if (t > 0.0)
    {
       vec3 p = ro + rd * t;
+#ifdef FIRST_HIT_SHADING
+      vec3 n = hit_normal;
+      Surface surface = hit_surface;
+#else
       vec3 n = sceneNormal(p, t);
       surface_normal = n;
       Surface surface = mapSurface(p);
+#endif
       object_id = surface.object_id;
       see_through = (surface.transmission > 0.0) ? 1.0 : 0.0;
       int id = int(round(object_id));
@@ -362,10 +457,14 @@ void main()
       if (u_matcap != 0)
       {
          // glass lets the background and the grid show through
+#ifdef FIRST_HIT_SHADING
+         color = matcapColor(rd, n, surface.color);
+#else
          float see_through;
          color = matcapSeeThrough(ro, rd, t, t_max, n, surface, see_through);
          color += see_through * toDisplay(background(rd));
          behind = vec3(see_through);
+#endif
          if (tinted && (u_matcap_tint == 0))
          {
             color = mix(color, SELECTION_TINT, SELECTION_TINT_AMOUNT);
@@ -373,7 +472,11 @@ void main()
       }
       else
       {
+#ifdef FIRST_HIT_SHADING
+         lit = shadeDraft(rd, n, surface);
+#else
          lit = shadeHit(ro, rd, t, t_max, n, surface, behind, u_draft != 0);
+#endif
          color = toDisplay(lit + behind * background(rd));
       }
       if (t_ground >= t)
@@ -391,7 +494,9 @@ void main()
       {
          color = mix(color, vec3(1.0), HOVER_BRIGHTEN);
       }
+#ifndef FIRST_HIT_SHADING
       color = printCheckColor(color, p, n);
+#endif
    }
    else
    {

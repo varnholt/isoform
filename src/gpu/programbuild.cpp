@@ -26,6 +26,9 @@ std::string infoLog(GLuint object, PFN_glGetShaderiv get_value, PFN_glGetShaderI
    return log;
 }
 
+// the fragment stage of a program that only captures its vertex outputs: it never runs (see glportable::capturePoints)
+constexpr std::string_view unused_fragment_shader = "#version 430 core\nvoid main()\n{\n}\n";
+
 const char* stageName(GLenum type)
 {
    switch (type)
@@ -90,6 +93,8 @@ void ProgramBuild::startCompute(const std::vector<std::string_view>& compute, co
       if (!feedback.empty())
       {
          addStage(GL_VERTEX_SHADER, compute);
+         // WebGL 2 links no program without a fragment shader, even one whose points are all discarded
+         addStage(GL_FRAGMENT_SHADER, {unused_fragment_shader});
          link(feedback);
          return;
       }

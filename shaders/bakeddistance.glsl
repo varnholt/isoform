@@ -5,6 +5,8 @@
 // Functions:
 //   float bakedDistance(vec3 p)  the stored distance; within about one sample spacing of map(p) near surfaces, and
 //                                never above it far from them
+//   bool storedMarchDistance(vec3 p, out float d)  far from surfaces: true, with a distance from the store that is
+//                                safe to step by; near them false, and map(p) has to be computed
 //   float marchDistance(vec3 p)  a distance safe to step by: from the store far from surfaces, map(p) near them
 //   float shadowDistance(vec3 p, out bool measured)  for shadow rays: the store alone when it is filled
 //   float occlusionDistance(vec3 p)  for the ambient occlusion: the scene itself (see there)
@@ -76,17 +78,26 @@ float bakedDistance(vec3 p)
    return bakedDistance(p, measured);
 }
 
+bool storedMarchDistance(vec3 p, out float d)
+{
+   d = 0.0;
+   if (!bakeEnabled())
+   {
+      return false;
+   }
+   float stored = bakedDistance(p);
+   if (stored <= bake_limits.x)
+   {
+      return false;
+   }
+   d = stored - bake_limits.y;
+   return true;
+}
+
 float marchDistance(vec3 p)
 {
-   if (bakeEnabled())
-   {
-      float d = bakedDistance(p);
-      if (d > bake_limits.x)
-      {
-         return d - bake_limits.y;
-      }
-   }
-   return map(p);
+   float d;
+   return storedMarchDistance(p, d) ? d : map(p);
 }
 
 // for shadow rays the store alone: a shadow only needs to be about right. As stored, without the safety margin, which
