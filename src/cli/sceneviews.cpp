@@ -38,6 +38,7 @@ constexpr int fit_samples = 96;         // per image side, to find the part of t
 constexpr int fit_passes = 2;
 constexpr float full_turn_degrees = 360.0f;
 constexpr glm::vec3 three_quarter_direction{0.75f, -1.0f, 0.65f};
+constexpr glm::vec3 up_axis{0.0f, 0.0f, 1.0f};
 
 constexpr std::array<std::pair<SceneView, const char*>, 4> view_names{{
    {SceneView::Front, "front"},
@@ -52,7 +53,17 @@ struct ViewDirection
    glm::vec3 up;
 };
 
-ViewDirection directionOf(SceneView view)
+// the three-quarter direction, turned about the vertical axis by `yaw_degrees` and raised to `pitch_degrees` when given
+ViewDirection threeQuarterDirection(const SceneRenderOptions& options)
+{
+   const auto start = glm::normalize(three_quarter_direction);
+   const auto pitch = options.pitch_degrees ? glm::radians(*options.pitch_degrees) : std::asin(start.z);
+   const auto heading = std::atan2(start.y, start.x) + glm::radians(options.yaw_degrees);
+   const auto across = std::cos(pitch);
+   return {{across * std::cos(heading), across * std::sin(heading), std::sin(pitch)}, up_axis};
+}
+
+ViewDirection directionOf(SceneView view, const SceneRenderOptions& options)
 {
    switch (view)
    {
@@ -65,7 +76,7 @@ ViewDirection directionOf(SceneView view)
       case SceneView::ThreeQuarter:
          break;
    }
-   return {glm::normalize(three_quarter_direction), {0.0f, 0.0f, 1.0f}};
+   return threeQuarterDirection(options);
 }
 
 std::array<glm::vec3, 8> cornersOf(const Bounds& bounds)
@@ -91,13 +102,13 @@ struct FramedView
 };
 
 // the three-quarter view turned about the vertical axis by `degrees`, for a turntable
-ViewDirection orbitDirection(float degrees)
+ViewDirection orbitDirection(const ViewDirection& start_direction, float degrees)
 {
-   const auto start = glm::normalize(three_quarter_direction);
+   const auto start = start_direction.toward_eye;
    const auto turn = glm::radians(degrees);
    const auto cosine = std::cos(turn);
    const auto sine = std::sin(turn);
-   return {{(start.x * cosine) - (start.y * sine), (start.x * sine) + (start.y * cosine), start.z}, {0.0f, 0.0f, 1.0f}};
+   return {{(start.x * cosine) - (start.y * sine), (start.x * sine) + (start.y * cosine), start.z}, up_axis};
 }
 
 /// a view direction's image axes
@@ -165,9 +176,10 @@ FramedView perspectiveView(const ViewDirection& direction, const Bounds& bounds,
 
 // Each view fits the box tightly: the image takes the aspect of the box as seen from that side (its longer side is
 // `size` pixels), orthographic views fit the box's projection, the perspective view moves in until a corner touches.
-FramedView frameView(SceneView view, const Bounds& bounds, int size)
+FramedView frameView(SceneView view, const SceneRenderOptions& options, const Bounds& bounds)
 {
-   const auto direction = directionOf(view);
+   const auto size = options.size;
+   const auto direction = directionOf(view, options);
    const auto half_extent = boxHalfExtent(direction, bounds);
    const auto aspect = aspectOf(half_extent);
    if (view == SceneView::ThreeQuarter)
@@ -488,15 +500,18 @@ bool finishPicture(
 }
 
 // One camera for every turn: as far out as the widest turn needs, then cropped to where the model shows in any turn,
-// so the model keeps its size and place while it turns.
+// so the model keeps its size and place while it turns. A given frame box is used as it is, without the crop.
 std::vector<FramedView>
-frameTurntable(ViewportRenderer& renderer, const ViewportSettings& settings, const Bounds& bounds, int frames, int size)
+frameTurntable(ViewportRenderer& renderer, const ViewportSettings& settings, const SceneRenderOptions& options, const Bounds& bounds)
 {
+   const auto frames = options.turntable_frames;
+   const auto size = options.size;
+   const auto start = threeQuarterDirection(options);
    std::vector<ViewDirection> directions;
    auto aspect = 1.0f / max_aspect;
    for (auto frame = 0; frame < frames; ++frame)
    {
-      directions.push_back(orbitDirection(full_turn_degrees * static_cast<float>(frame) / static_cast<float>(frames)));
+      directions.push_back(orbitDirection(start, full_turn_degrees * static_cast<float>(frame) / static_cast<float>(frames)));
       aspect = std::max(aspect, aspectOf(boxHalfExtent(directions.back(), bounds)));
    }
    auto distance = 0.0f;
@@ -509,6 +524,10 @@ frameTurntable(ViewportRenderer& renderer, const ViewportSettings& settings, con
    for (const auto& direction : directions)
    {
       views.push_back(perspectiveView(direction, bounds, aspect, distance, size));
+      if (options.frame)
+      {
+         continue;
+      }
       renderer.render(views.back().width, views.back().height, views.back().camera, settings);
       if (const auto rect = coveredRect(renderer, views.back().width, views.back().height))
       {
@@ -564,7 +583,8 @@ bool renderSceneViews(
    {
       return false;
    }
-   const auto framed = result.bounds.value_or(Bounds{glm::vec3(-fallback_half_size_mm), glm::vec3(fallback_half_size_mm)});
+   const auto framed =
+      options.frame.value_or(result.bounds.value_or(Bounds{glm::vec3(-fallback_half_size_mm), glm::vec3(fallback_half_size_mm)}));
 
    ViewportRenderer renderer;
    if (!renderer.initialize(error))
@@ -615,7 +635,7 @@ bool renderSceneViews(
    settings.print_plate_z = result.bounds ? result.bounds->min.z : 0.0f;
    if (options.turntable_frames > 0)
    {
-      const auto views = frameTurntable(renderer, settings, framed, options.turntable_frames, options.size);
+      const auto views = frameTurntable(renderer, settings, options, framed);
       for (auto frame = 0; frame < options.turntable_frames; ++frame)
       {
          char number[16];
@@ -642,9 +662,10 @@ bool renderSceneViews(
    for (const auto view : options.views)
    {
       const auto framing_start = std::chrono::steady_clock::now();
-      auto framed_view = frameView(view, framed, options.size);
+      auto framed_view = frameView(view, options, framed);
       renderer.render(framed_view.width, framed_view.height, framed_view.camera, settings);
-      for (auto pass = 0; pass < fit_passes; ++pass)
+      // a given frame box keeps the camera as it is, so pictures of an animation share one camera
+      for (auto pass = 0; (pass < fit_passes) && !options.frame; ++pass)
       {
          const auto rect = coveredRect(renderer, framed_view.width, framed_view.height);
          if (!rect)

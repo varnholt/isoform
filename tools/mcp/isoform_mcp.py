@@ -135,6 +135,9 @@ def render_scene(
     time: float = -1.0,
     print_check: bool = False,
     turntable: int = 0,
+    yaw: float = 0.0,
+    pitch: float | None = None,
+    frame: str = "",
 ) -> list:
     """Renders a scene with the editor's viewport renderer and returns the images.
 
@@ -149,6 +152,10 @@ def render_scene(
     print_check: colour overhangs red and walls thinner than 0.8 mm blue (see check_print for numbers).
     turntable: instead of the views, draw one turn around the model in this many frames with one camera (for a
     turntable video); all paths are returned, but only four pictures, a quarter turn apart.
+    yaw: turn the three_quarter view (and the turntable's start) about the vertical axis, in degrees.
+    pitch: the three_quarter view's height above the horizon in degrees (left out: the default, about 27).
+    frame: "x,y,z,x,y,z", a box in mm to frame instead of the model; the camera then stays put, so pictures of an
+    animation at different times share one camera.
     """
     scene = scene_file(scene_path, scene_json)
     folder = Path(out_dir) if out_dir else Path(tempfile.gettempdir()) / "isoform_mcp" / "renders"
@@ -158,6 +165,9 @@ def render_scene(
     options += ["--time", str(time)] if time >= 0 else []
     options += ["--print-check"] if print_check else []
     options += ["--turntable", str(turntable)] if turntable > 0 else []
+    options += ["--yaw", str(yaw)] if yaw != 0.0 else []
+    options += ["--pitch", str(pitch)] if pitch is not None else []
+    options += ["--frame", frame] if frame else []
     _, result = run_cli("render", str(scene), "--out", str(folder), "--views", views, "--size", str(size), *options)
     content = [json.dumps(result, indent=1)]
     rendered = result.get("views", [])

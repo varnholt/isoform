@@ -19,7 +19,7 @@ Tools:
 - `auto_skeleton` - fits a Skeleton shape to a part or group so it can be posed, and saves the scene.
 - `add_curve_tube` - adds a tube (or with subtract a groove) along a stroke of world points, and saves the scene.
 - `set_keys` - animates a scene: keys on a part's position, rotation, scale, a shape, boolean or modifier parameter,
-  or a Skeleton ball's pose, plus the animation's length and looping. `render_scene` takes a `time` to show a moment, and `turntable` draws one turn around the model.
+  or a Skeleton ball's pose, plus the animation's length and looping. `render_scene` takes a `time` to show a moment, and `turntable` draws one turn around the model; `yaw` and `pitch` move the three-quarter camera, and `frame` keeps one camera for every moment of an animation.
 - `export_shadertoy` - writes the scene as a Shadertoy image tab; an animated scene plays its keys with `iTime`.
 - `retopologize_part` - runs the Retopology panel (Quad Flow by default) on a part or group and writes the
   quad-dominant mesh as OBJ, with its quad and triangle counts.

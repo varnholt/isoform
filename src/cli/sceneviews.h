@@ -87,6 +87,11 @@ struct SceneRenderOptions
    /// draw this many frames of one turn around the model (from the three-quarter view's height, one camera for all,
    /// so the model keeps its size) instead of the views; 0 for none
    int turntable_frames = 0;
+   float yaw_degrees = 0.0f;            //!< turns the three-quarter view and the turntable's start about the vertical axis
+   std::optional<float> pitch_degrees;  //!< the three-quarter view's height above the horizon; empty for the default
+   /// frame this box instead of the measured model, without fitting the camera to the picture: the camera then stays the
+   /// same whatever the scene shows, for clips of an animation (one --time per frame)
+   std::optional<Bounds> frame;
    std::filesystem::path folder;
    std::string file_prefix;  //!< files are named <prefix>_<view>.png, turntable frames <prefix>_turntable_<frame>.png
 };
