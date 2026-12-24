@@ -53,6 +53,7 @@ struct ViewCost
 struct RenderedView
 {
    SceneView view = SceneView::Front;
+   std::string name;  //!< the view's name, or turntable_<frame>
    std::filesystem::path path;
    float coverage = 0.0f;  //!< share of the image the model covers, 0..1; 0 means the view shows nothing
    float seconds = 0.0f;   //!< drawing it, framing and every smoothing sample included
@@ -83,8 +84,11 @@ struct SceneRenderOptions
    bool matcap_tint = false;  //!< tint the MatCap with each surface's material colour
    bool print_check = false;  //!< colour overhangs red and thin walls blue (shaders/printcheck.glsl)
    printcheck::Limits print_limits;
+   /// draw this many frames of one turn around the model (from the three-quarter view's height, one camera for all,
+   /// so the model keeps its size) instead of the views; 0 for none
+   int turntable_frames = 0;
    std::filesystem::path folder;
-   std::string file_prefix;  //!< files are named <prefix>_<view>.png
+   std::string file_prefix;  //!< files are named <prefix>_<view>.png, turntable frames <prefix>_turntable_<frame>.png
 };
 
 /// \brief draws the scene with the viewport's renderer and its generated code, one PNG per view, each framed to the
