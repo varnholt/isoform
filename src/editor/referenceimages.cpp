@@ -105,7 +105,6 @@ void ReferenceImages::controls(EditorContext& context, OrbitCamera& camera, floa
       return;
    }
    bool add = false;
-#ifdef _WIN32
    if (ImGui::Button("Browse..."))
    {
       if (auto file = askForFileToOpen(FileKind::Image))
@@ -115,7 +114,6 @@ void ReferenceImages::controls(EditorContext& context, OrbitCamera& camera, floa
       }
    }
    ImGui::SameLine();
-#endif
    ImGui::SetNextItemWidth(-ImGui::GetFrameHeight() * 2.5f);
    add |= ImGui::InputTextWithHint("##path", "PNG, JPEG or BMP path", &_path, ImGuiInputTextFlags_EnterReturnsTrue);
    ImGui::SameLine();

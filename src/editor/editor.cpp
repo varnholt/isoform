@@ -658,8 +658,23 @@ void Editor::newScene()
    _document.reset(Scene(), {});
 }
 
+bool Editor::fileDialogsWork()
+{
+   if (const auto problem = fileDialogProblem())
+   {
+      _log.add(LogWindow::Level::Error, *problem);
+      _log.show();
+      return false;
+   }
+   return true;
+}
+
 void Editor::openScene()
 {
+   if (!fileDialogsWork())
+   {
+      return;
+   }
    if (const auto path = askForFileToOpen(FileKind::Scene))
    {
       openScene(*path);
@@ -718,6 +733,10 @@ bool Editor::saveScene(bool choose_path)
    std::filesystem::path path = _document.path();
    if (choose_path || path.empty())
    {
+      if (!fileDialogsWork())
+      {
+         return false;
+      }
       const std::wstring suggestion = path.empty() ? std::wstring(L"scene.isoform") : path.filename().wstring();
       const auto chosen = askForFileToSave(FileKind::Scene, suggestion);
       if (!chosen.has_value())
