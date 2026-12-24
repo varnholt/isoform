@@ -1,6 +1,7 @@
 // isoform_cli: works with scene files without the editor window, e.g. for scripts and agents.
 //   isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--cost] [--exact]
-//      [--matcap <name>] [--matcap-tint] [--gl 41] [--json]
+//      [--matcap <name>] [--matcap-tint] [--gl 41] [--time <s>] [--turntable <frames>] [--yaw <deg>] [--pitch <deg>]
+//      [--frame x,y,z,x,y,z] [--json]
 //   isoform_cli export <scene> --out <file.stl> [--resolution 0.5] [--format stl|<plugin format>] [--plugins <folder>] [--json]
 //   isoform_cli print-check <scene> [--min-wall 0.8] [--overhang 45] [--resolution 0.2] [--json]
 //   isoform_cli sculpt <scene> --part <id> --out <scene> [--resolution <mm>] [brush options and strokes, see usage_text]
@@ -79,9 +80,11 @@ constexpr int min_size = 16;
 constexpr int max_size = 4096;
 constexpr float percent = 100.0f;
 constexpr int max_turntable_frames = 720;
+constexpr float max_pitch_degrees = 90.0f;  // straight up or down has no "up" in the image
 
 constexpr auto usage_text = R"(usage:
-  isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--cost] [--exact] [--matcap <name>] [--matcap-tint] [--print-check] [--time <s>] [--turntable <frames>] [--json]
+  isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--cost] [--exact] [--matcap <name>] [--matcap-tint] [--print-check] [--time <s>] [--turntable <frames>]
+      [--yaw <deg>] [--pitch <deg>] [--frame x,y,z,x,y,z] [--json]
   isoform_cli export <scene> --out <file.stl> [--resolution 0.5] [--format stl|<plugin format>] [--plugins <folder>] [--json]
   isoform_cli print-check <scene> [--min-wall 0.8] [--overhang 45] [--resolution 0.2] [--json]
     Reports what a 3D printer would struggle with: overhangs (surfaces facing down more than --overhang degrees from
@@ -147,6 +150,9 @@ constexpr auto usage_text = R"(usage:
 render takes --time <s> to show an animated scene at that time, and --turntable <frames> to draw one turn around the
 model in that many frames instead of the views (<scene>_turntable_000.png, ...), from the height of the three-quarter
 view and with one camera, so the model keeps its size: for a turntable video.
+--yaw turns the three-quarter view (and the turntable's start) about the vertical axis, --pitch sets its height above
+the horizon. --frame frames that box (min and max corner, mm) instead of the model and keeps the camera as it is: give
+the same box to every --time of an animation and the clip's camera stands still.
 Scenes are Isoform scene files (JSON). Z is up, lengths are millimetres, angles degrees.
 --matcap colours every surface from a MatCap image instead of lights and materials (clay_red, white_clay,
 grey_skin, dark_wax, chrome, toon); --matcap-tint tints it with each surface's material colour.
@@ -181,10 +187,13 @@ struct Arguments
    RepeatRequest repeat;                                           //!< repeat-along only
    KeyRequest key;
    ShadertoyCamera camera;
-   std::optional<float> time;  //!< render: the animation time to show
-   int turntable_frames = 0;   //!< render: frames of one turn around the model instead of the views
-   std::string format;         //!< export: stl or the id of a plugin export format
-   std::string plugin_folder;  //!< export, plugins: where compiled plugins are; empty for next to the program
+   std::optional<float> time;           //!< render: the animation time to show
+   int turntable_frames = 0;            //!< render: frames of one turn around the model instead of the views
+   float yaw_degrees = 0.0f;            //!< render: turns the three-quarter view about the vertical axis
+   std::optional<float> pitch_degrees;  //!< render: the three-quarter view's height above the horizon
+   std::optional<Bounds> frame;         //!< render: the box to frame instead of the model
+   std::string format;                  //!< export: stl or the id of a plugin export format
+   std::string plugin_folder;           //!< export, plugins: where compiled plugins are; empty for next to the program
 };
 
 std::optional<Arguments> parseArguments(int argc, char** argv)
@@ -407,6 +416,29 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       else if ((arguments.command == "render") && has_value && (argument == "--time"))
       {
          arguments.time = std::strtof(argv[++i], nullptr);
+      }
+      else if ((arguments.command == "render") && has_value && (argument == "--yaw"))
+      {
+         arguments.yaw_degrees = std::strtof(argv[++i], nullptr);
+      }
+      else if ((arguments.command == "render") && has_value && (argument == "--pitch"))
+      {
+         arguments.pitch_degrees = std::strtof(argv[++i], nullptr);
+         if (std::abs(*arguments.pitch_degrees) >= max_pitch_degrees)
+         {
+            return std::nullopt;
+         }
+      }
+      else if ((arguments.command == "render") && has_value && (argument == "--frame"))
+      {
+         const auto numbers = numberList(argv[++i]);
+         if (!numbers || (numbers->size() != 6))
+         {
+            return std::nullopt;
+         }
+         const glm::vec3 first((*numbers)[0], (*numbers)[1], (*numbers)[2]);
+         const glm::vec3 second((*numbers)[3], (*numbers)[4], (*numbers)[5]);
+         arguments.frame = Bounds{glm::min(first, second), glm::max(first, second)};
       }
       else if ((arguments.command == "shadertoy") && has_value && (argument == "--camera-target"))
       {
@@ -1222,6 +1254,9 @@ int runRender(const Arguments& arguments, const NodeLibrary& library)
    SceneRenderOptions options;
    options.views = *views;
    options.turntable_frames = arguments.turntable_frames;
+   options.yaw_degrees = arguments.yaw_degrees;
+   options.pitch_degrees = arguments.pitch_degrees;
+   options.frame = arguments.frame;
    options.size = arguments.size;
    options.show_grid = arguments.grid;
    options.cost = arguments.cost;
