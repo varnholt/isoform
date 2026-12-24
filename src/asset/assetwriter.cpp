@@ -120,6 +120,8 @@ bool writeGlb(const std::filesystem::path& path, const UvMesh& mesh, const Baked
    }
 
    std::ostringstream j;
+   // One JSON document, laid out by hand so the keys line up.
+   // clang-format off
    j << "{\"asset\":{\"version\":\"2.0\",\"generator\":\"Isoform\"},\"scene\":0,\"scenes\":[{\"nodes\":[0]}],"
      << "\"nodes\":[{\"mesh\":0,\"name\":\"" << escaped(name) << "\"}],"
      << "\"meshes\":[{\"name\":\"" << escaped(name) << "\",\"primitives\":[{\"attributes\":{\"POSITION\":0,\"NORMAL\":1,"
@@ -143,6 +145,7 @@ bool writeGlb(const std::filesystem::path& path, const UvMesh& mesh, const Baked
      << "{\"bufferView\":" << index_view << ",\"componentType\":" << gl_unsigned_int << ",\"count\":" << mesh.indices.size()
      << ",\"type\":\"SCALAR\"}],"
      << "\"bufferViews\":[" << bin.views.str() << "],\"buffers\":[{\"byteLength\":" << bin.bytes.size() << "}]}";
+   // clang-format on
    auto json = j.str();
    while (json.size() % 4 != 0)
    {
