@@ -311,7 +311,7 @@ before on the left.
 | Area ratio p95 | 5.67 | 5.70 |
 | Mixed ratio p95 | 8.03 | 7.87 |
 | Left / right grip triangles | 1364 / 1475 | 1368 / 1477 |
-| Left / right pad rim between quads | 36.0% / 0.0% (X / Y) | unchanged |
+| Rims (tools/deck_rims.py) | | unchanged |
 | Vertices with two visible edges | 2 | 2 |
 
 What blocks the rest: right after the field remesh the casing has about 290
