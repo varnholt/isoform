@@ -10,6 +10,7 @@ bool checkCutterBounds(const CheckContext& context);
 // moving one object leaves the boxes of the others usable at once, while the moved one's box is never used (#166)
 bool checkBoundsAfterMove(const CheckContext& context);
 bool checkBoundsAfterPose(const CheckContext& context);
+bool checkMeasuringProgress(const CheckContext& context);
 // skipping far objects must not change the surface: same signs everywhere, same distances and ids near the surface
 bool checkCulling(const CheckContext& context);
 // boxes measured in helper processes match those measured in this one

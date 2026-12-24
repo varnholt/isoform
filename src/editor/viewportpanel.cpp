@@ -168,6 +168,7 @@ void ViewportPanel::updateScene(EditorContext& context, bool gizmo_changed)
          _zoom_pending.reset();
          _model_box.reset();
          _measuring_opened_scene = true;
+         _opened_at = ImGui::GetTime();
       }
       _scene_revision = context.document.revision();
       _scene_generation = context.document.generation();
@@ -438,6 +439,12 @@ void ViewportPanel::drawContents(EditorContext& context)
    acceptDrop(context);
    viewcube::draw(_cameras[_view], _origin, _size, _cube_dragged);
    buildoverlay::draw(_renderer.sceneBuildProgress(), _origin, _size);
+   if (_measuring_opened_scene && (_bounds != nullptr))
+   {
+      // a big scene takes a while; without a word the empty grid looks like a failed open (#168)
+      const auto progress = _bounds->progress();
+      buildoverlay::drawMeasuring(progress.measured, progress.total, static_cast<float>(ImGui::GetTime() - _opened_at), _origin, _size);
+   }
    drawOverlay(context, _origin, _size);
    drawBringBack(context, _origin, _size);
    handleMouse(context, _origin, _size, gizmo_hovered);

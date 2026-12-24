@@ -401,6 +401,10 @@ void SceneBounds::advance(const Scene& scene, const NodeLibrary& library, float 
 
    _scene_bounds.reset();
    _complete = (_signatures.size() == visits.size());
+   // the root holds the whole scene and is no object of its own, so it is not counted
+   _progress = {
+      static_cast<int>(_signatures.size()) - (_signatures.contains(scene.root().id) ? 1 : 0), static_cast<int>(visits.size()) - 1
+   };
    if (_complete)
    {
       ObjectBoundsMap unused;
@@ -491,6 +495,11 @@ bool SceneBounds::isComplete() const
    return _complete;
 }
 
+SceneBounds::Progress SceneBounds::progress() const
+{
+   return _progress;
+}
+
 void SceneBounds::clear()
 {
    for (auto& job : _jobs)
@@ -503,4 +512,5 @@ void SceneBounds::clear()
    _all.clear();
    _signatures.clear();
    _scene_bounds.reset();
+   _progress = {};
 }
