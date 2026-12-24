@@ -46,6 +46,7 @@ const char* iconFor(const std::string& id)
       {"link", ICON_FA_LINK},
       {"arc", ICON_FA_CIRCLE_NOTCH},
       {"outline", ICON_FA_DRAW_POLYGON},
+      {"text", ICON_FA_FONT},
       {"skeleton", ICON_FA_CIRCLE_NODES},
    };
    const auto it = icons.find(id);

@@ -11,6 +11,7 @@ int componentCount(ParameterType type)
    {
       case ParameterType::Float:
       case ParameterType::Bool:
+      case ParameterType::Text:
          return 1;
       case ParameterType::Vec2:
          return 2;
@@ -36,6 +37,7 @@ const char* glslTypeName(ParameterType type)
       case ParameterType::Bool:
       case ParameterType::Points:
       case ParameterType::Balls:
+      case ParameterType::Text:
          return "int";
    }
    return "float";

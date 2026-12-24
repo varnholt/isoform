@@ -233,6 +233,11 @@ writes the shader.
   with a rounding radius (0 is sharp). A rounded corner's arc lies inside the corner and does not reach
   the point. Edit points draws the outline the surface follows as a bright line, the points' polygon
   thin. For Revolve, x is the distance from the axis and y the height.
+- **Text.** The Text profile writes its text in Inter Bold (an open font built into Isoform), with the
+  letter height of the capitals, extra spacing and left, centred or right alignment. Type the text in the
+  Modify panel; a new line starts a second line. Letters with holes (A, o, 8) come out right, and with
+  Extrude on the stack the text is solid and exports to STL like any other shape. In a scene file it is
+  `{"type": "text", "values": {"text": "Isoform", "size": 10}}`, so scripts and agents can write it too.
 - **Profile plane.** A profile is drawn on XY (flat), XZ (upright, as the Front view shows it) or YZ
   (upright, as the Left view shows it): "Draw on" in the Create panel for new ones, "Profile plane" in
   the Modify panel's transform for existing ones. It sets the rotation. Extrude grows from the plane,
