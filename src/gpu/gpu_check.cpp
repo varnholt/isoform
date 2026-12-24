@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <string>
+#include "gpu/glversion.h"
 
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
@@ -23,8 +24,6 @@
 
 namespace
 {
-constexpr int gl_major = 4;
-constexpr int gl_minor = 5;
 
 struct Check
 {
@@ -71,14 +70,14 @@ int main(int argc, char** argv)
       return EXIT_FAILURE;
    }
    glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
-   glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, gl_major);
-   glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, gl_minor);
+   glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, glversion::major());
+   glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, glversion::minor());
    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
    glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
    auto* window = glfwCreateWindow(gpucheck::image_width, gpucheck::image_height, "gpu check", nullptr, nullptr);
    if (window == nullptr)
    {
-      std::printf("no OpenGL %d.%d core context\n", gl_major, gl_minor);
+      std::printf("no OpenGL %d.%d core context\n", glversion::major(), glversion::minor());
       glfwTerminate();
       return EXIT_FAILURE;
    }

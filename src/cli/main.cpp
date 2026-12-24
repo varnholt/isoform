@@ -1,6 +1,6 @@
 // isoform_cli: works with scene files without the editor window, e.g. for scripts and agents.
 //   isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--cost] [--exact]
-//      [--matcap <name>] [--matcap-tint] [--json]
+//      [--matcap <name>] [--matcap-tint] [--gl 41] [--json]
 //   isoform_cli export <scene> --out <file.stl> [--resolution 0.5] [--json]
 //   isoform_cli sculpt <scene> --part <id> --out <scene> [--resolution <mm>] [brush options and strokes, see usage_text]
 //   isoform_cli shadowbox [<scene>] --out <scene> [--front ...] [--side ...] [--top ...] [--at x,y,z] [--json]
@@ -34,6 +34,7 @@
 #include <vector>
 #include "core/revolvemesh.h"
 #include "core/surfacenets.h"
+#include "gpu/glversion.h"
 
 #include "asset/uvobjwriter.h"
 #include "cli/animationcommands.h"
@@ -167,7 +168,15 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
    {
       const std::string argument = argv[i];
       const auto has_value = (i + 1) < argc;
-      if ((argument == "--out") && has_value)
+      if ((argument == "--gl") && has_value)
+      {
+         // "--gl 41" renders with OpenGL 4.1 core, as on macOS; must come before the first context is made
+         if (std::string_view(argv[++i]) == "41")
+         {
+            glversion::forcePortable();
+         }
+      }
+      else if ((argument == "--out") && has_value)
       {
          arguments.out = argv[++i];
       }
