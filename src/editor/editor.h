@@ -71,6 +71,11 @@ public:
    /// \brief writes settings.json next to the program.
    void saveSettings();
 
+   /// \brief writes a copy of the open scene into folder, under the scene's file name, without changing which file
+   /// the scene belongs to; e.g. to keep it when the browser page loses its graphics.
+   /// \return the file written, or nothing when it could not be written
+   std::optional<std::filesystem::path> saveSceneCopy(const std::filesystem::path& folder);
+
 private:
    enum class PendingAction
    {

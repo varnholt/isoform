@@ -2,6 +2,7 @@
 #define BROWSERFILES_H
 
 #include <filesystem>
+#include <functional>
 #include <optional>
 
 #include "editor/filedialog.h"
@@ -23,6 +24,13 @@ std::filesystem::path downloadFolder();
 /// \brief downloads every file in the download folder that was written since its last download and has not
 /// changed for a frame; called once per frame.
 void offerSavedFiles();
+
+/// \brief writes the open scene into the given folder and returns the file, or nothing when it could not be written.
+using SceneKeeper = std::function<std::optional<std::filesystem::path>(const std::filesystem::path& folder)>;
+
+/// \brief sets what the page calls when its graphics context is lost, so it can keep the scene in browser storage
+/// and bring it back after a reload (see web/shell.html).
+void setSceneKeeper(SceneKeeper keeper);
 }  // namespace browserfiles
 
 #endif  // BROWSERFILES_H

@@ -30,8 +30,8 @@ constexpr float estimate_cap = 0.95f;
 
 namespace
 {
-/// \brief dims the view and draws the box: a line of text, a dim detail at the right and a bar. The bar fills to
-/// fraction when there is one, and sweeps otherwise.
+/// \brief dims the view and draws the box: a line of text, a dim detail on a line of its own below it (left out when
+/// empty) and a bar. The bar fills to fraction when there is one, and sweeps otherwise.
 void drawBox(
    const char* text,
    const char* detail,
@@ -45,9 +45,13 @@ void drawBox(
    draw->AddRectFilled({origin.x, origin.y}, {origin.x + size.x, origin.y + size.y}, theme::color(theme::app_background, dim_alpha));
 
    const float padding = theme::px(box_padding);
-   const float width = std::min(theme::px(box_width), size.x - 2.0f * padding);
+   const bool has_detail = (detail != nullptr) && (detail[0] != '\0');
+   // the box grows with the text, so a larger text size still fits
+   const float text_width = std::max(ImGui::CalcTextSize(text).x, has_detail ? ImGui::CalcTextSize(detail).x : 0.0f);
+   const float width = std::min(std::max(theme::px(box_width), text_width + 2.0f * padding), size.x - 2.0f * padding);
    const float line = ImGui::GetTextLineHeight();
-   const float height = padding * 2.0f + line + theme::px(bar_gap) + theme::px(bar_height);
+   const float text_height = has_detail ? (line + ImGui::GetTextLineHeightWithSpacing()) : line;
+   const float height = padding * 2.0f + text_height + theme::px(bar_gap) + theme::px(bar_height);
    const ImVec2 box_min{origin.x + (size.x - width) * 0.5f, origin.y + (size.y - height) * 0.5f};
    const ImVec2 box_max{box_min.x + width, box_min.y + height};
    draw->AddRectFilled(box_min, box_max, theme::color(theme::raised_background, box_alpha), theme::px(box_rounding));
@@ -55,10 +59,14 @@ void drawBox(
 
    const ImVec2 text_position{box_min.x + padding, box_min.y + padding};
    draw->AddText(text_position, ImGui::GetColorU32(theme::text), text);
-   const float detail_width = ImGui::CalcTextSize(detail).x;
-   draw->AddText({box_max.x - padding - detail_width, text_position.y}, ImGui::GetColorU32(theme::text_dim), detail);
+   if (has_detail)
+   {
+      draw->AddText(
+         {text_position.x, text_position.y + ImGui::GetTextLineHeightWithSpacing()}, ImGui::GetColorU32(theme::text_dim), detail
+      );
+   }
 
-   const ImVec2 track_min{box_min.x + padding, text_position.y + line + theme::px(bar_gap)};
+   const ImVec2 track_min{box_min.x + padding, text_position.y + text_height + theme::px(bar_gap)};
    const ImVec2 track_max{box_max.x - padding, track_min.y + theme::px(bar_height)};
    const float track_width = track_max.x - track_min.x;
    const float rounding = theme::px(bar_height) * 0.5f;

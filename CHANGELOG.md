@@ -4,6 +4,13 @@
 
 ### Fixes
 
+- The browser page no longer goes blank when you move a part so that it
+  touches another (for example a tube into the example's box, or the ball
+  upward). Measuring the moved part made Chrome drop the page's graphics. If
+  the browser drops them anyway, the page now says so, keeps the scene and
+  brings it back after a reload.
+- The shader progress box shows its status and its note on separate lines,
+  and only mentions "the last version" when a model is actually shown.
 - The browser page waits for its service worker before it reloads itself on
   the first visit. Over a slow connection it could come back too early and
   never start.

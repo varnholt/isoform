@@ -198,6 +198,11 @@ void ViewportPanel::updateScene(EditorContext& context, bool gizmo_changed)
       _bake_scene = generated;
       _bake_wanted = !_measuring_opened_scene;
       _bake_after = ImGui::GetTime() + bake_settle_seconds;
+      _requested_model = !_measuring_opened_scene && !context.document.scene().root().children.empty();
+      if (!same_document)
+      {
+         _showing_model = false;
+      }
       if (!_renderer.requestScene(generated, same_document))
       {
          _scene_error = _renderer.compileError();
@@ -224,6 +229,7 @@ void ViewportPanel::updateScene(EditorContext& context, bool gizmo_changed)
       }
       if (*built)
       {
+         _showing_model = _requested_model;
          _scene_error = _generator_errors;
       }
       else
@@ -444,12 +450,18 @@ void ViewportPanel::drawContents(EditorContext& context)
    }
    acceptDrop(context);
    viewcube::draw(_cameras[_view], _origin, _size, _cube_dragged);
-   buildoverlay::draw(_renderer.sceneBuildProgress(), _origin, _size);
    if (_measuring_opened_scene && (_bounds != nullptr))
    {
       // a big scene takes a while; without a word the empty grid looks like a failed open (#168)
       const auto progress = _bounds->progress();
       buildoverlay::drawMeasuring(progress.measured, progress.total, static_cast<float>(ImGui::GetTime() - _opened_at), _origin, _size);
+   }
+   else
+   {
+      // one box at a time, and "the last version" only when the program in use shows a model (#217)
+      auto progress = _renderer.sceneBuildProgress();
+      progress.showing_previous = progress.showing_previous && _showing_model;
+      buildoverlay::draw(progress, _origin, _size);
    }
    drawOverlay(context, _origin, _size);
    drawBringBack(context, _origin, _size);

@@ -58,6 +58,10 @@ constexpr GLsizei storage_row_texels = 1024;
 constexpr int storage_row_shift = 10;                              // log2(storage_row_texels)
 constexpr GLsizeiptr storage_row_bytes = storage_row_texels * 16;  // a row of the widest element, a vec4
 constexpr GLenum GL_PIXEL_UNPACK_BUFFER = 0x88EC;
+constexpr GLenum GL_STREAM_READ = 0x88E1;
+constexpr GLenum GL_STREAM_COPY = 0x88E2;
+constexpr GLenum GL_STATIC_READ = 0x88E5;
+constexpr GLenum GL_STATIC_COPY = 0x88E6;
 #else
 // storage buffers are read as buffer textures from texture units after the ones the scene code uses (16 to 31 hold
 // sculpted objects); one unit per binding and element type
@@ -276,6 +280,25 @@ StorageTextures createStorageTextures()
 }
 
 #ifdef __EMSCRIPTEN__
+// Chrome keeps a copy of every buffer with a READ usage and refreshes it from the GPU some time after each fence. When
+// that happens while the buffer is the target of a transform feedback draw (the samplers write their results that way,
+// see capturePoints), Chrome gives up on the page's WebGL context and the editor goes blank (issue #216). The samplers
+// read their buffers once per fence anyway, so they lose nothing by being plain COPY buffers.
+GLenum webglUsage(GLenum usage)
+{
+   switch (usage)
+   {
+      case GL_STREAM_READ:
+         return GL_STREAM_COPY;
+      case GL_STATIC_READ:
+         return GL_STATIC_COPY;
+      case GL_DYNAMIC_READ:
+         return GL_DYNAMIC_COPY;
+      default:
+         return usage;
+   }
+}
+
 // copies a buffer's contents into its storage textures, one texel per element, unless they hold them already
 void copyIntoStorageTextures(GLuint buffer, const StorageTextures& textures)
 {
@@ -364,11 +387,12 @@ void GL_LOADER_CALL namedBufferData(GLuint buffer, GLsizeiptr size, const void* 
 #ifdef __EMSCRIPTEN__
    // whole rows, so the buffer can be copied into storage textures
    const auto rows = std::max<GLsizeiptr>(1, (size + storage_row_bytes - 1) / storage_row_bytes);
-   glBufferData(GL_COPY_WRITE_BUFFER, rows * storage_row_bytes, nullptr, usage);
+   glBufferData(GL_COPY_WRITE_BUFFER, rows * storage_row_bytes, nullptr, webglUsage(usage));
    if ((data != nullptr) && (size > 0))
    {
       glBufferSubData(GL_COPY_WRITE_BUFFER, 0, size, data);
    }
+   glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
    storage_copies[buffer].size = rows * storage_row_bytes;
    storageChanged(buffer);
 #else
@@ -381,6 +405,7 @@ void GL_LOADER_CALL namedBufferSubData(GLuint buffer, GLintptr offset, GLsizeipt
    glBindBuffer(GL_COPY_WRITE_BUFFER, buffer);
    glBufferSubData(GL_COPY_WRITE_BUFFER, offset, size, data);
 #ifdef __EMSCRIPTEN__
+   glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
    storageChanged(buffer);
 #endif
 }
@@ -389,6 +414,9 @@ void GL_LOADER_CALL getNamedBufferSubData(GLuint buffer, GLintptr offset, GLsize
 {
    glBindBuffer(GL_COPY_READ_BUFFER, buffer);
    glGetBufferSubData(GL_COPY_READ_BUFFER, offset, size, data);
+#ifdef __EMSCRIPTEN__
+   glBindBuffer(GL_COPY_READ_BUFFER, 0);
+#endif
 }
 
 void GL_LOADER_CALL copyNamedBufferSubData(GLuint source, GLuint target, GLintptr source_offset, GLintptr target_offset, GLsizeiptr size)
@@ -397,6 +425,8 @@ void GL_LOADER_CALL copyNamedBufferSubData(GLuint source, GLuint target, GLintpt
    glBindBuffer(GL_COPY_WRITE_BUFFER, target);
    glCopyBufferSubData(GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, source_offset, target_offset, size);
 #ifdef __EMSCRIPTEN__
+   glBindBuffer(GL_COPY_READ_BUFFER, 0);
+   glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
    storageChanged(target);
 #endif
 }
@@ -453,6 +483,7 @@ void* GL_LOADER_CALL mapNamedBufferRange(GLuint buffer, GLintptr offset, GLsizei
    copy.resize(static_cast<std::size_t>(length));
    glBindBuffer(GL_COPY_READ_BUFFER, buffer);
    glGetBufferSubData(GL_COPY_READ_BUFFER, offset, length, copy.data());
+   glBindBuffer(GL_COPY_READ_BUFFER, 0);
    return copy.data();
 #else
    glBindBuffer(GL_COPY_WRITE_BUFFER, buffer);
