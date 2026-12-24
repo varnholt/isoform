@@ -589,6 +589,7 @@ struct CollectedLight
    glm::vec3 position{0.0f};
    glm::vec3 direction{0.0f, 0.0f, -1.0f};  //!< the way the rays travel
    bool casts_shadow = false;               //!< only the first few shadow casters are kept, for speed
+   std::vector<const SceneObject*> chain;   //!< the objects from the root down to the light, which place it
 };
 
 constexpr auto max_shadow_lights = 2;
@@ -599,7 +600,8 @@ void collectLights(
    const glm::mat4& parent_matrix,
    bool parent_visible,
    std::vector<CollectedLight>& lights,
-   std::size_t& skipped
+   std::size_t& skipped,
+   std::vector<const SceneObject*>& chain
 )
 {
    const bool visible = parent_visible && object.visible;
@@ -607,6 +609,7 @@ void collectLights(
    {
       return;
    }
+   chain.push_back(&object);
    const glm::mat4 world = parent_matrix * object.transform.toParent();
    if (object.kind == SceneObject::Kind::Light)
    {
@@ -620,18 +623,22 @@ void collectLights(
          {
             collected.direction = glm::normalize(direction);
          }
+         collected.chain = chain;
          lights.push_back(collected);
       }
       else
       {
          ++skipped;
       }
-      return;
    }
-   for (const auto& child : object.children)
+   else
    {
-      collectLights(child, world, visible, lights, skipped);
+      for (const auto& child : object.children)
+      {
+         collectLights(child, world, visible, lights, skipped, chain);
+      }
    }
+   chain.pop_back();
 }
 
 /// \brief puts cast_shadows on the first shadow-casting lights only.
@@ -743,6 +750,20 @@ public:
          root_call->arguments = ", int(P[0])";
       }
 
+      std::vector<CollectedLight> lights;
+      std::size_t skipped_lights = 0;
+      std::vector<const SceneObject*> chain;
+      collectLights(root, glm::mat4(1.0f), true, lights, skipped_lights, chain);
+      if (skipped_lights > 0)
+      {
+         _warnings.push_back(
+            std::to_string(skipped_lights) + " light(s) are left out: a scene shines with at most " + std::to_string(Light::max_in_scene) +
+            " lights"
+         );
+      }
+      limitShadowLights(lights);
+      // before the animation code is put together: moving lights add tracks to it
+      const auto light_code = lightCode(lights);
       std::string code;
       if (_binding == ParameterBinding::Live)
       {
@@ -766,18 +787,7 @@ public:
       code += animationCode();
       code += libraryCode();
       code += _volume_declarations;
-      std::vector<CollectedLight> lights;
-      std::size_t skipped_lights = 0;
-      collectLights(root, glm::mat4(1.0f), true, lights, skipped_lights);
-      if (skipped_lights > 0)
-      {
-         _warnings.push_back(
-            std::to_string(skipped_lights) + " light(s) are left out: a scene shines with at most " + std::to_string(Light::max_in_scene) +
-            " lights"
-         );
-      }
-      limitShadowLights(lights);
-      code += lightCode(lights);
+      code += light_code;
       const auto kinds = templateNumbers();
       for (const auto& [slot, name] : _kind_fixups)
       {
@@ -1066,7 +1076,9 @@ private:
                  "P[b + 10], P[b + 11], P[b + 12], P[b + 13], P[b + 14], P[b + 15] > 0.0);\n}\n\n";
          return code;
       }
-      code += "const SceneLight SCENE_LIGHTS[" + std::to_string(std::max<std::size_t>(lights.size(), 1)) + "] = SceneLight[" +
+      const auto moving = animateLightsCode(lights);
+      code += std::string(moving.empty() ? "const " : "") + "SceneLight SCENE_LIGHTS[" +
+              std::to_string(std::max<std::size_t>(lights.size(), 1)) + "] = SceneLight[" +
               std::to_string(std::max<std::size_t>(lights.size(), 1)) + "](\n";
       if (lights.empty())
       {
@@ -1084,8 +1096,56 @@ private:
                  (light.casts_shadow ? "true" : "false") + ")" + ((i + 1 < lights.size()) ? ",\n" : "\n");
       }
       code += ");\n\n";
+      code += moving;
       code += "SceneLight sceneLight(int i)\n{\n   return SCENE_LIGHTS[i];\n}\n\n";
       return code;
+   }
+
+   /// \brief in animated code: animateLights(), which moves the lights that tracks drive (their own transform, a group's
+   /// around them, or their colour) to the scene time; empty when every light stands still.
+   std::string animateLightsCode(const std::vector<CollectedLight>& lights)
+   {
+      if (_animation == nullptr)
+      {
+         return {};
+      }
+      std::string body;
+      for (std::size_t i = 0; i < lights.size(); ++i)
+      {
+         const auto& light = lights[i];
+         const auto moves =
+            std::any_of(light.chain.begin(), light.chain.end(), [&](const SceneObject* object) { return transformAnimated(*object); });
+         const auto light_id = light.chain.back()->id;
+         const auto color = trackValue(light_id, "light.color");
+         const auto at = "   SCENE_LIGHTS[" + std::to_string(i) + "].";
+         if (moves)
+         {
+            // the world-to-light matrix is the light's own inverse first, then its parents' up to the root
+            std::string inverse;
+            for (auto object = light.chain.rbegin(); object != light.chain.rend(); ++object)
+            {
+               const auto& transform = (*object)->transform;
+               const auto step = transformAnimated(**object)
+                                    ? animatedInverse(**object)
+                                    : ("inverseTransform(" + vec3Literal(transform.position) + ", " +
+                                       vec3Literal(transform.rotation_degrees) + ", " + vec3Literal(transform.scale) + ")");
+               inverse += (inverse.empty() ? "" : " * ") + step;
+            }
+            body += "   {\n      mat4 world = inverse(" + inverse + ");\n";
+            body += "   " + at + "position = world[3].xyz;\n";
+            body += "   " + at + "direction = normalize((world * vec4(0.0, 0.0, -1.0, 0.0)).xyz);\n   }\n";
+         }
+         if (color)
+         {
+            body += at + "color = max(" + *color + ", vec3(0.0));\n";
+         }
+      }
+      if (body.empty())
+      {
+         return {};
+      }
+      _animated_lights = true;
+      return "void animateLights()\n{\n" + body + "}\n\n";
    }
 
    /// \brief returns the helpers that read point lists: from P[] in Live mode, from a constant array in Baked mode.
@@ -1453,7 +1513,7 @@ private:
    }
 
    /// \brief returns the call arguments of a node. object_id and node ("shape", "operation", "modifier.<index>") say
-   /// which animation tracks drive its parameters in animated code; materials are never animated.
+   /// which animation tracks drive its parameters in animated code.
    NodeCall makeCall(const NodeType& type, const NodeInstance& instance, int object_id = -1, const std::string& node = {})
    {
       markUsed(type);
@@ -1494,6 +1554,10 @@ private:
       else if (spec.type == ParameterType::Vec2)
       {
          expression += ".xy";
+      }
+      if (spec.type == ParameterType::Bool)
+      {
+         return "int(" + value + ".x > 0.5)";  // the editor's rule too (animation::apply)
       }
       return (spec.unit == ParameterUnit::Angle) ? ("radians(" + expression + ")") : expression;
    }
@@ -1645,7 +1709,10 @@ private:
          code += pose_link_code;
       }
       code += _animation_functions + _animation_globals + "\n";
-      code += "void animateScene(float t)\n{\n" + _animate_tracks + _animate_derived + "}\n\n";
+      // the lights are declared later, so animateScene() reaches them through a prototype
+      code += _animated_lights ? "void animateLights();\n\n" : "";
+      code += "void animateScene(float t)\n{\n" + _animate_tracks + _animate_derived + (_animated_lights ? "   animateLights();\n" : "") +
+              "}\n\n";
       return code;
    }
 
@@ -2569,7 +2636,8 @@ private:
             continue;
          }
          const auto layer_info = info(layer.space);
-         auto look_call = entryFunctionName(*look_type, "material") + "(" + layer_info + makeCall(*look_type, layer.look).arguments + ")";
+         auto look_call = entryFunctionName(*look_type, "material") + "(" + layer_info +
+                          makeCall(*look_type, layer.look, object.id, "material." + std::to_string(i)).arguments + ")";
          std::string alpha;
          const auto& im = layer.image;
          if (im.bytes)
@@ -2670,6 +2738,7 @@ private:
    std::string _animate_tracks;       //!< animateScene(): the track values first
    std::string _animate_derived;      //!< then the matrices, scales and poses built from them
    bool _animated_point_lists = false;
+   bool _animated_lights = false;      //!< animated code: animateScene() calls animateLights()
    std::string _world_to_parent_code;  //!< animated code inside a moving group: _world_to_parent as GLSL, else empty
    // filled lazily while names are handed out, also from const code paths; argument order must not matter
    mutable std::map<std::string, const NodeType*> _used_types;  //!< sorted by id, so the code order depends on structure only

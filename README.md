@@ -194,7 +194,10 @@ at 0 s, so the change plays from the start. A change without a key is lost when 
 as in 3ds Max with Auto Key off. Delete key removes the selected object's keys at the shown time.
 The list next to it picks how the object moves between keys: smooth eases in and out, linear keeps
 an even speed, step jumps. Length and Loop set how long the animation runs and whether it starts
-again. Keys are saved in the scene file.
+again. Keys are saved in the scene file. Material values (colour, roughness, ...), on/off switches
+(they flip halfway between keys) and a light's place, turn and colour can be keyed too; the
+Shadertoy export plays all of them. `examples/light_orbit.isoform` and
+`examples/material_switches.isoform` show this.
 
 A Skeleton can be posed. In Edit balls, switch to Pose and drag a ball: it swings about its parent,
 and everything hanging from it follows. The ball list shows the picked ball's Joint turn, and Clear
