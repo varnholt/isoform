@@ -39,9 +39,6 @@ glm::mat4 parentWorldMatrix(const Scene& scene, int id);
 /// \brief changes the object's transform so its world matrix becomes the given one.
 void setWorldMatrix(Scene& scene, int id, const glm::mat4& world);
 
-/// \brief splits a matrix into position, rotation (X, then Y, then Z, in degrees) and scale.
-Transform decompose(const glm::mat4& matrix);
-
 /// \brief creates a primitive at a world position. It goes after the selected shape in its group, into a
 /// selected group, or at the end of the scene, and becomes the selection.
 /// \return the new object id, or 0 when the library has no matching operation

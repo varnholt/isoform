@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <functional>
 #include <glm/gtc/matrix_transform.hpp>
-#include <glm/gtx/euler_angles.hpp>
 #include <map>
 #include <string>
 
@@ -237,28 +236,6 @@ glm::mat4 parentWorldMatrix(const Scene& scene, int id)
    return scene.worldMatrix(parent->id);
 }
 
-Transform decompose(const glm::mat4& matrix)
-{
-   Transform transform;
-   transform.position = glm::vec3(matrix[3]);
-   glm::mat3 rotation(matrix);
-   for (int axis = 0; axis < 3; ++axis)
-   {
-      transform.scale[axis] = glm::length(rotation[axis]);
-      if (transform.scale[axis] > 0.0f)
-      {
-         rotation[axis] /= transform.scale[axis];
-      }
-   }
-   // Transform applies X, then Y, then Z, so the rotation is Rz * Ry * Rx.
-   float z = 0.0f;
-   float y = 0.0f;
-   float x = 0.0f;
-   glm::extractEulerAngleZYX(glm::mat4(rotation), z, y, x);
-   transform.rotation_degrees = glm::degrees(glm::vec3(x, y, z));
-   return transform;
-}
-
 void setWorldMatrix(Scene& scene, int id, const glm::mat4& world)
 {
    SceneObject* object = scene.find(id);
@@ -266,7 +243,7 @@ void setWorldMatrix(Scene& scene, int id, const glm::mat4& world)
    {
       return;
    }
-   object->transform = decompose(glm::inverse(parentWorldMatrix(scene, id)) * world);
+   object->transform = Transform::fromMatrix(glm::inverse(parentWorldMatrix(scene, id)) * world);
 }
 
 int createShape(

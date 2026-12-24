@@ -37,6 +37,9 @@ struct Transform
 
    /// \brief returns the matrix from this object's space to its parent's space.
    glm::mat4 toParent() const;
+
+   /// \brief the position, rotation and scale of a matrix without shear; the inverse of toParent().
+   static Transform fromMatrix(const glm::mat4& matrix);
 };
 
 /// \brief one layer of a shape's material stack: a look from library/materials, shown where its mask says.
