@@ -53,7 +53,7 @@ jobs:
   pages:
     # publishes the browser page of main on GitHub Pages once the repository variable
     # PUBLISH_BROWSER_PAGE is true (and Pages is set to deploy from GitHub Actions)
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PUBLISH_BROWSER_PAGE == 'true'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && vars.PUBLISH_BROWSER_PAGE == 'true'
     needs: wasm
     runs-on: ubuntu-latest
     concurrency: pages
