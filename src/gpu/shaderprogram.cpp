@@ -39,10 +39,10 @@ bool ShaderProgram::buildGraphics(
    return build.finish(*this, log);
 }
 
-bool ShaderProgram::buildCompute(const std::vector<std::string_view>& compute, std::string& log)
+bool ShaderProgram::buildCompute(const std::vector<std::string_view>& compute, std::string& log, const std::vector<const char*>& feedback)
 {
    ProgramBuild build;
-   build.startCompute(compute);
+   build.startCompute(compute, feedback);
    return build.finish(*this, log);
 }
 

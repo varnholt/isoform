@@ -13,16 +13,17 @@ namespace glversion
 {
 bool isPortable()
 {
-#ifdef __EMSCRIPTEN__
-   // WebGL 2 has neither storage buffers nor compute shaders either
+#if defined(__APPLE__) || defined(__EMSCRIPTEN__)
+   // macOS offers nothing newer; WebGL 2 lacks the same parts
    return true;
-#endif
+#else
    static const bool portable = []
    {
       const auto* value = std::getenv(environment_variable);
       return (value != nullptr) && (std::strcmp(value, portable_value) == 0);
    }();
    return portable;
+#endif
 }
 
 #ifdef __EMSCRIPTEN__

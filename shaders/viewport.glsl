@@ -3,7 +3,10 @@
 
 // samples after the first are drawn only where they can still change the picture (see RefinementMask): the stencil
 // test then skips the other pixels before they are shaded, which the shader's buffer writes would otherwise prevent
+// (OpenGL 4.1 has neither the qualifier nor buffer writes, so the test comes early there anyway)
+#ifndef ISOFORM_GL41
 layout(early_fragment_tests) in;
+#endif
 
 layout(location = 0) out vec4 out_color;
 layout(location = 1) out vec4 out_pick;  // x: object id (-1 for none), y: distance along the ray in millimetres (-1 for none)
@@ -29,19 +32,25 @@ layout(binding = 12) uniform sampler2D u_first_pick;  // the first sample's pick
 // 1: a smoothing sample shaded for the listed pixels only: the fragment at place i of the image, row by row, shades
 // the pixel at place i of the list (see RefinementMask), and the pick target is not written
 uniform int u_listed;
+// OpenGL 4.1 makes no list (see RefinementMask), so u_listed stays 0 there
+#ifndef ISOFORM_GL41
 layout(std430, binding = 2) readonly buffer RefinementList
 {
    uint refine_count;
    uint refine_unused[3];
    uint refine_pixels[];  // x in the low 16 bits, y in the high ones
 };
+#endif
 
 // Counts the model's pixels whose shading came out NaN or infinite. Only a wrongly compiled program does that, and the
 // GL reports nothing then, so the renderer reads this count to tell the user instead of showing a black model.
+// OpenGL 4.1 has no buffer writes: the pixels are still marked, but not counted.
+#ifndef ISOFORM_GL41
 layout(std430, binding = 1) buffer ShadingFailures
 {
    uint shading_failures;
 };
+#endif
 
 const float NO_HIT = -1.0;
 
@@ -271,6 +280,7 @@ void main()
 {
    // the pixel this fragment shades: its own, or the listed one (see u_listed)
    vec2 fragment = gl_FragCoord.xy;
+#ifndef ISOFORM_GL41
    if (u_listed != 0)
    {
       uint place = uint(gl_FragCoord.y) * uint(u_resolution.x) + uint(gl_FragCoord.x);
@@ -283,6 +293,7 @@ void main()
       uint pixel = refine_pixels[place];
       fragment = vec2(float(pixel & 0xFFFFu), float(pixel >> 16)) + 0.5;
    }
+#endif
 
    // the ray runs from the near plane to the far plane through this pixel; works for perspective and orthographic
    vec3 ro;
@@ -371,7 +382,9 @@ void main()
       }
       if (!isFinite(n) || !isFinite(lit) || !isFinite(behind))
       {
+#ifndef ISOFORM_GL41
          atomicAdd(shading_failures, 1u);
+#endif
          color = SHADING_FAILURE_COLOR;
       }
       if ((id == u_hovered_id) && (id != u_selected_id))

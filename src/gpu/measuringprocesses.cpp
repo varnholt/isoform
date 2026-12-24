@@ -149,6 +149,7 @@ int MeasuringProcesses::runHelper()
       glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, glversion::major());
       glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, glversion::minor());
       glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+      glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
       glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
       window = glfwCreateWindow(1, 1, "Measuring", nullptr, nullptr);
    }

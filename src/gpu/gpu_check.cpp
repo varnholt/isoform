@@ -29,15 +29,16 @@ struct Check
 {
    const char* name;
    bool (*run)(const gpucheck::CheckContext& context);
+   bool needs_compute = false;  //!< skipped on the OpenGL 4.1 path, which has no compute shaders or buffer writes
 };
 
 constexpr Check checks[] = {
-   {"Worker compile", gpucheck::checkWorker},
-   {"Worker cancellation", gpucheck::checkCancelledWorker},
+   {"Worker compile", gpucheck::checkWorker, true},
+   {"Worker cancellation", gpucheck::checkCancelledWorker, true},
    {"Bounds worker", gpucheck::checkBoundsWorker},
    {"Library compiles", gpucheck::checkLibraryCompiles},
    {"Viewport", gpucheck::checkViewport},
-   {"Shading failures", gpucheck::checkShadingFailures},
+   {"Shading failures", gpucheck::checkShadingFailures, true},
    {"Glass grid", gpucheck::checkGlassGrid},
    {"Volume slabs", gpucheck::checkVolumeSlabs},
    {"Mesh", gpucheck::checkMesh},
@@ -106,6 +107,11 @@ int main(int argc, char** argv)
    auto ok = true;
    for (const Check& check : checks)
    {
+      if (check.needs_compute && glversion::isPortable())
+      {
+         std::printf("%s skipped: needs OpenGL 4.3 or newer\n", check.name);
+         continue;
+      }
       const bool passed = check.run(context);
       std::printf("%s %s\n", check.name, passed ? "passed" : "failed");
       ok = ok && passed;

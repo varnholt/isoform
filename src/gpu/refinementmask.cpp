@@ -31,7 +31,12 @@ bool RefinementMask::buildPrograms(Programs& programs, std::string& error)
          {glversion::glslHeader(), embeddedText("shaders/fullscreen.glsl")}, {glversion::glslHeader(), embeddedText(fragment)}, error
       );
    };
-   return build(programs.mark, "shaders/refinementmask.glsl") && build(programs.resolve, "shaders/refinementresolve.glsl") &&
+   if (!build(programs.mark, "shaders/refinementmask.glsl") || !build(programs.resolve, "shaders/refinementresolve.glsl"))
+   {
+      return false;
+   }
+   // listing needs a compute shader: on OpenGL 4.1 the marked pixels are always shaded in place
+   return glversion::isPortable() ||
           programs.list.buildCompute({glversion::glslHeader(), embeddedText("shaders/refinementlist.glsl")}, error);
 }
 
@@ -44,8 +49,11 @@ void RefinementMask::resize(unsigned int scene_framebuffer, const glm::ivec2& si
    release();
    glCreateTextures(GL_TEXTURE_2D, 1, &_stencil);
    glTextureStorage2D(_stencil, 1, GL_DEPTH24_STENCIL8, size.x, size.y);
-   // the list is made from the stencil, read as a texture
-   glTextureParameteri(_stencil, GL_DEPTH_STENCIL_TEXTURE_MODE, static_cast<GLint>(GL_STENCIL_INDEX));
+   // the list is made from the stencil, read as a texture (OpenGL 4.3; 4.1 makes no list)
+   if (!glversion::isPortable())
+   {
+      glTextureParameteri(_stencil, GL_DEPTH_STENCIL_TEXTURE_MODE, static_cast<GLint>(GL_STENCIL_INDEX));
+   }
    glTextureParameteri(_stencil, GL_TEXTURE_MIN_FILTER, static_cast<GLint>(GL_NEAREST));
    glTextureParameteri(_stencil, GL_TEXTURE_MAG_FILTER, static_cast<GLint>(GL_NEAREST));
    glCreateTextures(GL_TEXTURE_2D, 1, &_first_color);
@@ -107,6 +115,10 @@ void RefinementMask::narrow(const Programs& programs, unsigned int scene_color, 
    drawPass(programs.mark, (samples == settling_samples) ? 1 : 2, GL_ZERO);
    glBindTextureUnit(scene_pick_unit, 0);
    glBindTextureUnit(first_color_unit, 0);
+   if (glversion::isPortable())
+   {
+      return;
+   }
    listMarked(programs);
    _listed = true;
 }
