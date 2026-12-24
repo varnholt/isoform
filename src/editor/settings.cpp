@@ -140,9 +140,22 @@ void Settings::save(const std::filesystem::path& path) const
    file << json.dump(3) << '\n';
 }
 
+std::filesystem::path programFolder()
+{
+#ifdef _WIN32
+   wchar_t buffer[MAX_PATH] = {};
+   const DWORD length = GetModuleFileNameW(nullptr, buffer, MAX_PATH);
+   if ((length > 0) && (length < MAX_PATH))
+   {
+      return std::filesystem::path(buffer).parent_path();
+   }
+#endif
+   return std::filesystem::current_path();
+}
+
 std::filesystem::path settingsFolder()
 {
-#if defined(__APPLE__)
+#ifdef __APPLE__
    if (const char* home = std::getenv("HOME"); (home != nullptr) && (*home != '\0'))
    {
       const auto folder = std::filesystem::path(home) / "Library" / "Application Support" / "Isoform";
@@ -153,13 +166,6 @@ std::filesystem::path settingsFolder()
          return folder;
       }
    }
-#elif defined(_WIN32)
-   wchar_t buffer[MAX_PATH] = {};
-   const DWORD length = GetModuleFileNameW(nullptr, buffer, MAX_PATH);
-   if ((length > 0) && (length < MAX_PATH))
-   {
-      return std::filesystem::path(buffer).parent_path();
-   }
 #endif
-   return std::filesystem::current_path();
+   return programFolder();
 }
