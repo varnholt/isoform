@@ -108,6 +108,7 @@ constexpr std::array<StorageElement, 4> storage_elements = {{
    X(void, glBindBuffer, (GLenum target, GLuint buffer))                                                                  \
    X(void, glBufferData, (GLenum target, GLsizeiptr size, const void* data, GLenum usage))                                \
    X(void, glBufferSubData, (GLenum target, GLintptr offset, GLsizeiptr size, const void* data))                          \
+   X(void, glCopyBufferSubData, (GLenum, GLenum, GLintptr, GLintptr, GLsizeiptr))                                         \
    X(void, glGenFramebuffers, (GLsizei count, GLuint * framebuffers))                                                     \
    X(void, glDrawBuffers, (GLsizei count, const GLenum* buffers))                                                         \
    X(void, glReadBuffer, (GLenum mode))                                                                                   \
@@ -388,6 +389,52 @@ void GL_LOADER_CALL getNamedBufferSubData(GLuint buffer, GLintptr offset, GLsize
 {
    glBindBuffer(GL_COPY_READ_BUFFER, buffer);
    glGetBufferSubData(GL_COPY_READ_BUFFER, offset, size, data);
+}
+
+void GL_LOADER_CALL copyNamedBufferSubData(GLuint source, GLuint target, GLintptr source_offset, GLintptr target_offset, GLsizeiptr size)
+{
+   glBindBuffer(GL_COPY_READ_BUFFER, source);
+   glBindBuffer(GL_COPY_WRITE_BUFFER, target);
+   glCopyBufferSubData(GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, source_offset, target_offset, size);
+#ifdef __EMSCRIPTEN__
+   storageChanged(target);
+#endif
+}
+
+// fills a buffer range with one element, repeated; without data the range becomes zero
+void GL_LOADER_CALL
+clearNamedBufferSubData(GLuint buffer, GLenum format, GLintptr offset, GLsizeiptr size, GLenum data_format, GLenum type, const void* data)
+{
+   (void)format;
+   constexpr GLenum GL_RG_FORMAT = 0x8227;
+   constexpr GLenum GL_RG_INTEGER_FORMAT = 0x8228;
+   constexpr GLenum GL_RGB_FORMAT = 0x1907;
+   constexpr GLenum GL_RGB_INTEGER_FORMAT = 0x8D98;
+   constexpr GLenum GL_UNSIGNED_BYTE_TYPE = 0x1401;
+   std::size_t components = 4;
+   if ((data_format == GL_RED) || (data_format == GL_RED_INTEGER_FORMAT))
+   {
+      components = 1;
+   }
+   else if ((data_format == GL_RG_FORMAT) || (data_format == GL_RG_INTEGER_FORMAT))
+   {
+      components = 2;
+   }
+   else if ((data_format == GL_RGB_FORMAT) || (data_format == GL_RGB_INTEGER_FORMAT))
+   {
+      components = 3;
+   }
+   const std::size_t element = components * ((type == GL_UNSIGNED_BYTE_TYPE) ? 1 : 4);
+   std::vector<std::byte> fill(static_cast<std::size_t>(size));
+   if (data != nullptr)
+   {
+      const auto* pattern = static_cast<const std::byte*>(data);
+      for (std::size_t at = 0; at < fill.size(); ++at)
+      {
+         fill[at] = pattern[at % element];
+      }
+   }
+   namedBufferSubData(buffer, offset, size, fill.data());
 }
 
 void GL_LOADER_CALL namedBufferStorage(GLuint buffer, GLsizeiptr size, const void* data, GLbitfield flags)
@@ -1124,6 +1171,8 @@ bool install(std::string& missing)
    ::glNamedBufferData = namedBufferData;
    ::glNamedBufferSubData = namedBufferSubData;
    ::glGetNamedBufferSubData = getNamedBufferSubData;
+   ::glCopyNamedBufferSubData = copyNamedBufferSubData;
+   ::glClearNamedBufferSubData = clearNamedBufferSubData;
    ::glNamedBufferStorage = namedBufferStorage;
    ::glMapNamedBufferRange = mapNamedBufferRange;
    ::glBindBufferBase = bindBufferBaseOrStorage;
