@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <optional>
 
 #include "editor/theme.h"
 
@@ -27,26 +28,21 @@ constexpr float sweep_period_seconds = 1.6f;
 constexpr float estimate_cap = 0.95f;
 }  // namespace
 
-void buildoverlay::draw(const SceneBuildProgress& progress, const glm::vec2& origin, const glm::vec2& size)
+namespace
 {
-   if (!progress.building || (progress.seconds < show_after_seconds))
-   {
-      return;
-   }
+/// \brief dims the view and draws the box: a line of text, a dim detail at the right and a bar. The bar fills to
+/// fraction when there is one, and sweeps otherwise.
+void drawBox(
+   const char* text,
+   const char* detail,
+   std::optional<float> fraction,
+   float seconds,
+   const glm::vec2& origin,
+   const glm::vec2& size
+)
+{
    ImDrawList* draw = ImGui::GetWindowDrawList();
    draw->AddRectFilled({origin.x, origin.y}, {origin.x + size.x, origin.y + size.y}, theme::color(theme::app_background, dim_alpha));
-
-   char text[64];
-   std::snprintf(text, sizeof(text), "Compiling shaders...  %d s", static_cast<int>(progress.seconds));
-   char detail[64];
-   if (progress.expected_seconds.has_value())
-   {
-      std::snprintf(detail, sizeof(detail), "about %d s", static_cast<int>(std::ceil(*progress.expected_seconds)));
-   }
-   else
-   {
-      std::snprintf(detail, sizeof(detail), "%s", progress.showing_previous ? "showing the last version" : "");
-   }
 
    const float padding = theme::px(box_padding);
    const float width = std::min(theme::px(box_width), size.x - 2.0f * padding);
@@ -70,14 +66,14 @@ void buildoverlay::draw(const SceneBuildProgress& progress, const glm::vec2& ori
 
    float from = 0.0f;
    float to = 0.0f;
-   if (progress.expected_seconds.has_value() && (*progress.expected_seconds > 0.0f))
+   if (fraction.has_value())
    {
-      to = std::min(progress.seconds / *progress.expected_seconds, estimate_cap);
+      to = std::clamp(*fraction, 0.0f, 1.0f);
    }
    else
    {
       // a segment sliding in from the left and out at the right, clipped to the track
-      const float phase = std::fmod(progress.seconds, sweep_period_seconds) / sweep_period_seconds;
+      const float phase = std::fmod(seconds, sweep_period_seconds) / sweep_period_seconds;
       from = std::clamp(phase * (1.0f + sweep_share) - sweep_share, 0.0f, 1.0f);
       to = std::clamp(phase * (1.0f + sweep_share), 0.0f, 1.0f);
    }
@@ -87,4 +83,43 @@ void buildoverlay::draw(const SceneBuildProgress& progress, const glm::vec2& ori
       ImGui::GetColorU32(theme::accent),
       rounding
    );
+}
+}  // namespace
+
+void buildoverlay::draw(const SceneBuildProgress& progress, const glm::vec2& origin, const glm::vec2& size)
+{
+   if (!progress.building || (progress.seconds < show_after_seconds))
+   {
+      return;
+   }
+   char text[64];
+   std::snprintf(text, sizeof(text), "Compiling shaders...  %d s", static_cast<int>(progress.seconds));
+   char detail[64];
+   std::optional<float> fraction;
+   if (progress.expected_seconds.has_value())
+   {
+      std::snprintf(detail, sizeof(detail), "about %d s", static_cast<int>(std::ceil(*progress.expected_seconds)));
+      if (*progress.expected_seconds > 0.0f)
+      {
+         fraction = std::min(progress.seconds / *progress.expected_seconds, estimate_cap);
+      }
+   }
+   else
+   {
+      std::snprintf(detail, sizeof(detail), "%s", progress.showing_previous ? "showing the last version" : "");
+   }
+   drawBox(text, detail, fraction, progress.seconds, origin, size);
+}
+
+void buildoverlay::drawMeasuring(int measured, int total, float seconds, const glm::vec2& origin, const glm::vec2& size)
+{
+   if ((total <= 0) || (seconds < show_after_seconds))
+   {
+      return;
+   }
+   char text[64];
+   std::snprintf(text, sizeof(text), "Measuring objects...  %d s", static_cast<int>(seconds));
+   char detail[64];
+   std::snprintf(detail, sizeof(detail), "%d of %d", measured, total);
+   drawBox(text, detail, static_cast<float>(measured) / static_cast<float>(total), seconds, origin, size);
 }

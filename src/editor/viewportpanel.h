@@ -129,6 +129,7 @@ private:
    std::optional<Bounds> _model_box;  //!< the last complete box around the scene, kept while objects are re-measured
    bool _waiting_for_bounds = false;
    bool _measuring_opened_scene = false;  //!< only the grid shows until the opened scene's objects are measured
+   double _opened_at = 0.0;               //!< ImGui time when the scene being measured was opened
    std::vector<ScriptedMouse> _script;
    std::size_t _script_step = 0;
    bool _script_down = false;

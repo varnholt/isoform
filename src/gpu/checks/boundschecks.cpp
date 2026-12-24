@@ -282,6 +282,35 @@ bool checkBoundsAfterMove(const CheckContext& context)
    return kept && dropped;
 }
 
+// an opened scene shows how many of its objects are measured while the viewport waits for them (#168)
+bool checkMeasuringProgress(const CheckContext& context)
+{
+   constexpr int object_count = 3;
+   const auto& library = context.library;
+   Scene scene;
+   for (int i = 0; i < object_count; ++i)
+   {
+      const auto id = scene.insert(scene.makeShape(requireType(library, "sphere"), requireType(library, "union")), 0, i);
+      scene.find(id)->transform.position.x = static_cast<float>(i) * 30.0f;
+   }
+   SceneBounds bounds;
+   bounds.update(scene, library, 0.0f);
+   const auto started = bounds.progress();
+   bounds.measureAll(scene, library);
+   const auto done = bounds.progress();
+   const bool counted = (started.total == object_count) && (started.measured < object_count) && (done.total == object_count) &&
+                        (done.measured == object_count);
+   std::printf(
+      "measuring progress: %d of %d after the first step, %d of %d at the end (%s)\n",
+      started.measured,
+      started.total,
+      done.measured,
+      done.total,
+      counted ? "right" : "wrong"
+   );
+   return counted;
+}
+
 bool checkMeasuringProcesses(const CheckContext& context)
 {
    const auto& library = context.library;
