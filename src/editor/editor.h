@@ -91,6 +91,8 @@ private:
    void runOrAskToSave(PendingAction action);
    void runPending();
    void newScene();
+   /// \brief tells the user in the log why no file dialog can open (Linux without zenity or kdialog); false then.
+   bool fileDialogsWork();
    void openScene();
    bool saveScene(bool choose_path);
    void updateTitle();

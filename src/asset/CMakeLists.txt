@@ -15,6 +15,8 @@ target_include_directories(xatlas_lib SYSTEM PUBLIC ${xatlas_SOURCE_DIR}/source/
 
 add_library(
     asset STATIC
+    assetexport.cpp
+    assetexport.h
     assetwriter.cpp
     assetwriter.h
     mapbake.cpp

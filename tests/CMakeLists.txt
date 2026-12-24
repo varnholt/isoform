@@ -1,9 +1,9 @@
 # Every tests/*.cpp file is part of the test program; tests/check.h holds the tiny check macros.
 # tests/contourfield.h samples a field the way the editor does, for several tests.
 file(GLOB TEST_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp)
-# the asset module (UV unwrap) is tested when its folder is part of the tree
+# the asset module (UV unwrap, glTF writer) is tested when its folder is part of the tree
 if(NOT TARGET asset)
-    list(FILTER TEST_SOURCES EXCLUDE REGEX "test_uvunwrap")
+    list(FILTER TEST_SOURCES EXCLUDE REGEX "test_uvunwrap|test_assetwriter")
 endif()
 add_executable(core_tests ${TEST_SOURCES} check.h contourfield.h)
 target_link_libraries(core_tests PRIVATE core)
@@ -11,6 +11,11 @@ if(TARGET asset)
     target_link_libraries(core_tests PRIVATE asset)
 endif()
 add_test(NAME core_tests COMMAND core_tests)
+
+# The tests below run the command line tool, which a WebAssembly build does not have.
+if(NOT TARGET isoform_cli)
+    return()
+endif()
 
 # Renders a small scene with the command line tool; fails when the view shows nothing. Needs an
 # OpenGL 4.5 driver, provided by Mesa llvmpipe in Linux CI.

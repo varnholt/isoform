@@ -23,6 +23,23 @@ jobs:
       - name: CMake formatting
         run: cmake-format --check $(git ls-files 'CMakeLists.txt' '*/CMakeLists.txt' 'cmake/*.cmake')
 
+  wasm:
+    # WebAssembly build of the core library; its tests run in Node.js (issue #150)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 6.0.1
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: Configure
+        run: emcmake cmake -S . -B build-wasm -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build-wasm
+      - name: Test
+        run: node build-wasm/tests/core_tests.js
+
   build:
     strategy:
       fail-fast: false

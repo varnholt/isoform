@@ -52,6 +52,7 @@ bool SurfaceSampler::sample(
    const std::vector<glm::vec3>& points,
    const std::vector<glm::vec3>& normals,
    float occlusion_distance,
+   float curvature_step,
    std::vector<SurfaceSample>& samples,
    std::string& error
 )
@@ -90,6 +91,7 @@ bool SurfaceSampler::sample(
    glProgramUniform1i(id, _impl->program.uniformLocation("u_steps"), projection_steps);
    glProgramUniform1f(id, _impl->program.uniformLocation("u_normal_step"), normal_step_mm);
    glProgramUniform1f(id, _impl->program.uniformLocation("u_ao_distance"), occlusion_distance);
+   glProgramUniform1f(id, _impl->program.uniformLocation("u_curvature_step"), curvature_step);
    const auto count_location = _impl->program.uniformLocation("u_count");
 
    const auto chunk = std::min(points.size(), max_points_per_dispatch);
@@ -133,6 +135,7 @@ bool SurfaceSampler::sample(
          sample.color = glm::vec3(output[3 * i + 1]);
          sample.roughness = output[3 * i + 1].w;
          sample.metallic = output[3 * i + 2].x;
+         sample.curvature = output[3 * i + 2].y;
       }
    }
    return true;

@@ -124,6 +124,11 @@ std::shared_ptr<const VoxelVolume> grownToCover(const std::shared_ptr<const Voxe
 /// and the surface stays where it is.
 std::shared_ptr<const VoxelVolume> repairedBox(const VoxelVolume& volume, const glm::ivec3& first, const glm::ivec3& last, int passes);
 
+/// \brief returns the volume with no distance larger than the way to the nearest sample on the other side of the
+/// surface. A long Move drag pulls new surface far into space whose distances were measured to the old one; rays
+/// stepping by those would jump over the new part. The surface stays where it is.
+std::shared_ptr<const VoxelVolume> boundedBySurface(const std::shared_ptr<const VoxelVolume>& volume);
+
 /// \brief the largest number of samples along one axis a grid may grow to.
 constexpr int max_grid_samples = 512;
 
@@ -184,6 +189,10 @@ public:
 
    /// \brief Move only: drags the grabbed surface by this offset from where it was grabbed.
    void drag(const glm::vec3& offset);
+
+   /// \brief ends the stroke. After a Move drag the distances around the pulled part are brought in line with it (see
+   /// boundedBySurface), which takes too long to do on every step of the drag.
+   void finish();
 
    /// \brief returns the volume with the stroke so far.
    const std::shared_ptr<const VoxelVolume>& volume() const;

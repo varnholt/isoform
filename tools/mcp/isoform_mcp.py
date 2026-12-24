@@ -349,6 +349,40 @@ def add_curve_tube(
 
 
 @server.tool()
+def repeat_along_curve(
+    scene_path: str,
+    part_id: int,
+    out_path: str,
+    stroke: str,
+    spacing: float = 10.0,
+    scale: float = 1.0,
+    end_scale: float = 1.0,
+    lift: float = 0.0,
+    smoothing: int = 2,
+    keep_rotation: bool = False,
+    subtract: bool = False,
+) -> dict:
+    """Puts copies of a part along a stroke on the surface, like ZBrush's Insert Multi Mesh curve: rivets, studs,
+    scales, chain links, a row of holes with subtract.
+
+    stroke: world points "x,y,z;x,y,z;..." on the model's surface, at least two. spacing in mm between copies, scale
+    their size as a share of the part, end_scale the last copy's size as a share of the first, lift mm off the
+    surface. Each copy stands on the surface (normals measured from the scene without the part) and turns along the
+    stroke; keep_rotation keeps the part's own turn instead. The copies go into a new group; the part stays. Saves to
+    out_path and returns the group id and the number of copies (at most 64; a longer stroke spreads them wider).
+    """
+    arguments = ["repeat-along", scene_path, "--part", str(part_id), "--out", out_path, "--stroke", stroke]
+    arguments += ["--spacing", str(spacing), "--scale", str(scale), "--end-scale", str(end_scale), "--lift", str(lift)]
+    arguments += ["--smoothing", str(smoothing)]
+    if keep_rotation:
+        arguments.append("--keep-rotation")
+    if subtract:
+        arguments.append("--subtract")
+    _, result = run_cli(*arguments)
+    return result
+
+
+@server.tool()
 def set_keys(
     scene_path: str,
     out_path: str,
@@ -430,9 +464,10 @@ def export_asset(
     """Exports one part as a textured game asset: retopologized mesh, UV charts and baked texture maps.
 
     The maps are baked from the part's field: colour (material mixed with sculpt paint), tangent-space normal, and
-    ambient occlusion / roughness / metallic in one image (R, G, B, as glTF reads them). out_path ending in .glb
-    writes one binary glTF 2.0 file (metres, Y up, textures embedded); .obj writes OBJ + MTL + three PNGs next to
-    it (millimetres, Z up). cell_size is the retopology sampling in mm: raise it for large parts. out_path defaults
+    ambient occlusion / roughness / metallic in one image (R, G, B, as glTF reads them), and a curvature map (mid grey
+    flat, lighter convex, darker concave). out_path ending in .glb writes one binary glTF 2.0 file (metres, Y up,
+    textures embedded) with <name>_curvature.png next to it; .obj writes OBJ + MTL + four PNGs next to it
+    (millimetres, Z up). cell_size is the retopology sampling in mm: raise it for large parts. out_path defaults
     to a temporary .glb. Returns the path, triangle, vertex and chart counts and the seconds taken.
     """
     scene = scene_file(scene_path, scene_json)

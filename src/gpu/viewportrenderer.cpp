@@ -83,6 +83,10 @@ constexpr int max_band_pixels = 1 << 16;
 constexpr int samples_per_pixel = 16;
 constexpr float no_hit = -1.0f;
 
+// When the camera stops, the first full-resolution image can cost the GPU hundreds of milliseconds up close. It is
+// then drawn over several frames, about this long each, while the view keeps showing the reduced image (#123).
+constexpr float spread_frame_ms = 20.0f;
+
 // what a pick returns where nothing was hit, or before the first frame
 constexpr std::array<GLfloat, pick_channels> empty_pick = {no_hit, no_hit, 0.0f, 0.0f};
 
@@ -264,6 +268,7 @@ struct ViewTargets
    ViewportSettings last_settings;
    int samples = 0;  //!< averaged into the scene colour since the view last changed
    bool refining = false;
+   int spread_row = 0;         //!< the next row of a first image drawn over several frames; 0 when none is under way
    RefinementMask refinement;  //!< where samples after the first are drawn
 };
 }  // namespace
@@ -366,11 +371,15 @@ struct ViewportRenderer::Impl
    DistanceBake bake;                //!< the scene's stored distance field, filled by bakeDistances for the parameters in use
    GLuint cost_per_part_buffer = 0;  //!< see resetCostPerPart; 0 until asked for
    int cost_part_count = 0;
-   GLuint shading_failure_buffer = 0;     //!< the viewport shader's count of wrongly shaded pixels, for the program in use
-   GpuFence shading_failures_ready;       //!< placed after a frame, so the count can be read without waiting
-   GpuTimer scene_timer;                  //!< times the whole images (first samples)
-   std::deque<SceneTiming> timed_images;  //!< what scene_timer measures, oldest first; milliseconds filled by pollSceneTiming
-   double shading_checked_pixels = 0.0;   //!< pixels drawn since the count was last cleared
+   GLuint shading_failure_buffer = 0;      //!< the viewport shader's count of wrongly shaded pixels, for the program in use
+   GpuFence shading_failures_ready;        //!< placed after a frame, so the count can be read without waiting
+   GpuTimer scene_timer;                   //!< times the whole images (first samples)
+   std::deque<SceneTiming> timed_images;   //!< what scene_timer measures, oldest first; milliseconds filled by pollSceneTiming
+   double shading_checked_pixels = 0.0;    //!< pixels drawn since the count was last cleared
+   float full_detail_ms_per_pixel = 0.0f;  //!< from the last timed image that was not drafted; 0 until there is one
+   float draft_ms_per_pixel = 0.0f;        //!< from the last timed draft image; 0 until there is one
+   /// \brief returns what a pixel of a full-detail image is expected to cost the GPU, 0 when nothing was timed yet.
+   float expectedMsPerPixel() const;
 
    std::array<ViewTargets, 4> views;
    int active_view = 0;
@@ -384,7 +393,9 @@ struct ViewportRenderer::Impl
    void resizeTargets(const glm::ivec2& scene, const glm::ivec2& output);
    void uploadParameters(const std::vector<float>& parameters);
    void clearShadingFailures();
-   void drawSceneBands(const glm::ivec2& size);
+   /// \brief draws the scene pass in bands from first_row on, at most max_rows (rounded up to whole bands).
+   /// \return the row after the last one drawn; size.y once the image is complete
+   int drawSceneBands(const glm::ivec2& size, int first_row = 0, int max_rows = std::numeric_limits<int>::max());
    glm::ivec2 sceneTexel(int x, int y) const;
    std::array<GLfloat, pick_channels> readPick(int x, int y) const;
    void release();
@@ -423,17 +434,20 @@ void ViewportRenderer::Impl::clearShadingFailures()
    shading_checked_pixels = 0.0;
 }
 
-void ViewportRenderer::Impl::drawSceneBands(const glm::ivec2& size)
+int ViewportRenderer::Impl::drawSceneBands(const glm::ivec2& size, int first_row, int max_rows)
 {
    const auto band_rows = std::max(1, max_band_pixels / size.x);
+   const auto end_row = (max_rows >= size.y - first_row) ? size.y : (first_row + std::max(max_rows, 1));
+   auto y = first_row;
    glEnable(GL_SCISSOR_TEST);
-   for (auto y = 0; y < size.y; y += band_rows)
+   for (; y < end_row; y += band_rows)
    {
       glScissor(0, y, size.x, std::min(band_rows, size.y - y));
       glDrawArrays(GL_TRIANGLES, 0, fullscreen_triangle_vertices);
       glFlush();
    }
    glDisable(GL_SCISSOR_TEST);
+   return std::min(y, size.y);
 }
 
 bool ViewportRenderer::Impl::reuse(const GeneratedScene& scene)
@@ -563,6 +577,13 @@ void ViewportRenderer::Impl::select(int view)
       const std::array<GLenum, 2> scene_targets = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
       glNamedFramebufferDrawBuffers(target.scene_framebuffer, static_cast<GLsizei>(scene_targets.size()), scene_targets.data());
    }
+}
+
+float ViewportRenderer::Impl::expectedMsPerPixel() const
+{
+   // quick shading leaves out shadows and ambient occlusion; full detail costs a few times more
+   constexpr float full_detail_per_draft = 4.0f;
+   return (full_detail_ms_per_pixel > 0.0f) ? full_detail_ms_per_pixel : (full_detail_per_draft * draft_ms_per_pixel);
 }
 
 bool ViewportRenderer::Impl::isRefining() const
@@ -836,13 +857,17 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
       std::max(1, static_cast<int>(std::lround(static_cast<float>(width) * scale))),
       std::max(1, static_cast<int>(std::lround(static_cast<float>(height) * scale)))
    };
-   _impl->resizeTargets(scene_size, output_size);
-
    const auto inverse_view_projection = glm::inverse(camera.projection * camera.view);
-   const bool unchanged = target.has_frame && target.revision_drawn == _impl->revision && target.last_settings == settings &&
-                          target.last_inverse_view_projection == inverse_view_projection;
    // only a still view at full resolution refines; a reduced image is about to be replaced anyway
    const bool may_refine = (_impl->mode == Output::Viewport) && (scale >= 1.0f);
+   // the camera just stopped: the last image was drawn at reduced resolution while it moved, and the view still shows
+   // it at the same size. The camera may have moved a last step in this frame.
+   const bool camera_stopped =
+      may_refine && target.has_frame && (target.last_settings.resolution_scale < 1.0f) && (target.output_size == output_size);
+   _impl->resizeTargets(scene_size, output_size);
+
+   const bool unchanged = target.has_frame && target.revision_drawn == _impl->revision && target.last_settings == settings &&
+                          target.last_inverse_view_projection == inverse_view_projection;
    if (unchanged && !(may_refine && target.samples < samples_per_pixel))
    {
       target.refining = false;
@@ -850,6 +875,13 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
    }
    target.samples = unchanged ? target.samples : 0;
    const auto sample = target.samples;
+   // a first image that would hold up the frame is spread over several frames
+   const bool continuing = unchanged && (target.spread_row > 0);
+   target.spread_row = continuing ? target.spread_row : 0;
+   const auto ms_per_pixel = _impl->expectedMsPerPixel();
+   const bool spread = (sample == 0) && (camera_stopped || continuing) && (ms_per_pixel > 0.0f);
+   const auto spread_rows =
+      spread ? static_cast<int>(spread_frame_ms / (ms_per_pixel * static_cast<float>(scene_size.x))) : std::numeric_limits<int>::max();
    target.refining = may_refine && (sample + 1 < samples_per_pixel);
    target.revision_drawn = _impl->revision;
    target.last_settings = settings;
@@ -915,18 +947,32 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
       glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
       RefinementMask::begin();
    }
-   const bool timed = (sample == 0) && _impl->scene_timer.begin();
-   _impl->drawSceneBands(scene_size);
+   const bool timed = (sample == 0) && !spread && _impl->scene_timer.begin();
+   const auto first_row = target.spread_row;
+   const auto next_row = _impl->drawSceneBands(scene_size, first_row, spread_rows);
    if (timed)
    {
       _impl->scene_timer.end();
       _impl->timed_images.push_back({0.0f, scene_size.x * scene_size.y, settings.draft});
    }
-   _impl->shading_checked_pixels += static_cast<double>(scene_size.x) * static_cast<double>(scene_size.y);
+   _impl->shading_checked_pixels += static_cast<double>(scene_size.x) * static_cast<double>(next_row - first_row);
    if (!_impl->shading_failures_ready.isPlaced())
    {
       _impl->shading_failures_ready.place();
    }
+   if (next_row < scene_size.y)
+   {
+      // the rest of the image comes in the next frames; until then the view shows the last complete one
+      target.spread_row = next_row;
+      target.refining = true;
+      target.last_inverse_view_projection = inverse_view_projection;
+      target.has_frame = true;
+      glUseProgram(0);
+      glBindFramebuffer(GL_FRAMEBUFFER, 0);
+      glBindVertexArray(0);
+      return;
+   }
+   target.spread_row = 0;
    if (sample > 0)
    {
       RefinementMask::end();
@@ -1003,6 +1049,11 @@ std::optional<SceneTiming> ViewportRenderer::pollSceneTiming()
    auto timing = _impl->timed_images.front();
    _impl->timed_images.pop_front();
    timing.milliseconds = *milliseconds;
+   if (timing.pixels > 0)
+   {
+      auto& ms_per_pixel = timing.draft ? _impl->draft_ms_per_pixel : _impl->full_detail_ms_per_pixel;
+      ms_per_pixel = timing.milliseconds / static_cast<float>(timing.pixels);
+   }
    return timing;
 }
 
@@ -1019,6 +1070,11 @@ unsigned int ViewportRenderer::colorTexture() const
 
 std::optional<int> ViewportRenderer::pollHover(int x, int y) const
 {
+   // a first image drawn over several frames has only part of its pick target yet
+   if (_impl->active().spread_row > 0)
+   {
+      return std::nullopt;
+   }
    if (!_impl->active().pick_ready.reached(false))
    {
       return std::nullopt;

@@ -17,7 +17,8 @@ out vec4 bake_metallic;
 #else
 layout(local_size_x = 64) in;
 
-// three per point: normal (xyz) and ambient occlusion (w, 1 is open), colour (rgb) and roughness (a), metallic (x)
+// three per point: normal (xyz) and ambient occlusion (w, 1 is open), colour (rgb) and roughness (a), metallic (x) and
+// curvature (y)
 layout(std430, binding = 2) writeonly buffer BakeSamples
 {
    vec4 sample_data[];
@@ -28,6 +29,7 @@ uniform int u_count;
 uniform int u_steps;          // projection steps onto the surface; a uniform so the loop is kept
 uniform float u_normal_step;  // millimetres
 uniform float u_ao_distance;  // millimetres the occlusion looks out from the surface
+uniform float u_curvature_step;  // millimetres between the samples the curvature compares
 
 vec3 bakeGradient(vec3 p)
 {
@@ -73,6 +75,15 @@ float bakeOcclusion(vec3 p, vec3 n)
    return clamp(1.0 - 2.0 * occlusion / weight, 0.0, 1.0);
 }
 
+// the field's Laplacian, twice the mean curvature (1/mm): positive on convex surfaces, negative in creases
+float bakeCurvature(vec3 p)
+{
+   float h = u_curvature_step;
+   float sum = map(p + vec3(h, 0.0, 0.0)) + map(p - vec3(h, 0.0, 0.0)) + map(p + vec3(0.0, h, 0.0)) + map(p - vec3(0.0, h, 0.0)) +
+               map(p + vec3(0.0, 0.0, h)) + map(p - vec3(0.0, 0.0, h));
+   return (sum - 6.0 * map(p)) / (h * h);
+}
+
 void main()
 {
 #ifdef ISOFORM_GL41
@@ -99,10 +110,10 @@ void main()
 #ifdef ISOFORM_GL41
    bake_normal = vec4(n, bakeOcclusion(p, n));
    bake_color = vec4(s.color, s.roughness);
-   bake_metallic = vec4(s.metallic, 0.0, 0.0, 0.0);
+   bake_metallic = vec4(s.metallic, bakeCurvature(p), 0.0, 0.0);
 #else
    sample_data[3 * index] = vec4(n, bakeOcclusion(p, n));
    sample_data[3 * index + 1] = vec4(s.color, s.roughness);
-   sample_data[3 * index + 2] = vec4(s.metallic, 0.0, 0.0, 0.0);
+   sample_data[3 * index + 2] = vec4(s.metallic, bakeCurvature(p), 0.0, 0.0);
 #endif
 }

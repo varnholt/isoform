@@ -8,6 +8,7 @@
 //   isoform_cli auto-skeleton <scene> --part <id> --out <scene> [--resolution <mm>] [--max-balls <n>] [--json]
 //   isoform_cli curve-tube [<scene>] --out <scene> --stroke x,y,z;... [--radius <mm>] [--end-scale <s>] [--spacing <s>]
 //      [--smoothing <n>] [--subtract] [--json]
+//   isoform_cli repeat-along <scene> --part <id> --out <scene> --stroke x,y,z;... [--spacing <mm>] [--scale <s>] ...
 //   isoform_cli retopology <scene> --part <id> --out <file.obj> [--method quadflow] [--resolution 0.5] [--budget 8000] ...
 //   isoform_cli export-asset <scene> --part <id> --out <file.glb|file.obj> [retopology options] [--texture-size 1024]
 //   isoform_cli nodes [--json]
@@ -39,14 +40,13 @@
 #include "core/surfacenets.h"
 #include "gpu/glversion.h"
 
-#include "asset/assetwriter.h"
-#include "asset/mapbake.h"
-#include "asset/uvobjwriter.h"
+#include "asset/assetexport.h"
 #include "cli/animationcommands.h"
 #include "cli/curvetubecommand.h"
 #include "cli/nodelisting.h"
 #include "cli/offscreencontext.h"
 #include "cli/plugincommands.h"
+#include "cli/repeatcommand.h"
 #include "cli/sceneviews.h"
 #include "cli/shadowboxcommand.h"
 #include "core/marchingtetrahedra.h"
@@ -116,13 +116,21 @@ constexpr auto usage_text = R"(usage:
     Adds a tube along the stroke (world points of its middle line) as a Skeleton shape, like ZBrush's CurveTube:
     --radius at the start, --end-scale the end radius as a share of it, --spacing balls apart in radii, --smoothing
     evens out a wobbly stroke, --subtract carves a groove. Without <scene> it starts from an empty scene.
+  isoform_cli repeat-along <scene> --part <id> --out <scene> --stroke x,y,z;x,y,z;... [--spacing 10] [--scale 1]
+      [--end-scale 1] [--lift 0] [--smoothing 2] [--keep-rotation] [--subtract] [--json]
+    Puts copies of the part along the stroke (world points on the surface), like ZBrush's Insert Multi Mesh curve:
+    --spacing mm apart, --scale their size as a share of the part, --end-scale the last one's size as a share of the
+    first, --lift mm off the surface. Each copy stands on the surface and turns along the stroke (--keep-rotation keeps
+    the part's own turn). The copies go into a new group; --subtract carves them out.
   isoform_cli retopology <scene> --part <id> --out <file.obj> [--method fast|shape|adaptive|quadflow] [--resolution 0.5]
       [--budget 8000] [--segments 32] [--error 0.25] [--crease 40] [--passes 2] [--json]
     Runs the Retopology panel on a part or group and writes its polygons (sampled surface first, then profile parts).
     --resolution is the cell size, --error the local error in mm, --budget the runtime triangle ceiling.
   isoform_cli export-asset <scene> --part <id> --out <file.glb|file.obj> [retopology options] [--texture-size 1024] [--json]
-    Retopologizes the part like the retopology command, unwraps it into non-overlapping UV charts packed for a
-    texture of --texture-size pixels and writes one OBJ object with texture coordinates.
+    Retopologizes the part like the retopology command, unwraps it into non-overlapping UV charts and bakes
+    --texture-size maps from the part's field: colour (with sculpt paint), normal, occlusion / roughness / metallic
+    and curvature. .glb writes one glTF file with the maps inside (curvature beside it as <name>_curvature.png),
+    .obj writes OBJ, MTL and the maps as PNG files.
   isoform_cli nodes [--json]
   isoform_cli plugins [--plugins <folder>] [--json]
     Lists the compiled plugins (default: the plugins folder next to the program) and the export formats they add.
@@ -167,6 +175,7 @@ struct Arguments
    std::vector<std::pair<std::string, std::string>> sculpt_steps;  //!< brush options and strokes, in the order given
    ShadowBoxRequest shadowbox;                                     //!< shadowbox only: the silhouettes and placement
    CurveTubeRequest curve_tube;                                    //!< curve-tube only
+   RepeatRequest repeat;                                           //!< repeat-along only
    KeyRequest key;
    ShadertoyCamera camera;
    std::optional<float> time;  //!< render: the animation time to show
@@ -201,7 +210,7 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       else if (argument == "--part" &&
                (arguments.command == "revolve-obj" || arguments.command == "profile-obj" || arguments.command == "sdf-obj" ||
                 arguments.command == "sculpt" || arguments.command == "auto-skeleton" || arguments.command == "key" ||
-                arguments.command == "retopology" || arguments.command == "export-asset") &&
+                arguments.command == "retopology" || arguments.command == "export-asset" || arguments.command == "repeat-along") &&
                has_value)
       {
          const std::string value = argv[++i];
@@ -324,6 +333,33 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
             float& target = (argument == "--radius")      ? settings.radius
                             : (argument == "--end-scale") ? settings.end_scale
                                                           : settings.spacing;
+            target = std::strtof(value.c_str(), nullptr);
+         }
+      }
+      else if ((arguments.command == "repeat-along") && ((argument == "--subtract") || (argument == "--keep-rotation")))
+      {
+         (argument == "--subtract") ? (arguments.repeat.subtract = true) : (arguments.repeat.settings.follow_curve = false);
+      }
+      else if ((arguments.command == "repeat-along") && has_value &&
+               ((argument == "--stroke") || (argument == "--spacing") || (argument == "--scale") || (argument == "--end-scale") ||
+                (argument == "--lift") || (argument == "--smoothing")))
+      {
+         const std::string value = argv[++i];
+         curverepeat::Settings& settings = arguments.repeat.settings;
+         if (argument == "--stroke")
+         {
+            arguments.repeat.stroke = value;
+         }
+         else if (argument == "--smoothing")
+         {
+            settings.smoothing = std::atoi(value.c_str());
+         }
+         else
+         {
+            float& target = (argument == "--spacing")     ? settings.spacing
+                            : (argument == "--scale")     ? settings.scale
+                            : (argument == "--end-scale") ? settings.end_scale
+                                                          : settings.lift;
             target = std::strtof(value.c_str(), nullptr);
          }
       }
@@ -1013,6 +1049,7 @@ int runSculpt(const Arguments& arguments, const NodeLibrary& library)
          }
          const auto start = clock();
          last_stroke->drag(glm::vec3(to_object * glm::vec4(*offset, 0.0f)));
+         last_stroke->finish();
          const double spent = milliseconds(clock() - start);
          sculpt_ms += spent;
          slowest_dab_ms = std::max(slowest_dab_ms, spent);
@@ -1554,8 +1591,7 @@ int runPrintCheck(const Arguments& arguments, const NodeLibrary& library)
    return status;
 }
 
-/// export-asset: joins the retopology result (sampled surface and profile parts) into one triangle mesh,
-/// unwraps it and writes an OBJ with texture coordinates
+/// export-asset: unwraps the retopology result, bakes its maps and writes a .glb or an OBJ with textures
 int writeUnwrappedAsset(
    const Arguments& arguments,
    const Scene& scene,
@@ -1564,77 +1600,25 @@ int writeUnwrappedAsset(
    std::chrono::steady_clock::time_point started
 )
 {
-   Mesh joined;
-   auto append = [&joined](const Mesh& mesh)
-   {
-      const auto offset = static_cast<uint32_t>(joined.positions.size());
-      joined.positions.insert(joined.positions.end(), mesh.positions.begin(), mesh.positions.end());
-      for (const auto index : mesh.indices)
-      {
-         joined.indices.push_back(index + offset);
-      }
-   };
-   if (result.sampledFaces)
-   {
-      auto sampled = *result.mesh;
-      sampled.positions.resize(result.sampledVertices);
-      sampled.faces.resize(result.sampledFaces);
-      append(sampled.triangulate());
-   }
-   for (const auto& part : result.profiles)
-   {
-      append(part.second.triangulate());
-   }
    if (!(arguments.texture_size >= 64 && arguments.texture_size <= 16384))
    {
       std::fprintf(stderr, "--texture-size must be between 64 and 16384\n");
       return exit_usage;
    }
-   std::string error;
-   const auto unwrapped = unwrapUvs(joined, UvUnwrapOptions{.resolution = arguments.texture_size}, error);
-   if (!unwrapped)
+   const auto summary = exportTexturedAsset(scene, library, arguments.parts.front(), result, arguments.texture_size, arguments.out);
+   if (!summary)
    {
-      std::fprintf(stderr, "%s\n", error.c_str());
-      return exit_problems;
-   }
-   // bake the maps from the part's own field, then write the format the extension asks for
-   glm::vec3 low(std::numeric_limits<float>::max());
-   glm::vec3 high(std::numeric_limits<float>::lowest());
-   for (const auto& position : unwrapped->positions)
-   {
-      low = glm::min(low, position);
-      high = glm::max(high, position);
-   }
-   const auto occlusion_distance = std::max(0.04f * glm::length(high - low), 0.1f);
-   const auto code = generateObjectCode(scene, library, arguments.parts.front());
-   SurfaceSampler surface_sampler;
-   BakedMaps maps;
-   if (!bakeMaps(surface_sampler, code, *unwrapped, arguments.texture_size, occlusion_distance, maps, error))
-   {
-      std::fprintf(stderr, "%s\n", error.c_str());
-      return exit_problems;
-   }
-   const auto* part = scene.find(arguments.parts.front());
-   const auto name = part ? part->name : std::string("part");
-   auto extension = std::filesystem::path(arguments.out).extension().string();
-   std::transform(
-      extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); }
-   );
-   const auto written = (extension == ".glb") ? writeGlb(arguments.out, *unwrapped, maps, name, error)
-                                              : writeObjWithMaps(arguments.out, *unwrapped, maps, name, error);
-   if (!written)
-   {
-      std::fprintf(stderr, "%s\n", error.c_str());
+      std::fprintf(stderr, "%s\n", summary.error().c_str());
       return exit_problems;
    }
    const auto seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
    if (arguments.json_output)
    {
-      std::cout << json{{"triangles", unwrapped->indices.size() / 3},
-                        {"vertices", unwrapped->positions.size()},
-                        {"source_vertices", joined.positions.size()},
-                        {"charts", unwrapped->chart_count},
-                        {"baked_texels", maps.texels},
+      std::cout << json{{"triangles", summary->triangles},
+                        {"vertices", summary->vertices},
+                        {"source_vertices", summary->source_vertices},
+                        {"charts", summary->chart_count},
+                        {"baked_texels", summary->baked_texels},
                         {"texture_size", arguments.texture_size},
                         {"seconds", seconds}}
                       .dump(1)
@@ -1645,10 +1629,10 @@ int writeUnwrappedAsset(
       std::printf(
          "%s: %zu triangles, %u UV charts, %zu vertices (%zu before seams), %.1f s\n",
          arguments.out.c_str(),
-         unwrapped->indices.size() / 3,
-         unwrapped->chart_count,
-         unwrapped->positions.size(),
-         joined.positions.size(),
+         summary->triangles,
+         summary->chart_count,
+         summary->vertices,
+         summary->source_vertices,
          seconds
       );
    }
@@ -1778,7 +1762,7 @@ int main(int argc, char** argv)
       arguments && ((arguments->command == "render") || (arguments->command == "export") || (arguments->command == "validate") ||
                     (arguments->command == "sculpt") || (arguments->command == "auto-skeleton") || (arguments->command == "key") ||
                     (arguments->command == "shadertoy") || (arguments->command == "retopology") || (arguments->command == "export-asset") ||
-                    (arguments->command == "print-check"));
+                    (arguments->command == "print-check") || (arguments->command == "repeat-along"));
    if (!arguments || (needs_scene && arguments->scene.empty()))
    {
       std::fprintf(stderr, "%s", usage_text);
@@ -1879,6 +1863,15 @@ int main(int argc, char** argv)
       request.out = arguments->out;
       request.json_output = arguments->json_output;
       return runCurveTube(request, library);
+   }
+   if (arguments->command == "repeat-along")
+   {
+      RepeatRequest request = arguments->repeat;
+      request.scene = arguments->scene;
+      request.out = arguments->out;
+      request.part = arguments->parts.empty() ? 0 : arguments->parts.front();
+      request.json_output = arguments->json_output;
+      return runRepeatAlong(request, library);
    }
    if (arguments->command == "key")
    {

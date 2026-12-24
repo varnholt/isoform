@@ -5,6 +5,7 @@ primitives, booleans and a non-destructive modifier stack, then export them:
 
 - to Shadertoy, as one self-contained shader
 - to STL in millimetres, for 3D printing
+- to glTF or OBJ with baked textures, as game assets
 
 ![The editor with the toy plane example](docs/images/toy_plane_editor.png)
 
@@ -81,6 +82,15 @@ instead. The tube is a Skeleton shape whose balls form one chain, so Edit balls 
 later. Agents use `isoform_cli curve-tube` or the `add_curve_tube` tool of the MCP server.
 
 ![A tube drawn across the bear's chest with the Curve tube tool](docs/images/curve_tube_bear.png)
+
+**Repeat a part along a stroke.** The Repeat along curve tool (toolbar, next to Curve tube) works like
+ZBrush's Insert Multi Mesh curve: select a part, such as a rivet or a scale, then drag over the model.
+Copies of the part line up along the stroke, each standing on the surface and turned along the stroke.
+Circles show where they will go while you drag. The options set the spacing (in part sizes), the size,
+an end size to let them shrink, a lift off the surface, smoothing, and whether they follow the curve or
+keep the part's own rotation. Subtract carves them out, for a row of holes. The copies go into a new
+group and stay ordinary objects. Agents use `isoform_cli repeat-along` or the `repeat_along_curve` tool
+of the MCP server.
 
 **Paint with material layers.** The hull is dark blue with a cream stripe: a second Basic layer masked
 by height. Each layer has its own look, mask and Space. The Add layer and Material menus
@@ -174,7 +184,15 @@ values as a material colour) and drag; Alt wipes the paint off. Fill paints the 
 Clear paint removes it. The paint replaces the material's colour where it covers and keeps its
 roughness, metal and the rest. Masked parts keep their paint. Paint is saved with the scene and
 shows in renders. The Shadertoy export leaves sculpt objects out (with their paint), and STL has no
-colour.
+colour; a textured asset keeps it.
+
+**Textured assets for games.** Export > Textured asset opens the Retopology panel. Select a part,
+press Generate, then Export textured asset and pick a .glb or .obj name. Isoform unwraps the mesh and
+bakes maps from the model itself: colour with sculpt paint, normal (carved detail the mesh lost
+still shows), occlusion / roughness / metallic in one image, and curvature (lighter on edges, darker
+in creases, for wear and dirt masks). A .glb holds everything but the curvature map, which lands
+next to it; an .obj comes with an MTL and the maps as PNG files. Agents use
+`isoform_cli export-asset` or the `export_asset` tool of the MCP server.
 
 Sculpts are saved in the scene file, compressed. STL export, print plates and retopology work on
 them. The Shadertoy export leaves them out and says so. `examples/sculpt_stone.isoform` is a
@@ -359,6 +377,9 @@ Needs CMake 3.25+, a C++23 compiler and an OpenGL 4.5 GPU. Dependencies are down
 python tools/build.py            # configure and build into build/
 python tools/build.py --test     # also run the core tests
 ```
+
+On Linux the editor's Open and Save dialogs come from `zenity` (most desktops) or `kdialog` (KDE).
+Install one of them, for example `sudo apt install zenity`.
 
 ## Profiling editor frames
 

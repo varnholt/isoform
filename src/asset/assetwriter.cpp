@@ -176,7 +176,12 @@ bool writeMapPngs(const std::filesystem::path& path, const BakedMaps& maps, std:
    const auto stem = path.stem().string();
    return writeFile(path.parent_path() / (stem + "_color.png"), encodePng(maps.color), error) &&
           writeFile(path.parent_path() / (stem + "_normal.png"), encodePng(maps.normal), error) &&
-          writeFile(path.parent_path() / (stem + "_orm.png"), encodePng(maps.occlusion), error);
+          writeFile(path.parent_path() / (stem + "_orm.png"), encodePng(maps.occlusion), error) && writeCurvaturePng(path, maps, error);
+}
+
+bool writeCurvaturePng(const std::filesystem::path& path, const BakedMaps& maps, std::string& error)
+{
+   return writeFile(path.parent_path() / (path.stem().string() + "_curvature.png"), encodePng(maps.curvature), error);
 }
 
 bool writeObjWithMaps(

@@ -79,6 +79,22 @@ FetchContent_Declare(
     GIT_REPOSITORY https://github.com/nothings/stb.git
     GIT_TAG 21866938dc8288aec83f31bb02e655a0d3847cd7)
 
+# A WebAssembly build (emcmake cmake) builds the core library and its tests for now; the editor
+# needs a WebGL 2 renderer first (issue #150).
+if(EMSCRIPTEN)
+    # scene files report parse errors as exceptions; meshing needs more than the default heap and
+    # stack
+    add_compile_options(-fwasm-exceptions)
+    add_link_options(-fwasm-exceptions -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=8MB)
+    FetchContent_MakeAvailable(stb nlohmann_json glm inter_font)
+    add_subdirectory(src/core)
+    if(BUILD_TESTS)
+        enable_testing()
+        add_subdirectory(tests)
+    endif()
+    return()
+endif()
+
 FetchContent_MakeAvailable(
     stb
     nlohmann_json

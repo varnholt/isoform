@@ -465,6 +465,7 @@ private:
       SceneObject* target = context.document.scene().find(_stroke_object);
       if ((target != nullptr) && (target->volume == _stroke->volume()) && (_stroke_before != _stroke->volume()))
       {
+         _stroke->finish();
          sculpt::commitStroke(*target, *_stroke_before, _stroke->volume());
       }
       _stroke_before.reset();
