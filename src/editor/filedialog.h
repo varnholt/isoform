@@ -22,4 +22,7 @@ std::optional<std::filesystem::path> askForFileToOpen(FileKind kind);
 /// \brief asks where to save a file, suggesting a name; empty when cancelled or unavailable.
 std::optional<std::filesystem::path> askForFileToSave(FileKind kind, const std::wstring& suggested_name);
 
+/// \brief why the file dialogs cannot open on this system (Linux without zenity or kdialog), nothing when they can.
+std::optional<std::string> fileDialogProblem();
+
 #endif  // FILEDIALOG_H

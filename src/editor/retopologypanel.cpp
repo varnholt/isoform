@@ -315,13 +315,11 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
          }
          if (_result.mesh && !_result.mesh->faces.empty())
          {
-#ifdef _WIN32
             ImGui::SameLine();
             if (ImGui::Button("Save OBJ + MTL..."))
             {
                save(context);
             }
-#endif
             const auto tris = _result.mesh->faces.size() - _result.quads;
             const auto runtime = tris + 2 * _result.quads;
             ImGui::Text("Quads %zu    Triangles %zu    Runtime %zu / %d", _result.quads, tris, runtime, _budget);

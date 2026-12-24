@@ -360,6 +360,9 @@ python tools/build.py            # configure and build into build/
 python tools/build.py --test     # also run the core tests
 ```
 
+On Linux the editor's Open and Save dialogs come from `zenity` (most desktops) or `kdialog` (KDE).
+Install one of them, for example `sudo apt install zenity`.
+
 ## Profiling editor frames
 
 Set `ISOFORM_SNAPSHOT` to an output BMP path and `ISOFORM_SNAPSHOT_FRAME_TIMES` to
