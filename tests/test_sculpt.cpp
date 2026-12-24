@@ -193,6 +193,35 @@ TEST_CASE(sculpt_long_move_pulls_a_broad_lump)
    CHECK(std::abs(after.sample({0.0f, 0.0f, -ball_radius})) < 0.01f);
 }
 
+TEST_CASE(sculpt_long_move_leaves_no_gap_for_rays)
+{
+   // pull a thin lump far out of the top of the ball: the space beside it was measured to the ball, so it read as far
+   // from any surface, and rays stepping by those distances jumped over the lump and showed it cut off and broken
+   const auto volume = ballVolume();
+   sculpt::BrushSettings settings;
+   settings.brush = sculpt::Brush::Move;
+   settings.radius_mm = 3.0f;
+   const glm::vec3 top(0.0f, 0.0f, ball_radius);
+   const glm::vec3 drag(0.0f, 0.0f, 14.0f);
+   sculpt::Stroke stroke(volume, settings);
+   stroke.moveTo(top);
+   for (int step = 1; step <= 10; ++step)
+   {
+      stroke.drag(drag * (static_cast<float>(step) / 10.0f));
+   }
+   stroke.finish();
+   const VoxelVolume& after = *stroke.volume();
+   const glm::vec3 middle = top + drag * 0.5f;
+   CHECK(after.sample(middle) < 0.0f);
+   // a point 5 mm beside the middle of the lump is at most 5 mm from its surface, whichever way it is read
+   for (const glm::vec3& side : {glm::vec3(5.0f, 0.0f, 0.0f), glm::vec3(0.0f, -5.0f, 0.0f), glm::vec3(-3.5f, 3.5f, 0.0f)})
+   {
+      CHECK(after.sample(middle + side) < 5.0f);
+   }
+   // the surface itself stays where the drag put it
+   CHECK(std::abs(after.sample(top + drag - glm::vec3(0.0f, 0.0f, 0.5f))) < 1.0f);
+}
+
 TEST_CASE(sculpt_fast_stroke_builds_up_like_a_slow_one)
 {
    // the same stroke over the top of the ball, once in small mouse moves and once in two jumps of many dabs each
@@ -222,4 +251,83 @@ TEST_CASE(sculpt_fast_stroke_builds_up_like_a_slow_one)
       highest = std::max(highest, difference);
    }
    CHECK(highest - lowest < 0.025f);
+}
+
+namespace
+{
+/// \brief a flat slab whose top is the plane Z = 0, sampled like Convert to sculpt does at 0.3 mm cells; the grid is whole bricks.
+std::shared_ptr<const VoxelVolume> flatTop()
+{
+   constexpr float step = 0.3f;
+   const glm::ivec3 size(96, 64, 48);
+   const glm::vec3 origin(-14.4f, -9.6f, -6.0f);
+   std::vector<float> values(static_cast<std::size_t>(size.x) * size.y * size.z);
+   std::size_t i = 0;
+   for (int z = 0; z < size.z; ++z)
+   {
+      for (int y = 0; y < size.y; ++y)
+      {
+         for (int x = 0; x < size.x; ++x)
+         {
+            values[i++] = origin.z + static_cast<float>(z) * step;
+         }
+      }
+   }
+   return std::make_shared<const VoxelVolume>(makeVoxelVolume(size, origin, step, values));
+}
+
+/// \brief runs the same stroke along the X axis three times and returns the result.
+std::shared_ptr<const VoxelVolume> threeStrokes(std::shared_ptr<const VoxelVolume> volume, const sculpt::BrushSettings& settings)
+{
+   for (int i = 0; i < 3; ++i)
+   {
+      sculpt::Stroke stroke(volume, settings);
+      for (float x = -9.0f; x <= 9.0f; x += 1.0f)
+      {
+         stroke.moveTo({x, 0.0f, 0.0f});
+      }
+      stroke.finish();
+      volume = stroke.volume();
+   }
+   return volume;
+}
+
+/// \brief returns how high the surface stands above the point (x, y, 0).
+float surfaceHeight(const VoxelVolume& volume, float x, float y)
+{
+   float lo = -3.0f;
+   float hi = 8.0f;
+   for (int i = 0; i < 40; ++i)
+   {
+      const float mid = 0.5f * (lo + hi);
+      ((volume.sample({x, y, mid}) < 0.0f) ? lo : hi) = mid;
+   }
+   return 0.5f * (lo + hi);
+}
+}  // namespace
+
+TEST_CASE(sculpt_smooth_rounds_off_a_clay_ridge)
+{
+   // #183: three full-strength Smooth strokes along a Clay Buildup ridge left it as it was
+   sculpt::BrushSettings clay;
+   clay.brush = sculpt::Brush::ClayBuildup;
+   clay.radius_mm = 4.0f;
+   clay.strength = 1.0f;
+   const auto ridge = threeStrokes(flatTop(), clay);
+   const float ridge_height = surfaceHeight(*ridge, 0.0f, 0.0f);
+   CHECK(ridge_height > 0.5f);
+
+   sculpt::BrushSettings smooth;
+   smooth.brush = sculpt::Brush::Smooth;
+   smooth.radius_mm = 5.0f;
+   smooth.strength = 1.0f;
+   const auto smoothed = threeStrokes(ridge, smooth);
+   const float smoothed_height = surfaceHeight(*smoothed, 0.0f, 0.0f);
+   // the ridge is clearly lower...
+   CHECK(smoothed_height < 0.75f * ridge_height);
+   // ...but still there: smoothing softens a shape, it does not erase it at once
+   CHECK(smoothed_height > 0.3f * ridge_height);
+   // the flat surface beside the brush stays where it was
+   CHECK(std::abs(surfaceHeight(*smoothed, 0.0f, 8.0f)) < 0.02f);
+   CHECK(std::abs(surfaceHeight(*smoothed, 0.0f, -8.0f)) < 0.02f);
 }

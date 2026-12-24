@@ -16,6 +16,7 @@
 #include "core/surfaceframe.h"
 #include "core/units.h"
 #include "editor/autoskeletoncommand.h"
+#include "editor/curverepeattool.h"
 #include "editor/curvetubetool.h"
 #include "editor/editorextensions.h"
 #include "editor/outlineediting.h"
@@ -93,14 +94,10 @@ glm::vec3 snapPoint(const EditorContext& context, glm::vec3 point)
    return point;
 }
 
-/// \brief a point on the surface under the cursor and the surface's outward normal there.
-struct SurfaceHit
-{
-   glm::vec3 position{0.0f};
-   glm::vec3 normal{0.0f, 0.0f, 1.0f};
-};
+}  // namespace
 
-/// \brief returns the surface point under the cursor with its normal, from the picked points around it.
+namespace modelingtools
+{
 std::optional<SurfaceHit> surfaceHit(const ViewportInput& input)
 {
    if (!input.surface_at)
@@ -130,6 +127,13 @@ std::optional<SurfaceHit> surfaceHit(const ViewportInput& input)
    }
    return SurfaceHit{*centre, *normal};
 }
+
+}  // namespace modelingtools
+
+namespace
+{
+using modelingtools::SurfaceHit;
+using modelingtools::surfaceHit;
 
 /// \brief draws where a shape will sit: a ring on the surface and its normal.
 void drawSurfaceMarker(const ViewportInput& input, ImDrawList& draw, const SurfaceHit& hit)
@@ -611,7 +615,7 @@ private:
    static void place(EditorContext& context, int target, const SurfaceHit& hit)
    {
       Scene& scene = context.document.scene();
-      const Transform current = scenecommands::decompose(scene.worldMatrix(target));
+      const Transform current = Transform::fromMatrix(scene.worldMatrix(target));
       Transform placed = current;
       placed.position = glm::vec3(0.0f);
       glm::mat4 world = glm::translate(glm::mat4(1.0f), hit.position);
@@ -806,4 +810,5 @@ void registerModelingExtensions(EditorExtensions& extensions)
    skeletonediting::addEditBallsTool(extensions);
    autoskeletoncommand::addConvertToSkeleton(extensions);
    curvetubetool::addCurveTubeTool(extensions);
+   curverepeattool::addCurveRepeatTool(extensions);
 }

@@ -13,6 +13,8 @@ add_executable(
     offscreencontext.h
     plugincommands.cpp
     plugincommands.h
+    repeatcommand.cpp
+    repeatcommand.h
     sceneviews.cpp
     sceneviews.h
     shadowboxcommand.cpp

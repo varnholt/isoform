@@ -1,5 +1,6 @@
 #include "core/sculpt.h"
 
+#include "core/distancetransform.h"
 #include "core/parallelfor.h"
 
 #include <algorithm>
@@ -11,6 +12,7 @@
 #include <limits>
 #include <numeric>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace sculpt
@@ -25,6 +27,7 @@ constexpr float spacing_share = 0.25f;        // dab distance along the stroke, 
 constexpr float crease_width = 0.35f;         // the Dam Standard cut is this share of the radius wide
 constexpr float crease_depth_per_dab = 0.5f;  // Dam Standard: how deep each dab cuts, as a share of the radius
 constexpr float min_crease_cells = 2.0f;      // the Dam Standard cut is at least this many cells wide on each side
+constexpr float smooth_reach_share = 0.25f;   // Smooth averages the samples this share of the radius around each point
 // Adding brushes leave the far side of thin parts alone: their effect fades out this share of the radius behind the
 // dab's surface point, so a large brush on a thin plate does not fill the space behind it.
 constexpr float reach_behind = 0.5f;
@@ -382,6 +385,29 @@ public:
       return _radius * glm::sqrt(1.0f + (_stretch * _stretch - 1.0f) * squared);
    }
 
+   /// \brief returns the box (lowest and highest corner) around every point the move changes: a round tube of the
+   /// radius from the brush centre to the end of the drag, and the stretched cap ahead of the end. Only that cap
+   /// reaches farther than the radius, so a long drag needs no room behind the brush.
+   std::pair<glm::vec3, glm::vec3> box() const
+   {
+      const glm::vec3 end = _center + _drag;
+      glm::vec3 lo = glm::min(_center, end) - _radius;
+      glm::vec3 hi = glm::max(_center, end) + _radius;
+      const glm::vec3 ahead = reach();
+      for (int axis = 0; axis < 3; ++axis)
+      {
+         if (_direction[axis] >= 0.0f)
+         {
+            hi[axis] = std::max(hi[axis], end[axis] + ahead[axis]);
+         }
+         else
+         {
+            lo[axis] = std::min(lo[axis], end[axis] - ahead[axis]);
+         }
+      }
+      return {lo, hi};
+   }
+
    /// \brief returns where the point at p came from, or nothing when the move leaves it where it is.
    std::optional<glm::vec3> start(const glm::vec3& p) const
    {
@@ -451,6 +477,12 @@ glm::vec3 pulledOnto(const Field& field, const glm::vec3& point, float step)
    return result;
 }
 
+/// \brief returns how far around a point the Smooth brush reads; nothing for the other brushes.
+float smoothReach(const BrushSettings& settings)
+{
+   return (settings.brush == Brush::Smooth) ? smooth_reach_share * std::max(settings.radius_mm, 1e-3f) : 0.0f;
+}
+
 /// \brief applies one dab of any brush but Move to the block, reading the block as it was before the dab.
 void stamp(Block& block, const VoxelVolume& source, const BrushSettings& settings, const Dab& dab, const BrushMask& mask)
 {
@@ -467,8 +499,27 @@ void stamp(Block& block, const VoxelVolume& source, const BrushSettings& setting
    const float strength = std::clamp(settings.strength, 0.0f, 1.0f);
    const float height = strength * radius * height_per_dab;
    const glm::vec3 normal = glm::normalize(dab.normal);
-   const auto oldAt = [&](const glm::ivec3& index) { return old[index]; };
    const auto oldSample = [&](const glm::vec3& point) { return old.sample(source, point); };
+   // Smooth: the average over a neighbourhood that grows with the brush, weighted 1-2-1 along each axis; averaging
+   // only the direct neighbours would soften shapes one cell wide, far smaller than the brush
+   const float reach = std::max(smoothReach(settings), cell);
+   const auto blurred = [&](const glm::vec3& point)
+   {
+      constexpr std::array<float, 3> axis_weights{0.25f, 0.5f, 0.25f};
+      float sum = 0.0f;
+      for (int z = 0; z < 3; ++z)
+      {
+         for (int y = 0; y < 3; ++y)
+         {
+            for (int x = 0; x < 3; ++x)
+            {
+               const glm::vec3 offset = glm::vec3(x - 1, y - 1, z - 1) * reach;
+               sum += axis_weights[x] * axis_weights[y] * axis_weights[z] * oldSample(point + offset);
+            }
+         }
+      }
+      return sum;
+   };
    const glm::ivec3 size = hi - lo + 1;
    std::vector<float> results(static_cast<std::size_t>(size.x) * size.y * size.z);
    forEachSlice(
@@ -525,14 +576,8 @@ void stamp(Block& block, const VoxelVolume& source, const BrushSettings& setting
                      result = glm::mix(d, along, std::min(1.0f, weight * front * strength * 0.5f));
                      break;
                   case Brush::Smooth:
-                  {
-                     const float average =
-                        (oldAt(index + glm::ivec3(1, 0, 0)) + oldAt(index - glm::ivec3(1, 0, 0)) + oldAt(index + glm::ivec3(0, 1, 0)) +
-                         oldAt(index - glm::ivec3(0, 1, 0)) + oldAt(index + glm::ivec3(0, 0, 1)) + oldAt(index - glm::ivec3(0, 0, 1))) /
-                        6.0f;
-                     result = glm::mix(d, average, std::min(1.0f, weight * strength));
+                     result = glm::mix(d, blurred(p), std::min(1.0f, weight * strength));
                      break;
-                  }
                   case Brush::Move:
                      break;
                   case Brush::Pinch:
@@ -587,7 +632,8 @@ applyBatch(std::shared_ptr<const VoxelVolume> volume, const BrushSettings& setti
    // the dabs after the first sit on the surface the ones before them left (see below); that is at most their
    // heights away from where they were placed
    const float height = std::clamp(settings.strength, 0.0f, 1.0f) * radius * height_per_dab;
-   const float shift = std::min(height * static_cast<float>(dabs.size() - 1), radius);
+   // Smooth also reads a little past the brush
+   const float shift = std::min(height * static_cast<float>(dabs.size() - 1), radius) + smoothReach(settings);
    glm::vec3 box_lo(std::numeric_limits<float>::max());
    glm::vec3 box_hi(std::numeric_limits<float>::lowest());
    for (const Dab& dab : dabs)
@@ -640,8 +686,7 @@ std::shared_ptr<const VoxelVolume> moveOnce(const VoxelVolume& source, const Bru
 {
    const float radius = std::max(settings.radius_mm, 1e-3f);
    const MoveWarp warp(dab, settings, radius);
-   const glm::vec3 box_lo = glm::min(dab.center, dab.center + dab.move) - warp.reach();
-   const glm::vec3 box_hi = glm::max(dab.center, dab.center + dab.move) + warp.reach();
+   const auto [box_lo, box_hi] = warp.box();
    const float cell = source.cell_size;
    const int margin = repair_margin_cells + 1;
    const glm::ivec3 lo = glm::max(glm::ivec3(glm::floor((box_lo - source.origin) / cell)) - margin, glm::ivec3(0));
@@ -948,9 +993,9 @@ void Stroke::drag(const glm::vec3& offset)
    dab.center = _last;
    dab.normal = _grab_normal;
    dab.move = offset;
-   const glm::vec3 reach = MoveWarp(dab, _settings, std::max(_settings.radius_mm, 1e-3f)).reach() + border_cells * _start->cell_size;
-   glm::vec3 lo = glm::min(_last, _last + offset) - reach;
-   glm::vec3 hi = glm::max(_last, _last + offset) + reach;
+   const auto [moved_lo, moved_hi] = MoveWarp(dab, _settings, std::max(_settings.radius_mm, 1e-3f)).box();
+   glm::vec3 lo = moved_lo - border_cells * _start->cell_size;
+   glm::vec3 hi = moved_hi + border_cells * _start->cell_size;
    for (int axis = 0; axis < 3; ++axis)
    {
       if (_settings.symmetry[axis])
@@ -962,6 +1007,14 @@ void Stroke::drag(const glm::vec3& offset)
    _start = grownToCover(_start, lo, hi);
    _volume = applyDab(*_volume, _settings, dab, *_start, _mask);
    ++_dabs;
+}
+
+void Stroke::finish()
+{
+   if (_started && (_settings.brush == Brush::Move) && (_volume != _start))
+   {
+      _volume = boundedBySurface(_volume);
+   }
 }
 
 const std::shared_ptr<const VoxelVolume>& Stroke::volume() const
@@ -1216,5 +1269,84 @@ std::shared_ptr<const VoxelVolume> grownToCover(const std::shared_ptr<const Voxe
       }
    );
    return grown;
+}
+std::shared_ptr<const VoxelVolume> boundedBySurface(const std::shared_ptr<const VoxelVolume>& volume)
+{
+   const float far = distancetransform::far();
+   std::vector<float> values = volume->distances();
+   std::vector<bool> changed(values.size(), false);
+   bool any = false;
+   // first the outside samples against the inside ones, then the other way round
+   for (const bool outside : {true, false})
+   {
+      std::vector<float> squared(values.size());
+      for (std::size_t i = 0; i < values.size(); ++i)
+      {
+         squared[i] = ((values[i] < 0.0f) == outside) ? 0.0f : far;
+      }
+      distancetransform::squaredDistances(squared, volume->size);
+      for (std::size_t i = 0; i < values.size(); ++i)
+      {
+         if (((values[i] >= 0.0f) != outside) || (squared[i] >= far))
+         {
+            continue;
+         }
+         // the surface crosses the line to that sample, so it is no farther away than the sample
+         const float bound = std::sqrt(squared[i]) * volume->cell_size;
+         if (std::abs(values[i]) > bound)
+         {
+            values[i] = outside ? bound : -bound;
+            changed[i] = true;
+            any = true;
+         }
+      }
+   }
+   if (!any)
+   {
+      return volume;
+   }
+   auto result = std::make_shared<VoxelVolume>(*volume);
+   result->revision = nextVoxelRevision();
+   constexpr int brick = VoxelVolume::brick_size;
+   const glm::ivec3 count = volume->brickCount();
+   forEachSlice(
+      0,
+      count.z - 1,
+      [&](int bz)
+      {
+         for (int by = 0; by < count.y; ++by)
+         {
+            for (int bx = 0; bx < count.x; ++bx)
+            {
+               std::shared_ptr<VoxelVolume::Brick> data;
+               for (int z = 0; z < brick; ++z)
+               {
+                  for (int y = 0; y < brick; ++y)
+                  {
+                     for (int x = 0; x < brick; ++x)
+                     {
+                        const glm::ivec3 sample = glm::ivec3(bx, by, bz) * brick + glm::ivec3(x, y, z);
+                        const std::size_t i =
+                           static_cast<std::size_t>(sample.x) +
+                           static_cast<std::size_t>(volume->size.x) * (sample.y + static_cast<std::size_t>(volume->size.y) * sample.z);
+                        if (!changed[i])
+                        {
+                           continue;
+                        }
+                        const auto index = static_cast<std::size_t>(bx + count.x * (by + count.y * bz));
+                        if (!data)
+                        {
+                           data = std::make_shared<VoxelVolume::Brick>(*volume->bricks[index]);
+                           result->bricks[index] = data;
+                        }
+                        (*data)[static_cast<std::size_t>(x + brick * (y + brick * z))] = values[i];
+                     }
+                  }
+               }
+            }
+         }
+      }
+   );
+   return result;
 }
 }  // namespace sculpt

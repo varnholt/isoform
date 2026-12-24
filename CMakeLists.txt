@@ -79,32 +79,65 @@ FetchContent_Declare(
     GIT_REPOSITORY https://github.com/nothings/stb.git
     GIT_TAG 21866938dc8288aec83f31bb02e655a0d3847cd7)
 
-FetchContent_MakeAvailable(
-    stb
-    nlohmann_json
-    glm
-    glfw
-    imgui
-    imguizmo
-    inter_font
-    icon_font
-    icon_font_headers)
-find_package(OpenGL REQUIRED)
+if(EMSCRIPTEN)
+    # The browser build (emcmake cmake, issue #150): GLFW and WebGL 2 come with Emscripten. Scene
+    # files report parse errors as exceptions; meshing needs more than the default heap and stack.
+    # Background work runs on Web Workers, which needs a page served cross-origin isolated (see
+    # web/). Workers are started ahead, as the page cannot wait for one to start.
+    add_compile_options(-fwasm-exceptions -pthread)
+    add_link_options(
+        -fwasm-exceptions -pthread -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=8MB
+        -sDEFAULT_PTHREAD_STACK_SIZE=2MB -sPTHREAD_POOL_SIZE=navigator.hardwareConcurrency+4)
+    FetchContent_MakeAvailable(
+        stb
+        nlohmann_json
+        glm
+        imgui
+        imguizmo
+        inter_font
+        icon_font
+        icon_font_headers)
+    add_library(glfw INTERFACE)
+    target_compile_options(glfw INTERFACE --use-port=contrib.glfw3)
+    target_link_options(glfw INTERFACE --use-port=contrib.glfw3)
+    add_library(OpenGL::GL INTERFACE IMPORTED)
+    target_link_options(OpenGL::GL INTERFACE -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2
+                        -sGL_ENABLE_GET_PROC_ADDRESS=1)
+else()
+    FetchContent_MakeAvailable(
+        stb
+        nlohmann_json
+        glm
+        glfw
+        imgui
+        imguizmo
+        inter_font
+        icon_font
+        icon_font_headers)
+    find_package(OpenGL REQUIRED)
+endif()
 
 # One CMakeLists.txt per part: core (no window, no GPU), gpu (OpenGL renderer and volume sampler),
 # editor (the program), cli (the headless command line tool) and tests.
 add_subdirectory(src/core)
 add_subdirectory(src/gpu)
 # Optional modules, built when their folder is there; the editor links them when the targets exist.
-foreach(module asset voxel plugins)
+# The browser cannot load compiled plugins or start the command line tool.
+set(MODULES asset voxel plugins)
+if(EMSCRIPTEN)
+    list(REMOVE_ITEM MODULES plugins)
+endif()
+foreach(module ${MODULES})
     if(EXISTS ${PROJECT_SOURCE_DIR}/src/${module}/CMakeLists.txt)
         add_subdirectory(src/${module})
     endif()
 endforeach()
 add_subdirectory(src/editor)
-add_subdirectory(src/cli)
-if(BUILD_EXAMPLE_PLUGINS)
-    add_subdirectory(plugins/examples)
+if(NOT EMSCRIPTEN)
+    add_subdirectory(src/cli)
+    if(BUILD_EXAMPLE_PLUGINS)
+        add_subdirectory(plugins/examples)
+    endif()
 endif()
 if(BUILD_TESTS)
     enable_testing()

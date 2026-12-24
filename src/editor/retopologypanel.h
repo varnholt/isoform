@@ -35,7 +35,9 @@ private:
    float _opacity = 0.48f;
    bool _diagonals = false, _dirty = true;
    unsigned int _texture = 0;
+   int _texture_size = 1024;  //!< the baked maps' size when exporting a textured asset
    void start(EditorContext&, VolumeSampler&);
    void preview();
    void save(EditorContext&);
+   void exportAsset(EditorContext&);
 };

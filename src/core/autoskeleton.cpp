@@ -7,6 +7,7 @@
 #include <numeric>
 #include <queue>
 
+#include "core/distancetransform.h"
 #include "core/sculpt.h"
 
 namespace
@@ -20,6 +21,38 @@ constexpr float position_slack_cells = 0.5f;
 constexpr float blend_share = 0.3f;  // of the median ball radius
 constexpr float tolerance_growth = 1.5f;
 constexpr int max_thinning_rounds = 12;
+// below this many cells from the nearest outside sample, the sampled depth is kept: the distance to whole samples is
+// too coarse there to find the middle line of a thin limb
+constexpr float measured_depth_cells = 3.0f;
+constexpr float surface_offset_cells = 0.5f;  // the surface lies about half a cell before the nearest outside sample
+
+// the volume with the depth of every inside sample measured again, as the distance to the nearest outside sample. The
+// sampled distance of a blended shape (smooth unions, the links of a skeleton) is lower than the true one inside: the
+// fit then finds false ridges near the surface, hangs tiny balls from them, and a round ear becomes a cone to such a
+// ball. The larger of the two depths is kept.
+VoxelVolume trueInsideDistances(const VoxelVolume& volume)
+{
+   const glm::ivec3 size = volume.size;
+   std::vector<float> values = volume.distances();
+   std::vector<float> squared(values.size());
+   for (std::size_t i = 0; i < values.size(); ++i)
+   {
+      squared[i] = (values[i] >= 0.0f) ? 0.0f : distancetransform::far();
+   }
+   distancetransform::squaredDistances(squared, size);
+   for (std::size_t i = 0; i < values.size(); ++i)
+   {
+      if ((values[i] < 0.0f) && (squared[i] < distancetransform::far()))
+      {
+         const float cells = std::sqrt(squared[i]);
+         if (cells >= measured_depth_cells)
+         {
+            values[i] = -std::max(-values[i], (cells - surface_offset_cells) * volume.cell_size);
+         }
+      }
+   }
+   return makeVoxelVolume(size, volume.origin, volume.cell_size, values);
+}
 
 struct Ball
 {
@@ -454,9 +487,10 @@ std::vector<SkeletonBall> ordered(const Tree& tree, int root)
 
 namespace autoskeleton
 {
-Result fit(const VoxelVolume& volume, const Settings& settings)
+Result fit(const VoxelVolume& sampled, const Settings& settings)
 {
    Result result;
+   const VoxelVolume volume = trueInsideDistances(sampled);
    const Grid grid(volume);
    Tree tree;
    tree.balls = coverInside(grid, settings.smallest_share);

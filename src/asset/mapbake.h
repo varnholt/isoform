@@ -23,6 +23,7 @@ struct BakedMaps
    BakedImage color;        //!< material colour mixed with sculpt paint (sRGB)
    BakedImage normal;       //!< tangent-space normal, in the space of UvMesh tangents from vertexTangents()
    BakedImage occlusion;    //!< R: ambient occlusion, G: roughness, B: metallic (glTF reads all three from it)
+   BakedImage curvature;    //!< grey: mid grey is flat, lighter convex, darker concave (edge wear, dirt masks)
    std::size_t texels = 0;  //!< texels covered by triangles
 };
 
