@@ -12,7 +12,6 @@
 #include "core/shadergenerator.h"
 #include "gpu/cellsampler.h"
 #include "gpu/cellsamplercache.h"
-#include "gpu/gpufence.h"
 
 /// \brief measures the box of one piece of scene code on the GPU, a step at a time, without waiting for the driver.
 ///
@@ -64,7 +63,7 @@ private:
 
    GeneratedScene _code;
    CellBuffers _buffers;
-   GpuFence _fence;
+   bool _sampling = false;                       //!< a level is queued on the GPU
    std::size_t _search = 0;                      //!< index of the search cube
    std::optional<BoundsRefinement> _refinement;  //!< empty while a worker refines
    std::shared_ptr<Feed> _feed;                  //!< the worker's refinement, shared so a dropped one can finish

@@ -137,12 +137,13 @@ bool BoundsMeasurement::step(CellSamplerCache& programs, bool wait)
       _done = !_error.empty();
       return _done;
    }
-   if (_fence.isPlaced())
+   if (_sampling)
    {
-      if (!_fence.reached(wait))
+      if (!_buffers.isFinished(wait))
       {
          return false;
       }
+      _sampling = false;
       feedLevel();
    }
    if (_feed)
@@ -173,7 +174,7 @@ bool BoundsMeasurement::step(CellSamplerCache& programs, bool wait)
    }
    VolumeTextures::shared().bind(_code);
    sampler->dispatch(*_refinement, _buffers);
-   _fence.place();
+   _sampling = true;
    return false;
 }
 
