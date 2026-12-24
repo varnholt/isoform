@@ -398,6 +398,7 @@ draws the scene from data they currently make adding an object slower (#137), so
 - `src/core` - scene, node library, shader generation, meshing, exporters (no window, no GPU)
 - `src/gpu` - OpenGL loader, viewport raymarcher, volume sampler
 - `src/editor` - the program (Dear ImGui)
+- `src/plugins` - the C interface for compiled plugins and their loader
 - `library` - built-in nodes, compiled into the program
 - `shaders` - renderer code shared by the viewport and the Shadertoy export
 - `tests` - core tests
