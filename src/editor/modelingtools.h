@@ -2,6 +2,7 @@
 #define MODELINGTOOLS_H
 
 #include <glm/vec3.hpp>
+#include <optional>
 
 #include "editor/editorcontext.h"
 
@@ -19,6 +20,17 @@ constexpr const char* measure_tool_id = "measure";
 /// \brief creates a primitive, or a 2D profile together with an Extrude modifier so it is a solid right away.
 /// \return the new object id, or 0 when it could not be created
 int createObject(EditorContext& context, const NodeType& type, BooleanMode mode, const glm::vec3& world_position);
+
+/// \brief a point on the surface under the cursor and the surface's outward normal there.
+struct SurfaceHit
+{
+   glm::vec3 position{0.0f};
+   glm::vec3 normal{0.0f, 0.0f, 1.0f};
+};
+
+/// \brief returns the surface point under the cursor with its normal, from the picked points around it; nothing off
+/// the model or where the neighbours do not span a plane.
+std::optional<SurfaceHit> surfaceHit(const ViewportInput& input);
 
 }  // namespace modelingtools
 
