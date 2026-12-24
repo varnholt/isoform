@@ -38,6 +38,8 @@ add_library(
     shaderprogram.h
     skeletonfit.cpp
     skeletonfit.h
+    surfacesampler.cpp
+    surfacesampler.h
     viewportrenderer.cpp
     viewportrenderer.h
     volumesampler.cpp
