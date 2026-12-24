@@ -12,6 +12,21 @@ to this branch as requested. Leave main untouched.
 
 ## Resume here
 
+**UV checker and mirrored features** - `tools/uv_checker.py` unwraps an
+export in Blender by a fixed rule and reports checker stretch per region;
+the benchmark compares the issue's starting export with main, and the left
+and right grips and trackpads. Next: the right grip keeps about twice the
+fan vertices of the left one. The screen floor (88 triangles) did not get
+sparser by changing the lattice spacing alone; the benchmark lists what was
+tried.
+
+**Thin triangles after relaxation** - `removeThinTriangles()` in
+`src/core/remesh.cpp` runs after the last relaxation pass: it turns or
+merges away thin triangles within the local error. Deck: thin
+triangles 139 -> 47 (main before the field remesh had 76). The rest would
+need merges larger than the local error. Still open: loops that start at
+the openings and run into the grips, and a sparser screen area.
+
 **Field-aligned casing (feature/quad-flow-remesh)** - after the rows and
 the evening out, `remeshAlongField()` in `src/core/fieldremesh.cpp`
 rebuilds the surface between feature lines and rows as quads along a cross

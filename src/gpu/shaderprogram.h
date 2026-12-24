@@ -22,9 +22,9 @@ public:
    /// \return false with the compiler or linker log; the program is then left empty
    bool buildGraphics(const std::vector<std::string_view>& vertex, const std::vector<std::string_view>& fragment, std::string& log);
 
-   /// \brief compiles and links a compute shader from source parts.
+   /// \brief compiles and links a compute shader from source parts; feedback as for ProgramBuild::startCompute.
    /// \return false with the compiler or linker log; the program is then left empty
-   bool buildCompute(const std::vector<std::string_view>& compute, std::string& log);
+   bool buildCompute(const std::vector<std::string_view>& compute, std::string& log, const std::vector<const char*>& feedback = {});
 
    /// \brief returns true once a build succeeded.
    bool isValid() const;

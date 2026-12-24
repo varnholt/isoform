@@ -120,6 +120,8 @@ public:
    /// so rays read it far from surfaces instead of computing the scene. Waits for the GPU. A new scene or new
    /// parameters forget it again.
    /// \param wait false: returns false with an empty error while the bake program still compiles in the background
+   /// On the OpenGL 4.1 path it stores nothing and returns true: storing needs compute shaders, and rays then always
+   /// compute the scene, which looks the same and is only slower.
    bool bakeDistances(const GeneratedScene& scene, const Bounds& box, std::string& error, bool wait = true);
 
    /// \brief forgets the stored distance field; rays compute the scene everywhere again.
@@ -145,7 +147,8 @@ public:
    /// \brief returns the share (0..1) of the pixels drawn since the scene program last changed whose shading came out
    /// NaN or infinite; such pixels show magenta. A program the driver compiled wrongly fails on most of the model, and
    /// the GL reports nothing then, so callers check this against broken_shading_share to tell the user.
-   /// \param wait waits for the frames drawn so far; otherwise returns no value until the GPU got past the last frame
+   /// \param wait waits for the frames drawn so far; otherwise returns the count of a frame or two ago, or no value
+   /// until the GPU got that far
    std::optional<float> pollShadingFailures(bool wait);
 
    /// \brief returns the GL texture holding the last frame, for ImGui::Image (origin bottom left).

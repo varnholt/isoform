@@ -13,7 +13,7 @@ constexpr std::size_t kept_timings = 16;
 // an earlier build counts as similar when its code size is within this share of the new one
 constexpr float similar_size_share = 0.25f;
 
-LatestShaderBuild::Result runWorker(GLFWwindow* window, LatestShaderBuild::Starter start, std::string code, std::stop_token stop)
+LatestShaderBuild::Result runWorker(GLFWwindow* window, LatestShaderBuild::Starter start, std::string code, StopToken stop)
 {
    LatestShaderBuild::Result result;
    result.code = code;
@@ -25,19 +25,19 @@ LatestShaderBuild::Result runWorker(GLFWwindow* window, LatestShaderBuild::Start
    }
    // Drop abandoned GL objects before releasing the worker context. A driver
    // call already in progress cannot be interrupted, but no later stage need run.
-   if (!stop.stop_requested())
+   if (!stop.stopRequested())
    {
       ProgramBuild build(stop);
       start(build, code);
-      if (!stop.stop_requested() && build.finish(result.program, result.log))
+      if (!stop.stopRequested() && build.finish(result.program, result.log))
       {
          GpuFence fence;
          fence.place();
-         while (!stop.stop_requested() && !fence.reached(false))
+         while (!stop.stopRequested() && !fence.reached(false))
          {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
          }
-         if (stop.stop_requested())
+         if (stop.stopRequested())
          {
             result.program = ShaderProgram();
          }
@@ -78,7 +78,7 @@ LatestShaderBuild::~LatestShaderBuild()
    // GLFW requires the context to have been released before the window is destroyed.
    if (_result.valid())
    {
-      _stop.request_stop();
+      _stop.requestStop();
       _result.wait();
    }
    if (_worker)
@@ -94,7 +94,7 @@ void LatestShaderBuild::request(const std::string& code)
       return;
    }
    // the driver cannot stop a build it started, but deleting it lets it drop the result
-   _stop.request_stop();
+   _stop.requestStop();
    _build = ProgramBuild();
    _code = code;
    _busy = true;
@@ -103,7 +103,7 @@ void LatestShaderBuild::request(const std::string& code)
 
 void LatestShaderBuild::cancel()
 {
-   _stop.request_stop();
+   _stop.requestStop();
    _build = ProgramBuild();
    _code.clear();
    _busy = false;
@@ -134,7 +134,7 @@ std::optional<LatestShaderBuild::Result> LatestShaderBuild::pollWorker()
       auto result = _result.get();
       // A build that ran to the end for the code wanted now is used, even when an edit and its undo
       // asked to stop it on the way: the same code gives the same program. Cancelled builds come back empty.
-      if ((result.code != _code) || (_stop.stop_requested() && !result.program.isValid()))
+      if ((result.code != _code) || (_stop.stopRequested() && !result.program.isValid()))
       {
          return std::nullopt;
       }
@@ -149,8 +149,8 @@ std::optional<LatestShaderBuild::Result> LatestShaderBuild::pollWorker()
    if (elapsedSeconds() >= _settle_seconds)
    {
       _since = Clock::now();
-      _stop = std::stop_source();
-      _result = std::async(std::launch::async, runWorker, _worker, _starter, _code, _stop.get_token());
+      _stop = StopSource();
+      _result = std::async(std::launch::async, runWorker, _worker, _starter, _code, _stop.token());
    }
    return std::nullopt;
 }

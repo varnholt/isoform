@@ -373,9 +373,9 @@ TEST_CASE(remeshNearZeroCrossingsAtFloatPrecision)
 TEST_CASE(remeshHonoursCancellationAndValidatesSource)
 {
    auto grid = fixtureGrid(0, 1.f, 0);
-   std::stop_source stop;
-   stop.request_stop();
-   auto cancelled = remesh(grid, {500}, polygonize(grid), stop.get_token());
+   StopSource stop;
+   stop.requestStop();
+   auto cancelled = remesh(grid, {500}, polygonize(grid), stop.token());
    CHECK(!cancelled && cancelled.error() == "Cancelled");
    Mesh invalid;
    invalid.indices = {0, 1, 2};
@@ -705,6 +705,40 @@ TEST_CASE(quadFlowGradesSpacingOnMirroredGrips)
    }
 }
 
+// Thin as the quality report counts them: the longest edge is more than ten
+// times the height across it.
+size_t thinTriangles(const Mesh& mesh)
+{
+   size_t thin = 0;
+   for (size_t t = 0; t < mesh.indices.size(); t += 3)
+   {
+      const auto* v = mesh.indices.data() + t;
+      const auto a = mesh.positions[v[0]], b = mesh.positions[v[1]], c = mesh.positions[v[2]];
+      const float longest = std::max({glm::distance(a, b), glm::distance(b, c), glm::distance(c, a)});
+      thin += longest * longest > 10 * glm::length(glm::cross(b - a, c - a));
+   }
+   return thin;
+}
+
+// Where the field-aligned grid meets the rows around an opening and its
+// feature lines, relaxation left thin triangles (143 of 3,920 on this box with
+// a bore); Quad Flow turns or merges them away without opening the surface.
+TEST_CASE(quadFlowRemovesThinTriangles)
+{
+   const auto grid = fixtureGrid(2, 0.6f, 0.15f);
+   const auto source = polygonize(grid);
+   auto result = remesh(grid, {4000, 40, 2, 0.25f, true}, source);
+   CHECK(result && result->mesh.isWatertight());
+   if (!result)
+   {
+      return;
+   }
+   const size_t thin = thinTriangles(result->mesh);
+   std::printf("bored box: %zu triangles, %zu thin\n", result->mesh.triangleCount(), thin);
+   CHECK(std::abs(result->mesh.volume() / source.volume() - 1) < 0.02);
+   CHECK(thin * 100 < result->mesh.triangleCount());
+}
+
 TEST_CASE(runtimeBudgetIsACeiling)
 {
    const auto grid = fixtureGrid(1, 1.f, 0.15f);
@@ -721,9 +755,9 @@ TEST_CASE(runtimeBudgetIsACeiling)
       CHECK(paired && paired->triangulate().triangleCount() <= budget);
    }
    CHECK(!reduceToBudget(mesh, 3, 40.f));
-   std::stop_source stop;
-   stop.request_stop();
-   CHECK(!reduceToBudget(mesh, 50, 40.f, stop.get_token()));
+   StopSource stop;
+   stop.requestStop();
+   CHECK(!reduceToBudget(mesh, 50, 40.f, stop.token()));
    mesh.indices[0] = static_cast<uint32_t>(mesh.positions.size());
    CHECK(!reduceToBudget(mesh, 100, 40.f));
 }

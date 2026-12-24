@@ -1,0 +1,48 @@
+# Changelog
+
+## 0.4.0 - 2026-12-24
+
+### Fixes
+
+- Dragging a part in a big scene no longer makes the graphics driver reset and
+  close Isoform. Parts you are not moving are skipped while you drag, and a long
+  Move drag stays whole.
+- Sculpted detail is kept exactly when you save and reopen a scene, both for
+  layered sculpts and for plain sculpts far from the surface.
+- Skeleton fixes: a ball's ring follows the mouse when you size it, round ears
+  stay round when a shape becomes a skeleton, and a skeleton is measured again
+  after you change its pose.
+- The Smooth brush now softens shapes about the size of the brush.
+- Opening a scene shows progress while its objects are measured.
+- The model stays in view while the Shadertoy window is open.
+- Linux: open and save files through the desktop's own file dialog (zenity or
+  kdialog).
+
+### New
+
+- Textured asset export: bake colour, normal and curvature maps and export a
+  textured glTF or OBJ asset from the editor, with automatic UV unwrap.
+- Repeat along curve: place copies of a part along a drawn stroke.
+- Plugins: add your own exporters, commands and panels as compiled plugins.
+- Print checks: see overhangs and thin walls in the viewport, or check a file
+  from the command line.
+- Surface snap: new and moved shapes can sit on the surface under the mouse.
+- Outline handles: outline points have tangent handles for smooth curves.
+- Text: build shapes from letters of an embedded open font.
+- Animated lights and materials: keyframe lights, material values and
+  switches; the Shadertoy export plays them too.
+- Quad Flow remeshing makes cleaner quads with fewer thin triangles.
+- A first browser version of the editor (open, save and example scenes).
+
+### Speed
+
+- Faster viewport: fewer waits on the graphics driver when measuring and
+  shading, glass smoothing only where it is needed, and the first sharp image
+  after the camera stops is drawn over several frames so the editor stays
+  responsive.
+
+### Known limits
+
+- Not yet tried by hand on a Linux desktop; the Linux build passes its
+  automated tests.
+- macOS is not supported yet.

@@ -1,9 +1,9 @@
 #pragma once
 #include <cstddef>
-#include <stop_token>
 #include <vector>
 #include "core/marchingtetrahedra.h"
 #include "core/mesh.h"
+#include "core/stopflag.h"
 
 struct FieldRemeshSettings
 {
@@ -36,5 +36,5 @@ FieldRemeshReport remeshAlongField(
    const DistanceGrid& grid,
    const std::vector<bool>& fixed,
    const FieldRemeshSettings& settings,
-   std::stop_token stop = {}
+   StopToken stop = {}
 );

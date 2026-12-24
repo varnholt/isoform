@@ -1,13 +1,21 @@
 cmake_minimum_required(VERSION 3.25)
 project(
     isoform
-    VERSION 0.3.0
+    VERSION 0.4.0
     LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
+
+# Clang fuses a * b + c into one rounding on ARM (Apple Silicon); MSVC and GCC on x86-64 do not. The
+# fused result differs in the last bit, and where a surface lies exactly on grid samples that flips
+# signs and changes meshes. Keeping every platform on separate roundings makes them compute the same
+# numbers.
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    add_compile_options(-ffp-contract=off)
+endif()
 
 option(BUILD_TESTS "Build the unit tests" ON)
 option(BUILD_EXAMPLE_PLUGINS "Build the example compiled plugins in plugins/examples" ON)

@@ -32,7 +32,11 @@ using GLsync = GLsyncObject*;
 constexpr GLboolean GL_FALSE = 0;
 constexpr GLboolean GL_TRUE = 1;
 
+constexpr GLenum GL_POINTS = 0x0000;
 constexpr GLenum GL_TRIANGLES = 0x0004;
+constexpr GLenum GL_RASTERIZER_DISCARD = 0x8C89;
+constexpr GLenum GL_TRANSFORM_FEEDBACK_BUFFER = 0x8C8E;
+constexpr GLenum GL_INTERLEAVED_ATTRIBS = 0x8C8C;
 constexpr GLenum GL_UNSIGNED_BYTE = 0x1401;
 constexpr GLenum GL_FLOAT = 0x1406;
 constexpr GLenum GL_RGBA = 0x1908;
@@ -88,6 +92,7 @@ constexpr GLenum GL_COLOR_ATTACHMENT1 = 0x8CE1;
 constexpr GLenum GL_SHADER_STORAGE_BUFFER = 0x90D2;
 constexpr GLenum GL_DYNAMIC_DRAW = 0x88E8;
 constexpr GLenum GL_DYNAMIC_READ = 0x88E9;
+constexpr GLenum GL_DYNAMIC_COPY = 0x88EA;
 constexpr GLbitfield GL_BUFFER_UPDATE_BARRIER_BIT = 0x00000200;
 constexpr GLbitfield GL_TEXTURE_FETCH_BARRIER_BIT = 0x00000008;
 constexpr GLbitfield GL_SHADER_IMAGE_ACCESS_BARRIER_BIT = 0x00000020;
@@ -99,6 +104,10 @@ constexpr GLenum GL_INT = 0x1404;
 constexpr GLenum GL_R16F = 0x822D;
 constexpr GLenum GL_R32F = 0x822E;
 constexpr GLenum GL_R32I = 0x8235;
+constexpr GLenum GL_R32UI = 0x8236;
+constexpr GLenum GL_DEPTH_STENCIL_TEXTURE_MODE = 0x90EA;
+constexpr GLenum GL_STENCIL_INDEX = 0x1901;
+constexpr GLenum GL_UNSIGNED_INT = 0x1405;
 constexpr GLenum GL_WRITE_ONLY = 0x88B9;
 constexpr GLenum GL_UNIFORM_BUFFER = 0x8A11;
 constexpr GLuint GL_INVALID_INDEX = 0xFFFFFFFF;
@@ -176,9 +185,17 @@ constexpr GLbitfield GL_MAP_COHERENT_BIT = 0x0080;
    X(void, glNamedBufferData, (GLuint buffer, GLsizeiptr size, const void* data, GLenum usage))                                          \
    X(void, glNamedBufferSubData, (GLuint buffer, GLintptr offset, GLsizeiptr size, const void* data))                                    \
    X(void, glGetNamedBufferSubData, (GLuint buffer, GLintptr offset, GLsizeiptr size, void* data))                                       \
+   X(void, glCopyNamedBufferSubData, (GLuint source, GLuint target, GLintptr source_offset, GLintptr target_offset, GLsizeiptr size))    \
+   X(void,                                                                                                                               \
+     glClearNamedBufferSubData,                                                                                                          \
+     (GLuint buffer, GLenum format, GLintptr offset, GLsizeiptr size, GLenum data_format, GLenum type, const void* data))                \
    X(void, glNamedBufferStorage, (GLuint buffer, GLsizeiptr size, const void* data, GLbitfield flags))                                   \
    X(void*, glMapNamedBufferRange, (GLuint buffer, GLintptr offset, GLsizeiptr length, GLbitfield access))                               \
    X(void, glBindBufferBase, (GLenum target, GLuint index, GLuint buffer))                                                               \
+   X(void, glBindBufferRange, (GLenum target, GLuint index, GLuint buffer, GLintptr offset, GLsizeiptr size))                            \
+   X(void, glTransformFeedbackVaryings, (GLuint program, GLsizei count, const GLchar* const* names, GLenum mode))                        \
+   X(void, glBeginTransformFeedback, (GLenum mode))                                                                                      \
+   X(void, glEndTransformFeedback, ())                                                                                                   \
    X(void, glCreateTextures, (GLenum target, GLsizei count, GLuint * textures))                                                          \
    X(void, glTextureSubImage2D, (GLuint, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, const void*))                            \
    X(void, glDeleteTextures, (GLsizei count, const GLuint* textures))                                                                    \

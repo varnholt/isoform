@@ -1,11 +1,11 @@
 #ifndef PROGRAMBUILD_H
 #define PROGRAMBUILD_H
 
-#include <stop_token>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
+#include "core/stopflag.h"
 
 class ShaderProgram;
 
@@ -18,7 +18,7 @@ class ProgramBuild
 {
 public:
    ProgramBuild() = default;
-   explicit ProgramBuild(std::stop_token stop);
+   explicit ProgramBuild(StopToken stop);
    ~ProgramBuild();
    ProgramBuild(const ProgramBuild&) = delete;
    ProgramBuild& operator=(const ProgramBuild&) = delete;
@@ -30,7 +30,10 @@ public:
    void startGraphics(const std::vector<std::string_view>& vertex, const std::vector<std::string_view>& fragment);
 
    /// \brief starts compiling and linking a compute shader from source parts. Discards an earlier build.
-   void startCompute(const std::vector<std::string_view>& compute);
+   /// On the OpenGL 4.1 path, which has no compute shaders, the same source is built as a vertex shader whose outputs
+   /// named in feedback are captured (see glportable::capturePoints); without them the build reports that it needs
+   /// OpenGL 4.3.
+   void startCompute(const std::vector<std::string_view>& compute, const std::vector<const char*>& feedback = {});
 
    /// \brief returns true between a start and finish().
    bool isStarted() const;
@@ -50,13 +53,13 @@ private:
    };
 
    void addStage(unsigned int type, const std::vector<std::string_view>& parts);
-   void link();
+   void link(const std::vector<const char*>& feedback = {});
    void applyBindings();
    void release();
 
    std::vector<Stage> _stages;
    unsigned int _program = 0;
-   std::stop_token _stop;
+   StopToken _stop;
    // the OpenGL 4.1 path's texture units and uniform block bindings, set once the program is linked
    std::vector<std::pair<std::string, int>> _sampler_units;
    std::vector<std::pair<std::string, int>> _block_bindings;

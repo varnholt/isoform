@@ -14,7 +14,6 @@
 #include "gpu/gl.h"
 #include "gpu/measuringprocesses.h"
 #include "gpu/scenebounds.h"
-#include "gpu/shaderprogram.h"
 #include "gpu/volumesampler.h"
 
 namespace gpucheck
@@ -122,60 +121,18 @@ std::vector<float> surfaceDistanceCeiling(const DistanceGrid& grid)
    return path;
 }
 
-// samples mapSurface's object id at every grid point into a buffer
+// samples mapSurface's object id at every grid point
 std::vector<float> sampleObjectIds(const GeneratedScene& scene, const DistanceGrid& grid)
 {
-   constexpr auto id_sampler_code = R"(
-layout(local_size_x = 64) in;
-layout(std430, binding = 1) writeonly buffer SampledIds
-{
-   float ids[];
-};
-uniform vec3 u_origin;
-uniform float u_cell_size;
-uniform ivec3 u_size;
-void main()
-{
-   int index = int(gl_GlobalInvocationID.x);
-   if (index >= u_size.x * u_size.y * u_size.z)
+   VolumeSampler sampler;
+   std::string error;
+   auto ids = grid;
+   if (!sampler.initialize(error) || !sampler.sampleObjectIds(scene, ids, error))
    {
-      return;
-   }
-   ivec3 k = ivec3(index % u_size.x, (index / u_size.x) % u_size.y, index / (u_size.x * u_size.y));
-   ids[index] = mapSurface(u_origin + vec3(k) * u_cell_size).object_id;
-}
-)";
-   constexpr int group_size = 64;
-   ShaderProgram program;
-   std::string log;
-   if (!program.buildCompute({"#version 450\n", scene.code, id_sampler_code}, log))
-   {
-      std::printf("culling: id sampler failed:\n%s\n", log.c_str());
+      std::printf("culling: id sampler failed:\n%s\n", error.c_str());
       return {};
    }
-   const auto count = static_cast<std::size_t>(grid.size.x) * static_cast<std::size_t>(grid.size.y) * static_cast<std::size_t>(grid.size.z);
-   GLuint buffers[2] = {0, 0};
-   glCreateBuffers(2, buffers);
-   glNamedBufferData(
-      buffers[0],
-      static_cast<GLsizeiptr>(std::max<std::size_t>(scene.parameters.size(), 1) * sizeof(float)),
-      scene.parameters.empty() ? nullptr : scene.parameters.data(),
-      GL_DYNAMIC_DRAW
-   );
-   glNamedBufferData(buffers[1], static_cast<GLsizeiptr>(count * sizeof(float)), nullptr, GL_DYNAMIC_READ);
-   glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, buffers[0]);
-   glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, buffers[1]);
-   glProgramUniform3f(program.id(), program.uniformLocation("u_origin"), grid.origin.x, grid.origin.y, grid.origin.z);
-   glProgramUniform1f(program.id(), program.uniformLocation("u_cell_size"), grid.cell_size);
-   glProgramUniform3i(program.id(), program.uniformLocation("u_size"), grid.size.x, grid.size.y, grid.size.z);
-   glUseProgram(program.id());
-   glDispatchCompute(static_cast<GLuint>((count + group_size - 1) / group_size), 1, 1);
-   glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
-   std::vector<float> ids(count);
-   glGetNamedBufferSubData(buffers[1], 0, static_cast<GLsizeiptr>(count * sizeof(float)), ids.data());
-   glUseProgram(0);
-   glDeleteBuffers(2, buffers);
-   return ids;
+   return ids.values;
 }
 
 // adds a far subtracted sphere, a group whose intersecting cutter is far away and a far added sphere to the test scene
