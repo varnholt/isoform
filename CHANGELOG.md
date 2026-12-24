@@ -14,6 +14,9 @@
 - Every item in the main menu has an icon, including the shape types, units,
   tools and module items, and an action shows the same icon in the menu, the
   toolbar and the Create panel.
+- In the browser, parts are measured correctly again. Their boxes came out too
+  small, which showed as thin dark seams around a cut hole, see-through slits on
+  smooth blends and torn, streaky rounded edges in the viewport.
 
 ## 0.4.0 - 2026-12-24
 

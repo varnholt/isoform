@@ -1228,6 +1228,13 @@ void capturePoints(unsigned int program, unsigned int buffer, std::ptrdiff_t off
    glGenVertexArrays(1, &vertex_array);
    glBindVertexArray(vertex_array);
    glUseProgram(program);
+#ifdef __EMSCRIPTEN__
+   // WebGL 2 skips a transform feedback draw, writing nothing, while its buffer is still bound to another target. The
+   // buffer functions above leave buffers bound for copying (a level's distances read back, a buffer grown), so the
+   // next level kept the old distances, and the boxes measured from them came out too small.
+   glBindBuffer(GL_COPY_READ_BUFFER, 0);
+   glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
+#endif
    glBindBufferRange(GL_TRANSFORM_FEEDBACK_BUFFER, 0, buffer, offset, size);
    glEnable(GL_RASTERIZER_DISCARD);
    glBeginTransformFeedback(GL_POINTS);
