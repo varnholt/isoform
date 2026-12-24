@@ -24,6 +24,7 @@ struct Watched
 };
 
 std::vector<std::pair<FileKind, std::filesystem::path>> picked_files;
+browserfiles::SceneKeeper scene_keeper;
 std::map<std::filesystem::path, Watched> watched_files;
 
 const char* acceptedTypes(FileKind kind)
@@ -46,6 +47,22 @@ const char* acceptedTypes(FileKind kind)
 extern "C" EMSCRIPTEN_KEEPALIVE void browserFilePicked(int kind, const char* path)
 {
    picked_files.emplace_back(static_cast<FileKind>(kind), std::filesystem::path(path));
+}
+
+// called from the page when its graphics context is lost: writes the open scene into the page's file system and
+// returns where, so the page can keep it until the reload; an empty text when there is nothing to keep
+extern "C" EMSCRIPTEN_KEEPALIVE const char* browserKeepScene()
+{
+   static std::string kept;
+   kept.clear();
+   if (scene_keeper)
+   {
+      if (const auto path = scene_keeper("/recovery"))
+      {
+         kept = path->string();
+      }
+   }
+   return kept.c_str();
 }
 
 // clang-format off
@@ -125,6 +142,11 @@ void offerSavedFiles()
       }
    }
 }
+
+void setSceneKeeper(SceneKeeper keeper)
+{
+   scene_keeper = std::move(keeper);
+}
 }  // namespace browserfiles
 
 #else
@@ -146,6 +168,10 @@ std::filesystem::path downloadFolder()
 }
 
 void offerSavedFiles()
+{
+}
+
+void setSceneKeeper(SceneKeeper)
 {
 }
 }  // namespace browserfiles

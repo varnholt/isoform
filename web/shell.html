@@ -8,11 +8,15 @@
   html, body { margin: 0; height: 100%; overflow: hidden; background: #1e1f22; color: #ccc; font-family: sans-serif; }
   #canvas { display: block; width: 100%; height: 100%; }
   #status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+  #lost { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(30, 31, 34, 0.85); }
+  #lost div { max-width: 28em; padding: 1.5em; background: #2b2d31; border: 1px solid #44474d; border-radius: 6px; line-height: 1.4; }
+  #lost button { margin-top: 1em; padding: 0.4em 1em; font: inherit; }
 </style>
 </head>
 <body>
 <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
 <div id="status">Loading Isoform...</div>
+<div id="lost"><div><b>The 3D view stopped</b><p id="lost-text"></p><button id="lost-reload">Reload</button></div></div>
 <!-- Isoform works in the background on Web Workers, which share memory only on a cross-origin isolated
      page. Hosts that cannot send those headers (GitHub Pages) get them from this service worker. -->
 <script>
@@ -38,6 +42,79 @@
       Module.setStatus('Isoform stopped: ' + what);
     }
   };
+  // The browser can take the page's graphics away (a driver reset, or a WebGL error it does not recover from). The
+  // editor cannot draw again without them, so the scene is kept in the browser's storage and the reload brings it back.
+  var recovery = {
+    open: function () {
+      return new Promise(function (resolve, reject) {
+        var request = indexedDB.open('isoform', 1);
+        request.onupgradeneeded = function () { request.result.createObjectStore('recovery'); };
+        request.onsuccess = function () { resolve(request.result); };
+        request.onerror = function () { reject(request.error); };
+      });
+    },
+    run: function (mode, work) {
+      return recovery.open().then(function (db) {
+        return new Promise(function (resolve, reject) {
+          var store = db.transaction('recovery', mode).objectStore('recovery');
+          var request = work(store);
+          request.onsuccess = function () { resolve(request.result); };
+          request.onerror = function () { reject(request.error); };
+        });
+      });
+    },
+    keep: function () {
+      var path = UTF8ToString(Module._browserKeepScene());
+      if (!path) {
+        return Promise.resolve(false);
+      }
+      var entry = { name: path.split('/').pop(), bytes: FS.readFile(path) };
+      return recovery.run('readwrite', function (store) { return store.put(entry, 'scene'); }).then(function () { return true; });
+    },
+    // called once the editor runs: opens the scene kept before a reload the page asked for
+    restore: function () {
+      if (sessionStorage.getItem('isoform-restore') !== '1') {
+        return;
+      }
+      sessionStorage.removeItem('isoform-restore');
+      recovery.run('readonly', function (store) { return store.get('scene'); }).then(function (entry) {
+        if (!entry) {
+          return;
+        }
+        var path = '/uploads/' + entry.name;
+        FS.mkdirTree('/uploads');
+        FS.writeFile(path, entry.bytes);
+        var text = stringToNewUTF8(path);
+        Module._browserFilePicked(0, text);
+        Module._free(text);
+        return recovery.run('readwrite', function (store) { return store.delete('scene'); });
+      }).catch(function (error) { console.log('Isoform: could not restore the scene', error); });
+    }
+  };
+  Module.canvas.addEventListener('webglcontextlost', function (event) {
+    event.preventDefault();
+    var text = document.getElementById('lost-text');
+    var shown = function (kept) {
+      text.textContent = kept
+        ? 'The browser took the graphics away from this page. Your scene is kept: reload to continue where you were.'
+        : 'The browser took the graphics away from this page. The scene could not be kept; reload to start again.';
+      document.getElementById('lost-reload').textContent = kept ? 'Reload and restore the scene' : 'Reload';
+      document.getElementById('lost').style.display = 'flex';
+      if (kept) {
+        sessionStorage.setItem('isoform-restore', '1');
+      }
+    };
+    var kept;
+    try {
+      kept = recovery.keep();
+    } catch (error) {
+      console.log('Isoform: could not keep the scene', error);
+      kept = Promise.resolve(false);
+    }
+    kept.then(shown, function (error) { console.log('Isoform: could not keep the scene', error); shown(false); });
+  });
+  document.getElementById('lost-reload').addEventListener('click', function () { window.location.reload(); });
+  Module.onRuntimeInitialized = function () { setTimeout(recovery.restore, 0); };
   if (!document.createElement('canvas').getContext('webgl2')) {
     Module.setStatus('Isoform needs a browser with WebGL 2.');
   }

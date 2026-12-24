@@ -185,6 +185,7 @@ int main(int argc, char** argv)
    // below does not return, so nothing on this stack may be needed later.
    static FrameLoop loop{*editor_owner.release(), snapshot, window};
    std::filesystem::create_directories(browserfiles::downloadFolder());
+   browserfiles::setSceneKeeper([](const std::filesystem::path& folder) { return loop.editor.saveSceneCopy(folder); });
    emscripten_set_main_loop_arg(
       [](void* state)
       {

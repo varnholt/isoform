@@ -113,7 +113,7 @@ if(EMSCRIPTEN)
         ${PROJECT_SOURCE_DIR}/web/shell.html
         --preload-file
         ${PROJECT_SOURCE_DIR}/examples@/examples
-        -sEXPORTED_RUNTIME_METHODS=FS,stringToNewUTF8
+        -sEXPORTED_RUNTIME_METHODS=FS,stringToNewUTF8,UTF8ToString
         -sEXPORTED_FUNCTIONS=_main,_free)
     set_property(
         TARGET isoform

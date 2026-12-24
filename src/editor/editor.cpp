@@ -758,6 +758,21 @@ bool Editor::saveScene(bool choose_path)
    return true;
 }
 
+std::optional<std::filesystem::path> Editor::saveSceneCopy(const std::filesystem::path& folder)
+{
+   std::error_code ignored;
+   std::filesystem::create_directories(folder, ignored);
+   const auto name = _document.path().empty() ? std::filesystem::path("scene.isoform") : _document.path().filename();
+   const auto path = folder / name;
+   std::string error;
+   if (!::saveScene(path, _document.scene(), _library, error))
+   {
+      _log.add(LogWindow::Level::Error, "Could not keep a copy of the scene: " + error);
+      return std::nullopt;
+   }
+   return path;
+}
+
 void Editor::updateTitle()
 {
    const std::string name = _document.path().empty() ? std::string(untitled_name) : utf8(_document.path().filename());
