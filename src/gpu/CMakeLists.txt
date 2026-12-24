@@ -13,6 +13,8 @@ add_library(
     frametimings.h
     gl.cpp
     gl.h
+    glversion.cpp
+    glversion.h
     gpufence.cpp
     gpufence.h
     gputimer.cpp
@@ -22,8 +24,6 @@ add_library(
     latestshaderbuild.h
     materialpreview.cpp
     materialpreview.h
-    glversion.cpp
-    glversion.h
     measuringprocesses.cpp
     measuringprocesses.h
     programbuild.cpp
@@ -40,6 +40,8 @@ add_library(
     shaderprogram.h
     skeletonfit.cpp
     skeletonfit.h
+    surfacesampler.cpp
+    surfacesampler.h
     viewportrenderer.cpp
     viewportrenderer.h
     volumesampler.cpp
