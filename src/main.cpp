@@ -1,6 +1,7 @@
 #include <GLFW/glfw3.h>
 #include <imgui.h>
 #include "gpu/frametimings.h"
+#include "gpu/glversion.h"
 
 // ImGuizmo.h needs ImGui's types declared first.
 #include <ImGuizmo.h>
@@ -21,9 +22,6 @@
 
 namespace
 {
-constexpr int gl_major = 4;
-constexpr int gl_minor = 5;
-const char* const glsl_version = "#version 450 core";
 const char* const layout_file = "layout.ini";
 // Without input the loop sleeps up to this long, so an idle editor costs next to nothing.
 constexpr double idle_wait_seconds = 0.1;
@@ -56,8 +54,8 @@ int main(int argc, char** argv)
    {
       return 1;
    }
-   glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, gl_major);
-   glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, gl_minor);
+   glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, glversion::major());
+   glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, glversion::minor());
    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
 
    // The editor owns GPU objects, so it is created before the window (for its size) and destroyed before the context.
@@ -85,7 +83,7 @@ int main(int argc, char** argv)
    io.IniFilename = snapshot.isActive() ? nullptr : layout_path.c_str();
    theme::apply(displayScale(window));
    ImGui_ImplGlfw_InitForOpenGL(window, true);
-   ImGui_ImplOpenGL3_Init(glsl_version);
+   ImGui_ImplOpenGL3_Init(glversion::imguiGlslVersion());
 
    editor.initialize(window);
    snapshot.startTiming();

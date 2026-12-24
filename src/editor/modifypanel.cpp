@@ -534,6 +534,10 @@ bool ModifyPanel::drawValues(EditorContext& context, NodeInstance& instance)
       {
          edited = skeletonediting::drawList(context, spec, instance.balls);
       }
+      else if (spec.type == ParameterType::Text)
+      {
+         edited = widgets::textParameter(spec, instance.text);
+      }
       else
       {
          edited = widgets::parameter(spec, instance.values[i], context.settings.display_unit);

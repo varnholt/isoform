@@ -1,4 +1,5 @@
 #include "cli/offscreencontext.h"
+#include "gpu/glversion.h"
 
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
@@ -7,8 +8,6 @@
 
 namespace
 {
-constexpr int gl_major = 4;
-constexpr int gl_minor = 5;
 constexpr int window_size = 64;  // never shown; the renderer draws into its own framebuffers
 }  // namespace
 
@@ -33,8 +32,8 @@ bool OffscreenContext::create(std::string& error)
    }
    _glfw_started = true;
    glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
-   glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, gl_major);
-   glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, gl_minor);
+   glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, glversion::major());
+   glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, glversion::minor());
    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
    glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
    // after a driver reset the context reports it (glGetGraphicsResetStatus) instead of the process being ended
@@ -42,7 +41,7 @@ bool OffscreenContext::create(std::string& error)
    _window = glfwCreateWindow(window_size, window_size, "isoform_cli", nullptr, nullptr);
    if (_window == nullptr)
    {
-      error = "no OpenGL " + std::to_string(gl_major) + "." + std::to_string(gl_minor) + " core context";
+      error = "no OpenGL " + std::to_string(glversion::major()) + "." + std::to_string(glversion::minor()) + " core context";
       return false;
    }
    glfwMakeContextCurrent(_window);

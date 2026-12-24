@@ -1,4 +1,5 @@
 #include "gpu/measuringprocesses.h"
+#include "gpu/glversion.h"
 
 #include "gpu/gl.h"
 
@@ -144,8 +145,8 @@ int MeasuringProcesses::runHelper()
    GLFWwindow* window = nullptr;
    if (glfwInit())
    {
-      glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
-      glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 5);
+      glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, glversion::major());
+      glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, glversion::minor());
       glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
       glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
       window = glfwCreateWindow(1, 1, "Measuring", nullptr, nullptr);

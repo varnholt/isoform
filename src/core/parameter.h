@@ -17,6 +17,7 @@ enum class ParameterType
    Bool,
    Points,  //!< a closed outline: a list of points (x, y, corner rounding, -1 for smooth); see NodeInstance::points
    Balls,   //!< a skeleton: a tree of balls (x, y, z, radius, parent index); see NodeInstance::balls
+   Text,    //!< a line of text, drawn as the outlines of its letters; see NodeInstance::text
 };
 
 /// \brief the fewest and the most points a point list holds. The shader keeps room for the most, so adding or
@@ -48,12 +49,13 @@ struct ParameterSpec
    std::vector<glm::vec3> default_points;    //!< points parameters only: x, y and corner rounding per point
    std::vector<SkeletonBall> default_balls;  //!< balls parameters only
    std::vector<std::string> choices;         //!< count parameters only: a name for each value 0, 1, ..., shown as a list
+   std::string default_text;                 //!< text parameters only
 };
 
-/// \brief returns true for the parameter types that hold a list (points, balls) outside NodeInstance::values.
+/// \brief returns true for the parameter types that hold a list (points, balls, text) outside NodeInstance::values.
 inline bool isListType(ParameterType type)
 {
-   return (type == ParameterType::Points) || (type == ParameterType::Balls);
+   return (type == ParameterType::Points) || (type == ParameterType::Balls) || (type == ParameterType::Text);
 }
 
 /// \brief returns how many float components a parameter type has (bool counts as 1, a point list 3 per point, a

@@ -37,8 +37,10 @@ struct AnimationKey
 ///   - "position", "rotation", "scale": the object's transform (millimetres, degrees, factors)
 ///   - "shape.<parameter>", "operation.<parameter>": a parameter of the object's shape or boolean, by its name
 ///   - "modifier.<index>.<parameter>": a parameter of a modifier, index 0 at the bottom of the stack
+///   - "material.<layer>.<parameter>": a parameter of a material layer's look, layer 0 at the bottom
 ///   - "pose.<ball>": the rotation of a Skeleton ball (index from 0), which turns the balls hanging from it
-/// Only number, 2D and 3D parameters can be animated; switches and lists cannot.
+/// Number, 2D and 3D parameters and switches can be animated (a switch is on while its value is above 0.5); lists
+/// cannot. A light's colour is "light.color" (brighter than 1 makes it stronger, 0 switches it off).
 struct AnimationTrack
 {
    int object_id = 0;

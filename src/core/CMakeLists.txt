@@ -12,11 +12,24 @@ add_custom_command(
     COMMENT "Embedding node library and shaders"
     VERBATIM)
 
+# The font of Text profiles: Inter Bold (SIL OFL 1.1), as the bytes of the array textFont.
+set(TEXT_FONT_SOURCE ${PROJECT_BINARY_DIR}/embedded/textFont.cpp)
+add_custom_command(
+    OUTPUT ${TEXT_FONT_SOURCE}
+    COMMAND
+        ${CMAKE_COMMAND} -DINPUT=${inter_font_SOURCE_DIR}/extras/ttf/Inter-Bold.ttf
+        -DOUTPUT=${TEXT_FONT_SOURCE} -DSYMBOL=textFont -P
+        ${PROJECT_SOURCE_DIR}/cmake/embed_file.cmake
+    DEPENDS ${inter_font_SOURCE_DIR}/extras/ttf/Inter-Bold.ttf
+            ${PROJECT_SOURCE_DIR}/cmake/embed_file.cmake
+    COMMENT "Embedding the text font")
+
 # Core: scene, node library, shader generation, meshing and exporters. No window or GPU, so tests
 # and command line tools can use it.
 add_library(
     core STATIC
     ${EMBEDDED_TEXT_SOURCE}
+    ${TEXT_FONT_SOURCE}
     animation.cpp
     animation.h
     autoskeleton.cpp
@@ -41,6 +54,8 @@ add_library(
     revolvemesh.cpp
     revolvemesh.h
     surfacenets.cpp
+    textoutline.cpp
+    textoutline.h
     surfacenets.h
     gridsurface.cpp
     gridsurface.h
@@ -65,6 +80,8 @@ add_library(
     nodetype.h
     outlinecurve.cpp
     outlinecurve.h
+    outlinetangents.cpp
+    outlinetangents.h
     surfaceframe.cpp
     surfaceframe.h
     parallelfor.h

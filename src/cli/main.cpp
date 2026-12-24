@@ -1,6 +1,6 @@
 // isoform_cli: works with scene files without the editor window, e.g. for scripts and agents.
 //   isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--cost] [--exact]
-//      [--matcap <name>] [--matcap-tint] [--json]
+//      [--matcap <name>] [--matcap-tint] [--gl 41] [--json]
 //   isoform_cli export <scene> --out <file.stl> [--resolution 0.5] [--json]
 //   isoform_cli sculpt <scene> --part <id> --out <scene> [--resolution <mm>] [brush options and strokes, see usage_text]
 //   isoform_cli shadowbox [<scene>] --out <scene> [--front ...] [--side ...] [--top ...] [--at x,y,z] [--json]
@@ -8,6 +8,7 @@
 //   isoform_cli curve-tube [<scene>] --out <scene> --stroke x,y,z;... [--radius <mm>] [--end-scale <s>] [--spacing <s>]
 //      [--smoothing <n>] [--subtract] [--json]
 //   isoform_cli retopology <scene> --part <id> --out <file.obj> [--method quadflow] [--resolution 0.5] [--budget 8000] ...
+//   isoform_cli export-asset <scene> --part <id> --out <file.obj> [retopology options] [--texture-size 1024]
 //   isoform_cli nodes [--json]
 //   isoform_cli validate <scene> [--json]
 //   isoform_cli key <scene> --out <scene> [--part <id> --target <value> --key <time>:<value> ...] [animation options]
@@ -33,7 +34,9 @@
 #include <vector>
 #include "core/revolvemesh.h"
 #include "core/surfacenets.h"
+#include "gpu/glversion.h"
 
+#include "asset/uvobjwriter.h"
 #include "cli/animationcommands.h"
 #include "cli/curvetubecommand.h"
 #include "cli/nodelisting.h"
@@ -105,12 +108,15 @@ constexpr auto usage_text = R"(usage:
       [--budget 8000] [--segments 32] [--error 0.25] [--crease 40] [--passes 2] [--json]
     Runs the Retopology panel on a part or group and writes its polygons (sampled surface first, then profile parts).
     --resolution is the cell size, --error the local error in mm, --budget the runtime triangle ceiling.
+  isoform_cli export-asset <scene> --part <id> --out <file.obj> [retopology options] [--texture-size 1024] [--json]
+    Retopologizes the part like the retopology command, unwraps it into non-overlapping UV charts packed for a
+    texture of --texture-size pixels and writes one OBJ object with texture coordinates.
   isoform_cli nodes [--json]
   isoform_cli validate <scene> [--json]
   isoform_cli key <scene> --out <scene> [--part <id> --target <value> --key <time>:<value> [--key ...]]
       [--interpolation linear|smooth|step] [--clear] [--duration <s>] [--loop on|off] [--json]
     Sets animation keys. Targets: position, rotation, scale, shape.<parameter>, operation.<parameter>,
-    modifier.<index>.<parameter> (0 is the bottom of the stack), pose.<ball> (a Skeleton ball's rotation, which turns
+    modifier.<index>.<parameter> (0 is the bottom of the stack), material.<layer>.<parameter>, light.color, pose.<ball> (a Skeleton ball's rotation, which turns
     the balls hanging from it). A value is one number or x,y,z, e.g. --key 0:0,0,0 --key 2:0,0,40. --clear removes
     the part's keys first (only the target's when one is given).
   isoform_cli shadertoy <scene> --out <file.glsl> [--camera-target x,y,z] [--camera-distance <mm>] [--yaw <deg>] [--pitch <deg>]
@@ -141,6 +147,7 @@ struct Arguments
    bool resolution_given = false;
    int max_balls = max_skeleton_balls;
    RetopologyOptions retopology;
+   int texture_size = 1024;                                        //!< export-asset: the texture size the UV charts are packed for
    std::vector<std::pair<std::string, std::string>> sculpt_steps;  //!< brush options and strokes, in the order given
    ShadowBoxRequest shadowbox;                                     //!< shadowbox only: the silhouettes and placement
    CurveTubeRequest curve_tube;                                    //!< curve-tube only
@@ -161,14 +168,22 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
    {
       const std::string argument = argv[i];
       const auto has_value = (i + 1) < argc;
-      if ((argument == "--out") && has_value)
+      if ((argument == "--gl") && has_value)
+      {
+         // "--gl 41" renders with OpenGL 4.1 core, as on macOS; must come before the first context is made
+         if (std::string_view(argv[++i]) == "41")
+         {
+            glversion::forcePortable();
+         }
+      }
+      else if ((argument == "--out") && has_value)
       {
          arguments.out = argv[++i];
       }
       else if (argument == "--part" &&
                (arguments.command == "revolve-obj" || arguments.command == "profile-obj" || arguments.command == "sdf-obj" ||
                 arguments.command == "sculpt" || arguments.command == "auto-skeleton" || arguments.command == "key" ||
-                arguments.command == "retopology") &&
+                arguments.command == "retopology" || arguments.command == "export-asset") &&
                has_value)
       {
          const std::string value = argv[++i];
@@ -194,7 +209,11 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
          arguments.resolution = std::strtof(argv[++i], nullptr);
          arguments.resolution_given = true;
       }
-      else if ((arguments.command == "retopology") && has_value &&
+      else if ((arguments.command == "export-asset") && (argument == "--texture-size") && has_value)
+      {
+         arguments.texture_size = std::atoi(argv[++i]);
+      }
+      else if (((arguments.command == "retopology") || (arguments.command == "export-asset")) && has_value &&
                ((argument == "--method") || (argument == "--budget") || (argument == "--segments") || (argument == "--error") ||
                 (argument == "--crease") || (argument == "--passes")))
       {
@@ -1321,7 +1340,8 @@ int runExport(const Arguments& arguments, const NodeLibrary& library)
       std::fprintf(stderr, "%s\n", error.c_str());
       return exit_problems;
    }
-   const GeneratedScene code = generateSceneCode(loaded.scene, library, ParameterBinding::Baked);
+   // live values: long point lists and texts are more than a shader's constant data holds
+   const GeneratedScene code = generateSceneCode(loaded.scene, library, ParameterBinding::Live, nullptr, GroupLayout::Unrolled);
    const auto bounds = sampler.findBounds(code, surfaceSearchBox(loaded.scene), error);
    if (!bounds.has_value())
    {
@@ -1384,6 +1404,82 @@ int runExport(const Arguments& arguments, const NodeLibrary& library)
    return status;
 }
 
+/// export-asset: joins the retopology result (sampled surface and profile parts) into one triangle mesh,
+/// unwraps it and writes an OBJ with texture coordinates
+int writeUnwrappedAsset(
+   const Arguments& arguments,
+   const Scene& scene,
+   const RetopologyResult& result,
+   std::chrono::steady_clock::time_point started
+)
+{
+   Mesh joined;
+   auto append = [&joined](const Mesh& mesh)
+   {
+      const auto offset = static_cast<uint32_t>(joined.positions.size());
+      joined.positions.insert(joined.positions.end(), mesh.positions.begin(), mesh.positions.end());
+      for (const auto index : mesh.indices)
+      {
+         joined.indices.push_back(index + offset);
+      }
+   };
+   if (result.sampledFaces)
+   {
+      auto sampled = *result.mesh;
+      sampled.positions.resize(result.sampledVertices);
+      sampled.faces.resize(result.sampledFaces);
+      append(sampled.triangulate());
+   }
+   for (const auto& part : result.profiles)
+   {
+      append(part.second.triangulate());
+   }
+   if (!(arguments.texture_size >= 64 && arguments.texture_size <= 16384))
+   {
+      std::fprintf(stderr, "--texture-size must be between 64 and 16384\n");
+      return exit_usage;
+   }
+   std::string error;
+   const auto unwrapped = unwrapUvs(joined, UvUnwrapOptions{.resolution = arguments.texture_size}, error);
+   if (!unwrapped)
+   {
+      std::fprintf(stderr, "%s\n", error.c_str());
+      return exit_problems;
+   }
+   std::ofstream file(arguments.out);
+   const auto* part = scene.find(arguments.parts.front());
+   if (!writeUvObj(file, *unwrapped, part ? part->name : std::string(), std::string()) || !(file.close(), file))
+   {
+      std::fprintf(stderr, "could not write %s\n", arguments.out.c_str());
+      return exit_problems;
+   }
+   const auto seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+   if (arguments.json_output)
+   {
+      std::cout << json{{"triangles", unwrapped->indices.size() / 3},
+                        {"vertices", unwrapped->positions.size()},
+                        {"source_vertices", joined.positions.size()},
+                        {"charts", unwrapped->chart_count},
+                        {"texture_size", arguments.texture_size},
+                        {"seconds", seconds}}
+                      .dump(1)
+                << "\n";
+   }
+   else
+   {
+      std::printf(
+         "%s: %zu triangles, %u UV charts, %zu vertices (%zu before seams), %.1f s\n",
+         arguments.out.c_str(),
+         unwrapped->indices.size() / 3,
+         unwrapped->chart_count,
+         unwrapped->positions.size(),
+         joined.positions.size(),
+         seconds
+      );
+   }
+   return EXIT_SUCCESS;
+}
+
 /// runs the Retopology panel's reduction on one part or group and writes the polygons as OBJ
 int runRetopologyCommand(const Arguments& arguments, const NodeLibrary& library)
 {
@@ -1428,6 +1524,10 @@ int runRetopologyCommand(const Arguments& arguments, const NodeLibrary& library)
    {
       std::fprintf(stderr, "%s\n", result.error().c_str());
       return exit_problems;
+   }
+   if (arguments.command == "export-asset")
+   {
+      return writeUnwrappedAsset(arguments, loaded.scene, *result, started);
    }
    const auto seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
    std::ostringstream data;
@@ -1501,7 +1601,7 @@ int main(int argc, char** argv)
    const auto needs_scene =
       arguments && ((arguments->command == "render") || (arguments->command == "export") || (arguments->command == "validate") ||
                     (arguments->command == "sculpt") || (arguments->command == "auto-skeleton") || (arguments->command == "key") ||
-                    (arguments->command == "shadertoy") || (arguments->command == "retopology"));
+                    (arguments->command == "shadertoy") || (arguments->command == "retopology") || (arguments->command == "export-asset"));
    if (!arguments || (needs_scene && arguments->scene.empty()))
    {
       std::fprintf(stderr, "%s", usage_text);
@@ -1603,7 +1703,7 @@ int main(int argc, char** argv)
    {
       return runShadertoy(*arguments, library);
    }
-   if (arguments->command == "retopology")
+   if ((arguments->command == "retopology") || (arguments->command == "export-asset"))
    {
       return runRetopologyCommand(*arguments, library);
    }

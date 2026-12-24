@@ -1,0 +1,447 @@
+{
+ "format": "isoform-scene",
+ "version": 1,
+ "next_id": 6,
+ "objects": [
+  {
+   "id": 1,
+   "kind": "shape",
+   "name": "Colour ball",
+   "visible": true,
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.85,
+        0.2,
+        0.2
+       ],
+       "metallic": 0.0,
+       "roughness": 0.5
+      }
+     },
+     "space": "follow_modifiers"
+    }
+   ],
+   "modifiers": [],
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "sphere",
+    "values": {
+     "radius": 10.0
+    }
+   },
+   "transform": {
+    "position": [
+     -18,
+     0,
+     10
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "id": 2,
+   "kind": "shape",
+   "name": "Box",
+   "visible": true,
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.3,
+        0.55,
+        0.85
+       ],
+       "metallic": 0.0,
+       "roughness": 0.4
+      }
+     },
+     "space": "follow_modifiers"
+    }
+   ],
+   "modifiers": [
+    {
+     "enabled": true,
+     "type": "inflate",
+     "values": {
+      "radius": 1.0
+     }
+    }
+   ],
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "box",
+    "values": {
+     "box_length": 16.0,
+     "height": 16.0,
+     "width": 16.0
+    }
+   },
+   "transform": {
+    "position": [
+     18,
+     0,
+     8
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "id": 3,
+   "kind": "shape",
+   "name": "Hopping cap",
+   "visible": true,
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.4,
+        0.8,
+        0.4
+       ],
+       "metallic": 0.0,
+       "roughness": 0.5
+      }
+     },
+     "space": "follow_modifiers"
+    }
+   ],
+   "modifiers": [],
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "sphere",
+    "values": {
+     "radius": 6.0,
+     "hemisphere": 0.0,
+     "base_to_pivot": false
+    }
+   },
+   "transform": {
+    "position": [
+     0,
+     -22,
+     6
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "id": 4,
+   "kind": "light",
+   "name": "Key",
+   "visible": true,
+   "transform": {
+    "position": [
+     0,
+     0,
+     100
+    ],
+    "rotation_degrees": [
+     -40,
+     0,
+     -35
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "light": {
+    "type": "directional",
+    "color": [
+     1.0,
+     0.95,
+     0.88
+    ],
+    "intensity": 1.4,
+    "range": 400.0,
+    "hotspot_degrees": 30.0,
+    "falloff_degrees": 45.0,
+    "softness": 8.0,
+    "cast_shadows": true
+   }
+  },
+  {
+   "id": 5,
+   "kind": "light",
+   "name": "Blinker",
+   "visible": true,
+   "transform": {
+    "position": [
+     0,
+     10,
+     30
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "light": {
+    "type": "point",
+    "color": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "intensity": 6.0,
+    "range": 200.0,
+    "hotspot_degrees": 30.0,
+    "falloff_degrees": 45.0,
+    "softness": 8.0,
+    "cast_shadows": false
+   }
+  }
+ ],
+ "animation": {
+  "duration": 4.0,
+  "loop": true,
+  "tracks": [
+   {
+    "object": 1,
+    "target": "material.0.color",
+    "interpolation": "smooth",
+    "keys": [
+     [
+      0,
+      0.85,
+      0.2,
+      0.2
+     ],
+     [
+      1.5,
+      0.2,
+      0.7,
+      0.3
+     ],
+     [
+      3,
+      0.2,
+      0.3,
+      0.9
+     ],
+     [
+      4,
+      0.85,
+      0.2,
+      0.2
+     ]
+    ]
+   },
+   {
+    "object": 1,
+    "target": "material.0.metallic",
+    "interpolation": "smooth",
+    "keys": [
+     [
+      0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      2,
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      4,
+      0.0,
+      0.0,
+      0.0
+     ]
+    ]
+   },
+   {
+    "object": 1,
+    "target": "material.0.roughness",
+    "interpolation": "smooth",
+    "keys": [
+     [
+      0,
+      0.6,
+      0.0,
+      0.0
+     ],
+     [
+      2,
+      0.15,
+      0.0,
+      0.0
+     ],
+     [
+      4,
+      0.6,
+      0.0,
+      0.0
+     ]
+    ]
+   },
+   {
+    "object": 2,
+    "target": "modifier.0.radius",
+    "interpolation": "smooth",
+    "keys": [
+     [
+      0,
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      2,
+      5.0,
+      0.0,
+      0.0
+     ],
+     [
+      4,
+      1.0,
+      0.0,
+      0.0
+     ]
+    ]
+   },
+   {
+    "object": 3,
+    "target": "shape.base_to_pivot",
+    "interpolation": "step",
+    "keys": [
+     [
+      0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      1,
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      2,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      3,
+      1.0,
+      0.0,
+      0.0
+     ]
+    ]
+   },
+   {
+    "object": 5,
+    "target": "light.color",
+    "interpolation": "step",
+    "keys": [
+     [
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0.5,
+      1.0,
+      0.3,
+      0.1
+     ],
+     [
+      1.0,
+      0,
+      0,
+      0
+     ],
+     [
+      2.5,
+      0,
+      0,
+      0
+     ],
+     [
+      3.0,
+      0.2,
+      0.5,
+      1.2
+     ],
+     [
+      3.5,
+      0,
+      0,
+      0
+     ]
+    ]
+   }
+  ]
+ }
+}

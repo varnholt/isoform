@@ -1,8 +1,15 @@
 # Every tests/*.cpp file is part of the test program; tests/check.h holds the tiny check macros.
 # tests/contourfield.h samples a field the way the editor does, for several tests.
 file(GLOB TEST_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp)
+# the asset module (UV unwrap) is tested when its folder is part of the tree
+if(NOT TARGET asset)
+    list(FILTER TEST_SOURCES EXCLUDE REGEX "test_uvunwrap")
+endif()
 add_executable(core_tests ${TEST_SOURCES} check.h contourfield.h)
 target_link_libraries(core_tests PRIVATE core)
+if(TARGET asset)
+    target_link_libraries(core_tests PRIVATE asset)
+endif()
 add_test(NAME core_tests COMMAND core_tests)
 
 # Renders a small scene with the command line tool; fails when the view shows nothing. Needs an
