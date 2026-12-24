@@ -9,9 +9,10 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 
-# Clang fuses a * b + c into one rounding on ARM (Apple Silicon); MSVC and GCC on x86-64 do not. The fused
-# result differs in the last bit, and where a surface lies exactly on grid samples that flips signs and
-# changes meshes. Keeping every platform on separate roundings makes them compute the same numbers.
+# Clang fuses a * b + c into one rounding on ARM (Apple Silicon); MSVC and GCC on x86-64 do not. The
+# fused result differs in the last bit, and where a surface lies exactly on grid samples that flips
+# signs and changes meshes. Keeping every platform on separate roundings makes them compute the same
+# numbers.
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     add_compile_options(-ffp-contract=off)
 endif()
