@@ -6,6 +6,7 @@
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
 
+#include <chrono>
 #include <cstdint>
 #include <cstdlib>
 #include <string_view>
@@ -298,17 +299,21 @@ bool MeasuringProcesses::isAvailable() const
    return _working > 0;
 }
 
-MeasuringProcesses::Measured
-MeasuringProcesses::measure(const std::string& code, const std::vector<float>& parameters, std::stop_token stop)
+MeasuringProcesses::Measured MeasuringProcesses::measure(const std::string& code, const std::vector<float>& parameters, StopToken stop)
 {
    Measured measured;
    Helper* helper = nullptr;
    {
       std::unique_lock lock(_mutex);
-      if (!_changed.wait(lock, stop, [this] { return !_idle.empty() || (_working == 0); }))
+      // nothing wakes this wait when the caller stops, so it looks at the stop flag every few milliseconds
+      while (_idle.empty() && (_working > 0))
       {
-         measured.outcome = Outcome::Cancelled;
-         return measured;
+         if (stop.stopRequested())
+         {
+            measured.outcome = Outcome::Cancelled;
+            return measured;
+         }
+         _changed.wait_for(lock, std::chrono::milliseconds(10));
       }
       if (_idle.empty())
       {

@@ -373,9 +373,9 @@ TEST_CASE(remeshNearZeroCrossingsAtFloatPrecision)
 TEST_CASE(remeshHonoursCancellationAndValidatesSource)
 {
    auto grid = fixtureGrid(0, 1.f, 0);
-   std::stop_source stop;
-   stop.request_stop();
-   auto cancelled = remesh(grid, {500}, polygonize(grid), stop.get_token());
+   StopSource stop;
+   stop.requestStop();
+   auto cancelled = remesh(grid, {500}, polygonize(grid), stop.token());
    CHECK(!cancelled && cancelled.error() == "Cancelled");
    Mesh invalid;
    invalid.indices = {0, 1, 2};
@@ -755,9 +755,9 @@ TEST_CASE(runtimeBudgetIsACeiling)
       CHECK(paired && paired->triangulate().triangleCount() <= budget);
    }
    CHECK(!reduceToBudget(mesh, 3, 40.f));
-   std::stop_source stop;
-   stop.request_stop();
-   CHECK(!reduceToBudget(mesh, 50, 40.f, stop.get_token()));
+   StopSource stop;
+   stop.requestStop();
+   CHECK(!reduceToBudget(mesh, 50, 40.f, stop.token()));
    mesh.indices[0] = static_cast<uint32_t>(mesh.positions.size());
    CHECK(!reduceToBudget(mesh, 100, 40.f));
 }

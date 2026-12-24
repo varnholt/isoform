@@ -1,8 +1,8 @@
 #pragma once
 #include <expected>
-#include <stop_token>
 #include <string>
 #include "core/marchingtetrahedra.h"
+#include "core/stopflag.h"
 
 struct RemeshSettings
 {
@@ -24,9 +24,8 @@ struct RemeshResult
 };
 
 // Samples must enclose the entire surface. A constrained result may exceed the budget.
-std::expected<RemeshResult, std::string>
-remesh(const DistanceGrid& grid, RemeshSettings settings, Mesh input = {}, std::stop_token stop = {});
+std::expected<RemeshResult, std::string> remesh(const DistanceGrid& grid, RemeshSettings settings, Mesh input = {}, StopToken stop = {});
 
 // Final budget pass for an already validated, closed triangle mesh.
 // Creases become a cost, but winding and connectivity remain mandatory.
-std::expected<size_t, std::string> reduceToBudget(Mesh& mesh, size_t budget, float crease, std::stop_token stop = {});
+std::expected<size_t, std::string> reduceToBudget(Mesh& mesh, size_t budget, float crease, StopToken stop = {});

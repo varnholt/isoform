@@ -2,13 +2,13 @@
 #include <expected>
 #include <memory>
 #include <optional>
-#include <stop_token>
 #include <string>
 #include <variant>
 #include "core/bounds.h"
 #include "core/remesh.h"
 #include "core/retopology.h"
 #include "core/scene.h"
+#include "core/stopflag.h"
 
 class NodeLibrary;
 class VolumeSampler;
@@ -62,4 +62,4 @@ std::expected<std::variant<RetopologyJob, RetopologyResult>, std::string> prepar
 );
 
 /// \brief reduces the sampled surface, pairs it into quads and adds the profile parts.
-std::expected<RetopologyResult, std::string> runRetopology(RetopologyJob job, std::stop_token stop = {});
+std::expected<RetopologyResult, std::string> runRetopology(RetopologyJob job, StopToken stop = {});
