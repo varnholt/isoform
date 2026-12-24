@@ -30,6 +30,8 @@ FileFilter filterFor(FileKind kind)
          return {L"Wavefront OBJ (*.obj)\0*.obj\0", L"obj"};
       case FileKind::PrintedMesh:
          return {L"STL meshes (*.stl)\0*.stl\0All files\0*.*\0", L"stl"};
+      case FileKind::TexturedAsset:
+         return {L"glTF binary (*.glb)\0*.glb\0Wavefront OBJ with textures (*.obj)\0*.obj\0", L"glb"};
       case FileKind::Other:
          break;
    }

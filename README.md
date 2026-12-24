@@ -5,6 +5,7 @@ primitives, booleans and a non-destructive modifier stack, then export them:
 
 - to Shadertoy, as one self-contained shader
 - to STL in millimetres, for 3D printing
+- to glTF or OBJ with baked textures, as game assets
 
 ![The editor with the toy plane example](docs/images/toy_plane_editor.png)
 
@@ -174,7 +175,15 @@ values as a material colour) and drag; Alt wipes the paint off. Fill paints the 
 Clear paint removes it. The paint replaces the material's colour where it covers and keeps its
 roughness, metal and the rest. Masked parts keep their paint. Paint is saved with the scene and
 shows in renders. The Shadertoy export leaves sculpt objects out (with their paint), and STL has no
-colour.
+colour; a textured asset keeps it.
+
+**Textured assets for games.** Export > Textured asset opens the Retopology panel. Select a part,
+press Generate, then Export textured asset and pick a .glb or .obj name. Isoform unwraps the mesh and
+bakes maps from the model itself: colour with sculpt paint, normal (carved detail the mesh lost
+still shows), occlusion / roughness / metallic in one image, and curvature (lighter on edges, darker
+in creases, for wear and dirt masks). A .glb holds everything but the curvature map, which lands
+next to it; an .obj comes with an MTL and the maps as PNG files. Agents use
+`isoform_cli export-asset` or the `export_asset` tool of the MCP server.
 
 Sculpts are saved in the scene file, compressed. STL export, print plates and retopology work on
 them. The Shadertoy export leaves them out and says so. `examples/sculpt_stone.isoform` is a

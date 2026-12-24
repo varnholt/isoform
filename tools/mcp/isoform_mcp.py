@@ -430,9 +430,10 @@ def export_asset(
     """Exports one part as a textured game asset: retopologized mesh, UV charts and baked texture maps.
 
     The maps are baked from the part's field: colour (material mixed with sculpt paint), tangent-space normal, and
-    ambient occlusion / roughness / metallic in one image (R, G, B, as glTF reads them). out_path ending in .glb
-    writes one binary glTF 2.0 file (metres, Y up, textures embedded); .obj writes OBJ + MTL + three PNGs next to
-    it (millimetres, Z up). cell_size is the retopology sampling in mm: raise it for large parts. out_path defaults
+    ambient occlusion / roughness / metallic in one image (R, G, B, as glTF reads them), and a curvature map (mid grey
+    flat, lighter convex, darker concave). out_path ending in .glb writes one binary glTF 2.0 file (metres, Y up,
+    textures embedded) with <name>_curvature.png next to it; .obj writes OBJ + MTL + four PNGs next to it
+    (millimetres, Z up). cell_size is the retopology sampling in mm: raise it for large parts. out_path defaults
     to a temporary .glb. Returns the path, triangle, vertex and chart counts and the seconds taken.
     """
     scene = scene_file(scene_path, scene_json)
