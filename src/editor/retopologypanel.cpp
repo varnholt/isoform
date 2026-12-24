@@ -346,14 +346,12 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
          }
          if (_result.mesh && !_result.mesh->faces.empty())
          {
-#ifdef _WIN32
             ImGui::SameLine();
             if (ImGui::Button("Save OBJ + MTL..."))
             {
                save(context);
             }
-#endif
-#if defined(HAVE_ASSET_MODULE) && defined(_WIN32)
+#ifdef HAVE_ASSET_MODULE
             if (ImGui::Button("Export textured asset..."))
             {
                exportAsset(context);

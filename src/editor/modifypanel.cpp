@@ -850,7 +850,6 @@ void ModifyPanel::drawMaterial(EditorContext& context, SceneObject& object)
    {
       ImGui::PushID("image_mapping");
       bool load = false;
-#ifdef _WIN32
       if (ImGui::Button(im.bytes ? "Replace image..." : "Load image..."))
       {
          if (auto file = askForFileToOpen(FileKind::Image))
@@ -860,8 +859,9 @@ void ModifyPanel::drawMaterial(EditorContext& context, SceneObject& object)
             load = true;
          }
       }
-#else
-      load = ImGui::InputTextWithHint("##texture", "PNG, JPEG or BMP path", &_image_path, ImGuiInputTextFlags_EnterReturnsTrue);
+#ifndef _WIN32
+      // a typed path still works where no dialog program is installed
+      load |= ImGui::InputTextWithHint("##texture", "PNG, JPEG or BMP path", &_image_path, ImGuiInputTextFlags_EnterReturnsTrue);
       ImGui::SameLine();
       load |= ImGui::Button("Load");
 #endif
