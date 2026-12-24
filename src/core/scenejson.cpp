@@ -443,13 +443,13 @@ const char* kindName(SceneObject::Kind kind)
    return kind_shape;
 }
 
-json volumeToJson(const VoxelVolume& volume)
+json volumeToJson(const VoxelVolume& volume, voxelcodec::Precision precision)
 {
    return {
       {"size", json::array({volume.size.x, volume.size.y, volume.size.z})},
       {"origin", vectorToJson(volume.origin)},
       {"cell_size", volume.cell_size},
-      {"data", encodeImage(voxelcodec::encode(volume))},
+      {"data", encodeImage(voxelcodec::encode(volume, precision))},
    };
 }
 
@@ -549,9 +549,12 @@ json objectToJson(const SceneObject& object, const NodeLibrary& library)
    }
    if ((object.kind == SceneObject::Kind::Volume) && object.volume)
    {
-      // with layers the file holds the base and each layer's change; loading adds them up again
+      // with layers the file holds the base and each layer's change; loading adds them up again. Both are kept fine at
+      // every distance: a layer moves the surface to where the base's distances are large, and coarse steps there
+      // would come back as a faint, grainy sculpt.
       const SculptLayers& layers = object.sculpt_layers;
-      result["volume"] = volumeToJson(layers.base ? *layers.base : *object.volume);
+      const auto precision = layers.base ? voxelcodec::Precision::Everywhere : voxelcodec::Precision::NearSurface;
+      result["volume"] = volumeToJson(layers.base ? *layers.base : *object.volume, precision);
       if (layers.base)
       {
          json list = json::array();
@@ -561,7 +564,7 @@ json objectToJson(const SceneObject& object, const NodeLibrary& library)
                {"name", layer.name},
                {"strength", layer.strength},
                {"visible", layer.visible},
-               {"data", encodeImage(voxelcodec::encode(sculptlayers::deltaVolume(layer.delta, *layers.base)))},
+               {"data", encodeImage(voxelcodec::encode(sculptlayers::deltaVolume(layer.delta, *layers.base), precision))},
             });
          }
          result["sculpt_layers"] = {{"active", layers.active}, {"layers", std::move(list)}};
