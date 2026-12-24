@@ -358,7 +358,10 @@ struct ViewportRenderer::Impl
    bool reuse(const GeneratedScene& scene);
    SceneShader grid_shader;  //!< draws only the grid while no scene program is ready
    LatestShaderBuild background{startSceneBuild};
-   std::vector<float> background_parameters;  //!< parameters for the code being built, uploaded when it is ready
+   LatestShaderBuild draft{startSceneBuild, 0.0f};  //!< a quicker form of the scene being built, see requestDraft
+   GeneratedScene draft_scene;                      //!< the scene the draft build is for
+   bool draft_active = false;                       //!< the program in use is a draft
+   std::vector<float> background_parameters;        //!< parameters for the code being built, uploaded when it is ready
    ShaderProgram composite_program;
    RefinementMask::Programs refinement_programs;
    ShaderProgram wire_program;
@@ -475,6 +478,8 @@ bool ViewportRenderer::Impl::reuse(const GeneratedScene& scene)
       activate(std::move(shader));
    }
    background.cancel();
+   draft.cancel();
+   draft_active = false;
    // Identical GLSL can describe different dimensions, transforms and materials.
    useVolumes({scene.volume_object_ids, scene.volumes, scene.surface_colors});
    uploadImages(scene.images);
@@ -791,6 +796,8 @@ bool ViewportRenderer::requestScene(const GeneratedScene& scene, bool keep_previ
    {
       ++_impl->revision;
       _impl->activate({});
+      _impl->draft.cancel();
+      _impl->draft_active = false;
    }
    if (scene.code == _impl->failed_code)
    {
@@ -805,13 +812,49 @@ bool ViewportRenderer::requestScene(const GeneratedScene& scene, bool keep_previ
    return true;
 }
 
+void ViewportRenderer::requestDraft(const GeneratedScene& draft)
+{
+   if (!_impl->background.isBusy())
+   {
+      return;
+   }
+   _impl->draft_scene = draft;
+   if (_impl->draft_active && (_impl->scene_shader.code == draft.code))
+   {
+      _impl->draft.cancel();
+      _impl->useVolumes({draft.volume_object_ids, draft.volumes, draft.surface_colors});
+      _impl->uploadImages(draft.images);
+      _impl->uploadParameters(draft.parameters);
+      return;
+   }
+   _impl->draft.request(draft.code);
+}
+
 std::optional<bool> ViewportRenderer::pollScene()
 {
    auto result = _impl->background.poll();
+   if (!result && _impl->background.isBusy())
+   {
+      // the draft stands in until the full program is ready; a draft that fails to build is simply not shown
+      if (auto draft = _impl->draft.poll(); draft && draft->program.isValid() && (draft->code == _impl->draft_scene.code))
+      {
+         SceneShader shader;
+         shader.take(std::move(draft->program), draft->code);
+         _impl->activate(std::move(shader));
+         _impl->draft_active = true;
+         const auto& scene = _impl->draft_scene;
+         _impl->useVolumes({scene.volume_object_ids, scene.volumes, scene.surface_colors});
+         _impl->uploadImages(scene.images);
+         _impl->uploadParameters(scene.parameters);
+         return true;
+      }
+   }
    if (!result)
    {
       return std::nullopt;
    }
+   _impl->draft.cancel();
+   _impl->draft_active = false;
    if (!result->program.isValid())
    {
       _impl->failed_code = result->code;
@@ -838,6 +881,7 @@ SceneBuildProgress ViewportRenderer::sceneBuildProgress() const
       progress.seconds = _impl->background.elapsedSeconds();
       progress.expected_seconds = _impl->background.expectedSeconds();
       progress.showing_previous = _impl->scene_shader.program.isValid();
+      progress.showing_draft = _impl->draft_active;
    }
    return progress;
 }

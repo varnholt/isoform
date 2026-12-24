@@ -4,6 +4,10 @@
 
 ### Fixes
 
+- The browser page shows the example after about 3 seconds instead of 12 or
+  more. A quick draft of the scene is drawn while the full viewport shader is
+  still being compiled, which takes about 10 seconds in Chrome on Windows
+  once a scene has groups inside groups.
 - The browser page no longer goes blank when you move a part so that it
   touches another (for example a tube into the example's box, or the ball
   upward). Measuring the moved part made Chrome drop the page's graphics. If

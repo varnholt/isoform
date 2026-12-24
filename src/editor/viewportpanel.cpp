@@ -207,6 +207,20 @@ void ViewportPanel::updateScene(EditorContext& context, bool gizmo_changed)
       {
          _scene_error = _renderer.compileError();
       }
+#ifdef __EMSCRIPTEN__
+      // Browsers on Direct3D take many seconds to link the editing program once a scene has groups in groups (#214).
+      // Until it is ready, a draft with every group written out (no member tables, no loops in loops) shows the scene.
+      else if (_requested_model && _renderer.sceneBuildProgress().building)
+      {
+         GeneratedScene draft =
+            generateSceneCode(context.document.scene(), context.library, ParameterBinding::Live, boxes, GroupLayout::Unrolled);
+         // a draft longer than the editing program would not link sooner, and would hold it up
+         if (draft.errors.empty() && (draft.code.size() < generated.code.size()))
+         {
+            _renderer.requestDraft(draft);
+         }
+      }
+#endif
       else if (!_renderer.sceneBuildProgress().building)
       {
          _scene_error = _generator_errors;
