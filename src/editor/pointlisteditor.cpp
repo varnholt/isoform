@@ -8,6 +8,7 @@
 #include <string>
 
 #include "core/outlinecurve.h"
+#include "core/outlinetangents.h"
 #include "editor/outlineediting.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
@@ -38,8 +39,9 @@ void drawEditPointsButton(EditorContext& context)
 }
 
 /// \brief one row: the point's number (click to pick it), x and y, smooth or not, and the corner rounding.
-bool drawRow(EditorContext& context, int index, glm::vec3& point)
+bool drawRow(EditorContext& context, std::vector<glm::vec3>& points, int index)
 {
+   glm::vec3& point = points[static_cast<std::size_t>(index)];
    const DisplayUnit unit = context.settings.display_unit;
    bool changed = false;
    ImGui::TableNextRow();
@@ -75,19 +77,32 @@ bool drawRow(EditorContext& context, int index, glm::vec3& point)
       ImGui::PopID();
       return changed;
    }
+   const bool tangents = outlinetangents::hasTangents(points, index);
    bool smooth = outlinecurve::isSmooth(point);
    if (ImGui::Checkbox("##smooth", &smooth))
    {
       point.z = smooth ? outlinecurve::smooth : 0.0f;
+      if (smooth)
+      {
+         outlinetangents::alignTangents(points, index);
+      }
       changed = true;
    }
    widgets::tooltip(
-      "Smooth: the outline passes through this point without a corner; a run of smooth points is one smooth curve.\n"
-      "Off: a corner, sharp or rounded by the radius next to it."
+      tangents ? "Smooth: the point's two tangent handles stay in line, so the outline passes through it without a kink.\n"
+                 "Off: each handle moves on its own and the outline can turn a corner here."
+               : "Smooth: the outline passes through this point without a corner; a run of smooth points is one smooth curve.\n"
+                 "Off: a corner, sharp or rounded by the radius next to it."
    );
    ImGui::TableNextColumn();
    ImGui::SetNextItemWidth(-FLT_MIN);
-   if (smooth)
+   if (tangents)
+   {
+      ImGui::AlignTextToFramePadding();
+      ImGui::TextDisabled("handles");
+      widgets::tooltip("The blue handles next to this point set the outline's direction; drag them in the viewport.");
+   }
+   else if (smooth)
    {
       ImGui::AlignTextToFramePadding();
       ImGui::TextDisabled("smooth");
@@ -105,6 +120,38 @@ bool drawRow(EditorContext& context, int index, glm::vec3& point)
       context.outline_point = index;
    }
    ImGui::PopID();
+   return changed;
+}
+
+/// \brief Tangent handles on or off for the picked point; half the row wide.
+bool drawTangentButton(EditorContext& context, std::vector<glm::vec3>& points)
+{
+   const int picked = context.outline_point;
+   const int count = static_cast<int>(points.size());
+   const bool point = (picked >= 0) && (picked < count) && (points[static_cast<std::size_t>(picked)].z != outlinecurve::handle);
+   const bool has = point && outlinetangents::hasTangents(points, picked);
+   const float width = 0.5f * (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemInnerSpacing.x);
+   bool changed = false;
+   ImGui::BeginDisabled(!point);
+   if (ImGui::Button(has ? ICON_FA_BEZIER_CURVE "  Remove handles" : ICON_FA_BEZIER_CURVE "  Tangent handles", {width, 0}))
+   {
+      const int index = has ? outlinetangents::removeTangents(points, picked) : outlinetangents::addTangents(points, picked);
+      if (index >= 0)
+      {
+         context.outline_point = index;
+         context.active_tool = outlineediting::edit_points_tool_id;
+         changed = true;
+      }
+   }
+   ImGui::EndDisabled();
+   if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled))
+   {
+      ImGui::SetTooltip(
+         has ? "Remove the picked point's tangent handles: its edges turn straight again and it becomes a corner."
+             : "Give the picked point two tangent handles in line (needs room for up to four list entries).\n"
+               "Drag a handle in the viewport to bend the outline there; Smooth keeps both handles in line."
+      );
+   }
    return changed;
 }
 
@@ -156,6 +203,9 @@ bool drawListButtons(EditorContext& context, std::vector<glm::vec3>& points)
    }
    ImGui::EndDisabled();
    widgets::tooltip("Move the picked point one place later in the outline");
+   ImGui::BeginDisabled(changed);
+   changed = drawTangentButton(context, points) || changed;
+   ImGui::SameLine(0, spacing);
    const bool valid = !changed && picked >= 0 && picked < count && count + 2 <= max_list_points &&
                       points[picked].z != outlinecurve::handle && points[(picked + 1) % count].z != outlinecurve::handle;
    ImGui::BeginDisabled(!valid);
@@ -171,7 +221,11 @@ bool drawListButtons(EditorContext& context, std::vector<glm::vec3>& points)
       changed = true;
    }
    ImGui::EndDisabled();
-   widgets::tooltip("Pick a corner, then drag the two blue handles to bend its outgoing edge.");
+   if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled))
+   {
+      ImGui::SetTooltip("Pick a corner, then drag the two blue handles to bend its outgoing edge.");
+   }
+   ImGui::EndDisabled();
    return changed;
 }
 }  // namespace
@@ -201,7 +255,7 @@ bool draw(EditorContext& context, const ParameterSpec& spec, std::vector<glm::ve
       ImGui::TableHeadersRow();
       for (int i = 0; i < static_cast<int>(points.size()); ++i)
       {
-         changed = drawRow(context, i, points[static_cast<std::size_t>(i)]) || changed;
+         changed = drawRow(context, points, i) || changed;
       }
       ImGui::EndTable();
    }
