@@ -1,6 +1,7 @@
 #include "asset/mapbake.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <glm/geometric.hpp>
 
@@ -25,6 +26,7 @@ float linearToSrgb(float value)
 /// grows covered texels into empty neighbours; covered marks which texels hold a value
 void dilate(std::vector<BakedImage*> images, std::vector<std::uint8_t> covered, int size)
 {
+   std::vector<std::array<int, 4>> sum(images.size());
    for (int pass = 0; pass < dilation_passes; ++pass)
    {
       auto next = covered;
@@ -37,7 +39,7 @@ void dilate(std::vector<BakedImage*> images, std::vector<std::uint8_t> covered, 
             {
                continue;
             }
-            int sum[3][4] = {};
+            std::ranges::fill(sum, std::array<int, 4>{});
             int count = 0;
             for (int dy = -1; dy <= 1; ++dy)
             {
@@ -211,12 +213,15 @@ bool bakeMaps(
    }
 
    std::vector<SurfaceSample> samples;
-   if (!sampler.sample(scene, points, point_normals, occlusion_distance, samples, error))
+   // curvature compares samples a little apart, so the sampling grid of the field does not show as noise; one
+   // occlusion distance is the radius that reads as fully convex (white) or fully concave (black)
+   const auto curvature_step = 0.1f * occlusion_distance;
+   if (!sampler.sample(scene, points, point_normals, occlusion_distance, curvature_step, samples, error))
    {
       return false;
    }
 
-   for (auto* image : {&maps.color, &maps.normal, &maps.occlusion})
+   for (auto* image : {&maps.color, &maps.normal, &maps.occlusion, &maps.curvature})
    {
       image->size = size;
       image->rgba.assign(static_cast<std::size_t>(size) * size * 4, 0);
@@ -247,8 +252,16 @@ bool bakeMaps(
       maps.occlusion.rgba[texel + 1] = toByte(s.roughness);
       maps.occlusion.rgba[texel + 2] = toByte(s.metallic);
       maps.occlusion.rgba[texel + 3] = 255;
+
+      // the Laplacian of a sphere of radius r is 2 / r: flat surfaces are mid grey
+      const auto curvature = 0.5f + 0.5f * std::clamp(0.5f * s.curvature * occlusion_distance, -1.0f, 1.0f);
+      for (int channel = 0; channel < 3; ++channel)
+      {
+         maps.curvature.rgba[texel + channel] = toByte(curvature);
+      }
+      maps.curvature.rgba[texel + 3] = 255;
    }
    maps.texels = samples.size();
-   dilate({&maps.color, &maps.normal, &maps.occlusion}, covered, size);
+   dilate({&maps.color, &maps.normal, &maps.occlusion, &maps.curvature}, covered, size);
    return true;
 }

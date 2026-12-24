@@ -19,6 +19,8 @@ endif()
 
 add_library(
     asset STATIC
+    assetexport.cpp
+    assetexport.h
     assetwriter.cpp
     assetwriter.h
     mapbake.cpp
