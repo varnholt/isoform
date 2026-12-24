@@ -8,6 +8,7 @@
 //   isoform_cli auto-skeleton <scene> --part <id> --out <scene> [--resolution <mm>] [--max-balls <n>] [--json]
 //   isoform_cli curve-tube [<scene>] --out <scene> --stroke x,y,z;... [--radius <mm>] [--end-scale <s>] [--spacing <s>]
 //      [--smoothing <n>] [--subtract] [--json]
+//   isoform_cli repeat-along <scene> --part <id> --out <scene> --stroke x,y,z;... [--spacing <mm>] [--scale <s>] ...
 //   isoform_cli retopology <scene> --part <id> --out <file.obj> [--method quadflow] [--resolution 0.5] [--budget 8000] ...
 //   isoform_cli export-asset <scene> --part <id> --out <file.glb|file.obj> [retopology options] [--texture-size 1024]
 //   isoform_cli nodes [--json]
@@ -45,6 +46,7 @@
 #include "cli/nodelisting.h"
 #include "cli/offscreencontext.h"
 #include "cli/plugincommands.h"
+#include "cli/repeatcommand.h"
 #include "cli/sceneviews.h"
 #include "cli/shadowboxcommand.h"
 #include "core/marchingtetrahedra.h"
@@ -76,9 +78,10 @@ constexpr int exit_usage = 2;
 constexpr int min_size = 16;
 constexpr int max_size = 4096;
 constexpr float percent = 100.0f;
+constexpr int max_turntable_frames = 720;
 
 constexpr auto usage_text = R"(usage:
-  isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--cost] [--exact] [--matcap <name>] [--matcap-tint] [--print-check] [--json]
+  isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--cost] [--exact] [--matcap <name>] [--matcap-tint] [--print-check] [--time <s>] [--turntable <frames>] [--json]
   isoform_cli export <scene> --out <file.stl> [--resolution 0.5] [--format stl|<plugin format>] [--plugins <folder>] [--json]
   isoform_cli print-check <scene> [--min-wall 0.8] [--overhang 45] [--resolution 0.2] [--json]
     Reports what a 3D printer would struggle with: overhangs (surfaces facing down more than --overhang degrees from
@@ -114,6 +117,12 @@ constexpr auto usage_text = R"(usage:
     Adds a tube along the stroke (world points of its middle line) as a Skeleton shape, like ZBrush's CurveTube:
     --radius at the start, --end-scale the end radius as a share of it, --spacing balls apart in radii, --smoothing
     evens out a wobbly stroke, --subtract carves a groove. Without <scene> it starts from an empty scene.
+  isoform_cli repeat-along <scene> --part <id> --out <scene> --stroke x,y,z;x,y,z;... [--spacing 10] [--scale 1]
+      [--end-scale 1] [--lift 0] [--smoothing 2] [--keep-rotation] [--subtract] [--json]
+    Puts copies of the part along the stroke (world points on the surface), like ZBrush's Insert Multi Mesh curve:
+    --spacing mm apart, --scale their size as a share of the part, --end-scale the last one's size as a share of the
+    first, --lift mm off the surface. Each copy stands on the surface and turns along the stroke (--keep-rotation keeps
+    the part's own turn). The copies go into a new group; --subtract carves them out.
   isoform_cli retopology <scene> --part <id> --out <file.obj> [--method fast|shape|adaptive|quadflow] [--resolution 0.5]
       [--budget 8000] [--segments 32] [--error 0.25] [--crease 40] [--passes 2] [--json]
     Runs the Retopology panel on a part or group and writes its polygons (sampled surface first, then profile parts).
@@ -135,7 +144,9 @@ constexpr auto usage_text = R"(usage:
     the part's keys first (only the target's when one is given).
   isoform_cli shadertoy <scene> --out <file.glsl> [--camera-target x,y,z] [--camera-distance <mm>] [--yaw <deg>] [--pitch <deg>]
     Writes a Shadertoy image tab. An animated scene plays with iTime.
-render takes --time <s> to show an animated scene at that time.
+render takes --time <s> to show an animated scene at that time, and --turntable <frames> to draw one turn around the
+model in that many frames instead of the views (<scene>_turntable_000.png, ...), from the height of the three-quarter
+view and with one camera, so the model keeps its size: for a turntable video.
 Scenes are Isoform scene files (JSON). Z is up, lengths are millimetres, angles degrees.
 --matcap colours every surface from a MatCap image instead of lights and materials (clay_red, white_clay,
 grey_skin, dark_wax, chrome, toon); --matcap-tint tints it with each surface's material colour.
@@ -167,9 +178,11 @@ struct Arguments
    std::vector<std::pair<std::string, std::string>> sculpt_steps;  //!< brush options and strokes, in the order given
    ShadowBoxRequest shadowbox;                                     //!< shadowbox only: the silhouettes and placement
    CurveTubeRequest curve_tube;                                    //!< curve-tube only
+   RepeatRequest repeat;                                           //!< repeat-along only
    KeyRequest key;
    ShadertoyCamera camera;
    std::optional<float> time;  //!< render: the animation time to show
+   int turntable_frames = 0;   //!< render: frames of one turn around the model instead of the views
    std::string format;         //!< export: stl or the id of a plugin export format
    std::string plugin_folder;  //!< export, plugins: where compiled plugins are; empty for next to the program
 };
@@ -201,7 +214,7 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       else if (argument == "--part" &&
                (arguments.command == "revolve-obj" || arguments.command == "profile-obj" || arguments.command == "sdf-obj" ||
                 arguments.command == "sculpt" || arguments.command == "auto-skeleton" || arguments.command == "key" ||
-                arguments.command == "retopology" || arguments.command == "export-asset") &&
+                arguments.command == "retopology" || arguments.command == "export-asset" || arguments.command == "repeat-along") &&
                has_value)
       {
          const std::string value = argv[++i];
@@ -327,6 +340,33 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
             target = std::strtof(value.c_str(), nullptr);
          }
       }
+      else if ((arguments.command == "repeat-along") && ((argument == "--subtract") || (argument == "--keep-rotation")))
+      {
+         (argument == "--subtract") ? (arguments.repeat.subtract = true) : (arguments.repeat.settings.follow_curve = false);
+      }
+      else if ((arguments.command == "repeat-along") && has_value &&
+               ((argument == "--stroke") || (argument == "--spacing") || (argument == "--scale") || (argument == "--end-scale") ||
+                (argument == "--lift") || (argument == "--smoothing")))
+      {
+         const std::string value = argv[++i];
+         curverepeat::Settings& settings = arguments.repeat.settings;
+         if (argument == "--stroke")
+         {
+            arguments.repeat.stroke = value;
+         }
+         else if (argument == "--smoothing")
+         {
+            settings.smoothing = std::atoi(value.c_str());
+         }
+         else
+         {
+            float& target = (argument == "--spacing")     ? settings.spacing
+                            : (argument == "--scale")     ? settings.scale
+                            : (argument == "--end-scale") ? settings.end_scale
+                                                          : settings.lift;
+            target = std::strtof(value.c_str(), nullptr);
+         }
+      }
       else if ((arguments.command == "key") && has_value && (argument == "--target"))
       {
          arguments.key.target = argv[++i];
@@ -355,6 +395,14 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       else if ((arguments.command == "key") && (argument == "--clear"))
       {
          arguments.key.clear = true;
+      }
+      else if ((arguments.command == "render") && has_value && (argument == "--turntable"))
+      {
+         arguments.turntable_frames = std::atoi(argv[++i]);
+         if ((arguments.turntable_frames < 1) || (arguments.turntable_frames > max_turntable_frames))
+         {
+            return std::nullopt;
+         }
       }
       else if ((arguments.command == "render") && has_value && (argument == "--time"))
       {
@@ -1173,6 +1221,7 @@ int runRender(const Arguments& arguments, const NodeLibrary& library)
    }
    SceneRenderOptions options;
    options.views = *views;
+   options.turntable_frames = arguments.turntable_frames;
    options.size = arguments.size;
    options.show_grid = arguments.grid;
    options.cost = arguments.cost;
@@ -1195,7 +1244,7 @@ int runRender(const Arguments& arguments, const NodeLibrary& library)
    {
       if (view.coverage <= 0.0f)
       {
-         loaded.problems.push_back(std::string("the ") + sceneViewName(view.view) + " view shows nothing");
+         loaded.problems.push_back(std::string("the ") + view.name + " view shows nothing");
       }
    }
    const auto status = loaded.problems.empty() ? EXIT_SUCCESS : exit_problems;
@@ -1205,9 +1254,7 @@ int runRender(const Arguments& arguments, const NodeLibrary& library)
       auto views_json = json::array();
       for (const auto& view : result.views)
       {
-         json view_json{
-            {"view", sceneViewName(view.view)}, {"path", view.path.generic_string()}, {"coverage", view.coverage}, {"seconds", view.seconds}
-         };
+         json view_json{{"view", view.name}, {"path", view.path.generic_string()}, {"coverage", view.coverage}, {"seconds", view.seconds}};
          if (view.cost)
          {
             view_json["cost"] = costJson(*view.cost);
@@ -1238,7 +1285,7 @@ int runRender(const Arguments& arguments, const NodeLibrary& library)
    {
       std::printf(
          "%s: %s (model covers %.0f%%, drawn in %.2f s)\n",
-         sceneViewName(view.view),
+         view.name.c_str(),
          view.path.generic_string().c_str(),
          view.coverage * percent,
          view.seconds
@@ -1726,7 +1773,7 @@ int main(int argc, char** argv)
       arguments && ((arguments->command == "render") || (arguments->command == "export") || (arguments->command == "validate") ||
                     (arguments->command == "sculpt") || (arguments->command == "auto-skeleton") || (arguments->command == "key") ||
                     (arguments->command == "shadertoy") || (arguments->command == "retopology") || (arguments->command == "export-asset") ||
-                    (arguments->command == "print-check"));
+                    (arguments->command == "print-check") || (arguments->command == "repeat-along"));
    if (!arguments || (needs_scene && arguments->scene.empty()))
    {
       std::fprintf(stderr, "%s", usage_text);
@@ -1827,6 +1874,15 @@ int main(int argc, char** argv)
       request.out = arguments->out;
       request.json_output = arguments->json_output;
       return runCurveTube(request, library);
+   }
+   if (arguments->command == "repeat-along")
+   {
+      RepeatRequest request = arguments->repeat;
+      request.scene = arguments->scene;
+      request.out = arguments->out;
+      request.part = arguments->parts.empty() ? 0 : arguments->parts.front();
+      request.json_output = arguments->json_output;
+      return runRepeatAlong(request, library);
    }
    if (arguments->command == "key")
    {

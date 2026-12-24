@@ -2,11 +2,13 @@
 #include "gpu/frametimings.h"
 #include "gpu/glversion.h"
 #include "gpu/gpufence.h"
+#include "gpu/gpureadback.h"
 #include "gpu/gputimer.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
 #include <deque>
 #include <glm/gtc/type_ptr.hpp>
 #include <glm/mat3x3.hpp>
@@ -370,13 +372,14 @@ struct ViewportRenderer::Impl
    DistanceBake bake;                //!< the scene's stored distance field, filled by bakeDistances for the parameters in use
    GLuint cost_per_part_buffer = 0;  //!< see resetCostPerPart; 0 until asked for
    int cost_part_count = 0;
-   GLuint shading_failure_buffer = 0;      //!< the viewport shader's count of wrongly shaded pixels, for the program in use
-   GpuFence shading_failures_ready;        //!< placed after a frame, so the count can be read without waiting
-   GpuTimer scene_timer;                   //!< times the whole images (first samples)
-   std::deque<SceneTiming> timed_images;   //!< what scene_timer measures, oldest first; milliseconds filled by pollSceneTiming
-   double shading_checked_pixels = 0.0;    //!< pixels drawn since the count was last cleared
-   float full_detail_ms_per_pixel = 0.0f;  //!< from the last timed image that was not drafted; 0 until there is one
-   float draft_ms_per_pixel = 0.0f;        //!< from the last timed draft image; 0 until there is one
+   GLuint shading_failure_buffer = 0;                  //!< the viewport shader's count of wrongly shaded pixels, for the program in use
+   GpuReadback shading_failures_back{sizeof(GLuint)};  //!< the count, copied after a frame to be read without waiting
+   double shading_pixels_back = 0.0;                   //!< shading_checked_pixels when that copy was queued
+   GpuTimer scene_timer;                               //!< times the whole images (first samples)
+   std::deque<SceneTiming> timed_images;               //!< what scene_timer measures, oldest first; milliseconds filled by pollSceneTiming
+   double shading_checked_pixels = 0.0;                //!< pixels drawn since the count was last cleared
+   float full_detail_ms_per_pixel = 0.0f;              //!< from the last timed image that was not drafted; 0 until there is one
+   float draft_ms_per_pixel = 0.0f;                    //!< from the last timed draft image; 0 until there is one
    /// \brief returns what a pixel of a full-detail image is expected to cost the GPU, 0 when nothing was timed yet.
    float expectedMsPerPixel() const;
 
@@ -430,6 +433,7 @@ void ViewportRenderer::Impl::clearShadingFailures()
 {
    static const GLuint none = 0;
    glNamedBufferSubData(shading_failure_buffer, 0, sizeof(none), &none);
+   shading_failures_back.drop();
    shading_checked_pixels = 0.0;
 }
 
@@ -953,9 +957,12 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
       _impl->timed_images.push_back({0.0f, scene_size.x * scene_size.y, settings.draft});
    }
    _impl->shading_checked_pixels += static_cast<double>(scene_size.x) * static_cast<double>(next_row - first_row);
-   if (!_impl->shading_failures_ready.isPlaced())
+   if (!_impl->shading_failures_back.isQueued())
    {
-      _impl->shading_failures_ready.place();
+      glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+      glCopyNamedBufferSubData(_impl->shading_failure_buffer, _impl->shading_failures_back.buffer(), 0, 0, sizeof(GLuint));
+      _impl->shading_failures_back.queued();
+      _impl->shading_pixels_back = _impl->shading_checked_pixels;
    }
    if (next_row < scene_size.y)
    {
@@ -1027,17 +1034,26 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
 
 std::optional<float> ViewportRenderer::pollShadingFailures(bool wait)
 {
-   if (!wait && !_impl->shading_failures_ready.reached(false))
+   GLuint failures = 0;
+   auto pixels = _impl->shading_checked_pixels;
+   if (wait)
+   {
+      glGetNamedBufferSubData(_impl->shading_failure_buffer, 0, sizeof(failures), &failures);
+   }
+   else if (const auto* copy = _impl->shading_failures_back.poll())
+   {
+      std::memcpy(&failures, copy, sizeof(failures));
+      pixels = _impl->shading_pixels_back;
+   }
+   else
    {
       return std::nullopt;
    }
-   GLuint failures = 0;
-   glGetNamedBufferSubData(_impl->shading_failure_buffer, 0, sizeof(failures), &failures);
-   if (_impl->shading_checked_pixels <= 0.0)
+   if (pixels <= 0.0)
    {
       return 0.0f;
    }
-   return static_cast<float>(std::min(1.0, failures / _impl->shading_checked_pixels));
+   return static_cast<float>(std::min(1.0, failures / pixels));
 }
 
 std::optional<SceneTiming> ViewportRenderer::pollSceneTiming()

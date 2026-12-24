@@ -38,6 +38,8 @@ add_library(
     boundsrefinement.h
     creationsteps.cpp
     creationsteps.h
+    curverepeat.cpp
+    curverepeat.h
     curvetube.cpp
     curvetube.h
     distancetransform.cpp

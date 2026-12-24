@@ -24,6 +24,16 @@ struct Settings
 /// tapered from radius to radius * end_scale, each hanging from the one before. At most max_skeleton_balls; a longer
 /// stroke gets its balls spread wider. Empty when the stroke has no length.
 std::vector<SkeletonBall> balls(const std::vector<glm::vec3>& stroke, const Settings& settings);
+
+/// \brief the stroke resampled about every \p step millimetres and evened out by \p smoothing passes (as in Settings),
+/// both ends kept where the stroke started and stopped.
+std::vector<glm::vec3> evenPath(const std::vector<glm::vec3>& stroke, float step, int smoothing);
+
+/// \brief the points at the given arc lengths along the polyline, which must be in increasing order.
+std::vector<glm::vec3> pointsAt(const std::vector<glm::vec3>& stroke, const std::vector<float>& positions);
+
+/// \brief the length of the polyline.
+float pathLength(const std::vector<glm::vec3>& points);
 }  // namespace curvetube
 
 #endif  // CURVETUBE_H
