@@ -1013,6 +1013,7 @@ int runSculpt(const Arguments& arguments, const NodeLibrary& library)
          }
          const auto start = clock();
          last_stroke->drag(glm::vec3(to_object * glm::vec4(*offset, 0.0f)));
+         last_stroke->finish();
          const double spent = milliseconds(clock() - start);
          sculpt_ms += spent;
          slowest_dab_ms = std::max(slowest_dab_ms, spent);
