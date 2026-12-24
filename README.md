@@ -15,6 +15,9 @@ scenes in `examples/`, drawn by `isoform_cli` and by the exported Shadertoy shad
 **Get it:** [itch.io](https://deceptus.itch.io/isoform) (Windows and Linux, pay what you want) or the
 [GitHub releases](https://github.com/varnholt/isoform/releases). Open an example with File > Open.
 
+**Try it in your browser:** [varnholt.github.io/isoform](https://varnholt.github.io/isoform/), nothing to
+install. The browser viewport uses simpler shading than the desktop editor (no glass or shadows).
+
 ## Showcase
 
 All of these are example scenes you can open, take apart and change. Each picture is one
