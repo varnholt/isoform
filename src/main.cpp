@@ -79,7 +79,7 @@ int main(int argc, char** argv)
    io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
    // Dragging inside a panel (the viewport above all) must never tear the panel out of the dock.
    io.ConfigWindowsMoveFromTitleBarOnly = true;
-   const std::string layout_path = (programFolder() / layout_file).string();
+   const std::string layout_path = (settingsFolder() / layout_file).string();
    io.IniFilename = snapshot.isActive() ? nullptr : layout_path.c_str();
    theme::apply(displayScale(window));
    ImGui_ImplGlfw_InitForOpenGL(window, true);

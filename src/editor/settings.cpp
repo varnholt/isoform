@@ -1,6 +1,7 @@
 #include "editor/settings.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <fstream>
 #include <nlohmann/json.hpp>
 
@@ -139,9 +140,20 @@ void Settings::save(const std::filesystem::path& path) const
    file << json.dump(3) << '\n';
 }
 
-std::filesystem::path programFolder()
+std::filesystem::path settingsFolder()
 {
-#ifdef _WIN32
+#if defined(__APPLE__)
+   if (const char* home = std::getenv("HOME"); (home != nullptr) && (*home != '\0'))
+   {
+      const auto folder = std::filesystem::path(home) / "Library" / "Application Support" / "Isoform";
+      std::error_code error;
+      std::filesystem::create_directories(folder, error);
+      if (!error)
+      {
+         return folder;
+      }
+   }
+#elif defined(_WIN32)
    wchar_t buffer[MAX_PATH] = {};
    const DWORD length = GetModuleFileNameW(nullptr, buffer, MAX_PATH);
    if ((length > 0) && (length < MAX_PATH))

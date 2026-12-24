@@ -80,6 +80,18 @@ if(WIN32)
     set(icon_file "${CMAKE_CURRENT_SOURCE_DIR}/isoform.ico")
     set_source_files_properties(isoform.rc PROPERTIES OBJECT_DEPENDS "${icon_file}")
 endif()
+if(APPLE)
+    # an app bundle, Isoform.app, that Finder starts
+    set_target_properties(
+        isoform
+        PROPERTIES MACOSX_BUNDLE TRUE
+                   OUTPUT_NAME Isoform
+                   MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in
+                   MACOSX_BUNDLE_BUNDLE_NAME Isoform
+                   MACOSX_BUNDLE_GUI_IDENTIFIER io.github.varnholt.isoform
+                   MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
+                   MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION})
+endif()
 if(MSVC)
     # A WIN32 program without a console window that still starts in main().
     target_link_options(isoform PRIVATE /ENTRY:mainCRTStartup)

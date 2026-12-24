@@ -66,7 +66,7 @@ bool pressed(ImGuiKey key, bool ctrl = false, bool shift = false, bool alt = fal
 
 Editor::Editor() : _context{_document, _library, _settings, _commands, _log}
 {
-   const std::filesystem::path settings_path = programFolder() / settings_file;
+   const std::filesystem::path settings_path = settingsFolder() / settings_file;
    const bool first_start = !std::filesystem::exists(settings_path);
    _settings.load(settings_path);
 
@@ -74,7 +74,7 @@ Editor::Editor() : _context{_document, _library, _settings, _commands, _log}
    {
       _log.add(LogWindow::Level::Error, message);
    }
-   const std::filesystem::path user_nodes = programFolder() / nodes_folder;
+   const std::filesystem::path user_nodes = settingsFolder() / nodes_folder;
    for (const auto& message : _library.loadFolder(user_nodes))
    {
       _log.add(LogWindow::Level::Error, message);
@@ -128,7 +128,7 @@ Settings& Editor::settings()
 
 void Editor::saveSettings()
 {
-   _settings.save(programFolder() / settings_file);
+   _settings.save(settingsFolder() / settings_file);
 }
 
 bool Editor::shouldQuit() const

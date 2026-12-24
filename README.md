@@ -307,7 +307,8 @@ quadratic curve.
 
 Primitives, modifiers and boolean blends are small GLSL files with a header that describes their
 parameters. The built-in ones live in `library/`. Put your own into a `nodes/primitives`,
-`nodes/modifiers` or `nodes/operations` folder next to the program; a file with the same `@node` id
+`nodes/modifiers` or `nodes/operations` folder next to the program (on macOS in
+`~/Library/Application Support/Isoform`); a file with the same `@node` id
 replaces a built-in one.
 
 ```glsl
