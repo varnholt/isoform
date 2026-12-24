@@ -119,6 +119,7 @@ int main(int argc, char** argv)
    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, glversion::major());
    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, glversion::minor());
    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+   glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);  // macOS gives a core context only with this
 
    // The editor owns GPU objects, so it is created before the window (for its size) and destroyed before the context.
    auto editor_owner = std::make_unique<Editor>();

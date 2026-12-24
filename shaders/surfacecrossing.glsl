@@ -3,19 +3,25 @@
 // Dual contouring (src/core/dualcontouring.h) fits its vertices to these points and normals, which is what keeps
 // sharp edges and corners of the model sharp in the mesh.
 
-layout(local_size_x = 64) in;
-
 // two per edge: the lower end (xyz) with its sampled value (w), then the upper end with its value
 layout(std430, binding = 1) readonly buffer CrossingEdges
 {
    vec4 edge_data[];
 };
 
+#ifdef ISOFORM_GL41
+// OpenGL 4.1 has no compute shaders: one point per edge, its outputs captured in order (glportable::capturePoints)
+out vec4 crossing_point;
+out vec4 crossing_normal;
+#else
+layout(local_size_x = 64) in;
+
 // two per edge: the crossing point (xyz), then the unit normal (xyz)
 layout(std430, binding = 2) writeonly buffer Crossings
 {
    vec4 crossing_data[];
 };
+#endif
 
 uniform int u_count;
 uniform int u_steps;          // a uniform, so the compiler keeps the loop and inlines map() only once
@@ -23,11 +29,15 @@ uniform float u_normal_step;  // millimetres
 
 void main()
 {
+#ifdef ISOFORM_GL41
+   int index = gl_VertexID;
+#else
    int index = int(gl_GlobalInvocationID.x);
    if (index >= u_count)
    {
       return;
    }
+#endif
    vec4 from = edge_data[2 * index];
    vec4 to = edge_data[2 * index + 1];
    // false position between the two samples, kept off the bracket's ends so it always shrinks
@@ -59,6 +69,12 @@ void main()
    float h = u_normal_step;
    vec3 gradient = k.xyy * map(p + k.xyy * h) + k.yyx * map(p + k.yyx * h) + k.yxy * map(p + k.yxy * h) + k.xxx * map(p + k.xxx * h);
    float length_of_gradient = length(gradient);
+   vec4 normal = vec4((length_of_gradient > 0.0) ? gradient / length_of_gradient : vec3(0.0), 0.0);
+#ifdef ISOFORM_GL41
+   crossing_point = vec4(p, 0.0);
+   crossing_normal = normal;
+#else
    crossing_data[2 * index] = vec4(p, 0.0);
-   crossing_data[2 * index + 1] = vec4((length_of_gradient > 0.0) ? gradient / length_of_gradient : vec3(0.0), 0.0);
+   crossing_data[2 * index + 1] = normal;
+#endif
 }

@@ -18,6 +18,8 @@
 /// writes a finish number there too. So queueing a level, finding out whether it is done and reading it ask the driver
 /// nothing: while the viewport keeps the driver busy, every question to it waits until the queued frames are drawn,
 /// often hundreds of milliseconds (#137).
+struct GLsyncObject;
+
 class CellBuffers
 {
 public:
@@ -58,6 +60,7 @@ private:
    int _finish_mark = 0;                   //!< the finish number of the last level
    bool _queued = false;                   //!< the last level may still be sampled
    Clock::time_point _queued_at;           //!< when the last level was queued
+   GLsyncObject* _fence = nullptr;         //!< OpenGL 4.1: signalled once the last level's distances are written
    std::size_t _cell_capacity = 0;         //!< cells the cell buffer holds
    std::size_t _distance_capacity = 0;     //!< floats the distance buffer holds
 };

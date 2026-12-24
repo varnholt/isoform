@@ -12,6 +12,8 @@
 #include "gpu/cellsampler.h"
 #include "gpu/cellsamplercache.h"
 #include "gpu/gl.h"
+#include "gpu/glportable.h"
+#include "gpu/glversion.h"
 #include "gpu/shaderprogram.h"
 #include "gpu/volumetextures.h"
 
@@ -33,6 +35,9 @@ constexpr int crossing_steps = 12;
 constexpr float normal_step_share = 0.01f;
 constexpr float min_normal_step_mm = 0.001f;
 constexpr int work_group_size = 8;  // matches local_size in shaders/volumesample.glsl
+// what the OpenGL 4.1 forms of the programs write (see ProgramBuild::startCompute)
+const std::vector<const char*> sample_outputs = {"sampled"};
+const std::vector<const char*> crossing_outputs = {"crossing_point", "crossing_normal"};
 
 // one slab holds at most this many samples (32 MiB of floats), so even a 512^3 grid needs little GPU memory
 // and no single dispatch runs long enough to trip the driver's timeout
@@ -88,7 +93,7 @@ VolumeSampler::Impl::CompiledScene* VolumeSampler::Impl::prepare(const Generated
    {
       const auto sampler_main = embeddedText("shaders/volumesample.glsl");
       CompiledScene built;
-      if (!built.grid_program.buildCompute({compute_header, scene.code, sampler_main_line, sampler_main}, error))
+      if (!built.grid_program.buildCompute({compute_header, scene.code, sampler_main_line, sampler_main}, error, sample_outputs))
       {
          return nullptr;
       }
@@ -150,12 +155,21 @@ void VolumeSampler::Impl::sampleGrid(
       const auto origin_z = grid.origin.z + static_cast<float>(slab_z) * grid.cell_size;
       glProgramUniform3f(id, uniforms.origin, grid.origin.x, grid.origin.y, origin_z);
       glProgramUniform3i(id, uniforms.slab_size, grid.size.x, grid.size.y, layers);
-      glUseProgram(id);
-      glDispatchCompute(groupCount(grid.size.x), groupCount(grid.size.y), groupCount(layers));
-      glUseProgram(0);
-      glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
-
       const auto slab_samples = layer_samples * static_cast<std::size_t>(layers);
+      if (glversion::isPortable())
+      {
+         glportable::capturePoints(
+            id, distance_buffer, 0, static_cast<GLsizeiptr>(slab_samples * sizeof(float)), static_cast<int>(slab_samples)
+         );
+      }
+      else
+      {
+         glUseProgram(id);
+         glDispatchCompute(groupCount(grid.size.x), groupCount(grid.size.y), groupCount(layers));
+         glUseProgram(0);
+         glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+      }
+
       const auto first_sample = layer_samples * static_cast<std::size_t>(slab_z);
       glGetNamedBufferSubData(distance_buffer, 0, static_cast<GLsizeiptr>(slab_samples * sizeof(float)), values.data() + first_sample);
    }
@@ -230,7 +244,7 @@ bool VolumeSampler::sampleObjectIds(const GeneratedScene& scene, DistanceGrid& g
    if (!program.isValid())
    {
       const auto sampler_main = embeddedText("shaders/volumeobjectids.glsl");
-      if (!program.buildCompute({compute_header, scene.code, sampler_main_line, sampler_main}, error))
+      if (!program.buildCompute({compute_header, scene.code, sampler_main_line, sampler_main}, error, sample_outputs))
       {
          return false;
       }
@@ -276,7 +290,7 @@ bool VolumeSampler::measureCrossings(
    if (!program.isValid())
    {
       const auto crossing_main = embeddedText("shaders/surfacecrossing.glsl");
-      if (!program.buildCompute({compute_header, scene.code, sampler_main_line, crossing_main}, error))
+      if (!program.buildCompute({compute_header, scene.code, sampler_main_line, crossing_main}, error, crossing_outputs))
       {
          return false;
       }
@@ -308,10 +322,17 @@ bool VolumeSampler::measureCrossings(
       const auto used = static_cast<GLsizeiptr>(count * 2 * sizeof(glm::vec4));
       glNamedBufferSubData(_impl->crossing_edge_buffer, 0, used, data.data());
       glProgramUniform1i(id, count_location, static_cast<GLint>(count));
-      glUseProgram(id);
-      glDispatchCompute(static_cast<GLuint>((count + crossing_group_size - 1) / crossing_group_size), 1, 1);
-      glUseProgram(0);
-      glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+      if (glversion::isPortable())
+      {
+         glportable::capturePoints(id, _impl->crossing_buffer, 0, used, static_cast<int>(count));
+      }
+      else
+      {
+         glUseProgram(id);
+         glDispatchCompute(static_cast<GLuint>((count + crossing_group_size - 1) / crossing_group_size), 1, 1);
+         glUseProgram(0);
+         glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+      }
       glGetNamedBufferSubData(_impl->crossing_buffer, 0, used, data.data());
       for (std::size_t i = 0; i < count; ++i)
       {
