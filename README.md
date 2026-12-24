@@ -7,7 +7,7 @@ primitives, booleans and a non-destructive modifier stack, then export them:
 - to STL in millimetres, for 3D printing
 - to glTF or OBJ with baked textures, as game assets
 
-[![Isoform in 16 seconds: the toy plane turning, the skeleton bear, the sculpted stone, the animation example and two Shadertoy exports](docs/images/demo.gif)](docs/images/demo.mp4)
+[![Isoform in 17 seconds: the toy plane, the skeleton bear and the sculpted stone turning, the propeller spinning, a Shadertoy export and the handheld console](docs/images/demo.gif)](docs/images/demo.mp4)
 
 The clip is also a [sharper video](docs/images/demo.mp4). Every frame of it comes from the example
 scenes in `examples/`, drawn by `isoform_cli` and by the exported Shadertoy shaders.
@@ -21,7 +21,7 @@ install. The browser viewport uses simpler shading than the desktop editor (no g
 ## Showcase
 
 All of these are example scenes you can open, take apart and change. Each picture is one
-`isoform_cli render`.
+`isoform_cli render`; scenes without lights of their own were lit with the toy plane's three lights.
 
 <table>
 <tr>
@@ -118,11 +118,11 @@ shape to the selected part or group, so a model built from primitives or sculpte
 ball. The fit is plain geometry: balls sit on the middle line of every limb, as thick as the limb
 there, and a ball is only kept where the links between its neighbours would miss the shape. The
 original stays in the scene, hidden, right above the new skeleton, and the log says how much of it
-the skeleton covers. Round, limb-like shapes fit well (the bear: 27 balls, 92 % overlap); flat
+the skeleton covers. Round, limb-like shapes fit well (the bear: 23 balls, 87 % overlap); flat
 plates such as wings turn lumpy. Agents use `isoform_cli auto-skeleton` or the `auto_skeleton` tool
 of the MCP server.
 
-![The bear converted back into a skeleton: 27 balls](docs/images/auto_skeleton_bear.png)
+![The bear converted back into a skeleton: 23 balls](docs/images/auto_skeleton_bear.png)
 
 **Draw tubes on the surface.** The Curve tube tool (toolbar, next to Edit balls) works like ZBrush's
 CurveTube: drag over the model and a tube follows the stroke, for cables, veins, handles or horns. Its
@@ -203,7 +203,7 @@ a spot. A scene without lights keeps the built-in studio key and fill, so older 
 
 ![The same lights seen from above](docs/images/steam_deck_lights_top.png)
 
-![The lights in the Front view, with the rim spot selected in the Modify panel](docs/images/steam_deck_lights_editor.png)
+![The lights around the handheld, with the rim spot selected in the Modify panel](docs/images/steam_deck_lights_editor.png)
 
 **Sculpt.** Select a part or group and choose Edit > Convert to sculpt, the toolbar button, or
 Convert to sculpt in the Sculpt tool's options. The part is sampled into a grid of distances and
@@ -278,7 +278,7 @@ grows thicker and a waving Skeleton arm. Agents animate with `isoform_cli key` o
 tool of the MCP server; `isoform_cli render --time` shows a moment and `isoform_cli shadertoy`
 writes the shader.
 
-![The Timeline with the arm's keys, and the arm posed halfway between them](docs/images/animation_timeline.png)
+![The Timeline with the arm's keys, the arm selected in the Front view](docs/images/animation_timeline.png)
 
 ![The exported Shadertoy at 0, 0.5 and 1 second](docs/images/animation_demo.png)
 
