@@ -2,19 +2,27 @@
 // writes its normal, ambient occlusion and material look (colour, roughness, metallic; sculpt paint is part of
 // mapSurface()). Comes after the generated scene code. World units are millimetres.
 
-layout(local_size_x = 64) in;
-
 // two per point: the mesh position (xyz), then the interpolated mesh normal (xyz)
 layout(std430, binding = 1) readonly buffer BakePoints
 {
    vec4 point_data[];
 };
 
+#ifdef ISOFORM_GL41
+// OpenGL 4.1 has no compute shaders: one point per bake point, its outputs captured in order
+// (glportable::capturePoints)
+out vec4 bake_normal;
+out vec4 bake_color;
+out vec4 bake_metallic;
+#else
+layout(local_size_x = 64) in;
+
 // three per point: normal (xyz) and ambient occlusion (w, 1 is open), colour (rgb) and roughness (a), metallic (x)
 layout(std430, binding = 2) writeonly buffer BakeSamples
 {
    vec4 sample_data[];
 };
+#endif
 
 uniform int u_count;
 uniform int u_steps;          // projection steps onto the surface; a uniform so the loop is kept
@@ -67,11 +75,15 @@ float bakeOcclusion(vec3 p, vec3 n)
 
 void main()
 {
+#ifdef ISOFORM_GL41
+   int index = gl_VertexID;
+#else
    int index = int(gl_GlobalInvocationID.x);
    if (index >= u_count)
    {
       return;
    }
+#endif
    vec3 p = point_data[2 * index].xyz;
    vec3 mesh_normal = point_data[2 * index + 1].xyz;
    vec3 n = mesh_normal;
@@ -84,7 +96,13 @@ void main()
    surface_normal = n;
    surface_world = p;
    Surface s = mapSurface(p);
+#ifdef ISOFORM_GL41
+   bake_normal = vec4(n, bakeOcclusion(p, n));
+   bake_color = vec4(s.color, s.roughness);
+   bake_metallic = vec4(s.metallic, 0.0, 0.0, 0.0);
+#else
    sample_data[3 * index] = vec4(n, bakeOcclusion(p, n));
    sample_data[3 * index + 1] = vec4(s.color, s.roughness);
    sample_data[3 * index + 2] = vec4(s.metallic, 0.0, 0.0, 0.0);
+#endif
 }

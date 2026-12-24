@@ -1,6 +1,7 @@
 #ifndef GLPORTABLE_H
 #define GLPORTABLE_H
 
+#include <cstddef>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -16,6 +17,11 @@ namespace glportable
 /// texture (see storageTextureUnit), and compute functions do nothing. Needs a current context.
 /// \return false when the driver lacks a 4.1 function they need; missing then lists their names
 bool install(std::string& missing);
+
+/// \brief runs a program built by ProgramBuild::startCompute on the 4.1 path once for each of count points, in place of
+/// a compute dispatch, and writes the outputs it captures, one point after another, into size bytes of buffer from
+/// offset on. The vertex shader numbers its point with gl_VertexID.
+void capturePoints(unsigned int program, unsigned int buffer, std::ptrdiff_t offset, std::ptrdiff_t size, int count);
 
 /// \brief the texture unit where a storage buffer bound to binding is read as a buffer texture with elements of the
 /// given GLSL type (float, vec4, int, uint, ivec4 or uvec4); -1 for other types.

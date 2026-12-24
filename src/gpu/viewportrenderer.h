@@ -120,6 +120,8 @@ public:
    /// so rays read it far from surfaces instead of computing the scene. Waits for the GPU. A new scene or new
    /// parameters forget it again.
    /// \param wait false: returns false with an empty error while the bake program still compiles in the background
+   /// On the OpenGL 4.1 path it stores nothing and returns true: storing needs compute shaders, and rays then always
+   /// compute the scene, which looks the same and is only slower.
    bool bakeDistances(const GeneratedScene& scene, const Bounds& box, std::string& error, bool wait = true);
 
    /// \brief forgets the stored distance field; rays compute the scene everywhere again.

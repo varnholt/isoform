@@ -724,6 +724,10 @@ bool ViewportRenderer::setScene(const GeneratedScene& scene)
 
 bool ViewportRenderer::bakeDistances(const GeneratedScene& scene, const Bounds& box, std::string& error, bool wait)
 {
+   if (glversion::isPortable())
+   {
+      return true;
+   }
    if (!_impl->bake.bake(scene, box, wait, error))
    {
       return false;

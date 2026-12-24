@@ -82,13 +82,19 @@ void ProgramBuild::startGraphics(const std::vector<std::string_view>& vertex, co
    link();
 }
 
-void ProgramBuild::startCompute(const std::vector<std::string_view>& compute)
+void ProgramBuild::startCompute(const std::vector<std::string_view>& compute, const std::vector<const char*>& feedback)
 {
    release();
-   // OpenGL 4.1 has no compute shaders: the build counts as started and ready, and finish() reports it, so callers
-   // that wait for it do not wait forever
    if (glversion::isPortable())
    {
+      if (!feedback.empty())
+      {
+         addStage(GL_VERTEX_SHADER, compute);
+         link(feedback);
+         return;
+      }
+      // no 4.1 form: the build counts as started and ready, and finish() reports it, so callers that wait for it do
+      // not wait forever
       _compute_unsupported = true;
       return;
    }
@@ -225,7 +231,7 @@ void ProgramBuild::addStage(unsigned int type, const std::vector<std::string_vie
    _stages.push_back({type, shader});
 }
 
-void ProgramBuild::link()
+void ProgramBuild::link(const std::vector<const char*>& feedback)
 {
    // A driver compile cannot be interrupted. Skip the expensive link if the request changed during it.
    if (_stop.stop_requested())
@@ -238,6 +244,10 @@ void ProgramBuild::link()
    for (const auto& stage : _stages)
    {
       glAttachShader(_program, stage.shader);
+   }
+   if (!feedback.empty())
+   {
+      glTransformFeedbackVaryings(_program, static_cast<GLsizei>(feedback.size()), feedback.data(), GL_INTERLEAVED_ATTRIBS);
    }
    glLinkProgram(_program);
 }

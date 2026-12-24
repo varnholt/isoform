@@ -30,7 +30,10 @@ public:
    void startGraphics(const std::vector<std::string_view>& vertex, const std::vector<std::string_view>& fragment);
 
    /// \brief starts compiling and linking a compute shader from source parts. Discards an earlier build.
-   void startCompute(const std::vector<std::string_view>& compute);
+   /// On the OpenGL 4.1 path, which has no compute shaders, the same source is built as a vertex shader whose outputs
+   /// named in feedback are captured (see glportable::capturePoints); without them the build reports that it needs
+   /// OpenGL 4.3.
+   void startCompute(const std::vector<std::string_view>& compute, const std::vector<const char*>& feedback = {});
 
    /// \brief returns true between a start and finish().
    bool isStarted() const;
@@ -50,7 +53,7 @@ private:
    };
 
    void addStage(unsigned int type, const std::vector<std::string_view>& parts);
-   void link();
+   void link(const std::vector<const char*>& feedback = {});
    void applyBindings();
    void release();
 

@@ -795,6 +795,25 @@ bool install(std::string& missing)
    return (bindBufferBase != nullptr) && (deleteBuffers != nullptr);
 }
 
+void capturePoints(unsigned int program, unsigned int buffer, std::ptrdiff_t offset, std::ptrdiff_t size, int count)
+{
+   // a draw needs a vertex array, even one without attributes; vertex arrays are not shared between contexts
+   GLuint vertex_array = 0;
+   glGenVertexArrays(1, &vertex_array);
+   glBindVertexArray(vertex_array);
+   glUseProgram(program);
+   glBindBufferRange(GL_TRANSFORM_FEEDBACK_BUFFER, 0, buffer, offset, size);
+   glEnable(GL_RASTERIZER_DISCARD);
+   glBeginTransformFeedback(GL_POINTS);
+   glDrawArrays(GL_POINTS, 0, count);
+   glEndTransformFeedback();
+   glDisable(GL_RASTERIZER_DISCARD);
+   glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, 0);
+   glUseProgram(0);
+   glBindVertexArray(0);
+   glDeleteVertexArrays(1, &vertex_array);
+}
+
 int storageTextureUnit(int binding, std::string_view element_type)
 {
    if ((binding < 0) || (binding >= storage_bindings))

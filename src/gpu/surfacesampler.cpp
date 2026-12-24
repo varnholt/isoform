@@ -5,6 +5,8 @@
 
 #include "core/embeddedfiles.h"
 #include "gpu/gl.h"
+#include "gpu/glportable.h"
+#include "gpu/glversion.h"
 #include "gpu/shaderprogram.h"
 #include "gpu/volumetextures.h"
 
@@ -69,7 +71,10 @@ bool SurfaceSampler::sample(
    {
       _impl->program = ShaderProgram();
       const auto bake_main = embeddedText("shaders/surfacebake.glsl");
-      if (!_impl->program.buildCompute({compute_header, scene.code, bake_main_line, bake_main}, error))
+      // on OpenGL 4.1 the program writes these instead (see ProgramBuild::startCompute)
+      if (!_impl->program.buildCompute(
+             {compute_header, scene.code, bake_main_line, bake_main}, error, {"bake_normal", "bake_color", "bake_metallic"}
+          ))
       {
          return false;
       }
@@ -106,10 +111,19 @@ bool SurfaceSampler::sample(
       }
       glNamedBufferSubData(_impl->point_buffer, 0, static_cast<GLsizeiptr>(count * 2 * sizeof(glm::vec4)), input.data());
       glProgramUniform1i(id, count_location, static_cast<GLint>(count));
-      glUseProgram(id);
-      glDispatchCompute(static_cast<GLuint>((count + group_size - 1) / group_size), 1, 1);
-      glUseProgram(0);
-      glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+      if (glversion::isPortable())
+      {
+         glportable::capturePoints(
+            id, _impl->sample_buffer, 0, static_cast<GLsizeiptr>(count * 3 * sizeof(glm::vec4)), static_cast<int>(count)
+         );
+      }
+      else
+      {
+         glUseProgram(id);
+         glDispatchCompute(static_cast<GLuint>((count + group_size - 1) / group_size), 1, 1);
+         glUseProgram(0);
+         glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+      }
       glGetNamedBufferSubData(_impl->sample_buffer, 0, static_cast<GLsizeiptr>(count * 3 * sizeof(glm::vec4)), output.data());
       for (std::size_t i = 0; i < count; ++i)
       {
