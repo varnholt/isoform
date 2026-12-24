@@ -275,6 +275,29 @@ def auto_skeleton(scene_path: str, part_id: int, out_path: str, max_balls: int =
 
 
 @server.tool()
+def list_plugins(plugin_folder: str = "") -> dict:
+    """Lists Isoform's compiled plugins (.dll/.so/.dylib), whether each is on, why one did not load, and the export
+    formats each adds. plugin_folder: empty uses the plugins folder next to the program."""
+    arguments = ["plugins"]
+    if plugin_folder:
+        arguments += ["--plugins", plugin_folder]
+    _, result = run_cli(*arguments)
+    return result
+
+
+@server.tool()
+def export_mesh(scene_path: str, out_path: str, format: str = "stl", resolution: float = 0.5, plugin_folder: str = "") -> dict:
+    """Exports the scene's surface as a triangle mesh in millimetres: STL, or a format a compiled plugin adds
+    (list_plugins shows their ids, e.g. "ply_points"). resolution: mm between samples (0.05 to 10).
+    Returns the triangle count, whether the mesh is watertight, its size and any scene problems."""
+    arguments = ["export", scene_path, "--out", out_path, "--resolution", str(resolution), "--format", format]
+    if plugin_folder:
+        arguments += ["--plugins", plugin_folder]
+    _, result = run_cli(*arguments)
+    return result
+
+
+@server.tool()
 def add_curve_tube(
     out_path: str,
     stroke: str,
