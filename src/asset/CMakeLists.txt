@@ -12,6 +12,10 @@ FetchContent_MakeAvailable(xatlas)
 
 add_library(xatlas_lib STATIC ${xatlas_SOURCE_DIR}/source/xatlas/xatlas.cpp)
 target_include_directories(xatlas_lib SYSTEM PUBLIC ${xatlas_SOURCE_DIR}/source/xatlas)
+if(EMSCRIPTEN)
+    # the browser build has no threads
+    target_compile_definitions(xatlas_lib PRIVATE XA_MULTITHREADED=0)
+endif()
 
 add_library(
     asset STATIC

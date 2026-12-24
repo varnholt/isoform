@@ -4,6 +4,7 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <glm/gtc/matrix_transform.hpp>
 #include <map>
 
@@ -34,6 +35,7 @@ constexpr int coverage_samples = 48;    // per image side
 constexpr int cost_sample_spacing = 4;  // every 4th pixel in x and y counts the cost per part: enough, and quick
 constexpr int fit_samples = 96;         // per image side, to find the part of the first picture the model covers
 constexpr int fit_passes = 2;
+constexpr float full_turn_degrees = 360.0f;
 constexpr glm::vec3 three_quarter_direction{0.75f, -1.0f, 0.65f};
 
 constexpr std::array<std::pair<SceneView, const char*>, 4> view_names{{
@@ -87,55 +89,103 @@ struct FramedView
    int height = 0;
 };
 
-// Each view fits the box tightly: the image takes the aspect of the box as seen from that side (its longer side is
-// `size` pixels), orthographic views fit the box's projection, the perspective view moves in until a corner touches.
-FramedView frameView(SceneView view, const Bounds& bounds, int size)
+// the three-quarter view turned about the vertical axis by `degrees`, for a turntable
+ViewDirection orbitDirection(float degrees)
+{
+   const auto start = glm::normalize(three_quarter_direction);
+   const auto turn = glm::radians(degrees);
+   const auto cosine = std::cos(turn);
+   const auto sine = std::sin(turn);
+   return {{(start.x * cosine) - (start.y * sine), (start.x * sine) + (start.y * cosine), start.z}, {0.0f, 0.0f, 1.0f}};
+}
+
+/// a view direction's image axes
+struct ImageAxes
+{
+   glm::vec3 right;
+   glm::vec3 up;
+};
+
+ImageAxes imageAxesOf(const ViewDirection& direction)
+{
+   const auto right = glm::normalize(glm::cross(-direction.toward_eye, direction.up));
+   return {right, glm::cross(right, -direction.toward_eye)};
+}
+
+// half the box's extent across (x) and up (y) the image, seen straight along the direction
+glm::vec2 boxHalfExtent(const ViewDirection& direction, const Bounds& bounds)
+{
+   const auto center = 0.5f * (bounds.min + bounds.max);
+   const auto [right, up] = imageAxesOf(direction);
+   glm::vec2 half{minimum_radius_mm};
+   for (const auto& corner : cornersOf(bounds))
+   {
+      half.x = std::max(half.x, std::abs(glm::dot(corner - center, right)));
+      half.y = std::max(half.y, std::abs(glm::dot(corner - center, up)));
+   }
+   return half;
+}
+
+float aspectOf(const glm::vec2& half_extent)
+{
+   return std::clamp(half_extent.x / half_extent.y, 1.0f / max_aspect, max_aspect);
+}
+
+// the nearest eye distance from the box centre that still sees every corner of the box within the field of view
+float perspectiveDistance(const ViewDirection& direction, const Bounds& bounds, float aspect)
+{
+   const auto center = 0.5f * (bounds.min + bounds.max);
+   const auto [right, up] = imageAxesOf(direction);
+   const auto tangent = std::tan(0.5f * glm::radians(field_of_view_degrees));
+   auto distance = 0.0f;
+   for (const auto& corner : cornersOf(bounds))
+   {
+      const auto offset = corner - center;
+      const auto needed = std::max(std::abs(glm::dot(offset, right)) / (tangent * aspect), std::abs(glm::dot(offset, up)) / tangent);
+      distance = std::max(distance, frame_margin * needed + glm::dot(offset, direction.toward_eye));
+   }
+   return distance;
+}
+
+FramedView perspectiveView(const ViewDirection& direction, const Bounds& bounds, float aspect, float distance, int size)
 {
    const auto center = 0.5f * (bounds.min + bounds.max);
    const auto radius = std::max(0.5f * glm::length(bounds.max - bounds.min), minimum_radius_mm);
-   const auto [toward_eye, up] = directionOf(view);
-   const auto right = glm::normalize(glm::cross(-toward_eye, up));
-   const auto image_up = glm::cross(right, -toward_eye);
-
-   // half the box's extent across and up the image, seen straight along the view direction
-   auto half_across = minimum_radius_mm;
-   auto half_up = minimum_radius_mm;
-   for (const auto& corner : cornersOf(bounds))
-   {
-      half_across = std::max(half_across, std::abs(glm::dot(corner - center, right)));
-      half_up = std::max(half_up, std::abs(glm::dot(corner - center, image_up)));
-   }
-   const auto aspect = std::clamp(half_across / half_up, 1.0f / max_aspect, max_aspect);
-
    FramedView framed;
    framed.width = std::max(1, static_cast<int>(std::lround(size * std::min(aspect, 1.0f))));
    framed.height = std::max(1, static_cast<int>(std::lround(size / std::max(aspect, 1.0f))));
    auto& camera = framed.camera;
+   camera.position = center + direction.toward_eye * distance;
+   camera.view = glm::lookAt(camera.position, center, direction.up);
+   camera.projection =
+      glm::perspective(glm::radians(field_of_view_degrees), aspect, std::max(minimum_radius_mm, distance - radius), distance + radius);
+   return framed;
+}
+
+// Each view fits the box tightly: the image takes the aspect of the box as seen from that side (its longer side is
+// `size` pixels), orthographic views fit the box's projection, the perspective view moves in until a corner touches.
+FramedView frameView(SceneView view, const Bounds& bounds, int size)
+{
+   const auto direction = directionOf(view);
+   const auto half_extent = boxHalfExtent(direction, bounds);
+   const auto aspect = aspectOf(half_extent);
    if (view == SceneView::ThreeQuarter)
    {
-      // the nearest eye that still sees every corner of the box within the field of view
-      const auto tangent = std::tan(0.5f * glm::radians(field_of_view_degrees));
-      auto distance = 0.0f;
-      for (const auto& corner : cornersOf(bounds))
-      {
-         const auto offset = corner - center;
-         const auto needed =
-            std::max(std::abs(glm::dot(offset, right)) / (tangent * aspect), std::abs(glm::dot(offset, image_up)) / tangent);
-         distance = std::max(distance, frame_margin * needed + glm::dot(offset, toward_eye));
-      }
-      camera.position = center + toward_eye * distance;
-      camera.view = glm::lookAt(camera.position, center, up);
-      camera.projection =
-         glm::perspective(glm::radians(field_of_view_degrees), aspect, std::max(minimum_radius_mm, distance - radius), distance + radius);
-      return framed;
+      return perspectiveView(direction, bounds, aspect, perspectiveDistance(direction, bounds, aspect), size);
    }
 
+   const auto center = 0.5f * (bounds.min + bounds.max);
+   const auto radius = std::max(0.5f * glm::length(bounds.max - bounds.min), minimum_radius_mm);
+   FramedView framed;
+   framed.width = std::max(1, static_cast<int>(std::lround(size * std::min(aspect, 1.0f))));
+   framed.height = std::max(1, static_cast<int>(std::lround(size / std::max(aspect, 1.0f))));
+   auto& camera = framed.camera;
    const auto distance = 2.0f * radius;
-   const auto half_height = std::max(half_up, half_across / aspect) * frame_margin;
+   const auto half_height = std::max(half_extent.y, half_extent.x / aspect) * frame_margin;
    const auto half_width = half_height * aspect;
    camera.orthographic = true;
-   camera.position = center + toward_eye * distance;
-   camera.view = glm::lookAt(camera.position, center, up);
+   camera.position = center + direction.toward_eye * distance;
+   camera.view = glm::lookAt(camera.position, center, direction.up);
    camera.projection = glm::ortho(-half_width, half_width, -half_height, half_height, minimum_radius_mm, distance + radius);
    return framed;
 }
@@ -387,6 +437,92 @@ bool writeImage(const std::filesystem::path& path, const ViewportRenderer& rende
    stbi_flip_vertically_on_write(1);
    return stbi_write_png(path.string().c_str(), width, height, rgba_channels, pixels.data(), width * rgba_channels) != 0;
 }
+
+// draws the framed picture until it is smooth, writes it to `rendered.path` and checks it; `label` names it in errors
+bool finishPicture(
+   ViewportRenderer& renderer,
+   const FramedView& framed,
+   const ViewportSettings& settings,
+   bool has_bounds,
+   const std::string& label,
+   RenderedView& rendered,
+   std::string& error
+)
+{
+   const auto drawing_start = std::chrono::steady_clock::now();
+   renderer.render(framed.width, framed.height, framed.camera, settings);
+   while (renderer.isRefining())
+   {
+      renderer.render(framed.width, framed.height, framed.camera, settings);
+   }
+   glFinish();
+   rendered.seconds += std::chrono::duration<float>(std::chrono::steady_clock::now() - drawing_start).count();
+   if (glGetGraphicsResetStatus() != GL_NO_ERROR)
+   {
+      error =
+         "the graphics driver was reset while drawing the " + label + ", which happens when the GPU is busy with one frame for too long";
+      return false;
+   }
+   rendered.coverage = measureCoverage(renderer, framed.width, framed.height);
+   if (!writeImage(rendered.path, renderer, framed.width, framed.height))
+   {
+      error = "cannot write " + rendered.path.string();
+      return false;
+   }
+   // The image is written first, so the broken picture can be looked at.
+   if (const auto share = renderer.pollShadingFailures(true).value_or(0.0f); share > broken_shading_share)
+   {
+      error = "the " + label + " is wrong: the shading of " + std::to_string(std::lround(share * 100.0f)) +
+              "% of its pixels came out as invalid numbers (magenta in " + rendered.path.generic_string() +
+              "). The graphics driver compiled the scene's shader incorrectly, which happens with very large scenes.";
+      return false;
+   }
+   if (has_bounds && (rendered.coverage <= 0.0f))
+   {
+      error = "the " + label + " is wrong: it frames the model's measured box but hits no surface in it (see " +
+              rendered.path.generic_string() + "). The graphics driver compiled the scene's shader incorrectly.";
+      return false;
+   }
+   return true;
+}
+
+// One camera for every turn: as far out as the widest turn needs, then cropped to where the model shows in any turn,
+// so the model keeps its size and place while it turns.
+std::vector<FramedView>
+frameTurntable(ViewportRenderer& renderer, const ViewportSettings& settings, const Bounds& bounds, int frames, int size)
+{
+   std::vector<ViewDirection> directions;
+   auto aspect = 1.0f / max_aspect;
+   for (auto frame = 0; frame < frames; ++frame)
+   {
+      directions.push_back(orbitDirection(full_turn_degrees * static_cast<float>(frame) / static_cast<float>(frames)));
+      aspect = std::max(aspect, aspectOf(boxHalfExtent(directions.back(), bounds)));
+   }
+   auto distance = 0.0f;
+   for (const auto& direction : directions)
+   {
+      distance = std::max(distance, perspectiveDistance(direction, bounds, aspect));
+   }
+   std::vector<FramedView> views;
+   std::optional<ImageRect> covered;
+   for (const auto& direction : directions)
+   {
+      views.push_back(perspectiveView(direction, bounds, aspect, distance, size));
+      renderer.render(views.back().width, views.back().height, views.back().camera, settings);
+      if (const auto rect = coveredRect(renderer, views.back().width, views.back().height))
+      {
+         covered = covered ? ImageRect{glm::min(covered->min, rect->min), glm::max(covered->max, rect->max)} : *rect;
+      }
+   }
+   if (covered)
+   {
+      for (auto& view : views)
+      {
+         view = refit(view, *covered, size);
+      }
+   }
+   return views;
+}
 }  // namespace
 
 std::optional<SceneView> sceneViewFromName(std::string_view name)
@@ -475,9 +611,35 @@ bool renderSceneViews(
    settings.print_min_wall_mm = options.print_limits.min_wall_mm;
    settings.print_overhang_degrees = options.print_limits.overhang_degrees;
    settings.print_plate_z = result.bounds ? result.bounds->min.z : 0.0f;
+   if (options.turntable_frames > 0)
+   {
+      const auto views = frameTurntable(renderer, settings, framed, options.turntable_frames, options.size);
+      for (auto frame = 0; frame < options.turntable_frames; ++frame)
+      {
+         char number[16];
+         std::snprintf(number, sizeof(number), "%03d", frame);
+         RenderedView rendered;
+         rendered.name = std::string("turntable_") + number;
+         rendered.path = options.folder / (options.file_prefix + "_" + rendered.name + ".png");
+         if (!finishPicture(
+                renderer,
+                views.at(static_cast<std::size_t>(frame)),
+                settings,
+                result.bounds.has_value(),
+                "turntable frame " + std::string(number),
+                rendered,
+                error
+             ))
+         {
+            return false;
+         }
+         result.views.push_back(rendered);
+      }
+      return true;
+   }
    for (const auto view : options.views)
    {
-      const auto drawing_start = std::chrono::steady_clock::now();
+      const auto framing_start = std::chrono::steady_clock::now();
       auto framed_view = frameView(view, framed, options.size);
       renderer.render(framed_view.width, framed_view.height, framed_view.camera, settings);
       for (auto pass = 0; pass < fit_passes; ++pass)
@@ -490,46 +652,17 @@ bool renderSceneViews(
          framed_view = refit(framed_view, *rect, options.size);
          renderer.render(framed_view.width, framed_view.height, framed_view.camera, settings);
       }
-      while (renderer.isRefining())
+      RenderedView rendered;
+      rendered.view = view;
+      rendered.name = sceneViewName(view);
+      rendered.path = options.folder / (options.file_prefix + "_" + rendered.name + ".png");
+      rendered.seconds = std::chrono::duration<float>(std::chrono::steady_clock::now() - framing_start).count();
+      if (!finishPicture(renderer, framed_view, settings, result.bounds.has_value(), rendered.name + " view", rendered, error))
       {
-         renderer.render(framed_view.width, framed_view.height, framed_view.camera, settings);
-      }
-      glFinish();
-      const auto drawing_seconds = std::chrono::duration<float>(std::chrono::steady_clock::now() - drawing_start).count();
-      if (glGetGraphicsResetStatus() != GL_NO_ERROR)
-      {
-         error = std::string("the graphics driver was reset while drawing the ") + sceneViewName(view) +
-                 " view, which happens when the GPU is busy with one frame for too long";
          return false;
       }
       const auto width = framed_view.width;
       const auto height = framed_view.height;
-      RenderedView rendered;
-      rendered.view = view;
-      rendered.path = options.folder / (options.file_prefix + "_" + sceneViewName(view) + ".png");
-      rendered.coverage = measureCoverage(renderer, width, height);
-      rendered.seconds = drawing_seconds;
-      if (!writeImage(rendered.path, renderer, width, height))
-      {
-         error = "cannot write " + rendered.path.string();
-         return false;
-      }
-      // The image is written first, so the broken picture can be looked at.
-      if (const auto share = renderer.pollShadingFailures(true).value_or(0.0f); share > broken_shading_share)
-      {
-         error = std::string("the ") + sceneViewName(view) + " view is wrong: the shading of " +
-                 std::to_string(std::lround(share * 100.0f)) + "% of its pixels came out as invalid numbers (magenta in " +
-                 rendered.path.generic_string() +
-                 "). The graphics driver compiled the scene's shader incorrectly, which happens with very large scenes.";
-         return false;
-      }
-      if (result.bounds && (rendered.coverage <= 0.0f))
-      {
-         error = std::string("the ") + sceneViewName(view) +
-                 " view is wrong: it frames the model's measured box but hits no surface in it (see " + rendered.path.generic_string() +
-                 "). The graphics driver compiled the scene's shader incorrectly.";
-         return false;
-      }
       if (options.cost)
       {
          ViewCost cost;

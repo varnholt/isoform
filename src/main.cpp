@@ -14,11 +14,17 @@
 #include <memory>
 #include <string>
 
+#include "editor/browserfiles.h"
 #include "editor/editor.h"
 #include "editor/settings.h"
 #include "editor/snapshot.h"
 #include "editor/theme.h"
 #include "gpu/measuringprocesses.h"
+
+#ifdef __EMSCRIPTEN__
+#include <GLFW/emscripten_glfw3.h>
+#include <emscripten/emscripten.h>
+#endif
 
 namespace
 {
@@ -35,6 +41,62 @@ float displayScale(GLFWwindow* window)
    float y = 1.0f;
    glfwGetWindowContentScale(window, &x, &y);
    return std::max(1.0f, x);
+}
+
+struct FrameLoop
+{
+   Editor& editor;
+   Snapshot& snapshot;
+   GLFWwindow* window;
+};
+
+// one frame of the editor: input, panels, drawing; false when the snapshot harness is done
+bool runFrame(FrameLoop& loop)
+{
+   Editor& editor = loop.editor;
+   Snapshot& snapshot = loop.snapshot;
+   GLFWwindow* window = loop.window;
+   if (editor.isBusy() || snapshot.isActive())
+   {
+      glfwPollEvents();
+   }
+   else
+   {
+      glfwWaitEventsTimeout(idle_wait_seconds);
+   }
+   if (glfwWindowShouldClose(window))
+   {
+      glfwSetWindowShouldClose(window, GLFW_FALSE);
+      editor.requestQuit();
+   }
+   ImGui_ImplOpenGL3_NewFrame();
+   ImGui_ImplGlfw_NewFrame();
+   snapshot.replayInput();
+   ImGui::NewFrame();
+   ImGuizmo::BeginFrame();
+   snapshot.showPanel();
+   editor.frame();
+   snapshot.waitForGpu(FrameStage::EditorWait);
+   ImGui::Render();
+
+   int width = 0;
+   int height = 0;
+   glfwGetFramebufferSize(window, &width, &height);
+   glViewport(0, 0, width, height);
+   glClearColor(theme::app_background.x, theme::app_background.y, theme::app_background.z, 1.0f);
+   glClear(GL_COLOR_BUFFER_BIT);
+   ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+   snapshot.waitForGpu(FrameStage::UiWait);
+   if (snapshot.frameDone(width, height, editor.isBusy()))
+   {
+      return false;
+   }
+   {
+      FrameTimer timer(FrameStage::Swap);
+      glfwSwapBuffers(window);
+   }
+   snapshot.waitForGpu(FrameStage::PresentWait);
+   return true;
 }
 }  // namespace
 
@@ -61,7 +123,12 @@ int main(int argc, char** argv)
    // The editor owns GPU objects, so it is created before the window (for its size) and destroyed before the context.
    auto editor_owner = std::make_unique<Editor>();
    Editor& editor = *editor_owner;
+#ifdef __EMSCRIPTEN__
+   // lives as long as the page, like the frame loop below
+   static Snapshot snapshot;
+#else
    Snapshot snapshot;
+#endif
    Settings& settings = editor.settings();
    glfwWindowHint(GLFW_MAXIMIZED, (settings.window_maximized && !snapshot.isActive()) ? GLFW_TRUE : GLFW_FALSE);
    GLFWwindow* window = glfwCreateWindow(settings.window_width, settings.window_height, "isoform", nullptr, nullptr);
@@ -70,8 +137,15 @@ int main(int argc, char** argv)
       glfwTerminate();
       return 1;
    }
+#ifdef __EMSCRIPTEN__
+   // the canvas fills the browser window and follows its size
+   emscripten_glfw_make_canvas_resizable(window, "window", nullptr);
+#endif
    glfwMakeContextCurrent(window);
+#ifndef __EMSCRIPTEN__
+   // the browser paces the frames itself
    glfwSwapInterval(1);
+#endif
 
    IMGUI_CHECKVERSION();
    ImGui::CreateContext();
@@ -79,7 +153,7 @@ int main(int argc, char** argv)
    io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
    // Dragging inside a panel (the viewport above all) must never tear the panel out of the dock.
    io.ConfigWindowsMoveFromTitleBarOnly = true;
-   const std::string layout_path = (settingsFolder() / layout_file).string();
+   static const std::string layout_path = (settingsFolder() / layout_file).string();
    io.IniFilename = snapshot.isActive() ? nullptr : layout_path.c_str();
    theme::apply(displayScale(window));
    ImGui_ImplGlfw_InitForOpenGL(window, true);
@@ -105,49 +179,32 @@ int main(int argc, char** argv)
       editor.playTool(snapshot.tool(), snapshot.toolNode(), snapshot.mouseSteps());
    }
 
-   while (!editor.shouldQuit())
+#ifdef __EMSCRIPTEN__
+   // The browser drives the frames from its animation callback, and the page never tears the editor down: the call
+   // below does not return, so nothing on this stack may be needed later.
+   static FrameLoop loop{*editor_owner.release(), snapshot, window};
+   std::filesystem::create_directories(browserfiles::downloadFolder());
+   emscripten_set_main_loop_arg(
+      [](void* state)
+      {
+         auto& frame_loop = *static_cast<FrameLoop*>(state);
+         runFrame(frame_loop);
+         browserfiles::offerSavedFiles();
+         if (const auto picked = browserfiles::takePickedFile(FileKind::Scene))
+         {
+            frame_loop.editor.openScene(*picked);
+         }
+      },
+      &loop,
+      0,
+      true
+   );
+#else
+   FrameLoop loop{editor, snapshot, window};
+   while (!editor.shouldQuit() && runFrame(loop))
    {
-      if (editor.isBusy() || snapshot.isActive())
-      {
-         glfwPollEvents();
-      }
-      else
-      {
-         glfwWaitEventsTimeout(idle_wait_seconds);
-      }
-      if (glfwWindowShouldClose(window))
-      {
-         glfwSetWindowShouldClose(window, GLFW_FALSE);
-         editor.requestQuit();
-      }
-      ImGui_ImplOpenGL3_NewFrame();
-      ImGui_ImplGlfw_NewFrame();
-      snapshot.replayInput();
-      ImGui::NewFrame();
-      ImGuizmo::BeginFrame();
-      snapshot.showPanel();
-      editor.frame();
-      snapshot.waitForGpu(FrameStage::EditorWait);
-      ImGui::Render();
-
-      int width = 0;
-      int height = 0;
-      glfwGetFramebufferSize(window, &width, &height);
-      glViewport(0, 0, width, height);
-      glClearColor(theme::app_background.x, theme::app_background.y, theme::app_background.z, 1.0f);
-      glClear(GL_COLOR_BUFFER_BIT);
-      ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-      snapshot.waitForGpu(FrameStage::UiWait);
-      if (snapshot.frameDone(width, height, editor.isBusy()))
-      {
-         break;
-      }
-      {
-         FrameTimer timer(FrameStage::Swap);
-         glfwSwapBuffers(window);
-      }
-      snapshot.waitForGpu(FrameStage::PresentWait);
    }
+#endif
 
    if (!snapshot.isActive())
    {

@@ -24,7 +24,7 @@ jobs:
         run: cmake-format --check $(git ls-files 'CMakeLists.txt' '*/CMakeLists.txt' 'cmake/*.cmake')
 
   wasm:
-    # WebAssembly build of the core library; its tests run in Node.js (issue #150)
+    # WebAssembly build: the editor page and the core tests, which run in Node.js (issue #150)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -39,6 +39,40 @@ jobs:
         run: cmake --build build-wasm
       - name: Test
         run: node build-wasm/tests/core_tests.js
+      - name: Collect the page
+        run: |
+          mkdir isoform-web
+          cp build-wasm/src/editor/isoform.html isoform-web/index.html
+          cd build-wasm/src/editor
+          cp isoform.js isoform.wasm isoform.data coi-serviceworker.js ../../../isoform-web/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: browser-page
+          path: isoform-web
+
+  pages:
+    # publishes the browser page of main on GitHub Pages once the repository variable
+    # PUBLISH_BROWSER_PAGE is true (and Pages is set to deploy from GitHub Actions)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PUBLISH_BROWSER_PAGE == 'true'
+    needs: wasm
+    runs-on: ubuntu-latest
+    concurrency: pages
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: browser-page
+          path: page
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: page
+      - id: deploy
+        uses: actions/deploy-pages@v4
 
   build:
     strategy:
@@ -96,7 +130,7 @@ jobs:
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
           GALLIUM_DRIVER: llvmpipe
-        run: xvfb-run -a ctest --test-dir build -R '^cli_render$' --no-tests=error --output-on-failure
+        run: xvfb-run -a ctest --test-dir build -R '^cli_(render|turntable)$' --no-tests=error --output-on-failure
 
       - name: Package
         shell: bash

@@ -7,6 +7,53 @@ primitives, booleans and a non-destructive modifier stack, then export them:
 - to STL in millimetres, for 3D printing
 - to glTF or OBJ with baked textures, as game assets
 
+[![Isoform in 16 seconds: the toy plane turning, the skeleton bear, the sculpted stone, the animation example and two Shadertoy exports](docs/images/demo.gif)](docs/images/demo.mp4)
+
+The clip is also a [sharper video](docs/images/demo.mp4). Every frame of it comes from the example
+scenes in `examples/`, drawn by `isoform_cli` and by the exported Shadertoy shaders.
+
+**Get it:** [itch.io](https://deceptus.itch.io/isoform) (Windows and Linux, pay what you want) or the
+[GitHub releases](https://github.com/varnholt/isoform/releases). Open an example with File > Open.
+
+## Showcase
+
+All of these are example scenes you can open, take apart and change. Each picture is one
+`isoform_cli render`.
+
+<table>
+<tr>
+<td width="25%"><a href="examples/toy_plane.isoform"><img src="docs/images/showcase_toy_plane.png" alt="The toy plane"></a><br><b>Toy plane</b>: primitives, modifiers, outlines, glass and material layers</td>
+<td width="25%"><a href="examples/steam_deck.isoform"><img src="docs/images/showcase_steam_deck.png" alt="A handheld console"></a><br><b>Handheld console</b>: a rounded shell, sticks, trackpads and a screen image</td>
+<td width="25%"><a href="examples/gameboy_sp.isoform"><img src="docs/images/showcase_gameboy_sp.png" alt="A folding handheld"></a><br><b>Folding handheld</b>: a hinged lid, buttons in recesses, image textures</td>
+<td width="25%"><a href="examples/skeleton_bear.isoform"><img src="docs/images/showcase_skeleton_bear.png" alt="The skeleton bear"></a><br><b>Bear</b>: one Skeleton shape of 20 balls, ready to pose</td>
+</tr>
+<tr>
+<td width="25%"><a href="examples/glass_demo.isoform"><img src="docs/images/showcase_glass_demo.png" alt="A glass dome on a wooden base"></a><br><b>Glass</b>: a glass dome over a cube on a wooden stand</td>
+<td width="25%"><a href="examples/sculpt_stone.isoform"><img src="docs/images/showcase_sculpt_stone.png" alt="A carved stone"></a><br><b>Sculpt</b>: a leaf carved into a stone with the sculpt brushes</td>
+<td width="25%"><a href="examples/pokeball.isoform"><img src="docs/images/showcase_pokeball.png" alt="A red and white ball"></a><br><b>Ball</b>: a glossy shell, a black band and a button</td>
+<td width="25%"><a href="examples/noise_demo.isoform"><img src="docs/images/showcase_noise_demo.png" alt="Three spheres with surface noise"></a><br><b>Surface noise</b>: value noise, gradient noise and cells</td>
+</tr>
+</table>
+
+**On Shadertoy.** The Shadertoy export (Export menu or toolbar) writes the whole scene as one shader,
+animation included. Two exported shaders are in `examples/shadertoy`: paste
+[light_orbit.glsl](examples/shadertoy/light_orbit.glsl) or
+[material_switches.glsl](examples/shadertoy/material_switches.glsl) into the Image tab of a new
+Shadertoy and press Play.
+
+<table>
+<tr>
+<td width="50%"><img src="examples/shadertoy/light_orbit.gif" alt="A light circling a ring and a ball"><br>A light circles the ring, keyed in the Timeline</td>
+<td width="50%"><img src="examples/shadertoy/material_switches.gif" alt="Material colours and switches changing over time"><br>Material colours and on/off switches, keyed</td>
+</tr>
+</table>
+
+**A turntable of your own model.** `isoform_cli render <scene> --out <folder> --turntable 60` draws one
+turn around the model in 60 pictures with one camera, so the model keeps its size; ffmpeg turns them
+into a video: `ffmpeg -framerate 20 -i <folder>/<scene>_turntable_%03d.png turntable.mp4`.
+
+## The editor
+
 ![The editor with the toy plane example](docs/images/toy_plane_editor.png)
 
 Everything stays editable: a box that was subtracted from a cylinder and twisted is still a box with a

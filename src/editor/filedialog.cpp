@@ -1,5 +1,7 @@
 #include "editor/filedialog.h"
 
+#include "editor/browserfiles.h"
+
 #ifdef _WIN32
 // windows.h first: commdlg.h relies on its definitions.
 #include <windows.h>
@@ -224,6 +226,24 @@ std::optional<std::string> fileDialogProblem()
    {
       return "File dialogs need zenity or kdialog. Install one of them (for example: sudo apt install zenity).";
    }
+   return std::nullopt;
+}
+#elif defined(__EMSCRIPTEN__)
+// The browser picks files asynchronously: the picked file arrives a few frames later through
+// browserfiles::takePickedFile. A file saved into the download folder is downloaded once written.
+std::optional<std::filesystem::path> askForFileToOpen(FileKind kind)
+{
+   browserfiles::pickFile(kind);
+   return std::nullopt;
+}
+
+std::optional<std::filesystem::path> askForFileToSave(FileKind, const std::wstring& suggested_name)
+{
+   return browserfiles::downloadFolder() / std::filesystem::path(suggested_name).filename();
+}
+
+std::optional<std::string> fileDialogProblem()
+{
    return std::nullopt;
 }
 #else
