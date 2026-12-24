@@ -257,6 +257,31 @@ bool checkUnionBounds(const CheckContext& context)
    return only && whole && !bounds.boundsOf(b) && only->min == whole->min && only->max == whole->max;
 }
 
+bool checkBoundsAfterMove(const CheckContext& context)
+{
+   const auto& library = context.library;
+
+   Scene scene;
+   const auto& sphere = requireType(library, "sphere");
+   const auto& add = requireType(library, "union");
+   const auto group = scene.insert(scene.makeGroup("Group", add), 0, 0);
+   const auto still = scene.insert(scene.makeShape(sphere, add), group, 0);
+   const auto moved = scene.insert(scene.makeShape(sphere, add), group, 1);
+   const auto apart = scene.insert(scene.makeShape(sphere, add), 0, 1);
+   scene.find(moved)->transform.position.x = 40.0f;
+   scene.find(apart)->transform.position.x = -40.0f;
+   SceneBounds bounds;
+   bounds.measureAll(scene, library);
+
+   // the user drags one sphere before the boxes are measured again
+   scene.find(moved)->transform.position.z = 25.0f;
+   const ObjectBoundsMap current = bounds.currentBounds(scene, library);
+   const bool kept = current.contains(still) && current.contains(apart);
+   const bool dropped = !current.contains(moved) && !current.contains(group);
+   std::printf("bounds after a move: others kept %s, moved and its group dropped %s\n", kept ? "yes" : "no", dropped ? "yes" : "no");
+   return kept && dropped;
+}
+
 bool checkMeasuringProcesses(const CheckContext& context)
 {
    const auto& library = context.library;
