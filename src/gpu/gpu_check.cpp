@@ -47,6 +47,7 @@ constexpr Check checks[] = {
    {"Cutter bounds", gpucheck::checkCutterBounds},
    {"Union bounds", gpucheck::checkUnionBounds},
    {"Bounds after a move", gpucheck::checkBoundsAfterMove},
+   {"Bounds after a pose", gpucheck::checkBoundsAfterPose},
    {"Material preview", gpucheck::checkMaterialPreview},
    {"Outline distances", gpucheck::checkOutlineDistances},
    {"Skeleton distances", gpucheck::checkSkeletonDistances},
