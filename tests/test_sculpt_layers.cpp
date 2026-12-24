@@ -151,3 +151,38 @@ TEST_CASE(sculpt_layer_with_deep_groove_survives_scene_file)
    }
    CHECK(largest <= volume->cell_size / 100.0f);
 }
+
+// a user saves a plain sculpt and opens it again the next day: its distances come back exactly, also far from today's
+// surface, so a deep stroke made after opening carves into the same shape as before saving, not a grainy one (#167)
+TEST_CASE(sculpt_reopened_is_exact_far_from_the_surface)
+{
+   const auto ball = layerBall();
+   NodeLibrary library;
+   library.loadEmbedded();
+   Scene scene;
+   SceneObject object = scene.makeGroup("Ball", *library.findOperation(BooleanMode::Union, "sharp"));
+   object.kind = SceneObject::Kind::Volume;
+   object.volume = ball;
+   const int id = scene.insert(object, 0, 0);
+   Scene loaded;
+   std::string error;
+   CHECK(sceneFromJson(sceneToJson(scene, library), library, loaded, error));
+   const SceneObject* found = loaded.find(id);
+   CHECK((found != nullptr) && found->volume && (found->volume->size == ball->size));
+   if ((found == nullptr) || !found->volume || (found->volume->size != ball->size))
+   {
+      return;
+   }
+   float largest = 0.0f;
+   for (int z = 0; z < ball->size.z; ++z)
+   {
+      for (int y = 0; y < ball->size.y; ++y)
+      {
+         for (int x = 0; x < ball->size.x; ++x)
+         {
+            largest = std::max(largest, std::abs(ball->at({x, y, z}) - found->volume->at({x, y, z})));
+         }
+      }
+   }
+   CHECK(largest <= ball->cell_size / 256.0f);
+}

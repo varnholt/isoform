@@ -562,11 +562,11 @@ json objectToJson(const SceneObject& object, const NodeLibrary& library)
    }
    if ((object.kind == SceneObject::Kind::Volume) && object.volume)
    {
-      // with layers the file holds the base and each layer's change; loading adds them up again. Both are kept fine at
-      // every distance: a layer moves the surface to where the base's distances are large, and coarse steps there
-      // would come back as a faint, grainy sculpt.
+      // with layers the file holds the base and each layer's change; loading adds them up again. Distances are kept
+      // fine everywhere, not only near today's surface: a layer, or a stroke made after opening the file, moves the
+      // surface to where they are large, and coarse steps there would come back as a faint, grainy sculpt.
       const SculptLayers& layers = object.sculpt_layers;
-      const auto precision = layers.base ? voxelcodec::Precision::Everywhere : voxelcodec::Precision::NearSurface;
+      constexpr auto precision = voxelcodec::Precision::Everywhere;
       result["volume"] = volumeToJson(layers.base ? *layers.base : *object.volume, precision);
       if (layers.base)
       {

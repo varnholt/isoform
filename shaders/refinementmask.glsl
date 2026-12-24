@@ -7,8 +7,8 @@
 // marked; the others are discarded.
 // Stage 1, after a few samples: where the samples so far came out like the first one in a pixel and all its
 // neighbours, and no strong edge or second object is next to it, no edge runs through it after all (a soft colour
-// change across a surface, say). It passes and gets unmarked; the other pixels are discarded and stay marked. Pixels
-// that look through glass stay marked.
+// change across a surface, say). It passes and gets unmarked; the other pixels are discarded and stay marked. This
+// holds behind glass too, where most marked pixels are.
 // Stage 2, after some more samples: the pixels that look through glass get unmarked. They are the costliest to shade,
 // and the samples they had already smooth what shows through.
 
@@ -48,10 +48,6 @@ void main()
    }
    if (u_stage == 1)
    {
-      if (pick.z > 0.5)
-      {
-         discard;
-      }
       vec3 first = texelFetch(u_first_color, pixel, 0).rgb;
       for (int y = -1; y <= 1; y++)
       {

@@ -2,7 +2,8 @@
 
 // The OpenGL version the editor and isoform_cli ask for. Desktop default is 4.5 core. ISOFORM_GL=41 (or isoform_cli
 // --gl 41) asks for 4.1 core instead, the newest version macOS offers and the only one used there; that path does
-// without compute shaders and replaces newer functions with 4.1 ones (see glportable.h).
+// without compute shaders and replaces newer functions with 4.1 ones (see glportable.h). The browser build always
+// takes that path and asks for WebGL 2 (OpenGL ES 3.0).
 namespace glversion
 {
 int major();

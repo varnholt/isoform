@@ -49,6 +49,12 @@ file(
     ${CMAKE_CURRENT_SOURCE_DIR}/voxel/*.h
     ${CMAKE_CURRENT_SOURCE_DIR}/plugins/*.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugins/*.h)
+# the panels of a module that is not built (the browser has no compiled plugins) are left out
+foreach(module asset plugins)
+    if(NOT TARGET ${module})
+        list(FILTER EDITOR_SOURCES EXCLUDE REGEX "/editor/${module}/")
+    endif()
+endforeach()
 add_library(editor STATIC ${EDITOR_SOURCES})
 
 target_link_libraries(editor PUBLIC core gpu imgui_lib)
@@ -83,4 +89,27 @@ endif()
 if(MSVC)
     # A WIN32 program without a console window that still starts in main().
     target_link_options(isoform PRIVATE /ENTRY:mainCRTStartup)
+endif()
+if(EMSCRIPTEN)
+    # A page with a full-window canvas. The example scenes are built in (isoform.data); files are
+    # picked and downloaded through the page's own file system (browserfiles.cpp).
+    set_target_properties(isoform PROPERTIES SUFFIX ".html")
+    target_link_options(
+        isoform
+        PRIVATE
+        --shell-file
+        ${PROJECT_SOURCE_DIR}/web/shell.html
+        --preload-file
+        ${PROJECT_SOURCE_DIR}/examples@/examples
+        -sEXPORTED_RUNTIME_METHODS=FS,stringToNewUTF8
+        -sEXPORTED_FUNCTIONS=_main,_free)
+    set_property(
+        TARGET isoform
+        APPEND
+        PROPERTY LINK_DEPENDS ${PROJECT_SOURCE_DIR}/web/shell.html)
+    add_custom_command(
+        TARGET isoform
+        POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                ${PROJECT_SOURCE_DIR}/web/coi-serviceworker.js $<TARGET_FILE_DIR:isoform>)
 endif()

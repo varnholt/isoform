@@ -29,6 +29,15 @@ layout(binding = 0) uniform sampler2D u_matcap_image;  // a lit ball seen straig
 uniform int u_reuse_first;
 layout(binding = 1) uniform sampler2D u_first_color;  // the first sample's colour
 layout(binding = 12) uniform sampler2D u_first_pick;  // the first sample's pick target
+// 1: a smoothing sample shaded for the listed pixels only: the fragment at place i of the image, row by row, shades
+// the pixel at place i of the list (see RefinementMask), and the pick target is not written
+uniform int u_listed;
+layout(std430, binding = 2) readonly buffer RefinementList
+{
+   uint refine_count;
+   uint refine_unused[3];
+   uint refine_pixels[];  // x in the low 16 bits, y in the high ones
+};
 
 // Counts the model's pixels whose shading came out NaN or infinite. Only a wrongly compiled program does that, and the
 // GL reports nothing then, so the renderer reads this count to tell the user instead of showing a black model.
@@ -82,11 +91,12 @@ const float GRID_FADE_MAJOR_CELLS = 40.0;
 const float GRID_FADE_CAMERA_HEIGHTS = 25.0;
 const float GRID_FADE_START_FRACTION = 0.4;
 
-// returns line coverage (0..1) of a grid with the given spacing at a ground point, about one pixel wide
-float gridLines(vec2 ground, float spacing)
+// returns line coverage (0..1) of a grid with the given spacing at a ground point, about one pixel wide; footprint is
+// how far the ground point moves from one pixel to the next, as fwidth gives it
+float gridLines(vec2 ground, vec2 footprint, float spacing)
 {
    vec2 cell = ground / spacing;
-   vec2 cell_per_pixel = max(fwidth(cell), vec2(1e-6));
+   vec2 cell_per_pixel = max(footprint / spacing, vec2(1e-6));
    vec2 pixels_to_line = abs(fract(cell - 0.5) - 0.5) / cell_per_pixel;
    float line = 1.0 - min(min(pixels_to_line.x, pixels_to_line.y), 1.0);
    float density_fade = 1.0 - smoothstep(GRID_DENSITY_FADE_START, GRID_DENSITY_FADE_END, max(cell_per_pixel.x, cell_per_pixel.y));
@@ -94,9 +104,9 @@ float gridLines(vec2 ground, float spacing)
 }
 
 // returns the coverage of an axis line where the given ground coordinate is zero
-float axisLine(float coordinate)
+float axisLine(float coordinate, float footprint)
 {
-   float pixels_to_line = abs(coordinate) / max(fwidth(coordinate), 1e-6);
+   float pixels_to_line = abs(coordinate) / max(footprint, 1e-6);
    return 1.0 - clamp(pixels_to_line - 0.5 * AXIS_WIDTH_PIXELS, 0.0, 1.0);
 }
 
@@ -109,17 +119,17 @@ struct GridCoverage
    float axis_y;
 };
 
-// ground is the hit point of the ray on Z = 0; must run in uniform control flow because it uses derivatives
-GridCoverage gridCoverage(vec2 ground, float ground_distance, float camera_height)
+// ground is the hit point of the ray on Z = 0, footprint how far it moves from one pixel to the next
+GridCoverage gridCoverage(vec2 ground, vec2 footprint, float ground_distance, float camera_height)
 {
    float fade_end = max(u_grid_spacing * GRID_MAJOR_EVERY * GRID_FADE_MAJOR_CELLS, camera_height * GRID_FADE_CAMERA_HEIGHTS);
    float fade = 1.0 - smoothstep(fade_end * GRID_FADE_START_FRACTION, fade_end, ground_distance);
 
    GridCoverage coverage;
-   coverage.minor = gridLines(ground, u_grid_spacing) * GRID_MINOR_OPACITY * fade;
-   coverage.major = gridLines(ground, u_grid_spacing * GRID_MAJOR_EVERY) * GRID_MAJOR_OPACITY * fade;
-   coverage.axis_x = axisLine(ground.y) * AXIS_OPACITY * fade;
-   coverage.axis_y = axisLine(ground.x) * AXIS_OPACITY * fade;
+   coverage.minor = gridLines(ground, footprint, u_grid_spacing) * GRID_MINOR_OPACITY * fade;
+   coverage.major = gridLines(ground, footprint, u_grid_spacing * GRID_MAJOR_EVERY) * GRID_MAJOR_OPACITY * fade;
+   coverage.axis_x = axisLine(ground.y, footprint.y) * AXIS_OPACITY * fade;
+   coverage.axis_y = axisLine(ground.x, footprint.x) * AXIS_OPACITY * fade;
    return coverage;
 }
 
@@ -211,15 +221,15 @@ void pixelRay(vec2 position, out vec3 ro, out vec3 rd, out float t_max)
 // Where the first samples of this pixel and all its neighbours missed the model (the ground grid's lines), a shifted
 // ray misses it too, unless it meets a detail thinner than a pixel, which unsmoothed edges of the mask (see
 // RefinementMask) leave out anyway. Returns the colour of the neighbour nearest the shifted point, without marching.
-bool reusedBackground(out vec3 color)
+bool reusedBackground(vec2 fragment, out vec3 color)
 {
    if (u_reuse_first == 0)
    {
       return false;
    }
-   ivec2 pixel = ivec2(gl_FragCoord.xy);
+   ivec2 pixel = ivec2(fragment);
    ivec2 last = textureSize(u_first_pick, 0) - 1;
-   vec2 position = gl_FragCoord.xy + u_jitter;
+   vec2 position = fragment + u_jitter;
    float best = 1e30;
    for (int y = -1; y <= 1; y++)
    {
@@ -252,13 +262,39 @@ vec3 drawGrid(vec3 color, GridCoverage coverage)
    return color;
 }
 
+// where the ray through a point of the image meets the ground, Z = 0
+vec2 groundPoint(vec2 position)
+{
+   vec3 ro;
+   vec3 rd;
+   float t_max;
+   pixelRay(position, ro, rd, t_max);
+   float t_ground = (abs(rd.z) > 1e-9) ? (-ro.z / rd.z) : NO_HIT;
+   return ro.xy + rd.xy * max(t_ground, 0.0);
+}
+
 void main()
 {
+   // the pixel this fragment shades: its own, or the listed one (see u_listed)
+   vec2 fragment = gl_FragCoord.xy;
+   if (u_listed != 0)
+   {
+      uint place = uint(gl_FragCoord.y) * uint(u_resolution.x) + uint(gl_FragCoord.x);
+      if (place >= refine_count)
+      {
+         out_color = vec4(0.0);
+         out_pick = vec4(0.0);
+         return;
+      }
+      uint pixel = refine_pixels[place];
+      fragment = vec2(float(pixel & 0xFFFFu), float(pixel >> 16)) + 0.5;
+   }
+
    // the ray runs from the near plane to the far plane through this pixel; works for perspective and orthographic
    vec3 ro;
    vec3 rd;
    float t_max;
-   pixelRay(gl_FragCoord.xy + u_jitter, ro, rd, t_max);
+   pixelRay(fragment + u_jitter, ro, rd, t_max);
    hit_coarseness = u_hit_coarseness;
    // Orthographic zoom stays fixed when the editor moves the eye back to
    // accommodate unknown bounds. Two NDC units span the visible height.
@@ -271,17 +307,24 @@ void main()
    float t_ground = (abs(rd.z) > 1e-9) ? (-ro.z / rd.z) : NO_HIT;
    vec2 ground = ro.xy + rd.xy * max(t_ground, 0.0);
    bool grid_visible = (u_show_grid != 0) && (t_ground > 0.0) && (t_ground < t_max);
-   GridCoverage grid = gridCoverage(ground, t_ground, abs(ro.z));
+   // listed fragments sit next to other pixels than their own, so screen derivatives mean nothing for them
+   vec2 footprint = fwidth(ground);
+   if (u_listed != 0)
+   {
+      vec2 position = fragment + u_jitter;
+      footprint = abs(groundPoint(position + vec2(1.0, 0.0)) - ground) + abs(groundPoint(position + vec2(0.0, 1.0)) - ground);
+   }
+   GridCoverage grid = gridCoverage(ground, footprint, t_ground, abs(ro.z));
 
 #ifdef COST_VIEW
-   cost_sampled = (u_cost_sample_spacing > 0) && all(equal(ivec2(gl_FragCoord.xy) % u_cost_sample_spacing, ivec2(0)));
+   cost_sampled = (u_cost_sample_spacing > 0) && all(equal(ivec2(fragment) % u_cost_sample_spacing, ivec2(0)));
 #endif
 #ifdef GRID_ONLY
    float t = NO_HIT;
 #else
 #ifndef COST_VIEW
    vec3 reused;
-   if (reusedBackground(reused))
+   if (reusedBackground(fragment, reused))
    {
       // the pick target keeps the first sample; it is not written during smoothing samples
       out_color = vec4(reused, 1.0);

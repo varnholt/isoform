@@ -92,6 +92,7 @@ constexpr GLenum GL_COLOR_ATTACHMENT1 = 0x8CE1;
 constexpr GLenum GL_SHADER_STORAGE_BUFFER = 0x90D2;
 constexpr GLenum GL_DYNAMIC_DRAW = 0x88E8;
 constexpr GLenum GL_DYNAMIC_READ = 0x88E9;
+constexpr GLenum GL_DYNAMIC_COPY = 0x88EA;
 constexpr GLbitfield GL_BUFFER_UPDATE_BARRIER_BIT = 0x00000200;
 constexpr GLbitfield GL_TEXTURE_FETCH_BARRIER_BIT = 0x00000008;
 constexpr GLbitfield GL_SHADER_IMAGE_ACCESS_BARRIER_BIT = 0x00000020;
@@ -103,6 +104,10 @@ constexpr GLenum GL_INT = 0x1404;
 constexpr GLenum GL_R16F = 0x822D;
 constexpr GLenum GL_R32F = 0x822E;
 constexpr GLenum GL_R32I = 0x8235;
+constexpr GLenum GL_R32UI = 0x8236;
+constexpr GLenum GL_DEPTH_STENCIL_TEXTURE_MODE = 0x90EA;
+constexpr GLenum GL_STENCIL_INDEX = 0x1901;
+constexpr GLenum GL_UNSIGNED_INT = 0x1405;
 constexpr GLenum GL_WRITE_ONLY = 0x88B9;
 constexpr GLenum GL_UNIFORM_BUFFER = 0x8A11;
 constexpr GLuint GL_INVALID_INDEX = 0xFFFFFFFF;
@@ -180,6 +185,10 @@ constexpr GLbitfield GL_MAP_COHERENT_BIT = 0x0080;
    X(void, glNamedBufferData, (GLuint buffer, GLsizeiptr size, const void* data, GLenum usage))                                          \
    X(void, glNamedBufferSubData, (GLuint buffer, GLintptr offset, GLsizeiptr size, const void* data))                                    \
    X(void, glGetNamedBufferSubData, (GLuint buffer, GLintptr offset, GLsizeiptr size, void* data))                                       \
+   X(void, glCopyNamedBufferSubData, (GLuint source, GLuint target, GLintptr source_offset, GLintptr target_offset, GLsizeiptr size))    \
+   X(void,                                                                                                                               \
+     glClearNamedBufferSubData,                                                                                                          \
+     (GLuint buffer, GLenum format, GLintptr offset, GLsizeiptr size, GLenum data_format, GLenum type, const void* data))                \
    X(void, glNamedBufferStorage, (GLuint buffer, GLsizeiptr size, const void* data, GLbitfield flags))                                   \
    X(void*, glMapNamedBufferRange, (GLuint buffer, GLintptr offset, GLsizeiptr length, GLbitfield access))                               \
    X(void, glBindBufferBase, (GLenum target, GLuint index, GLuint buffer))                                                               \
@@ -239,11 +248,17 @@ constexpr GLbitfield GL_MAP_COHERENT_BIT = 0x0080;
    X(GLenum, glClientWaitSync, (GLsync sync, GLbitfield flags, GLuint64 timeout))                                                        \
    X(void, glDeleteSync, (GLsync sync))
 
+// The loaded functions live in a namespace, so they never clash with the functions of a GL library linked into the
+// same program (Emscripten links its WebGL functions under the standard names).
+namespace glfunctions
+{
 #define GL_DECLARE_FUNCTION(return_type, name, parameters)     \
    using PFN_##name = return_type(GL_LOADER_CALL*) parameters; \
    extern PFN_##name name;
 GL_FUNCTION_LIST(GL_DECLARE_FUNCTION)
 #undef GL_DECLARE_FUNCTION
+}  // namespace glfunctions
+using namespace glfunctions;
 
 /// \brief loads every function above through GLFW; needs a current OpenGL 4.5 context. Also lets the driver build
 /// shaders on its own threads when it offers GL_KHR_parallel_shader_compile.

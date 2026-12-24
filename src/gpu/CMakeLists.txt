@@ -19,6 +19,8 @@ add_library(
     glversion.h
     gpufence.cpp
     gpufence.h
+    gpureadback.cpp
+    gpureadback.h
     gputimer.cpp
     gputimer.h
     image.cpp

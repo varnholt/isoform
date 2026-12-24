@@ -5,13 +5,20 @@
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten/html5_webgl.h>
+#endif
+
 #include <cstdlib>
 #include <string_view>
 #include <utility>
 
+namespace glfunctions
+{
 #define GL_DEFINE_FUNCTION(return_type, name, parameters) PFN_##name name = nullptr;
 GL_FUNCTION_LIST(GL_DEFINE_FUNCTION)
 #undef GL_DEFINE_FUNCTION
+}  // namespace glfunctions
 
 namespace
 {
@@ -25,6 +32,10 @@ bool parallel_shader_compile = false;
 // turns on GL_KHR_parallel_shader_compile, or its older ARB form, when the driver has it
 bool enableParallelShaderCompile()
 {
+#ifdef __EMSCRIPTEN__
+   // browsers build shaders in the background anyway; the extension only adds the "is it done?" query
+   return emscripten_webgl_enable_extension(emscripten_webgl_get_current_context(), "KHR_parallel_shader_compile");
+#else
    for (const auto& [extension, function] :
         {std::pair{"GL_KHR_parallel_shader_compile", "glMaxShaderCompilerThreadsKHR"},
          std::pair{"GL_ARB_parallel_shader_compile", "glMaxShaderCompilerThreadsARB"}})
@@ -40,6 +51,7 @@ bool enableParallelShaderCompile()
       }
    }
    return false;
+#endif
 }
 }  // namespace
 
