@@ -96,3 +96,16 @@ TEST_CASE(skeletonJointKeepsItsRadius)
    const glm::vec3 crease{10.0f, 0.0f, 14.0f};
    CHECK(skeleton::distance(balls, 4.0f, crease) < skeleton::distance(balls, 0.0f, crease) - 0.3f);
 }
+
+TEST_CASE(skeletonRadiusDragFollowsTheMouse)
+{
+   // a hand ball of 2 mm with a radius of 16 pixels on the screen
+   constexpr float radius = 2.0f;
+   constexpr float shown = 16.0f;
+   // pressed on its ring and dragged out to 40 pixels from the centre: the ring ends under the cursor
+   CHECK(near(skeleton::draggedRadius(radius, shown, 16.0f, 40.0f), 5.0f));
+   // pressed near the centre and dragged 50 pixels outward: the ring moves 50 pixels too, not ten times as far
+   CHECK(near(skeleton::draggedRadius(radius, shown, 5.0f, 55.0f), radius * (shown + 50.0f) / shown));
+   // dragged inward past the centre: the ball gets as small as allowed, never negative
+   CHECK(near(skeleton::draggedRadius(radius, shown, 16.0f, 0.0f), skeleton::min_radius));
+}

@@ -493,7 +493,8 @@ private:
       _ball = index;
       _mirror = state().symmetry ? skeleton::mirrorOf(balls, index) : -1;
       _start_radius = balls[static_cast<std::size_t>(index)].radius;
-      _start_distance = circle ? std::max(glm::length(_press_mouse - glm::vec2(*circle)), theme::px(drag_threshold)) : 1.0f;
+      _start_pixels = circle ? circle->z : 0.0f;
+      _start_distance = circle ? glm::length(_press_mouse - glm::vec2(*circle)) : 0.0f;
       _drag = Drag::Radius;
       context.tool_busy = true;
    }
@@ -539,7 +540,8 @@ private:
          {
             return;
          }
-         const float radius = std::max(_start_radius * glm::length(mouse - glm::vec2(*circle)) / _start_distance, skeleton::min_radius);
+         const float radius =
+            skeleton::draggedRadius(_start_radius, _start_pixels, _start_distance, glm::length(mouse - glm::vec2(*circle)));
          if (radius != ball.radius)
          {
             ball.radius = radius;
@@ -616,6 +618,7 @@ private:
    glm::vec3 _plane_point{0.0f};  //!< world point the drag plane goes through
    glm::vec3 _grab_offset{0.0f};
    float _start_radius = 0.0f;
+   float _start_pixels = 0.0f;  //!< Radius: the ball's radius on the screen when the drag began
    float _start_distance = 1.0f;
    glm::vec3 _pose_from{0.0f};   //!< Pose: from the joint to the swung ball when the drag started, object space
    glm::mat3 _pose_above{1.0f};  //!< Pose: the turn of the joints above the turned one

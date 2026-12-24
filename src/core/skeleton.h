@@ -111,6 +111,15 @@ int addChild(std::vector<SkeletonBall>& balls, int parent, const glm::vec3& posi
 /// root and hangs the other children from it. Returns false when the index is wrong or the ball is the last one.
 bool removeBall(std::vector<SkeletonBall>& balls, int index);
 
+/// \brief returns a ball's radius while its ring is dragged on the screen: the ring moves out (or in) by as many pixels
+/// as the mouse moves away from (or towards) the ball's centre, so a ring grabbed at its edge stays under the cursor
+/// and a press near the centre still makes a small drag a small change.
+/// \param start_radius the radius when the drag began, millimetres
+/// \param start_pixels the ball's radius on the screen when the drag began
+/// \param press_pixels the press's distance from the ball's centre on the screen
+/// \param mouse_pixels the mouse's distance from the ball's centre on the screen now
+float draggedRadius(float start_radius, float start_pixels, float press_pixels, float mouse_pixels);
+
 /// \brief returns the ball that mirrors this one across the object's X = 0 plane, the ball itself when it sits on
 /// the plane, or -1 when there is none.
 int mirrorOf(const std::vector<SkeletonBall>& balls, int index);
