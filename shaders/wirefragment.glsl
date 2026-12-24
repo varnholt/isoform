@@ -1,11 +1,11 @@
 layout(binding = 0) uniform sampler2D u_color;
 layout(binding = 1) uniform sampler2D u_pick;
-layout(location = 1) uniform mat4 u_inverse;
-layout(location = 2) uniform vec2 u_size;
-layout(location = 3) uniform float u_tolerance;
-layout(location = 4) uniform int u_diagonals;
-layout(location = 5) uniform float u_opacity;
-layout(location = 6) uniform int u_depth_only;
+uniform mat4 u_inverse;
+uniform vec2 u_size;
+uniform float u_tolerance;
+uniform int u_diagonals;
+uniform float u_opacity;
+uniform int u_depth_only;
 in vec3 world;
 noperspective in vec3 bary;
 flat in float triangle;

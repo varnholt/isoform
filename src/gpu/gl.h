@@ -101,6 +101,7 @@ constexpr GLenum GL_R32F = 0x822E;
 constexpr GLenum GL_R32I = 0x8235;
 constexpr GLenum GL_WRITE_ONLY = 0x88B9;
 constexpr GLenum GL_UNIFORM_BUFFER = 0x8A11;
+constexpr GLuint GL_INVALID_INDEX = 0xFFFFFFFF;
 constexpr GLenum GL_SYNC_GPU_COMMANDS_COMPLETE = 0x9117;
 constexpr GLenum GL_ALREADY_SIGNALED = 0x911A;
 constexpr GLenum GL_CONDITION_SATISFIED = 0x911C;
@@ -142,6 +143,8 @@ constexpr GLbitfield GL_MAP_COHERENT_BIT = 0x0080;
    X(void, glDeleteProgram, (GLuint program))                                                                                            \
    X(void, glUseProgram, (GLuint program))                                                                                               \
    X(GLint, glGetUniformLocation, (GLuint program, const GLchar* name))                                                                  \
+   X(GLuint, glGetUniformBlockIndex, (GLuint program, const GLchar* name))                                                               \
+   X(void, glUniformBlockBinding, (GLuint program, GLuint block, GLuint binding))                                                        \
    X(void, glProgramUniform1i, (GLuint program, GLint location, GLint value))                                                            \
    X(void, glProgramUniform1f, (GLuint program, GLint location, GLfloat value))                                                          \
    X(void, glProgramUniform2f, (GLuint program, GLint location, GLfloat x, GLfloat y))                                                   \

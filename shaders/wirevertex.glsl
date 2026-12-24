@@ -1,5 +1,5 @@
 layout(std430, binding = 2) readonly buffer Mesh { vec4 vertices[]; };
-layout(location = 0) uniform mat4 u_view_projection;
+uniform mat4 u_view_projection;
 out vec3 world;
 noperspective out vec3 bary;
 flat out float triangle;

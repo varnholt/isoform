@@ -13,6 +13,8 @@ add_library(
     frametimings.h
     gl.cpp
     gl.h
+    glportable.cpp
+    glportable.h
     glversion.cpp
     glversion.h
     gpufence.cpp

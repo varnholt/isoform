@@ -9,6 +9,7 @@
 
 #include "core/shadergenerator.h"
 #include "gpu/gl.h"
+#include "gpu/glversion.h"
 #include "gpu/scenebounds.h"
 #include "gpu/viewportrenderer.h"
 
@@ -439,7 +440,8 @@ bool renderSceneViews(
    if (options.cost)
    {
       // the cost per part is timed with the GPU's clock
-      generated.code = "#extension GL_ARB_shader_clock : require\n#define COST_VIEW\n" + generated.code;
+      generated.code =
+         std::string(glversion::isPortable() ? "" : "#extension GL_ARB_shader_clock : require\n") + "#define COST_VIEW\n" + generated.code;
    }
    result.generator_messages = generated.errors;
    result.generator_messages.insert(result.generator_messages.end(), generated.warnings.begin(), generated.warnings.end());

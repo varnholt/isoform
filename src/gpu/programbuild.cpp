@@ -5,6 +5,7 @@
 
 #include "gpu/frametimings.h"
 #include "gpu/gl.h"
+#include "gpu/glportable.h"
 #include "gpu/shaderprogram.h"
 
 namespace
@@ -49,7 +50,12 @@ ProgramBuild::~ProgramBuild()
 }
 
 ProgramBuild::ProgramBuild(ProgramBuild&& other) noexcept
-    : _stages(std::exchange(other._stages, {})), _program(std::exchange(other._program, 0)), _stop(std::move(other._stop))
+    : _stages(std::exchange(other._stages, {})),
+      _program(std::exchange(other._program, 0)),
+      _stop(std::move(other._stop)),
+      _sampler_units(std::exchange(other._sampler_units, {})),
+      _block_bindings(std::exchange(other._block_bindings, {})),
+      _compute_unsupported(std::exchange(other._compute_unsupported, false))
 {
 }
 
@@ -61,6 +67,9 @@ ProgramBuild& ProgramBuild::operator=(ProgramBuild&& other) noexcept
       _stages = std::exchange(other._stages, {});
       _program = std::exchange(other._program, 0);
       _stop = std::move(other._stop);
+      _sampler_units = std::exchange(other._sampler_units, {});
+      _block_bindings = std::exchange(other._block_bindings, {});
+      _compute_unsupported = std::exchange(other._compute_unsupported, false);
    }
    return *this;
 }
@@ -76,9 +85,11 @@ void ProgramBuild::startGraphics(const std::vector<std::string_view>& vertex, co
 void ProgramBuild::startCompute(const std::vector<std::string_view>& compute)
 {
    release();
-   // OpenGL 4.1 has no compute shaders: leave the build empty so finish() reports it and the caller falls back
+   // OpenGL 4.1 has no compute shaders: the build counts as started and ready, and finish() reports it, so callers
+   // that wait for it do not wait forever
    if (glversion::isPortable())
    {
+      _compute_unsupported = true;
       return;
    }
    addStage(GL_COMPUTE_SHADER, compute);
@@ -87,7 +98,7 @@ void ProgramBuild::startCompute(const std::vector<std::string_view>& compute)
 
 bool ProgramBuild::isStarted() const
 {
-   return _program != 0;
+   return (_program != 0) || _compute_unsupported;
 }
 
 bool ProgramBuild::isReady() const
@@ -105,9 +116,14 @@ bool ProgramBuild::finish(ShaderProgram& program, std::string& log)
 {
    program = ShaderProgram();
    log.clear();
+   if (std::exchange(_compute_unsupported, false))
+   {
+      log = "compute shaders need OpenGL 4.3 or newer";
+      return false;
+   }
    if (_program == 0)
    {
-      log = glversion::isPortable() ? "compute shaders need OpenGL 4.3 or newer" : "nothing was built";
+      log = "nothing was built";
       return false;
    }
 
@@ -143,8 +159,31 @@ bool ProgramBuild::finish(ShaderProgram& program, std::string& log)
       glDeleteShader(stage.shader);
    }
    _stages.clear();
+   applyBindings();
    program = ShaderProgram(std::exchange(_program, 0));
    return true;
+}
+
+void ProgramBuild::applyBindings()
+{
+   for (const auto& [name, unit] : _sampler_units)
+   {
+      const auto location = glGetUniformLocation(_program, name.c_str());
+      if (location >= 0)
+      {
+         glProgramUniform1i(_program, location, unit);
+      }
+   }
+   for (const auto& [name, binding] : _block_bindings)
+   {
+      const auto block = glGetUniformBlockIndex(_program, name.c_str());
+      if (block != GL_INVALID_INDEX)
+      {
+         glUniformBlockBinding(_program, block, static_cast<GLuint>(binding));
+      }
+   }
+   _sampler_units.clear();
+   _block_bindings.clear();
 }
 
 void ProgramBuild::addStage(unsigned int type, const std::vector<std::string_view>& parts)
@@ -155,10 +194,29 @@ void ProgramBuild::addStage(unsigned int type, const std::vector<std::string_vie
    }
    std::vector<const GLchar*> strings;
    std::vector<GLint> lengths;
-   for (const auto& part : parts)
+   std::string portable;
+   if (glversion::isPortable())
    {
-      strings.push_back(part.data());
-      lengths.push_back(static_cast<GLint>(part.size()));
+      // GLSL 4.10 needs the source rewritten as a whole, and the bindings it cannot state set after linking
+      std::string whole;
+      for (const auto& part : parts)
+      {
+         whole += part;
+      }
+      auto glsl = glportable::toGlsl410(whole);
+      portable = std::move(glsl.source);
+      _sampler_units.insert(_sampler_units.end(), glsl.sampler_units.begin(), glsl.sampler_units.end());
+      _block_bindings.insert(_block_bindings.end(), glsl.block_bindings.begin(), glsl.block_bindings.end());
+      strings.push_back(portable.data());
+      lengths.push_back(static_cast<GLint>(portable.size()));
+   }
+   else
+   {
+      for (const auto& part : parts)
+      {
+         strings.push_back(part.data());
+         lengths.push_back(static_cast<GLint>(part.size()));
+      }
    }
 
    const auto shader = glCreateShader(type);
@@ -186,6 +244,9 @@ void ProgramBuild::link()
 
 void ProgramBuild::release()
 {
+   _compute_unsupported = false;
+   _sampler_units.clear();
+   _block_bindings.clear();
    for (const auto& stage : _stages)
    {
       glDeleteShader(stage.shader);

@@ -4,6 +4,7 @@
 #include <stop_token>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 class ShaderProgram;
@@ -50,11 +51,16 @@ private:
 
    void addStage(unsigned int type, const std::vector<std::string_view>& parts);
    void link();
+   void applyBindings();
    void release();
 
    std::vector<Stage> _stages;
    unsigned int _program = 0;
    std::stop_token _stop;
+   // the OpenGL 4.1 path's texture units and uniform block bindings, set once the program is linked
+   std::vector<std::pair<std::string, int>> _sampler_units;
+   std::vector<std::pair<std::string, int>> _block_bindings;
+   bool _compute_unsupported = false;  //!< a compute build asked for on OpenGL 4.1
 };
 
 #endif  // PROGRAMBUILD_H

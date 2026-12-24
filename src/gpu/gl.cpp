@@ -1,4 +1,6 @@
 #include "gpu/gl.h"
+#include "gpu/glportable.h"
+#include "gpu/glversion.h"
 
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
@@ -63,14 +65,22 @@ bool loadGlFunctions(std::string& missing)
       return true;
    }
 
-#define GL_LOAD_FUNCTION(return_type, name, parameters)            \
-   name = reinterpret_cast<PFN_##name>(glfwGetProcAddress(#name)); \
-   if (name == nullptr)                                            \
-   {                                                               \
-      missing += missing.empty() ? #name : ", " #name;             \
-   }
+#define GL_LOAD_FUNCTION(return_type, name, parameters) name = reinterpret_cast<PFN_##name>(glfwGetProcAddress(#name));
    GL_FUNCTION_LIST(GL_LOAD_FUNCTION)
 #undef GL_LOAD_FUNCTION
+   // the 4.1 path replaces the newer functions with its own, also where the driver has them, so a desktop GPU runs
+   // the same code as a Mac
+   if (glversion::isPortable() && !glportable::install(missing))
+   {
+      return false;
+   }
+#define GL_CHECK_FUNCTION(return_type, name, parameters) \
+   if (name == nullptr)                                  \
+   {                                                     \
+      missing += missing.empty() ? #name : ", " #name;   \
+   }
+   GL_FUNCTION_LIST(GL_CHECK_FUNCTION)
+#undef GL_CHECK_FUNCTION
 
    // Allow the editor snapshot harness to exercise the fallback even on a native driver.
    const auto* force_worker = std::getenv("ISOFORM_FORCE_SHADER_WORKER");
