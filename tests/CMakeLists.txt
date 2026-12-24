@@ -10,3 +10,14 @@ add_test(NAME core_tests COMMAND core_tests)
 add_test(NAME cli_render
          COMMAND isoform_cli render ${PROJECT_SOURCE_DIR}/examples/sample_scene.isoform --out
                  ${CMAKE_CURRENT_BINARY_DIR}/cli_render --views front --size 64)
+
+# Exports with the example plugin's PLY format; fails when the plugin does not load or writes
+# nothing.
+if(BUILD_EXAMPLE_PLUGINS)
+    add_test(
+        NAME cli_plugin_export
+        COMMAND
+            isoform_cli export ${PROJECT_SOURCE_DIR}/examples/sample_scene.isoform --format
+            ply_points --plugins $<TARGET_FILE_DIR:isoform>/plugins --out
+            ${CMAKE_CURRENT_BINARY_DIR}/plugin_export.ply --resolution 2)
+endif()

@@ -1,7 +1,7 @@
 // isoform_cli: works with scene files without the editor window, e.g. for scripts and agents.
 //   isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--cost] [--exact]
 //      [--matcap <name>] [--matcap-tint] [--json]
-//   isoform_cli export <scene> --out <file.stl> [--resolution 0.5] [--json]
+//   isoform_cli export <scene> --out <file.stl> [--resolution 0.5] [--format stl|<plugin format>] [--plugins <folder>] [--json]
 //   isoform_cli sculpt <scene> --part <id> --out <scene> [--resolution <mm>] [brush options and strokes, see usage_text]
 //   isoform_cli shadowbox [<scene>] --out <scene> [--front ...] [--side ...] [--top ...] [--at x,y,z] [--json]
 //   isoform_cli auto-skeleton <scene> --part <id> --out <scene> [--resolution <mm>] [--max-balls <n>] [--json]
@@ -9,6 +9,7 @@
 //      [--smoothing <n>] [--subtract] [--json]
 //   isoform_cli retopology <scene> --part <id> --out <file.obj> [--method quadflow] [--resolution 0.5] [--budget 8000] ...
 //   isoform_cli nodes [--json]
+//   isoform_cli plugins [--plugins <folder>] [--json]
 //   isoform_cli validate <scene> [--json]
 //   isoform_cli key <scene> --out <scene> [--part <id> --target <value> --key <time>:<value> ...] [animation options]
 //   isoform_cli shadertoy <scene> --out <file.glsl> [camera options]
@@ -38,6 +39,7 @@
 #include "cli/curvetubecommand.h"
 #include "cli/nodelisting.h"
 #include "cli/offscreencontext.h"
+#include "cli/plugincommands.h"
 #include "cli/sceneviews.h"
 #include "cli/shadowboxcommand.h"
 #include "core/marchingtetrahedra.h"
@@ -70,7 +72,7 @@ constexpr float percent = 100.0f;
 
 constexpr auto usage_text = R"(usage:
   isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--cost] [--exact] [--matcap <name>] [--matcap-tint] [--json]
-  isoform_cli export <scene> --out <file.stl> [--resolution 0.5] [--json]
+  isoform_cli export <scene> --out <file.stl> [--resolution 0.5] [--format stl|<plugin format>] [--plugins <folder>] [--json]
   isoform_cli sdf-obj <scene> --part <id> [--part <id> ...] --out <file.obj> [--resolution 0.5]
   isoform_cli profile-obj <scene> --part <id> [--part <id> ...] --out <file.obj>
   isoform_cli sculpt <scene> --part <id> --out <scene> [--resolution <mm>] [--json]
@@ -106,6 +108,8 @@ constexpr auto usage_text = R"(usage:
     Runs the Retopology panel on a part or group and writes its polygons (sampled surface first, then profile parts).
     --resolution is the cell size, --error the local error in mm, --budget the runtime triangle ceiling.
   isoform_cli nodes [--json]
+  isoform_cli plugins [--plugins <folder>] [--json]
+    Lists the compiled plugins (default: the plugins folder next to the program) and the export formats they add.
   isoform_cli validate <scene> [--json]
   isoform_cli key <scene> --out <scene> [--part <id> --target <value> --key <time>:<value> [--key ...]]
       [--interpolation linear|smooth|step] [--clear] [--duration <s>] [--loop on|off] [--json]
@@ -147,6 +151,8 @@ struct Arguments
    KeyRequest key;
    ShadertoyCamera camera;
    std::optional<float> time;  //!< render: the animation time to show
+   std::string format;         //!< export: stl or the id of a plugin export format
+   std::string plugin_folder;  //!< export, plugins: where compiled plugins are; empty for next to the program
 };
 
 std::optional<Arguments> parseArguments(int argc, char** argv)
@@ -180,6 +186,14 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
             return std::nullopt;
          }
          arguments.parts.push_back(id);
+      }
+      else if ((arguments.command == "export") && (argument == "--format") && has_value)
+      {
+         arguments.format = argv[++i];
+      }
+      else if (((arguments.command == "export") || (arguments.command == "plugins")) && (argument == "--plugins") && has_value)
+      {
+         arguments.plugin_folder = argv[++i];
       }
       else if ((argument == "--views") && has_value)
       {
@@ -1346,7 +1360,10 @@ int runExport(const Arguments& arguments, const NodeLibrary& library)
       std::fprintf(stderr, "the shape produced no triangles\n");
       return exit_problems;
    }
-   if (!writeStl(arguments.out, mesh, error))
+   const bool written = (arguments.format.empty() || (arguments.format == "stl"))
+                           ? writeStl(arguments.out, mesh, error)
+                           : writeWithPlugin(pluginFolderOrDefault(arguments.plugin_folder), arguments.format, mesh, arguments.out, error);
+   if (!written)
    {
       std::fprintf(stderr, "could not write %s: %s\n", arguments.out.c_str(), error.c_str());
       return exit_problems;
@@ -1566,6 +1583,10 @@ int main(int argc, char** argv)
    if (arguments->command == "render")
    {
       return runRender(*arguments, library);
+   }
+   if (arguments->command == "plugins")
+   {
+      return runPluginList(pluginFolderOrDefault(arguments->plugin_folder), arguments->json_output);
    }
    if (arguments->command == "export")
    {
