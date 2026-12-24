@@ -295,3 +295,30 @@ version of the field-aligned remesh, and the current one. Images in
 
 Regions: screen -75 -40 -4 75 40 1, left grip -155 -60 -45 -115 0 5, right
 grip 115 -60 -45 155 0 5.
+
+## Slivers where the grid meets feature lines
+
+Same settings and regions. The field remesh now treats a triangle as a sliver
+by the same rule the quality report uses (longest edge squared over ten times
+twice the area), and a sliver whose short edge lies on a straight stretch of
+a feature line merges along the line. Images: `docs/images/quad_flow_finish_*.png`,
+before on the left.
+
+| Whole sampled mesh | before | now |
+| --- | ---: | ---: |
+| Thin triangles | 146 | 139 |
+| Quads | 4,459 | 4,444 |
+| Area ratio p95 | 5.67 | 5.70 |
+| Mixed ratio p95 | 8.03 | 7.87 |
+| Left / right grip triangles | 1364 / 1475 | 1368 / 1477 |
+| Left / right pad rim between quads | 36.0% / 0.0% (X / Y) | unchanged |
+| Vertices with two visible edges | 2 | 2 |
+
+What blocks the rest: right after the field remesh the casing has about 290
+thin triangles by this rule; later relaxation brings that to about 150. In
+the sliver pass about 50 slivers per pass have a short edge whose two ends
+are both locked (rows around openings or bent feature lines), so neither a
+merge nor a turn of the long edge is allowed. They sit on the rows around
+the right buttons and the openings, not on the open grid. The next step is
+to let the rows themselves drop a point where a row coarsens next to the
+lattice, instead of cleaning up afterwards.
