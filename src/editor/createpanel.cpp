@@ -5,10 +5,10 @@
 
 #include <algorithm>
 #include <cfloat>
-#include <map>
 #include <string>
 #include <vector>
 
+#include "editor/editoricons.h"
 #include "editor/modelingtools.h"
 #include "editor/scenecommands.h"
 #include "editor/theme.h"
@@ -20,38 +20,6 @@ constexpr float button_height = 58.0f;
 constexpr float icon_scale = 1.45f;
 constexpr float active_mode_alpha = 0.35f;
 constexpr float hover_outline_alpha = 0.6f;
-
-// Icons for the built-in primitives; user nodes and unknown ids get a generic shape icon.
-const char* iconFor(const std::string& id)
-{
-   static const std::map<std::string, const char*> icons{
-      {"box", ICON_FA_CUBE},
-      {"cone", ICON_FA_CARET_UP},
-      {"sphere", ICON_FA_CIRCLE},
-      {"cylinder", ICON_FA_DATABASE},
-      {"tube", ICON_FA_RING},
-      {"torus", ICON_FA_LIFE_RING},
-      {"pyramid", ICON_FA_MOUND},
-      {"octahedron", ICON_FA_DIAMOND},
-      {"chamfer_box", ICON_FA_BOX},
-      {"chamfer_cyl", ICON_FA_DRUM},
-      {"oil_tank", ICON_FA_CAPSULES},
-      {"capsule", ICON_FA_PILLS},
-      {"spindle", ICON_FA_GEM},
-      {"l_ext", ICON_FA_RULER_COMBINED},
-      {"gengon", ICON_FA_HEXAGON_NODES},
-      {"c_ext", ICON_FA_MAGNET},
-      {"ellipsoid", ICON_FA_EGG},
-      {"half_space", ICON_FA_SCISSORS},
-      {"link", ICON_FA_LINK},
-      {"arc", ICON_FA_CIRCLE_NOTCH},
-      {"outline", ICON_FA_DRAW_POLYGON},
-      {"text", ICON_FA_FONT},
-      {"skeleton", ICON_FA_CIRCLE_NODES},
-   };
-   const auto it = icons.find(id);
-   return (it != icons.end()) ? it->second : ICON_FA_SHAPES;
-}
 
 std::string tooltipFor(const NodeType& type, bool drag_placement)
 {
@@ -165,7 +133,7 @@ BooleanMode CreatePanel::drawModeToggle()
 
 bool CreatePanel::primitiveButton(const NodeType& type, float width, bool armed)
 {
-   return tileButton(type.id.c_str(), iconFor(type.id), type.name, width, armed ? theme::accent : theme::text_dim);
+   return tileButton(type.id.c_str(), editoricons::primitive(type.id), type.name, width, armed ? theme::accent : theme::text_dim);
 }
 
 void CreatePanel::drawPlacementToggle()
@@ -253,7 +221,7 @@ void CreatePanel::draw(EditorContext& context)
       {
          ImGui::SetDragDropPayload(create_payload, type->id.c_str(), type->id.size() + 1);
          context.create_mode = mode;
-         ImGui::Text("%s  %s", iconFor(type->id), type->name.c_str());
+         ImGui::Text("%s  %s", editoricons::primitive(type->id), type->name.c_str());
          ImGui::EndDragDropSource();
       }
       widgets::tooltip(tooltipFor(*type, _drag_placement).c_str());
@@ -261,7 +229,7 @@ void CreatePanel::draw(EditorContext& context)
    }
 
    widgets::sectionHeading("Structure");
-   if (tileButton("##group", ICON_FA_FOLDER, "Group", width, theme::text_dim))
+   if (tileButton("##group", editoricons::group, "Group", width, theme::text_dim))
    {
       scenecommands::createGroup(context.document, context.library);
    }

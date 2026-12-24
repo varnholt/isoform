@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <glm/vec4.hpp>
 
+#include "editor/editoricons.h"
+
 std::optional<glm::vec2> ViewportInput::toScreen(const glm::vec3& point) const
 {
    const glm::vec4 clip = view_projection * glm::vec4(point, 1.0f);
@@ -16,6 +18,10 @@ std::optional<glm::vec2> ViewportInput::toScreen(const glm::vec3& point) const
 
 void EditorExtensions::addMenuItem(MenuItemExtension item)
 {
+   if (item.icon.empty())
+   {
+      item.icon = editoricons::extension_item;
+   }
    _menu_items.push_back(std::move(item));
 }
 
@@ -26,6 +32,10 @@ void EditorExtensions::addPanel(PanelExtension panel)
 
 void EditorExtensions::addViewportTool(ViewportToolExtension tool)
 {
+   if (tool.icon.empty())
+   {
+      tool.icon = editoricons::viewport_tool;
+   }
    _viewport_tools.push_back(std::move(tool));
 }
 

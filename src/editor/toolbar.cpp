@@ -116,7 +116,14 @@ std::string tooltipText(Command command, const char* explanation)
    return text;
 }
 
-// A button for a command: its icon, or its name when it has none.
+// The side views read better on the toolbar as words than as their small menu icons.
+bool shownByName(Command command)
+{
+   return (command == Command::ViewTop) || (command == Command::ViewFront) || (command == Command::ViewLeft) ||
+          (command == Command::ViewBottom);
+}
+
+// A button for a command: its icon, or its name for the side views.
 void commandButton(EditorContext& context, Command command, bool active, bool enabled, const char* explanation = "")
 {
    const CommandInfo& info = commandInfo(command);
@@ -124,7 +131,7 @@ void commandButton(EditorContext& context, Command command, bool active, bool en
    ImGui::BeginDisabled(!enabled);
    ImGui::PushID(static_cast<int>(command));
    bool clicked = false;
-   if (info.icon[0] != 0)
+   if (!shownByName(command))
    {
       clicked = widgets::toolButton(info.icon, active, "");
    }
@@ -158,7 +165,7 @@ void toolButton(EditorContext& context, const ViewportToolExtension& tool)
    ImGui::SameLine();
    ImGui::PushID(tool.id.c_str());
    const bool active = (context.active_tool == tool.id);
-   if (widgets::toolButton(tool.icon.empty() ? ICON_FA_WAND_MAGIC_SPARKLES : tool.icon.c_str(), active, ""))
+   if (widgets::toolButton(tool.icon.c_str(), active, ""))
    {
       context.active_tool = active ? std::string() : tool.id;
    }
@@ -180,7 +187,7 @@ void menuItemButton(EditorContext& context, const MenuItemExtension& item)
    const bool enabled = !item.is_enabled || item.is_enabled(context);
    ImGui::BeginDisabled(!enabled);
    const std::string label = item.menu_path.substr(item.menu_path.rfind('/') + 1);
-   const bool clicked = item.icon.empty() ? ImGui::Button(label.c_str()) : widgets::toolButton(item.icon.c_str(), false, "");
+   const bool clicked = widgets::toolButton(item.icon.c_str(), false, "");
    ImGui::EndDisabled();
    ImGui::PopID();
    if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled))

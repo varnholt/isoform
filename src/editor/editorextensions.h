@@ -26,7 +26,7 @@ enum class DockSlot
 struct MenuItemExtension
 {
    std::string menu_path;  //!< top-level menu and label, e.g. "Export/glTF with textures..."
-   std::string icon;       //!< Font Awesome glyph (IconsFontAwesome6.h), may be empty
+   std::string icon;       //!< Font Awesome glyph (IconsFontAwesome6.h); empty gets a generic puzzle piece
    std::string shortcut;   //!< shown next to the item and in tooltips, e.g. "Ctrl+B"; the extension handles the key itself
    std::string tooltip;
    bool show_in_toolbar = false;
@@ -73,7 +73,7 @@ struct ViewportToolExtension
 {
    std::string id;  //!< unique, e.g. "measure"
    std::string name;
-   std::string icon;
+   std::string icon;  //!< Font Awesome glyph; empty gets a generic magic wand
    std::string shortcut;
    std::string tooltip;
    bool show_in_toolbar = true;
