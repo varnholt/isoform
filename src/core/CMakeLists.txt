@@ -85,6 +85,7 @@ add_library(
     surfaceframe.cpp
     surfaceframe.h
     parallelfor.h
+    stopflag.h
     parameter.cpp
     parameter.h
     printcheck.cpp

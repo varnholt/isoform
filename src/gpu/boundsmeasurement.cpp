@@ -39,7 +39,7 @@ bool nearEdge(const Bounds& box, const Bounds& search)
 /// a measurement in a helper process, waited for on a thread of its own
 struct BoundsMeasurement::Elsewhere
 {
-   std::stop_source stop;
+   StopSource stop;
    MeasuringProcesses::Measured measured;
    std::atomic<bool> done = false;
 };
@@ -66,7 +66,7 @@ BoundsMeasurement::~BoundsMeasurement()
    // a measurement still waiting for a free helper is not wanted any more
    if (_elsewhere)
    {
-      _elsewhere->stop.request_stop();
+      _elsewhere->stop.requestStop();
    }
 }
 
@@ -84,7 +84,7 @@ bool BoundsMeasurement::stepElsewhere(bool wait)
       std::thread(
          [elsewhere = _elsewhere, code = _code.code, parameters = _code.parameters]
          {
-            elsewhere->measured = MeasuringProcesses::shared().measure(code, parameters, elsewhere->stop.get_token());
+            elsewhere->measured = MeasuringProcesses::shared().measure(code, parameters, elsewhere->stop.token());
             elsewhere->done = true;
          }
       ).detach();

@@ -57,7 +57,7 @@ void raster(std::vector<unsigned>& pixels, std::vector<float>& depth, V a, V b, 
 
 RetopologyPanel::~RetopologyPanel()
 {
-   _stop.request_stop();
+   _stop.requestStop();
    if (_texture)
    {
       glDeleteTextures(1, &_texture);
@@ -165,10 +165,10 @@ void RetopologyPanel::start(EditorContext& context, VolumeSampler& sampler)
       _result = std::move(*finished);
       return;
    }
-   _stop = std::stop_source{};
+   _stop = StopSource{};
    _job = std::async(
       std::launch::async,
-      [job = std::get<RetopologyJob>(std::move(*prepared)), token = _stop.get_token()]() mutable
+      [job = std::get<RetopologyJob>(std::move(*prepared)), token = _stop.token()]() mutable
       { return runRetopology(std::move(job), token); }
    );
 }
@@ -242,14 +242,14 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
    const bool stale = _id != doc.primary() || _revision != doc.revision() || _generation != doc.generation();
    if (stale || !context.show_retopology)
    {
-      _stop.request_stop();
+      _stop.requestStop();
       _result = {};
       _status.clear();
    }
    if (busy() && _job.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
    {
       auto result = _job.get();
-      if (!_stop.stop_requested())
+      if (!_stop.stopRequested())
       {
          if (result)
          {
@@ -308,10 +308,10 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
             ImGui::SameLine();
             if (ImGui::Button("Cancel"))
             {
-               _stop.request_stop();
+               _stop.requestStop();
             }
             ImGui::SameLine();
-            ImGui::TextDisabled("%s", _stop.stop_requested() ? "Cancelling..." : "Reducing mesh...");
+            ImGui::TextDisabled("%s", _stop.stopRequested() ? "Cancelling..." : "Reducing mesh...");
          }
          if (_result.mesh && !_result.mesh->faces.empty())
          {

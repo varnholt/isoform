@@ -4,9 +4,9 @@
 #include <condition_variable>
 #include <memory>
 #include <mutex>
-#include <stop_token>
 #include <string>
 #include <vector>
+#include "core/stopflag.h"
 
 #include "core/bounds.h"
 
@@ -59,7 +59,7 @@ public:
 
    /// \brief measures the object whose map() the code holds, in the next free helper, waiting for one. Call from a
    /// worker thread: it waits for the helper's build and samples.
-   Measured measure(const std::string& code, const std::vector<float>& parameters, std::stop_token stop);
+   Measured measure(const std::string& code, const std::vector<float>& parameters, StopToken stop);
 
 private:
    struct Helper;

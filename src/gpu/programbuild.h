@@ -1,10 +1,10 @@
 #ifndef PROGRAMBUILD_H
 #define PROGRAMBUILD_H
 
-#include <stop_token>
 #include <string>
 #include <string_view>
 #include <vector>
+#include "core/stopflag.h"
 
 class ShaderProgram;
 
@@ -17,7 +17,7 @@ class ProgramBuild
 {
 public:
    ProgramBuild() = default;
-   explicit ProgramBuild(std::stop_token stop);
+   explicit ProgramBuild(StopToken stop);
    ~ProgramBuild();
    ProgramBuild(const ProgramBuild&) = delete;
    ProgramBuild& operator=(const ProgramBuild&) = delete;
@@ -54,7 +54,7 @@ private:
 
    std::vector<Stage> _stages;
    unsigned int _program = 0;
-   std::stop_token _stop;
+   StopToken _stop;
 };
 
 #endif  // PROGRAMBUILD_H

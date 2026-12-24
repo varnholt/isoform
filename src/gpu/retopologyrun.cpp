@@ -207,14 +207,14 @@ std::expected<std::variant<RetopologyJob, RetopologyResult>, std::string> prepar
    return RetopologyJob{std::move(initial), std::move(grid), std::move(source), settings, pairing, method == 1, budget};
 }
 
-std::expected<RetopologyResult, std::string> runRetopology(RetopologyJob job, std::stop_token stop)
+std::expected<RetopologyResult, std::string> runRetopology(RetopologyJob job, StopToken stop)
 {
    auto& result = job.result;
    const auto& settings = job.settings;
    const auto& grid = job.grid;
    result.source = job.source.triangleCount();
    auto reduced = remesh(grid, settings, std::move(job.source), stop);
-   if (!reduced && !stop.stop_requested())
+   if (!reduced && !stop.stopRequested())
    {
       // Coincident sharp feature vertices can make the dual mesh unsuitable for reduction.
       result.fallback = true;
@@ -225,7 +225,7 @@ std::expected<RetopologyResult, std::string> runRetopology(RetopologyJob job, st
    {
       return std::unexpected(reduced.error());
    }
-   if (stop.stop_requested())
+   if (stop.stopRequested())
    {
       return std::unexpected("Cancelled");
    }

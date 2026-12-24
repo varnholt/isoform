@@ -2,6 +2,7 @@
 #include <future>
 #include "core/remesh.h"
 #include "core/revolvemesh.h"
+#include "core/stopflag.h"
 #include "editor/editorcontext.h"
 #include "gpu/retopologyrun.h"
 #include "gpu/volumesampler.h"
@@ -20,7 +21,7 @@ private:
    using Result = RetopologyResult;
    using Outcome = std::expected<Result, std::string>;
    std::future<Outcome> _job;
-   std::stop_source _stop;
+   StopSource _stop;
    Result _result;
    std::string _status;
    int _id = -1, _revision = -1, _generation = -1;
