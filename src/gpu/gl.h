@@ -99,6 +99,8 @@ constexpr GLenum GL_INT = 0x1404;
 constexpr GLenum GL_R16F = 0x822D;
 constexpr GLenum GL_R32F = 0x822E;
 constexpr GLenum GL_R32I = 0x8235;
+constexpr GLenum GL_R32UI = 0x8236;
+constexpr GLenum GL_UNSIGNED_INT = 0x1405;
 constexpr GLenum GL_WRITE_ONLY = 0x88B9;
 constexpr GLenum GL_UNIFORM_BUFFER = 0x8A11;
 constexpr GLenum GL_SYNC_GPU_COMMANDS_COMPLETE = 0x9117;
@@ -173,6 +175,10 @@ constexpr GLbitfield GL_MAP_COHERENT_BIT = 0x0080;
    X(void, glNamedBufferData, (GLuint buffer, GLsizeiptr size, const void* data, GLenum usage))                                          \
    X(void, glNamedBufferSubData, (GLuint buffer, GLintptr offset, GLsizeiptr size, const void* data))                                    \
    X(void, glGetNamedBufferSubData, (GLuint buffer, GLintptr offset, GLsizeiptr size, void* data))                                       \
+   X(void, glCopyNamedBufferSubData, (GLuint source, GLuint target, GLintptr source_offset, GLintptr target_offset, GLsizeiptr size))    \
+   X(void,                                                                                                                               \
+     glClearNamedBufferSubData,                                                                                                          \
+     (GLuint buffer, GLenum format, GLintptr offset, GLsizeiptr size, GLenum data_format, GLenum type, const void* data))                \
    X(void, glNamedBufferStorage, (GLuint buffer, GLsizeiptr size, const void* data, GLbitfield flags))                                   \
    X(void*, glMapNamedBufferRange, (GLuint buffer, GLintptr offset, GLsizeiptr length, GLbitfield access))                               \
    X(void, glBindBufferBase, (GLenum target, GLuint index, GLuint buffer))                                                               \
