@@ -2,10 +2,14 @@
 #include <imgui.h>
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <fstream>
 #include <glm/glm.hpp>
 #include <sstream>
 #include "editor/filedialog.h"
+#ifdef HAVE_ASSET_MODULE
+#include "asset/assetexport.h"
+#endif
 #include "gpu/gl.h"
 #include "gpu/scenebounds.h"
 
@@ -234,6 +238,33 @@ void RetopologyPanel::save(EditorContext& context)
    _status = file ? "Saved OBJ and MTL." : "Could not save OBJ.";
 }
 
+void RetopologyPanel::exportAsset(EditorContext& context)
+{
+#ifdef HAVE_ASSET_MODULE
+   const auto* part = context.document.scene().find(_id);
+   const std::string name = part ? part->name : std::string("asset");
+   auto path = askForFileToSave(FileKind::TexturedAsset, std::filesystem::path(name + ".glb").wstring());
+   if (!path)
+   {
+      return;
+   }
+   const auto started = std::chrono::steady_clock::now();
+   const auto summary = exportTexturedAsset(context.document.scene(), context.library, _id, _result, _texture_size, *path);
+   if (!summary)
+   {
+      _status = "Could not export the asset: " + summary.error();
+      context.log.add(LogWindow::Level::Error, _status);
+      return;
+   }
+   const auto seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+   _status = "Exported " + path->filename().string() + ": " + std::to_string(summary->triangles) + " triangles, " +
+             std::to_string(summary->chart_count) + " UV pieces, " + std::to_string(_texture_size) + " px maps.";
+   context.log.add(LogWindow::Level::Info, _status + " (" + std::to_string(static_cast<int>(seconds + 0.5)) + " s)");
+#else
+   (void)context;
+#endif
+}
+
 void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
 {
    auto& doc = context.document;
@@ -320,6 +351,27 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
             {
                save(context);
             }
+#ifdef HAVE_ASSET_MODULE
+            if (ImGui::Button("Export textured asset..."))
+            {
+               exportAsset(context);
+            }
+            if (ImGui::IsItemHovered())
+            {
+               ImGui::SetTooltip(
+                  "Unwraps this mesh, bakes colour (with sculpt paint), normal, occlusion, roughness, metallic and curvature "
+                  "maps from the model and saves a .glb (one file) or an .obj with PNG maps"
+               );
+            }
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(110);
+            const char* sizes[] = {"512 px", "1024 px", "2048 px", "4096 px"};
+            int size_index = std::clamp(static_cast<int>(std::log2(static_cast<float>(_texture_size))) - 9, 0, 3);
+            if (ImGui::Combo("Map size", &size_index, sizes, 4))
+            {
+               _texture_size = 512 << size_index;
+            }
+#endif
             const auto tris = _result.mesh->faces.size() - _result.quads;
             const auto runtime = tris + 2 * _result.quads;
             ImGui::Text("Quads %zu    Triangles %zu    Runtime %zu / %d", _result.quads, tris, runtime, _budget);
