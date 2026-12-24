@@ -354,3 +354,85 @@ triangles to 12.
 
 Most of the 47 that remain would need a merge that moves the surface by
 more than the local error.
+
+## UV checker and mirrored features
+
+Compares the export the issue started from (the sampled shell from #76, 15,126
+runtime triangles) with main after #190 (14,964). Both meshes are unwrapped
+by the same rule, with `tools/uv_checker.py` in Blender 5.0:
+
+```powershell
+blender --background --factory-startup --python tools/uv_checker.py -- deck.obj --object 1_Steam_Deck --region left_grip -155 -60 -45 -115 0 5 --region right_grip 115 -60 -45 155 0 5 --region cutouts 87 -44 -6 145 52 2 --region left_cutouts -145 -44 -6 -87 52 2 --region front -90 -60 -20 90 -53 1
+```
+
+By default it cuts where a face turns to another side of the model's
+bounding box and at creases over 40 degrees, then unwraps angle based.
+`--method smart --angle 66` uses Smart UV Project instead. The two meshes
+have different edges, so the same rule gives different seams; using the
+very same seams is only possible for two meshes with the same triangles.
+Stretch is the larger over the smaller singular value of each triangle's
+surface-to-UV map (1 keeps a checker square square).
+
+| Checker stretch, p95 (area-weighted mean) | issue start | main |
+| --- | ---: | ---: |
+| Cut at box sides and creases: left grip | 1.152 (1.037) | 1.137 (1.050) |
+| right grip | 1.178 (1.036) | 1.141 (1.033) |
+| right controls (cutouts) | 1.208 (1.014) | 1.194 (1.014) |
+| left controls | 1.161 (1.009) | 1.164 (1.007) |
+| front strip | 1.109 (1.052) | 1.171 (1.054) |
+| whole shell | 1.171 (1.024) | 1.173 (1.066) |
+| Smart UV Project: left / right grip | 1.424 / 1.421 | 1.601 / 1.557 |
+| right / left controls | 1.288 / 1.311 | 1.388 / 1.506 |
+| whole shell | 1.387 | 1.522 |
+
+Charts: 557 -> 660 when cut at box sides and creases, 634 -> 684 with
+Smart UV Project. Flipped UV triangles: 4 -> 5 and 0 -> 0.
+
+With seams and an angle based unwrap the grips and the right controls
+stretch a little less at p95 and the front strip a little more; the whole
+shell is about the same. Smart UV Project stretches main's mesh more:
+it flattens each chart onto one plane, and main has fewer, larger faces
+on the curved grips (1,360 and 1,469 runtime triangles, from 1,469 and
+1,605), so each face leans further from its chart's plane. For textures,
+cut seams and unwrap angle based rather than project.
+
+### Mirrored features
+
+The grips and the trackpads are mirror images of each other on the casing.
+Same settings and regions as above; trackpads are `--region left_pad -128
+-22 -6 -89 22 2` and `--region right_pad 89 -22 -6 128 22 2`.
+
+| Left / right | issue start | main |
+| --- | ---: | ---: |
+| Grip runtime triangles | 1469 / 1605 | 1360 / 1469 |
+| Grip area ratio p95 | 7.79 / 8.40 | 4.89 / 5.43 |
+| Grip mixed ratio p95 | 11.54 / 11.59 | 7.01 / 8.53 |
+| Grip corner error p95 | 43.52 / 40.93 | 35.61 / 34.42 |
+| Grip median turn | 22.21 / 22.61 | 14.88 / 18.00 |
+| Grip vertices with 7+ edges | 90 / 92 | 41 / 76 |
+| Grip thin triangles | 12 / 14 | 4 / 0 |
+| Trackpad runtime triangles | 325 / 337 | 409 / 459 |
+| Trackpad area ratio p95 | 8.71 / 8.78 | 5.43 / 4.92 |
+| Trackpad rim between quads (`tools/deck_rims.py`) | 7.0% / 4.2% | 30.6% / 31.4% |
+
+The trackpads match each other closely on both meshes. The grips got
+more even on both sides, but they no longer match as well as they did:
+the right grip keeps almost twice as many fan vertices as the left one,
+and its rows turn more. That is the next thing to look at for the grips.
+
+### Screen area
+
+The screen pocket's floor is 88 runtime triangles on main (63 before the
+field-aligned casing). Triangles on a flat patch are about its rim
+vertices plus twice its inner vertices; the rim holds about 50 vertices,
+so even an empty floor would take about 48. The inner vertices follow
+the lattice spacing, which grows by at most 0.1 per millimetre from the
+dense rounded edge at the floor's rim. Letting the spacing grow faster
+on flat parts (0.2 to 0.4 per millimetre), or sizing flat parts only by
+that growth, brought the floor to 67-73 triangles at 24,000, but at a
+20,000 budget the same change gave 107-115 instead of 97: the count
+follows small changes elsewhere more than the setting. Sizing the
+lattice by edge lengths instead of face areas made the casing more
+regular (vertices with 7+ edges 476 -> 350, quads 4,429 -> 4,681 at
+24,000) but the floor denser (125) and, at 20,000, raised thin triangles
+from 112 to 189. None of these was kept.
