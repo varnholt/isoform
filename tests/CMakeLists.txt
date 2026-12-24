@@ -12,6 +12,11 @@ if(TARGET asset)
 endif()
 add_test(NAME core_tests COMMAND core_tests)
 
+# The tests below run the command line tool, which a WebAssembly build does not have.
+if(NOT TARGET isoform_cli)
+    return()
+endif()
+
 # Renders a small scene with the command line tool; fails when the view shows nothing. Needs an
 # OpenGL 4.5 driver, provided by Mesa llvmpipe in Linux CI.
 add_test(NAME cli_render
