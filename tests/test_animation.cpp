@@ -149,3 +149,31 @@ TEST_CASE(animatedExportIgnoresTheBoxesOfMovingParts)
    CHECK(with_all == exportShadertoy(scene, library, ShadertoyOptions{}, &still_only));
    CHECK(with_all != exportShadertoy(scene, library, ShadertoyOptions{}));
 }
+
+TEST_CASE(lightsMaterialsAndSwitchesCanBeAnimated)
+{
+   // the editor applies them at the shown time; the export of a scene with a moving, colour-changing light is dumped
+   // so tools/check_glsl.py compiles it
+   const auto library = embeddedLibrary();
+   Scene scene;
+   const int ball = scene.insert(scene.makeShape(*library.find("sphere"), *library.find("union")), root_id, 0);
+   scene.find(ball)->material = {basicMaterial(library, {1, 0, 0}, 0.5f, 0.0f)};
+   const int lamp = scene.insert(scene.makeLight(LightType::Point), root_id, 1);
+   Animation& animation = scene.animation;
+   animation::setKey(animation, ball, "material.0.color", 0.0f, {1, 0, 0}, Interpolation::Linear);
+   animation::setKey(animation, ball, "material.0.color", 2.0f, {0, 0, 1}, Interpolation::Linear);
+   animation::setKey(animation, ball, "shape.base_to_pivot", 0.0f, glm::vec3(0.0f), Interpolation::Linear);
+   animation::setKey(animation, ball, "shape.base_to_pivot", 2.0f, glm::vec3(1.0f), Interpolation::Linear);
+   animation::setKey(animation, lamp, "position", 0.0f, {0, 0, 50}, Interpolation::Linear);
+   animation::setKey(animation, lamp, "position", 2.0f, {50, 0, 50}, Interpolation::Linear);
+   animation::setKey(animation, lamp, "light.color", 2.0f, glm::vec3(0.0f), Interpolation::Linear);
+
+   animation::apply(scene, library, 1.5f);
+   SceneObject& object = *scene.find(ball);
+   CHECK(near(*animation::targetValue(object, "material.0.color", library), {0.25f, 0, 0.75f}));
+   CHECK(animation::targetValue(object, "shape.base_to_pivot", library)->x == 1.0f);  // on from halfway
+   CHECK(near(scene.find(lamp)->light.color, glm::vec3(0.0f)));
+   CHECK(animation::checkTarget(scene, library, lamp, "light.color").empty());
+
+   dumpForValidation("animated_lights_shadertoy.glsl", exportShadertoy(scene, library, ShadertoyOptions{}));
+}

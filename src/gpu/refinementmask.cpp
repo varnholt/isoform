@@ -1,4 +1,5 @@
 #include "gpu/refinementmask.h"
+#include "gpu/glversion.h"
 
 #include "core/embeddedfiles.h"
 #include "gpu/gl.h"
@@ -6,7 +7,6 @@
 
 namespace
 {
-constexpr auto glsl_version = "#version 450\n";
 constexpr GLint marked = 1;
 constexpr GLuint scene_color_unit = 0;
 constexpr GLuint scene_pick_unit = 1;
@@ -19,7 +19,9 @@ constexpr GLsizei fullscreen_triangle_vertices = 3;
 bool RefinementMask::buildProgram(ShaderProgram& program, std::string& error)
 {
    return program.buildGraphics(
-      {glsl_version, embeddedText("shaders/fullscreen.glsl")}, {glsl_version, embeddedText("shaders/refinementmask.glsl")}, error
+      {glversion::glslHeader(), embeddedText("shaders/fullscreen.glsl")},
+      {glversion::glslHeader(), embeddedText("shaders/refinementmask.glsl")},
+      error
    );
 }
 

@@ -50,12 +50,15 @@ std::size_t nodeHash(const NodeInstance& node, const NodeLibrary& library)
    {
       combineVector(seed, point);
    }
+   combine(seed, std::hash<std::string>{}(node.text));
    combine(seed, node.balls.size());
    for (const auto& ball : node.balls)
    {
       combineVector(seed, ball.position);
       combineFloat(seed, ball.radius);
       combine(seed, static_cast<std::size_t>(ball.parent + 1));
+      // the pose swings the children about the ball, e.g. the timeline bends an arm (#163)
+      combineVector(seed, ball.rotation_degrees);
    }
    if (const auto* type = library.find(node.type_id))
    {
@@ -447,6 +450,25 @@ CellBuffers SceneBounds::spareBuffers()
 const ObjectBoundsMap& SceneBounds::objectBounds() const
 {
    return _all;
+}
+
+ObjectBoundsMap SceneBounds::currentBounds(const Scene& scene, const NodeLibrary& library) const
+{
+   std::vector<Visit> visits;
+   visit(scene.root(), library, 0, false, visits);
+   ObjectBoundsMap result;
+   for (const auto& [id, signature, from_members] : visits)
+   {
+      // a group's box made up from its members' boxes alone has no signature and is left out: the members' boxes
+      // still let the far ones be skipped
+      const auto known = _signatures.find(id);
+      const auto box = _all.find(id);
+      if ((known != _signatures.end()) && (known->second == signature) && (box != _all.end()))
+      {
+         result.insert(*box);
+      }
+   }
+   return result;
 }
 
 std::optional<Bounds> SceneBounds::boundsOf(int id) const

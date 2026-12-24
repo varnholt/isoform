@@ -1,8 +1,15 @@
 # Every tests/*.cpp file is part of the test program; tests/check.h holds the tiny check macros.
 # tests/contourfield.h samples a field the way the editor does, for several tests.
 file(GLOB TEST_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp)
+# the asset module (UV unwrap) is tested when its folder is part of the tree
+if(NOT TARGET asset)
+    list(FILTER TEST_SOURCES EXCLUDE REGEX "test_uvunwrap")
+endif()
 add_executable(core_tests ${TEST_SOURCES} check.h contourfield.h)
 target_link_libraries(core_tests PRIVATE core)
+if(TARGET asset)
+    target_link_libraries(core_tests PRIVATE asset)
+endif()
 add_test(NAME core_tests COMMAND core_tests)
 
 # Renders a small scene with the command line tool; fails when the view shows nothing. Needs an
@@ -10,3 +17,14 @@ add_test(NAME core_tests COMMAND core_tests)
 add_test(NAME cli_render
          COMMAND isoform_cli render ${PROJECT_SOURCE_DIR}/examples/sample_scene.isoform --out
                  ${CMAKE_CURRENT_BINARY_DIR}/cli_render --views front --size 64)
+
+# Exports with the example plugin's PLY format; fails when the plugin does not load or writes
+# nothing.
+if(BUILD_EXAMPLE_PLUGINS)
+    add_test(
+        NAME cli_plugin_export
+        COMMAND
+            isoform_cli export ${PROJECT_SOURCE_DIR}/examples/sample_scene.isoform --format
+            ply_points --plugins $<TARGET_FILE_DIR:isoform>/plugins --out
+            ${CMAKE_CURRENT_BINARY_DIR}/plugin_export.ply --resolution 2)
+endif()

@@ -194,7 +194,10 @@ at 0 s, so the change plays from the start. A change without a key is lost when 
 as in 3ds Max with Auto Key off. Delete key removes the selected object's keys at the shown time.
 The list next to it picks how the object moves between keys: smooth eases in and out, linear keeps
 an even speed, step jumps. Length and Loop set how long the animation runs and whether it starts
-again. Keys are saved in the scene file.
+again. Keys are saved in the scene file. Material values (colour, roughness, ...), on/off switches
+(they flip halfway between keys) and a light's place, turn and colour can be keyed too; the
+Shadertoy export plays all of them. `examples/light_orbit.isoform` and
+`examples/material_switches.isoform` show this.
 
 A Skeleton can be posed. In Edit balls, switch to Pose and drag a ball: it swings about its parent,
 and everything hanging from it follows. The ball list shows the picked ball's Joint turn, and Clear
@@ -233,6 +236,11 @@ writes the shader.
   with a rounding radius (0 is sharp). A rounded corner's arc lies inside the corner and does not reach
   the point. Edit points draws the outline the surface follows as a bright line, the points' polygon
   thin. For Revolve, x is the distance from the axis and y the height.
+- **Text.** The Text profile writes its text in Inter Bold (an open font built into Isoform), with the
+  letter height of the capitals, extra spacing and left, centred or right alignment. Type the text in the
+  Modify panel; a new line starts a second line. Letters with holes (A, o, 8) come out right, and with
+  Extrude on the stack the text is solid and exports to STL like any other shape. In a scene file it is
+  `{"type": "text", "values": {"text": "Isoform", "size": 10}}`, so scripts and agents can write it too.
 - **Profile plane.** A profile is drawn on XY (flat), XZ (upright, as the Front view shows it) or YZ
   (upright, as the Left view shows it): "Draw on" in the Create panel for new ones, "Profile plane" in
   the Modify panel's transform for existing ones. It sets the rotation. Extrude grows from the plane,
@@ -256,7 +264,11 @@ The arrows at the window edges hide and restore the side panels. View > Reset La
 the default arrangement.
 
 In the Outline point list, pick an anchor and choose **Bezier to next point**. Drag the two blue
-handles in the viewport. Each cubic uses 24 straight segments for both display and distance
+handles in the viewport. **Tangent handles** (in the point list and in the Edit points options) gives
+the picked point two round handles in line, like a Bezier vertex in 3ds Max: drag one to bend the
+outline there and the other turns with it while the point is Smooth. Untick Smooth to move them
+separately for a corner; moving the point carries its handles along. **Remove handles** makes it a
+corner again. Each cubic uses 24 straight segments for both display and distance
 measurements. The handles count toward the 32-point limit. A single remaining handle gives a
 quadratic curve.
 
@@ -386,6 +398,7 @@ draws the scene from data they currently make adding an object slower (#137), so
 - `src/core` - scene, node library, shader generation, meshing, exporters (no window, no GPU)
 - `src/gpu` - OpenGL loader, viewport raymarcher, volume sampler
 - `src/editor` - the program (Dear ImGui)
+- `src/plugins` - the C interface for compiled plugins and their loader
 - `library` - built-in nodes, compiled into the program
 - `shaders` - renderer code shared by the viewport and the Shadertoy export
 - `tests` - core tests

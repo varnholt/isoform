@@ -11,10 +11,13 @@ add_executable(
     nodelisting.h
     offscreencontext.cpp
     offscreencontext.h
+    plugincommands.cpp
+    plugincommands.h
     sceneviews.cpp
     sceneviews.h
     shadowboxcommand.cpp
     shadowboxcommand.h)
 # stb_image_write ships with GLFW
 target_include_directories(isoform_cli PRIVATE ${glfw_SOURCE_DIR}/deps)
-target_link_libraries(isoform_cli PRIVATE gpu fast_gpu)
+# asset: the UV unwrap of export-asset
+target_link_libraries(isoform_cli PRIVATE gpu fast_gpu asset plugins)

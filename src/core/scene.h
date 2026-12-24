@@ -22,6 +22,7 @@ struct NodeInstance
    bool enabled = true;              //!< a disabled modifier is skipped, like the light bulb in a 3ds Max stack
    std::vector<glm::vec3> points;    //!< the points parameter's list, if the type has one: x, y, corner rounding (mm; -1: smooth)
    std::vector<SkeletonBall> balls;  //!< the balls parameter's tree, if the type has one (a Skeleton shape)
+   std::string text;                 //!< the text parameter's text, if the type has one (UTF-8, \n starts a new line)
 
    /// \brief creates an instance with the type's default values.
    static NodeInstance fromType(const NodeType& type);

@@ -1,5 +1,6 @@
 #include "gpu/viewportrenderer.h"
 #include "gpu/frametimings.h"
+#include "gpu/glversion.h"
 #include "gpu/gpufence.h"
 #include "gpu/gputimer.h"
 
@@ -27,7 +28,6 @@
 
 namespace
 {
-constexpr auto glsl_version = "#version 450\n";
 
 // NVIDIA's compiler inlines every function by default. For some programs that takes a minute or more (seven plain
 // shapes: 28 s, or 71 s with group tables), and for a scene of a few hundred parts it once built a wrong program whose
@@ -37,7 +37,7 @@ constexpr auto glsl_version = "#version 450\n";
 // With inlining off, that compiler also gets the built-in step() wrong: the Steam Deck screen lost its stars, mountains
 // and planet ring (#131). The scene code calls a plain replacement instead, under the same name.
 constexpr auto scene_glsl_header =
-   "#version 450\n#pragma optionNV(inline none)\n"
+   "#pragma optionNV(inline none)\n"
    "float scene_step(float edge, float x) { return x < edge ? 0.0 : 1.0; }\n"
    "vec2 scene_step(vec2 edge, vec2 x) { return vec2(scene_step(edge.x, x.x), scene_step(edge.y, x.y)); }\n"
    "vec3 scene_step(vec3 edge, vec3 x) { return vec3(scene_step(edge.xy, x.xy), scene_step(edge.z, x.z)); }\n"
@@ -155,8 +155,9 @@ void startSceneBuild(ProgramBuild& build, const std::string& code)
    const auto viewport_main = embeddedText("shaders/viewport.glsl");
    const auto fullscreen = embeddedText("shaders/fullscreen.glsl");
    build.startGraphics(
-      {glsl_version, fullscreen},
-      {scene_glsl_header,
+      {glversion::glslHeader(), fullscreen},
+      {glversion::glslHeader(),
+       scene_glsl_header,
        scene_code_line,
        code,
        baked_distance_line,
@@ -661,14 +662,16 @@ bool ViewportRenderer::initialize(std::string& error, bool background, Output ou
 
    glCreateBuffers(1, &_impl->wire_buffer);
    if (!_impl->wire_program.buildGraphics(
-          {glsl_version, embeddedText("shaders/wirevertex.glsl")}, {glsl_version, embeddedText("shaders/wirefragment.glsl")}, error
+          {glversion::glslHeader(), embeddedText("shaders/wirevertex.glsl")},
+          {glversion::glslHeader(), embeddedText("shaders/wirefragment.glsl")},
+          error
        ))
    {
       return false;
    }
    const auto fullscreen = embeddedText("shaders/fullscreen.glsl");
    const auto composite = embeddedText("shaders/viewportcomposite.glsl");
-   if (!_impl->composite_program.buildGraphics({glsl_version, fullscreen}, {glsl_version, composite}, error))
+   if (!_impl->composite_program.buildGraphics({glversion::glslHeader(), fullscreen}, {glversion::glslHeader(), composite}, error))
    {
       return false;
    }

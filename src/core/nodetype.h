@@ -92,6 +92,9 @@ struct NodeType
    /// \brief returns the index of the points parameter (there is at most one) or -1.
    int pointListIndex() const;
 
+   /// \brief returns the index of the text parameter, or -1 when the type has none.
+   int textIndex() const;
+
    /// \brief returns the index of the balls parameter (there is at most one) or -1.
    int ballListIndex() const;
 };

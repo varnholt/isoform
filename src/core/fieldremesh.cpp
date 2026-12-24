@@ -959,45 +959,38 @@ private:
             }
             const auto f = s.faces[t];
             const auto& p = s.p;
-            if (quality(p[f[0]], p[f[1]], p[f[2]]) > minimumQuality)
+            if (!thin(p[f[0]], p[f[1]], p[f[2]]))
             {
                continue;
             }
             // Turn the longest edge if both new triangles are better.
             int longest = 0, shortest = 0;
+            const auto length = [&](int i) { return glm::distance(p[f[i]], p[f[(i + 1) % 3]]); };
             for (int k = 1; k < 3; ++k)
             {
-               const auto length = [&](int i) { return glm::distance(p[f[i]], p[f[(i + 1) % 3]]); };
                longest = length(k) > length(longest) ? k : longest;
                shortest = length(k) < length(shortest) ? k : shortest;
             }
-            const Id a = f[longest], b = f[(longest + 1) % 3];
-            if (!_feature.contains(key(a, b)) && !(_rows[a] && _rows[b]))
+            if (turnIfBetter(f[longest], f[(longest + 1) % 3]))
             {
-               const auto e = s.edge(a, b);
-               const auto nc = e ? s.neighbours(e->c) : std::vector<Id>{};
-               if (e && std::ranges::find(nc, e->d) == nc.end())
-               {
-                  const V before = _field.normals[a] + _field.normals[b];
-                  const float old = std::min(quality(p[a], p[b], p[e->c]), quality(p[b], p[a], p[e->d]));
-                  if (acceptable(p[e->c], p[e->d], p[b], before, old) && acceptable(p[e->d], p[e->c], p[a], before, old) &&
-                      std::min(quality(p[e->c], p[e->d], p[b]), quality(p[e->d], p[e->c], p[a])) > old)
-                  {
-                     s.flip(a, b, *e);
-                     ++fixedCount;
-                     continue;
-                  }
-               }
+               ++fixedCount;
+               continue;
             }
             // Otherwise merge the shortest edge into its locked or first end.
+            // Where the lattice meets a denser feature line, the short edge
+            // lies on the line: merge along its straight stretch.
             Id i = f[shortest], j = f[(shortest + 1) % 3];
+            if (!free(i) && !free(j))
+            {
+               if (mergeAlongFeature(i, j) || mergeAlongFeature(j, i))
+               {
+                  ++fixedCount;
+               }
+               continue;
+            }
             if (!free(j))
             {
                std::swap(i, j);
-            }
-            if (!free(j))
-            {
-               continue;
             }
             const auto e = s.edge(i, j);
             const auto ni = s.neighbours(i);
@@ -1023,6 +1016,67 @@ private:
             break;
          }
       }
+   }
+
+   // Turns the edge a-b, unless it is on a feature line or between rows, if
+   // both new triangles are better than the worse of the two old ones.
+   bool turnIfBetter(Id a, Id b)
+   {
+      auto& s = _surface;
+      const auto& p = s.p;
+      if (_feature.contains(key(a, b)) || (_rows[a] && _rows[b]))
+      {
+         return false;
+      }
+      const auto e = s.edge(a, b);
+      const auto nc = e ? s.neighbours(e->c) : std::vector<Id>{};
+      if (!e || std::ranges::find(nc, e->d) != nc.end())
+      {
+         return false;
+      }
+      const V before = _field.normals[a] + _field.normals[b];
+      const float old = std::min(quality(p[a], p[b], p[e->c]), quality(p[b], p[a], p[e->d]));
+      if (!acceptable(p[e->c], p[e->d], p[b], before, old) || !acceptable(p[e->d], p[e->c], p[a], before, old) ||
+          std::min(quality(p[e->c], p[e->d], p[b]), quality(p[e->d], p[e->c], p[a])) <= old)
+      {
+         return false;
+      }
+      s.flip(a, b, *e);
+      return true;
+   }
+
+   // Thin as the quality report counts it: the longest edge is long compared
+   // with the height across it.
+   static bool thin(V a, V b, V c)
+   {
+      const auto square = [](V d) { return glm::dot(d, d); };
+      const float longest = std::max({square(b - a), square(c - b), square(a - c)});
+      return quality(a, b, c) <= minimumQuality || longest > 10.f * glm::length(glm::cross(b - a, c - a));
+   }
+
+   // Merges feature line vertex `j` into its neighbour `i` along a straight
+   // stretch of the line, if no face folds.
+   bool mergeAlongFeature(Id i, Id j)
+   {
+      auto& s = _surface;
+      const auto along = alongFeature(j, i);
+      const auto e = along ? s.edge(i, j) : std::nullopt;
+      if (!e)
+      {
+         return false;
+      }
+      const auto ni = s.neighbours(i);
+      const auto nj = s.neighbours(j);
+      if (std::ranges::count_if(ni, [&](Id w) { return std::ranges::find(nj, w) != nj.end(); }) != 2 || !movable(j, s.p[i], i, s.p[i]))
+      {
+         return false;
+      }
+      s.collapse(i, j, *e);
+      _feature.erase(key(i, j));
+      _feature.erase(key(j, *along));
+      _feature.insert(key(i, *along));
+      ++_report.collapses;
+      return true;
    }
 
    static bool joinsNeighbours(std::pair<int, int> step)

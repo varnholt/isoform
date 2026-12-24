@@ -172,21 +172,20 @@ void ViewportPanel::updateScene(EditorContext& context, bool gizmo_changed)
       }
       _scene_revision = context.document.revision();
       _scene_generation = context.document.generation();
-      // The gizmo runs after this frame's measurements. Keep the live shader layout
-      // but disable culling until the moved objects have fresh boxes.
+      // The gizmo runs after this frame's measurements, so the moved objects' boxes are stale: leave them and their
+      // groups' out until they are measured again, but keep skipping everything else. Without any boxes every pixel
+      // computes every part, and a big model like the toy plane then runs past the time after which Windows resets
+      // the graphics driver (#166).
       _waiting_for_bounds = _bounds && (gizmo_changed || !_bounds->isComplete());
       // An opened scene shows only the grid until every object is measured. Without boxes every pixel computes every
       // part, and one frame of a big model then runs past the time after which Windows resets the graphics driver.
       _measuring_opened_scene = _measuring_opened_scene && _bounds && !_bounds->isComplete();
       static const Scene nothing;
-      const ObjectBoundsMap empty;
-      const auto* boxes = _bounds ? &_bounds->objectBounds() : nullptr;
+      const ObjectBoundsMap current =
+         (_bounds && gizmo_changed) ? _bounds->currentBounds(context.document.scene(), context.library) : ObjectBoundsMap{};
+      const auto* boxes = _bounds ? (gizmo_changed ? &current : &_bounds->objectBounds()) : nullptr;
       const GeneratedScene generated = generateSceneCode(
-         _measuring_opened_scene ? nothing : context.document.scene(),
-         context.library,
-         ParameterBinding::Live,
-         gizmo_changed && boxes ? &empty : boxes,
-         GroupLayout::Editing
+         _measuring_opened_scene ? nothing : context.document.scene(), context.library, ParameterBinding::Live, boxes, GroupLayout::Editing
       );
       _generator_errors = joined(generated.errors);
       if (!generated.warnings.empty())
