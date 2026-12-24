@@ -14,6 +14,7 @@
 #include <memory>
 #include <string>
 
+#include "editor/browserfiles.h"
 #include "editor/editor.h"
 #include "editor/settings.h"
 #include "editor/snapshot.h"
@@ -182,7 +183,22 @@ int main(int argc, char** argv)
    // The browser drives the frames from its animation callback, and the page never tears the editor down: the call
    // below does not return, so nothing on this stack may be needed later.
    static FrameLoop loop{*editor_owner.release(), snapshot, window};
-   emscripten_set_main_loop_arg([](void* state) { runFrame(*static_cast<FrameLoop*>(state)); }, &loop, 0, true);
+   std::filesystem::create_directories(browserfiles::downloadFolder());
+   emscripten_set_main_loop_arg(
+      [](void* state)
+      {
+         auto& frame_loop = *static_cast<FrameLoop*>(state);
+         runFrame(frame_loop);
+         browserfiles::offerSavedFiles();
+         if (const auto picked = browserfiles::takePickedFile(FileKind::Scene))
+         {
+            frame_loop.editor.openScene(*picked);
+         }
+      },
+      &loop,
+      0,
+      true
+   );
 #else
    FrameLoop loop{editor, snapshot, window};
    while (!editor.shouldQuit() && runFrame(loop))

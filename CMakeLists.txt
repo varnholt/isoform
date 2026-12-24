@@ -82,8 +82,12 @@ FetchContent_Declare(
 if(EMSCRIPTEN)
     # The browser build (emcmake cmake, issue #150): GLFW and WebGL 2 come with Emscripten. Scene
     # files report parse errors as exceptions; meshing needs more than the default heap and stack.
-    add_compile_options(-fwasm-exceptions)
-    add_link_options(-fwasm-exceptions -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=8MB)
+    # Background work runs on Web Workers, which needs a page served cross-origin isolated (see
+    # web/). Workers are started ahead, as the page cannot wait for one to start.
+    add_compile_options(-fwasm-exceptions -pthread)
+    add_link_options(
+        -fwasm-exceptions -pthread -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=8MB
+        -sDEFAULT_PTHREAD_STACK_SIZE=2MB -sPTHREAD_POOL_SIZE=navigator.hardwareConcurrency+4)
     FetchContent_MakeAvailable(
         stb
         nlohmann_json

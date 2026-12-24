@@ -43,11 +43,36 @@ jobs:
         run: |
           mkdir isoform-web
           cp build-wasm/src/editor/isoform.html isoform-web/index.html
-          cp build-wasm/src/editor/isoform.js build-wasm/src/editor/isoform.wasm isoform-web/
+          cd build-wasm/src/editor
+          cp isoform.js isoform.wasm isoform.data coi-serviceworker.js ../../../isoform-web/
       - uses: actions/upload-artifact@v4
         with:
           name: browser-page
           path: isoform-web
+
+  pages:
+    # publishes the browser page of main on GitHub Pages once the repository variable
+    # PUBLISH_BROWSER_PAGE is true (and Pages is set to deploy from GitHub Actions)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PUBLISH_BROWSER_PAGE == 'true'
+    needs: wasm
+    runs-on: ubuntu-latest
+    concurrency: pages
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: browser-page
+          path: page
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: page
+      - id: deploy
+        uses: actions/deploy-pages@v4
 
   build:
     strategy:

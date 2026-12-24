@@ -8,11 +8,28 @@
 #include <vector>
 
 #include "editor/scenecommands.h"
+#include "editor/settings.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
 
 namespace
 {
+// the example scenes shipped next to the program (the browser build has them built in)
+std::vector<std::filesystem::path> exampleScenes()
+{
+   std::vector<std::filesystem::path> scenes;
+   std::error_code error;
+   for (const auto& entry : std::filesystem::directory_iterator(programFolder() / "examples", error))
+   {
+      if (entry.is_regular_file() && (entry.path().extension() == ".isoform"))
+      {
+         scenes.push_back(entry.path());
+      }
+   }
+   std::ranges::sort(scenes);
+   return scenes;
+}
+
 // The menu an extension item belongs to: the part of its path before the first slash.
 std::string menuOf(const MenuItemExtension& item)
 {
@@ -143,6 +160,18 @@ std::optional<std::filesystem::path> MainMenu::draw(EditorContext& context, bool
          for (const auto& path : context.settings.recent_files)
          {
             const std::u8string text = path.u8string();
+            if (ImGui::MenuItem(reinterpret_cast<const char*>(text.c_str())))
+            {
+               recent_choice = path;
+            }
+         }
+         ImGui::EndMenu();
+      }
+      if (const auto examples = exampleScenes(); !examples.empty() && ImGui::BeginMenu("      Open Example"))
+      {
+         for (const auto& path : examples)
+         {
+            const std::u8string text = path.stem().u8string();
             if (ImGui::MenuItem(reinterpret_cast<const char*>(text.c_str())))
             {
                recent_choice = path;
