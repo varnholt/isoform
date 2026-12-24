@@ -13,6 +13,9 @@
 <body>
 <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
 <div id="status">Loading Isoform...</div>
+<!-- Isoform works in the background on Web Workers, which share memory only on a cross-origin isolated
+     page. Hosts that cannot send those headers (GitHub Pages) get them from this service worker. -->
+<script src="coi-serviceworker.js"></script>
 <script>
   var Module = {
     canvas: document.getElementById('canvas'),
@@ -25,6 +28,9 @@
       Module.setStatus('Isoform stopped: ' + what);
     }
   };
+  if (!document.createElement('canvas').getContext('webgl2')) {
+    Module.setStatus('Isoform needs a browser with WebGL 2.');
+  }
 </script>
 {{{ SCRIPT }}}
 </body>
