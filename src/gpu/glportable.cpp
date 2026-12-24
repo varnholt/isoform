@@ -748,11 +748,14 @@ void GL_LOADER_CALL createFramebuffers(GLsizei count, GLuint* framebuffers)
    }
 }
 
+// attaches through the draw binding: Chrome drops the draw buffers that had no image when they were set, and takes
+// them up again only when an image is attached there. Attached through the read binding, a framebuffer whose draw
+// buffers were set first silently draws nothing.
 void GL_LOADER_CALL namedFramebufferTexture(GLuint framebuffer, GLenum attachment, GLuint texture, GLint level)
 {
-   FramebufferBinding keep(GL_READ_FRAMEBUFFER, GL_READ_FRAMEBUFFER_BINDING);
-   glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
-   attachTexture(GL_READ_FRAMEBUFFER, attachment, texture, level);
+   FramebufferBinding keep(GL_DRAW_FRAMEBUFFER, GL_DRAW_FRAMEBUFFER_BINDING);
+   glBindFramebuffer(GL_DRAW_FRAMEBUFFER, framebuffer);
+   attachTexture(GL_DRAW_FRAMEBUFFER, attachment, texture, level);
 }
 
 void GL_LOADER_CALL namedFramebufferDrawBuffers(GLuint framebuffer, GLsizei count, const GLenum* buffers)
