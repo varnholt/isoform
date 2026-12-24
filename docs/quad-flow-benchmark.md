@@ -329,29 +329,28 @@ Same settings and regions. After the last relaxation pass Quad Flow now
 goes over every thin triangle (the report's rule) once more: it turns the
 longest edge where the two triangles on it are within 20 degrees of each
 other, or else merges the shortest edge where that moves the surface less
-than the local error. A change is kept only if no face folds, no triangle
-becomes thin that was not, and every changed edge stays within the local
-error of the sampled surface. Merging lowers the triangle count a little;
-nothing is added. Image: `docs/images/quad_flow_thin_top_right_controls.png`,
-before on the left.
+than the local error. A change is kept only if no face folds, fewer
+triangles around it are thin, and no changed edge strays farther from the
+sampled surface than the local error or than the edge it replaces. Merging
+lowers the triangle count a little; nothing is added. Image:
+`docs/images/quad_flow_thin_top_right_controls.png`, before on the left.
 
 | Whole sampled mesh | before | now |
 | --- | ---: | ---: |
-| Thin triangles | 139 | 74 |
-| Runtime triangles (sampled / assembly) | 15,064 / 23,544 | 14,996 / 23,476 |
+| Thin triangles | 139 | 47 |
+| Runtime triangles (sampled / assembly) | 15,064 / 23,544 | 14,964 / 23,444 |
 | Quads | 4,444 | 4,429 |
-| Area ratio p95 | 5.70 | 5.61 |
-| Mixed ratio p95 | 7.87 | 7.79 |
+| Area ratio p95 | 5.70 | 5.55 |
+| Mixed ratio p95 | 7.87 | 7.77 |
 | Corner error p95 | 37.45 | 37.45 |
-| Vertices with 7+ / 9+ edges | 472 / 27 | 479 / 25 |
-| Thin triangles: cutouts / left grip / right grip / front | 27 / 13 / 6 / 8 | 16 / 6 / 2 / 7 |
+| Vertices with 7+ / 9+ edges | 472 / 27 | 476 / 22 |
+| Thin triangles: cutouts / left grip / right grip / front | 27 / 13 / 6 / 8 | 13 / 4 / 0 / 4 |
 | Rims (tools/deck_rims.py) | | unchanged, B well 60.8% -> 64.5% with one quad |
 
 Both meshes are closed with every edge used once in each direction. The
-left grip's area ratio p95 went from 4.82 to 5.03. The box with a bore in
+left grip's area ratio p95 went from 4.82 to 4.89. The box with a bore in
 the core tests (0.6 mm cells, 4,000 triangles) goes from 143 thin
-triangles to 10.
+triangles to 12.
 
-Most of the 74 that remain have all three corners on feature lines and two
-or three edges on them: small facets in the bevels around the buttons and
-the grip corners. Turning or merging them would change a feature line.
+Most of the 47 that remain would need a merge that moves the surface by
+more than the local error.

@@ -15,8 +15,8 @@ to this branch as requested. Leave main untouched.
 **Thin triangles after relaxation** - `removeThinTriangles()` in
 `src/core/remesh.cpp` runs after the last relaxation pass: it turns or
 merges away thin triangles within the local error. Deck: thin
-triangles 139 -> 74 (main before the field remesh had 76). Most of the rest
-lie between feature lines in small bevels. Still open: loops that start at
+triangles 139 -> 47 (main before the field remesh had 76). The rest would
+need merges larger than the local error. Still open: loops that start at
 the openings and run into the grips, and a sparser screen area.
 
 **Field-aligned casing (feature/quad-flow-remesh)** - after the rows and

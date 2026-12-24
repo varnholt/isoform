@@ -155,19 +155,17 @@ float planeError(const Mesh& mesh, const Adjacency& adj, Id from, Id to, float e
    return worst;
 }
 
-// Checks a straight span against the sampled surface at every cell along it.
-bool spanFollowsSurface(const DistanceGrid& g, V a, V b, float tolerance)
+// Returns how far a straight span strays from the sampled surface, checked at every cell along it.
+float spanError(const DistanceGrid& g, V a, V b)
 {
+   float worst = 0;
    const int steps = std::max(2, static_cast<int>(std::ceil(glm::distance(a, b) / g.cell_size)));
    for (int i = 1; i < steps; i++)
    {
       const auto s = sampleGrid(g, glm::mix(a, b, float(i) / steps));
-      if (!s || std::abs(s->value) > tolerance)
-      {
-         return false;
-      }
+      worst = std::max(worst, s ? std::abs(s->value) : INFINITY);
    }
-   return true;
+   return worst;
 }
 
 // Check new spans against the sampled surface, including interior points
@@ -176,7 +174,7 @@ bool followsSurface(const Mesh& mesh, const Adjacency& adj, const DistanceGrid& 
 {
    for (auto id : adj.vertices[from].neighbours)
    {
-      if (id != to && !spanFollowsSurface(g, mesh.positions[to], mesh.positions[id], tolerance))
+      if (id != to && spanError(g, mesh.positions[to], mesh.positions[id]) > tolerance)
       {
          return false;
       }
@@ -935,8 +933,10 @@ bool thinTriangle(V a, V b, V c)
 // One pass over the thin triangles of a mesh: each either turns its longest
 // edge, where the two triangles on it are nearly flat, or merges its shortest
 // edge, where that moves the surface less than the deviation. A change is
-// kept only if it folds nothing and leaves no new thin triangle. Changes in
-// one pass touch disjoint neighbourhoods, so the adjacency stays valid.
+// kept only if it folds nothing, leaves fewer thin triangles and no edge
+// strays farther from the surface than the deviation or than it did before.
+// Changes in one pass touch disjoint neighbourhoods, so the adjacency stays
+// valid.
 class ThinTrianglePass
 {
 public:
@@ -1031,7 +1031,8 @@ private:
    }
 
    // Turns the longest edge a-b of t into c-d if both new triangles are better,
-   // not thin, and nearly flat with the old ones.
+   // not thin, and nearly flat with the old ones, and c-d follows the surface
+   // as well as a-b did.
    bool turnLongestEdge(size_t t)
    {
       const int k = edgeBy(t, true);
@@ -1057,7 +1058,7 @@ private:
       const float before = std::min(triangleQuality(at(a), at(b), at(c)), triangleQuality(at(b), at(a), at(d)));
       if (_blocked[d] || glm::dot(n, _adj.normals[u]) < _flat || std::ranges::find(ring, d) != ring.end() || !keeps(at(c), at(a), at(d)) ||
           !keeps(at(d), at(b), at(c)) || std::min(triangleQuality(at(c), at(a), at(d)), triangleQuality(at(d), at(b), at(c))) <= before ||
-          !spanFollowsSurface(_g, at(c), at(d), _deviation))
+          spanError(_g, at(c), at(d)) > std::max(_deviation, spanError(_g, at(a), at(b))))
       {
          return false;
       }
@@ -1095,7 +1096,7 @@ private:
    }
 
    // Moving `from` onto `to` stays within the deviation, folds nothing and
-   // makes no triangle thin that was not.
+   // leaves fewer thin triangles around it than before.
    bool merges(Id from, Id to) const
    {
       if ((glm::distance(at(from), at(to)) > _deviation && planeError(_m, _adj, from, to, _deviation) > _deviation) ||
@@ -1103,18 +1104,21 @@ private:
       {
          return false;
       }
+      int before = 0, after = 0;
       for (size_t f : _adj.vertices[from].faces)
       {
          const Id* v = _m.indices.data() + 3 * f;
          const auto moved = [&](Id x) { return x == from ? at(to) : at(x); };
-         if (std::find(v, v + 3, to) == v + 3 && !thin(f) && thinTriangle(moved(v[0]), moved(v[1]), moved(v[2])))
-         {
-            return false;
-         }
+         before += thin(f);
+         after += std::find(v, v + 3, to) == v + 3 && thinTriangle(moved(v[0]), moved(v[1]), moved(v[2]));
       }
-      return std::ranges::all_of(
-         _adj.vertices[from].neighbours, [&](Id w) { return w == to || spanFollowsSurface(_g, at(to), at(w), _deviation); }
-      );
+      // Each edge that moves strays from the surface no more than the local
+      // error, or than it did before.
+      return after < before &&
+             std::ranges::all_of(
+                _adj.vertices[from].neighbours,
+                [&](Id w) { return w == to || spanError(_g, at(to), at(w)) <= std::max(_deviation, spanError(_g, at(from), at(w))); }
+             );
    }
 };
 
