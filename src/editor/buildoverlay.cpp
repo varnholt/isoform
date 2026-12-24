@@ -100,6 +100,17 @@ void buildoverlay::draw(const SceneBuildProgress& progress, const glm::vec2& ori
    {
       return;
    }
+   if (progress.showing_draft)
+   {
+      // the draft is a usable view: only a quiet note at the bottom, nothing over the model
+      char note[96];
+      std::snprintf(note, sizeof(note), "Draft view, full shader compiling...  %d s", static_cast<int>(progress.seconds));
+      const float padding = theme::px(box_padding);
+      ImGui::GetWindowDrawList()->AddText(
+         {origin.x + padding, origin.y + size.y - padding - ImGui::GetTextLineHeight()}, ImGui::GetColorU32(theme::text_dim), note
+      );
+      return;
+   }
    char text[64];
    std::snprintf(text, sizeof(text), "Compiling shaders...  %d s", static_cast<int>(progress.seconds));
    char detail[64];

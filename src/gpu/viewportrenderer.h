@@ -77,6 +77,7 @@ struct SceneBuildProgress
    float seconds = 0.0f;                   //!< since the build was asked for, or since it started
    std::optional<float> expected_seconds;  //!< from an earlier build of a similar size
    bool showing_previous = false;          //!< the last scene is drawn until the new one is ready; otherwise only the grid
+   bool showing_draft = false;             //!< a quick draft of the new scene is drawn until the full program is ready
 };
 
 /// share of wrongly shaded pixels above which a scene counts as broken: a few stray pixels (a ray starting inside a
@@ -108,6 +109,11 @@ public:
    /// \param keep_previous false draws only the grid until the new program is ready, e.g. after opening another file
    /// \return false when this code already failed to compile (see compileError); it is not built again
    bool requestScene(const GeneratedScene& scene, bool keep_previous);
+
+   /// \brief while a program builds in the background (requestScene), also builds a quicker draft of the same scene and
+   /// draws it until the full program is ready. Ignored when nothing builds. The draft follows the latest call: its
+   /// values are uploaded when its code is the one drawn already.
+   void requestDraft(const GeneratedScene& draft);
 
    /// \brief moves the background build along and switches to its program once it is ready.
    /// \return true or false when a build finished in this call, false meaning it failed (see compileError)
