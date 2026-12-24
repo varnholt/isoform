@@ -40,7 +40,7 @@ const char* stageName(GLenum type)
 }
 }  // namespace
 
-ProgramBuild::ProgramBuild(std::stop_token stop) : _stop(std::move(stop))
+ProgramBuild::ProgramBuild(StopToken stop) : _stop(std::move(stop))
 {
 }
 
@@ -194,7 +194,7 @@ void ProgramBuild::applyBindings()
 
 void ProgramBuild::addStage(unsigned int type, const std::vector<std::string_view>& parts)
 {
-   if (_stop.stop_requested())
+   if (_stop.stopRequested())
    {
       return;
    }
@@ -234,7 +234,7 @@ void ProgramBuild::addStage(unsigned int type, const std::vector<std::string_vie
 void ProgramBuild::link(const std::vector<const char*>& feedback)
 {
    // A driver compile cannot be interrupted. Skip the expensive link if the request changed during it.
-   if (_stop.stop_requested())
+   if (_stop.stopRequested())
    {
       return;
    }

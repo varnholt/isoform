@@ -1,11 +1,11 @@
 #ifndef PROGRAMBUILD_H
 #define PROGRAMBUILD_H
 
-#include <stop_token>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
+#include "core/stopflag.h"
 
 class ShaderProgram;
 
@@ -18,7 +18,7 @@ class ProgramBuild
 {
 public:
    ProgramBuild() = default;
-   explicit ProgramBuild(std::stop_token stop);
+   explicit ProgramBuild(StopToken stop);
    ~ProgramBuild();
    ProgramBuild(const ProgramBuild&) = delete;
    ProgramBuild& operator=(const ProgramBuild&) = delete;
@@ -59,7 +59,7 @@ private:
 
    std::vector<Stage> _stages;
    unsigned int _program = 0;
-   std::stop_token _stop;
+   StopToken _stop;
    // the OpenGL 4.1 path's texture units and uniform block bindings, set once the program is linked
    std::vector<std::pair<std::string, int>> _sampler_units;
    std::vector<std::pair<std::string, int>> _block_bindings;
