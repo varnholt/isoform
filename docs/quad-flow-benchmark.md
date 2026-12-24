@@ -322,3 +322,36 @@ merge nor a turn of the long edge is allowed. They sit on the rows around
 the right buttons and the openings, not on the open grid. The next step is
 to let the rows themselves drop a point where a row coarsens next to the
 lattice, instead of cleaning up afterwards.
+
+## Thin triangles after relaxation
+
+Same settings and regions. After the last relaxation pass Quad Flow now
+goes over every thin triangle (the report's rule) once more: it turns the
+longest edge where the two triangles on it are within 20 degrees of each
+other, or else merges the shortest edge where that moves the surface less
+than the local error. A change is kept only if no face folds, no triangle
+becomes thin that was not, and every changed edge stays within the local
+error of the sampled surface. Merging lowers the triangle count a little;
+nothing is added. Image: `docs/images/quad_flow_thin_top_right_controls.png`,
+before on the left.
+
+| Whole sampled mesh | before | now |
+| --- | ---: | ---: |
+| Thin triangles | 139 | 74 |
+| Runtime triangles (sampled / assembly) | 15,064 / 23,544 | 14,996 / 23,476 |
+| Quads | 4,444 | 4,429 |
+| Area ratio p95 | 5.70 | 5.61 |
+| Mixed ratio p95 | 7.87 | 7.79 |
+| Corner error p95 | 37.45 | 37.45 |
+| Vertices with 7+ / 9+ edges | 472 / 27 | 479 / 25 |
+| Thin triangles: cutouts / left grip / right grip / front | 27 / 13 / 6 / 8 | 16 / 6 / 2 / 7 |
+| Rims (tools/deck_rims.py) | | unchanged, B well 60.8% -> 64.5% with one quad |
+
+Both meshes are closed with every edge used once in each direction. The
+left grip's area ratio p95 went from 4.82 to 5.03. The box with a bore in
+the core tests (0.6 mm cells, 4,000 triangles) goes from 143 thin
+triangles to 10.
+
+Most of the 74 that remain have all three corners on feature lines and two
+or three edges on them: small facets in the bevels around the buttons and
+the grip corners. Turning or merging them would change a feature line.

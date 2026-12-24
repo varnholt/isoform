@@ -155,25 +155,30 @@ float planeError(const Mesh& mesh, const Adjacency& adj, Id from, Id to, float e
    return worst;
 }
 
+// Checks a straight span against the sampled surface at every cell along it.
+bool spanFollowsSurface(const DistanceGrid& g, V a, V b, float tolerance)
+{
+   const int steps = std::max(2, static_cast<int>(std::ceil(glm::distance(a, b) / g.cell_size)));
+   for (int i = 1; i < steps; i++)
+   {
+      const auto s = sampleGrid(g, glm::mix(a, b, float(i) / steps));
+      if (!s || std::abs(s->value) > tolerance)
+      {
+         return false;
+      }
+   }
+   return true;
+}
+
 // Check new spans against the sampled surface, including interior points
 // along long edges. The local tangent planes alone can miss a nearby recess.
 bool followsSurface(const Mesh& mesh, const Adjacency& adj, const DistanceGrid& g, Id from, Id to, float tolerance)
 {
    for (auto id : adj.vertices[from].neighbours)
    {
-      if (id == to)
+      if (id != to && !spanFollowsSurface(g, mesh.positions[to], mesh.positions[id], tolerance))
       {
-         continue;
-      }
-      auto a = mesh.positions[to], b = mesh.positions[id];
-      int steps = std::max(2, static_cast<int>(std::ceil(glm::distance(a, b) / g.cell_size)));
-      for (int i = 1; i < steps; i++)
-      {
-         auto s = sampleGrid(g, glm::mix(a, b, float(i) / steps));
-         if (!s || std::abs(s->value) > tolerance)
-         {
-            return false;
-         }
+         return false;
       }
    }
    return true;
@@ -239,6 +244,31 @@ float budgetCost(const Mesh& mesh, const Adjacency& adj, Id from, Id to)
       cost += 4.f * glm::dot(cross, cross) / std::max(1e-12f, glm::dot(other, other));
    }
    return cost;
+}
+
+// Moves every vertex onto its parent (itself if it stays), drops the
+// triangles that collapse and the unused vertices.
+void mergeVertices(Mesh& m, const std::vector<Id>& parent)
+{
+   Mesh result;
+   std::vector<Id> index(m.positions.size());
+   for (Id i = 0; i < m.positions.size(); ++i)
+   {
+      if (parent[i] == i)
+      {
+         index[i] = static_cast<Id>(result.positions.size());
+         result.positions.push_back(m.positions[i]);
+      }
+   }
+   for (size_t t = 0; t < m.indices.size(); t += 3)
+   {
+      const Id a = parent[m.indices[t]], b = parent[m.indices[t + 1]], c = parent[m.indices[t + 2]];
+      if (a != b && b != c && a != c)
+      {
+         result.indices.insert(result.indices.end(), {index[a], index[b], index[c]});
+      }
+   }
+   m = std::move(result);
 }
 
 size_t collapse(Mesh& m, const DistanceGrid& g, RemeshSettings settings, float minimum, bool budgetOnly = false)
@@ -397,29 +427,10 @@ size_t collapse(Mesh& m, const DistanceGrid& g, RemeshSettings settings, float m
       }
       ++count;
    }
-   if (!count)
+   if (count)
    {
-      return 0;
+      mergeVertices(m, parent);
    }
-   Mesh result;
-   std::vector<Id> index(p.size());
-   for (Id i = 0; i < p.size(); ++i)
-   {
-      if (parent[i] == i)
-      {
-         index[i] = static_cast<Id>(result.positions.size());
-         result.positions.push_back(p[i]);
-      }
-   }
-   for (size_t t = 0; t < m.indices.size(); t += 3)
-   {
-      const Id a = parent[m.indices[t]], b = parent[m.indices[t + 1]], c = parent[m.indices[t + 2]];
-      if (a != b && b != c && a != c)
-      {
-         result.indices.insert(result.indices.end(), {index[a], index[b], index[c]});
-      }
-   }
-   m = std::move(result);
    return count;
 }
 
@@ -912,6 +923,218 @@ size_t balanceSpacing(
    return moved;
 }
 
+// Thin as the quality report counts it: the longest edge is more than ten
+// times the height across it.
+bool thinTriangle(V a, V b, V c)
+{
+   const auto square = [](V d) { return glm::dot(d, d); };
+   const float longest = std::max({square(b - a), square(c - b), square(a - c)});
+   return longest > 10.f * glm::length(normal(a, b, c));
+}
+
+// One pass over the thin triangles of a mesh: each either turns its longest
+// edge, where the two triangles on it are nearly flat, or merges its shortest
+// edge, where that moves the surface less than the deviation. A change is
+// kept only if it folds nothing and leaves no new thin triangle. Changes in
+// one pass touch disjoint neighbourhoods, so the adjacency stays valid.
+class ThinTrianglePass
+{
+public:
+   ThinTrianglePass(Mesh& mesh, const DistanceGrid& grid, float angle, float deviation)
+       : _m(mesh),
+         _g(grid),
+         _adj(mesh, angle),
+         _flat(std::cos(glm::radians(std::min(angle, 20.f)))),
+         _deviation(deviation),
+         _parent(mesh.positions.size()),
+         _blocked(mesh.positions.size())
+   {
+      for (Id i = 0; i < _parent.size(); ++i)
+      {
+         _parent[i] = i;
+      }
+      for (size_t t = 0; t < _m.triangleCount(); ++t)
+      {
+         for (int k = 0; k < 3; ++k)
+         {
+            _across[{corner(t, k), corner(t, (k + 1) % 3)}] = t;
+         }
+      }
+   }
+
+   // Returns the number of changes.
+   size_t run()
+   {
+      size_t changes = 0;
+      for (size_t t = 0; t < _m.triangleCount(); ++t)
+      {
+         if (thin(t) && std::ranges::none_of(std::array{0, 1, 2}, [&](int k) { return _blocked[corner(t, k)]; }) &&
+             (turnLongestEdge(t) || mergeShortestEdge(t)))
+         {
+            ++changes;
+         }
+      }
+      if (changes)
+      {
+         mergeVertices(_m, _parent);
+      }
+      return changes;
+   }
+
+private:
+   Mesh& _m;
+   const DistanceGrid& _g;
+   const Adjacency _adj;
+   const float _flat;  // the two triangles on a turned edge differ less than this (cosine)
+   const float _deviation;
+   std::vector<Id> _parent;
+   std::vector<bool> _blocked;                   // vertices whose neighbourhood changed in this pass
+   std::map<std::pair<Id, Id>, size_t> _across;  // the triangle on each directed edge
+
+   Id corner(size_t t, int k) const
+   {
+      return _m.indices[3 * t + k];
+   }
+
+   V at(Id v) const
+   {
+      return _m.positions[v];
+   }
+
+   bool thin(size_t t) const
+   {
+      return thinTriangle(at(corner(t, 0)), at(corner(t, 1)), at(corner(t, 2)));
+   }
+
+   // The edge of t that is longest (or shortest), as its first corner.
+   int edgeBy(size_t t, bool longest) const
+   {
+      const auto length = [&](int k) { return glm::distance(at(corner(t, k)), at(corner(t, (k + 1) % 3))); };
+      int best = 0;
+      for (int k = 1; k < 3; ++k)
+      {
+         best = ((length(k) > length(best)) == longest) ? k : best;
+      }
+      return best;
+   }
+
+   void block(Id a, Id b)
+   {
+      for (Id id : {a, b})
+      {
+         _blocked[id] = true;
+         for (Id v : _adj.vertices[id].neighbours)
+         {
+            _blocked[v] = true;
+         }
+      }
+   }
+
+   // Turns the longest edge a-b of t into c-d if both new triangles are better,
+   // not thin, and nearly flat with the old ones.
+   bool turnLongestEdge(size_t t)
+   {
+      const int k = edgeBy(t, true);
+      const Id a = corner(t, k), b = corner(t, (k + 1) % 3), c = corner(t, (k + 2) % 3);
+      const auto other = _across.find({b, a});
+      if (other == _across.end())
+      {
+         return false;
+      }
+      const size_t u = other->second;
+      Id d = corner(u, 0);
+      for (int i = 0; i < 3; ++i)
+      {
+         d = (corner(u, i) != a && corner(u, i) != b) ? corner(u, i) : d;
+      }
+      const auto& ring = _adj.vertices[c].neighbours;
+      const V n = _adj.normals[t];
+      const auto keeps = [&](V p, V q, V r)
+      {
+         const V m = normal(p, q, r);
+         return glm::dot(m, n) > 0.5f * glm::length(m) && !thinTriangle(p, q, r);
+      };
+      const float before = std::min(triangleQuality(at(a), at(b), at(c)), triangleQuality(at(b), at(a), at(d)));
+      if (_blocked[d] || glm::dot(n, _adj.normals[u]) < _flat || std::ranges::find(ring, d) != ring.end() || !keeps(at(c), at(a), at(d)) ||
+          !keeps(at(d), at(b), at(c)) || std::min(triangleQuality(at(c), at(a), at(d)), triangleQuality(at(d), at(b), at(c))) <= before ||
+          !spanFollowsSurface(_g, at(c), at(d), _deviation))
+      {
+         return false;
+      }
+      std::ranges::copy(std::array{c, a, d}, _m.indices.begin() + 3 * t);
+      std::ranges::copy(std::array{d, b, c}, _m.indices.begin() + 3 * u);
+      block(c, d);
+      block(a, b);
+      return true;
+   }
+
+   // Merges the shortest edge of t, keeping the end where more feature lines meet.
+   bool mergeShortestEdge(size_t t)
+   {
+      const int k = edgeBy(t, false);
+      Id from = corner(t, (k + 1) % 3), to = corner(t, k);
+      if (!linkValid(_m, _adj, from, to))
+      {
+         return false;
+      }
+      if (_adj.vertices[from].creases.size() > _adj.vertices[to].creases.size())
+      {
+         std::swap(from, to);
+      }
+      if (!merges(from, to))
+      {
+         std::swap(from, to);
+         if (!merges(from, to))
+         {
+            return false;
+         }
+      }
+      _parent[from] = to;
+      block(from, to);
+      return true;
+   }
+
+   // Moving `from` onto `to` stays within the deviation, folds nothing and
+   // makes no triangle thin that was not.
+   bool merges(Id from, Id to) const
+   {
+      if ((glm::distance(at(from), at(to)) > _deviation && planeError(_m, _adj, from, to, _deviation) > _deviation) ||
+          !safeMove(_m, _adj, from, to, at(to)))
+      {
+         return false;
+      }
+      for (size_t f : _adj.vertices[from].faces)
+      {
+         const Id* v = _m.indices.data() + 3 * f;
+         const auto moved = [&](Id x) { return x == from ? at(to) : at(x); };
+         if (std::find(v, v + 3, to) == v + 3 && !thin(f) && thinTriangle(moved(v[0]), moved(v[1]), moved(v[2])))
+         {
+            return false;
+         }
+      }
+      return std::ranges::all_of(
+         _adj.vertices[from].neighbours, [&](Id w) { return w == to || spanFollowsSurface(_g, at(to), at(w), _deviation); }
+      );
+   }
+};
+
+// Relaxation leaves a few thin triangles where the grid meets dense feature
+// lines: turn or merge them away. Returns the number of changes.
+size_t removeThinTriangles(Mesh& m, const DistanceGrid& g, float angle, float deviation)
+{
+   size_t changes = 0;
+   for (int pass = 0; pass < 4; ++pass)
+   {
+      const size_t done = ThinTrianglePass(m, g, angle, deviation).run();
+      if (!done)
+      {
+         break;
+      }
+      changes += done;
+   }
+   return changes;
+}
+
 size_t relax(Mesh& m, const DistanceGrid& g, float angle, float deviation)
 {
    const Adjacency adj(m, angle);
@@ -1182,6 +1405,7 @@ std::expected<RemeshResult, std::string> remesh(const DistanceGrid& g, RemeshSet
             moves += balanceSpacing(mesh, g, settings, original, reference, flow, rows);
          }
       }
+      collapses += removeThinTriangles(mesh, g, settings.feature_angle, settings.deviation);
    }
    const bool reached = mesh.triangleCount() <= settings.target_triangles;
    return RemeshResult{std::move(mesh), reached, collapses, moves};
