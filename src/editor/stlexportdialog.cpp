@@ -70,7 +70,7 @@ void StlExportDialog::measure(EditorContext& context, VolumeSampler& sampler)
          return;
       }
    }
-   const GeneratedScene code = generateSceneCode(scene, context.library, ParameterBinding::Baked);
+   const GeneratedScene code = generateSceneCode(scene, context.library, ParameterBinding::Live, nullptr, GroupLayout::Unrolled);
    _bounds = sampler.findBounds(code, surfaceSearchBox(scene), _measure_error);
 }
 
@@ -82,7 +82,8 @@ DistanceGrid StlExportDialog::gridLayout() const
 void StlExportDialog::startExport(EditorContext& context, VolumeSampler& sampler)
 {
    DistanceGrid grid = gridLayout();
-   const GeneratedScene code = generateSceneCode(context.document.scene(), context.library, ParameterBinding::Baked);
+   const GeneratedScene code =
+      generateSceneCode(context.document.scene(), context.library, ParameterBinding::Live, nullptr, GroupLayout::Unrolled);
    std::string error;
    // the GPU measures the grid and the exact surface crossings here; building the mesh runs on a worker
    std::vector<dualcontouring::Crossing> crossings;

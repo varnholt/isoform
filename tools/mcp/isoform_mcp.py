@@ -49,13 +49,18 @@ The outline profile is a closed loop of 3 to 32 points, each [x, y, rounding]. R
   on each side of the profile plane, otherwise it grows along +Z. Revolve uses x as the distance from the Z axis and
   y as the height, so a vase outline is drawn on the x >= 0 side. A profile lies on XY; rotation_degrees [90, 0, 0]
   stands it upright on XZ (extruding towards -Y), [90, 0, -90] on YZ (extruding towards -X).
+  Bezier curves: list indices in "bezier_handles" next to "values" mark entries as handles, not points. Two handles
+  between two points make a cubic edge (each handle sets the direction at the point next to it), one a quadratic.
+  A point with handles on both sides and rounding -1 keeps them in line (a tangent point), e.g. a corner at [20, -20]
+  rounded off by handles: [..., [10, -29, 0], [20, -20, -1], [29, -11, 0], ...] with both handle indices listed.
 add_shadowbox builds a shape from its front, side and top silhouettes (three extruded outlines, intersected).
 A Skeleton ball is [x, y, z, radius, parent] or, posed, [x, y, z, radius, parent, rx, ry, rz]: the rotation (degrees,
   X then Y then Z) turns the balls hanging from it about it, so an arm bends at the elbow ball.
 Animation: "animation": {"duration": 2, "loop": true, "tracks": [{"object": 1, "target": "position",
   "interpolation": "smooth", "keys": [[0, x, y, z], [1.5, x, y, z]]}]}, time in seconds. Targets: position, rotation,
-  scale, shape.<parameter>, operation.<parameter>, modifier.<index>.<parameter> (0 = bottom of the stack), pose.<ball>
-  (ball index from 0). A number parameter's key is [time, value, 0, 0]. Use set_keys rather than writing it by hand;
+  scale, shape.<parameter>, operation.<parameter>, modifier.<index>.<parameter> (0 = bottom of the stack),
+  material.<layer>.<parameter> (0 = base layer), light.color (lights), pose.<ball> (ball index from 0). A number
+  parameter's key is [time, value, 0, 0]; a switch is on while its value is above 0.5. Use set_keys rather than writing it by hand;
   render_scene with time shows a moment, export_shadertoy writes a shader that plays it with iTime.
 Use list_nodes for the node types and their parameters; omitted parameters take their defaults.
 Validate after editing, then render and look at the images."""
@@ -335,7 +340,8 @@ def set_keys(
     """Animates a scene: sets keys on one value of one part and saves the result to out_path.
 
     target: position, rotation, scale (the part's transform), shape.<parameter>, operation.<parameter>,
-    modifier.<index>.<parameter> (index 0 is the bottom of the stack) or pose.<ball> (a Skeleton ball's rotation, which
+    modifier.<index>.<parameter> (index 0 is the bottom of the stack), material.<layer>.<parameter> (layer 0 is the
+    base), light.color (a light's colour; 0 switches it off, above 1 makes it brighter) or pose.<ball> (a Skeleton ball's rotation, which
     turns the balls hanging from it; ball index from 0). keys: [[time, value], ...] for a number or
     [[time, x, y, z], ...] for a vector, time in seconds. interpolation: smooth (default for a new track), linear or
     step. clear removes the part's keys on that target first (all its keys when target is empty).

@@ -9,6 +9,8 @@
 #include <numbers>
 #include <string>
 
+#include <imgui_stdlib.h>
+
 #include "editor/theme.h"
 
 namespace widgets
@@ -396,6 +398,19 @@ bool lengthValue(const char* id, float* millimetres, int components, DisplayUnit
          millimetres[i] = shown[i] * per_unit;
       }
    }
+   return changed;
+}
+
+bool textParameter(const ParameterSpec& spec, std::string& text)
+{
+   constexpr float text_rows = 3.0f;
+   ImGui::PushID(spec.name.c_str());
+   rowLabel(spec.label.empty() ? spec.name.c_str() : spec.label.c_str());
+   const bool changed = ImGui::InputTextMultiline(
+      "##text", &text, {-FLT_MIN, ImGui::GetTextLineHeight() * text_rows + ImGui::GetStyle().FramePadding.y * 2.0f}
+   );
+   tooltip("The text, in the font Inter Bold. Enter starts a new line.");
+   ImGui::PopID();
    return changed;
 }
 

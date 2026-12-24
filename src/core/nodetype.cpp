@@ -112,6 +112,10 @@ std::optional<ParameterType> parseType(std::string_view text)
    {
       return ParameterType::Balls;
    }
+   if (text == "text")
+   {
+      return ParameterType::Text;
+   }
    return std::nullopt;
 }
 
@@ -199,7 +203,7 @@ bool parseParameter(std::string_view text, ParameterSpec& spec, std::string& err
    const auto type = parseType(tokens[1]);
    if (!type)
    {
-      error = "unknown parameter type '" + tokens[1] + "' (expected float, vec2, vec3, bool, points or balls)";
+      error = "unknown parameter type '" + tokens[1] + "' (expected float, vec2, vec3, bool, points, balls or text)";
       return false;
    }
    spec.type = *type;
@@ -221,6 +225,11 @@ bool parseParameter(std::string_view text, ParameterSpec& spec, std::string& err
    {
       const auto& token = tokens[i];
       const auto equals = token.find('=');
+      if ((equals == std::string::npos) && (spec.type == ParameterType::Text))
+      {
+         spec.default_text = token;  // the quoted text a new node starts with
+         continue;
+      }
       if (equals == std::string::npos)
       {
          if (static_cast<int>(defaults.size()) == max_defaults)
@@ -288,6 +297,10 @@ bool parseParameter(std::string_view text, ParameterSpec& spec, std::string& err
    }
 
    const auto default_count = static_cast<int>(defaults.size());
+   if (spec.type == ParameterType::Text)
+   {
+      return true;
+   }
    if (spec.type == ParameterType::Balls)
    {
       // x, y, z, radius and parent index per ball
@@ -384,6 +397,18 @@ int NodeType::ballListIndex() const
    for (auto i = 0u; i < parameters.size(); ++i)
    {
       if (parameters[i].type == ParameterType::Balls)
+      {
+         return static_cast<int>(i);
+      }
+   }
+   return -1;
+}
+
+int NodeType::textIndex() const
+{
+   for (auto i = 0u; i < parameters.size(); ++i)
+   {
+      if (parameters[i].type == ParameterType::Text)
       {
          return static_cast<int>(i);
       }
@@ -525,6 +550,11 @@ std::optional<NodeType> parseNodeType(std::string_view text, NodeKind kind, std:
          if ((spec.type == ParameterType::Points) && (type.pointListIndex() >= 0))
          {
             error = located(origin, line_number, "a node has at most one points parameter");
+            return std::nullopt;
+         }
+         if ((spec.type == ParameterType::Text) && (type.textIndex() >= 0))
+         {
+            error = located(origin, line_number, "a node has at most one text parameter");
             return std::nullopt;
          }
          if ((spec.type == ParameterType::Balls) && (type.ballListIndex() >= 0))

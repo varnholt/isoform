@@ -59,6 +59,10 @@ void rowLabel(const char* label);
 /// \return true when the value changed this frame
 bool parameter(const ParameterSpec& spec, glm::vec3& value, DisplayUnit unit);
 
+/// \brief draws the field for a text parameter: a box for the text, several lines allowed.
+/// \return true when the text changed this frame
+bool textParameter(const ParameterSpec& spec, std::string& text);
+
 /// \brief draws a length field with up to three components; values are millimetres, shown in the display unit.
 /// The arrows step by step_mm, or with 0 by the grid snap (1 mm without snapping).
 bool lengthField(const char* label, float* millimetres, int components, DisplayUnit unit, float min_mm, float max_mm, float step_mm = 0.0f);

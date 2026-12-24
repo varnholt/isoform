@@ -1,4 +1,5 @@
 #include "gpu/programbuild.h"
+#include "gpu/glversion.h"
 
 #include <utility>
 
@@ -75,6 +76,11 @@ void ProgramBuild::startGraphics(const std::vector<std::string_view>& vertex, co
 void ProgramBuild::startCompute(const std::vector<std::string_view>& compute)
 {
    release();
+   // OpenGL 4.1 has no compute shaders: leave the build empty so finish() reports it and the caller falls back
+   if (glversion::isPortable())
+   {
+      return;
+   }
    addStage(GL_COMPUTE_SHADER, compute);
    link();
 }
@@ -101,7 +107,7 @@ bool ProgramBuild::finish(ShaderProgram& program, std::string& log)
    log.clear();
    if (_program == 0)
    {
-      log = "nothing was built";
+      log = glversion::isPortable() ? "compute shaders need OpenGL 4.3 or newer" : "nothing was built";
       return false;
    }
 
