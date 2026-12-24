@@ -6,12 +6,14 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <glm/gtc/matrix_transform.hpp>
 #include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
 #include "core/creationsteps.h"
+#include "core/surfaceframe.h"
 #include "core/units.h"
 #include "editor/autoskeletoncommand.h"
 #include "editor/curvetubetool.h"
@@ -20,6 +22,7 @@
 #include "editor/scenecommands.h"
 #include "editor/skeletonediting.h"
 #include "editor/theme.h"
+#include "editor/widgets.h"
 
 namespace
 {
@@ -30,6 +33,9 @@ constexpr float label_offset = 16.0f;      // label distance from the cursor, so
 constexpr float marker_radius = 4.0f;
 constexpr float line_thickness = 2.0f;
 constexpr float label_background_alpha = 0.75f;
+constexpr float normal_probe_pixels = 3.0f;   // how far apart the surface points are that give the normal under the cursor
+constexpr float depth_jump_factor = 4.0f;     // a neighbour this many times further than the nearest one lies across an edge
+constexpr float marker_normal_share = 0.06f;  // the drawn normal's length, as a share of the distance to the camera
 
 std::optional<glm::vec3> hitPlane(const ViewportInput& input, float plane_z)
 {
@@ -85,6 +91,60 @@ glm::vec3 snapPoint(const EditorContext& context, glm::vec3 point)
    point.x = snapLength(context, point.x);
    point.y = snapLength(context, point.y);
    return point;
+}
+
+/// \brief a point on the surface under the cursor and the surface's outward normal there.
+struct SurfaceHit
+{
+   glm::vec3 position{0.0f};
+   glm::vec3 normal{0.0f, 0.0f, 1.0f};
+};
+
+/// \brief returns the surface point under the cursor with its normal, from the picked points around it.
+std::optional<SurfaceHit> surfaceHit(const ViewportInput& input)
+{
+   if (!input.surface_at)
+   {
+      return std::nullopt;
+   }
+   const auto centre = input.surface_at(input.mouse);
+   if (!centre)
+   {
+      return std::nullopt;
+   }
+   const auto at = [&](float x, float y) { return input.surface_at(input.mouse + glm::vec2(x, y)); };
+   const float probe = theme::px(normal_probe_pixels);
+   const std::array<std::optional<glm::vec3>, 4> around = {at(probe, 0.0f), at(-probe, 0.0f), at(0.0f, -probe), at(0.0f, probe)};
+   float nearest = 0.0f;
+   for (const auto& point : around)
+   {
+      const float distance = point ? glm::length(*point - *centre) : 0.0f;
+      nearest = ((distance > 0.0f) && ((nearest == 0.0f) || (distance < nearest))) ? distance : nearest;
+   }
+   const auto normal = surfaceframe::normalFromNeighbours(
+      *centre, around[0], around[1], around[2], around[3], input.ray_direction, depth_jump_factor * nearest
+   );
+   if (!normal)
+   {
+      return std::nullopt;
+   }
+   return SurfaceHit{*centre, *normal};
+}
+
+/// \brief draws where a shape will sit: a ring on the surface and its normal.
+void drawSurfaceMarker(const ViewportInput& input, ImDrawList& draw, const SurfaceHit& hit)
+{
+   const float length = marker_normal_share * glm::length(hit.position - input.ray_origin);
+   const auto base = toScreen(input, hit.position);
+   const auto tip = toScreen(input, hit.position + hit.normal * length);
+   if (!base || !tip)
+   {
+      return;
+   }
+   const ImU32 color = theme::color(theme::accent);
+   draw.AddCircle(*base, theme::px(marker_radius) * 2.0f, color, 0, theme::px(line_thickness));
+   draw.AddLine(*base, *tip, color, theme::px(line_thickness));
+   draw.AddCircleFilled(*tip, theme::px(marker_radius), color);
 }
 
 /// \brief the parameter targets of a step, with the profile's lift modifier as an extra owner.
@@ -143,6 +203,16 @@ public:
       if (idle())
       {
          _basis = (type->kind == NodeKind::Profile) ? profileplane::basisFor(context.profile_plane) : glm::mat3(1.0f);
+         _on_surface = false;
+         if (input.left_clicked && context.settings.surface_snap)
+         {
+            // AutoGrid: the shape is built on the plane that touches the surface, standing along its normal
+            if (const auto hit = surfaceHit(input))
+            {
+               _basis = surfaceframe::frameFromNormal(hit->normal) * _basis;
+               _on_surface = true;
+            }
+         }
       }
       ViewportInput local = input;
       local.ray_origin = glm::transpose(_basis) * input.ray_origin;
@@ -182,6 +252,13 @@ public:
    void drawOverlay(EditorContext& context, const ViewportInput& input, ImDrawList& draw) const
    {
       const NodeType* type = context.library.find(context.create_type_id);
+      if (idle() && input.hovered && context.settings.surface_snap)
+      {
+         if (const auto hit = surfaceHit(input))
+         {
+            drawSurfaceMarker(input, draw, *hit);
+         }
+      }
       if (idle() || (type == nullptr) || _steps.empty())
       {
          return;
@@ -231,6 +308,8 @@ public:
       }
       ImGui::TextDisabled("Ctrl while dragging a base: square base. Esc or right-click cancels.");
       ImGui::TextDisabled("Snapping to the grid: %s", context.settings.snap_enabled ? "on" : "off");
+      ImGui::Checkbox("Snap to surface", &context.settings.surface_snap);
+      widgets::tooltip("Start on a surface to build the shape on it, standing along the surface normal (as 3ds Max AutoGrid)");
    }
 
 private:
@@ -289,6 +368,12 @@ private:
       if (_object_id == 0)
       {
          return;
+      }
+      if (_on_surface)
+      {
+         scenecommands::setWorldMatrix(
+            context.document.scene(), _object_id, glm::translate(glm::mat4(1.0f), _basis * _start) * glm::mat4(_basis)
+         );
       }
       if (_steps.empty())
       {
@@ -434,6 +519,7 @@ private:
    }
 
    glm::mat3 _basis{1.0f};
+   bool _on_surface = false;  //!< the shape is being built on a surface, turned to its normal
    int _object_id = 0;
    std::vector<Step> _steps;
    std::vector<glm::vec2> _values;  //!< measured per step; x is the value, y the depth of a base
@@ -442,6 +528,110 @@ private:
    glm::vec3 _current{0.0f};
    glm::vec3 _pivot{0.0f};
    float _step_anchor = 0.0f;  //!< cursor height when a Length step began
+};
+
+/// \brief puts the selected object on the surface under the cursor, as 3ds Max's Select and Place: click a surface, or
+/// drag over the model. The object's pivot goes onto the surface and, with Snap to surface on, its Z axis turns to the
+/// normal. The object itself is never a target, so dragging over it keeps it where it last landed.
+class PlaceTool
+{
+public:
+   bool update(EditorContext& context, const ViewportInput& input)
+   {
+      if (cancelPressed(input))
+      {
+         if (!_dragging)
+         {
+            return false;
+         }
+         context.document.cancelPending();
+         stopDragging(context);
+         return true;
+      }
+      const int target = context.document.primary();
+      _hover.reset();
+      if (input.hovered && (context.document.scene().find(target) != nullptr) && !over(context, input, target))
+      {
+         _hover = surfaceHit(input);
+      }
+      if (input.left_clicked && _hover)
+      {
+         _dragging = true;
+         context.tool_busy = true;
+      }
+      if (_dragging && _hover)
+      {
+         place(context, target, *_hover);
+      }
+      if (_dragging && (input.left_released || !input.left_down))
+      {
+         stopDragging(context);
+      }
+      return true;
+   }
+
+   void drawOverlay(const ViewportInput& input, ImDrawList& draw) const
+   {
+      if (_hover)
+      {
+         drawSurfaceMarker(input, draw, *_hover);
+      }
+   }
+
+   static void drawOptions(EditorContext& context)
+   {
+      if (context.document.scene().find(context.document.primary()) == nullptr)
+      {
+         ImGui::TextWrapped("Select the object to place first.");
+      }
+      ImGui::BulletText("Click a surface: the selected object moves there");
+      ImGui::BulletText("Drag over the model: it slides along the surfaces");
+      ImGui::Checkbox("Snap to surface", &context.settings.surface_snap);
+      widgets::tooltip("On: the object also turns so its Z axis follows the surface normal. Off: it keeps its rotation.");
+      ImGui::TextDisabled("Esc or right-click stops.");
+   }
+
+private:
+   /// \brief returns true when the cursor is over the target or one of its members, which cannot be a place to land.
+   static bool over(const EditorContext& context, const ViewportInput& input, int target)
+   {
+      const Scene& scene = context.document.scene();
+      for (int id = input.object_at ? input.object_at(input.mouse) : -1; id > 0;)
+      {
+         if (id == target)
+         {
+            return true;
+         }
+         const SceneObject* parent = scenecommands::parentOf(scene, id);
+         id = (parent != nullptr) ? parent->id : 0;
+      }
+      return false;
+   }
+
+   static void place(EditorContext& context, int target, const SurfaceHit& hit)
+   {
+      Scene& scene = context.document.scene();
+      const Transform current = scenecommands::decompose(scene.worldMatrix(target));
+      Transform placed = current;
+      placed.position = glm::vec3(0.0f);
+      glm::mat4 world = glm::translate(glm::mat4(1.0f), hit.position);
+      if (context.settings.surface_snap)
+      {
+         placed.rotation_degrees = glm::vec3(0.0f);
+         world *= glm::mat4(surfaceframe::frameFromNormal(hit.normal));
+      }
+      scenecommands::setWorldMatrix(scene, target, world * placed.toParent());
+      context.document.touch();
+   }
+
+   void stopDragging(EditorContext& context)
+   {
+      _dragging = false;
+      context.tool_busy = false;
+   }
+
+   std::optional<SurfaceHit> _hover;
+   bool _dragging = false;
 };
 
 /// \brief measures between two picked surface points.
@@ -587,6 +777,17 @@ void registerModelingExtensions(EditorExtensions& extensions)
    { create->drawOverlay(context, input, draw); };
    create_tool.draw_options = [create](EditorContext& context) { create->drawOptions(context); };
    extensions.addViewportTool(std::move(create_tool));
+
+   auto place = std::make_shared<PlaceTool>();
+   ViewportToolExtension place_tool;
+   place_tool.id = modelingtools::place_tool_id;
+   place_tool.name = "Place on surface";
+   place_tool.icon = ICON_FA_ARROWS_DOWN_TO_LINE;
+   place_tool.tooltip = "Click or drag over a surface to put the selected object on it";
+   place_tool.update = [place](EditorContext& context, const ViewportInput& input) { return place->update(context, input); };
+   place_tool.draw_overlay = [place](EditorContext&, const ViewportInput& input, ImDrawList& draw) { place->drawOverlay(input, draw); };
+   place_tool.draw_options = [](EditorContext& context) { PlaceTool::drawOptions(context); };
+   extensions.addViewportTool(std::move(place_tool));
 
    auto measure = std::make_shared<MeasureTool>();
    ViewportToolExtension measure_tool;

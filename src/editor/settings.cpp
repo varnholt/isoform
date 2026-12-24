@@ -69,6 +69,7 @@ void Settings::load(const std::filesystem::path& path)
    snap_enabled = json.value("snap_enabled", snap_enabled);
    grid_snap_mm = json.value("grid_snap_mm", grid_snap_mm);
    angle_snap_degrees = json.value("angle_snap_degrees", angle_snap_degrees);
+   surface_snap = json.value("surface_snap", surface_snap);
    gizmo_local = json.value("gizmo_local", gizmo_local);
    view_count = json.value("view_count", 1);
    if (view_count != 2 && view_count != 4)
@@ -111,6 +112,7 @@ void Settings::save(const std::filesystem::path& path) const
    json["snap_enabled"] = snap_enabled;
    json["grid_snap_mm"] = grid_snap_mm;
    json["angle_snap_degrees"] = angle_snap_degrees;
+   json["surface_snap"] = surface_snap;
    json["gizmo_local"] = gizmo_local;
    json["view_count"] = view_count;
    json["left_collapsed"] = left_collapsed;

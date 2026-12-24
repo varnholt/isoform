@@ -82,6 +82,8 @@ add_library(
     outlinecurve.h
     outlinetangents.cpp
     outlinetangents.h
+    surfaceframe.cpp
+    surfaceframe.h
     parallelfor.h
     parameter.cpp
     parameter.h
