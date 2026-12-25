@@ -65,7 +65,8 @@ haze and lens flares:
 
 The camera is keyed in the scene file under `animation.camera`: each key has a `time`, an `eye`, a `target` and an `angle`
 of view, and `cut` starts a new shot. `picture` holds exposure, haze, shutter time and lens flares. The editor keeps both
-but cannot edit them yet, and its viewport still draws the quick shading.
+but cannot edit them yet, and its viewport still draws the quick shading. Of this example it shows the car on a piece of
+road: a tunnel without an end does not fit in the box the viewport draws.
 
 **A turntable of your own model.** `isoform_cli render <scene> --out <folder> --turntable 60` draws one
 turn around the model in 60 pictures with one camera, so the model keeps its size; ffmpeg turns them
