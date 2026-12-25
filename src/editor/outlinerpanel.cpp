@@ -185,9 +185,9 @@ void OutlinerPanel::drawObject(EditorContext& context, const SceneObject& object
    const bool selected = context.document.isSelected(object.id);
 
    const bool is_primary = selected && (object.id == context.document.primary());
+   const ImVec4& accent = theme::colors().accent;
    ImGui::PushStyleColor(
-      ImGuiCol_Header,
-      is_primary ? theme::accent_soft : ImVec4{theme::accent.x, theme::accent.y, theme::accent.z, unselected_highlight_alpha}
+      ImGuiCol_Header, is_primary ? theme::colors().accent_soft : ImVec4{accent.x, accent.y, accent.z, unselected_highlight_alpha}
    );
    ImGui::Selectable("##row", selected, ImGuiSelectableFlags_AllowOverlap | ImGuiSelectableFlags_AllowDoubleClick, {0, row_height});
    ImGui::PopStyleColor();
@@ -269,7 +269,7 @@ void OutlinerPanel::drawRowContents(EditorContext& context, const SceneObject& o
    }
    ImGui::SameLine(0, 0);
 
-   ImGui::PushStyleColor(ImGuiCol_Text, object.visible ? theme::text_dim : theme::text_faint);
+   ImGui::PushStyleColor(ImGuiCol_Text, object.visible ? theme::colors().text_dim : theme::colors().text_faint);
    if (ImGui::Button(object.visible ? ICON_FA_EYE : ICON_FA_EYE_SLASH, {icon_width, row_height}))
    {
       scene.find(object.id)->visible = !object.visible;
@@ -303,7 +303,7 @@ void OutlinerPanel::drawRowContents(EditorContext& context, const SceneObject& o
                       : (object.kind == SceneObject::Kind::Volume) ? ICON_FA_HAND_DOTS
                                                                    : ICON_FA_CUBE;
    ImGui::AlignTextToFramePadding();
-   ImGui::PushStyleColor(ImGuiCol_Text, (is_group || is_light) ? theme::warning : theme::text_dim);
+   ImGui::PushStyleColor(ImGuiCol_Text, (is_group || is_light) ? theme::colors().warning : theme::colors().text_dim);
    ImGui::TextUnformatted(icon);
    ImGui::PopStyleColor();
    ImGui::SameLine();
@@ -314,7 +314,7 @@ void OutlinerPanel::drawRowContents(EditorContext& context, const SceneObject& o
    }
    else
    {
-      ImGui::PushStyleColor(ImGuiCol_Text, object.visible ? theme::text : theme::text_faint);
+      ImGui::PushStyleColor(ImGuiCol_Text, object.visible ? theme::colors().text : theme::colors().text_faint);
       ImGui::TextUnformatted(object.name.c_str());
       ImGui::PopStyleColor();
       if (is_group)
@@ -369,7 +369,7 @@ void OutlinerPanel::dropTarget(EditorContext& context, const SceneObject& object
       // An object cannot go into itself or into one of its own groups.
       const bool allowed = (dragged != object.id) && (move.parent_id != dragged) && !isInside(scene, move.parent_id, dragged);
       ImDrawList* draw = ImGui::GetWindowDrawList();
-      const ImU32 color = theme::color(allowed ? theme::accent : theme::danger);
+      const ImU32 color = theme::color(allowed ? theme::colors().accent : theme::colors().danger);
       const float thickness = theme::px(insert_line_thickness);
       if (zone == Zone::Into)
       {

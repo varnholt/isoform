@@ -77,7 +77,7 @@ public:
             screen.emplace_back(at->x, at->y);
          }
       }
-      const ImU32 color = theme::color(theme::accent);
+      const ImU32 color = theme::color(theme::colors().accent);
       if (screen.size() >= 2)
       {
          draw.AddPolyline(screen.data(), static_cast<int>(screen.size()), color, ImDrawFlags_None, theme::px(stroke_thickness));
@@ -119,7 +119,7 @@ public:
             ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
          }
          const bool active = (_mode == mode);
-         ImGui::PushStyleColor(ImGuiCol_Button, active ? theme::accent : theme::field_background);
+         ImGui::PushStyleColor(ImGuiCol_Button, active ? theme::colors().accent : theme::colors().field_background);
          if (ImGui::Button(widgets::modeName(mode)))
          {
             _mode = mode;

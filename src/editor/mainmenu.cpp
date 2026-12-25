@@ -3,6 +3,7 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <cmath>
 #include <set>
 #include <string>
 #include <vector>
@@ -75,6 +76,30 @@ void extensionItems(EditorContext& context, const std::string& menu)
    }
 }
 
+const char* themeModeIcon(ThemeMode mode)
+{
+   switch (mode)
+   {
+      case ThemeMode::Dark:
+         return editoricons::theme_dark;
+      case ThemeMode::Light:
+         return editoricons::theme_light;
+      case ThemeMode::FollowSystem:
+         return editoricons::theme_follow_system;
+   }
+   return editoricons::theme_dark;
+}
+
+// an accent colour's menu item: its name after a dot in that colour
+bool accentItem(AccentColor accent, bool selected)
+{
+   ImGui::PushStyleColor(ImGuiCol_Text, theme::accentColor(accent));
+   ImGui::TextUnformatted(editoricons::accent_color);
+   ImGui::PopStyleColor();
+   ImGui::SameLine();
+   return ImGui::MenuItem(std::string(accentColorName(accent)).c_str(), nullptr, selected);
+}
+
 // Viewport tools of the modules, listed with the transform tools.
 void toolItems(EditorContext& context)
 {
@@ -139,6 +164,45 @@ void MainMenu::createMenu(EditorContext& context)
    if (ImGui::MenuItem(editoricons::label(editoricons::group, "Empty Group").c_str()))
    {
       scenecommands::createGroup(context.document, context.library);
+   }
+   ImGui::EndMenu();
+}
+
+void MainMenu::appearanceMenu(EditorContext& context)
+{
+   if (!ImGui::BeginMenu(editoricons::label(editoricons::appearance, "Appearance").c_str()))
+   {
+      return;
+   }
+   Appearance& appearance = context.settings.appearance;
+   ImGui::SeparatorText("Theme");
+   for (const ThemeMode mode : theme_modes)
+   {
+      const std::string label = editoricons::label(themeModeIcon(mode), themeModeName(mode));
+      if (ImGui::MenuItem(label.c_str(), nullptr, appearance.theme == mode))
+      {
+         appearance.theme = mode;
+      }
+   }
+   widgets::tooltip("Follow system uses the light or dark look your system (or browser) asks for");
+   ImGui::SeparatorText("Interface size");
+   for (const float scale : interface_scales)
+   {
+      const std::string percent = std::to_string(std::lround(scale * 100.0f)) + " %";
+      if (ImGui::MenuItem(editoricons::label(editoricons::interface_size, percent).c_str(), nullptr, appearance.interface_scale == scale))
+      {
+         appearance.interface_scale = scale;
+      }
+   }
+   ImGui::SeparatorText("Accent colour");
+   for (const AccentColor accent : accent_colors)
+   {
+      ImGui::PushID(static_cast<int>(accent));
+      if (accentItem(accent, appearance.accent == accent))
+      {
+         appearance.accent = accent;
+      }
+      ImGui::PopID();
    }
    ImGui::EndMenu();
 }
@@ -256,6 +320,7 @@ std::optional<std::filesystem::path> MainMenu::draw(EditorContext& context, bool
          }
          ImGui::EndMenu();
       }
+      appearanceMenu(context);
       item(context, Command::ShowLog);
       ImGui::MenuItem(
          editoricons::label(editoricons::collapse_left, "Collapse left panels").c_str(),

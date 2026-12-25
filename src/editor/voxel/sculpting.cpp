@@ -211,7 +211,9 @@ public:
       const bool subtract = _settings.invert != ImGui::GetIO().KeyAlt;
       const bool smooth = ImGui::GetIO().KeyShift || (_settings.brush == sculpt::Brush::Smooth);
       const bool masking = (_mode == DragMode::Mask) || ImGui::GetIO().KeyCtrl;
-      ImU32 color = theme::color(masking ? theme::text : (smooth ? theme::success : (subtract ? theme::danger : theme::accent)));
+      ImU32 color = theme::color(
+         masking ? theme::colors().text : (smooth ? theme::colors().success : (subtract ? theme::colors().danger : theme::colors().accent))
+      );
       if (!masking && (_mode == DragMode::Paint))
       {
          color = ImGui::ColorConvertFloat4ToU32({_paint_color.r, _paint_color.g, _paint_color.b, 1.0f});
@@ -715,8 +717,8 @@ private:
          const bool active = (_settings.brush == brush);
          if (active)
          {
-            ImGui::PushStyleColor(ImGuiCol_Button, theme::accent_soft);
-            ImGui::PushStyleColor(ImGuiCol_Border, theme::accent);
+            ImGui::PushStyleColor(ImGuiCol_Button, theme::colors().accent_soft);
+            ImGui::PushStyleColor(ImGuiCol_Border, theme::colors().accent);
          }
          if (ImGui::Button(sculpt::brushName(brush), {width, 0}))
          {

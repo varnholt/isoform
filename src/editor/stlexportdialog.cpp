@@ -169,7 +169,7 @@ void StlExportDialog::draw(EditorContext& context, VolumeSampler& sampler)
    }
    else
    {
-      ImGui::TextColored(theme::warning, "%s", _measure_error.empty() ? "The scene is empty." : _measure_error.c_str());
+      ImGui::TextColored(theme::colors().warning, "%s", _measure_error.empty() ? "The scene is empty." : _measure_error.c_str());
    }
    ImGui::SameLine();
    ImGui::BeginDisabled(busy);
@@ -188,7 +188,7 @@ void StlExportDialog::draw(EditorContext& context, VolumeSampler& sampler)
    const double samples = sampleCount(grid);
    const double megabytes = samples * bytes_per_sample / bytes_per_megabyte;
    ImGui::TextColored(
-      (megabytes > large_grid_megabytes) ? theme::warning : theme::text_dim,
+      (megabytes > large_grid_megabytes) ? theme::colors().warning : theme::colors().text_dim,
       "Grid %d x %d x %d = %.1f million samples, about %.0f MB",
       grid.size.x,
       grid.size.y,
@@ -218,20 +218,20 @@ void StlExportDialog::draw(EditorContext& context, VolumeSampler& sampler)
 
    if (busy)
    {
-      ImGui::TextColored(theme::warning, "%s", progress().c_str());
+      ImGui::TextColored(theme::colors().warning, "%s", progress().c_str());
    }
    else if (_result.has_value())
    {
       widgets::sectionHeading("Result");
       if (!_result->error.empty())
       {
-         ImGui::TextColored(theme::danger, "%s", _result->error.c_str());
+         ImGui::TextColored(theme::colors().danger, "%s", _result->error.c_str());
       }
       ImGui::Text("Triangles: %zu", _result->triangles);
       ImGui::Text("Volume: %.2f cm\xc2\xb3", _result->volume_mm3 / cubic_mm_per_cm3);
       ImGui::Text("Watertight:");
       ImGui::SameLine();
-      ImGui::TextColored(_result->watertight ? theme::success : theme::danger, "%s", _result->watertight ? "yes" : "no");
+      ImGui::TextColored(_result->watertight ? theme::colors().success : theme::colors().danger, "%s", _result->watertight ? "yes" : "no");
       if (!_result->watertight)
       {
          widgets::tooltip("Some edges are not shared by exactly two triangles. Slicers may repair it; a finer cell size often helps.");

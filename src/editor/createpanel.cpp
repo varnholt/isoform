@@ -61,13 +61,13 @@ bool tileButton(const char* id, const char* icon, const std::string& name, float
    const bool clicked = ImGui::InvisibleButton(id, size);
    const bool hovered = ImGui::IsItemHovered();
    const bool held = ImGui::IsItemActive();
-   const ImVec4 fill = held ? theme::field_active : (hovered ? theme::field_hovered : theme::raised_background);
+   const ImVec4 fill = held ? theme::colors().field_active : (hovered ? theme::colors().field_hovered : theme::colors().raised_background);
    ImDrawList* draw = ImGui::GetWindowDrawList();
    const ImVec2 max{min.x + size.x, min.y + size.y};
    draw->AddRectFilled(min, max, theme::color(fill), theme::px(widgets::tile_rounding));
    if (hovered)
    {
-      draw->AddRect(min, max, theme::color(theme::accent, hover_outline_alpha), theme::px(widgets::tile_rounding));
+      draw->AddRect(min, max, theme::color(theme::colors().accent, hover_outline_alpha), theme::px(widgets::tile_rounding));
    }
 
    ImFont* font = ImGui::GetFont();
@@ -90,7 +90,7 @@ bool tileButton(const char* id, const char* icon, const std::string& name, float
       label.back() = '.';
    }
    const float text_width = ImGui::CalcTextSize(label.c_str()).x;
-   draw->AddText({min.x + (size.x - text_width) * 0.5f, top + icon_size.y + gap}, theme::color(theme::text), label.c_str());
+   draw->AddText({min.x + (size.x - text_width) * 0.5f, top + icon_size.y + gap}, theme::color(theme::colors().text), label.c_str());
    return clicked;
 }
 }  // namespace
@@ -104,8 +104,8 @@ BooleanMode CreatePanel::drawModeToggle()
       ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
       const bool active = (_create_mode == mode);
       const ImVec4 tint = widgets::modeColor(mode);
-      ImGui::PushStyleColor(ImGuiCol_Button, active ? ImVec4{tint.x, tint.y, tint.z, active_mode_alpha} : theme::field_background);
-      ImGui::PushStyleColor(ImGuiCol_Text, active ? theme::text : theme::text_dim);
+      ImGui::PushStyleColor(ImGuiCol_Button, active ? ImVec4{tint.x, tint.y, tint.z, active_mode_alpha} : theme::colors().field_background);
+      ImGui::PushStyleColor(ImGuiCol_Text, active ? theme::colors().text : theme::colors().text_dim);
       if (ImGui::Button(widgets::modeName(mode)))
       {
          _create_mode = mode;
@@ -133,7 +133,9 @@ BooleanMode CreatePanel::drawModeToggle()
 
 bool CreatePanel::primitiveButton(const NodeType& type, float width, bool armed)
 {
-   return tileButton(type.id.c_str(), editoricons::primitive(type.id), type.name, width, armed ? theme::accent : theme::text_dim);
+   return tileButton(
+      type.id.c_str(), editoricons::primitive(type.id), type.name, width, armed ? theme::colors().accent : theme::colors().text_dim
+   );
 }
 
 void CreatePanel::drawPlacementToggle()
@@ -144,8 +146,8 @@ void CreatePanel::drawPlacementToggle()
    {
       ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
       const bool active = (_drag_placement == drag);
-      ImGui::PushStyleColor(ImGuiCol_Button, active ? theme::accent : theme::field_background);
-      ImGui::PushStyleColor(ImGuiCol_Text, active ? theme::text : theme::text_dim);
+      ImGui::PushStyleColor(ImGuiCol_Button, active ? theme::colors().accent : theme::colors().field_background);
+      ImGui::PushStyleColor(ImGuiCol_Text, active ? theme::colors().text : theme::colors().text_dim);
       if (ImGui::Button(drag ? "By dragging" : "At centre"))
       {
          _drag_placement = drag;
@@ -229,13 +231,13 @@ void CreatePanel::draw(EditorContext& context)
    }
 
    widgets::sectionHeading("Structure");
-   if (tileButton("##group", editoricons::group, "Group", width, theme::text_dim))
+   if (tileButton("##group", editoricons::group, "Group", width, theme::colors().text_dim))
    {
       scenecommands::createGroup(context.document, context.library);
    }
    widgets::tooltip("Empty group\n\nChildren of a group are combined first; the group then adds, subtracts or intersects as one object.");
    ImGui::SameLine();
-   if (tileButton("##shadowbox", ICON_FA_CUBES_STACKED, "ShadowBox", width, theme::text_dim))
+   if (tileButton("##shadowbox", ICON_FA_CUBES_STACKED, "ShadowBox", width, theme::colors().text_dim))
    {
       scenecommands::createShadowBox(context.document, context.library, context.focus_point());
    }
@@ -282,7 +284,7 @@ void CreatePanel::draw(EditorContext& context)
       {
          ImGui::SameLine();
       }
-      if (tileButton(choice.id, choice.icon, choice.name, width, theme::warning))
+      if (tileButton(choice.id, choice.icon, choice.name, width, theme::colors().warning))
       {
          scenecommands::createLight(context.document, choice.type, context.focus_point());
       }

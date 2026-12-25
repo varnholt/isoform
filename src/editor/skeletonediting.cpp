@@ -218,7 +218,9 @@ public:
          const auto to = input.toScreen(glm::vec3(to_world * glm::vec4(ball.position, 1.0f)));
          if (from && to)
          {
-            draw.AddLine({from->x, from->y}, {to->x, to->y}, theme::color(theme::accent_hovered, link_alpha), theme::px(line_thickness));
+            draw.AddLine(
+               {from->x, from->y}, {to->x, to->y}, theme::color(theme::colors().accent_hovered, link_alpha), theme::px(line_thickness)
+            );
          }
       }
       for (int i = 0; i < static_cast<int>(balls->size()); ++i)
@@ -231,7 +233,7 @@ public:
          const ImVec2 centre{circle->x, circle->y};
          const bool is_picked = (i == picked);
          const bool hovered = (i == _hover_ball);
-         const ImVec4& tint = is_picked ? theme::danger : (hovered ? theme::accent_hovered : theme::text);
+         const ImVec4& tint = is_picked ? theme::colors().danger : (hovered ? theme::colors().accent_hovered : theme::colors().text);
          draw.AddCircleFilled(centre, circle->z, theme::color(tint, ball_fill_alpha), circle_segments);
          draw.AddCircle(
             centre,
@@ -245,7 +247,9 @@ public:
          );
          draw.AddCircleFilled(centre, theme::px(2.0f), theme::color(tint));
          const std::string label = std::to_string(i + 1);
-         draw.AddText({centre.x + theme::px(label_offset), centre.y + theme::px(label_offset)}, theme::color(theme::text), label.c_str());
+         draw.AddText(
+            {centre.x + theme::px(label_offset), centre.y + theme::px(label_offset)}, theme::color(theme::colors().text), label.c_str()
+         );
       }
    }
 
@@ -631,8 +635,8 @@ void drawToolButton(EditorContext& context)
    const bool active = (context.active_tool == skeletonediting::edit_balls_tool_id);
    if (active)
    {
-      ImGui::PushStyleColor(ImGuiCol_Button, theme::accent);
-      ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::accent_hovered);
+      ImGui::PushStyleColor(ImGuiCol_Button, theme::colors().accent);
+      ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::colors().accent_hovered);
    }
    if (ImGui::Button(ICON_FA_CIRCLE_NODES "  Edit balls in the viewport", {-FLT_MIN, 0}))
    {
@@ -655,8 +659,8 @@ void drawModeChoice()
       const bool active = (edit.mode == mode);
       if (active)
       {
-         ImGui::PushStyleColor(ImGuiCol_Button, theme::accent);
-         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::accent_hovered);
+         ImGui::PushStyleColor(ImGuiCol_Button, theme::colors().accent);
+         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::colors().accent_hovered);
       }
       if (ImGui::Button(label, {width, 0}))
       {

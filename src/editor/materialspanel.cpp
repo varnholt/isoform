@@ -95,11 +95,11 @@ bool MaterialsPanel::materialTile(const NodeType& material, float width)
    ImDrawList* draw = ImGui::GetWindowDrawList();
    const ImVec2 max{min.x + size.x, min.y + size.y};
    draw->AddRectFilled(
-      min, max, theme::color(hovered ? theme::field_hovered : theme::raised_background), theme::px(widgets::tile_rounding)
+      min, max, theme::color(hovered ? theme::colors().field_hovered : theme::colors().raised_background), theme::px(widgets::tile_rounding)
    );
    if (hovered)
    {
-      draw->AddRect(min, max, theme::color(theme::accent, hover_outline_alpha), theme::px(widgets::tile_rounding));
+      draw->AddRect(min, max, theme::color(theme::colors().accent, hover_outline_alpha), theme::px(widgets::tile_rounding));
    }
 
    const float inset = theme::px(ball_inset);
@@ -113,7 +113,7 @@ bool MaterialsPanel::materialTile(const NodeType& material, float width)
    else
    {
       const ImVec2 centre{(ball_min.x + ball_max.x) * 0.5f, (ball_min.y + ball_max.y) * 0.5f};
-      draw->AddCircleFilled(centre, (ball_max.x - ball_min.x) * 0.3f, theme::color(theme::field_background));
+      draw->AddCircleFilled(centre, (ball_max.x - ball_min.x) * 0.3f, theme::color(theme::colors().field_background));
    }
 
    // Long names are shortened to fit the tile; the tooltip has the full name.
@@ -128,7 +128,7 @@ bool MaterialsPanel::materialTile(const NodeType& material, float width)
       label.back() = '.';
    }
    const float text_width = ImGui::CalcTextSize(label.c_str()).x;
-   draw->AddText({min.x + (width - text_width) * 0.5f, min.y + width + gap}, theme::color(theme::text), label.c_str());
+   draw->AddText({min.x + (width - text_width) * 0.5f, min.y + width + gap}, theme::color(theme::colors().text), label.c_str());
    return clicked;
 }
 
@@ -196,7 +196,7 @@ void MaterialsPanel::draw(EditorContext& context)
    prepareThumbnails(context);
    const auto materials = context.library.ofKind(NodeKind::Material);
    const bool has_selection = !context.document.selection().empty();
-   ImGui::PushStyleColor(ImGuiCol_Text, theme::text_dim);
+   ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().text_dim);
    ImGui::TextWrapped("%s", has_selection ? "Click to apply to the selection or drag onto a shape." : "Drag a material onto a shape.");
    ImGui::PopStyleColor();
 

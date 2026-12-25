@@ -522,6 +522,45 @@ def retopologize_part(
     return result
 
 
+THEME_NAMES = {"dark": "Dark", "light": "Light", "follow_system": "Follow system"}
+ACCENT_NAMES = ("Blue", "Teal", "Green", "Orange", "Pink", "Purple")
+INTERFACE_SIZES = (85, 100, 115, 130, 150, 175, 200)
+
+
+def editor_settings_file():
+    """The editor's settings.json: next to the editor program (in a build folder, src/editor beside src/cli), or in
+    ~/Library/Application Support/Isoform on macOS."""
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "Isoform" / "settings.json"
+    cli_folder = find_cli().parent
+    editor_folder = cli_folder.parent / "editor"
+    return (editor_folder if editor_folder.is_dir() else cli_folder) / "settings.json"
+
+
+@server.tool()
+def set_editor_appearance(theme: str = "", interface_size: int = 0, accent_color: str = "") -> dict:
+    """Sets how the Isoform editor looks, like View > Appearance: theme "dark", "light" or "follow_system";
+    interface_size in percent (85, 100, 115, 130, 150, 175 or 200); accent_color Blue, Teal, Green, Orange, Pink or
+    Purple. Empty or 0 keeps a value. The editor reads it when it starts, and writes its own settings when it quits,
+    so close the editor first. Renders and exports never depend on it. Returns the settings now saved."""
+    path = editor_settings_file()
+    settings = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    if theme:
+        if theme not in THEME_NAMES:
+            raise ValueError(f"theme must be one of {', '.join(THEME_NAMES)}")
+        settings["theme"] = THEME_NAMES[theme]
+    if interface_size:
+        if interface_size not in INTERFACE_SIZES:
+            raise ValueError(f"interface_size must be one of {INTERFACE_SIZES}")
+        settings["interface_scale"] = interface_size / 100
+    if accent_color:
+        if accent_color.capitalize() not in ACCENT_NAMES:
+            raise ValueError(f"accent_color must be one of {', '.join(ACCENT_NAMES)}")
+        settings["accent_color"] = accent_color.capitalize()
+    path.write_text(json.dumps(settings, indent=3) + "\n", encoding="utf-8")
+    return {"settings_file": str(path), **{key: settings.get(key) for key in ("theme", "interface_scale", "accent_color")}}
+
+
 def main():
     server.run()
 

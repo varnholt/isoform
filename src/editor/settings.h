@@ -6,8 +6,10 @@
 #include <vector>
 
 #include "core/units.h"
+#include "editor/appearance.h"
 
-/// \brief the user's editor preferences, kept in settings.json next to the program.
+/// \brief the user's editor preferences, kept in settings.json next to the program; the browser page keeps them in
+/// its local storage.
 struct Settings
 {
    DisplayUnit display_unit = DisplayUnit::Millimetre;
@@ -29,6 +31,7 @@ struct Settings
    float print_overhang_degrees = 45.0f;  //!< print checks: surfaces facing down more steeply (from the vertical) are coloured
    bool draft_while_dragging = true;      //!< the viewport uses its quick shading while the view, a gizmo or a value is dragged
    float grid_spacing_mm = 10.0f;
+   Appearance appearance;                            //!< colour theme, interface size and accent colour (View > Appearance)
    std::vector<std::filesystem::path> recent_files;  //!< newest first
    int window_width = 1600;
    int window_height = 960;
