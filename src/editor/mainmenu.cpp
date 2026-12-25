@@ -12,10 +12,13 @@
 #include "editor/scenecommands.h"
 #include "editor/settings.h"
 #include "editor/theme.h"
+#include "editor/weblink.h"
 #include "editor/widgets.h"
 
 namespace
 {
+constexpr const char* manual_url = "https://github.com/varnholt/isoform#readme";
+constexpr const char* browser_url = "https://varnholt.github.io/isoform/";
 // the example scenes shipped next to the program (the browser build has them built in)
 std::vector<std::filesystem::path> exampleScenes()
 {
@@ -372,6 +375,20 @@ std::optional<std::filesystem::path> MainMenu::draw(EditorContext& context, bool
    if (ImGui::BeginMenu("Help"))
    {
       commandMenuItem(context, Command::ShowShortcuts);
+      if (ImGui::MenuItem(editoricons::label(editoricons::online_manual, "Online manual").c_str()))
+      {
+         weblink::open(manual_url);
+      }
+      widgets::tooltip("Opens the manual (the README on GitHub) in your browser");
+#ifndef __EMSCRIPTEN__
+      if (ImGui::MenuItem(editoricons::label(editoricons::browser_version, "Isoform in the browser").c_str()))
+      {
+         weblink::open(browser_url);
+      }
+      widgets::tooltip("Opens the browser version of Isoform, for trying it or showing it to someone");
+#endif
+      ImGui::Separator();
+      ImGui::TextDisabled("Isoform %s", APP_VERSION);
       ImGui::EndMenu();
    }
    ImGui::EndMainMenuBar();

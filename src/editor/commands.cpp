@@ -41,7 +41,7 @@ const std::vector<CommandInfo>& allCommands()
       {Command::TogglePrintChecks, "Print Checks", ICON_FA_TRIANGLE_EXCLAMATION, ""},
       {Command::ExportShadertoy, "Shadertoy...", ICON_FA_CODE, "Ctrl+E"},
       {Command::ExportStl, "STL for 3D printing...", ICON_FA_PRINT, "Ctrl+Shift+E"},
-      {Command::PrintLayout, "Prepare print plates...", ICON_FA_PRINT, ""},
+      {Command::PrintLayout, "Prepare print plates...", ICON_FA_BOXES_STACKED, ""},
       {Command::ShowLog, "Log", ICON_FA_LIST, ""},
       {Command::ShowShortcuts, "Keyboard Shortcuts", ICON_FA_KEYBOARD, "F1"},
       {Command::ResetLayout, "Reset Layout", ICON_FA_WINDOW_RESTORE, ""},

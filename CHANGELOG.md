@@ -4,6 +4,8 @@
 
 ### Features
 
+- The Help menu links to the online manual and to the browser version, and
+  shows the version number.
 - View > Appearance: a Light theme next to the dark one, or Follow system to
   match Windows, Linux or the browser's preference, plus the interface size
   (85 % to 200 %) and the accent colour. The choice is remembered, also in the
@@ -12,6 +14,8 @@
 
 ### Fixes
 
+- Prepare print plates has its own icon (stacked boxes) instead of the
+  printer that STL for 3D printing uses.
 - On Linux the editor keeps its settings, window layout and own nodes next to
   the program, as on Windows, instead of in whichever folder it was started
   from. Settings saved in another folder before are not picked up.
