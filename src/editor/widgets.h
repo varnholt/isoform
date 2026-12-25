@@ -5,6 +5,7 @@
 #include <glm/vec3.hpp>
 
 #include <cfloat>
+#include <string>
 
 #include "core/nodetype.h"
 #include "core/units.h"
@@ -80,6 +81,10 @@ bool lengthValue(const char* id, float* millimetres, int components, DisplayUnit
 /// \brief draws a square toggle button with an icon, highlighted while active.
 /// \return true when clicked
 bool toolButton(const char* icon, bool active, const char* tooltip_text);
+
+/// \brief draws dimmed text on the rest of the line, ending in "..." when it does not fit; the full text is then shown
+/// in a tooltip. For status lines next to controls, which must not run past the panel edge.
+void fittedText(const std::string& text);
 
 /// \brief draws a heading with a thin rule, for sections of a panel.
 void sectionHeading(const char* text);

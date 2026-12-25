@@ -15,6 +15,8 @@
 
 ### Fixes
 
+- The Timeline's hint no longer runs past the panel edge: when it does not
+  fit it ends in "..." and shows in full when the mouse rests on it.
 - Add, Subtract and Intersect look the same everywhere: the Create panel,
   the Modify panel and the Scene list all show the coloured badge with the
   plus, minus or arch sign. The base of a group shows an anchor in the Scene

@@ -9,6 +9,7 @@
 #include <numbers>
 #include <string>
 
+#include <imgui_internal.h>
 #include <imgui_stdlib.h>
 
 #include "editor/theme.h"
@@ -549,6 +550,24 @@ bool toolButton(const char* icon, bool active, const char* tooltip_text)
    }
    tooltip(tooltip_text);
    return clicked;
+}
+
+void fittedText(const std::string& text)
+{
+   const ImVec2 size = ImGui::CalcTextSize(text.c_str());
+   const float available = ImGui::GetContentRegionAvail().x;
+   const ImVec2 min = ImGui::GetCursorScreenPos();
+   const float height = std::max(size.y, ImGui::GetFrameHeight());
+   ImGui::Dummy({available, height});
+   const ImVec2 text_min{min.x, min.y + (height - size.y) * 0.5f};
+   const ImVec2 text_max{min.x + available, text_min.y + size.y};
+   ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+   ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), text_min, text_max, text_max.x, text_max.x, text.c_str(), nullptr, &size);
+   ImGui::PopStyleColor();
+   if ((size.x > available) && ImGui::IsItemHovered())
+   {
+      ImGui::SetTooltip("%s", text.c_str());
+   }
 }
 
 void sectionHeading(const char* text)
