@@ -54,6 +54,20 @@ Shadertoy and press Play.
 </tr>
 </table>
 
+**High quality pictures and films.** With `--path-trace`, `isoform_cli render` follows light from surface to surface:
+glowing materials light their surroundings, paint and glass reflect the scene, and shadows are soft. More passes remove
+more grain. `examples/autobahn_tunnel.isoform` is a sports car in a motorway tunnel with four camera shots, motion blur,
+haze and lens flares:
+
+![A sports car in a motorway tunnel](docs/images/showcase_autobahn_tunnel.png)
+
+    isoform_cli render examples/autobahn_tunnel.isoform --out film --size 1280 --path-trace 256 --film 384,24
+
+The camera is keyed in the scene file under `animation.camera`: each key has a `time`, an `eye`, a `target` and an `angle`
+of view, and `cut` starts a new shot. `picture` holds exposure, haze, shutter time and lens flares. The editor keeps both
+but cannot edit them yet, and its viewport still draws the quick shading. Of this example it shows the car on a piece of
+road: a tunnel without an end does not fit in the box the viewport draws.
+
 **A turntable of your own model.** `isoform_cli render <scene> --out <folder> --turntable 60` draws one
 turn around the model in 60 pictures with one camera, so the model keeps its size; ffmpeg turns them
 into a video: `ffmpeg -framerate 20 -i <folder>/<scene>_turntable_%03d.png turntable.mp4`.

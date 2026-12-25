@@ -163,6 +163,38 @@ int runRender(const Arguments& arguments, const NodeLibrary& library)
    options.print_check = arguments.print_check;
    options.print_limits = arguments.print_limits;
    options.exact = arguments.exact;
+   options.path_trace.passes = arguments.path_trace_passes;
+   auto& look = options.path_trace.look;
+   look = loaded.scene.picture;
+   look.exposure = arguments.exposure.value_or(look.exposure);
+   look.vignette = arguments.vignette.value_or(look.vignette);
+   look.shutter = arguments.shutter.value_or(look.shutter);
+   if (!arguments.haze.empty())
+   {
+      look.haze_color = {arguments.haze[0], arguments.haze[1], arguments.haze[2]};
+      look.haze_per_meter = arguments.haze[3];
+   }
+   for (const auto& f : arguments.flares)
+   {
+      look.flares.push_back({{f[0], f[1], f[2]}, {f[3], f[4], f[5]}, f[6]});
+   }
+   options.time = arguments.time.value_or(0.0f);
+   options.film_frames = arguments.film_frames;
+   options.film_fps = arguments.film_fps;
+   if (!arguments.free_camera.empty())
+   {
+      const auto& c = arguments.free_camera;
+      options.camera = ShotCamera{{c[0], c[1], c[2]}, {c[3], c[4], c[5]}, c[6], c[7]};
+   }
+   else if ((arguments.path_trace_passes > 0) && !arguments.frame)
+   {
+      options.camera = cameraAt(loaded.scene.animation.camera, animation::sceneTime(loaded.scene.animation, options.time));
+   }
+   if (options.camera && !arguments.lens.empty())
+   {
+      options.camera->lens_radius_mm = arguments.lens[0];
+      options.camera->focus_mm = arguments.lens[1];
+   }
    options.matcap = arguments.matcap;
    options.matcap_tint = arguments.matcap_tint;
    options.folder = arguments.out;

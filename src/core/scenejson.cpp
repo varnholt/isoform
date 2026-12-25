@@ -171,6 +171,87 @@ std::vector<SkeletonBall> ballsFromJson(const json& value)
 
 /// the keyframes: duration, loop and per track the object, target, interpolation and [time, x, y, z] keys; tracks of
 /// objects that are gone are left out
+json cameraKeyToJson(const CameraKey& key)
+{
+   const auto& camera = key.camera;
+   json result{
+      {"time", key.time},
+      {"eye", vectorToJson(camera.eye)},
+      {"target", vectorToJson(camera.target)},
+      {"angle", camera.horizontal_degrees},
+      {"roll", camera.roll_degrees},
+      {"lens_radius", camera.lens_radius_mm},
+      {"focus", camera.focus_mm}
+   };
+   if (key.cut)
+   {
+      result["cut"] = true;
+   }
+   if (key.smooth)
+   {
+      result["smooth"] = true;
+   }
+   return result;
+}
+
+CameraKey cameraKeyFromJson(const json& value)
+{
+   CameraKey key;
+   auto& camera = key.camera;
+   key.time = value.at("time").get<float>();
+   camera.eye = vectorFromJson(value.at("eye"), camera.eye);
+   camera.target = vectorFromJson(value.at("target"), camera.target);
+   camera.horizontal_degrees = std::clamp(value.value("angle", camera.horizontal_degrees), 1.0f, 170.0f);
+   camera.roll_degrees = value.value("roll", camera.roll_degrees);
+   camera.lens_radius_mm = std::max(value.value("lens_radius", camera.lens_radius_mm), 0.0f);
+   camera.focus_mm = std::max(value.value("focus", camera.focus_mm), 0.0f);
+   key.cut = value.value("cut", false);
+   key.smooth = value.value("smooth", false);
+   return key;
+}
+
+json pictureToJson(const PictureLook& look)
+{
+   auto flares = json::array();
+   for (const auto& flare : look.flares)
+   {
+      flares.push_back(
+         {{"position", vectorToJson(flare.position)},
+          {"color", vectorToJson(flare.color)},
+          {"strength", flare.strength},
+          {"direction", vectorToJson(flare.direction)}}
+      );
+   }
+   return {
+      {"exposure", look.exposure},
+      {"vignette", look.vignette},
+      {"haze_color", vectorToJson(look.haze_color)},
+      {"haze_per_meter", look.haze_per_meter},
+      {"shutter", look.shutter},
+      {"flares", flares}
+   };
+}
+
+PictureLook pictureFromJson(const json& value)
+{
+   PictureLook look;
+   look.exposure = std::max(value.value("exposure", look.exposure), 0.0f);
+   look.vignette = std::clamp(value.value("vignette", look.vignette), 0.0f, 0.5f);
+   look.haze_color = vectorFromJson(value.value("haze_color", json::array()), look.haze_color);
+   look.haze_per_meter = std::max(value.value("haze_per_meter", look.haze_per_meter), 0.0f);
+   look.shutter = std::max(value.value("shutter", look.shutter), 0.0f);
+   for (const auto& item : value.value("flares", json::array()))
+   {
+      LensFlare flare;
+      flare.position = vectorFromJson(item.at("position"), flare.position);
+      flare.color = vectorFromJson(item.value("color", json::array()), flare.color);
+      flare.strength = item.value("strength", flare.strength);
+      flare.direction = vectorFromJson(item.value("direction", json::array()), flare.direction);
+      look.flares.push_back(flare);
+   }
+   return look;
+}
+
 json animationToJson(const Scene& scene)
 {
    const Animation& animation = scene.animation;
@@ -190,13 +271,28 @@ json animationToJson(const Scene& scene)
          {{"object", track.object_id}, {"target", track.target}, {"interpolation", interpolationName(track.interpolation)}, {"keys", keys}}
       );
    }
-   return {{"duration", animation.duration}, {"loop", animation.loop}, {"tracks", tracks}};
+   json result{{"duration", animation.duration}, {"loop", animation.loop}, {"tracks", tracks}};
+   if (!animation.camera.empty())
+   {
+      auto camera = json::array();
+      for (const auto& key : animation.camera)
+      {
+         camera.push_back(cameraKeyToJson(key));
+      }
+      result["camera"] = camera;
+   }
+   return result;
 }
 
 bool animationFromJson(const json& value, Animation& animation, std::string& error)
 {
    animation.duration = std::max(value.value("duration", animation.duration), Animation::min_duration);
    animation.loop = value.value("loop", animation.loop);
+   for (const auto& item : value.value("camera", json::array()))
+   {
+      animation.camera.push_back(cameraKeyFromJson(item));
+   }
+   std::ranges::stable_sort(animation.camera, {}, &CameraKey::time);
    const auto tracks = value.find("tracks");
    if (tracks == value.end())
    {
@@ -831,6 +927,10 @@ nlohmann::json sceneToJson(const Scene& scene, const NodeLibrary& library)
    result["version"] = format_version;
    result["next_id"] = scene.nextId();
    result["objects"] = objects;
+   if (scene.picture != PictureLook{})
+   {
+      result["picture"] = pictureToJson(scene.picture);
+   }
    if (scene.animation != Animation{})
    {
       result["animation"] = animationToJson(scene);
@@ -925,6 +1025,10 @@ bool sceneFromJson(const nlohmann::json& json_data, const NodeLibrary& library, 
          }
       }
 
+      if (const auto found = json_data.find("picture"); (found != json_data.end()) && found->is_object())
+      {
+         loaded.picture = pictureFromJson(*found);
+      }
       if (const auto found = json_data.find("animation"); found != json_data.end())
       {
          if (!found->is_object() || !animationFromJson(*found, loaded.animation, error))

@@ -28,6 +28,8 @@ add_library(
     ${EMBEDDED_TEXT_SOURCE}
     ${TEXT_FONT_SOURCE}
     animation.cpp
+    camerashot.cpp
+    camerashot.h
     animation.h
     autoskeleton.cpp
     autoskeleton.h

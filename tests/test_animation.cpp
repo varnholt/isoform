@@ -75,6 +75,20 @@ TEST_CASE(skeletonJointTurnsTheBallsBelowIt)
    CHECK(near(skeleton::eulerDegrees(skeleton::rotationMatrix({20, 30, 170}), {20, 30, 160}), {20, 30, 170}));
 }
 
+TEST_CASE(cameraShotsAndPictureSettingsAreSaved)
+{
+   const auto library = embeddedLibrary();
+   Scene scene;
+   const ShotCamera first{{1, 2, 3}, {4, 5, 6}, 60.0f, 5.0f, 12.0f, 900.0f};
+   scene.animation.camera = {{0.0f, first, false, true}, {2.0f, ShotCamera{}, true, false}};
+   scene.picture = {1.5f, 0.25f, {0.1f, 0.2f, 0.3f}, 0.01f, 0.02f, {{{7, 8, 9}, {1, 0, 0}, 0.5f, {0, -1, 0}}}};
+   Scene loaded;
+   std::string error;
+   CHECK(sceneFromJson(sceneToJson(scene, library), library, loaded, error));
+   CHECK(loaded.animation.camera == scene.animation.camera);
+   CHECK(loaded.picture == scene.picture);
+}
+
 TEST_CASE(animationIsSavedAndApplied)
 {
    const auto library = embeddedLibrary();

@@ -77,6 +77,7 @@ constexpr GLenum GL_DEPTH24_STENCIL8 = 0x88F0;
 constexpr GLenum GL_DEPTH_STENCIL_ATTACHMENT = 0x821A;
 constexpr GLenum GL_NO_ERROR = 0;
 constexpr GLenum GL_BLEND = 0x0BE2;
+constexpr GLenum GL_ONE = 1;
 constexpr GLenum GL_SCISSOR_TEST = 0x0C11;
 constexpr GLenum GL_CULL_FACE = 0x0B44;
 constexpr GLenum GL_FRAGMENT_SHADER = 0x8B30;

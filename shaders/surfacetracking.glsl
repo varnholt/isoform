@@ -7,6 +7,7 @@ int surface_slot_look_base[SURFACE_SLOTS];
 float surface_slot_weight[SURFACE_SLOTS];
 vec3 surface_slot_point[SURFACE_SLOTS];
 float surface_slot_shape[SURFACE_SLOTS];
+float surface_slot_part[SURFACE_SLOTS];
 float surface_id = -1.0;  // the pick id of what was evaluated last
 
 void trackShape(int id, int look, int look_base, vec3 q, float shape_d)
@@ -20,6 +21,8 @@ void trackShape(int id, int look, int look_base, vec3 q, float shape_d)
    surface_slot_weight[i] = 1.0;
    surface_slot_point[i] = q;
    surface_slot_shape[i] = shape_d;
+   surface_slot_part[i] = surface_part;
+   surface_part = 0.0;
    surface_slot_count = i + 1;
 }
 
@@ -40,6 +43,7 @@ float trackMember(int first, int start, float a, float b, float w, float id_a)
          surface_slot_weight[n] = weight;
          surface_slot_point[n] = surface_slot_point[i];
          surface_slot_shape[n] = surface_slot_shape[i];
+         surface_slot_part[n] = surface_slot_part[i];
          n++;
       }
    }

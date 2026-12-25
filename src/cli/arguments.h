@@ -31,6 +31,16 @@ struct Arguments
    bool grid = false;
    bool cost = false;
    bool exact = false;
+   int path_trace_passes = 0;      //!< 0: the viewport's quick shading
+   std::optional<float> exposure;  //!< these replace what the scene file says about its pictures
+   std::optional<float> vignette;
+   std::optional<float> shutter;
+   std::vector<float> haze;                 //!< red, green, blue and thickness per metre
+   std::vector<float> lens;                 //!< radius and focus, mm
+   std::vector<std::vector<float>> flares;  //!< place (mm), colour and strength of each
+   std::vector<float> free_camera;          //!< eye, target (mm), horizontal angle of view and roll (degrees)
+   int film_frames = 0;
+   float film_fps = 30.0f;
    bool print_check = false;
    printcheck::Limits print_limits;
    std::string matcap;

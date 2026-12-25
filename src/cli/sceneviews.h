@@ -14,6 +14,7 @@
 #include "core/scene.h"
 #include "gpu/distancebake.h"
 #include "gpu/rendercost.h"
+#include "gpu/viewportrenderer.h"
 
 /// \brief a fixed direction to look at the scene from. Z is up; the front view looks along +Y.
 enum class SceneView
@@ -72,9 +73,13 @@ struct SceneRenderOptions
    bool cost = false;
    /// compute the scene at every step of every ray instead of reading its stored distance field far from surfaces
    bool exact = false;
-   std::string matcap;        //!< a built-in MatCap colours every surface instead of lights and materials; empty for none
-   bool matcap_tint = false;  //!< tint the MatCap with each surface's material colour
-   bool print_check = false;  //!< colour overhangs red and thin walls blue (shaders/printcheck.glsl)
+   float time = 0.0f;    //!< the scene's animation time, seconds
+   int film_frames = 0;  //!< above 0: a film of this many high quality pictures from time on, through the scene's camera
+   float film_fps = 30.0f;
+   PathTraceSettings path_trace{.passes = 0};  //!< passes above 0 draw the views as high quality pictures
+   std::string matcap;                         //!< a built-in MatCap colours every surface instead of lights and materials; empty for none
+   bool matcap_tint = false;                   //!< tint the MatCap with each surface's material colour
+   bool print_check = false;                   //!< colour overhangs red and thin walls blue (shaders/printcheck.glsl)
    printcheck::Limits print_limits;
    /// draw this many frames of one turn around the model (from the three-quarter view's height, one camera for all,
    /// so the model keeps its size) instead of the views; 0 for none
@@ -84,6 +89,7 @@ struct SceneRenderOptions
    /// frame this box instead of the measured model, without fitting the camera to the picture: the camera then stays the
    /// same whatever the scene shows, for clips of an animation (one --time per frame)
    std::optional<Bounds> frame;
+   std::optional<ShotCamera> camera;  //!< takes 16:9 pictures from here, whatever the view
    std::filesystem::path folder;
    std::string file_prefix;  //!< files are named <prefix>_<view>.png, turntable frames <prefix>_turntable_<frame>.png
 };

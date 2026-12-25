@@ -27,6 +27,7 @@
 #include "gpu/latestshaderbuild.h"
 #include "gpu/refinementmask.h"
 #include "gpu/shaderprogram.h"
+#include "gpu/texturepixels.h"
 #include "gpu/volumetextures.h"
 
 namespace
@@ -185,18 +186,18 @@ std::pair<std::string_view, std::string_view> splitLeadingExtensions(std::string
 }
 
 // starts building the viewport program for some scene code
-void startSceneBuild(ProgramBuild& build, const std::string& code)
+void startSceneBuildWith(ProgramBuild& build, const std::string& code, const char* main_file, bool inlined = false)
 {
    const auto [extensions, scene_code] = splitLeadingExtensions(code);
    const auto baked_distance = embeddedText("shaders/bakeddistance.glsl");
    const auto shading = embeddedText("shaders/shading.glsl");
    const auto print_check = embeddedText("shaders/printcheck.glsl");
-   const auto viewport_main = embeddedText("shaders/viewport.glsl");
+   const auto viewport_main = embeddedText(main_file);
    const auto fullscreen = embeddedText("shaders/fullscreen.glsl");
    build.startGraphics(
       {glversion::glslHeader(), fullscreen},
       {glversion::glslHeader(),
-       glversion::isPortable() ? "" : no_inlining,
+       (glversion::isPortable() || inlined) ? "" : no_inlining,
        extensions,
        scene_glsl_header,
        scene_code_line,
@@ -210,6 +211,11 @@ void startSceneBuild(ProgramBuild& build, const std::string& code)
        viewport_main_line,
        viewport_main}
    );
+}
+
+void startSceneBuild(ProgramBuild& build, const std::string& code)
+{
+   startSceneBuildWith(build, code, "shaders/viewport.glsl");
 }
 
 struct CompositeUniforms
@@ -386,6 +392,8 @@ struct ViewportRenderer::Impl
    std::vector<SceneShader> recent;  //!< inactive linked programs, oldest first
    void activate(SceneShader shader);
    bool reuse(const GeneratedScene& scene);
+   ShaderProgram path_program;  //!< follows light paths, kept for the next picture of the same scene code
+   std::string path_code;
    SceneShader grid_shader;  //!< draws only the grid while no scene program is ready
    LatestShaderBuild background{startSceneBuild};
    LatestShaderBuild draft{startSceneBuild, 0.0f};  //!< a quicker form of the scene being built, see requestDraft
@@ -471,6 +479,119 @@ void ViewportRenderer::Impl::clearShadingFailures()
    glNamedBufferSubData(shading_failure_buffer, 0, sizeof(none), &none);
    shading_failures_back.drop();
    shading_checked_pixels = 0.0;
+}
+
+bool ViewportRenderer::tracePaths(
+   const GeneratedScene& scene,
+   const glm::ivec2& size,
+   const ViewportCamera& camera,
+   const PathTraceSettings& settings,
+   std::vector<unsigned char>& pixels,
+   std::string& error
+)
+{
+   auto& program = _impl->path_program;
+   if (!program.isValid() || (_impl->path_code != scene.code))
+   {
+      // a picture takes long enough that a slower build pays off (five times faster paths), but not for very large
+      // scenes, where that build takes minutes and may come out wrong (see no_inlining)
+      constexpr std::size_t max_inlined_code = 100000;
+      ProgramBuild build;
+      startSceneBuildWith(build, scene.code, "shaders/pathtrace.glsl", scene.code.size() < max_inlined_code);
+      _impl->path_code.clear();
+      if (!build.finish(program, error))
+      {
+         return false;
+      }
+      _impl->path_code = scene.code;
+   }
+   auto light = createTexture(GL_RGBA32F, size.x, size.y, GL_NEAREST);
+   auto picture = createTexture(GL_RGBA8, size.x, size.y, GL_NEAREST);
+   GLuint framebuffer = 0;
+   glCreateFramebuffers(1, &framebuffer);
+   glNamedFramebufferTexture(framebuffer, GL_COLOR_ATTACHMENT0, light, 0);
+
+   const auto id = program.id();
+   const auto inverse_view_projection = glm::inverse(camera.projection * camera.view);
+   glProgramUniformMatrix4fv(id, program.uniformLocation("u_inverse_view_projection"), 1, GL_FALSE, &inverse_view_projection[0][0]);
+   glProgramUniform2f(id, program.uniformLocation("u_resolution"), static_cast<float>(size.x), static_cast<float>(size.y));
+   glProgramUniform1i(id, program.uniformLocation("u_bounces"), settings.bounces);
+   glProgramUniform1f(id, program.uniformLocation("u_exposure"), settings.look.exposure);
+   glProgramUniform1f(id, program.uniformLocation("u_vignette"), settings.look.vignette);
+   constexpr float mm_per_meter = 1000.0f;
+   const glm::vec4 haze{settings.look.haze_color, settings.look.haze_per_meter / mm_per_meter};
+   glProgramUniform4f(id, program.uniformLocation("u_haze"), haze.r, haze.g, haze.b, haze.a);
+   glProgramUniform1f(id, program.uniformLocation("u_firefly_limit"), settings.firefly_limit);
+   glBindBufferBase(GL_SHADER_STORAGE_BUFFER, scene_parameter_binding, _impl->parameter_buffer);
+   _impl->bake.bind();
+   for (GLuint i = 0; i < _impl->textures.size(); ++i)
+   {
+      glBindTextureUnit(i + 2, _impl->textures[i]);
+   }
+   VolumeTextures::shared().bind(_impl->active_volumes.ids, _impl->active_volumes.volumes, _impl->active_volumes.colors);
+   glBindVertexArray(_impl->vertex_array);
+   glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+   glViewport(0, 0, size.x, size.y);
+   glUseProgram(id);
+   glProgramUniform1i(id, program.uniformLocation("u_resolve"), 0);
+   glDisable(GL_DEPTH_TEST);
+   glBlendFunci(0, GL_ONE, GL_ONE);
+   glProgramUniform3f(id, program.uniformLocation("u_eye"), camera.position.x, camera.position.y, camera.position.z);
+   glProgramUniform2f(id, program.uniformLocation("u_lens"), settings.lens_radius_mm, settings.focus_mm);
+   constexpr auto max_flares = 8;  // MAX_FLARES in pathtrace.glsl
+   const auto aspect = static_cast<float>(size.x) / static_cast<float>(size.y);
+   auto flares = 0;
+   for (const auto& flare : settings.look.flares)
+   {
+      const auto clip = camera.projection * camera.view * glm::vec4(flare.position, 1.0f);
+      if ((clip.w <= 0.0f) || (flares == max_flares))
+      {
+         continue;
+      }
+      const auto view_direction = -glm::vec3(glm::transpose(camera.view)[2]);
+      const auto facing =
+         (flare.direction == glm::vec3(0.0f)) ? 1.0f : std::max(-glm::dot(glm::normalize(flare.direction), view_direction), 0.0f);
+      const auto place = "u_flares[" + std::to_string(2 * flares) + "]";
+      const auto color = "u_flares[" + std::to_string(2 * flares + 1) + "]";
+      glProgramUniform4f(id, program.uniformLocation(place.c_str()), clip.x / clip.w * aspect, clip.y / clip.w, 0.0f, 0.0f);
+      glProgramUniform4f(id, program.uniformLocation(color.c_str()), flare.color.r, flare.color.g, flare.color.b, flare.strength * facing);
+      ++flares;
+   }
+   glProgramUniform1i(id, program.uniformLocation("u_flare_count"), flares);
+   for (auto pass = 0; pass < settings.passes; ++pass)
+   {
+      if (!settings.shutter_parameters.empty())
+      {
+         _impl->uploadParameters(settings.shutter_parameters[static_cast<std::size_t>(pass) % settings.shutter_parameters.size()]);
+      }
+      if (pass == 1)
+      {
+         glEnable(GL_BLEND);  // the first pass replaces what the new texture held, the others add to it
+      }
+      glProgramUniform1i(id, program.uniformLocation("u_pass"), pass);
+      _impl->drawSceneBands(size);
+      glFinish();  // keeps the driver from queueing more work than it allows one program at a time
+   }
+   glDisable(GL_BLEND);
+
+   glNamedFramebufferTexture(framebuffer, GL_COLOR_ATTACHMENT0, picture, 0);
+   glProgramUniform1i(id, program.uniformLocation("u_resolve"), 1);
+   glBindTextureUnit(0, light);
+   glDrawArrays(GL_TRIANGLES, 0, fullscreen_triangle_vertices);
+   glBindTextureUnit(0, 0);
+   pixels = readTextureRgba(picture, size.x, size.y);
+   glUseProgram(0);
+   glBindFramebuffer(GL_FRAMEBUFFER, 0);
+   glBindVertexArray(0);
+   glDeleteFramebuffers(1, &framebuffer);
+   deleteTexture(light);
+   deleteTexture(picture);
+   if (glGetGraphicsResetStatus() != GL_NO_ERROR)
+   {
+      error = "the graphics driver was reset while following light paths";
+      return false;
+   }
+   return true;
 }
 
 int ViewportRenderer::Impl::drawSceneBands(const glm::ivec2& size, int first_row, int max_rows)
@@ -784,13 +905,13 @@ bool ViewportRenderer::setScene(const GeneratedScene& scene)
    return true;
 }
 
-bool ViewportRenderer::bakeDistances(const GeneratedScene& scene, const Bounds& box, std::string& error, bool wait)
+bool ViewportRenderer::bakeDistances(const GeneratedScene& scene, const Bounds& box, std::string& error, bool wait, bool endless)
 {
    if (glversion::isPortable())
    {
       return true;
    }
-   if (!_impl->bake.bake(scene, box, wait, error))
+   if (!_impl->bake.bake(scene, box, wait, error, endless))
    {
       return false;
    }
