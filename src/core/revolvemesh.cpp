@@ -101,6 +101,7 @@ struct Builder
 {
    int segments;
    PolygonMesh mesh;
+   bool grid_caps = false;
 
    Ring ring(Point p)
    {
@@ -127,7 +128,7 @@ struct Builder
    // positions of the outer ring so the cap needs no welding or pole fan.
    void cap(const Ring& rim, Point edge, float centre, bool bottom, bool curved = false)
    {
-      if (!curved && centre == edge.y)
+      if (!curved && !grid_caps && (centre == edge.y))
       {
          // Zip opposite sides of a flat rim into parallel strips, with
          // no centre vertices or pole. Keep curved caps on a sewn grid.
@@ -454,13 +455,13 @@ std::expected<std::vector<Point>, std::string> profile(const SceneObject& o)
 }
 }  // namespace
 
-std::expected<PolygonMesh, std::string> revolveMesh(const SceneObject& object, int segments)
+std::expected<PolygonMesh, std::string> revolveMesh(const SceneObject& object, int segments, bool grid_caps)
 {
    if (segments < 8 || segments > 512 || segments % 8)
    {
       return std::unexpected("Segments must be a multiple of eight from 8 to 512");
    }
-   Builder b{segments, {}};
+   Builder b{segments, {}, grid_caps};
    const auto& s = object.shape;
    if (s.type_id == "torus" && object.modifiers.empty() && s.values.size() >= 2)
    {
@@ -507,7 +508,7 @@ std::expected<PolygonMesh, std::string> revolveMesh(const SceneObject& object, i
    return std::move(b.mesh);
 }
 
-std::expected<PolygonMesh, std::string> profileMesh(const SceneObject& part, int segments)
+std::expected<PolygonMesh, std::string> profileMesh(const SceneObject& part, int segments, bool grid_caps)
 {
    if (segments < 8 || segments > 512 || segments % 8)
    {
@@ -561,7 +562,7 @@ std::expected<PolygonMesh, std::string> profileMesh(const SceneObject& part, int
             SceneObject cylinder;
             cylinder.shape.type_id = "cylinder";
             cylinder.shape.values = {values[0], args[0]};
-            auto result = revolveMesh(cylinder, segments);
+            auto result = revolveMesh(cylinder, segments, grid_caps);
             if (result)
             {
                for (auto& p : result->positions)
@@ -618,7 +619,7 @@ std::expected<PolygonMesh, std::string> profileMesh(const SceneObject& part, int
          return roundedPanel({16.04f, 6.4f}, 3.2f, -1.5f, 0.40f, 0.15f);
       }
    }
-   return revolveMesh(part, segments);
+   return revolveMesh(part, segments, grid_caps);
 }
 
 std::expected<size_t, std::string>

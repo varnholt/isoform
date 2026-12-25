@@ -19,6 +19,8 @@
   where they touch in the panel, `--weld` on the command line, `weld_pieces`
   for agents): one closed mesh with a narrow strip of quads along each seam,
   so buttons and feet join the case without losing their own clean quads.
+- Separate pieces closes the flat tops of buttons and feet with a quad grid
+  instead of long strips across them.
 - View > Appearance: a Light theme next to the dark one, or Follow system to
   match Windows, Linux or the browser's preference, plus the interface size
   (85 % to 200 %) and the accent colour. The choice is remembered, also in the
