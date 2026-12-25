@@ -15,6 +15,10 @@
   (85 % to 200 %) and the accent colour. The choice is remembered, also in the
   browser page. The viewport's backdrop and grid follow the theme; renders and
   exports (STL, glTF, OBJ, Shadertoy) look the same whatever the theme.
+- Surface Noise has a Roughness setting and up to eight octaves, for dense,
+  rocky surfaces with fine grain on top of larger lumps. Scenes saved before
+  keep their look (roughness 0.5). The noise example is now one rock with
+  this kind of detail.
 - The browser page keeps the open scene in the browser's storage a moment
   after every change and when the tab is closed. A reload or a later visit
   opens it again and says so; "Start over" forgets it.

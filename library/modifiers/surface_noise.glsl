@@ -5,12 +5,14 @@
 // @param kind float count 1 choices=Value|Gradient|Cells label="Noise"
 // @param scale float length 4 min=0.05 label="Scale"
 // @param strength float length 0.3 label="Strength"
-// @param octaves float count 3 min=1 max=6 label="Octaves"
+// @param octaves float count 3 min=1 max=8 label="Octaves"
+// @param roughness float scalar 0.5 min=0.2 max=0.8 label="Roughness"
 // @param seed float count 0 min=0 max=9999 label="Seed"
 
 // Displaces the surface by 3D noise in the object's own space, so the pattern moves with the object. Scale is the
 // size of one noise cell, strength how far the surface moves out (and in) at most; a negative strength swaps bumps
-// and dents. Each octave adds detail half the size and half the strength.
+// and dents. Each octave adds detail half the size; roughness is how strong it is compared to the octave before (0.5:
+// half as strong, higher values give a rougher, rockier surface).
 //
 // Noise changes the distance faster than one millimetre per millimetre, which would let rays step through the surface.
 // Near the surface the result is divided by the steepest slope the noise can have, so every step stays short enough;
@@ -70,21 +72,24 @@ float adjust(float d, vec3 p)
       return d - sign(d) * reach;
    }
    int noise_kind = int(kind + 0.5);
-   int count = int(clamp(octaves, 1.0, 6.0) + 0.5);
+   int count = int(clamp(octaves, 1.0, 8.0) + 0.5);
+   float gain = clamp(roughness, 0.2, 0.8);
    vec3 q = p / max(scale, 0.05);
    float sum = 0.0;
    float weight = 1.0;
    float weights = 0.0;
+   float steepness = 0.0;
    for (int i = 0; i < count; i++)
    {
       sum += weight * surfaceNoiseOctave(q, noise_kind, seed + float(i) * 17.0);
       weights += weight;
-      weight *= 0.5;
+      // an octave's slope grows with its weight and its frequency, 2^i
+      steepness += weight * exp2(float(i));
+      weight *= gain;
       q *= 2.0;
    }
-   // the steepest slope of one octave in noise units per cell; every octave adds the same, as it is half as strong
-   // over half the distance
+   // the steepest slope of one octave in noise units per cell
    float slope = (noise_kind == 2) ? 2.0 : ((noise_kind == 0) ? 4.0 : 3.0);
-   float lipschitz = 1.0 + reach * slope * float(count) / (weights * max(scale, 0.05));
+   float lipschitz = 1.0 + reach * slope * steepness / (weights * max(scale, 0.05));
    return (d - strength * sum / weights) / lipschitz;
 }
