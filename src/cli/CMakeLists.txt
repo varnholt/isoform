@@ -4,21 +4,35 @@ add_executable(
     isoform_cli
     animationcommands.cpp
     animationcommands.h
+    arguments.cpp
+    arguments.h
+    autoskeletoncommand.cpp
+    commandhelpers.cpp
+    commandhelpers.h
+    commands.h
     curvetubecommand.cpp
     curvetubecommand.h
+    exportcommand.cpp
+    keycommand.cpp
     main.cpp
     nodelisting.cpp
     nodelisting.h
+    objcommand.cpp
     offscreencontext.cpp
     offscreencontext.h
     plugincommands.cpp
     plugincommands.h
     pointtext.cpp
     pointtext.h
+    printcheckcommand.cpp
+    rendercommand.cpp
     repeatcommand.cpp
     repeatcommand.h
+    retopologycommand.cpp
     sceneviews.cpp
     sceneviews.h
+    sculptcommand.cpp
+    shadertoycommand.cpp
     shadowboxcommand.cpp
     shadowboxcommand.h)
 # stb_image_write ships with GLFW

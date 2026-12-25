@@ -2,10 +2,10 @@
 #define STLEXPORTDIALOG_H
 
 #include <filesystem>
-#include <future>
 #include <optional>
 #include <string>
 
+#include "core/backgroundjob.h"
 #include "core/marchingtetrahedra.h"
 #include "editor/editorcontext.h"
 #include "gpu/volumesampler.h"
@@ -56,7 +56,7 @@ private:
    float _resolution_mm = 0.5f;
    Stage _stage = Stage::Idle;
    std::filesystem::path _target;
-   std::future<Result> _work;
+   BackgroundJob<Result> _work;
    std::optional<Result> _result;
 };
 
