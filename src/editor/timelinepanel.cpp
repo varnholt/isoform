@@ -421,10 +421,9 @@ private:
 
    static void drawStatus(const Animation& animation, const SceneObject* object)
    {
-      ImGui::AlignTextToFramePadding();
       if (object == nullptr)
       {
-         ImGui::TextDisabled(
+         widgets::fittedText(
             animation.tracks.empty() ? "Select an object, change it and press Set key to animate it." : "Select an object to key it."
          );
          return;
@@ -432,10 +431,10 @@ private:
       const auto times = animation::keyTimes(animation, object->id);
       if (times.empty())
       {
-         ImGui::TextDisabled("%s has no keys.", object->name.c_str());
+         widgets::fittedText(object->name + " has no keys.");
          return;
       }
-      ImGui::TextDisabled("%s: %zu key time%s", object->name.c_str(), times.size(), (times.size() == 1) ? "" : "s");
+      widgets::fittedText(object->name + ": " + std::to_string(times.size()) + ((times.size() == 1) ? " key time" : " key times"));
    }
 
    float _time = 0.0f;  //!< seconds from the start
