@@ -30,6 +30,9 @@
   part of every group. In the browser the viewport shades only the first
   surface a ray meets, so its graphics program no longer crashes the browser's
   GPU process, and the scene now shows in the viewport instead of a black area.
+- The Modify panel's hint for a shape without material wraps instead of
+  running past the panel edge, and the Print checks box lines up its two
+  values and drops a note meant for developers.
 - Every item in the main menu has an icon, including the shape types, units,
   tools and module items, and an action shows the same icon in the menu, the
   toolbar and the Create panel.
