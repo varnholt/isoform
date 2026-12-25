@@ -19,6 +19,8 @@
   where they touch in the panel, `--weld` on the command line, `weld_pieces`
   for agents): one closed mesh with a narrow strip of quads along each seam,
   so buttons and feet join the case without losing their own clean quads.
+- Separate pieces closes the flat tops of buttons and feet with a quad grid
+  instead of long strips across them.
 - View > Appearance: a Light theme next to the dark one, or Follow system to
   match Windows, Linux or the browser's preference, plus the interface size
   (85 % to 200 %) and the accent colour. The choice is remembered, also in the
@@ -46,8 +48,9 @@
 - Edit > Select All (Ctrl+A) selects every visible top-level object, so the
   whole model can be moved, rotated or scaled at once without Ctrl+clicking
   each part.
-- Edit > Invert selection (Ctrl+I) selects the visible top-level objects
-  that were not selected.
+- Edit > Invert selection (Ctrl+I) selects the visible objects that were
+  not selected. With parts of one group selected it swaps them for the other
+  parts of that group; otherwise it works on the top-level objects.
 - Panning works without a middle mouse button, for laptop touchpads: drag the
   round handle under the view cube, hold Shift and drag with the left button,
   swipe sideways with two fingers, or hold Shift and scroll.
