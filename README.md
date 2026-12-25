@@ -496,3 +496,5 @@ Planned work is kept as GitHub issues with the
 Many distance functions and operators follow Inigo Quilez's articles at iquilezles.org (MIT licensed
 where code is given). Dear ImGui, ImGuizmo, GLFW, GLM, nlohmann/json, Eigen and the Instant Meshes
 remeshing core (external/instant-meshes) are used under their licenses.
+The editor fonts are kept in external/ with their license texts: Inter and Font Awesome Free
+(SIL Open Font License 1.1), and the icon names from IconFontCppHeaders (zlib).
