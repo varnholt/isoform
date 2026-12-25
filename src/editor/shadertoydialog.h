@@ -15,7 +15,8 @@ public:
    void open(const OrbitCamera& camera);
 
    /// \brief draws the dialog when it is open.
-   void draw(EditorContext& context);
+   /// \param top where the work area under the toolbar starts, in pixels below the menu bar
+   void draw(EditorContext& context, float top);
 
 private:
    void regenerate(const EditorContext& context);

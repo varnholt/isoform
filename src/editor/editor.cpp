@@ -200,7 +200,7 @@ void Editor::frame()
    if (_maximized)
    {
       const ImGuiViewport* main = ImGui::GetMainViewport();
-      const float top = Toolbar::height();
+      const float top = _toolbar.height();
       ImGui::SetNextWindowPos({main->WorkPos.x, main->WorkPos.y + top});
       ImGui::SetNextWindowSize({main->WorkSize.x, main->WorkSize.y - top - StatusBar::height()});
    }
@@ -214,7 +214,7 @@ void Editor::frame()
          _focus_panel = nullptr;
       }
    }
-   _shadertoy_dialog.draw(_context);
+   _shadertoy_dialog.draw(_context, _toolbar.height());
    _stl_dialog.draw(_context, _sampler);
    _retopology.draw(_context, _sampler);
    _print_dialog.draw(_context, _sampler);
@@ -241,7 +241,7 @@ void Editor::frame()
 void Editor::drawDockspace()
 {
    const ImGuiViewport* main = ImGui::GetMainViewport();
-   const float top = Toolbar::height();
+   const float top = _toolbar.height();
    ImGui::SetNextWindowPos({main->WorkPos.x, main->WorkPos.y + top});
    ImGui::SetNextWindowSize({main->WorkSize.x, main->WorkSize.y - top - StatusBar::height()});
    ImGui::SetNextWindowViewport(main->ID);

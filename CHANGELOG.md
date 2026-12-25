@@ -12,6 +12,9 @@
 
 ### Fixes
 
+- At a large interface size the toolbar wraps whole groups of buttons onto a
+  second row instead of cutting off the ones on the right (at 150 % on a
+  1600 pixel wide window everything after the shading picker was missing).
 - On Linux the editor keeps its settings, window layout and own nodes next to
   the program, as on Windows, instead of in whichever folder it was started
   from. Settings saved in another folder before are not picked up.

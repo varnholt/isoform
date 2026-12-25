@@ -203,16 +203,37 @@ void menuItemButton(EditorContext& context, const MenuItemExtension& item)
    }
 }
 
-void gap()
-{
-   ImGui::SameLine(0, theme::px(group_gap));
-   ImGui::Dummy({0, 0});
-}
 }  // namespace
 
-float Toolbar::height()
+float Toolbar::height() const
 {
-   return ImGui::GetFrameHeight() + 2.0f * theme::px(toolbar_padding);
+   const float rows = static_cast<float>(_rows);
+   return rows * ImGui::GetFrameHeight() + (rows - 1.0f) * ImGui::GetStyle().ItemSpacing.y + 2.0f * theme::px(toolbar_padding);
+}
+
+void Toolbar::endGroup()
+{
+   if (_group >= static_cast<int>(_group_widths.size()))
+   {
+      _group_widths.resize(static_cast<std::size_t>(_group) + 1, 0.0f);
+   }
+   _group_widths[static_cast<std::size_t>(_group)] = ImGui::GetItemRectMax().x - _group_start;
+}
+
+void Toolbar::startGroup()
+{
+   endGroup();
+   ++_group;
+   const float width = (_group < static_cast<int>(_group_widths.size())) ? _group_widths[static_cast<std::size_t>(_group)] : 0.0f;
+   ImGui::SameLine(0, theme::px(group_gap));
+   const float right = ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - theme::px(toolbar_padding);
+   if (ImGui::GetCursorScreenPos().x + width > right)
+   {
+      ImGui::NewLine();
+      ++_rows_drawn;
+   }
+   _group_start = ImGui::GetCursorScreenPos().x;
+   ImGui::Dummy({0, 0});
 }
 
 void Toolbar::draw(EditorContext& context, ViewPreset view, bool viewport_maximized)
@@ -233,14 +254,17 @@ void Toolbar::draw(EditorContext& context, ViewPreset view, bool viewport_maximi
    ImGui::PopStyleColor();
 
    Document& document = context.document;
+   _group = 0;
+   _rows_drawn = 1;
+   _group_start = ImGui::GetCursorScreenPos().x;
    ImGui::Dummy({0, 0});
    commandButton(context, Command::NewScene, false, true, "Starts an empty scene");
    commandButton(context, Command::OpenScene, false, true, "Opens an .isoform scene");
    commandButton(context, Command::SaveScene, false, true, "Saves the scene");
-   gap();
+   startGroup();
    commandButton(context, Command::Undo, false, document.canUndo());
    commandButton(context, Command::Redo, false, document.canRedo());
-   gap();
+   startGroup();
    commandButton(
       context, Command::ToolSelect, context.active_tool.empty() && (context.tool == Tool::Select), true, "Select objects only; no gizmo"
    );
@@ -260,7 +284,7 @@ void Toolbar::draw(EditorContext& context, ViewPreset view, bool viewport_maximi
       true,
       context.settings.gizmo_local ? "Gizmo axes: Local (follow the object). Click for World." : "Gizmo axes: World. Click for Local."
    );
-   gap();
+   startGroup();
    if (context.extensions != nullptr)
    {
       for (const ViewportToolExtension& tool : context.extensions->viewportTools())
@@ -270,7 +294,7 @@ void Toolbar::draw(EditorContext& context, ViewPreset view, bool viewport_maximi
             toolButton(context, tool);
          }
       }
-      gap();
+      startGroup();
    }
    commandButton(
       context,
@@ -322,7 +346,7 @@ void Toolbar::draw(EditorContext& context, ViewPreset view, bool viewport_maximi
    {
       context.settings.surface_snap = !context.settings.surface_snap;
    }
-   gap();
+   startGroup();
    commandButton(context, Command::ViewPerspective, view == ViewPreset::Perspective, true);
    commandButton(context, Command::ViewTop, view == ViewPreset::Top, true);
    commandButton(context, Command::ViewFront, view == ViewPreset::Front, true);
@@ -357,7 +381,7 @@ void Toolbar::draw(EditorContext& context, ViewPreset view, bool viewport_maximi
       "Colours what a 3D printer struggles with: red overhangs that need support, blue walls that are too thin. "
       "The limits are set in the box that opens in the viewport."
    );
-   gap();
+   startGroup();
    ImGui::SameLine();
    ImGui::SetNextItemWidth(theme::px(unit_field_width));
    if (ImGui::BeginCombo("##unit", unitSuffix(context.settings.display_unit)))
@@ -372,7 +396,7 @@ void Toolbar::draw(EditorContext& context, ViewPreset view, bool viewport_maximi
       ImGui::EndCombo();
    }
    widgets::tooltip("Display unit for lengths. The scene is always stored in millimetres.");
-   gap();
+   startGroup();
    commandButton(context, Command::ExportShadertoy, false, true, "Exports the scene as a Shadertoy shader");
    commandButton(context, Command::ExportStl, false, true, "Exports a watertight mesh in millimetres for slicers");
    if (context.extensions != nullptr)
@@ -385,6 +409,8 @@ void Toolbar::draw(EditorContext& context, ViewPreset view, bool viewport_maximi
          }
       }
    }
+   endGroup();
+   _rows = _rows_drawn;
    ImGui::End();
    ImGui::PopStyleVar(4);
 }
