@@ -19,6 +19,7 @@ const std::vector<CommandInfo>& allCommands()
       {Command::Ungroup, "Ungroup", ICON_FA_OBJECT_UNGROUP, "Ctrl+Shift+G"},
       {Command::Duplicate, "Duplicate", ICON_FA_CLONE, "Ctrl+D"},
       {Command::Delete, "Delete", ICON_FA_TRASH_CAN, "Del"},
+      {Command::SelectAll, "Select All", ICON_FA_CHECK_DOUBLE, "Ctrl+A"},
       {Command::SelectNone, "Select None", ICON_FA_BAN, "Esc"},
       {Command::ToolSelect, "Select", ICON_FA_ARROW_POINTER, "Q"},
       {Command::ToolMove, "Move", ICON_FA_UP_DOWN_LEFT_RIGHT, "W"},

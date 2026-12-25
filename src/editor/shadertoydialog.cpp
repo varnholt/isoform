@@ -9,7 +9,6 @@
 
 #include "editor/filedialog.h"
 #include "editor/theme.h"
-#include "editor/toolbar.h"
 #include "editor/widgets.h"
 
 namespace
@@ -50,7 +49,7 @@ void ShadertoyDialog::regenerate(const EditorContext& context)
    _code_has_all_boxes = allBoxesMeasured(context);
 }
 
-void ShadertoyDialog::draw(EditorContext& context)
+void ShadertoyDialog::draw(EditorContext& context, float top)
 {
    if (!_open)
    {
@@ -58,7 +57,7 @@ void ShadertoyDialog::draw(EditorContext& context)
    }
    // A plain window at the right edge, not a dimming modal in the middle: the model stays in view behind it (#165).
    const ImGuiViewport* main = ImGui::GetMainViewport();
-   ImGui::SetNextWindowPos({main->WorkPos.x + main->WorkSize.x, main->WorkPos.y + Toolbar::height()}, ImGuiCond_Appearing, {1.0f, 0.0f});
+   ImGui::SetNextWindowPos({main->WorkPos.x + main->WorkSize.x, main->WorkPos.y + top}, ImGuiCond_Appearing, {1.0f, 0.0f});
    ImGui::SetNextWindowSize({theme::px(dialog_width), theme::px(dialog_height)}, ImGuiCond_Appearing);
    if (_request_focus)
    {

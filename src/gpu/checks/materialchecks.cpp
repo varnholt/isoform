@@ -9,11 +9,13 @@
 #include <thread>
 #include <vector>
 
+#include "core/bmpwriter.h"
 #include "core/embeddedfiles.h"
 #include "core/shadertoyexport.h"
 #include "gpu/gl.h"
 #include "gpu/materialpreview.h"
 #include "gpu/shaderprogram.h"
+#include "gpu/texturepixels.h"
 
 namespace gpucheck
 {
@@ -85,7 +87,7 @@ bool checkShadertoy(const CheckContext& context)
    glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
    const auto image_path = folder / "gpu_check_shadertoy.bmp";
-   writeBmp(image_path, image_width, image_height, readTexture(texture, image_width, image_height));
+   writeBmp(image_path, image_width, image_height, readTextureRgba(texture, image_width, image_height), rgba_channels);
    std::printf("shadertoy: wrote %s\n", image_path.string().c_str());
 
    glDeleteVertexArrays(1, &vertex_array);
@@ -124,8 +126,8 @@ bool checkMaterialPreview(const CheckContext& context)
       std::printf("material preview: the metal ball did not render\n");
       return false;
    }
-   const auto pixels = readTexture(texture, size, size);
-   if (preview.render(library, "metal", size) != texture || readTexture(texture, size, size) != pixels)
+   const auto pixels = readTextureRgba(texture, size, size);
+   if (preview.render(library, "metal", size) != texture || readTextureRgba(texture, size, size) != pixels)
    {
       std::printf("material preview: asynchronous and cached renders differ\n");
       return false;
@@ -154,14 +156,14 @@ bool checkMaterialPreview(const CheckContext& context)
    {
       return false;
    }
-   const auto first = readTexture(red, 320, 320);
+   const auto first = readTextureRgba(red, 320, 320);
    layers.push_back(basicMaterial(library, glm::vec3(0, 1, 0), 0.5f, 0.f));
    const auto green = renderLive();
    if (!green)
    {
       return false;
    }
-   const auto second = readTexture(green, 320, 320);
+   const auto second = readTextureRgba(green, 320, 320);
    const int mid = (160 * 320 + 160) * 4;
    if (first[mid] <= first[mid + 1] || second[mid] >= second[mid + 1])
    {
@@ -169,17 +171,17 @@ bool checkMaterialPreview(const CheckContext& context)
    }
    layers.back().amount = 0;
    const auto updated = renderLive();
-   if (!updated || readTexture(updated, 320, 320) != first)
+   if (!updated || readTextureRgba(updated, 320, 320) != first)
    {
       return false;
    }
    const auto rotated = live.poll(1, 0.2f).value_or(0);
-   if (!rotated || readTexture(rotated, 320, 320) == first)
+   if (!rotated || readTextureRgba(rotated, 320, 320) == first)
    {
       return false;
    }
    std::printf("Live material layers and rotation passed\n");
-   writeBmp(folder / "gpu_check_material.bmp", size, size, pixels);
+   writeBmp(folder / "gpu_check_material.bmp", size, size, pixels, rgba_channels);
    const auto at = [&](int x, int y) { return static_cast<std::size_t>((y * size + x) * rgba_channels); };
    const auto centre = at(size / 2, size / 2);
    const auto beside = at(1, size / 2);
