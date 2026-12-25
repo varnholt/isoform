@@ -3,7 +3,6 @@
 #include <imgui.h>
 #include <imgui_stdlib.h>
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <glm/common.hpp>
 #include <map>
@@ -102,7 +101,7 @@ bool samplePart(
    const NodeLibrary& library,
    VolumeSampler& sampler,
    const printing::Settings& settings,
-   std::future<Parts>& work,
+   BackgroundJob<Parts>& work,
    std::string& error
 )
 {
@@ -149,23 +148,19 @@ bool samplePart(
       ids = std::move(grid.values);
       grid.values = std::move(distances);
    }
-   work = std::async(
-      std::launch::async,
-      buildParts,
-      object.name,
-      std::move(grid),
-      std::move(ids),
-      std::move(labels),
-      static_cast<int>(looks.size()),
-      settings
-   );
+   work.start([name = object.name,
+               grid = std::move(grid),
+               ids = std::move(ids),
+               labels = std::move(labels),
+               count = static_cast<int>(looks.size()),
+               settings](StopToken) mutable { return buildParts(name, std::move(grid), std::move(ids), labels, count, settings); });
    return true;
 }
 }  // namespace
 
 bool PrintDialog::busy() const
 {
-   return _work.valid() || _next < _sources.size();
+   return _work.isRunning() || _next < _sources.size();
 }
 
 void PrintDialog::open(EditorContext& context)
@@ -196,21 +191,21 @@ void PrintDialog::begin(EditorContext& context)
 
 void PrintDialog::step(EditorContext& context, VolumeSampler& sampler)
 {
-   if (_work.valid())
+   if (_work.isRunning())
    {
-      if (_work.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+      auto result = _work.takeResult();
+      if (!result)
       {
          return;
       }
-      auto result = _work.get();
-      if (result.empty())
+      if (result->empty())
       {
          Part missing;
          missing.name = _sources[_next - 1].root().children.front().name;
          missing.error = "No printable material found.";
-         result.push_back(std::move(missing));
+         result->push_back(std::move(missing));
       }
-      for (auto& part : result)
+      for (auto& part : *result)
       {
          _parts.push_back(std::move(part));
       }

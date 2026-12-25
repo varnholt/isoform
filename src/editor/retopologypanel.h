@@ -1,8 +1,7 @@
 #pragma once
-#include <future>
+#include "core/backgroundjob.h"
 #include "core/remesh.h"
 #include "core/revolvemesh.h"
-#include "core/stopflag.h"
 #include "editor/editorcontext.h"
 #include "gpu/retopologyrun.h"
 #include "gpu/volumesampler.h"
@@ -14,14 +13,13 @@ public:
    void draw(EditorContext& context, VolumeSampler& sampler);
    bool busy() const
    {
-      return _job.valid();
+      return _job.isRunning();
    }
 
 private:
    using Result = RetopologyResult;
    using Outcome = std::expected<Result, std::string>;
-   std::future<Outcome> _job;
-   StopSource _stop;
+   BackgroundJob<Outcome> _job;
    Result _result;
    std::string _status;
    int _id = -1, _revision = -1, _generation = -1;

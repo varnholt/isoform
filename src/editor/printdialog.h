@@ -1,7 +1,7 @@
 #ifndef PRINTDIALOG_H
 #define PRINTDIALOG_H
 
-#include <future>
+#include "core/backgroundjob.h"
 #include "core/printlayout.h"
 
 struct EditorContext;
@@ -21,7 +21,7 @@ private:
    printing::Settings _settings;
    std::vector<Scene> _sources;
    std::vector<printing::Part> _parts;
-   std::future<std::vector<printing::Part>> _work;
+   BackgroundJob<std::vector<printing::Part>> _work;
    std::size_t _next = 0;
    int _revision = -1;
    int _plates = 0;
