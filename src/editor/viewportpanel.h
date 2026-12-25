@@ -49,6 +49,9 @@ public:
    /// \brief frames the selection, keeping the view direction; everything when nothing is selected.
    void zoomSelected(EditorContext& context);
 
+   /// \brief frames the model of the scene opened next, without its lights, once its objects are measured.
+   void frameModelOfNextScene();
+
    /// \brief uses the measured object boxes for faster rendering and for framing; may be nullptr.
    void setBounds(const SceneBounds* bounds);
 
@@ -80,12 +83,26 @@ private:
       Click,
    };
 
+   /// \brief whether framing the whole scene also fits the lights; lights far from the model would shrink it to a dot.
+   enum class Framing
+   {
+      Model,
+      ModelAndLights,
+   };
+
+   /// \brief a framing that waits for the measured boxes instead of measuring itself.
+   struct PendingZoom
+   {
+      int id = 0;
+      Framing framing = Framing::Model;
+   };
+
    void updateScene(EditorContext& context, bool gizmo_changed = false);
    void drawContents(EditorContext& context);
    void handleMouse(EditorContext& context, const glm::vec2& origin, const glm::vec2& size, bool gizmo_hovered);
    bool drawGizmo(EditorContext& context, const glm::vec2& origin, const glm::vec2& size);
    void frameBounds(const Bounds& bounds);
-   void frameObject(EditorContext& context, int id);
+   void frameObject(EditorContext& context, int id, Framing framing);
    void keepModelInReach();
    void updateBakedDistances(EditorContext& context, bool dragging);
    bool modelOutOfView() const;
@@ -111,9 +128,10 @@ private:
    int _scene_revision = -1;
    int _scene_generation = -1;
    std::string _scene_error;
-   std::string _shading_warning;      //!< set while the program in use shades pixels wrongly (see pollShadingFailures)
-   std::string _generator_errors;     //!< problems of the requested scene code, shown once it is in use
-   std::optional<int> _zoom_pending;  //!< zoom extents waits for the measured boxes instead of measuring itself
+   std::string _shading_warning;   //!< set while the program in use shades pixels wrongly (see pollShadingFailures)
+   std::string _generator_errors;  //!< problems of the requested scene code, shown once it is in use
+   std::optional<PendingZoom> _zoom_pending;
+   bool _frame_model_of_next_scene = false;
    Drag _drag = Drag::None;
    int _drag_button = 0;  //!< the ImGuiMouseButton that holds the drag
    glm::vec3 _orbit_pivot{0.0f};
