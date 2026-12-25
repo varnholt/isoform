@@ -7,10 +7,10 @@ primitives, booleans and a non-destructive modifier stack, then export them:
 - to STL in millimetres, for 3D printing
 - to glTF or OBJ with baked textures, as game assets
 
-[![Isoform in 17 seconds: the toy plane, the skeleton bear and the sculpted stone turning, the propeller spinning, a Shadertoy export and the handheld console](docs/images/demo.gif)](docs/images/demo.mp4)
+[![Isoform in 21 seconds: a sports car driving through a tunnel, the toy plane, the skeleton bear and the sculpted stone turning, the propeller spinning, a Shadertoy export and the handheld console](docs/images/demo.gif)](docs/images/demo.mp4)
 
 The clip is also a [sharper video](docs/images/demo.mp4). Every frame of it comes from the example
-scenes in `examples/`, drawn by `isoform_cli` and by the exported Shadertoy shaders.
+scenes in `examples/`, drawn by `isoform_cli` and by the exported Shadertoy shaders. The tunnel drive is slowed down.
 
 **Get it:** [itch.io](https://deceptus.itch.io/isoform) (Windows and Linux, pay what you want) or the
 [GitHub releases](https://github.com/varnholt/isoform/releases). Open an example with File > Open.
@@ -24,8 +24,8 @@ browser viewport uses simpler shading than the desktop editor (no glass or shado
 
 [![A sports car in a motorway tunnel, with motion blur and lens flares](docs/images/showcase_autobahn_tunnel.jpg)](examples/autobahn_tunnel.isoform)
 
-**Motorway tunnel**: car, tunnel and light all modeled and drawn in Isoform, from `examples/autobahn_tunnel.isoform`. How
-to make such pictures and films is described below.
+**Motorway tunnel**: drawn in Isoform from `examples/autobahn_tunnel.isoform`. The car and the tunnel are one custom shape
+each, written as code. How to make such pictures and films is described below.
 
 All of these are example scenes you can open, take apart and change. Each picture is one
 `isoform_cli render`; scenes without lights of their own were lit with the toy plane's three lights.
