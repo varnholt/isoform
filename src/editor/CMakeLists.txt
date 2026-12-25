@@ -13,9 +13,9 @@ function(embed_font input symbol)
         ${EMBEDDED_FONT_SOURCES} ${output}
         PARENT_SCOPE)
 endfunction()
-embed_font(${inter_font_SOURCE_DIR}/extras/ttf/Inter-Regular.ttf interRegularFont)
-embed_font(${inter_font_SOURCE_DIR}/extras/ttf/Inter-SemiBold.ttf interSemiBoldFont)
-embed_font(${icon_font_SOURCE_DIR}/fa-solid-900.ttf iconSolidFont)
+embed_font(${INTER_FONT_DIR}/Inter-Regular.ttf interRegularFont)
+embed_font(${INTER_FONT_DIR}/Inter-SemiBold.ttf interSemiBoldFont)
+embed_font(${ICON_FONT_DIR}/fa-solid-900.ttf iconSolidFont)
 
 # Dear ImGui with the GLFW and OpenGL 3 backends, plus ImGuizmo for the transform gizmo and the view
 # cube. ImGuizmo's own targets are not used, so it builds against this exact ImGui.
@@ -32,7 +32,7 @@ add_library(
     ${imguizmo_SOURCE_DIR}/src/ImGuizmo.cpp)
 target_include_directories(
     imgui_lib PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends ${imgui_SOURCE_DIR}/misc/cpp
-                     ${imguizmo_SOURCE_DIR}/src ${icon_font_headers_SOURCE_DIR})
+                     ${imguizmo_SOURCE_DIR}/src ${ICON_FONT_HEADERS_DIR})
 target_link_libraries(imgui_lib PUBLIC glfw OpenGL::GL)
 
 # Everything of the editor except main.cpp, as a library, so the module folders (asset, voxel,
