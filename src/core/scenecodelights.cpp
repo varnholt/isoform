@@ -1,0 +1,190 @@
+#include "core/scenecodebuilder.h"
+
+#include <glm/mat4x4.hpp>
+#include <glm/trigonometric.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <string>
+#include <vector>
+
+namespace scenecode
+{
+
+namespace
+{
+constexpr auto max_shadow_lights = 2;
+constexpr auto light_float_stride = 16;  // floats per light in the live parameter buffer
+}  // namespace
+
+void collectLights(
+   const SceneObject& object,
+   const glm::mat4& parent_matrix,
+   bool parent_visible,
+   std::vector<CollectedLight>& lights,
+   std::size_t& skipped,
+   std::vector<const SceneObject*>& chain
+)
+{
+   const bool visible = parent_visible && object.visible;
+   if (!visible)
+   {
+      return;
+   }
+   chain.push_back(&object);
+   const glm::mat4 world = parent_matrix * object.transform.toParent();
+   if (object.kind == SceneObject::Kind::Light)
+   {
+      if (lights.size() < static_cast<std::size_t>(Light::max_in_scene))
+      {
+         CollectedLight collected;
+         collected.light = object.light;
+         collected.position = glm::vec3(world[3]);
+         const auto direction = glm::vec3(world * glm::vec4(0.0f, 0.0f, -1.0f, 0.0f));
+         if (glm::length(direction) > 0.0f)
+         {
+            collected.direction = glm::normalize(direction);
+         }
+         collected.chain = chain;
+         lights.push_back(collected);
+      }
+      else
+      {
+         ++skipped;
+      }
+   }
+   else
+   {
+      for (const auto& child : object.children)
+      {
+         collectLights(child, world, visible, lights, skipped, chain);
+      }
+   }
+   chain.pop_back();
+}
+
+void limitShadowLights(std::vector<CollectedLight>& lights)
+{
+   int casters = 0;
+   for (auto& light : lights)
+   {
+      light.casts_shadow = light.light.cast_shadows && (casters < max_shadow_lights);
+      casters += light.casts_shadow ? 1 : 0;
+   }
+}
+
+std::string SceneCodeBuilder::lightCode(const std::vector<CollectedLight>& lights)
+{
+   std::string code =
+      "struct SceneLight\n"
+      "{\n"
+      "   int type;\n"
+      "   vec3 position;\n"
+      "   vec3 direction;\n"
+      "   vec3 color;\n"
+      "   float intensity;\n"
+      "   float range;\n"
+      "   float cos_hotspot;\n"
+      "   float cos_falloff;\n"
+      "   float softness;\n"
+      "   bool cast_shadows;\n"
+      "};\n\n";
+   code += "const int SCENE_LIGHT_COUNT = " + std::to_string(lights.size()) + ";\n";
+   if (_binding == ParameterBinding::Live)
+   {
+      const auto base = static_cast<int>(_parameters.size());
+      for (const auto& light : lights)
+      {
+         _parameters.push_back(static_cast<float>(static_cast<int>(light.light.type)));
+         _parameters.insert(_parameters.end(), {light.position.x, light.position.y, light.position.z});
+         _parameters.insert(_parameters.end(), {light.direction.x, light.direction.y, light.direction.z});
+         _parameters.insert(_parameters.end(), {light.light.color.x, light.light.color.y, light.light.color.z});
+         _parameters.insert(
+            _parameters.end(),
+            {light.light.intensity,
+             light.light.range,
+             std::cos(glm::radians(light.light.hotspot_degrees)),
+             std::cos(glm::radians(light.light.falloff_degrees)),
+             light.light.softness,
+             light.casts_shadow ? 1.0f : 0.0f}
+         );
+      }
+      _parameters[1] = static_cast<float>(base);
+      const std::string at = "int(P[1]) + i * " + std::to_string(light_float_stride);
+      code += "SceneLight sceneLight(int i)\n{\n   int b = " + at +
+              ";\n   return SceneLight(int(P[b] + 0.5), vec3(P[b + 1], P[b + 2], P[b + 3]), "
+              "vec3(P[b + 4], P[b + 5], P[b + 6]), vec3(P[b + 7], P[b + 8], P[b + 9]), "
+              "P[b + 10], P[b + 11], P[b + 12], P[b + 13], P[b + 14], P[b + 15] > 0.0);\n}\n\n";
+      return code;
+   }
+   const auto moving = animateLightsCode(lights);
+   code += std::string(moving.empty() ? "const " : "") + "SceneLight SCENE_LIGHTS[" +
+           std::to_string(std::max<std::size_t>(lights.size(), 1)) + "] = SceneLight[" +
+           std::to_string(std::max<std::size_t>(lights.size(), 1)) + "](\n";
+   if (lights.empty())
+   {
+      code += "   SceneLight(0, vec3(0.0), vec3(0.0, 0.0, -1.0), vec3(1.0), 1.0, 1.0, 0.0, 0.0, 10.0, false)\n";
+   }
+   for (std::size_t i = 0; i < lights.size(); ++i)
+   {
+      const auto& light = lights[i];
+      const auto type = static_cast<int>(light.light.type);
+      const auto c = light.light.color;
+      code += "   SceneLight(" + std::to_string(type) + ", " + vec3Literal(light.position) + ", " + vec3Literal(light.direction) + ", " +
+              vec3Literal(c) + ", " + floatLiteral(light.light.intensity) + ", " + floatLiteral(light.light.range) + ", " +
+              floatLiteral(std::cos(glm::radians(light.light.hotspot_degrees))) + ", " +
+              floatLiteral(std::cos(glm::radians(light.light.falloff_degrees))) + ", " + floatLiteral(light.light.softness) + ", " +
+              (light.casts_shadow ? "true" : "false") + ")" + ((i + 1 < lights.size()) ? ",\n" : "\n");
+   }
+   code += ");\n\n";
+   code += moving;
+   code += "SceneLight sceneLight(int i)\n{\n   return SCENE_LIGHTS[i];\n}\n\n";
+   return code;
+}
+
+std::string SceneCodeBuilder::animateLightsCode(const std::vector<CollectedLight>& lights)
+{
+   if (_animation == nullptr)
+   {
+      return {};
+   }
+   std::string body;
+   for (std::size_t i = 0; i < lights.size(); ++i)
+   {
+      const auto& light = lights[i];
+      const auto moves =
+         std::any_of(light.chain.begin(), light.chain.end(), [&](const SceneObject* object) { return transformAnimated(*object); });
+      const auto light_id = light.chain.back()->id;
+      const auto color = trackValue(light_id, "light.color");
+      const auto at = "   SCENE_LIGHTS[" + std::to_string(i) + "].";
+      if (moves)
+      {
+         // the world-to-light matrix is the light's own inverse first, then its parents' up to the root
+         std::string inverse;
+         for (auto object = light.chain.rbegin(); object != light.chain.rend(); ++object)
+         {
+            const auto& transform = (*object)->transform;
+            const auto step = transformAnimated(**object)
+                                 ? animatedInverse(**object)
+                                 : ("inverseTransform(" + vec3Literal(transform.position) + ", " + vec3Literal(transform.rotation_degrees) +
+                                    ", " + vec3Literal(transform.scale) + ")");
+            inverse += (inverse.empty() ? "" : " * ") + step;
+         }
+         body += "   {\n      mat4 world = inverse(" + inverse + ");\n";
+         body += "   " + at + "position = world[3].xyz;\n";
+         body += "   " + at + "direction = normalize((world * vec4(0.0, 0.0, -1.0, 0.0)).xyz);\n   }\n";
+      }
+      if (color)
+      {
+         body += at + "color = max(" + *color + ", vec3(0.0));\n";
+      }
+   }
+   if (body.empty())
+   {
+      return {};
+   }
+   _animated_lights = true;
+   return "void animateLights()\n{\n" + body + "}\n\n";
+}
+
+}  // namespace scenecode

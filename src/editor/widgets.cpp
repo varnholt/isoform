@@ -51,6 +51,8 @@ constexpr float badge_stroke = 2.0f;
 constexpr float badge_inset = 4.0f;
 // The arch of the intersect sign is a little narrower than the plus and minus.
 constexpr float arch_width_share = 0.75f;
+constexpr float active_mode_alpha = 0.35f;
+constexpr float inactive_badge_alpha = 0.6f;
 
 const char* lengthFormat(DisplayUnit unit)
 {
@@ -275,18 +277,55 @@ bool operationBadge(const char* id, BooleanMode mode, bool is_base)
    const float row_height = ImGui::GetFrameHeight();
    const ImVec2 top_left{min.x, min.y + (row_height - size) * 0.5f};
    const ImVec2 bottom_right{top_left.x + size, top_left.y + size};
-   const bool clicked = ImGui::InvisibleButton(id, {size, row_height});
-   const bool hovered = ImGui::IsItemHovered();
    ImDrawList* draw = ImGui::GetWindowDrawList();
    if (is_base)
    {
-      // The base has nothing to combine with, so it shows a faint outline instead of a symbol.
-      draw->AddRect(top_left, bottom_right, theme::color(theme::colors().text_faint, hovered ? 1.0f : 0.6f), theme::px(badge_rounding));
-      return clicked;
+      // An anchor without a box: an empty outlined box read as an unticked checkbox.
+      ImGui::Dummy({size, row_height});
+      const ImVec2 icon_size = ImGui::CalcTextSize(ICON_FA_ANCHOR);
+      draw->AddText(
+         {top_left.x + (size - icon_size.x) * 0.5f, min.y + (row_height - icon_size.y) * 0.5f},
+         theme::color(theme::colors().text_dim),
+         ICON_FA_ANCHOR
+      );
+      return false;
    }
+   const bool clicked = ImGui::InvisibleButton(id, {size, row_height});
+   const bool hovered = ImGui::IsItemHovered();
    const ImVec4 tint = modeColor(mode);
    draw->AddRectFilled(top_left, bottom_right, theme::color(tint, hovered ? 1.0f : 0.85f), theme::px(badge_rounding));
    drawBadgeSymbol(draw, top_left, bottom_right, mode, theme::color(theme::colors().badge_symbol));
+   return clicked;
+}
+
+bool modeButton(BooleanMode mode, bool active, float width)
+{
+   const ImGuiStyle& style = ImGui::GetStyle();
+   const float badge = theme::px(badge_size);
+   const char* name = modeName(mode);
+   const float text_width = ImGui::CalcTextSize(name).x;
+   const float content_width = badge + style.ItemInnerSpacing.x + text_width;
+   const ImVec2 size{std::max(width, content_width + 2.0f * style.FramePadding.x), ImGui::GetFrameHeight()};
+
+   const ImVec4 tint = modeColor(mode);
+   ImGui::PushStyleColor(ImGuiCol_Button, active ? ImVec4{tint.x, tint.y, tint.z, active_mode_alpha} : theme::colors().field_background);
+   ImGui::PushID(name);
+   const bool clicked = ImGui::Button("##mode", size);
+   ImGui::PopID();
+   ImGui::PopStyleColor();
+
+   const ImVec2 min = ImGui::GetItemRectMin();
+   const float left = min.x + (size.x - content_width) * 0.5f;
+   const ImVec2 badge_min{left, min.y + (size.y - badge) * 0.5f};
+   const ImVec2 badge_max{badge_min.x + badge, badge_min.y + badge};
+   ImDrawList* draw = ImGui::GetWindowDrawList();
+   draw->AddRectFilled(badge_min, badge_max, theme::color(tint, active ? 1.0f : inactive_badge_alpha), theme::px(badge_rounding));
+   drawBadgeSymbol(draw, badge_min, badge_max, mode, theme::color(theme::colors().badge_symbol));
+   draw->AddText(
+      {badge_max.x + style.ItemInnerSpacing.x, min.y + style.FramePadding.y},
+      theme::color(active ? theme::colors().text : theme::colors().text_dim),
+      name
+   );
    return clicked;
 }
 
