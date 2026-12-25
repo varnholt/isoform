@@ -51,6 +51,10 @@
   gone after a reload.
 - The Help menu links to the online manual and to the browser version, and
   shows the version number.
+- Opening a scene with lights frames the model, not the lights: the Game Boy,
+  Steam Deck and toy plane examples open with the model filling the view
+  instead of small and off to one side. Zoom extents still shows the lights,
+  and "Bring back" frames the model.
 - Edit > Select All (Ctrl+A) selects every visible top-level object, so the
   whole model can be moved, rotated or scaled at once without Ctrl+clicking
   each part.

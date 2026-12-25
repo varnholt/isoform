@@ -164,6 +164,11 @@ void ViewportPanel::updateScene(EditorContext& context, bool gizmo_changed)
       {
          _frame_all = false;
          _zoom_pending.reset();
+         if (_frame_model_of_next_scene)
+         {
+            _zoom_pending = PendingZoom{context.document.scene().root().id, Framing::Model};
+            _frame_model_of_next_scene = false;
+         }
          _model_box.reset();
          _measuring_opened_scene = true;
          _opened_at = ImGui::GetTime();
@@ -264,7 +269,8 @@ void ViewportPanel::updateScene(EditorContext& context, bool gizmo_changed)
    if (!gizmo_changed && _zoom_pending && (_bounds != nullptr))
    {
       const auto& scene = context.document.scene();
-      const int id = *_zoom_pending;
+      const int id = _zoom_pending->id;
+      const bool with_lights = (_zoom_pending->framing == Framing::ModelAndLights);
       const bool whole = id == scene.root().id;
       if (!whole && (context.document.primary() != id || !scene.find(id)))
       {
@@ -280,7 +286,7 @@ void ViewportPanel::updateScene(EditorContext& context, bool gizmo_changed)
       _zoom_pending.reset();
       if (known.has_value())
       {
-         frameBounds(whole ? withLights(scene, *known) : *known);
+         frameBounds((whole && with_lights) ? withLights(scene, *known) : *known);
       }
       else
       {
@@ -983,7 +989,12 @@ void ViewportPanel::handleNudgeKeys(EditorContext& context)
 
 void ViewportPanel::zoomExtents(EditorContext& context)
 {
-   frameObject(context, context.document.scene().root().id);
+   frameObject(context, context.document.scene().root().id, Framing::ModelAndLights);
+}
+
+void ViewportPanel::frameModelOfNextScene()
+{
+   _frame_model_of_next_scene = true;
 }
 
 void ViewportPanel::zoomSelected(EditorContext& context)
@@ -991,10 +1002,10 @@ void ViewportPanel::zoomSelected(EditorContext& context)
    _frame_all = false;
    const int primary = context.document.primary();
    const bool has_selection = (context.document.scene().find(primary) != nullptr) && (primary != context.document.scene().root().id);
-   frameObject(context, has_selection ? primary : context.document.scene().root().id);
+   frameObject(context, has_selection ? primary : context.document.scene().root().id, Framing::ModelAndLights);
 }
 
-void ViewportPanel::frameObject(EditorContext& context, int id)
+void ViewportPanel::frameObject(EditorContext& context, int id, Framing framing)
 {
    _zoom_pending.reset();
    const Scene& scene = context.document.scene();
@@ -1012,7 +1023,7 @@ void ViewportPanel::frameObject(EditorContext& context, int id)
       const std::optional<Bounds> known = whole_scene ? _bounds->sceneBounds() : _bounds->boundsOf(id);
       if (known.has_value())
       {
-         frameBounds(whole_scene ? withLights(scene, *known) : *known);
+         frameBounds((whole_scene && (framing == Framing::ModelAndLights)) ? withLights(scene, *known) : *known);
          return;
       }
       if (!_bounds->isComplete())
@@ -1023,7 +1034,7 @@ void ViewportPanel::frameObject(EditorContext& context, int id)
          {
             frameBounds(*_model_box);
          }
-         _zoom_pending = id;
+         _zoom_pending = PendingZoom{id, framing};
          return;
       }
    }
@@ -1150,7 +1161,7 @@ void ViewportPanel::drawBringBack(EditorContext& context, const glm::vec2& origi
    ImGui::SetCursorScreenPos({origin.x + 0.5f * (size.x - button.x), origin.y + 0.5f * (size.y - button.y)});
    if (ImGui::Button(label, button))
    {
-      context.commands.post(Command::ZoomExtents);
+      frameObject(context, context.document.scene().root().id, Framing::Model);
    }
-   widgets::tooltip("Frames the whole model again, keeping the view direction (Z)");
+   widgets::tooltip("Frames the whole model again, keeping the view direction");
 }
