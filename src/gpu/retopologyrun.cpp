@@ -1,6 +1,7 @@
 #include "gpu/retopologyrun.h"
 #include <algorithm>
 #include <glm/glm.hpp>
+#include "core/quadremesh.h"
 #include "core/revolvemesh.h"
 #include "core/samplingregion.h"
 #include "core/shadergenerator.h"
@@ -61,7 +62,7 @@ std::expected<std::variant<RetopologyJob, RetopologyResult>, std::string> prepar
    std::optional<Bounds> bounds
 )
 {
-   const auto pairing = options.method == 3 ? Pairing::QuadFlow : Pairing::Geometric;
+   const auto pairing = options.method >= 3 ? Pairing::QuadFlow : Pairing::Geometric;
    RetopologyResult initial;
    const auto budget = options.budget;
    size_t reserved = 0;
@@ -217,8 +218,8 @@ std::expected<std::variant<RetopologyJob, RetopologyResult>, std::string> prepar
       return std::unexpected("No surface sampled. Try a smaller cell size.");
    }
    const auto method = options.method;
-   const RemeshSettings settings{budget - reserved, options.crease, options.passes, method >= 2 ? options.deviation : 0.f, method == 3};
-   return RetopologyJob{std::move(initial), std::move(grid), std::move(source), settings, pairing, method == 1, budget};
+   const RemeshSettings settings{budget - reserved, options.crease, options.passes, method >= 2 ? options.deviation : 0.f, method >= 3};
+   return RetopologyJob{std::move(initial), std::move(grid), std::move(source), settings, pairing, method == 1, budget, method == 4};
 }
 
 std::expected<RetopologyResult, std::string> runRetopology(RetopologyJob job, StopToken stop)
@@ -227,6 +228,21 @@ std::expected<RetopologyResult, std::string> runRetopology(RetopologyJob job, St
    const auto& settings = job.settings;
    const auto& grid = job.grid;
    result.source = job.source.triangleCount();
+   if (job.quad_remesh)
+   {
+      auto quads = quadRemesh(job.source, grid, {settings.target_triangles, settings.feature_angle, settings.relaxation_passes}, stop);
+      if (stop.stopRequested())
+      {
+         return std::unexpected("Cancelled");
+      }
+      if (quads)
+      {
+         result.combine(std::move(*quads));
+         return std::move(result);
+      }
+      // Keep the panel usable: reduce the surface the older way and say why.
+      result.note = quads.error() + " Reduced the sampled surface instead.";
+   }
    auto reduced = remesh(grid, settings, std::move(job.source), stop);
    if (!reduced && !stop.stopRequested())
    {

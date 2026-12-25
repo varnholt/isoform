@@ -23,7 +23,7 @@ private:
    Result _result;
    std::string _status;
    int _id = -1, _revision = -1, _generation = -1;
-   int _method = 3;
+   int _method = 4;
    int _segments = 32;
    float _deviation = 0.25f;
    int _budget = 8000, _passes = 2;

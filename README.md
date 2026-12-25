@@ -490,4 +490,5 @@ Planned work is kept as GitHub issues with the
 ## Credits
 
 Many distance functions and operators follow Inigo Quilez's articles at iquilezles.org (MIT licensed
-where code is given). Dear ImGui, ImGuizmo, GLFW, GLM and nlohmann/json are used under their licenses.
+where code is given). Dear ImGui, ImGuizmo, GLFW, GLM, nlohmann/json, Eigen and the Instant Meshes
+remeshing core (external/instant-meshes) are used under their licenses.
