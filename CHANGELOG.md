@@ -15,8 +15,6 @@
 
 ### Fixes
 
-- The Timeline's hint no longer runs past the panel edge: when it does not
-  fit it ends in "..." and shows in full when the mouse rests on it.
 - Add, Subtract and Intersect look the same everywhere: the Create panel,
   the Modify panel and the Scene list all show the coloured badge with the
   plus, minus or arch sign. The base of a group shows an anchor in the Scene
@@ -42,6 +40,8 @@
   part of every group. In the browser the viewport shades only the first
   surface a ray meets, so its graphics program no longer crashes the browser's
   GPU process, and the scene now shows in the viewport instead of a black area.
+- The Timeline's hint no longer runs past the panel edge: when it does not
+  fit it ends in "..." and shows in full when the mouse rests on it.
 - The viewport's view menu (the [ Perspective ] label) uses the same words,
   icons and shortcuts as the View menu: "Grid" instead of "Show Grid", and
   Zoom Extents shows its Z shortcut.
