@@ -15,11 +15,6 @@
 
 ### Fixes
 
-- The bottom area opens on the Timeline instead of Plugins. Panels that
-  plugins add sit next to the Plugins panel instead of beside Modify, and the
-  example plugin's panel is called Object count so it is not mistaken for the
-  Scene list. The Plugins list no longer repeats "on" next to its checkbox.
-  The panel layout is reset once to the new default.
 - Add, Subtract and Intersect look the same everywhere: the Create panel,
   the Modify panel and the Scene list all show the coloured badge with the
   plus, minus or arch sign. The base of a group shows an anchor in the Scene
@@ -36,6 +31,11 @@
   upward). Measuring the moved part made Chrome drop the page's graphics. If
   the browser drops them anyway, the page now says so, keeps the scene and
   brings it back after a reload.
+- The bottom area opens on the Timeline instead of Plugins. Panels that
+  plugins add sit next to the Plugins panel instead of beside Modify, and the
+  example plugin's panel is called Object count so it is not mistaken for the
+  Scene list. The Plugins list no longer repeats "on" next to its checkbox.
+  The panel layout is reset once to the new default.
 - The shader progress box shows its status and its note on separate lines,
   and only mentions "the last version" when a model is actually shown.
 - The browser page waits for its service worker before it reloads itself on
