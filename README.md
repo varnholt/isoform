@@ -27,6 +27,12 @@ browser viewport uses simpler shading than the desktop editor (no glass or shado
 **Motorway tunnel**: drawn in Isoform from `examples/autobahn_tunnel.isoform`. The car and the tunnel are one custom shape
 each, written as code. How to make such pictures and films is described below.
 
+[![The tunnel scene as separate parts, open in the editor](docs/images/tunnel_breakdown.png)](examples/autobahn_tunnel_breakdown.isoform)
+
+**The same scene to take apart**: `examples/autobahn_tunnel_breakdown.isoform` builds it from 98 named objects and groups.
+One wheel is mirrored into four, one spoke is repeated around the rim, and the tunnel is a short piece, cut open. Everything
+is an ordinary shape except the car's body and windows, which stay custom shapes.
+
 All of these are example scenes you can open, take apart and change. Each picture is one
 `isoform_cli render`; scenes without lights of their own were lit with the toy plane's three lights.
 
