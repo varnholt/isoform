@@ -3,6 +3,7 @@
 // @category Showcase
 // @order 1100
 // @param spin float angle 0 label="Wheel turn"
+// @param show float count 0 choices="Whole car|Body only|Glass only" label="Shows"
 // A sports car at real size (4.8 m long), standing on the XY plane with its nose towards -Y. The Part mask gives each
 // part its own material: 1 paint, 2 black trim, 3 windows, 4 rims, 5 metal, 6 tyres, 7 rear lights, 8 headlights, 9 lamp
 // glass, 10 calipers, 11 interior, 12 seats, 13 number plate, 14 reflectors, 15 brake discs, 16 screen.
@@ -40,7 +41,15 @@ int carGroup(int m)
 }
 void carAdd(float d,int m){if(d<car_distance){car_distance=d;car_part=carGroup(m);}}
 
-void carEvaluate(vec3 p, float turn)
+// three blades follow the bumper's surface (at distance body) and sweep up towards the wheel
+void carBlades(float x,float y,float z,float body)
+{
+  float e=y-.345-1.0*pow(max(2.17-z,0.),2.);
+  e=abs(e-.066*clamp(round(e/.066),0.,2.))-.005;
+  carAdd(max(max(max(e,body-.030),-body-.02),max(abs(z-1.975)-.175,.70-x))*.6,4);
+}
+
+void carEvaluate(vec3 p, float turn, float show)
 {
    car_distance=1e3;car_part=0;           // origin on the road under the middle, +z is forward
   float sx=p.x,gl=1.;p.x=abs(p.x);
@@ -132,8 +141,13 @@ void carEvaluate(vec3 p, float turn)
     e=max(max(x-.70,.30-y),abs(z+.18)-1.12);
     int inner=-e>b?17:2;b=max(b,-e);
     if(g<b)b=g,inner=3;
-    carAdd(b*.65,inner==2?m:inner);
-    carAdd(max(max(abs(skin+.022)-.020,gl),.78-y),19);
+    if(show<1.5)carAdd(b*.65,inner==2?m:inner);
+    if(show<.5||show>1.5)carAdd(max(max(abs(skin+.022)-.020,gl),.78-y),19);
+    if(show>.5)
+    {
+      if(show<1.5)carBlades(x,y,z,b);
+      return;
+    }
     vec3 v=vec3(x-.37,y,z);
     float back=z+.40+.32*(y-.6);                                         // the seats lean back
     g=carMax(carMax(abs(back)-.055-.05*smoothstep(.10,.24,abs(v.x)),abs(v.x)-.25+.35*max(y-.85,0.),.08),y-1.13,.08);
@@ -163,10 +177,7 @@ void carEvaluate(vec3 p, float turn)
   e=min(e,max(carBox(q-vec3(1.02,-.015,-.01),vec3(.004,.062,.135)),dot(q.yz,vec2(-.80,.60))-.075)-.004);
   e=min(e,carBox(q-vec3(.39,-.10,.10-.7*q.y-1.5*q.y*q.y),vec3(.007,.11,.030))-.003);
   carAdd(e*.75,4);
-// three blades follow the bumper's surface and sweep up towards the wheel
-  e=y-.345-1.0*pow(max(2.17-z,0.),2.);
-  e=abs(e-.066*clamp(round(e/.066),0.,2.))-.005;
-  carAdd(max(max(max(e,b-.030),-b-.02),max(abs(z-1.975)-.175,.70-x))*.6,4);
+  carBlades(x,y,z,b);
   // wheels: tyre with grooves, dished rim with five pairs of ridged spokes, drilled disc, caliper towards the middle of the car
   float th=atan(w.z,w.y),tread=smoothstep(.350,.356,r);
   e=carMax(r-.36,abs(w.x)-.132+.35*max(r-.315,0.),.035);
@@ -202,7 +213,7 @@ float sdf(vec3 p)
    vec3 q=vec3(-p.x,p.z,-p.y)*.001;
    float box=carBox(q-vec3(0,.66,0),vec3(1.12,.70,2.5));
    if(box>.4)return box*1000.;
-   carEvaluate(q,spin);
+   carEvaluate(q,spin,show);
    surface_part=float(car_part+1);
    return car_distance*1000.;
 }

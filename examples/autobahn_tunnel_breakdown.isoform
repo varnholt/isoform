@@ -1,0 +1,5747 @@
+{
+ "format": "isoform-scene",
+ "version": 1,
+ "next_id": 99,
+ "objects": [
+  {
+   "id": 75,
+   "kind": "group",
+   "name": "Sports car",
+   "visible": true,
+   "modifiers": [],
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "children": [
+    {
+     "id": 33,
+     "kind": "shape",
+     "name": "Body",
+     "visible": true,
+     "modifiers": [],
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     },
+     "shape": {
+      "enabled": true,
+      "type": "sports_car",
+      "values": {
+       "spin": 0.0,
+       "show": 1.0
+      }
+     },
+     "material": [
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object",
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.8,
+          0.17,
+          0.008
+         ],
+         "roughness": 0.1,
+         "metallic": 0.0
+        }
+       }
+      },
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object",
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.014,
+          0.014,
+          0.014
+         ],
+         "roughness": 0.45,
+         "metallic": 0.0
+        }
+       },
+       "mask": {
+        "enabled": true,
+        "type": "part",
+        "values": {
+         "number": 2.0
+        }
+       }
+      },
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object",
+       "look": {
+        "enabled": true,
+        "type": "glass",
+        "values": {
+         "color": [
+          0.4,
+          0.44,
+          0.46
+         ],
+         "clarity": 1.0,
+         "roughness": 0.02
+        }
+       },
+       "mask": {
+        "enabled": true,
+        "type": "part",
+        "values": {
+         "number": 3.0
+        }
+       }
+      },
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object",
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.045,
+          0.046,
+          0.05
+         ],
+         "roughness": 0.6,
+         "metallic": 0.0
+        }
+       },
+       "mask": {
+        "enabled": true,
+        "type": "part",
+        "values": {
+         "number": 4.0
+        }
+       }
+      },
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object",
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.5,
+          0.5,
+          0.5
+         ],
+         "roughness": 0.5,
+         "metallic": 1.0
+        }
+       },
+       "mask": {
+        "enabled": true,
+        "type": "part",
+        "values": {
+         "number": 5.0
+        }
+       }
+      },
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object",
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.018,
+          0.018,
+          0.018
+         ],
+         "roughness": 0.74,
+         "metallic": 0.0
+        }
+       },
+       "mask": {
+        "enabled": true,
+        "type": "part",
+        "values": {
+         "number": 6.0
+        }
+       }
+      },
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object",
+       "look": {
+        "enabled": true,
+        "type": "glow",
+        "values": {
+         "color": [
+          1,
+          0.0113,
+          0.0075
+         ],
+         "strength": 3.2
+        }
+       },
+       "mask": {
+        "enabled": true,
+        "type": "part",
+        "values": {
+         "number": 7.0
+        }
+       }
+      },
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object",
+       "look": {
+        "enabled": true,
+        "type": "glow",
+        "values": {
+         "color": [
+          0.75,
+          0.833,
+          1.0
+         ],
+         "strength": 12.0
+        }
+       },
+       "mask": {
+        "enabled": true,
+        "type": "part",
+        "values": {
+         "number": 8.0
+        }
+       }
+      },
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object",
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.01,
+          0.012,
+          0.014
+         ],
+         "roughness": 0.03,
+         "metallic": 0.0
+        }
+       },
+       "mask": {
+        "enabled": true,
+        "type": "part",
+        "values": {
+         "number": 9.0
+        }
+       }
+      },
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object",
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.75,
+          0.4,
+          0.01
+         ],
+         "roughness": 0.45,
+         "metallic": 0.0
+        }
+       },
+       "mask": {
+        "enabled": true,
+        "type": "part",
+        "values": {
+         "number": 10.0
+        }
+       }
+      },
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object",
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.045,
+          0.045,
+          0.05
+         ],
+         "roughness": 0.77,
+         "metallic": 0.0
+        }
+       },
+       "mask": {
+        "enabled": true,
+        "type": "part",
+        "values": {
+         "number": 11.0
+        }
+       }
+      },
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object",
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.55,
+          0.13,
+          0.015
+         ],
+         "roughness": 0.7,
+         "metallic": 0.0
+        }
+       },
+       "mask": {
+        "enabled": true,
+        "type": "part",
+        "values": {
+         "number": 12.0
+        }
+       }
+      },
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object",
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.7,
+          0.7,
+          0.7
+         ],
+         "roughness": 0.77,
+         "metallic": 0.0
+        }
+       },
+       "mask": {
+        "enabled": true,
+        "type": "part",
+        "values": {
+         "number": 13.0
+        }
+       }
+      },
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object",
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.35,
+          0.008,
+          0.008
+         ],
+         "roughness": 0.3,
+         "metallic": 0.0
+        }
+       },
+       "mask": {
+        "enabled": true,
+        "type": "part",
+        "values": {
+         "number": 14.0
+        }
+       }
+      },
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object",
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.45,
+          0.45,
+          0.45
+         ],
+         "roughness": 0.6,
+         "metallic": 0.6
+        }
+       },
+       "mask": {
+        "enabled": true,
+        "type": "part",
+        "values": {
+         "number": 15.0
+        }
+       }
+      },
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object",
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.02,
+          0.02,
+          0.02
+         ],
+         "roughness": 0.2,
+         "metallic": 0.0
+        }
+       },
+       "mask": {
+        "enabled": true,
+        "type": "part",
+        "values": {
+         "number": 16.0
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 34,
+     "kind": "shape",
+     "name": "Windows",
+     "visible": true,
+     "modifiers": [],
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     },
+     "shape": {
+      "enabled": true,
+      "type": "sports_car",
+      "values": {
+       "spin": 0.0,
+       "show": 2.0
+      }
+     },
+     "material": [
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object",
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.8,
+          0.17,
+          0.008
+         ],
+         "roughness": 0.1,
+         "metallic": 0.0
+        }
+       }
+      },
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object",
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.014,
+          0.014,
+          0.014
+         ],
+         "roughness": 0.45,
+         "metallic": 0.0
+        }
+       },
+       "mask": {
+        "enabled": true,
+        "type": "part",
+        "values": {
+         "number": 2.0
+        }
+       }
+      },
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object",
+       "look": {
+        "enabled": true,
+        "type": "glass",
+        "values": {
+         "color": [
+          0.4,
+          0.44,
+          0.46
+         ],
+         "clarity": 1.0,
+         "roughness": 0.02
+        }
+       },
+       "mask": {
+        "enabled": true,
+        "type": "part",
+        "values": {
+         "number": 3.0
+        }
+       }
+      },
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object",
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.045,
+          0.046,
+          0.05
+         ],
+         "roughness": 0.6,
+         "metallic": 0.0
+        }
+       },
+       "mask": {
+        "enabled": true,
+        "type": "part",
+        "values": {
+         "number": 4.0
+        }
+       }
+      },
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object",
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.5,
+          0.5,
+          0.5
+         ],
+         "roughness": 0.5,
+         "metallic": 1.0
+        }
+       },
+       "mask": {
+        "enabled": true,
+        "type": "part",
+        "values": {
+         "number": 5.0
+        }
+       }
+      },
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object",
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.018,
+          0.018,
+          0.018
+         ],
+         "roughness": 0.74,
+         "metallic": 0.0
+        }
+       },
+       "mask": {
+        "enabled": true,
+        "type": "part",
+        "values": {
+         "number": 6.0
+        }
+       }
+      },
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object",
+       "look": {
+        "enabled": true,
+        "type": "glow",
+        "values": {
+         "color": [
+          1,
+          0.0113,
+          0.0075
+         ],
+         "strength": 3.2
+        }
+       },
+       "mask": {
+        "enabled": true,
+        "type": "part",
+        "values": {
+         "number": 7.0
+        }
+       }
+      },
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object",
+       "look": {
+        "enabled": true,
+        "type": "glow",
+        "values": {
+         "color": [
+          0.75,
+          0.833,
+          1.0
+         ],
+         "strength": 12.0
+        }
+       },
+       "mask": {
+        "enabled": true,
+        "type": "part",
+        "values": {
+         "number": 8.0
+        }
+       }
+      },
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object",
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.01,
+          0.012,
+          0.014
+         ],
+         "roughness": 0.03,
+         "metallic": 0.0
+        }
+       },
+       "mask": {
+        "enabled": true,
+        "type": "part",
+        "values": {
+         "number": 9.0
+        }
+       }
+      },
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object",
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.75,
+          0.4,
+          0.01
+         ],
+         "roughness": 0.45,
+         "metallic": 0.0
+        }
+       },
+       "mask": {
+        "enabled": true,
+        "type": "part",
+        "values": {
+         "number": 10.0
+        }
+       }
+      },
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object",
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.045,
+          0.045,
+          0.05
+         ],
+         "roughness": 0.77,
+         "metallic": 0.0
+        }
+       },
+       "mask": {
+        "enabled": true,
+        "type": "part",
+        "values": {
+         "number": 11.0
+        }
+       }
+      },
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object",
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.55,
+          0.13,
+          0.015
+         ],
+         "roughness": 0.7,
+         "metallic": 0.0
+        }
+       },
+       "mask": {
+        "enabled": true,
+        "type": "part",
+        "values": {
+         "number": 12.0
+        }
+       }
+      },
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object",
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.7,
+          0.7,
+          0.7
+         ],
+         "roughness": 0.77,
+         "metallic": 0.0
+        }
+       },
+       "mask": {
+        "enabled": true,
+        "type": "part",
+        "values": {
+         "number": 13.0
+        }
+       }
+      },
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object",
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.35,
+          0.008,
+          0.008
+         ],
+         "roughness": 0.3,
+         "metallic": 0.0
+        }
+       },
+       "mask": {
+        "enabled": true,
+        "type": "part",
+        "values": {
+         "number": 14.0
+        }
+       }
+      },
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object",
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.45,
+          0.45,
+          0.45
+         ],
+         "roughness": 0.6,
+         "metallic": 0.6
+        }
+       },
+       "mask": {
+        "enabled": true,
+        "type": "part",
+        "values": {
+         "number": 15.0
+        }
+       }
+      },
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object",
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.02,
+          0.02,
+          0.02
+         ],
+         "roughness": 0.2,
+         "metallic": 0.0
+        }
+       },
+       "mask": {
+        "enabled": true,
+        "type": "part",
+        "values": {
+         "number": 16.0
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 35,
+     "kind": "group",
+     "name": "Wheels",
+     "visible": true,
+     "modifiers": [
+      {
+       "enabled": true,
+       "type": "mirror",
+       "values": {
+        "mirror_x": true,
+        "mirror_y": true,
+        "mirror_z": false
+       }
+      }
+     ],
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     },
+     "children": [
+      {
+       "id": 32,
+       "kind": "group",
+       "name": "Wheel",
+       "visible": true,
+       "modifiers": [],
+       "operation": {
+        "enabled": true,
+        "type": "union",
+        "values": {}
+       },
+       "transform": {
+        "position": [
+         860,
+         1390,
+         360
+        ],
+        "rotation_degrees": [
+         0,
+         90,
+         0
+        ],
+        "scale": [
+         1,
+         1,
+         1
+        ]
+       },
+       "children": [
+        {
+         "id": 9,
+         "kind": "group",
+         "name": "Tyre",
+         "visible": true,
+         "modifiers": [],
+         "operation": {
+          "enabled": true,
+          "type": "union",
+          "values": {}
+         },
+         "transform": {
+          "position": [
+           0,
+           0,
+           0
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "children": [
+          {
+           "id": 1,
+           "kind": "shape",
+           "name": "Carcass",
+           "visible": true,
+           "modifiers": [],
+           "operation": {
+            "enabled": true,
+            "type": "union",
+            "values": {}
+           },
+           "transform": {
+            "position": [
+             0,
+             0,
+             -132
+            ],
+            "rotation_degrees": [
+             0,
+             0,
+             0
+            ],
+            "scale": [
+             1,
+             1,
+             1
+            ]
+           },
+           "shape": {
+            "enabled": true,
+            "type": "chamfer_cyl",
+            "values": {
+             "radius": 360.0,
+             "height": 264.0,
+             "fillet": 30.0
+            }
+           },
+           "material": [
+            {
+             "amount": 1.0,
+             "invert_mask": false,
+             "space": "object",
+             "look": {
+              "enabled": true,
+              "type": "basic",
+              "values": {
+               "color": [
+                0.018,
+                0.018,
+                0.018
+               ],
+               "roughness": 0.74,
+               "metallic": 0.0
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 2,
+           "kind": "shape",
+           "name": "Opening",
+           "visible": true,
+           "modifiers": [],
+           "operation": {
+            "enabled": true,
+            "type": "subtract",
+            "values": {}
+           },
+           "transform": {
+            "position": [
+             0,
+             0,
+             -90
+            ],
+            "rotation_degrees": [
+             0,
+             0,
+             0
+            ],
+            "scale": [
+             1,
+             1,
+             1
+            ]
+           },
+           "shape": {
+            "enabled": true,
+            "type": "cylinder",
+            "values": {
+             "radius": 306.0,
+             "height": 400.0
+            }
+           },
+           "material": [
+            {
+             "amount": 1.0,
+             "invert_mask": false,
+             "space": "object",
+             "look": {
+              "enabled": true,
+              "type": "basic",
+              "values": {
+               "color": [
+                0.018,
+                0.018,
+                0.018
+               ],
+               "roughness": 0.74,
+               "metallic": 0.0
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 3,
+           "kind": "shape",
+           "name": "Groove 1",
+           "visible": true,
+           "modifiers": [],
+           "operation": {
+            "enabled": true,
+            "type": "subtract",
+            "values": {}
+           },
+           "transform": {
+            "position": [
+             0,
+             0,
+             -67
+            ],
+            "rotation_degrees": [
+             0,
+             0,
+             0
+            ],
+            "scale": [
+             1,
+             1,
+             1
+            ]
+           },
+           "shape": {
+            "enabled": true,
+            "type": "torus",
+            "values": {
+             "radius1": 360.0,
+             "radius2": 5.0
+            }
+           },
+           "material": [
+            {
+             "amount": 1.0,
+             "invert_mask": false,
+             "space": "object",
+             "look": {
+              "enabled": true,
+              "type": "basic",
+              "values": {
+               "color": [
+                0.018,
+                0.018,
+                0.018
+               ],
+               "roughness": 0.74,
+               "metallic": 0.0
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 4,
+           "kind": "shape",
+           "name": "Groove 2",
+           "visible": true,
+           "modifiers": [],
+           "operation": {
+            "enabled": true,
+            "type": "subtract",
+            "values": {}
+           },
+           "transform": {
+            "position": [
+             0,
+             0,
+             -23
+            ],
+            "rotation_degrees": [
+             0,
+             0,
+             0
+            ],
+            "scale": [
+             1,
+             1,
+             1
+            ]
+           },
+           "shape": {
+            "enabled": true,
+            "type": "torus",
+            "values": {
+             "radius1": 360.0,
+             "radius2": 5.0
+            }
+           },
+           "material": [
+            {
+             "amount": 1.0,
+             "invert_mask": false,
+             "space": "object",
+             "look": {
+              "enabled": true,
+              "type": "basic",
+              "values": {
+               "color": [
+                0.018,
+                0.018,
+                0.018
+               ],
+               "roughness": 0.74,
+               "metallic": 0.0
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 5,
+           "kind": "shape",
+           "name": "Groove 3",
+           "visible": true,
+           "modifiers": [],
+           "operation": {
+            "enabled": true,
+            "type": "subtract",
+            "values": {}
+           },
+           "transform": {
+            "position": [
+             0,
+             0,
+             23
+            ],
+            "rotation_degrees": [
+             0,
+             0,
+             0
+            ],
+            "scale": [
+             1,
+             1,
+             1
+            ]
+           },
+           "shape": {
+            "enabled": true,
+            "type": "torus",
+            "values": {
+             "radius1": 360.0,
+             "radius2": 5.0
+            }
+           },
+           "material": [
+            {
+             "amount": 1.0,
+             "invert_mask": false,
+             "space": "object",
+             "look": {
+              "enabled": true,
+              "type": "basic",
+              "values": {
+               "color": [
+                0.018,
+                0.018,
+                0.018
+               ],
+               "roughness": 0.74,
+               "metallic": 0.0
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 6,
+           "kind": "shape",
+           "name": "Groove 4",
+           "visible": true,
+           "modifiers": [],
+           "operation": {
+            "enabled": true,
+            "type": "subtract",
+            "values": {}
+           },
+           "transform": {
+            "position": [
+             0,
+             0,
+             67
+            ],
+            "rotation_degrees": [
+             0,
+             0,
+             0
+            ],
+            "scale": [
+             1,
+             1,
+             1
+            ]
+           },
+           "shape": {
+            "enabled": true,
+            "type": "torus",
+            "values": {
+             "radius1": 360.0,
+             "radius2": 5.0
+            }
+           },
+           "material": [
+            {
+             "amount": 1.0,
+             "invert_mask": false,
+             "space": "object",
+             "look": {
+              "enabled": true,
+              "type": "basic",
+              "values": {
+               "color": [
+                0.018,
+                0.018,
+                0.018
+               ],
+               "roughness": 0.74,
+               "metallic": 0.0
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 8,
+           "kind": "group",
+           "name": "Tread",
+           "visible": true,
+           "modifiers": [
+            {
+             "enabled": true,
+             "type": "radial_symmetry",
+             "values": {
+              "folds": 64.0,
+              "rotation": 0.0
+             }
+            }
+           ],
+           "operation": {
+            "enabled": true,
+            "type": "subtract",
+            "values": {}
+           },
+           "transform": {
+            "position": [
+             0,
+             0,
+             0
+            ],
+            "rotation_degrees": [
+             0,
+             0,
+             0
+            ],
+            "scale": [
+             1,
+             1,
+             1
+            ]
+           },
+           "children": [
+            {
+             "id": 7,
+             "kind": "shape",
+             "name": "Tread cut",
+             "visible": true,
+             "modifiers": [],
+             "operation": {
+              "enabled": true,
+              "type": "union",
+              "values": {}
+             },
+             "transform": {
+              "position": [
+               358,
+               0,
+               -150
+              ],
+              "rotation_degrees": [
+               0,
+               0,
+               0
+              ],
+              "scale": [
+               1,
+               1,
+               1
+              ]
+             },
+             "shape": {
+              "enabled": true,
+              "type": "box",
+              "values": {
+               "box_length": 5.0,
+               "width": 10.0,
+               "height": 300.0
+              }
+             },
+             "material": [
+              {
+               "amount": 1.0,
+               "invert_mask": false,
+               "space": "object",
+               "look": {
+                "enabled": true,
+                "type": "basic",
+                "values": {
+                 "color": [
+                  0.018,
+                  0.018,
+                  0.018
+                 ],
+                 "roughness": 0.74,
+                 "metallic": 0.0
+                }
+               }
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": 20,
+         "kind": "group",
+         "name": "Rim",
+         "visible": true,
+         "modifiers": [],
+         "operation": {
+          "enabled": true,
+          "type": "union",
+          "values": {}
+         },
+         "transform": {
+          "position": [
+           0,
+           0,
+           0
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "children": [
+          {
+           "id": 10,
+           "kind": "shape",
+           "name": "Barrel",
+           "visible": true,
+           "modifiers": [],
+           "operation": {
+            "enabled": true,
+            "type": "union",
+            "values": {}
+           },
+           "transform": {
+            "position": [
+             0,
+             0,
+             -92
+            ],
+            "rotation_degrees": [
+             0,
+             0,
+             0
+            ],
+            "scale": [
+             1,
+             1,
+             1
+            ]
+           },
+           "shape": {
+            "enabled": true,
+            "type": "tube",
+            "values": {
+             "radius1": 307.0,
+             "radius2": 300.0,
+             "height": 184.0
+            }
+           },
+           "material": [
+            {
+             "amount": 1.0,
+             "invert_mask": false,
+             "space": "object",
+             "look": {
+              "enabled": true,
+              "type": "basic",
+              "values": {
+               "color": [
+                0.045,
+                0.046,
+                0.05
+               ],
+               "roughness": 0.6,
+               "metallic": 0.0
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 11,
+           "kind": "shape",
+           "name": "Edge",
+           "visible": true,
+           "modifiers": [],
+           "operation": {
+            "enabled": true,
+            "type": "union",
+            "values": {}
+           },
+           "transform": {
+            "position": [
+             0,
+             0,
+             94
+            ],
+            "rotation_degrees": [
+             0,
+             0,
+             0
+            ],
+            "scale": [
+             1,
+             1,
+             1
+            ]
+           },
+           "shape": {
+            "enabled": true,
+            "type": "torus",
+            "values": {
+             "radius1": 303.0,
+             "radius2": 6.5
+            }
+           },
+           "material": [
+            {
+             "amount": 1.0,
+             "invert_mask": false,
+             "space": "object",
+             "look": {
+              "enabled": true,
+              "type": "basic",
+              "values": {
+               "color": [
+                0.045,
+                0.046,
+                0.05
+               ],
+               "roughness": 0.6,
+               "metallic": 0.0
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 13,
+           "kind": "group",
+           "name": "Spokes",
+           "visible": true,
+           "modifiers": [
+            {
+             "enabled": true,
+             "type": "radial_symmetry",
+             "values": {
+              "folds": 5.0,
+              "rotation": 0.0
+             }
+            }
+           ],
+           "operation": {
+            "enabled": true,
+            "type": "union",
+            "values": {}
+           },
+           "transform": {
+            "position": [
+             0,
+             0,
+             0
+            ],
+            "rotation_degrees": [
+             0,
+             0,
+             0
+            ],
+            "scale": [
+             1,
+             1,
+             1
+            ]
+           },
+           "children": [
+            {
+             "id": 12,
+             "kind": "shape",
+             "name": "Spoke",
+             "visible": true,
+             "modifiers": [],
+             "operation": {
+              "enabled": true,
+              "type": "union",
+              "values": {}
+             },
+             "transform": {
+              "position": [
+               172,
+               64,
+               16
+              ],
+              "rotation_degrees": [
+               0,
+               -13,
+               14.8
+              ],
+              "scale": [
+               1,
+               1,
+               1
+              ]
+             },
+             "shape": {
+              "enabled": true,
+              "type": "chamfer_box",
+              "values": {
+               "box_length": 30.0,
+               "width": 268.0,
+               "height": 45.0,
+               "fillet": 5.0
+              }
+             },
+             "material": [
+              {
+               "amount": 1.0,
+               "invert_mask": false,
+               "space": "object",
+               "look": {
+                "enabled": true,
+                "type": "basic",
+                "values": {
+                 "color": [
+                  0.045,
+                  0.046,
+                  0.05
+                 ],
+                 "roughness": 0.6,
+                 "metallic": 0.0
+                }
+               }
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "id": 14,
+           "kind": "shape",
+           "name": "Hub",
+           "visible": true,
+           "modifiers": [],
+           "operation": {
+            "enabled": true,
+            "type": "union",
+            "values": {}
+           },
+           "transform": {
+            "position": [
+             0,
+             0,
+             -30
+            ],
+            "rotation_degrees": [
+             0,
+             0,
+             0
+            ],
+            "scale": [
+             1,
+             1,
+             1
+            ]
+           },
+           "shape": {
+            "enabled": true,
+            "type": "chamfer_cyl",
+            "values": {
+             "radius": 66.0,
+             "height": 62.0,
+             "fillet": 4.0
+            }
+           },
+           "material": [
+            {
+             "amount": 1.0,
+             "invert_mask": false,
+             "space": "object",
+             "look": {
+              "enabled": true,
+              "type": "basic",
+              "values": {
+               "color": [
+                0.045,
+                0.046,
+                0.05
+               ],
+               "roughness": 0.6,
+               "metallic": 0.0
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 16,
+           "kind": "group",
+           "name": "Bolt pockets",
+           "visible": true,
+           "modifiers": [
+            {
+             "enabled": true,
+             "type": "radial_symmetry",
+             "values": {
+              "folds": 5.0,
+              "rotation": 0.0
+             }
+            }
+           ],
+           "operation": {
+            "enabled": true,
+            "type": "subtract",
+            "values": {}
+           },
+           "transform": {
+            "position": [
+             0,
+             0,
+             0
+            ],
+            "rotation_degrees": [
+             0,
+             0,
+             0
+            ],
+            "scale": [
+             1,
+             1,
+             1
+            ]
+           },
+           "children": [
+            {
+             "id": 15,
+             "kind": "shape",
+             "name": "Pocket",
+             "visible": true,
+             "modifiers": [],
+             "operation": {
+              "enabled": true,
+              "type": "union",
+              "values": {}
+             },
+             "transform": {
+              "position": [
+               58,
+               0,
+               4
+              ],
+              "rotation_degrees": [
+               0,
+               0,
+               0
+              ],
+              "scale": [
+               1,
+               1,
+               1
+              ]
+             },
+             "shape": {
+              "enabled": true,
+              "type": "cylinder",
+              "values": {
+               "radius": 12.5,
+               "height": 60.0
+              }
+             },
+             "material": [
+              {
+               "amount": 1.0,
+               "invert_mask": false,
+               "space": "object",
+               "look": {
+                "enabled": true,
+                "type": "basic",
+                "values": {
+                 "color": [
+                  0.045,
+                  0.046,
+                  0.05
+                 ],
+                 "roughness": 0.6,
+                 "metallic": 0.0
+                }
+               }
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "id": 18,
+           "kind": "group",
+           "name": "Wheel bolts",
+           "visible": true,
+           "modifiers": [
+            {
+             "enabled": true,
+             "type": "radial_symmetry",
+             "values": {
+              "folds": 5.0,
+              "rotation": 0.0
+             }
+            }
+           ],
+           "operation": {
+            "enabled": true,
+            "type": "union",
+            "values": {}
+           },
+           "transform": {
+            "position": [
+             0,
+             0,
+             0
+            ],
+            "rotation_degrees": [
+             0,
+             0,
+             0
+            ],
+            "scale": [
+             1,
+             1,
+             1
+            ]
+           },
+           "children": [
+            {
+             "id": 17,
+             "kind": "shape",
+             "name": "Bolt",
+             "visible": true,
+             "modifiers": [],
+             "operation": {
+              "enabled": true,
+              "type": "union",
+              "values": {}
+             },
+             "transform": {
+              "position": [
+               58,
+               0,
+               0
+              ],
+              "rotation_degrees": [
+               0,
+               0,
+               0
+              ],
+              "scale": [
+               1,
+               1,
+               1
+              ]
+             },
+             "shape": {
+              "enabled": true,
+              "type": "cylinder",
+              "values": {
+               "radius": 8.0,
+               "height": 20.0
+              }
+             },
+             "material": [
+              {
+               "amount": 1.0,
+               "invert_mask": false,
+               "space": "object",
+               "look": {
+                "enabled": true,
+                "type": "basic",
+                "values": {
+                 "color": [
+                  0.5,
+                  0.5,
+                  0.5
+                 ],
+                 "roughness": 0.5,
+                 "metallic": 1.0
+                }
+               }
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "id": 19,
+           "kind": "shape",
+           "name": "Centre cap",
+           "visible": true,
+           "modifiers": [],
+           "operation": {
+            "enabled": true,
+            "type": "union",
+            "values": {}
+           },
+           "transform": {
+            "position": [
+             0,
+             0,
+             15
+            ],
+            "rotation_degrees": [
+             0,
+             0,
+             0
+            ],
+            "scale": [
+             1,
+             1,
+             1
+            ]
+           },
+           "shape": {
+            "enabled": true,
+            "type": "chamfer_cyl",
+            "values": {
+             "radius": 27.0,
+             "height": 22.0,
+             "fillet": 3.0
+            }
+           },
+           "material": [
+            {
+             "amount": 1.0,
+             "invert_mask": false,
+             "space": "object",
+             "look": {
+              "enabled": true,
+              "type": "basic",
+              "values": {
+               "color": [
+                0.5,
+                0.5,
+                0.5
+               ],
+               "roughness": 0.5,
+               "metallic": 1.0
+              }
+             }
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": 31,
+         "kind": "group",
+         "name": "Brake",
+         "visible": true,
+         "modifiers": [],
+         "operation": {
+          "enabled": true,
+          "type": "union",
+          "values": {}
+         },
+         "transform": {
+          "position": [
+           0,
+           0,
+           0
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "children": [
+          {
+           "id": 26,
+           "kind": "group",
+           "name": "Disc",
+           "visible": true,
+           "modifiers": [],
+           "operation": {
+            "enabled": true,
+            "type": "union",
+            "values": {}
+           },
+           "transform": {
+            "position": [
+             0,
+             0,
+             0
+            ],
+            "rotation_degrees": [
+             0,
+             0,
+             0
+            ],
+            "scale": [
+             1,
+             1,
+             1
+            ]
+           },
+           "children": [
+            {
+             "id": 21,
+             "kind": "shape",
+             "name": "Ring",
+             "visible": true,
+             "modifiers": [],
+             "operation": {
+              "enabled": true,
+              "type": "union",
+              "values": {}
+             },
+             "transform": {
+              "position": [
+               0,
+               0,
+               -49
+              ],
+              "rotation_degrees": [
+               0,
+               0,
+               0
+              ],
+              "scale": [
+               1,
+               1,
+               1
+              ]
+             },
+             "shape": {
+              "enabled": true,
+              "type": "tube",
+              "values": {
+               "radius1": 222.0,
+               "radius2": 85.0,
+               "height": 28.0
+              }
+             },
+             "material": [
+              {
+               "amount": 1.0,
+               "invert_mask": false,
+               "space": "object",
+               "look": {
+                "enabled": true,
+                "type": "basic",
+                "values": {
+                 "color": [
+                  0.45,
+                  0.45,
+                  0.45
+                 ],
+                 "roughness": 0.6,
+                 "metallic": 0.6
+                }
+               }
+              }
+             ]
+            },
+            {
+             "id": 25,
+             "kind": "group",
+             "name": "Holes",
+             "visible": true,
+             "modifiers": [
+              {
+               "enabled": true,
+               "type": "radial_symmetry",
+               "values": {
+                "folds": 20.0,
+                "rotation": 0.0
+               }
+              }
+             ],
+             "operation": {
+              "enabled": true,
+              "type": "subtract",
+              "values": {}
+             },
+             "transform": {
+              "position": [
+               0,
+               0,
+               0
+              ],
+              "rotation_degrees": [
+               0,
+               0,
+               0
+              ],
+              "scale": [
+               1,
+               1,
+               1
+              ]
+             },
+             "children": [
+              {
+               "id": 22,
+               "kind": "shape",
+               "name": "Hole 1",
+               "visible": true,
+               "modifiers": [],
+               "operation": {
+                "enabled": true,
+                "type": "union",
+                "values": {}
+               },
+               "transform": {
+                "position": [
+                 198,
+                 0,
+                 -65
+                ],
+                "rotation_degrees": [
+                 0,
+                 0,
+                 0
+                ],
+                "scale": [
+                 1,
+                 1,
+                 1
+                ]
+               },
+               "shape": {
+                "enabled": true,
+                "type": "cylinder",
+                "values": {
+                 "radius": 4.5,
+                 "height": 60.0
+                }
+               },
+               "material": [
+                {
+                 "amount": 1.0,
+                 "invert_mask": false,
+                 "space": "object",
+                 "look": {
+                  "enabled": true,
+                  "type": "basic",
+                  "values": {
+                   "color": [
+                    0.45,
+                    0.45,
+                    0.45
+                   ],
+                   "roughness": 0.6,
+                   "metallic": 0.6
+                  }
+                 }
+                }
+               ]
+              },
+              {
+               "id": 23,
+               "kind": "shape",
+               "name": "Hole 2",
+               "visible": true,
+               "modifiers": [],
+               "operation": {
+                "enabled": true,
+                "type": "union",
+                "values": {}
+               },
+               "transform": {
+                "position": [
+                 162,
+                 0,
+                 -65
+                ],
+                "rotation_degrees": [
+                 0,
+                 0,
+                 0
+                ],
+                "scale": [
+                 1,
+                 1,
+                 1
+                ]
+               },
+               "shape": {
+                "enabled": true,
+                "type": "cylinder",
+                "values": {
+                 "radius": 4.5,
+                 "height": 60.0
+                }
+               },
+               "material": [
+                {
+                 "amount": 1.0,
+                 "invert_mask": false,
+                 "space": "object",
+                 "look": {
+                  "enabled": true,
+                  "type": "basic",
+                  "values": {
+                   "color": [
+                    0.45,
+                    0.45,
+                    0.45
+                   ],
+                   "roughness": 0.6,
+                   "metallic": 0.6
+                  }
+                 }
+                }
+               ]
+              },
+              {
+               "id": 24,
+               "kind": "shape",
+               "name": "Hole 3",
+               "visible": true,
+               "modifiers": [],
+               "operation": {
+                "enabled": true,
+                "type": "union",
+                "values": {}
+               },
+               "transform": {
+                "position": [
+                 126,
+                 0,
+                 -65
+                ],
+                "rotation_degrees": [
+                 0,
+                 0,
+                 0
+                ],
+                "scale": [
+                 1,
+                 1,
+                 1
+                ]
+               },
+               "shape": {
+                "enabled": true,
+                "type": "cylinder",
+                "values": {
+                 "radius": 4.5,
+                 "height": 60.0
+                }
+               },
+               "material": [
+                {
+                 "amount": 1.0,
+                 "invert_mask": false,
+                 "space": "object",
+                 "look": {
+                  "enabled": true,
+                  "type": "basic",
+                  "values": {
+                   "color": [
+                    0.45,
+                    0.45,
+                    0.45
+                   ],
+                   "roughness": 0.6,
+                   "metallic": 0.6
+                  }
+                 }
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "id": 27,
+           "kind": "shape",
+           "name": "Bell",
+           "visible": true,
+           "modifiers": [],
+           "operation": {
+            "enabled": true,
+            "type": "union",
+            "values": {}
+           },
+           "transform": {
+            "position": [
+             0,
+             0,
+             -59
+            ],
+            "rotation_degrees": [
+             0,
+             0,
+             0
+            ],
+            "scale": [
+             1,
+             1,
+             1
+            ]
+           },
+           "shape": {
+            "enabled": true,
+            "type": "cylinder",
+            "values": {
+             "radius": 90.0,
+             "height": 48.0
+            }
+           },
+           "material": [
+            {
+             "amount": 1.0,
+             "invert_mask": false,
+             "space": "object",
+             "look": {
+              "enabled": true,
+              "type": "basic",
+              "values": {
+               "color": [
+                0.014,
+                0.014,
+                0.014
+               ],
+               "roughness": 0.45,
+               "metallic": 0.0
+              }
+             }
+            }
+           ]
+          },
+          {
+           "id": 30,
+           "kind": "group",
+           "name": "Caliper",
+           "visible": true,
+           "modifiers": [],
+           "operation": {
+            "enabled": true,
+            "type": "union",
+            "values": {}
+           },
+           "transform": {
+            "position": [
+             0,
+             0,
+             0
+            ],
+            "rotation_degrees": [
+             0,
+             0,
+             0
+            ],
+            "scale": [
+             1,
+             1,
+             1
+            ]
+           },
+           "children": [
+            {
+             "id": 28,
+             "kind": "shape",
+             "name": "Arc",
+             "visible": true,
+             "modifiers": [],
+             "operation": {
+              "enabled": true,
+              "type": "union",
+              "values": {}
+             },
+             "transform": {
+              "position": [
+               0,
+               0,
+               -68
+              ],
+              "rotation_degrees": [
+               0,
+               0,
+               0
+              ],
+              "scale": [
+               1,
+               1,
+               1
+              ]
+             },
+             "shape": {
+              "enabled": true,
+              "type": "tube",
+              "values": {
+               "radius1": 254.0,
+               "radius2": 162.0,
+               "height": 76.0
+              }
+             },
+             "material": [
+              {
+               "amount": 1.0,
+               "invert_mask": false,
+               "space": "object",
+               "look": {
+                "enabled": true,
+                "type": "basic",
+                "values": {
+                 "color": [
+                  0.75,
+                  0.4,
+                  0.01
+                 ],
+                 "roughness": 0.45,
+                 "metallic": 0.0
+                }
+               }
+              }
+             ]
+            },
+            {
+             "id": 29,
+             "kind": "shape",
+             "name": "Section",
+             "visible": true,
+             "modifiers": [],
+             "operation": {
+              "enabled": true,
+              "type": "intersect",
+              "values": {}
+             },
+             "transform": {
+              "position": [
+               0,
+               -150,
+               -80
+              ],
+              "rotation_degrees": [
+               0,
+               0,
+               0
+              ],
+              "scale": [
+               1,
+               1,
+               1
+              ]
+             },
+             "shape": {
+              "enabled": true,
+              "type": "box",
+              "values": {
+               "box_length": 300.0,
+               "width": 250.0,
+               "height": 100.0
+              }
+             },
+             "material": [
+              {
+               "amount": 1.0,
+               "invert_mask": false,
+               "space": "object",
+               "look": {
+                "enabled": true,
+                "type": "basic",
+                "values": {
+                 "color": [
+                  0.75,
+                  0.4,
+                  0.01
+                 ],
+                 "roughness": 0.45,
+                 "metallic": 0.0
+                }
+               }
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": 41,
+     "kind": "group",
+     "name": "Rear wing",
+     "visible": true,
+     "modifiers": [],
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     },
+     "children": [
+      {
+       "id": 36,
+       "kind": "shape",
+       "name": "Blade",
+       "visible": true,
+       "modifiers": [],
+       "operation": {
+        "enabled": true,
+        "type": "union",
+        "values": {}
+       },
+       "transform": {
+        "position": [
+         0,
+         2200,
+         1192
+        ],
+        "rotation_degrees": [
+         -6.8,
+         0,
+         0
+        ],
+        "scale": [
+         1,
+         1,
+         1
+        ]
+       },
+       "shape": {
+        "enabled": true,
+        "type": "chamfer_box",
+        "values": {
+         "box_length": 280.0,
+         "width": 2000.0,
+         "height": 14.0,
+         "fillet": 5.0
+        }
+       },
+       "material": [
+        {
+         "amount": 1.0,
+         "invert_mask": false,
+         "space": "object",
+         "look": {
+          "enabled": true,
+          "type": "basic",
+          "values": {
+           "color": [
+            0.014,
+            0.014,
+            0.014
+           ],
+           "roughness": 0.45,
+           "metallic": 0.0
+          }
+         }
+        }
+       ]
+      },
+      {
+       "id": 38,
+       "kind": "group",
+       "name": "End plates",
+       "visible": true,
+       "modifiers": [
+        {
+         "enabled": true,
+         "type": "mirror",
+         "values": {
+          "mirror_x": true,
+          "mirror_y": false,
+          "mirror_z": false
+         }
+        }
+       ],
+       "operation": {
+        "enabled": true,
+        "type": "union",
+        "values": {}
+       },
+       "transform": {
+        "position": [
+         0,
+         0,
+         0
+        ],
+        "rotation_degrees": [
+         0,
+         0,
+         0
+        ],
+        "scale": [
+         1,
+         1,
+         1
+        ]
+       },
+       "children": [
+        {
+         "id": 37,
+         "kind": "shape",
+         "name": "End plate",
+         "visible": true,
+         "modifiers": [],
+         "operation": {
+          "enabled": true,
+          "type": "union",
+          "values": {}
+         },
+         "transform": {
+          "position": [
+           1022,
+           2210,
+           1128
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "shape": {
+          "enabled": true,
+          "type": "chamfer_box",
+          "values": {
+           "box_length": 270.0,
+           "width": 8.0,
+           "height": 124.0,
+           "fillet": 3.0
+          }
+         },
+         "material": [
+          {
+           "amount": 1.0,
+           "invert_mask": false,
+           "space": "object",
+           "look": {
+            "enabled": true,
+            "type": "basic",
+            "values": {
+             "color": [
+              0.014,
+              0.014,
+              0.014
+             ],
+             "roughness": 0.45,
+             "metallic": 0.0
+            }
+           }
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 40,
+       "kind": "group",
+       "name": "Struts",
+       "visible": true,
+       "modifiers": [
+        {
+         "enabled": true,
+         "type": "mirror",
+         "values": {
+          "mirror_x": true,
+          "mirror_y": false,
+          "mirror_z": false
+         }
+        }
+       ],
+       "operation": {
+        "enabled": true,
+        "type": "union",
+        "values": {}
+       },
+       "transform": {
+        "position": [
+         0,
+         0,
+         0
+        ],
+        "rotation_degrees": [
+         0,
+         0,
+         0
+        ],
+        "scale": [
+         1,
+         1,
+         1
+        ]
+       },
+       "children": [
+        {
+         "id": 39,
+         "kind": "shape",
+         "name": "Strut",
+         "visible": true,
+         "modifiers": [],
+         "operation": {
+          "enabled": true,
+          "type": "union",
+          "values": {}
+         },
+         "transform": {
+          "position": [
+           390,
+           2018,
+           990
+          ],
+          "rotation_degrees": [
+           -21,
+           0,
+           0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "shape": {
+          "enabled": true,
+          "type": "chamfer_box",
+          "values": {
+           "box_length": 62.0,
+           "width": 16.0,
+           "height": 222.0,
+           "fillet": 3.0
+          }
+         },
+         "material": [
+          {
+           "amount": 1.0,
+           "invert_mask": false,
+           "space": "object",
+           "look": {
+            "enabled": true,
+            "type": "basic",
+            "values": {
+             "color": [
+              0.014,
+              0.014,
+              0.014
+             ],
+             "roughness": 0.45,
+             "metallic": 0.0
+            }
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": 47,
+     "kind": "group",
+     "name": "Mirrors",
+     "visible": true,
+     "modifiers": [
+      {
+       "enabled": true,
+       "type": "mirror",
+       "values": {
+        "mirror_x": true,
+        "mirror_y": false,
+        "mirror_z": false
+       }
+      }
+     ],
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     },
+     "children": [
+      {
+       "id": 44,
+       "kind": "group",
+       "name": "Housing",
+       "visible": true,
+       "modifiers": [],
+       "operation": {
+        "enabled": true,
+        "type": "union",
+        "values": {}
+       },
+       "transform": {
+        "position": [
+         0,
+         0,
+         0
+        ],
+        "rotation_degrees": [
+         0,
+         0,
+         0
+        ],
+        "scale": [
+         1,
+         1,
+         1
+        ]
+       },
+       "children": [
+        {
+         "id": 42,
+         "kind": "shape",
+         "name": "Cap",
+         "visible": true,
+         "modifiers": [],
+         "operation": {
+          "enabled": true,
+          "type": "union",
+          "values": {}
+         },
+         "transform": {
+          "position": [
+           1040,
+           -520,
+           985
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "shape": {
+          "enabled": true,
+          "type": "ellipsoid",
+          "values": {
+           "radii": [
+            125.0,
+            93.0,
+            66.0
+           ]
+          }
+         },
+         "material": [
+          {
+           "amount": 1.0,
+           "invert_mask": false,
+           "space": "object",
+           "look": {
+            "enabled": true,
+            "type": "basic",
+            "values": {
+             "color": [
+              0.8,
+              0.17,
+              0.008
+             ],
+             "roughness": 0.1,
+             "metallic": 0.0
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 43,
+         "kind": "shape",
+         "name": "Cut for the glass",
+         "visible": true,
+         "modifiers": [],
+         "operation": {
+          "enabled": true,
+          "type": "subtract",
+          "values": {}
+         },
+         "transform": {
+          "position": [
+           1040,
+           -430,
+           885
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "shape": {
+          "enabled": true,
+          "type": "box",
+          "values": {
+           "box_length": 100.0,
+           "width": 300.0,
+           "height": 200.0
+          }
+         },
+         "material": [
+          {
+           "amount": 1.0,
+           "invert_mask": false,
+           "space": "object",
+           "look": {
+            "enabled": true,
+            "type": "basic",
+            "values": {
+             "color": [
+              0.014,
+              0.014,
+              0.014
+             ],
+             "roughness": 0.45,
+             "metallic": 0.0
+            }
+           }
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 45,
+       "kind": "shape",
+       "name": "Mirror glass",
+       "visible": true,
+       "modifiers": [],
+       "operation": {
+        "enabled": true,
+        "type": "union",
+        "values": {}
+       },
+       "transform": {
+        "position": [
+         1040,
+         -481,
+         945
+        ],
+        "rotation_degrees": [
+         0,
+         0,
+         0
+        ],
+        "scale": [
+         1,
+         1,
+         1
+        ]
+       },
+       "shape": {
+        "enabled": true,
+        "type": "chamfer_box",
+        "values": {
+         "box_length": 8.0,
+         "width": 160.0,
+         "height": 80.0,
+         "fillet": 3.0
+        }
+       },
+       "material": [
+        {
+         "amount": 1.0,
+         "invert_mask": false,
+         "space": "object",
+         "look": {
+          "enabled": true,
+          "type": "basic",
+          "values": {
+           "color": [
+            0.5,
+            0.5,
+            0.5
+           ],
+           "roughness": 0.5,
+           "metallic": 1.0
+          }
+         }
+        }
+       ]
+      },
+      {
+       "id": 46,
+       "kind": "shape",
+       "name": "Stalk",
+       "visible": true,
+       "modifiers": [],
+       "operation": {
+        "enabled": true,
+        "type": "union",
+        "values": {}
+       },
+       "transform": {
+        "position": [
+         920,
+         -530,
+         905
+        ],
+        "rotation_degrees": [
+         0,
+         -5,
+         0
+        ],
+        "scale": [
+         1,
+         1,
+         1
+        ]
+       },
+       "shape": {
+        "enabled": true,
+        "type": "chamfer_box",
+        "values": {
+         "box_length": 56.0,
+         "width": 180.0,
+         "height": 20.0,
+         "fillet": 5.0
+        }
+       },
+       "material": [
+        {
+         "amount": 1.0,
+         "invert_mask": false,
+         "space": "object",
+         "look": {
+          "enabled": true,
+          "type": "basic",
+          "values": {
+           "color": [
+            0.014,
+            0.014,
+            0.014
+           ],
+           "roughness": 0.45,
+           "metallic": 0.0
+          }
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": 54,
+     "kind": "group",
+     "name": "Front",
+     "visible": true,
+     "modifiers": [],
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     },
+     "children": [
+      {
+       "id": 50,
+       "kind": "group",
+       "name": "Lip",
+       "visible": true,
+       "modifiers": [],
+       "operation": {
+        "enabled": true,
+        "type": "union",
+        "values": {}
+       },
+       "transform": {
+        "position": [
+         0,
+         0,
+         0
+        ],
+        "rotation_degrees": [
+         0,
+         0,
+         0
+        ],
+        "scale": [
+         1,
+         1,
+         1
+        ]
+       },
+       "children": [
+        {
+         "id": 48,
+         "kind": "shape",
+         "name": "Curve",
+         "visible": true,
+         "modifiers": [],
+         "operation": {
+          "enabled": true,
+          "type": "union",
+          "values": {}
+         },
+         "transform": {
+          "position": [
+           0,
+           -890,
+           155
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "shape": {
+          "enabled": true,
+          "type": "tube",
+          "values": {
+           "radius1": 1490.0,
+           "radius2": 1010.0,
+           "height": 20.0
+          }
+         },
+         "material": [
+          {
+           "amount": 1.0,
+           "invert_mask": false,
+           "space": "object",
+           "look": {
+            "enabled": true,
+            "type": "basic",
+            "values": {
+             "color": [
+              0.014,
+              0.014,
+              0.014
+             ],
+             "roughness": 0.45,
+             "metallic": 0.0
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 49,
+         "kind": "shape",
+         "name": "Ends",
+         "visible": true,
+         "modifiers": [],
+         "operation": {
+          "enabled": true,
+          "type": "intersect",
+          "values": {}
+         },
+         "transform": {
+          "position": [
+           0,
+           -2050,
+           135
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "shape": {
+          "enabled": true,
+          "type": "box",
+          "values": {
+           "box_length": 900.0,
+           "width": 1800.0,
+           "height": 60.0
+          }
+         },
+         "material": [
+          {
+           "amount": 1.0,
+           "invert_mask": false,
+           "space": "object",
+           "look": {
+            "enabled": true,
+            "type": "basic",
+            "values": {
+             "color": [
+              0.014,
+              0.014,
+              0.014
+             ],
+             "roughness": 0.45,
+             "metallic": 0.0
+            }
+           }
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 53,
+       "kind": "group",
+       "name": "Lip fins",
+       "visible": true,
+       "modifiers": [
+        {
+         "enabled": true,
+         "type": "mirror",
+         "values": {
+          "mirror_x": true,
+          "mirror_y": false,
+          "mirror_z": false
+         }
+        }
+       ],
+       "operation": {
+        "enabled": true,
+        "type": "union",
+        "values": {}
+       },
+       "transform": {
+        "position": [
+         0,
+         0,
+         0
+        ],
+        "rotation_degrees": [
+         0,
+         0,
+         0
+        ],
+        "scale": [
+         1,
+         1,
+         1
+        ]
+       },
+       "children": [
+        {
+         "id": 51,
+         "kind": "shape",
+         "name": "Inner fin",
+         "visible": true,
+         "modifiers": [],
+         "operation": {
+          "enabled": true,
+          "type": "union",
+          "values": {}
+         },
+         "transform": {
+          "position": [
+           350,
+           -2032,
+           160
+          ],
+          "rotation_degrees": [
+           0,
+           20,
+           0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "shape": {
+          "enabled": true,
+          "type": "chamfer_box",
+          "values": {
+           "box_length": 240.0,
+           "width": 16.0,
+           "height": 220.0,
+           "fillet": 3.0
+          }
+         },
+         "material": [
+          {
+           "amount": 1.0,
+           "invert_mask": false,
+           "space": "object",
+           "look": {
+            "enabled": true,
+            "type": "basic",
+            "values": {
+             "color": [
+              0.014,
+              0.014,
+              0.014
+             ],
+             "roughness": 0.45,
+             "metallic": 0.0
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 52,
+         "kind": "shape",
+         "name": "Outer fin",
+         "visible": true,
+         "modifiers": [],
+         "operation": {
+          "enabled": true,
+          "type": "union",
+          "values": {}
+         },
+         "transform": {
+          "position": [
+           610,
+           -1960,
+           160
+          ],
+          "rotation_degrees": [
+           0,
+           20,
+           0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "shape": {
+          "enabled": true,
+          "type": "chamfer_box",
+          "values": {
+           "box_length": 240.0,
+           "width": 16.0,
+           "height": 220.0,
+           "fillet": 3.0
+          }
+         },
+         "material": [
+          {
+           "amount": 1.0,
+           "invert_mask": false,
+           "space": "object",
+           "look": {
+            "enabled": true,
+            "type": "basic",
+            "values": {
+             "color": [
+              0.014,
+              0.014,
+              0.014
+             ],
+             "roughness": 0.45,
+             "metallic": 0.0
+            }
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": 55,
+     "kind": "shape",
+     "name": "Side skirts",
+     "visible": true,
+     "modifiers": [],
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       155
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     },
+     "shape": {
+      "enabled": true,
+      "type": "chamfer_box",
+      "values": {
+       "box_length": 2000.0,
+       "width": 1910.0,
+       "height": 20.0,
+       "fillet": 5.0
+      }
+     },
+     "material": [
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object",
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.014,
+          0.014,
+          0.014
+         ],
+         "roughness": 0.45,
+         "metallic": 0.0
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 60,
+     "kind": "group",
+     "name": "Rear",
+     "visible": true,
+     "modifiers": [],
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     },
+     "children": [
+      {
+       "id": 58,
+       "kind": "group",
+       "name": "Diffuser fins",
+       "visible": true,
+       "modifiers": [
+        {
+         "enabled": true,
+         "type": "mirror",
+         "values": {
+          "mirror_x": true,
+          "mirror_y": false,
+          "mirror_z": false
+         }
+        }
+       ],
+       "operation": {
+        "enabled": true,
+        "type": "union",
+        "values": {}
+       },
+       "transform": {
+        "position": [
+         0,
+         0,
+         0
+        ],
+        "rotation_degrees": [
+         0,
+         0,
+         0
+        ],
+        "scale": [
+         1,
+         1,
+         1
+        ]
+       },
+       "children": [
+        {
+         "id": 56,
+         "kind": "shape",
+         "name": "Inner fin",
+         "visible": true,
+         "modifiers": [],
+         "operation": {
+          "enabled": true,
+          "type": "union",
+          "values": {}
+         },
+         "transform": {
+          "position": [
+           220,
+           2184,
+           160
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "shape": {
+          "enabled": true,
+          "type": "box",
+          "values": {
+           "box_length": 260.0,
+           "width": 14.0,
+           "height": 180.0
+          }
+         },
+         "material": [
+          {
+           "amount": 1.0,
+           "invert_mask": false,
+           "space": "object",
+           "look": {
+            "enabled": true,
+            "type": "basic",
+            "values": {
+             "color": [
+              0.014,
+              0.014,
+              0.014
+             ],
+             "roughness": 0.45,
+             "metallic": 0.0
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 57,
+         "kind": "shape",
+         "name": "Outer fin",
+         "visible": true,
+         "modifiers": [],
+         "operation": {
+          "enabled": true,
+          "type": "union",
+          "values": {}
+         },
+         "transform": {
+          "position": [
+           600,
+           2078,
+           160
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "shape": {
+          "enabled": true,
+          "type": "box",
+          "values": {
+           "box_length": 260.0,
+           "width": 14.0,
+           "height": 180.0
+          }
+         },
+         "material": [
+          {
+           "amount": 1.0,
+           "invert_mask": false,
+           "space": "object",
+           "look": {
+            "enabled": true,
+            "type": "basic",
+            "values": {
+             "color": [
+              0.014,
+              0.014,
+              0.014
+             ],
+             "roughness": 0.45,
+             "metallic": 0.0
+            }
+           }
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 59,
+       "kind": "shape",
+       "name": "Number plate",
+       "visible": true,
+       "modifiers": [],
+       "operation": {
+        "enabled": true,
+        "type": "union",
+        "values": {}
+       },
+       "transform": {
+        "position": [
+         0,
+         2300,
+         432
+        ],
+        "rotation_degrees": [
+         0,
+         0,
+         0
+        ],
+        "scale": [
+         1,
+         1,
+         1
+        ]
+       },
+       "shape": {
+        "enabled": true,
+        "type": "chamfer_box",
+        "values": {
+         "box_length": 20.0,
+         "width": 500.0,
+         "height": 106.0,
+         "fillet": 4.0
+        }
+       },
+       "material": [
+        {
+         "amount": 1.0,
+         "invert_mask": false,
+         "space": "object",
+         "look": {
+          "enabled": true,
+          "type": "basic",
+          "values": {
+           "color": [
+            0.7,
+            0.7,
+            0.7
+           ],
+           "roughness": 0.77,
+           "metallic": 0.0
+          }
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": 74,
+     "kind": "group",
+     "name": "Interior",
+     "visible": true,
+     "modifiers": [],
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     },
+     "children": [
+      {
+       "id": 61,
+       "kind": "shape",
+       "name": "Dashboard",
+       "visible": true,
+       "modifiers": [],
+       "operation": {
+        "enabled": true,
+        "type": "union",
+        "values": {}
+       },
+       "transform": {
+        "position": [
+         0,
+         -860,
+         600
+        ],
+        "rotation_degrees": [
+         0,
+         0,
+         0
+        ],
+        "scale": [
+         1,
+         1,
+         1
+        ]
+       },
+       "shape": {
+        "enabled": true,
+        "type": "chamfer_box",
+        "values": {
+         "box_length": 560.0,
+         "width": 1400.0,
+         "height": 280.0,
+         "fillet": 40.0
+        }
+       },
+       "material": [
+        {
+         "amount": 1.0,
+         "invert_mask": false,
+         "space": "object",
+         "look": {
+          "enabled": true,
+          "type": "basic",
+          "values": {
+           "color": [
+            0.045,
+            0.045,
+            0.05
+           ],
+           "roughness": 0.77,
+           "metallic": 0.0
+          }
+         }
+        }
+       ]
+      },
+      {
+       "id": 62,
+       "kind": "shape",
+       "name": "Centre console",
+       "visible": true,
+       "modifiers": [],
+       "operation": {
+        "enabled": true,
+        "type": "union",
+        "values": {}
+       },
+       "transform": {
+        "position": [
+         0,
+         -100,
+         400
+        ],
+        "rotation_degrees": [
+         0,
+         0,
+         0
+        ],
+        "scale": [
+         1,
+         1,
+         1
+        ]
+       },
+       "shape": {
+        "enabled": true,
+        "type": "chamfer_box",
+        "values": {
+         "box_length": 1400.0,
+         "width": 240.0,
+         "height": 240.0,
+         "fillet": 25.0
+        }
+       },
+       "material": [
+        {
+         "amount": 1.0,
+         "invert_mask": false,
+         "space": "object",
+         "look": {
+          "enabled": true,
+          "type": "basic",
+          "values": {
+           "color": [
+            0.045,
+            0.045,
+            0.05
+           ],
+           "roughness": 0.77,
+           "metallic": 0.0
+          }
+         }
+        }
+       ]
+      },
+      {
+       "id": 63,
+       "kind": "shape",
+       "name": "Screen",
+       "visible": true,
+       "modifiers": [],
+       "operation": {
+        "enabled": true,
+        "type": "union",
+        "values": {}
+       },
+       "transform": {
+        "position": [
+         0,
+         -600,
+         815
+        ],
+        "rotation_degrees": [
+         8,
+         0,
+         0
+        ],
+        "scale": [
+         1,
+         1,
+         1
+        ]
+       },
+       "shape": {
+        "enabled": true,
+        "type": "chamfer_box",
+        "values": {
+         "box_length": 16.0,
+         "width": 300.0,
+         "height": 170.0,
+         "fillet": 5.0
+        }
+       },
+       "material": [
+        {
+         "amount": 1.0,
+         "invert_mask": false,
+         "space": "object",
+         "look": {
+          "enabled": true,
+          "type": "basic",
+          "values": {
+           "color": [
+            0.02,
+            0.02,
+            0.02
+           ],
+           "roughness": 0.2,
+           "metallic": 0.0
+          }
+         }
+        }
+       ]
+      },
+      {
+       "id": 66,
+       "kind": "group",
+       "name": "Steering wheel",
+       "visible": true,
+       "modifiers": [],
+       "operation": {
+        "enabled": true,
+        "type": "union",
+        "values": {}
+       },
+       "transform": {
+        "position": [
+         370,
+         -400,
+         800
+        ],
+        "rotation_degrees": [
+         -69,
+         0,
+         0
+        ],
+        "scale": [
+         1,
+         1,
+         1
+        ]
+       },
+       "children": [
+        {
+         "id": 64,
+         "kind": "shape",
+         "name": "Rim",
+         "visible": true,
+         "modifiers": [],
+         "operation": {
+          "enabled": true,
+          "type": "union",
+          "values": {}
+         },
+         "transform": {
+          "position": [
+           0,
+           0,
+           0
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "shape": {
+          "enabled": true,
+          "type": "torus",
+          "values": {
+           "radius1": 165.0,
+           "radius2": 16.0
+          }
+         },
+         "material": [
+          {
+           "amount": 1.0,
+           "invert_mask": false,
+           "space": "object",
+           "look": {
+            "enabled": true,
+            "type": "basic",
+            "values": {
+             "color": [
+              0.014,
+              0.014,
+              0.014
+             ],
+             "roughness": 0.45,
+             "metallic": 0.0
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 65,
+         "kind": "shape",
+         "name": "Spokes",
+         "visible": true,
+         "modifiers": [],
+         "operation": {
+          "enabled": true,
+          "type": "union",
+          "values": {}
+         },
+         "transform": {
+          "position": [
+           0,
+           0,
+           -12
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "shape": {
+          "enabled": true,
+          "type": "chamfer_box",
+          "values": {
+           "box_length": 44.0,
+           "width": 320.0,
+           "height": 24.0,
+           "fillet": 6.0
+          }
+         },
+         "material": [
+          {
+           "amount": 1.0,
+           "invert_mask": false,
+           "space": "object",
+           "look": {
+            "enabled": true,
+            "type": "basic",
+            "values": {
+             "color": [
+              0.014,
+              0.014,
+              0.014
+             ],
+             "roughness": 0.45,
+             "metallic": 0.0
+            }
+           }
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 73,
+       "kind": "group",
+       "name": "Seats",
+       "visible": true,
+       "modifiers": [
+        {
+         "enabled": true,
+         "type": "mirror",
+         "values": {
+          "mirror_x": true,
+          "mirror_y": false,
+          "mirror_z": false
+         }
+        }
+       ],
+       "operation": {
+        "enabled": true,
+        "type": "union",
+        "values": {}
+       },
+       "transform": {
+        "position": [
+         0,
+         0,
+         0
+        ],
+        "rotation_degrees": [
+         0,
+         0,
+         0
+        ],
+        "scale": [
+         1,
+         1,
+         1
+        ]
+       },
+       "children": [
+        {
+         "id": 67,
+         "kind": "shape",
+         "name": "Cushion",
+         "visible": true,
+         "modifiers": [],
+         "operation": {
+          "enabled": true,
+          "type": "union",
+          "values": {}
+         },
+         "transform": {
+          "position": [
+           370,
+           120,
+           385
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "shape": {
+          "enabled": true,
+          "type": "chamfer_box",
+          "values": {
+           "box_length": 600.0,
+           "width": 500.0,
+           "height": 170.0,
+           "fillet": 40.0
+          }
+         },
+         "material": [
+          {
+           "amount": 1.0,
+           "invert_mask": false,
+           "space": "object",
+           "look": {
+            "enabled": true,
+            "type": "basic",
+            "values": {
+             "color": [
+              0.045,
+              0.045,
+              0.05
+             ],
+             "roughness": 0.77,
+             "metallic": 0.0
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 68,
+         "kind": "shape",
+         "name": "Cushion stripe",
+         "visible": true,
+         "modifiers": [],
+         "operation": {
+          "enabled": true,
+          "type": "union",
+          "values": {}
+         },
+         "transform": {
+          "position": [
+           370,
+           120,
+           545
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "shape": {
+          "enabled": true,
+          "type": "chamfer_box",
+          "values": {
+           "box_length": 560.0,
+           "width": 230.0,
+           "height": 20.0,
+           "fillet": 8.0
+          }
+         },
+         "material": [
+          {
+           "amount": 1.0,
+           "invert_mask": false,
+           "space": "object",
+           "look": {
+            "enabled": true,
+            "type": "basic",
+            "values": {
+             "color": [
+              0.55,
+              0.13,
+              0.015
+             ],
+             "roughness": 0.7,
+             "metallic": 0.0
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 69,
+         "kind": "shape",
+         "name": "Backrest",
+         "visible": true,
+         "modifiers": [],
+         "operation": {
+          "enabled": true,
+          "type": "union",
+          "values": {}
+         },
+         "transform": {
+          "position": [
+           370,
+           330,
+           430
+          ],
+          "rotation_degrees": [
+           -17.7,
+           0,
+           0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "shape": {
+          "enabled": true,
+          "type": "chamfer_box",
+          "values": {
+           "box_length": 130.0,
+           "width": 480.0,
+           "height": 740.0,
+           "fillet": 45.0
+          }
+         },
+         "material": [
+          {
+           "amount": 1.0,
+           "invert_mask": false,
+           "space": "object",
+           "look": {
+            "enabled": true,
+            "type": "basic",
+            "values": {
+             "color": [
+              0.045,
+              0.045,
+              0.05
+             ],
+             "roughness": 0.77,
+             "metallic": 0.0
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 70,
+         "kind": "shape",
+         "name": "Backrest stripe",
+         "visible": true,
+         "modifiers": [],
+         "operation": {
+          "enabled": true,
+          "type": "union",
+          "values": {}
+         },
+         "transform": {
+          "position": [
+           370,
+           262,
+           470
+          ],
+          "rotation_degrees": [
+           -17.7,
+           0,
+           0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "shape": {
+          "enabled": true,
+          "type": "chamfer_box",
+          "values": {
+           "box_length": 20.0,
+           "width": 230.0,
+           "height": 660.0,
+           "fillet": 8.0
+          }
+         },
+         "material": [
+          {
+           "amount": 1.0,
+           "invert_mask": false,
+           "space": "object",
+           "look": {
+            "enabled": true,
+            "type": "basic",
+            "values": {
+             "color": [
+              0.55,
+              0.13,
+              0.015
+             ],
+             "roughness": 0.7,
+             "metallic": 0.0
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 71,
+         "kind": "shape",
+         "name": "Left bolster",
+         "visible": true,
+         "modifiers": [],
+         "operation": {
+          "enabled": true,
+          "type": "union",
+          "values": {}
+         },
+         "transform": {
+          "position": [
+           170,
+           300,
+           430
+          ],
+          "rotation_degrees": [
+           -17.7,
+           0,
+           0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "shape": {
+          "enabled": true,
+          "type": "chamfer_box",
+          "values": {
+           "box_length": 190.0,
+           "width": 70.0,
+           "height": 480.0,
+           "fillet": 30.0
+          }
+         },
+         "material": [
+          {
+           "amount": 1.0,
+           "invert_mask": false,
+           "space": "object",
+           "look": {
+            "enabled": true,
+            "type": "basic",
+            "values": {
+             "color": [
+              0.045,
+              0.045,
+              0.05
+             ],
+             "roughness": 0.77,
+             "metallic": 0.0
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 72,
+         "kind": "shape",
+         "name": "Right bolster",
+         "visible": true,
+         "modifiers": [],
+         "operation": {
+          "enabled": true,
+          "type": "union",
+          "values": {}
+         },
+         "transform": {
+          "position": [
+           570,
+           300,
+           430
+          ],
+          "rotation_degrees": [
+           -17.7,
+           0,
+           0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "shape": {
+          "enabled": true,
+          "type": "chamfer_box",
+          "values": {
+           "box_length": 190.0,
+           "width": 70.0,
+           "height": 480.0,
+           "fillet": 30.0
+          }
+         },
+         "material": [
+          {
+           "amount": 1.0,
+           "invert_mask": false,
+           "space": "object",
+           "look": {
+            "enabled": true,
+            "type": "basic",
+            "values": {
+             "color": [
+              0.045,
+              0.045,
+              0.05
+             ],
+             "roughness": 0.77,
+             "metallic": 0.0
+            }
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 97,
+   "kind": "group",
+   "name": "Tunnel cutaway",
+   "visible": true,
+   "modifiers": [],
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "transform": {
+    "position": [
+     1950,
+     0,
+     0
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "children": [
+    {
+     "id": 76,
+     "kind": "shape",
+     "name": "Road",
+     "visible": true,
+     "modifiers": [],
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       -100
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     },
+     "shape": {
+      "enabled": true,
+      "type": "box",
+      "values": {
+       "box_length": 12000.0,
+       "width": 9900.0,
+       "height": 100.0
+      }
+     },
+     "material": [
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "world",
+       "look": {
+        "enabled": true,
+        "type": "asphalt",
+        "values": {
+         "travel": 0.0,
+         "lane": 1950.0
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 77,
+     "kind": "shape",
+     "name": "Kerb",
+     "visible": true,
+     "modifiers": [],
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "transform": {
+      "position": [
+       -4600,
+       0,
+       0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     },
+     "shape": {
+      "enabled": true,
+      "type": "chamfer_box",
+      "values": {
+       "box_length": 12000.0,
+       "width": 700.0,
+       "height": 160.0,
+       "fillet": 20.0
+      }
+     },
+     "material": [
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "world",
+       "look": {
+        "enabled": true,
+        "type": "sooty_concrete",
+        "values": {
+         "travel": 0.0,
+         "lane": 1950.0
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 78,
+     "kind": "shape",
+     "name": "Wall",
+     "visible": true,
+     "modifiers": [],
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "transform": {
+      "position": [
+       -5050,
+       0,
+       0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     },
+     "shape": {
+      "enabled": true,
+      "type": "box",
+      "values": {
+       "box_length": 12000.0,
+       "width": 200.0,
+       "height": 5100.0
+      }
+     },
+     "material": [
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "world",
+       "look": {
+        "enabled": true,
+        "type": "sooty_concrete",
+        "values": {
+         "travel": 0.0,
+         "lane": 1950.0
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 82,
+     "kind": "group",
+     "name": "Wall panels",
+     "visible": true,
+     "modifiers": [],
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     },
+     "children": [
+      {
+       "id": 79,
+       "kind": "shape",
+       "name": "Backing",
+       "visible": true,
+       "modifiers": [],
+       "operation": {
+        "enabled": true,
+        "type": "union",
+        "values": {}
+       },
+       "transform": {
+        "position": [
+         -4905,
+         0,
+         0
+        ],
+        "rotation_degrees": [
+         0,
+         0,
+         0
+        ],
+        "scale": [
+         1,
+         1,
+         1
+        ]
+       },
+       "shape": {
+        "enabled": true,
+        "type": "box",
+        "values": {
+         "box_length": 12000.0,
+         "width": 90.0,
+         "height": 3900.0
+        }
+       },
+       "material": [
+        {
+         "amount": 1.0,
+         "invert_mask": false,
+         "space": "world",
+         "look": {
+          "enabled": true,
+          "type": "tunnel_panels",
+          "values": {
+           "travel": 0.0,
+           "lane": 1950.0
+          }
+         }
+        }
+       ]
+      },
+      {
+       "id": 81,
+       "kind": "group",
+       "name": "Ribs",
+       "visible": true,
+       "modifiers": [
+        {
+         "enabled": true,
+         "type": "array_grid",
+         "values": {
+          "count": [
+           1.0,
+           17.0,
+           1.0
+          ],
+          "spacing": [
+           1000.0,
+           700.0,
+           1000.0
+          ]
+         }
+        }
+       ],
+       "operation": {
+        "enabled": true,
+        "type": "union",
+        "values": {}
+       },
+       "transform": {
+        "position": [
+         0,
+         0,
+         0
+        ],
+        "rotation_degrees": [
+         0,
+         0,
+         0
+        ],
+        "scale": [
+         1,
+         1,
+         1
+        ]
+       },
+       "children": [
+        {
+         "id": 80,
+         "kind": "shape",
+         "name": "Rib",
+         "visible": true,
+         "modifiers": [],
+         "operation": {
+          "enabled": true,
+          "type": "union",
+          "values": {}
+         },
+         "transform": {
+          "position": [
+           -4860,
+           0,
+           0
+          ],
+          "rotation_degrees": [
+           0,
+           0,
+           0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "shape": {
+          "enabled": true,
+          "type": "chamfer_box",
+          "values": {
+           "box_length": 340.0,
+           "width": 50.0,
+           "height": 3890.0,
+           "fillet": 14.0
+          }
+         },
+         "material": [
+          {
+           "amount": 1.0,
+           "invert_mask": false,
+           "space": "world",
+           "look": {
+            "enabled": true,
+            "type": "tunnel_panels",
+            "values": {
+             "travel": 0.0,
+             "lane": 1950.0
+            }
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": 83,
+     "kind": "shape",
+     "name": "Ceiling",
+     "visible": true,
+     "modifiers": [],
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "transform": {
+      "position": [
+       -3000,
+       0,
+       5000
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     },
+     "shape": {
+      "enabled": true,
+      "type": "box",
+      "values": {
+       "box_length": 12000.0,
+       "width": 4100.0,
+       "height": 100.0
+      }
+     },
+     "material": [
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "world",
+       "look": {
+        "enabled": true,
+        "type": "sooty_concrete",
+        "values": {
+         "travel": 0.0,
+         "lane": 1950.0
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 84,
+     "kind": "shape",
+     "name": "Cable duct",
+     "visible": true,
+     "modifiers": [],
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "transform": {
+      "position": [
+       -4950,
+       0,
+       3900
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     },
+     "shape": {
+      "enabled": true,
+      "type": "chamfer_box",
+      "values": {
+       "box_length": 12000.0,
+       "width": 440.0,
+       "height": 100.0,
+       "fillet": 10.0
+      }
+     },
+     "material": [
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "space": "object",
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.45,
+          0.45,
+          0.45
+         ],
+         "roughness": 0.6,
+         "metallic": 0.6
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 89,
+     "kind": "group",
+     "name": "Jet fan",
+     "visible": true,
+     "modifiers": [],
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "transform": {
+      "position": [
+       -4350,
+       -2100,
+       4350
+      ],
+      "rotation_degrees": [
+       90,
+       0,
+       0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     },
+     "children": [
+      {
+       "id": 85,
+       "kind": "shape",
+       "name": "Casing",
+       "visible": true,
+       "modifiers": [],
+       "operation": {
+        "enabled": true,
+        "type": "union",
+        "values": {}
+       },
+       "transform": {
+        "position": [
+         0,
+         0,
+         0
+        ],
+        "rotation_degrees": [
+         0,
+         0,
+         0
+        ],
+        "scale": [
+         1,
+         1,
+         1
+        ]
+       },
+       "shape": {
+        "enabled": true,
+        "type": "tube",
+        "values": {
+         "radius1": 330.0,
+         "radius2": 280.0,
+         "height": 1800.0
+        }
+       },
+       "material": [
+        {
+         "amount": 1.0,
+         "invert_mask": false,
+         "space": "object",
+         "look": {
+          "enabled": true,
+          "type": "basic",
+          "values": {
+           "color": [
+            0.45,
+            0.45,
+            0.45
+           ],
+           "roughness": 0.6,
+           "metallic": 0.6
+          }
+         }
+        }
+       ]
+      },
+      {
+       "id": 86,
+       "kind": "shape",
+       "name": "Motor",
+       "visible": true,
+       "modifiers": [],
+       "operation": {
+        "enabled": true,
+        "type": "union",
+        "values": {}
+       },
+       "transform": {
+        "position": [
+         0,
+         0,
+         450
+        ],
+        "rotation_degrees": [
+         0,
+         0,
+         0
+        ],
+        "scale": [
+         1,
+         1,
+         1
+        ]
+       },
+       "shape": {
+        "enabled": true,
+        "type": "chamfer_cyl",
+        "values": {
+         "radius": 110.0,
+         "height": 900.0,
+         "fillet": 40.0
+        }
+       },
+       "material": [
+        {
+         "amount": 1.0,
+         "invert_mask": false,
+         "space": "object",
+         "look": {
+          "enabled": true,
+          "type": "basic",
+          "values": {
+           "color": [
+            0.45,
+            0.45,
+            0.45
+           ],
+           "roughness": 0.6,
+           "metallic": 0.6
+          }
+         }
+        }
+       ]
+      },
+      {
+       "id": 88,
+       "kind": "group",
+       "name": "Blades",
+       "visible": true,
+       "modifiers": [
+        {
+         "enabled": true,
+         "type": "radial_symmetry",
+         "values": {
+          "folds": 7.0,
+          "rotation": 0.0
+         }
+        }
+       ],
+       "operation": {
+        "enabled": true,
+        "type": "union",
+        "values": {}
+       },
+       "transform": {
+        "position": [
+         0,
+         0,
+         0
+        ],
+        "rotation_degrees": [
+         0,
+         0,
+         0
+        ],
+        "scale": [
+         1,
+         1,
+         1
+        ]
+       },
+       "children": [
+        {
+         "id": 87,
+         "kind": "shape",
+         "name": "Blade",
+         "visible": true,
+         "modifiers": [],
+         "operation": {
+          "enabled": true,
+          "type": "union",
+          "values": {}
+         },
+         "transform": {
+          "position": [
+           190,
+           0,
+           850
+          ],
+          "rotation_degrees": [
+           35,
+           0,
+           0
+          ],
+          "scale": [
+           1,
+           1,
+           1
+          ]
+         },
+         "shape": {
+          "enabled": true,
+          "type": "chamfer_box",
+          "values": {
+           "box_length": 60.0,
+           "width": 190.0,
+           "height": 12.0,
+           "fillet": 3.0
+          }
+         },
+         "material": [
+          {
+           "amount": 1.0,
+           "invert_mask": false,
+           "space": "object",
+           "look": {
+            "enabled": true,
+            "type": "basic",
+            "values": {
+             "color": [
+              0.45,
+              0.45,
+              0.45
+             ],
+             "roughness": 0.6,
+             "metallic": 0.6
+            }
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": 92,
+     "kind": "group",
+     "name": "Lamps",
+     "visible": true,
+     "modifiers": [
+      {
+       "enabled": true,
+       "type": "array_grid",
+       "values": {
+        "count": [
+         2.0,
+         2.0,
+         1.0
+        ],
+        "spacing": [
+         2300.0,
+         5000.0,
+         1000.0
+        ]
+       }
+      }
+     ],
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "transform": {
+      "position": [
+       -2450,
+       0,
+       4940
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     },
+     "children": [
+      {
+       "id": 90,
+       "kind": "shape",
+       "name": "Left tube",
+       "visible": true,
+       "modifiers": [],
+       "operation": {
+        "enabled": true,
+        "type": "union",
+        "values": {}
+       },
+       "transform": {
+        "position": [
+         -170,
+         0,
+         0
+        ],
+        "rotation_degrees": [
+         0,
+         0,
+         0
+        ],
+        "scale": [
+         1,
+         1,
+         1
+        ]
+       },
+       "shape": {
+        "enabled": true,
+        "type": "box",
+        "values": {
+         "box_length": 1240.0,
+         "width": 150.0,
+         "height": 60.0
+        }
+       },
+       "material": [
+        {
+         "amount": 1.0,
+         "invert_mask": false,
+         "space": "object",
+         "look": {
+          "enabled": true,
+          "type": "glow",
+          "values": {
+           "color": [
+            1,
+            0.93,
+            0.8
+           ],
+           "strength": 22.0
+          }
+         }
+        }
+       ]
+      },
+      {
+       "id": 91,
+       "kind": "shape",
+       "name": "Right tube",
+       "visible": true,
+       "modifiers": [],
+       "operation": {
+        "enabled": true,
+        "type": "union",
+        "values": {}
+       },
+       "transform": {
+        "position": [
+         170,
+         0,
+         0
+        ],
+        "rotation_degrees": [
+         0,
+         0,
+         0
+        ],
+        "scale": [
+         1,
+         1,
+         1
+        ]
+       },
+       "shape": {
+        "enabled": true,
+        "type": "box",
+        "values": {
+         "box_length": 1240.0,
+         "width": 150.0,
+         "height": 60.0
+        }
+       },
+       "material": [
+        {
+         "amount": 1.0,
+         "invert_mask": false,
+         "space": "object",
+         "look": {
+          "enabled": true,
+          "type": "glow",
+          "values": {
+           "color": [
+            1,
+            0.93,
+            0.8
+           ],
+           "strength": 22.0
+          }
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": 96,
+     "kind": "group",
+     "name": "Escape sign",
+     "visible": true,
+     "modifiers": [],
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "transform": {
+      "position": [
+       -4800,
+       4000,
+       2300
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     },
+     "children": [
+      {
+       "id": 93,
+       "kind": "shape",
+       "name": "Plate",
+       "visible": true,
+       "modifiers": [],
+       "operation": {
+        "enabled": true,
+        "type": "union",
+        "values": {}
+       },
+       "transform": {
+        "position": [
+         0,
+         0,
+         0
+        ],
+        "rotation_degrees": [
+         0,
+         0,
+         0
+        ],
+        "scale": [
+         1,
+         1,
+         1
+        ]
+       },
+       "shape": {
+        "enabled": true,
+        "type": "chamfer_box",
+        "values": {
+         "box_length": 800.0,
+         "width": 180.0,
+         "height": 400.0,
+         "fillet": 10.0
+        }
+       },
+       "material": [
+        {
+         "amount": 1.0,
+         "invert_mask": false,
+         "space": "object",
+         "look": {
+          "enabled": true,
+          "type": "glow",
+          "values": {
+           "color": [
+            0.033,
+            1,
+            0.3
+           ],
+           "strength": 1.5
+          }
+         }
+        }
+       ]
+      },
+      {
+       "id": 94,
+       "kind": "shape",
+       "name": "Bar",
+       "visible": true,
+       "modifiers": [],
+       "operation": {
+        "enabled": true,
+        "type": "union",
+        "values": {}
+       },
+       "transform": {
+        "position": [
+         0,
+         0,
+         150
+        ],
+        "rotation_degrees": [
+         0,
+         0,
+         0
+        ],
+        "scale": [
+         1,
+         1,
+         1
+        ]
+       },
+       "shape": {
+        "enabled": true,
+        "type": "chamfer_box",
+        "values": {
+         "box_length": 520.0,
+         "width": 190.0,
+         "height": 100.0,
+         "fillet": 5.0
+        }
+       },
+       "material": [
+        {
+         "amount": 1.0,
+         "invert_mask": false,
+         "space": "object",
+         "look": {
+          "enabled": true,
+          "type": "glow",
+          "values": {
+           "color": [
+            1,
+            1,
+            1
+           ],
+           "strength": 2.0
+          }
+         }
+        }
+       ]
+      },
+      {
+       "id": 95,
+       "kind": "shape",
+       "name": "Arrow head",
+       "visible": true,
+       "modifiers": [],
+       "operation": {
+        "enabled": true,
+        "type": "union",
+        "values": {}
+       },
+       "transform": {
+        "position": [
+         0,
+         -200,
+         200
+        ],
+        "rotation_degrees": [
+         45,
+         0,
+         0
+        ],
+        "scale": [
+         1,
+         1,
+         1
+        ]
+       },
+       "shape": {
+        "enabled": true,
+        "type": "chamfer_box",
+        "values": {
+         "box_length": 140.0,
+         "width": 190.0,
+         "height": 200.0,
+         "fillet": 5.0
+        }
+       },
+       "material": [
+        {
+         "amount": 1.0,
+         "invert_mask": false,
+         "space": "object",
+         "look": {
+          "enabled": true,
+          "type": "glow",
+          "values": {
+           "color": [
+            1,
+            1,
+            1
+           ],
+           "strength": 2.0
+          }
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 98,
+   "kind": "light",
+   "name": "Headlight beam",
+   "visible": true,
+   "transform": {
+    "position": [
+     0,
+     -2600,
+     600
+    ],
+    "rotation_degrees": [
+     -86.6,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "light": {
+    "type": "spot",
+    "color": [
+     0.75,
+     0.833,
+     1.0
+    ],
+    "intensity": 14.0,
+    "range": 14000.0,
+    "hotspot_degrees": 4.0,
+    "falloff_degrees": 28.0,
+    "softness": 20.0,
+    "cast_shadows": false
+   }
+  }
+ ],
+ "picture": {
+  "exposure": 1.8,
+  "vignette": 0.25,
+  "haze_color": [
+   0.045,
+   0.043,
+   0.038
+  ],
+  "haze_per_meter": 0.012,
+  "shutter": 0.0,
+  "flares": [
+   {
+    "position": [
+     710.0,
+     -1980.0,
+     740.0
+    ],
+    "color": [
+     0.8,
+     0.9,
+     1.1
+    ],
+    "strength": 0.22,
+    "direction": [
+     0,
+     -1,
+     0
+    ]
+   },
+   {
+    "position": [
+     -710.0,
+     -1980.0,
+     740.0
+    ],
+    "color": [
+     0.8,
+     0.9,
+     1.1
+    ],
+    "strength": 0.22,
+    "direction": [
+     0,
+     -1,
+     0
+    ]
+   },
+   {
+    "position": [
+     750.0,
+     2250.0,
+     825.0
+    ],
+    "color": [
+     1,
+     0.08,
+     0.03
+    ],
+    "strength": 0.06,
+    "direction": [
+     0,
+     1,
+     0
+    ]
+   },
+   {
+    "position": [
+     -750.0,
+     2250.0,
+     825.0
+    ],
+    "color": [
+     1,
+     0.08,
+     0.03
+    ],
+    "strength": 0.06,
+    "direction": [
+     0,
+     1,
+     0
+    ]
+   }
+  ]
+ }
+}
