@@ -109,6 +109,11 @@
   example plugin's panel is called Object count so it is not mistaken for the
   Scene list. The Plugins list no longer repeats "on" next to its checkbox.
   The panel layout is reset once to the new default.
+- Retopology works on big selections at the default settings. Instead of
+  stopping with "Grid exceeds 8 million samples", it uses the finest cells
+  that fit and says so: the whole Game Boy at 0.50 mm gets 0.51 mm cells.
+  The quad overlay also shows on the model right away when a result arrives,
+  instead of one frame later.
 - The shader progress box shows its status and its note on separate lines,
   and only mentions "the last version" when a model is actually shown.
 - Prepare print plates has its own icon (stacked boxes) instead of the
