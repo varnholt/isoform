@@ -349,12 +349,13 @@ quadratic curve.
 | Action | Input |
 | --- | --- |
 | Orbit | Alt + middle mouse |
-| Pan | Middle mouse |
+| Pan | Middle mouse, Shift + left mouse, the round handle under the view cube, two-finger scroll sideways or Shift + wheel |
 | Zoom | Mouse wheel, Alt + right mouse |
 | Select / Move / Rotate / Scale | Q / W / E / R |
 | Nudge selection | Cursor keys (Shift x10, Ctrl x0.1), Page Up / Down for depth |
 | Views | P perspective, T top, F front, L left, B bottom |
 | Zoom to selection | Z |
+| Select all / Select none | Ctrl+A / Esc (also in the Edit menu) |
 | Sculpt tool / brush size | C / [ and ] |
 | Undo / Redo | Ctrl+Z / Ctrl+Y |
 | Group / Duplicate | Ctrl+G / Ctrl+D |

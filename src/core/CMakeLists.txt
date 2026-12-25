@@ -34,6 +34,7 @@ add_library(
     animation.h
     autoskeleton.cpp
     autoskeleton.h
+    backgroundjob.h
     boundsrefinement.cpp
     boundsrefinement.h
     creationsteps.cpp
