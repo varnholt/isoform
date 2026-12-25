@@ -167,6 +167,13 @@
   seconds (on the toy plane 19 of the 23 such deletions are now instant; the
   rest change the parts next to them or remove image layers).
 
+### Removed
+
+- The experimental option to measure object boxes in separate helper
+  processes (`ISOFORM_MEASURE_PROCESSES`) is gone. It was off by default and
+  made adding an object slower rather than faster (#137). Boxes are measured
+  in the editor as before, and remembered between runs.
+
 ## 0.4.0 - 2026-12-24
 
 ### Fixes

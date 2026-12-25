@@ -20,7 +20,6 @@
 #include "gpu/checks/viewportchecks.h"
 #include "gpu/checks/workerchecks.h"
 #include "gpu/gl.h"
-#include "gpu/measuringprocesses.h"
 
 namespace
 {
@@ -55,17 +54,11 @@ constexpr Check checks[] = {
    {"Outline distances", gpucheck::checkOutlineDistances},
    {"Skeleton distances", gpucheck::checkSkeletonDistances},
    {"Sculpt conversion", gpucheck::checkSculptConversion},
-   {"Measuring processes", gpucheck::checkMeasuringProcesses},
 };
 }  // namespace
 
 int main(int argc, char** argv)
 {
-   // the measuring processes check starts this program again as a helper
-   if (MeasuringProcesses::isHelper())
-   {
-      return MeasuringProcesses::runHelper();
-   }
    const std::filesystem::path folder = (argc > 1) ? std::filesystem::path(argv[1]) : std::filesystem::current_path();
 
    if (glfwInit() == GLFW_FALSE)

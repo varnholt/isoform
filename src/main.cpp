@@ -9,7 +9,6 @@
 #include <imgui_impl_opengl3.h>
 
 #include <algorithm>
-#include <cstdlib>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -19,7 +18,6 @@
 #include "editor/settings.h"
 #include "editor/snapshot.h"
 #include "editor/theme.h"
-#include "gpu/measuringprocesses.h"
 
 #ifdef __EMSCRIPTEN__
 #include <GLFW/emscripten_glfw3.h>
@@ -36,9 +34,6 @@ namespace
 const char* const layout_file = "layout.ini";
 // Without input the loop sleeps up to this long, so an idle editor costs next to nothing.
 constexpr double idle_wait_seconds = 0.1;
-// helper processes that measure object boxes when ISOFORM_MEASURE_PROCESSES is set: a big object's long build does not
-// hold up the small ones
-constexpr int measuring_processes = 2;
 
 float displayScale(GLFWwindow* window)
 {
@@ -112,16 +107,6 @@ bool runFrame(FrameLoop& loop)
 
 int main(int argc, char** argv)
 {
-   if (MeasuringProcesses::isHelper())
-   {
-      return MeasuringProcesses::runHelper();
-   }
-   // off by default: with the scene drawn from data the helpers make adding an object slower, not faster (issue #137);
-   // started first when asked for, so they have their contexts by the time the first object is measured
-   if (std::getenv("ISOFORM_MEASURE_PROCESSES") != nullptr)
-   {
-      MeasuringProcesses::shared().start(measuring_processes);
-   }
 #ifdef _WIN32
    // Windows covers a window that takes no messages for five seconds with a faded copy titled "Not Responding". NVIDIA
    // can take that long to hand over a new viewport program, and the editor's last frame already says it is waiting

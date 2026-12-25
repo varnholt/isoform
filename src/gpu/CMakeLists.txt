@@ -32,8 +32,6 @@ add_library(
     materialpreview.h
     measuredboxcache.cpp
     measuredboxcache.h
-    measuringprocesses.cpp
-    measuringprocesses.h
     programbuild.cpp
     programbuild.h
     refinementmask.cpp
