@@ -31,6 +31,12 @@ feet (cylinders and rounded cylinders) that no cut touches use their exact
 rings; a thin panel the quads cannot close uses its exact outline. The budget
 is shared by surface area, with a floor so small parts stay round.
 
+Round parts such as buttons and feet keep their exact rings, and their flat
+tops are closed with a small quad grid, as a modeller would build them, not
+with long strips from one side to the other.
+
+![Button tops as strips and as a quad grid](images/retopology/grid_caps_gameboy_buttons.png)
+
 Weld where they touch (with Separate pieces, `--weld` on the command line)
 joins pieces that run into each other into one closed mesh. The faces of each
 piece inside the other are removed, and two rows of quads bridge the gap,
