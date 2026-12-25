@@ -139,6 +139,7 @@ private:
    bool _maximized = false;
    const char* _focus_panel = nullptr;
    bool _reset_layout = false;
+   float _layout_scale = 0.0f;  //!< the interface scale the panel sizes were made for; 0 until the layout is known
    bool _quit = false;
    bool _ask_to_save = false;
    PendingAction _pending = PendingAction::None;

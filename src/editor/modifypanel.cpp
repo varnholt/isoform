@@ -250,20 +250,10 @@ void ModifyPanel::drawOperation(EditorContext& context, SceneObject& object)
    widgets::sectionHeading("Operation");
    const bool is_base = scenecommands::isBase(context.document.scene(), object.id);
    const BooleanMode current = scenecommands::operationMode(object, context.library);
-   const float spacing = ImGui::GetStyle().ItemInnerSpacing.x;
-   const float width = (ImGui::GetContentRegionAvail().x - 2.0f * spacing) / 3.0f;
-   for (const BooleanMode mode : {BooleanMode::Union, BooleanMode::Subtract, BooleanMode::Intersect})
+   if (const auto clicked = widgets::modeButtonRow(current); clicked && (*clicked != current))
    {
-      if (mode != BooleanMode::Union)
-      {
-         ImGui::SameLine(0, spacing);
-      }
-      const bool active = (mode == current);
-      if (widgets::modeButton(mode, active, width) && !active)
-      {
-         scenecommands::setOperationMode(object, context.library, mode);
-         context.document.touch();
-      }
+      scenecommands::setOperationMode(object, context.library, *clicked);
+      context.document.touch();
    }
    if (is_base)
    {

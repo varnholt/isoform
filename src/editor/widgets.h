@@ -5,6 +5,7 @@
 #include <glm/vec3.hpp>
 
 #include <cfloat>
+#include <optional>
 #include <string>
 
 #include "core/nodetype.h"
@@ -32,6 +33,22 @@ bool operationBadge(const char* id, BooleanMode mode, bool is_base);
 /// \param width the button width, or 0 to fit the badge and name
 /// \return true when clicked
 bool modeButton(BooleanMode mode, bool active, float width);
+
+/// \brief draws Add, Subtract and Intersect as one row of equal buttons. When the panel is too narrow for their
+/// names, each button takes the width of its name and the row wraps, so no name is ever cut off.
+/// \return the mode that was clicked, if any
+std::optional<BooleanMode> modeButtonRow(BooleanMode active);
+
+/// \brief keeps the next item on this line when its width fits, and starts a new line when it does not, so rows of
+/// controls wrap in a narrow panel or at a large interface size instead of running past the edge.
+void sameLineIfFits(float next_width, float spacing = -1.0f);
+
+/// \brief returns the width ImGui::Button gives this label.
+float buttonWidth(const char* label);
+
+/// \brief makes the current window, when it is docked above or below the viewport, tall enough for its contents.
+/// For strips of controls like the timeline, whose rows wrap at large interface sizes and must not be cut off.
+void growDockedWindowToFitContents();
 
 /// \brief shows a tooltip for the last item when the mouse rests on it; over a field's step arrows these explain
 /// themselves instead.

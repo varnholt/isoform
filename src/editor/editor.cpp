@@ -39,6 +39,9 @@ constexpr float left_width_min = 250.0f;
 constexpr float left_width_max = 380.0f;
 constexpr float right_width_min = 320.0f;
 constexpr float right_width_max = 460.0f;
+// A panel beside the viewport takes at most this share of the space it is split from, so the viewport stays usable
+// at large interface sizes.
+constexpr float max_panel_share = 0.35f;
 // Ask the file system about the open scene twice a second: often enough for a person, cheap for the disk.
 constexpr int watch_every_frames = 30;
 
@@ -57,6 +60,27 @@ bool pressed(ImGuiKey key, bool ctrl = false, bool shift = false, bool alt = fal
 {
    const ImGuiIO& io = ImGui::GetIO();
    return (io.KeyCtrl == ctrl) && (io.KeyShift == shift) && (io.KeyAlt == alt) && ImGui::IsKeyPressed(key, false);
+}
+
+/// \brief resizes the panels around the viewport by this factor, so they grow and shrink with the interface size
+/// instead of keeping their pixel size while their text grows. The viewport takes the space that is left; panels
+/// split from each other, like Create above Scene, keep their shares.
+void scalePanelsAroundViewport(ImGuiDockNode* node, float factor)
+{
+   if ((node == nullptr) || !node->IsSplitNode())
+   {
+      return;
+   }
+   const int axis = node->SplitAxis;
+   for (int side = 0; side < 2; ++side)
+   {
+      ImGuiDockNode* panel = node->ChildNodes[side];
+      if (node->ChildNodes[1 - side]->HasCentralNodeChild)
+      {
+         panel->SizeRef[axis] = std::min(panel->Size[axis] * factor, std::max(panel->Size[axis], node->Size[axis] * max_panel_share));
+      }
+      scalePanelsAroundViewport(panel, factor);
+   }
 }
 }  // namespace
 
@@ -268,6 +292,15 @@ void Editor::drawDockspace()
       buildDefaultLayout(dock_id);
       _reset_layout = false;
    }
+   else if (_layout_scale != theme::scale())
+   {
+      // A saved layout comes from the last run, at the interface size that was saved with it.
+      if (_layout_scale > 0.0f)
+      {
+         scalePanelsAroundViewport(ImGui::DockBuilderGetNode(dock_id), theme::scale() / _layout_scale);
+      }
+      _layout_scale = theme::scale();
+   }
    // Keep the dock nodes and their saved split sizes intact while their windows are inactive.
    const float strip = _maximized ? 0.0f : ImGui::GetFrameHeight();
    const float width = ImGui::GetWindowWidth();
@@ -356,13 +389,15 @@ void Editor::buildDefaultLayout(unsigned int dockspace_id)
    const ImVec2 size = ImGui::GetMainViewport()->WorkSize;
    const float left = std::clamp(size.x * left_share, theme::px(left_width_min), theme::px(left_width_max)) / size.x;
    const float right = std::clamp(size.x * right_share, theme::px(right_width_min), theme::px(right_width_max)) / size.x;
+   _layout_scale = theme::scale();
 
    ImGui::DockBuilderRemoveNode(dockspace_id);
    ImGui::DockBuilderAddNode(dockspace_id, ImGuiDockNodeFlags_DockSpace);
    ImGui::DockBuilderSetNodeSize(dockspace_id, size);
    ImGuiID center = dockspace_id;
    ImGuiID left_node = ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, left, nullptr, &center);
-   const ImGuiID right_node = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, right / (1.0f - left), nullptr, &center);
+   const ImGuiID right_node =
+      ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, std::min(right / (1.0f - left), max_panel_share), nullptr, &center);
    const ImGuiID outliner_node = ImGui::DockBuilderSplitNode(left_node, ImGuiDir_Down, 1.0f - create_share, nullptr, &left_node);
    ImGui::DockBuilderDockWindow(panel_names::create, left_node);
    ImGui::DockBuilderDockWindow(panel_names::materials, left_node);

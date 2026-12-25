@@ -48,6 +48,12 @@
 - Edit > Select All (Ctrl+A) selects every visible top-level object, so the
   whole model can be moved, rotated or scaled at once without Ctrl+clicking
   each part.
+- Large interface sizes no longer cut off buttons. When View > Appearance
+  makes the interface bigger or smaller, the panels around the viewport grow
+  or shrink with it (the viewport keeps a usable share). Add, Subtract and
+  Intersect and the Place buttons wrap onto a second line in a narrow panel,
+  and the timeline's controls wrap too, with the timeline growing to show
+  every row. Length and Loop sit next to the time bar when there is room.
 - Edit > Invert selection (Ctrl+I) selects the visible objects that were
   not selected. With parts of one group selected it swaps them for the other
   parts of that group; otherwise it works on the top-level objects.
