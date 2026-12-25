@@ -57,6 +57,11 @@
 - The browser page waits for its service worker before it reloads itself on
   the first visit. Over a slow connection it could come back too early and
   never start.
+- Dialogs open in the middle of the window the first time, with an icon in
+  the title. Prepare print plates is laid out like the other dialogs:
+  sections, labels on the left, lengths in the display unit, and the plate
+  presets on a labelled row. Keyboard Shortcuts lists the action first and
+  the keys after it, as the menus do.
 - Big scenes build faster: the scene code is no longer repeated for the first
   part of every group. In the browser the viewport shades only the first
   surface a ray meets, so its graphics program no longer crashes the browser's
