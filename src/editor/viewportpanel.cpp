@@ -25,7 +25,9 @@
 #include "editor/buildoverlay.h"
 #include "editor/createpanel.h"
 #include "editor/editorextensions.h"
+#include "editor/editoricons.h"
 #include "editor/lighticons.h"
+#include "editor/mainmenu.h"
 #include "editor/materialspanel.h"
 #include "editor/modelingtools.h"
 #include "editor/printcheckpanel.h"
@@ -40,6 +42,7 @@ namespace
 constexpr float orbit_degrees_per_pixel = 0.4f;
 constexpr float zoom_drag_speed = 0.01f;
 constexpr float wheel_zoom_step = 0.85f;
+constexpr float scroll_pan_pixels = 40.0f;  // one wheel notch, or a short two-finger swipe
 constexpr float click_tolerance_pixels = 4.0f;
 // the views other than the active one render at half resolution
 constexpr float inactive_view_resolution = 0.5f;
@@ -516,7 +519,7 @@ void ViewportPanel::handleMouse(EditorContext& context, const glm::vec2& origin,
 
    if (inside)
    {
-      context.hint = "Click: select (Ctrl adds) | Alt+Middle drag: orbit | Middle drag: pan | Wheel or Alt+Right drag: zoom";
+      context.hint = "Click: select (Ctrl adds) | Alt+Middle drag: orbit | Middle or Shift+left drag: pan | Wheel or Alt+Right drag: zoom";
    }
    if (tool != nullptr)
    {
@@ -532,11 +535,19 @@ void ViewportPanel::handleMouse(EditorContext& context, const glm::vec2& origin,
       if (ImGui::IsMouseClicked(ImGuiMouseButton_Middle))
       {
          _drag = io.KeyAlt ? Drag::Orbit : Drag::Pan;
+         _drag_button = ImGuiMouseButton_Middle;
          _orbit_pivot = orbitPivot(context);
+      }
+      else if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && io.KeyShift && (tool == nullptr))
+      {
+         // a touchpad has no middle button
+         _drag = Drag::Pan;
+         _drag_button = ImGuiMouseButton_Left;
       }
       else if (ImGui::IsMouseClicked(ImGuiMouseButton_Right) && io.KeyAlt)
       {
          _drag = Drag::Zoom;
+         _drag_button = ImGuiMouseButton_Right;
       }
       else if (ImGui::IsMouseClicked(ImGuiMouseButton_Right) && (tool == nullptr))
       {
@@ -547,7 +558,14 @@ void ViewportPanel::handleMouse(EditorContext& context, const glm::vec2& origin,
          _drag = Drag::Click;
          _drag_start = mouse;
       }
-      if (io.MouseWheel != 0.0f)
+      if ((io.MouseWheelH != 0.0f) || (io.KeyShift && (io.MouseWheel != 0.0f)))
+      {
+         // A two-finger swipe sideways scrolls horizontally; Shift turns the wheel into an up and down pan.
+         const float vertical = io.KeyShift ? io.MouseWheel : 0.0f;
+         _cameras[_view].pan(glm::vec2{io.MouseWheelH, vertical} * scroll_pan_pixels, size.y);
+         _last_wheel_time = static_cast<float>(ImGui::GetTime());
+      }
+      else if (io.MouseWheel != 0.0f)
       {
          const glm::vec2 from_center = mouse - (origin + size * 0.5f);
          _cameras[_view].zoom(std::pow(wheel_zoom_step, io.MouseWheel), from_center, size.y);
@@ -559,15 +577,15 @@ void ViewportPanel::handleMouse(EditorContext& context, const glm::vec2& origin,
    {
       case Drag::Orbit:
          _cameras[_view].orbit(_orbit_pivot, -delta.x * orbit_degrees_per_pixel, delta.y * orbit_degrees_per_pixel);
-         _drag = ImGui::IsMouseDown(ImGuiMouseButton_Middle) ? Drag::Orbit : Drag::None;
+         _drag = ImGui::IsMouseDown(_drag_button) ? Drag::Orbit : Drag::None;
          break;
       case Drag::Pan:
          _cameras[_view].pan(delta, size.y);
-         _drag = ImGui::IsMouseDown(ImGuiMouseButton_Middle) ? Drag::Pan : Drag::None;
+         _drag = ImGui::IsMouseDown(_drag_button) ? Drag::Pan : Drag::None;
          break;
       case Drag::Zoom:
          _cameras[_view].zoom(std::exp(delta.y * zoom_drag_speed), {0.0f, 0.0f}, size.y);
-         _drag = ImGui::IsMouseDown(ImGuiMouseButton_Right) ? Drag::Zoom : Drag::None;
+         _drag = ImGui::IsMouseDown(_drag_button) ? Drag::Zoom : Drag::None;
          break;
       case Drag::Click:
          if (ImGui::IsMouseReleased(ImGuiMouseButton_Left))
@@ -853,40 +871,24 @@ void ViewportPanel::drawOverlay(EditorContext& context, const glm::vec2& origin,
    widgets::tooltip("Choose a view: P perspective, T top, B bottom, F front, L left");
    if (ImGui::BeginPopup("##view_menu"))
    {
+      // the same items, words and icons as in the View menu
       for (const Command command : {Command::ViewPerspective, Command::ViewTop, Command::ViewBottom, Command::ViewFront, Command::ViewLeft})
       {
-         const CommandInfo& info = commandInfo(command);
-         if (ImGui::MenuItem(info.label, info.shortcut))
-         {
-            context.commands.post(command);
-         }
+         commandMenuItem(context, command);
       }
       ImGui::Separator();
-      if (ImGui::MenuItem("Zoom Extents"))
-      {
-         context.commands.post(Command::ZoomExtents);
-      }
-      if (context.settings.view_count > 1 && ImGui::MenuItem("Zoom Extents in All Views"))
+      commandMenuItem(context, Command::ZoomExtents);
+      const std::string zoom_all = editoricons::label(commandInfo(Command::ZoomExtents).icon, "Zoom Extents in All Views");
+      if ((context.settings.view_count > 1) && ImGui::MenuItem(zoom_all.c_str()))
       {
          _frame_all = true;
          context.commands.post(Command::ZoomExtents);
       }
-      if (ImGui::MenuItem("Show Grid", commandInfo(Command::ToggleGrid).shortcut, context.settings.show_grid))
-      {
-         context.commands.post(Command::ToggleGrid);
-      }
-      for (const auto& [command, checked] :
-           {std::pair{Command::ToggleDraftShading, context.settings.draft_shading},
-            std::pair{Command::ToggleDraftWhileDragging, context.settings.draft_while_dragging},
-            std::pair{Command::ToggleMatcap, context.settings.matcap_display},
-            std::pair{Command::TogglePrintChecks, context.settings.print_checks}})
-      {
-         const CommandInfo& info = commandInfo(command);
-         if (ImGui::MenuItem(info.label, info.shortcut, checked))
-         {
-            context.commands.post(command);
-         }
-      }
+      commandMenuItem(context, Command::ToggleGrid, context.settings.show_grid);
+      commandMenuItem(context, Command::ToggleDraftShading, context.settings.draft_shading);
+      commandMenuItem(context, Command::ToggleDraftWhileDragging, context.settings.draft_while_dragging);
+      commandMenuItem(context, Command::ToggleMatcap, context.settings.matcap_display);
+      commandMenuItem(context, Command::TogglePrintChecks, context.settings.print_checks);
       ImGui::EndPopup();
    }
 

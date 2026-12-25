@@ -26,7 +26,8 @@ struct ScriptedMouse
 /// \brief the 3D view: draws the scene, and handles navigation, picking, the gizmo and the view cube.
 ///
 /// Navigation follows 3ds Max: Alt+middle drag orbits, middle drag pans, the wheel zooms toward the
-/// cursor and Alt+right drag zooms.
+/// cursor and Alt+right drag zooms. Without a middle button (a touchpad), the pan handle under the view
+/// cube, Shift+left drag and scrolling sideways or with Shift pan.
 class ViewportPanel
 {
 public:
@@ -114,6 +115,7 @@ private:
    std::string _generator_errors;     //!< problems of the requested scene code, shown once it is in use
    std::optional<int> _zoom_pending;  //!< zoom extents waits for the measured boxes instead of measuring itself
    Drag _drag = Drag::None;
+   int _drag_button = 0;  //!< the ImGuiMouseButton that holds the drag
    glm::vec3 _orbit_pivot{0.0f};
    glm::vec2 _drag_start{0.0f};
    glm::vec2 _origin{0.0f};

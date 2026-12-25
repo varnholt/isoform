@@ -9,6 +9,9 @@
   (85 % to 200 %) and the accent colour. The choice is remembered, also in the
   browser page. The viewport's backdrop and grid follow the theme; renders and
   exports (STL, glTF, OBJ, Shadertoy) look the same whatever the theme.
+- Panning works without a middle mouse button, for laptop touchpads: drag the
+  round handle under the view cube, hold Shift and drag with the left button,
+  swipe sideways with two fingers, or hold Shift and scroll.
 
 ### Fixes
 
@@ -37,6 +40,9 @@
   part of every group. In the browser the viewport shades only the first
   surface a ray meets, so its graphics program no longer crashes the browser's
   GPU process, and the scene now shows in the viewport instead of a black area.
+- The viewport's view menu (the [ Perspective ] label) uses the same words,
+  icons and shortcuts as the View menu: "Grid" instead of "Show Grid", and
+  Zoom Extents shows its Z shortcut.
 - The Modify panel's hint for a shape without material wraps instead of
   running past the panel edge, and the Print checks box lines up its two
   values and drops a note meant for developers.
