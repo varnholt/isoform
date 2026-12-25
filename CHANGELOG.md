@@ -137,6 +137,15 @@
   tools and module items, and an action shows the same icon in the menu, the
   toolbar and the Create panel.
 
+### Speed
+
+- A scene opened again shows much sooner. The editor remembers the box it
+  measured for every object (in `measured_boxes.txt` next to the settings), so
+  reopening the toy plane no longer builds and runs a measuring program for
+  each of its 138 parts first: the model shows after about 1 s instead of
+  5 s (Game Boy: 1 s instead of 3 s), and after 12 s instead of 26 s on the
+  first start after a graphics driver update.
+
 ## 0.4.0 - 2026-12-24
 
 ### Fixes

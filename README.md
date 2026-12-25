@@ -479,6 +479,11 @@ processes instead (the editor starts itself again with `ISOFORM_MEASURING_PROCES
 meant to keep NVIDIA's long program builds off the editor's frames, but together with the viewport that
 draws the scene from data they currently make adding an object slower (#137), so they are off by default.
 
+Measured boxes are kept in `measured_boxes.txt` in the settings folder, under a hash of each object's
+measuring code and values, so an object measured once is not measured again in later runs. The file starts
+with the Isoform version and the graphics driver; boxes from another version or driver are dropped. Delete
+the file to measure everything again, e.g. when comparing startup times.
+
 ## Layout
 
 - `src/core` - scene, node library, shader generation, meshing, exporters (no window, no GPU)
