@@ -16,7 +16,9 @@ scenes in `examples/`, drawn by `isoform_cli` and by the exported Shadertoy shad
 [GitHub releases](https://github.com/varnholt/isoform/releases). Open an example with File > Open.
 
 **Try it in your browser:** [varnholt.github.io/isoform](https://varnholt.github.io/isoform/), nothing to
-install. The browser viewport uses simpler shading than the desktop editor (no glass or shadows).
+install. It runs in Chrome, Edge and Firefox. The page keeps the open scene in the browser's storage,
+so a reload or a later visit continues where you left off ("Start over" in the note forgets it). The
+browser viewport uses simpler shading than the desktop editor (no glass or shadows).
 
 ## Showcase
 

@@ -7,6 +7,8 @@
 #include <filesystem>
 #include <fstream>
 #include <glm/geometric.hpp>
+#include <optional>
+#include <string_view>
 
 #include "core/filepaths.h"
 #include "editor/editorcontext.h"
@@ -25,6 +27,7 @@ using Plane = ImageReference::Plane;
 constexpr float reference_window_width = 410.0f;
 constexpr float reference_window_height = 240.0f;  // small while it is empty; its edge can be dragged later
 constexpr ViewPreset views[] = {ViewPreset::Front, ViewPreset::Left, ViewPreset::Top};
+constexpr std::string_view reference_image_requester = "reference image";
 }  // namespace
 
 ReferenceImages::~ReferenceImages()
@@ -104,20 +107,30 @@ void ReferenceImages::controls(EditorContext& context, OrbitCamera& camera, floa
       ImGui::End();
       return;
    }
-   bool add = false;
+   std::optional<std::filesystem::path> picked;
    if (ImGui::Button("Browse..."))
    {
-      if (auto file = askForFileToOpen(FileKind::Image))
-      {
-         _path = pathToUtf8(*file);
-         add = true;
-      }
+      picked = askForFileToOpen(FileKind::Image, reference_image_requester);
    }
+   if (!picked)
+   {
+      picked = takeArrivedFile(reference_image_requester);
+   }
+   bool add = false;
+   if (picked)
+   {
+      _path = pathToUtf8(*picked);
+      add = true;
+   }
+#ifndef __EMSCRIPTEN__
+   // the browser page has no paths to type: its files come only through Browse
    ImGui::SameLine();
    ImGui::SetNextItemWidth(-ImGui::GetFrameHeight() * 2.5f);
    add |= ImGui::InputTextWithHint("##path", "PNG, JPEG or BMP path", &_path, ImGuiInputTextFlags_EnterReturnsTrue);
    ImGui::SameLine();
-   if (ImGui::Button("Add") || add)
+   add |= ImGui::Button("Add");
+#endif
+   if (add)
    {
       const auto path = pathFromUtf8(_path);
       std::ifstream file(path, std::ios::binary | std::ios::ate);

@@ -15,6 +15,19 @@
   (85 % to 200 %) and the accent colour. The choice is remembered, also in the
   browser page. The viewport's backdrop and grid follow the theme; renders and
   exports (STL, glTF, OBJ, Shadertoy) look the same whatever the theme.
+- The browser page keeps the open scene in the browser's storage a moment
+  after every change and when the tab is closed. A reload or a later visit
+  opens it again and says so; "Start over" forgets it.
+
+### Fixes
+
+- In the browser page, "Load image..." for an image texture and "Browse..."
+  for reference images now load the picked picture. Before, only picked
+  scenes arrived.
+- In the browser page, Save on a scene that was opened from a file or an
+  example now downloads it. Before, it was written into the page and never
+  reached you. File > Open Recent is hidden in the browser, whose files are
+  gone after a reload.
 - The Help menu links to the online manual and to the browser version, and
   shows the version number.
 - Edit > Select All (Ctrl+A) selects every visible top-level object, so the
