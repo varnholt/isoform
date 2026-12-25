@@ -78,6 +78,8 @@ add_library(
     crossfield.h
     fieldremesh.cpp
     fieldremesh.h
+    quadremesh.cpp
+    quadremesh.h
     mesh.h
     nodelibrary.cpp
     nodelibrary.h
@@ -135,6 +137,7 @@ add_library(
 target_include_directories(core PUBLIC ${PROJECT_SOURCE_DIR}/src)
 target_include_directories(core SYSTEM PRIVATE ${stb_SOURCE_DIR})
 target_link_libraries(core PUBLIC nlohmann_json::nlohmann_json glm::glm)
+target_link_libraries(core PRIVATE instant_meshes)
 target_compile_definitions(core PUBLIC APP_VERSION="${PROJECT_VERSION}" GLM_ENABLE_EXPERIMENTAL)
 if(MSVC)
     target_compile_options(core PUBLIC /W4 /permissive- /utf-8 /wd4100)

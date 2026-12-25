@@ -10,6 +10,17 @@ Select a shape or group and open **Export > Retopology**. Generate processes the
 primary selection in world space. A group includes its internal booleans. A
 selected child excludes its siblings. The original scene stays editable.
 
+The default method, Quad Remesh, rebuilds the sampled surface as evenly sized
+quads that follow the form and its hard edges, in the style of Instant Meshes
+(Jakob et al. 2015, external/instant-meshes). The Crease angle decides which
+edges count as hard, Smoothing passes even the quads out along the surface, and
+the budget sets the quad size: about half the budget in quads, so details
+smaller than one quad are smoothed over. A whole Game Boy at 8,000 triangles
+takes about a second. If the quads cannot be closed into a valid surface, the
+panel says so and falls back to reducing the sampled surface. The older
+methods (Fast, Shape Aware, Adaptive, Quad Flow) reduce the sampled triangles
+and pair them into quads.
+
 Try a Steam Deck stick at 0.5 mm and 8,000 triangles. Decrease cell size to
 resolve smaller details or increase it to fit the eight-million-sample limit.
 The crease angle locks steep transitions during reduction. Extra relaxation

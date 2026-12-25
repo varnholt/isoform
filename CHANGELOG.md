@@ -4,6 +4,12 @@
 
 ### Features
 
+- Retopology has a new default method, Quad Remesh: it rebuilds the model as
+  evenly sized quads that follow its form and its hard edges, with edge loops
+  around openings, instead of reducing the sampled triangles. A whole Game Boy
+  at 8,000 triangles comes out about 95 % quads with almost no thin slivers,
+  in about a second instead of several minutes. Also on the command line
+  (`--method quads`) and for agents through the MCP server.
 - View > Appearance: a Light theme next to the dark one, or Follow system to
   match Windows, Linux or the browser's preference, plus the interface size
   (85 % to 200 %) and the accent colour. The choice is remembered, also in the

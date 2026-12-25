@@ -13,10 +13,11 @@
 class NodeLibrary;
 class VolumeSampler;
 
-/// \brief the settings of the Retopology panel. Methods: 0 fast, 1 shape aware, 2 adaptive, 3 Quad Flow.
+/// \brief the settings of the Retopology panel. Methods: 0 fast, 1 shape aware, 2 adaptive, 3 Quad Flow, 4 quad remesh
+/// (field-aligned quads, the default).
 struct RetopologyOptions
 {
-   int method = 3;
+   int method = 4;
    int segments = 32;
    float deviation = 0.25f;
    float cell_size = 0.5f;
@@ -35,6 +36,7 @@ struct RetopologyResult
    bool fallback = false;
    bool constrained = false;
    int segments = 0;
+   std::string note;  //!< why the result differs from what the method promises, empty if it does not
    void combine(PolygonMesh sampled);
 
    /// \brief returns the parts for an export: the sampled surface (if any) as the retopologized object `id`, then the
@@ -52,6 +54,7 @@ struct RetopologyJob
    Pairing pairing;
    bool cleanup;
    size_t budget;
+   bool quad_remesh = false;  //!< rebuild the surface as field-aligned quads instead of reducing it
 };
 
 /// \brief replaces profile parts and samples the rest of the object. Needs the sampler's GL context.
