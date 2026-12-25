@@ -53,7 +53,6 @@ constexpr float wheel_settle_seconds = 0.3f;
 constexpr auto shading_failure_warning =
    "The graphics driver shades this scene wrongly (magenta). The scene may be too large for its shader compiler.";
 constexpr float overlay_margin = 8.0f;
-constexpr ImVec4 overlay_button_color{0.0f, 0.0f, 0.0f, 0.35f};
 constexpr float error_banner_alpha = 0.9f;
 constexpr float min_frame_radius_mm = 5.0f;
 constexpr float default_frame_radius_mm = 30.0f;
@@ -112,11 +111,6 @@ bool ViewportPanel::initialize(std::string& error)
 const OrbitCamera& ViewportPanel::camera() const
 {
    return _cameras[_view];
-}
-
-const std::string& ViewportPanel::sceneError() const
-{
-   return _scene_error;
 }
 
 bool ViewportPanel::isInteracting() const
@@ -363,7 +357,9 @@ void ViewportPanel::draw(EditorContext& context, bool maximized)
             drawContents(context);
             if (_view == _active)
             {
-               ImGui::GetWindowDrawList()->AddRect(pos, {pos.x + cell.x, pos.y + cell.y}, theme::color(theme::accent), 0, 0, theme::px(3));
+               ImGui::GetWindowDrawList()->AddRect(
+                  pos, {pos.x + cell.x, pos.y + cell.y}, theme::color(theme::colors().accent), 0, 0, theme::px(3)
+               );
             }
             ImGui::EndChild();
             ImGui::PopID();
@@ -387,6 +383,7 @@ void ViewportPanel::drawContents(EditorContext& context)
    settings.wire = context.wire;
    settings.show_grid = context.settings.show_grid;
    settings.grid_spacing_mm = context.settings.grid_spacing_mm;
+   settings.colors = theme::colors().viewport;
    settings.selected_object_id = context.document.primary();
    // the tint would hide the mask and paint of the object being sculpted; its outline still shows the selection
    settings.tint_selected = (context.active_tool != sculpt_tool_id);
@@ -848,7 +845,7 @@ void ViewportPanel::drawOverlay(EditorContext& context, const glm::vec2& origin,
 {
    const float margin = theme::px(overlay_margin);
    ImGui::SetCursorScreenPos({origin.x + margin, origin.y + margin});
-   ImGui::PushStyleColor(ImGuiCol_Button, overlay_button_color);
+   ImGui::PushStyleColor(ImGuiCol_Button, theme::colors().overlay_button);
    const std::string label = std::string("[ ") + presetName(_cameras[_view].preset) + " ]";
    if (ImGui::Button(label.c_str()))
    {
@@ -895,8 +892,10 @@ void ViewportPanel::drawOverlay(EditorContext& context, const glm::vec2& origin,
       const float banner_height = ImGui::GetFrameHeight();
       const ImVec2 banner_min{origin.x, origin.y + size.y - banner_height};
       const ImVec2 banner_max{origin.x + size.x, origin.y + size.y};
-      draw->AddRectFilled(banner_min, banner_max, theme::color(theme::danger, error_banner_alpha));
-      draw->AddText({banner_min.x + margin, banner_min.y + ImGui::GetStyle().FramePadding.y}, IM_COL32_WHITE, text.c_str());
+      draw->AddRectFilled(banner_min, banner_max, theme::color(theme::colors().danger, error_banner_alpha));
+      draw->AddText(
+         {banner_min.x + margin, banner_min.y + ImGui::GetStyle().FramePadding.y}, theme::color(theme::colors().text_on_fill), text.c_str()
+      );
       ImGui::SetCursorScreenPos(banner_min);
       ImGui::InvisibleButton("##error_banner", {size.x, banner_height});
       if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))

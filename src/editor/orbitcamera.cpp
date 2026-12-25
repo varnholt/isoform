@@ -175,26 +175,6 @@ void OrbitCamera::frame(const glm::vec3& center, float radius)
    distance = std::clamp(radius * frame_margin / std::sin(half_fov), min_distance_mm, max_distance_mm);
 }
 
-void OrbitCamera::setFromView(const glm::mat4& view)
-{
-   const glm::mat4 camera_to_world = glm::inverse(view);
-   const glm::vec3 eye_position(camera_to_world[3]);
-   const glm::vec3 looking = -glm::normalize(glm::vec3(camera_to_world[2]));
-   const glm::vec3 direction = -looking;
-   pitch_degrees = glm::degrees(std::asin(std::clamp(direction.z, -1.0f, 1.0f)));
-   if ((std::abs(direction.x) + std::abs(direction.y)) > 0.0f)
-   {
-      yaw_degrees = glm::degrees(std::atan2(direction.y, direction.x));
-   }
-   // An orthographic eye sits far behind the target, so the target is found along the view line from the old one.
-   const float along = glm::dot(target - eye_position, looking);
-   target = eye_position + looking * along;
-   if (preset != ViewPreset::Perspective)
-   {
-      preset = ViewPreset::User;
-   }
-}
-
 void OrbitCamera::keepNear(const Bounds& box)
 {
    const glm::vec3 center = (box.min + box.max) * 0.5f;

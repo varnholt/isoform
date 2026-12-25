@@ -3,3 +3,4 @@ build-*/
 *.user
 imgui.ini
 settings.json
+__pycache__/

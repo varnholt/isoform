@@ -22,7 +22,6 @@ void LogWindow::add(Level level, const std::string& message)
 #endif
    if (level == Level::Error)
    {
-      ++_error_count;
       _open = true;
    }
 }
@@ -30,11 +29,6 @@ void LogWindow::add(Level level, const std::string& message)
 void LogWindow::show()
 {
    _open = true;
-}
-
-int LogWindow::errorCount() const
-{
-   return _error_count;
 }
 
 void LogWindow::draw()
@@ -49,7 +43,6 @@ void LogWindow::draw()
       if (ImGui::Button(ICON_FA_TRASH_CAN "  Clear"))
       {
          _entries.clear();
-         _error_count = 0;
       }
       ImGui::SameLine();
       if (ImGui::Button(ICON_FA_COPY "  Copy all"))
@@ -70,7 +63,7 @@ void LogWindow::draw()
       for (const auto& entry : _entries)
       {
          const bool is_error = (entry.level == Level::Error);
-         ImGui::PushStyleColor(ImGuiCol_Text, is_error ? theme::danger : theme::text_dim);
+         ImGui::PushStyleColor(ImGuiCol_Text, is_error ? theme::colors().danger : theme::colors().text_dim);
          ImGui::TextUnformatted(is_error ? ICON_FA_TRIANGLE_EXCLAMATION : ICON_FA_CIRCLE_INFO);
          ImGui::PopStyleColor();
          ImGui::SameLine();

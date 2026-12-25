@@ -24,8 +24,8 @@ void drawEditPointsButton(EditorContext& context)
    const bool active = (context.active_tool == outlineediting::edit_points_tool_id);
    if (active)
    {
-      ImGui::PushStyleColor(ImGuiCol_Button, theme::accent);
-      ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::accent_hovered);
+      ImGui::PushStyleColor(ImGuiCol_Button, theme::colors().accent);
+      ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::colors().accent_hovered);
    }
    if (ImGui::Button(ICON_FA_DRAW_POLYGON "  Edit points in the viewport", {-FLT_MIN, 0}))
    {

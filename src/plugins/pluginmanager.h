@@ -99,9 +99,6 @@ public:
    /// \brief draws a panel's contents with the host's widgets.
    void drawPanel(const PluginPanelEntry& panel, IsoformUi* ui, IsoformScene& scene);
 
-   /// \brief the host table handed to plugins.
-   const IsoformHostApi& hostApi() const;
-
 private:
    static void log(void* host, const char* message);
    static void addExporter(void* host, const IsoformExporter* exporter);

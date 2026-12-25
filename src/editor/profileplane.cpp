@@ -87,8 +87,8 @@ bool drawChoice(const char* label, Plane& plane)
          ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
       }
       const bool active = (plane == choice.plane);
-      ImGui::PushStyleColor(ImGuiCol_Button, active ? theme::accent : theme::field_background);
-      ImGui::PushStyleColor(ImGuiCol_Text, active ? theme::text : theme::text_dim);
+      ImGui::PushStyleColor(ImGuiCol_Button, active ? theme::colors().accent : theme::colors().field_background);
+      ImGui::PushStyleColor(ImGuiCol_Text, active ? theme::colors().text : theme::colors().text_dim);
       if (ImGui::Button(choice.name))
       {
          plane = choice.plane;

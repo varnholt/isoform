@@ -82,7 +82,7 @@ void shadingPicker(EditorContext& context)
          ++index;
          const bool chosen = settings.matcap_display && (matcap.name == settings.matcap);
          ImGui::PushID(index);
-         ImGui::PushStyleColor(ImGuiCol_Button, chosen ? theme::accent : ImVec4(0, 0, 0, 0));
+         ImGui::PushStyleColor(ImGuiCol_Button, chosen ? theme::colors().accent : ImVec4(0, 0, 0, 0));
          if (ImGui::ImageButton("##matcap", matcapThumbnail(matcap.name), {size, size}))
          {
             settings.matcap_display = true;
@@ -139,7 +139,7 @@ void commandButton(EditorContext& context, Command command, bool active, bool en
    {
       if (active)
       {
-         ImGui::PushStyleColor(ImGuiCol_Button, theme::accent);
+         ImGui::PushStyleColor(ImGuiCol_Button, theme::colors().accent);
       }
       clicked = ImGui::Button(info.label);
       if (active)
@@ -228,7 +228,7 @@ void Toolbar::draw(EditorContext& context, ViewPreset view, bool viewport_maximi
    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0);
    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {theme::px(button_gap), ImGui::GetStyle().ItemSpacing.y});
-   ImGui::PushStyleColor(ImGuiCol_WindowBg, theme::app_background);
+   ImGui::PushStyleColor(ImGuiCol_WindowBg, theme::colors().app_background);
    ImGui::Begin("##toolbar", nullptr, flags);
    ImGui::PopStyleColor();
 

@@ -19,6 +19,7 @@ public:
 
 private:
    void createMenu(EditorContext& context);
+   void appearanceMenu(EditorContext& context);
 };
 
 #endif  // MAINMENU_H

@@ -207,7 +207,7 @@ public:
                                       ((*points)[static_cast<std::size_t>((i + 1) % count)].z == outlinecurve::handle);
          if (from && to && !between_handles)
          {
-            draw.AddLine({from->x, from->y}, {to->x, to->y}, theme::color(theme::text_dim, control_line_alpha), theme::px(1.0f));
+            draw.AddLine({from->x, from->y}, {to->x, to->y}, theme::color(theme::colors().text_dim, control_line_alpha), theme::px(1.0f));
          }
       }
       // the outline itself, where the surface is: through smooth points, inside rounded corners
@@ -248,7 +248,7 @@ public:
             draw.AddLine(
                {from->x, from->y},
                {to->x, to->y},
-               theme::color(hovered ? theme::accent_hovered : theme::warning, hovered ? 1.0f : 0.9f),
+               theme::color(hovered ? theme::colors().accent_hovered : theme::colors().warning, hovered ? 1.0f : 0.9f),
                theme::px(hovered ? hovered_line_thickness : line_thickness)
             );
          }
@@ -258,7 +258,7 @@ public:
          if (const auto at = input.toScreen(glm::vec3(to_world * glm::vec4(_insert_preview->x, _insert_preview->y, 0.0f, 1.0f))))
          {
             draw.AddCircle(
-               {at->x, at->y}, theme::px(insert_marker_radius), theme::color(theme::accent_hovered), 0, theme::px(line_thickness)
+               {at->x, at->y}, theme::px(insert_marker_radius), theme::color(theme::colors().accent_hovered), 0, theme::px(line_thickness)
             );
          }
       }
@@ -276,18 +276,18 @@ public:
          if ((*points)[i].z == outlinecurve::handle)
          {
             // tangent handles are round, as in other vector editors; points stay square
-            draw.AddCircleFilled({at->x, at->y}, half, theme::color(picked ? theme::danger : theme::accent));
-            draw.AddCircle({at->x, at->y}, half, theme::color(theme::app_background));
+            draw.AddCircleFilled({at->x, at->y}, half, theme::color(picked ? theme::colors().danger : theme::colors().accent));
+            draw.AddCircle({at->x, at->y}, half, theme::color(theme::colors().app_background));
          }
          else
          {
-            draw.AddRectFilled(lo, hi, theme::color(picked ? theme::danger : theme::text));
-            draw.AddRect(lo, hi, theme::color(theme::app_background));
+            draw.AddRectFilled(lo, hi, theme::color(picked ? theme::colors().danger : theme::colors().text));
+            draw.AddRect(lo, hi, theme::color(theme::colors().app_background));
          }
          const std::string label = std::to_string(i + 1);
          draw.AddText(
             {at->x + theme::px(label_offset), at->y - theme::px(label_offset) - ImGui::GetTextLineHeight()},
-            theme::color(theme::text),
+            theme::color(theme::colors().text),
             label.c_str()
          );
       }
@@ -296,7 +296,9 @@ public:
          const char* message =
             ICON_FA_TRIANGLE_EXCLAMATION "  The outline's plane is seen edge-on. Use \"Face outline\" in the Modify panel.";
          draw.AddText(
-            {input.screen_origin.x + theme::px(12.0f), input.screen_origin.y + theme::px(40.0f)}, theme::color(theme::warning), message
+            {input.screen_origin.x + theme::px(12.0f), input.screen_origin.y + theme::px(40.0f)},
+            theme::color(theme::colors().warning),
+            message
          );
       }
    }

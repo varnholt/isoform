@@ -69,6 +69,11 @@ bool runFrame(FrameLoop& loop)
       glfwSetWindowShouldClose(window, GLFW_FALSE);
       editor.requestQuit();
    }
+   // a changed appearance takes effect between frames; new fonts need a new texture, which NewFrame makes
+   if (theme::update(editor.settings().appearance, displayScale(window)))
+   {
+      ImGui_ImplOpenGL3_DestroyFontsTexture();
+   }
    ImGui_ImplOpenGL3_NewFrame();
    ImGui_ImplGlfw_NewFrame();
    snapshot.replayInput();
@@ -83,7 +88,7 @@ bool runFrame(FrameLoop& loop)
    int height = 0;
    glfwGetFramebufferSize(window, &width, &height);
    glViewport(0, 0, width, height);
-   glClearColor(theme::app_background.x, theme::app_background.y, theme::app_background.z, 1.0f);
+   glClearColor(theme::colors().app_background.x, theme::colors().app_background.y, theme::colors().app_background.z, 1.0f);
    glClear(GL_COLOR_BUFFER_BIT);
    ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
    snapshot.waitForGpu(FrameStage::UiWait);
@@ -156,7 +161,7 @@ int main(int argc, char** argv)
    io.ConfigWindowsMoveFromTitleBarOnly = true;
    static const std::string layout_path = (settingsFolder() / layout_file).string();
    io.IniFilename = snapshot.isActive() ? nullptr : layout_path.c_str();
-   theme::apply(displayScale(window));
+   theme::update(settings.appearance, displayScale(window));
    ImGui_ImplGlfw_InitForOpenGL(window, true);
    ImGui_ImplOpenGL3_Init(glversion::imguiGlslVersion());
 

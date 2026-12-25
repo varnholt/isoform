@@ -12,6 +12,7 @@
 #include "core/bounds.h"
 #include "core/shadergenerator.h"
 #include "gpu/distancebake.h"
+#include "gpu/viewportcolors.h"
 
 /// \brief the camera a viewport frame is drawn with. Z is up, units are millimetres.
 struct ViewportCamera
@@ -39,6 +40,7 @@ struct ViewportSettings
    WireOverlay wire;
    bool show_grid = true;
    float grid_spacing_mm = 10.0f;  //!< minor lines; every 10th line is drawn stronger
+   ViewportColors colors;
    int selected_object_id = -1;    //!< this object gets a selection outline and tint; -1 for none
    bool tint_selected = true;      //!< false keeps the selected object's own colours (sculpting shows its mask and paint)
    int hovered_object_id = -1;     //!< this object gets a faint highlight; -1 for none

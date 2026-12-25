@@ -137,10 +137,10 @@ void drawPluginsPanel(PluginManager& manager, const std::filesystem::path& folde
    if (plugins.empty())
    {
       ImGui::TextWrapped("No compiled plugins. Put plugin files (.dll, .so, .dylib) into this folder and restart Isoform:");
-      ImGui::TextColored(theme::text_dim, "%s", folder.string().c_str());
+      ImGui::TextColored(theme::colors().text_dim, "%s", folder.string().c_str());
       return;
    }
-   ImGui::TextColored(theme::text_dim, "%s", folder.string().c_str());
+   ImGui::TextColored(theme::colors().text_dim, "%s", folder.string().c_str());
    if (!ImGui::BeginTable("plugins", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp))
    {
       return;
@@ -167,14 +167,14 @@ void drawPluginsPanel(PluginManager& manager, const std::filesystem::path& folde
       ImGui::TableNextColumn();
       ImGui::TextUnformatted(info.name.c_str());
       ImGui::TableNextColumn();
-      ImGui::TextColored(info.error.empty() ? theme::text : theme::warning, "%s", statusOf(info));
+      ImGui::TextColored(info.error.empty() ? theme::colors().text : theme::colors().warning, "%s", statusOf(info));
       if (!info.error.empty())
       {
-         ImGui::TextColored(theme::text_dim, "%s", info.error.c_str());
+         ImGui::TextColored(theme::colors().text_dim, "%s", info.error.c_str());
       }
       for (const std::string& message : info.messages)
       {
-         ImGui::TextColored(theme::text_dim, "%s", message.c_str());
+         ImGui::TextColored(theme::colors().text_dim, "%s", message.c_str());
       }
       ImGui::PopID();
    }
@@ -225,7 +225,7 @@ void registerPluginExtensions(EditorExtensions& extensions)
       {
          if (!manager.isActive(panel.plugin))
          {
-            ImGui::TextColored(theme::text_dim, "Turned off in the Plugins panel.");
+            ImGui::TextColored(theme::colors().text_dim, "Turned off in the Plugins panel.");
             return;
          }
          IsoformScene scene = sceneOf(context);

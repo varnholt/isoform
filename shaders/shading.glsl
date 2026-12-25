@@ -294,13 +294,19 @@ float softShadow(vec3 ro, vec3 rd, float t_min, float t_max, float sharpness)
    return clamp(penumbra, 0.0, 1.0) * light;
 }
 
-vec3 background(vec3 rd)
+// a studio sweep from the colour straight below to the colour straight above
+vec3 backdrop(vec3 rd, vec3 below, vec3 above)
 {
-   // A studio sweep: near black at the bottom, lifting to a soft grey above, so a dark model stands out
-   // from the backdrop and its lit edges read.
    float up = clamp(rd.z * 0.5 + 0.5, 0.0, 1.0);
    float sweep = pow(up, 1.6);
-   return mix(vec3(0.012, 0.013, 0.016), vec3(0.16, 0.17, 0.20), sweep);
+   return mix(below, above, sweep);
+}
+
+vec3 background(vec3 rd)
+{
+   // Near black at the bottom, lifting to a soft grey above, so a dark model stands out from the backdrop and its
+   // lit edges read.
+   return backdrop(rd, vec3(0.012, 0.013, 0.016), vec3(0.16, 0.17, 0.20));
 }
 
 // A soft box window around `centre`, seen along `dir`: half extents in tangent units, soft edges `blur`.
