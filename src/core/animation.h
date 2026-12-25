@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "core/camerashot.h"
 class NodeLibrary;
 class Scene;
 struct SceneObject;
@@ -62,6 +63,7 @@ struct Animation
    float duration = 4.0f;  //!< seconds; playback wraps around (loop) or stops here
    bool loop = true;
    std::vector<AnimationTrack> tracks;
+   std::vector<CameraKey> camera;  //!< sorted by time; empty: pictures frame the model
 
    bool operator==(const Animation&) const = default;
 };

@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <glm/gtc/matrix_transform.hpp>
 
+#include "core/animation.h"
 #include "core/shadergenerator.h"
 #include "gpu/gl.h"
 #include "gpu/scenebounds.h"
@@ -100,7 +101,7 @@ struct FramedView
    int height = 0;
 };
 
-FramedView placeCamera(const FreeCamera& free, int width)
+FramedView placeCamera(const ShotCamera& free, int width)
 {
    constexpr float aspect = 16.0f / 9.0f;
    constexpr float near_mm = 20.0f;
@@ -486,6 +487,83 @@ frameTurntable(ViewportRenderer& renderer, const ViewportSettings& settings, con
    }
    return views;
 }
+bool tracePicture(
+   ViewportRenderer& renderer,
+   const GeneratedScene& generated,
+   const FramedView& framed,
+   const std::optional<ShotCamera>& camera,
+   PathTraceSettings settings,
+   const std::filesystem::path& path,
+   std::string& error
+)
+{
+   if (camera)
+   {
+      settings.lens_radius_mm = camera->lens_radius_mm;
+      settings.focus_mm = (camera->focus_mm > 0.0f) ? camera->focus_mm : glm::distance(camera->eye, camera->target);
+   }
+   std::vector<unsigned char> pixels;
+   if (!renderer.tracePaths(generated, {framed.width, framed.height}, framed.camera, settings, pixels, error))
+   {
+      return false;
+   }
+   stbi_flip_vertically_on_write(1);
+   const auto row = framed.width * rgba_channels;
+   if (stbi_write_png(path.string().c_str(), framed.width, framed.height, rgba_channels, pixels.data(), row) == 0)
+   {
+      error = "cannot write " + path.string();
+      return false;
+   }
+   return true;
+}
+
+// true when a visible shape has no box around it, so the scene goes on outside the measured one
+bool goesOnForever(const SceneObject& object, const SceneBounds& bounds)
+{
+   if (!object.visible || (object.kind == SceneObject::Kind::Light))
+   {
+      return false;
+   }
+   if (object.kind == SceneObject::Kind::Shape)
+   {
+      return !bounds.boundsOf(object.id);
+   }
+   return std::ranges::any_of(object.children, [&](const SceneObject& child) { return goesOnForever(child, bounds); });
+}
+
+// the scene's parameters at evenly spread moments while the shutter is open; nothing when the scene stands still or its
+// code changes on the way
+std::vector<std::vector<float>> shutterParameters(
+   const Scene& scene,
+   const NodeLibrary& library,
+   const SceneRenderOptions& options,
+   const ObjectBoundsMap& bounds,
+   const std::string& code,
+   float start
+)
+{
+   constexpr int moments = 64;
+   std::vector<std::vector<float>> parameters;
+   if (scene.animation.tracks.empty())
+   {
+      return parameters;
+   }
+   auto moving = scene;
+   const auto shutter = options.path_trace.look.shutter;
+   const auto count = (shutter > 0.0f) ? std::min(moments, options.path_trace.passes) : 1;
+   for (auto i = 0; i < count; ++i)
+   {
+      const auto time = start + shutter * (static_cast<float>(i) + 0.5f) / static_cast<float>(count);
+      animation::apply(moving, library, animation::sceneTime(scene.animation, time));
+      auto generated = generateSceneCode(moving, library, ParameterBinding::Live, &bounds, GroupLayout::Unrolled);
+      if (generated.code != code)
+      {
+         return {};
+      }
+      parameters.push_back(std::move(generated.parameters));
+   }
+   return parameters;
+}
 }  // namespace
 
 std::optional<SceneView> sceneViewFromName(std::string_view name)
@@ -547,11 +625,21 @@ bool renderSceneViews(
       error = "the scene shader does not compile:\n" + renderer.compileError();
       return false;
    }
-   if (!options.exact && result.bounds)
+   auto path_trace = options.path_trace;
+   if (path_trace.passes > 0)
+   {
+      path_trace.shutter_parameters = shutterParameters(scene, library, options, bounds.objectBounds(), generated.code, options.time);
+      if (path_trace.look.shutter <= 0.0f)
+      {
+         path_trace.shutter_parameters.clear();  // the scene already shows this moment
+      }
+   }
+   // the stored distances hold for one moment only
+   if (!options.exact && path_trace.shutter_parameters.empty() && result.bounds)
    {
       auto baked = generated;
       baked.code = plain_code;
-      if (!renderer.bakeDistances(baked, *result.bounds, error))
+      if (!renderer.bakeDistances(baked, *result.bounds, error, true, goesOnForever(scene.root(), bounds)))
       {
          error = "cannot store the scene's distance field:\n" + error;
          return false;
@@ -574,6 +662,35 @@ bool renderSceneViews(
    settings.print_min_wall_mm = options.print_limits.min_wall_mm;
    settings.print_overhang_degrees = options.print_limits.overhang_degrees;
    settings.print_plate_z = result.bounds ? result.bounds->min.z : 0.0f;
+   if (options.film_frames > 0)
+   {
+      if (!options.camera || (path_trace.passes <= 0))
+      {
+         error = "a film needs --path-trace and a camera, from the scene's timeline or --camera";
+         return false;
+      }
+      const auto has_track = !scene.animation.camera.empty();
+      for (auto frame = 0; frame < options.film_frames; ++frame)
+      {
+         const auto start = std::chrono::steady_clock::now();
+         const auto time = options.time + static_cast<float>(frame) / options.film_fps;
+         path_trace.shutter_parameters = shutterParameters(scene, library, options, bounds.objectBounds(), generated.code, time);
+         const auto camera = has_track ? cameraAt(scene.animation.camera, animation::sceneTime(scene.animation, time)) : options.camera;
+         char number[16];
+         std::snprintf(number, sizeof(number), "%04d", frame);
+         RenderedView rendered;
+         rendered.name = std::string("film_") + number;
+         rendered.path = options.folder / (options.file_prefix + "_" + rendered.name + ".png");
+         if (!tracePicture(renderer, generated, placeCamera(*camera, options.size), camera, path_trace, rendered.path, error))
+         {
+            return false;
+         }
+         rendered.coverage = 1.0f;
+         rendered.seconds = std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count();
+         result.views.push_back(rendered);
+      }
+      return true;
+   }
    if (options.turntable_frames > 0)
    {
       const auto views = frameTurntable(renderer, settings, options, framed);
@@ -628,16 +745,8 @@ bool renderSceneViews(
       if (options.path_trace.passes > 0)
       {
          const auto tracing_start = std::chrono::steady_clock::now();
-         std::vector<unsigned char> pixels;
-         const glm::ivec2 size{framed_view.width, framed_view.height};
-         if (!renderer.tracePaths(generated, size, framed_view.camera, options.path_trace, pixels, error))
+         if (!tracePicture(renderer, generated, framed_view, options.camera, path_trace, rendered.path, error))
          {
-            return false;
-         }
-         stbi_flip_vertically_on_write(1);
-         if (stbi_write_png(rendered.path.string().c_str(), size.x, size.y, rgba_channels, pixels.data(), size.x * rgba_channels) == 0)
-         {
-            error = "cannot write " + rendered.path.string();
             return false;
          }
          rendered.seconds += std::chrono::duration<float>(std::chrono::steady_clock::now() - tracing_start).count();

@@ -179,6 +179,7 @@ class Scene
 public:
    Scene();
    std::vector<ImageReference> references;
+   PictureLook picture;  //!< exposure, haze and lens flares of high quality pictures
    Animation animation;  //!< keyframes; the values in the tree are those of the time the editor shows
 
    /// \brief returns the root group (id 0); it has no operation and is never shown in the tree itself.

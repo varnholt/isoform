@@ -109,6 +109,10 @@ Each view is framed tightly to the model; --size is the longer image side, the o
 --path-trace <passes> follows light from surface to surface for a high quality picture; 256 passes are a good start,
 more remove grain. Glowing materials light the scene. --exposure brightens (above 1) or darkens it,
 --vignette 0.25 darkens the corners, --haze r,g,b,thickness fills the air (thickness per metre, about 0.01).
+--film frames,fps writes numbered pictures from --time on through the camera of the scene's timeline. Without --camera,
+pictures of a scene with such a camera are taken through it. The next options replace what the scene file says:
+--lens radius,distance blurs what is not at that distance (mm). --shutter <seconds> blurs what the timeline moves.
+--flare x,y,z,r,g,b,strength adds the glare of a bright light there; may be given up to 8 times.
 --camera eyex,y,z,targetx,y,z,angle,roll takes a 16:9 picture from that point (mm, horizontal angle of view in degrees).
 --exact skips the stored distances; it is a check for tests and comparisons, the pictures look the same.
 )";
@@ -410,6 +414,38 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       else if ((argument == "--path-trace") && has_value)
       {
          arguments.path_trace_passes = std::atoi(argv[++i]);
+      }
+      else if ((argument == "--flare") && has_value)
+      {
+         const auto numbers = numberList(argv[++i]);
+         if (!numbers || (numbers->size() != 7))
+         {
+            return std::nullopt;
+         }
+         arguments.flares.emplace_back(numbers->begin(), numbers->end());
+      }
+      else if ((argument == "--lens") && has_value)
+      {
+         const auto numbers = numberList(argv[++i]);
+         if (!numbers || (numbers->size() != 2))
+         {
+            return std::nullopt;
+         }
+         arguments.lens.assign(numbers->begin(), numbers->end());
+      }
+      else if ((argument == "--film") && has_value)
+      {
+         const auto numbers = numberList(argv[++i]);
+         if (!numbers || (numbers->size() != 2) || ((*numbers)[0] < 1.0f) || ((*numbers)[1] <= 0.0f))
+         {
+            return std::nullopt;
+         }
+         arguments.film_frames = static_cast<int>((*numbers)[0]);
+         arguments.film_fps = (*numbers)[1];
+      }
+      else if ((argument == "--shutter") && has_value)
+      {
+         arguments.shutter = std::strtof(argv[++i], nullptr);
       }
       else if ((argument == "--vignette") && has_value)
       {

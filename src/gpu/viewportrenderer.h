@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "core/bounds.h"
+#include "core/camerashot.h"
 #include "core/shadergenerator.h"
 #include "gpu/distancebake.h"
 #include "gpu/viewportcolors.h"
@@ -26,13 +27,14 @@ struct ViewportCamera
 /// \brief how a high quality picture is drawn, see ViewportRenderer::tracePaths.
 struct PathTraceSettings
 {
-   int passes = 256;             //!< light paths per pixel; the grain halves with four times as many
-   int bounces = 4;              //!< how often a path is thrown on after the first surface
-   float exposure = 1.0f;        //!< brightness of the picture
-   float vignette = 0.0f;        //!< how much darker the corners get, 0..0.5
-   glm::vec3 haze_color{0.0f};   //!< light the air itself adds
-   float haze_per_meter = 0.0f;  //!< how thick the air is; 0 for clear
-   float firefly_limit = 60.0f;  //!< a single path counts as at most this bright
+   int passes = 256;  //!< light paths per pixel; the grain halves with four times as many
+   int bounces = 4;   //!< how often a path is thrown on after the first surface
+   PictureLook look;
+   float lens_radius_mm = 0.0f;  //!< see ShotCamera
+   float focus_mm = 1000.0f;
+   /// the scene's parameters at moments while the shutter is open, taken in turn; empty for a still scene
+   std::vector<std::vector<float>> shutter_parameters;
+   float firefly_limit = 12.0f;  //!< a single path counts as at most this bright
 };
 
 struct PolygonMesh;
@@ -141,9 +143,10 @@ public:
    /// so rays read it far from surfaces instead of computing the scene. Waits for the GPU. A new scene or new
    /// parameters forget it again.
    /// \param wait false: returns false with an empty error while the bake program still compiles in the background
+   /// \param endless the scene goes on outside the box (ground planes, endless tunnels), so rays compute it there
    /// On the OpenGL 4.1 path it stores nothing and returns true: storing needs compute shaders, and rays then always
    /// compute the scene, which looks the same and is only slower.
-   bool bakeDistances(const GeneratedScene& scene, const Bounds& box, std::string& error, bool wait = true);
+   bool bakeDistances(const GeneratedScene& scene, const Bounds& box, std::string& error, bool wait = true, bool endless = false);
 
    /// \brief forgets the stored distance field; rays compute the scene everywhere again.
    void clearBakedDistances();

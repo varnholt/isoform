@@ -62,15 +62,6 @@ struct SceneRenderResult
    std::optional<DistanceBake::Statistics> bake;  //!< the stored distance field the views were drawn with, if any
 };
 
-/// \brief a camera placed by hand instead of fitted to the model.
-struct FreeCamera
-{
-   glm::vec3 eye{0.0f};
-   glm::vec3 target{0.0f};
-   float horizontal_degrees = 50.0f;  //!< angle of view across the picture
-   float roll_degrees = 0.0f;         //!< tilts the picture clockwise
-};
-
 /// \brief how to draw the views.
 struct SceneRenderOptions
 {
@@ -82,6 +73,9 @@ struct SceneRenderOptions
    bool cost = false;
    /// compute the scene at every step of every ray instead of reading its stored distance field far from surfaces
    bool exact = false;
+   float time = 0.0f;    //!< the scene's animation time, seconds
+   int film_frames = 0;  //!< above 0: a film of this many high quality pictures from time on, through the scene's camera
+   float film_fps = 30.0f;
    PathTraceSettings path_trace{.passes = 0};  //!< passes above 0 draw the views as high quality pictures
    std::string matcap;                         //!< a built-in MatCap colours every surface instead of lights and materials; empty for none
    bool matcap_tint = false;                   //!< tint the MatCap with each surface's material colour
@@ -95,7 +89,7 @@ struct SceneRenderOptions
    /// frame this box instead of the measured model, without fitting the camera to the picture: the camera then stays the
    /// same whatever the scene shows, for clips of an animation (one --time per frame)
    std::optional<Bounds> frame;
-   std::optional<FreeCamera> camera;  //!< takes 16:9 pictures from here, whatever the view
+   std::optional<ShotCamera> camera;  //!< takes 16:9 pictures from here, whatever the view
    std::filesystem::path folder;
    std::string file_prefix;  //!< files are named <prefix>_<view>.png, turntable frames <prefix>_turntable_<frame>.png
 };
