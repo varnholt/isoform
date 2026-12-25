@@ -25,7 +25,9 @@
 #include "editor/buildoverlay.h"
 #include "editor/createpanel.h"
 #include "editor/editorextensions.h"
+#include "editor/editoricons.h"
 #include "editor/lighticons.h"
+#include "editor/mainmenu.h"
 #include "editor/materialspanel.h"
 #include "editor/modelingtools.h"
 #include "editor/printcheckpanel.h"
@@ -869,40 +871,24 @@ void ViewportPanel::drawOverlay(EditorContext& context, const glm::vec2& origin,
    widgets::tooltip("Choose a view: P perspective, T top, B bottom, F front, L left");
    if (ImGui::BeginPopup("##view_menu"))
    {
+      // the same items, words and icons as in the View menu
       for (const Command command : {Command::ViewPerspective, Command::ViewTop, Command::ViewBottom, Command::ViewFront, Command::ViewLeft})
       {
-         const CommandInfo& info = commandInfo(command);
-         if (ImGui::MenuItem(info.label, info.shortcut))
-         {
-            context.commands.post(command);
-         }
+         commandMenuItem(context, command);
       }
       ImGui::Separator();
-      if (ImGui::MenuItem("Zoom Extents"))
-      {
-         context.commands.post(Command::ZoomExtents);
-      }
-      if (context.settings.view_count > 1 && ImGui::MenuItem("Zoom Extents in All Views"))
+      commandMenuItem(context, Command::ZoomExtents);
+      const std::string zoom_all = editoricons::label(commandInfo(Command::ZoomExtents).icon, "Zoom Extents in All Views");
+      if ((context.settings.view_count > 1) && ImGui::MenuItem(zoom_all.c_str()))
       {
          _frame_all = true;
          context.commands.post(Command::ZoomExtents);
       }
-      if (ImGui::MenuItem("Show Grid", commandInfo(Command::ToggleGrid).shortcut, context.settings.show_grid))
-      {
-         context.commands.post(Command::ToggleGrid);
-      }
-      for (const auto& [command, checked] :
-           {std::pair{Command::ToggleDraftShading, context.settings.draft_shading},
-            std::pair{Command::ToggleDraftWhileDragging, context.settings.draft_while_dragging},
-            std::pair{Command::ToggleMatcap, context.settings.matcap_display},
-            std::pair{Command::TogglePrintChecks, context.settings.print_checks}})
-      {
-         const CommandInfo& info = commandInfo(command);
-         if (ImGui::MenuItem(info.label, info.shortcut, checked))
-         {
-            context.commands.post(command);
-         }
-      }
+      commandMenuItem(context, Command::ToggleGrid, context.settings.show_grid);
+      commandMenuItem(context, Command::ToggleDraftShading, context.settings.draft_shading);
+      commandMenuItem(context, Command::ToggleDraftWhileDragging, context.settings.draft_while_dragging);
+      commandMenuItem(context, Command::ToggleMatcap, context.settings.matcap_display);
+      commandMenuItem(context, Command::TogglePrintChecks, context.settings.print_checks);
       ImGui::EndPopup();
    }
 
