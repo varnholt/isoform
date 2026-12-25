@@ -18,6 +18,6 @@ const char* glslHeader();
 // GLSL version string for Dear ImGui's OpenGL backend
 const char* imguiGlslVersion();
 
-// forces the 4.1 path for this process and the helper processes it starts
+// forces the 4.1 path for this process and the processes it starts
 void forcePortable();
 }  // namespace glversion

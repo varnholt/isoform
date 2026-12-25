@@ -8,7 +8,6 @@
 #include <thread>
 #include <utility>
 
-#include "gpu/measuringprocesses.h"
 #include "gpu/volumetextures.h"
 
 namespace
@@ -36,14 +35,6 @@ bool nearEdge(const Bounds& box, const Bounds& search)
 }
 }  // namespace
 
-/// a measurement in a helper process, waited for on a thread of its own
-struct BoundsMeasurement::Elsewhere
-{
-   StopSource stop;
-   MeasuringProcesses::Measured measured;
-   std::atomic<bool> done = false;
-};
-
 /// a level being refined on a worker thread
 struct BoundsMeasurement::Feed
 {
@@ -61,64 +52,6 @@ BoundsMeasurement::BoundsMeasurement(GeneratedScene code, CellBuffers buffers) :
    startSearch();
 }
 
-BoundsMeasurement::~BoundsMeasurement()
-{
-   // a measurement still waiting for a free helper is not wanted any more
-   if (_elsewhere)
-   {
-      _elsewhere->stop.requestStop();
-   }
-}
-
-bool BoundsMeasurement::stepElsewhere(bool wait)
-{
-   if (!_elsewhere)
-   {
-      if (wait || !_code.volumes.empty() || !MeasuringProcesses::shared().isAvailable())
-      {
-         _here = true;
-         return false;
-      }
-      // the thread keeps the shared state alive, so a measurement dropped meanwhile does not wait for it
-      _elsewhere = std::make_shared<Elsewhere>();
-      std::thread(
-         [elsewhere = _elsewhere, code = _code.code, parameters = _code.parameters]
-         {
-            elsewhere->measured = MeasuringProcesses::shared().measure(code, parameters, elsewhere->stop.token());
-            elsewhere->done = true;
-         }
-      ).detach();
-      return true;
-   }
-   while (wait && !_elsewhere->done)
-   {
-      std::this_thread::yield();
-   }
-   if (!_elsewhere->done)
-   {
-      return true;
-   }
-   const auto& measured = _elsewhere->measured;
-   switch (measured.outcome)
-   {
-      case MeasuringProcesses::Outcome::Box:
-         _result = measured.box;
-         _done = true;
-         break;
-      case MeasuringProcesses::Outcome::NoBox:
-         _done = true;
-         break;
-      case MeasuringProcesses::Outcome::Failed:
-         _error = measured.error.empty() ? std::string("The measuring program did not build") : measured.error;
-         _done = true;
-         break;
-      default:
-         _here = true;
-         break;
-   }
-   return false;
-}
-
 bool BoundsMeasurement::step(CellSamplerCache& programs, bool wait)
 {
    auto unlimited = std::numeric_limits<std::size_t>::max();
@@ -127,14 +60,6 @@ bool BoundsMeasurement::step(CellSamplerCache& programs, bool wait)
 
 bool BoundsMeasurement::step(CellSamplerCache& programs, bool wait, std::size_t& sample_budget)
 {
-   if (_done)
-   {
-      return true;
-   }
-   if (!_here && stepElsewhere(wait))
-   {
-      return false;
-   }
    if (_done)
    {
       return true;
