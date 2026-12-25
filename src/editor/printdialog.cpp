@@ -7,6 +7,7 @@
 #include <cmath>
 #include <glm/common.hpp>
 #include <map>
+#include "core/filepaths.h"
 #include "core/samplingregion.h"
 #include "editor/editorcontext.h"
 #include "editor/theme.h"
@@ -178,8 +179,7 @@ void PrintDialog::open(EditorContext& context)
    const auto path = context.document.path();
    auto folder = path.empty() ? std::filesystem::current_path() / "print" : path.parent_path() / path.stem();
    folder += "-parts";
-   const auto text = folder.u8string();
-   _folder.assign(text.begin(), text.end());
+   _folder = pathToUtf8(folder);
    begin(context);
 }
 
@@ -398,7 +398,7 @@ void PrintDialog::draw(EditorContext& context, VolumeSampler& sampler)
          ImGui::BeginDisabled(blocked || _folder.empty());
          if (ImGui::Button("Export one STL per part"))
          {
-            const auto directory = std::filesystem::path(std::u8string(_folder.begin(), _folder.end()));
+            const auto directory = pathFromUtf8(_folder);
             if (printing::exportParts(directory, _parts, _status))
             {
                _status = "Exported " + std::to_string(_parts.size()) + " STL files.";
