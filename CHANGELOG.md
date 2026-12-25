@@ -78,6 +78,12 @@
 
 ### Fixes
 
+- When a new viewport shader is not in the graphics driver's cache yet (the
+  first start after a driver update, or a new kind of part), NVIDIA stops the
+  editor for one to five seconds while it finishes the shader. The view now
+  says "Finishing the shader..." for that wait instead of a compile timer that
+  simply stops, and Windows no longer fades the window to "Not Responding"
+  meanwhile.
 - Menu items, panel headings and buttons use sentence case throughout, for
   example "Zoom extents" and "Standard primitives" instead of "Zoom Extents"
   and "Standard Primitives". Mixed spellings had crept in.

@@ -54,6 +54,11 @@ public:
    /// \brief returns true from a request until its result is returned.
    bool isBusy() const;
 
+   /// \brief returns true for the frame before a long build is handed over. NVIDIA reports a program complete and
+   /// still finishes it in the call that hands it over, for about as long again as the build took, and nothing else in
+   /// the process can draw meanwhile. This frame is the last one drawn before that wait, so it can say why.
+   bool isHandingOver() const;
+
    /// \brief returns the seconds since the request, or since the build started.
    float elapsedSeconds() const;
 
@@ -85,6 +90,7 @@ private:
    StopSource _stop;
    std::string _code;
    bool _busy = false;
+   bool _handing_over = false;    //!< the build is complete and is handed over in the next poll
    Clock::time_point _since;      //!< time of the request, then of the build start
    std::vector<Timing> _timings;  //!< recent successful builds, oldest first
 };

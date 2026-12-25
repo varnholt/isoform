@@ -80,6 +80,7 @@ struct SceneBuildProgress
    std::optional<float> expected_seconds;  //!< from an earlier build of a similar size
    bool showing_previous = false;          //!< the last scene is drawn until the new one is ready; otherwise only the grid
    bool showing_draft = false;             //!< a quick draft of the new scene is drawn until the full program is ready
+   bool handing_over = false;              //!< the graphics driver finishes the program in the next frame, which then waits for it
 };
 
 /// share of wrongly shaded pixels above which a scene counts as broken: a few stray pixels (a ray starting inside a

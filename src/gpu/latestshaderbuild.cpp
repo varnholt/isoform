@@ -12,6 +12,9 @@ namespace
 constexpr std::size_t kept_timings = 16;
 // an earlier build counts as similar when its code size is within this share of the new one
 constexpr float similar_size_share = 0.25f;
+// a native build that took longer than this ran the driver's full compiler, which then also takes a while to hand the
+// program over; a build from the driver's cache is ready within a frame or two and is handed over at once
+constexpr float announced_handover_after_seconds = 0.5f;
 
 LatestShaderBuild::Result runWorker(GLFWwindow* window, LatestShaderBuild::Starter start, std::string code, StopToken stop)
 {
@@ -98,6 +101,7 @@ void LatestShaderBuild::request(const std::string& code)
    _build = ProgramBuild();
    _code = code;
    _busy = true;
+   _handing_over = false;
    _since = Clock::now();
 }
 
@@ -107,6 +111,7 @@ void LatestShaderBuild::cancel()
    _build = ProgramBuild();
    _code.clear();
    _busy = false;
+   _handing_over = false;
 }
 
 bool LatestShaderBuild::hasWorker() const
@@ -176,6 +181,12 @@ std::optional<LatestShaderBuild::Result> LatestShaderBuild::pollNative()
    {
       return std::nullopt;
    }
+   // one more frame, so the editor can show why it is about to stop for a moment
+   if (!_handing_over && (elapsedSeconds() > announced_handover_after_seconds))
+   {
+      _handing_over = true;
+      return std::nullopt;
+   }
 
    Result result;
    result.code = std::exchange(_code, {});
@@ -191,6 +202,11 @@ std::optional<LatestShaderBuild::Result> LatestShaderBuild::pollNative()
 bool LatestShaderBuild::isBusy() const
 {
    return _busy;
+}
+
+bool LatestShaderBuild::isHandingOver() const
+{
+   return _busy && _handing_over;
 }
 
 float LatestShaderBuild::elapsedSeconds() const

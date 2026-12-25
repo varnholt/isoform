@@ -912,6 +912,7 @@ SceneBuildProgress ViewportRenderer::sceneBuildProgress() const
       progress.expected_seconds = _impl->background.expectedSeconds();
       progress.showing_previous = _impl->scene_shader.program.isValid();
       progress.showing_draft = _impl->draft_active;
+      progress.handing_over = _impl->background.isHandingOver();
    }
    return progress;
 }
