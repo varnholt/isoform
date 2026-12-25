@@ -13,11 +13,20 @@
 class NodeLibrary;
 class VolumeSampler;
 
-/// \brief the settings of the Retopology panel. Methods: 0 fast, 1 shape aware, 2 adaptive, 3 Quad Flow, 4 quad remesh
-/// (field-aligned quads, the default).
+/// \brief how the Retopology panel rebuilds a surface. The first three reduce the sampled triangles; quad remesh
+/// rebuilds it as field-aligned quads (the default).
+enum class RetopologyMethod
+{
+   Fast,
+   ShapeAware,
+   Adaptive,
+   QuadRemesh
+};
+
+/// \brief the settings of the Retopology panel.
 struct RetopologyOptions
 {
-   int method = 4;
+   RetopologyMethod method = RetopologyMethod::QuadRemesh;
    int segments = 32;
    float deviation = 0.25f;
    float cell_size = 0.5f;

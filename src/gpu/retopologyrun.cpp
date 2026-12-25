@@ -257,7 +257,7 @@ std::expected<RetopologyJob, std::string> preparePieces(
 )
 {
    RetopologyJob job{
-      {}, {}, {}, {options.budget, options.crease, options.passes, 0.f, true}, Pairing::QuadFlow, false, options.budget, true
+      {}, {}, {}, {options.budget, options.crease, options.passes, 0.f, true}, Pairing::FlowAligned, false, options.budget, true
    };
    job.weld = options.weld_pieces;
    std::vector<bool> untouched;
@@ -403,7 +403,7 @@ std::expected<std::variant<RetopologyJob, RetopologyResult>, std::string> prepar
    std::optional<Bounds> bounds
 )
 {
-   if (options.separate_pieces && (options.method == 4))
+   if (options.separate_pieces && (options.method == RetopologyMethod::QuadRemesh))
    {
       if (const auto pieces = findPieces(scene, id); pieces.size() > 1)
       {
@@ -415,12 +415,13 @@ std::expected<std::variant<RetopologyJob, RetopologyResult>, std::string> prepar
          return std::move(*job);
       }
    }
-   const auto pairing = options.method >= 3 ? Pairing::QuadFlow : Pairing::Geometric;
+   const bool quad_remesh = options.method == RetopologyMethod::QuadRemesh;
+   const auto pairing = quad_remesh ? Pairing::FlowAligned : Pairing::Geometric;
    RetopologyResult initial;
    const auto budget = options.budget;
    size_t reserved = 0;
    std::optional<Scene> residual;
-   if (options.method != 0)
+   if (options.method != RetopologyMethod::Fast)
    {
       initial.segments = options.segments;
       // Split only hard unions. Keep Boolean cutters and deformed groups
@@ -556,8 +557,10 @@ std::expected<std::variant<RetopologyJob, RetopologyResult>, std::string> prepar
       return std::unexpected("No surface sampled. Try a smaller cell size.");
    }
    const auto method = options.method;
-   const RemeshSettings settings{budget - reserved, options.crease, options.passes, method >= 2 ? options.deviation : 0.f, method >= 3};
-   return RetopologyJob{std::move(initial), std::move(grid), std::move(source), settings, pairing, method == 1, budget, method == 4};
+   const bool adaptive = (method == RetopologyMethod::Adaptive) || quad_remesh;
+   const RemeshSettings settings{budget - reserved, options.crease, options.passes, adaptive ? options.deviation : 0.f, quad_remesh};
+   const bool cleanup = method == RetopologyMethod::ShapeAware;
+   return RetopologyJob{std::move(initial), std::move(grid), std::move(source), settings, pairing, cleanup, budget, quad_remesh};
 }
 
 namespace

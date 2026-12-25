@@ -266,8 +266,11 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
       {
          ImGui::Text("Primary selection  %s", part->name.c_str());
          ImGui::BeginDisabled(busy());
-         bool changed = ImGui::Combo("Method", &_method, "Fast / Sampled\0Shape Aware\0Adaptive\0Quad Flow\0Quad Remesh\0");
-         if (_method != 0)
+         int method = static_cast<int>(_method);
+         bool changed = ImGui::Combo("Method", &method, "Fast / Sampled\0Shape Aware\0Adaptive\0Quad Remesh\0");
+         _method = static_cast<RetopologyMethod>(method);
+         const bool quad_remesh = _method == RetopologyMethod::QuadRemesh;
+         if (_method != RetopologyMethod::Fast)
          {
             if (ImGui::SliderInt("Profile segments", &_segments, 8, 96, "%d", ImGuiSliderFlags_AlwaysClamp))
             {
@@ -275,15 +278,15 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
                changed = true;
             }
          }
-         if ((_method == 2) || (_method == 3))
+         if (_method == RetopologyMethod::Adaptive)
          {
             changed |= ImGui::DragFloat("Local error (mm)", &_deviation, 0.01f, 0.001f, 10.f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
          }
          changed |= ImGui::DragFloat("Cell size (mm)", &_step, 0.01f, 0.02f, 100.f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
          changed |= ImGui::DragInt("Triangle budget", &_budget, 100, 4, 500000, "%d", ImGuiSliderFlags_AlwaysClamp);
          changed |= ImGui::SliderFloat("Crease angle", &_angle, 5, 120, "%.0f deg", ImGuiSliderFlags_AlwaysClamp);
-         changed |= ImGui::SliderInt(_method == 4 ? "Smoothing passes" : "Relaxation passes", &_passes, 0, 8);
-         if (_method == 4)
+         changed |= ImGui::SliderInt(quad_remesh ? "Smoothing passes" : "Relaxation passes", &_passes, 0, 8);
+         if (quad_remesh)
          {
             changed |= ImGui::Checkbox("Separate pieces", &_pieces);
             if (ImGui::IsItemHovered())
@@ -364,7 +367,7 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
             {
                ImGui::TextDisabled("%zu profile parts / %zu sampled faces", _result.profiles.size(), _result.sampledFaces);
             }
-            else if (_method == 1)
+            else if (_method == RetopologyMethod::ShapeAware)
             {
                ImGui::TextDisabled("No profile match. Used sampled mesh with planar cleanup.");
             }

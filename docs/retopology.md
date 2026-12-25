@@ -18,8 +18,8 @@ the budget sets the quad size: about half the budget in quads, so details
 smaller than one quad are smoothed over. A whole Game Boy at 8,000 triangles
 takes about a second. If the quads cannot be closed into a valid surface, the
 panel says so and falls back to reducing the sampled surface. The older
-methods (Fast, Shape Aware, Adaptive, Quad Flow) reduce the sampled triangles
-and pair them into quads.
+methods (Fast, Shape Aware, Adaptive) reduce the sampled triangles and pair
+them into quads where they can, leaving a mix of quads and triangles.
 
 Separate pieces (Quad Remesh only) keeps the parts a group unites as their own
 pieces instead of one merged skin: on a Game Boy, the case, lid, every button,

@@ -139,7 +139,7 @@ void alignPairs(const Mesh& mesh, const std::vector<Frame::V>& normals, std::vec
 
 std::expected<PolygonMesh, std::string> pairTriangles(const Mesh& mesh, Pairing method, float creaseDegrees, FlowConstraints* constraints)
 {
-   const bool quadFlow = method == Pairing::QuadFlow;
+   const bool flowAligned = method == Pairing::FlowAligned;
    if (mesh.indices.size() % 3)
    {
       return std::unexpected("Incomplete triangle");
@@ -148,7 +148,7 @@ std::expected<PolygonMesh, std::string> pairTriangles(const Mesh& mesh, Pairing 
    std::set<std::array<uint32_t, 3>> seen;
    std::vector<glm::dvec3> normals;
    std::vector<Candidate> candidates;
-   std::vector<Frame> frames(quadFlow ? mesh.triangleCount() : 0);
+   std::vector<Frame> frames(flowAligned ? mesh.triangleCount() : 0);
    const double crease = std::cos(glm::radians(double(creaseDegrees)));
    auto guide = [&](size_t t, Frame::V axis, double weight)
    {
@@ -179,7 +179,7 @@ std::expected<PolygonMesh, std::string> pairTriangles(const Mesh& mesh, Pairing 
          return std::unexpected("Invalid triangle area");
       }
       normals.push_back(n / length);
-      if (quadFlow)
+      if (flowAligned)
       {
          frames[t].area = length * 0.5;
          // Start along the shorter leg, avoiding the diagonal of regular cells.
@@ -213,7 +213,7 @@ std::expected<PolygonMesh, std::string> pairTriangles(const Mesh& mesh, Pairing 
             return std::unexpected("Inconsistent winding");
          }
          old.paired = true;
-         if (quadFlow)
+         if (flowAligned)
          {
             const auto axis = glm::normalize(glm::dvec3(mesh.positions[h.from]) - glm::dvec3(mesh.positions[h.to]));
             const double alignment = glm::dot(normals[t], normals[old.triangle]);
@@ -230,14 +230,14 @@ std::expected<PolygonMesh, std::string> pairTriangles(const Mesh& mesh, Pairing 
             guide(old.triangle, axis, curvature);
          }
          PolygonFace face{{old.from, h.opposite, old.to, old.opposite}};
-         const double cost = score(mesh, face, normals[old.triangle], normals[t], quadFlow);
+         const double cost = score(mesh, face, normals[old.triangle], normals[t], flowAligned);
          if (cost >= 0)
          {
             candidates.push_back({cost, edge, old.triangle, t, face});
          }
       }
    }
-   if (quadFlow)
+   if (flowAligned)
    {
       for (const auto& [key, h] : edges)
       {
@@ -267,7 +267,7 @@ std::expected<PolygonMesh, std::string> pairTriangles(const Mesh& mesh, Pairing 
       }
       used[c.first] = used[c.second] = true;
       result.faces.push_back(c.face);
-      if (constraints && quadFlow)
+      if (constraints && flowAligned)
       {
          // Fit a rectangle to the four boundary directions. Blend its
          // axes with the crease-guided frames on both sides of the diagonal.

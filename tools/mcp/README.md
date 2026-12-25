@@ -26,7 +26,7 @@ Tools:
   shading list in its toolbar. The editor reads it when it starts, so close the editor first.
 - `set_editor_appearance` - sets the editor's theme (dark, light, follow system), interface size and accent colour,
   like View > Appearance. The editor reads it when it starts, so close the editor first.
-- `retopologize_part` - runs the Retopology panel (Quad Flow by default) on a part or group and writes the
+- `retopologize_part` - runs the Retopology panel (Quad Remesh by default) on a part or group and writes the
   quad-dominant mesh as OBJ, with its quad and triangle counts.
 
 Scenes can be given as a file path or as JSON text. The server's instructions describe the scene format.
