@@ -6,11 +6,9 @@
 #include <cmath>
 #include <cstdio>
 #include <glm/gtc/matrix_transform.hpp>
-#include <map>
 
 #include "core/shadergenerator.h"
 #include "gpu/gl.h"
-#include "gpu/glversion.h"
 #include "gpu/scenebounds.h"
 #include "gpu/texturepixels.h"
 #include "gpu/viewportrenderer.h"
@@ -358,84 +356,13 @@ void measureStageCosts(ViewportRenderer& renderer, const FramedView& framed, Vie
    }
 }
 
-bool byTime(const PartCost& a, const PartCost& b)
-{
-   return a.time_share > b.time_share;
-}
-
-// notes for every object below `object` which top-level object it belongs to
-void collectTopParts(const SceneObject& object, const SceneObject& top, std::map<int, const SceneObject*>& top_of)
-{
-   top_of[object.id] = &top;
-   for (const auto& child : object.children)
-   {
-      collectTopParts(child, top, top_of);
-   }
-}
-
-// sums the cost per part by the scene's top-level objects
-std::vector<PartCost> sumByTopPart(const Scene& scene, const std::vector<PartCost>& parts)
-{
-   std::map<int, const SceneObject*> top_of;
-   for (const auto& top : scene.root().children)
-   {
-      collectTopParts(top, top, top_of);
-   }
-   std::map<int, PartCost> sums;
-   for (const auto& part : parts)
-   {
-      const auto found = top_of.find(part.id);
-      if (found == top_of.end())
-      {
-         continue;
-      }
-      auto& sum = sums[found->second->id];
-      sum.id = found->second->id;
-      sum.name = found->second->name;
-      sum.share += part.share;
-      sum.time_share += part.time_share;
-   }
-   std::vector<PartCost> tops;
-   for (const auto& [id, sum] : sums)
-   {
-      tops.push_back(sum);
-   }
-   std::sort(tops.begin(), tops.end(), byTime);
-   return tops;
-}
-
 // counts each part's computations over every cost_sample_spacing-th pixel of one frame
 std::vector<PartCost> measurePartCosts(const Scene& scene, ViewportRenderer& renderer, const FramedView& framed, ViewportSettings settings)
 {
    renderer.resetCostPerPart(scene.nextId());
    settings.cost_sample_spacing = cost_sample_spacing;
    renderer.render(framed.width, framed.height, framed.camera, settings);
-   const auto counts = renderer.readCostPerPart();
-   auto calls = 0.0;
-   auto ticks = 0.0;
-   for (const auto& count : counts)
-   {
-      calls += count.calls;
-      ticks += count.ticks;
-   }
-   std::vector<PartCost> parts;
-   for (auto id = 0; id < static_cast<int>(counts.size()); ++id)
-   {
-      const auto& count = counts.at(static_cast<std::size_t>(id));
-      if (count.calls == 0)
-      {
-         continue;
-      }
-      const auto* object = scene.find(id);
-      parts.push_back(
-         {id,
-          (object != nullptr) ? object->name : std::string(),
-          static_cast<float>(count.calls / calls),
-          (ticks > 0.0) ? static_cast<float>(count.ticks / ticks) : 0.0f}
-      );
-   }
-   std::sort(parts.begin(), parts.end(), byTime);
-   return parts;
+   return rendercost::partCosts(scene, renderer.readCostPerPart());
 }
 
 bool writeImage(const std::filesystem::path& path, const ViewportRenderer& renderer, int width, int height)
@@ -594,9 +521,7 @@ bool renderSceneViews(
    const auto plain_code = generated.code;
    if (options.cost)
    {
-      // the cost per part is timed with the GPU's clock
-      generated.code =
-         std::string(glversion::isPortable() ? "" : "#extension GL_ARB_shader_clock : require\n") + "#define COST_VIEW\n" + generated.code;
+      generated.code = rendercost::costViewCode(generated.code);
    }
    result.generator_messages = generated.errors;
    result.generator_messages.insert(result.generator_messages.end(), generated.warnings.begin(), generated.warnings.end());
@@ -699,7 +624,7 @@ bool renderSceneViews(
          }
          measureStageCosts(renderer, framed_view, settings, cost);
          cost.per_part = measurePartCosts(scene, renderer, framed_view, settings);
-         cost.per_top_part = sumByTopPart(scene, cost.per_part);
+         cost.per_top_part = rendercost::sumByTopPart(scene, cost.per_part);
          rendered.cost = std::move(cost);
       }
       result.views.push_back(rendered);

@@ -140,6 +140,7 @@ def render_scene(
     yaw: float = 0.0,
     pitch: float | None = None,
     frame: str = "",
+    cost: bool = False,
 ) -> list:
     """Renders a scene with the editor's viewport renderer and returns the images.
 
@@ -158,6 +159,9 @@ def render_scene(
     pitch: the three_quarter view's height above the horizon in degrees (left out: the default, about 27).
     frame: "x,y,z,x,y,z", a box in mm to frame instead of the model; the camera then stays put, so pictures of an
     animation at different times share one camera.
+    cost: draw the render cost heat map instead (blue cheap, red expensive: scene evaluations per pixel, the same as
+    the editor's Render cost shading) and report per view the evaluations per pixel and each part's share of the
+    graphics card's time (per_part, per_top_part), to find what makes a scene slow.
     """
     scene = scene_file(scene_path, scene_json)
     folder = Path(out_dir) if out_dir else Path(tempfile.gettempdir()) / "isoform_mcp" / "renders"
@@ -170,6 +174,7 @@ def render_scene(
     options += ["--yaw", str(yaw)] if yaw != 0.0 else []
     options += ["--pitch", str(pitch)] if pitch is not None else []
     options += ["--frame", frame] if frame else []
+    options += ["--cost"] if cost else []
     _, result = run_cli("render", str(scene), "--out", str(folder), "--views", views, "--size", str(size), *options)
     content = [json.dumps(result, indent=1)]
     rendered = result.get("views", [])
@@ -573,6 +578,25 @@ def set_editor_appearance(theme: str = "", interface_size: int = 0, accent_color
         settings["accent_color"] = accent_color.capitalize()
     path.write_text(json.dumps(settings, indent=3) + "\n", encoding="utf-8")
     return {"settings_file": str(path), **{key: settings.get(key) for key in ("theme", "interface_scale", "accent_color")}}
+
+
+SHADING_NAMES = ("lit", "matcap", "cost")
+
+
+@server.tool()
+def set_editor_shading(shading: str) -> dict:
+    """Sets how the Isoform editor's viewport shades the scene, like the shading list in its toolbar: "lit" (the
+    scene's lights and materials), "matcap" (the MatCap last chosen) or "cost" (the render cost heat map: where the
+    graphics card spends its time, with the most expensive parts listed). The editor reads it when it starts, and
+    writes its own settings when it quits, so close the editor first. Returns the settings now saved."""
+    if shading not in SHADING_NAMES:
+        raise ValueError(f"shading must be one of {', '.join(SHADING_NAMES)}")
+    path = editor_settings_file()
+    settings = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    settings["matcap_display"] = shading == "matcap"
+    settings["cost_display"] = shading == "cost"
+    path.write_text(json.dumps(settings, indent=3) + "\n", encoding="utf-8")
+    return {"settings_file": str(path), **{key: settings.get(key) for key in ("matcap_display", "cost_display")}}
 
 
 def main():
