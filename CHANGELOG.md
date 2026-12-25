@@ -12,6 +12,10 @@
 
 ### Fixes
 
+- Add, Subtract and Intersect look the same everywhere: the Create panel,
+  the Modify panel and the Scene list all show the coloured badge with the
+  plus, minus or arch sign. The base of a group shows an anchor in the Scene
+  list instead of an empty square that looked like an unticked checkbox.
 - On Linux the editor keeps its settings, window layout and own nodes next to
   the program, as on Windows, instead of in whichever folder it was started
   from. Settings saved in another folder before are not picked up.
