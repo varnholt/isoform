@@ -6,6 +6,7 @@
 #include "gpu/frametimings.h"
 #include "gpu/gl.h"
 #include "gpu/glportable.h"
+#include "gpu/glsl410.h"
 #include "gpu/shaderprogram.h"
 
 namespace

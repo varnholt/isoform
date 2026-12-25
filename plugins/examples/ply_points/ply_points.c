@@ -64,10 +64,10 @@ ISOFORM_PLUGIN_EXPORT int isoform_plugin_load(const IsoformHostApi* host)
    host->add_exporter(host->host, &exporter);
 
    IsoformPanel panel = {0};
-   panel.title = "Scene summary";
+   panel.title = "Object count";
    panel.draw = drawSummary;
    host->add_panel(host->host, &panel);
 
-   host->log(host->host, "PLY point cloud export and Scene summary panel ready");
+   host->log(host->host, "PLY point cloud export and Object count panel ready");
    return 1;
 }

@@ -1,5 +1,6 @@
 #include "core/scenecodebuilder.h"
 
+#include "core/embeddedfiles.h"
 #include "core/skeleton.h"
 
 #include <algorithm>
@@ -12,51 +13,7 @@ namespace scenecode
 
 namespace
 {
-// a sculpted object's distance: its grid read with the hardware's trilinear filter; outside the grid, the border value
-// plus the distance to the grid's box
-// Trilinear reads leave the gradient jumping at every cell, which shades a sculpt like sand. Near the surface the
-// distance comes from a cubic B-spline instead, built from eight linear reads (Sigg and Hadwiger, GPU Gems 2,
-// chapter 20); it blends back to trilinear between 1.5 and 2.5 cells away.
-// what the animated code builds its moving parts with (generateAnimatedSceneCode); same order and maths as
-// skeleton::rotationMatrix and Transform::toParent
-constexpr auto animation_helper_code = R"(mat3 jointRotation(vec3 degrees)
-{
-   vec3 r = radians(degrees);
-   vec3 c = cos(r);
-   vec3 s = sin(r);
-   mat3 x = mat3(1.0, 0.0, 0.0, 0.0, c.x, s.x, 0.0, -s.x, c.x);
-   mat3 y = mat3(c.y, 0.0, -s.y, 0.0, 1.0, 0.0, s.y, 0.0, c.y);
-   mat3 z = mat3(c.z, s.z, 0.0, -s.z, c.z, 0.0, 0.0, 0.0, 1.0);
-   return z * y * x;
-}
 
-mat4 inverseTransform(vec3 position, vec3 degrees, vec3 scale)
-{
-   mat3 linear = mat3(1.0 / scale.x, 0.0, 0.0, 0.0, 1.0 / scale.y, 0.0, 0.0, 0.0, 1.0 / scale.z) * transpose(jointRotation(degrees));
-   return mat4(vec4(linear[0], 0.0), vec4(linear[1], 0.0), vec4(linear[2], 0.0), vec4(-(linear * position), 1.0));
-}
-
-)";
-
-// writes one posed skeleton link into the ball list, as skeleton::links stores it; the links hanging from it stay
-constexpr auto pose_link_code = R"(void poseLink(int k, vec3 a, float ra, vec3 b, float rb)
-{
-   point_lists[k] = a.x;
-   point_lists[k + 1] = a.y;
-   point_lists[k + 2] = a.z;
-   point_lists[k + 3] = ra;
-   point_lists[k + 4] = b.x;
-   point_lists[k + 5] = b.y;
-   point_lists[k + 6] = b.z;
-   point_lists[k + 7] = rb;
-   vec3 centre = 0.5 * (a + b);
-   point_lists[k + 8] = centre.x;
-   point_lists[k + 9] = centre.y;
-   point_lists[k + 10] = centre.z;
-   point_lists[k + 11] = 0.5 * length(b - a) + max(ra, rb);
-}
-
-)";
 }  // namespace
 
 std::string SceneCodeBuilder::animatedParameter(const ParameterSpec& spec, const std::string& value)
@@ -210,10 +167,13 @@ std::string SceneCodeBuilder::animationCode() const
    {
       return {};
    }
-   std::string code = animation_helper_code;
+   // what the animated code builds its moving parts with; same order and maths as skeleton::rotationMatrix and
+   // Transform::toParent
+   std::string code = embeddedText("shaders/animationhelpers.glsl");
    if (_animated_point_lists)
    {
-      code += pose_link_code;
+      // writes one posed skeleton link into the ball list, as skeleton::links stores it
+      code += embeddedText("shaders/poselink.glsl");
    }
    code += _animation_functions + _animation_globals + "\n";
    // the lights are declared later, so animateScene() reaches them through a prototype

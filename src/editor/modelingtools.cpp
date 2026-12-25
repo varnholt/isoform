@@ -771,7 +771,7 @@ void registerModelingExtensions(EditorExtensions& extensions)
    auto create = std::make_shared<CreateTool>();
    ViewportToolExtension create_tool;
    create_tool.id = modelingtools::create_tool_id;
-   create_tool.name = "Place by dragging";
+   create_tool.name = "Create by dragging";
    create_tool.icon = ICON_FA_PEN_RULER;
    create_tool.tooltip = "Drag on the floor or a surface to place the shape chosen in the Create panel";
    // The Create panel starts this tool; a toolbar button without a chosen shape would do nothing.
@@ -785,7 +785,7 @@ void registerModelingExtensions(EditorExtensions& extensions)
    auto place = std::make_shared<PlaceTool>();
    ViewportToolExtension place_tool;
    place_tool.id = modelingtools::place_tool_id;
-   place_tool.name = "Place on surface";
+   place_tool.name = "Move onto surface";
    place_tool.icon = ICON_FA_ARROWS_DOWN_TO_LINE;
    place_tool.tooltip = "Click or drag over a surface to put the selected object on it";
    place_tool.update = [place](EditorContext& context, const ViewportInput& input) { return place->update(context, input); };
