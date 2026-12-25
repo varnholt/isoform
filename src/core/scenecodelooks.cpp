@@ -1,5 +1,7 @@
 #include "core/scenecodebuilder.h"
 
+#include "core/embeddedfiles.h"
+
 #include <glm/mat4x4.hpp>
 
 #include <algorithm>
@@ -21,43 +23,6 @@ constexpr auto default_look = "Look(vec3(0.75, 0.75, 0.78), 0.45, 0.0, vec3(0.0)
 // Layers above the base are only worked out near the shape's own surface; farther away the shape cannot show
 // at the hit point (blends reach a few mm at most), and masks that measure the shape are costly.
 constexpr auto layer_reach_mm = "8.0";
-constexpr auto sampled_volume_code = R"(float sampledVolume(sampler3D volume, vec3 p, vec3 origin, vec3 samples, float cell)
-{
-   vec3 last = origin + (samples - 1.0) * cell;
-   vec3 q = clamp(p, origin, last);
-   vec3 coord = (q - origin) / cell;
-   float d = texture(volume, (coord + 0.5) / samples).r;
-   float near_surface = 1.0 - smoothstep(1.5 * cell, 2.5 * cell, abs(d));
-   if (near_surface > 0.0)
-   {
-      vec3 i = floor(coord);
-      vec3 f = coord - i;
-      vec3 f2 = f * f;
-      vec3 f3 = f2 * f;
-      vec3 w0 = (1.0 - 3.0 * f + 3.0 * f2 - f3) / 6.0;
-      vec3 w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0;
-      vec3 w2 = (1.0 + 3.0 * f + 3.0 * f2 - 3.0 * f3) / 6.0;
-      vec3 w3 = f3 / 6.0;
-      vec3 g0 = w0 + w1;
-      vec3 g1 = w2 + w3;
-      vec3 t0 = (i - 1.0 + w1 / g0 + 0.5) / samples;
-      vec3 t1 = (i + 1.0 + w3 / g1 + 0.5) / samples;
-      float c000 = texture(volume, vec3(t0.x, t0.y, t0.z)).r;
-      float c100 = texture(volume, vec3(t1.x, t0.y, t0.z)).r;
-      float c010 = texture(volume, vec3(t0.x, t1.y, t0.z)).r;
-      float c110 = texture(volume, vec3(t1.x, t1.y, t0.z)).r;
-      float c001 = texture(volume, vec3(t0.x, t0.y, t1.z)).r;
-      float c101 = texture(volume, vec3(t1.x, t0.y, t1.z)).r;
-      float c011 = texture(volume, vec3(t0.x, t1.y, t1.z)).r;
-      float c111 = texture(volume, vec3(t1.x, t1.y, t1.z)).r;
-      float z0 = g0.y * (g0.x * c000 + g1.x * c100) + g1.y * (g0.x * c010 + g1.x * c110);
-      float z1 = g0.y * (g0.x * c001 + g1.x * c101) + g1.y * (g0.x * c011 + g1.x * c111);
-      d = mix(d, g0.z * z0 + g1.z * z1, near_surface);
-   }
-   return d + length(p - q);
-}
-
-)";
 
 /// \brief true unless every Look the material builds has no transmission: shadow rays then need not compute it.
 /// Code it cannot read through (a Look built field by field, or none built at all) counts as see-through.
@@ -231,7 +196,11 @@ std::string SceneCodeBuilder::volumeSampler(const SceneObject& object)
    }
    if (_volume_ids.empty())
    {
-      _volume_declarations += sampled_volume_code;
+      // a sculpted object's distance: its grid read with the hardware's trilinear filter; outside the grid, the border
+      // value plus the distance to the grid's box. Trilinear reads leave the gradient jumping at every cell, which shades
+      // a sculpt like sand. Near the surface the distance comes from a cubic B-spline instead, built from eight linear
+      // reads (Sigg and Hadwiger, GPU Gems 2, chapter 20); it blends back to trilinear between 1.5 and 2.5 cells away.
+      _volume_declarations += embeddedText("shaders/sampledvolume.glsl");
    }
    const auto name = "volume_" + std::to_string(object.id);
    _volume_declarations += "layout(binding = " + std::to_string(first_volume_texture_unit + static_cast<int>(_volume_ids.size())) +

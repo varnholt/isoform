@@ -18,6 +18,7 @@ enum class Command
    Duplicate,
    Delete,
    SelectAll,
+   InvertSelection,
    SelectNone,
    ToolSelect,
    ToolMove,

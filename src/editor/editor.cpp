@@ -200,7 +200,7 @@ void Editor::frame()
    if (_maximized)
    {
       const ImGuiViewport* main = ImGui::GetMainViewport();
-      const float top = Toolbar::height();
+      const float top = _toolbar.height();
       ImGui::SetNextWindowPos({main->WorkPos.x, main->WorkPos.y + top});
       ImGui::SetNextWindowSize({main->WorkSize.x, main->WorkSize.y - top - StatusBar::height()});
    }
@@ -214,7 +214,7 @@ void Editor::frame()
          _focus_panel = nullptr;
       }
    }
-   _shadertoy_dialog.draw(_context);
+   _shadertoy_dialog.draw(_context, _toolbar.height());
    _stl_dialog.draw(_context, _sampler);
    _retopology.draw(_context, _sampler);
    _print_dialog.draw(_context, _sampler);
@@ -241,7 +241,7 @@ void Editor::frame()
 void Editor::drawDockspace()
 {
    const ImGuiViewport* main = ImGui::GetMainViewport();
-   const float top = Toolbar::height();
+   const float top = _toolbar.height();
    ImGui::SetNextWindowPos({main->WorkPos.x, main->WorkPos.y + top});
    ImGui::SetNextWindowSize({main->WorkSize.x, main->WorkSize.y - top - StatusBar::height()});
    ImGui::SetNextWindowViewport(main->ID);
@@ -256,7 +256,7 @@ void Editor::drawDockspace()
    ImGui::PopStyleColor();
    ImGui::PopStyleVar(3);
    // The id names the layout version, so a changed set of panels gets its own default layout.
-   const ImGuiID dock_id = ImGui::GetID("main_dockspace_v3");
+   const ImGuiID dock_id = ImGui::GetID("main_dockspace_v4");
    if (_reset_layout || (ImGui::DockBuilderGetNode(dock_id) == nullptr))
    {
       buildDefaultLayout(dock_id);
@@ -388,6 +388,13 @@ void Editor::buildDefaultLayout(unsigned int dockspace_id)
       ImGui::DockBuilderDockWindow(panel.title.c_str(), node);
    }
    ImGui::DockBuilderFinish(dockspace_id);
+   // The last panel docked into a strip shows first; the bottom strip should open on the first one registered,
+   // the Timeline, not on Plugins.
+   const auto first_bottom = std::ranges::find(_extensions.panels(), DockSlot::Bottom, &PanelExtension::slot);
+   if (first_bottom != _extensions.panels().end())
+   {
+      _focus_panel = first_bottom->title.c_str();
+   }
 }
 
 void Editor::handleShortcuts()
@@ -418,6 +425,7 @@ void Editor::handleShortcuts()
       {ImGuiKey_G, true, true, false, Command::Ungroup},
       {ImGuiKey_D, true, false, false, Command::Duplicate},
       {ImGuiKey_A, true, false, false, Command::SelectAll},
+      {ImGuiKey_I, true, false, false, Command::InvertSelection},
       {ImGuiKey_Delete, false, false, false, Command::Delete},
       {ImGuiKey_Q, false, false, false, Command::ToolSelect},
       {ImGuiKey_W, false, false, false, Command::ToolMove},
@@ -498,6 +506,9 @@ void Editor::run(Command command)
          break;
       case Command::SelectAll:
          _document.selectAll();
+         break;
+      case Command::InvertSelection:
+         _document.invertSelection();
          break;
       case Command::SelectNone:
          _document.select(-1);

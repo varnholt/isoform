@@ -6,6 +6,7 @@
 #include <imgui.h>
 
 #include "editor/theme.h"
+#include "editor/widgets.h"
 
 namespace
 {
@@ -37,7 +38,7 @@ void LogWindow::draw()
    {
       return;
    }
-   ImGui::SetNextWindowSize({theme::px(default_width), theme::px(default_height)}, ImGuiCond_FirstUseEver);
+   widgets::placeDialog(default_width, default_height);
    if (ImGui::Begin(ICON_FA_LIST "  Log", &_open))
    {
       if (ImGui::Button(ICON_FA_TRASH_CAN "  Clear"))

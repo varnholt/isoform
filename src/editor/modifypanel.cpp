@@ -298,7 +298,7 @@ void ModifyPanel::drawModifierList(EditorContext& context, SceneObject& object)
 {
    widgets::sectionHeading("Modifier stack");
    ImGui::SetNextItemWidth(-FLT_MIN);
-   if (ImGui::BeginCombo("##modifier_list", ICON_FA_PLUS "  Modifier List", ImGuiComboFlags_HeightLarge))
+   if (ImGui::BeginCombo("##modifier_list", ICON_FA_PLUS "  Add modifier", ImGuiComboFlags_HeightLarge))
    {
       std::map<std::string, std::vector<const NodeType*>> by_category;
       for (const NodeType* type : context.library.ofKind(NodeKind::Modifier))
@@ -718,7 +718,7 @@ void ModifyPanel::drawMaterial(EditorContext& context, SceneObject& object)
       _layer_index = static_cast<int>(layers.size()) - 1;
    }
 
-   // Adding a layer puts it above the selected one, like the Modifier List does for modifiers.
+   // Adding a layer puts it above the selected one, like Add modifier does for modifiers.
    if (ImGui::BeginCombo("##add_layer", ICON_FA_PLUS "  Add layer", ImGuiComboFlags_HeightLarge))
    {
       _materials.prepareThumbnails(context);
