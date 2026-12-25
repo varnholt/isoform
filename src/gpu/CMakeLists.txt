@@ -46,6 +46,8 @@ add_library(
     skeletonfit.h
     surfacesampler.cpp
     surfacesampler.h
+    texturepixels.cpp
+    texturepixels.h
     viewportcolors.h
     viewportrenderer.cpp
     viewportrenderer.h

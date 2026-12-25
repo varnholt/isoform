@@ -2,7 +2,6 @@
 
 #include <cmath>
 #include <cstdio>
-#include <fstream>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/vec4.hpp>
 
@@ -10,61 +9,6 @@
 
 namespace gpucheck
 {
-namespace
-{
-constexpr int bmp_header_size = 54;
-constexpr int bmp_info_size = 40;
-constexpr int bmp_bits_per_pixel = 24;
-constexpr int bmp_row_alignment = 4;
-
-void putLittleEndian(std::vector<unsigned char>& bytes, std::size_t offset, unsigned int value, int size)
-{
-   for (int i = 0; i < size; i++)
-   {
-      bytes[offset + static_cast<std::size_t>(i)] = static_cast<unsigned char>((value >> (8 * i)) & 0xFF);
-   }
-}
-}  // namespace
-
-bool writeBmp(const std::filesystem::path& path, int width, int height, const std::vector<unsigned char>& rgba)
-{
-   const auto row_size = ((width * 3) + bmp_row_alignment - 1) / bmp_row_alignment * bmp_row_alignment;
-   const auto image_size = row_size * height;
-   std::vector<unsigned char> bytes(static_cast<std::size_t>(bmp_header_size + image_size), 0);
-   bytes[0] = 'B';
-   bytes[1] = 'M';
-   putLittleEndian(bytes, 2, static_cast<unsigned int>(bytes.size()), 4);
-   putLittleEndian(bytes, 10, bmp_header_size, 4);
-   putLittleEndian(bytes, 14, bmp_info_size, 4);
-   putLittleEndian(bytes, 18, static_cast<unsigned int>(width), 4);
-   putLittleEndian(bytes, 22, static_cast<unsigned int>(height), 4);
-   putLittleEndian(bytes, 26, 1, 2);
-   putLittleEndian(bytes, 28, bmp_bits_per_pixel, 2);
-   putLittleEndian(bytes, 34, static_cast<unsigned int>(image_size), 4);
-   for (int y = 0; y < height; y++)
-   {
-      for (int x = 0; x < width; x++)
-      {
-         const auto source = static_cast<std::size_t>((y * width + x) * rgba_channels);
-         const auto target = static_cast<std::size_t>(bmp_header_size + y * row_size + x * 3);
-         bytes[target + 0] = rgba[source + 2];
-         bytes[target + 1] = rgba[source + 1];
-         bytes[target + 2] = rgba[source + 0];
-      }
-   }
-   std::ofstream file(path, std::ios::binary);
-   file.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-   return file.good();
-}
-
-std::vector<unsigned char> readTexture(unsigned int texture, int width, int height)
-{
-   std::vector<unsigned char> pixels(static_cast<std::size_t>(width * height * rgba_channels));
-   glPixelStorei(GL_PACK_ALIGNMENT, 1);
-   glGetTextureImage(texture, 0, GL_RGBA, GL_UNSIGNED_BYTE, static_cast<GLsizei>(pixels.size()), pixels.data());
-   return pixels;
-}
-
 const NodeType& requireType(const NodeLibrary& library, const char* id)
 {
    const auto* type = library.find(id);

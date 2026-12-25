@@ -43,9 +43,6 @@ struct CheckContext
    const std::filesystem::path& folder;
 };
 
-// writes bottom-up RGBA pixels (as OpenGL returns them) to a 24-bit BMP, which is stored bottom-up too
-bool writeBmp(const std::filesystem::path& path, int width, int height, const std::vector<unsigned char>& rgba);
-std::vector<unsigned char> readTexture(unsigned int texture, int width, int height);
 const NodeType& requireType(const NodeLibrary& library, const char* id);
 void setValue(NodeInstance& instance, const NodeType& type, const char* name, const glm::vec3& value);
 TestScene buildScene(const NodeLibrary& library);
