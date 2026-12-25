@@ -9,6 +9,10 @@
   (85 % to 200 %) and the accent colour. The choice is remembered, also in the
   browser page. The viewport's backdrop and grid follow the theme; renders and
   exports (STL, glTF, OBJ, Shadertoy) look the same whatever the theme.
+- Surface Noise has a Roughness setting and up to eight octaves, for dense,
+  rocky surfaces with fine grain on top of larger lumps. Scenes saved before
+  keep their look (roughness 0.5). The noise example is now one rock with
+  this kind of detail.
 
 ### Fixes
 

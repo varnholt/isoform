@@ -34,7 +34,7 @@ All of these are example scenes you can open, take apart and change. Each pictur
 <td width="25%"><a href="examples/glass_demo.isoform"><img src="docs/images/showcase_glass_demo.png" alt="A glass dome on a wooden base"></a><br><b>Glass</b>: a glass dome over a cube on a wooden stand</td>
 <td width="25%"><a href="examples/sculpt_stone.isoform"><img src="docs/images/showcase_sculpt_stone.png" alt="A carved stone"></a><br><b>Sculpt</b>: a leaf carved into a stone with the sculpt brushes</td>
 <td width="25%"><a href="examples/pokeball.isoform"><img src="docs/images/showcase_pokeball.png" alt="A red and white ball"></a><br><b>Ball</b>: a glossy shell, a black band and a button</td>
-<td width="25%"><a href="examples/noise_demo.isoform"><img src="docs/images/showcase_noise_demo.png" alt="Three spheres with surface noise"></a><br><b>Surface noise</b>: value noise, gradient noise and cells</td>
+<td width="25%"><a href="examples/noise_demo.isoform"><img src="docs/images/showcase_noise_demo.png" alt="A sphere covered in dense, rocky surface noise"></a><br><b>Surface noise</b>: a rock from eight octaves of gradient noise</td>
 </tr>
 </table>
 
@@ -187,10 +187,12 @@ The pictures are drawn by `tools/make_matcaps.py`.
 
 **Surface noise.** The Surface Noise modifier moves a surface in and out by 3D noise, for skin, stone or
 cast textures without modelling them. Choose value, gradient or cell noise, a scale (the size of one noise
-cell) and a strength in millimetres, up to six octaves of finer detail and a seed. A negative strength
-turns bumps into dents. `examples/noise_demo.isoform` shows the three kinds.
+cell) and a strength in millimetres, up to eight octaves of finer detail, a roughness and a seed. Roughness
+sets how strong each finer octave is: 0.5 gives soft bumps, around 0.6 a dense, rocky surface with fine
+grain on top of larger lumps. A negative strength turns bumps into dents. `examples/noise_demo.isoform`
+is a rock made this way: gradient noise, eight octaves, roughness 0.62.
 
-![Value, gradient and cell noise on three spheres](docs/images/surface_noise.png)
+![A sphere covered in dense, rocky gradient noise](docs/images/surface_noise.png)
 
 **Light the scene.** The Lights section of the Create panel adds a Sun, an Omni or a Spot, named
 after the standard lights of 3ds Max. A new light starts above the middle of the view and shines
