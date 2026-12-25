@@ -38,6 +38,16 @@ add_test(
         ${CMAKE_CURRENT_BINARY_DIR}/cli_render_frame --views three_quarter --size 48 --yaw 40
         --pitch 15 --frame -80,-80,-20,80,80,80)
 
+# Renders a scene whose only keys open a spot light, at two times; fails when both pictures are the
+# same.
+add_test(
+    NAME cli_render_keyed_light
+    COMMAND
+        ${CMAKE_COMMAND} -DCLI=$<TARGET_FILE:isoform_cli>
+        -DSCENE=${PROJECT_SOURCE_DIR}/examples/stage_light.isoform
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cli_render_keyed_light -P
+        ${CMAKE_CURRENT_SOURCE_DIR}/keyed_light_render.cmake)
+
 # Draws the render-cost heat map; fails when the cost view's shader does not compile, as when the
 # GPU clock's #extension line no longer comes first (#228).
 add_test(NAME cli_render_cost

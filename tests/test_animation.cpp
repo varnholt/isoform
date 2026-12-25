@@ -139,8 +139,10 @@ TEST_CASE(lightsMaterialsAndSwitchesCanBeAnimated)
    const auto library = embeddedLibrary();
    Scene scene;
    const int ball = scene.insert(scene.makeShape(*library.find("sphere"), *library.find("union")), root_id, 0);
-   scene.find(ball)->material = {basicMaterial(library, {1, 0, 0}, 0.5f, 0.0f)};
-   const int lamp = scene.insert(scene.makeLight(LightType::Point), root_id, 1);
+   MaterialLayer rust = basicMaterial(library, {0.5f, 0.2f, 0.1f}, 0.9f, 0.0f);
+   rust.mask = NodeInstance::fromType(*library.find("cavities"));
+   scene.find(ball)->material = {basicMaterial(library, {1, 0, 0}, 0.5f, 0.0f), rust};
+   const int lamp = scene.insert(scene.makeLight(LightType::Spot), root_id, 1);
    Animation& animation = scene.animation;
    animation::setKey(animation, ball, "material.0.color", 0.0f, {1, 0, 0}, Interpolation::Linear);
    animation::setKey(animation, ball, "material.0.color", 2.0f, {0, 0, 1}, Interpolation::Linear);
@@ -149,6 +151,12 @@ TEST_CASE(lightsMaterialsAndSwitchesCanBeAnimated)
    animation::setKey(animation, lamp, "position", 0.0f, {0, 0, 50}, Interpolation::Linear);
    animation::setKey(animation, lamp, "position", 2.0f, {50, 0, 50}, Interpolation::Linear);
    animation::setKey(animation, lamp, "light.color", 2.0f, glm::vec3(0.0f), Interpolation::Linear);
+   animation::setKey(animation, lamp, "light.intensity", 0.0f, glm::vec3(1.0f), Interpolation::Linear);
+   animation::setKey(animation, lamp, "light.intensity", 2.0f, glm::vec3(3.0f), Interpolation::Linear);
+   animation::setKey(animation, lamp, "light.hotspot", 2.0f, glm::vec3(80.0f), Interpolation::Linear);
+   animation::setKey(animation, ball, "material.1.amount", 0.0f, glm::vec3(0.0f), Interpolation::Linear);
+   animation::setKey(animation, ball, "material.1.amount", 2.0f, glm::vec3(2.0f), Interpolation::Linear);
+   animation::setKey(animation, ball, "material.1.mask.width", 2.0f, glm::vec3(8.0f), Interpolation::Linear);
 
    animation::apply(scene, library, 1.5f);
    SceneObject& object = *scene.find(ball);
@@ -156,6 +164,11 @@ TEST_CASE(lightsMaterialsAndSwitchesCanBeAnimated)
    CHECK(animation::targetValue(object, "shape.base_to_pivot", library)->x == 1.0f);  // on from halfway
    CHECK(near(scene.find(lamp)->light.color, glm::vec3(0.0f)));
    CHECK(animation::checkTarget(scene, library, lamp, "light.color").empty());
+   const Light& light = scene.find(lamp)->light;
+   CHECK(std::abs(light.intensity - 2.5f) < 1e-4f);
+   CHECK(light.falloff_degrees > light.hotspot_degrees);  // the cone stays whole when the hotspot grows past it
+   CHECK(object.material[1].amount == 1.0f);              // held at full cover
+   CHECK(object.material[1].mask.values[0].x == 8.0f);
 
    dumpForValidation("animated_lights_shadertoy.glsl", exportShadertoy(scene, library, ShadertoyOptions{}));
 }

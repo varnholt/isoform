@@ -160,6 +160,8 @@ private:
    /// \brief in animated code: animateLights(), which moves the lights that tracks drive (their own transform, a group's
    /// around them, or their colour) to the scene time; empty when every light stands still.
    std::string animateLightsCode(const std::vector<CollectedLight>& lights);
+   /// \brief the lines of animateLights() that set a light's keyed intensity, range, softness and spot cone.
+   std::string animateLightNumbersCode(const CollectedLight& light, const std::string& at);
 
    /// \brief returns the helpers that read point lists: from P[] in Live mode, from a constant array in Baked mode.
    std::string pointListCode() const;

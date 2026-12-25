@@ -178,6 +178,7 @@ std::string SceneCodeBuilder::animateLightsCode(const std::vector<CollectedLight
       {
          body += at + "color = max(" + *color + ", vec3(0.0));\n";
       }
+      body += animateLightNumbersCode(light, at);
    }
    if (body.empty())
    {
@@ -185,6 +186,38 @@ std::string SceneCodeBuilder::animateLightsCode(const std::vector<CollectedLight
    }
    _animated_lights = true;
    return "void animateLights()\n{\n" + body + "}\n\n";
+}
+
+std::string SceneCodeBuilder::animateLightNumbersCode(const CollectedLight& light, const std::string& at)
+{
+   // the limits of clampLight(), which the editor applies to the keyed values
+   const auto light_id = light.chain.back()->id;
+   const auto number = [&](const char* target) { return trackValue(light_id, target); };
+   std::string body;
+   if (const auto intensity = number("light.intensity"))
+   {
+      body += at + "intensity = max(" + *intensity + ".x, 0.0);\n";
+   }
+   if (const auto range = number("light.range"))
+   {
+      body += at + "range = max(" + *range + ".x, 0.001);\n";
+   }
+   if (const auto softness = number("light.softness"))
+   {
+      body += at + "softness = max(" + *softness + ".x, 1.0);\n";
+   }
+   const auto hotspot = number("light.hotspot");
+   const auto falloff = number("light.falloff");
+   if (hotspot || falloff)
+   {
+      const auto hotspot_degrees = hotspot ? (*hotspot + ".x") : floatLiteral(light.light.hotspot_degrees);
+      const auto falloff_degrees = falloff ? (*falloff + ".x") : floatLiteral(light.light.falloff_degrees);
+      body += "   {\n      float hotspot = clamp(" + hotspot_degrees + ", 0.0, " + floatLiteral(Light::max_hotspot_degrees) + ");\n";
+      body += "      float falloff = clamp(" + falloff_degrees + ", hotspot + 0.1, " + floatLiteral(Light::max_falloff_degrees) + ");\n";
+      body += "   " + at + "cos_hotspot = cos(radians(hotspot));\n";
+      body += "   " + at + "cos_falloff = cos(radians(falloff));\n   }\n";
+   }
+   return body;
 }
 
 }  // namespace scenecode
