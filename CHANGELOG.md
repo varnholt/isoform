@@ -12,6 +12,10 @@
 
 ### Fixes
 
+- The toolbar's view buttons are all icons now, in the same order as the View
+  menu (Perspective, Top, Bottom, Front, Left); the name shows in the tooltip.
+  Before, Perspective was an icon and the other four were words in a
+  different order.
 - On Linux the editor keeps its settings, window layout and own nodes next to
   the program, as on Windows, instead of in whichever folder it was started
   from. Settings saved in another folder before are not picked up.
