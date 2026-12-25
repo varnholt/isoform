@@ -18,7 +18,6 @@ namespace
 {
 constexpr float button_height = 58.0f;
 constexpr float icon_scale = 1.45f;
-constexpr float active_mode_alpha = 0.35f;
 constexpr float hover_outline_alpha = 0.6f;
 
 std::string tooltipFor(const NodeType& type, bool drag_placement)
@@ -97,26 +96,27 @@ bool tileButton(const char* id, const char* icon, const std::string& name, float
 
 BooleanMode CreatePanel::drawModeToggle()
 {
+   // Laid out like the Operation buttons of the Modify panel: a label line, then three buttons of equal width.
    ImGui::AlignTextToFramePadding();
    ImGui::TextUnformatted("Mode");
-   for (const BooleanMode mode : {BooleanMode::Union, BooleanMode::Subtract, BooleanMode::Intersect})
-   {
-      ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
-      const bool active = (_create_mode == mode);
-      const ImVec4 tint = widgets::modeColor(mode);
-      ImGui::PushStyleColor(ImGuiCol_Button, active ? ImVec4{tint.x, tint.y, tint.z, active_mode_alpha} : theme::colors().field_background);
-      ImGui::PushStyleColor(ImGuiCol_Text, active ? theme::colors().text : theme::colors().text_dim);
-      if (ImGui::Button(widgets::modeName(mode)))
-      {
-         _create_mode = mode;
-      }
-      ImGui::PopStyleColor(2);
-   }
    ImGui::SameLine();
    ImGui::TextDisabled(ICON_FA_CIRCLE_INFO);
    widgets::tooltip(
       "How new shapes combine with what is already there.\nAlt+click a shape: Subtract once\nCtrl+click a shape: Intersect once"
    );
+   const float spacing = ImGui::GetStyle().ItemInnerSpacing.x;
+   const float width = (ImGui::GetContentRegionAvail().x - 2.0f * spacing) / 3.0f;
+   for (const BooleanMode mode : {BooleanMode::Union, BooleanMode::Subtract, BooleanMode::Intersect})
+   {
+      if (mode != BooleanMode::Union)
+      {
+         ImGui::SameLine(0, spacing);
+      }
+      if (widgets::modeButton(mode, _create_mode == mode, width))
+      {
+         _create_mode = mode;
+      }
+   }
 
    // Holding Alt or Ctrl overrides the toggle for one click, as the tooltips say.
    const ImGuiIO& io = ImGui::GetIO();
