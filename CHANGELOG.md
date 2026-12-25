@@ -22,6 +22,9 @@
   example now downloads it. Before, it was written into the page and never
   reached you. File > Open Recent is hidden in the browser, whose files are
   gone after a reload.
+- On Linux the editor keeps its settings, window layout and own nodes next to
+  the program, as on Windows, instead of in whichever folder it was started
+  from. Settings saved in another folder before are not picked up.
 - The browser page shows the example after about 3 seconds instead of 12 or
   more. A quick draft of the scene is drawn while the full viewport shader is
   still being compiled, which takes about 10 seconds in Chrome on Windows
@@ -40,6 +43,9 @@
   part of every group. In the browser the viewport shades only the first
   surface a ray meets, so its graphics program no longer crashes the browser's
   GPU process, and the scene now shows in the viewport instead of a black area.
+- The viewport's view menu (the [ Perspective ] label) uses the same words,
+  icons and shortcuts as the View menu: "Grid" instead of "Show Grid", and
+  Zoom Extents shows its Z shortcut.
 - The Modify panel's hint for a shape without material wraps instead of
   running past the panel edge, and the Print checks box lines up its two
   values and drops a note meant for developers.
