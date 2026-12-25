@@ -28,7 +28,7 @@ Look material(SurfaceInfo info)
    // metres in the tunnel's own frame: x across, y up, z along
    float along = travel * 0.001;
    vec3 q = vec3(-info.position.x, info.position.z, -info.position.y) * 0.001 + vec3(lane * 0.001, 0.0, along);
-   q.x += (sin(along * 0.012) - sin(q.z * 0.012)) * 6.0;
+   q.x += (sin(along * 0.012) - sin(q.z * 0.012)) * 6.0 + 0.072 * cos(along * 0.012) * (q.z - along);
    float grime = sootyConcreteFbm(q.zy * vec2(0.6, 1.7) + q.x * 0.3);
    return Look(vec3(0.33, 0.31, 0.29) * (0.55 + 0.6 * grime) * 0.22, 0.6, 0.0, vec3(0.0), 0.0);
 }

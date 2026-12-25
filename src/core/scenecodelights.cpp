@@ -240,7 +240,7 @@ std::string SceneCodeBuilder::lampCode(const SceneObject& root)
       {
          return;
       }
-      const auto* type = resolve(object, object.shape, NodeKind::Primitive);
+      const auto* type = _library.find(object.shape.type_id);  // problems with it are reported where the shape is drawn
       if ((type == nullptr) || !type->has_lamp)
       {
          return;

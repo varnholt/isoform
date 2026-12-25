@@ -38,7 +38,8 @@ public:
    /// \param wait false: when the program for this scene code is still compiling in the background, returns false
    /// with an empty error at once; call again later
    /// \return false with a message when the scene code does not compile for the bake
-   bool bake(const GeneratedScene& scene, const Bounds& box, bool wait, std::string& error);
+   /// \param endless the scene goes on outside the box, so rays compute it there
+   bool bake(const GeneratedScene& scene, const Bounds& box, bool wait, std::string& error, bool endless = false);
 
    /// \brief forgets the stored field; shaders compute the scene everywhere again.
    void clear();

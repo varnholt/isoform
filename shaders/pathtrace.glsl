@@ -18,6 +18,15 @@ uniform int u_resolve;  // 1: turns the light added up so far into the picture's
 layout(binding = 0) uniform sampler2D u_light;
 uniform float u_firefly_limit;  // a single path is never brighter than this, which removes stray bright dots
 
+uniform vec3 u_eye;
+uniform vec2 u_lens;  // x: radius of the opening, y: distance that is in focus, millimetres; radius 0 keeps all sharp
+
+const int MAX_PANES = 4;  // glass does not count as a bounce until this many
+const float ROUGH = 0.55;
+const int MAX_FLARES = 8;
+uniform int u_flare_count;
+uniform vec4 u_flares[2 * MAX_FLARES];  // place in the picture (-1..1 up, x in the same unit), then colour and strength
+
 const float PI_PATH = 3.14159265;
 
 // what a path meets outside the scene: the picture's backdrop when seen straight on or through glass, afterwards the
@@ -28,6 +37,46 @@ vec3 surroundings(vec3 rd, bool seen_directly)
 }
 
 uint random_state;
+
+// The smallest detail worth finding, millimetres: about a tenth of a pixel at the first surface the path meets. The live
+// view looks far closer than that, which costs most of the time on large scenes and shows nothing more.
+float path_detail = 0.001;
+
+const int PATH_MAX_STEPS = 160;
+const float PATH_DETAIL_FRACTION = 0.0001;     // of the distance to the first surface
+const float PATH_TOLERANCE_FRACTION = 0.0006;  // of the distance travelled since the last surface
+
+float pathMarch(vec3 ro, vec3 rd, float t_min, float t_max)
+{
+   float t = t_min;
+   for (int i = SHADING_ZERO; i < PATH_MAX_STEPS; i++)
+   {
+      float d = marchDistance(ro + rd * t);
+      if (d < path_detail + PATH_TOLERANCE_FRACTION * t)
+      {
+         return t;
+      }
+      t += d * 0.9;
+      if (t > t_max)
+      {
+         return -1.0;
+      }
+   }
+   // a ray that grazes a surface runs out of steps close to it
+   return t;
+}
+
+vec3 pathNormal(vec3 p)
+{
+   float e = 3.0 * path_detail;
+   vec3 n = vec3(0.0);
+   for (int i = SHADING_ZERO; i < 4; i++)
+   {
+      vec3 k = 2.0 * vec3(((i + 3) >> 1) & 1, (i >> 1) & 1, i & 1) - 1.0;
+      n += k * map(p + k * e);
+   }
+   return normalize(n);
+}
 
 // PCG hash, a new well-mixed number per call
 float random()
@@ -43,6 +92,13 @@ void seedRandom(uvec2 pixel, uint pass)
    random();
    random_state += pass * 2654435769u;
    random();
+}
+
+// Far away a ray stops centimetres before the surface, where masked material layers no longer count (layer_reach_mm in
+// scenecodelooks.cpp), so the look is taken from the surface itself.
+Surface surfaceAt(vec3 p, vec3 n)
+{
+   return mapSurface(p - n * map(p));
 }
 
 mat3 basisAround(vec3 n)
@@ -87,7 +143,7 @@ vec3 lampLight(vec3 p, vec3 n, float start)
          continue;
       }
       float reach = (lamp.type == 0) ? 1.0e6 : length(lamp.position - p);
-      if (!lamp.cast_shadows || (raymarch(p, to_light, start, reach) < 0.0))
+      if (!lamp.cast_shadows || (pathMarch(p, to_light, start, reach) < 0.0))
       {
          light += lamp.color * lamp.intensity * attenuation * facing;
       }
@@ -111,13 +167,13 @@ vec3 glowLight(vec3 p, vec3 n, float start)
    {
       return vec3(0.0);
    }
-   float t = raymarch(p, to_lamp, start, distance + 5.0);
+   float t = pathMarch(p, to_lamp, start, distance + 5.0);
    if ((t < 0.0) || (t < distance - 20.0))
    {
       return vec3(0.0);
    }
    surface_normal = lamp_normal;
-   return mapSurface(p + to_lamp * t).emission * facing * area / (PI_PATH * distance * distance);
+   return surfaceAt(p + to_lamp * t, lamp_normal).emission * facing * area / (PI_PATH * distance * distance);
 }
 #endif
 
@@ -127,10 +183,12 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
    vec3 share = vec3(1.0);  // how much of what is found next reaches the eye
    float t_min = 0.0;
    bool seen_directly = true;
+   int panes = 0;
+   float brightest = 1.0e6;  // light met after a blurred reflection counts as at most this bright, or it leaves dots
    bool lamps_asked = false;  // the last bounce already asked the glowing shapes for their light
    for (int bounce = 0; bounce <= u_bounces; bounce++)
    {
-      float t = raymarch(ro, rd, t_min, t_max);
+      float t = pathMarch(ro, rd, t_min, t_max);
       if (u_haze.a > 0.0)
       {
          float clear = (t < 0.0) ? 0.0 : exp(-t * u_haze.a);
@@ -143,9 +201,13 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
          break;
       }
       vec3 p = ro + rd * t;
-      vec3 n = sceneNormal(p, t);
+      if (bounce == 0)
+      {
+         path_detail = max(PATH_DETAIL_FRACTION * t, 0.0001);
+      }
+      vec3 n = pathNormal(p);
       surface_normal = n;
-      Surface surface = mapSurface(p);
+      Surface surface = surfaceAt(p, n);
       bool counted = false;
 #ifdef SCENE_HAS_LAMPS
       counted = lamps_asked && any(greaterThan(surface.emission, vec3(0.0))) && isSceneLamp(surface.object_id);
@@ -153,10 +215,10 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
       lamps_asked = false;
       if (!counted)
       {
-         light += share * surface.emission;
+         light += share * min(surface.emission, vec3(brightest));
       }
       n = (dot(n, rd) > 0.0) ? -n : n;
-      float start = shadowStart(hitTolerance(t));
+      float start = 6.0 * path_detail;
 
       // a mirror-like coat over the body colour; metals have only the coat, in their own colour
       vec3 facet = facetNormal(n, surface.roughness);
@@ -176,6 +238,7 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
          }
          share *= coat / coat_chance;
          rd = mirrored;
+         brightest = (surface.roughness > ROUGH) ? (0.4 * u_firefly_limit) : 1.0e6;
       }
       else
       {
@@ -183,9 +246,21 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
          share *= surface.color;
          if (random() < surface.transmission)
          {
-            // thin glass: straight on through, tinted; start past this surface
-            ro = p;
-            t_min = start;
+            // thin glass: straight on through, tinted once for the whole pane, so walk to its far side
+            float inside = start;
+            for (int i = SHADING_ZERO; i < 24; i++)
+            {
+               float d = map(p + rd * inside);
+               if (d > 2.0 * path_detail)
+               {
+                  break;
+               }
+               inside += max(-d, 2.0 * path_detail);
+            }
+            ro = p + rd * inside;
+            t_min = 0.0;
+            bounce -= (panes < MAX_PANES) ? 1 : 0;
+            panes++;
             continue;
          }
          light += share * lampLight(p, n, start);
@@ -194,6 +269,7 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
          lamps_asked = true;
 #endif
          rd = diffuseDirection(n);
+         brightest = u_firefly_limit;
       }
       ro = p;
       t_min = start;
@@ -214,6 +290,20 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
    return light;
 }
 
+// a bright light seen straight on: a glow, a streak across the picture and ghosts mirrored through its centre
+vec3 lensFlare(vec2 at, vec2 light, vec4 color)
+{
+   vec2 d = at - light;
+   float r2 = dot(d, d);
+   vec3 flare = color.rgb * (0.006 / (r2 + 0.004) + 0.10 * exp(-abs(d.y) * 170.0) * exp(-abs(d.x) * 1.6) * vec3(0.5, 0.8, 1.6));
+   for (float i = 0.0; i < 5.0; i++)
+   {
+      float a = length(at + light * (i * 0.45 - 0.5));
+      flare += color.rgb * 0.010 * smoothstep(0.06 + 0.05 * i, 0.05 + 0.045 * i, a) * (vec3(0.6) + 0.4 * cos(i * 2.0 + vec3(0.0, 2.0, 4.0)));
+   }
+   return flare * color.a;
+}
+
 void main()
 {
    if (u_resolve != 0)
@@ -230,7 +320,25 @@ void main()
    vec4 far_point = u_inverse_view_projection * vec4(ndc, 1.0, 1.0);
    vec3 ro = near_point.xyz / near_point.w;
    vec3 ray = far_point.xyz / far_point.w - ro;
-   vec3 light = followPath(ro, normalize(ray), length(ray));
+   vec3 rd = normalize(ray);
+   if (u_lens.x > 0.0)
+   {
+      // through a random point of the lens, aimed at the point of the plane in focus that the pixel shows
+      vec4 middle = u_inverse_view_projection * vec4(0.0, 0.0, 1.0, 1.0);
+      vec3 forward = normalize(middle.xyz / middle.w - u_eye);
+      vec3 sharp = u_eye + rd * (u_lens.y / dot(rd, forward));
+      float angle = 2.0 * PI_PATH * random();
+      mat3 lens = basisAround(forward);
+      ro = u_eye + (lens[0] * cos(angle) + lens[1] * sin(angle)) * sqrt(random()) * u_lens.x;
+      rd = normalize(sharp - ro);
+   }
+   path_detail = 0.001;
+   vec3 light = followPath(ro, rd, length(ray));
+   vec2 at = ndc * vec2(u_resolution.x / u_resolution.y, 1.0);
+   for (int i = 0; i < u_flare_count; i++)
+   {
+      light += lensFlare(at, u_flares[2 * i].xy, u_flares[2 * i + 1]);
+   }
    // a broken path (NaN or infinite) is left out instead of spoiling the pixel for good
    bool sound = !any(isnan(light)) && !any(isinf(light));
    out_light = sound ? vec4(min(light, vec3(u_firefly_limit)), 1.0) : vec4(0.0);

@@ -254,7 +254,7 @@ bool DistanceBake::initialize(std::string& error)
    return true;
 }
 
-bool DistanceBake::bake(const GeneratedScene& scene, const Bounds& box, bool wait, std::string& error)
+bool DistanceBake::bake(const GeneratedScene& scene, const Bounds& box, bool wait, std::string& error, bool endless)
 {
    const auto start = std::chrono::steady_clock::now();
    const auto* program = _impl->prepare(scene, wait, error);
@@ -376,7 +376,9 @@ bool DistanceBake::bake(const GeneratedScene& scene, const Bounds& box, bool wai
    block.origin_cell = {grid.origin.x, grid.origin.y, grid.origin.z, grid.cell_size};
    block.cells = {grid.cells.x, grid.cells.y, grid.cells.z, 1};
    block.atlas_bricks = {slots_per_axis.x, slots_per_axis.y, slots_per_axis.z, 0};
-   block.limits = {band_spacings * spacing, error_spacings * spacing, grid.cell_size * static_cast<float>(margin_cells), 0.0f};
+   block.limits = {
+      band_spacings * spacing, error_spacings * spacing, grid.cell_size * static_cast<float>(margin_cells), endless ? 1.0f : 0.0f
+   };
    glNamedBufferData(_impl->block_buffer, sizeof(block), &block, GL_DYNAMIC_DRAW);
 
    _impl->statistics.sample_spacing_mm = spacing;

@@ -28,7 +28,7 @@ Look material(SurfaceInfo info)
    // metres in the tunnel's own frame: x across, y up, z along
    float along = travel * 0.001;
    vec3 q = vec3(-info.position.x, info.position.z, -info.position.y) * 0.001 + vec3(lane * 0.001, 0.0, along);
-   q.x += (sin(along * 0.012) - sin(q.z * 0.012)) * 6.0;
+   q.x += (sin(along * 0.012) - sin(q.z * 0.012)) * 6.0 + 0.072 * cos(along * 0.012) * (q.z - along);
    float grime = tunnelPanelsFbm(q.zy * vec2(0.6, 1.7) + q.x * 0.3);
    vec3 paint = mix(vec3(0.50, 0.50, 0.49), vec3(0.42, 0.28, 0.035), step(0.68, fract(q.z / 11.0)));
    vec3 color = paint * (0.12 + 0.75 * grime) * (0.75 + 0.25 * sin(q.y * 70.0) * sin(q.z * 60.0)) * smoothstep(-0.6, 1.2, q.y);

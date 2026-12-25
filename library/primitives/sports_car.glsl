@@ -2,17 +2,15 @@
 // @name Sports Car
 // @category Showcase
 // @order 1100
-// @param part float count 0 choices="Paint|Black trim|Windows|Rims|Metal|Tyres|Rear lights|Headlights|Lamp glass|Calipers|Interior|Seats|Number plate" label="Part"
 // @param spin float angle 0 label="Wheel turn"
-// A sports car at real size (4.8 m long), standing on the XY plane with its nose towards -Y. Every part is a shape of its
-// own, so each can have its own material: put one Sports Car per part at the same place. They share one calculation
-// per point, so thirteen parts cost about as much as one.
+// A sports car at real size (4.8 m long), standing on the XY plane with its nose towards -Y. The Part mask gives each
+// part its own material: 1 paint, 2 black trim, 3 windows, 4 rims, 5 metal, 6 tyres, 7 rear lights, 8 headlights, 9 lamp
+// glass, 10 calipers, 11 interior, 12 seats, 13 number plate, 14 reflectors, 15 brake discs, 16 screen.
 const float CAR_ROOF[13]=float[](.88,.975,1.075,1.19,1.28,1.32,1.325,1.265,1.12,.93,.76,.6,.4);
 const float CAR_DECK[13]=float[](.965,.985,.95,.90,.88,.88,.88,.88,.89,.875,.79,.67,.50);
 const float CAR_SHOULDER[13]=float[](.66,.875,.985,1.01,.955,.90,.88,.875,.90,.955,.92,.785,.57);
-const int CAR_PARTS=13;
-float carPart[13];
-vec4 carKey=vec4(1e9);
+float car_distance;
+int car_part;
 
 float carMax(float a,float b,float k){float h=max(k-abs(a-b),0.)/k;return max(a,b)+h*h*k*.25;}
 float carBox(vec3 p,vec3 b){p=abs(p)-b;return length(max(p,0.))+min(max(p.x,max(p.y,p.z)),0.);}
@@ -27,26 +25,24 @@ int carGroup(int m)
    if (m == 19) return 2;
    if (m == 5) return 3;
    if (m == 10) return 4;
-   if (m == 21) return 4;
+   if (m == 21) return 14;
    if (m == 15) return 5;
    if (m == 7) return 6;
-   if (m == 14) return 6;
+   if (m == 14) return 13;
    if (m == 8) return 7;
    if (m == 13) return 8;
    if (m == 16) return 9;
    if (m == 17) return 10;
-   if (m == 20) return 10;
+   if (m == 20) return 15;
    if (m == 18) return 11;
    if (m == 12) return 12;
    return 0;
 }
-void carAdd(float d,int m){int k=carGroup(m);carPart[k]=min(carPart[k],d);}
-// The body changes its part along the surface. The other parts lie deeper there, below every groove.
-void carBody(float d,int m){for(int k=0;k<CAR_PARTS;k++)if(k!=3&&k!=5&&k!=9&&k!=11&&k!=12)carPart[k]=min(carPart[k],d+(k==carGroup(m)?0.:.06));}
+void carAdd(float d,int m){if(d<car_distance){car_distance=d;car_part=carGroup(m);}}
 
 void carEvaluate(vec3 p, float turn)
 {
-   for(int k=0;k<CAR_PARTS;k++)carPart[k]=1e3;           // origin on the road under the middle, +z is forward
+   car_distance=1e3;car_part=0;           // origin on the road under the middle, +z is forward
   float sx=p.x,gl=1.;p.x=abs(p.x);
   float z=p.z,x=p.x,y=p.y,d=1e9,e,g,f=clamp((z+2.4)/.4,.5,11.5);
   int I=int(clamp(f,1.,10.)),m=2;f-=float(I);
@@ -136,7 +132,7 @@ void carEvaluate(vec3 p, float turn)
     e=max(max(x-.70,.30-y),abs(z+.18)-1.12);
     int inner=-e>b?17:2;b=max(b,-e);
     if(g<b)b=g,inner=3;
-    carBody(b*.65,inner==2?m:inner);
+    carAdd(b*.65,inner==2?m:inner);
     carAdd(max(max(abs(skin+.005)-.003,gl),.78-y),19);
     vec3 v=vec3(x-.37,y,z);
     float back=z+.40+.32*(y-.6);                                         // the seats lean back
@@ -206,6 +202,7 @@ float sdf(vec3 p)
    vec3 q=vec3(-p.x,p.z,-p.y)*.001;
    float box=carBox(q-vec3(0,.66,0),vec3(1.12,.70,2.5));
    if(box>.4)return box*1000.;
-   if(carKey!=vec4(q,spin)){carKey=vec4(q,spin);carEvaluate(q,spin);}
-   return carPart[int(part+.5)]*1000.;
+   carEvaluate(q,spin);
+   surface_part=float(car_part+1);
+   return car_distance*1000.;
 }

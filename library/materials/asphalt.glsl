@@ -29,7 +29,7 @@ Look material(SurfaceInfo info)
    // metres in the tunnel's own frame: x across, y up, z along
    float along = travel * 0.001;
    vec3 q = vec3(-info.position.x, info.position.z, -info.position.y) * 0.001 + vec3(lane * 0.001, 0.0, along);
-   q.x += (sin(along * 0.012) - sin(q.z * 0.012)) * 6.0;
+   q.x += (sin(along * 0.012) - sin(q.z * 0.012)) * 6.0 + 0.072 * cos(along * 0.012) * (q.z - along);
    float grain = asphaltNoise(q.xz * 90.0);
    float wear = asphaltFbm(q.xz * vec2(1.6, 0.12));
    float x = abs(q.x);

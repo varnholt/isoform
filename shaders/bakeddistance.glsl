@@ -19,7 +19,8 @@ layout(std140, binding = 4) uniform BakedDistanceField
    ivec4 bake_cells;          // xyz coarse cells, w 1 when the store is filled and may be used
    ivec4 bake_atlas_bricks;   // xyz brick slots along each atlas axis
    vec4 bake_limits;          // x band: closer than this map() is computed; y error: how far a stored value may be off;
-                              // z margin: the least distance anywhere outside the coarse grid; w unused
+                              // z margin: the least distance anywhere outside the coarse grid; w 1 when the
+                              // scene goes on outside the grid (ground planes, endless tunnels), where nothing is known
 };
 
 layout(binding = 13) uniform sampler3D bake_atlas;    // bricks of 9^3 samples, filtered
@@ -78,10 +79,16 @@ float bakedDistance(vec3 p)
    return bakedDistance(p, measured);
 }
 
+bool outsideBake(vec3 p)
+{
+   vec3 grid = (p - bake_origin_cell.xyz) / bake_origin_cell.w;
+   return any(lessThan(grid, vec3(0.0))) || any(greaterThanEqual(grid, vec3(bake_cells.xyz)));
+}
+
 bool storedMarchDistance(vec3 p, out float d)
 {
    d = 0.0;
-   if (!bakeEnabled())
+   if (!bakeEnabled() || ((bake_limits.w != 0.0) && outsideBake(p)))
    {
       return false;
    }
