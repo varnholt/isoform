@@ -10,6 +10,7 @@
 
 #include <algorithm>
 
+#include "core/filepaths.h"
 #include "core/scenejson.h"
 #include "editor/defaultscene.h"
 #include "editor/filedialog.h"
@@ -39,12 +40,6 @@ constexpr float right_width_min = 320.0f;
 constexpr float right_width_max = 460.0f;
 // Ask the file system about the open scene twice a second: often enough for a person, cheap for the disk.
 constexpr int watch_every_frames = 30;
-
-std::string utf8(const std::filesystem::path& path)
-{
-   const std::u8string text = path.u8string();
-   return {text.begin(), text.end()};
-}
 
 std::optional<std::filesystem::file_time_type> lastWriteTime(const std::filesystem::path& path)
 {
@@ -80,7 +75,7 @@ Editor::Editor() : _context{_document, _library, _settings, _commands, _log}
    {
       _log.add(LogWindow::Level::Error, message);
    }
-   _log.add(LogWindow::Level::Info, "User nodes are read from " + utf8(user_nodes));
+   _log.add(LogWindow::Level::Info, "User nodes are read from " + pathToUtf8(user_nodes));
 
    _document.reset(first_start ? makeDefaultScene(_library) : Scene(), {});
    _context.focus_point = [this]() { return _viewport.focusPoint(); };
@@ -634,7 +629,7 @@ void Editor::drawUnsavedChangesPrompt()
    {
       return;
    }
-   const std::string name = _document.path().empty() ? std::string(untitled_name) : utf8(_document.path().filename());
+   const std::string name = _document.path().empty() ? std::string(untitled_name) : pathToUtf8(_document.path().filename());
    ImGui::Text("Save the changes to %s first?", name.c_str());
    ImGui::TextDisabled("Without saving, the changes are lost.");
    ImGui::Spacing();
@@ -699,7 +694,7 @@ void Editor::openScene(const std::filesystem::path& path)
    std::string error;
    if (!loadScene(path, _library, scene, error))
    {
-      _log.add(LogWindow::Level::Error, "Could not open " + utf8(path) + ": " + error);
+      _log.add(LogWindow::Level::Error, "Could not open " + pathToUtf8(path) + ": " + error);
       return;
    }
    _document.reset(scene, path);
@@ -733,11 +728,11 @@ void Editor::reloadSceneIfChanged()
    std::string error;
    if (!loadScene(path, _library, scene, error))
    {
-      _log.add(LogWindow::Level::Error, "Could not reload " + utf8(path) + ": " + error);
+      _log.add(LogWindow::Level::Error, "Could not reload " + pathToUtf8(path) + ": " + error);
       return;
    }
    _document.reset(scene, path);
-   _log.add(LogWindow::Level::Info, "Reloaded " + utf8(path) + ", the file changed on disk");
+   _log.add(LogWindow::Level::Info, "Reloaded " + pathToUtf8(path) + ", the file changed on disk");
 }
 
 bool Editor::saveScene(bool choose_path)
@@ -760,7 +755,7 @@ bool Editor::saveScene(bool choose_path)
    std::string error;
    if (!::saveScene(path, _document.scene(), _library, error))
    {
-      _log.add(LogWindow::Level::Error, "Could not save " + utf8(path) + ": " + error);
+      _log.add(LogWindow::Level::Error, "Could not save " + pathToUtf8(path) + ": " + error);
       return false;
    }
    _document.markSaved(path);
@@ -787,7 +782,7 @@ std::optional<std::filesystem::path> Editor::saveSceneCopy(const std::filesystem
 
 void Editor::updateTitle()
 {
-   const std::string name = _document.path().empty() ? std::string(untitled_name) : utf8(_document.path().filename());
+   const std::string name = _document.path().empty() ? std::string(untitled_name) : pathToUtf8(_document.path().filename());
    const std::string title = name + (_document.isModified() ? "*" : "") + " - " + program_name;
    if ((title != _title) && (_window != nullptr))
    {
