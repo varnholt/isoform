@@ -15,11 +15,6 @@
 
 ### Fixes
 
-- The same thing has the same name everywhere: the Modify panel's list reads
-  "Add modifier" (like "Add layer"), the STL and Shadertoy windows are titled
-  like their Export menu items, View > MatCap shading matches the shading
-  picker, and the Tools menu says "Create by dragging" and "Move onto
-  surface" so neither is mistaken for the Create panel's Place choice.
 - Add, Subtract and Intersect look the same everywhere: the Create panel,
   the Modify panel and the Scene list all show the coloured badge with the
   plus, minus or arch sign. The base of a group shows an anchor in the Scene
@@ -31,6 +26,11 @@
   more. A quick draft of the scene is drawn while the full viewport shader is
   still being compiled, which takes about 10 seconds in Chrome on Windows
   once a scene has groups inside groups.
+- The same thing has the same name everywhere: the Modify panel's list reads
+  "Add modifier" (like "Add layer"), the STL and Shadertoy windows are titled
+  like their Export menu items, View > MatCap shading matches the shading
+  picker, and the Tools menu says "Create by dragging" and "Move onto
+  surface" so neither is mistaken for the Create panel's Place choice.
 - The browser page no longer goes blank when you move a part so that it
   touches another (for example a tube into the example's box, or the ball
   upward). Measuring the moved part made Chrome drop the page's graphics. If
