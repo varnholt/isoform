@@ -508,12 +508,14 @@ def retopologize_part(
     crease_angle: float = 40.0,
     relaxation_passes: int = 2,
     separate_pieces: bool = False,
+    weld_pieces: bool = False,
 ) -> dict:
     """Runs the editor's Retopology panel on a part or group and writes the quads and triangles to out_path (OBJ).
 
     method: quads (default: evenly sized quads along the form and its hard edges), or the older reductions fast,
     shape, adaptive and quadflow. relaxation_passes are smoothing passes for quads.
     separate_pieces (quads only): keep the parts a group unites (buttons, case, lid) as separate OBJ objects.
+    weld_pieces: like separate_pieces, then join overlapping pieces into one mesh with a strip of quads per seam.
     cell_size: mm between distance samples. budget: most runtime triangles (a quad counts as two).
     local_error: mm the reduced surface may move. The sampled surface is written first, then the profile parts.
     Returns quad, triangle and runtime triangle counts. Render out_path with tools/retopology_views.py to see it.
@@ -521,7 +523,9 @@ def retopologize_part(
     arguments = ["retopology", scene_path, "--part", str(part_id), "--out", out_path, "--method", method]
     arguments += ["--resolution", str(cell_size), "--budget", str(budget), "--error", str(local_error)]
     arguments += ["--segments", str(profile_segments), "--crease", str(crease_angle), "--passes", str(relaxation_passes)]
-    if separate_pieces:
+    if weld_pieces:
+        arguments.append("--weld")
+    elif separate_pieces:
         arguments.append("--pieces")
     _, result = run_cli(*arguments)
     return result

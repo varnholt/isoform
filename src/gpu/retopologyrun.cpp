@@ -8,6 +8,7 @@
 #include "core/revolvemesh.h"
 #include "core/samplingregion.h"
 #include "core/shadergenerator.h"
+#include "core/weldpieces.h"
 #include "gpu/volumesampler.h"
 
 namespace
@@ -252,6 +253,7 @@ std::expected<RetopologyJob, std::string> preparePieces(
    RetopologyJob job{
       {}, {}, {}, {options.budget, options.crease, options.passes, 0.f, true}, Pairing::QuadFlow, false, options.budget, true
    };
+   job.weld = options.weld_pieces;
    std::vector<bool> untouched;
    for (const auto& piece : pieces)
    {
@@ -698,9 +700,18 @@ std::expected<RetopologyResult, std::string> runRetopology(RetopologyJob job, St
          remaining_shares -= shares[k];
          meshes[order[k]] = std::move(*mesh);
       }
+      std::vector<WeldPiece> welded;
       for (size_t i = 0; i < job.pieces.size(); ++i)
       {
-         result.pieces.emplace_back(job.pieces[i].id, std::move(*meshes[i]));
+         welded.push_back({job.pieces[i].id, std::move(*meshes[i]), {&job.pieces[i].grid}});
+      }
+      if (job.weld)
+      {
+         weldPieces(welded, job.budget);
+      }
+      for (auto& piece : welded)
+      {
+         result.pieces.emplace_back(piece.id, std::move(piece.mesh));
       }
       result.combine({});
       return std::move(result);

@@ -23,3 +23,7 @@ struct QuadRemeshSettings
 /// not. Quads are sized evenly over the whole surface, so details smaller than a quad are smoothed over.
 std::expected<PolygonMesh, std::string>
 quadRemesh(const Mesh& surface, const DistanceGrid& grid, const QuadRemeshSettings& settings, StopToken stop = {});
+
+/// \brief returns true if both halves of the face have a usable shape and its diagonals give a normal, as the
+/// OBJ export and the runtime triangulation need.
+bool isWellShaped(const std::vector<glm::vec3>& positions, const PolygonFace& face);

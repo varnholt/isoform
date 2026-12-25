@@ -281,17 +281,6 @@ void forEachEdge(const PolygonFace& face, const Visit& visit)
    }
 }
 
-/// \brief returns true if both halves of the face have a usable shape and its diagonals give a normal, as the
-/// OBJ export and the runtime triangulation need.
-bool isWellShaped(const std::vector<glm::vec3>& positions, const PolygonFace& face)
-{
-   const auto& c = face.corners;
-   const auto& p = positions;
-   const auto across = glm::cross(p[c[2]] - p[c[0]], p[c[3]] - p[c[1]]);
-   return (triangleQuality(p[c[0]], p[c[1]], p[c[2]]) > minimum_quality) &&
-          (!face.quad() || (triangleQuality(p[c[0]], p[c[2]], p[c[3]]) > minimum_quality)) && (glm::dot(across, across) > 0.f);
-}
-
 /// \brief removes faces that cannot be part of a closed surface: faces without area, and every face on an edge
 /// that more than two faces share or that two faces run along in the same direction. The holes they leave are
 /// filled afterwards.
@@ -714,6 +703,15 @@ remeshOnce(const Mesh& surface, const DistanceGrid& grid, const QuadRemeshSettin
    return mesh;
 }
 }  // namespace
+
+bool isWellShaped(const std::vector<glm::vec3>& positions, const PolygonFace& face)
+{
+   const auto& c = face.corners;
+   const auto& p = positions;
+   const auto across = glm::cross(p[c[2]] - p[c[0]], p[c[3]] - p[c[1]]);
+   return (triangleQuality(p[c[0]], p[c[1]], p[c[2]]) > minimum_quality) &&
+          (!face.quad() || (triangleQuality(p[c[0]], p[c[2]], p[c[3]]) > minimum_quality)) && (glm::dot(across, across) > 0.f);
+}
 
 std::expected<PolygonMesh, std::string>
 quadRemesh(const Mesh& surface, const DistanceGrid& grid, const QuadRemeshSettings& settings, StopToken stop)

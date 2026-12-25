@@ -154,7 +154,9 @@ void RetopologyPanel::start(EditorContext& context, VolumeSampler& sampler)
    _result = {};
    _status.clear();
    _dirty = true;
-   const RetopologyOptions options{_method, _segments, _deviation, _step, static_cast<size_t>(_budget), _angle, _passes, _pieces};
+   const RetopologyOptions options{
+      _method, _segments, _deviation, _step, static_cast<size_t>(_budget), _angle, _passes, _pieces, _pieces && _weld
+   };
    auto bounds = context.scene_bounds ? context.scene_bounds->boundsOf(_id) : std::nullopt;
    auto prepared = prepareRetopology(doc.scene(), context.library, _id, options, sampler, bounds);
    if (!prepared)
@@ -288,6 +290,17 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
                   "Keeps the parts a group unites (buttons, case, lid) as separate pieces, each with its own quads and "
                   "material. Cuts still apply; blended parts stay with the part they blend into."
                );
+            }
+            if (_pieces)
+            {
+               changed |= ImGui::Checkbox("Weld where they touch", &_weld);
+               if (ImGui::IsItemHovered())
+               {
+                  ImGui::SetTooltip(
+                     "Joins pieces that overlap into one closed mesh: each piece keeps its own quads and a narrow strip "
+                     "of quads runs along the seam. Joins that are not simple stay as separate pieces."
+                  );
+               }
             }
          }
          if (changed)
