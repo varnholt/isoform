@@ -418,6 +418,7 @@ void Editor::handleShortcuts()
       {ImGuiKey_G, true, true, false, Command::Ungroup},
       {ImGuiKey_D, true, false, false, Command::Duplicate},
       {ImGuiKey_A, true, false, false, Command::SelectAll},
+      {ImGuiKey_I, true, false, false, Command::InvertSelection},
       {ImGuiKey_Delete, false, false, false, Command::Delete},
       {ImGuiKey_Q, false, false, false, Command::ToolSelect},
       {ImGuiKey_W, false, false, false, Command::ToolMove},
@@ -498,6 +499,9 @@ void Editor::run(Command command)
          break;
       case Command::SelectAll:
          _document.selectAll();
+         break;
+      case Command::InvertSelection:
+         _document.invertSelection();
          break;
       case Command::SelectNone:
          _document.select(-1);
