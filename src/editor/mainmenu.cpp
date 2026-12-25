@@ -154,7 +154,7 @@ void MainMenu::createMenu(EditorContext& context)
             ImGui::EndMenu();
          }
          category = type_category;
-         open = ImGui::BeginMenu(editoricons::label(editoricons::category(category), category).c_str());
+         open = ImGui::BeginMenu(editoricons::label(editoricons::category(category), editoricons::categoryTitle(category)).c_str());
       }
       if (open && ImGui::MenuItem(editoricons::label(editoricons::primitive(type->id), type->name).c_str()))
       {
@@ -166,7 +166,7 @@ void MainMenu::createMenu(EditorContext& context)
       ImGui::EndMenu();
    }
    ImGui::Separator();
-   if (ImGui::MenuItem(editoricons::label(editoricons::group, "Empty Group").c_str()))
+   if (ImGui::MenuItem(editoricons::label(editoricons::group, "Empty group").c_str()))
    {
       scenecommands::createGroup(context.document, context.library);
    }
@@ -226,7 +226,7 @@ std::optional<std::filesystem::path> MainMenu::draw(EditorContext& context, bool
       commandMenuItem(context, Command::NewScene);
       commandMenuItem(context, Command::OpenScene);
       if (filesOutliveSession() &&
-          ImGui::BeginMenu(editoricons::label(editoricons::open_recent, "Open Recent").c_str(), !context.settings.recent_files.empty()))
+          ImGui::BeginMenu(editoricons::label(editoricons::open_recent, "Open recent").c_str(), !context.settings.recent_files.empty()))
       {
          for (const auto& path : context.settings.recent_files)
          {
@@ -238,7 +238,7 @@ std::optional<std::filesystem::path> MainMenu::draw(EditorContext& context, bool
          ImGui::EndMenu();
       }
       if (const auto examples = exampleScenes();
-          !examples.empty() && ImGui::BeginMenu(editoricons::label(editoricons::open_example, "Open Example").c_str()))
+          !examples.empty() && ImGui::BeginMenu(editoricons::label(editoricons::open_example, "Open example").c_str()))
       {
          for (const auto& path : examples)
          {

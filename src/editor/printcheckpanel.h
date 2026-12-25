@@ -5,7 +5,7 @@
 
 #include "editor/editorcontext.h"
 
-/// \brief the box in the viewport's corner while View > Print Checks is on: what the colours mean, the two limits to
+/// \brief the box in the viewport's corner while View > Print checks is on: what the colours mean, the two limits to
 /// edit, and a button that turns the checks off again.
 namespace printcheckpanel
 {

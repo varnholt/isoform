@@ -41,6 +41,10 @@ const char* primitive(const std::string& type_id);
 /// \brief returns the icon of a group of primitives in the Create menu, such as "Standard Primitives".
 const char* category(const std::string& category);
 
+/// \brief returns how a group of primitives is titled in the Create panel and menu: in sentence case, like every
+/// other label. The node files keep their category names ("Standard Primitives"), which the scene code relies on.
+std::string categoryTitle(const std::string& category);
+
 /// \brief returns an icon and a name joined the way menus show them.
 std::string label(const char* icon, std::string_view name);
 }  // namespace editoricons

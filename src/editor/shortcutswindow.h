@@ -1,7 +1,7 @@
 #ifndef SHORTCUTSWINDOW_H
 #define SHORTCUTSWINDOW_H
 
-/// \brief Help > Keyboard Shortcuts: every command with its key, plus the mouse controls.
+/// \brief Help > Keyboard shortcuts: every command with its key, plus the mouse controls.
 class ShortcutsWindow
 {
 public:

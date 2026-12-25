@@ -117,7 +117,7 @@ void ShadertoyDialog::draw(EditorContext& context, float top)
    ImGui::InputTextMultiline(
       "##code", _code.data(), _code.size() + 1, {-FLT_MIN, ImGui::GetTextLineHeight() * code_rows}, ImGuiInputTextFlags_ReadOnly
    );
-   if (ImGui::Button(ICON_FA_COPY "  Copy to Clipboard"))
+   if (ImGui::Button(ICON_FA_COPY "  Copy to clipboard"))
    {
       ImGui::SetClipboardText(_code.c_str());
       _status = "Copied. Paste it into a new shader on shadertoy.com, replacing the Image tab.";
