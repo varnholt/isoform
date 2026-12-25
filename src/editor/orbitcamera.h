@@ -57,9 +57,6 @@ struct OrbitCamera
    /// \brief frames a sphere so it fills the view.
    void frame(const glm::vec3& center, float radius);
 
-   /// \brief takes over a view matrix, e.g. from the view cube, keeping the distance.
-   void setFromView(const glm::mat4& view);
-
    /// \brief keeps the model within reach: the target stays near the box and the distance below a multiple of its
    /// size, and a broken camera (not a number) frames the box again. Also sets scene_reach_mm.
    void keepNear(const Bounds& box);

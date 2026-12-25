@@ -21,23 +21,6 @@ bool isLight(const SceneObject& object)
 // a new light starts this far above the subject, aiming down (its own -Z axis)
 constexpr float new_light_height_mm = 500.0f;
 
-// Hides everything that is neither the object, inside it, nor one of the groups holding it.
-// Returns true when the object is in this subtree.
-bool hideAllBut(SceneObject& group, int id)
-{
-   bool found = false;
-   for (auto& child : group.children)
-   {
-      if ((child.id == id) || ((child.kind == SceneObject::Kind::Group) && hideAllBut(child, id)))
-      {
-         found = true;
-         continue;
-      }
-      child.visible = false;
-   }
-   return found;
-}
-
 const SceneObject* findParent(const SceneObject& group, int id)
 {
    for (const auto& child : group.children)
@@ -444,13 +427,6 @@ void deleteSelection(Document& document)
    }
    document.select(-1);
    document.touch();
-}
-
-Scene isolate(const Scene& scene, int id)
-{
-   Scene copy = scene;
-   hideAllBut(copy.root(), id);
-   return copy;
 }
 
 bool moveObject(Document& document, int id, int parent_id, int index)

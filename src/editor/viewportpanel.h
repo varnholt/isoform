@@ -63,9 +63,6 @@ public:
    /// \brief returns true while the user drags the view or the gizmo.
    bool isInteracting() const;
 
-   /// \brief returns the shader compile problems of the last scene update, empty when it is fine.
-   const std::string& sceneError() const;
-
    /// \brief returns true while the scene shader builds in the background, so frames keep coming for the overlay.
    bool isBuildingShader() const;
 

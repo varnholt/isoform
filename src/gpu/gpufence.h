@@ -18,9 +18,6 @@ public:
    /// \brief marks the commands issued so far; replaces an earlier mark.
    void place();
 
-   /// \brief returns true while a mark is placed.
-   bool isPlaced() const;
-
    /// \brief returns true once the GPU finished every command before the mark; then the mark is gone.
    /// \param wait waits for the GPU instead of returning false
    bool reached(bool wait);
