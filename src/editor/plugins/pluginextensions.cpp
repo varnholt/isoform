@@ -118,17 +118,18 @@ void exportWith(PluginManager& manager, const PluginExporterEntry& exporter, Edi
    );
 }
 
+// Only what the On checkbox does not already say.
 const char* statusOf(const PluginInfo& info)
 {
    if (!info.error.empty())
    {
       return "did not load";
    }
-   if (info.loaded)
+   if (!info.loaded && info.enabled)
    {
-      return info.enabled ? "on" : "off";
+      return "turns on at the next start";
    }
-   return info.enabled ? "turns on at the next start" : "off";
+   return "";
 }
 
 void drawPluginsPanel(PluginManager& manager, const std::filesystem::path& folder)
@@ -140,14 +141,13 @@ void drawPluginsPanel(PluginManager& manager, const std::filesystem::path& folde
       ImGui::TextColored(theme::colors().text_dim, "%s", folder.string().c_str());
       return;
    }
-   ImGui::TextColored(theme::colors().text_dim, "%s", folder.string().c_str());
-   if (!ImGui::BeginTable("plugins", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp))
+   ImGui::TextColored(theme::colors().text_dim, "Plugin folder: %s", folder.string().c_str());
+   if (!ImGui::BeginTable("plugins", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp))
    {
       return;
    }
    ImGui::TableSetupColumn("On", ImGuiTableColumnFlags_WidthFixed);
    ImGui::TableSetupColumn("Plugin");
-   ImGui::TableSetupColumn("State");
    ImGui::TableHeadersRow();
    for (std::size_t index = 0; index < plugins.size(); ++index)
    {
@@ -165,9 +165,14 @@ void drawPluginsPanel(PluginManager& manager, const std::filesystem::path& folde
          ImGui::SetTooltip("Turn the plugin on or off; the choice is kept for the next start");
       }
       ImGui::TableNextColumn();
+      ImGui::AlignTextToFramePadding();
       ImGui::TextUnformatted(info.name.c_str());
-      ImGui::TableNextColumn();
-      ImGui::TextColored(info.error.empty() ? theme::colors().text : theme::colors().warning, "%s", statusOf(info));
+      const char* status = statusOf(info);
+      if (status[0] != 0)
+      {
+         ImGui::SameLine();
+         ImGui::TextColored(info.error.empty() ? theme::colors().text_dim : theme::colors().warning, "(%s)", status);
+      }
       if (!info.error.empty())
       {
          ImGui::TextColored(theme::colors().text_dim, "%s", info.error.c_str());
@@ -220,7 +225,8 @@ void registerPluginExtensions(EditorExtensions& extensions)
    {
       PanelExtension extension;
       extension.title = std::string(ICON_FA_PLUG "  ") + panel.title + "###plugin_" + panel.title;
-      extension.slot = DockSlot::Right;
+      // next to the Plugins panel, where plugin things live; not a mostly empty tab beside Modify
+      extension.slot = DockSlot::Bottom;
       extension.draw = [&panel, ui](EditorContext& context)
       {
          if (!manager.isActive(panel.plugin))
