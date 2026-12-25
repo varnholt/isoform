@@ -4,6 +4,21 @@
 
 ### Features
 
+- High quality pictures and films: `isoform_cli render --path-trace 256`
+  follows light from surface to surface, so glowing materials light their
+  surroundings, paint and glass reflect the scene and shadows are soft. More
+  passes remove more grain. `--exposure`, `--vignette`, `--haze` and
+  `--camera` set up the picture; a scene can key its camera over time with
+  cuts between shots, motion blur and lens flares, and `--film` renders it.
+  The editor keeps these settings but does not edit them yet, and its
+  viewport still draws the quick shading.
+- New example `examples/autobahn_tunnel.isoform`: a sports car driving
+  through a motorway tunnel with four camera shots, made for pictures and
+  films. The car and the tunnel are one custom shape each, written as code.
+  `examples/autobahn_tunnel_breakdown.isoform` is the same scene to take
+  apart: 98 named objects and groups built from ordinary shapes (the body and
+  windows stay custom shapes), with a short, cut-open piece of tunnel that
+  the editor shows around the car.
 - Retopology has a new default method, Quad Remesh: it rebuilds the model as
   evenly sized quads that follow its form and its hard edges, with edge loops
   around openings, instead of reducing the sampled triangles. A whole Game Boy
