@@ -44,7 +44,7 @@ FileFilter filterFor(FileKind kind)
 }
 }  // namespace
 
-std::optional<std::filesystem::path> askForFileToOpen(FileKind kind)
+std::optional<std::filesystem::path> askForFileToOpen(FileKind kind, std::string_view)
 {
    wchar_t file[MAX_PATH] = {};
    OPENFILENAMEW dialog{};
@@ -174,7 +174,7 @@ std::string startFolder()
 }
 }  // namespace
 
-std::optional<std::filesystem::path> askForFileToOpen(FileKind kind)
+std::optional<std::filesystem::path> askForFileToOpen(FileKind kind, std::string_view)
 {
    const FileFilter filter = filterFor(kind);
    const std::string program = dialogProgram();
@@ -230,10 +230,10 @@ std::optional<std::string> fileDialogProblem()
 }
 #elif defined(__EMSCRIPTEN__)
 // The browser picks files asynchronously: the picked file arrives a few frames later through
-// browserfiles::takePickedFile. A file saved into the download folder is downloaded once written.
-std::optional<std::filesystem::path> askForFileToOpen(FileKind kind)
+// takeArrivedFile. A file saved into the download folder is downloaded once written.
+std::optional<std::filesystem::path> askForFileToOpen(FileKind kind, std::string_view requester)
 {
-   browserfiles::pickFile(kind);
+   browserfiles::pickFile(kind, requester);
    return std::nullopt;
 }
 
@@ -247,7 +247,7 @@ std::optional<std::string> fileDialogProblem()
    return std::nullopt;
 }
 #else
-std::optional<std::filesystem::path> askForFileToOpen(FileKind)
+std::optional<std::filesystem::path> askForFileToOpen(FileKind, std::string_view)
 {
    return std::nullopt;
 }
@@ -262,3 +262,26 @@ std::optional<std::string> fileDialogProblem()
    return "File dialogs are not available on this system yet.";
 }
 #endif
+
+std::optional<std::filesystem::path> takeArrivedFile(std::string_view requester)
+{
+   return browserfiles::takePickedFile(requester);
+}
+
+bool filesOutliveSession()
+{
+#ifdef __EMSCRIPTEN__
+   return false;
+#else
+   return true;
+#endif
+}
+
+bool reachesUser(const std::filesystem::path& file)
+{
+#ifdef __EMSCRIPTEN__
+   return file.parent_path() == browserfiles::downloadFolder();
+#else
+   return !file.empty();
+#endif
+}

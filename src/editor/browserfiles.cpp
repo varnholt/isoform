@@ -5,8 +5,8 @@
 
 #include <map>
 #include <string>
+#include <string_view>
 #include <utility>
-#include <vector>
 
 namespace
 {
@@ -23,8 +23,19 @@ struct Watched
    std::optional<Stamp> offered;  //!< at the last download
 };
 
-std::vector<std::pair<FileKind, std::filesystem::path>> picked_files;
+// a moment without changes, so a drag or a run of typing is kept once at its end
+constexpr double keep_after_ms = 1000.0;
+
+struct KeptScene
+{
+   std::optional<browserfiles::SceneVersion> kept;  //!< none before the first frame
+   browserfiles::SceneVersion seen;
+   double seen_since_ms = 0.0;
+};
+
+std::map<std::string, std::filesystem::path, std::less<>> picked_files;  //!< by requester
 browserfiles::SceneKeeper scene_keeper;
+KeptScene kept_scene;
 std::map<std::filesystem::path, Watched> watched_files;
 
 const char* acceptedTypes(FileKind kind)
@@ -44,13 +55,13 @@ const char* acceptedTypes(FileKind kind)
 }  // namespace
 
 // called from the page once a picked file is in the page's file system
-extern "C" EMSCRIPTEN_KEEPALIVE void browserFilePicked(int kind, const char* path)
+extern "C" EMSCRIPTEN_KEEPALIVE void browserFilePicked(const char* requester, const char* path)
 {
-   picked_files.emplace_back(static_cast<FileKind>(kind), std::filesystem::path(path));
+   picked_files[requester] = std::filesystem::path(path);
 }
 
-// called from the page when its graphics context is lost: writes the open scene into the page's file system and
-// returns where, so the page can keep it until the reload; an empty text when there is nothing to keep
+// called from the page when it keeps the scene in browser storage: writes the open scene into the page's file system
+// and returns where; an empty text when there is nothing to keep
 extern "C" EMSCRIPTEN_KEEPALIVE const char* browserKeepScene()
 {
    static std::string kept;
@@ -66,7 +77,8 @@ extern "C" EMSCRIPTEN_KEEPALIVE const char* browserKeepScene()
 }
 
 // clang-format off
-EM_JS(void, showFilePicker, (int kind, const char* accept), {
+EM_JS(void, showFilePicker, (const char* accept, const char* requester_text), {
+   const requester = UTF8ToString(requester_text);
    const input = document.createElement('input');
    input.type = 'file';
    input.accept = UTF8ToString(accept);
@@ -78,11 +90,21 @@ EM_JS(void, showFilePicker, (int kind, const char* accept), {
       const path = '/uploads/' + file.name;
       FS.mkdirTree('/uploads');
       FS.writeFile(path, new Uint8Array(await file.arrayBuffer()));
+      const requester_copy = stringToNewUTF8(requester);
       const text = stringToNewUTF8(path);
-      _browserFilePicked(kind, text);
+      _browserFilePicked(requester_copy, text);
       _free(text);
+      _free(requester_copy);
    };
    input.click();
+});
+
+// the page's keptScene (web/shell.html) is missing where the program runs without the page, e.g. in the tests; the
+// page tells the user itself when the scene cannot be kept
+EM_JS(void, keepSceneInStorage, (), {
+   if (typeof keptScene !== 'undefined') {
+      keptScene.keep().catch(() => {});
+   }
 });
 
 EM_JS(void, downloadFile, (const char* path), {
@@ -97,23 +119,21 @@ EM_JS(void, downloadFile, (const char* path), {
 
 namespace browserfiles
 {
-void pickFile(FileKind kind)
+void pickFile(FileKind kind, std::string_view requester)
 {
-   showFilePicker(static_cast<int>(kind), acceptedTypes(kind));
+   showFilePicker(acceptedTypes(kind), std::string(requester).c_str());
 }
 
-std::optional<std::filesystem::path> takePickedFile(FileKind kind)
+std::optional<std::filesystem::path> takePickedFile(std::string_view requester)
 {
-   for (auto it = picked_files.begin(); it != picked_files.end(); ++it)
+   const auto it = picked_files.find(requester);
+   if (it == picked_files.end())
    {
-      if (it->first == kind)
-      {
-         auto path = std::move(it->second);
-         picked_files.erase(it);
-         return path;
-      }
+      return std::nullopt;
    }
-   return std::nullopt;
+   auto path = std::move(it->second);
+   picked_files.erase(it);
+   return path;
 }
 
 std::filesystem::path downloadFolder()
@@ -147,17 +167,39 @@ void setSceneKeeper(SceneKeeper keeper)
 {
    scene_keeper = std::move(keeper);
 }
+
+void keepSceneWhenSettled(SceneVersion version)
+{
+   const double now_ms = emscripten_get_now();
+   if (!kept_scene.kept.has_value())
+   {
+      kept_scene = {version, version, now_ms};
+      return;
+   }
+   if (version != kept_scene.seen)
+   {
+      kept_scene.seen = version;
+      kept_scene.seen_since_ms = now_ms;
+      return;
+   }
+   if ((version == *kept_scene.kept) || ((now_ms - kept_scene.seen_since_ms) < keep_after_ms))
+   {
+      return;
+   }
+   kept_scene.kept = version;
+   keepSceneInStorage();
+}
 }  // namespace browserfiles
 
 #else
 
 namespace browserfiles
 {
-void pickFile(FileKind)
+void pickFile(FileKind, std::string_view)
 {
 }
 
-std::optional<std::filesystem::path> takePickedFile(FileKind)
+std::optional<std::filesystem::path> takePickedFile(std::string_view)
 {
    return std::nullopt;
 }
@@ -172,6 +214,10 @@ void offerSavedFiles()
 }
 
 void setSceneKeeper(SceneKeeper)
+{
+}
+
+void keepSceneWhenSettled(SceneVersion)
 {
 }
 }  // namespace browserfiles

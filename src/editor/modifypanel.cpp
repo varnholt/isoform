@@ -12,6 +12,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -51,6 +52,7 @@ constexpr float max_stack_rows = 8.0f;
 constexpr float mode_button_alpha = 0.35f;
 constexpr float lift_line_thickness = 2.0f;
 constexpr float problem_banner_alpha = 0.85f;
+constexpr std::string_view image_texture_requester = "image texture";
 
 /// \brief returns the index of the modifier that lifts a profile into a solid, or -1.
 int liftIndex(const SceneObject& object, const NodeLibrary& library)
@@ -852,17 +854,23 @@ void ModifyPanel::drawMaterial(EditorContext& context, SceneObject& object)
    if (ImGui::CollapsingHeader("Image texture"))
    {
       ImGui::PushID("image_mapping");
-      bool load = false;
+      std::optional<std::filesystem::path> picked;
       if (ImGui::Button(im.bytes ? "Replace image..." : "Load image..."))
       {
-         if (auto file = askForFileToOpen(FileKind::Image))
-         {
-            const auto path = file->u8string();
-            _image_path.assign(path.begin(), path.end());
-            load = true;
-         }
+         picked = askForFileToOpen(FileKind::Image, image_texture_requester);
       }
-#ifndef _WIN32
+      if (!picked)
+      {
+         picked = takeArrivedFile(image_texture_requester);
+      }
+      bool load = false;
+      if (picked)
+      {
+         const auto path = picked->u8string();
+         _image_path.assign(path.begin(), path.end());
+         load = true;
+      }
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
       // a typed path still works where no dialog program is installed
       load |= ImGui::InputTextWithHint("##texture", "PNG, JPEG or BMP path", &_image_path, ImGuiInputTextFlags_EnterReturnsTrue);
       ImGui::SameLine();
