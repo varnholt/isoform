@@ -23,7 +23,7 @@ const Binding mouse_bindings[] = {
    {"Alt+middle drag", "Orbit around the selection or the middle of the model"},
    {"Middle drag or Shift+left drag", "Pan (or drag the round handle under the view cube)"},
    {"Two-finger scroll sideways, Shift+wheel", "Pan"},
-   {"Middle double-click", "Zoom Extents: frame the whole model"},
+   {"Middle double-click", "Zoom extents: frame the whole model"},
    {"Wheel", "Zoom toward the cursor"},
    {"Alt+right drag", "Zoom"},
    {"Right click", "Viewport menu"},
@@ -69,7 +69,7 @@ void ShortcutsWindow::draw()
       return;
    }
    ImGui::SetNextWindowSize({theme::px(default_width), theme::px(default_height)}, ImGuiCond_FirstUseEver);
-   if (ImGui::Begin(ICON_FA_KEYBOARD "  Keyboard Shortcuts", &_open))
+   if (ImGui::Begin(ICON_FA_KEYBOARD "  Keyboard shortcuts", &_open))
    {
       ImGui::SeparatorText("Commands");
       if (ImGui::BeginTable("##commands", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp))

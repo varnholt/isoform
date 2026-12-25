@@ -323,7 +323,7 @@ void Editor::drawExtensionPanels()
       {
          continue;
       }
-      // No close button: a module's panel must never get lost; Reset Layout brings it back to its place.
+      // No close button: a module's panel must never get lost; Reset layout brings it back to its place.
       if (ImGui::Begin(panel.title.c_str()) && panel.draw)
       {
          panel.draw(_context);

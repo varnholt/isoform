@@ -198,7 +198,7 @@ void CreatePanel::draw(EditorContext& context)
       {
          first = false;
          category = type->category;
-         widgets::sectionHeading(category.empty() ? "Other" : category.c_str());
+         widgets::sectionHeading(category.empty() ? "Other" : editoricons::categoryTitle(category).c_str());
          column = 0;
       }
       if (column > 0)

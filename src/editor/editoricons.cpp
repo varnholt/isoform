@@ -59,6 +59,17 @@ const char* editoricons::category(const std::string& category)
    return (it != icons.end()) ? it->second : ICON_FA_SHAPES;
 }
 
+std::string editoricons::categoryTitle(const std::string& category)
+{
+   static const std::map<std::string, std::string> titles{
+      {"Standard Primitives", "Standard primitives"},
+      {"Extended Primitives", "Extended primitives"},
+      {"More Shapes", "More shapes"},
+   };
+   const auto it = titles.find(category);
+   return (it != titles.end()) ? it->second : category;
+}
+
 std::string editoricons::label(const char* icon, std::string_view name)
 {
    return std::string(icon) + "  " + std::string(name);

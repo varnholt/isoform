@@ -878,7 +878,7 @@ void ViewportPanel::drawOverlay(EditorContext& context, const glm::vec2& origin,
       }
       ImGui::Separator();
       commandMenuItem(context, Command::ZoomExtents);
-      const std::string zoom_all = editoricons::label(commandInfo(Command::ZoomExtents).icon, "Zoom Extents in All Views");
+      const std::string zoom_all = editoricons::label(commandInfo(Command::ZoomExtents).icon, "Zoom extents in all views");
       if ((context.settings.view_count > 1) && ImGui::MenuItem(zoom_all.c_str()))
       {
          _frame_all = true;

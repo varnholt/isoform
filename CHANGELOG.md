@@ -18,6 +18,9 @@
 
 ### Fixes
 
+- Menu items, panel headings and buttons use sentence case throughout, for
+  example "Zoom extents" and "Standard primitives" instead of "Zoom Extents"
+  and "Standard Primitives". Mixed spellings had crept in.
 - The toolbar's view buttons are all icons now, in the same order as the View
   menu (Perspective, Top, Bottom, Front, Left); the name shows in the tooltip.
   Before, Perspective was an icon and the other four were words in a

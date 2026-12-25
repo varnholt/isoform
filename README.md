@@ -328,7 +328,7 @@ Each file can be up to 16 MiB, 16 megapixels and 8192 pixels per side.
 Choose **View > Viewport layout** for one, two or four cameras. Click a view to activate it and use
 its label to change direction or frame the model in every view. Alt+W toggles the active view
 between its tile and the full window. Inactive views use reduced-resolution Draft shading.
-The arrows at the window edges hide and restore the side panels. View > Reset Layout restores
+The arrows at the window edges hide and restore the side panels. View > Reset layout restores
 the default arrangement.
 
 Choose **View > Appearance** for a Dark or Light theme, or Follow system to match Windows, Linux
