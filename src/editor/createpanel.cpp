@@ -104,18 +104,9 @@ BooleanMode CreatePanel::drawModeToggle()
    widgets::tooltip(
       "How new shapes combine with what is already there.\nAlt+click a shape: Subtract once\nCtrl+click a shape: Intersect once"
    );
-   const float spacing = ImGui::GetStyle().ItemInnerSpacing.x;
-   const float width = (ImGui::GetContentRegionAvail().x - 2.0f * spacing) / 3.0f;
-   for (const BooleanMode mode : {BooleanMode::Union, BooleanMode::Subtract, BooleanMode::Intersect})
+   if (const auto clicked = widgets::modeButtonRow(_create_mode))
    {
-      if (mode != BooleanMode::Union)
-      {
-         ImGui::SameLine(0, spacing);
-      }
-      if (widgets::modeButton(mode, _create_mode == mode, width))
-      {
-         _create_mode = mode;
-      }
+      _create_mode = *clicked;
    }
 
    // Holding Alt or Ctrl overrides the toggle for one click, as the tooltips say.
@@ -144,11 +135,12 @@ void CreatePanel::drawPlacementToggle()
    ImGui::TextUnformatted("Place");
    for (const bool drag : {false, true})
    {
-      ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
+      const char* label = drag ? "By dragging" : "At centre";
+      widgets::sameLineIfFits(widgets::buttonWidth(label), ImGui::GetStyle().ItemInnerSpacing.x);
       const bool active = (_drag_placement == drag);
       ImGui::PushStyleColor(ImGuiCol_Button, active ? theme::colors().accent : theme::colors().field_background);
       ImGui::PushStyleColor(ImGuiCol_Text, active ? theme::colors().text : theme::colors().text_dim);
-      if (ImGui::Button(drag ? "By dragging" : "At centre"))
+      if (ImGui::Button(label))
       {
          _drag_placement = drag;
       }

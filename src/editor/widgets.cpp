@@ -3,6 +3,7 @@
 #include <IconsFontAwesome6.h>
 
 #include <algorithm>
+#include <array>
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
@@ -299,13 +300,21 @@ bool operationBadge(const char* id, BooleanMode mode, bool is_base)
    return clicked;
 }
 
+namespace
+{
+/// \brief returns the width of a mode button's badge and name, without the frame padding.
+float modeContentWidth(BooleanMode mode)
+{
+   return theme::px(badge_size) + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize(modeName(mode)).x;
+}
+}  // namespace
+
 bool modeButton(BooleanMode mode, bool active, float width)
 {
    const ImGuiStyle& style = ImGui::GetStyle();
    const float badge = theme::px(badge_size);
    const char* name = modeName(mode);
-   const float text_width = ImGui::CalcTextSize(name).x;
-   const float content_width = badge + style.ItemInnerSpacing.x + text_width;
+   const float content_width = modeContentWidth(mode);
    const ImVec2 size{std::max(width, content_width + 2.0f * style.FramePadding.x), ImGui::GetFrameHeight()};
 
    const ImVec4 tint = modeColor(mode);
@@ -328,6 +337,66 @@ bool modeButton(BooleanMode mode, bool active, float width)
       name
    );
    return clicked;
+}
+
+std::optional<BooleanMode> modeButtonRow(BooleanMode active)
+{
+   constexpr std::array modes{BooleanMode::Union, BooleanMode::Subtract, BooleanMode::Intersect};
+   const ImGuiStyle& style = ImGui::GetStyle();
+   const float spacing = style.ItemInnerSpacing.x;
+   const float equal_width = (ImGui::GetContentRegionAvail().x - 2.0f * spacing) / 3.0f;
+   const auto fitted_width = [&style](BooleanMode mode) { return modeContentWidth(mode) + 2.0f * style.FramePadding.x; };
+   const bool equal_widths_fit = std::ranges::all_of(modes, [&](BooleanMode mode) { return fitted_width(mode) <= equal_width; });
+   std::optional<BooleanMode> clicked;
+   for (const BooleanMode mode : modes)
+   {
+      if (mode != modes.front())
+      {
+         if (equal_widths_fit)
+         {
+            ImGui::SameLine(0, spacing);
+         }
+         else
+         {
+            sameLineIfFits(fitted_width(mode), spacing);
+         }
+      }
+      if (modeButton(mode, mode == active, equal_widths_fit ? equal_width : 0.0f))
+      {
+         clicked = mode;
+      }
+   }
+   return clicked;
+}
+
+void sameLineIfFits(float next_width, float spacing)
+{
+   ImGui::SameLine(0.0f, spacing);
+   if (ImGui::GetContentRegionAvail().x < next_width)
+   {
+      ImGui::NewLine();
+   }
+}
+
+float buttonWidth(const char* label)
+{
+   return ImGui::CalcTextSize(label, nullptr, true).x + 2.0f * ImGui::GetStyle().FramePadding.x;
+}
+
+void growDockedWindowToFitContents()
+{
+   const ImGuiWindow* window = ImGui::GetCurrentWindow();
+   ImGuiDockNode* node = window->DockNode;
+   if ((node == nullptr) || (node->ParentNode == nullptr) || (node->ParentNode->SplitAxis != ImGuiAxis_Y))
+   {
+      return;
+   }
+   // the contents measured last frame; the dock applies the new height in the next one
+   const float missing = (window->ContentSize.y + 2.0f * window->WindowPadding.y) - window->InnerRect.GetHeight();
+   if (missing > 0.5f)
+   {
+      node->SizeRef.y = node->Size.y + std::ceil(missing);
+   }
 }
 
 void tooltip(const char* text)

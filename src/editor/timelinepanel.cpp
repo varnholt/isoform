@@ -25,6 +25,8 @@ constexpr float time_field_width = 64.0f;
 constexpr float duration_field_width = 90.0f;
 constexpr float interpolation_width = 110.0f;
 constexpr float label_spacing_pixels = 60.0f;  // tick labels at least this far apart
+constexpr float status_min_width = 120.0f;     // a status line narrower than this goes to the next row
+constexpr float min_bar_width = 60.0f;
 
 /// \brief what the timeline keeps between frames.
 class Timeline
@@ -38,11 +40,22 @@ public:
       bool show = followDocument(document);
       show = advance(animation) || show;
 
+      // The first row is about the whole animation, the second about the selected object's keys. Length and Loop
+      // join the first row while the time bar keeps a usable width there, and move to the second otherwise.
       drawTransport(animation, show);
       ImGui::SameLine();
-      show = drawBar(context, animation) || show;
+      const float spacing = ImGui::GetStyle().ItemSpacing.x;
+      const float time_field_reserve = theme::px(time_field_width) + spacing;
+      const float duration_reserve = durationWidth() + spacing;
+      const bool duration_on_first_row =
+         (ImGui::GetContentRegionAvail().x - time_field_reserve - duration_reserve) >= theme::px(min_bar_width);
+      show = drawBar(context, animation, time_field_reserve + (duration_on_first_row ? duration_reserve : 0.0f)) || show;
       ImGui::SameLine();
       show = drawTimeField(animation) || show;
+      if (duration_on_first_row)
+      {
+         show = drawDuration(context, animation) || show;
+      }
 
       const int id = document.primary();
       SceneObject* object = (id > 0) ? scene.find(id) : nullptr;
@@ -56,7 +69,9 @@ public:
       }
 
       ImGui::BeginDisabled(object == nullptr);
-      if (ImGui::Button(ICON_FA_KEY "  Set key"))
+      constexpr const char* set_key_label = ICON_FA_KEY "  Set key";
+      constexpr const char* delete_key_label = ICON_FA_ERASER "  Delete key";
+      if (ImGui::Button(set_key_label))
       {
          setKeys(context, *object);
       }
@@ -65,10 +80,10 @@ public:
          "time last moved (shape, modifiers, a Skeleton's joint turns), and everything of it that is animated already.\n"
          "With nothing changed and nothing animated yet it keys position, rotation and scale."
       );
-      ImGui::SameLine();
+      widgets::sameLineIfFits(widgets::buttonWidth(delete_key_label));
       const bool on_key = (object != nullptr) && hasKeyAt(animation, object->id, sceneTime(animation));
       ImGui::BeginDisabled(!on_key);
-      if (ImGui::Button(ICON_FA_ERASER "  Delete key"))
+      if (ImGui::Button(delete_key_label))
       {
          animation::removeKeys(animation, object->id, sceneTime(animation));
          document.touch();
@@ -76,14 +91,18 @@ public:
       }
       ImGui::EndDisabled();
       widgets::tooltip("Remove the selected object's keys at this time");
-      ImGui::SameLine();
+      widgets::sameLineIfFits(theme::px(interpolation_width));
       show = drawInterpolation(context, animation, object) || show;
       ImGui::EndDisabled();
 
-      ImGui::SameLine();
-      show = drawDuration(context, animation) || show;
-      ImGui::SameLine();
+      if (!duration_on_first_row)
+      {
+         show = drawDuration(context, animation) || show;
+      }
+      widgets::sameLineIfFits(theme::px(status_min_width));
       drawStatus(animation, object);
+
+      widgets::growDockedWindowToFitContents();
 
       context.animation_playing = _playing;
       if (show)
@@ -198,11 +217,10 @@ private:
    }
 
    /// \brief the time bar: seconds, every key of the scene as a faint tick, the selected object's keys as diamonds and
-   /// the current time as a line. Click or drag to scrub.
-   bool drawBar(EditorContext& context, const Animation& animation)
+   /// the current time as a line. Click or drag to scrub. It fills the row except for the reserved width on its right.
+   bool drawBar(EditorContext& context, const Animation& animation, float reserved)
    {
-      const float reserved = theme::px(time_field_width) + ImGui::GetStyle().ItemSpacing.x;
-      const float width = std::max(ImGui::GetContentRegionAvail().x - reserved, theme::px(100.0f));
+      const float width = std::max(ImGui::GetContentRegionAvail().x - reserved, theme::px(min_bar_width));
       const ImVec2 origin = ImGui::GetCursorScreenPos();
       const ImVec2 size{width, theme::px(bar_height)};
       ImGui::InvisibleButton("##time_bar", size);
@@ -233,7 +251,9 @@ private:
          draw.AddLine({x, end.y - theme::px(6.0f)}, {x, end.y}, theme::color(theme::colors().text_faint));
          char label[16];
          std::snprintf(label, sizeof(label), "%g", std::round(tick * 100.0f) / 100.0f);
-         draw.AddText({x + theme::px(2.0f), origin.y + theme::px(1.0f)}, theme::color(theme::colors().text_faint), label);
+         // the label of the last tick would stick out of the bar's end, under the time field, so it ends at the end
+         const float label_x = std::min(x + theme::px(2.0f), end.x - ImGui::CalcTextSize(label).x - theme::px(2.0f));
+         draw.AddText({label_x, origin.y + theme::px(1.0f)}, theme::color(theme::colors().text_faint), label);
       }
       const int selected = context.document.primary();
       for (const AnimationTrack& track : animation.tracks)
@@ -393,8 +413,25 @@ private:
       return changed;
    }
 
+   static float lengthWidth()
+   {
+      return ImGui::CalcTextSize("Length").x + ImGui::GetStyle().ItemSpacing.x + theme::px(duration_field_width);
+   }
+
+   static float loopWidth()
+   {
+      return ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize("Loop").x;
+   }
+
+   /// \brief returns the width of Length, its field and Loop on one line.
+   static float durationWidth()
+   {
+      return lengthWidth() + ImGui::GetStyle().ItemSpacing.x + loopWidth();
+   }
+
    bool drawDuration(EditorContext& context, Animation& animation)
    {
+      widgets::sameLineIfFits(lengthWidth());
       ImGui::AlignTextToFramePadding();
       ImGui::TextUnformatted("Length");
       ImGui::SameLine();
@@ -406,7 +443,7 @@ private:
       spec.min_value = Animation::min_duration;
       bool changed = widgets::numberValue("##duration", &animation.duration, 1, spec);
       widgets::tooltip("Length of the animation in seconds; the Shadertoy export plays the same length");
-      ImGui::SameLine();
+      widgets::sameLineIfFits(loopWidth());
       if (ImGui::Checkbox("Loop", &animation.loop))
       {
          changed = true;
