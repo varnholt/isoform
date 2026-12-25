@@ -112,11 +112,6 @@ const OrbitCamera& ViewportPanel::camera() const
    return _cameras[_view];
 }
 
-const std::string& ViewportPanel::sceneError() const
-{
-   return _scene_error;
-}
-
 bool ViewportPanel::isInteracting() const
 {
    return ((_drag != Drag::None) && (_drag != Drag::Click)) || ImGuizmo::IsUsing();

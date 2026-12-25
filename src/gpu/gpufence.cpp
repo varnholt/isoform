@@ -35,11 +35,6 @@ void GpuFence::place()
    _sync = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
 }
 
-bool GpuFence::isPlaced() const
-{
-   return _sync != nullptr;
-}
-
 bool GpuFence::reached(bool wait)
 {
    if (_sync == nullptr)

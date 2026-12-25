@@ -73,9 +73,6 @@ void duplicateSelection(Document& document);
 /// \brief removes the selected objects.
 void deleteSelection(Document& document);
 
-/// \brief returns a copy of the scene in which only one object (with its children) is visible.
-Scene isolate(const Scene& scene, int id);
-
 /// \brief returns the top-level selected objects: a selected child of a selected group is left out.
 std::vector<int> topLevelSelection(const Document& document);
 
