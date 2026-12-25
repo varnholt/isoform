@@ -16,6 +16,20 @@ size_t runtimeTriangles(const PolygonMesh& mesh)
 }
 }  // namespace
 
+std::vector<std::pair<int, PolygonMesh>> RetopologyResult::parts(int id) const
+{
+   std::vector<std::pair<int, PolygonMesh>> result;
+   if (sampledFaces > 0)
+   {
+      auto sampled = *mesh;
+      sampled.positions.resize(sampledVertices);
+      sampled.faces.resize(sampledFaces);
+      result.emplace_back(id, std::move(sampled));
+   }
+   result.insert(result.end(), profiles.begin(), profiles.end());
+   return result;
+}
+
 void RetopologyResult::combine(PolygonMesh sampled)
 {
    sampledFaces = sampled.faces.size();
