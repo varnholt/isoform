@@ -4,21 +4,19 @@
 
 ### Features
 
-- The Help menu links to the online manual and to the browser version, and
-  shows the version number.
 - View > Appearance: a Light theme next to the dark one, or Follow system to
   match Windows, Linux or the browser's preference, plus the interface size
   (85 % to 200 %) and the accent colour. The choice is remembered, also in the
   browser page. The viewport's backdrop and grid follow the theme; renders and
   exports (STL, glTF, OBJ, Shadertoy) look the same whatever the theme.
+- The Help menu links to the online manual and to the browser version, and
+  shows the version number.
 - Panning works without a middle mouse button, for laptop touchpads: drag the
   round handle under the view cube, hold Shift and drag with the left button,
   swipe sideways with two fingers, or hold Shift and scroll.
 
 ### Fixes
 
-- Prepare print plates has its own icon (stacked boxes) instead of the
-  printer that STL for 3D printing uses.
 - Add, Subtract and Intersect look the same everywhere: the Create panel,
   the Modify panel and the Scene list all show the coloured badge with the
   plus, minus or arch sign. The base of a group shows an anchor in the Scene
@@ -37,6 +35,8 @@
   brings it back after a reload.
 - The shader progress box shows its status and its note on separate lines,
   and only mentions "the last version" when a model is actually shown.
+- Prepare print plates has its own icon (stacked boxes) instead of the
+  printer that STL for 3D printing uses.
 - The browser page waits for its service worker before it reloads itself on
   the first visit. Over a slow connection it could come back too early and
   never start.
