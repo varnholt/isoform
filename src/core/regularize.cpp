@@ -6,6 +6,7 @@
 #include <glm/glm.hpp>
 #include <unordered_map>
 #include "core/gridsurface.h"
+#include "core/meshmetrics.h"
 
 namespace
 {
@@ -13,29 +14,11 @@ using V = glm::vec3;
 using Id = uint32_t;
 constexpr int regular = 6;
 
-uint64_t key(Id a, Id b)
-{
-   return (uint64_t(std::min(a, b)) << 32) | std::max(a, b);
-}
-
-float quality(V a, V b, V c)
-{
-   const auto u = b - a, v = c - b, w = a - c;
-   return glm::length(glm::cross(u, v)) / (glm::dot(u, u) + glm::dot(v, v) + glm::dot(w, w));
-}
-
 V faceNormal(const Mesh& mesh, size_t t)
 {
    const auto* v = mesh.indices.data() + 3 * t;
    const auto& p = mesh.positions;
    return glm::cross(p[v[1]] - p[v[0]], p[v[2]] - p[v[0]]);
-}
-
-// Off the surface by more than `limit`, or nothing known there.
-bool offSurface(const DistanceGrid& grid, V point, float limit)
-{
-   const auto sample = sampleGrid(grid, point);
-   return !sample || std::abs(sample->value) > limit;
 }
 
 // One batch of turns on disjoint triangle pairs, the ones that even out the
@@ -51,7 +34,7 @@ size_t turnEdges(Mesh& mesh, const DistanceGrid& grid, const std::vector<bool>& 
       const auto* v = mesh.indices.data() + 3 * t;
       for (int k = 0; k < 3; ++k)
       {
-         auto [it, added] = edges.try_emplace(key(v[k], v[(k + 1) % 3]), std::array<size_t, 2>{t, SIZE_MAX});
+         auto [it, added] = edges.try_emplace(edgeKey(v[k], v[(k + 1) % 3]), std::array<size_t, 2>{t, SIZE_MAX});
          if (added)
          {
             ++degree[v[k]];
@@ -85,7 +68,7 @@ size_t turnEdges(Mesh& mesh, const DistanceGrid& grid, const std::vector<bool>& 
       const auto* u = mesh.indices.data() + 3 * s;
       const auto* w = mesh.indices.data() + 3 * r;
       int k = 0;
-      while (key(u[k], u[(k + 1) % 3]) != edge)
+      while (edgeKey(u[k], u[(k + 1) % 3]) != edge)
       {
          ++k;
       }
@@ -113,9 +96,9 @@ size_t turnEdges(Mesh& mesh, const DistanceGrid& grid, const std::vector<bool>& 
       {
          continue;
       }
-      const float before = std::min(quality(p[a], p[b], p[c]), quality(p[b], p[a], p[d]));
-      const float after = std::min(quality(p[c], p[d], p[b]), quality(p[d], p[c], p[a]));
-      if (after < 0.5f * before || after < 0.05f || offSurface(grid, 0.5f * (p[c] + p[d]), settings.deviation))
+      const float before = std::min(triangleQuality(p[a], p[b], p[c]), triangleQuality(p[b], p[a], p[d]));
+      const float after = std::min(triangleQuality(p[c], p[d], p[b]), triangleQuality(p[d], p[c], p[a]));
+      if (after < 0.5f * before || after < 0.05f || isOffSurface(grid, 0.5f * (p[c] + p[d]), settings.deviation))
       {
          continue;
       }
@@ -126,7 +109,7 @@ size_t turnEdges(Mesh& mesh, const DistanceGrid& grid, const std::vector<bool>& 
    size_t done = 0;
    for (const auto& turn : turns)
    {
-      if (used[turn.s] || used[turn.r] || edges.contains(key(turn.c, turn.d)))
+      if (used[turn.s] || used[turn.r] || edges.contains(edgeKey(turn.c, turn.d)))
       {
          continue;
       }
@@ -141,8 +124,8 @@ size_t turnEdges(Mesh& mesh, const DistanceGrid& grid, const std::vector<bool>& 
       const std::array<Id, 3> left{turn.c, turn.d, turn.b}, right{turn.d, turn.c, turn.a};
       std::ranges::copy(left, mesh.indices.begin() + 3 * turn.s);
       std::ranges::copy(right, mesh.indices.begin() + 3 * turn.r);
-      edges.erase(key(turn.a, turn.b));
-      edges[key(turn.c, turn.d)] = {turn.s, turn.r};
+      edges.erase(edgeKey(turn.a, turn.b));
+      edges[edgeKey(turn.c, turn.d)] = {turn.s, turn.r};
       --degree[turn.a];
       --degree[turn.b];
       ++degree[turn.c];
@@ -172,7 +155,7 @@ size_t moveVertices(Mesh& mesh, const DistanceGrid& grid, const std::vector<bool
          const Id a = v[k], b = v[(k + 1) % 3];
          faces[a].push_back(t);
          neighbours[a].push_back(b);
-         auto [it, added] = first.try_emplace(key(a, b), t);
+         auto [it, added] = first.try_emplace(edgeKey(a, b), t);
          if (!added)
          {
             const V n = faceNormal(mesh, t), m = faceNormal(mesh, it->second);
@@ -220,7 +203,7 @@ size_t moveVertices(Mesh& mesh, const DistanceGrid& grid, const std::vector<bool
          const auto* v = mesh.indices.data() + 3 * faces[i][k];
          const V after = faceNormal(mesh, faces[i][k]);
          keep = glm::dot(after, before[k]) > 0.5f * glm::length(after) * glm::length(before[k]) &&
-                !offSurface(grid, (p[v[0]] + p[v[1]] + p[v[2]]) / 3.f, settings.deviation);
+                !isOffSurface(grid, (p[v[0]] + p[v[1]] + p[v[2]]) / 3.f, settings.deviation);
       }
       if (keep)
       {

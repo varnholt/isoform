@@ -7,6 +7,7 @@
 #include <optional>
 #include "core/fieldremesh.h"
 #include "core/gridsurface.h"
+#include "core/meshmetrics.h"
 #include "core/regularize.h"
 #include "core/retopology.h"
 #include "core/supportloops.h"
@@ -184,13 +185,7 @@ bool followsSurface(const Mesh& mesh, const Adjacency& adj, const DistanceGrid& 
 
 // A zero plane error alone allows a whole planar patch to collapse into
 // a single fan. Check surviving triangles in the one-ring before accepting
-// a move. A right isosceles triangle scores 0.25, a sliver approaches zero.
-float triangleQuality(V a, V b, V c)
-{
-   const auto u = b - a, v = c - b, w = a - c;
-   return glm::length(glm::cross(u, v)) / (glm::dot(u, u) + glm::dot(v, v) + glm::dot(w, w));
-}
-
+// a move.
 bool balancedStar(const Mesh& mesh, const Adjacency& adj, Id from, Id to, float minimum)
 {
    const auto& p = mesh.positions;
@@ -921,15 +916,6 @@ size_t balanceSpacing(
    return moved;
 }
 
-// Thin as the quality report counts it: the longest edge is more than ten
-// times the height across it.
-bool thinTriangle(V a, V b, V c)
-{
-   const auto square = [](V d) { return glm::dot(d, d); };
-   const float longest = std::max({square(b - a), square(c - b), square(a - c)});
-   return longest > 10.f * glm::length(normal(a, b, c));
-}
-
 // One pass over the thin triangles of a mesh: each either turns its longest
 // edge, where the two triangles on it are nearly flat, or merges its shortest
 // edge, where that moves the surface less than the deviation. A change is
@@ -1003,7 +989,7 @@ private:
 
    bool thin(size_t t) const
    {
-      return thinTriangle(at(corner(t, 0)), at(corner(t, 1)), at(corner(t, 2)));
+      return isSliver(at(corner(t, 0)), at(corner(t, 1)), at(corner(t, 2)));
    }
 
    // The edge of t that is longest (or shortest), as its first corner.
@@ -1053,7 +1039,7 @@ private:
       const auto keeps = [&](V p, V q, V r)
       {
          const V m = normal(p, q, r);
-         return glm::dot(m, n) > 0.5f * glm::length(m) && !thinTriangle(p, q, r);
+         return glm::dot(m, n) > 0.5f * glm::length(m) && !isSliver(p, q, r);
       };
       const float before = std::min(triangleQuality(at(a), at(b), at(c)), triangleQuality(at(b), at(a), at(d)));
       if (_blocked[d] || glm::dot(n, _adj.normals[u]) < _flat || std::ranges::find(ring, d) != ring.end() || !keeps(at(c), at(a), at(d)) ||
@@ -1110,7 +1096,7 @@ private:
          const Id* v = _m.indices.data() + 3 * f;
          const auto moved = [&](Id x) { return x == from ? at(to) : at(x); };
          before += thin(f);
-         after += std::find(v, v + 3, to) == v + 3 && thinTriangle(moved(v[0]), moved(v[1]), moved(v[2]));
+         after += std::find(v, v + 3, to) == v + 3 && isSliver(moved(v[0]), moved(v[1]), moved(v[2]));
       }
       // Each edge that moves strays from the surface no more than the local
       // error, or than it did before.

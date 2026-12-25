@@ -2,17 +2,13 @@
 
 #include <glm/geometric.hpp>
 #include <unordered_map>
+#include "core/meshmetrics.h"
 
 namespace
 {
 constexpr auto vertices_per_triangle = 3u;
 constexpr auto tetrahedron_volume_divisor = 6.0;
-constexpr auto index_bits = 32u;
-
-uint64_t edgeKey(uint32_t from, uint32_t to)
-{
-   return (static_cast<uint64_t>(from) << index_bits) | to;
-}
+constexpr auto index_bits = 32u;  // the half-edge key holds the start vertex in its upper half
 }  // namespace
 
 std::size_t Mesh::triangleCount() const
@@ -50,7 +46,7 @@ bool Mesh::isWatertight() const
       {
          const auto from = indices[i + corner];
          const auto to = indices[i + ((corner + 1) % vertices_per_triangle)];
-         if (++directed_edges[edgeKey(from, to)] > 1)
+         if (++directed_edges[directedEdgeKey(from, to)] > 1)
          {
             return false;
          }
@@ -60,7 +56,7 @@ bool Mesh::isWatertight() const
    {
       const auto from = static_cast<uint32_t>(key >> index_bits);
       const auto to = static_cast<uint32_t>(key);
-      if (directed_edges.find(edgeKey(to, from)) == directed_edges.end())
+      if (directed_edges.find(directedEdgeKey(to, from)) == directed_edges.end())
       {
          return false;
       }

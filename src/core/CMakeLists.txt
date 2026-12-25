@@ -53,6 +53,7 @@ add_library(
     marchingtetrahedra.cpp
     marchingtetrahedra.h
     mesh.cpp
+    meshmetrics.h
     extrudemesh.cpp
     extrudemesh.h
     revolvemesh.cpp
