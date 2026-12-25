@@ -22,6 +22,9 @@
   part of every group. In the browser the viewport shades only the first
   surface a ray meets, so its graphics program no longer crashes the browser's
   GPU process, and the scene now shows in the viewport instead of a black area.
+- The viewport's view menu (the [ Perspective ] label) uses the same words,
+  icons and shortcuts as the View menu: "Grid" instead of "Show Grid", and
+  Zoom Extents shows its Z shortcut.
 - Every item in the main menu has an icon, including the shape types, units,
   tools and module items, and an action shows the same icon in the menu, the
   toolbar and the Create panel.
