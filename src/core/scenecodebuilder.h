@@ -1,0 +1,455 @@
+#ifndef SCENECODEBUILDER_H
+#define SCENECODEBUILDER_H
+
+#include "core/shadergenerator.h"
+
+#include "core/outlinecurve.h"
+#include "core/skeleton.h"
+
+#include <glm/mat4x4.hpp>
+
+#include <array>
+#include <map>
+#include <memory>
+#include <optional>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+
+/// Internal to the shader generator (shadergenerator.cpp): the builder that writes one scene's GLSL, and what its parts
+/// share. The builder's member functions live in files by topic: scenecodebuilder.cpp (objects, templates, the library
+/// and the final assembly), scenecodegroups.cpp (groups and their member tables), scenecodelooks.cpp (materials and
+/// mapSurface), scenecodelists.cpp (point, text and ball lists), scenecodeanimation.cpp (animated values),
+/// scenecodelights.cpp (lights) and scenecodeculling.cpp (skipping objects far from their box).
+namespace scenecode
+{
+
+constexpr auto empty_distance = "1e9";  // what an empty group or scene reports: far away from everything
+constexpr auto large_literal = 1e30f;   // stands in for infinite values, which GLSL cannot spell
+constexpr int grid_cells = 12;          // a point list's grid of pieces, along its longer side (outlinecurve::pieceGrid)
+// values of one skeleton link in a ball list: both end balls, the bounding sphere, and the links hanging from it
+constexpr std::size_t values_per_link = 14;
+
+/// \brief writes a float so GLSL reads it as a float, short where that loses nothing.
+std::string floatLiteral(float value);
+
+std::string joined(const std::vector<std::string>& parts);
+
+/// \brief returns a function name for template code that depends on the code alone, not on the order the scene
+/// lists its objects in: adding a part elsewhere keeps the names, and with them the program.
+std::string templateName(const char* prefix, const std::string& key);
+
+/// \brief how a group's members may be skipped while the point is far from their boxes.
+struct CullContext
+{
+   bool allowed = true;   //!< false below a warp: its stretching makes world boxes say nothing about local distances
+   float stretch = 1.0f;  //!< world millimetres per unit of the group's own space, at most
+   float pull = 0.0f;     //!< how far modifiers above may move a distance towards zero, in the group's units
+};
+
+/// \brief a node instance ready to call: its type and the GLSL expressions of its parameter values.
+struct NodeCall
+{
+   const NodeType* type = nullptr;
+   std::string arguments;  //!< ", a, b" after the fixed arguments; empty when the node has no parameters
+};
+
+/// \brief how a parent computes an object's distance: function(point + arguments).
+struct ObjectCall
+{
+   std::string function;
+   std::string arguments;  //!< ", a, b" after the point
+   std::string kind;       //!< live code: the shape or group template a group's member table names
+   std::size_t base = 0;   //!< live code: where the object's values start in P[]
+   std::string look;       //!< the shape's look template, empty without a look
+   std::size_t look_base = 0;
+
+   std::string at(const std::string& point) const
+   {
+      return function + "(" + point + arguments + ")";
+   }
+};
+
+/// \brief one combined child of a group: its id and how it joins the children before it.
+struct GroupMember
+{
+   int id = 0;
+   ObjectCall call;
+   bool distance_only = false;
+   NodeCall operation;                       //!< no type for the base
+   std::string skip_distance;                //!< expression of the distance to the member's box in group units; empty when never skipped
+   std::string skip_margin;                  //!< the member is skipped while skip_distance exceeds |d| plus this
+   std::string operation_kind;               //!< live code: the operation template, empty for the base
+   std::size_t operation_base = 0;           //!< live code: where the operation's values start in P[]
+   std::optional<std::array<float, 8>> box;  //!< live code: lo, hi, to group units, margin; nothing when never skipped
+};
+
+/// \brief a light in world space, ready for the generated code.
+struct CollectedLight
+{
+   Light light;
+   glm::vec3 position{0.0f};
+   glm::vec3 direction{0.0f, 0.0f, -1.0f};  //!< the way the rays travel
+   bool casts_shadow = false;               //!< only the first few shadow casters are kept, for speed
+   std::vector<const SceneObject*> chain;   //!< the objects from the root down to the light, which place it
+};
+
+/// \brief walks the tree and collects the visible lights in world space, parents first, at most Light::max_in_scene of them.
+void collectLights(
+   const SceneObject& object,
+   const glm::mat4& parent_matrix,
+   bool parent_visible,
+   std::vector<CollectedLight>& lights,
+   std::size_t& skipped,
+   std::vector<const SceneObject*>& chain
+);
+
+/// \brief puts cast_shadows on the first shadow-casting lights only.
+void limitShadowLights(std::vector<CollectedLight>& lights);
+
+/// \brief a vec3 GLSL literal.
+std::string vec3Literal(const glm::vec3& value);
+
+/// \brief builds the code for one scene; one instance per generateSceneCode call.
+class SceneCodeBuilder
+{
+public:
+   SceneCodeBuilder(
+      const NodeLibrary& library,
+      ParameterBinding binding,
+      const ObjectBoundsMap* bounds,
+      GroupLayout groups,
+      const Animation* animation = nullptr
+   );
+
+   GeneratedScene build(const Scene& scene);
+
+private:
+   /// \brief true when the code may be built for the viewport's cost view (COST_VIEW): only the viewport's live code
+   /// carries the counters, so exports and the samplers stay as they were.
+   bool costLive() const;
+
+   std::string preludeCode() const;
+
+   /// \brief a switch over value with the given cases; nothing when there are none
+   static std::string switchCode(const std::string& value, const std::string& cases);
+
+   /// \brief live code: operationCombine() and operationWeight(), which a group's loop calls for its members
+   std::string operationCode(const std::map<std::string, int>& kinds) const;
+
+   /// \brief live code: per nesting depth the member dispatch member_<depth>() and a copy of every group template whose
+   /// members it computes, deepest first, so each function is defined before it is called.
+   std::string groupCode(const std::map<std::string, int>& kinds) const;
+
+   /// \brief numbers the templates that code and member tables name: in name order, so the numbers depend on which
+   /// templates the scene needs, not on where its objects are listed
+   std::map<std::string, int> templateNumbers() const;
+
+   /// \brief returns lookOf() and transmissionOf(), which dispatch to the shapes' look functions, and mapSurface() and
+   /// mapTransmission(): the scene walked with surface_tracking set, then the looks of the shapes whose records are
+   /// left, mixed by their weights. trackedSurface(d) is the second half alone, for a caller that walked the scene
+   /// itself. Shadow rays only ask how see-through a surface is, and computing whole looks for
+   /// them made the viewport much slower.
+   std::string surfaceCode(const std::string& root_call, const std::string& remember_point, const std::map<std::string, int>& kinds) const;
+
+   /// \brief GLSL for the scene lights: the struct, the count and sceneLight(i); in Live mode the light values sit in
+   /// fixed slots of the parameter buffer, so moving or changing a light only changes values, not the code.
+   std::string lightCode(const std::vector<CollectedLight>& lights);
+
+   /// \brief in animated code: animateLights(), which moves the lights that tracks drive (their own transform, a group's
+   /// around them, or their colour) to the scene time; empty when every light stands still.
+   std::string animateLightsCode(const std::vector<CollectedLight>& lights);
+
+   /// \brief returns the helpers that read point lists: from P[] in Live mode, from a constant array in Baked mode.
+   std::string pointListCode() const;
+
+   /// \brief returns the number that starts a point list: its count and where its pieces start, then x, y and rounding
+   /// per point; where the pieces start their count, then per piece its start, tangent, end and bounding circle
+   /// (outlinecurve::pieces, outlinecurve::boundingCircle), so the shader does not build them for every evaluation.
+   /// Live mode keeps room for max_list_points, so moving, adding and removing points only changes values, never the
+   /// code. A list with Bezier handles keeps room for all of them flattened, so only its first handle changes the code.
+   std::string pointList(const std::vector<glm::vec3>& points);
+
+   /// \brief returns the number that starts a text's list: the same layout as a point list (pointList) without points,
+   /// holding the pieces of its letters 1 high (textoutline::pieces); the shader scales them. Live mode rounds the room
+   /// for pieces and grid entries up, so most edits of the text and its spacing only change values.
+   std::string textList(const std::string& text, float spacing, int alignment);
+
+   /// \brief appends a point list's grid of pieces (outlinecurve::pieceGrid): origin, cells per mm, columns and rows,
+   /// per cell where its piece indices start, how many (-1: every piece) and its anchor (x, y, 1 inside or -1 outside),
+   /// then the indices. Live mode keeps room for grid_cells squared cells and entry_capacity indices; a grid that does
+   /// not fit is left out, as in Baked mode, where exports stay small: then every evaluation reads every piece.
+   static void pieceGrid(
+      std::vector<float>& target,
+      const outlinecurve::PieceGrid& grid,
+      bool live,
+      std::size_t entry_capacity,
+      int max_cells = grid_cells
+   );
+
+   /// \brief returns the number that starts a ball list: its link count, then per link (skeleton::links) the first
+   /// end and its radius, the second end and its radius, the bounding sphere, and the first and number of the links
+   /// that hang from its second end. Live mode keeps room for
+   /// max_skeleton_balls links, so editing the balls only changes values, never the code.
+   std::string ballList(const std::vector<SkeletonBall>& balls, int object_id);
+
+   /// \brief returns the library code of every used node type with its entry functions renamed.
+   std::string libraryCode() const;
+
+   std::string entryFunctionName(const NodeType& type, const char* entry) const;
+
+   /// \brief renames the entry function definitions and appends the node's parameters to their argument lists.
+   /// Helper functions keep their names; node files must give them unique ones.
+   std::string renamedCode(const NodeType& type) const;
+
+   /// \brief returns a lift's function for one object, calling that object's profile function.
+   std::string liftFunction(const NodeType& type, const std::string& name, const std::string& profile_name) const;
+
+   void addError(const SceneObject& object, const std::string& message);
+
+   /// \brief finds a node's type and checks it has the right kind; reports an error otherwise.
+   const NodeType* resolve(const SceneObject& object, const NodeInstance& instance, NodeKind kind);
+
+   void markUsed(const NodeType& type) const;
+
+   /// \brief returns the GLSL expression for a slot in P[]: the plain index, or while code for a template is written
+   /// (_template_base set) its offset from the template's argument b, so equal code can be shared between objects.
+   std::string slotIndex(std::size_t index) const;
+
+   /// \brief returns the GLSL expression for one number: a slot in P[] (Live) or a literal (Baked).
+   std::string number(float value);
+
+   std::string vector3(const glm::vec3& value);
+
+   std::string parameterValue(const ParameterSpec& spec, glm::vec3 value);
+
+   /// \brief returns the call arguments of a node. object_id and node ("shape", "operation", "modifier.<index>") say
+   /// which animation tracks drive its parameters in animated code.
+   NodeCall makeCall(const NodeType& type, const NodeInstance& instance, int object_id = -1, const std::string& node = {});
+
+   /// \brief the GLSL of a parameter driven by a track's value (a vec3 global).
+   static std::string animatedParameter(const ParameterSpec& spec, const std::string& value);
+
+   /// \brief in animated code: the global holding a track's value at the scene time, or nothing when the value is not
+   /// animated. The track's function and the global are declared on first use.
+   std::optional<std::string> trackValue(int object_id, const std::string& target);
+
+   /// \brief true when animated code moves the object's transform.
+   bool transformAnimated(const SceneObject& object) const;
+
+   /// \brief in animated code: the global matrix from the object's parent space to its own space.
+   std::string animatedInverse(const SceneObject& object);
+
+   /// \brief in animated code with pose tracks on this object: makes animateScene() pose the skeleton and write its
+   /// links over the baked ones from first on, in the order skeleton::links has them.
+   void animatePose(const std::vector<SkeletonBall>& balls, int object_id, std::size_t first);
+
+   /// \brief animated code: the helpers, the globals the scene reads and animateScene(t), which sets them for a scene
+   /// time; empty in other code.
+   std::string animationCode() const;
+
+   /// \brief a mat4 GLSL literal.
+   static std::string mat4Literal(const glm::mat4& matrix);
+
+   /// \brief returns the expression for the object's local point, given the parent-space point p.
+   std::string localPoint(const SceneObject& object);
+
+   /// \brief stores an affine matrix in the live buffer and returns its GLSL expression.
+   std::string liveMatrix(const glm::mat4& inverse);
+
+   std::string transformedPoint(const glm::mat4& inverse, const std::string& point);
+
+   /// \brief returns the factor that corrects the distance for the object's scale; nothing when baked and unscaled.
+   std::optional<std::string> scaleFactor(const SceneObject& object);
+
+   /// \brief returns the expressions that skip a member while the point is far from its box, or nothing.
+   /// Union and subtract give exactly d when the skipped value exceeds |d| plus the blend radius; intersect gets the box
+   /// distance, a lower bound that stays above every surface. The pull of modifiers above keeps both away from zero.
+   std::optional<std::pair<std::string, std::string>>
+   skipExpressions(const SceneObject& child, const NodeType& operation, const CullContext& context);
+
+   /// \brief returns a member's box (lo, hi), the factor to the group's units and the margin, or nothing when it is
+   /// never skipped. A member without a measured box gets one that holds everything, so live code keeps its structure
+   /// while boxes come and go.
+   std::optional<std::array<float, 8>> skipBox(const SceneObject& child, const NodeType& operation, const CullContext& context) const;
+
+   /// \brief returns the object's measured box with some room around it, or nothing when it has none.
+   std::optional<std::pair<glm::vec3, glm::vec3>> paddedBox(int id) const;
+
+   /// \brief returns the expression of the distance from the world point to a box, in the units of the group the
+   /// context belongs to: a lower bound on the distance to anything inside the box.
+   std::string boxDistanceExpression(const glm::vec3& lo, const glm::vec3& hi, const CullContext& context);
+
+   /// \brief returns the expression of the distance to an object's measured box, which its distance should not go
+   /// below, or nothing. Modifiers like Twist and Taper shrink the distance so rays never skip the surface; far from the
+   /// object that leaves it far below the real one (Twist never reports more than about its height over its angle),
+   /// which slows rays down and darkens soft shadows. Outside the box, the box distance is a closer lower bound.
+   std::optional<std::string> boxFloor(
+      const SceneObject& object,
+      const std::vector<std::pair<const NodeType*, const NodeInstance*>>& modifiers,
+      const CullContext& context
+   );
+
+   /// \brief returns the statement that keeps a distance at or above the box floor; inside the object the distance is
+   /// below zero and the box distance zero, so it stays as it is.
+   static std::string raiseToFloor(const std::string& field, const std::string& floor);
+
+   /// \brief returns how members of a group may be skipped, given how the group's parent allows it.
+   CullContext memberContext(
+      const SceneObject& group,
+      const std::vector<std::pair<const NodeType*, const NodeInstance*>>& modifiers,
+      const CullContext& parent
+   ) const;
+
+   /// \brief collects the visible children of a group that are not left out, emitting their functions on the way.
+   std::vector<GroupMember> emitMembers(const SceneObject& group, const CullContext& context);
+
+   /// \brief returns the statements that fold a group's members into d; while surface_tracking is set they also fold
+   /// the members' shape records (see surface_tracking_code) and leave the group's pick id in surface_id.
+   std::string groupBody(const std::vector<GroupMember>& members, const std::string& point) const;
+
+   /// \brief live code: the statements of a group template that fold its members into d, read from its member table
+   /// (see writeMemberTable). @NEXT@ stands for the depth of the members, filled in per copy of the template.
+   /// The first member is evaluated in the loop as well: every call site of member_@NEXT@ inlines all the templates
+   /// below it, and a second one doubles the scene code at every depth (WebGL 2 compilers give up on it).
+   static std::string groupLoop(const std::string& point);
+
+   /// \brief live code: appends a group's member table to P[] and points the group's first two values at it. Per member
+   /// (member_values numbers): its template, where its values start, its id, its look template and where that reads,
+   /// its operation template and where that reads, flags (1: skipped far from its box, 2: a cut that keeps the look),
+   /// the box's low corner, the factor to the group's units, the box's high corner and the margin. Template numbers are
+   /// filled in by build().
+   void writeMemberTable(std::size_t group_base, const std::vector<GroupMember>& members);
+
+   /// \brief live code: registers how an operation combines a member and weighs its look, with its values read from
+   /// P[] relative to b (the call's arguments were written that way); returns the template's name.
+   std::string operationTemplate(const NodeCall& operation);
+
+   /// \brief marks a template's number in code; build() replaces the mark once all templates are known.
+   static std::string kindPlaceholder(const std::string& name);
+
+   /// \brief writes the statements that move a point down a modifier stack.
+   /// \return levels[n] is the top point, levels[i] the point after call i warped it; adjusts see the point before their warp
+   std::vector<std::string> warpChain(
+      const std::vector<NodeCall>& calls,
+      const char* warp,
+      const char* point_type,
+      const std::string& top,
+      std::string& statements,
+      const std::string& prefix = "q"
+   ) const;
+
+   /// \brief writes the statements that warp the point p in the parent's space, before the object's transform, and
+   /// leave the result in p. Each warp sees the point mirrored onto the positive side of every parent axis the object's
+   /// pivot lies below, and the result is mirrored back, so a Mirror copies the object to the other side of the parent's
+   /// axis whichever side it was placed on.
+   /// \return the points before and after each warp, as warpChain returns them
+   std::vector<std::string> parentWarps(const SceneObject& object, const std::vector<NodeCall>& calls, std::string& statements);
+
+   /// \brief returns the statements that let a modifier stack change the distance in variable target.
+   std::string adjustChain(
+      const std::vector<NodeCall>& calls,
+      const char* adjust,
+      const std::vector<std::string>& levels,
+      const std::string& target
+   ) const;
+
+   /// \brief emits a profile shape's 2D function (profile plus the 2D modifiers below the lift) and its lift.
+   /// \return the expression that evaluates the solid at the given point
+   std::string emitProfile(
+      const SceneObject& object,
+      const NodeType& profile,
+      const std::vector<NodeCall>& calls_2d,
+      const NodeCall& lift,
+      const std::string& point
+   );
+
+   /// \brief emits the functions of an object and of the objects below it.
+   /// \return false when the object is left out (unknown node type, wrong stack); errors say why
+   std::optional<ObjectCall> emitObject(const SceneObject& object, const CullContext& parent_context, bool distance_only = false);
+
+   /// \brief adds the functions of a new standard shape (box, sphere, ...) as the editor creates
+   /// it, so creating the first one only changes values and does not build a new program.
+   void emitStandardShapes();
+
+   /// \brief emits the look function of a shape, shared with the shapes whose looks differ only in their values.
+   /// \return the look template and where the shape's values for it start in P[]
+   std::pair<std::string, std::size_t>
+   emitLook(const SceneObject& object, const glm::mat4& world_to_object, const std::string& world_to_object_code, bool is_volume);
+
+   /// \brief declares the 3D texture a sculpted object reads and returns its name; empty (with an error) when it cannot be
+   /// read here. Texture units are handed out in the order the objects are emitted (see GeneratedScene::volumes).
+   std::string volumeSampler(const SceneObject& object);
+
+   /// \brief for a voxel object with paint or a mask: declares its colour texture and returns the GLSL statements that tint `look`
+   /// with it; nothing otherwise.
+   std::string surfaceColorStatements(const SceneObject& object, const std::string& point);
+
+   /// \brief GLSL statements that leave the shape's look in `look`, from its material layers bottom to top.
+   /// The object, follow-modifiers and world infos differ only in their local point; each is declared when a layer uses it.
+   std::string lookStatements(
+      const SceneObject& object,
+      const std::string& warped_point,
+      const glm::mat4& world_to_object,
+      const std::string& world_to_object_code
+   );
+
+   const ParameterSpec amount_spec{.name = "amount", .type = ParameterType::Float, .unit = ParameterUnit::Scalar};
+
+   const NodeLibrary& _library;
+   ParameterBinding _binding;
+   bool _tables = false;           //!< live code whose groups read their members from tables (GroupLayout::Tables)
+   bool _standard_shapes = false;  //!< the code also holds the standard shapes (GroupLayout::Editing)
+   const ObjectBoundsMap* _bounds = nullptr;
+   const Animation* _animation = nullptr;                         //!< animated code only: the tracks that drive it
+   std::map<std::pair<int, std::string>, std::size_t> _track_of;  //!< (object id, target) -> track index
+   std::set<std::size_t> _declared_tracks;
+   std::set<int> _declared_matrices;
+   std::set<int> _declared_scales;
+   std::string _animation_functions;  //!< one function per used track: its value at a scene time
+   std::string _animation_globals;    //!< the values animateScene() sets and the scene reads
+   std::string _animate_tracks;       //!< animateScene(): the track values first
+   std::string _animate_derived;      //!< then the matrices, scales and poses built from them
+   bool _animated_point_lists = false;
+   bool _animated_lights = false;      //!< animated code: animateScene() calls animateLights()
+   std::string _world_to_parent_code;  //!< animated code inside a moving group: _world_to_parent as GLSL, else empty
+   // filled lazily while names are handed out, also from const code paths; argument order must not matter
+   mutable std::map<std::string, const NodeType*> _used_types;  //!< sorted by id, so the code order depends on structure only
+   mutable std::map<std::string, std::string> _tokens;          //!< node id -> identifier token in function names
+   mutable std::set<std::string> _taken_tokens;
+   std::string _objects_code;
+   std::optional<std::size_t> _template_base;  //!< while a template is written: its first slot in P[] (see slotIndex)
+   enum Template
+   {
+      Profile,
+      Lift,
+      Shape,
+      Look,
+      Transmission,  //!< keyed by the name of its look
+      TemplateCount
+   };
+   std::array<std::map<std::string, std::string>, TemplateCount> _definitions;  //!< per kind, in the order they need: name -> code
+   std::map<std::string, std::string> _group_templates;                         //!< live code: name -> code with @DEPTH@ and @NEXT@
+   std::map<std::string, std::pair<std::string, std::string>> _operations;      //!< live code: name -> combine and weight
+   std::vector<std::pair<std::size_t, std::string>> _kind_fixups;               //!< slots in P[] that hold a template's number
+   int _depth = 0;                                                              //!< nesting depth of the group being emitted; the root is 0
+   int _deepest_group = 0;                                                      //!< the deepest depth a group sits at
+   glm::mat4 _world_to_parent{1.0f};  //!< while emitting a group's members: from the scene to the group's own space
+   std::vector<float> _parameters;
+   std::vector<float> _baked_points;  //!< Baked mode: the point lists, written as a constant array
+   bool _uses_point_lists = false;
+   bool _uses_ball_lists = false;
+   std::vector<std::shared_ptr<const std::string>> _images;
+   bool _images_left_out = false;  //!< an image layer was dropped, so the code still needs imageLook
+   std::vector<std::string> _errors;
+   std::vector<std::string> _warnings;
+   std::vector<SculptSurfaceColors> _surface_colors;
+   std::string _volume_declarations;  //!< the samplers of the sculpted objects, placed before the objects' functions
+   std::vector<int> _volume_ids;
+   std::vector<std::shared_ptr<const VoxelVolume>> _volumes;
+};
+
+}  // namespace scenecode
+
+#endif  // SCENECODEBUILDER_H

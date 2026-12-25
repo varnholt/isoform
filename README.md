@@ -349,7 +349,7 @@ quadratic curve.
 | Action | Input |
 | --- | --- |
 | Orbit | Alt + middle mouse |
-| Pan | Middle mouse |
+| Pan | Middle mouse, Shift + left mouse, the round handle under the view cube, two-finger scroll sideways or Shift + wheel |
 | Zoom | Mouse wheel, Alt + right mouse |
 | Select / Move / Rotate / Scale | Q / W / E / R |
 | Nudge selection | Cursor keys (Shift x10, Ctrl x0.1), Page Up / Down for depth |
