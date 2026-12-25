@@ -169,6 +169,10 @@
 
 ### Removed
 
+- The Quad Flow retopology method is gone. Quad Remesh, the default, gives
+  cleaner and more even quads, and its separate and welded pieces cover what
+  Quad Flow was used for. The command line now answers `--method quadflow`
+  with a note to use `--method quads`. Fast, Shape Aware and Adaptive stay.
 - The experimental option to measure object boxes in separate helper
   processes (`ISOFORM_MEASURE_PROCESSES`) is gone. It was off by default and
   made adding an object slower rather than faster (#137). Boxes are measured

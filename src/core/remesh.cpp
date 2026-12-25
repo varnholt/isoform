@@ -1383,7 +1383,7 @@ std::expected<RemeshResult, std::string> remesh(const DistanceGrid& g, RemeshSet
       }
       // Fit the visible edges only after spacing has settled. Keep the
       // original displacement limits across both stages.
-      if (auto paired = pairTriangles(mesh, Pairing::QuadFlow, settings.feature_angle, &flow))
+      if (auto paired = pairTriangles(mesh, Pairing::FlowAligned, settings.feature_angle, &flow))
       {
          const auto rows = traceRows(*paired, settings.feature_angle);
          for (int pass = 0; pass < 3 * std::min(2, settings.relaxation_passes); ++pass)

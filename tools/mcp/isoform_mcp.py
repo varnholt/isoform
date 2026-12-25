@@ -523,7 +523,7 @@ def retopologize_part(
     """Runs the editor's Retopology panel on a part or group and writes the quads and triangles to out_path (OBJ).
 
     method: quads (default: evenly sized quads along the form and its hard edges), or the older reductions fast,
-    shape, adaptive and quadflow. relaxation_passes are smoothing passes for quads.
+    shape and adaptive, which leave a triangle mesh. relaxation_passes are smoothing passes for quads.
     separate_pieces (quads only): keep the parts a group unites (buttons, case, lid) as separate OBJ objects.
     weld_pieces: like separate_pieces, then join overlapping pieces into one mesh with a strip of quads per seam.
     cell_size: mm between distance samples. budget: most runtime triangles (a quad counts as two).

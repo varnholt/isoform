@@ -25,7 +25,7 @@ struct PolygonMesh
 enum class Pairing
 {
    Geometric,
-   QuadFlow
+   FlowAligned  //!< pairs along the surface flow; Quad Remesh uses it when it falls back to reducing the surface
 };
 
 // Tangent-plane constraint for a visible edge. Penalize displacement

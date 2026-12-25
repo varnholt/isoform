@@ -182,7 +182,7 @@ TEST_CASE(pairOnlyWellShapedNeighbours)
 {
    Mesh m{{{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}}, {0, 1, 2, 0, 2, 3}};
    FlowConstraints flow;
-   CHECK(pairTriangles(m, Pairing::QuadFlow, 40, &flow).has_value());
+   CHECK(pairTriangles(m, Pairing::FlowAligned, 40, &flow).has_value());
    CHECK(flow.size() == 4);
    for (size_t i = 0; i < flow.size(); ++i)
    {
@@ -429,11 +429,11 @@ TEST_CASE(adaptiveDissolvesFlatVerticesBelowBudget)
    }
 }
 
-TEST_CASE(quadFlowPreservesCreasesAndCoverage)
+TEST_CASE(flowAlignedPairingPreservesCreasesAndCoverage)
 {
    Mesh fold{{{0, 0, 0}, {1, 0, 0}, {1, 1, 0.3f}, {0, 1, 0}}, {0, 1, 2, 0, 2, 3}};
-   auto hard = pairTriangles(fold, Pairing::QuadFlow, 5);
-   auto soft = pairTriangles(fold, Pairing::QuadFlow, 40);
+   auto hard = pairTriangles(fold, Pairing::FlowAligned, 5);
+   auto soft = pairTriangles(fold, Pairing::FlowAligned, 40);
    CHECK(hard && hard->faces.size() == 2);
    CHECK(soft && soft->faces.size() == 1);
    for (int shape = 0; shape < 3; shape++)
@@ -446,8 +446,8 @@ TEST_CASE(quadFlowPreservesCreasesAndCoverage)
       {
          continue;
       }
-      auto flow = pairTriangles(result->mesh, Pairing::QuadFlow);
-      auto repeated = pairTriangles(result->mesh, Pairing::QuadFlow);
+      auto flow = pairTriangles(result->mesh, Pairing::FlowAligned);
+      auto repeated = pairTriangles(result->mesh, Pairing::FlowAligned);
       CHECK(flow && repeated && flow->faces == repeated->faces);
       CHECK(flow && flow->positions == result->mesh.positions);
       CHECK(flow && oriented(flow->triangulate()) == oriented(result->mesh));
@@ -511,7 +511,7 @@ TEST_CASE(fieldRemeshPairsTheSurfaceIntoQuads)
    auto mesh = result->mesh;
    auto quadShare = [](const Mesh& m)
    {
-      const auto flow = pairTriangles(m, Pairing::QuadFlow);
+      const auto flow = pairTriangles(m, Pairing::FlowAligned);
       const auto quads = flow ? std::ranges::count_if(flow->faces, [](const PolygonFace& f) { return f.quad(); }) : 0;
       return 2.f * float(quads) / float(m.triangleCount());
    };
@@ -525,7 +525,7 @@ TEST_CASE(fieldRemeshPairsTheSurfaceIntoQuads)
    CHECK(after > before + 0.1f);
 }
 
-TEST_CASE(quadFlowRunsQuadRowsAroundOpenings)
+TEST_CASE(flowAlignedPairingRunsQuadRowsAroundOpenings)
 {
    auto grid = fixtureGrid(2, 0.5f, 0.15f);
    // Sharp rims as the editor samples them: exact crossings and normals.
@@ -536,7 +536,7 @@ TEST_CASE(quadFlowRunsQuadRowsAroundOpenings)
    {
       return;
    }
-   auto flow = pairTriangles(result->mesh, Pairing::QuadFlow);
+   auto flow = pairTriangles(result->mesh, Pairing::FlowAligned);
    CHECK(flow.has_value());
    if (!flow)
    {
@@ -571,7 +571,7 @@ TEST_CASE(quadFlowRunsQuadRowsAroundOpenings)
    CHECK(quads * 2 >= rim);
 }
 
-TEST_CASE(quadFlowLimitsFansOnRoundedPanels)
+TEST_CASE(flowAlignedPairingLimitsFansOnRoundedPanels)
 {
    const auto grid = fixtureGrid(1, 1.f, 0.15f);
    auto reduced = remesh(grid, {3000, 40, 1, 0.25f, true});
@@ -608,7 +608,7 @@ TEST_CASE(quadFlowLimitsFansOnRoundedPanels)
    CHECK(thin * 20 < mesh.triangleCount());
 }
 
-TEST_CASE(quadFlowGradesSpacingOnMirroredGrips)
+TEST_CASE(flowAlignedPairingGradesSpacingOnMirroredGrips)
 {
    auto grid = fixtureGrid(0, 0.75f, 0.15f);
    size_t index = 0;
@@ -632,7 +632,7 @@ TEST_CASE(quadFlowGradesSpacingOnMirroredGrips)
       return;
    }
    CHECK(std::abs(reduced->mesh.volume() / source.volume() - 1) < 0.05);
-   const auto paired = pairTriangles(reduced->mesh, Pairing::QuadFlow);
+   const auto paired = pairTriangles(reduced->mesh, Pairing::FlowAligned);
    CHECK(paired.has_value());
    if (!paired)
    {
@@ -724,8 +724,8 @@ size_t thinTriangles(const Mesh& mesh)
 
 // Where the field-aligned grid meets the rows around an opening and its
 // feature lines, relaxation left thin triangles (143 of 3,920 on this box with
-// a bore); Quad Flow turns or merges them away without opening the surface.
-TEST_CASE(quadFlowRemovesThinTriangles)
+// a bore); flow-aligned pairing turns or merges them away without opening the surface.
+TEST_CASE(flowAlignedPairingRemovesThinTriangles)
 {
    const auto grid = fixtureGrid(2, 0.6f, 0.15f);
    const auto source = polygonize(grid);
@@ -753,7 +753,7 @@ TEST_CASE(runtimeBudgetIsACeiling)
       auto fit = reduceToBudget(mesh, budget, 40.f);
       CHECK(fit && *fit <= budget && *fit == mesh.triangleCount());
       CHECK(mesh.isWatertight() && mesh.volume() > 0);
-      auto paired = pairTriangles(mesh, Pairing::QuadFlow);
+      auto paired = pairTriangles(mesh, Pairing::FlowAligned);
       CHECK(paired && paired->triangulate().triangleCount() <= budget);
    }
    CHECK(!reduceToBudget(mesh, 3, 40.f));
