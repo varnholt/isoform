@@ -11,11 +11,18 @@
   (85 % to 200 %) and the accent colour. The choice is remembered, also in the
   browser page. The viewport's backdrop and grid follow the theme; renders and
   exports (STL, glTF, OBJ, Shadertoy) look the same whatever the theme.
+- Panning works without a middle mouse button, for laptop touchpads: drag the
+  round handle under the view cube, hold Shift and drag with the left button,
+  swipe sideways with two fingers, or hold Shift and scroll.
 
 ### Fixes
 
 - Prepare print plates has its own icon (stacked boxes) instead of the
   printer that STL for 3D printing uses.
+- Add, Subtract and Intersect look the same everywhere: the Create panel,
+  the Modify panel and the Scene list all show the coloured badge with the
+  plus, minus or arch sign. The base of a group shows an anchor in the Scene
+  list instead of an empty square that looked like an unticked checkbox.
 - On Linux the editor keeps its settings, window layout and own nodes next to
   the program, as on Windows, instead of in whichever folder it was started
   from. Settings saved in another folder before are not picked up.

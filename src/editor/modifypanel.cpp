@@ -48,7 +48,6 @@ constexpr float max_scale = 1000.0f;
 // A material layer's amount: a slider from 0 to 1 whose arrows step by 0.05.
 constexpr widgets::NumberSpec amount_field{"%.2f", nullptr, 0.0f, 0.05f, 0.0f, 1.0f, true};
 constexpr float max_stack_rows = 8.0f;
-constexpr float mode_button_alpha = 0.35f;
 constexpr float lift_line_thickness = 2.0f;
 constexpr float problem_banner_alpha = 0.85f;
 
@@ -257,19 +256,11 @@ void ModifyPanel::drawOperation(EditorContext& context, SceneObject& object)
          ImGui::SameLine(0, spacing);
       }
       const bool active = (mode == current);
-      const ImVec4 tint = widgets::modeColor(mode);
-      ImGui::PushStyleColor(ImGuiCol_Button, active ? ImVec4{tint.x, tint.y, tint.z, mode_button_alpha} : theme::colors().field_background);
-      ImGui::PushStyleColor(ImGuiCol_Text, active ? theme::colors().text : theme::colors().text_dim);
-      const char* icon = (mode == BooleanMode::Union)
-                            ? ICON_FA_CIRCLE_PLUS
-                            : ((mode == BooleanMode::Subtract) ? ICON_FA_CIRCLE_MINUS : ICON_FA_CIRCLE_HALF_STROKE);
-      const std::string label = std::string(icon) + " " + widgets::modeName(mode);
-      if (ImGui::Button(label.c_str(), {width, 0}) && !active)
+      if (widgets::modeButton(mode, active, width) && !active)
       {
          scenecommands::setOperationMode(object, context.library, mode);
          context.document.touch();
       }
-      ImGui::PopStyleColor(2);
    }
    if (is_base)
    {
