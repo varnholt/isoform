@@ -48,22 +48,12 @@ FetchContent_Declare(
     # only the sources are used (src/editor/CMakeLists.txt); its own CMake project builds extras
     SOURCE_SUBDIR no_cmake_project)
 
-# Editor fonts: Inter (SIL OFL 1.1) for text, Font Awesome 6 Free Solid (SIL OFL 1.1) for icons,
+# Editor fonts are kept in the repository (external/), so a build does not depend on their download
+# hosts: Inter (SIL OFL 1.1) for text, Font Awesome 6 Free Solid (SIL OFL 1.1) for icons and
 # IconFontCppHeaders (zlib) for the icon code point names.
-FetchContent_Declare(
-    inter_font
-    URL https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip
-    URL_HASH SHA256=9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e)
-FetchContent_Declare(
-    icon_font
-    URL https://github.com/FortAwesome/Font-Awesome/raw/6.7.2/webfonts/fa-solid-900.ttf
-    URL_HASH SHA256=af19d135d3a935b3ebfbd80320716ffe1202052c5f68dc2c5f1abc57005ac605
-    DOWNLOAD_NO_EXTRACT TRUE)
-FetchContent_Declare(
-    icon_font_headers
-    URL https://raw.githubusercontent.com/juliettef/IconFontCppHeaders/210b5a399a64270674560d633638952d1e8d804d/IconsFontAwesome6.h
-    URL_HASH SHA256=1986b023825b269fb8c60ccc2419c4594280249596e828e573d5c8ef309e265d
-    DOWNLOAD_NO_EXTRACT TRUE)
+set(INTER_FONT_DIR ${PROJECT_SOURCE_DIR}/external/inter)
+set(ICON_FONT_DIR ${PROJECT_SOURCE_DIR}/external/font-awesome)
+set(ICON_FONT_HEADERS_DIR ${PROJECT_SOURCE_DIR}/external/icon-font-cpp-headers)
 
 set(GLFW_BUILD_DOCS
     OFF
@@ -96,15 +86,7 @@ if(EMSCRIPTEN)
     add_link_options(
         -fwasm-exceptions -pthread -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=8MB
         -sDEFAULT_PTHREAD_STACK_SIZE=2MB -sPTHREAD_POOL_SIZE=navigator.hardwareConcurrency+4)
-    FetchContent_MakeAvailable(
-        stb
-        nlohmann_json
-        glm
-        imgui
-        imguizmo
-        inter_font
-        icon_font
-        icon_font_headers)
+    FetchContent_MakeAvailable(stb nlohmann_json glm imgui imguizmo)
     add_library(glfw INTERFACE)
     target_compile_options(glfw INTERFACE --use-port=contrib.glfw3)
     target_link_options(glfw INTERFACE --use-port=contrib.glfw3)
@@ -112,22 +94,13 @@ if(EMSCRIPTEN)
     target_link_options(OpenGL::GL INTERFACE -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2
                         -sGL_ENABLE_GET_PROC_ADDRESS=1)
 else()
-    FetchContent_MakeAvailable(
-        stb
-        nlohmann_json
-        glm
-        glfw
-        imgui
-        imguizmo
-        inter_font
-        icon_font
-        icon_font_headers)
+    FetchContent_MakeAvailable(stb nlohmann_json glm glfw imgui imguizmo)
     find_package(OpenGL REQUIRED)
 endif()
 
 # One CMakeLists.txt per part: core (no window, no GPU), gpu (OpenGL renderer and volume sampler),
 # editor (the program), cli (the headless command line tool) and tests. Third-party sources kept in
-# the repository (external/): the field-aligned quad remesher.
+# the repository (external/): the field-aligned quad remesher and the editor fonts.
 add_subdirectory(external/instant-meshes)
 add_subdirectory(src/core)
 add_subdirectory(src/gpu)
