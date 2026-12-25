@@ -976,19 +976,28 @@ bool saveScene(const std::filesystem::path& path, const Scene& scene, const Node
    return true;
 }
 
-bool loadScene(const std::filesystem::path& path, const NodeLibrary& library, Scene& scene, std::string& error)
+std::expected<json, std::string> readSceneJson(const std::filesystem::path& path)
 {
    std::ifstream stream(path, std::ios::binary);
    if (!stream)
    {
-      error = "cannot open " + path.generic_string();
-      return false;
+      return std::unexpected("cannot open " + path.generic_string());
    }
-   const auto data = json::parse(stream, nullptr, false);
+   auto data = json::parse(stream, nullptr, false);
    if (data.is_discarded())
    {
-      error = path.generic_string() + " is not valid JSON";
+      return std::unexpected(path.generic_string() + " is not valid JSON");
+   }
+   return data;
+}
+
+bool loadScene(const std::filesystem::path& path, const NodeLibrary& library, Scene& scene, std::string& error)
+{
+   const auto data = readSceneJson(path);
+   if (!data)
+   {
+      error = data.error();
       return false;
    }
-   return sceneFromJson(data, library, scene, error);
+   return sceneFromJson(*data, library, scene, error);
 }

@@ -53,7 +53,7 @@ SceneObject* parentIn(SceneObject& group, int id)
 }
 
 /// collects the objects from the root down to the one with the id; false when it is not below this object
-bool pathTo(const SceneObject& object, int id, std::vector<const SceneObject*>& path)
+bool collectPath(const SceneObject& object, int id, std::vector<const SceneObject*>& path)
 {
    path.push_back(&object);
    if (object.id == id)
@@ -62,7 +62,7 @@ bool pathTo(const SceneObject& object, int id, std::vector<const SceneObject*>& 
    }
    for (const auto& child : object.children)
    {
-      if (pathTo(child, id, path))
+      if (collectPath(child, id, path))
       {
          return true;
       }
@@ -206,15 +206,17 @@ SceneObject* Scene::parentOf(int id)
    return parentIn(_root, id);
 }
 
-glm::mat4 Scene::worldMatrix(int id) const
+std::vector<const SceneObject*> Scene::pathTo(int id) const
 {
    std::vector<const SceneObject*> path;
+   collectPath(_root, id, path);
+   return path;
+}
+
+glm::mat4 Scene::worldMatrix(int id) const
+{
    glm::mat4 matrix(1.0f);
-   if (!pathTo(_root, id, path))
-   {
-      return matrix;
-   }
-   for (const auto* object : path)
+   for (const auto* object : pathTo(id))
    {
       matrix = matrix * object->transform.toParent();
    }
