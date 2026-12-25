@@ -9,23 +9,16 @@
 #include "core/scenejson.h"
 #include "core/shadertoyexport.h"
 #include "core/skeleton.h"
+#include "shadertesthelpers.h"
 
 namespace
 {
 constexpr auto root_id = 0;
 constexpr auto tolerance = 1e-3f;
-constexpr auto dump_folder_variable = "SHADER_DUMP_DIR";  // tools/check_glsl.py sets it to compile the generated code
 
 bool near(const glm::vec3& a, const glm::vec3& b)
 {
    return glm::length(a - b) < tolerance;
-}
-
-NodeLibrary embeddedLibrary()
-{
-   NodeLibrary library;
-   library.loadEmbedded();
-   return library;
 }
 
 /// \brief a sphere that rises and a skeleton arm whose elbow swings, both keyed over two seconds.
@@ -43,17 +36,6 @@ Scene animatedScene(const NodeLibrary& library)
    animation::setKey(animation, arm, "pose.1", 0.0f, {0, 0, 0}, Interpolation::Smooth);
    animation::setKey(animation, arm, "pose.1", 2.0f, {0, 90, 0}, Interpolation::Smooth);
    return scene;
-}
-
-void dumpForValidation(const std::string& file_name, const std::string& text)
-{
-   const auto* folder = std::getenv(dump_folder_variable);
-   if (folder == nullptr)
-   {
-      return;
-   }
-   std::filesystem::create_directories(folder);
-   std::ofstream(std::filesystem::path(folder) / file_name) << text;
 }
 }  // namespace
 

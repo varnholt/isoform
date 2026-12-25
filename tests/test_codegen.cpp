@@ -7,11 +7,11 @@
 #include "core/embeddedfiles.h"
 #include "core/shadergenerator.h"
 #include "core/stackrules.h"
+#include "shadertesthelpers.h"
 
 namespace
 {
 constexpr auto root_id = 0;
-constexpr auto dump_folder_variable = "SHADER_DUMP_DIR";  // tools/check_glsl.py sets it to compile the generated code
 
 constexpr auto square_profile = R"(// @node test_square
 // @param size float length 10 min=0
@@ -78,15 +78,10 @@ SceneObject profileShape(Scene& scene, const NodeLibrary& library)
    return shape;
 }
 
-void dumpForValidation(const std::string& file_name, const std::string& text)
+/// \brief dumps scene code with the shading code that calls it, so the dump compiles on its own.
+void dumpWithShading(const std::string& file_name, const std::string& text)
 {
-   const auto* folder = std::getenv(dump_folder_variable);
-   if (folder == nullptr)
-   {
-      return;
-   }
-   std::filesystem::create_directories(folder);
-   std::ofstream(std::filesystem::path(folder) / file_name) << text << "\n" << embeddedText("shaders/shading.glsl");
+   dumpForValidation(file_name, text + "\n" + embeddedText("shaders/shading.glsl"));
 }
 
 /// \brief a group with a far-away subtracted cutter and an intersected one without a box, plus a twisted group whose
@@ -154,15 +149,15 @@ TEST_CASE(profilesBecomeSolidsThroughTheirLift)
 
    CHECK(live.errors.empty());
    CHECK(baked.errors.empty());
-   dumpForValidation("profile_live.frag", live.code);
-   dumpForValidation("profile_baked.frag", baked.code);
+   dumpWithShading("profile_live.frag", live.code);
+   dumpWithShading("profile_baked.frag", baked.code);
 
    // a second profile shape gets its own profile and lift; the lift's helper stays once, or the shader would not compile
    addObject(scene, profileShape(scene, library));
    const auto two = generateSceneCode(scene, library, ParameterBinding::Baked);
    CHECK(two.errors.empty());
    CHECK(two.code.find("float halfHeight(") == two.code.rfind("float halfHeight("));
-   dumpForValidation("profile_two_baked.frag", two.code);
+   dumpWithShading("profile_two_baked.frag", two.code);
 
    // without its lift the shape is left out with a plain message
    scene.find(id)->modifiers.erase(scene.find(id)->modifiers.begin() + 2);
@@ -197,8 +192,8 @@ TEST_CASE(culledCodeKeepsItsStructureAndCompiles)
    // boxes arriving or changing only change values, so the editor keeps its viewport program
    const auto plain = generateSceneCode(scene, library, ParameterBinding::Live);
    CHECK(plain.code == live.code);
-   dumpForValidation("culling_live.frag", live.code);
-   dumpForValidation("culling_baked.frag", baked.code);
+   dumpWithShading("culling_live.frag", live.code);
+   dumpWithShading("culling_baked.frag", baked.code);
 }
 
 TEST_CASE(objectCodeHoldsOneObjectWhereItSits)
@@ -211,7 +206,7 @@ TEST_CASE(objectCodeHoldsOneObjectWhereItSits)
 
    const auto code = generateObjectCode(scene, library, inner);
    CHECK(code.errors.empty());
-   dumpForValidation("object_live.frag", code.code);
+   dumpWithShading("object_live.frag", code.code);
 
    // the other objects do not matter: the code is the same with them gone
    auto alone = scene;
