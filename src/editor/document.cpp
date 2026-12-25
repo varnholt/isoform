@@ -122,7 +122,7 @@ void Document::selectAll()
 void Document::invertSelection()
 {
    std::vector<int> inverted;
-   for (const SceneObject& object : _current.scene.root().children)
+   for (const SceneObject& object : selectionGroup().children)
    {
       if (object.visible && !holdsSelection(object))
       {
@@ -130,6 +130,27 @@ void Document::invertSelection()
       }
    }
    _current.selection = std::move(inverted);
+}
+
+const SceneObject& Document::selectionGroup() const
+{
+   const SceneObject& root = _current.scene.root();
+   const SceneObject* group = nullptr;
+   for (const int id : _current.selection)
+   {
+      const std::vector<const SceneObject*> path = _current.scene.pathTo(id);
+      if (path.size() < 2)
+      {
+         return root;
+      }
+      const SceneObject* parent = path[path.size() - 2];
+      if ((group != nullptr) && (group != parent))
+      {
+         return root;
+      }
+      group = parent;
+   }
+   return (group != nullptr) ? *group : root;
 }
 
 bool Document::holdsSelection(const SceneObject& object) const

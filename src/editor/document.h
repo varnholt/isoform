@@ -56,7 +56,8 @@ public:
    /// separately (a child selected next to its group would move twice).
    void selectAll();
 
-   /// \brief selects the visible top-level objects that are not selected and hold nothing selected, and drops the rest.
+   /// \brief selects the visible objects that are not selected and hold nothing selected, and drops the rest. When
+   /// everything selected sits in one group, that group's parts are inverted; otherwise the top-level objects.
    void invertSelection();
 
    /// \brief adds an object to the selection or removes it.
@@ -88,6 +89,10 @@ public:
 private:
    /// \brief true when the object or anything inside it is selected.
    bool holdsSelection(const SceneObject& object) const;
+
+   /// \brief returns the group every selected object sits in directly, or the scene's root when they sit in different
+   /// groups or nothing is selected.
+   const SceneObject& selectionGroup() const;
 
    struct State
    {
