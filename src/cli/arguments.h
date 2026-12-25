@@ -1,0 +1,61 @@
+#ifndef ARGUMENTS_H
+#define ARGUMENTS_H
+
+#include "cli/animationcommands.h"
+#include "cli/curvetubecommand.h"
+#include "cli/repeatcommand.h"
+#include "cli/shadowboxcommand.h"
+#include "core/printcheck.h"
+#include "gpu/retopologyrun.h"
+
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+constexpr int exit_problems = 1;
+constexpr int exit_usage = 2;
+
+/// \brief the usage text printed when the arguments do not fit a command.
+extern const char* const usage_text;
+
+struct Arguments
+{
+   std::string command;
+   std::string scene;
+   std::vector<int> parts;
+   std::string out;
+   std::string views = "front,side,top,three_quarter";
+   int size = 512;
+   float resolution = 0.5f;
+   bool grid = false;
+   bool cost = false;
+   bool exact = false;
+   bool print_check = false;
+   printcheck::Limits print_limits;
+   std::string matcap;
+   bool matcap_tint = false;
+   bool json_output = false;
+   bool resolution_given = false;
+   int max_balls = max_skeleton_balls;
+   RetopologyOptions retopology;
+   int texture_size = 1024;                                        //!< export-asset: the texture size the UV charts are packed for
+   std::vector<std::pair<std::string, std::string>> sculpt_steps;  //!< brush options and strokes, in the order given
+   ShadowBoxRequest shadowbox;                                     //!< shadowbox only: the silhouettes and placement
+   CurveTubeRequest curve_tube;                                    //!< curve-tube only
+   RepeatRequest repeat;                                           //!< repeat-along only
+   KeyRequest key;
+   ShadertoyCamera camera;
+   std::optional<float> time;           //!< render: the animation time to show
+   int turntable_frames = 0;            //!< render: frames of one turn around the model instead of the views
+   float yaw_degrees = 0.0f;            //!< render: turns the three-quarter view about the vertical axis
+   std::optional<float> pitch_degrees;  //!< render: the three-quarter view's height above the horizon
+   std::optional<Bounds> frame;         //!< render: the box to frame instead of the model
+   std::string format;                  //!< export: stl or the id of a plugin export format
+   std::string plugin_folder;           //!< export, plugins: where compiled plugins are; empty for next to the program
+};
+
+/// \brief reads the command and its options; nullopt when they do not fit together.
+std::optional<Arguments> parseArguments(int argc, char** argv);
+
+#endif  // ARGUMENTS_H

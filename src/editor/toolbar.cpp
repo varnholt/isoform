@@ -116,37 +116,14 @@ std::string tooltipText(Command command, const char* explanation)
    return text;
 }
 
-// The side views read better on the toolbar as words than as their small menu icons.
-bool shownByName(Command command)
-{
-   return (command == Command::ViewTop) || (command == Command::ViewFront) || (command == Command::ViewLeft) ||
-          (command == Command::ViewBottom);
-}
-
-// A button for a command: its icon, or its name for the side views.
+// A button for a command: its icon, with the name in the tooltip.
 void commandButton(EditorContext& context, Command command, bool active, bool enabled, const char* explanation = "")
 {
    const CommandInfo& info = commandInfo(command);
    ImGui::SameLine();
    ImGui::BeginDisabled(!enabled);
    ImGui::PushID(static_cast<int>(command));
-   bool clicked = false;
-   if (!shownByName(command))
-   {
-      clicked = widgets::toolButton(info.icon, active, "");
-   }
-   else
-   {
-      if (active)
-      {
-         ImGui::PushStyleColor(ImGuiCol_Button, theme::colors().accent);
-      }
-      clicked = ImGui::Button(info.label);
-      if (active)
-      {
-         ImGui::PopStyleColor();
-      }
-   }
+   const bool clicked = widgets::toolButton(info.icon, active, "");
    ImGui::PopID();
    ImGui::EndDisabled();
    if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled))
@@ -324,10 +301,11 @@ void Toolbar::draw(EditorContext& context, ViewPreset view, bool viewport_maximi
    }
    gap();
    commandButton(context, Command::ViewPerspective, view == ViewPreset::Perspective, true);
+   // the same order as the View menu and the viewport's view menu
    commandButton(context, Command::ViewTop, view == ViewPreset::Top, true);
+   commandButton(context, Command::ViewBottom, view == ViewPreset::Bottom, true);
    commandButton(context, Command::ViewFront, view == ViewPreset::Front, true);
    commandButton(context, Command::ViewLeft, view == ViewPreset::Left, true);
-   commandButton(context, Command::ViewBottom, view == ViewPreset::Bottom, true);
    commandButton(
       context,
       Command::ZoomExtents,

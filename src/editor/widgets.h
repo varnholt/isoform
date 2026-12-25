@@ -21,9 +21,16 @@ int tileColumns(float available);
 /// \brief returns the name the user sees for a boolean mode ("Add", "Subtract", "Intersect").
 const char* modeName(BooleanMode mode);
 
-/// \brief draws the operation badge of an object at the cursor; the base of a group gets an empty slot.
-/// \return true when clicked
+/// \brief draws the operation badge of an object at the cursor. The base of a group gets an anchor that
+/// cannot be clicked: it has nothing to combine with.
+/// \return true when a mode badge was clicked
 bool operationBadge(const char* id, BooleanMode mode, bool is_base);
+
+/// \brief draws a button for a boolean mode: its badge and name, tinted in the mode colour while active.
+/// Used wherever a mode is picked, so Add, Subtract and Intersect look the same in every panel.
+/// \param width the button width, or 0 to fit the badge and name
+/// \return true when clicked
+bool modeButton(BooleanMode mode, bool active, float width);
 
 /// \brief shows a tooltip for the last item when the mouse rests on it; over a field's step arrows these explain
 /// themselves instead.
