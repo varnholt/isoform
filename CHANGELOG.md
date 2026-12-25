@@ -15,13 +15,38 @@
   (85 % to 200 %) and the accent colour. The choice is remembered, also in the
   browser page. The viewport's backdrop and grid follow the theme; renders and
   exports (STL, glTF, OBJ, Shadertoy) look the same whatever the theme.
+- Edit > Select All (Ctrl+A) selects every visible top-level object, so the
+  whole model can be moved, rotated or scaled at once without Ctrl+clicking
+  each part.
+- Panning works without a middle mouse button, for laptop touchpads: drag the
+  round handle under the view cube, hold Shift and drag with the left button,
+  swipe sideways with two fingers, or hold Shift and scroll.
 
 ### Fixes
 
+- The toolbar's view buttons are all icons now, in the same order as the View
+  menu (Perspective, Top, Bottom, Front, Left); the name shows in the tooltip.
+  Before, Perspective was an icon and the other four were words in a
+  different order.
+- Add, Subtract and Intersect look the same everywhere: the Create panel,
+  the Modify panel and the Scene list all show the coloured badge with the
+  plus, minus or arch sign. The base of a group shows an anchor in the Scene
+  list instead of an empty square that looked like an unticked checkbox.
+- On Linux the editor keeps its settings, window layout and own nodes next to
+  the program, as on Windows, instead of in whichever folder it was started
+  from. Settings saved in another folder before are not picked up.
+- At a large interface size the toolbar wraps whole groups of buttons onto a
+  second row instead of cutting off the ones on the right (at 150 % on a
+  1600 pixel wide window everything after the shading picker was missing).
 - The browser page shows the example after about 3 seconds instead of 12 or
   more. A quick draft of the scene is drawn while the full viewport shader is
   still being compiled, which takes about 10 seconds in Chrome on Windows
   once a scene has groups inside groups.
+- The same thing has the same name everywhere: the Modify panel's list reads
+  "Add modifier" (like "Add layer"), the STL and Shadertoy windows are titled
+  like their Export menu items, View > MatCap shading matches the shading
+  picker, and the Tools menu says "Create by dragging" and "Move onto
+  surface" so neither is mistaken for the Create panel's Place choice.
 - The browser page no longer goes blank when you move a part so that it
   touches another (for example a tube into the example's box, or the ball
   upward). Measuring the moved part made Chrome drop the page's graphics. If
@@ -36,6 +61,9 @@
   part of every group. In the browser the viewport shades only the first
   surface a ray meets, so its graphics program no longer crashes the browser's
   GPU process, and the scene now shows in the viewport instead of a black area.
+- The viewport's view menu (the [ Perspective ] label) uses the same words,
+  icons and shortcuts as the View menu: "Grid" instead of "Show Grid", and
+  Zoom Extents shows its Z shortcut.
 - The Modify panel's hint for a shape without material wraps instead of
   running past the panel edge, and the Print checks box lines up its two
   values and drops a note meant for developers.

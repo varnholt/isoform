@@ -7,11 +7,9 @@
 #include <optional>
 #include <sstream>
 
+#include "core/filepaths.h"
 #include "core/matcaps.h"
 
-#ifdef _WIN32
-#include <windows.h>
-#endif
 #ifdef __EMSCRIPTEN__
 #include <emscripten/emscripten.h>
 #endif
@@ -52,17 +50,6 @@ DisplayUnit unitFromName(const std::string& name)
       }
    }
    return DisplayUnit::Millimetre;
-}
-
-std::string toUtf8(const std::filesystem::path& path)
-{
-   const std::u8string text = path.u8string();
-   return {text.begin(), text.end()};
-}
-
-std::filesystem::path fromUtf8(const std::string& text)
-{
-   return std::filesystem::path(std::u8string(text.begin(), text.end()));
 }
 
 std::optional<std::string> readSettingsText(const std::filesystem::path& path)
@@ -160,7 +147,7 @@ void Settings::load(const std::filesystem::path& path)
       {
          if (entry.is_string())
          {
-            recent_files.push_back(fromUtf8(entry.get<std::string>()));
+            recent_files.push_back(pathFromUtf8(entry.get<std::string>()));
          }
       }
    }
@@ -197,22 +184,9 @@ void Settings::save(const std::filesystem::path& path) const
    json["recent_files"] = nlohmann::json::array();
    for (const auto& recent : recent_files)
    {
-      json["recent_files"].push_back(toUtf8(recent));
+      json["recent_files"].push_back(pathToUtf8(recent));
    }
    writeSettingsText(path, json.dump(3) + '\n');
-}
-
-std::filesystem::path programFolder()
-{
-#ifdef _WIN32
-   wchar_t buffer[MAX_PATH] = {};
-   const DWORD length = GetModuleFileNameW(nullptr, buffer, MAX_PATH);
-   if ((length > 0) && (length < MAX_PATH))
-   {
-      return std::filesystem::path(buffer).parent_path();
-   }
-#endif
-   return std::filesystem::current_path();
 }
 
 std::filesystem::path settingsFolder()

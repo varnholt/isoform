@@ -1,0 +1,162 @@
+
+#include "cli/commands.h"
+
+#include "asset/assetexport.h"
+#include "cli/commandhelpers.h"
+#include "cli/offscreencontext.h"
+#include "core/nodelibrary.h"
+#include "core/revolvemesh.h"
+#include "core/sculpt.h"
+#include "gpu/retopologyrun.h"
+#include "gpu/volumesampler.h"
+
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <iostream>
+#include <nlohmann/json.hpp>
+#include <string>
+#include <utility>
+
+namespace
+{
+/// export-asset: unwraps the retopology result, bakes its maps and writes a .glb or an OBJ with textures
+int writeUnwrappedAsset(
+   const Arguments& arguments,
+   const Scene& scene,
+   const NodeLibrary& library,
+   const RetopologyResult& result,
+   std::chrono::steady_clock::time_point started
+)
+{
+   if (!(arguments.texture_size >= 64 && arguments.texture_size <= 16384))
+   {
+      std::fprintf(stderr, "--texture-size must be between 64 and 16384\n");
+      return exit_usage;
+   }
+   const auto summary = exportTexturedAsset(scene, library, arguments.parts.front(), result, arguments.texture_size, arguments.out);
+   if (!summary)
+   {
+      std::fprintf(stderr, "%s\n", summary.error().c_str());
+      return exit_problems;
+   }
+   const auto seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+   if (arguments.json_output)
+   {
+      std::cout << json{{"triangles", summary->triangles},
+                        {"vertices", summary->vertices},
+                        {"source_vertices", summary->source_vertices},
+                        {"charts", summary->chart_count},
+                        {"baked_texels", summary->baked_texels},
+                        {"texture_size", arguments.texture_size},
+                        {"seconds", seconds}}
+                      .dump(1)
+                << "\n";
+   }
+   else
+   {
+      std::printf(
+         "%s: %zu triangles, %u UV charts, %zu vertices (%zu before seams), %.1f s\n",
+         arguments.out.c_str(),
+         summary->triangles,
+         summary->chart_count,
+         summary->vertices,
+         summary->source_vertices,
+         seconds
+      );
+   }
+   return EXIT_SUCCESS;
+}
+}  // namespace
+
+/// runs the Retopology panel's reduction on one part or group and writes the polygons as OBJ
+int runRetopologyCommand(const Arguments& arguments, const NodeLibrary& library)
+{
+   const auto asset_format = (arguments.command == "export-asset") && arguments.out.ends_with(".glb");
+   if ((arguments.parts.size() != 1) || !(arguments.out.ends_with(".obj") || asset_format))
+   {
+      std::fprintf(stderr, "%s", usage_text);
+      return exit_usage;
+   }
+   auto loaded = loadAndCheck(arguments.scene, library);
+   if (!loaded.loaded || !loaded.problems.empty())
+   {
+      printProblems(loaded.problems);
+      return exit_problems;
+   }
+   const int id = arguments.parts.front();
+   auto options = arguments.retopology;
+   options.cell_size = arguments.resolution;
+   if (!loaded.scene.find(id) || !(options.cell_size >= 0.02f && options.cell_size <= 100.f) || !(options.deviation > 0) ||
+       !(options.crease >= 5 && options.crease <= 120))
+   {
+      std::fprintf(stderr, "invalid part or retopology settings\n");
+      return exit_usage;
+   }
+   OffscreenContext context;
+   VolumeSampler sampler;
+   std::string error;
+   if (!context.create(error) || !sampler.initialize(error))
+   {
+      std::fprintf(stderr, "%s\n", error.c_str());
+      return exit_problems;
+   }
+   const auto started = std::chrono::steady_clock::now();
+   auto prepared = prepareRetopology(loaded.scene, library, id, options, sampler);
+   if (!prepared)
+   {
+      std::fprintf(stderr, "%s\n", prepared.error().c_str());
+      return exit_problems;
+   }
+   auto result = std::holds_alternative<RetopologyResult>(*prepared) ? std::move(std::get<RetopologyResult>(*prepared))
+                                                                     : runRetopology(std::get<RetopologyJob>(std::move(*prepared)));
+   if (!result)
+   {
+      std::fprintf(stderr, "%s\n", result.error().c_str());
+      return exit_problems;
+   }
+   if (arguments.command == "export-asset")
+   {
+      return writeUnwrappedAsset(arguments, loaded.scene, library, *result, started);
+   }
+   const auto seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+   if (const auto saved = saveObjWithMaterials(arguments.out, loaded.scene, library, result->parts(id)); !saved)
+   {
+      std::fprintf(stderr, "%s\n", saved.error().c_str());
+      return exit_problems;
+   }
+   const auto triangles = result->mesh->faces.size() - result->quads;
+   const auto runtime = triangles + 2 * result->quads;
+   if (arguments.json_output)
+   {
+      std::cout << json{{"quads", result->quads},
+                        {"triangles", triangles},
+                        {"runtime_triangles", runtime},
+                        {"budget", options.budget},
+                        {"sampled_faces", result->sampledFaces},
+                        {"profile_parts", result->profiles.size()},
+                        {"profile_segments", result->segments},
+                        {"constrained", result->constrained},
+                        {"note", result->note},
+                        {"seconds", seconds}}
+                      .dump(1)
+                << "\n";
+   }
+   else
+   {
+      std::printf(
+         "%s: %zu quads, %zu triangles, runtime %zu / %zu, %.1f s\n",
+         arguments.out.c_str(),
+         result->quads,
+         triangles,
+         runtime,
+         options.budget,
+         seconds
+      );
+      if (!result->note.empty())
+      {
+         std::printf("%s\n", result->note.c_str());
+      }
+   }
+   return EXIT_SUCCESS;
+}
