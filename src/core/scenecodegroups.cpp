@@ -1,0 +1,323 @@
+#include "core/scenecodebuilder.h"
+
+#include <algorithm>
+#include <array>
+#include <map>
+#include <regex>
+#include <set>
+#include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+namespace scenecode
+{
+
+namespace
+{
+constexpr std::size_t member_values = 16;  // numbers per member in a group's table (see writeMemberTable)
+}  // namespace
+
+std::string SceneCodeBuilder::switchCode(const std::string& value, const std::string& cases)
+{
+   return cases.empty() ? std::string() : ("   switch (" + value + ")\n   {\n" + cases + "   }\n");
+}
+
+std::string SceneCodeBuilder::operationCode(const std::map<std::string, int>& kinds) const
+{
+   std::string combine;
+   std::string weight;
+   for (const auto& [name, expressions] : _operations)
+   {
+      const auto label = "      case " + std::to_string(kinds.at(name)) + ":\n         return ";
+      combine += label + expressions.first + ";\n";
+      weight += label + expressions.second + ";\n";
+   }
+   return "float operationCombine(int operation, float a, float c, int b)\n{\n" + switchCode("operation", combine) +
+          "   return min(a, c);\n}\n\nfloat operationWeight(int operation, float a, float c, int b)\n{\n" +
+          switchCode("operation", weight) + "   return 0.0;\n}\n\n";
+}
+
+std::string SceneCodeBuilder::groupCode(const std::map<std::string, int>& kinds) const
+{
+   std::string code;
+   for (auto depth = _deepest_group; depth >= 0; --depth)
+   {
+      const auto next = std::to_string(depth + 1);
+      std::string cases;
+      for (const auto& [name, definition] : _definitions[Template::Shape])
+      {
+         cases += "      case " + std::to_string(kinds.at(name)) + ":\n         return " + name + "(q, b, id, look, look_base);\n";
+      }
+      if (depth + 1 <= _deepest_group)
+      {
+         for (const auto& [name, definition] : _group_templates)
+         {
+            cases += "      case " + std::to_string(kinds.at(name)) + ":\n         return " + name + "_" + next + "(q, b);\n";
+         }
+      }
+      code += "float member_" + next + "(int kind, vec3 q, int b, int id, int look, int look_base)\n{\n" + switchCode("kind", cases) +
+              "   return " + empty_distance + ";\n}\n\n";
+      for (const auto& [name, definition] : _group_templates)
+      {
+         code +=
+            std::regex_replace(std::regex_replace(definition, std::regex("@DEPTH@"), std::to_string(depth)), std::regex("@NEXT@"), next);
+      }
+   }
+   return code;
+}
+
+std::map<std::string, int> SceneCodeBuilder::templateNumbers() const
+{
+   std::set<std::string> names;
+   for (const auto& [name, code] : _definitions[Template::Shape])
+   {
+      names.insert(name);
+   }
+   for (const auto& [name, code] : _definitions[Template::Look])
+   {
+      names.insert(name);
+   }
+   for (const auto& [name, code] : _group_templates)
+   {
+      names.insert(name);
+   }
+   for (const auto& [name, code] : _operations)
+   {
+      names.insert(name);
+   }
+   std::map<std::string, int> numbers;
+   for (const auto& name : names)
+   {
+      numbers.emplace(name, static_cast<int>(numbers.size()));
+   }
+   return numbers;
+}
+
+std::vector<GroupMember> SceneCodeBuilder::emitMembers(const SceneObject& group, const CullContext& context)
+{
+   std::vector<GroupMember> members;
+   for (const auto& child : group.children)
+   {
+      // lights only shine: they do not take part in the combination
+      if (!child.visible || (child.kind == SceneObject::Kind::Light))
+      {
+         continue;
+      }
+      // the base's operation is never used, so only later children need a valid one
+      const NodeType* operation_type = nullptr;
+      if (!members.empty())
+      {
+         operation_type = resolve(child, child.operation, NodeKind::Operation);
+         if (operation_type == nullptr)
+         {
+            continue;
+         }
+      }
+      const bool leaf = (child.kind == SceneObject::Kind::Shape) || (child.kind == SceneObject::Kind::Volume);
+      const bool distance_only =
+         leaf && operation_type != nullptr && !operation_type->has_weight && operation_type->mode != BooleanMode::Union;
+      auto call = emitObject(child, context, distance_only);
+      if (!call)
+      {
+         continue;
+      }
+      GroupMember member;
+      member.id = child.id;
+      member.call = std::move(*call);
+      member.distance_only = distance_only;
+      if ((operation_type != nullptr) && _tables)
+      {
+         member.operation_base = _parameters.size();
+         _template_base = member.operation_base;
+         member.operation = makeCall(*operation_type, child.operation);
+         _template_base.reset();
+         member.operation_kind = operationTemplate(member.operation);
+         member.box = skipBox(child, *operation_type, context);
+      }
+      else if (operation_type != nullptr)
+      {
+         member.operation = makeCall(*operation_type, child.operation, child.id, "operation");
+         if (const auto skip = skipExpressions(child, *operation_type, context))
+         {
+            std::tie(member.skip_distance, member.skip_margin) = *skip;
+         }
+      }
+      members.push_back(std::move(member));
+   }
+   return members;
+}
+
+std::string SceneCodeBuilder::groupBody(const std::vector<GroupMember>& members, const std::string& point) const
+{
+   auto body = "   int first = surface_slot_count;\n   surface_id = -1.0;\n   float d = " + members.front().call.at(point) +
+               ";\n   float id = surface_id;\n";
+   for (auto i = 1u; i < members.size(); ++i)
+   {
+      const auto child = std::to_string(members[i].id);
+      const auto& member = members[i];
+      const auto& operation = member.operation;
+      const auto combine = entryFunctionName(*operation.type, "combine");
+      const auto operand = "c" + child;
+      const auto start = "start" + child;
+
+      // A sharp cut or intersection keeps the existing look. A leaf has a fixed pick id, so its record is dropped.
+      std::string tracking;
+      if (member.distance_only)
+      {
+         tracking = "surface_slot_count = " + start + ";\n      if (abs(" + operand + ") < abs(d)) id = " + child + ".0;";
+      }
+      else
+      {
+         std::string weight;
+         if (operation.type->has_weight)
+         {
+            weight = entryFunctionName(*operation.type, "weight") + "(d, " + operand + operation.arguments + ")";
+         }
+         else if (operation.type->mode == BooleanMode::Union)
+         {
+            weight = "((" + operand + " < d) ? 1.0 : 0.0)";
+         }
+         else
+         {
+            // cut faces keep the look of the shape being cut
+            weight = "0.0";
+         }
+         tracking = "id = trackMember(first, " + start + ", d, " + operand + ", " + weight + ", id);";
+      }
+      const auto evaluate = "int " + start + " = surface_slot_count;\n      " + operand + " = " + member.call.at(point) +
+                            ";\n      if (surface_tracking)\n      {\n         " + tracking + "\n      }\n";
+      if (member.skip_distance.empty())
+      {
+         body += "   float " + operand + ";\n   {\n      " + evaluate + "   }\n";
+      }
+      else
+      {
+         // far from the box the box distance stands in, and the look and id of what is there already stay
+         body += "   float " + operand + " = " + member.skip_distance + ";\n   if (" + operand + " <= abs(d) + " + member.skip_margin +
+                 ")\n   {\n      " + evaluate + "   }\n";
+      }
+      body += "   d = " + combine + "(d, " + operand + operation.arguments + ");\n";
+   }
+   return body + "   surface_id = id;\n";
+}
+
+std::string SceneCodeBuilder::groupLoop(const std::string& point)
+{
+   return "   int count = int(P[b]);\n"
+          "   if (count == 0)\n"
+          "   {\n"
+          "      surface_id = -1.0;\n"
+          "      return " +
+          std::string(empty_distance) +
+          ";\n"
+          "   }\n"
+          "   int table = int(P[b + 1]) / 4;\n"
+          "   int first = surface_slot_count;\n"
+          "   surface_id = -1.0;\n"
+          "   float d = 0.0;\n"
+          "   float id = -1.0;\n"
+          "   for (int i = 0; i < count; i++)\n"
+          "   {\n"
+          "      int m = table + 4 * i;\n"
+          "      vec4 r1 = PV[m + 1];\n"
+          "      int flags = int(r1.w);\n"
+          "      float c = 0.0;\n"
+          "      bool evaluate = true;\n"
+          "      // far from the box the box distance stands in, and the look and id of what is there already stay\n"
+          "      if ((i > 0) && ((flags & 1) != 0))\n"
+          "      {\n"
+          "         vec4 lo = PV[m + 2];\n"
+          "         vec4 hi = PV[m + 3];\n"
+          "         c = boxDistance(world_point, lo.xyz, hi.xyz) * lo.w;\n"
+          "         evaluate = (c <= abs(d) + hi.w);\n"
+          "      }\n"
+          "      if (evaluate)\n"
+          "      {\n"
+          "         vec4 r0 = PV[m];\n"
+          "         int start = surface_slot_count;\n"
+          "         c = member_@NEXT@(int(r0.x), " +
+          point +
+          ", int(r0.y), int(r0.z), int(r0.w), int(r1.x));\n"
+          "         if (i == 0)\n"
+          "         {\n"
+          "            id = surface_id;\n"
+          "         }\n"
+          "         else if (surface_tracking)\n"
+          "         {\n"
+          "            // a sharp cut or intersection by a shape keeps the existing look; its record is dropped\n"
+          "            if ((flags & 2) != 0)\n"
+          "            {\n"
+          "               surface_slot_count = start;\n"
+          "               id = (abs(c) < abs(d)) ? r0.z : id;\n"
+          "            }\n"
+          "            else\n"
+          "            {\n"
+          "               id = trackMember(first, start, d, c, operationWeight(int(r1.y), d, c, int(r1.z)), id);\n"
+          "            }\n"
+          "         }\n"
+          "      }\n"
+          "      d = (i == 0) ? c : operationCombine(int(r1.y), d, c, int(r1.z));\n"
+          "   }\n"
+          "   surface_id = id;\n";
+}
+
+void SceneCodeBuilder::writeMemberTable(std::size_t group_base, const std::vector<GroupMember>& members)
+{
+   // the table is read four numbers at a time (PV[]), so it starts at a multiple of four
+   _parameters.resize((_parameters.size() + 3) / 4 * 4, 0.0f);
+   const auto table = _parameters.size();
+   for (const auto& member : members)
+   {
+      const auto at = _parameters.size();
+      _parameters.resize(at + member_values, 0.0f);
+      const auto kind = [&](std::size_t slot, const std::string& name)
+      {
+         _parameters[slot] = -1.0f;
+         if (!name.empty())
+         {
+            _kind_fixups.emplace_back(slot, name);
+         }
+      };
+      kind(at, member.call.kind);
+      _parameters[at + 1] = static_cast<float>(member.call.base);
+      _parameters[at + 2] = static_cast<float>(member.id);
+      kind(at + 3, member.call.look);
+      _parameters[at + 4] = static_cast<float>(member.call.look_base);
+      kind(at + 5, member.operation_kind);
+      _parameters[at + 6] = static_cast<float>(member.operation_base);
+      _parameters[at + 7] = static_cast<float>((member.box ? 1 : 0) + (member.distance_only ? 2 : 0));
+      if (member.box)
+      {
+         const auto& box = *member.box;  // lo, hi, to group units, margin
+         const std::array<float, 8> values{box[0], box[1], box[2], box[6], box[3], box[4], box[5], box[7]};
+         std::copy(values.begin(), values.end(), _parameters.begin() + static_cast<std::ptrdiff_t>(at + 8));
+      }
+   }
+   _parameters[group_base] = static_cast<float>(members.size());
+   _parameters[group_base + 1] = static_cast<float>(table);
+}
+
+std::string SceneCodeBuilder::operationTemplate(const NodeCall& operation)
+{
+   const auto combine = entryFunctionName(*operation.type, "combine") + "(a, c" + operation.arguments + ")";
+   std::string weight = "0.0";  // cut faces keep the look of the shape being cut
+   if (operation.type->has_weight)
+   {
+      weight = entryFunctionName(*operation.type, "weight") + "(a, c" + operation.arguments + ")";
+   }
+   else if (operation.type->mode == BooleanMode::Union)
+   {
+      weight = "((c < a) ? 1.0 : 0.0)";
+   }
+   const auto name = templateName("operation_", combine + " " + weight);
+   _operations.try_emplace(name, combine, weight);
+   return name;
+}
+
+std::string SceneCodeBuilder::kindPlaceholder(const std::string& name)
+{
+   return "@K:" + name + "@";
+}
+
+}  // namespace scenecode
