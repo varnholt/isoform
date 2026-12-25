@@ -9,6 +9,8 @@
   (85 % to 200 %) and the accent colour. The choice is remembered, also in the
   browser page. The viewport's backdrop and grid follow the theme; renders and
   exports (STL, glTF, OBJ, Shadertoy) look the same whatever the theme.
+- The Help menu links to the online manual and to the browser version, and
+  shows the version number.
 - Edit > Select All (Ctrl+A) selects every visible top-level object, so the
   whole model can be moved, rotated or scaled at once without Ctrl+clicking
   each part.
@@ -55,6 +57,8 @@
   The panel layout is reset once to the new default.
 - The shader progress box shows its status and its note on separate lines,
   and only mentions "the last version" when a model is actually shown.
+- Prepare print plates has its own icon (stacked boxes) instead of the
+  printer that STL for 3D printing uses.
 - The browser page waits for its service worker before it reloads itself on
   the first visit. Over a slow connection it could come back too early and
   never start.
