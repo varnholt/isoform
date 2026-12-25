@@ -8,6 +8,7 @@
 #include <fstream>
 #include <glm/geometric.hpp>
 
+#include "core/filepaths.h"
 #include "editor/editorcontext.h"
 #include "editor/filedialog.h"
 #include "editor/orbitcamera.h"
@@ -20,12 +21,6 @@ namespace
 {
 using Plane = ImageReference::Plane;
 constexpr ViewPreset views[] = {ViewPreset::Front, ViewPreset::Left, ViewPreset::Top};
-
-std::string pathText(const std::filesystem::path& path)
-{
-   const auto text = path.u8string();
-   return {text.begin(), text.end()};
-}
 }  // namespace
 
 ReferenceImages::~ReferenceImages()
@@ -109,7 +104,7 @@ void ReferenceImages::controls(EditorContext& context, OrbitCamera& camera, floa
    {
       if (auto file = askForFileToOpen(FileKind::Image))
       {
-         _path = pathText(*file);
+         _path = pathToUtf8(*file);
          add = true;
       }
    }
@@ -119,7 +114,7 @@ void ReferenceImages::controls(EditorContext& context, OrbitCamera& camera, floa
    ImGui::SameLine();
    if (ImGui::Button("Add") || add)
    {
-      const auto path = std::filesystem::path(std::u8string(_path.begin(), _path.end()));
+      const auto path = pathFromUtf8(_path);
       std::ifstream file(path, std::ios::binary | std::ios::ate);
       const std::streamoff size = file.tellg();
       _error = "Cannot open image. Choose a file up to 16 MiB.";
@@ -128,7 +123,7 @@ void ReferenceImages::controls(EditorContext& context, OrbitCamera& camera, floa
          auto bytes = std::make_shared<std::string>(static_cast<std::size_t>(size), '\0');
          file.seekg(0);
          ImageReference ref;
-         ref.name = pathText(path.filename());
+         ref.name = pathToUtf8(path.filename());
          ref.bytes = bytes;
          ref.center = camera.target;
          if (camera.preset == ViewPreset::Top)

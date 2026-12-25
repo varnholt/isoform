@@ -9,9 +9,11 @@
 #include <string>
 #include <vector>
 
+#include "core/bmpwriter.h"
 #include "core/retopology.h"
 #include "core/shadergenerator.h"
 #include "gpu/gl.h"
+#include "gpu/texturepixels.h"
 #include "gpu/viewportrenderer.h"
 
 namespace gpucheck
@@ -58,8 +60,8 @@ bool checkViewport(const CheckContext& context)
    settings.hovered_object_id = test.sphere_id;
    renderer.render(image_width, image_height, camera, settings);
    const auto image_path = folder / "gpu_check_viewport.bmp";
-   const auto original = readTexture(renderer.colorTexture(), image_width, image_height);
-   writeBmp(image_path, image_width, image_height, original);
+   const auto original = readTextureRgba(renderer.colorTexture(), image_width, image_height);
+   writeBmp(image_path, image_width, image_height, original, rgba_channels);
    std::printf("viewport: wrote %s\n", image_path.string().c_str());
 
    // the group's twist turns each height by angle * z / height, so the sphere centre (22, -22, 26) is rotated too
@@ -105,7 +107,7 @@ bool checkViewport(const CheckContext& context)
    auto renderWire = [&]()
    {
       renderer.render(image_width, image_height, camera, settings);
-      return readTexture(renderer.colorTexture(), image_width, image_height);
+      return readTextureRgba(renderer.colorTexture(), image_width, image_height);
    };
    const auto outline = renderWire();
    settings.wire.diagonals = true;
@@ -171,7 +173,7 @@ bool checkViewport(const CheckContext& context)
       std::printf("viewport: restored scene retained an empty pick at the same pixel\n");
       return false;
    }
-   if (readTexture(renderer.colorTexture(), image_width, image_height) != original || !renderer.requestScene(empty, true) ||
+   if (readTextureRgba(renderer.colorTexture(), image_width, image_height) != original || !renderer.requestScene(empty, true) ||
        renderer.sceneBuildProgress().building || !renderer.requestScene(regenerated, true) || renderer.sceneBuildProgress().building)
    {
       std::printf("viewport: cached shader or live parameters were not restored\n");
@@ -182,7 +184,7 @@ bool checkViewport(const CheckContext& context)
    settings.resolution_scale = reduced_resolution_scale;
    renderer.render(image_width, image_height, camera, settings);
    const auto reduced_path = folder / "gpu_check_viewport_half.bmp";
-   writeBmp(reduced_path, image_width, image_height, readTexture(renderer.colorTexture(), image_width, image_height));
+   writeBmp(reduced_path, image_width, image_height, readTextureRgba(renderer.colorTexture(), image_width, image_height), rgba_channels);
    std::printf("viewport: wrote %s (half resolution, sphere radius 14)\n", reduced_path.string().c_str());
 
    // broken code must be rejected and the last good program kept
@@ -205,7 +207,7 @@ bool checkViewport(const CheckContext& context)
    settings.resolution_scale = 1.0f;
    renderer.render(image_width, image_height, front, settings);
    const auto front_path = folder / "gpu_check_viewport_front.bmp";
-   writeBmp(front_path, image_width, image_height, readTexture(renderer.colorTexture(), image_width, image_height));
+   writeBmp(front_path, image_width, image_height, readTextureRgba(renderer.colorTexture(), image_width, image_height), rgba_channels);
    std::printf("viewport: wrote %s (orthographic front, drawn with the last good shader)\n", front_path.string().c_str());
    return true;
 }
@@ -333,7 +335,7 @@ bool checkGlassGrid(const CheckContext& context)
          return false;
       }
       renderer.render(size, size, camera, {});
-      const auto pixels = readTexture(renderer.colorTexture(), size, size);
+      const auto pixels = readTextureRgba(renderer.colorTexture(), size, size);
       const auto center = (size * size / 2) * 4;
       if (pixels[center + (mode == 1 ? 1 : 0)] <= pixels[center + (mode == 1 ? 0 : 1)])
       {
@@ -347,7 +349,7 @@ bool checkGlassGrid(const CheckContext& context)
       return false;
    }
    renderer.render(size, size, camera, {});
-   const auto uncovered = readTexture(renderer.colorTexture(), size, size);
+   const auto uncovered = readTextureRgba(renderer.colorTexture(), size, size);
    const auto pixel = (size * size / 2) * 4;
    if (std::abs(int(uncovered[pixel]) - int(uncovered[pixel + 1])) > 15)
    {
@@ -380,10 +382,10 @@ bool checkGlassGrid(const CheckContext& context)
          settings.draft = draft;
          settings.show_grid = false;
          renderer.render(size, size, camera, settings);
-         const auto off = readTexture(renderer.colorTexture(), size, size);
+         const auto off = readTextureRgba(renderer.colorTexture(), size, size);
          settings.show_grid = true;
          renderer.render(size, size, camera, settings);
-         const auto on = readTexture(renderer.colorTexture(), size, size);
+         const auto on = readTextureRgba(renderer.colorTexture(), size, size);
          constexpr int center = (size * size / 2) * 4;
          const bool visible = !std::equal(off.begin() + center, off.begin() + center + 3, on.begin() + center);
          if (visible != (backing == 0) || renderer.pickObject(size / 2, size / 2) != glass.id)

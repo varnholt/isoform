@@ -15,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/filepaths.h"
 #include "core/sculpt.h"
 #include "core/stackrules.h"
 #include "editor/editorextensions.h"
@@ -48,7 +49,6 @@ constexpr float max_scale = 1000.0f;
 // A material layer's amount: a slider from 0 to 1 whose arrows step by 0.05.
 constexpr widgets::NumberSpec amount_field{"%.2f", nullptr, 0.0f, 0.05f, 0.0f, 1.0f, true};
 constexpr float max_stack_rows = 8.0f;
-constexpr float mode_button_alpha = 0.35f;
 constexpr float lift_line_thickness = 2.0f;
 constexpr float problem_banner_alpha = 0.85f;
 
@@ -257,19 +257,11 @@ void ModifyPanel::drawOperation(EditorContext& context, SceneObject& object)
          ImGui::SameLine(0, spacing);
       }
       const bool active = (mode == current);
-      const ImVec4 tint = widgets::modeColor(mode);
-      ImGui::PushStyleColor(ImGuiCol_Button, active ? ImVec4{tint.x, tint.y, tint.z, mode_button_alpha} : theme::colors().field_background);
-      ImGui::PushStyleColor(ImGuiCol_Text, active ? theme::colors().text : theme::colors().text_dim);
-      const char* icon = (mode == BooleanMode::Union)
-                            ? ICON_FA_CIRCLE_PLUS
-                            : ((mode == BooleanMode::Subtract) ? ICON_FA_CIRCLE_MINUS : ICON_FA_CIRCLE_HALF_STROKE);
-      const std::string label = std::string(icon) + " " + widgets::modeName(mode);
-      if (ImGui::Button(label.c_str(), {width, 0}) && !active)
+      if (widgets::modeButton(mode, active, width) && !active)
       {
          scenecommands::setOperationMode(object, context.library, mode);
          context.document.touch();
       }
-      ImGui::PopStyleColor(2);
    }
    if (is_base)
    {
@@ -306,7 +298,7 @@ void ModifyPanel::drawModifierList(EditorContext& context, SceneObject& object)
 {
    widgets::sectionHeading("Modifier Stack");
    ImGui::SetNextItemWidth(-FLT_MIN);
-   if (ImGui::BeginCombo("##modifier_list", ICON_FA_PLUS "  Modifier List", ImGuiComboFlags_HeightLarge))
+   if (ImGui::BeginCombo("##modifier_list", ICON_FA_PLUS "  Add modifier", ImGuiComboFlags_HeightLarge))
    {
       std::map<std::string, std::vector<const NodeType*>> by_category;
       for (const NodeType* type : context.library.ofKind(NodeKind::Modifier))
@@ -726,7 +718,7 @@ void ModifyPanel::drawMaterial(EditorContext& context, SceneObject& object)
       _layer_index = static_cast<int>(layers.size()) - 1;
    }
 
-   // Adding a layer puts it above the selected one, like the Modifier List does for modifiers.
+   // Adding a layer puts it above the selected one, like Add modifier does for modifiers.
    if (ImGui::BeginCombo("##add_layer", ICON_FA_PLUS "  Add layer", ImGuiComboFlags_HeightLarge))
    {
       _materials.prepareThumbnails(context);
@@ -857,8 +849,7 @@ void ModifyPanel::drawMaterial(EditorContext& context, SceneObject& object)
       {
          if (auto file = askForFileToOpen(FileKind::Image))
          {
-            const auto path = file->u8string();
-            _image_path.assign(path.begin(), path.end());
+            _image_path = pathToUtf8(*file);
             load = true;
          }
       }
@@ -870,7 +861,7 @@ void ModifyPanel::drawMaterial(EditorContext& context, SceneObject& object)
 #endif
       if (load)
       {
-         const std::filesystem::path path(std::u8string(_image_path.begin(), _image_path.end()));
+         const auto path = pathFromUtf8(_image_path);
          std::ifstream file(path, std::ios::binary | std::ios::ate);
          const std::streamoff size = file.tellg();
          _image_error = "Cannot load image. Use PNG, JPEG or BMP up to 16 MiB and 16 megapixels.";
@@ -881,8 +872,7 @@ void ModifyPanel::drawMaterial(EditorContext& context, SceneObject& object)
             if (file.read(bytes->data(), size) && !decodePixels(*bytes).rgba.empty())
             {
                im.bytes = bytes;
-               const auto name = path.filename().u8string();
-               im.name.assign(name.begin(), name.end());
+               im.name = pathToUtf8(path.filename());
                _image_error.clear();
                context.document.touch();
             }

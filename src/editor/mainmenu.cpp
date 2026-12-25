@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "core/filepaths.h"
 #include "editor/editoricons.h"
 #include "editor/scenecommands.h"
 #include "editor/settings.h"
@@ -121,7 +122,7 @@ void toolItems(EditorContext& context)
 }
 }  // namespace
 
-void MainMenu::item(EditorContext& context, Command command, bool selected, bool enabled)
+void commandMenuItem(EditorContext& context, Command command, bool selected, bool enabled)
 {
    const CommandInfo& info = commandInfo(command);
    const std::string label = editoricons::label(info.icon, info.label);
@@ -218,14 +219,13 @@ std::optional<std::filesystem::path> MainMenu::draw(EditorContext& context, bool
    const bool has_selection = !document.selection().empty();
    if (ImGui::BeginMenu("File"))
    {
-      item(context, Command::NewScene);
-      item(context, Command::OpenScene);
+      commandMenuItem(context, Command::NewScene);
+      commandMenuItem(context, Command::OpenScene);
       if (ImGui::BeginMenu(editoricons::label(editoricons::open_recent, "Open Recent").c_str(), !context.settings.recent_files.empty()))
       {
          for (const auto& path : context.settings.recent_files)
          {
-            const std::u8string text = path.u8string();
-            if (ImGui::MenuItem(editoricons::label(editoricons::scene_file, reinterpret_cast<const char*>(text.c_str())).c_str()))
+            if (ImGui::MenuItem(editoricons::label(editoricons::scene_file, pathToUtf8(path)).c_str()))
             {
                recent_choice = path;
             }
@@ -237,8 +237,7 @@ std::optional<std::filesystem::path> MainMenu::draw(EditorContext& context, bool
       {
          for (const auto& path : examples)
          {
-            const std::u8string text = path.stem().u8string();
-            if (ImGui::MenuItem(editoricons::label(editoricons::scene_file, reinterpret_cast<const char*>(text.c_str())).c_str()))
+            if (ImGui::MenuItem(editoricons::label(editoricons::scene_file, pathToUtf8(path.stem())).c_str()))
             {
                recent_choice = path;
             }
@@ -246,53 +245,54 @@ std::optional<std::filesystem::path> MainMenu::draw(EditorContext& context, bool
          ImGui::EndMenu();
       }
       ImGui::Separator();
-      item(context, Command::SaveScene);
-      item(context, Command::SaveSceneAs);
+      commandMenuItem(context, Command::SaveScene);
+      commandMenuItem(context, Command::SaveSceneAs);
       ImGui::Separator();
       extensionItems(context, "File");
       ImGui::Separator();
-      item(context, Command::Quit);
+      commandMenuItem(context, Command::Quit);
       ImGui::EndMenu();
    }
    if (ImGui::BeginMenu("Edit"))
    {
-      item(context, Command::Undo, false, document.canUndo());
-      item(context, Command::Redo, false, document.canRedo());
+      commandMenuItem(context, Command::Undo, false, document.canUndo());
+      commandMenuItem(context, Command::Redo, false, document.canRedo());
       ImGui::Separator();
-      item(context, Command::Group, false, has_selection);
-      item(context, Command::Ungroup, false, has_selection);
-      item(context, Command::Duplicate, false, has_selection);
-      item(context, Command::Delete, false, has_selection);
+      commandMenuItem(context, Command::Group, false, has_selection);
+      commandMenuItem(context, Command::Ungroup, false, has_selection);
+      commandMenuItem(context, Command::Duplicate, false, has_selection);
+      commandMenuItem(context, Command::Delete, false, has_selection);
       ImGui::Separator();
-      item(context, Command::SelectNone, false, has_selection);
+      commandMenuItem(context, Command::SelectAll, false, !document.scene().root().children.empty());
+      commandMenuItem(context, Command::SelectNone, false, has_selection);
       extensionItems(context, "Edit");
       ImGui::EndMenu();
    }
    createMenu(context);
    if (ImGui::BeginMenu("Tools"))
    {
-      item(context, Command::ToolSelect, context.tool == Tool::Select);
-      item(context, Command::ToolMove, context.tool == Tool::Move);
-      item(context, Command::ToolRotate, context.tool == Tool::Rotate);
-      item(context, Command::ToolScale, context.tool == Tool::Scale);
+      commandMenuItem(context, Command::ToolSelect, context.tool == Tool::Select);
+      commandMenuItem(context, Command::ToolMove, context.tool == Tool::Move);
+      commandMenuItem(context, Command::ToolRotate, context.tool == Tool::Rotate);
+      commandMenuItem(context, Command::ToolScale, context.tool == Tool::Scale);
       ImGui::Separator();
-      item(context, Command::ToggleGizmoSpace, context.settings.gizmo_local);
-      item(context, Command::ToggleSnap, context.settings.snap_enabled);
+      commandMenuItem(context, Command::ToggleGizmoSpace, context.settings.gizmo_local);
+      commandMenuItem(context, Command::ToggleSnap, context.settings.snap_enabled);
       toolItems(context);
       extensionItems(context, "Tools");
       ImGui::EndMenu();
    }
    if (ImGui::BeginMenu("View"))
    {
-      item(context, Command::ViewPerspective);
-      item(context, Command::ViewTop);
-      item(context, Command::ViewBottom);
-      item(context, Command::ViewFront);
-      item(context, Command::ViewLeft);
+      commandMenuItem(context, Command::ViewPerspective);
+      commandMenuItem(context, Command::ViewTop);
+      commandMenuItem(context, Command::ViewBottom);
+      commandMenuItem(context, Command::ViewFront);
+      commandMenuItem(context, Command::ViewLeft);
       ImGui::MenuItem(editoricons::label(editoricons::image_references, "Image references").c_str(), nullptr, &context.show_references);
       ImGui::Separator();
-      item(context, Command::ZoomExtents);
-      item(context, Command::ZoomSelected);
+      commandMenuItem(context, Command::ZoomExtents);
+      commandMenuItem(context, Command::ZoomSelected);
       if (ImGui::BeginMenu(editoricons::label(editoricons::viewport_layout, "Viewport layout").c_str()))
       {
          ImGui::RadioButton(editoricons::label(editoricons::single_view, "Single view").c_str(), &context.settings.view_count, 1);
@@ -300,12 +300,12 @@ std::optional<std::filesystem::path> MainMenu::draw(EditorContext& context, bool
          ImGui::RadioButton(editoricons::label(editoricons::four_views, "Four views").c_str(), &context.settings.view_count, 4);
          ImGui::EndMenu();
       }
-      item(context, Command::MaximizeViewport, viewport_maximized);
-      item(context, Command::ToggleGrid, context.settings.show_grid);
-      item(context, Command::ToggleDraftShading, context.settings.draft_shading);
-      item(context, Command::ToggleDraftWhileDragging, context.settings.draft_while_dragging);
-      item(context, Command::ToggleMatcap, context.settings.matcap_display);
-      item(context, Command::TogglePrintChecks, context.settings.print_checks);
+      commandMenuItem(context, Command::MaximizeViewport, viewport_maximized);
+      commandMenuItem(context, Command::ToggleGrid, context.settings.show_grid);
+      commandMenuItem(context, Command::ToggleDraftShading, context.settings.draft_shading);
+      commandMenuItem(context, Command::ToggleDraftWhileDragging, context.settings.draft_while_dragging);
+      commandMenuItem(context, Command::ToggleMatcap, context.settings.matcap_display);
+      commandMenuItem(context, Command::TogglePrintChecks, context.settings.print_checks);
       ImGui::Separator();
       if (ImGui::BeginMenu(editoricons::label(editoricons::units, "Units").c_str()))
       {
@@ -321,7 +321,7 @@ std::optional<std::filesystem::path> MainMenu::draw(EditorContext& context, bool
          ImGui::EndMenu();
       }
       appearanceMenu(context);
-      item(context, Command::ShowLog);
+      commandMenuItem(context, Command::ShowLog);
       ImGui::MenuItem(
          editoricons::label(editoricons::collapse_left, "Collapse left panels").c_str(),
          nullptr,
@@ -334,16 +334,16 @@ std::optional<std::filesystem::path> MainMenu::draw(EditorContext& context, bool
          &context.settings.right_collapsed,
          !viewport_maximized
       );
-      item(context, Command::ResetLayout);
+      commandMenuItem(context, Command::ResetLayout);
       extensionItems(context, "View");
       ImGui::EndMenu();
    }
    if (ImGui::BeginMenu("Export"))
    {
-      item(context, Command::ExportShadertoy);
-      item(context, Command::ExportStl);
+      commandMenuItem(context, Command::ExportShadertoy);
+      commandMenuItem(context, Command::ExportStl);
       ImGui::MenuItem(editoricons::label(editoricons::retopology, "Retopology...").c_str(), nullptr, &context.show_retopology);
-      item(context, Command::PrintLayout);
+      commandMenuItem(context, Command::PrintLayout);
       extensionItems(context, "Export");
       ImGui::EndMenu();
    }
@@ -371,7 +371,7 @@ std::optional<std::filesystem::path> MainMenu::draw(EditorContext& context, bool
    }
    if (ImGui::BeginMenu("Help"))
    {
-      item(context, Command::ShowShortcuts);
+      commandMenuItem(context, Command::ShowShortcuts);
       ImGui::EndMenu();
    }
    ImGui::EndMainMenuBar();
