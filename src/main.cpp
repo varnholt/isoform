@@ -137,7 +137,7 @@ int main(int argc, char** argv)
 #endif
    Settings& settings = editor.settings();
    glfwWindowHint(GLFW_MAXIMIZED, (settings.window_maximized && !snapshot.isActive()) ? GLFW_TRUE : GLFW_FALSE);
-   GLFWwindow* window = glfwCreateWindow(settings.window_width, settings.window_height, "isoform", nullptr, nullptr);
+   GLFWwindow* window = glfwCreateWindow(settings.window_width, settings.window_height, "Isoform", nullptr, nullptr);
    if (window == nullptr)
    {
       glfwTerminate();

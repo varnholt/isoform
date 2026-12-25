@@ -28,7 +28,7 @@ FileFilter filterFor(FileKind kind)
       case FileKind::Image:
          return {L"Reference images (*.png, *.jpg, *.bmp)\0*.png;*.jpg;*.jpeg;*.bmp\0All files\0*.*\0", L"png"};
       case FileKind::Scene:
-         return {L"isoform scenes (*.isoform)\0*.isoform\0All files\0*.*\0", L"isoform"};
+         return {L"Isoform scenes (*.isoform)\0*.isoform\0All files\0*.*\0", L"isoform"};
       case FileKind::ShaderCode:
          return {L"GLSL shaders (*.glsl)\0*.glsl\0All files\0*.*\0", L"glsl"};
       case FileKind::Obj:
@@ -102,7 +102,7 @@ FileFilter filterFor(FileKind kind)
       case FileKind::Image:
          return {"Reference images", "*.png *.jpg *.jpeg *.bmp", ""};
       case FileKind::Scene:
-         return {"isoform scenes", "*.isoform", ".isoform"};
+         return {"Isoform scenes", "*.isoform", ".isoform"};
       case FileKind::ShaderCode:
          return {"GLSL shaders", "*.glsl", ".glsl"};
       case FileKind::Obj:

@@ -25,7 +25,7 @@ namespace
 const char* const settings_file = "settings.json";
 const char* const nodes_folder = "nodes";
 const char* const unsaved_popup = "Unsaved changes";
-const char* const program_name = "isoform";
+const char* const program_name = "Isoform";
 const char* const untitled_name = "Untitled";
 
 // Panel widths as shares of the window, kept within sizes in which their contents fit.
