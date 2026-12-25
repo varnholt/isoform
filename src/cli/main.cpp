@@ -1736,37 +1736,9 @@ int runRetopologyCommand(const Arguments& arguments, const NodeLibrary& library)
       return writeUnwrappedAsset(arguments, loaded.scene, library, *result, started);
    }
    const auto seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-   std::ostringstream data;
-   const auto mtl = std::filesystem::path(arguments.out).replace_extension(".mtl");
-   data << "mtllib " << mtl.filename().string() << "\n";
-   ObjWriter writer;
-   std::vector<int> ids;
-   auto append = [&](int part, PolygonMesh copy)
+   if (const auto saved = saveObjWithMaterials(arguments.out, loaded.scene, library, result->parts(id)); !saved)
    {
-      ids.push_back(part);
-      return writer.append(data, copy, glm::mat4(1), part, loaded.scene.find(part)->name, true);
-   };
-   bool written = true;
-   if (result->sampledFaces)
-   {
-      auto sampled = *result->mesh;
-      sampled.positions.resize(result->sampledVertices);
-      sampled.faces.resize(result->sampledFaces);
-      written = append(id, std::move(sampled));
-   }
-   for (const auto& part : result->profiles)
-   {
-      written = written && append(part.first, part.second);
-   }
-   std::ofstream materials(mtl);
-   writePartMaterials(materials, loaded.scene, library, ids);
-   materials.close();
-   std::ofstream file(arguments.out);
-   file << data.str();
-   file.close();
-   if (!written || !materials || !file)
-   {
-      std::fprintf(stderr, "could not write %s\n", arguments.out.c_str());
+      std::fprintf(stderr, "%s\n", saved.error().c_str());
       return exit_problems;
    }
    const auto triangles = result->mesh->faces.size() - result->quads;

@@ -1,4 +1,5 @@
 #pragma once
+#include <filesystem>
 #include <ostream>
 #include "core/retopology.h"
 #include "core/scene.h"
@@ -16,6 +17,15 @@ writeRevolvedParts(std::ostream& out, Scene& scene, const std::vector<int>& ids,
 
 // MTL approximates the first enabled material on each selected part.
 void writePartMaterials(std::ostream& out, const Scene& scene, const NodeLibrary& library, const std::vector<int>& ids);
+
+// Writes the parts (scene object id and world-space mesh) as one OBJ file, with an MTL file of the same name beside it
+// that holds each part's material. Returns what could not be written.
+std::expected<void, std::string> saveObjWithMaterials(
+   const std::filesystem::path& path,
+   const Scene& scene,
+   const NodeLibrary& library,
+   std::vector<std::pair<int, PolygonMesh>> parts
+);
 
 // Appends a triangle or quad part in place. OBJ vertex and normal indices span all parts.
 class ObjWriter
