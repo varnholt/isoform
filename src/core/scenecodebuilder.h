@@ -125,6 +125,9 @@ public:
 
    GeneratedScene build(const Scene& scene);
 
+   /// \brief keeps the functions of an earlier build in this one (see KeptCode); call before build().
+   void keep(const KeptCode& kept);
+
 private:
    /// \brief true when the code may be built for the viewport's cost view (COST_VIEW): only the viewport's live code
    /// carries the counters, so exports and the samplers stay as they were.
@@ -375,6 +378,12 @@ private:
    /// it, so creating the first one only changes values and does not build a new program.
    void emitStandardShapes();
 
+   /// \brief adds the kept functions of an earlier build and the library nodes they call.
+   void addKeptCode();
+
+   /// \brief what of this build the next one keeps: every function that names no sculpt volume or image of this scene.
+   KeptCode keptCode() const;
+
    /// \brief emits the look function of a shape, shared with the shapes whose looks differ only in their values.
    /// \return the look template and where the shape's values for it start in P[]
    std::pair<std::string, std::size_t>
@@ -401,8 +410,9 @@ private:
 
    const NodeLibrary& _library;
    ParameterBinding _binding;
-   bool _tables = false;           //!< live code whose groups read their members from tables (GroupLayout::Tables)
-   bool _standard_shapes = false;  //!< the code also holds the standard shapes (GroupLayout::Editing)
+   bool _tables = false;             //!< live code whose groups read their members from tables (GroupLayout::Tables)
+   bool _standard_shapes = false;    //!< the code also holds the standard shapes (GroupLayout::Editing)
+   const KeptCode* _kept = nullptr;  //!< functions of an earlier build to keep, see keep()
    const ObjectBoundsMap* _bounds = nullptr;
    const Animation* _animation = nullptr;                         //!< animated code only: the tracks that drive it
    std::map<std::pair<int, std::string>, std::size_t> _track_of;  //!< (object id, target) -> track index

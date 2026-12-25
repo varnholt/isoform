@@ -1,7 +1,10 @@
 #ifndef SHADERGENERATOR_H
 #define SHADERGENERATOR_H
 
+#include <map>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/bounds.h"
@@ -57,6 +60,26 @@ struct SculptSurfaceColors
    bool operator==(const SculptSurfaceColors&) const = default;
 };
 
+/// \brief the functions of earlier editing code that a new build keeps even when no part uses them any more.
+///
+/// Removing the last part of a kind would otherwise change the code, and a graphics driver that has never seen the new
+/// code builds all of it again (seconds for a big scene, see #9). Kept functions cost nothing while no part calls them.
+/// Filled by generateSceneCode for GroupLayout::Editing; pass it back to the next build of the same document.
+struct KeptCode
+{
+   std::map<std::string, std::string> shapes;  //!< with what they call: profiles, lifts, looks and their transmission
+   std::map<std::string, std::string> profiles;
+   std::map<std::string, std::string> lifts;
+   std::map<std::string, std::string> looks;
+   std::map<std::string, std::string> transmissions;
+   std::map<std::string, std::string> groups;
+   std::map<std::string, std::pair<std::string, std::string>> operations;
+   std::set<std::string> node_types;  //!< library nodes whose functions they call
+   bool point_lists = false;
+   bool ball_lists = false;
+   int deepest_group = 0;
+};
+
 struct GeneratedScene
 {
    std::string code;
@@ -68,6 +91,7 @@ struct GeneratedScene
    std::vector<std::shared_ptr<const VoxelVolume>> volumes;  //!< their volumes, in the same order
    bool animated = false;                            //!< generateAnimatedSceneCode: call animateScene(t) with the scene time before map()
    std::vector<SculptSurfaceColors> surface_colors;  //!< painted or masked voxel objects, see surfaceColorTextureUnit
+   KeptCode kept;                                    //!< GroupLayout::Editing: what the next build of this document keeps, see KeptCode
 };
 
 /// \brief the texture unit of the first sculpted object's volume; units below are taken by images and stored distances.
@@ -99,13 +123,15 @@ enum class GroupLayout
               //!< structure (one-off renders and measurements)
 };
 
-/// \brief builds the GLSL for the visible part of a scene. The group layout only matters for live code.
+/// \brief builds the GLSL for the visible part of a scene. The group layout only matters for live code; kept (from the
+/// last build, GroupLayout::Editing only) adds the functions that build had, so removing parts keeps the code.
 GeneratedScene generateSceneCode(
    const Scene& scene,
    const NodeLibrary& library,
    ParameterBinding binding,
    const ObjectBoundsMap* bounds = nullptr,
-   GroupLayout groups = GroupLayout::Tables
+   GroupLayout groups = GroupLayout::Tables,
+   const KeptCode* kept = nullptr
 );
 
 /// \brief builds Baked code whose animated values (Scene::animation) follow the scene time: the code defines

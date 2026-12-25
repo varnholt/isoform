@@ -121,6 +121,8 @@ private:
    ViewportRenderer _renderer;
    NavigationResolution _navigation_resolution;
    GeneratedScene _bake_scene;  //!< the scene last asked for, to store its distances once it stops changing
+   KeptCode _kept_code;         //!< functions the next scene code keeps, so removing parts needs no new program (#9)
+   bool _keep_code = true;      //!< false after code with kept functions failed to build, until another scene is opened
    bool _bake_wanted = false;
    double _bake_after = 0.0;  //!< ImGui time from which the store may be made
    ReferenceImages _references;

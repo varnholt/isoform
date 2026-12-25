@@ -33,7 +33,8 @@ GeneratedScene generateSceneCode(
    const NodeLibrary& library,
    ParameterBinding binding,
    const ObjectBoundsMap* bounds,
-   GroupLayout groups
+   GroupLayout groups,
+   const KeptCode* kept
 )
 {
    // With no visible geometry there is nothing to cull. Use the same source as the viewport grid.
@@ -43,6 +44,10 @@ GeneratedScene generateSceneCode(
       bounds = nullptr;
    }
    SceneCodeBuilder builder(library, binding, bounds, groups);
+   if ((kept != nullptr) && (groups == GroupLayout::Editing))
+   {
+      builder.keep(*kept);
+   }
    return builder.build(scene);
 }
 
