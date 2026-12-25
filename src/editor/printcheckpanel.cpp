@@ -9,7 +9,7 @@
 namespace
 {
 constexpr float margin = 8.0f;
-constexpr float panel_width = 250.0f;
+constexpr float panel_width = 280.0f;
 constexpr float swatch_size = 12.0f;
 constexpr float min_wall_limit_mm = 0.05f;
 constexpr float max_wall_limit_mm = 20.0f;
@@ -57,9 +57,13 @@ void draw(EditorContext& context, const glm::vec2& origin, const glm::vec2& size
       }
       widgets::tooltip("Turn the print checks off (also View > Print Checks)");
 
+      // both value fields start where the longer label ends, so they line up
+      const char* overhang_label = "Overhang steeper than";
+      const float field_x =
+         ImGui::GetCursorPosX() + theme::px(swatch_size) + ImGui::GetStyle().ItemSpacing.x * 2.0f + ImGui::CalcTextSize(overhang_label).x;
       swatch(overhang_color);
-      ImGui::TextUnformatted("Overhang steeper than");
-      ImGui::SameLine();
+      ImGui::TextUnformatted(overhang_label);
+      ImGui::SameLine(field_x);
       ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
       widgets::NumberSpec angle;
       angle.format = "%.0f\xc2\xb0";
@@ -75,14 +79,13 @@ void draw(EditorContext& context, const glm::vec2& origin, const glm::vec2& size
 
       swatch(thin_color);
       ImGui::TextUnformatted("Wall thinner than");
-      ImGui::SameLine();
+      ImGui::SameLine(field_x);
       ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
       widgets::lengthValue("##min_wall", &settings.print_min_wall_mm, 1, settings.display_unit, min_wall_limit_mm, max_wall_limit_mm);
       widgets::tooltip(
          "Walls thinner than this may not print or break: about two nozzle widths, e.g. 0.8 mm for a 0.4 mm nozzle.\n"
          "Measured straight into the model from each surface point."
       );
-      ImGui::TextDisabled("isoform_cli print-check lists them too");
    }
    ImGui::End();
 }

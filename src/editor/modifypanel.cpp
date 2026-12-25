@@ -756,7 +756,10 @@ void ModifyPanel::drawMaterial(EditorContext& context, SceneObject& object)
 
    if (layers.empty())
    {
-      ImGui::TextDisabled("Default grey. Add a layer, or drag a material from the Materials panel onto the shape.");
+      // wrapped: the panel is often narrower than the sentence
+      ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+      ImGui::TextWrapped("Default grey. Add a layer, or drag a material from the Materials panel onto the shape.");
+      ImGui::PopStyleColor();
       return;
    }
 
