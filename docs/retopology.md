@@ -46,7 +46,9 @@ separate pieces: parts that only sit in a hole, several parts in one opening,
 or parts that touch side by side.
 
 Try a Steam Deck stick at 0.5 mm and 8,000 triangles. Decrease cell size to
-resolve smaller details or increase it to fit the eight-million-sample limit.
+resolve smaller details. A selection too big for the cell size within the
+eight-million-sample limit gets the finest cells that fit, and the panel says
+which size it used.
 The crease angle locks steep transitions during reduction. Extra relaxation
 passes redistribute vertices. Counts include two runtime triangles per quad.
 

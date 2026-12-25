@@ -26,6 +26,11 @@
   (85 % to 200 %) and the accent colour. The choice is remembered, also in the
   browser page. The viewport's backdrop and grid follow the theme; renders and
   exports (STL, glTF, OBJ, Shadertoy) look the same whatever the theme.
+- The render cost heat map is in the editor: pick Render cost in the toolbar's
+  shading list or View > Render cost heat map. Every pixel is coloured by the
+  work it takes, blue cheap to red expensive, and a box in the corner lists
+  the parts that take the most of the graphics card's time. Agents get it
+  through the MCP server (`render_scene` with `cost`, `set_editor_shading`).
 - Surface Noise has a Roughness setting and up to eight octaves, for dense,
   rocky surfaces with fine grain on top of larger lumps. Scenes saved before
   keep their look (roughness 0.5). The noise example is now one rock with
@@ -109,6 +114,11 @@
   example plugin's panel is called Object count so it is not mistaken for the
   Scene list. The Plugins list no longer repeats "on" next to its checkbox.
   The panel layout is reset once to the new default.
+- Retopology works on big selections at the default settings. Instead of
+  stopping with "Grid exceeds 8 million samples", it uses the finest cells
+  that fit and says so: the whole Game Boy at 0.50 mm gets 0.51 mm cells.
+  The quad overlay also shows on the model right away when a result arrives,
+  instead of one frame later.
 - The shader progress box shows its status and its note on separate lines,
   and only mentions "the last version" when a model is actually shown.
 - Prepare print plates has its own icon (stacked boxes) instead of the

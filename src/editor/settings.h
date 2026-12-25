@@ -27,6 +27,7 @@ struct Settings
    bool matcap_display = false;           //!< the viewport colours surfaces from a MatCap instead of lights and materials
    std::string matcap = "clay_red";       //!< the built-in MatCap the MatCap display uses (see core/matcaps.h)
    bool matcap_tint = false;              //!< the MatCap display tints the MatCap with each surface's material colour
+   bool cost_display = false;             //!< the viewport shows the render cost heat map instead of the shaded scene
    bool print_checks = false;             //!< the viewport colours overhangs and thin walls (shaders/printcheck.glsl)
    float print_min_wall_mm = 0.8f;        //!< print checks: walls thinner than this are coloured
    float print_overhang_degrees = 45.0f;  //!< print checks: surfaces facing down more steeply (from the vertical) are coloured

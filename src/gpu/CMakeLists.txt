@@ -38,6 +38,8 @@ add_library(
     programbuild.h
     refinementmask.cpp
     refinementmask.h
+    rendercost.cpp
+    rendercost.h
     retopologyrun.cpp
     retopologyrun.h
     scenebounds.cpp

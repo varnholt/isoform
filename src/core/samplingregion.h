@@ -16,4 +16,8 @@ DistanceGrid gridAround(const Bounds& bounds, float cell_size);
 /// \brief the number of samples in a grid.
 double sampleCount(const DistanceGrid& grid);
 
+/// \brief lays out a grid like gridAround, with cells as close to `cell_size` as `max_samples` allows: a big model
+/// gets coarser cells instead of a grid too big to sample.
+DistanceGrid gridWithinSamples(const Bounds& bounds, float cell_size, double max_samples);
+
 #endif  // SAMPLINGREGION_H

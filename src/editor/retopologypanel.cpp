@@ -228,6 +228,7 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
    auto& doc = context.document;
    const auto* part = doc.scene().find(doc.primary());
    context.wire = {};
+   _new_result_unseen = false;
    const bool stale = _id != doc.primary() || _revision != doc.revision() || _generation != doc.generation();
    if (stale || !context.show_retopology)
    {
@@ -242,6 +243,7 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
          if (*result)
          {
             _result = std::move(**result);
+            _new_result_unseen = true;
          }
          else
          {

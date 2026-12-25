@@ -40,6 +40,7 @@ const std::vector<CommandInfo>& allCommands()
       {Command::ToggleDraftShading, "Draft shading", ICON_FA_FEATHER, "D"},
       {Command::ToggleDraftWhileDragging, "Draft while dragging", ICON_FA_FEATHER_POINTED, ""},
       {Command::ToggleMatcap, "MatCap shading", ICON_FA_CIRCLE_HALF_STROKE, "M"},
+      {Command::ToggleCostView, "Render cost heat map", ICON_FA_FIRE, ""},
       {Command::TogglePrintChecks, "Print checks", ICON_FA_TRIANGLE_EXCLAMATION, ""},
       {Command::ExportShadertoy, "Shadertoy...", ICON_FA_CODE, "Ctrl+E"},
       {Command::ExportStl, "STL for 3D printing...", ICON_FA_PRINT, "Ctrl+Shift+E"},
