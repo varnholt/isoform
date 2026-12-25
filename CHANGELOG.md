@@ -22,12 +22,19 @@
   example now downloads it. Before, it was written into the page and never
   reached you. File > Open Recent is hidden in the browser, whose files are
   gone after a reload.
+- Edit > Select All (Ctrl+A) selects every visible top-level object, so the
+  whole model can be moved, rotated or scaled at once without Ctrl+clicking
+  each part.
 - Panning works without a middle mouse button, for laptop touchpads: drag the
   round handle under the view cube, hold Shift and drag with the left button,
   swipe sideways with two fingers, or hold Shift and scroll.
 
 ### Fixes
 
+- The toolbar's view buttons are all icons now, in the same order as the View
+  menu (Perspective, Top, Bottom, Front, Left); the name shows in the tooltip.
+  Before, Perspective was an icon and the other four were words in a
+  different order.
 - Add, Subtract and Intersect look the same everywhere: the Create panel,
   the Modify panel and the Scene list all show the coloured badge with the
   plus, minus or arch sign. The base of a group shows an anchor in the Scene

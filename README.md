@@ -357,6 +357,7 @@ quadratic curve.
 | Nudge selection | Cursor keys (Shift x10, Ctrl x0.1), Page Up / Down for depth |
 | Views | P perspective, T top, F front, L left, B bottom |
 | Zoom to selection | Z |
+| Select all / Select none | Ctrl+A / Esc (also in the Edit menu) |
 | Sculpt tool / brush size | C / [ and ] |
 | Undo / Redo | Ctrl+Z / Ctrl+Y |
 | Group / Duplicate | Ctrl+G / Ctrl+D |

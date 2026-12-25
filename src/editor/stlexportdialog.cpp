@@ -3,10 +3,10 @@
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
 
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 
+#include "core/filepaths.h"
 #include "core/samplingregion.h"
 #include "core/shadergenerator.h"
 #include "core/stlwriter.h"
@@ -100,9 +100,8 @@ void StlExportDialog::startExport(EditorContext& context, VolumeSampler& sampler
       return;
    }
    const std::filesystem::path target = _target;
-   _work = std::async(
-      std::launch::async,
-      [grid = std::move(grid), edges = std::move(edges), crossings = std::move(crossings), target]()
+   _work.start(
+      [grid = std::move(grid), edges = std::move(edges), crossings = std::move(crossings), target](StopToken)
       {
          Result result;
          const Mesh mesh = dualcontouring::contour(grid, edges, crossings);
@@ -132,13 +131,16 @@ void StlExportDialog::draw(EditorContext& context, VolumeSampler& sampler)
       // The progress text was on screen for a frame; now the GPU work may block for a moment.
       startExport(context, sampler);
    }
-   else if ((_stage == Stage::Meshing) && (_work.wait_for(std::chrono::seconds(0)) == std::future_status::ready))
+   else if (_stage == Stage::Meshing)
    {
-      _result = _work.get();
-      _stage = Stage::Idle;
-      if (!_result->error.empty())
+      if (auto result = _work.takeResult())
       {
-         context.log.add(LogWindow::Level::Error, "STL export: " + _result->error);
+         _result = std::move(result);
+         _stage = Stage::Idle;
+         if (!_result->error.empty())
+         {
+            context.log.add(LogWindow::Level::Error, "STL export: " + _result->error);
+         }
       }
    }
 
@@ -238,8 +240,7 @@ void StlExportDialog::draw(EditorContext& context, VolumeSampler& sampler)
       }
       if (_result->error.empty())
       {
-         const std::u8string path = _target.u8string();
-         ImGui::TextWrapped("Saved to %s", reinterpret_cast<const char*>(path.c_str()));
+         ImGui::TextWrapped("Saved to %s", pathToUtf8(_target).c_str());
       }
    }
    ImGui::EndPopup();
