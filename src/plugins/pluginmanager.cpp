@@ -5,15 +5,8 @@
 #include <nlohmann/json.hpp>
 #include <system_error>
 
+#include "core/filepaths.h"
 #include "plugins/pluginviews.h"
-
-#ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#endif
 
 namespace
 {
@@ -22,12 +15,6 @@ constexpr const char* state_file = "plugins.json";
 std::string text(const char* value)
 {
    return (value != nullptr) ? value : "";
-}
-
-std::string utf8(const std::filesystem::path& path)
-{
-   const auto bytes = path.u8string();
-   return {bytes.begin(), bytes.end()};
 }
 
 void uiTextNone(IsoformUi*, const char*)
@@ -92,7 +79,7 @@ void PluginManager::load(const std::filesystem::path& folder)
    for (const auto& file : files)
    {
       PluginInfo info;
-      info.name = utf8(file.stem());
+      info.name = pathToUtf8(file.stem());
       info.path = file;
       _plugins.push_back(std::move(info));
    }
@@ -191,7 +178,7 @@ bool PluginManager::runExporter(
 )
 {
    IsoformExportJob job;
-   job.path = utf8(file);
+   job.path = pathToUtf8(file);
    job.mesh = &mesh;
    _current = exporter.plugin;
    if (exporter.write(exporter.user_data, &job) != 0)
@@ -311,20 +298,5 @@ void PluginManager::writeState() const
 
 std::filesystem::path pluginFolderNextToProgram()
 {
-#ifdef _WIN32
-   wchar_t buffer[MAX_PATH] = {};
-   const DWORD length = GetModuleFileNameW(nullptr, buffer, MAX_PATH);
-   if ((length > 0) && (length < MAX_PATH))
-   {
-      return std::filesystem::path(buffer).parent_path() / "plugins";
-   }
-#else
-   std::error_code error;
-   const auto program = std::filesystem::read_symlink("/proc/self/exe", error);
-   if (!error)
-   {
-      return program.parent_path() / "plugins";
-   }
-#endif
-   return std::filesystem::current_path() / "plugins";
+   return programFolder() / "plugins";
 }

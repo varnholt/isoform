@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "core/filepaths.h"
 #include "core/units.h"
 
 /// \brief the user's editor preferences, kept in settings.json next to the program.
@@ -43,9 +44,6 @@ struct Settings
    /// \brief writes the settings; failures are ignored because they only cost the preferences.
    void save(const std::filesystem::path& path) const;
 };
-
-/// \brief returns the folder the program runs from.
-std::filesystem::path programFolder();
 
 /// \brief returns the folder that holds the settings, the window layout and the user's own nodes: programFolder(),
 /// except on macOS, where it is ~/Library/Application Support/Isoform (made when missing): an app bundle must not
