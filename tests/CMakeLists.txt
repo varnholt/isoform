@@ -38,6 +38,12 @@ add_test(
         ${CMAKE_CURRENT_BINARY_DIR}/cli_render_frame --views three_quarter --size 48 --yaw 40
         --pitch 15 --frame -80,-80,-20,80,80,80)
 
+# Draws the render-cost heat map; fails when the cost view's shader does not compile, as when the
+# GPU clock's #extension line no longer comes first (#228).
+add_test(NAME cli_render_cost
+         COMMAND isoform_cli render ${PROJECT_SOURCE_DIR}/examples/glass_demo.isoform --out
+                 ${CMAKE_CURRENT_BINARY_DIR}/cli_render_cost --views front --size 48 --cost)
+
 # Exports with the example plugin's PLY format; fails when the plugin does not load or writes
 # nothing.
 if(BUILD_EXAMPLE_PLUGINS)
