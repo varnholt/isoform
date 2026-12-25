@@ -56,6 +56,9 @@ public:
    /// separately (a child selected next to its group would move twice).
    void selectAll();
 
+   /// \brief selects the visible top-level objects that are not selected and hold nothing selected, and drops the rest.
+   void invertSelection();
+
    /// \brief adds an object to the selection or removes it.
    void toggleSelected(int id);
 
@@ -83,6 +86,9 @@ public:
    bool isModified() const;
 
 private:
+   /// \brief true when the object or anything inside it is selected.
+   bool holdsSelection(const SceneObject& object) const;
+
    struct State
    {
       Scene scene;
