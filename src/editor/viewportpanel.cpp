@@ -23,6 +23,7 @@
 
 #include "core/shadergenerator.h"
 #include "editor/buildoverlay.h"
+#include "editor/costlegend.h"
 #include "editor/createpanel.h"
 #include "editor/editorextensions.h"
 #include "editor/editoricons.h"
@@ -36,6 +37,7 @@
 #include "editor/viewcube.h"
 #include "editor/viewportoverlay.h"
 #include "editor/widgets.h"
+#include "gpu/rendercost.h"
 
 namespace
 {
@@ -51,6 +53,10 @@ constexpr double bake_settle_seconds = 0.4;
 // taking a finished viewport shader over should take a few ms; longer than this, the log says why the editor froze
 constexpr double slow_shader_handover_seconds = 1.0;
 constexpr float wheel_settle_seconds = 0.3f;
+// the render cost heat map counts the work per part on every 4th pixel in x and y, once a second: reading the counts
+// back waits for the graphics card, too long to do in every frame
+constexpr int cost_sample_spacing = 4;
+constexpr double cost_sample_seconds = 1.0;
 constexpr auto shading_failure_warning =
    "The graphics driver shades this scene wrongly (magenta). The scene may be too large for its shader compiler.";
 constexpr float overlay_margin = 8.0f;
@@ -156,8 +162,15 @@ void ViewportPanel::updateScene(EditorContext& context, bool gizmo_changed)
    // Each new box changes the live parameters. Batch them so the expensive unculled
    // scene is not redrawn on every intermediate measurement of a large model.
    const bool bounds_ready = _bounds && _bounds->isComplete() && _waiting_for_bounds;
-   if ((context.document.revision() != _scene_revision) || bounds_ready)
+   const bool cost_view_changed = (context.settings.cost_display != _scene_shows_cost);
+   if ((context.document.revision() != _scene_revision) || bounds_ready || cost_view_changed)
    {
+      if (cost_view_changed)
+      {
+         _scene_shows_cost = context.settings.cost_display;
+         _part_costs.clear();
+         _next_cost_sample = 0.0;
+      }
       // After New or Open the last scene has nothing to do with the new one, so only the grid shows until it is built.
       const bool same_document = (context.document.generation() == _scene_generation);
       if (!same_document)
@@ -205,7 +218,7 @@ void ViewportPanel::updateScene(EditorContext& context, bool gizmo_changed)
       {
          _showing_model = false;
       }
-      if (!_renderer.requestScene(generated, same_document))
+      if (!_renderer.requestScene(withCostCounters(generated), same_document))
       {
          _scene_error = _renderer.compileError();
       }
@@ -219,7 +232,7 @@ void ViewportPanel::updateScene(EditorContext& context, bool gizmo_changed)
          // a draft longer than the editing program would not link sooner, and would hold it up
          if (draft.errors.empty() && (draft.code.size() < generated.code.size()))
          {
-            _renderer.requestDraft(draft);
+            _renderer.requestDraft(withCostCounters(draft));
          }
       }
 #endif
@@ -294,6 +307,15 @@ void ViewportPanel::updateScene(EditorContext& context, bool gizmo_changed)
          _cameras[_view].frame(whole ? glm::vec3(0.0f) : glm::vec3(scene.worldMatrix(id)[3]), default_frame_radius_mm);
       }
    }
+}
+
+GeneratedScene ViewportPanel::withCostCounters(GeneratedScene scene) const
+{
+   if (_scene_shows_cost)
+   {
+      scene.code = rendercost::costViewCode(scene.code);
+   }
+   return scene;
 }
 
 bool ViewportPanel::isBuildingShader() const
@@ -438,9 +460,24 @@ void ViewportPanel::drawContents(EditorContext& context)
    }
    layers.SetCurrentChannel(draw, 0);
    updateBakedDistances(context, dragging);
+   const bool sample_part_costs = _scene_shows_cost && (_view == _active) && !dragging && (ImGui::GetTime() >= _next_cost_sample);
+   if (sample_part_costs)
+   {
+      _renderer.resetCostPerPart(context.document.scene().nextId());
+      settings.cost_sample_spacing = cost_sample_spacing;
+   }
    {
       FrameTimer timer(FrameStage::Draw);
       _renderer.render(width, height, _cameras[_view].viewportCamera(_size.x / _size.y), settings, _view);
+   }
+   if (sample_part_costs)
+   {
+      // nothing is counted while the program with the counters still builds, or when the still image was finished
+      if (auto parts = rendercost::partCosts(context.document.scene(), _renderer.readCostPerPart()); !parts.empty())
+      {
+         _part_costs = std::move(parts);
+      }
+      _next_cost_sample = ImGui::GetTime() + cost_sample_seconds;
    }
    // images drawn the way navigating draws them tell how sharp the next navigating frames can be
    while (const auto timing = _renderer.pollSceneTiming())
@@ -894,6 +931,7 @@ void ViewportPanel::drawOverlay(EditorContext& context, const glm::vec2& origin,
       commandMenuItem(context, Command::ToggleDraftShading, context.settings.draft_shading);
       commandMenuItem(context, Command::ToggleDraftWhileDragging, context.settings.draft_while_dragging);
       commandMenuItem(context, Command::ToggleMatcap, context.settings.matcap_display);
+      commandMenuItem(context, Command::ToggleCostView, context.settings.cost_display);
       commandMenuItem(context, Command::TogglePrintChecks, context.settings.print_checks);
       ImGui::EndPopup();
    }
@@ -902,6 +940,7 @@ void ViewportPanel::drawOverlay(EditorContext& context, const glm::vec2& origin,
    if (_view == _active)
    {
       printcheckpanel::draw(context, origin, size);
+      costlegend::draw(context, _part_costs, origin, size);
    }
 
    const auto& banner_message = _scene_error.empty() ? _shading_warning : _scene_error;

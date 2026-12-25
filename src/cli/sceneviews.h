@@ -13,6 +13,7 @@
 #include "core/printcheck.h"
 #include "core/scene.h"
 #include "gpu/distancebake.h"
+#include "gpu/rendercost.h"
 
 /// \brief a fixed direction to look at the scene from. Z is up; the front view looks along +Y.
 enum class SceneView
@@ -28,15 +29,6 @@ std::optional<SceneView> sceneViewFromName(std::string_view name);
 
 /// \brief returns the name of a view as used on the command line and in file names.
 const char* sceneViewName(SceneView view);
-
-/// \brief how much of a view's drawing one part took.
-struct PartCost
-{
-   int id = 0;
-   std::string name;
-   float share = 0.0f;       //!< of all part computations in the view, 0..1
-   float time_share = 0.0f;  //!< of the GPU time all parts took, 0..1; measured, so it varies a little between runs
-};
 
 /// \brief what drawing a view cost (SceneRenderOptions::cost). Each array is by kind: the view ray, shadows, normals and
 /// occlusion, and glass.

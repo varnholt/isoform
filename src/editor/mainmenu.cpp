@@ -311,6 +311,7 @@ std::optional<std::filesystem::path> MainMenu::draw(EditorContext& context, bool
       commandMenuItem(context, Command::ToggleDraftShading, context.settings.draft_shading);
       commandMenuItem(context, Command::ToggleDraftWhileDragging, context.settings.draft_while_dragging);
       commandMenuItem(context, Command::ToggleMatcap, context.settings.matcap_display);
+      commandMenuItem(context, Command::ToggleCostView, context.settings.cost_display);
       commandMenuItem(context, Command::TogglePrintChecks, context.settings.print_checks);
       ImGui::Separator();
       if (ImGui::BeginMenu(editoricons::label(editoricons::units, "Units").c_str()))

@@ -186,6 +186,12 @@ rims, and what lies behind it shows. MatCap skips shadows, occlusion and refract
 faster: the plane about 2.5 times faster than full shading. `isoform_cli render` takes `--matcap <name>` and `--matcap-tint`.
 The pictures are drawn by `tools/make_matcaps.py`.
 
+**Render cost heat map.** The same shading list, and View > Render cost heat map, colour every pixel by the
+work it takes: blue for a few scene evaluations, over green and yellow to red for 4096 or more. A box in the
+corner lists the parts that take the most of the graphics card's time (on macOS and in the browser, the most
+computations), measured once a second. It shows where a scene is slow while you model; the cross in the box
+turns it off. `isoform_cli render --cost` draws the same picture and writes the numbers.
+
 ![Full shading, the red clay MatCap, and white clay tinted with the materials](docs/images/toy_plane_matcap.png)
 
 **Surface noise.** The Surface Noise modifier moves a surface in and out by 3D noise, for skin, stone or

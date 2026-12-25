@@ -125,6 +125,7 @@ Snapshot::Snapshot()
       {"maximize", Command::MaximizeViewport},
       {"draft", Command::ToggleDraftShading},
       {"matcap", Command::ToggleMatcap},
+      {"cost", Command::ToggleCostView},
       {"print_checks", Command::TogglePrintChecks},
    };
    std::stringstream stream(names);
