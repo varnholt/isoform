@@ -22,6 +22,11 @@ browser viewport uses simpler shading than the desktop editor (no glass or shado
 
 ## Showcase
 
+[![A sports car in a motorway tunnel, with motion blur and lens flares](docs/images/showcase_autobahn_tunnel.jpg)](examples/autobahn_tunnel.isoform)
+
+**Motorway tunnel**: car, tunnel and light all modeled and drawn in Isoform, from `examples/autobahn_tunnel.isoform`. How
+to make such pictures and films is described below.
+
 All of these are example scenes you can open, take apart and change. Each picture is one
 `isoform_cli render`; scenes without lights of their own were lit with the toy plane's three lights.
 
@@ -57,9 +62,7 @@ Shadertoy and press Play.
 **High quality pictures and films.** With `--path-trace`, `isoform_cli render` follows light from surface to surface:
 glowing materials light their surroundings, paint and glass reflect the scene, and shadows are soft. More passes remove
 more grain. `examples/autobahn_tunnel.isoform` is a sports car in a motorway tunnel with four camera shots, motion blur,
-haze and lens flares:
-
-![A sports car in a motorway tunnel](docs/images/showcase_autobahn_tunnel.png)
+haze and lens flares; the picture at the top of the showcase is one moment of it:
 
     isoform_cli render examples/autobahn_tunnel.isoform --out film --size 1280 --path-trace 256 --film 384,24
 
