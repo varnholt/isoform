@@ -47,6 +47,7 @@
 #include "cli/nodelisting.h"
 #include "cli/offscreencontext.h"
 #include "cli/plugincommands.h"
+#include "cli/pointtext.h"
 #include "cli/repeatcommand.h"
 #include "cli/sceneviews.h"
 #include "cli/shadowboxcommand.h"
@@ -612,21 +613,15 @@ struct LoadedScene
 LoadedScene loadAndCheck(const std::string& path, const NodeLibrary& library)
 {
    LoadedScene result;
-   std::ifstream stream(path, std::ios::binary);
-   if (!stream)
+   const auto data = readSceneJson(path);
+   if (!data)
    {
-      result.problems.push_back("cannot open " + path);
+      result.problems.push_back(data.error());
       return result;
    }
-   const auto data = json::parse(stream, nullptr, false);
-   if (data.is_discarded())
-   {
-      result.problems.push_back(path + " is not valid JSON");
-      return result;
-   }
-   result.problems = checkSceneJson(data, library);
+   result.problems = checkSceneJson(*data, library);
    std::string error;
-   result.loaded = sceneFromJson(data, library, result.scene, error);
+   result.loaded = sceneFromJson(*data, library, result.scene, error);
    if (!result.loaded)
    {
       result.problems.push_back(error);
@@ -745,18 +740,6 @@ sampleParts(std::ostream& out, const Scene& scene, const NodeLibrary& library, c
       count += m->faces.size();
    }
    return count;
-}
-
-std::optional<glm::vec3> parsePoint(const std::string& text)
-{
-   glm::vec3 point{0.0f};
-   std::istringstream stream(text);
-   char comma = 0;
-   if (!(stream >> point.x >> comma >> point.y >> comma >> point.z))
-   {
-      return std::nullopt;
-   }
-   return point;
 }
 
 std::optional<sculpt::Brush> brushFromName(const std::string& name)
@@ -967,16 +950,14 @@ int runSculpt(const Arguments& arguments, const NodeLibrary& library)
             object.sculpt_mask = SparseGrid<std::uint8_t>::matching(*object.volume);
          }
          sculptmask::MaskStroke stroke(object.volume, settings);
-         std::istringstream points(value);
-         std::string text;
-         while (std::getline(points, text, ';'))
+         const auto points = parsePointList(value);
+         if (!points)
          {
-            const auto point = parsePoint(text);
-            if (!point)
-            {
-               return bad();
-            }
-            stroke.moveTo(object.sculpt_mask, local(*point));
+            return bad();
+         }
+         for (const auto& point : *points)
+         {
+            stroke.moveTo(object.sculpt_mask, local(point));
          }
       }
       else if (option == "--color")
@@ -991,16 +972,14 @@ int runSculpt(const Arguments& arguments, const NodeLibrary& library)
       else if (option == "--paint-stroke")
       {
          sculptpaint::PaintStroke stroke(object.volume, settings, paint_color);
-         std::istringstream points(value);
-         std::string text;
-         while (std::getline(points, text, ';'))
+         const auto points = parsePointList(value);
+         if (!points)
          {
-            const auto point = parsePoint(text);
-            if (!point)
-            {
-               return bad();
-            }
-            stroke.moveTo(object.sculpt_paint, local(*point), object.sculpt_mask);
+            return bad();
+         }
+         for (const auto& point : *points)
+         {
+            stroke.moveTo(object.sculpt_paint, local(point), object.sculpt_mask);
          }
       }
       else if (option == "--paint")
@@ -1059,18 +1038,16 @@ int runSculpt(const Arguments& arguments, const NodeLibrary& library)
       {
          sculptlayers::prepareStroke(object.sculpt_layers, object.volume);
          sculpt::Stroke stroke(object.volume, settings, object.sculpt_mask);
-         std::istringstream points(value);
-         std::string text;
-         while (std::getline(points, text, ';'))
+         const auto points = parsePointList(value);
+         if (!points)
          {
-            const auto point = parsePoint(text);
-            if (!point)
-            {
-               return bad();
-            }
+            return bad();
+         }
+         for (const auto& point : *points)
+         {
             const int before = stroke.dabCount();
             const auto start = clock();
-            stroke.moveTo(local(*point));
+            stroke.moveTo(local(point));
             const double spent = milliseconds(clock() - start);
             sculpt_ms += spent;
             if (stroke.dabCount() > before)

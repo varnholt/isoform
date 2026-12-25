@@ -797,25 +797,6 @@ std::string vec3Literal(const glm::vec3& value)
 
 constexpr auto light_float_stride = 16;  // floats per light in the live parameter buffer
 
-/// \brief finds the chain of objects from the root down to an id.
-bool findPath(const SceneObject& object, int id, std::vector<const SceneObject*>& path)
-{
-   path.push_back(&object);
-   if (object.id == id)
-   {
-      return true;
-   }
-   for (const auto& child : object.children)
-   {
-      if (findPath(child, id, path))
-      {
-         return true;
-      }
-   }
-   path.pop_back();
-   return false;
-}
-
 SceneObject withoutChildren(const SceneObject& object)
 {
    SceneObject copy;
@@ -3033,8 +3014,8 @@ GeneratedScene generateAnimatedSceneCode(const Scene& scene, const NodeLibrary& 
 
 GeneratedScene generateObjectCode(const Scene& scene, const NodeLibrary& library, int object_id)
 {
-   std::vector<const SceneObject*> path;
-   if (!findPath(scene.root(), object_id, path))
+   const auto path = scene.pathTo(object_id);
+   if (path.empty())
    {
       auto result = generateSceneCode(Scene(), library, ParameterBinding::Live);
       result.errors.push_back("no object with id " + std::to_string(object_id));

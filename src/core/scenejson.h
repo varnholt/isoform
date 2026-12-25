@@ -1,6 +1,7 @@
 #ifndef SCENEJSON_H
 #define SCENEJSON_H
 
+#include <expected>
 #include <filesystem>
 #include <nlohmann/json.hpp>
 #include <string>
@@ -17,6 +18,9 @@ bool sceneFromJson(const nlohmann::json& json, const NodeLibrary& library, Scene
 
 /// \brief writes a scene file (.isoform, JSON text).
 bool saveScene(const std::filesystem::path& path, const Scene& scene, const NodeLibrary& library, std::string& error);
+
+/// \brief reads a scene file as JSON, without turning it into a scene.
+std::expected<nlohmann::json, std::string> readSceneJson(const std::filesystem::path& path);
 
 /// \brief reads a scene file.
 bool loadScene(const std::filesystem::path& path, const NodeLibrary& library, Scene& scene, std::string& error);
