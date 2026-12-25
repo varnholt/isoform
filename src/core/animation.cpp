@@ -18,6 +18,24 @@ constexpr auto modifier_prefix = "modifier.";
 constexpr auto pose_prefix = "pose.";
 constexpr auto material_prefix = "material.";
 constexpr auto light_color_target = "light.color";
+constexpr auto mask_part = "mask.";
+constexpr auto layer_amount = "amount";
+
+/// \brief the number values of a light that can be keyed besides its colour.
+constexpr std::pair<const char*, float Light::*> light_numbers[] = {
+   {"light.intensity", &Light::intensity},
+   {"light.range", &Light::range},
+   {"light.hotspot", &Light::hotspot_degrees},
+   {"light.falloff", &Light::falloff_degrees},
+   {"light.softness", &Light::softness},
+};
+
+/// \brief where an animated value lives: its first number and how many numbers it has (1 to 3).
+struct ValueSlot
+{
+   float* values = nullptr;
+   int components = 3;
+};
 
 /// \brief reads a whole non-negative number, or nothing.
 std::optional<int> indexFrom(std::string_view text)
@@ -38,13 +56,13 @@ bool animatable(ParameterType type)
    return (type == ParameterType::Float) || (type == ParameterType::Vec2) || (type == ParameterType::Vec3) || (type == ParameterType::Bool);
 }
 
-/// \brief the slot of a named number, 2D or 3D parameter in a node, or nullptr.
-glm::vec3* parameterValue(NodeInstance& node, std::string_view name, const NodeLibrary& library, int* components)
+/// \brief the slot of a named number, 2D or 3D parameter in a node, or nothing.
+std::optional<ValueSlot> parameterValue(NodeInstance& node, std::string_view name, const NodeLibrary& library)
 {
    const NodeType* type = library.find(node.type_id);
    if (type == nullptr)
    {
-      return nullptr;
+      return std::nullopt;
    }
    for (std::size_t i = 0; i < type->parameters.size(); ++i)
    {
@@ -55,19 +73,15 @@ glm::vec3* parameterValue(NodeInstance& node, std::string_view name, const NodeL
       }
       if (!animatable(spec.type))
       {
-         return nullptr;
+         return std::nullopt;
       }
       if (node.values.size() < type->parameters.size())
       {
          node.values.resize(type->parameters.size(), glm::vec3(0.0f));
       }
-      if (components != nullptr)
-      {
-         *components = componentCount(spec.type);
-      }
-      return &node.values[i];
+      return ValueSlot{&node.values[i].x, componentCount(spec.type)};
    }
-   return nullptr;
+   return std::nullopt;
 }
 
 /// \brief the parameter spec behind a node target, for clamping applied values.
@@ -83,7 +97,24 @@ const ParameterSpec* parameterSpec(const NodeInstance& node, std::string_view na
    return (found != type->parameters.end()) ? &*found : nullptr;
 }
 
-/// \brief the node and parameter name a target names, or nothing for transform and pose targets.
+/// \brief the material layer a "material.<layer>." target names and the rest of the target after it, or nothing.
+std::optional<std::pair<MaterialLayer*, std::string_view>> layerTarget(SceneObject& object, std::string_view target)
+{
+   if (!target.starts_with(material_prefix) || (object.kind != SceneObject::Kind::Shape))
+   {
+      return std::nullopt;
+   }
+   const auto rest = target.substr(std::string_view(material_prefix).size());
+   const auto dot = rest.find('.');
+   const auto index = (dot == std::string_view::npos) ? std::nullopt : indexFrom(rest.substr(0, dot));
+   if (!index || (*index >= static_cast<int>(object.material.size())))
+   {
+      return std::nullopt;
+   }
+   return std::make_pair(&object.material[static_cast<std::size_t>(*index)], rest.substr(dot + 1));
+}
+
+/// \brief the node and parameter name a target names, or nothing for transform, pose, light and layer amount targets.
 std::optional<std::pair<NodeInstance*, std::string_view>> nodeTarget(SceneObject& object, std::string_view target)
 {
    if (target.starts_with(shape_prefix) && (object.kind == SceneObject::Kind::Shape))
@@ -105,16 +136,14 @@ std::optional<std::pair<NodeInstance*, std::string_view>> nodeTarget(SceneObject
       }
       return std::make_pair(&object.modifiers[static_cast<std::size_t>(*index)], rest.substr(dot + 1));
    }
-   if (target.starts_with(material_prefix) && (object.kind == SceneObject::Kind::Shape))
+   if (const auto layer = layerTarget(object, target))
    {
-      const auto rest = target.substr(std::string_view(material_prefix).size());
-      const auto dot = rest.find('.');
-      const auto index = (dot == std::string_view::npos) ? std::nullopt : indexFrom(rest.substr(0, dot));
-      if (!index || (*index >= static_cast<int>(object.material.size())))
+      auto [material, parameter] = *layer;
+      if (parameter.starts_with(mask_part))
       {
-         return std::nullopt;
+         return std::make_pair(&material->mask, parameter.substr(std::string_view(mask_part).size()));
       }
-      return std::make_pair(&object.material[static_cast<std::size_t>(*index)].look, rest.substr(dot + 1));
+      return std::make_pair(&material->look, parameter);
    }
    return std::nullopt;
 }
@@ -123,6 +152,67 @@ std::optional<std::pair<NodeInstance*, std::string_view>> nodeTarget(SceneObject
 std::vector<SkeletonBall>* ballsOf(SceneObject& object)
 {
    return ((object.kind == SceneObject::Kind::Shape) && !object.shape.balls.empty()) ? &object.shape.balls : nullptr;
+}
+
+/// \brief the light number a target names, or nullptr.
+float Light::*lightNumber(std::string_view target)
+{
+   for (const auto& [name, member] : light_numbers)
+   {
+      if (target == name)
+      {
+         return member;
+      }
+   }
+   return nullptr;
+}
+
+/// \brief where the value a target names lives in an object, or nothing when the object has no such value.
+std::optional<ValueSlot> slotOf(SceneObject& object, const std::string& target, const NodeLibrary& library)
+{
+   if (target == position_target)
+   {
+      return ValueSlot{&object.transform.position.x};
+   }
+   if (target == rotation_target)
+   {
+      return ValueSlot{&object.transform.rotation_degrees.x};
+   }
+   if (target == scale_target)
+   {
+      return ValueSlot{&object.transform.scale.x};
+   }
+   if (object.kind == SceneObject::Kind::Light)
+   {
+      if (target == light_color_target)
+      {
+         return ValueSlot{&object.light.color.x};
+      }
+      if (const auto member = lightNumber(target))
+      {
+         return ValueSlot{&(object.light.*member), 1};
+      }
+      return std::nullopt;
+   }
+   if (target.starts_with(pose_prefix))
+   {
+      auto* balls = ballsOf(object);
+      const auto index = indexFrom(std::string_view(target).substr(std::string_view(pose_prefix).size()));
+      if ((balls == nullptr) || !index || (*index >= static_cast<int>(balls->size())))
+      {
+         return std::nullopt;
+      }
+      return ValueSlot{&(*balls)[static_cast<std::size_t>(*index)].rotation_degrees.x};
+   }
+   if (const auto layer = layerTarget(object, target); layer && (layer->second == layer_amount))
+   {
+      return ValueSlot{&layer->first->amount, 1};
+   }
+   if (const auto node = nodeTarget(object, target))
+   {
+      return parameterValue(*node->first, node->second, library);
+   }
+   return std::nullopt;
 }
 
 float ease(Interpolation interpolation, float fraction)
@@ -213,43 +303,20 @@ const AnimationTrack* findTrack(const Animation& animation, int object_id, const
    return (found != animation.tracks.end()) ? &*found : nullptr;
 }
 
-glm::vec3* targetValue(SceneObject& object, const std::string& target, const NodeLibrary& library, int* components)
+std::optional<glm::vec3> targetValue(SceneObject& object, const std::string& target, const NodeLibrary& library, int* components)
 {
+   const auto slot = slotOf(object, target, library);
+   if (!slot)
+   {
+      return std::nullopt;
+   }
    if (components != nullptr)
    {
-      *components = 3;
+      *components = slot->components;
    }
-   if (target == position_target)
-   {
-      return &object.transform.position;
-   }
-   if (target == rotation_target)
-   {
-      return &object.transform.rotation_degrees;
-   }
-   if (target == scale_target)
-   {
-      return &object.transform.scale;
-   }
-   if (target == light_color_target)
-   {
-      return (object.kind == SceneObject::Kind::Light) ? &object.light.color : nullptr;
-   }
-   if (target.starts_with(pose_prefix))
-   {
-      auto* balls = ballsOf(object);
-      const auto index = indexFrom(std::string_view(target).substr(std::string_view(pose_prefix).size()));
-      if ((balls == nullptr) || !index || (*index >= static_cast<int>(balls->size())))
-      {
-         return nullptr;
-      }
-      return &(*balls)[static_cast<std::size_t>(*index)].rotation_degrees;
-   }
-   if (const auto node = nodeTarget(object, target))
-   {
-      return parameterValue(*node->first, node->second, library, components);
-   }
-   return nullptr;
+   glm::vec3 value(0.0f);
+   std::copy_n(slot->values, slot->components, &value.x);
+   return value;
 }
 
 std::vector<std::string> targetsOf(const SceneObject& object, const NodeLibrary& library)
@@ -258,6 +325,10 @@ std::vector<std::string> targetsOf(const SceneObject& object, const NodeLibrary&
    if (object.kind == SceneObject::Kind::Light)
    {
       targets.push_back(light_color_target);
+      for (const auto& [name, member] : light_numbers)
+      {
+         targets.push_back(name);
+      }
       return targets;
    }
    const auto add_node = [&](const NodeInstance& node, const std::string& prefix)
@@ -288,7 +359,14 @@ std::vector<std::string> targetsOf(const SceneObject& object, const NodeLibrary&
    {
       for (std::size_t i = 0; i < object.material.size(); ++i)
       {
-         add_node(object.material[i].look, std::string(material_prefix) + std::to_string(i) + ".");
+         const auto layer = std::string(material_prefix) + std::to_string(i) + ".";
+         add_node(object.material[i].look, layer);
+         if (i > 0)
+         {
+            // the base layer covers everything, so its amount and mask do nothing
+            targets.push_back(layer + layer_amount);
+            add_node(object.material[i].mask, layer + mask_part);
+         }
       }
    }
    if ((object.kind == SceneObject::Kind::Shape) && !object.shape.balls.empty())
@@ -310,8 +388,8 @@ void apply(Scene& scene, const NodeLibrary& library, float time)
       {
          continue;
       }
-      glm::vec3* value = targetValue(*object, track.target, library);
-      if (value == nullptr)
+      const auto slot = slotOf(*object, track.target, library);
+      if (!slot)
       {
          continue;
       }
@@ -328,7 +406,15 @@ void apply(Scene& scene, const NodeLibrary& library, float time)
             }
          }
       }
-      *value = animated;
+      std::copy_n(&animated.x, slot->components, slot->values);
+      if (object->kind == SceneObject::Kind::Light)
+      {
+         clampLight(object->light);  // the export clamps the same way
+      }
+      else if (const auto layer = layerTarget(*object, track.target); layer && (layer->second == layer_amount))
+      {
+         layer->first->amount = std::clamp(layer->first->amount, 0.0f, 1.0f);
+      }
    }
 }
 
@@ -400,10 +486,12 @@ std::string checkTarget(const Scene& scene, const NodeLibrary& library, int obje
    }
    SceneObject copy = *object;
    copy.children.clear();
-   if (targetValue(copy, target, library) == nullptr)
+   if (!slotOf(copy, target, library))
    {
       return "object " + std::to_string(object_id) + " has no animatable value \"" + target +
-             "\" (position, rotation, scale, shape.<parameter>, operation.<parameter>, modifier.<index>.<parameter>, pose.<ball>)";
+             "\" (position, rotation, scale, shape.<parameter>, operation.<parameter>, modifier.<index>.<parameter>, "
+             "material.<layer>.<parameter>, material.<layer>.amount, material.<layer>.mask.<parameter>, light.color, "
+             "light.intensity, light.range, light.hotspot, light.falloff, light.softness, pose.<ball>)";
    }
    return {};
 }

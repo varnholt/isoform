@@ -311,18 +311,18 @@ private:
       std::vector<std::pair<std::string, glm::vec3>> starts;  // a new track starts with the value before the change
       for (const auto& target : animation::targetsOf(object, context.library))
       {
-         const glm::vec3* now = animation::targetValue(object, target, context.library);
-         const glm::vec3* was = animation::targetValue(before, target, context.library);
-         if (now == nullptr)
+         const auto now = animation::targetValue(object, target, context.library);
+         const auto was = animation::targetValue(before, target, context.library);
+         if (!now)
          {
             continue;
          }
          const bool tracked = animation::findTrack(animation, object.id, target) != nullptr;
-         const bool changed = (was != nullptr) && (*was != *now);
+         const bool changed = was && (*was != *now);
          if (tracked || changed)
          {
             keys.emplace_back(target, *now);
-            if (!tracked && (was != nullptr))
+            if (!tracked && was)
             {
                starts.emplace_back(target, *was);
             }

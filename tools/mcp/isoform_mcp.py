@@ -59,7 +59,9 @@ A Skeleton ball is [x, y, z, radius, parent] or, posed, [x, y, z, radius, parent
 Animation: "animation": {"duration": 2, "loop": true, "tracks": [{"object": 1, "target": "position",
   "interpolation": "smooth", "keys": [[0, x, y, z], [1.5, x, y, z]]}]}, time in seconds. Targets: position, rotation,
   scale, shape.<parameter>, operation.<parameter>, modifier.<index>.<parameter> (0 = bottom of the stack),
-  material.<layer>.<parameter> (0 = base layer), light.color (lights), pose.<ball> (ball index from 0). A number
+  material.<layer>.<parameter> (0 = base layer), material.<layer>.amount and material.<layer>.mask.<parameter> (layers
+  above the base), light.color, light.intensity, light.range, light.hotspot, light.falloff, light.softness (lights; spot
+  angles in degrees), pose.<ball> (ball index from 0). A number
   parameter's key is [time, value, 0, 0]; a switch is on while its value is above 0.5. Use set_keys rather than writing it by hand;
   render_scene with time shows a moment, export_shadertoy writes a shader that plays it with iTime.
 Use list_nodes for the node types and their parameters; omitted parameters take their defaults.
@@ -414,8 +416,11 @@ def set_keys(
 
     target: position, rotation, scale (the part's transform), shape.<parameter>, operation.<parameter>,
     modifier.<index>.<parameter> (index 0 is the bottom of the stack), material.<layer>.<parameter> (layer 0 is the
-    base), light.color (a light's colour; 0 switches it off, above 1 makes it brighter) or pose.<ball> (a Skeleton ball's rotation, which
-    turns the balls hanging from it; ball index from 0). keys: [[time, value], ...] for a number or
+    base), material.<layer>.amount (how strongly a layer above the base covers the ones below, 0 to 1),
+    material.<layer>.mask.<parameter> (a parameter of that layer's mask), light.color (a light's colour; 0 switches it
+    off, above 1 makes it brighter), light.intensity, light.range (mm), light.hotspot and light.falloff (a spot light's
+    cone, half angles in degrees), light.softness (mm) or pose.<ball> (a Skeleton ball's rotation, which turns the balls
+    hanging from it; ball index from 0). keys: [[time, value], ...] for a number or
     [[time, x, y, z], ...] for a vector, time in seconds. interpolation: smooth (default for a new track), linear or
     step. clear removes the part's keys on that target first (all its keys when target is empty).
     duration (seconds, 0 keeps it) and loop ("on", "off", "" keeps it) set the whole animation's length and looping.

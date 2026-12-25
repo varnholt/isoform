@@ -38,9 +38,12 @@ struct AnimationKey
 ///   - "shape.<parameter>", "operation.<parameter>": a parameter of the object's shape or boolean, by its name
 ///   - "modifier.<index>.<parameter>": a parameter of a modifier, index 0 at the bottom of the stack
 ///   - "material.<layer>.<parameter>": a parameter of a material layer's look, layer 0 at the bottom
+///   - "material.<layer>.amount", "material.<layer>.mask.<parameter>": how strongly a layer above the base covers
+///     the layers below it, and a parameter of its mask
 ///   - "pose.<ball>": the rotation of a Skeleton ball (index from 0), which turns the balls hanging from it
 /// Number, 2D and 3D parameters and switches can be animated (a switch is on while its value is above 0.5); lists
-/// cannot. A light's colour is "light.color" (brighter than 1 makes it stronger, 0 switches it off).
+/// cannot. A light's colour is "light.color" (brighter than 1 makes it stronger, 0 switches it off); its numbers are
+/// "light.intensity", "light.range", "light.hotspot", "light.falloff" and "light.softness" (the spot angles in degrees).
 struct AnimationTrack
 {
    int object_id = 0;
@@ -77,9 +80,9 @@ glm::vec3 evaluate(const AnimationTrack& track, float time);
 /// \brief returns the track of a value, or nullptr.
 const AnimationTrack* findTrack(const Animation& animation, int object_id, const std::string& target);
 
-/// \brief returns the value a target names in an object, or nullptr when the object has no such value.
-/// components is set to how many components the value uses (1 to 3).
-glm::vec3* targetValue(SceneObject& object, const std::string& target, const NodeLibrary& library, int* components = nullptr);
+/// \brief returns the value a target names in an object, or nothing when the object has no such value; unused
+/// components are 0. components is set to how many components the value uses (1 to 3).
+std::optional<glm::vec3> targetValue(SceneObject& object, const std::string& target, const NodeLibrary& library, int* components = nullptr);
 
 /// \brief returns every target of an object that can be animated, in a stable order.
 std::vector<std::string> targetsOf(const SceneObject& object, const NodeLibrary& library);

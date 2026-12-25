@@ -41,9 +41,10 @@ All of these are example scenes you can open, take apart and change. Each pictur
 </table>
 
 **On Shadertoy.** The Shadertoy export (Export menu or toolbar) writes the whole scene as one shader,
-animation included. Two exported shaders are in `examples/shadertoy`: paste
-[light_orbit.glsl](examples/shadertoy/light_orbit.glsl) or
-[material_switches.glsl](examples/shadertoy/material_switches.glsl) into the Image tab of a new
+animation included. Three exported shaders are in `examples/shadertoy`: paste
+[light_orbit.glsl](examples/shadertoy/light_orbit.glsl),
+[material_switches.glsl](examples/shadertoy/material_switches.glsl) or
+[stage_light.glsl](examples/shadertoy/stage_light.glsl) into the Image tab of a new
 Shadertoy and press Play.
 
 <table>
@@ -267,16 +268,18 @@ as in 3ds Max with Auto Key off. Delete key removes the selected object's keys a
 The list next to it picks how the object moves between keys: smooth eases in and out, linear keeps
 an even speed, step jumps. Length and Loop set how long the animation runs and whether it starts
 again. Keys are saved in the scene file. Material values (colour, roughness, ...), on/off switches
-(they flip halfway between keys) and a light's place, turn and colour can be keyed too; the
-Shadertoy export plays all of them. `examples/light_orbit.isoform` and
-`examples/material_switches.isoform` show this.
+(they flip halfway between keys), a material layer's amount and mask values, and a light's place,
+turn, colour, intensity, range, size and spot cone can be keyed too; the Shadertoy export plays all
+of them. `examples/light_orbit.isoform`, `examples/material_switches.isoform` and
+`examples/stage_light.isoform` (a spot light opening up while rust creeps up a ball) show this.
+
+![A spot light widens and dims while rust creeps up a metal ball](examples/shadertoy/stage_light.gif)
 
 A Skeleton can be posed. In Edit balls, switch to Pose and drag a ball: it swings about its parent,
 and everything hanging from it follows. The ball list shows the picked ball's Joint turn, and Clear
 pose turns every joint back. Set key keys the pose, so an arm can wave.
 
-The Shadertoy export plays the animation with `iTime`, with the same timing as the editor;
-lights keep the place they have at the shown time.
+The Shadertoy export plays the animation with `iTime`, with the same timing as the editor.
 `examples/animation_demo.isoform` has a bouncing ball, a turning box that swells, a ring that
 grows thicker and a waving Skeleton arm. Agents animate with `isoform_cli key` or the `set_keys`
 tool of the MCP server; `isoform_cli render --time` shows a moment and `isoform_cli shadertoy`
