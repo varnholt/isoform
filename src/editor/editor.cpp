@@ -757,7 +757,7 @@ void Editor::openScene(const std::filesystem::path& path)
    _scene_time = lastWriteTime(path).value_or(std::filesystem::file_time_type{});
    _settings.addRecentFile(path);
    saveSettings();
-   _commands.post(Command::ZoomExtents);
+   _viewport.frameModelOfNextScene();
 }
 
 void Editor::reloadSceneIfChanged()

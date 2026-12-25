@@ -30,6 +30,12 @@
   rocky surfaces with fine grain on top of larger lumps. Scenes saved before
   keep their look (roughness 0.5). The noise example is now one rock with
   this kind of detail.
+- More can be animated on the Timeline: a light's intensity, range, size
+  and spot cone, and a material layer's amount and mask values. They play in
+  the editor, in `isoform_cli render --time` and in the Shadertoy export, and
+  agents key them with `isoform_cli key` or the MCP `set_keys` tool.
+  `examples/stage_light.isoform` opens a spot light while rust creeps up a
+  ball.
 - The browser page keeps the open scene in the browser's storage a moment
   after every change and when the tab is closed. A reload or a later visit
   opens it again and says so; "Start over" forgets it.
@@ -45,6 +51,10 @@
   gone after a reload.
 - The Help menu links to the online manual and to the browser version, and
   shows the version number.
+- Opening a scene with lights frames the model, not the lights: the Game Boy,
+  Steam Deck and toy plane examples open with the model filling the view
+  instead of small and off to one side. Zoom extents still shows the lights,
+  and "Bring back" frames the model.
 - Edit > Select All (Ctrl+A) selects every visible top-level object, so the
   whole model can be moved, rotated or scaled at once without Ctrl+clicking
   each part.

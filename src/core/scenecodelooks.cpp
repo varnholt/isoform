@@ -286,8 +286,9 @@ std::string SceneCodeBuilder::lookStatements(
          continue;
       }
       const auto layer_info = info(layer.space);
+      const auto layer_target = "material." + std::to_string(i);  // the layer's animation targets start with this
       auto look_call = entryFunctionName(*look_type, "material") + "(" + layer_info +
-                       makeCall(*look_type, layer.look, object.id, "material." + std::to_string(i)).arguments + ")";
+                       makeCall(*look_type, layer.look, object.id, layer_target).arguments + ")";
       std::string alpha;
       const auto& im = layer.image;
       if (im.bytes)
@@ -332,7 +333,9 @@ std::string SceneCodeBuilder::lookStatements(
          base = look_call;
          continue;
       }
-      std::string coverage = parameterValue(amount_spec, glm::vec3(layer.amount));
+      const auto animated_amount = trackValue(object.id, layer_target + ".amount");
+      std::string coverage =
+         animated_amount ? ("clamp(" + *animated_amount + ".x, 0.0, 1.0)") : parameterValue(amount_spec, glm::vec3(layer.amount));
       if (!alpha.empty())
       {
          coverage += " * " + alpha;
@@ -344,7 +347,8 @@ std::string SceneCodeBuilder::lookStatements(
          {
             continue;
          }
-         std::string mask = entryFunctionName(*mask_type, "mask") + "(" + layer_info + makeCall(*mask_type, layer.mask).arguments + ")";
+         std::string mask = entryFunctionName(*mask_type, "mask") + "(" + layer_info +
+                            makeCall(*mask_type, layer.mask, object.id, layer_target + ".mask").arguments + ")";
          if (layer.invert_mask)
          {
             mask = "(1.0 - " + mask + ")";

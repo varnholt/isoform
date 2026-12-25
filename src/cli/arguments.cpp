@@ -90,8 +90,9 @@ const char* const usage_text = R"(usage:
   isoform_cli key <scene> --out <scene> [--part <id> --target <value> --key <time>:<value> [--key ...]]
       [--interpolation linear|smooth|step] [--clear] [--duration <s>] [--loop on|off] [--json]
     Sets animation keys. Targets: position, rotation, scale, shape.<parameter>, operation.<parameter>,
-    modifier.<index>.<parameter> (0 is the bottom of the stack), material.<layer>.<parameter>, light.color, pose.<ball> (a Skeleton ball's rotation, which turns
-    the balls hanging from it). A value is one number or x,y,z, e.g. --key 0:0,0,0 --key 2:0,0,40. --clear removes
+    modifier.<index>.<parameter> (0 is the bottom of the stack), material.<layer>.<parameter>, material.<layer>.amount,
+    material.<layer>.mask.<parameter>, light.color, light.intensity, light.range, light.hotspot, light.falloff (spot
+    angles in degrees), light.softness, pose.<ball> (a Skeleton ball's rotation, which turns the balls hanging from it). A value is one number or x,y,z, e.g. --key 0:0,0,0 --key 2:0,0,40. --clear removes
     the part's keys first (only the target's when one is given).
   isoform_cli shadertoy <scene> --out <file.glsl> [--camera-target x,y,z] [--camera-distance <mm>] [--yaw <deg>] [--pitch <deg>]
     Writes a Shadertoy image tab. An animated scene plays with iTime.
