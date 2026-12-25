@@ -47,6 +47,31 @@ bool isInsideOrNear(const std::vector<const DistanceGrid*>& fields, glm::vec3 p,
    return sample && (sample->value < margin);
 }
 
+/// \brief the volume inside both pieces, counted on the sample grid of `small`.
+double sharedVolume(const WeldPiece& small, const WeldPiece& other)
+{
+   double shared = 0.0;
+   for (const auto* field : small.fields)
+   {
+      const double cell = static_cast<double>(field->cell_size) * field->cell_size * field->cell_size;
+      for (int z = 0; z < field->size.z; ++z)
+      {
+         for (int y = 0; y < field->size.y; ++y)
+         {
+            for (int x = 0; x < field->size.x; ++x)
+            {
+               const glm::vec3 p = field->origin + glm::vec3(x, y, z) * field->cell_size;
+               if ((field->at(x, y, z) < 0.f) && isInsideOrNear(other.fields, p, 0.f))
+               {
+                  shared += cell;
+               }
+            }
+         }
+      }
+   }
+   return shared;
+}
+
 int cornerCount(const PolygonFace& face)
 {
    return face.quad() ? 4 : 3;
@@ -586,6 +611,16 @@ std::optional<PolygonMesh> weldOverlap(const WeldPiece& a, const WeldPiece& b)
    const auto triangles = mesh.triangulate();
    if (!triangles.isWatertight() || !(triangles.volume() > 0.0) ||
        !std::ranges::all_of(mesh.faces, [&](const PolygonFace& face) { return isWellShaped(mesh.positions, face); }))
+   {
+      return std::nullopt;
+   }
+   // The weld must not lose what both pieces enclose together. A coarse piece can lose a whole side to the cut,
+   // and the bridge then squashes it. Gaining is fine: a narrow gap between a part and its recess is bridged over.
+   constexpr double loss_tolerance = 0.2;
+   const double volume_a = a.mesh.triangulate().volume(), volume_b = b.mesh.triangulate().volume();
+   const auto& small = (volume_a < volume_b) ? a : b;
+   const double together = volume_a + volume_b - sharedVolume(small, (&small == &a) ? b : a);
+   if (triangles.volume() < together - loss_tolerance * std::min(volume_a, volume_b))
    {
       return std::nullopt;
    }
