@@ -118,6 +118,14 @@ add_library(
     scenecheck.h
     scenejson.cpp
     scenejson.h
+    scenecodeanimation.cpp
+    scenecodebuilder.cpp
+    scenecodebuilder.h
+    scenecodeculling.cpp
+    scenecodegroups.cpp
+    scenecodelights.cpp
+    scenecodelists.cpp
+    scenecodelooks.cpp
     shadergenerator.cpp
     shadergenerator.h
     shadertoyexport.cpp
