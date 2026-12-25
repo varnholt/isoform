@@ -21,6 +21,16 @@ panel says so and falls back to reducing the sampled surface. The older
 methods (Fast, Shape Aware, Adaptive, Quad Flow) reduce the sampled triangles
 and pair them into quads.
 
+Separate pieces (Quad Remesh only) keeps the parts a group unites as their own
+pieces instead of one merged skin: on a Game Boy, the case, lid, every button,
+foot and hinge come out as separate objects in the OBJ, each with its own quads.
+Small parts keep their shape this way, where the merged skin would smooth a
+button into a bump. Cuts still apply to the parts they come after, and a part
+blended smoothly into another stays with it. Round parts such as buttons and
+feet (cylinders and rounded cylinders) that no cut touches use their exact
+rings; a thin panel the quads cannot close uses its exact outline. The budget
+is shared by surface area, with a floor so small parts stay round.
+
 Try a Steam Deck stick at 0.5 mm and 8,000 triangles. Decrease cell size to
 resolve smaller details or increase it to fit the eight-million-sample limit.
 The crease angle locks steep transitions during reduction. Extra relaxation

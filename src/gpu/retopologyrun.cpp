@@ -1,6 +1,9 @@
 #include "gpu/retopologyrun.h"
 #include <algorithm>
 #include <glm/glm.hpp>
+#include <numeric>
+#include <optional>
+#include <set>
 #include "core/quadremesh.h"
 #include "core/revolvemesh.h"
 #include "core/samplingregion.h"
@@ -10,10 +13,330 @@
 namespace
 {
 constexpr double max_samples = 8000000;
+constexpr size_t smallest_piece = 24;  // runtime triangles of a box with two quads per side
 
 size_t runtimeTriangles(const PolygonMesh& mesh)
 {
    return mesh.faces.size() + std::ranges::count_if(mesh.faces, [](const auto& face) { return face.quad(); });
+}
+
+/// \brief returns the exact quad mesh of a part built from a profile (a cylinder, a revolved or extruded
+/// outline), placed in the world, or nothing for other parts.
+std::optional<PolygonMesh> profileInWorld(const Scene& scene, const SceneObject& part, int segments)
+{
+   auto mesh = profileMesh(part, segments);
+   if (!mesh)
+   {
+      return std::nullopt;
+   }
+   const auto world = scene.worldMatrix(part.id);
+   const float det = glm::determinant(glm::mat3(world));
+   if (det == 0)
+   {
+      return std::nullopt;
+   }
+   for (auto& position : mesh->positions)
+   {
+      position = glm::vec3(world * glm::vec4(position, 1));
+   }
+   if (det < 0)
+   {
+      for (auto& face : mesh->faces)
+      {
+         std::swap(face.corners[1], face.corners[3]);
+      }
+   }
+   return std::move(*mesh);
+}
+
+/// \brief one separate piece: the child that leads it and every object to keep visible when sampling it alone.
+struct Piece
+{
+   int lead = 0;
+   std::set<int> keep;
+   bool blended = false;  //!< blended unions melt into the lead
+};
+
+bool isPlainUnion(const SceneObject& object)
+{
+   return object.operation.type_id == "union";
+}
+
+bool isBlendedUnion(const SceneObject& object)
+{
+   return object.operation.type_id.starts_with("union") && !isPlainUnion(object);
+}
+
+/// \brief splits a group whose children combine in order into pieces. Each plain union starts a piece; blended
+/// unions after it join it, since they melt into it. Subtractions and other cuts change everything before them,
+/// so each piece keeps the cuts that follow its lead (and the cuts of the groups around it). A piece led by a plain
+/// group is split the same way.
+void collectPieces(const SceneObject& group, const std::vector<int>& outer_cuts, std::vector<Piece>& pieces)
+{
+   std::vector<const SceneObject*> children;
+   for (const auto& child : group.children)
+   {
+      if (child.visible && hasVisibleGeometry(child))
+      {
+         children.push_back(&child);
+      }
+   }
+   for (size_t i = 0; i < children.size(); ++i)
+   {
+      const auto& lead = *children[i];
+      if ((i > 0) && !isPlainUnion(lead))
+      {
+         continue;
+      }
+      Piece piece{lead.id, {lead.id}};
+      std::vector<int> cuts = outer_cuts;
+      bool blended = false;
+      for (size_t j = i + 1; j < children.size(); ++j)
+      {
+         const auto& next = *children[j];
+         if (isPlainUnion(next))
+         {
+            // Later cuts still apply; only the unions in between belong to other pieces.
+            for (size_t k = j + 1; k < children.size(); ++k)
+            {
+               if (!children[k]->operation.type_id.starts_with("union"))
+               {
+                  cuts.push_back(children[k]->id);
+               }
+            }
+            break;
+         }
+         if (isBlendedUnion(next))
+         {
+            piece.keep.insert(next.id);
+            blended = true;
+         }
+         else
+         {
+            cuts.push_back(next.id);
+         }
+      }
+      if ((lead.kind == SceneObject::Kind::Group) && lead.modifiers.empty() && !blended)
+      {
+         collectPieces(lead, cuts, pieces);
+         continue;
+      }
+      piece.keep.insert(cuts.begin(), cuts.end());
+      piece.blended = blended;
+      pieces.push_back(std::move(piece));
+   }
+}
+
+/// \brief hides every object below `group` that is not kept and holds nothing kept; returns true if anything
+/// below stays visible.
+bool showOnly(SceneObject& group, const std::set<int>& keep)
+{
+   bool shown = false;
+   for (auto& child : group.children)
+   {
+      if (keep.contains(child.id))
+      {
+         shown |= child.visible;
+         continue;
+      }
+      child.visible = child.visible && (child.kind == SceneObject::Kind::Group) && showOnly(child, keep);
+      shown |= child.visible;
+   }
+   return shown;
+}
+
+std::vector<Piece> findPieces(const Scene& scene, int id)
+{
+   const auto* root = scene.find(id);
+   if (!root || (root->kind != SceneObject::Kind::Group) || !root->modifiers.empty())
+   {
+      return {};
+   }
+   Scene tree(scene);  // the parent lookup needs a scene it may change
+   for (const auto* parent = tree.parentOf(id); parent; parent = tree.parentOf(parent->id))
+   {
+      if (!parent->modifiers.empty())
+      {
+         return {};
+      }
+   }
+   std::vector<Piece> pieces;
+   collectPieces(*root, {}, pieces);
+   return pieces;
+}
+
+struct SampledSurface
+{
+   DistanceGrid grid;
+   Mesh mesh;
+};
+
+/// \brief samples the object `id` with only the objects in `keep` (and the groups holding them) shown. Small
+/// surfaces get finer cells, down to a quarter of `cell_size`, so a button keeps its shape. Returns nothing if
+/// no surface is left.
+std::expected<std::optional<SampledSurface>, std::string>
+sampleShown(const Scene& scene, const NodeLibrary& library, int id, const std::set<int>& keep, float cell_size, VolumeSampler& sampler)
+{
+   constexpr float cells_across_piece = 48.f;
+   constexpr float finest_share = 0.25f;
+   Scene residual(scene);
+   showOnly(*residual.find(id), keep);
+   const auto code = generateObjectCode(residual, library, id);
+   if (!code.errors.empty())
+   {
+      return std::unexpected(code.errors.front());
+   }
+   std::string error;
+   const auto bounds = sampler.findBounds(code, surfaceSearchBox(scene), error);
+   if (!bounds)
+   {
+      return std::nullopt;
+   }
+   const auto size = bounds->max - bounds->min;
+   const float largest = std::max({size.x, size.y, size.z});
+   float cell = std::clamp(largest / cells_across_piece, cell_size * finest_share, cell_size);
+   SampledSurface surface{gridAround(*bounds, cell), {}};
+   while (sampleCount(surface.grid) > max_samples)
+   {
+      cell *= 1.25f;
+      surface.grid = gridAround(*bounds, cell);
+   }
+   if (!sampler.mesh(code, surface.grid, surface.mesh, error))
+   {
+      return std::unexpected(error);
+   }
+   if (surface.mesh.indices.empty())
+   {
+      return std::nullopt;
+   }
+   return surface;
+}
+
+/// \brief returns true for a piece that is a single profile part (a button, a foot) untouched by the cuts kept
+/// with it: sampled with and without its cuts, it encloses the same volume. Its exact quad mesh can replace it.
+bool isUntouchedProfile(
+   const Scene& scene,
+   const NodeLibrary& library,
+   int id,
+   const Piece& piece,
+   const SampledSurface& cut,
+   const RetopologyOptions& options,
+   VolumeSampler& sampler
+)
+{
+   constexpr double same_volume = 0.005;
+   const auto* lead = scene.find(piece.lead);
+   if (piece.blended || (lead->kind != SceneObject::Kind::Shape) || !profileInWorld(scene, *lead, options.segments))
+   {
+      return false;
+   }
+   const auto alone = sampleShown(scene, library, id, {piece.lead}, options.cell_size, sampler);
+   if (!alone || !*alone)
+   {
+      return false;
+   }
+   const double whole = (*alone)->mesh.volume();
+   return std::abs(whole - cut.mesh.volume()) <= same_volume * std::abs(whole);
+}
+
+/// \brief samples each piece on its own; pieces that are plain profile parts take their exact quad mesh instead.
+std::expected<RetopologyJob, std::string> preparePieces(
+   const Scene& scene,
+   const NodeLibrary& library,
+   int id,
+   const std::vector<Piece>& pieces,
+   const RetopologyOptions& options,
+   VolumeSampler& sampler
+)
+{
+   RetopologyJob job{
+      {}, {}, {}, {options.budget, options.crease, options.passes, 0.f, true}, Pairing::QuadFlow, false, options.budget, true
+   };
+   std::vector<bool> untouched;
+   for (const auto& piece : pieces)
+   {
+      auto surface = sampleShown(scene, library, id, piece.keep, options.cell_size, sampler);
+      if (!surface)
+      {
+         return std::unexpected(surface.error());
+      }
+      if (!*surface)
+      {
+         continue;  // cut away completely
+      }
+      untouched.push_back(isUntouchedProfile(scene, library, id, piece, **surface, options, sampler));
+      job.pieces.push_back({piece.lead, std::move((*surface)->grid), std::move((*surface)->mesh)});
+   }
+   // Turned parts (buttons, feet, hinges) take their exact rings: what an artist would model. Other profile parts
+   // (extruded panels) keep theirs for when the remesher cannot close them, as on a plate thinner than its quads;
+   // otherwise the remesher's quads are cleaner. Sixteen segments keep a small turned part round; more only add
+   // long thin faces across its caps. If the turned parts would take more than two fifths of the budget, they are
+   // remeshed too.
+   constexpr int turned_segments = 16;
+   size_t used = 0;
+   for (size_t i = 0; i < job.pieces.size(); ++i)
+   {
+      const auto& lead = *scene.find(job.pieces[i].id);
+      auto exact = untouched[i] ? profileInWorld(scene, lead, turned_segments) : std::nullopt;
+      const bool turned = lead.modifiers.empty() && ((lead.shape.type_id == "cylinder") || (lead.shape.type_id == "chamfer_cyl"));
+      if (exact && turned)
+      {
+         used += runtimeTriangles(*exact);
+         job.pieces[i].exact = std::move(exact);
+      }
+      else
+      {
+         job.pieces[i].fallback = std::move(exact);
+      }
+   }
+   job.result.segments = turned_segments;
+   if (used > options.budget * 2 / 5)
+   {
+      for (auto& piece : job.pieces)
+      {
+         if (piece.exact)
+         {
+            piece.fallback = std::move(piece.exact);
+            piece.exact.reset();
+         }
+      }
+      job.result.segments = 0;
+   }
+   if (job.pieces.empty())
+   {
+      return std::unexpected("No surface sampled. Try a smaller cell size.");
+   }
+   return job;
+}
+
+double surfaceArea(const Mesh& mesh)
+{
+   double area = 0;
+   for (size_t t = 0; t < mesh.triangleCount(); ++t)
+   {
+      const auto* v = mesh.indices.data() + 3 * t;
+      area += 0.5 * glm::length(glm::cross(mesh.positions[v[1]] - mesh.positions[v[0]], mesh.positions[v[2]] - mesh.positions[v[0]]));
+   }
+   return area;
+}
+
+/// \brief shares the budget among the pieces by surface area, so quads are about the same size on all of them,
+/// after a floor for every piece.
+std::vector<size_t> shareBudget(const std::vector<double>& areas, size_t budget)
+{
+   const double total = std::accumulate(areas.begin(), areas.end(), 0.0);
+   // A quarter of the budget goes to the floors, so a small piece such as a button gets enough quads to stay
+   // round instead of the few its area would earn; no floor goes beyond a box of four by four quads per side.
+   constexpr size_t round_piece = 192;
+   const size_t floor = std::clamp(budget / (4 * areas.size()), smallest_piece, round_piece);
+   const auto reserved = floor * areas.size();
+   const double spare = budget > reserved ? static_cast<double>(budget - reserved) : 0.0;
+   std::vector<size_t> shares;
+   for (const auto area : areas)
+   {
+      shares.push_back(floor + static_cast<size_t>(spare * area / std::max(total, 1e-9)));
+   }
+   return shares;
 }
 }  // namespace
 
@@ -28,6 +351,7 @@ std::vector<std::pair<int, PolygonMesh>> RetopologyResult::parts(int id) const
       result.emplace_back(id, std::move(sampled));
    }
    result.insert(result.end(), profiles.begin(), profiles.end());
+   result.insert(result.end(), pieces.begin(), pieces.end());
    return result;
 }
 
@@ -35,8 +359,18 @@ void RetopologyResult::combine(PolygonMesh sampled)
 {
    sampledFaces = sampled.faces.size();
    sampledVertices = sampled.positions.size();
+   std::vector<const std::pair<int, PolygonMesh>*> separate;
    for (const auto& part : profiles)
    {
+      separate.push_back(&part);
+   }
+   for (const auto& piece : pieces)
+   {
+      separate.push_back(&piece);
+   }
+   for (const auto* separate_part : separate)
+   {
+      const auto& part = *separate_part;
       const auto offset = static_cast<uint32_t>(sampled.positions.size());
       const auto& local = part.second;
       sampled.positions.insert(sampled.positions.end(), local.positions.begin(), local.positions.end());
@@ -62,6 +396,18 @@ std::expected<std::variant<RetopologyJob, RetopologyResult>, std::string> prepar
    std::optional<Bounds> bounds
 )
 {
+   if (options.separate_pieces && (options.method == 4))
+   {
+      if (const auto pieces = findPieces(scene, id); pieces.size() > 1)
+      {
+         auto job = preparePieces(scene, library, id, pieces, options, sampler);
+         if (!job)
+         {
+            return std::unexpected(job.error());
+         }
+         return std::move(*job);
+      }
+   }
    const auto pairing = options.method >= 3 ? Pairing::QuadFlow : Pairing::Geometric;
    RetopologyResult initial;
    const auto budget = options.budget;
@@ -101,27 +447,10 @@ std::expected<std::variant<RetopologyJob, RetopologyResult>, std::string> prepar
          {
             return true;
          }
-         auto mesh = profileMesh(part, initial.segments);
+         auto mesh = profileInWorld(scene, part, initial.segments);
          if (!mesh)
          {
             return true;
-         }
-         const auto world = scene.worldMatrix(part.id);
-         const float det = glm::determinant(glm::mat3(world));
-         if (det == 0)
-         {
-            return true;
-         }
-         for (auto& position : mesh->positions)
-         {
-            position = glm::vec3(world * glm::vec4(position, 1));
-         }
-         if (det < 0)
-         {
-            for (auto& face : mesh->faces)
-            {
-               std::swap(face.corners[1], face.corners[3]);
-            }
          }
          initial.profiles.emplace_back(group ? part.children.front().id : part.id, std::move(*mesh));
          return false;
@@ -222,28 +551,56 @@ std::expected<std::variant<RetopologyJob, RetopologyResult>, std::string> prepar
    return RetopologyJob{std::move(initial), std::move(grid), std::move(source), settings, pairing, method == 1, budget, method == 4};
 }
 
-std::expected<RetopologyResult, std::string> runRetopology(RetopologyJob job, StopToken stop)
+namespace
 {
-   auto& result = job.result;
-   const auto& settings = job.settings;
-   const auto& grid = job.grid;
-   result.source = job.source.triangleCount();
+/// \brief retopologizes one sampled surface with the job's method; notes fallbacks and budget limits in `result`.
+/// A quad remesh that cannot close the surface at the target (a part thinner than its quads, for example) is tried
+/// again with up to four times as many quads, as long as that stays within `ceiling` runtime triangles; a part
+/// with an exact profile mesh (`fallback`) takes that instead.
+std::expected<PolygonMesh, std::string> retopologizeSurface(
+   const RetopologyJob& job,
+   const DistanceGrid& grid,
+   Mesh source,
+   const RemeshSettings& settings,
+   size_t ceiling,
+   const std::optional<PolygonMesh>& fallback,
+   RetopologyResult& result,
+   StopToken stop
+)
+{
    if (job.quad_remesh)
    {
-      auto quads = quadRemesh(job.source, grid, {settings.target_triangles, settings.feature_angle, settings.relaxation_passes}, stop);
-      if (stop.stopRequested())
+      // Whether a thin part closes depends on the exact quad count, so the steps are small.
+      constexpr double densest = 8, step = 1.5;
+      std::string error;
+      size_t last = 0;
+      for (double density = 1; density <= densest; density *= step)
       {
-         return std::unexpected("Cancelled");
-      }
-      if (quads)
-      {
-         result.combine(std::move(*quads));
-         return std::move(result);
+         const auto budget = std::min(static_cast<size_t>(static_cast<double>(settings.target_triangles) * density), ceiling);
+         if (budget <= last)
+         {
+            break;  // the ceiling allows no more quads than the last attempt
+         }
+         last = budget;
+         auto quads = quadRemesh(source, grid, {budget, settings.feature_angle, settings.relaxation_passes}, stop);
+         if (stop.stopRequested())
+         {
+            return std::unexpected("Cancelled");
+         }
+         if (quads)
+         {
+            return quads;
+         }
+         error = quads.error();
+         if (fallback && (runtimeTriangles(*fallback) <= ceiling))
+         {
+            return *fallback;  // the part's exact profile mesh beats more and smaller quads
+         }
       }
       // Keep the panel usable: reduce the surface the older way and say why.
-      result.note = quads.error() + " Reduced the sampled surface instead.";
+      result.note = error + " Reduced the sampled surface instead.";
    }
-   auto reduced = remesh(grid, settings, std::move(job.source), stop);
+   auto reduced = remesh(grid, settings, std::move(source), stop);
    if (!reduced && !stop.stopRequested())
    {
       // Coincident sharp feature vertices can make the dual mesh unsuitable for reduction.
@@ -280,7 +637,77 @@ std::expected<RetopologyResult, std::string> runRetopology(RetopologyJob job, St
          return std::unexpected(fit.error());
       }
    }
-   auto mixed = pairTriangles(reduced->mesh, job.pairing, settings.feature_angle);
+   return pairTriangles(reduced->mesh, job.pairing, settings.feature_angle);
+}
+}  // namespace
+
+std::expected<RetopologyResult, std::string> runRetopology(RetopologyJob job, StopToken stop)
+{
+   auto& result = job.result;
+   if (!job.pieces.empty())
+   {
+      // Exact profile parts first, then the sampled pieces share what is left.
+      std::vector<std::optional<PolygonMesh>> meshes(job.pieces.size());
+      size_t remaining = job.budget;
+      std::vector<size_t> order;
+      std::vector<double> areas;
+      for (size_t i = 0; i < job.pieces.size(); ++i)
+      {
+         auto& piece = job.pieces[i];
+         if (piece.exact)
+         {
+            remaining -= std::min(remaining, runtimeTriangles(*piece.exact));
+            meshes[i] = std::move(piece.exact);
+            continue;
+         }
+         order.push_back(i);
+         areas.push_back(surfaceArea(piece.source));
+      }
+      if (remaining < smallest_piece * order.size())
+      {
+         return std::unexpected(
+            "Budget too small for " + std::to_string(job.pieces.size()) + " pieces. Use at least " +
+            std::to_string(job.budget - remaining + smallest_piece * order.size()) +
+            " triangles, fewer profile segments, or turn off separate pieces."
+         );
+      }
+      // Small pieces first: one that needs more quads to close takes them from the pieces still to come, and the
+      // largest piece, last, takes what is left.
+      auto shares = shareBudget(areas, remaining);
+      std::vector<size_t> by_share(order.size());
+      std::iota(by_share.begin(), by_share.end(), size_t{0});
+      std::ranges::sort(by_share, {}, [&](size_t k) { return shares[k]; });
+      size_t remaining_shares = std::accumulate(shares.begin(), shares.end(), size_t{0});
+      for (size_t n = 0; n < by_share.size(); ++n)
+      {
+         const auto k = by_share[n];
+         auto& piece = job.pieces[order[k]];
+         result.source += piece.source.triangleCount();
+         const size_t later = smallest_piece * (by_share.size() - n - 1);
+         const size_t ceiling = remaining > later ? remaining - later : smallest_piece;
+         auto settings = job.settings;
+         settings.target_triangles = std::clamp(
+            static_cast<size_t>(static_cast<double>(remaining) * shares[k] / std::max<size_t>(remaining_shares, 1)), smallest_piece, ceiling
+         );
+         auto mesh = retopologizeSurface(job, piece.grid, std::move(piece.source), settings, ceiling, piece.fallback, result, stop);
+         if (!mesh)
+         {
+            return std::unexpected(mesh.error());
+         }
+         remaining -= std::min(remaining, runtimeTriangles(*mesh));
+         remaining_shares -= shares[k];
+         meshes[order[k]] = std::move(*mesh);
+      }
+      for (size_t i = 0; i < job.pieces.size(); ++i)
+      {
+         result.pieces.emplace_back(job.pieces[i].id, std::move(*meshes[i]));
+      }
+      result.combine({});
+      return std::move(result);
+   }
+   result.source = job.source.triangleCount();
+   auto mixed =
+      retopologizeSurface(job, job.grid, std::move(job.source), job.settings, job.settings.target_triangles, std::nullopt, result, stop);
    if (!mixed)
    {
       return std::unexpected(mixed.error());

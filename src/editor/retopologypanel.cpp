@@ -154,7 +154,7 @@ void RetopologyPanel::start(EditorContext& context, VolumeSampler& sampler)
    _result = {};
    _status.clear();
    _dirty = true;
-   const RetopologyOptions options{_method, _segments, _deviation, _step, static_cast<size_t>(_budget), _angle, _passes};
+   const RetopologyOptions options{_method, _segments, _deviation, _step, static_cast<size_t>(_budget), _angle, _passes, _pieces};
    auto bounds = context.scene_bounds ? context.scene_bounds->boundsOf(_id) : std::nullopt;
    auto prepared = prepareRetopology(doc.scene(), context.library, _id, options, sampler, bounds);
    if (!prepared)
@@ -279,6 +279,17 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
          changed |= ImGui::DragInt("Triangle budget", &_budget, 100, 4, 500000, "%d", ImGuiSliderFlags_AlwaysClamp);
          changed |= ImGui::SliderFloat("Crease angle", &_angle, 5, 120, "%.0f deg", ImGuiSliderFlags_AlwaysClamp);
          changed |= ImGui::SliderInt(_method == 4 ? "Smoothing passes" : "Relaxation passes", &_passes, 0, 8);
+         if (_method == 4)
+         {
+            changed |= ImGui::Checkbox("Separate pieces", &_pieces);
+            if (ImGui::IsItemHovered())
+            {
+               ImGui::SetTooltip(
+                  "Keeps the parts a group unites (buttons, case, lid) as separate pieces, each with its own quads and "
+                  "material. Cuts still apply; blended parts stay with the part they blend into."
+               );
+            }
+         }
          if (changed)
          {
             _result = {};
@@ -330,7 +341,11 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
             const auto tris = _result.mesh->faces.size() - _result.quads;
             const auto runtime = tris + 2 * _result.quads;
             ImGui::Text("Quads %zu    Triangles %zu    Runtime %zu / %d", _result.quads, tris, runtime, _budget);
-            if (!_result.profiles.empty())
+            if (!_result.pieces.empty())
+            {
+               ImGui::TextDisabled("%zu separate pieces", _result.pieces.size());
+            }
+            else if (!_result.profiles.empty())
             {
                ImGui::TextDisabled("%zu profile parts / %zu sampled faces", _result.profiles.size(), _result.sampledFaces);
             }

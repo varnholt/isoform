@@ -363,6 +363,39 @@ std::expected<std::vector<Point>, std::string> profile(const SceneObject& o)
       }
       return std::vector<Point>{{0, 0}, {r, 0}, {r, h}, {0, h}};
    }
+   if (shape.type_id == "chamfer_cyl" && o.modifiers.empty() && shape.values.size() >= 3)
+   {
+      // chamfer_cyl.glsl: a cylinder whose top and bottom rims are rounded with radius `fillet`.
+      const float r = shape.values[0].x, h = shape.values[1].x;
+      const float fillet = std::min({shape.values[2].x, r, 0.5f * h});
+      if (r <= 0 || h <= 0)
+      {
+         return std::unexpected("Empty cylinder");
+      }
+      constexpr int arc_steps = 2;
+      std::vector<Point> path{{0, 0}};
+      const auto arc = [&](Point centre, float from)
+      {
+         for (int i = 0; i <= arc_steps; ++i)
+         {
+            const float angle = from + 0.25f * tau * static_cast<float>(i) / arc_steps;
+            path.push_back(centre + fillet * Point(std::cos(angle), std::sin(angle)));
+         }
+      };
+      if (fillet > 0)
+      {
+         arc({r - fillet, fillet}, -0.25f * tau);
+         arc({r - fillet, h - fillet}, 0.f);
+      }
+      else
+      {
+         path.insert(path.end(), {{r, 0}, {r, h}});
+      }
+      path.emplace_back(0, h);
+      // A fillet as large as the radius starts and ends its arcs on the axis.
+      path.erase(std::unique(path.begin(), path.end(), [](Point a, Point b) { return glm::distance(a, b) < 1e-6f; }), path.end());
+      return path;
+   }
    if (shape.type_id != "outline" || o.modifiers.size() != 1 || o.modifiers[0].type_id != "revolve" || !o.modifiers[0].enabled)
    {
       return std::unexpected("Expected a cylinder, torus or revolved outline");

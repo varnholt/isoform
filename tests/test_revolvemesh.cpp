@@ -70,6 +70,32 @@ TEST_CASE(revolvedPartsPreserveBasePivotAndRingHole)
    CHECK(ring && ring->faces.size() == ring->positions.size());
 }
 
+TEST_CASE(roundedCylinderKeepsItsSizeAndFillet)
+{
+   // A button: radius 4, height 3, rims rounded by 1. Also a fillet as large as the radius (a pill).
+   SceneObject part;
+   part.shape.type_id = "chamfer_cyl";
+   for (const float fillet : {1.f, 4.f})
+   {
+      part.shape.values = {{4, 0, 0}, {fillet == 1.f ? 3.f : 8.f, 0, 0}, {fillet, 0, 0}};
+      const auto mesh = revolveMesh(part, 16);
+      CHECK(mesh && mesh->triangulate().isWatertight());
+      if (!mesh)
+      {
+         continue;
+      }
+      float widest = 0, top = 0;
+      for (auto p : mesh->positions)
+      {
+         widest = std::max(widest, glm::length(glm::vec2(p)));
+         top = std::max(top, p.z);
+         CHECK(p.z >= 0);
+      }
+      CHECK(std::abs(widest - 4) < 1e-4f);
+      CHECK(std::abs(top - part.shape.values[1].x) < 1e-4f);
+   }
+}
+
 TEST_CASE(revolvedObjPreservesSeparatePartsAndRejectsUnsupportedSelection)
 {
    Scene scene;
