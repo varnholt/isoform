@@ -24,6 +24,8 @@ namespace
 {
 const char* const settings_file = "settings.json";
 const char* const nodes_folder = "nodes";
+// boxes of measured objects, so a scene opened again shows without measuring them first
+const char* const measured_boxes_file = "measured_boxes.txt";
 const char* const unsaved_popup = "Unsaved changes";
 const char* const program_name = "Isoform";
 const char* const untitled_name = "Untitled";
@@ -125,6 +127,7 @@ void Editor::initialize(GLFWwindow* window)
    else
    {
       _scene_bounds.enableBackgroundBuilds();
+      _scene_bounds.keepBoxesIn(settingsFolder() / measured_boxes_file);
    }
    error.clear();
    if (!_sampler.initialize(error))

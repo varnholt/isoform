@@ -2,7 +2,9 @@
 #define SCENEBOUNDS_H
 
 #include <chrono>
+#include <cstdint>
 #include <deque>
+#include <filesystem>
 #include <optional>
 #include <vector>
 
@@ -11,6 +13,7 @@
 #include "gpu/boundsmeasurement.h"
 #include "gpu/cellsampler.h"
 #include "gpu/cellsamplercache.h"
+#include "gpu/measuredboxcache.h"
 
 /// \brief keeps a measured world-space box for every object of the scene, so rendering can skip far-away objects
 /// and zoom-to-everything, STL export and drag creation know real sizes.
@@ -25,6 +28,10 @@ class SceneBounds
 public:
    /// Prepare the interactive compiler after GL initialization, before the first frame.
    void enableBackgroundBuilds();
+
+   /// \brief keeps measured boxes in this file and takes boxes from it instead of measuring the same code again (see
+   /// MeasuredBoxCache); needs a current GL context. Without it every object is measured.
+   void keepBoxesIn(const std::filesystem::path& file);
 
    /// \brief takes the next measuring steps that are ready, for the objects that changed. Cheap when nothing changed;
    /// call once per frame.
@@ -72,6 +79,7 @@ private:
    {
       int id = 0;
       std::size_t signature = 0;
+      std::optional<std::uint64_t> kept_key;  //!< where the box is kept once measured, see MeasuredBoxCache
       BoundsMeasurement measurement;
    };
 
@@ -80,6 +88,7 @@ private:
    CellBuffers spareBuffers();
 
    CellSamplerCache _programs;
+   MeasuredBoxCache _kept_boxes;
    std::deque<Job> _jobs;                             //!< measurements under way, polled in turn
    std::vector<CellBuffers> _spare_buffers;           //!< buffers of finished measurements, for the next ones
    ObjectBoundsMap _bounds;                           //!< measured boxes

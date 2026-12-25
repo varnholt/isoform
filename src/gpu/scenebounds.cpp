@@ -275,6 +275,11 @@ void SceneBounds::enableBackgroundBuilds()
    }
 }
 
+void SceneBounds::keepBoxesIn(const std::filesystem::path& file)
+{
+   _kept_boxes.open(file);
+}
+
 void SceneBounds::update(const Scene& scene, const NodeLibrary& library, float time_budget_ms)
 {
    advance(scene, library, time_budget_ms, false);
@@ -333,6 +338,7 @@ void SceneBounds::advance(const Scene& scene, const NodeLibrary& library, float 
    auto sample_budget = wait ? std::numeric_limits<std::size_t>::max() : samples_per_frame;
    stepJobs(wait, start, time_budget_ms, sample_budget);
 
+   int handled = 0;  // objects looked at this call, so boxes taken from the file still respect the time budget
    // members before their groups: they build quickly, and their boxes stand in for a group's until it is measured
    for (auto visit = visits.rbegin(); (visit != visits.rend()) && (_jobs.size() < max_jobs); ++visit)
    {
@@ -342,10 +348,11 @@ void SceneBounds::advance(const Scene& scene, const NodeLibrary& library, float 
       {
          continue;
       }
-      if (!_jobs.empty() && (millisecondsSince(start) > time_budget_ms))
+      if (((!_jobs.empty()) || (handled > 0)) && (millisecondsSince(start) > time_budget_ms))
       {
          break;
       }
+      ++handled;
       // a sculpt object without modifiers knows its box: no need to measure it on the GPU, also during a stroke
       if (const SceneObject* object = scene.find(id);
           (object != nullptr) && (object->kind == SceneObject::Kind::Volume) && object->volume &&
@@ -394,7 +401,18 @@ void SceneBounds::advance(const Scene& scene, const NodeLibrary& library, float 
             continue;
          }
       }
-      _jobs.push_back({id, signature, BoundsMeasurement(generateObjectCode(scene, library, id), spareBuffers())});
+      GeneratedScene code = generateObjectCode(scene, library, id);
+      const auto kept_key = MeasuredBoxCache::keyOf(code);
+      if (const auto* kept = kept_key ? _kept_boxes.find(*kept_key) : nullptr)
+      {
+         if (kept->box)
+         {
+            _bounds[id] = *kept->box;
+         }
+         _signatures[id] = signature;
+         continue;
+      }
+      _jobs.push_back({id, signature, kept_key, BoundsMeasurement(std::move(code), spareBuffers())});
       // starts the program build at once, so the driver works on it until the next frame
       _jobs.back().measurement.step(_programs, false, sample_budget);
    }
@@ -433,6 +451,11 @@ void SceneBounds::stepJobs(bool wait, std::chrono::steady_clock::time_point star
          if (job.measurement.result())
          {
             _bounds[job.id] = *job.measurement.result();
+         }
+         // code that does not build is tried again next time: the driver or the library may have changed
+         if (job.kept_key && job.measurement.error().empty())
+         {
+            _kept_boxes.store(*job.kept_key, {job.measurement.result()});
          }
          _signatures[job.id] = job.signature;
          _spare_buffers.push_back(job.measurement.takeBuffers());

@@ -30,6 +30,8 @@ add_library(
     latestshaderbuild.h
     materialpreview.cpp
     materialpreview.h
+    measuredboxcache.cpp
+    measuredboxcache.h
     measuringprocesses.cpp
     measuringprocesses.h
     programbuild.cpp
