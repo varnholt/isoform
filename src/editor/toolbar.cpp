@@ -348,7 +348,7 @@ void Toolbar::draw(EditorContext& context, ViewPreset view, bool viewport_maximi
       context.settings.draft_shading,
       true,
       "Quick shading for modelling: no shadows, no ambient occlusion, glass as one flat layer. Exports always use full "
-      "shading. View > Draft While Dragging uses it only while you drag."
+      "shading. View > Draft while dragging uses it only while you drag."
    );
    shadingPicker(context);
    commandButton(

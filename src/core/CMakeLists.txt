@@ -16,12 +16,9 @@ add_custom_command(
 set(TEXT_FONT_SOURCE ${PROJECT_BINARY_DIR}/embedded/textFont.cpp)
 add_custom_command(
     OUTPUT ${TEXT_FONT_SOURCE}
-    COMMAND
-        ${CMAKE_COMMAND} -DINPUT=${inter_font_SOURCE_DIR}/extras/ttf/Inter-Bold.ttf
-        -DOUTPUT=${TEXT_FONT_SOURCE} -DSYMBOL=textFont -P
-        ${PROJECT_SOURCE_DIR}/cmake/embed_file.cmake
-    DEPENDS ${inter_font_SOURCE_DIR}/extras/ttf/Inter-Bold.ttf
-            ${PROJECT_SOURCE_DIR}/cmake/embed_file.cmake
+    COMMAND ${CMAKE_COMMAND} -DINPUT=${INTER_FONT_DIR}/Inter-Bold.ttf -DOUTPUT=${TEXT_FONT_SOURCE}
+            -DSYMBOL=textFont -P ${PROJECT_SOURCE_DIR}/cmake/embed_file.cmake
+    DEPENDS ${INTER_FONT_DIR}/Inter-Bold.ttf ${PROJECT_SOURCE_DIR}/cmake/embed_file.cmake
     COMMENT "Embedding the text font")
 
 # Core: scene, node library, shader generation, meshing and exporters. No window or GPU, so tests

@@ -298,7 +298,7 @@ void ModifyPanel::drawOperation(EditorContext& context, SceneObject& object)
 
 void ModifyPanel::drawModifierList(EditorContext& context, SceneObject& object)
 {
-   widgets::sectionHeading("Modifier Stack");
+   widgets::sectionHeading("Modifier stack");
    ImGui::SetNextItemWidth(-FLT_MIN);
    if (ImGui::BeginCombo("##modifier_list", ICON_FA_PLUS "  Add modifier", ImGuiComboFlags_HeightLarge))
    {
