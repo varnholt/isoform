@@ -35,6 +35,8 @@ add_library(
     autoskeleton.cpp
     autoskeleton.h
     backgroundjob.h
+    bmpwriter.cpp
+    bmpwriter.h
     boundsrefinement.cpp
     boundsrefinement.h
     creationsteps.cpp

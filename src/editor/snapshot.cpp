@@ -1,5 +1,6 @@
 #include "editor/snapshot.h"
 
+#include "core/bmpwriter.h"
 #include "editor/editorcontext.h"
 
 #include <GLFW/glfw3.h>
@@ -7,7 +8,6 @@
 
 #include <algorithm>
 #include <cfloat>
-#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -22,51 +22,7 @@ constexpr int frames_before_capture = 30;
 // a scene that never settles is captured anyway after this long, so a scripted run always ends
 constexpr float settle_timeout_seconds = 300.0f;
 constexpr int alt_held = 8;  // ISOFORM_SNAPSHOT_INPUT buttons bit that holds the Alt key
-constexpr int bmp_header_size = 54;
-constexpr int bmp_info_size = 40;
-constexpr int bytes_per_pixel = 3;
-constexpr int bmp_row_alignment = 4;
-
-void writeLittleEndian(std::ofstream& file, std::uint32_t value, int bytes)
-{
-   for (int i = 0; i < bytes; ++i)
-   {
-      file.put(static_cast<char>((value >> (8 * i)) & 0xFFu));
-   }
-}
-
-void writeBmp(const std::filesystem::path& path, int width, int height, const std::vector<unsigned char>& rgb)
-{
-   const int row_size = ((width * bytes_per_pixel + bmp_row_alignment - 1) / bmp_row_alignment) * bmp_row_alignment;
-   std::ofstream file(path, std::ios::binary);
-   file.put('B');
-   file.put('M');
-   writeLittleEndian(file, static_cast<std::uint32_t>(bmp_header_size + row_size * height), 4);
-   writeLittleEndian(file, 0, 4);
-   writeLittleEndian(file, bmp_header_size, 4);
-   writeLittleEndian(file, bmp_info_size, 4);
-   writeLittleEndian(file, static_cast<std::uint32_t>(width), 4);
-   writeLittleEndian(file, static_cast<std::uint32_t>(height), 4);
-   writeLittleEndian(file, 1, 2);
-   writeLittleEndian(file, bytes_per_pixel * 8, 2);
-   for (int i = 0; i < 6; ++i)
-   {
-      writeLittleEndian(file, 0, 4);
-   }
-   // GL rows start at the bottom, like BMP rows; BMP wants blue, green, red.
-   std::vector<char> row(static_cast<std::size_t>(row_size), 0);
-   for (int y = 0; y < height; ++y)
-   {
-      for (int x = 0; x < width; ++x)
-      {
-         const std::size_t source = (static_cast<std::size_t>(y) * width + x) * bytes_per_pixel;
-         row[static_cast<std::size_t>(x) * bytes_per_pixel + 0] = static_cast<char>(rgb[source + 2]);
-         row[static_cast<std::size_t>(x) * bytes_per_pixel + 1] = static_cast<char>(rgb[source + 1]);
-         row[static_cast<std::size_t>(x) * bytes_per_pixel + 2] = static_cast<char>(rgb[source + 0]);
-      }
-      file.write(row.data(), row_size);
-   }
-}
+constexpr int rgb_channels = 3;
 }  // namespace
 
 Snapshot::Snapshot()
@@ -320,9 +276,9 @@ bool Snapshot::frameDone(int framebuffer_width, int framebuffer_height, bool edi
          file << time << '\n';
       }
    }
-   std::vector<unsigned char> rgb(static_cast<std::size_t>(framebuffer_width) * framebuffer_height * bytes_per_pixel);
+   std::vector<unsigned char> rgb(static_cast<std::size_t>(framebuffer_width) * framebuffer_height * rgb_channels);
    glPixelStorei(GL_PACK_ALIGNMENT, 1);
    glReadPixels(0, 0, framebuffer_width, framebuffer_height, GL_RGB, GL_UNSIGNED_BYTE, rgb.data());
-   writeBmp(_path, framebuffer_width, framebuffer_height, rgb);
+   writeBmp(_path, framebuffer_width, framebuffer_height, rgb, rgb_channels);
    return true;
 }
