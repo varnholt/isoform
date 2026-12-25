@@ -12,6 +12,11 @@
 
 ### Fixes
 
+- The same thing has the same name everywhere: the Modify panel's list reads
+  "Add modifier" (like "Add layer"), the STL and Shadertoy windows are titled
+  like their Export menu items, View > MatCap shading matches the shading
+  picker, and the Tools menu says "Create by dragging" and "Move onto
+  surface" so neither is mistaken for the Create panel's Place choice.
 - On Linux the editor keeps its settings, window layout and own nodes next to
   the program, as on Windows, instead of in whichever folder it was started
   from. Settings saved in another folder before are not picked up.

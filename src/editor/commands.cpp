@@ -37,7 +37,7 @@ const std::vector<CommandInfo>& allCommands()
       {Command::ToggleGrid, "Grid", ICON_FA_TABLE_CELLS, "G"},
       {Command::ToggleDraftShading, "Draft Shading", ICON_FA_FEATHER, "D"},
       {Command::ToggleDraftWhileDragging, "Draft While Dragging", ICON_FA_FEATHER_POINTED, ""},
-      {Command::ToggleMatcap, "MatCap Display", ICON_FA_CIRCLE_HALF_STROKE, "M"},
+      {Command::ToggleMatcap, "MatCap shading", ICON_FA_CIRCLE_HALF_STROKE, "M"},
       {Command::TogglePrintChecks, "Print Checks", ICON_FA_TRIANGLE_EXCLAMATION, ""},
       {Command::ExportShadertoy, "Shadertoy...", ICON_FA_CODE, "Ctrl+E"},
       {Command::ExportStl, "STL for 3D printing...", ICON_FA_PRINT, "Ctrl+Shift+E"},
