@@ -15,6 +15,10 @@
 
 ### Fixes
 
+- The toolbar's view buttons are all icons now, in the same order as the View
+  menu (Perspective, Top, Bottom, Front, Left); the name shows in the tooltip.
+  Before, Perspective was an icon and the other four were words in a
+  different order.
 - Add, Subtract and Intersect look the same everywhere: the Create panel,
   the Modify panel and the Scene list all show the coloured badge with the
   plus, minus or arch sign. The base of a group shows an anchor in the Scene
