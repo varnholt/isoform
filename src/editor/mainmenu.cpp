@@ -264,6 +264,7 @@ std::optional<std::filesystem::path> MainMenu::draw(EditorContext& context, bool
       item(context, Command::Duplicate, false, has_selection);
       item(context, Command::Delete, false, has_selection);
       ImGui::Separator();
+      item(context, Command::SelectAll, false, !document.scene().root().children.empty());
       item(context, Command::SelectNone, false, has_selection);
       extensionItems(context, "Edit");
       ImGui::EndMenu();
