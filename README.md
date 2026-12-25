@@ -475,6 +475,11 @@ draws the scene from data they currently make adding an object slower (#137), so
 - `shaders` - renderer code shared by the viewport and the Shadertoy export
 - `tests` - core tests
 
+## Roadmap
+
+Planned work is kept as GitHub issues with the
+[roadmap label](https://github.com/varnholt/isoform/issues?q=is%3Aopen+label%3Aroadmap).
+
 ## Credits
 
 Many distance functions and operators follow Inigo Quilez's articles at iquilezles.org (MIT licensed
