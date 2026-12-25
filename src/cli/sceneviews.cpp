@@ -12,6 +12,7 @@
 #include "gpu/gl.h"
 #include "gpu/glversion.h"
 #include "gpu/scenebounds.h"
+#include "gpu/texturepixels.h"
 #include "gpu/viewportrenderer.h"
 
 #if defined(_MSC_VER)
@@ -439,9 +440,7 @@ std::vector<PartCost> measurePartCosts(const Scene& scene, ViewportRenderer& ren
 
 bool writeImage(const std::filesystem::path& path, const ViewportRenderer& renderer, int width, int height)
 {
-   std::vector<unsigned char> pixels(static_cast<std::size_t>(width * height * rgba_channels));
-   glPixelStorei(GL_PACK_ALIGNMENT, 1);
-   glGetTextureImage(renderer.colorTexture(), 0, GL_RGBA, GL_UNSIGNED_BYTE, static_cast<GLsizei>(pixels.size()), pixels.data());
+   auto pixels = readTextureRgba(renderer.colorTexture(), width, height);
    for (auto i = 3u; i < pixels.size(); i += rgba_channels)
    {
       pixels[i] = 255;  // the viewport image is opaque; its alpha channel carries nothing

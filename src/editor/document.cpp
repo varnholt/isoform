@@ -107,6 +107,18 @@ void Document::select(int id)
    }
 }
 
+void Document::selectAll()
+{
+   _current.selection.clear();
+   for (const SceneObject& object : _current.scene.root().children)
+   {
+      if (object.visible)
+      {
+         _current.selection.push_back(object.id);
+      }
+   }
+}
+
 void Document::toggleSelected(int id)
 {
    if (isSelected(id))

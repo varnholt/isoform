@@ -1,0 +1,49 @@
+const int SURFACE_SLOTS = 8;
+bool surface_tracking = false;
+int surface_slot_count = 0;
+int surface_slot_id[SURFACE_SLOTS];
+int surface_slot_look[SURFACE_SLOTS];
+int surface_slot_look_base[SURFACE_SLOTS];
+float surface_slot_weight[SURFACE_SLOTS];
+vec3 surface_slot_point[SURFACE_SLOTS];
+float surface_slot_shape[SURFACE_SLOTS];
+float surface_id = -1.0;  // the pick id of what was evaluated last
+
+void trackShape(int id, int look, int look_base, vec3 q, float shape_d)
+{
+   surface_id = float(id);
+   // more shapes than slots at one point is not expected; the last one is overwritten
+   int i = min(surface_slot_count, SURFACE_SLOTS - 1);
+   surface_slot_id[i] = id;
+   surface_slot_look[i] = look;
+   surface_slot_look_base[i] = look_base;
+   surface_slot_weight[i] = 1.0;
+   surface_slot_point[i] = q;
+   surface_slot_shape[i] = shape_d;
+   surface_slot_count = i + 1;
+}
+
+// folds a member (records from start on, distance b) into what came before it (records from first on, distance a):
+// the member's look shows by weight w; the id follows the closer surface, so clicking a cut face selects the cutter
+float trackMember(int first, int start, float a, float b, float w, float id_a)
+{
+   float id = (abs(b) < abs(a)) ? surface_id : id_a;
+   int n = first;
+   for (int i = first; i < surface_slot_count; i++)
+   {
+      float weight = surface_slot_weight[i] * ((i < start) ? (1.0 - w) : w);
+      if (weight > 0.0)
+      {
+         surface_slot_id[n] = surface_slot_id[i];
+         surface_slot_look[n] = surface_slot_look[i];
+         surface_slot_look_base[n] = surface_slot_look_base[i];
+         surface_slot_weight[n] = weight;
+         surface_slot_point[n] = surface_slot_point[i];
+         surface_slot_shape[n] = surface_slot_shape[i];
+         n++;
+      }
+   }
+   surface_slot_count = n;
+   return id;
+}
+
