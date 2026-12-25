@@ -31,6 +31,11 @@ struct Arguments
    bool grid = false;
    bool cost = false;
    bool exact = false;
+   int path_trace_passes = 0;  //!< 0: the viewport's quick shading
+   float exposure = 1.0f;
+   float vignette = 0.0f;
+   std::vector<float> haze;         //!< red, green, blue and thickness per metre; empty for clear air
+   std::vector<float> free_camera;  //!< eye, target (mm), horizontal angle of view and roll (degrees); empty: fitted views
    bool print_check = false;
    printcheck::Limits print_limits;
    std::string matcap;

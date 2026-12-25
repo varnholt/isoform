@@ -106,6 +106,10 @@ Scenes are Isoform scene files (JSON). Z is up, lengths are millimetres, angles 
 --matcap colours every surface from a MatCap image instead of lights and materials (clay_red, white_clay,
 grey_skin, dark_wax, chrome, toon); --matcap-tint tints it with each surface's material colour.
 Each view is framed tightly to the model; --size is the longer image side, the other follows the model's shape.
+--path-trace <passes> follows light from surface to surface for a high quality picture; 256 passes are a good start,
+more remove grain. Glowing materials light the scene. --exposure brightens (above 1) or darkens it,
+--vignette 0.25 darkens the corners, --haze r,g,b,thickness fills the air (thickness per metre, about 0.01).
+--camera eyex,y,z,targetx,y,z,angle,roll takes a 16:9 picture from that point (mm, horizontal angle of view in degrees).
 --exact skips the stored distances; it is a check for tests and comparisons, the pictures look the same.
 )";
 
@@ -402,6 +406,36 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       else if ((argument == "--overhang") && has_value)
       {
          arguments.print_limits.overhang_degrees = std::strtof(argv[++i], nullptr);
+      }
+      else if ((argument == "--path-trace") && has_value)
+      {
+         arguments.path_trace_passes = std::atoi(argv[++i]);
+      }
+      else if ((argument == "--vignette") && has_value)
+      {
+         arguments.vignette = std::strtof(argv[++i], nullptr);
+      }
+      else if ((argument == "--haze") && has_value)
+      {
+         const auto numbers = numberList(argv[++i]);
+         if (!numbers || (numbers->size() != 4))
+         {
+            return std::nullopt;
+         }
+         arguments.haze.assign(numbers->begin(), numbers->end());
+      }
+      else if ((arguments.command == "render") && (argument == "--camera") && has_value)
+      {
+         const auto numbers = numberList(argv[++i]);
+         if (!numbers || (numbers->size() != 8))
+         {
+            return std::nullopt;
+         }
+         arguments.free_camera.assign(numbers->begin(), numbers->end());
+      }
+      else if ((argument == "--exposure") && has_value)
+      {
+         arguments.exposure = std::strtof(argv[++i], nullptr);
       }
       else if (argument == "--exact")
       {

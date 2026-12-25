@@ -67,7 +67,7 @@ EntryNames entryNamesFor(NodeKind kind)
    switch (kind)
    {
       case NodeKind::Primitive:
-         return {"prim", {"sdf"}};
+         return {"prim", {"sdf", "lamp"}};
       case NodeKind::Modifier:
          // the lift is renamed per object, since each one calls its own profile
          return {"mod", {"warp", "adjust", "warp2d", "adjust2d"}};
@@ -313,7 +313,8 @@ GeneratedScene SceneCodeBuilder::build(const Scene& scene)
       );
    }
    limitShadowLights(lights);
-   // before the animation code is put together: moving lights add tracks to it
+   // before the animation code is put together: moving lights and lamps add tracks to it
+   const auto lamp_code = lampCode(root);
    const auto light_code = lightCode(lights);
    std::string code;
    if (_binding == ParameterBinding::Live)
@@ -364,6 +365,8 @@ GeneratedScene SceneCodeBuilder::build(const Scene& scene)
                          : ("Surface trackedSurface(float d)\n{\n   return " + std::string(empty_surface) +
                             ";\n}\n\nSurface mapSurface(vec3 p)\n{\n   return " + std::string(empty_surface) +
                             ";\n}\n\nfloat mapTransmission(vec3 p)\n{\n   return 0.0;\n}\n");
+
+   code += lamp_code;
 
    // the numbers of the look templates that baked code passes to its shapes
    for (const auto& [name, number] : kinds)

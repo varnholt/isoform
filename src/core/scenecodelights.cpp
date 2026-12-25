@@ -220,4 +220,54 @@ std::string SceneCodeBuilder::animateLightNumbersCode(const CollectedLight& ligh
    return body;
 }
 
+std::string SceneCodeBuilder::lampCode(const SceneObject& root)
+{
+   std::string choices;
+   std::string checks;
+   const auto visit = [&](const auto& self, const SceneObject& object, const glm::mat4& parent_matrix) -> void
+   {
+      // modifiers bend a shape away from the points its lamp function knows; such lamps are only found by chance
+      if (!object.visible || !object.modifiers.empty())
+      {
+         return;
+      }
+      const auto world = parent_matrix * object.transform.toParent();
+      for (const auto& child : object.children)
+      {
+         self(self, child, world);
+      }
+      if (object.kind != SceneObject::Kind::Shape)
+      {
+         return;
+      }
+      const auto* type = resolve(object, object.shape, NodeKind::Primitive);
+      if ((type == nullptr) || !type->has_lamp)
+      {
+         return;
+      }
+      const auto name = entryFunctionName(*type, "lamp");
+      const auto arguments = makeCall(*type, object.shape, object.id, "shape").arguments;
+      const auto id = std::to_string(object.id) + ".0";
+      const auto scale = std::cbrt(std::abs(glm::determinant(glm::mat3(world))));
+      choices += "   {\n      vec3 q = " + transformedPoint(glm::inverse(world), "p") + ";\n      q = " + name + "(q, random, n, a" +
+                 arguments + ");\n      if (a > 0.0)\n      {\n         found += 1.0;\n         bool chosen = choice * found < 1.0;\n" +
+                 "         choice = chosen ? (choice * found) : ((choice * found - 1.0) / (found - 1.0));\n         if (chosen)\n" +
+                 "         {\n            point = " + transformedPoint(world, "q") + ";\n            normal = normalize(" +
+                 transformedPoint(world, "(q + n)") + " - point);\n            area = a * " + number(scale * scale) + ";\n         }\n" +
+                 "      }\n   }\n";
+      checks +=
+         "   if (id == " + id + ")\n   {\n      " + name + "(vec3(0.0), vec4(0.5), n, a" + arguments + ");\n      return a > 0.0;\n   }\n";
+   };
+   visit(visit, root, glm::mat4(1.0f));
+   if (choices.empty())
+   {
+      return {};
+   }
+   return "\n#define SCENE_HAS_LAMPS\n"
+          "// a random point on a glowing shape, for a surface at p; area is what the point stands for, 0 for no lamp\n"
+          "void sceneLamp(vec3 p, vec4 random, float choice, out vec3 point, out vec3 normal, out float area)\n{\n"
+          "   point = vec3(0.0);\n   normal = vec3(0.0);\n   area = 0.0;\n   float found = 0.0;\n   vec3 n;\n   float a;\n" +
+          choices + "   area *= found;\n}\n\nbool isSceneLamp(float id)\n{\n   vec3 n;\n   float a;\n" + checks + "   return false;\n}\n";
+}
+
 }  // namespace scenecode

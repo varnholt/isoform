@@ -27,6 +27,7 @@
 #include "gpu/latestshaderbuild.h"
 #include "gpu/refinementmask.h"
 #include "gpu/shaderprogram.h"
+#include "gpu/texturepixels.h"
 #include "gpu/volumetextures.h"
 
 namespace
@@ -185,13 +186,13 @@ std::pair<std::string_view, std::string_view> splitLeadingExtensions(std::string
 }
 
 // starts building the viewport program for some scene code
-void startSceneBuild(ProgramBuild& build, const std::string& code)
+void startSceneBuildWith(ProgramBuild& build, const std::string& code, const char* main_file)
 {
    const auto [extensions, scene_code] = splitLeadingExtensions(code);
    const auto baked_distance = embeddedText("shaders/bakeddistance.glsl");
    const auto shading = embeddedText("shaders/shading.glsl");
    const auto print_check = embeddedText("shaders/printcheck.glsl");
-   const auto viewport_main = embeddedText("shaders/viewport.glsl");
+   const auto viewport_main = embeddedText(main_file);
    const auto fullscreen = embeddedText("shaders/fullscreen.glsl");
    build.startGraphics(
       {glversion::glslHeader(), fullscreen},
@@ -210,6 +211,11 @@ void startSceneBuild(ProgramBuild& build, const std::string& code)
        viewport_main_line,
        viewport_main}
    );
+}
+
+void startSceneBuild(ProgramBuild& build, const std::string& code)
+{
+   startSceneBuildWith(build, code, "shaders/viewport.glsl");
 }
 
 struct CompositeUniforms
@@ -471,6 +477,84 @@ void ViewportRenderer::Impl::clearShadingFailures()
    glNamedBufferSubData(shading_failure_buffer, 0, sizeof(none), &none);
    shading_failures_back.drop();
    shading_checked_pixels = 0.0;
+}
+
+bool ViewportRenderer::tracePaths(
+   const GeneratedScene& scene,
+   const glm::ivec2& size,
+   const ViewportCamera& camera,
+   const PathTraceSettings& settings,
+   std::vector<unsigned char>& pixels,
+   std::string& error
+)
+{
+   ProgramBuild build;
+   startSceneBuildWith(build, scene.code, "shaders/pathtrace.glsl");
+   ShaderProgram program;
+   if (!build.finish(program, error))
+   {
+      return false;
+   }
+   auto light = createTexture(GL_RGBA32F, size.x, size.y, GL_NEAREST);
+   auto picture = createTexture(GL_RGBA8, size.x, size.y, GL_NEAREST);
+   GLuint framebuffer = 0;
+   glCreateFramebuffers(1, &framebuffer);
+   glNamedFramebufferTexture(framebuffer, GL_COLOR_ATTACHMENT0, light, 0);
+
+   const auto id = program.id();
+   const auto inverse_view_projection = glm::inverse(camera.projection * camera.view);
+   glProgramUniformMatrix4fv(id, program.uniformLocation("u_inverse_view_projection"), 1, GL_FALSE, &inverse_view_projection[0][0]);
+   glProgramUniform2f(id, program.uniformLocation("u_resolution"), static_cast<float>(size.x), static_cast<float>(size.y));
+   glProgramUniform1i(id, program.uniformLocation("u_bounces"), settings.bounces);
+   glProgramUniform1f(id, program.uniformLocation("u_exposure"), settings.exposure);
+   glProgramUniform1f(id, program.uniformLocation("u_vignette"), settings.vignette);
+   constexpr float mm_per_meter = 1000.0f;
+   const glm::vec4 haze{settings.haze_color, settings.haze_per_meter / mm_per_meter};
+   glProgramUniform4f(id, program.uniformLocation("u_haze"), haze.r, haze.g, haze.b, haze.a);
+   glProgramUniform1f(id, program.uniformLocation("u_firefly_limit"), settings.firefly_limit);
+   glBindBufferBase(GL_SHADER_STORAGE_BUFFER, scene_parameter_binding, _impl->parameter_buffer);
+   _impl->bake.bind();
+   for (GLuint i = 0; i < _impl->textures.size(); ++i)
+   {
+      glBindTextureUnit(i + 2, _impl->textures[i]);
+   }
+   VolumeTextures::shared().bind(_impl->active_volumes.ids, _impl->active_volumes.volumes, _impl->active_volumes.colors);
+   glBindVertexArray(_impl->vertex_array);
+   glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+   glViewport(0, 0, size.x, size.y);
+   glUseProgram(id);
+   glDisable(GL_DEPTH_TEST);
+   glBlendFunci(0, GL_ONE, GL_ONE);
+   for (auto pass = 0; pass < settings.passes; ++pass)
+   {
+      if (pass == 1)
+      {
+         glEnable(GL_BLEND);  // the first pass replaces what the new texture held, the others add to it
+      }
+      glProgramUniform1i(id, program.uniformLocation("u_pass"), pass);
+      _impl->drawSceneBands(size);
+      glFinish();  // keeps the driver from queueing more work than it allows one program at a time
+   }
+   glDisable(GL_BLEND);
+
+   glNamedFramebufferTexture(framebuffer, GL_COLOR_ATTACHMENT0, picture, 0);
+   glProgramUniform1i(id, program.uniformLocation("u_resolve"), 1);
+   glBindTextureUnit(0, light);
+   glDrawArrays(GL_TRIANGLES, 0, fullscreen_triangle_vertices);
+   glBindTextureUnit(0, 0);
+   pixels = readTextureRgba(picture, size.x, size.y);
+   glUseProgram(0);
+   glBindFramebuffer(GL_FRAMEBUFFER, 0);
+   glBindVertexArray(0);
+   glDeleteFramebuffers(1, &framebuffer);
+   deleteTexture(light);
+   deleteTexture(picture);
+   if (glGetGraphicsResetStatus() != GL_NO_ERROR)
+   {
+      error = "the graphics driver was reset while following light paths";
+      return false;
+   }
+   return true;
 }
 
 int ViewportRenderer::Impl::drawSceneBands(const glm::ivec2& size, int first_row, int max_rows)

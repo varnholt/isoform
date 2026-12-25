@@ -159,6 +159,8 @@ private:
    /// \brief GLSL for the scene lights: the struct, the count and sceneLight(i); in Live mode the light values sit in
    /// fixed slots of the parameter buffer, so moving or changing a light only changes values, not the code.
    std::string lightCode(const std::vector<CollectedLight>& lights);
+   /// \brief the functions that find points on glowing shapes (see NodeType::has_lamp); empty without such shapes.
+   std::string lampCode(const SceneObject& root);
 
    /// \brief in animated code: animateLights(), which moves the lights that tracks drive (their own transform, a group's
    /// around them, or their colour) to the scene time; empty when every light stands still.

@@ -100,6 +100,23 @@ struct FramedView
    int height = 0;
 };
 
+FramedView placeCamera(const FreeCamera& free, int width)
+{
+   constexpr float aspect = 16.0f / 9.0f;
+   constexpr float near_mm = 20.0f;
+   constexpr float far_mm = 400000.0f;
+   FramedView framed;
+   framed.width = width;
+   framed.height = static_cast<int>(std::lround(static_cast<float>(width) / aspect));
+   const auto forward = glm::normalize(free.target - free.eye);
+   const auto up = glm::vec3(glm::rotate(glm::mat4(1.0f), glm::radians(free.roll_degrees), forward) * glm::vec4(up_axis, 0.0f));
+   framed.camera.position = free.eye;
+   framed.camera.view = glm::lookAt(free.eye, free.target, up);
+   const auto vertical = 2.0f * std::atan(std::tan(0.5f * glm::radians(free.horizontal_degrees)) / aspect);
+   framed.camera.projection = glm::perspective(vertical, aspect, near_mm, far_mm);
+   return framed;
+}
+
 // the three-quarter view turned about the vertical axis by `degrees`, for a turntable
 ViewDirection orbitDirection(const ViewDirection& start_direction, float degrees)
 {
@@ -586,10 +603,10 @@ bool renderSceneViews(
    for (const auto view : options.views)
    {
       const auto framing_start = std::chrono::steady_clock::now();
-      auto framed_view = frameView(view, options, framed);
+      auto framed_view = options.camera ? placeCamera(*options.camera, options.size) : frameView(view, options, framed);
       renderer.render(framed_view.width, framed_view.height, framed_view.camera, settings);
       // a given frame box keeps the camera as it is, so pictures of an animation share one camera
-      for (auto pass = 0; (pass < fit_passes) && !options.frame; ++pass)
+      for (auto pass = 0; (pass < fit_passes) && !options.frame && !options.camera; ++pass)
       {
          const auto rect = coveredRect(renderer, framed_view.width, framed_view.height);
          if (!rect)
@@ -607,6 +624,23 @@ bool renderSceneViews(
       if (!finishPicture(renderer, framed_view, settings, result.bounds.has_value(), rendered.name + " view", rendered, error))
       {
          return false;
+      }
+      if (options.path_trace.passes > 0)
+      {
+         const auto tracing_start = std::chrono::steady_clock::now();
+         std::vector<unsigned char> pixels;
+         const glm::ivec2 size{framed_view.width, framed_view.height};
+         if (!renderer.tracePaths(generated, size, framed_view.camera, options.path_trace, pixels, error))
+         {
+            return false;
+         }
+         stbi_flip_vertically_on_write(1);
+         if (stbi_write_png(rendered.path.string().c_str(), size.x, size.y, rgba_channels, pixels.data(), size.x * rgba_channels) == 0)
+         {
+            error = "cannot write " + rendered.path.string();
+            return false;
+         }
+         rendered.seconds += std::chrono::duration<float>(std::chrono::steady_clock::now() - tracing_start).count();
       }
       const auto width = framed_view.width;
       const auto height = framed_view.height;

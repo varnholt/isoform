@@ -23,6 +23,18 @@ struct ViewportCamera
    bool orthographic = false;
 };
 
+/// \brief how a high quality picture is drawn, see ViewportRenderer::tracePaths.
+struct PathTraceSettings
+{
+   int passes = 256;             //!< light paths per pixel; the grain halves with four times as many
+   int bounces = 4;              //!< how often a path is thrown on after the first surface
+   float exposure = 1.0f;        //!< brightness of the picture
+   float vignette = 0.0f;        //!< how much darker the corners get, 0..0.5
+   glm::vec3 haze_color{0.0f};   //!< light the air itself adds
+   float haze_per_meter = 0.0f;  //!< how thick the air is; 0 for clear
+   float firefly_limit = 60.0f;  //!< a single path counts as at most this bright
+};
+
 struct PolygonMesh;
 struct WireOverlay
 {
@@ -141,6 +153,19 @@ public:
 
    /// \brief returns the compiler log of the last failed compile, empty when the shader is fine.
    const std::string& compileError() const;
+
+   /// \brief draws a high quality picture of the scene in use by following light paths (shaders/pathtrace.glsl).
+   /// Waits for the GPU. Glowing surfaces light the scene.
+   /// \param scene the scene as given to setScene
+   /// \param pixels receives 8-bit RGBA rows from the bottom up
+   bool tracePaths(
+      const GeneratedScene& scene,
+      const glm::ivec2& size,
+      const ViewportCamera& camera,
+      const PathTraceSettings& settings,
+      std::vector<unsigned char>& pixels,
+      std::string& error
+   );
 
    /// \brief draws one frame at the given size in pixels.
    void render(int width, int height, const ViewportCamera& camera, const ViewportSettings& settings, int view = 0);

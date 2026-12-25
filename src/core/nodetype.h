@@ -67,6 +67,8 @@ struct NodeType
    std::string origin;                  //!< where it came from (embedded path or file path), for error messages
 
    bool has_sdf = false;       //!< primitive entry point found
+   bool has_lamp = false;      //!< primitive tells where its glowing surface is: vec3 lamp(vec3 p, vec4 random, out vec3
+                               //!< normal, out float area) returns a random point of it, for light paths to aim at
    bool has_warp = false;      //!< modifier changes the point before evaluation
    bool has_adjust = false;    //!< modifier changes the distance after evaluation
    bool has_combine = false;   //!< operation entry point found

@@ -163,6 +163,19 @@ int runRender(const Arguments& arguments, const NodeLibrary& library)
    options.print_check = arguments.print_check;
    options.print_limits = arguments.print_limits;
    options.exact = arguments.exact;
+   options.path_trace.passes = arguments.path_trace_passes;
+   options.path_trace.exposure = arguments.exposure;
+   options.path_trace.vignette = arguments.vignette;
+   if (!arguments.haze.empty())
+   {
+      options.path_trace.haze_color = {arguments.haze[0], arguments.haze[1], arguments.haze[2]};
+      options.path_trace.haze_per_meter = arguments.haze[3];
+   }
+   if (!arguments.free_camera.empty())
+   {
+      const auto& c = arguments.free_camera;
+      options.camera = FreeCamera{{c[0], c[1], c[2]}, {c[3], c[4], c[5]}, c[6], c[7]};
+   }
    options.matcap = arguments.matcap;
    options.matcap_tint = arguments.matcap_tint;
    options.folder = arguments.out;
