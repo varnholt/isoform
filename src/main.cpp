@@ -26,6 +26,11 @@
 #include <emscripten/emscripten.h>
 #endif
 
+#ifdef _WIN32
+// from user32, which GLFW links; declared here because windows.h clashes with the GL headers above
+extern "C" __declspec(dllimport) void __stdcall DisableProcessWindowsGhosting();
+#endif
+
 namespace
 {
 const char* const layout_file = "layout.ini";
@@ -117,6 +122,12 @@ int main(int argc, char** argv)
    {
       MeasuringProcesses::shared().start(measuring_processes);
    }
+#ifdef _WIN32
+   // Windows covers a window that takes no messages for five seconds with a faded copy titled "Not Responding". NVIDIA
+   // can take that long to hand over a new viewport program, and the editor's last frame already says it is waiting
+   // for the driver (see LatestShaderBuild::isHandingOver), so keep that frame on screen.
+   DisableProcessWindowsGhosting();
+#endif
    if (!glfwInit())
    {
       return 1;

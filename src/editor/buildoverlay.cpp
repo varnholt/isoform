@@ -26,6 +26,8 @@ constexpr float sweep_share = 0.3f;
 constexpr float sweep_period_seconds = 1.6f;
 // an estimate that runs out holds the bar here instead of reaching the end
 constexpr float estimate_cap = 0.95f;
+constexpr auto handover_text = "Finishing the shader...";
+constexpr auto handover_detail = "The graphics driver needs a few seconds";
 }  // namespace
 
 namespace
@@ -106,11 +108,24 @@ void buildoverlay::draw(const SceneBuildProgress& progress, const glm::vec2& ori
    {
       // the draft is a usable view: only a quiet note at the bottom, nothing over the model
       char note[96];
-      std::snprintf(note, sizeof(note), "Draft view, full shader compiling...  %d s", static_cast<int>(progress.seconds));
+      if (progress.handing_over)
+      {
+         std::snprintf(note, sizeof(note), "%s", handover_text);
+      }
+      else
+      {
+         std::snprintf(note, sizeof(note), "Draft view, full shader compiling...  %d s", static_cast<int>(progress.seconds));
+      }
       const float padding = theme::px(box_padding);
       ImGui::GetWindowDrawList()->AddText(
          {origin.x + padding, origin.y + size.y - padding - ImGui::GetTextLineHeight()}, ImGui::GetColorU32(theme::colors().text_dim), note
       );
+      return;
+   }
+   if (progress.handing_over)
+   {
+      // the next frame waits for the driver: this picture stays up meanwhile, so it says why nothing moves
+      drawBox(handover_text, handover_detail, 1.0f, progress.seconds, origin, size);
       return;
    }
    char text[64];
