@@ -25,6 +25,7 @@ struct RetopologyOptions
    float crease = 40.f;
    int passes = 2;
    bool separate_pieces = false;  //!< quad remesh only: keep the parts a group unites as separate pieces
+   bool weld_pieces = false;      //!< with separate pieces: join overlapping pieces into one mesh along their seams
 };
 
 /// \brief a retopologized group: the sampled surface followed by the procedural profile parts.
@@ -68,6 +69,7 @@ struct RetopologyJob
    size_t budget;
    bool quad_remesh = false;          //!< rebuild the surface as field-aligned quads instead of reducing it
    std::vector<SampledPiece> pieces;  //!< with separate pieces: these instead of `source`
+   bool weld = false;                 //!< join overlapping pieces along their seams
 };
 
 /// \brief replaces profile parts and samples the rest of the object. Needs the sampler's GL context.

@@ -31,6 +31,14 @@ feet (cylinders and rounded cylinders) that no cut touches use their exact
 rings; a thin panel the quads cannot close uses its exact outline. The budget
 is shared by surface area, with a floor so small parts stay round.
 
+Weld where they touch (with Separate pieces, `--weld` on the command line)
+joins pieces that run into each other into one closed mesh. The faces of each
+piece inside the other are removed, and two rows of quads bridge the gap,
+meeting on the line where the surfaces cross, so the crease stays sharp. Each
+piece keeps its own quads elsewhere. Joins that are not simple stay as
+separate pieces: parts that only sit in a hole, several parts in one opening,
+or parts that touch side by side.
+
 Try a Steam Deck stick at 0.5 mm and 8,000 triangles. Decrease cell size to
 resolve smaller details or increase it to fit the eight-million-sample limit.
 The crease angle locks steep transitions during reduction. Extra relaxation

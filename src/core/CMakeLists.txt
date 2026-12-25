@@ -85,6 +85,8 @@ add_library(
     fieldremesh.h
     quadremesh.cpp
     quadremesh.h
+    weldpieces.cpp
+    weldpieces.h
     mesh.h
     nodelibrary.cpp
     nodelibrary.h
