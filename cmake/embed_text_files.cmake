@@ -10,7 +10,7 @@ foreach(file ${FILES})
     string(REGEX REPLACE "(${linePattern})" "\\1\n" hex "${hex}")
     string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," bytes "${hex}")
     if(NOT file MATCHES "\\.png$")
-        # text: without carriage returns, so a Windows checkout embeds the same text as every other system
+        # text: no carriage returns, so a Windows checkout embeds the same text as other systems
         string(REPLACE "0x0d," "" bytes "${bytes}")
     endif()
     string(REPLACE "\n" "" flatBytes "${bytes}")
