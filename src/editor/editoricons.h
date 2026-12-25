@@ -29,6 +29,7 @@ constexpr const char* accent_color = ICON_FA_CIRCLE;  //!< drawn in the accent c
 constexpr const char* collapse_left = ICON_FA_ANGLES_LEFT;
 constexpr const char* collapse_right = ICON_FA_ANGLES_RIGHT;
 constexpr const char* retopology = ICON_FA_VECTOR_SQUARE;
+constexpr const char* pan_view = ICON_FA_UP_DOWN_LEFT_RIGHT;
 constexpr const char* extension_item = ICON_FA_PUZZLE_PIECE;        //!< a module's menu item that brings no icon
 constexpr const char* viewport_tool = ICON_FA_WAND_MAGIC_SPARKLES;  //!< a module's viewport tool that brings no icon
 
