@@ -247,12 +247,13 @@ void BoundsMeasurement::finishLevel()
       return;
    }
    const auto& box = _refinement->result();
-   if (!box)
+   if (!box && (_search == 0))
    {
       _done = true;  // empty
       return;
    }
-   if (!nearEdge(*box, searchCube(_search)))
+   // a later cube without surface lies in a gap of a shape the first one cut off, such as below a car's floor
+   if (box && !nearEdge(*box, searchCube(_search)))
    {
       _result = box;
       _done = true;

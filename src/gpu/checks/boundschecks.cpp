@@ -240,6 +240,26 @@ bool checkBoundsAfterMove(const CheckContext& context)
 }
 
 // a posed skeleton (the timeline turns its balls) is measured again, so culling never cuts off a swung limb (#163)
+// a ring reaching out of the first search cube, with nothing near its centre, is still found by the larger cubes
+bool checkBoundsAroundGap(const CheckContext& context)
+{
+   constexpr float ring_radius_mm = 1000.0f;
+   constexpr float tube_radius_mm = 100.0f;
+   const auto& library = context.library;
+   Scene scene;
+   const auto& torus = requireType(library, "torus");
+   auto ring = scene.makeShape(torus, requireType(library, "union"));
+   setValue(ring.shape, torus, "radius1", glm::vec3(ring_radius_mm, 0.0f, 0.0f));
+   setValue(ring.shape, torus, "radius2", glm::vec3(tube_radius_mm, 0.0f, 0.0f));
+   scene.insert(std::move(ring), 0, 0);
+   SceneBounds bounds;
+   bounds.measureAll(scene, library);
+   const auto box = bounds.sceneBounds();
+   const bool found = box && (box->max.x >= ring_radius_mm) && (box->min.x <= -ring_radius_mm);
+   std::printf("bounds around a gap: ring found %s\n", found ? "yes" : "no");
+   return found;
+}
+
 bool checkBoundsAfterPose(const CheckContext& context)
 {
    constexpr float arm_length_mm = 50.0f;
