@@ -9,18 +9,11 @@
 #include "core/embeddedfiles.h"
 #include "core/shadergenerator.h"
 #include "core/shadertoyexport.h"
+#include "shadertesthelpers.h"
 
 namespace
 {
 constexpr auto root_id = 0;
-constexpr auto dump_folder_variable = "SHADER_DUMP_DIR";  // tools/check_glsl.py sets it to compile the generated code
-
-NodeLibrary embeddedLibrary()
-{
-   NodeLibrary library;
-   library.loadEmbedded();
-   return library;
-}
 
 /// \brief adds a shape of a library primitive to the root, combined by an operation; returns its id.
 int addShape(Scene& scene, const NodeLibrary& library, const std::string& primitive, const std::string& operation)
@@ -126,18 +119,6 @@ Scene sceneWithEveryNode(const NodeLibrary& library)
       first_shape->material.push_back(layer);
    }
    return scene;
-}
-
-/// \brief writes generated code for tools/check_glsl.py when it asks for it.
-void dumpForValidation(const std::string& file_name, const std::string& text)
-{
-   const auto* folder = std::getenv(dump_folder_variable);
-   if (folder == nullptr)
-   {
-      return;
-   }
-   std::filesystem::create_directories(folder);
-   std::ofstream(std::filesystem::path(folder) / file_name) << text;
 }
 }  // namespace
 
