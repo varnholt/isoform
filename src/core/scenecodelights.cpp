@@ -255,8 +255,9 @@ std::string SceneCodeBuilder::lampCode(const SceneObject& root)
                  "         {\n            point = " + transformedPoint(world, "q") + ";\n            normal = normalize(" +
                  transformedPoint(world, "(q + n)") + " - point);\n            area = a * " + number(scale * scale) + ";\n         }\n" +
                  "      }\n   }\n";
-      checks +=
-         "   if (id == " + id + ")\n   {\n      " + name + "(vec3(0.0), vec4(0.5), n, a" + arguments + ");\n      return a > 0.0;\n   }\n";
+      checks += "   a = " + entryFunctionName(*type, "lampArea") + "(" + transformedPoint(glm::inverse(world), "p") + ", " +
+                transformedPoint(glm::inverse(world), "point") + arguments +
+                ");\n   found += (a > 0.0) ? 1.0 : 0.0;\n   area = (id == " + id + ") ? (a * " + number(scale * scale) + ") : area;\n";
    };
    visit(visit, root, glm::mat4(1.0f));
    if (choices.empty())
@@ -267,7 +268,10 @@ std::string SceneCodeBuilder::lampCode(const SceneObject& root)
           "// a random point on a glowing shape, for a surface at p; area is what the point stands for, 0 for no lamp\n"
           "void sceneLamp(vec3 p, vec4 random, float choice, out vec3 point, out vec3 normal, out float area)\n{\n"
           "   point = vec3(0.0);\n   normal = vec3(0.0);\n   area = 0.0;\n   float found = 0.0;\n   vec3 n;\n   float a;\n" +
-          choices + "   area *= found;\n}\n\nbool isSceneLamp(float id)\n{\n   vec3 n;\n   float a;\n" + checks + "   return false;\n}\n";
+          choices +
+          "   area *= found;\n}\n\n// the area sceneLamp() gives for this point of object id, 0 when it never picks it\n"
+          "float sceneLampArea(float id, vec3 p, vec3 point)\n{\n   float area = 0.0;\n   float found = 0.0;\n   float a;\n" +
+          checks + "   return area * found;\n}\n";
 }
 
 }  // namespace scenecode

@@ -1,7 +1,7 @@
 {
  "format": "isoform-scene",
  "picture": {
-  "exposure": 2.588,
+  "exposure": 1.8,
   "vignette": 0.25,
   "haze_color": [
    0.045,

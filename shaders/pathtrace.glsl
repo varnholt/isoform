@@ -22,7 +22,7 @@ uniform vec3 u_eye;
 uniform vec2 u_lens;  // x: radius of the opening, y: distance that is in focus, millimetres; radius 0 keeps all sharp
 
 const int MAX_PANES = 4;  // glass does not count as a bounce until this many
-const float ROUGH = 0.55;
+const float SHARP = 0.25;  // below this roughness only chance finds the lamps' small reflections
 const int MAX_FLARES = 8;
 uniform int u_flare_count;
 uniform vec4 u_flares[2 * MAX_FLARES];  // place in the picture (-1..1 up, x in the same unit), then colour and strength
@@ -125,6 +125,12 @@ vec3 facetNormal(vec3 n, float roughness)
    return basisAround(n) * vec3(sin_theta * cos(angle), sin_theta * sin(angle), cos_theta);
 }
 
+// how likely facetNormal() sends a path in a direction, per solid angle
+float facetChance(float ndh, float vdh, float alpha)
+{
+   return ggxDistribution(ndh, alpha) * max(ndh, 0.0) / (4.0 * vdh);
+}
+
 // light of the scene's lamps on a matte surface, each asked with a shadow ray
 vec3 lampLight(vec3 p, vec3 n, float start)
 {
@@ -152,28 +158,28 @@ vec3 lampLight(vec3 p, vec3 n, float start)
 }
 
 #ifdef SCENE_HAS_LAMPS
-// light of one random point on a glowing shape on a matte surface
-vec3 glowLight(vec3 p, vec3 n, float start)
+// light of one random point on a glowing shape: what arrives at p per solid angle, times the solid angle it stands for
+vec3 glowLight(vec3 p, vec3 n, float start, out vec3 to_lamp, out float solid_angle)
 {
    vec3 point;
    vec3 lamp_normal;
    float area;
    sceneLamp(p, vec4(random(), random(), random(), random()), random(), point, lamp_normal, area);
-   vec3 to_lamp = point - p;
+   to_lamp = point - p;
    float distance = length(to_lamp);
    to_lamp /= distance;
-   float facing = max(dot(n, to_lamp), 0.0) * max(-dot(lamp_normal, to_lamp), 0.0);
-   if ((area <= 0.0) || (facing <= 0.0))
+   solid_angle = area * max(-dot(lamp_normal, to_lamp), 0.0) / (distance * distance);
+   if ((solid_angle <= 0.0) || (dot(n, to_lamp) <= 0.0))
    {
       return vec3(0.0);
    }
    float t = pathMarch(p, to_lamp, start, distance + 5.0);
-   if ((t < 0.0) || (t < distance - 20.0))
+   if ((t < 0.0) || (t < distance - 20.0 - 0.002 * distance))
    {
       return vec3(0.0);
    }
    surface_normal = lamp_normal;
-   return surfaceAt(p + to_lamp * t, lamp_normal).emission * facing * area / (PI_PATH * distance * distance);
+   return surfaceAt(p + to_lamp * t, lamp_normal).emission * solid_angle;
 }
 #endif
 
@@ -185,7 +191,8 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
    bool seen_directly = true;
    int panes = 0;
    float brightest = 1.0e6;  // light met after a blurred reflection counts as at most this bright, or it leaves dots
-   bool lamps_asked = false;  // the last bounce already asked the glowing shapes for their light
+   vec3 last_point = ro;
+   float last_chance = -1.0;  // how likely the last bounce took this direction, per solid angle; -1 for a sharp mirror
    for (int bounce = 0; bounce <= u_bounces; bounce++)
    {
       float t = pathMarch(ro, rd, t_min, t_max);
@@ -208,15 +215,22 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
       vec3 n = pathNormal(p);
       surface_normal = n;
       Surface surface = surfaceAt(p, n);
-      bool counted = false;
+      // The last bounce already asked the lamps for their light. A lamp met by chance as well counts by how much better
+      // chance finds it than asking (the power heuristic).
+      float counted = 1.0;
 #ifdef SCENE_HAS_LAMPS
-      counted = lamps_asked && any(greaterThan(surface.emission, vec3(0.0))) && isSceneLamp(surface.object_id);
-#endif
-      lamps_asked = false;
-      if (!counted)
+      if ((last_chance >= 0.0) && any(greaterThan(surface.emission, vec3(0.0))))
       {
-         light += share * min(surface.emission, vec3(brightest));
+         float area = sceneLampArea(surface.object_id, last_point, p);
+         if (area > 0.0)
+         {
+            float away = distance(last_point, p);
+            float asked = away * away / max(area * abs(dot(n, rd)), 1.0e-6);
+            counted = last_chance * last_chance / (last_chance * last_chance + asked * asked);
+         }
       }
+#endif
+      light += share * counted * min(surface.emission, vec3(brightest));
       n = (dot(n, rd) > 0.0) ? -n : n;
       float start = 6.0 * path_detail;
 
@@ -230,6 +244,29 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
       {
          coat_chance = 1.0;
       }
+      float alpha = max(surface.roughness * surface.roughness, 0.0005);
+      bool sharp = surface.roughness < SHARP;
+#ifdef SCENE_HAS_LAMPS
+      {
+         vec3 to_lamp;
+         float solid_angle;
+         vec3 glow = glowLight(p, n, start, to_lamp, solid_angle);
+         if (glow != vec3(0.0))
+         {
+            vec3 whole_coat = fresnelSchlick(max(dot(-rd, n), 0.0), f0);
+            vec3 reflected = (1.0 - whole_coat) * (1.0 - surface.metallic) * (1.0 - surface.transmission) * surface.color * dot(n, to_lamp) / PI_PATH;
+            if (!sharp)
+            {
+               vec3 half_way = normalize(to_lamp - rd);
+               float facing = max(dot(-rd, half_way), 0.001);
+               float chance = facetChance(dot(n, half_way), facing, alpha);
+               float asked = 1.0 / solid_angle;
+               reflected += fresnelSchlick(facing, f0) * chance * asked * asked / (asked * asked + chance * chance);
+            }
+            light += share * glow * reflected;
+         }
+      }
+#endif
       if (random() < coat_chance)
       {
          if (dot(mirrored, n) <= 0.0)
@@ -237,8 +274,9 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
             break;
          }
          share *= coat / coat_chance;
+         last_chance = sharp ? -1.0 : facetChance(dot(n, facet), max(dot(-rd, facet), 0.001), alpha);
          rd = mirrored;
-         brightest = (surface.roughness > ROUGH) ? (0.4 * u_firefly_limit) : 1.0e6;
+         brightest = 1.0e6;
       }
       else
       {
@@ -264,14 +302,12 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
             continue;
          }
          light += share * lampLight(p, n, start);
-#ifdef SCENE_HAS_LAMPS
-         light += share * glowLight(p, n, start);
-         lamps_asked = true;
-#endif
+         last_chance = 0.0;  // the lamps gave all their light to the matte surface
          rd = diffuseDirection(n);
          brightest = u_firefly_limit;
       }
       ro = p;
+      last_point = p;
       t_min = start;
       t_max = 1.0e6;
       seen_directly = false;

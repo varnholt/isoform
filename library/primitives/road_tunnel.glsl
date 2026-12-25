@@ -42,22 +42,50 @@ float tunnelDrift(float z, float along)
    return tunnelBend(z) - tunnelBend(along) - 0.072 * cos(along * 0.012) * (z - along);
 }
 
-// a random point on the ceiling lamps near p: two tubes in each fitting, four rows, up to three fittings away
+// Which fitting along the tunnel a light path aims at: usually a near one, now and then one far away, so every lamp has a
+// chance. This is the chance of the fitting `steps` places away.
+const float LAMP_SPREAD = 1.5;
+
+float fittingChance(float steps)
+{
+   return (atan((steps + 0.5) / LAMP_SPREAD) - atan((steps - 0.5) / LAMP_SPREAD)) / 3.14159265;
+}
+
+float fittingArea(float steps, float shows)
+{
+   const float ROWS = 4.0;
+   const float TUBES = 2.0 * (0.15 + 2.0 * 0.06) * 1.24 * 1.0e6;  // undersides and both long sides
+   return (shows < 0.5) ? (TUBES * ROWS / fittingChance(steps)) : 0.0;
+}
+
+float fittingAt(vec3 p, float moved)
+{
+   return floor((moved - p.y) * 0.001 / 5.0);
+}
+
+// a random point on the underside or a long side of the ceiling lamps: two tubes in each fitting, four rows
 vec3 lamp(vec3 p, vec4 random, out vec3 normal, out float area)
 {
-   const float FITTINGS = 7.0;
-   const float ROWS = 4.0;
    float along = travel * 0.001;
-   float near = floor((along - p.y * 0.001) / 5.0);
-   float row = floor(random.x * ROWS);
+   float row = floor(random.x * 4.0);
    float x = ((row < 2.0) ? -1.0 : 1.0) * (2.45 + ((mod(row, 2.0) < 1.0) ? -1.15 : 1.15));
-   float tube = (random.y < 0.5) ? -0.17 : 0.17;
-   x += tube + (fract(random.y * 2.0) - 0.5) * 0.15;
-   float z = (near + floor(random.z * FITTINGS) - 3.0) * 5.0 + 2.5 + (random.w - 0.5) * 1.24;
+   x += (random.y < 0.5) ? -0.17 : 0.17;
+   float around = fract(random.y * 2.0) * 0.27 - 0.135;  // across the underside, then up one of the sides
+   float up = max(abs(around) - 0.075, 0.0);
+   x += clamp(around, -0.075, 0.075);
+   float steps = clamp(round(tan(3.14159265 * (random.z - 0.5)) * LAMP_SPREAD), -200.0, 200.0);
+   float z = (fittingAt(p, travel) + steps) * 5.0 + 2.5 + (random.w - 0.5) * 1.24;
    x += tunnelDrift(z, along) - lane * 0.001;
-   normal = vec3(0.0, 0.0, -1.0);
-   area = (part < 0.5) ? (2.0 * 0.15 * 1.24 * FITTINGS * ROWS * 1.0e6) : 0.0;
-   return vec3(-x, along - z, 4.94) * 1000.0;
+   normal = (up > 0.0) ? vec3(-sign(around), 0.0, 0.0) : vec3(0.0, 0.0, -1.0);
+   area = fittingArea(steps, part);
+   return vec3(-x, along - z, 4.94 + up) * 1000.0;
+}
+
+// what lamp() would have returned as the area for this point of a lamp; it never picks the short ends
+float lampArea(vec3 p, vec3 point)
+{
+   float end = abs(mod((travel - point.y) * 0.001, 5.0) - 2.5);
+   return (end < 0.6185) ? fittingArea(fittingAt(point, travel) - fittingAt(p, travel), part) : 0.0;
 }
 
 float sdf(vec3 p)

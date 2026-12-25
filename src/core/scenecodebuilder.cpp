@@ -67,7 +67,7 @@ EntryNames entryNamesFor(NodeKind kind)
    switch (kind)
    {
       case NodeKind::Primitive:
-         return {"prim", {"sdf", "lamp"}};
+         return {"prim", {"sdf", "lamp", "lampArea"}};
       case NodeKind::Modifier:
          // the lift is renamed per object, since each one calls its own profile
          return {"mod", {"warp", "adjust", "warp2d", "adjust2d"}};

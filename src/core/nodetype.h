@@ -68,7 +68,8 @@ struct NodeType
 
    bool has_sdf = false;       //!< primitive entry point found
    bool has_lamp = false;      //!< primitive tells where its glowing surface is: vec3 lamp(vec3 p, vec4 random, out vec3
-                               //!< normal, out float area) returns a random point of it, for light paths to aim at
+                               //!< normal, out float area) returns a random point of it, for light paths to aim at;
+                              //!< float lampArea(vec3 p, vec3 point) returns the area lamp() gives for that point
    bool has_warp = false;      //!< modifier changes the point before evaluation
    bool has_adjust = false;    //!< modifier changes the distance after evaluation
    bool has_combine = false;   //!< operation entry point found
