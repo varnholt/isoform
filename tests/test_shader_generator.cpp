@@ -256,6 +256,22 @@ TEST_CASE(shaderGeneratorKeepsTheCodeWhenPartsOfAKnownKindComeAndGo)
    CHECK(generateSceneCode(scene, library, ParameterBinding::Live, nullptr, GroupLayout::Editing).code == editing.code);
 }
 
+TEST_CASE(shaderGeneratorKeepsTheCodeWhenTheLastPartOfAKindGoes)
+{
+   const auto library = embeddedLibrary();
+   Scene scene;
+   addShape(scene, library, "box", "union");
+   const auto twisted = addShape(scene, library, "capsule", "union");
+   scene.find(twisted)->modifiers.push_back(NodeInstance::fromType(*library.find("twist")));
+   const auto before = generateSceneCode(scene, library, ParameterBinding::Live, nullptr, GroupLayout::Editing);
+
+   scene.remove(twisted);
+   CHECK(generateSceneCode(scene, library, ParameterBinding::Live, nullptr, GroupLayout::Editing).code != before.code);
+   const auto kept = generateSceneCode(scene, library, ParameterBinding::Live, nullptr, GroupLayout::Editing, &before.kept);
+   CHECK(kept.errors.empty());
+   CHECK(kept.code == before.code);
+}
+
 TEST_CASE(shaderGeneratorCoversTheWholeLibrary)
 {
    const auto library = embeddedLibrary();

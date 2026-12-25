@@ -183,6 +183,8 @@ void ViewportPanel::updateScene(EditorContext& context, bool gizmo_changed)
             _frame_model_of_next_scene = false;
          }
          _model_box.reset();
+         _kept_code = {};
+         _keep_code = true;
          _measuring_opened_scene = true;
          _opened_at = ImGui::GetTime();
       }
@@ -200,9 +202,18 @@ void ViewportPanel::updateScene(EditorContext& context, bool gizmo_changed)
       const ObjectBoundsMap current =
          (_bounds && gizmo_changed) ? _bounds->currentBounds(context.document.scene(), context.library) : ObjectBoundsMap{};
       const auto* boxes = _bounds ? (gizmo_changed ? &current : &_bounds->objectBounds()) : nullptr;
-      const GeneratedScene generated = generateSceneCode(
-         _measuring_opened_scene ? nothing : context.document.scene(), context.library, ParameterBinding::Live, boxes, GroupLayout::Editing
+      GeneratedScene generated = generateSceneCode(
+         _measuring_opened_scene ? nothing : context.document.scene(),
+         context.library,
+         ParameterBinding::Live,
+         boxes,
+         GroupLayout::Editing,
+         _keep_code ? &_kept_code : nullptr
       );
+      if (_keep_code)
+      {
+         _kept_code = std::move(generated.kept);
+      }
       _generator_errors = joined(generated.errors);
       if (!generated.warnings.empty())
       {
@@ -260,6 +271,13 @@ void ViewportPanel::updateScene(EditorContext& context, bool gizmo_changed)
       {
          _showing_model = _requested_model;
          _scene_error = _generator_errors;
+      }
+      else if (_keep_code)
+      {
+         // a kept function may no longer fit this scene: build the scene's own code before reporting anything
+         _keep_code = false;
+         _kept_code = {};
+         _scene_revision = -1;
       }
       else
       {

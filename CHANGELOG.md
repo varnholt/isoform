@@ -161,6 +161,11 @@
   each of its 138 parts first: the model shows after about 1 s instead of
   5 s (Game Boy: 1 s instead of 3 s), and after 12 s instead of 26 s on the
   first start after a graphics driver update.
+- Deleting a part no longer makes the viewport build a new shader when it was
+  the last part of its kind. The editor keeps that kind's code until another
+  scene is opened, so the picture updates at once instead of after several
+  seconds (on the toy plane 19 of the 23 such deletions are now instant; the
+  rest change the parts next to them or remove image layers).
 
 ## 0.4.0 - 2026-12-24
 

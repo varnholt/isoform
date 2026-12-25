@@ -9,6 +9,7 @@
 #include <glm/trigonometric.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <cstdint>
@@ -35,6 +36,8 @@ constexpr auto standard_category = "Standard Primitives";  // the shapes every v
 // with COST_VIEW defined, map() counts its evaluations per pixel for the viewport's cost view
 constexpr auto cost_count = "#ifdef COST_VIEW\n   cost_calls[cost_stage]++;\n#endif\n";
 constexpr auto lift_entry = "lift";
+// names the code gives a scene's sculpt volumes, their paint and its image layers (see volumeSampler and the image layers)
+constexpr std::array<const char*, 3> per_scene_names{"volume_", "colors_", "layer_image_"};
 
 // with COST_VIEW defined, a part's distance function counts that it was computed, per pixel, and on sampled pixels
 // also per part with the time it took (see CostPerPart; not on OpenGL 4.1, which has no atomics or GPU clock)
@@ -287,6 +290,10 @@ GeneratedScene SceneCodeBuilder::build(const Scene& scene)
    {
       emitStandardShapes();
    }
+   if (_kept != nullptr)
+   {
+      addKeptCode();
+   }
    const auto root_included = root_call.has_value();
    if (_tables && root_included)
    {
@@ -377,6 +384,10 @@ GeneratedScene SceneCodeBuilder::build(const Scene& scene)
    result.volumes = std::move(_volumes);
    result.animated = (_animation != nullptr);
    result.surface_colors = std::move(_surface_colors);
+   if (_standard_shapes)
+   {
+      result.kept = keptCode();
+   }
    return result;
 }
 
@@ -1045,6 +1056,76 @@ std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object
    call.arguments = ", " + std::to_string(call.base) + ", " + name + ", " + (call.look.empty() ? "-1" : kindPlaceholder(call.look)) + ", " +
                     std::to_string(call.look_base);
    return call;
+}
+
+void SceneCodeBuilder::keep(const KeptCode& kept)
+{
+   _kept = &kept;
+}
+
+void SceneCodeBuilder::addKeptCode()
+{
+   const auto add = [](auto& to, const auto& from)
+   {
+      for (const auto& [name, definition] : from)
+      {
+         to.try_emplace(name, definition);
+      }
+   };
+   add(_definitions[Template::Shape], _kept->shapes);
+   add(_definitions[Template::Profile], _kept->profiles);
+   add(_definitions[Template::Lift], _kept->lifts);
+   add(_definitions[Template::Look], _kept->looks);
+   add(_definitions[Template::Transmission], _kept->transmissions);
+   add(_group_templates, _kept->groups);
+   add(_operations, _kept->operations);
+   for (const auto& id : _kept->node_types)
+   {
+      if (const auto* type = _library.find(id))
+      {
+         markUsed(*type);
+      }
+   }
+   _uses_point_lists = _uses_point_lists || _kept->point_lists;
+   _uses_ball_lists = _uses_ball_lists || _kept->ball_lists;
+   _deepest_group = std::max(_deepest_group, _kept->deepest_group);
+}
+
+KeptCode SceneCodeBuilder::keptCode() const
+{
+   // sculpt volumes and images are declared per scene, so a function that reads one cannot outlive it
+   const auto keepable = [](const std::string& definition)
+   {
+      return std::none_of(
+         per_scene_names.begin(), per_scene_names.end(), [&](const char* name) { return definition.find(name) != std::string::npos; }
+      );
+   };
+   const auto copy = [&](auto& to, const auto& from)
+   {
+      for (const auto& [name, definition] : from)
+      {
+         if (keepable(definition))
+         {
+            to.emplace(name, definition);
+         }
+      }
+   };
+   KeptCode kept;
+   copy(kept.shapes, _definitions[Template::Shape]);
+   copy(kept.profiles, _definitions[Template::Profile]);
+   copy(kept.lifts, _definitions[Template::Lift]);
+   copy(kept.looks, _definitions[Template::Look]);
+   copy(kept.transmissions, _definitions[Template::Transmission]);
+   copy(kept.groups, _group_templates);
+   kept.operations = _operations;
+   for (const auto& [id, type] : _used_types)
+   {
+      kept.node_types.insert(id);
+   }
+   kept.point_lists = _uses_point_lists;
+   kept.ball_lists = _uses_ball_lists;
+   kept.deepest_group = _deepest_group;
+   return kept;
 }
 
 void SceneCodeBuilder::emitStandardShapes()
