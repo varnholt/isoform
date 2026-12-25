@@ -512,6 +512,13 @@ bool toolButton(const char* icon, bool active, const char* tooltip_text)
    return clicked;
 }
 
+void placeDialog(float width, float height)
+{
+   const ImGuiViewport* main = ImGui::GetMainViewport();
+   ImGui::SetNextWindowPos(main->GetCenter(), ImGuiCond_FirstUseEver, {0.5f, 0.5f});
+   ImGui::SetNextWindowSize({theme::px(width), theme::px(height)}, ImGuiCond_FirstUseEver);
+}
+
 void sectionHeading(const char* text)
 {
    ImGui::Spacing();

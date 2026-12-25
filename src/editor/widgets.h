@@ -74,6 +74,10 @@ bool lengthValue(const char* id, float* millimetres, int components, DisplayUnit
 /// \return true when clicked
 bool toolButton(const char* icon, bool active, const char* tooltip_text);
 
+/// \brief places the next window like every dialog: centred on the main window, at the given size in unscaled pixels.
+/// Only the first time it opens; after that it stays where the user put it.
+void placeDialog(float width, float height);
+
 /// \brief draws a heading with a thin rule, for sections of a panel.
 void sectionHeading(const char* text);
 }  // namespace widgets

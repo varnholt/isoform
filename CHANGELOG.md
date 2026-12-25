@@ -12,6 +12,11 @@
 
 ### Fixes
 
+- Dialogs open in the middle of the window the first time, with an icon in
+  the title. Prepare print plates is laid out like the other dialogs:
+  sections, labels on the left, lengths in the display unit, and the plate
+  presets on a labelled row. Keyboard Shortcuts lists the action first and
+  the keys after it, as the menus do.
 - On Linux the editor keeps its settings, window layout and own nodes next to
   the program, as on Windows, instead of in whichever folder it was started
   from. Settings saved in another folder before are not picked up.
