@@ -7,6 +7,7 @@
 #include <glm/trigonometric.hpp>
 #include <vector>
 
+#include "editor/editoricons.h"
 #include "editor/orbitcamera.h"
 #include "editor/theme.h"
 #include "editor/viewportoverlay.h"
@@ -22,6 +23,9 @@ constexpr int cube_faces = 6;
 constexpr float view_cube_label_facing = 0.5f;
 constexpr float view_cube_highlight = 2.0f;
 constexpr float overlay_margin = 8.0f;
+constexpr float pan_handle_size = 32.0f;
+constexpr float pan_handle_gap = 4.0f;
+constexpr float pan_handle_alpha = 0.85f;
 
 // The six faces of the view cube, Z up: the normal points from the cube toward the eye of that view.
 struct CubeFace
@@ -54,6 +58,44 @@ void faceView(OrbitCamera& camera, const glm::vec3& normal)
    camera.setPreset(ViewPreset::Front);
    camera.yaw_degrees = glm::degrees(std::atan2(normal.y, normal.x));
    camera.preset = ViewPreset::User;
+}
+
+// Panning otherwise needs the middle mouse button, which a laptop touchpad does not have.
+void drawPanHandle(OrbitCamera& camera, const glm::vec2& size, const ImVec2& cube_corner, float cube, bool& dragged)
+{
+   const float handle = theme::px(pan_handle_size);
+   const ImVec2 corner{cube_corner.x + (cube - handle) * 0.5f, cube_corner.y + cube + theme::px(pan_handle_gap)};
+   ImGui::SetCursorScreenPos(corner);
+   ImGui::InvisibleButton("##pan_handle", {handle, handle});
+   const bool hovered = ImGui::IsItemHovered();
+   const bool active = ImGui::IsItemActive();
+   if (active && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 0.0f))
+   {
+      const ImVec2 delta = ImGui::GetIO().MouseDelta;
+      camera.pan({delta.x, delta.y}, size.y);
+      dragged = true;
+   }
+   if (ImGui::IsItemDeactivated())
+   {
+      dragged = false;
+   }
+
+   const ImVec2 center{corner.x + handle * 0.5f, corner.y + handle * 0.5f};
+   ImDrawList* draw = ImGui::GetWindowDrawList();
+   draw->AddCircleFilled(center, handle * 0.5f, theme::color(theme::colors().raised_background, pan_handle_alpha));
+   draw->AddCircle(
+      center,
+      handle * 0.5f,
+      theme::color((hovered || active) ? theme::colors().accent : theme::colors().text_faint),
+      0,
+      (hovered || active) ? theme::px(view_cube_highlight) : 1.0f
+   );
+   const ImVec2 icon_size = ImGui::CalcTextSize(editoricons::pan_view);
+   draw->AddText({center.x - icon_size.x * 0.5f, center.y - icon_size.y * 0.5f}, theme::color(theme::colors().text), editoricons::pan_view);
+   if (hovered && !active)
+   {
+      ImGui::SetTooltip("Pan: drag to move the view (also middle drag, Shift+left drag or two-finger scroll)");
+   }
 }
 }  // namespace
 
@@ -144,4 +186,5 @@ void viewcube::draw(OrbitCamera& camera, const glm::vec2& origin, const glm::vec
    {
       ImGui::SetTooltip("View cube: click a face to look at it, drag to orbit");
    }
+   drawPanHandle(camera, size, corner, cube, dragged);
 }

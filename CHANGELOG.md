@@ -13,9 +13,20 @@
   rocky surfaces with fine grain on top of larger lumps. Scenes saved before
   keep their look (roughness 0.5). The noise example is now one rock with
   this kind of detail.
+- Panning works without a middle mouse button, for laptop touchpads: drag the
+  round handle under the view cube, hold Shift and drag with the left button,
+  swipe sideways with two fingers, or hold Shift and scroll.
 
 ### Fixes
 
+- The toolbar's view buttons are all icons now, in the same order as the View
+  menu (Perspective, Top, Bottom, Front, Left); the name shows in the tooltip.
+  Before, Perspective was an icon and the other four were words in a
+  different order.
+- Add, Subtract and Intersect look the same everywhere: the Create panel,
+  the Modify panel and the Scene list all show the coloured badge with the
+  plus, minus or arch sign. The base of a group shows an anchor in the Scene
+  list instead of an empty square that looked like an unticked checkbox.
 - On Linux the editor keeps its settings, window layout and own nodes next to
   the program, as on Windows, instead of in whichever folder it was started
   from. Settings saved in another folder before are not picked up.
