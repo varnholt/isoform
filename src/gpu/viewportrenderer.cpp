@@ -15,6 +15,7 @@
 #include <glm/mat4x4.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec4.hpp>
+#include <string_view>
 #include <utility>
 
 #include "core/embeddedfiles.h"
@@ -169,9 +170,24 @@ void setColor(GLuint program, GLint location, const glm::vec3& color)
    glProgramUniform3f(program, location, color.r, color.g, color.b);
 }
 
+// splits the #extension lines at the start of some scene code from the rest. GLSL wants them before any code, so they
+// go in front of the step() replacement (scene_glsl_header); the cost view's GPU clock needs one (#228).
+std::pair<std::string_view, std::string_view> splitLeadingExtensions(std::string_view code)
+{
+   constexpr std::string_view extension_directive = "#extension";
+   size_t end = 0;
+   while (code.substr(end).starts_with(extension_directive))
+   {
+      const auto line_end = code.find('\n', end);
+      end = (line_end == std::string_view::npos) ? code.size() : (line_end + 1);
+   }
+   return {code.substr(0, end), code.substr(end)};
+}
+
 // starts building the viewport program for some scene code
 void startSceneBuild(ProgramBuild& build, const std::string& code)
 {
+   const auto [extensions, scene_code] = splitLeadingExtensions(code);
    const auto baked_distance = embeddedText("shaders/bakeddistance.glsl");
    const auto shading = embeddedText("shaders/shading.glsl");
    const auto print_check = embeddedText("shaders/printcheck.glsl");
@@ -181,9 +197,10 @@ void startSceneBuild(ProgramBuild& build, const std::string& code)
       {glversion::glslHeader(), fullscreen},
       {glversion::glslHeader(),
        glversion::isPortable() ? "" : no_inlining,
+       extensions,
        scene_glsl_header,
        scene_code_line,
-       code,
+       scene_code,
        baked_distance_line,
        baked_distance,
        shading_line,
