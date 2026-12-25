@@ -1,6 +1,7 @@
 #include "core/samplingregion.h"
 #include "core/skeleton.h"
 
+#include <algorithm>
 #include <cmath>
 #include <glm/common.hpp>
 
@@ -77,4 +78,21 @@ DistanceGrid gridAround(const Bounds& bounds, float cell_size)
 double sampleCount(const DistanceGrid& grid)
 {
    return static_cast<double>(grid.size.x) * grid.size.y * grid.size.z;
+}
+
+DistanceGrid gridWithinSamples(const Bounds& bounds, float cell_size, double max_samples)
+{
+   // Small steps, so the cells end up barely coarser than the limit needs.
+   constexpr float coarsening_step = 1.02f;
+   const glm::vec3 extent = bounds.max - bounds.min;
+   // the cell at which the box alone, without its border, holds the samples: no finer cell can fit
+   const double box_volume = static_cast<double>(extent.x) * extent.y * extent.z;
+   float cell = std::max(cell_size, static_cast<float>(std::cbrt(box_volume / max_samples)));
+   DistanceGrid grid = gridAround(bounds, cell);
+   while (sampleCount(grid) > max_samples)
+   {
+      cell *= coarsening_step;
+      grid = gridAround(bounds, cell);
+   }
+   return grid;
 }

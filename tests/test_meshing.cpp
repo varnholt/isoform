@@ -11,6 +11,7 @@
 #include "check.h"
 #include "core/marchingtetrahedra.h"
 #include "core/printlayout.h"
+#include "core/samplingregion.h"
 #include "core/stlwriter.h"
 #include "core/units.h"
 
@@ -185,4 +186,17 @@ TEST_CASE(unitsConvert)
    CHECK(formatLength(12.5, DisplayUnit::Millimetre) == "12.5 mm");
    CHECK(formatLength(20.0, DisplayUnit::Millimetre) == "20 mm");
    CHECK(formatLength(1500.0, DisplayUnit::Metre) == "1.5 m");
+}
+
+TEST_CASE(bigModelGetsTheFinestCellsThatFitTheSampleLimit)
+{
+   // about the size of the Game Boy example, open
+   const Bounds big{{-41.0f, -40.0f, -23.0f}, {41.0f, 40.0f, 107.0f}};
+   constexpr double limit = 8.0e6;
+   const auto grid = gridWithinSamples(big, 0.5f, limit);
+   CHECK(sampleCount(grid) <= limit);
+   CHECK(sampleCount(gridAround(big, grid.cell_size * 0.97f)) > limit);
+
+   const Bounds small{glm::vec3(-5.0f), glm::vec3(5.0f)};
+   CHECK(gridWithinSamples(small, 0.5f, limit).cell_size == 0.5f);
 }

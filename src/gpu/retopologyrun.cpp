@@ -1,5 +1,6 @@
 #include "gpu/retopologyrun.h"
 #include <algorithm>
+#include <cstdio>
 #include <glm/glm.hpp>
 #include <numeric>
 #include <optional>
@@ -15,6 +16,16 @@ namespace
 {
 constexpr double max_samples = 8000000;
 constexpr size_t smallest_piece = 24;  // runtime triangles of a box with two quads per side
+
+/// \brief adds a sentence to the result's note, once: several pieces can run into the same limit.
+void addNote(RetopologyResult& result, const std::string& sentence)
+{
+   if (result.note.find(sentence) != std::string::npos)
+   {
+      return;
+   }
+   result.note += (result.note.empty() ? "" : " ") + sentence;
+}
 
 size_t runtimeTriangles(const PolygonMesh& mesh)
 {
@@ -195,13 +206,8 @@ sampleShown(const Scene& scene, const NodeLibrary& library, int id, const std::s
    }
    const auto size = bounds->max - bounds->min;
    const float largest = std::max({size.x, size.y, size.z});
-   float cell = std::clamp(largest / cells_across_piece, cell_size * finest_share, cell_size);
-   SampledSurface surface{gridAround(*bounds, cell), {}};
-   while (sampleCount(surface.grid) > max_samples)
-   {
-      cell *= 1.25f;
-      surface.grid = gridAround(*bounds, cell);
-   }
+   const float cell = std::clamp(largest / cells_across_piece, cell_size * finest_share, cell_size);
+   SampledSurface surface{gridWithinSamples(*bounds, cell, max_samples), {}};
    if (!sampler.mesh(code, surface.grid, surface.mesh, error))
    {
       return std::unexpected(error);
@@ -533,10 +539,12 @@ std::expected<std::variant<RetopologyJob, RetopologyResult>, std::string> prepar
    {
       return std::unexpected(error.empty() ? "No surface found." : error);
    }
-   auto grid = gridAround(*bounds, options.cell_size);
-   if (sampleCount(grid) > max_samples)
+   auto grid = gridWithinSamples(*bounds, options.cell_size, max_samples);
+   if (grid.cell_size > options.cell_size)
    {
-      return std::unexpected("Grid exceeds 8 million samples. Increase cell size.");
+      char sizes[96];
+      std::snprintf(sizes, sizeof(sizes), "The selection is too big for %.2f mm cells; used %.2f mm.", options.cell_size, grid.cell_size);
+      addNote(initial, sizes);
    }
    Mesh source;
    if (!sampler.mesh(code, grid, source, error))
@@ -599,7 +607,7 @@ std::expected<PolygonMesh, std::string> retopologizeSurface(
          }
       }
       // Keep the panel usable: reduce the surface the older way and say why.
-      result.note = error + " Reduced the sampled surface instead.";
+      addNote(result, error + " Reduced the sampled surface instead.");
    }
    auto reduced = remesh(grid, settings, std::move(source), stop);
    if (!reduced && !stop.stopRequested())
