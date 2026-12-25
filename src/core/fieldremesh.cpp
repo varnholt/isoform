@@ -9,23 +9,13 @@
 #include <unordered_set>
 #include "core/crossfield.h"
 #include "core/gridsurface.h"
+#include "core/meshmetrics.h"
 #include "core/regularize.h"
 
 namespace
 {
 using V = glm::vec3;
 using Id = uint32_t;
-
-uint64_t key(Id a, Id b)
-{
-   return (uint64_t(std::min(a, b)) << 32) | std::max(a, b);
-}
-
-float quality(V a, V b, V c)
-{
-   const auto u = b - a, v = c - b, w = a - c;
-   return glm::length(glm::cross(u, v)) / (glm::dot(u, u) + glm::dot(v, v) + glm::dot(w, w));
-}
 
 // A triangle surface that changes by local edge splits, merges and turns.
 struct Surface
@@ -306,8 +296,7 @@ private:
 
    bool offSurface(V point) const
    {
-      const auto sample = sampleGrid(_grid, point);
-      return !sample || std::abs(sample->value) > _settings.deviation;
+      return isOffSurface(_grid, point, _settings.deviation);
    }
 
    bool free(Id v) const
@@ -327,13 +316,13 @@ private:
          for (int k = 0; k < 3; ++k)
          {
             const Id a = f[k], b = f[(k + 1) % 3];
-            auto [it, added] = first.try_emplace(key(a, b), t);
+            auto [it, added] = first.try_emplace(edgeKey(a, b), t);
             if (!added)
             {
                const V n = s.normal(t), m = s.normal(it->second);
                if (glm::dot(n, m) < crease * glm::length(n) * glm::length(m))
                {
-                  _feature.insert(key(a, b));
+                  _feature.insert(edgeKey(a, b));
                   s.locked[a] = s.locked[b] = true;
                }
             }
@@ -489,7 +478,7 @@ private:
             {
                // Feature lines are split too, so no thin triangles stand on a
                // long feature edge; the rows stay as they are.
-               const bool along = _feature.contains(key(a, b)) && !(_rows[a] && _rows[b]);
+               const bool along = _feature.contains(edgeKey(a, b)) && !(_rows[a] && _rows[b]);
                if (!free(a) && !free(b) && !along)
                {
                   return;
@@ -513,7 +502,7 @@ private:
             {
                continue;
             }
-            const bool along = _feature.contains(key(e.a, e.b));
+            const bool along = _feature.contains(edgeKey(e.a, e.b));
             const V middle = 0.5f * (s.p[e.a] + s.p[e.b]);
             const Id m = s.split(e.a, e.b, *faces, along ? middle : project(middle));
             _size.push_back(0.5f * (_size[e.a] + _size[e.b]));
@@ -521,9 +510,9 @@ private:
             if (along)
             {
                s.locked[m] = true;
-               _feature.erase(key(e.a, e.b));
-               _feature.insert(key(e.a, m));
-               _feature.insert(key(m, e.b));
+               _feature.erase(edgeKey(e.a, e.b));
+               _feature.insert(edgeKey(e.a, m));
+               _feature.insert(edgeKey(m, e.b));
             }
             ++_report.splits;
          }
@@ -572,7 +561,7 @@ private:
             {
                return;
             }
-            bool along = _feature.contains(key(a, b));
+            bool along = _feature.contains(edgeKey(a, b));
             if (!along)
             {
                const auto e = s.edge(a, b);
@@ -634,7 +623,7 @@ private:
       const V n = glm::cross(b - a, c - a);
       const float length = glm::length(n);
       return length > 1e-9f && glm::dot(n, before) > 0.3f * length * glm::length(before) &&
-             quality(a, b, c) > std::min(floor, minimumQuality) && !offSurface((a + b + c) / 3.f);
+             triangleQuality(a, b, c) > std::min(floor, minimumQuality) && !offSurface((a + b + c) / 3.f);
    }
 
    // Faces at v stay acceptable with v at `point`, ignoring the faces in `skip`.
@@ -657,7 +646,7 @@ private:
                continue;
             }
             // A degenerate face has no direction of its own: compare with the surface.
-            const float old = quality(s.p[f[0]], s.p[f[1]], s.p[f[2]]);
+            const float old = triangleQuality(s.p[f[0]], s.p[f[1]], s.p[f[2]]);
             const V before = old > 0.02f || _field.normals.empty() ? s.normal(t) : _field.normals[w];
             if (!acceptable(position(f[0]), position(f[1]), position(f[2]), before, old))
             {
@@ -679,14 +668,14 @@ private:
    // neighbour on the line.
    std::optional<Id> alongFeature(Id j, Id i) const
    {
-      if (_rows[j] || !_feature.contains(key(i, j)))
+      if (_rows[j] || !_feature.contains(edgeKey(i, j)))
       {
          return std::nullopt;
       }
       std::optional<Id> other;
       for (Id w : _surface.neighbours(j))
       {
-         if (w != i && _feature.contains(key(j, w)))
+         if (w != i && _feature.contains(edgeKey(j, w)))
          {
             if (other)
             {
@@ -717,7 +706,7 @@ private:
          forEachEdge(
             [&](Id a, Id b)
             {
-               const bool candidate = free(a) || free(b) || _feature.contains(key(a, b));
+               const bool candidate = free(a) || free(b) || _feature.contains(edgeKey(a, b));
                if (candidate && _field.latticeStep(a, b) == std::pair{0, 0})
                {
                   pairs.push_back({glm::distance(s.p[a], s.p[b]), a, b});
@@ -785,9 +774,9 @@ private:
             setPosition(i, *target);
             if (along)
             {
-               _feature.erase(key(i, j));
-               _feature.erase(key(j, *along));
-               _feature.insert(key(i, *along));
+               _feature.erase(edgeKey(i, j));
+               _feature.erase(edgeKey(j, *along));
+               _feature.insert(edgeKey(i, *along));
             }
             ++merged;
          }
@@ -810,7 +799,7 @@ private:
       std::vector<Id> ends;
       for (Id w : _surface.neighbours(v))
       {
-         if (_feature.contains(key(v, w)))
+         if (_feature.contains(edgeKey(v, w)))
          {
             ends.push_back(w);
          }
@@ -875,7 +864,7 @@ private:
          forEachEdge([&](Id a, Id b) { edges.emplace_back(a, b); });
          for (const auto& [a, b] : edges)
          {
-            if (_feature.contains(key(a, b)) || (_rows[a] && _rows[b]))
+            if (_feature.contains(edgeKey(a, b)) || (_rows[a] && _rows[b]))
             {
                continue;
             }
@@ -885,8 +874,8 @@ private:
                continue;
             }
             const auto& p = s.p;
-            const float old = std::min(quality(p[a], p[b], p[e->c]), quality(p[b], p[a], p[e->d]));
-            const float now = std::min(quality(p[e->c], p[e->d], p[b]), quality(p[e->d], p[e->c], p[a]));
+            const float old = std::min(triangleQuality(p[a], p[b], p[e->c]), triangleQuality(p[b], p[a], p[e->d]));
+            const float now = std::min(triangleQuality(p[e->c], p[e->d], p[b]), triangleQuality(p[e->d], p[e->c], p[a]));
             if (now <= 1.2f * old + 1e-4f)
             {
                continue;
@@ -1024,7 +1013,7 @@ private:
    {
       auto& s = _surface;
       const auto& p = s.p;
-      if (_feature.contains(key(a, b)) || (_rows[a] && _rows[b]))
+      if (_feature.contains(edgeKey(a, b)) || (_rows[a] && _rows[b]))
       {
          return false;
       }
@@ -1035,9 +1024,9 @@ private:
          return false;
       }
       const V before = _field.normals[a] + _field.normals[b];
-      const float old = std::min(quality(p[a], p[b], p[e->c]), quality(p[b], p[a], p[e->d]));
+      const float old = std::min(triangleQuality(p[a], p[b], p[e->c]), triangleQuality(p[b], p[a], p[e->d]));
       if (!acceptable(p[e->c], p[e->d], p[b], before, old) || !acceptable(p[e->d], p[e->c], p[a], before, old) ||
-          std::min(quality(p[e->c], p[e->d], p[b]), quality(p[e->d], p[e->c], p[a])) <= old)
+          std::min(triangleQuality(p[e->c], p[e->d], p[b]), triangleQuality(p[e->d], p[e->c], p[a])) <= old)
       {
          return false;
       }
@@ -1045,13 +1034,10 @@ private:
       return true;
    }
 
-   // Thin as the quality report counts it: the longest edge is long compared
-   // with the height across it.
+   // Thin: a low quality, or a sliver as the quality report counts it.
    static bool thin(V a, V b, V c)
    {
-      const auto square = [](V d) { return glm::dot(d, d); };
-      const float longest = std::max({square(b - a), square(c - b), square(a - c)});
-      return quality(a, b, c) <= minimumQuality || longest > 10.f * glm::length(glm::cross(b - a, c - a));
+      return (triangleQuality(a, b, c) <= minimumQuality) || isSliver(a, b, c);
    }
 
    // Merges feature line vertex `j` into its neighbour `i` along a straight
@@ -1072,9 +1058,9 @@ private:
          return false;
       }
       s.collapse(i, j, *e);
-      _feature.erase(key(i, j));
-      _feature.erase(key(j, *along));
-      _feature.insert(key(i, *along));
+      _feature.erase(edgeKey(i, j));
+      _feature.erase(edgeKey(j, *along));
+      _feature.insert(edgeKey(i, *along));
       ++_report.collapses;
       return true;
    }

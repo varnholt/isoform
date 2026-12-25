@@ -9,6 +9,7 @@
 #include <map>
 #include "core/samplingregion.h"
 #include "editor/editorcontext.h"
+#include "editor/theme.h"
 #include "gpu/volumesampler.h"
 
 namespace
@@ -265,14 +266,15 @@ void PrintDialog::preview()
    const auto pos = ImGui::GetCursorScreenPos();
    auto* draw = ImGui::GetWindowDrawList();
    const auto point = [&](glm::vec2 p) { return ImVec2(pos.x + p.x * scale, pos.y + (_settings.bed.y - p.y) * scale); };
-   draw->AddRectFilled(pos, point({_settings.bed.x, 0}), IM_COL32(29, 35, 43, 255));
+   const theme::Colors& colors = theme::colors();
+   draw->AddRectFilled(pos, point({_settings.bed.x, 0}), theme::color(colors.app_background));
    for (float x = 10; x < _settings.bed.x; x += 10)
    {
-      draw->AddLine(point({x, 0}), point({x, _settings.bed.y}), IM_COL32(56, 65, 75, 255));
+      draw->AddLine(point({x, 0}), point({x, _settings.bed.y}), theme::color(colors.border));
    }
    for (float y = 10; y < _settings.bed.y; y += 10)
    {
-      draw->AddLine(point({0, y}), point({_settings.bed.x, y}), IM_COL32(56, 65, 75, 255));
+      draw->AddLine(point({0, y}), point({_settings.bed.x, y}), theme::color(colors.border));
    }
    for (std::size_t i = 0; i < _parts.size(); ++i)
    {
@@ -282,10 +284,10 @@ void PrintDialog::preview()
          continue;
       }
       const auto a = point(p.offset + glm::vec2(0, p.size.y)), b = point(p.offset + glm::vec2(p.size.x, 0));
-      draw->AddRectFilled(a, b, IM_COL32(44, 119, 153, 255));
-      draw->AddRect(a, b, IM_COL32(129, 208, 235, 255));
+      draw->AddRectFilled(a, b, theme::color(colors.accent_soft));
+      draw->AddRect(a, b, theme::color(colors.accent));
       const auto number = std::to_string(i + 1);
-      draw->AddText(a, IM_COL32_WHITE, number.c_str());
+      draw->AddText(a, theme::color(colors.text), number.c_str());
    }
    ImGui::Dummy({side, side});
    ImGui::SameLine();

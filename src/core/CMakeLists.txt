@@ -55,6 +55,7 @@ add_library(
     mesh.cpp
     filepaths.cpp
     filepaths.h
+    meshmetrics.h
     extrudemesh.cpp
     extrudemesh.h
     revolvemesh.cpp

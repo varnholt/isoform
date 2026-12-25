@@ -172,12 +172,12 @@ bool stepButton(const char* id, const ImVec2& pos, const ImVec2& size, bool up, 
    }
    ImDrawList* draw = ImGui::GetWindowDrawList();
    const ImVec2 max{pos.x + size.x, pos.y + size.y};
-   const ImVec4& fill = held ? theme::field_active : (hovered ? theme::field_hovered : theme::field_background);
+   const ImVec4& fill = held ? theme::colors().field_active : (hovered ? theme::colors().field_hovered : theme::colors().field_background);
    draw->AddRectFilled(pos, max, theme::color(fill), ImGui::GetStyle().FrameRounding, corner);
    const float half = ImGui::GetFrameHeight() * stepper_arrow_share * 0.5f;
    const ImVec2 center{(pos.x + max.x) * 0.5f, (pos.y + max.y) * 0.5f};
    const float tip = up ? -half * 0.5f : half * 0.5f;
-   const ImU32 ink = theme::color((hovered || held) ? theme::text : theme::text_dim);
+   const ImU32 ink = theme::color((hovered || held) ? theme::colors().text : theme::colors().text_dim);
    draw->AddTriangleFilled({center.x - half, center.y - tip}, {center.x + half, center.y - tip}, {center.x, center.y + tip}, ink);
    return clicked;
 }
@@ -245,13 +245,13 @@ ImVec4 modeColor(BooleanMode mode)
    switch (mode)
    {
       case BooleanMode::Union:
-         return theme::op_add;
+         return theme::colors().op_add;
       case BooleanMode::Subtract:
-         return theme::op_subtract;
+         return theme::colors().op_subtract;
       case BooleanMode::Intersect:
-         return theme::op_intersect;
+         return theme::colors().op_intersect;
    }
-   return theme::text;
+   return theme::colors().text;
 }
 
 const char* modeName(BooleanMode mode)
@@ -281,12 +281,12 @@ bool operationBadge(const char* id, BooleanMode mode, bool is_base)
    if (is_base)
    {
       // The base has nothing to combine with, so it shows a faint outline instead of a symbol.
-      draw->AddRect(top_left, bottom_right, theme::color(theme::text_faint, hovered ? 1.0f : 0.6f), theme::px(badge_rounding));
+      draw->AddRect(top_left, bottom_right, theme::color(theme::colors().text_faint, hovered ? 1.0f : 0.6f), theme::px(badge_rounding));
       return clicked;
    }
    const ImVec4 tint = modeColor(mode);
    draw->AddRectFilled(top_left, bottom_right, theme::color(tint, hovered ? 1.0f : 0.85f), theme::px(badge_rounding));
-   drawBadgeSymbol(draw, top_left, bottom_right, mode, IM_COL32(16, 18, 22, 255));
+   drawBadgeSymbol(draw, top_left, bottom_right, mode, theme::color(theme::colors().badge_symbol));
    return clicked;
 }
 
@@ -355,7 +355,7 @@ void rowLabel(const char* label)
    const float label_width = std::clamp(available * label_share, theme::px(min_label_width), theme::px(max_label_width));
    const float start = ImGui::GetCursorPosX();
    ImGui::AlignTextToFramePadding();
-   ImGui::PushStyleColor(ImGuiCol_Text, theme::text_dim);
+   ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().text_dim);
    ImGui::TextUnformatted(label);
    ImGui::PopStyleColor();
    if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip) && (ImGui::CalcTextSize(label).x > label_width))
@@ -498,9 +498,9 @@ bool toolButton(const char* icon, bool active, const char* tooltip_text)
 {
    if (active)
    {
-      ImGui::PushStyleColor(ImGuiCol_Button, theme::accent);
-      ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::accent_hovered);
-      ImGui::PushStyleColor(ImGuiCol_ButtonActive, theme::accent_active);
+      ImGui::PushStyleColor(ImGuiCol_Button, theme::colors().accent);
+      ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::colors().accent_hovered);
+      ImGui::PushStyleColor(ImGuiCol_ButtonActive, theme::colors().accent_active);
    }
    const float size = ImGui::GetFrameHeight();
    const bool clicked = ImGui::Button(icon, {size, size});

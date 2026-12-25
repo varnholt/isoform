@@ -225,15 +225,15 @@ private:
 
       ImDrawList& draw = *ImGui::GetWindowDrawList();
       const ImVec2 end{origin.x + size.x, origin.y + size.y};
-      draw.AddRectFilled(origin, end, theme::color(theme::field_background), theme::px(3.0f));
+      draw.AddRectFilled(origin, end, theme::color(theme::colors().field_background), theme::px(3.0f));
       const float label_step = tickStep(duration, width);
       for (float tick = 0.0f; tick <= duration + 1e-4f; tick += label_step)
       {
          const float x = x_of(tick);
-         draw.AddLine({x, end.y - theme::px(6.0f)}, {x, end.y}, theme::color(theme::text_faint));
+         draw.AddLine({x, end.y - theme::px(6.0f)}, {x, end.y}, theme::color(theme::colors().text_faint));
          char label[16];
          std::snprintf(label, sizeof(label), "%g", std::round(tick * 100.0f) / 100.0f);
-         draw.AddText({x + theme::px(2.0f), origin.y + theme::px(1.0f)}, theme::color(theme::text_faint), label);
+         draw.AddText({x + theme::px(2.0f), origin.y + theme::px(1.0f)}, theme::color(theme::colors().text_faint), label);
       }
       const int selected = context.document.primary();
       for (const AnimationTrack& track : animation.tracks)
@@ -245,7 +245,7 @@ private:
          for (const AnimationKey& key : track.keys)
          {
             const float x = x_of(key.time);
-            draw.AddLine({x, end.y - theme::px(10.0f)}, {x, end.y - theme::px(3.0f)}, theme::color(theme::text_dim, 0.6f));
+            draw.AddLine({x, end.y - theme::px(10.0f)}, {x, end.y - theme::px(3.0f)}, theme::color(theme::colors().text_dim, 0.6f));
          }
       }
       const float centre_y = origin.y + size.y * 0.62f;
@@ -253,10 +253,12 @@ private:
       {
          const float x = x_of(time);
          const float r = theme::px(key_size);
-         draw.AddQuadFilled({x, centre_y - r}, {x + r, centre_y}, {x, centre_y + r}, {x - r, centre_y}, theme::color(theme::warning));
+         draw.AddQuadFilled(
+            {x, centre_y - r}, {x + r, centre_y}, {x, centre_y + r}, {x - r, centre_y}, theme::color(theme::colors().warning)
+         );
       }
       const float now = x_of(_time);
-      draw.AddLine({now, origin.y}, {now, end.y}, theme::color(theme::accent_hovered), theme::px(2.0f));
+      draw.AddLine({now, origin.y}, {now, end.y}, theme::color(theme::colors().accent_hovered), theme::px(2.0f));
       return changed;
    }
 

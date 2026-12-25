@@ -42,7 +42,9 @@ void drawBox(
 )
 {
    ImDrawList* draw = ImGui::GetWindowDrawList();
-   draw->AddRectFilled({origin.x, origin.y}, {origin.x + size.x, origin.y + size.y}, theme::color(theme::app_background, dim_alpha));
+   draw->AddRectFilled(
+      {origin.x, origin.y}, {origin.x + size.x, origin.y + size.y}, theme::color(theme::colors().app_background, dim_alpha)
+   );
 
    const float padding = theme::px(box_padding);
    const bool has_detail = (detail != nullptr) && (detail[0] != '\0');
@@ -54,15 +56,15 @@ void drawBox(
    const float height = padding * 2.0f + text_height + theme::px(bar_gap) + theme::px(bar_height);
    const ImVec2 box_min{origin.x + (size.x - width) * 0.5f, origin.y + (size.y - height) * 0.5f};
    const ImVec2 box_max{box_min.x + width, box_min.y + height};
-   draw->AddRectFilled(box_min, box_max, theme::color(theme::raised_background, box_alpha), theme::px(box_rounding));
-   draw->AddRect(box_min, box_max, theme::color(theme::border, 1.0f), theme::px(box_rounding));
+   draw->AddRectFilled(box_min, box_max, theme::color(theme::colors().raised_background, box_alpha), theme::px(box_rounding));
+   draw->AddRect(box_min, box_max, theme::color(theme::colors().border, 1.0f), theme::px(box_rounding));
 
    const ImVec2 text_position{box_min.x + padding, box_min.y + padding};
-   draw->AddText(text_position, ImGui::GetColorU32(theme::text), text);
+   draw->AddText(text_position, ImGui::GetColorU32(theme::colors().text), text);
    if (has_detail)
    {
       draw->AddText(
-         {text_position.x, text_position.y + ImGui::GetTextLineHeightWithSpacing()}, ImGui::GetColorU32(theme::text_dim), detail
+         {text_position.x, text_position.y + ImGui::GetTextLineHeightWithSpacing()}, ImGui::GetColorU32(theme::colors().text_dim), detail
       );
    }
 
@@ -70,7 +72,7 @@ void drawBox(
    const ImVec2 track_max{box_max.x - padding, track_min.y + theme::px(bar_height)};
    const float track_width = track_max.x - track_min.x;
    const float rounding = theme::px(bar_height) * 0.5f;
-   draw->AddRectFilled(track_min, track_max, theme::color(theme::field_background, track_alpha), rounding);
+   draw->AddRectFilled(track_min, track_max, theme::color(theme::colors().field_background, track_alpha), rounding);
 
    float from = 0.0f;
    float to = 0.0f;
@@ -88,7 +90,7 @@ void drawBox(
    draw->AddRectFilled(
       {track_min.x + from * track_width, track_min.y},
       {track_min.x + to * track_width, track_max.y},
-      ImGui::GetColorU32(theme::accent),
+      ImGui::GetColorU32(theme::colors().accent),
       rounding
    );
 }
@@ -107,7 +109,7 @@ void buildoverlay::draw(const SceneBuildProgress& progress, const glm::vec2& ori
       std::snprintf(note, sizeof(note), "Draft view, full shader compiling...  %d s", static_cast<int>(progress.seconds));
       const float padding = theme::px(box_padding);
       ImGui::GetWindowDrawList()->AddText(
-         {origin.x + padding, origin.y + size.y - padding - ImGui::GetTextLineHeight()}, ImGui::GetColorU32(theme::text_dim), note
+         {origin.x + padding, origin.y + size.y - padding - ImGui::GetTextLineHeight()}, ImGui::GetColorU32(theme::colors().text_dim), note
       );
       return;
    }

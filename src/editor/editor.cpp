@@ -64,6 +64,7 @@ Editor::Editor() : _context{_document, _library, _settings, _commands, _log}
    const std::filesystem::path settings_path = settingsFolder() / settings_file;
    const bool first_start = !std::filesystem::exists(settings_path);
    _settings.load(settings_path);
+   _saved_appearance = _settings.appearance;
 
    for (const auto& message : _library.loadEmbedded())
    {
@@ -126,6 +127,16 @@ void Editor::saveSettings()
    _settings.save(settingsFolder() / settings_file);
 }
 
+void Editor::saveAppearanceIfChanged()
+{
+   // saved right away: the browser page is never closed in an orderly way, so it would never save on quitting
+   if (_settings.appearance != _saved_appearance)
+   {
+      _saved_appearance = _settings.appearance;
+      saveSettings();
+   }
+}
+
 bool Editor::shouldQuit() const
 {
    return _quit;
@@ -161,6 +172,7 @@ void Editor::frame()
       _pending_path = *recent;
       runOrAskToSave(PendingAction::OpenRecent);
    }
+   saveAppearanceIfChanged();
    // Length and angle fields step by the snap sizes while snapping is on, like the gizmo.
    const Settings& settings = _context.settings;
    widgets::setStepSnap(settings.snap_enabled ? StepSnap{settings.grid_snap_mm, settings.angle_snap_degrees} : StepSnap{});
@@ -239,7 +251,7 @@ void Editor::drawDockspace()
    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0);
    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
-   ImGui::PushStyleColor(ImGuiCol_WindowBg, theme::app_background);
+   ImGui::PushStyleColor(ImGuiCol_WindowBg, theme::colors().app_background);
    ImGui::Begin("##dockspace", nullptr, flags);
    ImGui::PopStyleColor();
    ImGui::PopStyleVar(3);

@@ -83,7 +83,7 @@ std::string refusalReason(const SceneObject& object, const NodeLibrary& library,
 
 void drawMissingType(const NodeInstance& instance)
 {
-   ImGui::PushStyleColor(ImGuiCol_Text, theme::warning);
+   ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().warning);
    ImGui::TextWrapped(
       ICON_FA_TRIANGLE_EXCLAMATION "  Node type \"%s\" is not in the library. Its values are kept as they are.", instance.type_id.c_str()
    );
@@ -258,8 +258,8 @@ void ModifyPanel::drawOperation(EditorContext& context, SceneObject& object)
       }
       const bool active = (mode == current);
       const ImVec4 tint = widgets::modeColor(mode);
-      ImGui::PushStyleColor(ImGuiCol_Button, active ? ImVec4{tint.x, tint.y, tint.z, mode_button_alpha} : theme::field_background);
-      ImGui::PushStyleColor(ImGuiCol_Text, active ? theme::text : theme::text_dim);
+      ImGui::PushStyleColor(ImGuiCol_Button, active ? ImVec4{tint.x, tint.y, tint.z, mode_button_alpha} : theme::colors().field_background);
+      ImGui::PushStyleColor(ImGuiCol_Text, active ? theme::colors().text : theme::colors().text_dim);
       const char* icon = (mode == BooleanMode::Union)
                             ? ICON_FA_CIRCLE_PLUS
                             : ((mode == BooleanMode::Subtract) ? ICON_FA_CIRCLE_MINUS : ICON_FA_CIRCLE_HALF_STROKE);
@@ -273,7 +273,7 @@ void ModifyPanel::drawOperation(EditorContext& context, SceneObject& object)
    }
    if (is_base)
    {
-      ImGui::PushStyleColor(ImGuiCol_Text, theme::text_dim);
+      ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().text_dim);
       ImGui::TextWrapped(ICON_FA_CIRCLE_INFO
                          "  This is the base of its group: the objects below it combine with it. "
                          "Its own operation counts once something is above it.");
@@ -416,7 +416,7 @@ void ModifyPanel::drawStack(EditorContext& context, SceneObject& object)
       else
       {
          NodeInstance& modifier = object.modifiers[static_cast<std::size_t>(index)];
-         ImGui::PushStyleColor(ImGuiCol_Text, modifier.enabled ? theme::warning : theme::text_faint);
+         ImGui::PushStyleColor(ImGuiCol_Text, modifier.enabled ? theme::colors().warning : theme::colors().text_faint);
          if (ImGui::Button(ICON_FA_LIGHTBULB, {row_height, row_height}))
          {
             modifier.enabled = !modifier.enabled;
@@ -426,14 +426,14 @@ void ModifyPanel::drawStack(EditorContext& context, SceneObject& object)
          widgets::tooltip(modifier.enabled ? "On: click to turn the modifier off" : "Off: click to turn the modifier on");
          ImGui::SameLine(0, 0);
          const NodeType* type = context.library.find(modifier.type_id);
-         modifiericons::drawIcon(modifiericons::glyphOf(type), modifier.enabled ? theme::text_dim : theme::text_faint);
+         modifiericons::drawIcon(modifiericons::glyphOf(type), modifier.enabled ? theme::colors().text_dim : theme::colors().text_faint);
          ImGui::SameLine(0, 0);
          ImGui::AlignTextToFramePadding();
-         ImGui::PushStyleColor(ImGuiCol_Text, modifier.enabled ? theme::text : theme::text_faint);
+         ImGui::PushStyleColor(ImGuiCol_Text, modifier.enabled ? theme::colors().text : theme::colors().text_faint);
          ImGui::TextUnformatted((type != nullptr) ? type->name.c_str() : modifier.type_id.c_str());
          ImGui::PopStyleColor();
          ImGui::SameLine(ImGui::GetContentRegionMax().x - row_height);
-         ImGui::PushStyleColor(ImGuiCol_Text, theme::text_dim);
+         ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().text_dim);
          if (ImGui::Button(ICON_FA_TRASH_CAN, {row_height, row_height}))
          {
             remove_index = index;
@@ -448,11 +448,11 @@ void ModifyPanel::drawStack(EditorContext& context, SceneObject& object)
          ImDrawList* draw = ImGui::GetWindowDrawList();
          const float bottom = row_start.y + row_height;
          const float right = row_start.x + ImGui::GetContentRegionAvail().x;
-         draw->AddLine({row_start.x, bottom}, {right, bottom}, theme::color(theme::accent), theme::px(lift_line_thickness));
+         draw->AddLine({row_start.x, bottom}, {right, bottom}, theme::color(theme::colors().accent), theme::px(lift_line_thickness));
          const char* label = "3D above / 2D below";
          const ImVec2 size = ImGui::CalcTextSize(label);
          const ImVec2 at{right - size.x - row_height - ImGui::GetStyle().ItemSpacing.x, bottom - size.y};
-         draw->AddText(at, theme::color(theme::accent), label);
+         draw->AddText(at, theme::color(theme::colors().accent), label);
       }
       ImGui::SetCursorScreenPos({row_start.x, row_start.y + row_height});
       ImGui::Dummy({0, 0});
@@ -756,7 +756,10 @@ void ModifyPanel::drawMaterial(EditorContext& context, SceneObject& object)
 
    if (layers.empty())
    {
-      ImGui::TextDisabled("Default grey. Add a layer, or drag a material from the Materials panel onto the shape.");
+      // wrapped: the panel is often narrower than the sentence
+      ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+      ImGui::TextWrapped("Default grey. Add a layer, or drag a material from the Materials panel onto the shape.");
+      ImGui::PopStyleColor();
       return;
    }
 
@@ -1022,9 +1025,9 @@ void ModifyPanel::drawStackProblem(EditorContext& context, const SceneObject& ob
    {
       return;
    }
-   ImGui::PushStyleColor(ImGuiCol_ChildBg, theme::color(theme::danger, problem_banner_alpha));
+   ImGui::PushStyleColor(ImGuiCol_ChildBg, theme::color(theme::colors().danger, problem_banner_alpha));
    ImGui::BeginChild("##stack_problem", {0, 0}, ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
-   ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32_WHITE);
+   ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().text_on_fill);
    ImGui::TextWrapped(ICON_FA_TRIANGLE_EXCLAMATION "  %s", problem.c_str());
    ImGui::PopStyleColor();
    ImGui::EndChild();

@@ -36,6 +36,10 @@ struct RetopologyResult
    bool constrained = false;
    int segments = 0;
    void combine(PolygonMesh sampled);
+
+   /// \brief returns the parts for an export: the sampled surface (if any) as the retopologized object `id`, then the
+   /// profile parts.
+   std::vector<std::pair<int, PolygonMesh>> parts(int id) const;
 };
 
 /// \brief the sampled part of a retopology, ready to reduce on any thread.

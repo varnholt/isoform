@@ -88,6 +88,7 @@ private:
 
    void drawDockspace();
    void drawExtensionPanels();
+   void saveAppearanceIfChanged();
    void handleToolShortcuts();
    void buildDefaultLayout(unsigned int dockspace_id);
    void drawUnsavedChangesPrompt();
@@ -106,6 +107,7 @@ private:
    void reloadSceneIfChanged();
 
    Settings _settings;
+   Appearance _saved_appearance;  //!< as last written to the settings file
    NodeLibrary _library;
    Document _document;
    CommandQueue _commands;

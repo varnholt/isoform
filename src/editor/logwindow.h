@@ -23,9 +23,6 @@ public:
    /// \brief draws the window when it is open.
    void draw();
 
-   /// \brief returns the number of errors so far.
-   int errorCount() const;
-
 private:
    struct Entry
    {
@@ -35,7 +32,6 @@ private:
 
    std::vector<Entry> _entries;
    bool _open = false;
-   int _error_count = 0;
 };
 
 #endif  // LOGWINDOW_H

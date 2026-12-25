@@ -46,7 +46,7 @@ void lighticons::draw(EditorContext& context, const OrbitCamera& camera, const g
          continue;
       }
       const bool selected = context.document.isSelected(light->id);
-      const ImU32 color = theme::color(selected ? theme::accent : theme::warning);
+      const ImU32 color = theme::color(selected ? theme::colors().accent : theme::colors().warning);
       const char* icon = (light->light.type == LightType::Directional) ? ICON_FA_SUN
                          : (light->light.type == LightType::Point)     ? ICON_FA_LIGHTBULB
                                                                        : ICON_FA_BULLSEYE;
@@ -58,7 +58,7 @@ void lighticons::draw(EditorContext& context, const OrbitCamera& camera, const g
          ImVec2 end;
          if (project(position + direction * length, end))
          {
-            draw->AddLine(at, end, theme::color(theme::warning, 0.7f), theme::px(1.5f));
+            draw->AddLine(at, end, theme::color(theme::colors().warning, 0.7f), theme::px(1.5f));
             draw->AddCircleFilled(end, theme::px(2.5f), color);
          }
          if (light->light.type == LightType::Spot)
@@ -73,14 +73,14 @@ void lighticons::draw(EditorContext& context, const OrbitCamera& camera, const g
                const glm::vec3 point = position + direction * length + around * std::tan(spread) * length;
                if (project(point, edge))
                {
-                  draw->AddLine(at, edge, theme::color(theme::warning, 0.25f), theme::px(1.0f));
+                  draw->AddLine(at, edge, theme::color(theme::colors().warning, 0.25f), theme::px(1.0f));
                }
             }
          }
       }
       else
       {
-         draw->AddCircle(at, theme::px(9.0f), theme::color(theme::warning, 0.35f), 0, theme::px(1.0f));
+         draw->AddCircle(at, theme::px(9.0f), theme::color(theme::colors().warning, 0.35f), 0, theme::px(1.0f));
       }
 
       ImGui::SetCursorScreenPos({at.x - half_size * 0.5f, at.y - half_size * 0.5f});
@@ -107,11 +107,17 @@ void lighticons::draw(EditorContext& context, const OrbitCamera& camera, const g
       const float icon_size = ImGui::GetFontSize() * 1.7f;
       const ImVec2 text_size = font->CalcTextSizeA(icon_size, FLT_MAX, 0.0f, icon);
       draw->AddText(
-         font, icon_size, {at.x - text_size.x * 0.5f, at.y - text_size.y * 0.5f}, hovered || selected ? IM_COL32_WHITE : color, icon
+         font,
+         icon_size,
+         {at.x - text_size.x * 0.5f, at.y - text_size.y * 0.5f},
+         hovered || selected ? theme::color(theme::colors().text) : color,
+         icon
       );
       if (selected || hovered)
       {
-         draw->AddText({at.x + half_size * 0.6f, at.y - ImGui::GetTextLineHeight() * 0.5f}, theme::color(theme::text), light->name.c_str());
+         draw->AddText(
+            {at.x + half_size * 0.6f, at.y - ImGui::GetTextLineHeight() * 0.5f}, theme::color(theme::colors().text), light->name.c_str()
+         );
       }
       ImGui::PopID();
    }

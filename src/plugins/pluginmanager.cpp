@@ -201,11 +201,6 @@ void PluginManager::drawPanel(const PluginPanelEntry& panel, IsoformUi* ui, Isof
    panel.draw(panel.user_data, ui, &scene);
 }
 
-const IsoformHostApi& PluginManager::hostApi() const
-{
-   return _api;
-}
-
 void PluginManager::log(void* host, const char* message)
 {
    auto* manager = static_cast<PluginManager*>(host);

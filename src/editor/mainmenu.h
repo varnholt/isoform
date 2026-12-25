@@ -17,6 +17,7 @@ public:
 private:
    void item(EditorContext& context, Command command, bool selected = false, bool enabled = true);
    void createMenu(EditorContext& context);
+   void appearanceMenu(EditorContext& context);
 };
 
 #endif  // MAINMENU_H

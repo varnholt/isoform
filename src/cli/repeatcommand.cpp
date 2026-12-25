@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "cli/offscreencontext.h"
+#include "cli/pointtext.h"
 #include "core/scenejson.h"
 #include "core/shadergenerator.h"
 #include "gpu/surfacesampler.h"
@@ -17,22 +18,16 @@ namespace
 constexpr int exit_problems = 1;
 constexpr int exit_usage = 2;
 
+// a stroke needs a start and an end
 bool parseStroke(const std::string& text, std::vector<glm::vec3>& points)
 {
-   std::istringstream list(text);
-   std::string item;
-   while (std::getline(list, item, ';'))
+   auto parsed = parsePointList(text);
+   if (!parsed || (parsed->size() < 2))
    {
-      glm::vec3 point{0.0f};
-      char comma = 0;
-      std::istringstream fields(item);
-      if (!(fields >> point.x >> comma >> point.y >> comma >> point.z))
-      {
-         return false;
-      }
-      points.push_back(point);
+      return false;
    }
-   return points.size() >= 2;
+   points = std::move(*parsed);
+   return true;
 }
 
 /// the surface normal at each stroke point, measured on the scene without the part (the copies stand on the rest)

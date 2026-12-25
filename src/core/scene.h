@@ -192,6 +192,9 @@ public:
    /// \brief returns the group containing the object, or nullptr for the root or an unknown id.
    SceneObject* parentOf(int id);
 
+   /// \brief returns the objects from the root down to the object with this id; empty for an unknown id.
+   std::vector<const SceneObject*> pathTo(int id) const;
+
    /// \brief returns the object's matrix from its own space to world space.
    glm::mat4 worldMatrix(int id) const;
 

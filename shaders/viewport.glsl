@@ -15,6 +15,11 @@ uniform mat4 u_inverse_view_projection;
 uniform vec2 u_resolution;
 uniform int u_show_grid;
 uniform float u_grid_spacing;
+// the editor's backdrop and grid follow its colour theme (see ViewportColors); renders keep the defaults
+uniform vec3 u_backdrop_below;
+uniform vec3 u_backdrop_above;
+uniform vec3 u_grid_minor_color;
+uniform vec3 u_grid_major_color;
 uniform int u_selected_id;
 uniform int u_tint_selected;  // 1: the selected object is tinted; 0 keeps its colours, e.g. a sculpt's mask and paint
 uniform int u_hovered_id;
@@ -158,8 +163,6 @@ const int MATCAP_GLASS_LAYERS = 3;  // glass surfaces a MatCap ray passes; the o
 const vec3 SHADING_FAILURE_COLOR = vec3(1.0, 0.0, 1.0);  // marks the pixels counted in shading_failures
 
 const float GRID_MAJOR_EVERY = 10.0;
-const vec3 GRID_MINOR_COLOR = vec3(0.55, 0.57, 0.62);
-const vec3 GRID_MAJOR_COLOR = vec3(0.68, 0.7, 0.75);
 const float GRID_MINOR_OPACITY = 0.22;
 const float GRID_MAJOR_OPACITY = 0.6;
 const vec3 AXIS_X_COLOR = vec3(0.86, 0.26, 0.26);
@@ -337,11 +340,17 @@ bool reusedBackground(vec2 fragment, out vec3 color)
 }
 #endif
 
+// the backdrop behind the model, in linear colour
+vec3 viewportBackdrop(vec3 rd)
+{
+   return backdrop(rd, u_backdrop_below, u_backdrop_above);
+}
+
 // blends the grid over a display colour
 vec3 drawGrid(vec3 color, GridCoverage coverage)
 {
-   color = mix(color, GRID_MINOR_COLOR, coverage.minor);
-   color = mix(color, GRID_MAJOR_COLOR, coverage.major);
+   color = mix(color, u_grid_minor_color, coverage.minor);
+   color = mix(color, u_grid_major_color, coverage.major);
    color = mix(color, AXIS_X_COLOR, coverage.axis_x);
    color = mix(color, AXIS_Y_COLOR, coverage.axis_y);
    return color;
@@ -462,7 +471,7 @@ void main()
 #else
          float see_through;
          color = matcapSeeThrough(ro, rd, t, t_max, n, surface, see_through);
-         color += see_through * toDisplay(background(rd));
+         color += see_through * toDisplay(viewportBackdrop(rd));
          behind = vec3(see_through);
 #endif
          if (tinted && (u_matcap_tint == 0))
@@ -477,7 +486,7 @@ void main()
 #else
          lit = shadeHit(ro, rd, t, t_max, n, surface, behind, u_draft != 0);
 #endif
-         color = toDisplay(lit + behind * background(rd));
+         color = toDisplay(lit + behind * viewportBackdrop(rd));
       }
       if (t_ground >= t)
       {
@@ -500,7 +509,7 @@ void main()
    }
    else
    {
-      color = toDisplay(background(rd));
+      color = toDisplay(viewportBackdrop(rd));
    }
 
    // the grid shows where the ground is nearer than the model, so the model hides it and it shows through below Z = 0

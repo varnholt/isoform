@@ -3,9 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <fstream>
 #include <glm/glm.hpp>
-#include <sstream>
 #include "editor/filedialog.h"
 #ifdef HAVE_ASSET_MODULE
 #include "asset/assetexport.h"
@@ -196,46 +194,8 @@ void RetopologyPanel::save(EditorContext& context)
       _status = "A matching MTL already exists. Choose a new name.";
       return;
    }
-   std::ostringstream data;
-   data << "mtllib " << mtl.filename().string() << "\n";
-   ObjWriter writer;
-   std::vector<int> ids;
-   auto append = [&](int id, PolygonMesh copy)
-   {
-      ids.push_back(id);
-      return writer.append(data, copy, glm::mat4(1), id, context.document.scene().find(id)->name, true);
-   };
-   if (_result.sampledFaces)
-   {
-      auto sampled = *_result.mesh;
-      sampled.positions.resize(_result.sampledVertices);
-      sampled.faces.resize(_result.sampledFaces);
-      if (!append(_id, std::move(sampled)))
-      {
-         _status = "Could not encode the sampled mesh.";
-         return;
-      }
-   }
-   for (const auto& part : _result.profiles)
-   {
-      if (!append(part.first, part.second))
-      {
-         _status = "Could not encode profile geometry.";
-         return;
-      }
-   }
-   std::ofstream material(mtl);
-   writePartMaterials(material, context.document.scene(), context.library, ids);
-   material.close();
-   if (!material)
-   {
-      _status = "Could not save MTL.";
-      return;
-   }
-   std::ofstream file(*path);
-   file << data.str();
-   file.close();
-   _status = file ? "Saved OBJ and MTL." : "Could not save OBJ.";
+   const auto saved = saveObjWithMaterials(*path, context.document.scene(), context.library, _result.parts(_id));
+   _status = saved ? "Saved OBJ and MTL." : saved.error();
 }
 
 void RetopologyPanel::exportAsset(EditorContext& context)

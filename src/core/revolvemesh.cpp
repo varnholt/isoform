@@ -1,6 +1,7 @@
 #include "core/revolvemesh.h"
 #include <algorithm>
 #include <cmath>
+#include <fstream>
 #include <glm/glm.hpp>
 #include <iomanip>
 #include <map>
@@ -702,6 +703,45 @@ writeRevolvedParts(std::ostream& out, Scene& scene, const std::vector<int>& ids,
       return std::unexpected("Could not write OBJ");
    }
    return total;
+}
+
+std::expected<void, std::string> saveObjWithMaterials(
+   const std::filesystem::path& path,
+   const Scene& scene,
+   const NodeLibrary& library,
+   std::vector<std::pair<int, PolygonMesh>> parts
+)
+{
+   auto mtl = path;
+   mtl.replace_extension(".mtl");
+   std::ostringstream data;
+   data << "mtllib " << mtl.filename().string() << "\n";
+   ObjWriter writer;
+   std::vector<int> ids;
+   for (auto& [id, mesh] : parts)
+   {
+      const std::string name = scene.find(id)->name;
+      if (!writer.append(data, mesh, glm::mat4(1), id, name, true))
+      {
+         return std::unexpected("Could not encode " + name + ".");
+      }
+      ids.push_back(id);
+   }
+   std::ofstream materials(mtl);
+   writePartMaterials(materials, scene, library, ids);
+   materials.close();
+   if (!materials)
+   {
+      return std::unexpected("Could not write " + mtl.string() + ".");
+   }
+   std::ofstream file(path);
+   file << data.str();
+   file.close();
+   if (!file)
+   {
+      return std::unexpected("Could not write " + path.string() + ".");
+   }
+   return {};
 }
 
 void writePartMaterials(std::ostream& out, const Scene& scene, const NodeLibrary& library, const std::vector<int>& ids)

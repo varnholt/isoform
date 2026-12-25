@@ -4,9 +4,32 @@
 #include <cstdlib>
 #include <fstream>
 #include <nlohmann/json.hpp>
+#include <optional>
+#include <sstream>
 
 #include "core/filepaths.h"
 #include "core/matcaps.h"
+
+#ifdef __EMSCRIPTEN__
+#include <emscripten/emscripten.h>
+#endif
+
+#ifdef __EMSCRIPTEN__
+// The page's file system is lost on every reload, so the browser build keeps the settings in local storage too.
+// clang-format off
+EM_JS(char*, readStoredSettings, (), {
+   const text = localStorage.getItem('isoform.settings');
+   return text ? stringToNewUTF8(text) : 0;
+});
+EM_JS(void, storeSettings, (const char* text), {
+   try {
+      localStorage.setItem('isoform.settings', UTF8ToString(text));
+   } catch (error) {
+      // storage full or blocked: only the preferences are lost
+   }
+});
+// clang-format on
+#endif
 
 namespace
 {
@@ -29,6 +52,42 @@ DisplayUnit unitFromName(const std::string& name)
    return DisplayUnit::Millimetre;
 }
 
+std::optional<std::string> readSettingsText(const std::filesystem::path& path)
+{
+   if (std::ifstream file(path); file)
+   {
+      std::stringstream text;
+      text << file.rdbuf();
+      return text.str();
+   }
+#ifdef __EMSCRIPTEN__
+   if (char* stored = readStoredSettings())
+   {
+      std::string text = stored;
+      std::free(stored);
+      return text;
+   }
+#endif
+   return std::nullopt;
+}
+
+void writeSettingsText(const std::filesystem::path& path, const std::string& text)
+{
+   std::ofstream file(path);
+   file << text;
+#ifdef __EMSCRIPTEN__
+   storeSettings(text.c_str());
+#endif
+}
+
+Appearance appearanceFromJson(const nlohmann::json& json)
+{
+   Appearance appearance;
+   appearance.theme = themeModeFromName(json.value("theme", std::string())).value_or(appearance.theme);
+   appearance.interface_scale = nearestInterfaceScale(json.value("interface_scale", appearance.interface_scale));
+   appearance.accent = accentColorFromName(json.value("accent_color", std::string())).value_or(appearance.accent);
+   return appearance;
+}
 }  // namespace
 
 void Settings::addRecentFile(const std::filesystem::path& path)
@@ -43,12 +102,12 @@ void Settings::addRecentFile(const std::filesystem::path& path)
 
 void Settings::load(const std::filesystem::path& path)
 {
-   std::ifstream file(path);
-   if (!file)
+   const std::optional<std::string> text = readSettingsText(path);
+   if (!text)
    {
       return;
    }
-   const nlohmann::json json = nlohmann::json::parse(file, nullptr, false);
+   const nlohmann::json json = nlohmann::json::parse(*text, nullptr, false);
    if (!json.is_object())
    {
       return;
@@ -77,6 +136,7 @@ void Settings::load(const std::filesystem::path& path)
    print_min_wall_mm = json.value("print_min_wall_mm", print_min_wall_mm);
    print_overhang_degrees = json.value("print_overhang_degrees", print_overhang_degrees);
    grid_spacing_mm = json.value("grid_spacing_mm", grid_spacing_mm);
+   appearance = appearanceFromJson(json);
    window_width = json.value("window_width", window_width);
    window_height = json.value("window_height", window_height);
    window_maximized = json.value("window_maximized", window_maximized);
@@ -115,6 +175,9 @@ void Settings::save(const std::filesystem::path& path) const
    json["print_min_wall_mm"] = print_min_wall_mm;
    json["print_overhang_degrees"] = print_overhang_degrees;
    json["grid_spacing_mm"] = grid_spacing_mm;
+   json["theme"] = themeModeName(appearance.theme);
+   json["interface_scale"] = appearance.interface_scale;
+   json["accent_color"] = accentColorName(appearance.accent);
    json["window_width"] = window_width;
    json["window_height"] = window_height;
    json["window_maximized"] = window_maximized;
@@ -123,8 +186,7 @@ void Settings::save(const std::filesystem::path& path) const
    {
       json["recent_files"].push_back(pathToUtf8(recent));
    }
-   std::ofstream file(path);
-   file << json.dump(3) << '\n';
+   writeSettingsText(path, json.dump(3) + '\n');
 }
 
 std::filesystem::path settingsFolder()
