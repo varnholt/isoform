@@ -31,76 +31,6 @@ constexpr auto matrix_size = 16;
 constexpr auto short_precision = 6;                        // digits tried first, so typical values stay readable
 constexpr auto full_precision = 9;                         // digits that always give back the same float
 constexpr auto standard_category = "Standard Primitives";  // the shapes every viewport program can show
-// the cost view's counters (COST_VIEW, see ViewportSettings::cost_stage)
-constexpr auto cost_declarations =
-   "#ifdef COST_VIEW\n"
-   "int cost_stage = 0;  // what map() is evaluated for: 0 view ray, 1 shadow, 2 normal and occlusion, 3 glass\n"
-   "uint cost_calls[4] = uint[4](0u, 0u, 0u, 0u);\n"
-   "uint cost_parts[4] = uint[4](0u, 0u, 0u, 0u);  // parts computed, by the same kinds\n"
-   "bool cost_sampled = false;  // this pixel adds its parts to cost_per_part\n"
-   "// for object id i: [2i] how often it was computed, [2i + 1] the GPU clock ticks it took, in units of 2^COST_TIME_SHIFT\n"
-   "#ifndef ISOFORM_GL41\n"
-   "layout(std430, binding = 3) buffer CostPerPart\n{\n   uint cost_per_part[];\n};\n"
-   "#endif\n"
-   "const int COST_TIME_SHIFT = 6;\n"
-   "#endif\n\n";
-
-// mapSurface() walks the same distance functions as map() with surface_tracking set: every shape records where it
-// was evaluated, and every group folds its members' records with the weights of their operations. The looks are only
-// computed afterwards, for the few shapes whose weight is left. A tree of whole surfaces, one per object, made the
-// viewport program of a big scene several times larger and slower to build.
-// A shape's record: its object id, its look function and where that reads its values, its weight, the point its look
-// sees and its own distance (material layers use it).
-constexpr auto surface_tracking_code = R"(const int SURFACE_SLOTS = 8;
-bool surface_tracking = false;
-int surface_slot_count = 0;
-int surface_slot_id[SURFACE_SLOTS];
-int surface_slot_look[SURFACE_SLOTS];
-int surface_slot_look_base[SURFACE_SLOTS];
-float surface_slot_weight[SURFACE_SLOTS];
-vec3 surface_slot_point[SURFACE_SLOTS];
-float surface_slot_shape[SURFACE_SLOTS];
-float surface_id = -1.0;  // the pick id of what was evaluated last
-
-void trackShape(int id, int look, int look_base, vec3 q, float shape_d)
-{
-   surface_id = float(id);
-   // more shapes than slots at one point is not expected; the last one is overwritten
-   int i = min(surface_slot_count, SURFACE_SLOTS - 1);
-   surface_slot_id[i] = id;
-   surface_slot_look[i] = look;
-   surface_slot_look_base[i] = look_base;
-   surface_slot_weight[i] = 1.0;
-   surface_slot_point[i] = q;
-   surface_slot_shape[i] = shape_d;
-   surface_slot_count = i + 1;
-}
-
-// folds a member (records from start on, distance b) into what came before it (records from first on, distance a):
-// the member's look shows by weight w; the id follows the closer surface, so clicking a cut face selects the cutter
-float trackMember(int first, int start, float a, float b, float w, float id_a)
-{
-   float id = (abs(b) < abs(a)) ? surface_id : id_a;
-   int n = first;
-   for (int i = first; i < surface_slot_count; i++)
-   {
-      float weight = surface_slot_weight[i] * ((i < start) ? (1.0 - w) : w);
-      if (weight > 0.0)
-      {
-         surface_slot_id[n] = surface_slot_id[i];
-         surface_slot_look[n] = surface_slot_look[i];
-         surface_slot_look_base[n] = surface_slot_look_base[i];
-         surface_slot_weight[n] = weight;
-         surface_slot_point[n] = surface_slot_point[i];
-         surface_slot_shape[n] = surface_slot_shape[i];
-         n++;
-      }
-   }
-   surface_slot_count = n;
-   return id;
-}
-
-)";
 
 // with COST_VIEW defined, map() counts its evaluations per pixel for the viewport's cost view
 constexpr auto cost_count = "#ifdef COST_VIEW\n   cost_calls[cost_stage]++;\n#endif\n";
@@ -457,7 +387,15 @@ bool SceneCodeBuilder::costLive() const
 
 std::string SceneCodeBuilder::preludeCode() const
 {
-   std::string code = std::string(costLive() ? cost_declarations : "") + surface_tracking_code;
+   // the cost view's counters (COST_VIEW, see ViewportSettings::cost_stage)
+   std::string code = costLive() ? embeddedText("shaders/costcounters.glsl") : std::string();
+   // mapSurface() walks the same distance functions as map() with surface_tracking set: every shape records where it
+   // was evaluated, and every group folds its members' records with the weights of their operations. The looks are only
+   // computed afterwards, for the few shapes whose weight is left. A tree of whole surfaces, one per object, made the
+   // viewport program of a big scene several times larger and slower to build.
+   // A shape's record: its object id, its look function and where that reads its values, its weight, the point its look
+   // sees and its own distance (material layers use it).
+   code += embeddedText("shaders/surfacetracking.glsl");
 
    if ((_bounds != nullptr) || (_binding == ParameterBinding::Live))
    {
