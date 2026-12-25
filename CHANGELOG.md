@@ -9,6 +9,9 @@
   (85 % to 200 %) and the accent colour. The choice is remembered, also in the
   browser page. The viewport's backdrop and grid follow the theme; renders and
   exports (STL, glTF, OBJ, Shadertoy) look the same whatever the theme.
+- Edit > Select All (Ctrl+A) selects every visible top-level object, so the
+  whole model can be moved, rotated or scaled at once without Ctrl+clicking
+  each part.
 - Panning works without a middle mouse button, for laptop touchpads: drag the
   round handle under the view cube, hold Shift and drag with the left button,
   swipe sideways with two fingers, or hold Shift and scroll.
