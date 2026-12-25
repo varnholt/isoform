@@ -15,6 +15,8 @@ add_library(
     gl.h
     glportable.cpp
     glportable.h
+    glsl410.cpp
+    glsl410.h
     glversion.cpp
     glversion.h
     gpufence.cpp
@@ -44,8 +46,11 @@ add_library(
     shaderprogram.h
     skeletonfit.cpp
     skeletonfit.h
+    storagelayout.h
     surfacesampler.cpp
     surfacesampler.h
+    texturepixels.cpp
+    texturepixels.h
     viewportcolors.h
     viewportrenderer.cpp
     viewportrenderer.h

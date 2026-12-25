@@ -200,7 +200,7 @@ void Editor::frame()
    if (_maximized)
    {
       const ImGuiViewport* main = ImGui::GetMainViewport();
-      const float top = Toolbar::height();
+      const float top = _toolbar.height();
       ImGui::SetNextWindowPos({main->WorkPos.x, main->WorkPos.y + top});
       ImGui::SetNextWindowSize({main->WorkSize.x, main->WorkSize.y - top - StatusBar::height()});
    }
@@ -214,7 +214,7 @@ void Editor::frame()
          _focus_panel = nullptr;
       }
    }
-   _shadertoy_dialog.draw(_context);
+   _shadertoy_dialog.draw(_context, _toolbar.height());
    _stl_dialog.draw(_context, _sampler);
    _retopology.draw(_context, _sampler);
    _print_dialog.draw(_context, _sampler);
@@ -241,7 +241,7 @@ void Editor::frame()
 void Editor::drawDockspace()
 {
    const ImGuiViewport* main = ImGui::GetMainViewport();
-   const float top = Toolbar::height();
+   const float top = _toolbar.height();
    ImGui::SetNextWindowPos({main->WorkPos.x, main->WorkPos.y + top});
    ImGui::SetNextWindowSize({main->WorkSize.x, main->WorkSize.y - top - StatusBar::height()});
    ImGui::SetNextWindowViewport(main->ID);
@@ -417,6 +417,7 @@ void Editor::handleShortcuts()
       {ImGuiKey_G, true, false, false, Command::Group},
       {ImGuiKey_G, true, true, false, Command::Ungroup},
       {ImGuiKey_D, true, false, false, Command::Duplicate},
+      {ImGuiKey_A, true, false, false, Command::SelectAll},
       {ImGuiKey_Delete, false, false, false, Command::Delete},
       {ImGuiKey_Q, false, false, false, Command::ToolSelect},
       {ImGuiKey_W, false, false, false, Command::ToolMove},
@@ -494,6 +495,9 @@ void Editor::run(Command command)
          break;
       case Command::Delete:
          scenecommands::deleteSelection(_document);
+         break;
+      case Command::SelectAll:
+         _document.selectAll();
          break;
       case Command::SelectNone:
          _document.select(-1);
