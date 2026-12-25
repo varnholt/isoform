@@ -72,7 +72,7 @@ const char* const usage_text = R"(usage:
     --spacing mm apart, --scale their size as a share of the part, --end-scale the last one's size as a share of the
     first, --lift mm off the surface. Each copy stands on the surface and turns along the stroke (--keep-rotation keeps
     the part's own turn). The copies go into a new group; --subtract carves them out.
-  isoform_cli retopology <scene> --part <id> --out <file.obj> [--method fast|shape|adaptive|quadflow] [--resolution 0.5]
+  isoform_cli retopology <scene> --part <id> --out <file.obj> [--method fast|shape|adaptive|quadflow|quads] [--resolution 0.5]
       [--budget 8000] [--segments 32] [--error 0.25] [--crease 40] [--passes 2] [--json]
     Runs the Retopology panel on a part or group and writes its polygons (sampled surface first, then profile parts).
     --resolution is the cell size, --error the local error in mm, --budget the runtime triangle ceiling.
@@ -179,7 +179,7 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
          auto& options = arguments.retopology;
          if (argument == "--method")
          {
-            static constexpr std::array<const char*, 4> methods = {"fast", "shape", "adaptive", "quadflow"};
+            static constexpr std::array<const char*, 5> methods = {"fast", "shape", "adaptive", "quadflow", "quads"};
             const auto found = std::ranges::find(methods, value);
             if (found == methods.end())
             {

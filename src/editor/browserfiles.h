@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <functional>
 #include <optional>
+#include <string_view>
 
 #include "editor/filedialog.h"
 
@@ -12,11 +13,15 @@
 /// handed to the browser as a download. Elsewhere these do nothing.
 namespace browserfiles
 {
-/// \brief shows the browser's file picker; the picked file arrives later through takePickedFile.
-void pickFile(FileKind kind);
+/// \brief the requester that receives scenes opened by the page itself, e.g. the scene kept from the last visit.
+inline constexpr std::string_view scene_requester = "scene";
 
-/// \brief the file picked for kind since the last call, already in the page's file system.
-std::optional<std::filesystem::path> takePickedFile(FileKind kind);
+/// \brief shows the browser's file picker; the picked file arrives later through takePickedFile(requester).
+void pickFile(FileKind kind, std::string_view requester);
+
+/// \brief the file picked for requester since the last call, already in the page's file system. A newer pick for the
+/// same requester replaces one that was not taken yet.
+std::optional<std::filesystem::path> takePickedFile(std::string_view requester);
 
 /// \brief the folder whose files are downloaded once written.
 std::filesystem::path downloadFolder();
@@ -28,9 +33,21 @@ void offerSavedFiles();
 /// \brief writes the open scene into the given folder and returns the file, or nothing when it could not be written.
 using SceneKeeper = std::function<std::optional<std::filesystem::path>(const std::filesystem::path& folder)>;
 
-/// \brief sets what the page calls when its graphics context is lost, so it can keep the scene in browser storage
-/// and bring it back after a reload (see web/shell.html).
+/// \brief sets how the open scene is written when the page keeps it in browser storage (see web/shell.html), so a
+/// reload, a new visit or a lost graphics context brings it back.
 void setSceneKeeper(SceneKeeper keeper);
+
+/// \brief identifies a state of the open scene: it changes with every edit, undo, New and Open.
+struct SceneVersion
+{
+   int generation = 0;
+   int revision = 0;
+   bool operator==(const SceneVersion&) const = default;
+};
+
+/// \brief keeps the open scene in browser storage once it has not changed for a moment; called once per frame. The
+/// scene the page starts with is not kept, so a visit without edits does not replace the work of an earlier one.
+void keepSceneWhenSettled(SceneVersion version);
 }  // namespace browserfiles
 
 #endif  // BROWSERFILES_H

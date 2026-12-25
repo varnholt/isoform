@@ -5,6 +5,11 @@ editor's overlay. The views use fixed cameras in model coordinates, so two expor
 model are always shown from exactly the same place.
 
     python tools/retopology_views.py deck.obj --out views/before --object 1_Steam_Deck
+
+The fixed views frame the Steam Deck example. For any other model pass --fit: the views then look at the
+model's bounding box from the top, front, side and at an angle, plus a close-up of the top centre.
+
+    python tools/retopology_views.py gameboy.obj --out views/after --fit
 """
 import argparse
 from pathlib import Path
@@ -21,6 +26,27 @@ VIEWS = {
     "right_grip": (62, 12, (128, -20, -20), 80),
     "left_grip": (-62, 12, (-128, -20, -20), 80),
 }
+
+
+# name: (yaw degrees around Z, pitch degrees, centre as a share of the box from its middle, window as a share of
+# the box's largest side)
+FIT_VIEWS = {
+    "fit_top": (0, 90, (0, 0, 0), 1.4),
+    "fit_front": (0, 8, (0, 0, 0), 1.4),
+    "fit_side": (90, 8, (0, 0, 0), 1.4),
+    "fit_angle": (35, 35, (0, 0, 0), 1.5),
+    "fit_close": (20, 60, (0, 0, 0.25), 0.4),
+}
+
+
+def fit_views(positions):
+    low, high = positions.min(axis=0), positions.max(axis=0)
+    middle, size = (low + high) / 2, high - low
+    largest = size.max()
+    return {
+        name: (yaw, pitch, tuple(middle + np.array(offset) * size), share * largest)
+        for name, (yaw, pitch, offset, share) in FIT_VIEWS.items()
+    }
 
 
 def read_obj(path, objects):
@@ -44,8 +70,8 @@ def camera(yaw, pitch):
     return right, up, toward
 
 
-def render(positions, polygons, view, width):
-    yaw, pitch, centre, extent = VIEWS[view]
+def render(positions, polygons, view, width, views=VIEWS):
+    yaw, pitch, centre, extent = views[view]
     right, up, toward = camera(yaw, pitch)
     height = width * 3 // 4
     scale = width / extent
@@ -102,13 +128,15 @@ def main():
     parser.add_argument("obj", type=Path)
     parser.add_argument("--out", type=Path, required=True, help="folder for the PNG views")
     parser.add_argument("--object", action="append", default=[], help="OBJ object names to draw, default all")
-    parser.add_argument("--views", default=",".join(VIEWS))
+    parser.add_argument("--fit", action="store_true", help="frame the views on the model instead of the Steam Deck")
+    parser.add_argument("--views", help="comma-separated view names, default all")
     parser.add_argument("--width", type=int, default=1400)
     args = parser.parse_args()
     positions, polygons = read_obj(args.obj, args.object)
     args.out.mkdir(parents=True, exist_ok=True)
-    for view in args.views.split(","):
-        render(positions, polygons, view, args.width).save(args.out / f"{view}.png")
+    views = fit_views(positions) if args.fit else VIEWS
+    for view in args.views.split(",") if args.views else views:
+        render(positions, polygons, view, args.width, views).save(args.out / f"{view}.png")
 
 
 if __name__ == "__main__":

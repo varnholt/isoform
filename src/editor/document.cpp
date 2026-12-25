@@ -119,6 +119,24 @@ void Document::selectAll()
    }
 }
 
+void Document::invertSelection()
+{
+   std::vector<int> inverted;
+   for (const SceneObject& object : _current.scene.root().children)
+   {
+      if (object.visible && !holdsSelection(object))
+      {
+         inverted.push_back(object.id);
+      }
+   }
+   _current.selection = std::move(inverted);
+}
+
+bool Document::holdsSelection(const SceneObject& object) const
+{
+   return isSelected(object.id) || std::ranges::any_of(object.children, [this](const SceneObject& child) { return holdsSelection(child); });
+}
+
 void Document::toggleSelected(int id)
 {
    if (isSelected(id))

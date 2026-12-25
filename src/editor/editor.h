@@ -43,6 +43,9 @@ public:
    /// \brief returns the preferences, e.g. for the window size.
    Settings& settings();
 
+   /// \brief returns the open scene with its file and history, for reading.
+   const Document& document() const;
+
    /// \brief builds one frame of the user interface.
    void frame();
 

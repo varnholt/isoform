@@ -4,6 +4,12 @@
 
 ### Features
 
+- Retopology has a new default method, Quad Remesh: it rebuilds the model as
+  evenly sized quads that follow its form and its hard edges, with edge loops
+  around openings, instead of reducing the sampled triangles. A whole Game Boy
+  at 8,000 triangles comes out about 95 % quads with almost no thin slivers,
+  in about a second instead of several minutes. Also on the command line
+  (`--method quads`) and for agents through the MCP server.
 - View > Appearance: a Light theme next to the dark one, or Follow system to
   match Windows, Linux or the browser's preference, plus the interface size
   (85 % to 200 %) and the accent colour. The choice is remembered, also in the
@@ -13,9 +19,26 @@
   rocky surfaces with fine grain on top of larger lumps. Scenes saved before
   keep their look (roughness 0.5). The noise example is now one rock with
   this kind of detail.
+- The browser page keeps the open scene in the browser's storage a moment
+  after every change and when the tab is closed. A reload or a later visit
+  opens it again and says so; "Start over" forgets it.
+
+### Fixes
+
+- In the browser page, "Load image..." for an image texture and "Browse..."
+  for reference images now load the picked picture. Before, only picked
+  scenes arrived.
+- In the browser page, Save on a scene that was opened from a file or an
+  example now downloads it. Before, it was written into the page and never
+  reached you. File > Open Recent is hidden in the browser, whose files are
+  gone after a reload.
+- The Help menu links to the online manual and to the browser version, and
+  shows the version number.
 - Edit > Select All (Ctrl+A) selects every visible top-level object, so the
   whole model can be moved, rotated or scaled at once without Ctrl+clicking
   each part.
+- Edit > Invert selection (Ctrl+I) selects the visible top-level objects
+  that were not selected.
 - Panning works without a middle mouse button, for laptop touchpads: drag the
   round handle under the view cube, hold Shift and drag with the left button,
   swipe sideways with two fingers, or hold Shift and scroll.
@@ -50,8 +73,15 @@
   upward). Measuring the moved part made Chrome drop the page's graphics. If
   the browser drops them anyway, the page now says so, keeps the scene and
   brings it back after a reload.
+- The bottom area opens on the Timeline instead of Plugins. Panels that
+  plugins add sit next to the Plugins panel instead of beside Modify, and the
+  example plugin's panel is called Object count so it is not mistaken for the
+  Scene list. The Plugins list no longer repeats "on" next to its checkbox.
+  The panel layout is reset once to the new default.
 - The shader progress box shows its status and its note on separate lines,
   and only mentions "the last version" when a model is actually shown.
+- Prepare print plates has its own icon (stacked boxes) instead of the
+  printer that STL for 3D printing uses.
 - The browser page waits for its service worker before it reloads itself on
   the first visit. Over a slow connection it could come back too early and
   never start.
@@ -64,6 +94,8 @@
   part of every group. In the browser the viewport shades only the first
   surface a ray meets, so its graphics program no longer crashes the browser's
   GPU process, and the scene now shows in the viewport instead of a black area.
+- The Timeline's hint no longer runs past the panel edge: when it does not
+  fit it ends in "..." and shows in full when the mouse rests on it.
 - The viewport's view menu (the [ Perspective ] label) uses the same words,
   icons and shortcuts as the View menu: "Grid" instead of "Show Grid", and
   Zoom Extents shows its Z shortcut.

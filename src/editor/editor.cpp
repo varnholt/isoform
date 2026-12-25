@@ -12,6 +12,7 @@
 
 #include "core/filepaths.h"
 #include "core/scenejson.h"
+#include "editor/browserfiles.h"
 #include "editor/defaultscene.h"
 #include "editor/filedialog.h"
 #include "editor/scenecommands.h"
@@ -137,6 +138,11 @@ void Editor::saveAppearanceIfChanged()
    }
 }
 
+const Document& Editor::document() const
+{
+   return _document;
+}
+
 bool Editor::shouldQuit() const
 {
    return _quit;
@@ -256,7 +262,7 @@ void Editor::drawDockspace()
    ImGui::PopStyleColor();
    ImGui::PopStyleVar(3);
    // The id names the layout version, so a changed set of panels gets its own default layout.
-   const ImGuiID dock_id = ImGui::GetID("main_dockspace_v3");
+   const ImGuiID dock_id = ImGui::GetID("main_dockspace_v4");
    if (_reset_layout || (ImGui::DockBuilderGetNode(dock_id) == nullptr))
    {
       buildDefaultLayout(dock_id);
@@ -388,6 +394,13 @@ void Editor::buildDefaultLayout(unsigned int dockspace_id)
       ImGui::DockBuilderDockWindow(panel.title.c_str(), node);
    }
    ImGui::DockBuilderFinish(dockspace_id);
+   // The last panel docked into a strip shows first; the bottom strip should open on the first one registered,
+   // the Timeline, not on Plugins.
+   const auto first_bottom = std::ranges::find(_extensions.panels(), DockSlot::Bottom, &PanelExtension::slot);
+   if (first_bottom != _extensions.panels().end())
+   {
+      _focus_panel = first_bottom->title.c_str();
+   }
 }
 
 void Editor::handleShortcuts()
@@ -418,6 +431,7 @@ void Editor::handleShortcuts()
       {ImGuiKey_G, true, true, false, Command::Ungroup},
       {ImGuiKey_D, true, false, false, Command::Duplicate},
       {ImGuiKey_A, true, false, false, Command::SelectAll},
+      {ImGuiKey_I, true, false, false, Command::InvertSelection},
       {ImGuiKey_Delete, false, false, false, Command::Delete},
       {ImGuiKey_Q, false, false, false, Command::ToolSelect},
       {ImGuiKey_W, false, false, false, Command::ToolMove},
@@ -498,6 +512,9 @@ void Editor::run(Command command)
          break;
       case Command::SelectAll:
          _document.selectAll();
+         break;
+      case Command::InvertSelection:
+         _document.invertSelection();
          break;
       case Command::SelectNone:
          _document.select(-1);
@@ -686,7 +703,7 @@ void Editor::openScene()
    {
       return;
    }
-   if (const auto path = askForFileToOpen(FileKind::Scene))
+   if (const auto path = askForFileToOpen(FileKind::Scene, browserfiles::scene_requester))
    {
       openScene(*path);
    }
@@ -742,7 +759,7 @@ void Editor::reloadSceneIfChanged()
 bool Editor::saveScene(bool choose_path)
 {
    std::filesystem::path path = _document.path();
-   if (choose_path || path.empty())
+   if (choose_path || !reachesUser(path))
    {
       if (!fileDialogsWork())
       {

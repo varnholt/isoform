@@ -500,7 +500,7 @@ def retopologize_part(
     scene_path: str,
     part_id: int,
     out_path: str,
-    method: str = "quadflow",
+    method: str = "quads",
     cell_size: float = 0.5,
     budget: int = 8000,
     local_error: float = 0.25,
@@ -510,7 +510,8 @@ def retopologize_part(
 ) -> dict:
     """Runs the editor's Retopology panel on a part or group and writes the quads and triangles to out_path (OBJ).
 
-    method: fast, shape, adaptive or quadflow (Quad Flow: quad-dominant, rows of quads along rims and creases).
+    method: quads (default: evenly sized quads along the form and its hard edges), or the older reductions fast,
+    shape, adaptive and quadflow. relaxation_passes are smoothing passes for quads.
     cell_size: mm between distance samples. budget: most runtime triangles (a quad counts as two).
     local_error: mm the reduced surface may move. The sampled surface is written first, then the profile parts.
     Returns quad, triangle and runtime triangle counts. Render out_path with tools/retopology_views.py to see it.

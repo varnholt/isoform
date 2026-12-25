@@ -35,7 +35,7 @@ In `isoform_plugin_load` it registers what it offers through `host`:
 |---|---|
 | `add_exporter` | an export format: "Export > label..." in the editor, `export --format id` on the command line. Its `write` callback gets the scene's triangle mesh (millimetres) and the file to write. |
 | `add_command` | a menu item, `menu_path` like `"Tools/Count objects"`; `run` gets the scene. |
-| `add_panel` | a dockable panel; `draw` gets the scene and widgets (`ui_text`, `ui_button`, `ui_checkbox`, `ui_slider_float`). |
+| `add_panel` | a dockable panel, placed next to the Plugins panel; `draw` gets the scene and widgets (`ui_text`, `ui_button`, `ui_checkbox`, `ui_slider_float`). |
 | `log` | a message shown with the plugin in the Plugins panel. |
 
 The scene can be read with `scene_object_count`, `scene_object_name` and `scene_selected_count`.
