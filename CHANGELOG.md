@@ -37,6 +37,9 @@
   part of every group. In the browser the viewport shades only the first
   surface a ray meets, so its graphics program no longer crashes the browser's
   GPU process, and the scene now shows in the viewport instead of a black area.
+- The viewport's view menu (the [ Perspective ] label) uses the same words,
+  icons and shortcuts as the View menu: "Grid" instead of "Show Grid", and
+  Zoom Extents shows its Z shortcut.
 - The Modify panel's hint for a shape without material wraps instead of
   running past the panel edge, and the Print checks box lines up its two
   values and drops a note meant for developers.
