@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "core/filepaths.h"
 #include "editor/editoricons.h"
 #include "editor/scenecommands.h"
 #include "editor/settings.h"
@@ -224,8 +225,7 @@ std::optional<std::filesystem::path> MainMenu::draw(EditorContext& context, bool
       {
          for (const auto& path : context.settings.recent_files)
          {
-            const std::u8string text = path.u8string();
-            if (ImGui::MenuItem(editoricons::label(editoricons::scene_file, reinterpret_cast<const char*>(text.c_str())).c_str()))
+            if (ImGui::MenuItem(editoricons::label(editoricons::scene_file, pathToUtf8(path)).c_str()))
             {
                recent_choice = path;
             }
@@ -237,8 +237,7 @@ std::optional<std::filesystem::path> MainMenu::draw(EditorContext& context, bool
       {
          for (const auto& path : examples)
          {
-            const std::u8string text = path.stem().u8string();
-            if (ImGui::MenuItem(editoricons::label(editoricons::scene_file, reinterpret_cast<const char*>(text.c_str())).c_str()))
+            if (ImGui::MenuItem(editoricons::label(editoricons::scene_file, pathToUtf8(path.stem())).c_str()))
             {
                recent_choice = path;
             }

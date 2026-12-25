@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 
+#include "core/filepaths.h"
 #include "core/samplingregion.h"
 #include "core/shadergenerator.h"
 #include "core/stlwriter.h"
@@ -239,8 +240,7 @@ void StlExportDialog::draw(EditorContext& context, VolumeSampler& sampler)
       }
       if (_result->error.empty())
       {
-         const std::u8string path = _target.u8string();
-         ImGui::TextWrapped("Saved to %s", reinterpret_cast<const char*>(path.c_str()));
+         ImGui::TextWrapped("Saved to %s", pathToUtf8(_target).c_str());
       }
    }
    ImGui::EndPopup();
