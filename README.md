@@ -331,6 +331,12 @@ between its tile and the full window. Inactive views use reduced-resolution Draf
 The arrows at the window edges hide and restore the side panels. View > Reset Layout restores
 the default arrangement.
 
+Choose **View > Appearance** for a Dark or Light theme, or Follow system to match Windows, Linux
+(GNOME's colour scheme or `GTK_THEME`) or, in the browser, the browser's light or dark preference. The
+same menu sets the interface size (85 % to 200 %) and the accent colour. The choice is saved
+in `settings.json` (in the browser, in the page's local storage). The viewport backdrop and grid follow
+the theme; rendered pictures and exports always look the same.
+
 In the Outline point list, pick an anchor and choose **Bezier to next point**. Drag the two blue
 handles in the viewport. **Tangent handles** (in the point list and in the Edit points options) gives
 the picked point two round handles in line, like a Bezier vertex in 3ds Max: drag one to bend the

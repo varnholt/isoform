@@ -3,46 +3,75 @@
 
 #include <imgui.h>
 
-/// \brief the editor's look: one dark palette, spacing, rounding and fonts, shared by every panel.
+#include "editor/appearance.h"
+#include "gpu/viewportcolors.h"
+
+/// \brief the editor's look: the colours of the chosen theme, spacing, rounding and fonts, shared by every panel.
 namespace theme
 {
-// Surfaces, darkest to lightest.
-constexpr ImVec4 app_background{0.082f, 0.086f, 0.098f, 1.0f};
-constexpr ImVec4 panel_background{0.118f, 0.122f, 0.137f, 1.0f};
-constexpr ImVec4 raised_background{0.145f, 0.149f, 0.169f, 1.0f};
-constexpr ImVec4 field_background{0.192f, 0.196f, 0.224f, 1.0f};
-constexpr ImVec4 field_hovered{0.227f, 0.231f, 0.263f, 1.0f};
-constexpr ImVec4 field_active{0.259f, 0.263f, 0.302f, 1.0f};
-constexpr ImVec4 border{0.216f, 0.220f, 0.247f, 1.0f};
+/// \brief every colour of the interface. Panels take their colours from here, never from literals, so the dark and
+/// the light theme both reach every panel.
+struct Colors
+{
+   // Surfaces, from the window behind the panels to the raised popups and the input fields.
+   ImVec4 app_background;
+   ImVec4 panel_background;
+   ImVec4 raised_background;
+   ImVec4 field_background;
+   ImVec4 field_hovered;
+   ImVec4 field_active;
+   ImVec4 border;
 
-constexpr ImVec4 text{0.910f, 0.914f, 0.929f, 1.0f};
-constexpr ImVec4 text_dim{0.580f, 0.592f, 0.635f, 1.0f};
-constexpr ImVec4 text_faint{0.420f, 0.427f, 0.467f, 1.0f};
+   ImVec4 text;
+   ImVec4 text_dim;
+   ImVec4 text_faint;
+   ImVec4 text_on_fill;  //!< text on a strong colour fill, such as the error banner
 
-// The accent colour for selection and active tools.
-constexpr ImVec4 accent{0.302f, 0.553f, 0.965f, 1.0f};
-constexpr ImVec4 accent_hovered{0.388f, 0.620f, 1.0f, 1.0f};
-constexpr ImVec4 accent_active{0.239f, 0.475f, 0.878f, 1.0f};
-constexpr ImVec4 accent_soft{0.302f, 0.553f, 0.965f, 0.24f};
+   // The accent colour for selection and active tools.
+   ImVec4 accent;
+   ImVec4 accent_hovered;
+   ImVec4 accent_active;
+   ImVec4 accent_soft;
 
-// Boolean operations always use these colours: add green, subtract red, intersect blue.
-constexpr ImVec4 op_add{0.329f, 0.769f, 0.443f, 1.0f};
-constexpr ImVec4 op_subtract{0.937f, 0.384f, 0.384f, 1.0f};
-constexpr ImVec4 op_intersect{0.380f, 0.612f, 0.980f, 1.0f};
+   // Boolean operations always use these colours: add green, subtract red, intersect blue.
+   ImVec4 op_add;
+   ImVec4 op_subtract;
+   ImVec4 op_intersect;
 
-constexpr ImVec4 warning{0.961f, 0.698f, 0.243f, 1.0f};
-constexpr ImVec4 danger{0.937f, 0.396f, 0.396f, 1.0f};
-constexpr ImVec4 success{0.341f, 0.722f, 0.447f, 1.0f};
+   ImVec4 warning;
+   ImVec4 danger;
+   ImVec4 success;
+
+   ImVec4 badge_symbol;  //!< the +, - and x on the boolean badges
+   ImVec4 tint;          //!< hover highlights and scroll bars lay this over a surface at a low opacity
+   ImVec4 check_mark;
+   ImVec4 overlay_button;  //!< buttons that float over the viewport
+   ImVec4 modal_dim;       //!< laid over the editor behind a modal dialog
+
+   ViewportColors viewport;  //!< the viewport's backdrop and grid
+};
+
+/// \brief returns the colours of the theme in use.
+const Colors& colors();
+
+/// \brief returns true while the light theme is in use (chosen, or followed from the system).
+bool isLight();
+
+/// \brief returns the accent colour a choice stands for, as the menu shows it.
+ImVec4 accentColor(AccentColor accent);
 
 // Base sizes in pixels at 100 % display scale.
 constexpr float font_size = 15.0f;
 constexpr float icon_size = 13.5f;
 constexpr float title_font_size = 19.0f;
 
-/// \brief sets the style for a display scale (1.0 = 96 dpi) and loads the fonts.
-void apply(float scale);
+/// \brief brings colours, sizes and fonts in line with the appearance and the display scale (1.0 = 96 dpi), and
+/// with the system's preference when the appearance follows it. Call before each frame: it does nothing while
+/// nothing changed, and asks the system at most every few seconds.
+/// \return true when the fonts were rebuilt, so the renderer must upload them again
+bool update(const Appearance& appearance, float display_scale);
 
-/// \brief returns the display scale apply() was called with.
+/// \brief returns the scale everything is drawn at: the display scale times the chosen interface size.
 float scale();
 
 /// \brief returns a size in pixels at the current display scale.

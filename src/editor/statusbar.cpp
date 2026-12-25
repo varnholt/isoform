@@ -42,7 +42,7 @@ const char* keyHelp(Tool tool)
 void separator()
 {
    ImGui::SameLine();
-   ImGui::TextColored(theme::text_faint, "|");
+   ImGui::TextColored(theme::colors().text_faint, "|");
    ImGui::SameLine();
 }
 }  // namespace
@@ -64,7 +64,7 @@ void StatusBar::draw(const EditorContext& context, const std::string& message)
    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {ImGui::GetStyle().FramePadding.x * 2.0f, ImGui::GetStyle().FramePadding.y});
    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0);
-   ImGui::PushStyleColor(ImGuiCol_WindowBg, theme::app_background);
+   ImGui::PushStyleColor(ImGuiCol_WindowBg, theme::colors().app_background);
    ImGui::Begin("##status", nullptr, flags);
 
    // a viewport tool (Measure, Sculpt, ...) owns the mouse and keys while it is active, so it names itself instead
@@ -72,18 +72,18 @@ void StatusBar::draw(const EditorContext& context, const std::string& message)
       ((context.extensions != nullptr) && !context.active_tool.empty()) ? context.extensions->findTool(context.active_tool) : nullptr;
    if (viewport_tool != nullptr)
    {
-      ImGui::TextColored(theme::accent_hovered, "%s %s", viewport_tool->icon.c_str(), viewport_tool->name.c_str());
+      ImGui::TextColored(theme::colors().accent_hovered, "%s %s", viewport_tool->icon.c_str(), viewport_tool->name.c_str());
    }
    else
    {
-      ImGui::TextColored(theme::accent_hovered, "%s", toolName(context.tool));
+      ImGui::TextColored(theme::colors().accent_hovered, "%s", toolName(context.tool));
    }
    separator();
    const auto& selection = context.document.selection();
    const SceneObject* primary = context.document.scene().find(context.document.primary());
    if (primary == nullptr)
    {
-      ImGui::TextColored(theme::text_dim, "Nothing selected");
+      ImGui::TextColored(theme::colors().text_dim, "Nothing selected");
    }
    else if (selection.size() == 1)
    {
@@ -96,18 +96,18 @@ void StatusBar::draw(const EditorContext& context, const std::string& message)
    if (viewport_tool == nullptr)
    {
       separator();
-      ImGui::TextColored(theme::text_dim, "%s", keyHelp(context.tool));
+      ImGui::TextColored(theme::colors().text_dim, "%s", keyHelp(context.tool));
    }
    if (!context.hint.empty())
    {
       separator();
-      ImGui::TextColored(theme::text_dim, "%s", context.hint.c_str());
+      ImGui::TextColored(theme::colors().text_dim, "%s", context.hint.c_str());
    }
    if (!message.empty())
    {
       const float width = ImGui::CalcTextSize(message.c_str()).x;
       ImGui::SameLine(ImGui::GetWindowWidth() - width - ImGui::GetStyle().WindowPadding.x);
-      ImGui::TextColored(theme::warning, "%s", message.c_str());
+      ImGui::TextColored(theme::colors().warning, "%s", message.c_str());
    }
    ImGui::End();
    ImGui::PopStyleColor();

@@ -140,7 +140,7 @@ void ShadertoyDialog::draw(EditorContext& context)
    }
    if (!_status.empty())
    {
-      ImGui::TextColored(theme::text_dim, "%s", _status.c_str());
+      ImGui::TextColored(theme::colors().text_dim, "%s", _status.c_str());
    }
    ImGui::End();
 }

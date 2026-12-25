@@ -110,8 +110,8 @@ void viewcube::draw(OrbitCamera& camera, const glm::vec2& origin, const glm::vec
       {
          hovered_face = face;
       }
-      draw->AddConvexPolyFilled(quad, 4, theme::color(theme::raised_background, view_cube_face_alpha));
-      draw->AddPolyline(quad, 4, theme::color(theme::text_faint), ImDrawFlags_Closed, 1.0f);
+      draw->AddConvexPolyFilled(quad, 4, theme::color(theme::colors().raised_background, view_cube_face_alpha));
+      draw->AddPolyline(quad, 4, theme::color(theme::colors().text_faint), ImDrawFlags_Closed, 1.0f);
       const ImVec2 label_center = project(n);
       const ImVec2 text_size = ImGui::CalcTextSize(cube_face_list[face].label);
       // Labels only on faces turned enough toward the eye to be readable.
@@ -119,7 +119,7 @@ void viewcube::draw(OrbitCamera& camera, const glm::vec2& origin, const glm::vec
       {
          draw->AddText(
             {label_center.x - text_size.x * 0.5f, label_center.y - text_size.y * 0.5f},
-            theme::color(theme::text),
+            theme::color(theme::colors().text),
             cube_face_list[face].label
          );
       }
@@ -130,7 +130,7 @@ void viewcube::draw(OrbitCamera& camera, const glm::vec2& origin, const glm::vec
       const glm::vec3 a = (std::abs(n.z) > 0.0f) ? glm::vec3(1, 0, 0) : glm::vec3(0, 0, 1);
       const glm::vec3 b = glm::cross(n, a);
       const ImVec2 quad[4] = {project(n + a + b), project(n + a - b), project(n - a - b), project(n - a + b)};
-      draw->AddPolyline(quad, 4, theme::color(theme::accent), ImDrawFlags_Closed, theme::px(view_cube_highlight));
+      draw->AddPolyline(quad, 4, theme::color(theme::colors().accent), ImDrawFlags_Closed, theme::px(view_cube_highlight));
    }
    if (ImGui::IsItemDeactivated())
    {

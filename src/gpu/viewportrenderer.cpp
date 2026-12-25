@@ -98,6 +98,10 @@ struct SceneUniforms
    GLint resolution = -1;
    GLint show_grid = -1;
    GLint grid_spacing = -1;
+   GLint backdrop_below = -1;
+   GLint backdrop_above = -1;
+   GLint grid_minor_color = -1;
+   GLint grid_major_color = -1;
    GLint selected_id = -1;
    GLint tint_selected = -1;
    GLint hovered_id = -1;
@@ -133,6 +137,10 @@ struct SceneShader
       uniforms.resolution = program.uniformLocation("u_resolution");
       uniforms.show_grid = program.uniformLocation("u_show_grid");
       uniforms.grid_spacing = program.uniformLocation("u_grid_spacing");
+      uniforms.backdrop_below = program.uniformLocation("u_backdrop_below");
+      uniforms.backdrop_above = program.uniformLocation("u_backdrop_above");
+      uniforms.grid_minor_color = program.uniformLocation("u_grid_minor_color");
+      uniforms.grid_major_color = program.uniformLocation("u_grid_major_color");
       uniforms.selected_id = program.uniformLocation("u_selected_id");
       uniforms.tint_selected = program.uniformLocation("u_tint_selected");
       uniforms.hovered_id = program.uniformLocation("u_hovered_id");
@@ -155,6 +163,11 @@ struct SceneShader
       code = built_code;
    }
 };
+
+void setColor(GLuint program, GLint location, const glm::vec3& color)
+{
+   glProgramUniform3f(program, location, color.r, color.g, color.b);
+}
 
 // starts building the viewport program for some scene code
 void startSceneBuild(ProgramBuild& build, const std::string& code)
@@ -951,6 +964,10 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
    glProgramUniform2f(scene_program, scene_uniforms.resolution, static_cast<float>(scene_size.x), static_cast<float>(scene_size.y));
    glProgramUniform1i(scene_program, scene_uniforms.show_grid, settings.show_grid ? 1 : 0);
    glProgramUniform1f(scene_program, scene_uniforms.grid_spacing, settings.grid_spacing_mm);
+   setColor(scene_program, scene_uniforms.backdrop_below, settings.colors.backdrop_below);
+   setColor(scene_program, scene_uniforms.backdrop_above, settings.colors.backdrop_above);
+   setColor(scene_program, scene_uniforms.grid_minor_color, settings.colors.grid_minor);
+   setColor(scene_program, scene_uniforms.grid_major_color, settings.colors.grid_major);
    glProgramUniform1i(scene_program, scene_uniforms.selected_id, settings.selected_object_id);
    glProgramUniform1i(scene_program, scene_uniforms.tint_selected, settings.tint_selected ? 1 : 0);
    glProgramUniform1i(scene_program, scene_uniforms.hovered_id, settings.hovered_object_id);

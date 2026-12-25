@@ -65,10 +65,10 @@ void drawLabel(ImDrawList& draw, ImVec2 at, const std::string& text)
    draw.AddRectFilled(
       {at.x - padding.x, at.y - padding.y},
       {at.x + size.x + padding.x, at.y + size.y + padding.y},
-      theme::color(theme::app_background, label_background_alpha),
+      theme::color(theme::colors().app_background, label_background_alpha),
       ImGui::GetStyle().FrameRounding
    );
-   draw.AddText(at, theme::color(theme::text), text.c_str());
+   draw.AddText(at, theme::color(theme::colors().text), text.c_str());
 }
 
 bool cancelPressed(const ViewportInput& input)
@@ -145,7 +145,7 @@ void drawSurfaceMarker(const ViewportInput& input, ImDrawList& draw, const Surfa
    {
       return;
    }
-   const ImU32 color = theme::color(theme::accent);
+   const ImU32 color = theme::color(theme::colors().accent);
    draw.AddCircle(*base, theme::px(marker_radius) * 2.0f, color, 0, theme::px(line_thickness));
    draw.AddLine(*base, *tip, color, theme::px(line_thickness));
    draw.AddCircleFilled(*tip, theme::px(marker_radius), color);
@@ -676,7 +676,7 @@ public:
       {
          if (const auto at = toScreen(input, point))
          {
-            draw.AddCircleFilled(*at, theme::px(marker_radius), theme::color(theme::accent));
+            draw.AddCircleFilled(*at, theme::px(marker_radius), theme::color(theme::colors().accent));
          }
       }
       if (points.size() < 2)
@@ -689,7 +689,7 @@ public:
       {
          return;
       }
-      draw.AddLine(*from, *to, theme::color(theme::accent), theme::px(line_thickness));
+      draw.AddLine(*from, *to, theme::color(theme::colors().accent), theme::px(line_thickness));
       const ImVec2 middle{(from->x + to->x) * 0.5f + label_offset, (from->y + to->y) * 0.5f + label_offset};
       drawLabel(draw, middle, describe(context, points[0], points[1]));
    }

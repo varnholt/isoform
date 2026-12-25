@@ -63,7 +63,7 @@ void LogWindow::draw()
       for (const auto& entry : _entries)
       {
          const bool is_error = (entry.level == Level::Error);
-         ImGui::PushStyleColor(ImGuiCol_Text, is_error ? theme::danger : theme::text_dim);
+         ImGui::PushStyleColor(ImGuiCol_Text, is_error ? theme::colors().danger : theme::colors().text_dim);
          ImGui::TextUnformatted(is_error ? ICON_FA_TRIANGLE_EXCLAMATION : ICON_FA_CIRCLE_INFO);
          ImGui::PopStyleColor();
          ImGui::SameLine();

@@ -47,7 +47,7 @@ void table(const char* id, const auto& rows)
       {
          ImGui::TableNextRow();
          ImGui::TableNextColumn();
-         ImGui::TextColored(theme::accent_hovered, "%s", row.keys);
+         ImGui::TextColored(theme::colors().accent_hovered, "%s", row.keys);
          ImGui::TableNextColumn();
          ImGui::TextWrapped("%s", row.action);
       }
@@ -81,7 +81,7 @@ void ShortcutsWindow::draw()
             }
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
-            ImGui::TextColored(theme::accent_hovered, "%s", info.shortcut);
+            ImGui::TextColored(theme::colors().accent_hovered, "%s", info.shortcut);
             ImGui::TableNextColumn();
             ImGui::Text("%s %s", info.icon, info.label);
          }
