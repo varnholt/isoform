@@ -44,9 +44,9 @@ add_library(
     sculptbake.h
     shaderprogram.cpp
     shaderprogram.h
-    storagelayout.h
     skeletonfit.cpp
     skeletonfit.h
+    storagelayout.h
     surfacesampler.cpp
     surfacesampler.h
     viewportcolors.h
