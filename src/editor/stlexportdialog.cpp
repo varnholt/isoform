@@ -16,7 +16,7 @@
 
 namespace
 {
-const char* const popup_name = ICON_FA_PRINT "  Export STL for 3D Printing";
+const char* const popup_name = ICON_FA_PRINT "  STL for 3D printing";
 constexpr float dialog_width = 560.0f;
 constexpr float min_resolution_mm = 0.02f;
 constexpr float max_resolution_mm = 10.0f;

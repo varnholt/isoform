@@ -5,6 +5,7 @@
 
 #include "editor/commands.h"
 #include "editor/theme.h"
+#include "editor/widgets.h"
 
 namespace
 {
@@ -40,17 +41,25 @@ const Binding key_bindings[] = {
    {"F2 / double-click", "Rename in the Scene list"},
 };
 
+// The action first and the keys after it, as in the menus.
+void setupColumns()
+{
+   ImGui::TableSetupColumn("action", ImGuiTableColumnFlags_WidthStretch);
+   ImGui::TableSetupColumn("keys", ImGuiTableColumnFlags_WidthFixed);
+}
+
 void table(const char* id, const auto& rows)
 {
    if (ImGui::BeginTable(id, 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp))
    {
+      setupColumns();
       for (const Binding& row : rows)
       {
          ImGui::TableNextRow();
          ImGui::TableNextColumn();
-         ImGui::TextColored(theme::colors().accent_hovered, "%s", row.keys);
-         ImGui::TableNextColumn();
          ImGui::TextWrapped("%s", row.action);
+         ImGui::TableNextColumn();
+         ImGui::TextColored(theme::colors().accent_hovered, "%s", row.keys);
       }
       ImGui::EndTable();
    }
@@ -68,12 +77,13 @@ void ShortcutsWindow::draw()
    {
       return;
    }
-   ImGui::SetNextWindowSize({theme::px(default_width), theme::px(default_height)}, ImGuiCond_FirstUseEver);
+   widgets::placeDialog(default_width, default_height);
    if (ImGui::Begin(ICON_FA_KEYBOARD "  Keyboard Shortcuts", &_open))
    {
       ImGui::SeparatorText("Commands");
       if (ImGui::BeginTable("##commands", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp))
       {
+         setupColumns();
          for (const CommandInfo& info : allCommands())
          {
             if (info.shortcut[0] == 0)
@@ -82,9 +92,9 @@ void ShortcutsWindow::draw()
             }
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
-            ImGui::TextColored(theme::colors().accent_hovered, "%s", info.shortcut);
-            ImGui::TableNextColumn();
             ImGui::Text("%s %s", info.icon, info.label);
+            ImGui::TableNextColumn();
+            ImGui::TextColored(theme::colors().accent_hovered, "%s", info.shortcut);
          }
          ImGui::EndTable();
       }

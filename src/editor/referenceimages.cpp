@@ -12,9 +12,11 @@
 
 #include "core/filepaths.h"
 #include "editor/editorcontext.h"
+#include "editor/editoricons.h"
 #include "editor/filedialog.h"
 #include "editor/orbitcamera.h"
 #include "editor/viewportoverlay.h"
+#include "editor/widgets.h"
 #include "gpu/gl.h"
 
 #include "gpu/image.h"
@@ -22,6 +24,8 @@
 namespace
 {
 using Plane = ImageReference::Plane;
+constexpr float reference_window_width = 410.0f;
+constexpr float reference_window_height = 240.0f;  // small while it is empty; its edge can be dragged later
 constexpr ViewPreset views[] = {ViewPreset::Front, ViewPreset::Left, ViewPreset::Top};
 constexpr std::string_view reference_image_requester = "reference image";
 }  // namespace
@@ -96,8 +100,9 @@ void ReferenceImages::controls(EditorContext& context, OrbitCamera& camera, floa
    {
       return;
    }
-   ImGui::SetNextWindowSize({410, 420}, ImGuiCond_FirstUseEver);
-   if (!ImGui::Begin("Image references", &context.show_references))
+   widgets::placeDialog(reference_window_width, reference_window_height);
+   const std::string title = editoricons::label(editoricons::image_references, "Image references") + "###image_references";
+   if (!ImGui::Begin(title.c_str(), &context.show_references))
    {
       ImGui::End();
       return;

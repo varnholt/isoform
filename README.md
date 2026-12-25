@@ -83,7 +83,7 @@ value, drag it, or step it with the arrows. The tyre is a chamfered cylinder, 25
 ![A tyre selected, its parameters in the Modify panel](docs/images/toy_plane_primitives.png)
 
 **Stack modifiers.** The canopy bubble is an ellipsoid with Stretch, Taper and Shell on top. Add one
-from the Modifier List; each entry can be switched off, reordered or removed, and the shape below
+from Add modifier; each entry can be switched off, reordered or removed, and the shape below
 stays editable.
 
 ![The canopy with three modifiers in its stack](docs/images/toy_plane_modifier_stack.png)
@@ -400,7 +400,7 @@ float sdf(vec3 p)
   one click of the field's arrows moves the value (without it, lengths step by the grid snap or 1 mm,
   angles by the angle snap or 1 degree, counts by 1 and other numbers by 0.05 or 0.1).
 - `@order` sorts a node within its category in the Create panel.
-- `@icon <name>` gives a modifier its small icon in the Modifier List and the stack. Names: `bend`, `twist`,
+- `@icon <name>` gives a modifier its small icon in the Add modifier list and the stack. Names: `bend`, `twist`,
   `taper`, `stretch`, `mirror`, `grid_array`, `circular_array`, `radial`, `extrude`, `revolve`, `helix`,
   `inflate`, `ripple`, `shell`, `slice`, `offset`, `outline`, `move`. Without it, or with another name, the
   modifier gets a generic icon.
@@ -492,4 +492,5 @@ Planned work is kept as GitHub issues with the
 ## Credits
 
 Many distance functions and operators follow Inigo Quilez's articles at iquilezles.org (MIT licensed
-where code is given). Dear ImGui, ImGuizmo, GLFW, GLM and nlohmann/json are used under their licenses.
+where code is given). Dear ImGui, ImGuizmo, GLFW, GLM, nlohmann/json, Eigen and the Instant Meshes
+remeshing core (external/instant-meshes) are used under their licenses.

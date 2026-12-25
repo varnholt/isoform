@@ -8,7 +8,7 @@
 
 /// \brief the selected object's settings, laid out like the 3ds Max Modify panel.
 ///
-/// From top to bottom: name, operation (mode buttons, blend style, its values), the Modifier List, the
+/// From top to bottom: name, operation (mode buttons, blend style, its values), the Add modifier list, the
 /// stack (last modifier on top, the base shape at the bottom), the values of the selected stack entry,
 /// then transform and material. Selecting the base entry shows the primitive's own values, so a shape
 /// stays editable however many modifiers sit on top of it.
