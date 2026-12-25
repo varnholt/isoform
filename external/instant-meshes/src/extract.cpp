@@ -529,6 +529,10 @@ void extract_faces(std::vector<std::vector<TaggedLink> > &adj, MatrixXf &O,
             if (adj[cur][curIdx].used() ||
                 (targetSize > 0 && result.size() + 1 > targetSize))
                 break;
+            // Isoform: a walk caught in a cycle that misses its start never ends; on thin parts it grew until
+            // memory ran out. No face has more corners than the graph has vertices.
+            if (result.size() > adj.size())
+                break;
 
             result.push_back(std::make_pair(cur, curIdx));
 

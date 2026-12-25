@@ -128,8 +128,9 @@ constexpr auto usage_text = R"(usage:
     first, --lift mm off the surface. Each copy stands on the surface and turns along the stroke (--keep-rotation keeps
     the part's own turn). The copies go into a new group; --subtract carves them out.
   isoform_cli retopology <scene> --part <id> --out <file.obj> [--method fast|shape|adaptive|quadflow|quads] [--resolution 0.5]
-      [--budget 8000] [--segments 32] [--error 0.25] [--crease 40] [--passes 2] [--json]
+      [--budget 8000] [--segments 32] [--error 0.25] [--crease 40] [--passes 2] [--pieces] [--json]
     Runs the Retopology panel on a part or group and writes its polygons (sampled surface first, then profile parts).
+    --pieces (with --method quads) keeps the parts a group unites as separate pieces, each its own OBJ object.
     --resolution is the cell size, --error the local error in mm, --budget the runtime triangle ceiling.
   isoform_cli export-asset <scene> --part <id> --out <file.glb|file.obj> [retopology options] [--texture-size 1024] [--json]
     Retopologizes the part like the retopology command, unwraps it into non-overlapping UV charts and bakes
@@ -298,6 +299,10 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
          {
             options.passes = std::clamp(std::atoi(value.c_str()), 0, 8);
          }
+      }
+      else if (((arguments.command == "retopology") || (arguments.command == "export-asset")) && (argument == "--pieces"))
+      {
+         arguments.retopology.separate_pieces = true;
       }
       else if ((arguments.command == "sculpt") && ((argument == "--invert") || (argument == "--merge-layer")))
       {
@@ -1730,6 +1735,7 @@ int runRetopologyCommand(const Arguments& arguments, const NodeLibrary& library)
                         {"profile_parts", result->profiles.size()},
                         {"profile_segments", result->segments},
                         {"constrained", result->constrained},
+                        {"pieces", result->pieces.size()},
                         {"note", result->note},
                         {"seconds", seconds}}
                       .dump(1)
