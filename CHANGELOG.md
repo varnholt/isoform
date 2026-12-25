@@ -12,9 +12,16 @@
 - Edit > Select All (Ctrl+A) selects every visible top-level object, so the
   whole model can be moved, rotated or scaled at once without Ctrl+clicking
   each part.
+- Panning works without a middle mouse button, for laptop touchpads: drag the
+  round handle under the view cube, hold Shift and drag with the left button,
+  swipe sideways with two fingers, or hold Shift and scroll.
 
 ### Fixes
 
+- Add, Subtract and Intersect look the same everywhere: the Create panel,
+  the Modify panel and the Scene list all show the coloured badge with the
+  plus, minus or arch sign. The base of a group shows an anchor in the Scene
+  list instead of an empty square that looked like an unticked checkbox.
 - On Linux the editor keeps its settings, window layout and own nodes next to
   the program, as on Windows, instead of in whichever folder it was started
   from. Settings saved in another folder before are not picked up.
@@ -36,6 +43,9 @@
   part of every group. In the browser the viewport shades only the first
   surface a ray meets, so its graphics program no longer crashes the browser's
   GPU process, and the scene now shows in the viewport instead of a black area.
+- The viewport's view menu (the [ Perspective ] label) uses the same words,
+  icons and shortcuts as the View menu: "Grid" instead of "Show Grid", and
+  Zoom Extents shows its Z shortcut.
 - The Modify panel's hint for a shape without material wraps instead of
   running past the panel edge, and the Print checks box lines up its two
   values and drops a note meant for developers.
