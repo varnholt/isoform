@@ -27,6 +27,12 @@ std::optional<GridSample> sampleGrid(const DistanceGrid& g, glm::vec3 p)
    return s;
 }
 
+bool isOffSurface(const DistanceGrid& grid, glm::vec3 point, float limit)
+{
+   const auto sample = sampleGrid(grid, point);
+   return !sample || (std::abs(sample->value) > limit);
+}
+
 std::optional<glm::vec3> projectToSurface(const DistanceGrid& grid, glm::vec3 start)
 {
    glm::vec3 p = start;

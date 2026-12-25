@@ -10,6 +10,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include "core/gridsurface.h"
+#include "core/meshmetrics.h"
 
 namespace
 {
@@ -18,24 +19,6 @@ using Id = uint32_t;
 using Triangle = std::array<Id, 3>;
 constexpr Id none = UINT32_MAX;
 constexpr size_t max_fan = 48;
-
-uint64_t key(Id a, Id b)
-{
-   return (uint64_t(a) << 32) | b;
-}
-
-float triangleQuality(V a, V b, V c)
-{
-   const auto u = b - a, v = c - b, w = a - c;
-   return glm::length(glm::cross(u, v)) / (glm::dot(u, u) + glm::dot(v, v) + glm::dot(w, w));
-}
-
-// A sliver: the longest edge is more than ten times its altitude.
-bool thin(V a, V b, V c)
-{
-   const float longest = std::max({glm::distance(a, b), glm::distance(b, c), glm::distance(c, a)});
-   return longest * longest > 10.f * glm::length(glm::cross(b - a, c - a));
-}
 
 // Directed half-edges of a closed triangle mesh.
 struct Topology
@@ -59,7 +42,7 @@ struct Topology
          normals[t] = glm::normalize(glm::cross(p[v[1]] - p[v[0]], p[v[2]] - p[v[0]]));
          for (int i = 0; i < 3; ++i)
          {
-            half[key(v[i], v[(i + 1) % 3])] = t;
+            half[directedEdgeKey(v[i], v[(i + 1) % 3])] = t;
             first[v[i]] = t;
          }
       }
@@ -67,7 +50,7 @@ struct Topology
 
    Id face(Id a, Id b) const
    {
-      const auto it = half.find(key(a, b));
+      const auto it = half.find(directedEdgeKey(a, b));
       return it == half.end() ? none : it->second;
    }
 
@@ -211,7 +194,7 @@ std::vector<std::vector<Id>> creaseLoops(const Topology& topology)
       for (size_t i = 0; i < loop.size(); ++i)
       {
          const Id a = loop[i], b = loop[(i + 1) % loop.size()];
-         used.insert(key(std::min(a, b), std::max(a, b)));
+         used.insert(directedEdgeKey(std::min(a, b), std::max(a, b)));
          strong += bend(a, b) < topology.threshold;
       }
       if (strong * 5 >= loop.size() * 4)
@@ -411,7 +394,7 @@ std::optional<Region> region(const Mesh& mesh, const Topology& topology, const s
       {
          const Id a = v[k], b = v[(k + 1) % 3];
          vertices.insert(a);
-         edges.insert(key(std::min(a, b), std::max(a, b)));
+         edges.insert(directedEdgeKey(std::min(a, b), std::max(a, b)));
          if (faces.contains(topology.face(b, a)))
          {
             const bool spur = (onLoop.contains(a) && topology.spur(a, b)) || (onLoop.contains(b) && topology.spur(b, a));
@@ -572,7 +555,7 @@ float bandCost(const std::vector<V>& p, const std::vector<V>& up, Id a, Id b, Id
       return INFINITY;
    }
    const float shape = 0.1443f / quality;
-   return shape * shape + (thin(p[a], p[b], p[c]) ? 500.f : 0.f);
+   return shape * shape + (isSliver(p[a], p[b], p[c]) ? 500.f : 0.f);
 }
 
 // Join two closed rows that run in the same direction, the outer one to the
@@ -872,7 +855,7 @@ void flipSlivers(const std::vector<V>& p, const std::vector<V>& up, std::vector<
    {
       for (int k = 0; k < 3; ++k)
       {
-         owner[key(triangles[t][k], triangles[t][(k + 1) % 3])] = t;
+         owner[directedEdgeKey(triangles[t][k], triangles[t][(k + 1) % 3])] = t;
       }
    }
    for (int pass = 0; pass < 3; ++pass)
@@ -881,7 +864,7 @@ void flipSlivers(const std::vector<V>& p, const std::vector<V>& up, std::vector<
       for (size_t t = 0; t < triangles.size(); ++t)
       {
          auto tri = triangles[t];
-         if (!thin(p[tri[0]], p[tri[1]], p[tri[2]]))
+         if (!isSliver(p[tri[0]], p[tri[1]], p[tri[2]]))
          {
             continue;
          }
@@ -894,7 +877,7 @@ void flipSlivers(const std::vector<V>& p, const std::vector<V>& up, std::vector<
             }
          }
          const Id a = tri[longest], b = tri[(longest + 1) % 3], c = tri[(longest + 2) % 3];
-         const auto it = owner.find(key(b, a));
+         const auto it = owner.find(directedEdgeKey(b, a));
          if (it == owner.end())
          {
             continue;
@@ -908,7 +891,7 @@ void flipSlivers(const std::vector<V>& p, const std::vector<V>& up, std::vector<
                d = triangles[u][k];
             }
          }
-         if (d == none || owner.contains(key(c, d)) || owner.contains(key(d, c)))
+         if (d == none || owner.contains(directedEdgeKey(c, d)) || owner.contains(directedEdgeKey(d, c)))
          {
             continue;
          }
@@ -923,7 +906,7 @@ void flipSlivers(const std::vector<V>& p, const std::vector<V>& up, std::vector<
          {
             for (int k = 0; k < 3; ++k)
             {
-               owner.erase(key(old[k], old[(k + 1) % 3]));
+               owner.erase(directedEdgeKey(old[k], old[(k + 1) % 3]));
             }
          }
          triangles[t] = first;
@@ -932,7 +915,7 @@ void flipSlivers(const std::vector<V>& p, const std::vector<V>& up, std::vector<
          {
             for (int k = 0; k < 3; ++k)
             {
-               owner[key(triangles[index][k], triangles[index][(k + 1) % 3])] = index;
+               owner[directedEdgeKey(triangles[index][k], triangles[index][(k + 1) % 3])] = index;
             }
          }
          flipped = true;
@@ -1334,13 +1317,13 @@ std::optional<Replacement> plan(const Mesh& mesh, const Topology& topology, cons
       auto all = mesh.positions;
       all.insert(all.end(), patch->positions.begin(), patch->positions.end());
       const auto slivers =
-         std::ranges::count_if(patch->triangles, [&](const Triangle& t) { return thin(all[t[0]], all[t[1]], all[t[2]]); });
+         std::ranges::count_if(patch->triangles, [&](const Triangle& t) { return isSliver(all[t[0]], all[t[1]], all[t[2]]); });
       const auto before = std::ranges::count_if(
          area->faces,
          [&](Id t)
          {
             const auto* f = mesh.indices.data() + 3 * t;
-            return thin(all[f[0]], all[f[1]], all[f[2]]);
+            return isSliver(all[f[0]], all[f[1]], all[f[2]]);
          }
       );
       if (size_t(slivers) > size_t(before) + patch->triangles.size() / 100)
