@@ -10,13 +10,19 @@
   #status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
   #lost { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(30, 31, 34, 0.85); }
   #lost div { max-width: 28em; padding: 1.5em; background: #2b2d31; border: 1px solid #44474d; border-radius: 6px; line-height: 1.4; }
-  #lost button { margin-top: 1em; padding: 0.4em 1em; font: inherit; }
+  button { padding: 0.3em 0.9em; font: inherit; color: #ddd; background: #3a3d43; border: 1px solid #55585e; border-radius: 4px; cursor: pointer; }
+  button:hover { background: #474a51; }
+  #lost button { margin-top: 1em; }
+  #note { position: absolute; left: 50%; bottom: 3em; transform: translateX(-50%); display: none; max-width: 36em; padding: 0.8em 1em;
+          background: #2b2d31; border: 1px solid #44474d; border-radius: 6px; line-height: 1.4; font-size: 14px; }
+  #note button { margin: 0.6em 0.6em 0 0; }
 </style>
 </head>
 <body>
 <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
 <div id="status">Loading Isoform...</div>
 <div id="lost"><div><b>The 3D view stopped</b><p id="lost-text"></p><button id="lost-reload">Reload</button></div></div>
+<div id="note"><span id="note-text"></span><br><button id="note-close">OK</button><button id="note-start-over">Start over</button></div>
 <!-- Isoform works in the background on Web Workers, which share memory only on a cross-origin isolated
      page. Hosts that cannot send those headers (GitHub Pages) get them from this service worker. -->
 <script>
@@ -42,9 +48,10 @@
       Module.setStatus('Isoform stopped: ' + what);
     }
   };
-  // The browser can take the page's graphics away (a driver reset, or a WebGL error it does not recover from). The
-  // editor cannot draw again without them, so the scene is kept in the browser's storage and the reload brings it back.
-  var recovery = {
+  // The page's files are gone after a reload, so the open scene is kept in the browser's storage: the editor asks for
+  // it a moment after each change (browserfiles.cpp), the page when it is hidden or closed and when the browser takes
+  // its graphics away. The next visit opens it again and says so.
+  var keptScene = {
     open: function () {
       return new Promise(function (resolve, reject) {
         var request = indexedDB.open('isoform', 1);
@@ -54,43 +61,89 @@
       });
     },
     run: function (mode, work) {
-      return recovery.open().then(function (db) {
+      return keptScene.open().then(function (db) {
         return new Promise(function (resolve, reject) {
-          var store = db.transaction('recovery', mode).objectStore('recovery');
-          var request = work(store);
-          request.onsuccess = function () { resolve(request.result); };
-          request.onerror = function () { reject(request.error); };
+          var transaction = db.transaction('recovery', mode);
+          var request = work(transaction.objectStore('recovery'));
+          transaction.oncomplete = function () { resolve(request.result); };
+          transaction.onerror = function () { reject(transaction.error); };
+          transaction.onabort = function () { reject(transaction.error); };
         });
       });
     },
+    // resolves to true once the scene is stored, to false when there was nothing to keep
     keep: function () {
-      var path = UTF8ToString(Module._browserKeepScene());
-      if (!path) {
+      if (keptScene.leaving) {
         return Promise.resolve(false);
       }
-      var entry = { name: path.split('/').pop(), bytes: FS.readFile(path) };
-      return recovery.run('readwrite', function (store) { return store.put(entry, 'scene'); }).then(function () { return true; });
-    },
-    // called once the editor runs: opens the scene kept before a reload the page asked for
-    restore: function () {
-      if (sessionStorage.getItem('isoform-restore') !== '1') {
-        return;
+      var stored;
+      try {
+        var path = UTF8ToString(Module._browserKeepScene());
+        if (!path) {
+          return Promise.resolve(false);
+        }
+        var entry = { name: path.split('/').pop(), bytes: FS.readFile(path), time: Date.now() };
+        stored = keptScene.run('readwrite', function (store) { return store.put(entry, 'scene'); });
+      } catch (error) {
+        stored = Promise.reject(error);
       }
-      sessionStorage.removeItem('isoform-restore');
-      recovery.run('readonly', function (store) { return store.get('scene'); }).then(function (entry) {
+      return stored.then(function () { return true; }, function (error) {
+        console.log('Isoform: could not keep the scene', error);
+        if (!keptScene.warned) {
+          keptScene.warned = true;
+          note.show('Your scene could not be kept in this browser (its storage is full or blocked). ' +
+                    'Use File > Save to keep a copy.', false);
+        }
+        throw error;
+      });
+    },
+    // called once the editor runs
+    restore: function () {
+      keptScene.run('readonly', function (store) { return store.get('scene'); }).then(function (entry) {
         if (!entry) {
           return;
         }
         var path = '/uploads/' + entry.name;
         FS.mkdirTree('/uploads');
         FS.writeFile(path, entry.bytes);
+        var requester = stringToNewUTF8('scene');  // browserfiles::scene_requester
         var text = stringToNewUTF8(path);
-        Module._browserFilePicked(0, text);
+        Module._browserFilePicked(requester, text);
         Module._free(text);
-        return recovery.run('readwrite', function (store) { return store.delete('scene'); });
-      }).catch(function (error) { console.log('Isoform: could not restore the scene', error); });
-    }
+        Module._free(requester);
+        note.show('Opened ' + entry.name + ' as you left it. Isoform keeps the open scene in this browser.', true);
+      }).catch(function (error) { console.log('Isoform: could not open the kept scene', error); });
+    },
+    // forgets the kept scene and starts again with the default scene
+    clear: function () {
+      keptScene.leaving = true;
+      keptScene.run('readwrite', function (store) { return store.delete('scene'); })
+        .catch(function (error) { console.log('Isoform: could not forget the kept scene', error); })
+        .then(function () { window.location.reload(); });
+    },
+    leaving: false,  // set before the page reloads itself, so the scene it just forgot is not kept again
+    warned: false    // the note about storage that does not work is shown once
   };
+  var note = {
+    show: function (text, can_start_over) {
+      document.getElementById('note-text').textContent = text;
+      document.getElementById('note-start-over').style.display = can_start_over ? 'inline-block' : 'none';
+      document.getElementById('note').style.display = 'block';
+    },
+    hide: function () { document.getElementById('note').style.display = 'none'; }
+  };
+  document.getElementById('note-close').addEventListener('click', note.hide);
+  document.getElementById('note-start-over').addEventListener('click', function () {
+    if (window.confirm('Forget the kept scene and start with the default scene? Changes that you did not save are lost.')) {
+      keptScene.clear();
+    }
+  });
+  var running = false;
+  document.addEventListener('visibilitychange', function () {
+    if (running && (document.visibilityState === 'hidden')) {
+      keptScene.keep().catch(function () {});
+    }
+  });
   Module.canvas.addEventListener('webglcontextlost', function (event) {
     event.preventDefault();
     var text = document.getElementById('lost-text');
@@ -100,21 +153,14 @@
         : 'The browser took the graphics away from this page. The scene could not be kept; reload to start again.';
       document.getElementById('lost-reload').textContent = kept ? 'Reload and restore the scene' : 'Reload';
       document.getElementById('lost').style.display = 'flex';
-      if (kept) {
-        sessionStorage.setItem('isoform-restore', '1');
-      }
     };
-    var kept;
-    try {
-      kept = recovery.keep();
-    } catch (error) {
-      console.log('Isoform: could not keep the scene', error);
-      kept = Promise.resolve(false);
-    }
-    kept.then(shown, function (error) { console.log('Isoform: could not keep the scene', error); shown(false); });
+    keptScene.keep().then(shown, function () { shown(false); });
   });
   document.getElementById('lost-reload').addEventListener('click', function () { window.location.reload(); });
-  Module.onRuntimeInitialized = function () { setTimeout(recovery.restore, 0); };
+  Module.onRuntimeInitialized = function () {
+    running = true;
+    setTimeout(keptScene.restore, 0);
+  };
   if (!document.createElement('canvas').getContext('webgl2')) {
     Module.setStatus('Isoform needs a browser with WebGL 2.');
   }

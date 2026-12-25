@@ -12,6 +12,7 @@
 
 #include "core/filepaths.h"
 #include "core/scenejson.h"
+#include "editor/browserfiles.h"
 #include "editor/defaultscene.h"
 #include "editor/filedialog.h"
 #include "editor/scenecommands.h"
@@ -135,6 +136,11 @@ void Editor::saveAppearanceIfChanged()
       _saved_appearance = _settings.appearance;
       saveSettings();
    }
+}
+
+const Document& Editor::document() const
+{
+   return _document;
 }
 
 bool Editor::shouldQuit() const
@@ -697,7 +703,7 @@ void Editor::openScene()
    {
       return;
    }
-   if (const auto path = askForFileToOpen(FileKind::Scene))
+   if (const auto path = askForFileToOpen(FileKind::Scene, browserfiles::scene_requester))
    {
       openScene(*path);
    }
@@ -753,7 +759,7 @@ void Editor::reloadSceneIfChanged()
 bool Editor::saveScene(bool choose_path)
 {
    std::filesystem::path path = _document.path();
-   if (choose_path || path.empty())
+   if (choose_path || !reachesUser(path))
    {
       if (!fileDialogsWork())
       {

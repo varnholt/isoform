@@ -7,6 +7,8 @@
 #include "contourfield.h"
 #include "core/fieldremesh.h"
 #include "core/marchingtetrahedra.h"
+#include "core/meshmetrics.h"
+#include "core/quadremesh.h"
 #include "core/regularize.h"
 #include "core/remesh.h"
 #include "core/retopology.h"
@@ -760,4 +762,31 @@ TEST_CASE(runtimeBudgetIsACeiling)
    CHECK(!reduceToBudget(mesh, 50, 40.f, stop.token()));
    mesh.indices[0] = static_cast<uint32_t>(mesh.positions.size());
    CHECK(!reduceToBudget(mesh, 100, 40.f));
+}
+
+TEST_CASE(quadRemeshGivesClosedEvenQuads)
+{
+   // The rounded box with a bore: flat faces, rounded edges and an opening, as on a device case.
+   const auto grid = fixtureGrid(2, 0.4f, 0.15f);
+   const auto source = polygonize(grid);
+   constexpr size_t budget = 3000;
+   const auto mesh = quadRemesh(source, grid, {budget, 40.f, 2});
+   CHECK(mesh.has_value());
+   if (!mesh)
+   {
+      return;
+   }
+   const auto triangles = mesh->triangulate();
+   CHECK(triangles.isWatertight() && (triangles.volume() > 0));
+   CHECK((triangles.triangleCount() <= budget) && (triangles.triangleCount() > budget * 3 / 4));
+   const auto quads = std::ranges::count_if(mesh->faces, [](const auto& face) { return face.quad(); });
+   CHECK(quads * 10 >= static_cast<long long>(mesh->faces.size()) * 9);
+   size_t slivers = 0;
+   for (size_t t = 0; t < triangles.triangleCount(); ++t)
+   {
+      const auto* v = triangles.indices.data() + 3 * t;
+      slivers += isSliver(triangles.positions[v[0]], triangles.positions[v[1]], triangles.positions[v[2]]) ? 1 : 0;
+   }
+   CHECK(slivers * 100 <= triangles.triangleCount());
+   CHECK(wrapsBore(*mesh, 0.f, 0.6f));
 }

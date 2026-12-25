@@ -197,10 +197,12 @@ int main(int argc, char** argv)
          auto& frame_loop = *static_cast<FrameLoop*>(state);
          runFrame(frame_loop);
          browserfiles::offerSavedFiles();
-         if (const auto picked = browserfiles::takePickedFile(FileKind::Scene))
+         if (const auto picked = browserfiles::takePickedFile(browserfiles::scene_requester))
          {
             frame_loop.editor.openScene(*picked);
          }
+         const Document& document = frame_loop.editor.document();
+         browserfiles::keepSceneWhenSettled({document.generation(), document.revision()});
       },
       &loop,
       0,

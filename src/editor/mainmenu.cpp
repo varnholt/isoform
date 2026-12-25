@@ -10,6 +10,7 @@
 
 #include "core/filepaths.h"
 #include "editor/editoricons.h"
+#include "editor/filedialog.h"
 #include "editor/scenecommands.h"
 #include "editor/settings.h"
 #include "editor/theme.h"
@@ -224,7 +225,8 @@ std::optional<std::filesystem::path> MainMenu::draw(EditorContext& context, bool
    {
       commandMenuItem(context, Command::NewScene);
       commandMenuItem(context, Command::OpenScene);
-      if (ImGui::BeginMenu(editoricons::label(editoricons::open_recent, "Open recent").c_str(), !context.settings.recent_files.empty()))
+      if (filesOutliveSession() &&
+          ImGui::BeginMenu(editoricons::label(editoricons::open_recent, "Open recent").c_str(), !context.settings.recent_files.empty()))
       {
          for (const auto& path : context.settings.recent_files)
          {

@@ -4,11 +4,39 @@
 
 ### Features
 
+- Retopology has a new default method, Quad Remesh: it rebuilds the model as
+  evenly sized quads that follow its form and its hard edges, with edge loops
+  around openings, instead of reducing the sampled triangles. A whole Game Boy
+  at 8,000 triangles comes out about 95 % quads with almost no thin slivers,
+  in about a second instead of several minutes. Also on the command line
+  (`--method quads`) and for agents through the MCP server.
+- Retopology can keep the parts of a group as separate pieces (Separate pieces
+  in the panel, `--pieces` on the command line, `separate_pieces` for agents).
+  Each button, foot, hinge and shell gets its own clean quads and its own
+  object in the OBJ, so small parts keep their shape instead of melting into
+  the case.
 - View > Appearance: a Light theme next to the dark one, or Follow system to
   match Windows, Linux or the browser's preference, plus the interface size
   (85 % to 200 %) and the accent colour. The choice is remembered, also in the
   browser page. The viewport's backdrop and grid follow the theme; renders and
   exports (STL, glTF, OBJ, Shadertoy) look the same whatever the theme.
+- Surface Noise has a Roughness setting and up to eight octaves, for dense,
+  rocky surfaces with fine grain on top of larger lumps. Scenes saved before
+  keep their look (roughness 0.5). The noise example is now one rock with
+  this kind of detail.
+- The browser page keeps the open scene in the browser's storage a moment
+  after every change and when the tab is closed. A reload or a later visit
+  opens it again and says so; "Start over" forgets it.
+
+### Fixes
+
+- In the browser page, "Load image..." for an image texture and "Browse..."
+  for reference images now load the picked picture. Before, only picked
+  scenes arrived.
+- In the browser page, Save on a scene that was opened from a file or an
+  example now downloads it. Before, it was written into the page and never
+  reached you. File > Open Recent is hidden in the browser, whose files are
+  gone after a reload.
 - The Help menu links to the online manual and to the browser version, and
   shows the version number.
 - Edit > Select All (Ctrl+A) selects every visible top-level object, so the

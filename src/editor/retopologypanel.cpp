@@ -154,7 +154,7 @@ void RetopologyPanel::start(EditorContext& context, VolumeSampler& sampler)
    _result = {};
    _status.clear();
    _dirty = true;
-   const RetopologyOptions options{_method, _segments, _deviation, _step, static_cast<size_t>(_budget), _angle, _passes};
+   const RetopologyOptions options{_method, _segments, _deviation, _step, static_cast<size_t>(_budget), _angle, _passes, _pieces};
    auto bounds = context.scene_bounds ? context.scene_bounds->boundsOf(_id) : std::nullopt;
    auto prepared = prepareRetopology(doc.scene(), context.library, _id, options, sampler, bounds);
    if (!prepared)
@@ -262,7 +262,7 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
       {
          ImGui::Text("Primary selection  %s", part->name.c_str());
          ImGui::BeginDisabled(busy());
-         bool changed = ImGui::Combo("Method", &_method, "Fast / Sampled\0Shape Aware\0Adaptive\0Quad Flow\0");
+         bool changed = ImGui::Combo("Method", &_method, "Fast / Sampled\0Shape Aware\0Adaptive\0Quad Flow\0Quad Remesh\0");
          if (_method != 0)
          {
             if (ImGui::SliderInt("Profile segments", &_segments, 8, 96, "%d", ImGuiSliderFlags_AlwaysClamp))
@@ -271,14 +271,25 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
                changed = true;
             }
          }
-         if (_method >= 2)
+         if ((_method == 2) || (_method == 3))
          {
             changed |= ImGui::DragFloat("Local error (mm)", &_deviation, 0.01f, 0.001f, 10.f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
          }
          changed |= ImGui::DragFloat("Cell size (mm)", &_step, 0.01f, 0.02f, 100.f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
          changed |= ImGui::DragInt("Triangle budget", &_budget, 100, 4, 500000, "%d", ImGuiSliderFlags_AlwaysClamp);
          changed |= ImGui::SliderFloat("Crease angle", &_angle, 5, 120, "%.0f deg", ImGuiSliderFlags_AlwaysClamp);
-         changed |= ImGui::SliderInt("Relaxation passes", &_passes, 0, 8);
+         changed |= ImGui::SliderInt(_method == 4 ? "Smoothing passes" : "Relaxation passes", &_passes, 0, 8);
+         if (_method == 4)
+         {
+            changed |= ImGui::Checkbox("Separate pieces", &_pieces);
+            if (ImGui::IsItemHovered())
+            {
+               ImGui::SetTooltip(
+                  "Keeps the parts a group unites (buttons, case, lid) as separate pieces, each with its own quads and "
+                  "material. Cuts still apply; blended parts stay with the part they blend into."
+               );
+            }
+         }
          if (changed)
          {
             _result = {};
@@ -330,7 +341,11 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
             const auto tris = _result.mesh->faces.size() - _result.quads;
             const auto runtime = tris + 2 * _result.quads;
             ImGui::Text("Quads %zu    Triangles %zu    Runtime %zu / %d", _result.quads, tris, runtime, _budget);
-            if (!_result.profiles.empty())
+            if (!_result.pieces.empty())
+            {
+               ImGui::TextDisabled("%zu separate pieces", _result.pieces.size());
+            }
+            else if (!_result.profiles.empty())
             {
                ImGui::TextDisabled("%zu profile parts / %zu sampled faces", _result.profiles.size(), _result.sampledFaces);
             }
@@ -349,6 +364,10 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
             if (!_result.profiles.empty() && _result.segments < _segments)
             {
                ImGui::TextDisabled("Profile segments reduced to %d for budget.", _result.segments);
+            }
+            if (!_result.note.empty())
+            {
+               ImGui::TextWrapped("%s", _result.note.c_str());
             }
             if (_result.constrained)
             {

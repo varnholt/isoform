@@ -13,16 +13,18 @@
 class NodeLibrary;
 class VolumeSampler;
 
-/// \brief the settings of the Retopology panel. Methods: 0 fast, 1 shape aware, 2 adaptive, 3 Quad Flow.
+/// \brief the settings of the Retopology panel. Methods: 0 fast, 1 shape aware, 2 adaptive, 3 Quad Flow, 4 quad remesh
+/// (field-aligned quads, the default).
 struct RetopologyOptions
 {
-   int method = 3;
+   int method = 4;
    int segments = 32;
    float deviation = 0.25f;
    float cell_size = 0.5f;
    size_t budget = 8000;
    float crease = 40.f;
    int passes = 2;
+   bool separate_pieces = false;  //!< quad remesh only: keep the parts a group unites as separate pieces
 };
 
 /// \brief a retopologized group: the sampled surface followed by the procedural profile parts.
@@ -31,15 +33,27 @@ struct RetopologyResult
    std::shared_ptr<const PolygonMesh> mesh;
    size_t source = 0, quads = 0;
    std::vector<std::pair<int, PolygonMesh>> profiles;
+   std::vector<std::pair<int, PolygonMesh>> pieces;  //!< separate pieces, each retopologized on its own
    size_t sampledFaces = 0, sampledVertices = 0;
    bool fallback = false;
    bool constrained = false;
    int segments = 0;
+   std::string note;  //!< why the result differs from what the method promises, empty if it does not
    void combine(PolygonMesh sampled);
 
    /// \brief returns the parts for an export: the sampled surface (if any) as the retopologized object `id`, then the
-   /// profile parts.
+   /// profile parts, then the separate pieces.
    std::vector<std::pair<int, PolygonMesh>> parts(int id) const;
+};
+
+/// \brief one separate piece of a group, sampled on its own: the object that leads it and its surface.
+struct SampledPiece
+{
+   int id = 0;
+   DistanceGrid grid;
+   Mesh source;
+   std::optional<PolygonMesh> exact;     //!< the exact quads of a plain turned part, used instead of the surface
+   std::optional<PolygonMesh> fallback;  //!< the exact quads of another profile part, if remeshing fails
 };
 
 /// \brief the sampled part of a retopology, ready to reduce on any thread.
@@ -52,6 +66,8 @@ struct RetopologyJob
    Pairing pairing;
    bool cleanup;
    size_t budget;
+   bool quad_remesh = false;          //!< rebuild the surface as field-aligned quads instead of reducing it
+   std::vector<SampledPiece> pieces;  //!< with separate pieces: these instead of `source`
 };
 
 /// \brief replaces profile parts and samples the rest of the object. Needs the sampler's GL context.

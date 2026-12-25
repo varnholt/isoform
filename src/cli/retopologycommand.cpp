@@ -137,6 +137,8 @@ int runRetopologyCommand(const Arguments& arguments, const NodeLibrary& library)
                         {"profile_parts", result->profiles.size()},
                         {"profile_segments", result->segments},
                         {"constrained", result->constrained},
+                        {"pieces", result->pieces.size()},
+                        {"note", result->note},
                         {"seconds", seconds}}
                       .dump(1)
                 << "\n";
@@ -152,6 +154,10 @@ int runRetopologyCommand(const Arguments& arguments, const NodeLibrary& library)
          options.budget,
          seconds
       );
+      if (!result->note.empty())
+      {
+         std::printf("%s\n", result->note.c_str());
+      }
    }
    return EXIT_SUCCESS;
 }

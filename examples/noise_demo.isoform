@@ -1,72 +1,25 @@
 {
  "format": "isoform-scene",
  "version": 1,
- "next_id": 4,
+ "next_id": 2,
  "objects": [
   {
    "id": 1,
-   "name": "Value noise",
+   "name": "Rock",
    "operation": {
     "type": "union"
    },
    "shape": {
     "type": "sphere",
     "values": {
-     "radius": 14
-    }
-   },
-   "transform": {
-    "position": [
-     -36,
-     0,
-     16
-    ]
-   },
-   "modifiers": [
-    {
-     "type": "surface_noise",
-     "values": {
-      "kind": 0,
-      "scale": 5,
-      "strength": 0.6,
-      "octaves": 3,
-      "seed": 0
-     }
-    }
-   ],
-   "material": [
-    {
-     "look": {
-      "type": "basic",
-      "values": {
-       "color": [
-        0.75,
-        0.55,
-        0.45
-       ],
-       "roughness": 0.6
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": 2,
-   "name": "Gradient noise",
-   "operation": {
-    "type": "union"
-   },
-   "shape": {
-    "type": "sphere",
-    "values": {
-     "radius": 14
+     "radius": 40
     }
    },
    "transform": {
     "position": [
      0,
      0,
-     16
+     40
     ]
    },
    "modifiers": [
@@ -74,10 +27,11 @@
      "type": "surface_noise",
      "values": {
       "kind": 1,
-      "scale": 6,
-      "strength": 0.8,
-      "octaves": 4,
-      "seed": 1
+      "scale": 16,
+      "strength": 7,
+      "octaves": 8,
+      "roughness": 0.62,
+      "seed": 3
      }
     }
    ],
@@ -87,58 +41,11 @@
       "type": "basic",
       "values": {
        "color": [
-        0.55,
-        0.62,
-        0.75
+        0.92,
+        0.92,
+        0.9
        ],
-       "roughness": 0.6
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": 3,
-   "name": "Cells",
-   "operation": {
-    "type": "union"
-   },
-   "shape": {
-    "type": "sphere",
-    "values": {
-     "radius": 14
-    }
-   },
-   "transform": {
-    "position": [
-     36,
-     0,
-     16
-    ]
-   },
-   "modifiers": [
-    {
-     "type": "surface_noise",
-     "values": {
-      "kind": 2,
-      "scale": 5,
-      "strength": 0.7,
-      "octaves": 2,
-      "seed": 2
-     }
-    }
-   ],
-   "material": [
-    {
-     "look": {
-      "type": "basic",
-      "values": {
-       "color": [
-        0.6,
-        0.6,
-        0.55
-       ],
-       "roughness": 0.6
+       "roughness": 0.8
       }
      }
     }

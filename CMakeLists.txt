@@ -126,7 +126,9 @@ else()
 endif()
 
 # One CMakeLists.txt per part: core (no window, no GPU), gpu (OpenGL renderer and volume sampler),
-# editor (the program), cli (the headless command line tool) and tests.
+# editor (the program), cli (the headless command line tool) and tests. Third-party sources kept in
+# the repository (external/): the field-aligned quad remesher.
+add_subdirectory(external/instant-meshes)
 add_subdirectory(src/core)
 add_subdirectory(src/gpu)
 # Optional modules, built when their folder is there; the editor links them when the targets exist.
