@@ -12,6 +12,11 @@
 
 ### Fixes
 
+- The bottom area opens on the Timeline instead of Plugins. Panels that
+  plugins add sit next to the Plugins panel instead of beside Modify, and the
+  example plugin's panel is called Object count so it is not mistaken for the
+  Scene list. The Plugins list no longer repeats "on" next to its checkbox.
+  The panel layout is reset once to the new default.
 - On Linux the editor keeps its settings, window layout and own nodes next to
   the program, as on Windows, instead of in whichever folder it was started
   from. Settings saved in another folder before are not picked up.

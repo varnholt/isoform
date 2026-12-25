@@ -256,7 +256,7 @@ void Editor::drawDockspace()
    ImGui::PopStyleColor();
    ImGui::PopStyleVar(3);
    // The id names the layout version, so a changed set of panels gets its own default layout.
-   const ImGuiID dock_id = ImGui::GetID("main_dockspace_v3");
+   const ImGuiID dock_id = ImGui::GetID("main_dockspace_v4");
    if (_reset_layout || (ImGui::DockBuilderGetNode(dock_id) == nullptr))
    {
       buildDefaultLayout(dock_id);
@@ -388,6 +388,13 @@ void Editor::buildDefaultLayout(unsigned int dockspace_id)
       ImGui::DockBuilderDockWindow(panel.title.c_str(), node);
    }
    ImGui::DockBuilderFinish(dockspace_id);
+   // The last panel docked into a strip shows first; the bottom strip should open on the first one registered,
+   // the Timeline, not on Plugins.
+   const auto first_bottom = std::ranges::find(_extensions.panels(), DockSlot::Bottom, &PanelExtension::slot);
+   if (first_bottom != _extensions.panels().end())
+   {
+      _focus_panel = first_bottom->title.c_str();
+   }
 }
 
 void Editor::handleShortcuts()
