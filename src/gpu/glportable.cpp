@@ -9,7 +9,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <cstddef>
 #include <mutex>
 #include <string>
@@ -17,6 +16,7 @@
 #include <vector>
 
 #include "gpu/gl.h"
+#include "gpu/storagelayout.h"
 
 #ifdef __EMSCRIPTEN__
 // Emscripten's WebGL 2 function, which its GetProcAddress does not hand out
@@ -28,6 +28,13 @@ extern "C" void glGetBufferSubData(GLenum target, GLintptr offset, GLsizeiptr si
 
 namespace
 {
+using glportable::first_storage_unit;
+using glportable::storage_bindings;
+using glportable::storage_element_types;
+#ifdef __EMSCRIPTEN__
+using glportable::storage_row_texels;
+#endif
+
 constexpr GLenum GL_TEXTURE0 = 0x84C0;
 constexpr GLenum GL_TEXTURE_BUFFER = 0x8C2A;
 constexpr GLenum GL_TEXTURE_MAX_LEVEL = 0x813D;
@@ -49,30 +56,17 @@ constexpr GLbitfield GL_COLOR_BUFFER_BIT = 0x00004000;
 constexpr GLbitfield GL_MAP_PERSISTENT_AND_COHERENT = GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
 
 #ifdef __EMSCRIPTEN__
-// WebGL 2 has neither buffer textures nor more than 32 texture units: a storage buffer is copied into 2D textures of
-// storage_row_texels texels a row, read from the last units (the browser build shows fewer sculpted objects to make
-// room, see max_volume_textures); one unit per binding and element type
-constexpr int first_storage_unit = 20;
-constexpr int storage_bindings = 3;
-constexpr GLsizei storage_row_texels = 1024;
-constexpr int storage_row_shift = 10;                              // log2(storage_row_texels)
+// WebGL 2 has no buffer textures: a storage buffer is copied into 2D textures (see storagelayout.h)
 constexpr GLsizeiptr storage_row_bytes = storage_row_texels * 16;  // a row of the widest element, a vec4
 constexpr GLenum GL_PIXEL_UNPACK_BUFFER = 0x88EC;
 constexpr GLenum GL_STREAM_READ = 0x88E1;
 constexpr GLenum GL_STREAM_COPY = 0x88E2;
 constexpr GLenum GL_STATIC_READ = 0x88E5;
 constexpr GLenum GL_STATIC_COPY = 0x88E6;
-#else
-// storage buffers are read as buffer textures from texture units after the ones the scene code uses (16 to 31 hold
-// sculpted objects); one unit per binding and element type
-constexpr int first_storage_unit = 32;
-constexpr int storage_bindings = 8;
 #endif
+// how the texture of each element type of storage_element_types is made, in the same order
 struct StorageElement
 {
-   std::string_view glsl_type;
-   std::string_view sampler_type;
-   std::string_view swizzle;  // turns the texel into the element
    GLenum format;
    GLenum pixel_format;  // with pixel_type: how the buffer's bytes are read into the texture (WebGL 2)
    GLenum pixel_type;
@@ -81,21 +75,13 @@ struct StorageElement
 constexpr GLenum GL_RED_INTEGER_FORMAT = 0x8D94;
 constexpr GLenum GL_INT_TYPE = 0x1404;
 constexpr GLenum GL_UNSIGNED_INT_TYPE = 0x1405;
-#ifdef __EMSCRIPTEN__
 constexpr std::array<StorageElement, 4> storage_elements = {{
-   {"float", "sampler2D", ".r", GL_R32F, GL_RED, GL_FLOAT, 4},
-   {"vec4", "sampler2D", "", GL_RGBA32F, GL_RGBA, GL_FLOAT, 16},
-   {"int", "isampler2D", ".r", GL_R32I, GL_RED_INTEGER_FORMAT, GL_INT_TYPE, 4},
-   {"uint", "usampler2D", ".r", GL_R32UI, GL_RED_INTEGER_FORMAT, GL_UNSIGNED_INT_TYPE, 4},
+   {GL_R32F, GL_RED, GL_FLOAT, 4},
+   {GL_RGBA32F, GL_RGBA, GL_FLOAT, 16},
+   {GL_R32I, GL_RED_INTEGER_FORMAT, GL_INT_TYPE, 4},
+   {GL_R32UI, GL_RED_INTEGER_FORMAT, GL_UNSIGNED_INT_TYPE, 4},
 }};
-#else
-constexpr std::array<StorageElement, 4> storage_elements = {{
-   {"float", "samplerBuffer", ".r", GL_R32F, GL_RED, GL_FLOAT, 4},
-   {"vec4", "samplerBuffer", "", GL_RGBA32F, GL_RGBA, GL_FLOAT, 16},
-   {"int", "isamplerBuffer", ".r", GL_R32I, GL_RED_INTEGER_FORMAT, GL_INT_TYPE, 4},
-   {"uint", "usamplerBuffer", ".r", GL_R32UI, GL_RED_INTEGER_FORMAT, GL_UNSIGNED_INT_TYPE, 4},
-}};
-#endif
+static_assert(storage_elements.size() == storage_element_types.size());
 
 // OpenGL 4.1 functions the replacements are built on
 #define PORTABLE_FUNCTION_LIST(X)                                                                                         \
@@ -939,237 +925,6 @@ void GL_LOADER_CALL getNoQueryObjectiv(GLuint, GLenum, GLint* value)
 }
 #endif
 
-// --- GLSL ---
-
-bool isIdentifierCharacter(char c)
-{
-   return (std::isalnum(static_cast<unsigned char>(c)) != 0) || (c == '_');
-}
-
-std::size_t skipSpace(std::string_view text, std::size_t at)
-{
-   while ((at < text.size()) && (std::isspace(static_cast<unsigned char>(text[at])) != 0))
-   {
-      ++at;
-   }
-   return at;
-}
-
-// reads an identifier at a position, empty when there is none
-std::string_view identifierAt(std::string_view text, std::size_t at)
-{
-   auto end = at;
-   while ((end < text.size()) && isIdentifierCharacter(text[end]))
-   {
-      ++end;
-   }
-   return text.substr(at, end - at);
-}
-
-// true when the word at a position stands alone, not as part of a longer identifier or a member
-bool isWordAt(std::string_view text, std::size_t at, std::string_view word)
-{
-   if (text.substr(at, word.size()) != word)
-   {
-      return false;
-   }
-   const bool starts = (at == 0) || (!isIdentifierCharacter(text[at - 1]) && (text[at - 1] != '.'));
-   const bool ends = (at + word.size() >= text.size()) || !isIdentifierCharacter(text[at + word.size()]);
-   return starts && ends;
-}
-
-std::string_view trimmed(std::string_view text)
-{
-   const auto first = text.find_first_not_of(" \t\r\n");
-   if (first == std::string_view::npos)
-   {
-      return {};
-   }
-   const auto last = text.find_last_not_of(" \t\r\n");
-   return text.substr(first, last - first + 1);
-}
-
-// a parsed layout(...) qualifier list
-struct LayoutQualifiers
-{
-   std::vector<std::string> kept;  // the qualifiers 4.10 accepts
-   int binding = -1;
-   bool std430 = false;
-};
-
-LayoutQualifiers parseQualifiers(std::string_view list)
-{
-   LayoutQualifiers result;
-   std::size_t start = 0;
-   while (start <= list.size())
-   {
-      auto end = list.find(',', start);
-      if (end == std::string_view::npos)
-      {
-         end = list.size();
-      }
-      const auto qualifier = trimmed(list.substr(start, end - start));
-      const auto name = trimmed(qualifier.substr(0, qualifier.find('=')));
-      if ((name == "binding") || (name == "location"))
-      {
-         if (name == "binding")
-         {
-            result.binding = std::stoi(std::string(trimmed(qualifier.substr(qualifier.find('=') + 1))));
-         }
-      }
-      else if (!qualifier.empty())
-      {
-         result.std430 = result.std430 || (qualifier == "std430");
-         result.kept.emplace_back(qualifier);
-      }
-      start = end + 1;
-   }
-   return result;
-}
-
-std::string layoutText(const std::vector<std::string>& qualifiers)
-{
-   if (qualifiers.empty())
-   {
-      return {};
-   }
-   std::string text = "layout(";
-   for (std::size_t i = 0; i < qualifiers.size(); ++i)
-   {
-      text += (i == 0) ? "" : ", ";
-      text += qualifiers[i];
-   }
-   return text + ") ";
-}
-
-// a read-only storage buffer turned into a buffer texture
-struct StorageArray
-{
-   std::string name;
-   std::string sampler;
-   std::string_view swizzle;
-};
-
-// tries to read `readonly buffer Block { type name[]; };` at a position; returns the end of the declaration, or 0
-std::size_t parseStorageArray(std::string_view text, std::size_t at, int binding, StorageArray& array, std::string& declaration, int& unit)
-{
-   at = skipSpace(text, at);
-   if (!isWordAt(text, at, "readonly"))
-   {
-      return 0;
-   }
-   at = skipSpace(text, at + 8);
-   if (!isWordAt(text, at, "buffer"))
-   {
-      return 0;
-   }
-   at = skipSpace(text, at + 6);
-   at = skipSpace(text, at + identifierAt(text, at).size());
-   if ((at >= text.size()) || (text[at] != '{'))
-   {
-      return 0;
-   }
-   const auto close = text.find('}', at);
-   if (close == std::string_view::npos)
-   {
-      return 0;
-   }
-   const auto member = trimmed(text.substr(at + 1, close - at - 1));
-   const auto space = member.find_first_of(" \t\r\n");
-   if ((space == std::string_view::npos) || !member.ends_with("[];"))
-   {
-      return 0;
-   }
-   const auto type = member.substr(0, space);
-   const auto name = trimmed(member.substr(space, member.size() - space - 3));
-   unit = glportable::storageTextureUnit(binding, type);
-   if ((unit < 0) || name.empty())
-   {
-      return 0;
-   }
-   auto end = skipSpace(text, close + 1);
-   if ((end >= text.size()) || (text[end] != ';'))
-   {
-      return 0;
-   }
-   for (const auto& element : storage_elements)
-   {
-      if (element.glsl_type == type)
-      {
-         array.name = std::string(name);
-         array.sampler = array.name + "_storage";
-         array.swizzle = element.swizzle;
-         declaration = "uniform " + std::string(element.sampler_type) + " " + array.sampler + ";";
-      }
-   }
-   return end + 1;
-}
-
-// finds the bracket that closes the one at a position
-std::size_t matchingBracket(std::string_view text, std::size_t open)
-{
-   int depth = 0;
-   for (auto at = open; at < text.size(); ++at)
-   {
-      depth += (text[at] == '[') ? 1 : (text[at] == ']') ? -1 : 0;
-      if (depth == 0)
-      {
-         return at;
-      }
-   }
-   return std::string_view::npos;
-}
-
-// rewrites name[index] of the storage arrays to texelFetch(name_storage, int(index))
-std::string rewriteIndexing(std::string_view text, const std::vector<StorageArray>& arrays)
-{
-   std::string result;
-   result.reserve(text.size());
-   std::size_t at = 0;
-   while (at < text.size())
-   {
-      const StorageArray* hit = nullptr;
-      if (isIdentifierCharacter(text[at]) && ((at == 0) || (!isIdentifierCharacter(text[at - 1]) && (text[at - 1] != '.'))))
-      {
-         const auto word = identifierAt(text, at);
-         for (const auto& array : arrays)
-         {
-            if ((word == array.name) && (skipSpace(text, at + word.size()) < text.size()) &&
-                (text[skipSpace(text, at + word.size())] == '['))
-            {
-               hit = &array;
-            }
-         }
-         if (!hit)
-         {
-            result += word;
-            at += word.size();
-            continue;
-         }
-      }
-      if (!hit)
-      {
-         result += text[at++];
-         continue;
-      }
-      const auto open = skipSpace(text, at + hit->name.size());
-      const auto close = matchingBracket(text, open);
-      if (close == std::string_view::npos)
-      {
-         result += text.substr(at);
-         break;
-      }
-#ifdef __EMSCRIPTEN__
-      result += "texelFetch(" + hit->sampler + ", isoform_storage_texel(int(" +
-                rewriteIndexing(text.substr(open + 1, close - open - 1), arrays) + ")), 0)";
-#else
-      result += "texelFetch(" + hit->sampler + ", int(" + rewriteIndexing(text.substr(open + 1, close - open - 1), arrays) + "))";
-#endif
-      result += hit->swizzle;
-      at = close + 1;
-   }
-   return result;
-}
 }  // namespace
 
 namespace glportable
@@ -1279,116 +1034,11 @@ int storageTextureUnit(int binding, std::string_view element_type)
    }
    for (std::size_t element = 0; element < storage_elements.size(); ++element)
    {
-      if (storage_elements[element].glsl_type == element_type)
+      if (storage_element_types[element].glsl_type == element_type)
       {
          return first_storage_unit + binding * static_cast<int>(storage_elements.size()) + static_cast<int>(element);
       }
    }
    return -1;
-}
-
-Glsl410 toGlsl410(std::string_view source)
-{
-   Glsl410 result;
-   std::vector<StorageArray> arrays;
-   std::string text;
-   text.reserve(source.size());
-
-   std::size_t at = 0;
-   // the #version line
-   const auto version = source.find("#version");
-   if (version != std::string_view::npos)
-   {
-      text += source.substr(0, version);
-      const auto line_end = source.find('\n', version);
-#ifdef __EMSCRIPTEN__
-      // GLSL ES 3.00 for WebGL 2: every type needs a precision, and storage arrays are read from 2D textures
-      text +=
-         "#version 300 es\n#define ISOFORM_GL41 1\n#define ISOFORM_WEBGL 1\n"
-         "precision highp float;\nprecision highp int;\nprecision highp sampler2D;\nprecision highp sampler3D;\n"
-         "precision highp isampler2D;\nprecision highp usampler2D;\nprecision highp isampler3D;\n"
-         "precision highp sampler2DArray;\n"
-         "ivec2 isoform_storage_texel(int i) { return ivec2(i & " +
-         std::to_string(storage_row_texels - 1) + ", i >> " + std::to_string(storage_row_shift) + "); }\n#line 2\n";
-#else
-      text += "#version 410 core\n#define ISOFORM_GL41 1\n#line 2\n";
-#endif
-      at = (line_end == std::string_view::npos) ? source.size() : line_end + 1;
-   }
-
-   while (at < source.size())
-   {
-      const auto found = source.find("layout", at);
-      if (found == std::string_view::npos)
-      {
-         text += source.substr(at);
-         break;
-      }
-      text += source.substr(at, found - at);
-      at = found;
-      const auto open = skipSpace(source, found + 6);
-      if (!isWordAt(source, found, "layout") || (open >= source.size()) || (source[open] != '('))
-      {
-         text += source.substr(found, 6);
-         at = found + 6;
-         continue;
-      }
-      const auto close = source.find(')', open);
-      if (close == std::string_view::npos)
-      {
-         break;
-      }
-      auto qualifiers = parseQualifiers(source.substr(open + 1, close - open - 1));
-      const auto after = skipSpace(source, close + 1);
-
-      if (qualifiers.std430)
-      {
-         StorageArray array;
-         std::string declaration;
-         int unit = -1;
-         if (const auto end = parseStorageArray(source, after, qualifiers.binding, array, declaration, unit))
-         {
-            text += declaration;
-            result.sampler_units.emplace_back(array.sampler, unit);
-            arrays.push_back(std::move(array));
-            at = end;
-            continue;
-         }
-      }
-      if (isWordAt(source, after, "uniform") && (qualifiers.binding >= 0))
-      {
-         const auto type_at = skipSpace(source, after + 7);
-         const auto type = identifierAt(source, type_at);
-         const auto next = skipSpace(source, type_at + type.size());
-         if ((next < source.size()) && (source[next] == '{'))
-         {
-            result.block_bindings.emplace_back(std::string(type), qualifiers.binding);
-         }
-         else
-         {
-            result.sampler_units.emplace_back(std::string(identifierAt(source, next)), qualifiers.binding);
-         }
-      }
-      // binding and location only leave when 4.10 can do without them: on uniforms; others are left to fail
-      if (isWordAt(source, after, "uniform"))
-      {
-         text += layoutText(qualifiers.kept);
-         at = after;
-      }
-      else
-      {
-         text += source.substr(found, close + 1 - found);
-         at = close + 1;
-      }
-   }
-   result.source = arrays.empty() ? std::move(text) : rewriteIndexing(text, arrays);
-#ifdef __EMSCRIPTEN__
-   // GLSL ES 3.00 interpolates everything with perspective
-   for (auto found = result.source.find("noperspective "); found != std::string::npos; found = result.source.find("noperspective ", found))
-   {
-      result.source.erase(found, 14);
-   }
-#endif
-   return result;
 }
 }  // namespace glportable

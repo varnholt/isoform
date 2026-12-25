@@ -1,0 +1,421 @@
+#include "cli/arguments.h"
+
+#include "cli/animationcommands.h"
+#include "core/marchingtetrahedra.h"
+#include "core/nodelibrary.h"
+#include "core/printcheck.h"
+#include "core/sculpt.h"
+#include "core/sculptpaint.h"
+#include "gpu/glversion.h"
+#include "gpu/retopologyrun.h"
+#include "gpu/scenebounds.h"
+
+#include <algorithm>
+#include <array>
+#include <charconv>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <glm/common.hpp>
+#include <nlohmann/json.hpp>
+#include <optional>
+#include <string>
+
+namespace
+{
+constexpr int max_turntable_frames = 720;
+
+constexpr float max_pitch_degrees = 90.0f;  // straight up or down has no "up" in the image
+}  // namespace
+
+const char* const usage_text = R"(usage:
+  isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--cost] [--exact] [--matcap <name>] [--matcap-tint] [--print-check] [--time <s>] [--turntable <frames>]
+      [--yaw <deg>] [--pitch <deg>] [--frame x,y,z,x,y,z] [--json]
+  isoform_cli export <scene> --out <file.stl> [--resolution 0.5] [--format stl|<plugin format>] [--plugins <folder>] [--json]
+  isoform_cli print-check <scene> [--min-wall 0.8] [--overhang 45] [--resolution 0.2] [--json]
+    Reports what a 3D printer would struggle with: overhangs (surfaces facing down more than --overhang degrees from
+    the vertical, away from the build plate at the model's lowest point) and walls thinner than --min-wall mm, each as
+    patches with area, centre and box. render --print-check colours the same in the images (red overhang, blue thin).
+  isoform_cli sdf-obj <scene> --part <id> [--part <id> ...] --out <file.obj> [--resolution 0.5]
+  isoform_cli profile-obj <scene> --part <id> [--part <id> ...] --out <file.obj>
+  isoform_cli sculpt <scene> --part <id> --out <scene> [--resolution <mm>] [--json]
+      [--brush standard|clay|inflate|smooth|move|flatten|pinch|dam] [--radius <mm>] [--strength 0..1]
+      [--falloff smooth|sharp|flat|linear] [--invert] [--symmetry xyz] [--stroke x,y,z;x,y,z;...] [--drag x,y,z]
+      [--layer <name>|base] [--layer-strength <-1..2>] [--layer-visible 0|1] [--merge-layer]
+      [--mask-stroke x,y,z;...] [--mask invert|clear|blur|cavity|edges|facing:x,y,z]
+      [--color r,g,b] [--paint-stroke x,y,z;...] [--paint fill|clear]
+    Converts the part to a sculpt object (unless it is one), then sculpts it: options apply to the strokes after them,
+    --stroke points are world positions near the surface, --drag moves the surface at the stroke's first point
+    (Move brush). --resolution is the cell size of a new conversion.
+    --layer sends the strokes after it into a sculpt layer (made when missing; "base" for none); --layer-strength,
+    --layer-visible and --merge-layer (into the base) act on that layer. A stroke shows its layer at strength 1 again.
+    --mask-stroke paints a mask along the points (with --invert: erases it); masked parts are protected from the strokes
+    after it. --mask changes the whole mask; facing masks the surface facing the world direction x,y,z.
+    --paint-stroke paints --color (0..1 each, default white) along the points (with --invert: wipes it off); --paint
+    fill paints the whole surface, clear removes the paint. Masked parts keep their paint.
+  isoform_cli shadowbox [<scene>] --out <scene> [--front <points>] [--side <points>] [--top <points>] [--at x,y,z] [--json]
+    Adds a ShadowBox: the shape whose front, side and top silhouettes are the given outlines (the intersection of
+    three extruded Outline shapes, in a group). Points are "a,b[,rounding];..." with rounding -1 smooth, 0 (or left
+    out) a sharp corner, r > 0 a rounded corner. --front is (x, z), --side (y, z), --top (x, y), all world mm.
+    Silhouettes left out keep the default dome. Without <scene> it starts from an empty scene.
+  isoform_cli auto-skeleton <scene> --part <id> --out <scene> [--resolution <mm>] [--max-balls <n>] [--json]
+    Fits a Skeleton shape (balls joined by tapered links) to the part, so it can be posed: puts it right after the
+    part and hides the part. --resolution is the sampling cell size (default as for sculpt), --max-balls at most 128.
+  isoform_cli curve-tube [<scene>] --out <scene> --stroke x,y,z;x,y,z;... [--radius 2] [--end-scale 1] [--spacing 1]
+      [--smoothing 2] [--subtract] [--json]
+    Adds a tube along the stroke (world points of its middle line) as a Skeleton shape, like ZBrush's CurveTube:
+    --radius at the start, --end-scale the end radius as a share of it, --spacing balls apart in radii, --smoothing
+    evens out a wobbly stroke, --subtract carves a groove. Without <scene> it starts from an empty scene.
+  isoform_cli repeat-along <scene> --part <id> --out <scene> --stroke x,y,z;x,y,z;... [--spacing 10] [--scale 1]
+      [--end-scale 1] [--lift 0] [--smoothing 2] [--keep-rotation] [--subtract] [--json]
+    Puts copies of the part along the stroke (world points on the surface), like ZBrush's Insert Multi Mesh curve:
+    --spacing mm apart, --scale their size as a share of the part, --end-scale the last one's size as a share of the
+    first, --lift mm off the surface. Each copy stands on the surface and turns along the stroke (--keep-rotation keeps
+    the part's own turn). The copies go into a new group; --subtract carves them out.
+  isoform_cli retopology <scene> --part <id> --out <file.obj> [--method fast|shape|adaptive|quadflow] [--resolution 0.5]
+      [--budget 8000] [--segments 32] [--error 0.25] [--crease 40] [--passes 2] [--json]
+    Runs the Retopology panel on a part or group and writes its polygons (sampled surface first, then profile parts).
+    --resolution is the cell size, --error the local error in mm, --budget the runtime triangle ceiling.
+  isoform_cli export-asset <scene> --part <id> --out <file.glb|file.obj> [retopology options] [--texture-size 1024] [--json]
+    Retopologizes the part like the retopology command, unwraps it into non-overlapping UV charts and bakes
+    --texture-size maps from the part's field: colour (with sculpt paint), normal, occlusion / roughness / metallic
+    and curvature. .glb writes one glTF file with the maps inside (curvature beside it as <name>_curvature.png),
+    .obj writes OBJ, MTL and the maps as PNG files.
+  isoform_cli nodes [--json]
+  isoform_cli plugins [--plugins <folder>] [--json]
+    Lists the compiled plugins (default: the plugins folder next to the program) and the export formats they add.
+  isoform_cli validate <scene> [--json]
+  isoform_cli key <scene> --out <scene> [--part <id> --target <value> --key <time>:<value> [--key ...]]
+      [--interpolation linear|smooth|step] [--clear] [--duration <s>] [--loop on|off] [--json]
+    Sets animation keys. Targets: position, rotation, scale, shape.<parameter>, operation.<parameter>,
+    modifier.<index>.<parameter> (0 is the bottom of the stack), material.<layer>.<parameter>, light.color, pose.<ball> (a Skeleton ball's rotation, which turns
+    the balls hanging from it). A value is one number or x,y,z, e.g. --key 0:0,0,0 --key 2:0,0,40. --clear removes
+    the part's keys first (only the target's when one is given).
+  isoform_cli shadertoy <scene> --out <file.glsl> [--camera-target x,y,z] [--camera-distance <mm>] [--yaw <deg>] [--pitch <deg>]
+    Writes a Shadertoy image tab. An animated scene plays with iTime.
+render takes --time <s> to show an animated scene at that time, and --turntable <frames> to draw one turn around the
+model in that many frames instead of the views (<scene>_turntable_000.png, ...), from the height of the three-quarter
+view and with one camera, so the model keeps its size: for a turntable video.
+--yaw turns the three-quarter view (and the turntable's start) about the vertical axis, --pitch sets its height above
+the horizon. --frame frames that box (min and max corner, mm) instead of the model and keeps the camera as it is: give
+the same box to every --time of an animation and the clip's camera stands still.
+Scenes are Isoform scene files (JSON). Z is up, lengths are millimetres, angles degrees.
+--matcap colours every surface from a MatCap image instead of lights and materials (clay_red, white_clay,
+grey_skin, dark_wax, chrome, toon); --matcap-tint tints it with each surface's material colour.
+Each view is framed tightly to the model; --size is the longer image side, the other follows the model's shape.
+--exact skips the stored distances; it is a check for tests and comparisons, the pictures look the same.
+)";
+
+std::optional<Arguments> parseArguments(int argc, char** argv)
+{
+   if (argc < 2)
+   {
+      return std::nullopt;
+   }
+   Arguments arguments;
+   arguments.command = argv[1];
+   for (auto i = 2; i < argc; ++i)
+   {
+      const std::string argument = argv[i];
+      const auto has_value = (i + 1) < argc;
+      if ((argument == "--gl") && has_value)
+      {
+         // "--gl 41" renders with OpenGL 4.1 core, as on macOS; must come before the first context is made
+         if (std::string_view(argv[++i]) == "41")
+         {
+            glversion::forcePortable();
+         }
+      }
+      else if ((argument == "--out") && has_value)
+      {
+         arguments.out = argv[++i];
+      }
+      else if (argument == "--part" &&
+               (arguments.command == "revolve-obj" || arguments.command == "profile-obj" || arguments.command == "sdf-obj" ||
+                arguments.command == "sculpt" || arguments.command == "auto-skeleton" || arguments.command == "key" ||
+                arguments.command == "retopology" || arguments.command == "export-asset" || arguments.command == "repeat-along") &&
+               has_value)
+      {
+         const std::string value = argv[++i];
+         int id = 0;
+         const auto end = value.data() + value.size();
+         auto parsed = std::from_chars(value.data(), end, id);
+         if (parsed.ec != std::errc{} || parsed.ptr != end || id <= 0)
+         {
+            return std::nullopt;
+         }
+         arguments.parts.push_back(id);
+      }
+      else if ((arguments.command == "export") && (argument == "--format") && has_value)
+      {
+         arguments.format = argv[++i];
+      }
+      else if (((arguments.command == "export") || (arguments.command == "plugins")) && (argument == "--plugins") && has_value)
+      {
+         arguments.plugin_folder = argv[++i];
+      }
+      else if ((argument == "--views") && has_value)
+      {
+         arguments.views = argv[++i];
+      }
+      else if ((argument == "--size") && has_value)
+      {
+         arguments.size = std::atoi(argv[++i]);
+      }
+      else if ((argument == "--resolution") && has_value)
+      {
+         arguments.resolution = std::strtof(argv[++i], nullptr);
+         arguments.resolution_given = true;
+      }
+      else if ((arguments.command == "export-asset") && (argument == "--texture-size") && has_value)
+      {
+         arguments.texture_size = std::atoi(argv[++i]);
+      }
+      else if (((arguments.command == "retopology") || (arguments.command == "export-asset")) && has_value &&
+               ((argument == "--method") || (argument == "--budget") || (argument == "--segments") || (argument == "--error") ||
+                (argument == "--crease") || (argument == "--passes")))
+      {
+         const std::string value = argv[++i];
+         auto& options = arguments.retopology;
+         if (argument == "--method")
+         {
+            static constexpr std::array<const char*, 4> methods = {"fast", "shape", "adaptive", "quadflow"};
+            const auto found = std::ranges::find(methods, value);
+            if (found == methods.end())
+            {
+               return std::nullopt;
+            }
+            options.method = static_cast<int>(found - methods.begin());
+         }
+         else if (argument == "--budget")
+         {
+            options.budget = static_cast<size_t>(std::max(4, std::atoi(value.c_str())));
+         }
+         else if (argument == "--segments")
+         {
+            options.segments = std::clamp(std::atoi(value.c_str()) / 8 * 8, 8, 96);
+         }
+         else if (argument == "--error")
+         {
+            options.deviation = std::strtof(value.c_str(), nullptr);
+         }
+         else if (argument == "--crease")
+         {
+            options.crease = std::strtof(value.c_str(), nullptr);
+         }
+         else
+         {
+            options.passes = std::clamp(std::atoi(value.c_str()), 0, 8);
+         }
+      }
+      else if ((arguments.command == "sculpt") && ((argument == "--invert") || (argument == "--merge-layer")))
+      {
+         arguments.sculpt_steps.emplace_back(argument, "");
+      }
+      else if ((arguments.command == "sculpt") && has_value &&
+               ((argument == "--brush") || (argument == "--radius") || (argument == "--strength") || (argument == "--falloff") ||
+                (argument == "--symmetry") || (argument == "--stroke") || (argument == "--drag") || (argument == "--layer") ||
+                (argument == "--layer-strength") || (argument == "--layer-visible") || (argument == "--mask") ||
+                (argument == "--mask-stroke") || (argument == "--color") || (argument == "--paint") || (argument == "--paint-stroke")))
+      {
+         arguments.sculpt_steps.emplace_back(argument, argv[++i]);
+      }
+      else if ((arguments.command == "shadowbox") && has_value &&
+               ((argument == "--front") || (argument == "--side") || (argument == "--top") || (argument == "--at")))
+      {
+         std::string& target = (argument == "--front")  ? arguments.shadowbox.front
+                               : (argument == "--side") ? arguments.shadowbox.side
+                               : (argument == "--top")  ? arguments.shadowbox.top
+                                                        : arguments.shadowbox.position;
+         target = argv[++i];
+      }
+      else if ((arguments.command == "auto-skeleton") && (argument == "--max-balls") && has_value)
+      {
+         arguments.max_balls = std::atoi(argv[++i]);
+      }
+      else if ((arguments.command == "curve-tube") && (argument == "--subtract"))
+      {
+         arguments.curve_tube.subtract = true;
+      }
+      else if ((arguments.command == "curve-tube") && has_value &&
+               ((argument == "--stroke") || (argument == "--radius") || (argument == "--end-scale") || (argument == "--spacing") ||
+                (argument == "--smoothing")))
+      {
+         const std::string value = argv[++i];
+         curvetube::Settings& settings = arguments.curve_tube.settings;
+         if (argument == "--stroke")
+         {
+            arguments.curve_tube.stroke = value;
+         }
+         else if (argument == "--smoothing")
+         {
+            settings.smoothing = std::atoi(value.c_str());
+         }
+         else
+         {
+            float& target = (argument == "--radius")      ? settings.radius
+                            : (argument == "--end-scale") ? settings.end_scale
+                                                          : settings.spacing;
+            target = std::strtof(value.c_str(), nullptr);
+         }
+      }
+      else if ((arguments.command == "repeat-along") && ((argument == "--subtract") || (argument == "--keep-rotation")))
+      {
+         (argument == "--subtract") ? (arguments.repeat.subtract = true) : (arguments.repeat.settings.follow_curve = false);
+      }
+      else if ((arguments.command == "repeat-along") && has_value &&
+               ((argument == "--stroke") || (argument == "--spacing") || (argument == "--scale") || (argument == "--end-scale") ||
+                (argument == "--lift") || (argument == "--smoothing")))
+      {
+         const std::string value = argv[++i];
+         curverepeat::Settings& settings = arguments.repeat.settings;
+         if (argument == "--stroke")
+         {
+            arguments.repeat.stroke = value;
+         }
+         else if (argument == "--smoothing")
+         {
+            settings.smoothing = std::atoi(value.c_str());
+         }
+         else
+         {
+            float& target = (argument == "--spacing")     ? settings.spacing
+                            : (argument == "--scale")     ? settings.scale
+                            : (argument == "--end-scale") ? settings.end_scale
+                                                          : settings.lift;
+            target = std::strtof(value.c_str(), nullptr);
+         }
+      }
+      else if ((arguments.command == "key") && has_value && (argument == "--target"))
+      {
+         arguments.key.target = argv[++i];
+      }
+      else if ((arguments.command == "key") && has_value && (argument == "--key"))
+      {
+         arguments.key.keys.emplace_back(argv[++i]);
+      }
+      else if ((arguments.command == "key") && has_value && (argument == "--interpolation"))
+      {
+         arguments.key.interpolation = argv[++i];
+      }
+      else if ((arguments.command == "key") && has_value && (argument == "--duration"))
+      {
+         arguments.key.duration = std::strtof(argv[++i], nullptr);
+      }
+      else if ((arguments.command == "key") && has_value && (argument == "--loop"))
+      {
+         const std::string value = argv[++i];
+         if ((value != "on") && (value != "off"))
+         {
+            return std::nullopt;
+         }
+         arguments.key.loop = (value == "on");
+      }
+      else if ((arguments.command == "key") && (argument == "--clear"))
+      {
+         arguments.key.clear = true;
+      }
+      else if ((arguments.command == "render") && has_value && (argument == "--turntable"))
+      {
+         arguments.turntable_frames = std::atoi(argv[++i]);
+         if ((arguments.turntable_frames < 1) || (arguments.turntable_frames > max_turntable_frames))
+         {
+            return std::nullopt;
+         }
+      }
+      else if ((arguments.command == "render") && has_value && (argument == "--time"))
+      {
+         arguments.time = std::strtof(argv[++i], nullptr);
+      }
+      else if ((arguments.command == "render") && has_value && (argument == "--yaw"))
+      {
+         arguments.yaw_degrees = std::strtof(argv[++i], nullptr);
+      }
+      else if ((arguments.command == "render") && has_value && (argument == "--pitch"))
+      {
+         arguments.pitch_degrees = std::strtof(argv[++i], nullptr);
+         if (std::abs(*arguments.pitch_degrees) >= max_pitch_degrees)
+         {
+            return std::nullopt;
+         }
+      }
+      else if ((arguments.command == "render") && has_value && (argument == "--frame"))
+      {
+         const auto numbers = numberList(argv[++i]);
+         if (!numbers || (numbers->size() != 6))
+         {
+            return std::nullopt;
+         }
+         const glm::vec3 first((*numbers)[0], (*numbers)[1], (*numbers)[2]);
+         const glm::vec3 second((*numbers)[3], (*numbers)[4], (*numbers)[5]);
+         arguments.frame = Bounds{glm::min(first, second), glm::max(first, second)};
+      }
+      else if ((arguments.command == "shadertoy") && has_value && (argument == "--camera-target"))
+      {
+         const auto numbers = numberList(argv[++i]);
+         if (!numbers || (numbers->size() != 3))
+         {
+            return std::nullopt;
+         }
+         arguments.camera.target = glm::vec3((*numbers)[0], (*numbers)[1], (*numbers)[2]);
+      }
+      else if ((arguments.command == "shadertoy") && has_value && (argument == "--camera-distance"))
+      {
+         arguments.camera.distance = std::strtof(argv[++i], nullptr);
+      }
+      else if ((arguments.command == "shadertoy") && has_value && (argument == "--yaw"))
+      {
+         arguments.camera.yaw_degrees = std::strtof(argv[++i], nullptr);
+      }
+      else if ((arguments.command == "shadertoy") && has_value && (argument == "--pitch"))
+      {
+         arguments.camera.pitch_degrees = std::strtof(argv[++i], nullptr);
+      }
+      else if (argument == "--grid")
+      {
+         arguments.grid = true;
+      }
+      else if (argument == "--cost")
+      {
+         arguments.cost = true;
+      }
+      else if (argument == "--print-check")
+      {
+         arguments.print_check = true;
+      }
+      else if ((argument == "--min-wall") && has_value)
+      {
+         arguments.print_limits.min_wall_mm = std::strtof(argv[++i], nullptr);
+      }
+      else if ((argument == "--overhang") && has_value)
+      {
+         arguments.print_limits.overhang_degrees = std::strtof(argv[++i], nullptr);
+      }
+      else if (argument == "--exact")
+      {
+         arguments.exact = true;
+      }
+      else if ((argument == "--matcap") && has_value)
+      {
+         arguments.matcap = argv[++i];
+      }
+      else if (argument == "--matcap-tint")
+      {
+         arguments.matcap_tint = true;
+      }
+      else if (argument == "--json")
+      {
+         arguments.json_output = true;
+      }
+      else if (arguments.scene.empty() && !argument.starts_with("--"))
+      {
+         arguments.scene = argument;
+      }
+      else
+      {
+         std::fprintf(stderr, "unknown argument: %s\n", argument.c_str());
+         return std::nullopt;
+      }
+   }
+   return arguments;
+}
