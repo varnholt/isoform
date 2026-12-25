@@ -133,7 +133,7 @@ void carEvaluate(vec3 p, float turn)
     int inner=-e>b?17:2;b=max(b,-e);
     if(g<b)b=g,inner=3;
     carAdd(b*.65,inner==2?m:inner);
-    carAdd(max(max(abs(skin+.005)-.003,gl),.78-y),19);
+    carAdd(max(max(abs(skin+.022)-.020,gl),.78-y),19);
     vec3 v=vec3(x-.37,y,z);
     float back=z+.40+.32*(y-.6);                                         // the seats lean back
     g=carMax(carMax(abs(back)-.055-.05*smoothstep(.10,.24,abs(v.x)),abs(v.x)-.25+.35*max(y-.85,0.),.08),y-1.13,.08);
