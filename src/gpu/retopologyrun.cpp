@@ -23,9 +23,9 @@ size_t runtimeTriangles(const PolygonMesh& mesh)
 
 /// \brief returns the exact quad mesh of a part built from a profile (a cylinder, a revolved or extruded
 /// outline), placed in the world, or nothing for other parts.
-std::optional<PolygonMesh> profileInWorld(const Scene& scene, const SceneObject& part, int segments)
+std::optional<PolygonMesh> profileInWorld(const Scene& scene, const SceneObject& part, int segments, bool grid_caps = false)
 {
-   auto mesh = profileMesh(part, segments);
+   auto mesh = profileMesh(part, segments, grid_caps);
    if (!mesh)
    {
       return std::nullopt;
@@ -269,17 +269,16 @@ std::expected<RetopologyJob, std::string> preparePieces(
       untouched.push_back(isUntouchedProfile(scene, library, id, piece, **surface, options, sampler));
       job.pieces.push_back({piece.lead, std::move((*surface)->grid), std::move((*surface)->mesh)});
    }
-   // Turned parts (buttons, feet, hinges) take their exact rings: what an artist would model. Other profile parts
-   // (extruded panels) keep theirs for when the remesher cannot close them, as on a plate thinner than its quads;
-   // otherwise the remesher's quads are cleaner. Sixteen segments keep a small turned part round; more only add
-   // long thin faces across its caps. If the turned parts would take more than two fifths of the budget, they are
-   // remeshed too.
+   // Turned parts (buttons, feet, hinges) take their exact rings: what an artist would model, with a quad grid on
+   // their flat ends. Other profile parts (extruded panels) keep theirs for when the remesher cannot close them, as
+   // on a plate thinner than its quads; otherwise the remesher's quads are cleaner. Sixteen segments keep a small
+   // turned part round. If the turned parts would take more than half of the budget, they are remeshed too.
    constexpr int turned_segments = 16;
    size_t used = 0;
    for (size_t i = 0; i < job.pieces.size(); ++i)
    {
       const auto& lead = *scene.find(job.pieces[i].id);
-      auto exact = untouched[i] ? profileInWorld(scene, lead, turned_segments) : std::nullopt;
+      auto exact = untouched[i] ? profileInWorld(scene, lead, turned_segments, true) : std::nullopt;
       const bool turned = lead.modifiers.empty() && ((lead.shape.type_id == "cylinder") || (lead.shape.type_id == "chamfer_cyl"));
       if (exact && turned)
       {
@@ -292,7 +291,7 @@ std::expected<RetopologyJob, std::string> preparePieces(
       }
    }
    job.result.segments = turned_segments;
-   if (used > options.budget * 2 / 5)
+   if (used > options.budget / 2)
    {
       for (auto& piece : job.pieces)
       {

@@ -2,6 +2,7 @@
 #include <glm/glm.hpp>
 #include <sstream>
 #include "check.h"
+#include "core/quadremesh.h"
 #include "core/revolvemesh.h"
 
 namespace
@@ -374,6 +375,22 @@ TEST_CASE(flatCylinderCapsUseOnlyTheRim)
    if (result)
    {
       CHECK(result->triangulate().isWatertight());
+   }
+}
+
+TEST_CASE(gridCapsCloseAFlatEndWithSquareQuads)
+{
+   // A button top as an artist models it: a quad grid inside the rim, not strips from one side to the other.
+   SceneObject object;
+   object.shape.type_id = "cylinder";
+   object.shape.values = {{10, 0, 0}, {5, 0, 0}};
+   auto result = profileMesh(object, 16, true);
+   CHECK(result.has_value());
+   if (result)
+   {
+      CHECK(result->triangulate().isWatertight());
+      CHECK(std::ranges::all_of(result->faces, [](const PolygonFace& face) { return face.quad(); }));
+      CHECK(std::ranges::all_of(result->faces, [&](const PolygonFace& face) { return isWellShaped(result->positions, face); }));
    }
 }
 
