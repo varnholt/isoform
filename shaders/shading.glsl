@@ -384,6 +384,46 @@ vec3 brdfLight(vec3 n, vec3 v, vec3 l, vec3 f0, vec3 albedo, float roughness, fl
    return (diffuse + spec) * ndl;
 }
 
+// Sheen, the soft glow of cloth, felt and plush where the surface turns away from the eye: Estevez and Kulla's "Charlie"
+// sheen with Neubelt and Pettineo's visibility term, as in glTF's KHR_materials_sheen. The look's roughness sets how far
+// in from the outline the glow reaches. Sheen belongs to the matte part of a surface: metal and glass show none of it.
+// Light the sheen sends back is taken from the matte colour below it (sheenDimming), so a velvet keeps its depth.
+float sheenAlpha(float roughness)
+{
+   return mix(0.1, 0.35, clamp(roughness, 0.0, 1.0));
+}
+
+// what the sheen reflects towards v of light from direction l, in the units of a matte colour (1 for white)
+float sheenReflection(vec3 n, vec3 v, vec3 l, float alpha)
+{
+   vec3 h = normalize(l + v);
+   float ndh = clamp(dot(n, h), 0.0, 1.0);
+   float ndl = max(dot(n, l), 0.0);
+   float ndv = max(dot(n, v), 0.0);
+   float distribution = (2.0 + 1.0 / alpha) * pow(max(1.0 - ndh * ndh, 0.0), 0.5 / alpha) * 0.15915494;
+   float visibility = 1.0 / max(4.0 * (ndl + ndv - ndl * ndv), 0.001);
+   // capped, so light that only just grazes an outline does not leave bright dots
+   return min(3.14159265 * distribution * visibility, 8.0);
+}
+
+// how much of an even light from all around the sheen sends towards an eye at this angle (a fit to the integral)
+float sheenAlbedo(float ndv, float alpha)
+{
+   return max((0.979 - 0.507 * alpha) * exp(-(2.735 - 1.039 * alpha) * ndv) - 0.058 + 0.139 * alpha, 0.0);
+}
+
+// the sheen colour of a surface, times its amount; zero for a surface without sheen
+vec3 sheenTint(Surface s)
+{
+   return s.sheen * s.sheen_color * (1.0 - s.metallic) * (1.0 - s.transmission);
+}
+
+// what is left of the matte colour under a sheen seen at this angle
+float sheenDimming(Surface s, float ndv, float alpha)
+{
+   return 1.0 - s.sheen * max(s.sheen_color.r, max(s.sheen_color.g, s.sheen_color.b)) * min(sheenAlbedo(ndv, alpha), 1.0);
+}
+
 // iq's penumbra factor for a light of the given size in millimetres, seen from a point this far away. A
 // parallel light has no distance: its size counts against 100 mm, so the default of 10 keeps the studio edge.
 float shadowSharpness(SceneLight light, float distance)
@@ -423,6 +463,14 @@ vec3 lightModel(vec3 p, vec3 n, vec3 rd, Surface s, bool draft, float hit_tolera
    vec3 f0 = mix(vec3(0.04), s.color, s.metallic);
    vec3 albedo = s.color * (1.0 - s.metallic) * (1.0 - s.transmission);
    float ao = draft ? 1.0 : ambientOcclusion(p, n);
+   // sheen is added like a second matte colour that depends on the angles; most looks have none and skip it
+   vec3 sheen = sheenTint(s);
+   bool has_sheen = s.sheen > 0.0;
+   float sheen_alpha = sheenAlpha(s.roughness);
+   if (has_sheen)
+   {
+      albedo *= sheenDimming(s, ndv, sheen_alpha);
+   }
 
    vec3 color = vec3(0.0);
    if (SCENE_LIGHT_COUNT == 0)
@@ -432,12 +480,22 @@ vec3 lightModel(vec3 p, vec3 n, vec3 rd, Surface s, bool draft, float hit_tolera
       if (key_ndl > 0.0)
       {
          float shadow = draft ? 1.0 : softShadow(p + n * 0.01, DEFAULT_KEY_DIRECTION, shadowStart(hit_tolerance), 1000.0, 10.0);
-         color += brdfLight(n, v, DEFAULT_KEY_DIRECTION, f0, albedo, roughness, ndv, key_ndl) * shadow * vec3(1.0, 0.96, 0.9) * 2.6;
+         vec3 key = brdfLight(n, v, DEFAULT_KEY_DIRECTION, f0, albedo, roughness, ndv, key_ndl);
+         if (has_sheen)
+         {
+            key += sheen * sheenReflection(n, v, DEFAULT_KEY_DIRECTION, sheen_alpha) * 1.5707963 * key_ndl;
+         }
+         color += key * shadow * vec3(1.0, 0.96, 0.9) * 2.6;
       }
       float fill_ndl = max(dot(n, DEFAULT_FILL_DIRECTION), 0.0);
       if (fill_ndl > 0.0)
       {
-         color += brdfLight(n, v, DEFAULT_FILL_DIRECTION, f0, albedo, roughness, ndv, fill_ndl) * vec3(0.55, 0.62, 0.75) * 0.7;
+         vec3 fill = brdfLight(n, v, DEFAULT_FILL_DIRECTION, f0, albedo, roughness, ndv, fill_ndl);
+         if (has_sheen)
+         {
+            fill += sheen * sheenReflection(n, v, DEFAULT_FILL_DIRECTION, sheen_alpha) * 1.5707963 * fill_ndl;
+         }
+         color += fill * vec3(0.55, 0.62, 0.75) * 0.7;
       }
    }
    else
@@ -465,12 +523,21 @@ vec3 lightModel(vec3 p, vec3 n, vec3 rd, Surface s, bool draft, float hit_tolera
             float far = (light.type == 0) ? 1000.0 : max(distance - 1.0, 0.0);
             shadow = softShadow(p + n * 0.01, to_light, shadowStart(hit_tolerance), far, shadowSharpness(light, distance));
          }
-         color += brdfLight(n, v, to_light, f0, albedo, roughness, ndv, ndl) * light.color * light.intensity * attenuation * shadow;
+         vec3 lit = brdfLight(n, v, to_light, f0, albedo, roughness, ndv, ndl);
+         if (has_sheen)
+         {
+            lit += sheen * sheenReflection(n, v, to_light, sheen_alpha) * 1.5707963 * ndl;
+         }
+         color += lit * light.color * light.intensity * attenuation * shadow;
       }
    }
    // environment: diffuse irradiance from the dome and a blurred studio reflection for the specular part
    vec3 irradiance = mix(vec3(0.10, 0.11, 0.13), vec3(0.36, 0.40, 0.47), clamp(0.5 + 0.5 * n.z, 0.0, 1.0));
    color += albedo * irradiance * ao * ambientLight();
+   if (has_sheen)
+   {
+      color += sheen * sheenAlbedo(ndv, sheen_alpha) * irradiance * ao * ambientLight();
+   }
    vec3 reflection = studioEnvironment(reflect(rd, n), roughness);
    // Grazing reflections are capped and rough surfaces reflect less of the studio, so a matte body keeps
    // the shading the lights give it instead of turning into a flat grey sheen.

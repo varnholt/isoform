@@ -56,6 +56,12 @@ The outline profile is a closed loop of 3 to 32 points, each [x, y, rounding]. R
 add_shadowbox builds a shape from its front, side and top silhouettes (three extruded outlines, intersected).
 A Skeleton ball is [x, y, z, radius, parent] or, posed, [x, y, z, radius, parent, rx, ry, rz]: the rotation (degrees,
   X then Y then Z) turns the balls hanging from it about it, so an arm bends at the elbow ball.
+Soft and brushed surfaces: the basic, plastic, rubber and wood looks take "sheen" (0..1) and "sheen_color", the soft
+  glow of cloth, felt and plush near the outline. The surface_noise modifier takes "direction" (0 every way, 1 X, 2 Y,
+  3 Z, 4 away from the parent: along a Skeleton's links), "stretch" (how many times longer along it) and "clumping"
+  (0..1, tufts with sharp partings). E.g. plush: basic roughness 0.9, sheen 0.8, plus surface_noise gradient, scale 3,
+  strength 0.6, direction 4, stretch 6; brushed metal: metal plus surface_noise scale 1.5, strength 0.04, direction 1,
+  stretch 40.
 Animation: "animation": {"duration": 2, "loop": true, "tracks": [{"object": 1, "target": "position",
   "interpolation": "smooth", "keys": [[0, x, y, z], [1.5, x, y, z]]}]}, time in seconds. Targets: position, rotation,
   scale, shape.<parameter>, operation.<parameter>, modifier.<index>.<parameter> (0 = bottom of the stack),

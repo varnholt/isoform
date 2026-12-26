@@ -19,7 +19,7 @@ namespace scenecode
 
 namespace
 {
-constexpr auto default_look = "Look(vec3(0.75, 0.75, 0.78), 0.45, 0.0, vec3(0.0), 0.0)";  // a shape without material layers
+constexpr auto default_look = "Look(vec3(0.75, 0.75, 0.78), 0.45, 0.0, vec3(0.0), 0.0, 0.0, vec3(1.0))";  // a shape without material layers
 // Layers above the base are only worked out near the shape's own surface; farther away the shape cannot show
 // at the hit point (blends reach a few mm at most), and masks that measure the shape are costly.
 constexpr auto layer_reach_mm = "8.0";
@@ -99,7 +99,7 @@ std::string SceneCodeBuilder::surfaceCode(
    code +=
       "Surface trackedSurface(float d)\n"
       "{\n"
-      "   Surface s = Surface(d, vec3(0.0), 0.0, 0.0, vec3(0.0), 0.0, surface_id);\n"
+      "   Surface s = Surface(d, vec3(0.0), 0.0, 0.0, vec3(0.0), 0.0, 0.0, vec3(0.0), surface_id);\n"
       "   float total = 0.0;\n"
       "   for (int i = 0; i < surface_slot_count; i++)\n"
       "   {\n"
@@ -111,11 +111,14 @@ std::string SceneCodeBuilder::surfaceCode(
       "      s.metallic += w * look.metallic;\n"
       "      s.emission += w * look.emission;\n"
       "      s.transmission += w * look.transmission;\n"
+      "      s.sheen += w * look.sheen;\n"
+      "      s.sheen_color += w * look.sheen_color;\n"
       "      total += w;\n"
       "   }\n"
       "   if (total <= 0.0)\n"
       "   {\n"
       "      s.roughness = 1.0;\n"
+      "      s.sheen_color = vec3(1.0);\n"
       "      return s;\n"
       "   }\n"
       "   s.color /= total;\n"
@@ -123,6 +126,8 @@ std::string SceneCodeBuilder::surfaceCode(
       "   s.metallic /= total;\n"
       "   s.emission /= total;\n"
       "   s.transmission /= total;\n"
+      "   s.sheen /= total;\n"
+      "   s.sheen_color /= total;\n"
       "   return s;\n"
       "}\n\n"
       "Surface mapSurface(vec3 p)\n"
