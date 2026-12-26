@@ -3,8 +3,7 @@
 //
 //   struct SurfaceInfo   what a material sees: world position, pattern position (the layer's space), world normal
 //   struct Look          what a material returns: colour, roughness, metallic, emission, transmission
-//                        (0 opaque .. 1 clear; light passing through is tinted by the colour), sheen and sheen colour
-//                        (0 none .. 1 full: the soft glow of cloth, felt and plush near the outline)
+//                        (0 opaque .. 1 clear; light passing through is tinted by the colour)
 //   float noise(vec3 p)                                   smooth value noise, 0..1, features about 1 unit apart
 //   float fbm(vec3 p)                                     four octaves of noise, 0..1
 //   float surfaceCurvature(vec3 p, vec3 n, float width)   about +1 on a sharp outer edge, -1 in an inner corner,
@@ -26,25 +25,17 @@ struct Look
    float metallic;
    vec3 emission;
    float transmission;
-   float sheen;
-   vec3 sheen_color;
 };
 
-// A material's Look(...) is renamed to materialLook(...), so nodes written before transmission (four arguments) or
-// before sheen (five) still build, with none of it.
-Look materialLook(vec3 color, float roughness, float metallic, vec3 emission, float transmission, float sheen, vec3 sheen_color)
-{
-   return Look(color, roughness, metallic, emission, transmission, sheen, sheen_color);
-}
-
+// Material nodes written before transmission used the four-argument constructor.
 Look materialLook(vec3 color, float roughness, float metallic, vec3 emission, float transmission)
 {
-   return Look(color, roughness, metallic, emission, transmission, 0.0, vec3(1.0));
+   return Look(color, roughness, metallic, emission, transmission);
 }
 
 Look materialLook(vec3 color, float roughness, float metallic, vec3 emission)
 {
-   return Look(color, roughness, metallic, emission, 0.0, 0.0, vec3(1.0));
+   return Look(color, roughness, metallic, emission, 0.0);
 }
 
 float map(vec3 p);
@@ -55,20 +46,11 @@ vec3 surface_world = vec3(0.0);
 // A shape made of several parts sets this in sdf() to the number of the part nearest to p, from 1 on. The Part mask
 // reads it to give each part its own material.
 float surface_part = 0.0;
-// While surface_flow_wanted is true, a shape may tell in sdf() which way its surface runs near p, from where it hangs on
-// towards its free end (Skeleton: from each ball's parent towards the ball). Up to four directions (xyz; zero for
-// "every way") with weights (w) that add up to 1, so the way can turn smoothly; surface_flow_reach is the shortest
-// distance in mm over which a weight goes from 0 to 1. Surface Noise combs along them ("away from the parent"); a
-// shape that sets none (count 0) is combed along its Z axis.
-bool surface_flow_wanted = false;
-int surface_flow_count = 0;
-vec4 surface_flow[4];
-float surface_flow_reach = 1.0;
 
 Look mixLooks(Look a, Look b, float t)
 {
    return Look(mix(a.color, b.color, t), mix(a.roughness, b.roughness, t), mix(a.metallic, b.metallic, t), mix(a.emission, b.emission, t),
-               mix(a.transmission, b.transmission, t), mix(a.sheen, b.sheen, t), mix(a.sheen_color, b.sheen_color, t));
+               mix(a.transmission, b.transmission, t));
 }
 
 float surfaceHash(vec3 p)
