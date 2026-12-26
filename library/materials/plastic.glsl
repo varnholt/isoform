@@ -7,6 +7,8 @@
 // @param grain float scalar 0.25 min=0 max=1 label="Mould grain"
 // @param scuffs float scalar 0.2 min=0 max=1 label="Scuffs and smudges"
 // @param scratches float scalar 0.15 min=0 max=1 label="Hairline scratches"
+// @param sheen float scalar 0 min=0 max=1 label="Sheen"
+// @param sheen_color vec3 color 1 1 1 min=0 max=1 label="Sheen colour"
 Look material(SurfaceInfo info)
 {
    // satin moulded plastic: fine texture, faint scuffs and wipe marks that break up the highlight
@@ -31,5 +33,5 @@ Look material(SurfaceInfo info)
    // a scratch turns the satin surface glossier and catches a little light along its line
    c = mix(c, c * 1.70 + vec3(0.030, 0.034, 0.045), scratch * 0.7);
    r = clamp(r - scratch * 0.24, 0.04, 1.0);
-   return Look(c, r, 0.0, vec3(0.0), 0.0);
+   return Look(c, r, 0.0, vec3(0.0), 0.0, sheen, sheen_color);
 }

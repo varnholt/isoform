@@ -131,10 +131,12 @@ float facetChance(float ndh, float vdh, float alpha)
    return ggxDistribution(ndh, alpha) * max(ndh, 0.0) / (4.0 * vdh);
 }
 
-// light of the scene's lamps on a matte surface, each asked with a shadow ray
-vec3 lampLight(vec3 p, vec3 n, float start)
+// light of the scene's lamps on a matte surface, each asked with a shadow ray; sheen_light is what a sheen of 1 seen
+// from v adds (zero unless has_sheen)
+vec3 lampLight(vec3 p, vec3 n, float start, vec3 v, bool has_sheen, float sheen_alpha, out vec3 sheen_light)
 {
    vec3 light = vec3(0.0);
+   sheen_light = vec3(0.0);
    for (int i = SHADING_ZERO; i < SCENE_LIGHT_COUNT; i++)
    {
       SceneLight lamp = sceneLight(i);
@@ -151,7 +153,12 @@ vec3 lampLight(vec3 p, vec3 n, float start)
       float reach = (lamp.type == 0) ? 1.0e6 : length(lamp.position - p);
       if (!lamp.cast_shadows || (pathMarch(p, to_light, start, reach) < 0.0))
       {
-         light += lamp.color * lamp.intensity * attenuation * facing;
+         vec3 arriving = lamp.color * lamp.intensity * attenuation * facing;
+         light += arriving;
+         if (has_sheen)
+         {
+            sheen_light += arriving * sheenReflection(n, v, to_light, sheen_alpha);
+         }
       }
    }
    return light;
@@ -246,6 +253,10 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
       }
       float alpha = max(surface.roughness * surface.roughness, 0.0005);
       bool sharp = surface.roughness < SHARP;
+      // sheen goes with the matte part, as a second matte colour that depends on the angles
+      vec3 sheen = sheenTint(surface);
+      bool has_sheen = surface.sheen > 0.0;
+      float sheen_alpha = sheenAlpha(surface.roughness);
 #ifdef SCENE_HAS_LAMPS
       {
          vec3 to_lamp;
@@ -255,6 +266,11 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
          {
             vec3 whole_coat = fresnelSchlick(max(dot(-rd, n), 0.0), f0);
             vec3 reflected = (1.0 - whole_coat) * (1.0 - surface.metallic) * (1.0 - surface.transmission) * surface.color * dot(n, to_lamp) / PI_PATH;
+            if (has_sheen)
+            {
+               reflected *= sheenDimming(surface, max(dot(n, -rd), 0.0), sheen_alpha);
+               reflected += (1.0 - whole_coat) * sheen * sheenReflection(n, -rd, to_lamp, sheen_alpha) * dot(n, to_lamp) / PI_PATH;
+            }
             if (!sharp)
             {
                vec3 half_way = normalize(to_lamp - rd);
@@ -281,6 +297,11 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
       else
       {
          share *= (1.0 - coat) * (1.0 - surface.metallic) / (1.0 - coat_chance);
+         vec3 body = share;  // before the colour, for the sheen
+         if (has_sheen)
+         {
+            share *= sheenDimming(surface, max(dot(n, -rd), 0.0), sheen_alpha);
+         }
          share *= surface.color;
          if (random() < surface.transmission)
          {
@@ -301,9 +322,18 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
             panes++;
             continue;
          }
-         light += share * lampLight(p, n, start);
+         vec3 sheen_light;
+         light += share * lampLight(p, n, start, -rd, has_sheen, sheen_alpha, sheen_light);
          last_chance = 0.0;  // the lamps gave all their light to the matte surface
+         vec3 seen_from = -rd;
          rd = diffuseDirection(n);
+         if (has_sheen)
+         {
+            // body already holds the metallic share, and glass was chosen by chance above
+            vec3 sheen_part = surface.sheen * surface.sheen_color;
+            light += body * sheen_part * sheen_light;
+            share += body * sheen_part * sheenReflection(n, seen_from, rd, sheen_alpha);
+         }
          brightest = u_firefly_limit;
       }
       ro = p;

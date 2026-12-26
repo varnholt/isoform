@@ -7,6 +7,8 @@
 // @param ring_spacing float length 3 min=0.1 label="Ring spacing"
 // @param waviness float scalar 0.5 min=0 max=2
 // @param roughness float scalar 0.6 min=0 max=1
+// @param sheen float scalar 0 min=0 max=1 label="Sheen"
+// @param sheen_color vec3 color 1 1 1 min=0 max=1 label="Sheen colour"
 Look material(SurfaceInfo info)
 {
    // year rings around the shape's Z axis, pushed around by noise so they are not perfect circles
@@ -19,5 +21,5 @@ Look material(SurfaceInfo info)
    float fibres = noise(q * vec3(3.0, 3.0, 0.65));
    float pores = noise(q * 3.5 + vec3(7.3, 1.7, 4.2));
    vec3 c = mix(dark, light, t) * (0.8 + 0.2 * fibres + 0.2 * pores);
-   return Look(c, roughness, 0.0, vec3(0.0), 0.0);
+   return Look(c, roughness, 0.0, vec3(0.0), 0.0, sheen, sheen_color);
 }
