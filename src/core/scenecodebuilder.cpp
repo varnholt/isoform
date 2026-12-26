@@ -27,7 +27,7 @@ namespace scenecode
 
 namespace
 {
-constexpr auto empty_surface = "Surface(1e9, vec3(0.0), 1.0, 0.0, vec3(0.0), 0.0, 0.0, vec3(1.0), -1.0)";
+constexpr auto empty_surface = "Surface(1e9, vec3(0.0), 1.0, 0.0, vec3(0.0), 0.0, -1.0)";
 constexpr auto matrix_size = 16;
 constexpr auto short_precision = 6;                        // digits tried first, so typical values stay readable
 constexpr auto full_precision = 9;                         // digits that always give back the same float
@@ -323,7 +323,7 @@ GeneratedScene SceneCodeBuilder::build(const Scene& scene)
    }
    code +=
       "struct Surface\n{\n   float distance;\n   vec3 color;\n   float roughness;\n   float metallic;\n   vec3 emission;\n   "
-      "float transmission;\n   float sheen;\n   vec3 sheen_color;\n   float object_id;\n};\n\n";
+      "float transmission;\n   float object_id;\n};\n\n";
    code += embeddedText("shaders/surface.glsl") + "\n";
    code += embeddedText("shaders/sdf.glsl") + "\n";
    if (!_images.empty() || _images_left_out)
@@ -1006,22 +1006,7 @@ std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object
          evaluation = entryFunctionName(*shape_type, "sdf") + "(" + levels[0] +
                       makeCall(*shape_type, object.shape, object.id, "shape").arguments + ")";
       }
-      // a modifier that follows the shape's own directions (Surface Noise, away from the parent) asks the shape for them
-      const auto follows_direction = std::any_of(
-         modifiers.begin(),
-         modifiers.end(),
-         [](const auto& modifier) { return modifier.first->code.find("surface_flow") != std::string::npos; }
-      );
-      body = costLive() ? costPartStart("id") : std::string();
-      if (follows_direction)
-      {
-         body += "   surface_flow_wanted = true;\n   surface_flow_count = 0;\n";
-      }
-      body += "   float d = " + evaluation + ";\n";
-      if (follows_direction)
-      {
-         body += "   surface_flow_wanted = false;\n";
-      }
+      body = (costLive() ? costPartStart("id") : std::string()) + "   float d = " + evaluation + ";\n";
       if (!distance_only)
       {
          body += "   if (surface_tracking) trackShape(id, look, look_base, " + levels[0] + ", d);\n";

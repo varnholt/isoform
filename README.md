@@ -226,26 +226,6 @@ is a rock made this way: gradient noise, eight octaves, roughness 0.62.
 
 ![A sphere covered in dense, rocky gradient noise](docs/images/surface_noise.png)
 
-Direction combs the noise one way: along the part's X, Y or Z axis, or away from the parent, which on a
-Skeleton runs along each link from the parent ball to its child (other shapes use Z; the first ball has no
-parent and keeps round noise). Stretch is how many times longer the noise runs that way than across it, and
-Clumping folds it into tufts with sharp partings between them. Long, faint streaks along X make brushed
-metal; stronger, clumped noise away from the parent makes the pile of a plush toy. The directions cost one
-noise per direction near a point, so where Skeleton links meet the noise is computed two or three times; the
-render cost heat map shows it.
-
-![Round noise, noise combed away from the parent, and clumped](docs/images/surface_noise_direction.png)
-
-![Plain and brushed metal (faint noise combed along X), plain wood and wood with grain combed along Z](docs/images/brushed_metal_and_wood.png)
-
-**Sheen.** Cloth, felt, velvet and plush glow softly where the surface turns away from you. The Basic,
-Plastic, Rubber and Wood materials have a Sheen amount (0 for none, the default) and a Sheen colour for it;
-the material's roughness sets how far in from the outline the glow reaches. Sheen shows in the viewport, the
-path tracer and the Shadertoy export. In your own materials, give `Look` two more values:
-`Look(color, roughness, metallic, emission, transmission, sheen, sheen_color)`.
-
-![A dark red sphere without sheen, with half and with full sheen](docs/images/sheen.png)
-
 **Light the scene.** The Lights section of the Create panel adds a Sun, an Omni or a Spot, named
 after the standard lights of 3ds Max. A new light starts above the middle of the view and shines
 straight down. Lights are scene objects: click their icon in the viewport or their row in the Scene
@@ -470,9 +450,8 @@ float sdf(vec3 p)
   curvature masks measure the surface itself and look the same in every space.
   `Look(color, roughness, metallic, emission, transmission)`: transmission 0 is opaque, towards 1 the surface
   is see-through like the Glass material, and what lies behind shows tinted by the colour. Model glass as a
-  thin shell (Shell modifier), so what sits inside stays its own surface. Two more values add a sheen,
-  `Look(color, roughness, metallic, emission, transmission, sheen, sheen_color)`. Older four- and five-argument
-  `Look` constructors default to zero transmission and no sheen.
+  thin shell (Shell modifier), so what sits inside stays its own surface. Older four-argument
+  `Look` constructors default to zero transmission.
 - Profiles (`library/profiles`, user folder `nodes/profiles`) define `float sdf2d(vec2 p)` in the XY plane.
 - Parameter types: `float vec2 vec3 bool points balls`. A `points` parameter (at most one per node) is a list of
   3 to 32 points with x, y and a rounding radius; its defaults are the numbers of each point in turn

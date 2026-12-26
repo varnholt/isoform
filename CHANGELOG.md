@@ -1,17 +1,5 @@
 # Changelog
 
-## Unreleased
-
-### Features
-
-- Sheen: the Basic, Plastic, Rubber and Wood materials have a Sheen amount
-  and colour, the soft glow of cloth, felt and plush near the outline. It
-  shows in the viewport, the path tracer and the Shadertoy export. Older
-  scenes have none and look the same.
-- Surface Noise can comb its noise one way: along an axis or away from the
-  parent (along a Skeleton's links), with Stretch and Clumping. Brushed metal,
-  wood grain and plush pile come from the same modifier.
-
 ## 0.5.0
 
 ### Features
