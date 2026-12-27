@@ -11,9 +11,9 @@
 // it, so the stitches keep their size from the ends to the middle. On shapes that say how their surface is built
 // (SurfaceCoordinates: Sphere, Ellipsoid, Capsule, Skeleton) the rows go round each part's own axis from a small magic
 // ring at one end to the other end; on other shapes they go round the axis picked in Rows around, projected from a
-// sphere around the layer's origin. Every stitch is a small V of two plump legs of twisted yarn leaning apart from its
-// bottom, and sits in the V of the stitch below, so the Vs stack in columns; dark little holes stay between the Vs
-// and a thin dark line between the rows.
+// sphere around the layer's origin. Every row reads as a round roll of yarn; inside it each stitch is a small leaning
+// V of two slim legs of twisted yarn that narrow to points at the top, with a small dark dot between neighbouring Vs.
+// Each stitch sits on the stitch below, a little further round as the spiral climbs, so the columns drift diagonally.
 // Twist winds plies around the yarn, fuzz adds the fine hairs of cotton. Stitch size is the width of one stitch in mm.
 
 const float crochet_tau = 6.2831853;
@@ -107,7 +107,7 @@ float crochetRow(float u, float y, float row, float count, float width, float ro
    }
    // the small dark dot between the tops of two Vs, where the hook went in
    vec2 hole = vec2(fract(u + 0.5 - 0.3 * (up - 0.5)) - 0.5, up - 0.82) * vec2(width, row_height);
-   height *= 1.0 - 0.55 * exp(-dot(hole, hole) / (0.006 * width * width));
+   height *= 1.0 - 0.7 * exp(-dot(hole, hole) / (0.01 * width * width));
    return height;
 }
 
