@@ -193,6 +193,14 @@ to one face.
 Images are embedded in the scene. The viewport supports 14 distinct images, each up to
 16 MiB, 16 megapixels and 8192 pixels per side. Shadertoy and mesh exports omit image textures.
 
+**Put a decal on it.** Projection **Surface (decal)** places the picture on the surface like a sticker, by the
+shape's surface coordinates instead of straight through the object: it bends round a ball, a limb or a car's
+flank and does not show through on the far side. Turn Repeat off, set Width, and Offset U and V move it across and
+up the surface in mm from the middle of the part. On every part off picks one part: one side of a Box Surface
+Map (0 +X, 1 -X, 2 +Y, 3 -Y, 4 top, 5 bottom), or one limb of a Skeleton. Shapes written as code, such as the
+sports car, give no coordinates of their own: add a Surface Map (Box suits most objects) first. Several decals are
+several layers. Agents use `isoform_cli decal` or the `add_decal` tool of the MCP server.
+
 **Add a bump.** Expand **Bump** under a material layer and pick a pattern from the Patterns
 library, for example Noise. It works like the bump map slot of a 3ds Max material: the pattern's relief catches the light
 and its low parts darken (Shade), while the shape itself stays as it is. Strength is the relief height in

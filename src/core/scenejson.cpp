@@ -762,6 +762,10 @@ json objectToJson(const SceneObject& object, const NodeLibrary& library)
                {"opacity", im.opacity},
                {"repeat", im.repeat}
             };
+            if (im.part >= 0)
+            {
+               entry["image"]["part"] = im.part;
+            }
          }
          if (!layer.mask.type_id.empty())
          {
@@ -914,8 +918,9 @@ bool objectFromJson(const json& data, const NodeLibrary& library, SceneObject& o
                im.y = image.value("y", 0.f);
                im.opacity = image.value("opacity", 1.f);
                im.repeat = image.value("repeat", true);
-               if (!im.bytes || im.projection < 0 || im.projection > 3 || !(im.width >= 0.001f && im.width <= 1000000.f) ||
-                   !(im.opacity >= 0 && im.opacity <= 1))
+               im.part = image.value("part", -1);
+               if (!im.bytes || im.projection < 0 || im.projection > image_projection_surface || im.part < -1 ||
+                   !(im.width >= 0.001f && im.width <= 1000000.f) || !(im.opacity >= 0 && im.opacity <= 1))
                {
                   error = "Invalid material image";
                   return false;

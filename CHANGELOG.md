@@ -4,6 +4,13 @@
 
 ### Features
 
+- Decals: the image texture of a material layer has a new projection,
+  Surface (decal), that places the picture on the surface like a sticker,
+  by the shape's surface coordinates, on every part or on one (one side of a
+  Box map, one Skeleton limb). `isoform_cli decal` and the MCP tool
+  `add_decal` put one on a part.
+- Planar and Box Surface Maps now run round the same way as the round
+  shapes, so patterns and decals read the same way on every kind of map.
 - New Surface Map modifier, like 3ds Max's UVW Map: From shape, Planar, Box,
   Cylinder, Sphere, Along curve and Along skeleton limb, with tile, offset and
   rotation, and a gizmo the Move, Rotate and Scale tools drag while the

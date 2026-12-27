@@ -23,6 +23,9 @@ int runAutoSkeleton(const Arguments& arguments, const NodeLibrary& library);
 
 /// \brief adds or changes a part's Surface Map modifier (how patterns lie on it); returns the exit code.
 int runSurfaceMap(const Arguments& arguments, const NodeLibrary& library);
+/// \brief puts an image on a part like a sticker, laid out by its surface coordinates; returns the exit code.
+int runDecal(const Arguments& arguments, const NodeLibrary& library);
+
 /// \brief adds animation keys to a scene; returns the exit code.
 int runKey(const Arguments& arguments, const NodeLibrary& library);
 

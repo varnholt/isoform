@@ -317,7 +317,10 @@ bool SceneCodeBuilder::readsSurfaceCoordinates(const SceneObject& object, bool w
       return (type != nullptr) && type->reads_coordinates;
    };
    const auto layer_reads = [&](const MaterialLayer& layer)
-   { return layer.look.enabled && (reads(layer.look) || reads(layer.mask) || (!layer.bump.empty() && reads(layer.bump.pattern))); };
+   {
+      const bool decal = layer.image.bytes && (layer.image.projection == image_projection_surface);
+      return layer.look.enabled && (decal || reads(layer.look) || reads(layer.mask) || (!layer.bump.empty() && reads(layer.bump.pattern)));
+   };
    const auto modifier_reads = [&](const NodeInstance& modifier)
    { return std::any_of(modifier.pattern.begin(), modifier.pattern.end(), reads); };
    return std::any_of(object.material.begin(), object.material.end(), layer_reads) ||
@@ -394,6 +397,10 @@ GeneratedScene SceneCodeBuilder::build(const Scene& scene)
       for (size_t i = 0; i < _images.size(); ++i)
       {
          code += "layout(binding = " + std::to_string(i + 2) + ") uniform sampler2D layer_image_" + std::to_string(i) + ";\n";
+      }
+      if (_uses_decals)
+      {
+         code += embeddedText("shaders/image_decal.glsl") + "\n";
       }
    }
    code += preludeCode();

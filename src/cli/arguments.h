@@ -20,6 +20,17 @@ constexpr int exit_usage = 2;
 /// \brief the usage text printed when the arguments do not fit a command.
 extern const char* const usage_text;
 
+/// \brief what isoform_cli decal puts on a part: an image laid out by its surface coordinates.
+struct DecalRequest
+{
+   std::string image;         //!< PNG, JPEG or BMP file
+   int surface_part = -1;     //!< the part of the surface it lies on (one side of a Box map, one limb); -1 for every part
+   float width = 50.0f;       //!< mm
+   glm::vec2 at{0.0f, 0.0f};  //!< mm across and up the surface from the part's middle
+   float angle_degrees = 0.0f;
+   float opacity = 1.0f;
+};
+
 /// \brief what isoform_cli surface-map sets on a part's Surface Map; values left out stay as they are.
 struct SurfaceMapRequest
 {
@@ -74,6 +85,7 @@ struct Arguments
    RepeatRequest repeat;                                           //!< repeat-along only
    KeyRequest key;
    SurfaceMapRequest surface_map;  //!< surface-map only
+   DecalRequest decal;             //!< decal only
    ShadertoyCamera camera;
    std::optional<float> time;           //!< render: the animation time to show
    int turntable_frames = 0;            //!< render: frames of one turn around the model instead of the views
