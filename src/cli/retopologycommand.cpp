@@ -39,6 +39,10 @@ void printAutoUnwrap(const AutoUnwrapResult& layout)
    std::printf("Auto Unwrap: fill %.1f %%, %.2f texels per mm\n", 100.0 * layout.fill, layout.texels_per_mm);
    for (const auto& chart : layout.charts)
    {
+      if (chart.flipped_triangles > 0)
+      {
+         std::printf("  warning: %zu triangles of %s lie mirrored in the texture\n", chart.flipped_triangles, chart.name.c_str());
+      }
       std::printf(
          "  %-24s %5zu triangles  stretch %.2f  worst %.2f%s%s\n",
          chart.name.c_str(),

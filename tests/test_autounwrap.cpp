@@ -120,7 +120,8 @@ std::vector<int> texelOwners(const AutoUnwrapResult& result, int size, int paddi
 }  // namespace
 
 // Baked textures only work when no texel belongs to two places: charts grown by their padding never share a texel and
-// stay inside the texture, and a ball opened along its seam lies flat without visible stretch.
+// stay inside the texture, and a ball opened along its seam lies flat without visible stretch and none of its
+// triangles turned over.
 TEST_CASE(auto_unwrap_charts_keep_apart_inside_the_texture)
 {
    const auto result = unwrapTwoBalls(false);
@@ -141,6 +142,7 @@ TEST_CASE(auto_unwrap_charts_keep_apart_inside_the_texture)
    for (const auto& chart : result->charts)
    {
       CHECK(chart.stretch < 1.2f);
+      CHECK(chart.flipped_triangles == 0);
    }
 }
 

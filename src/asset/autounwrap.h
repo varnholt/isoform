@@ -39,10 +39,11 @@ struct AutoUnwrapChart
    int part = -1;  //!< -1: the shape does not say how it is built, the chart was cut by facing direction
    std::size_t triangles = 0;
    double area_mm2 = 0.0;
-   float stretch = 1.0f;        //!< area weighted mean of max(s1, 1 / s2) over its triangles; 1 is none
-   float worst_stretch = 1.0f;  //!< the value 95 % of its area stays below
-   float seam_turn = 0.0f;      //!< how far (turns) its seam was moved round the part from where the shape puts it
-   bool shares_mirror = false;  //!< uses its mirrored twin's texels
+   float stretch = 1.0f;               //!< area weighted mean of max(s1, 1 / s2) over its triangles; 1 is none
+   float worst_stretch = 1.0f;         //!< the value 95 % of its area stays below
+   std::size_t flipped_triangles = 0;  //!< triangles that lie mirrored in the texture: their bake shows inside out
+   float seam_turn = 0.0f;             //!< how far (turns) its seam was moved round the part from where the shape puts it
+   bool shares_mirror = false;         //!< uses its mirrored twin's texels
 };
 
 /// \brief the unwrapped mesh with what an artist wants to know about it.
