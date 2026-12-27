@@ -6,11 +6,17 @@
 #include <glm/geometric.hpp>
 #include <glm/gtc/constants.hpp>
 #include <limits>
+#include <random>
+
+#include "core/parallelfor.h"
 
 namespace
 {
 // halving the scale range this often leaves it within a ten-thousandth of the best scale
 constexpr int scale_bisection_steps = 14;
+// how many orders of the charts are packed side by side, and the seed of their shuffles
+constexpr std::size_t order_count = 24;
+constexpr std::uint32_t packing_seed = 1;
 
 float cross(const glm::vec2& o, const glm::vec2& a, const glm::vec2& b)
 {
@@ -322,30 +328,42 @@ struct Placement
    int orientation = 0;
 };
 
-/// places the charts' masks in order, each at the lowest free spot, then the leftmost, in the turn that ends lowest
-std::optional<std::vector<Placement>> placeAll(
+/// every chart's mask in each of its turns at one scale
+using ChartMasks = std::vector<std::array<Mask, orientation_count>>;
+
+ChartMasks rasterMasks(
    const std::vector<Chart>& charts,
    const std::vector<std::array<Orientation, orientation_count>>& orientations,
-   const std::vector<std::size_t>& order,
+   const std::vector<std::size_t>& packed,
    float scale,
-   const UvPackOptions& options
+   int padding
 )
 {
+   ChartMasks masks(charts.size());
+   parallelFor(
+      packed.size() * orientation_count,
+      [&](std::size_t i)
+      {
+         const auto c = packed[i / orientation_count];
+         const auto q = i % orientation_count;
+         masks[c][q] = rasterMask(charts[c], orientations[c][q], scale, padding);
+      }
+   );
+   return masks;
+}
+
+/// places the charts' masks in order, each at the lowest free spot, then the leftmost, in the turn that ends lowest
+std::optional<std::vector<Placement>> placeAll(const ChartMasks& masks, const std::vector<std::size_t>& order, const UvPackOptions& options)
+{
    Occupancy occupancy(options.resolution);
-   std::vector<Placement> placements(charts.size());
+   std::vector<Placement> placements(masks.size());
    for (const auto index : order)
    {
-      std::array<Mask, orientation_count> masks;
-      for (int q = 0; q < orientation_count; ++q)
-      {
-         masks[static_cast<std::size_t>(q)] =
-            rasterMask(charts[index], orientations[index][static_cast<std::size_t>(q)], scale, options.padding);
-      }
       // the turn whose top edge ends lowest keeps the packed charts low and even
       std::optional<Placement> best;
       for (int q = 0; q < orientation_count; ++q)
       {
-         const auto& mask = masks[static_cast<std::size_t>(q)];
+         const auto& mask = masks[index][static_cast<std::size_t>(q)];
          const int best_top = best ? (best->corner.y + best->size.y) : (options.resolution + 1);
          for (int y = 0; (y + mask.height) < best_top; ++y)
          {
@@ -360,10 +378,26 @@ std::optional<std::vector<Placement>> placeAll(
       {
          return std::nullopt;
       }
-      occupancy.claim(masks[static_cast<std::size_t>(best->orientation)], best->corner.x, best->corner.y);
+      occupancy.claim(masks[index][static_cast<std::size_t>(best->orientation)], best->corner.x, best->corner.y);
       placements[index] = *best;
    }
    return placements;
+}
+
+/// the placements of the first order whose charts all fit at this scale, or nothing
+std::optional<std::vector<Placement>> placeInAnyOrder(
+   const std::vector<Chart>& charts,
+   const std::vector<std::array<Orientation, orientation_count>>& orientations,
+   const std::vector<std::vector<std::size_t>>& orders,
+   float scale,
+   const UvPackOptions& options
+)
+{
+   const auto masks = rasterMasks(charts, orientations, orders.front(), scale, options.padding);
+   std::vector<std::optional<std::vector<Placement>>> placed(orders.size());
+   parallelFor(orders.size(), [&](std::size_t i) { placed[i] = placeAll(masks, orders[i], options); });
+   const auto first = std::ranges::find_if(placed, [](const auto& p) { return p.has_value(); });
+   return (first != placed.end()) ? std::move(*first) : std::nullopt;
 }
 }  // namespace
 
@@ -452,11 +486,25 @@ std::optional<UvPacking> packCharts(
       order, [&](std::size_t a, std::size_t b) { return (charts[a].size.x * charts[a].size.y) > (charts[b].size.x * charts[b].size.y); }
    );
 
+   // greedy placement depends on the order in a way nothing predicts: besides largest first, a few fixed shuffles are
+   // tried at each scale, and the scale fits when any of them fits
+   std::vector<std::vector<std::size_t>> orders{order};
+   std::mt19937 generator(packing_seed);
+   while ((orders.size() < order_count) && (order.size() > 1))
+   {
+      auto shuffled = order;
+      for (std::size_t i = shuffled.size(); i > 1; --i)
+      {
+         std::swap(shuffled[i - 1], shuffled[generator() % i]);
+      }
+      orders.push_back(std::move(shuffled));
+   }
+
    // the charts cannot cover more than the texture, which bounds the scale from above
    const auto side = static_cast<float>(options.resolution);
    float high = side / static_cast<float>(std::sqrt(std::max(chart_area, 1e-12)));
    float low = 0.0f;
-   std::optional<std::vector<Placement>> placements = placeAll(charts, orientations, order, high, options);
+   auto placements = placeInAnyOrder(charts, orientations, orders, high, options);
    if (placements)
    {
       low = high;
@@ -464,7 +512,7 @@ std::optional<UvPacking> packCharts(
    for (int step = 0; (step < scale_bisection_steps) && (low < high); ++step)
    {
       const float middle = 0.5f * (low + high);
-      if (auto tried = placeAll(charts, orientations, order, middle, options))
+      if (auto tried = placeInAnyOrder(charts, orientations, orders, middle, options))
       {
          low = middle;
          placements = std::move(tried);

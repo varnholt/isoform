@@ -35,7 +35,9 @@ constexpr std::uint32_t unpacked_chart = UINT32_MAX;
 /// \brief packs charts into the unit square without overlap: every chart is turned to its smallest bounding rectangle
 /// and rastered into a mask of the texels it touches, grown by the padding; the masks are placed largest first at the
 /// lowest free spot of the texture, each in the best of four quarter turns, so small charts fill the gaps and holes of
-/// large ones. The scale is the largest one at which all of them fit, found by bisection; no texel is claimed twice.
+/// large ones. Besides largest first, a fixed set of shuffled orders is tried at each scale (side by side on the
+/// processor's cores); the scale is the largest one at which all charts fit in one of the orders, found by bisection;
+/// no texel is claimed twice.
 ///
 /// uvs come in millimetres of the surface (any rigid placement per chart) and leave in 0..1; vertex_chart gives each
 /// vertex's chart, or unpacked_chart. indices are the triangles (three per triangle), used to measure the fill.
