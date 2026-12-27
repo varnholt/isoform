@@ -892,7 +892,27 @@ void ModifyPanel::drawMaterial(EditorContext& context, SceneObject& object)
       if (im.bytes)
       {
          ImGui::TextWrapped("%s", im.name.c_str());
-         bool changed = ImGui::Combo("Projection", &im.projection, "Triplanar\0Front (XZ)\0Side (YZ)\0Top (XY)\0");
+         bool changed = ImGui::Combo("Projection", &im.projection, "Triplanar\0Front (XZ)\0Side (YZ)\0Top (XY)\0Surface (decal)\0");
+         widgets::tooltip(
+            "Surface (decal) places the picture on the surface like a sticker, by the shape's surface coordinates: give the "
+            "shape a Surface Map (Box puts one part on each side) and turn Repeat off"
+         );
+         if (im.projection == image_projection_surface)
+         {
+            bool every_part = (im.part < 0);
+            if (ImGui::Checkbox("On every part", &every_part))
+            {
+               im.part = every_part ? -1 : 0;
+               changed = true;
+            }
+            widgets::tooltip("Off: only on one part, such as one side of a Box map or one limb of a Skeleton");
+            if (!every_part)
+            {
+               changed |= ImGui::InputInt("Part", &im.part);
+               im.part = std::max(im.part, 0);
+               widgets::tooltip("Box map: 0 +X side, 1 -X, 2 +Y, 3 -Y, 4 top, 5 bottom. The surface checker shows the parts");
+            }
+         }
          changed |= ImGui::Checkbox("Repeat", &im.repeat);
          changed |= ImGui::DragFloat("Width (mm)", &im.width, 0.1f, 0.001f, 1000000.f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
          changed |= ImGui::DragFloat("Offset U (mm)", &im.x, 0.1f);

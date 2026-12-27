@@ -479,9 +479,22 @@ std::string SceneCodeBuilder::lookStatements(
                normal = "transpose(inverse(mat3(" + liveMatrix(world_to_object) + "))) * surface_normal";
             }
             const auto name = "texel_" + std::to_string(i);
-            infos += "   vec4 " + name + " = mappedImage(layer_image_" + std::to_string(slot) + ", " + layer_info + ".local, " + normal +
-                     ", " + std::to_string(im.projection) + ", " + scalar(im.width) + ", " + scalar(im.angle) + ", vec2(" + scalar(im.x) +
-                     ", " + scalar(im.y) + "), " + (im.repeat ? "true" : "false") + ");\n";
+            const auto placement = scalar(im.width) + ", " + scalar(im.angle) + ", vec2(" + scalar(im.x) + ", " + scalar(im.y) + "), " +
+                                   (im.repeat ? "true" : "false") + ");\n";
+            if (im.projection == image_projection_surface)
+            {
+               // a decal: no coordinates (a shape that gives none, and no Surface Map) leaves it out
+               const auto coordinates =
+                  (coordinates_here == no_surface_coordinates) ? no_surface_coordinates : (layer_info + ".coordinates");
+               infos += "   vec4 " + name + " = decalImage(layer_image_" + std::to_string(slot) + ", " + coordinates + ", " +
+                        std::to_string(im.part) + ".0, " + placement;
+               _uses_decals = true;
+            }
+            else
+            {
+               infos += "   vec4 " + name + " = mappedImage(layer_image_" + std::to_string(slot) + ", " + layer_info + ".local, " + normal +
+                        ", " + std::to_string(im.projection) + ", " + placement;
+            }
             alpha = name + ".a * " + scalar(im.opacity);
             const bool bottom = layers.empty() && base == default_look;
             look_call = "imageLook(" + look_call + ", " + name + ".rgb, " + (bottom ? alpha : "1.0") + ")";

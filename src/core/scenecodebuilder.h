@@ -526,6 +526,7 @@ private:
    bool _uses_coordinates = false;  //!< a material, mask or pattern reads info.coordinates: SurfaceInfo carries them
    bool _uses_part_fixes = false;   //!< a Surface Map fixes parts by hand: surfaceFixPart() is written
    bool _uses_bump = false;         //!< a material layer has a bump: the code defines SCENE_HAS_BUMP
+   bool _uses_decals = false;       //!< an image layer is laid out by surface coordinates: decalImage() is written
    bool _images_left_out = false;   //!< an image layer was dropped, so the code still needs imageLook
    std::vector<std::string> _errors;
    std::vector<std::string> _warnings;

@@ -72,16 +72,20 @@ enum class MaterialSpace
 const char* materialSpaceName(MaterialSpace space);
 std::optional<MaterialSpace> materialSpaceFromName(const std::string& name);
 
+/// \brief the image projection that lays the picture out by the shape's surface coordinates: a decal
+constexpr int image_projection_surface = 4;
+
 struct ImageMapping
 {
    std::shared_ptr<const std::string> bytes;
    std::string name;
-   int projection = 0;  // triplanar, XZ, YZ, XY
+   int projection = 0;  // triplanar, XZ, YZ, XY, surface (image_projection_surface)
    float width = 50;
    float angle = 0;
    float x = 0, y = 0;
    float opacity = 1;
    bool repeat = true;
+   int part = -1;  // surface projection only: the part it lies on (SurfaceCoordinates.part), -1 for every part
 };
 
 /// \brief a material layer's bump, like the bump map slot of a 3ds Max material: a pattern node whose relief tilts the

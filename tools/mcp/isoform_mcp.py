@@ -337,6 +337,35 @@ def auto_skeleton(scene_path: str, part_id: int, out_path: str, max_balls: int =
 
 
 @server.tool()
+def add_decal(
+    scene_path: str,
+    part_id: int,
+    image_path: str,
+    out_path: str,
+    surface_part: int = -1,
+    width: float = 50.0,
+    at: str = "0,0",
+    angle: float = 0.0,
+    opacity: float = 1.0,
+) -> dict:
+    """Puts a picture (PNG, JPEG or BMP file) on a part like a sticker: a new material layer on top whose image is
+    laid out by the part's surface coordinates and does not repeat. The layer keeps the look of the part's base layer,
+    so the decal shares its gloss. The image is embedded in the scene.
+
+    surface_part: the part of the surface it lies on, -1 for every part. With a Box Surface Map 0 is the +X side,
+    1 -X, 2 +Y, 3 -Y, 4 top, 5 bottom; on a Skeleton 0 is the body and each limb has its own number (render_scene
+    with checker=True shows them). width: mm. at: "u,v", mm across and up the surface from the part's middle.
+    angle: degrees. Shapes written as code (the sports car) give no coordinates: call set_surface_map(mode="box")
+    first. Returns the part and the index of the new layer.
+    """
+    arguments = ["decal", scene_path, "--part", str(part_id), "--image", image_path, "--out", out_path]
+    arguments += ["--surface-part", str(surface_part), "--width", str(width), "--at", at]
+    arguments += ["--angle", str(angle), "--opacity", str(opacity)]
+    _, result = run_cli(*arguments)
+    return result
+
+
+@server.tool()
 def set_surface_map(
     scene_path: str,
     part_id: int,
