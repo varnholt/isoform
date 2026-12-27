@@ -9,6 +9,9 @@
   by the shape's surface coordinates, on every part or on one (one side of a
   Box map, one Skeleton limb). `isoform_cli decal` and the MCP tool
   `add_decal` put one on a part.
+- New example `examples/decal_car.isoform`: the sports car in a made-up rally
+  livery (number roundels on both doors, a name on the roof) on a Box
+  Surface Map.
 - Planar and Box Surface Maps now run round the same way as the round
   shapes, so patterns and decals read the same way on every kind of map.
 - New Surface Map modifier, like 3ds Max's UVW Map: From shape, Planar, Box,
