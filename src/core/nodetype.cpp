@@ -665,6 +665,8 @@ std::optional<NodeType> parseNodeType(std::string_view text, NodeKind kind, std:
    }
 
    type.has_sdf = definesFunction(type.code, "float", "sdf");
+   type.has_coordinates = definesFunction(type.code, "SurfaceCoordinates", "coordinates");
+   type.reads_coordinates = std::regex_search(type.code, std::regex(R"(\.coordinates\b)"));
    type.has_lamp = definesFunction(type.code, "vec3", "lamp") && definesFunction(type.code, "float", "lampArea");
    type.has_warp = definesFunction(type.code, "vec3", "warp");
    type.has_adjust = definesFunction(type.code, "float", "adjust");

@@ -67,7 +67,7 @@ EntryNames entryNamesFor(NodeKind kind)
    switch (kind)
    {
       case NodeKind::Primitive:
-         return {"prim", {"sdf", "lamp", "lampArea"}};
+         return {"prim", {"sdf", "lamp", "lampArea", "coordinates"}};
       case NodeKind::Modifier:
          // the lift is renamed per object, since each one calls its own profile
          return {"mod", {"warp", "adjust", "warp2d", "adjust2d", "near"}};
@@ -160,7 +160,7 @@ std::optional<std::pair<std::size_t, std::size_t>> functionSpan(const std::strin
 std::string renameDefinition(const std::string& code, const char* entry, const std::string& new_name, const std::string& parameter_list)
 {
    // a return type in front tells a definition from a call
-   const std::regex definition("\\b(float|vec2|vec3|Look|bool)(\\s+)" + std::string(entry) + "\\s*\\(([^)]*)\\)");
+   const std::regex definition("\\b(float|vec2|vec3|Look|bool|SurfaceCoordinates)(\\s+)" + std::string(entry) + "\\s*\\(([^)]*)\\)");
    std::string renamed;
    auto rest = code.cbegin();
    for (std::sregex_iterator it(code.cbegin(), code.cend(), definition), end; it != end; ++it)
@@ -187,6 +187,15 @@ std::string parameterList(const NodeType& type)
    return joined(declarations);
 }
 }  // namespace
+
+std::string withPoint(std::string code, const std::string& point)
+{
+   for (auto at = code.find("@P@"); at != std::string::npos; at = code.find("@P@", at + point.size()))
+   {
+      code.replace(at, 3, point);
+   }
+   return code;
+}
 
 std::string floatLiteral(float value)
 {
@@ -840,11 +849,7 @@ std::string SceneCodeBuilder::adjustChain(
       if (adjusts && calls[i].type->reads_pattern)
       {
          // the pattern costs most, so it is only read where it can still move the surface
-         auto pattern = calls[i].pattern;
-         for (auto at = pattern.find("@P@"); at != std::string::npos; at = pattern.find("@P@", at))
-         {
-            pattern.replace(at, 3, levels[i + 1]);
-         }
+         const auto pattern = withPoint(calls[i].pattern, levels[i + 1]);
          statements += "   {\n      float height = 0.0;\n      if (" + entryFunctionName(*calls[i].type, "near") + "(" + target +
                        calls[i].arguments + "))\n      {\n         height = clamp(" + pattern + ", 0.0, 1.0);\n      }\n      " + target +
                        " = " + entryFunctionName(*calls[i].type, adjust) + "(" + target + ", " + levels[i + 1] + ", height" +
@@ -1002,7 +1007,8 @@ std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object
             continue;
          }
          const auto target = "modifier." + std::to_string(modifier_index) + ".pattern";
-         call.pattern = entryFunctionName(*pattern_type, "pattern") + "(SurfaceInfo(@P@, @P@, vec3(0.0))" +
+         const auto coordinates = pattern_type->reads_coordinates ? surfaceCoordinatesCode(object) : no_surface_coordinates;
+         call.pattern = entryFunctionName(*pattern_type, "pattern") + "(SurfaceInfo(@P@, @P@, vec3(0.0), " + coordinates + ")" +
                         makeCall(*pattern_type, instance->pattern.front(), object.id, target).arguments + ")";
       }
       if (type->parent_space)

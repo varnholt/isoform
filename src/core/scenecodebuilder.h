@@ -30,7 +30,11 @@ constexpr auto large_literal = 1e30f;   // stands in for infinite values, which 
 constexpr int grid_cells = 12;          // a point list's grid of pieces, along its longer side (outlinecurve::pieceGrid)
 // values of one skeleton link in a ball list: both end balls, the bounding sphere, and the links hanging from it
 constexpr std::size_t values_per_link = 14;
+// what nodes see of a shape that does not say how its surface is built
+constexpr auto no_surface_coordinates = "noSurfaceCoordinates()";
 
+/// \brief returns code with every @P@ (the point a pattern or coordinates call is read at) replaced by point.
+std::string withPoint(std::string code, const std::string& point);
 /// \brief writes a float so GLSL reads it as a float, short where that loses nothing.
 std::string floatLiteral(float value);
 
@@ -274,13 +278,27 @@ private:
       std::string slope;   //!< world vector: how the relief rises, times its strength
       std::string shade;
    };
+   /// \brief what a material layer's nodes read the surface through
+   struct LayerSurface
+   {
+      std::string info;         //!< the name of the layer's SurfaceInfo
+      std::string coordinates;  //!< the shape's SurfaceCoordinates with @P@ for a point in the shape's space (see
+                                //!< surfaceCoordinatesCode), or no_surface_coordinates
+      std::string shape_point;  //!< the point in the shape's space after its modifiers
+   };
    std::optional<BumpCode> bumpStatements(
       const SceneObject& object,
       const MaterialLayer& layer,
       std::size_t index,
-      const std::string& layer_info,
+      const LayerSurface& surface,
       const glm::mat4& world_to_object
    );
+   /// \brief returns the call that works out how the object's shape is built (SurfaceCoordinates) at @P@, a point in the
+   /// shape's space after its modifiers, or no_surface_coordinates when the shape does not say. The call writes the
+   /// shape's values again, relative to the template being written.
+   std::string surfaceCoordinatesCode(const SceneObject& object);
+   /// \brief true when a node of one of the object's material layers reads info.coordinates.
+   bool readsSurfaceCoordinates(const SceneObject& object) const;
 
    std::string transformedPoint(const glm::mat4& inverse, const std::string& point);
 

@@ -442,7 +442,10 @@ float sdf(vec3 p)
 }
 ```
 
-- Primitives define `float sdf(vec3 p)`.
+- Primitives define `float sdf(vec3 p)`. They may also define `SurfaceCoordinates coordinates(vec3 p)`, which says
+  how their surface is built for patterns that run in rows (Crochet): which part the point belongs to, how far it lies
+  along the part from its start ring, the part's length, where it lies around the part's axis (seam on the back)
+  and how long the row through it is (see `shaders/surface.glsl`). Sphere, Ellipsoid and Capsule do.
 - Modifiers define `vec3 warp(vec3 p)` (change the point before the shape is evaluated) and/or
   `float adjust(float d, vec3 p)` (change the distance afterwards). They work in the object's own space;
   `@space parent` makes one work in the parent's space instead, before the object is moved and turned
@@ -476,7 +479,8 @@ float sdf(vec3 p)
   thin shell (Shell modifier), so what sits inside stays its own surface. Older four-argument
   `Look` constructors default to zero transmission.
 - Patterns (`library/patterns`, user folder `nodes/patterns`) define `float pattern(SurfaceInfo info)` returning a
-  relief height 0..1 for a layer's bump. A new pattern file is all it takes to offer a new relief. A material's
+  relief height 0..1 for a layer's bump. A node that reads `info.coordinates` gets the shape's surface coordinates
+  (`part` is -1 on shapes that do not give them); they are only worked out for nodes that read them. A new pattern file is all it takes to offer a new relief. A material's
   `// @bump <pattern> strength=<mm> shade=<0..1>` header line fills the bump of a layer when the material is picked.
 - Profiles (`library/profiles`, user folder `nodes/profiles`) define `float sdf2d(vec2 p)` in the XY plane.
 - Parameter types: `float vec2 vec3 bool points balls`. A `points` parameter (at most one per node) is a list of
