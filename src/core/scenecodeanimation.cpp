@@ -112,7 +112,7 @@ std::string SceneCodeBuilder::animatedInverse(const SceneObject& object)
    return name;
 }
 
-void SceneCodeBuilder::animatePose(const std::vector<SkeletonBall>& balls, int object_id, std::size_t first)
+void SceneCodeBuilder::animatePose(const std::vector<SkeletonBall>& balls, int object_id, std::size_t first, std::size_t stride)
 {
    if (_animation == nullptr)
    {
@@ -154,7 +154,7 @@ void SceneCodeBuilder::animatePose(const std::vector<SkeletonBall>& balls, int o
    {
       const auto a = std::to_string(pairs[k].first);
       const auto b = std::to_string(pairs[k].second);
-      code += "      poseLink(" + std::to_string(first + 1 + values_per_link * k) + ", p" + a + ", " +
+      code += "      poseLink(" + std::to_string(first + 1 + stride * k) + ", p" + a + ", " +
               floatLiteral(balls[static_cast<std::size_t>(pairs[k].first)].radius) + ", p" + b + ", " +
               floatLiteral(balls[static_cast<std::size_t>(pairs[k].second)].radius) + ");\n";
    }

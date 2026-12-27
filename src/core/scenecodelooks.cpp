@@ -254,7 +254,8 @@ std::string SceneCodeBuilder::surfaceCoordinatesCode(const SceneObject& object)
    {
       return no_surface_coordinates;
    }
-   return entryFunctionName(*type, "coordinates") + "(@P@" + makeCall(*type, object.shape, object.id, "shape").arguments + ")";
+   return entryFunctionName(*type, "coordinates") + "(@P@" +
+          makeCall(*type, object.shape, object.id, "shape", BallListLayout::WithSurfaces).arguments + ")";
 }
 
 std::string SceneCodeBuilder::coordinatesArgument(const std::string& coordinates) const

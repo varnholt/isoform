@@ -33,6 +33,13 @@ constexpr std::size_t values_per_link = 14;
 // what nodes see of a shape that does not say how its surface is built
 constexpr auto no_surface_coordinates = "noSurfaceCoordinates()";
 
+/// \brief how a ball list is laid out: links alone, as the distance reads them, or each link with its surface record.
+enum class BallListLayout
+{
+   Links,
+   WithSurfaces,
+};
+
 /// \brief returns code with every @P@ (the point a pattern or coordinates call is read at) replaced by point.
 std::string withPoint(std::string code, const std::string& point);
 /// \brief writes a float so GLSL reads it as a float, short where that loses nothing.
@@ -204,7 +211,9 @@ private:
    /// end and its radius, the second end and its radius, the bounding sphere, and the first and number of the links
    /// that hang from its second end. Live mode keeps room for
    /// max_skeleton_balls links, so editing the balls only changes values, never the code.
-   std::string ballList(const std::vector<SkeletonBall>& balls, int object_id);
+   /// With BallListLayout::WithSurfaces every link's values are followed by its record of how the surface is built
+   /// (skeleton::surfaceLinks, values_per_surface_link numbers), for the shape's coordinates entry.
+   std::string ballList(const std::vector<SkeletonBall>& balls, int object_id, BallListLayout layout);
 
    /// \brief returns the library code of every used node type with its entry functions renamed.
    std::string libraryCode() const;
@@ -238,7 +247,13 @@ private:
 
    /// \brief returns the call arguments of a node. object_id and node ("shape", "operation", "modifier.<index>") say
    /// which animation tracks drive its parameters in animated code.
-   NodeCall makeCall(const NodeType& type, const NodeInstance& instance, int object_id = -1, const std::string& node = {});
+   NodeCall makeCall(
+      const NodeType& type,
+      const NodeInstance& instance,
+      int object_id = -1,
+      const std::string& node = {},
+      BallListLayout layout = BallListLayout::Links
+   );
 
    /// \brief the GLSL of a parameter driven by a track's value (a vec3 global).
    static std::string animatedParameter(const ParameterSpec& spec, const std::string& value);
@@ -255,7 +270,7 @@ private:
 
    /// \brief in animated code with pose tracks on this object: makes animateScene() pose the skeleton and write its
    /// links over the baked ones from first on, in the order skeleton::links has them.
-   void animatePose(const std::vector<SkeletonBall>& balls, int object_id, std::size_t first);
+   void animatePose(const std::vector<SkeletonBall>& balls, int object_id, std::size_t first, std::size_t stride);
 
    /// \brief animated code: the helpers, the globals the scene reads and animateScene(t), which sets them for a scene
    /// time; empty in other code.

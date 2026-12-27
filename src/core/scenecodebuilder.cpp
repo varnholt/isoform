@@ -703,7 +703,13 @@ std::string SceneCodeBuilder::parameterValue(const ParameterSpec& spec, glm::vec
    return number(value.x);
 }
 
-NodeCall SceneCodeBuilder::makeCall(const NodeType& type, const NodeInstance& instance, int object_id, const std::string& node)
+NodeCall SceneCodeBuilder::makeCall(
+   const NodeType& type,
+   const NodeInstance& instance,
+   int object_id,
+   const std::string& node,
+   BallListLayout layout
+)
 {
    markUsed(type);
    NodeCall call;
@@ -729,7 +735,7 @@ NodeCall SceneCodeBuilder::makeCall(const NodeType& type, const NodeInstance& in
       }
       if (spec.type == ParameterType::Balls)
       {
-         call.arguments += ", " + ballList(instance.balls, object_id);
+         call.arguments += ", " + ballList(instance.balls, object_id, layout);
          continue;
       }
       if (const auto animated = node.empty() ? std::nullopt : trackValue(object_id, node + "." + spec.name))

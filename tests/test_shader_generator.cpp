@@ -6,6 +6,7 @@
 #include <string>
 
 #include "check.h"
+#include "core/animation.h"
 #include "core/embeddedfiles.h"
 #include "core/shadergenerator.h"
 #include "core/shadertoyexport.h"
@@ -334,6 +335,21 @@ TEST_CASE(shaderGeneratorGivesRowPatternsHowTheShapeIsBuilt)
    Scene plain;
    plain.find(addShape(plain, library, "sphere", "union"))->material = {basicMaterial(library, glm::vec3(0.5f), 0.5f, 0.0f)};
    CHECK(!contains(generateSceneCode(plain, library, ParameterBinding::Baked).code, "SurfaceCoordinates"));
+
+   // a posed Skeleton gives its coordinates from the ball list written with each link's place in its part
+   Scene toy;
+   const int body = addShape(toy, library, "skeleton", "union");
+   crochet(*toy.find(body));
+   toy.find(body)->shape.balls = {{{0, 0, 0}, 20, -1}, {{-15, 0, 10}, 8, 0}, {{-45, 0, 0}, 7, 1}, {{15, 0, 10}, 8, 0}, {{45, 0, 0}, 7, 3}};
+   animation::setKey(toy.animation, body, "pose.2", 1.0f, {0, 0, 30}, Interpolation::Smooth);
+   for (const auto binding : {ParameterBinding::Live, ParameterBinding::Baked})
+   {
+      const auto posed = generateSceneCode(toy, library, binding);
+      CHECK(posed.errors.empty());
+      CHECK(contains(posed.code, "prim_skeleton_coordinates(q"));
+      const auto name = (binding == ParameterBinding::Live) ? "skeleton_coordinates_live.frag" : "skeleton_coordinates_baked.frag";
+      dumpForValidation(name, posed.code + "\n" + embeddedText("shaders/shading.glsl"));
+   }
 }
 
 TEST_CASE(shadertoyExportIsCompleteAndSelfContained)
