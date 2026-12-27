@@ -9,8 +9,7 @@
 // material layer's bump uses), as the Displacement slot in 3ds Max does: where the pattern is 1 the surface comes out
 // by strength, where it is 0 it stays. A negative strength pushes it in. Unlike a bump this changes the shape, so
 // the relief shows on the outline and casts real shadows. The pattern is read in the object's own space; it gets no
-// surface direction, so patterns that follow one lie flat here, but it does get how the shape is built
-// (SurfaceCoordinates), so rows of stitches follow the shape as the bump's do.
+// surface direction, so patterns that follow one lie flat here.
 //
 // A pattern can change faster than one millimetre per millimetre, which would let rays step through the surface. Near
 // the surface the result is divided by how steep the pattern can be: strength over the smallest detail, the shortest
