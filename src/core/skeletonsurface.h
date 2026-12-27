@@ -53,8 +53,9 @@ struct SurfacePoint
    float ring_growth = 0.0f;
 };
 
-/// \brief returns the coordinates at p, as library/primitives/skeleton.glsl computes them.
-SurfacePoint surfaceCoordinates(const std::vector<SkeletonBall>& balls, const glm::vec3& p);
+/// \brief returns the coordinates at p, as library/primitives/skeleton.glsl computes them for a skeleton with the
+/// given blend radius: where a part blends into another its rows widen with the fillet.
+SurfacePoint surfaceCoordinates(const std::vector<SkeletonBall>& balls, const glm::vec3& p, float blend_radius = 0.0f);
 }  // namespace skeleton
 
 #endif  // SKELETONSURFACE_H

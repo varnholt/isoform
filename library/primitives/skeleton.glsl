@@ -186,22 +186,24 @@ float skeletonTaperSine(vec4 near, vec4 far, float l)
    return clamp((near.w - far.w) / max(l, 1.0e-4), -0.999, 0.999);
 }
 
-// along (from the ball's middle), ring and its growth on a ball, its pole at -axis
-vec3 skeletonBallProfile(vec3 p, vec4 ball, vec3 axis)
+// along (from the ball's middle), ring and its growth on a ball, its pole at -axis; row is the plain row through p as
+// a circle (centre, radius)
+vec3 skeletonBallProfile(vec3 p, vec4 ball, vec3 axis, out vec4 row)
 {
    vec3 v = p - ball.xyz;
    float polar = acos(clamp(-dot(v, axis) / max(length(v), 1.0e-6), -1.0, 1.0));
+   row = vec4(ball.xyz - axis * (ball.w * cos(polar)), ball.w * sin(polar));
    return vec3(ball.w * (polar - 0.25 * surface_tau), surface_tau * ball.w * sin(polar), surface_tau * cos(polar));
 }
 
 // along from the near ball's middle, ring and its growth near a link: over the near ball, down the cone's side, then
-// over the far ball, as a strip of yarn laid along the surface
-vec3 skeletonProfile(vec3 p, vec4 near, vec4 far, vec3 axis)
+// over the far ball, as a strip of yarn laid along the surface; row is the plain row through p, as on a ball
+vec3 skeletonProfile(vec3 p, vec4 near, vec4 far, vec3 axis, out vec4 row)
 {
    float l = length(far.xyz - near.xyz);
    if (l < 1.0e-4)
    {
-      return skeletonBallProfile(p, near, axis);
+      return skeletonBallProfile(p, near, axis, row);
    }
    float sine = skeletonTaperSine(near, far, l);
    float cosine = sqrt(1.0 - sine * sine);
@@ -211,13 +213,69 @@ vec3 skeletonProfile(vec3 p, vec4 near, vec4 far, vec3 axis)
    float side = (x - near.w * sine) * cosine - (radial - near.w * cosine) * sine;
    if (side < 0.0)
    {
-      return skeletonBallProfile(p, near, axis);
+      return skeletonBallProfile(p, near, axis, row);
    }
    if (side > l * cosine)
    {
-      return skeletonBallProfile(p, far, axis) + vec3((near.w - far.w) * asin(sine) + l * cosine, 0.0, 0.0);
+      return skeletonBallProfile(p, far, axis, row) + vec3((near.w - far.w) * asin(sine) + l * cosine, 0.0, 0.0);
    }
-   return vec3(near.w * asin(sine) + side, surface_tau * (near.w * cosine - side * sine), -surface_tau * sine);
+   row = vec4(near.xyz + axis * (near.w * sine + side * cosine), near.w * cosine - side * sine);
+   return vec3(near.w * asin(sine) + side, surface_tau * row.w, -surface_tau * sine);
+}
+
+// how far the blend pushes the surface out past q, a point on a piece of the given part, towards the pieces of other
+// parts: the smooth minimum's fillet, at most a quarter of the blend radius (deeper inside another part the row is
+// hidden, so the cap only keeps it from counting that part's body)
+float skeletonFillet(int list, vec3 q, float part, float blend_radius)
+{
+   if (blend_radius <= 0.0)
+   {
+      return 0.0;
+   }
+   float d = 1e9;
+   for (int i = 0; i < ballListLinkCount(list); ++i)
+   {
+      if (abs(ballListSurfacePart(list, i).x - part) > 0.5)
+      {
+         vec4 a;
+         vec4 b;
+         ballListSurfaceLink(list, i, a, b);
+         d = min(d, skeletonRoundCone(q, a, b));
+      }
+   }
+   return min(-skeletonSmoothMin(0.0, d, blend_radius), 0.25 * blend_radius);
+}
+
+const int skeleton_row_samples = 16;
+
+// the row through p as the blended surface lays it: the plain row's circle pushed out by the fillet at evenly spaced
+// points round it. Returns the row's length and p's share of it from the seam, so where a limb blends into the body
+// its rows widen with the fillet instead of being stretched round it. Every point of a row measures the same points,
+// so the row keeps one length, as a row of stitches keeps one count
+vec2 skeletonBlendedRow(int list, vec4 row, vec3 axis, vec3 seam, float around, float part, float blend_radius)
+{
+   vec3 side = cross(seam, axis);
+   float arc = 0.0;
+   float length_so_far = 0.0;
+   float at = around * float(skeleton_row_samples);
+   float previous = 0.0;
+   for (int k = 0; k <= skeleton_row_samples; ++k)
+   {
+      // the direction surfaceAround reads as k / samples: the seam at 0, turning towards -side
+      float angle = (float(k) / float(skeleton_row_samples) - 0.5) * surface_tau;
+      vec3 direction = -(sin(angle) * side + cos(angle) * seam);
+      float radius = row.w + skeletonFillet(list, row.xyz + direction * row.w, part, blend_radius);
+      if (k > 0)
+      {
+         float step_length = 0.5 * (previous + radius);
+         float t = clamp(at - float(k - 1), 0.0, 1.0);
+         arc += t * (previous + 0.5 * t * (radius - previous));
+         length_so_far += step_length;
+      }
+      previous = radius;
+   }
+   float step_angle = surface_tau / float(skeleton_row_samples);
+   return vec2(length_so_far * step_angle, arc / max(length_so_far, 1.0e-6));
 }
 
 // v turned by the smallest rotation that takes the unit vector from onto the unit vector to
@@ -307,10 +365,13 @@ SurfaceCoordinates coordinates(vec3 p)
    seam = normalize(seam - axis * dot(seam, axis) + vec3(1.0e-6, 0.0, 0.0));
    vec3 v = p - near.xyz;
    float around = surfaceAround(vec2(dot(v, cross(seam, axis)), dot(v, seam)));
+   vec4 row;
+   vec3 profile = skeletonProfile(p, near, far, axis, row);
+   vec2 blended = skeletonBlendedRow(balls, row, axis, seam, around, part.x, blend);
+   around = blended.y;
    if (ballListSurfaceLinks(balls, i).x > 0.5)
    {
       around = fract(1.0 - around);
    }
-   vec3 profile = skeletonProfile(p, near, far, axis);
-   return SurfaceCoordinates(part.x, part.y + profile.x, part.z, around, profile.y, profile.z);
+   return SurfaceCoordinates(part.x, part.y + profile.x, part.z, around, blended.x, profile.z);
 }

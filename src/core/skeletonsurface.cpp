@@ -12,6 +12,8 @@ namespace
 {
 // a branch's child carries its parent's part on when it turns away by less than this (cosine of 60 degrees)
 constexpr float carry_on_cosine = 0.5f;
+// two children whose turns differ by less than this (in cosine) are a mirrored pair, like a pair of ears
+constexpr float twin_cosine_difference = 0.05f;
 // how much farther a ball that ends a part counts, so the part it belongs to wins where both measure the ball, mm
 constexpr float foreign_ball_margin_mm = 0.05f;
 // shorter links than this are measured as a single ball, mm
@@ -21,6 +23,10 @@ constexpr float max_taper_sine = 0.999f;
 
 constexpr float half_pi = glm::half_pi<float>();
 constexpr float tau = glm::two_pi<float>();
+/// how many points round a row measure the blend's fillet (the shader's skeleton_row_samples)
+constexpr int row_samples = 16;
+/// the deepest fillet a row counts, as a share of the blend radius: the smooth minimum's fillet is at most this deep
+constexpr float max_fillet_share = 0.25f;
 
 /// \brief the sine of a round cone's taper: how far its side leans in from the near ball to the far one.
 float taperSine(float near_radius, float far_radius, float length)
@@ -136,14 +142,26 @@ std::vector<Part> partsOf(const std::vector<SkeletonBall>& balls, std::vector<bo
          {
             const glm::vec3 incoming = glm::normalize(position(last) - position(chain[chain.size() - 2]));
             float straightest = carry_on_cosine;
+            float runner_up = -1.0f;
             for (const int child : candidates)
             {
                const float cosine = glm::dot(incoming, glm::normalize(position(child) - position(last)));
                if (cosine > straightest)
                {
+                  runner_up = straightest;
                   straightest = cosine;
                   next = child;
                }
+               else
+               {
+                  runner_up = std::max(runner_up, cosine);
+               }
+            }
+            // a pair of children turning away alike (two ears) are sewn on as a pair: neither carries the part on, so
+            // the part ends here and stays mirrored
+            if ((next >= 0) && ((straightest - runner_up) < twin_cosine_difference))
+            {
+               next = -1;
             }
          }
          for (const int child : candidates)
@@ -235,6 +253,8 @@ struct Profile
    float along = 0.0f;
    float ring = 0.0f;
    float ring_growth = 0.0f;
+   glm::vec3 row_centre{0.0f};  //!< the plain row through the point, as a circle round the axis
+   float row_radius = 0.0f;
 };
 
 /// \brief the coordinates on a ball around centre at the point, with the pole at -axis; along from its middle.
@@ -243,7 +263,8 @@ Profile ballProfile(const glm::vec3& p, const glm::vec3& centre, float radius, c
    const glm::vec3 v = p - centre;
    const float length = std::max(glm::length(v), 1e-6f);
    const float polar = std::acos(std::clamp(-glm::dot(v, axis) / length, -1.0f, 1.0f));
-   return {radius * (polar - half_pi), tau * radius * std::sin(polar), tau * std::cos(polar)};
+   const float row_radius = radius * std::sin(polar);
+   return {radius * (polar - half_pi), tau * row_radius, tau * std::cos(polar), centre - axis * (radius * std::cos(polar)), row_radius};
 }
 
 Profile profile(const glm::vec3& p, const glm::vec3& near, float near_radius, const glm::vec3& far, float far_radius, const glm::vec3& axis)
@@ -270,7 +291,59 @@ Profile profile(const glm::vec3& p, const glm::vec3& near, float near_radius, co
       far_profile.along += alongBetween(near, near_radius, far, far_radius);
       return far_profile;
    }
-   return {near_radius * std::asin(sine) + side, tau * (near_radius * cosine - side * sine), -tau * sine};
+   const float row_radius = near_radius * cosine - side * sine;
+   return {
+      near_radius * std::asin(sine) + side, tau * row_radius, -tau * sine, near + axis * (near_radius * sine + side * cosine), row_radius
+   };
+}
+
+/// \brief how far the blend pushes the surface out past q, on a piece of the given part, towards the pieces of other
+/// parts (see the shader's skeletonFillet).
+float fillet(const std::vector<Link>& pieces, const std::vector<SurfaceLink>& records, const glm::vec3& q, int part, float blend_radius)
+{
+   if (blend_radius <= 0.0f)
+   {
+      return 0.0f;
+   }
+   float d = 1e30f;
+   for (std::size_t i = 0; i < pieces.size(); ++i)
+   {
+      if (records[i].part != part)
+      {
+         d = std::min(d, roundCone(q, pieces[i]));
+      }
+   }
+   const float h = std::max(blend_radius - std::abs(d), 0.0f) / blend_radius;
+   const float smooth_min = std::min(0.0f, d) - h * h * blend_radius * 0.25f;
+   return std::min(-smooth_min, max_fillet_share * blend_radius);
+}
+
+/// \brief the row's length and the point's share of it from the seam, the plain row pushed out by the fillet at
+/// evenly spaced points round it (see the shader's skeletonBlendedRow).
+std::pair<float, float> blendedRow(
+   const std::vector<Link>& pieces, const std::vector<SurfaceLink>& records, const Profile& at, const glm::vec3& axis,
+   const glm::vec3& seam, float around, int part, float blend_radius
+)
+{
+   const glm::vec3 side = glm::cross(seam, axis);
+   const float at_sample = around * static_cast<float>(row_samples);
+   float arc = 0.0f;
+   float length = 0.0f;
+   float previous = 0.0f;
+   for (int k = 0; k <= row_samples; ++k)
+   {
+      const float angle = (static_cast<float>(k) / static_cast<float>(row_samples) - 0.5f) * tau;
+      const glm::vec3 direction = -(std::sin(angle) * side + std::cos(angle) * seam);
+      const float radius = at.row_radius + fillet(pieces, records, at.row_centre + direction * at.row_radius, part, blend_radius);
+      if (k > 0)
+      {
+         const float t = std::clamp(at_sample - static_cast<float>(k - 1), 0.0f, 1.0f);
+         arc += t * (previous + 0.5f * t * (radius - previous));
+         length += 0.5f * (previous + radius);
+      }
+      previous = radius;
+   }
+   return {length * tau / static_cast<float>(row_samples), arc / std::max(length, 1e-6f)};
 }
 
 /// \brief whether p lies on the second link's side (or, with towards_second false, the first link's side) of the plane
@@ -446,7 +519,7 @@ std::vector<SurfaceLink> surfaceLinks(const std::vector<SkeletonBall>& balls)
    return records;
 }
 
-SurfacePoint surfaceCoordinates(const std::vector<SkeletonBall>& balls, const glm::vec3& p)
+SurfacePoint surfaceCoordinates(const std::vector<SkeletonBall>& balls, const glm::vec3& p, float blend_radius)
 {
    const std::vector<Link> pieces = links(balls);
    const std::vector<SurfaceLink> records = surfaceLinks(balls);
@@ -505,11 +578,13 @@ SurfacePoint surfaceCoordinates(const std::vector<SkeletonBall>& balls, const gl
    const glm::vec3 v = p - near.first;
    float around = std::atan2(-glm::dot(v, glm::cross(seam, axis)), -glm::dot(v, seam)) / tau + 0.5f;
    around -= std::floor(around);
+   const auto [ring, share] = blendedRow(pieces, records, at, axis, seam, around, record.part, blend_radius);
+   around = share;
    if (record.mirrored)
    {
       around = 1.0f - around;
       around -= std::floor(around);
    }
-   return {record.part, record.along_at_near + at.along, record.part_length, around, at.ring, at.ring_growth};
+   return {record.part, record.along_at_near + at.along, record.part_length, around, ring, at.ring_growth};
 }
 }  // namespace skeleton
