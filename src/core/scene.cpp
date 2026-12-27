@@ -120,6 +120,24 @@ std::string baseName(const std::string& name)
 }
 }  // namespace
 
+void MaterialLayer::setLook(const NodeType& material, const NodeLibrary& library)
+{
+   const NodeType* previous = library.find(look.type_id);
+   const bool brought_along = (previous != nullptr) && !previous->bump.pattern.empty() && (bump.pattern.type_id == previous->bump.pattern);
+   look = NodeInstance::fromType(material);
+   const NodeType* pattern = material.bump.pattern.empty() ? nullptr : library.find(material.bump.pattern);
+   if ((pattern != nullptr) && (pattern->kind == NodeKind::Pattern))
+   {
+      bump.pattern = NodeInstance::fromType(*pattern);
+      bump.strength = material.bump.strength;
+      bump.shade = material.bump.shade;
+   }
+   else if (brought_along)
+   {
+      bump = {};
+   }
+}
+
 NodeInstance NodeInstance::fromType(const NodeType& type)
 {
    NodeInstance instance;

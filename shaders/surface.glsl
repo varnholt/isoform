@@ -9,6 +9,9 @@
 //   float surfaceCurvature(vec3 p, vec3 n, float width)   about +1 on a sharp outer edge, -1 in an inner corner,
 //                                                         0 on flat faces; width in mm is how far an edge reaches
 //   float surfaceOcclusion(vec3 p, vec3 n, float reach)   0 in the open, towards 1 in cavities narrower than reach (mm)
+//   SURFACE_LOOP_ZERO                                     0, but not known to the compiler: start a long loop from it
+//                                                         (for (int i = SURFACE_LOOP_ZERO; ...)) and the loop is not
+//                                                         unrolled, which keeps big shaders quick to build
 
 struct SurfaceInfo
 {
@@ -40,12 +43,71 @@ Look materialLook(vec3 color, float roughness, float metallic, vec3 emission)
 
 float map(vec3 p);
 
+// surface_slot_count (shaders/surfacetracking.glsl) is never negative, but changes while the scene runs
+#define SURFACE_LOOP_ZERO min(surface_slot_count, 0)
+
 // set by the renderer before it asks mapSurface() for the look at a hit point
 vec3 surface_normal = vec3(0.0, 0.0, 1.0);
 vec3 surface_world = vec3(0.0);
 // A shape made of several parts sets this in sdf() to the number of the part nearest to p, from 1 on. The Part mask
 // reads it to give each part its own material.
 float surface_part = 0.0;
+
+// A material layer's bump (scenecodelooks.cpp) leaves its relief's slope in look_bump; mapSurface() averages the slopes
+// of the surfaces at the point into surface_bump, and the renderer tilts its shading normal with bumpedNormal().
+vec3 look_bump = vec3(0.0);
+vec3 surface_bump = vec3(0.0);
+
+// the normal tilted by the relief of the last mapSurface(); rd is the ray, which must still see the side it hit
+vec3 bumpedNormal(vec3 n, vec3 rd)
+{
+#ifdef SCENE_HAS_BUMP
+   // the slope along the surface; very steep reliefs are held below about 60 degrees, past which they only look broken
+   vec3 slope = surface_bump - n * dot(surface_bump, n);
+   float steepness = length(slope);
+   slope *= min(steepness, 1.6) / max(steepness, 1.0e-6);
+   vec3 tilted = normalize(n - slope);
+   // a steep relief seen at a grazing angle would turn the normal away from the eye; keep it facing back a little
+   float facing = dot(tilted, -rd) * sign(dot(n, -rd));
+   if (facing < 0.05)
+   {
+      tilted = normalize(tilted + n * sign(dot(n, -rd)) * (0.05 - facing));
+   }
+   return tilted;
+#else
+   return n;
+#endif
+}
+
+// Rays that leave the surface (shadows, occlusion) start from the shape's own normal, which the renderer put in
+// surface_normal before mapSurface(): the relief tilts the shading only, it does not lift the surface.
+vec3 geometricNormal(vec3 n)
+{
+#ifdef SCENE_HAS_BUMP
+   return surface_normal;
+#else
+   return n;
+#endif
+}
+
+// A tilted normal can face a light that the surface itself turns away from; such light fades out instead of
+// ending in the noisy shadow the surface casts on itself.
+float reliefTerminator(vec3 to_light)
+{
+#ifdef SCENE_HAS_BUMP
+   return smoothstep(0.0, 0.25, dot(surface_normal, to_light));
+#else
+   return 1.0;
+#endif
+}
+
+// a layer's look with the low parts of its bump relief darker, and a little deeper in colour, as in the folds of cloth
+Look bumpShadedLook(Look look, float height, float shade)
+{
+   float light = mix(1.0, height, shade);
+   look.color *= light * pow(max(look.color, vec3(0.001)), vec3(0.5 * (1.0 - light)));
+   return look;
+}
 
 Look mixLooks(Look a, Look b, float t)
 {

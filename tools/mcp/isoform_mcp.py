@@ -37,6 +37,11 @@ Object (every object needs a unique positive "id" and an "operation"):
   twist or bend do not stretch the pattern; "follow_modifiers" stretches and bends it with the shape; "world"
   fixes it in the scene. A layer without "space" loads as "follow_modifiers" (older files keep their look), so
   write "space": "object" for patterned layers on modified shapes.
+  A layer's optional "bump" is a pattern node that shades a relief onto it, like a bump map: {"type": "noise_relief",
+  "values": {...}, "strength": 0.9, "shade": 0.8}; strength is the relief height in mm, shade (0..1) how much darker
+  its low parts are. Patterns: noise_relief (soft value noise, "scale" in mm). The shape does not change.
+  To move the surface itself (relief on the outline, in exports), add the modifier {"type": "pattern_displacement",
+  "values": {"strength": 1.5, "detail": 1}, "pattern": {"type": "noise_relief", "values": {...}}}; strength in mm.
 Group: {"id": 2, "kind": "group", "operation": {...}, "transform": {...}, "modifiers": [...], "children": [...]}
 Children combine top to bottom: the first is the base, later ones are added, subtracted or intersected.
 Rotation applies X, then Y, then Z. Primitives have their pivot at the centre of their base.
@@ -107,7 +112,8 @@ def scene_file(scene_path, scene_json):
 
 @server.tool()
 def list_nodes(kind: str = "") -> list[dict]:
-    """Lists the node types: primitive, profile, modifier, operation, material, mask.
+    """Lists the node types: primitive, profile, modifier, operation, material, mask, pattern (for a layer's bump or a
+    pattern_displacement modifier).
 
     Each entry has the id to use as "type" in a scene, and its parameters with type, unit, default and range.
     kind: only nodes of this kind; empty for all.

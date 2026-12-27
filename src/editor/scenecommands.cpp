@@ -98,7 +98,7 @@ void applyMaterialTo(SceneObject& object, const NodeLibrary& library, const Node
    if (on_edges && !object.material.empty() && (edges != nullptr))
    {
       MaterialLayer layer;
-      layer.look = NodeInstance::fromType(material);
+      layer.setLook(material, library);
       layer.mask = NodeInstance::fromType(*edges);
       object.material.push_back(std::move(layer));
       return;
@@ -107,7 +107,7 @@ void applyMaterialTo(SceneObject& object, const NodeLibrary& library, const Node
    {
       object.material.emplace_back();
    }
-   object.material.front().look = NodeInstance::fromType(material);
+   object.material.front().setLook(material, library);
 }
 }  // namespace
 

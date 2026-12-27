@@ -34,7 +34,7 @@ Scene makeBallScene(const NodeLibrary& library, const std::vector<MaterialLayer>
 Scene makeBallScene(const NodeLibrary& library, const NodeType& material)
 {
    MaterialLayer base;
-   base.look = NodeInstance::fromType(material);
+   base.setLook(material, library);
    return makeBallScene(library, {base});
 }
 

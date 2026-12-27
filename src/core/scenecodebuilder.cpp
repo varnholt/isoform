@@ -70,7 +70,7 @@ EntryNames entryNamesFor(NodeKind kind)
          return {"prim", {"sdf", "lamp", "lampArea"}};
       case NodeKind::Modifier:
          // the lift is renamed per object, since each one calls its own profile
-         return {"mod", {"warp", "adjust", "warp2d", "adjust2d"}};
+         return {"mod", {"warp", "adjust", "warp2d", "adjust2d", "near"}};
       case NodeKind::Operation:
          return {"op", {"combine", "weight"}};
       case NodeKind::Profile:
@@ -79,6 +79,8 @@ EntryNames entryNamesFor(NodeKind kind)
          return {"mat", {"material"}};
       case NodeKind::Mask:
          return {"mask", {"mask"}};
+      case NodeKind::Pattern:
+         return {"pat", {"pattern"}};
    }
    return {"node", {}};
 }
@@ -99,6 +101,8 @@ const char* kindName(NodeKind kind)
          return "material";
       case NodeKind::Mask:
          return "mask";
+      case NodeKind::Pattern:
+         return "pattern";
    }
    return "node";
 }
@@ -156,7 +160,7 @@ std::optional<std::pair<std::size_t, std::size_t>> functionSpan(const std::strin
 std::string renameDefinition(const std::string& code, const char* entry, const std::string& new_name, const std::string& parameter_list)
 {
    // a return type in front tells a definition from a call
-   const std::regex definition("\\b(float|vec2|vec3|Look)(\\s+)" + std::string(entry) + "\\s*\\(([^)]*)\\)");
+   const std::regex definition("\\b(float|vec2|vec3|Look|bool)(\\s+)" + std::string(entry) + "\\s*\\(([^)]*)\\)");
    std::string renamed;
    auto rest = code.cbegin();
    for (std::sregex_iterator it(code.cbegin(), code.cend(), definition), end; it != end; ++it)
@@ -324,6 +328,10 @@ GeneratedScene SceneCodeBuilder::build(const Scene& scene)
    code +=
       "struct Surface\n{\n   float distance;\n   vec3 color;\n   float roughness;\n   float metallic;\n   vec3 emission;\n   "
       "float transmission;\n   float object_id;\n};\n\n";
+   if (_uses_bump)
+   {
+      code += "#define SCENE_HAS_BUMP\n";
+   }
    code += embeddedText("shaders/surface.glsl") + "\n";
    code += embeddedText("shaders/sdf.glsl") + "\n";
    if (!_images.empty() || _images_left_out)
@@ -537,6 +545,9 @@ const NodeType* SceneCodeBuilder::resolve(const SceneObject& object, const NodeI
          break;
       case NodeKind::Mask:
          has_entry = type->has_mask;
+         break;
+      case NodeKind::Pattern:
+         has_entry = type->has_pattern;
          break;
       case NodeKind::Modifier:
          break;
@@ -826,7 +837,20 @@ std::string SceneCodeBuilder::adjustChain(
    for (auto i = 0u; i < calls.size(); ++i)
    {
       const auto adjusts = (std::string(adjust) == "adjust") ? calls[i].type->has_adjust : calls[i].type->has_adjust2d;
-      if (adjusts)
+      if (adjusts && calls[i].type->reads_pattern)
+      {
+         // the pattern costs most, so it is only read where it can still move the surface
+         auto pattern = calls[i].pattern;
+         for (auto at = pattern.find("@P@"); at != std::string::npos; at = pattern.find("@P@", at))
+         {
+            pattern.replace(at, 3, levels[i + 1]);
+         }
+         statements += "   {\n      float height = 0.0;\n      if (" + entryFunctionName(*calls[i].type, "near") + "(" + target +
+                       calls[i].arguments + "))\n      {\n         height = clamp(" + pattern + ", 0.0, 1.0);\n      }\n      " + target +
+                       " = " + entryFunctionName(*calls[i].type, adjust) + "(" + target + ", " + levels[i + 1] + ", height" +
+                       calls[i].arguments + ");\n   }\n";
+      }
+      else if (adjusts)
       {
          statements += "   " + target + " = " + entryFunctionName(*calls[i].type, adjust) + "(" + target + ", " + levels[i + 1] +
                        calls[i].arguments + ");\n";
@@ -969,6 +993,18 @@ std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object
    {
       const auto modifier_index = static_cast<std::size_t>(instance - object.modifiers.data());
       auto call = makeCall(*type, *instance, object.id, "modifier." + std::to_string(modifier_index));
+      if (type->reads_pattern)
+      {
+         // the pattern is read at the point in the object's space, as a bump's pattern is; it gets no normal
+         const NodeType* pattern_type = instance->pattern.empty() ? nullptr : resolve(object, instance->pattern.front(), NodeKind::Pattern);
+         if (pattern_type == nullptr)
+         {
+            continue;
+         }
+         const auto target = "modifier." + std::to_string(modifier_index) + ".pattern";
+         call.pattern = entryFunctionName(*pattern_type, "pattern") + "(SurfaceInfo(@P@, @P@, vec3(0.0))" +
+                        makeCall(*pattern_type, instance->pattern.front(), object.id, target).arguments + ")";
+      }
       if (type->parent_space)
       {
          parent_calls.push_back(std::move(call));

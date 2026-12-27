@@ -53,6 +53,7 @@ struct NodeCall
 {
    const NodeType* type = nullptr;
    std::string arguments;  //!< ", a, b" after the fixed arguments; empty when the node has no parameters
+   std::string pattern;    //!< modifiers that read a pattern: the pattern's call, with @P@ for the point
 };
 
 /// \brief how a parent computes an object's distance: function(point + arguments).
@@ -265,6 +266,22 @@ private:
    /// \brief stores an affine matrix in the live buffer and returns its GLSL expression.
    std::string liveMatrix(const glm::mat4& inverse);
 
+   /// \brief the code that reads a layer's bump pattern; height, slope and shade name its results
+   struct BumpCode
+   {
+      std::string statements;
+      std::string height;  //!< 0..1
+      std::string slope;   //!< world vector: how the relief rises, times its strength
+      std::string shade;
+   };
+   std::optional<BumpCode> bumpStatements(
+      const SceneObject& object,
+      const MaterialLayer& layer,
+      std::size_t index,
+      const std::string& layer_info,
+      const glm::mat4& world_to_object
+   );
+
    std::string transformedPoint(const glm::mat4& inverse, const std::string& point);
 
    /// \brief returns the factor that corrects the distance for the object's scale; nothing when baked and unscaled.
@@ -455,6 +472,7 @@ private:
    bool _uses_point_lists = false;
    bool _uses_ball_lists = false;
    std::vector<std::shared_ptr<const std::string>> _images;
+   bool _uses_bump = false;        //!< a material layer has a bump: the code defines SCENE_HAS_BUMP
    bool _images_left_out = false;  //!< an image layer was dropped, so the code still needs imageLook
    std::vector<std::string> _errors;
    std::vector<std::string> _warnings;

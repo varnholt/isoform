@@ -185,6 +185,21 @@ to one face.
 Images are embedded in the scene. The viewport supports 14 distinct images, each up to
 16 MiB, 16 megapixels and 8192 pixels per side. Shadertoy and mesh exports omit image textures.
 
+**Add a bump.** Expand **Bump** under a material layer and pick a pattern from the Patterns
+library, for example Noise. It works like the bump map slot of a 3ds Max material: the pattern's relief catches the light
+and its low parts darken (Shade), while the shape itself stays as it is. Strength is the relief height in
+millimetres. A material can bring its own bump along when you pick it. Bump shows in the
+viewport, the path tracer and Shadertoy exports; mesh exports leave it out. Scene files store it as the
+layer's `"bump"`.
+
+**Displace by a pattern.** The Pattern Displacement modifier (Surface) moves the surface itself by the same
+patterns, like the Displacement slot of a 3ds Max material: the relief then shows on the outline, casts real
+shadows and ends up in mesh exports. Pick the pattern in the modifier; Strength is how far the surface comes
+out, Smallest detail how quickly the pattern can change (smaller is safer, but slower). Use it for coarse
+relief and keep a bump for fine fuzz on top. Scene files store the pattern as the modifier's `"pattern"`.
+
+![The same Noise pattern as a bump (left, the outline stays round) and as Pattern Displacement (right, the outline gets bumpy)](docs/images/noise_bump_vs_displacement.jpg)
+
 **Draft or full shading.** Draft shading (D) skips shadows and ambient occlusion and looks through
 one glass layer. Full shading adds a small refractive shift through the glass.
 
@@ -452,6 +467,9 @@ float sdf(vec3 p)
   is see-through like the Glass material, and what lies behind shows tinted by the colour. Model glass as a
   thin shell (Shell modifier), so what sits inside stays its own surface. Older four-argument
   `Look` constructors default to zero transmission.
+- Patterns (`library/patterns`, user folder `nodes/patterns`) define `float pattern(SurfaceInfo info)` returning a
+  relief height 0..1 for a layer's bump. A new pattern file is all it takes to offer a new relief. A material's
+  `// @bump <pattern> strength=<mm> shade=<0..1>` header line fills the bump of a layer when the material is picked.
 - Profiles (`library/profiles`, user folder `nodes/profiles`) define `float sdf2d(vec2 p)` in the XY plane.
 - Parameter types: `float vec2 vec3 bool points balls`. A `points` parameter (at most one per node) is a list of
   3 to 32 points with x, y and a rounding radius; its defaults are the numbers of each point in turn

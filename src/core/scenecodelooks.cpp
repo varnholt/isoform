@@ -23,6 +23,8 @@ constexpr auto default_look = "Look(vec3(0.75, 0.75, 0.78), 0.45, 0.0, vec3(0.0)
 // Layers above the base are only worked out near the shape's own surface; farther away the shape cannot show
 // at the hit point (blends reach a few mm at most), and masks that measure the shape are costly.
 constexpr auto layer_reach_mm = "8.0";
+// how far apart a bump pattern is read to find its slope: finer than the finest pattern detail, the fibres of yarn and hair
+constexpr auto bump_step_mm = "0.03";
 
 /// \brief true unless every Look the material builds has no transmission: shadow rays then need not compute it.
 /// Code it cannot read through (a Look built field by field, or none built at all) counts as see-through.
@@ -96,39 +98,44 @@ std::string SceneCodeBuilder::surfaceCode(
            "   surface_tracking = false;\n"
            "   return d;\n"
            "}\n\n";
-   code +=
-      "Surface trackedSurface(float d)\n"
-      "{\n"
-      "   Surface s = Surface(d, vec3(0.0), 0.0, 0.0, vec3(0.0), 0.0, surface_id);\n"
-      "   float total = 0.0;\n"
-      "   for (int i = 0; i < surface_slot_count; i++)\n"
-      "   {\n"
-      "      surface_part = surface_slot_part[i];\n"
-      "      float w = surface_slot_weight[i];\n"
-      "      Look look = lookOf(surface_slot_look[i], surface_slot_look_base[i], surface_slot_point[i], surface_slot_shape[i]);\n"
-      "      s.color += w * look.color;\n"
-      "      s.roughness += w * look.roughness;\n"
-      "      s.metallic += w * look.metallic;\n"
-      "      s.emission += w * look.emission;\n"
-      "      s.transmission += w * look.transmission;\n"
-      "      total += w;\n"
-      "   }\n"
-      "   if (total <= 0.0)\n"
-      "   {\n"
-      "      s.roughness = 1.0;\n"
-      "      return s;\n"
-      "   }\n"
-      "   s.color /= total;\n"
-      "   s.roughness /= total;\n"
-      "   s.metallic /= total;\n"
-      "   s.emission /= total;\n"
-      "   s.transmission /= total;\n"
-      "   return s;\n"
-      "}\n\n"
-      "Surface mapSurface(vec3 p)\n"
-      "{\n"
-      "   return trackedSurface(trackSurfaces(p));\n"
-      "}\n\n";
+   code += std::string(
+              "Surface trackedSurface(float d)\n"
+              "{\n"
+              "   Surface s = Surface(d, vec3(0.0), 0.0, 0.0, vec3(0.0), 0.0, surface_id);\n"
+              "   float total = 0.0;\n"
+           ) +
+           (_uses_bump ? "   surface_bump = vec3(0.0);\n" : "") +
+           "   for (int i = 0; i < surface_slot_count; i++)\n"
+           "   {\n"
+           "      surface_part = surface_slot_part[i];\n"
+           "      float w = surface_slot_weight[i];\n" +
+           std::string(_uses_bump ? "      look_bump = vec3(0.0);\n" : "") +
+           "      Look look = lookOf(surface_slot_look[i], surface_slot_look_base[i], surface_slot_point[i], surface_slot_shape[i]);\n" +
+           std::string(_uses_bump ? "      surface_bump += w * look_bump;\n" : "") +
+           "      s.color += w * look.color;\n"
+           "      s.roughness += w * look.roughness;\n"
+           "      s.metallic += w * look.metallic;\n"
+           "      s.emission += w * look.emission;\n"
+           "      s.transmission += w * look.transmission;\n"
+           "      total += w;\n"
+           "   }\n"
+           "   if (total <= 0.0)\n"
+           "   {\n"
+           "      s.roughness = 1.0;\n"
+           "      return s;\n"
+           "   }\n" +
+           std::string(_uses_bump ? "   surface_bump /= total;\n" : "") +
+           "   s.color /= total;\n"
+           "   s.roughness /= total;\n"
+           "   s.metallic /= total;\n"
+           "   s.emission /= total;\n"
+           "   s.transmission /= total;\n"
+           "   return s;\n"
+           "}\n\n"
+           "Surface mapSurface(vec3 p)\n"
+           "{\n"
+           "   return trackedSurface(trackSurfaces(p));\n"
+           "}\n\n";
    code +=
       "float mapTransmission(vec3 p)\n"
       "{\n"
@@ -240,6 +247,67 @@ std::string SceneCodeBuilder::surfaceColorStatements(const SceneObject& object, 
    return "   vec4 tint = texture(" + name + ", " + coordinate + ");\n   look.color = look.color * (1.0 - tint.a) + tint.rgb;\n";
 }
 
+std::optional<SceneCodeBuilder::BumpCode> SceneCodeBuilder::bumpStatements(
+   const SceneObject& object,
+   const MaterialLayer& layer,
+   std::size_t index,
+   const std::string& layer_info,
+   const glm::mat4& world_to_object
+)
+{
+   if (layer.bump.empty())
+   {
+      return std::nullopt;
+   }
+   const NodeType* pattern_type = resolve(object, layer.bump.pattern, NodeKind::Pattern);
+   if (pattern_type == nullptr)
+   {
+      return std::nullopt;
+   }
+   _uses_bump = true;
+   const auto target = "material." + std::to_string(index) + ".bump";
+   const auto arguments = makeCall(*pattern_type, layer.bump.pattern, object.id, target).arguments;
+   const auto scalar = [&](float v) { return parameterValue(amount_spec, glm::vec3(v)); };
+   const auto name = "bump_" + std::to_string(index);
+   BumpCode code;
+   code.height = name + "_height";
+   code.slope = name + "_slope";
+   code.shade = scalar(layer.bump.shade);
+   // The pattern is read at the four corners of a small tetrahedron around the point: their average is the height, and
+   // their differences the slope (as sceneNormal() finds the normal). The slope is found in the layer's space and taken
+   // to the world with the object's turn and scale; Follow modifiers ignores the bends of the modifiers here.
+   code.statements = "   float " + code.height + " = 0.0;\n   vec3 " + code.slope +
+                     " = vec3(0.0);\n   for (int k = SURFACE_LOOP_ZERO; k < 4; k++)\n   {\n" +
+                     "      vec3 corner = 2.0 * vec3(((k + 3) >> 1) & 1, (k >> 1) & 1, k & 1) - 1.0;\n" + "      float h = clamp(" +
+                     entryFunctionName(*pattern_type, "pattern") + "(SurfaceInfo(" + layer_info + ".position, " + layer_info +
+                     ".local + corner * " + bump_step_mm + ", " + layer_info + ".normal)" + arguments + "), 0.0, 1.0);\n" + "      " +
+                     code.height + " += 0.25 * h;\n      " + code.slope + " += corner * h;\n   }\n";
+   std::string to_world;
+   if (layer.space != MaterialSpace::World)
+   {
+      std::string turn;
+      if (_binding == ParameterBinding::Live)
+      {
+         turn = "mat3(" + liveMatrix(world_to_object) + ")";
+      }
+      else
+      {
+         turn = "mat3(";
+         for (auto column = 0; column < 3; ++column)
+         {
+            for (auto row = 0; row < 3; ++row)
+            {
+               turn += number(world_to_object[column][row]) + (((column == 2) && (row == 2)) ? ")" : ", ");
+            }
+         }
+      }
+      to_world = "transpose(" + turn + ") * ";
+   }
+   code.statements +=
+      "   " + code.slope + " = " + to_world + code.slope + " * (" + scalar(layer.bump.strength) + " / (4.0 * " + bump_step_mm + "));\n";
+   return code;
+}
+
 std::string SceneCodeBuilder::lookStatements(
    const SceneObject& object,
    const std::string& warped_point,
@@ -274,7 +342,15 @@ std::string SceneCodeBuilder::lookStatements(
    };
 
    std::string base = default_look;
-   std::vector<std::string> layers;
+   std::string base_bump = "vec3(0.0)";
+   auto has_bump = false;
+   struct UpperLayer
+   {
+      std::string look_call;
+      std::string coverage;
+      std::string bump;
+   };
+   std::vector<UpperLayer> layers;
    for (std::size_t i = 0; i < object.material.size(); ++i)
    {
       const MaterialLayer& layer = object.material[i];
@@ -330,9 +406,18 @@ std::string SceneCodeBuilder::lookStatements(
             look_call = "imageLook(" + look_call + ", " + name + ".rgb, " + (bottom ? alpha : "1.0") + ")";
          }
       }
+      std::string bump = "vec3(0.0)";
+      if (const auto relief = bumpStatements(object, layer, i, layer_info, world_to_object))
+      {
+         infos += relief->statements;
+         look_call = "bumpShadedLook(" + look_call + ", " + relief->height + ", " + relief->shade + ")";
+         bump = relief->slope;
+         has_bump = true;
+      }
       if (layers.empty() && (base == default_look))
       {
          base = look_call;
+         base_bump = bump;
          continue;
       }
       const auto animated_amount = trackValue(object.id, layer_target + ".amount");
@@ -357,7 +442,7 @@ std::string SceneCodeBuilder::lookStatements(
          }
          coverage = "clamp(" + mask + ", 0.0, 1.0) * " + coverage;
       }
-      layers.push_back("      look = mixLooks(look, " + look_call + ", " + coverage + ");\n");
+      layers.push_back({look_call, coverage, bump});
    }
    if (declared.empty())
    {
@@ -365,12 +450,25 @@ std::string SceneCodeBuilder::lookStatements(
    }
    std::string code = infos;
    code += "   Look look = " + base + ";\n";
+   if (has_bump)
+   {
+      code += "   look_bump = " + base_bump + ";\n";
+   }
    if (!layers.empty())
    {
       code += "   if (abs(shape_d) < " + std::string(layer_reach_mm) + ")\n   {\n";
       for (const auto& layer : layers)
       {
-         code += layer;
+         if (has_bump)
+         {
+            // the relief fades with the layer's cover like its colour does
+            code += "      {\n         float cover = " + layer.coverage + ";\n         look = mixLooks(look, " + layer.look_call +
+                    ", cover);\n         look_bump = mix(look_bump, " + layer.bump + ", cover);\n      }\n";
+         }
+         else
+         {
+            code += "      look = mixLooks(look, " + layer.look_call + ", " + layer.coverage + ");\n";
+         }
       }
       code += "   }\n";
    }

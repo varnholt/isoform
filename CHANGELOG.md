@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- Material layers have a Bump section, empty by default. Pick a pattern and
+  its relief catches the light and darkens in its low parts, like the bump
+  map slot of a 3ds Max material, while the shape stays as it is. It shows in
+  the viewport, the path tracer and Shadertoy exports.
+- Patterns are a new kind of library node (`library/patterns`), shared by the
+  bump and the new modifier. The first one is Noise, a soft even bumpiness.
+- New Pattern Displacement modifier (Surface): moves the surface itself by a
+  pattern, like the Displacement slot of a 3ds Max material. The relief shows
+  on the outline, casts real shadows and ends up in mesh exports.
+- Scenes without a bump or Pattern Displacement render exactly as before.
+
 ## 0.5.0
 
 ### Features
