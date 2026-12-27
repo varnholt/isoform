@@ -17,12 +17,13 @@
 /// \brief a node type used in the scene with its own parameter values.
 struct NodeInstance
 {
-   std::string type_id;              //!< id of the NodeType in the library
-   std::vector<glm::vec3> values;    //!< one per parameter of the type, in its order; unused components are 0
-   bool enabled = true;              //!< a disabled modifier is skipped, like the light bulb in a 3ds Max stack
-   std::vector<glm::vec3> points;    //!< the points parameter's list, if the type has one: x, y, corner rounding (mm; -1: smooth)
-   std::vector<SkeletonBall> balls;  //!< the balls parameter's tree, if the type has one (a Skeleton shape)
-   std::string text;                 //!< the text parameter's text, if the type has one (UTF-8, \n starts a new line)
+   std::string type_id;                //!< id of the NodeType in the library
+   std::vector<glm::vec3> values;      //!< one per parameter of the type, in its order; unused components are 0
+   bool enabled = true;                //!< a disabled modifier is skipped, like the light bulb in a 3ds Max stack
+   std::vector<glm::vec3> points;      //!< the points parameter's list, if the type has one: x, y, corner rounding (mm; -1: smooth)
+   std::vector<SkeletonBall> balls;    //!< the balls parameter's tree, if the type has one (a Skeleton shape)
+   std::string text;                   //!< the text parameter's text, if the type has one (UTF-8, \n starts a new line)
+   std::vector<NodeInstance> pattern;  //!< modifiers that read a pattern (Pattern Displacement): the pattern node, or empty
 
    /// \brief creates an instance with the type's default values.
    static NodeInstance fromType(const NodeType& type);
@@ -70,6 +71,20 @@ struct ImageMapping
    bool repeat = true;
 };
 
+/// \brief a material layer's bump, like the bump map slot of a 3ds Max material: a pattern node whose relief tilts the
+/// shading normal and darkens the low parts. The shape itself does not change; mesh exports leave the bump out.
+struct BumpMapping
+{
+   NodeInstance pattern;   //!< a pattern node; an empty type id means no bump
+   float strength = 0.5f;  //!< mm: how high the relief stands
+   float shade = 0.5f;     //!< 0..1: how much darker the low parts are
+
+   bool empty() const
+   {
+      return pattern.type_id.empty();
+   }
+};
+
 struct MaterialLayer
 {
    NodeInstance look;  //!< a material node
@@ -78,6 +93,11 @@ struct MaterialLayer
    bool invert_mask = false;                     //!< the layer shows where the mask is 0; look.enabled switches the layer off
    MaterialSpace space = MaterialSpace::Object;  //!< where the look and the mask are laid out
    ImageMapping image;
+   BumpMapping bump;  //!< empty unless a pattern is picked
+
+   /// \brief gives the layer a material with its default values. A material with a @bump line also
+   /// fills the bump with its pattern; a bump that the previous material brought along goes when the new one has none.
+   void setLook(const NodeType& material, const NodeLibrary& library);
 };
 
 /// \brief how a scene light shines, named after the standard lights of 3ds Max.

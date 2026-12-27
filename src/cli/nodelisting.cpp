@@ -10,13 +10,14 @@ namespace
 {
 using json = nlohmann::json;
 
-constexpr std::array<std::pair<NodeKind, const char*>, 6> kind_names{{
+constexpr std::array<std::pair<NodeKind, const char*>, 7> kind_names{{
    {NodeKind::Primitive, "primitive"},
    {NodeKind::Profile, "profile"},
    {NodeKind::Modifier, "modifier"},
    {NodeKind::Operation, "operation"},
    {NodeKind::Material, "material"},
    {NodeKind::Mask, "mask"},
+   {NodeKind::Pattern, "pattern"},
 }};
 
 const char* typeName(ParameterType type)
@@ -157,7 +158,7 @@ json nodeJson(const NodeType& type, const char* kind)
       result["mode"] = modeName(type.mode);
       result["blend"] = type.blend;
    }
-   if ((type.kind == NodeKind::Material) || (type.kind == NodeKind::Mask))
+   if ((type.kind == NodeKind::Material) || (type.kind == NodeKind::Mask) || (type.kind == NodeKind::Pattern))
    {
       // set per material layer as "space", for the look and the mask together
       result["layer_spaces"] = {"object", "follow_modifiers", "world"};

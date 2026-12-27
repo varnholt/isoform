@@ -482,7 +482,7 @@ void main()
       else
       {
 #ifdef FIRST_HIT_SHADING
-         lit = shadeDraft(rd, n, surface);
+         lit = shadeDraft(rd, bumpedNormal(n, rd), surface);
 #else
          lit = shadeHit(ro, rd, t, t_max, n, surface, behind, u_draft != 0);
 #endif

@@ -101,9 +101,10 @@ Scene sceneWithEveryNode(const NodeLibrary& library)
    }
    scene.root().children.front().modifiers.push_back(NodeInstance::fromType(*library.find("twist")));
 
-   // every material and mask as a layer on the warped shape, laid out in each space in turn
+   // every material, mask and bump pattern as a layer on the warped shape, laid out in each space in turn
    constexpr MaterialSpace spaces[] = {MaterialSpace::Object, MaterialSpace::FollowModifiers, MaterialSpace::World};
    const auto masks = library.ofKind(NodeKind::Mask);
+   const auto patterns = library.ofKind(NodeKind::Pattern);
    const auto materials = library.ofKind(NodeKind::Material);
    first_shape = &scene.root().children.front().children.front();
    first_shape->material.clear();
@@ -116,6 +117,10 @@ Scene sceneWithEveryNode(const NodeLibrary& library)
          layer.mask = NodeInstance::fromType(*masks[i % masks.size()]);
       }
       layer.space = spaces[i % std::size(spaces)];
+      if (!patterns.empty())
+      {
+         layer.bump.pattern = NodeInstance::fromType(*patterns[i % patterns.size()]);
+      }
       first_shape->material.push_back(layer);
    }
    return scene;

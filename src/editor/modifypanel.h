@@ -34,6 +34,9 @@ private:
    void drawMaterial(EditorContext& context, SceneObject& object);
    void drawVolume(EditorContext& context, SceneObject& object);
    bool drawValues(EditorContext& context, NodeInstance& instance);
+   void drawBump(EditorContext& context, MaterialLayer& layer);
+   bool drawPatternCombo(EditorContext& context, const NodeType* current, NodeInstance& choice);
+   void drawDisplacementPattern(EditorContext& context, NodeInstance& modifier);
    void drawLayerSpace(EditorContext& context, MaterialLayer& layer);
    std::string layerLabel(const EditorContext& context, const MaterialLayer& layer, bool is_base) const;
 

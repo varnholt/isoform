@@ -384,6 +384,55 @@ std::string unlocated(std::string_view origin, const std::string& message)
 {
    return std::string(origin) + ": " + message;
 }
+
+/// \brief reads "<pattern> strength=<mm> shade=<0..1>" (the keys optional, in any order) into bump.
+bool parseDefaultBump(std::string_view text, DefaultBump& bump)
+{
+   std::vector<std::string_view> words;
+   for (std::size_t position = 0; position < text.size();)
+   {
+      const auto start = text.find_first_not_of(" \t", position);
+      if (start == std::string_view::npos)
+      {
+         break;
+      }
+      const auto end = std::min(text.find_first_of(" \t", start), text.size());
+      words.push_back(text.substr(start, end - start));
+      position = end;
+   }
+   if (words.empty() || !isIdentifier(words.front()))
+   {
+      return false;
+   }
+   bump.pattern = words.front();
+   for (std::size_t i = 1; i < words.size(); ++i)
+   {
+      const auto equals = words[i].find('=');
+      if (equals == std::string_view::npos)
+      {
+         return false;
+      }
+      const auto key = words[i].substr(0, equals);
+      float value = 0.0f;
+      if (!parseFloat(words[i].substr(equals + 1), value))
+      {
+         return false;
+      }
+      if (key == "strength")
+      {
+         bump.strength = value;
+      }
+      else if ((key == "shade") && (value >= 0.0f) && (value <= 1.0f))
+      {
+         bump.shade = value;
+      }
+      else
+      {
+         return false;
+      }
+   }
+   return true;
+}
 }  // namespace
 
 bool NodeType::isProfileModifier() const
@@ -540,6 +589,14 @@ std::optional<NodeType> parseNodeType(std::string_view text, NodeKind kind, std:
          }
          type.parent_space = (value == "parent");
       }
+      else if (key == "bump")
+      {
+         if (!parseDefaultBump(value, type.bump))
+         {
+            error = located(origin, line_number, "@bump needs a pattern id, then strength=<mm> and shade=<0..1> if wanted");
+            return std::nullopt;
+         }
+      }
       else if (key == "blend")
       {
          if (!isIdentifier(value))
@@ -619,6 +676,8 @@ std::optional<NodeType> parseNodeType(std::string_view text, NodeKind kind, std:
    type.has_lift = definesFunction(type.code, "float", "lift");
    type.has_material = definesFunction(type.code, "Look", "material");
    type.has_mask = definesFunction(type.code, "float", "mask");
+   type.has_pattern = definesFunction(type.code, "float", "pattern");
+   type.reads_pattern = definesFunction(type.code, "bool", "near") && type.has_adjust;
 
    switch (kind)
    {
@@ -656,6 +715,13 @@ std::optional<NodeType> parseNodeType(std::string_view text, NodeKind kind, std:
          if (!type.has_mask)
          {
             error = unlocated(origin, "a mask must define 'float mask(SurfaceInfo info)'");
+            return std::nullopt;
+         }
+         break;
+      case NodeKind::Pattern:
+         if (!type.has_pattern)
+         {
+            error = unlocated(origin, "a pattern must define 'float pattern(SurfaceInfo info)'");
             return std::nullopt;
          }
          break;

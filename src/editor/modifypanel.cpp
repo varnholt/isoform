@@ -471,6 +471,10 @@ void ModifyPanel::drawStackEntryValues(EditorContext& context, SceneObject& obje
       ImGui::PushID("modifier");
       ImGui::PushID(_stack_index);
       drawValues(context, modifier);
+      if ((type != nullptr) && type->reads_pattern)
+      {
+         drawDisplacementPattern(context, modifier);
+      }
       ImGui::PopID();
       ImGui::PopID();
       return;
@@ -719,7 +723,7 @@ void ModifyPanel::drawMaterial(EditorContext& context, SceneObject& object)
          if (_materials.materialOption(*type))
          {
             MaterialLayer layer;
-            layer.look = NodeInstance::fromType(*type);
+            layer.setLook(*type, context.library);
             const int index = layers.empty() ? 0 : (std::max(_layer_index, 0) + 1);
             if ((index > 0) && (context.library.find("edges") != nullptr))
             {
@@ -824,7 +828,7 @@ void ModifyPanel::drawMaterial(EditorContext& context, SceneObject& object)
       {
          if (_materials.materialOption(*type, type == look_type))
          {
-            layer.look = NodeInstance::fromType(*type);
+            layer.setLook(*type, context.library);
             context.document.touch();
          }
       }
@@ -903,6 +907,7 @@ void ModifyPanel::drawMaterial(EditorContext& context, SceneObject& object)
       }
       ImGui::PopID();
    }
+   drawBump(context, layer);
    if (is_base)
    {
       return;
@@ -945,6 +950,90 @@ void ModifyPanel::drawMaterial(EditorContext& context, SceneObject& object)
       context.document.touch();
    }
    widgets::tooltip("How strongly the layer covers what is below it");
+}
+
+void ModifyPanel::drawBump(EditorContext& context, MaterialLayer& layer)
+{
+   BumpMapping& bump = layer.bump;
+   const NodeType* pattern_type = context.library.find(bump.pattern.type_id);
+   const std::string heading = std::string("Bump: ") + ((pattern_type != nullptr) ? pattern_type->name : "None") + "###bump";
+   if (!ImGui::CollapsingHeader(heading.c_str()))
+   {
+      return;
+   }
+   ImGui::PushID("bump");
+   if (NodeInstance choice; drawPatternCombo(context, pattern_type, choice))
+   {
+      bump.pattern = choice;
+   }
+   widgets::tooltip(
+      "A relief that shades the surface, like a bump map: the light catches its high parts and its low parts darken. "
+      "The shape itself does not change, so outlines stay smooth and mesh exports leave it out."
+   );
+   if (!bump.empty())
+   {
+      drawValues(context, bump.pattern);
+      if (widgets::lengthField("Strength", &bump.strength, 1, context.settings.display_unit, -100.0f, 100.0f))
+      {
+         context.document.touch();
+      }
+      widgets::tooltip("How high the relief stands; negative values turn it inside out");
+      widgets::rowLabel("Shade");
+      if (widgets::numberValue("##shade", &bump.shade, 1, amount_field))
+      {
+         context.document.touch();
+      }
+      widgets::tooltip("How much darker the low parts of the relief are, as in the gaps between stitches or at the roots of hair");
+   }
+   ImGui::PopID();
+}
+
+bool ModifyPanel::drawPatternCombo(EditorContext& context, const NodeType* current, NodeInstance& choice)
+{
+   bool picked = false;
+   widgets::rowLabel("Pattern");
+   if (ImGui::BeginCombo("##pattern", (current != nullptr) ? current->name.c_str() : "None"))
+   {
+      if (ImGui::Selectable("None", current == nullptr))
+      {
+         choice = NodeInstance{};
+         picked = true;
+      }
+      for (const NodeType* type : context.library.ofKind(NodeKind::Pattern))
+      {
+         if (ImGui::Selectable(type->name.c_str(), type == current))
+         {
+            choice = NodeInstance::fromType(*type);
+            picked = true;
+         }
+      }
+      ImGui::EndCombo();
+   }
+   if (picked)
+   {
+      context.document.touch();
+   }
+   return picked;
+}
+
+void ModifyPanel::drawDisplacementPattern(EditorContext& context, NodeInstance& modifier)
+{
+   const NodeType* pattern_type = modifier.pattern.empty() ? nullptr : context.library.find(modifier.pattern.front().type_id);
+   ImGui::PushID("pattern");
+   if (NodeInstance choice; drawPatternCombo(context, pattern_type, choice))
+   {
+      modifier.pattern.clear();
+      if (!choice.type_id.empty())
+      {
+         modifier.pattern.push_back(choice);
+      }
+   }
+   widgets::tooltip("The relief the surface is moved by: the same patterns a material layer's bump uses");
+   if (!modifier.pattern.empty())
+   {
+      drawValues(context, modifier.pattern.front());
+   }
+   ImGui::PopID();
 }
 
 void ModifyPanel::drawLayerSpace(EditorContext& context, MaterialLayer& layer)

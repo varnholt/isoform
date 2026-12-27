@@ -76,6 +76,61 @@ TEST_CASE(imageLayersRoundTripAndUpdateLive)
    CHECK(!generateSceneCode(f.scene, f.library, ParameterBinding::Baked).errors.empty());
 }
 
+TEST_CASE(bumpRoundTripsUpdatesLiveAndCostsNothingWhenEmpty)
+{
+   Fixture f;
+   auto id = f.addShape(*f.box);
+   auto& layer = f.scene.find(id)->material.emplace_back();
+   layer.look = NodeInstance::fromType(*f.library.find("basic"));
+   const auto plain = generateSceneCode(f.scene, f.library, ParameterBinding::Live);
+   CHECK(plain.code.find("#define SCENE_HAS_BUMP") == std::string::npos);
+   CHECK(sceneToJson(f.scene, f.library)["objects"][0]["material"][0].count("bump") == 0);
+
+   layer.bump.pattern = NodeInstance::fromType(*f.library.find("noise_relief"));
+   layer.bump.strength = 1.5f;
+   layer.bump.shade = 0.25f;
+   auto saved = sceneToJson(f.scene, f.library);
+   Scene copy;
+   std::string error;
+   CHECK(sceneFromJson(saved, f.library, copy, error));
+   CHECK(sceneToJson(copy, f.library) == saved);
+   CHECK(checkSceneJson(saved, f.library).empty());
+
+   const auto before = generateSceneCode(f.scene, f.library, ParameterBinding::Live);
+   CHECK(before.errors.empty());
+   CHECK(before.code.find("#define SCENE_HAS_BUMP") != std::string::npos);
+   layer.bump.strength = 0.5f;
+   const auto after = generateSceneCode(f.scene, f.library, ParameterBinding::Live);
+   CHECK(before.code == after.code);
+   CHECK(before.parameters != after.parameters);
+}
+
+TEST_CASE(patternDisplacementRoundTripsAndReadsItsPattern)
+{
+   Fixture f;
+   auto id = f.addShape(*f.box);
+   auto& modifier = f.scene.find(id)->modifiers.emplace_back(NodeInstance::fromType(*f.library.find("pattern_displacement")));
+   // without a pattern the modifier does nothing and costs nothing
+   const auto plain = generateSceneCode(f.scene, f.library, ParameterBinding::Live);
+   CHECK(plain.errors.empty());
+   CHECK(plain.code.find("noise_relief") == std::string::npos);
+
+   modifier.pattern.push_back(NodeInstance::fromType(*f.library.find("noise_relief")));
+   auto saved = sceneToJson(f.scene, f.library);
+   Scene copy;
+   std::string error;
+   CHECK(sceneFromJson(saved, f.library, copy, error));
+   CHECK(sceneToJson(copy, f.library) == saved);
+   CHECK(checkSceneJson(saved, f.library).empty());
+
+   const auto live = generateSceneCode(f.scene, f.library, ParameterBinding::Live);
+   CHECK(live.errors.empty());
+   CHECK(live.code.find("height = clamp(pat_") != std::string::npos);
+   const auto baked = generateSceneCode(f.scene, f.library, ParameterBinding::Baked);
+   CHECK(baked.errors.empty());
+   CHECK(baked.parameters.empty());
+}
+
 TEST_CASE(referenceImagesRoundTripOutsideTheModel)
 {
    Fixture f;

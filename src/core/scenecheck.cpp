@@ -55,6 +55,10 @@ public:
          for (const auto& modifier : *found)
          {
             checkNode(modifier, NodeKind::Modifier, where + " modifier");
+            if (const auto pattern = modifier.find("pattern"); (pattern != modifier.end()) && pattern->is_object())
+            {
+               checkNode(*pattern, NodeKind::Pattern, where + " modifier pattern");
+            }
          }
       }
       if (kind == "group")
@@ -97,6 +101,10 @@ public:
             if (const auto mask = layer.find("mask"); (mask != layer.end()) && !mask->value("type", std::string()).empty())
             {
                checkNode(*mask, NodeKind::Mask, where + " mask");
+            }
+            if (const auto bump = layer.find("bump"); (bump != layer.end()) && !bump->value("type", std::string()).empty())
+            {
+               checkNode(*bump, NodeKind::Pattern, where + " bump");
             }
             if (const auto space = layer.find("space");
                 (space != layer.end()) && (!space->is_string() || !materialSpaceFromName(space->get<std::string>())))

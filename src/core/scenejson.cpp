@@ -419,6 +419,10 @@ json nodeToJson(const NodeInstance& node, const NodeLibrary& library)
       }
    }
    result["values"] = values;
+   if (!node.pattern.empty())
+   {
+      result["pattern"] = nodeToJson(node.pattern.front(), library);
+   }
    return result;
 }
 
@@ -498,6 +502,10 @@ NodeInstance nodeFromJson(const json& data, const NodeLibrary& library)
          }
       }
       node.values.push_back(clampToSpec(spec, value));
+   }
+   if (const auto found = data.find("pattern"); (found != data.end()) && found->is_object())
+   {
+      node.pattern.push_back(nodeFromJson(*found, library));
    }
    return node;
 }
@@ -728,6 +736,13 @@ json objectToJson(const SceneObject& object, const NodeLibrary& library)
          {
             entry["mask"] = nodeToJson(layer.mask, library);
          }
+         if (!layer.bump.empty())
+         {
+            json bump = nodeToJson(layer.bump.pattern, library);
+            bump["strength"] = layer.bump.strength;
+            bump["shade"] = layer.bump.shade;
+            entry["bump"] = std::move(bump);
+         }
          layers.push_back(entry);
       }
       result["material"] = layers;
@@ -848,6 +863,12 @@ bool objectFromJson(const json& data, const NodeLibrary& library, SceneObject& o
             if (const auto mask = entry.find("mask"); mask != entry.end())
             {
                layer.mask = nodeFromJson(*mask, library);
+            }
+            if (const auto bump = entry.find("bump"); (bump != entry.end()) && bump->is_object())
+            {
+               layer.bump.pattern = nodeFromJson(*bump, library);
+               layer.bump.strength = bump->value("strength", layer.bump.strength);
+               layer.bump.shade = std::clamp(bump->value("shade", layer.bump.shade), 0.0f, 1.0f);
             }
             if (entry.contains("image"))
             {

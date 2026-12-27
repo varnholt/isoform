@@ -422,7 +422,7 @@ vec3 lightModel(vec3 p, vec3 n, vec3 rd, Surface s, bool draft, float hit_tolera
    float roughness = clamp(s.roughness, 0.02, 1.0);
    vec3 f0 = mix(vec3(0.04), s.color, s.metallic);
    vec3 albedo = s.color * (1.0 - s.metallic) * (1.0 - s.transmission);
-   float ao = draft ? 1.0 : ambientOcclusion(p, n);
+   float ao = draft ? 1.0 : ambientOcclusion(p, geometricNormal(n));
 
    vec3 color = vec3(0.0);
    if (SCENE_LIGHT_COUNT == 0)
@@ -431,7 +431,8 @@ vec3 lightModel(vec3 p, vec3 n, vec3 rd, Surface s, bool draft, float hit_tolera
       float key_ndl = max(dot(n, DEFAULT_KEY_DIRECTION), 0.0);
       if (key_ndl > 0.0)
       {
-         float shadow = draft ? 1.0 : softShadow(p + n * 0.01, DEFAULT_KEY_DIRECTION, shadowStart(hit_tolerance), 1000.0, 10.0);
+         float shadow = draft ? 1.0 : softShadow(p + geometricNormal(n) * 0.01, DEFAULT_KEY_DIRECTION, shadowStart(hit_tolerance), 1000.0, 10.0);
+         shadow *= reliefTerminator(DEFAULT_KEY_DIRECTION);
          color += brdfLight(n, v, DEFAULT_KEY_DIRECTION, f0, albedo, roughness, ndv, key_ndl) * shadow * vec3(1.0, 0.96, 0.9) * 2.6;
       }
       float fill_ndl = max(dot(n, DEFAULT_FILL_DIRECTION), 0.0);
@@ -463,8 +464,9 @@ vec3 lightModel(vec3 p, vec3 n, vec3 rd, Surface s, bool draft, float hit_tolera
             // the ray stops at the light for a lamp; a parallel light reaches the whole scene
             float distance = length(light.position - p);
             float far = (light.type == 0) ? 1000.0 : max(distance - 1.0, 0.0);
-            shadow = softShadow(p + n * 0.01, to_light, shadowStart(hit_tolerance), far, shadowSharpness(light, distance));
+            shadow = softShadow(p + geometricNormal(n) * 0.01, to_light, shadowStart(hit_tolerance), far, shadowSharpness(light, distance));
          }
+         shadow *= reliefTerminator(to_light);
          color += brdfLight(n, v, to_light, f0, albedo, roughness, ndv, ndl) * light.color * light.intensity * attenuation * shadow;
       }
    }
@@ -506,11 +508,11 @@ vec3 shadeHit(vec3 ro, vec3 rd, float t, float t_max, vec3 n, Surface s, out vec
       }
       if (draft)
       {
-         color += behind * (1.0 - 0.85 * s.transmission) * shadeDraft(rd, n, s);
+         color += behind * (1.0 - 0.85 * s.transmission) * shadeDraft(rd, bumpedNormal(n, rd), s);
       }
       else
       {
-         color += behind * shadeSurface(ro + rd * t, n, rd, s, hitTolerance(t));
+         color += behind * shadeSurface(ro + rd * t, bumpedNormal(n, rd), rd, s, hitTolerance(t));
       }
       if (s.transmission <= 0.0)
       {

@@ -232,6 +232,7 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
 #endif
       light += share * counted * min(surface.emission, vec3(brightest));
       n = (dot(n, rd) > 0.0) ? -n : n;
+      n = bumpedNormal(n, rd);
       float start = 6.0 * path_detail;
 
       // a mirror-like coat over the body colour; metals have only the coat, in their own colour
