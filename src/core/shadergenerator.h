@@ -155,4 +155,8 @@ GeneratedScene generateAnimatedSceneCode(const Scene& scene, const NodeLibrary& 
 /// \brief builds code whose map() is only the given object (in world space), e.g. to measure its bounds.
 GeneratedScene generateObjectCode(const Scene& scene, const NodeLibrary& library, int object_id);
 
+/// \brief builds code like generateObjectCode whose looks return their shapes' surface coordinates, as
+/// generateSurfaceCheckCode does (SurfaceSampler::sampleCoordinates reads them).
+GeneratedScene generateObjectSurfaceCheckCode(const Scene& scene, const NodeLibrary& library, int object_id);
+
 #endif  // SHADERGENERATOR_H

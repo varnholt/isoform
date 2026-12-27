@@ -30,6 +30,15 @@ struct SurfaceMapRequest
    bool fit = false;                       //!< put the gizmo around the part's measured box again
 };
 
+/// \brief what isoform_cli export-asset --auto-unwrap asks for.
+struct AutoUnwrapRequest
+{
+   bool enabled = false;
+   bool share_mirrored = false;
+   int padding = 4;           //!< pixels kept free around each chart
+   std::string layout_image;  //!< where to write the charts coloured by stretch; empty for nowhere
+};
+
 struct Arguments
 {
    std::string command;
@@ -63,6 +72,7 @@ struct Arguments
    int max_balls = max_skeleton_balls;
    RetopologyOptions retopology;
    int texture_size = 1024;                                        //!< export-asset: the texture size the UV charts are packed for
+   AutoUnwrapRequest auto_unwrap;                                  //!< export-asset only
    std::vector<std::pair<std::string, std::string>> sculpt_steps;  //!< brush options and strokes, in the order given
    ShadowBoxRequest shadowbox;                                     //!< shadowbox only: the silhouettes and placement
    CurveTubeRequest curve_tube;                                    //!< curve-tube only

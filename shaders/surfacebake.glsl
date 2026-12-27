@@ -1,6 +1,8 @@
 // Surface bake: for points near the surface (texels of a UV-unwrapped mesh), finds the nearest surface point and
 // writes its normal, ambient occlusion and material look (colour, roughness, metallic; sculpt paint is part of
-// mapSurface()). Comes after the generated scene code. World units are millimetres.
+// mapSurface()). Comes after the generated scene code. World units are millimetres. With BAKE_SURFACE_COORDINATES
+// defined it runs after surface check code instead and writes where each point lies in its shape's surface
+// coordinates (SurfaceSampler::sampleCoordinates).
 
 // two per point: the mesh position (xyz), then the interpolated mesh normal (xyz)
 layout(std430, binding = 1) readonly buffer BakePoints
@@ -107,13 +109,21 @@ void main()
    surface_normal = n;
    surface_world = p;
    Surface s = mapSurface(p);
+#ifdef BAKE_SURFACE_COORDINATES
+   // surface check code: the colour holds (around, along, part + 1), the emission (ring, part length)
+   vec4 look = vec4(s.color, s.object_id);
+   vec4 extra = vec4(s.emission.xy, 0.0, 0.0);
+#else
+   vec4 look = vec4(s.color, s.roughness);
+   vec4 extra = vec4(s.metallic, bakeCurvature(p), 0.0, 0.0);
+#endif
 #ifdef ISOFORM_GL41
    bake_normal = vec4(n, bakeOcclusion(p, n));
-   bake_color = vec4(s.color, s.roughness);
-   bake_metallic = vec4(s.metallic, bakeCurvature(p), 0.0, 0.0);
+   bake_color = look;
+   bake_metallic = extra;
 #else
    sample_data[3 * index] = vec4(n, bakeOcclusion(p, n));
-   sample_data[3 * index + 1] = vec4(s.color, s.roughness);
-   sample_data[3 * index + 2] = vec4(s.metallic, bakeCurvature(p), 0.0, 0.0);
+   sample_data[3 * index + 1] = look;
+   sample_data[3 * index + 2] = extra;
 #endif
 }
