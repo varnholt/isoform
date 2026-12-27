@@ -3,7 +3,7 @@
 file(GLOB TEST_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp)
 # the asset module (UV unwrap, glTF writer) is tested when its folder is part of the tree
 if(NOT TARGET asset)
-    list(FILTER TEST_SOURCES EXCLUDE REGEX "test_uvunwrap|test_assetwriter")
+    list(FILTER TEST_SOURCES EXCLUDE REGEX "test_uvunwrap|test_assetwriter|test_autounwrap")
 endif()
 add_executable(core_tests ${TEST_SOURCES} check.h contourfield.h shadertesthelpers.h)
 target_link_libraries(core_tests PRIVATE core)

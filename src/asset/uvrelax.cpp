@@ -11,7 +11,7 @@ namespace
 // obtuse corners give negative cotangent weights, which can make the system indefinite; a small floor keeps it solvable
 constexpr double min_cotangent = 1e-3;
 constexpr double max_cotangent = 1e3;
-// how strongly the first corner is held where it is, so the chart cannot drift (the system is otherwise singular)
+// how strongly one corner of each piece is held where it is, so the chart cannot drift (the system is otherwise singular)
 constexpr double pin_weight = 1e8;
 
 struct FlatTriangle
@@ -72,7 +72,33 @@ void relaxAsRigidAsPossible(
          entries.emplace_back(k, j, -w);
       }
    }
-   entries.emplace_back(0, 0, pin_weight);
+   // one held corner per connected piece, so no piece can drift
+   std::vector<int> piece(uvs.size());
+   for (std::size_t v = 0; v < piece.size(); ++v)
+   {
+      piece[v] = static_cast<int>(v);
+   }
+   const auto root = [&](int v)
+   {
+      while (piece[static_cast<std::size_t>(v)] != v)
+      {
+         v = piece[static_cast<std::size_t>(v)] = piece[static_cast<std::size_t>(piece[static_cast<std::size_t>(v)])];
+      }
+      return v;
+   };
+   for (std::size_t i = 0; i < triangles.size(); ++i)
+   {
+      piece[static_cast<std::size_t>(root(static_cast<int>(triangles[i])))] = root(static_cast<int>(triangles[(i / 3) * 3 + (i + 1) % 3]));
+   }
+   std::vector<std::size_t> pinned;
+   for (std::size_t v = 0; v < piece.size(); ++v)
+   {
+      if (root(static_cast<int>(v)) == static_cast<int>(v))
+      {
+         pinned.push_back(v);
+         entries.emplace_back(static_cast<int>(v), static_cast<int>(v), pin_weight);
+      }
+   }
    Eigen::SparseMatrix<double> laplacian(count, count);
    laplacian.setFromTriplets(entries.begin(), entries.end());
    Eigen::SimplicialLDLT<Eigen::SparseMatrix<double>> solver(laplacian);
@@ -80,15 +106,22 @@ void relaxAsRigidAsPossible(
    {
       return;
    }
-   const glm::dvec2 pinned(uvs[0]);
+   std::vector<glm::dvec2> held;
+   for (const auto v : pinned)
+   {
+      held.emplace_back(uvs[v]);
+   }
    Eigen::VectorXd right_x(count);
    Eigen::VectorXd right_y(count);
    for (int iteration = 0; iteration < iterations; ++iteration)
    {
       right_x.setZero();
       right_y.setZero();
-      right_x[0] = pin_weight * pinned.x;
-      right_y[0] = pin_weight * pinned.y;
+      for (std::size_t i = 0; i < pinned.size(); ++i)
+      {
+         right_x[static_cast<Eigen::Index>(pinned[i])] = pin_weight * held[i].x;
+         right_y[static_cast<Eigen::Index>(pinned[i])] = pin_weight * held[i].y;
+      }
       for (std::size_t t = 0; t < triangle_count; ++t)
       {
          const auto* corner = &triangles[3 * t];

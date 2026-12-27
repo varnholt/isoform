@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <glm/geometric.hpp>
+#include <limits>
 #include <numeric>
 #include <unordered_map>
 
@@ -30,11 +31,20 @@ constexpr float worst_share = 0.95f;
 constexpr float mirror_distance_share = 0.1f;
 constexpr double mirror_area_share = 0.1;
 constexpr float min_scale = 1e-6f;
+// a part pinches in where its rows are this much shorter than the widest rows on both sides; it splits there, as a
+// crocheted head is made apart from the body
+constexpr float pinch_share = 0.75f;
+constexpr int pinch_bins = 40;
+// near a pole the rows shrink to nothing and one seam cannot let the surface lie flat: relief cuts across the part's
+// sides open the caps where rows are shorter than this share of the part's longest row
+constexpr float relief_ring_share = 0.6f;
+constexpr std::array<float, 2> relief_turns{0.25f, 0.75f};
 
 struct ChartKey
 {
    int object = -1;
-   int part = -1;  //!< >= 0: the shape's part; below: -1 - the facing direction (0..5: +x, -x, +y, -y, +z, -z)
+   int part = -1;    //!< >= 0: the shape's part; below: -1 - the facing direction (0..5: +x, -x, +y, -y, +z, -z)
+   int segment = 0;  //!< 1 beyond the narrowest ring of a part that pinches in (the head beyond the neck)
    bool operator==(const ChartKey&) const = default;
 };
 
@@ -149,6 +159,53 @@ struct Mesher
    }
 };
 
+/// splits each part where it pinches in most (the neck between body and head): the triangles beyond get segment 1
+void splitAtPinches(const Mesher& m, const AutoUnwrapSurface& surface, std::vector<ChartKey>& keys)
+{
+   std::map<std::pair<int, int>, std::vector<std::uint32_t>> parts;
+   for (std::uint32_t t = 0; t < m.triangle_count; ++t)
+   {
+      if (keys[t].part >= 0)
+      {
+         parts[{keys[t].object, keys[t].part}].push_back(t);
+      }
+   }
+   for (const auto& [part, triangles] : parts)
+   {
+      const float length = std::max(surface.centres[triangles.front()].part_length, min_scale);
+      std::array<float, pinch_bins> ring{};
+      for (const auto t : triangles)
+      {
+         const auto& s = surface.centres[t];
+         const int bin = std::clamp(static_cast<int>(s.along / length * pinch_bins), 0, pinch_bins - 1);
+         ring[static_cast<std::size_t>(bin)] = std::max(ring[static_cast<std::size_t>(bin)], s.ring);
+      }
+      int pinch = -1;
+      float deepest = pinch_share;
+      for (int i = 1; (i + 1) < pinch_bins; ++i)
+      {
+         const float before = *std::max_element(ring.begin(), ring.begin() + i);
+         const float after = *std::max_element(ring.begin() + i + 1, ring.end());
+         const float here = ring[static_cast<std::size_t>(i)];
+         const float share = here / std::max(std::min(before, after), min_scale);
+         if ((here > 0.0f) && (share < deepest))
+         {
+            deepest = share;
+            pinch = i;
+         }
+      }
+      if (pinch < 0)
+      {
+         continue;
+      }
+      const float split = (static_cast<float>(pinch) + 0.5f) * length / pinch_bins;
+      for (const auto t : triangles)
+      {
+         keys[t].segment = (surface.centres[t].along > split) ? 1 : 0;
+      }
+   }
+}
+
 /// the chart each triangle starts in, from the sample at its centre, with lone triangles taken by their neighbours
 std::vector<ChartKey> triangleKeys(const Mesher& m, const AutoUnwrapSurface& surface)
 {
@@ -175,6 +232,7 @@ std::vector<ChartKey> triangleKeys(const Mesher& m, const AutoUnwrapSurface& sur
       }
       keys = std::move(next);
    }
+   splitAtPinches(m, surface, keys);
    return keys;
 }
 
@@ -289,6 +347,33 @@ Corner cornerOf(const SurfaceCoordinateSample& centre, const SurfaceCoordinateSa
    c.ring = corner.ring;
    c.valid = std::abs(corner.along - centre.along) < 0.5f * std::max(corner.part_length, min_scale);
    return c;
+}
+
+/// the ends of a chart where its rows shrink towards a pole
+struct Cap
+{
+   float ring = 0.0f;                                 //!< rows shorter than this belong to a cap
+   float start = std::numeric_limits<float>::max();   //!< along before which the start cap lies
+   float end = std::numeric_limits<float>::lowest();  //!< along after which the end cap lies
+};
+
+bool inCap(const Cap& cap, const SurfaceCoordinateSample& s)
+{
+   return (s.ring < cap.ring) && ((s.along < cap.start) || (s.along > cap.end));
+}
+
+/// true between two neighbouring triangles of a cap that lie on either side of a relief cut
+bool reliefCut(const Cap& cap, const SurfaceCoordinateSample& a, const SurfaceCoordinateSample& b, float turn)
+{
+   if (!inCap(cap, a) || !inCap(cap, b))
+   {
+      return false;
+   }
+   const float around_a = fract(a.around - turn);
+   const float around_b = fract(b.around - turn);
+   return std::ranges::any_of(
+      relief_turns, [&](float cut) { return (std::abs(around_a - around_b) < relief_turns[0]) && ((around_a < cut) != (around_b < cut)); }
+   );
 }
 
 glm::vec2 projected(const glm::vec3& p, int direction)
@@ -462,6 +547,26 @@ autoUnwrap(const Mesh& mesh, const AutoUnwrapSurface& surface, const AutoUnwrapO
       }
    }
 
+   // a chart's caps, from each pole to the first row that is long enough, get relief cuts
+   std::vector<Cap> caps(static_cast<std::size_t>(chart_count));
+   for (std::uint32_t t = 0; t < m.triangle_count; ++t)
+   {
+      if (keys[t].part >= 0)
+      {
+         auto& cap = caps[static_cast<std::size_t>(chart[t])];
+         cap.ring = std::max(cap.ring, relief_ring_share * surface.centres[t].ring);
+      }
+   }
+   for (std::uint32_t t = 0; t < m.triangle_count; ++t)
+   {
+      auto& cap = caps[static_cast<std::size_t>(chart[t])];
+      if ((keys[t].part >= 0) && (surface.centres[t].ring >= cap.ring))
+      {
+         cap.start = std::min(cap.start, surface.centres[t].along);
+         cap.end = std::max(cap.end, surface.centres[t].along);
+      }
+   }
+
    // corners of one vertex stay together across edges where the coordinates run on; they part at the seam
    std::vector<int> parent(3 * m.triangle_count);
    std::iota(parent.begin(), parent.end(), 0);
@@ -483,6 +588,11 @@ autoUnwrap(const Mesh& mesh, const AutoUnwrapSurface& surface, const AutoUnwrapO
          seam =
             seam || (a.valid && b.valid && ((std::abs(a.around - b.around) > 0.5f) || (std::abs(a.along - b.along) > 0.5f * part_length)));
       }
+      seam =
+         seam ||
+         reliefCut(
+            caps[static_cast<std::size_t>(chart[t1])], surface.centres[t1], surface.centres[t2], turns[static_cast<std::size_t>(chart[t1])]
+         );
       if (!seam)
       {
          for (const auto v : ends)
@@ -721,7 +831,7 @@ autoUnwrap(const Mesh& mesh, const AutoUnwrapSurface& surface, const AutoUnwrapO
       }
       else if (charts_per_object[key.object] > 1)
       {
-         report.name += " " + std::to_string(key.part);
+         report.name += " " + std::to_string(key.part) + ((key.segment > 0) ? " end" : "");
       }
       report.object_id = key.object;
       report.part = std::max(key.part, -1);
