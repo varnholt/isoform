@@ -258,19 +258,10 @@ std::string SceneCodeBuilder::surfaceCoordinatesCode(const SceneObject& object)
           makeCall(*type, object.shape, object.id, "shape", BallListLayout::WithSurfaces).arguments + ")";
 }
 
-bool SceneCodeBuilder::readsSurfaceCoordinates(const SceneObject& object) const
+std::string SceneCodeBuilder::coordinatesArgument(const std::string& coordinates) const
 {
-   const auto reads = [&](const NodeInstance& instance)
-   {
-      const auto* type = instance.type_id.empty() ? nullptr : _library.find(instance.type_id);
-      return (type != nullptr) && type->reads_coordinates;
-   };
-   return std::any_of(
-      object.material.begin(),
-      object.material.end(),
-      [&](const MaterialLayer& layer)
-      { return layer.look.enabled && (reads(layer.look) || reads(layer.mask) || (!layer.bump.empty() && reads(layer.bump.pattern))); }
-   );
+   // SurfaceInfo has the coordinates only in scenes that read them (see surfaceCode)
+   return _uses_coordinates ? (", " + coordinates) : std::string();
 }
 
 std::optional<SceneCodeBuilder::BumpCode> SceneCodeBuilder::bumpStatements(
@@ -313,8 +304,9 @@ std::optional<SceneCodeBuilder::BumpCode> SceneCodeBuilder::bumpStatements(
                      " = vec3(0.0);\n   for (int k = SURFACE_LOOP_ZERO; k < 4; k++)\n   {\n" +
                      "      vec3 corner = 2.0 * vec3(((k + 3) >> 1) & 1, (k >> 1) & 1, k & 1) - 1.0;\n" + "      float h = clamp(" +
                      entryFunctionName(*pattern_type, "pattern") + "(SurfaceInfo(" + layer_info + ".position, " + layer_info +
-                     ".local + corner * " + bump_step_mm + ", " + layer_info + ".normal, " + coordinates + ")" + arguments +
-                     "), 0.0, 1.0);\n" + "      " + code.height + " += 0.25 * h;\n      " + code.slope + " += corner * h;\n   }\n";
+                     ".local + corner * " + bump_step_mm + ", " + layer_info + ".normal" + coordinatesArgument(coordinates) + ")" +
+                     arguments + "), 0.0, 1.0);\n" + "      " + code.height + " += 0.25 * h;\n      " + code.slope +
+                     " += corner * h;\n   }\n";
    std::string to_world;
    if (layer.space != MaterialSpace::World)
    {
@@ -381,7 +373,8 @@ std::string SceneCodeBuilder::lookStatements(
          {
             point = "surface_world";
          }
-         infos += "   SurfaceInfo " + name + " = SurfaceInfo(surface_world, " + point + ", surface_normal, " + coordinates_here + ");\n";
+         infos += "   SurfaceInfo " + name + " = SurfaceInfo(surface_world, " + point + ", surface_normal" +
+                  coordinatesArgument(coordinates_here) + ");\n";
       }
       return name;
    };

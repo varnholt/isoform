@@ -117,7 +117,12 @@ std::string SceneCodeBuilder::pointListCode() const
    if (_uses_ball_lists)
    {
       // a skeleton's links, built from its balls on the CPU (skeleton::links) with a bounding sphere each
-      code += std::regex_replace(embeddedText("shaders/balllist.glsl"), std::regex("SOURCE"), source);
+      auto balls = embeddedText("shaders/balllist.glsl");
+      if (_uses_coordinates)
+      {
+         balls += embeddedText("shaders/balllist_surface.glsl");
+      }
+      code += std::regex_replace(balls, std::regex("SOURCE"), source);
    }
    return code;
 }
