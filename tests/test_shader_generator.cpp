@@ -297,6 +297,45 @@ TEST_CASE(shaderGeneratorCoversTheWholeLibrary)
    dumpForValidation("viewport_baked.frag", baked.code + "\n" + shading);
 }
 
+TEST_CASE(shaderGeneratorGivesRowPatternsHowTheShapeIsBuilt)
+{
+   const auto library = embeddedLibrary();
+   const auto crochet = [&](SceneObject& shape)
+   {
+      MaterialLayer layer;
+      layer.setLook(*library.find("crochet"), library);
+      shape.material = {layer};
+      auto displacement = NodeInstance::fromType(*library.find("pattern_displacement"));
+      displacement.pattern = {NodeInstance::fromType(*library.find("crochet_stitches"))};
+      shape.modifiers = {displacement};
+   };
+   Scene scene;
+   crochet(*scene.find(addShape(scene, library, "sphere", "union")));
+   const auto box = addShape(scene, library, "box", "union");
+   crochet(*scene.find(box));
+   const auto code = generateSceneCode(scene, library, ParameterBinding::Live);
+   CHECK(code.errors.empty());
+   // the sphere's look, each corner of its bump and its displacement read where the rows go; the box does not say
+   const auto sphere_coordinates = [](const std::string& text)
+   {
+      const std::string name = "prim_sphere_coordinates(";
+      auto count = 0;
+      for (auto at = text.find(name); at != std::string::npos; at = text.find(name, at + 1))
+      {
+         ++count;
+      }
+      return count - 1;  // less the definition
+   };
+   CHECK(sphere_coordinates(code.code) == 3);
+   CHECK(contains(code.code, "noSurfaceCoordinates()"));
+   dumpForValidation("surface_coordinates_live.frag", code.code + "\n" + embeddedText("shaders/shading.glsl"));
+
+   // a scene where nothing reads them gets the code it had before the coordinates existed: none of it is written
+   Scene plain;
+   plain.find(addShape(plain, library, "sphere", "union"))->material = {basicMaterial(library, glm::vec3(0.5f), 0.5f, 0.0f)};
+   CHECK(!contains(generateSceneCode(plain, library, ParameterBinding::Baked).code, "SurfaceCoordinates"));
+}
+
 TEST_CASE(shadertoyExportIsCompleteAndSelfContained)
 {
    const auto library = embeddedLibrary();

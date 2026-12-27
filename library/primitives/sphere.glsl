@@ -25,3 +25,14 @@ float sdf(vec3 p)
    float s = max((cut - radius) * q.x * q.x + w * w * (cut + radius - 2.0 * q.y), cut * q.x - w * q.y);
    return (s < 0.0) ? (length(q) - radius) : ((q.x < w) ? (cut - q.y) : length(q - vec2(w, cut)));
 }
+
+// rows round the vertical axis from a magic ring at the bottom to one at the top, as a crocheted ball is worked
+SurfaceCoordinates coordinates(vec3 p)
+{
+   // the same centre as sdf(), which is left exactly as it was so scenes without row patterns stay unchanged
+   if (base_to_pivot != 0)
+   {
+      p.z += (hemisphere > 0.0) ? radius * (2.0 * hemisphere - 1.0) : -radius;
+   }
+   return ballSurfaceCoordinates(p, max(radius, 1.0e-3));
+}

@@ -247,11 +247,27 @@ std::string SceneCodeBuilder::surfaceColorStatements(const SceneObject& object, 
    return "   vec4 tint = texture(" + name + ", " + coordinate + ");\n   look.color = look.color * (1.0 - tint.a) + tint.rgb;\n";
 }
 
+std::string SceneCodeBuilder::surfaceCoordinatesCode(const SceneObject& object)
+{
+   const NodeType* type = (object.kind == SceneObject::Kind::Shape) ? _library.find(object.shape.type_id) : nullptr;
+   if ((type == nullptr) || (type->kind != NodeKind::Primitive) || !type->has_coordinates)
+   {
+      return no_surface_coordinates;
+   }
+   return entryFunctionName(*type, "coordinates") + "(@P@" + makeCall(*type, object.shape, object.id, "shape").arguments + ")";
+}
+
+std::string SceneCodeBuilder::coordinatesArgument(const std::string& coordinates) const
+{
+   // SurfaceInfo has the coordinates only in scenes that read them (see surfaceCode)
+   return _uses_coordinates ? (", " + coordinates) : std::string();
+}
+
 std::optional<SceneCodeBuilder::BumpCode> SceneCodeBuilder::bumpStatements(
    const SceneObject& object,
    const MaterialLayer& layer,
    std::size_t index,
-   const std::string& layer_info,
+   const LayerSurface& surface,
    const glm::mat4& world_to_object
 )
 {
@@ -269,6 +285,13 @@ std::optional<SceneCodeBuilder::BumpCode> SceneCodeBuilder::bumpStatements(
    const auto arguments = makeCall(*pattern_type, layer.bump.pattern, object.id, target).arguments;
    const auto scalar = [&](float v) { return parameterValue(amount_spec, glm::vec3(v)); };
    const auto name = "bump_" + std::to_string(index);
+   const auto& layer_info = surface.info;
+   // a pattern that follows how the shape is built reads the coordinates at each corner too, so its slope follows them
+   auto coordinates = layer_info + ".coordinates";
+   if (pattern_type->reads_coordinates && (surface.coordinates != no_surface_coordinates))
+   {
+      coordinates = withPoint(surface.coordinates, surface.shape_point + " + corner * " + bump_step_mm);
+   }
    BumpCode code;
    code.height = name + "_height";
    code.slope = name + "_slope";
@@ -280,8 +303,9 @@ std::optional<SceneCodeBuilder::BumpCode> SceneCodeBuilder::bumpStatements(
                      " = vec3(0.0);\n   for (int k = SURFACE_LOOP_ZERO; k < 4; k++)\n   {\n" +
                      "      vec3 corner = 2.0 * vec3(((k + 3) >> 1) & 1, (k >> 1) & 1, k & 1) - 1.0;\n" + "      float h = clamp(" +
                      entryFunctionName(*pattern_type, "pattern") + "(SurfaceInfo(" + layer_info + ".position, " + layer_info +
-                     ".local + corner * " + bump_step_mm + ", " + layer_info + ".normal)" + arguments + "), 0.0, 1.0);\n" + "      " +
-                     code.height + " += 0.25 * h;\n      " + code.slope + " += corner * h;\n   }\n";
+                     ".local + corner * " + bump_step_mm + ", " + layer_info + ".normal" + coordinatesArgument(coordinates) + ")" +
+                     arguments + "), 0.0, 1.0);\n" + "      " + code.height + " += 0.25 * h;\n      " + code.slope +
+                     " += corner * h;\n   }\n";
    std::string to_world;
    if (layer.space != MaterialSpace::World)
    {
@@ -316,6 +340,18 @@ std::string SceneCodeBuilder::lookStatements(
 )
 {
    std::string infos;
+   // the coordinates are worked out once, at the point the shape itself is measured at, whichever space a layer uses
+   LayerSurface surface{.coordinates = no_surface_coordinates, .shape_point = warped_point};
+   std::string coordinates_here = no_surface_coordinates;
+   if (readsSurfaceCoordinates(object))
+   {
+      surface.coordinates = surfaceCoordinatesCode(object);
+      if (surface.coordinates != no_surface_coordinates)
+      {
+         infos += "   SurfaceCoordinates coordinates = " + withPoint(surface.coordinates, warped_point) + ";\n";
+         coordinates_here = "coordinates";
+      }
+   }
    std::set<MaterialSpace> declared;
    const auto info = [&](MaterialSpace space) -> std::string
    {
@@ -336,7 +372,8 @@ std::string SceneCodeBuilder::lookStatements(
          {
             point = "surface_world";
          }
-         infos += "   SurfaceInfo " + name + " = SurfaceInfo(surface_world, " + point + ", surface_normal);\n";
+         infos += "   SurfaceInfo " + name + " = SurfaceInfo(surface_world, " + point + ", surface_normal" +
+                  coordinatesArgument(coordinates_here) + ");\n";
       }
       return name;
    };
@@ -407,7 +444,8 @@ std::string SceneCodeBuilder::lookStatements(
          }
       }
       std::string bump = "vec3(0.0)";
-      if (const auto relief = bumpStatements(object, layer, i, layer_info, world_to_object))
+      surface.info = layer_info;
+      if (const auto relief = bumpStatements(object, layer, i, surface, world_to_object))
       {
          infos += relief->statements;
          look_call = "bumpShadedLook(" + look_call + ", " + relief->height + ", " + relief->shade + ")";
