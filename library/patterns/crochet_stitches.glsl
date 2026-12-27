@@ -47,31 +47,34 @@ float pattern(SurfaceInfo info)
    int a = int(axis + 0.5);
    vec3 q = (a == 0) ? info.local.yzx : ((a == 1) ? info.local.zxy : info.local);
    float radius = max(length(q), 1.0e-3);
-   float row_height = 0.85 * stitch_size;
-   float arc = acos(clamp(q.z / radius, -1.0, 1.0)) * radius;
+   float row_height = 0.8 * stitch_size;
+   float polar = acos(clamp(q.z / radius, -1.0, 1.0));
+   // rows are counted by arc length over the surface from the pole, so a cap facing along the axis gets rows of the
+   // same height as the sides instead of streaks
+   float arc = polar * radius;
    float around = atan(q.y, q.x) / crochet_tau + 0.5;
    float v = arc / row_height;
    float row = floor(v);
-   // the ring is measured on a rounded radius: otherwise a row whose ring holds nearly half a stitch more would flip
-   // between two counts from one pixel to the next
-   float rounded = (floor(radius / row_height) + 0.5) * row_height;
    float height = 0.0;
    for (int dr = SURFACE_LOOP_ZERO - 1; dr <= 1; dr++)
    {
       float r = row + float(dr);
       if (r < 1.0)
       {
-         // the magic ring the work starts from: one round coil of yarn around the pole
-         float coil = 1.0 - abs(v - 0.55) / 0.5;
-         height = crochetFold(height, 0.9 * smoothstep(0.0, 0.8, coil));
+         // the magic ring the work starts from: one small round coil of yarn around the pole
+         float coil = 1.0 - abs(v - 0.5) / 0.45;
+         height = crochetFold(height, 0.85 * smoothstep(0.0, 0.7, coil));
          continue;
       }
-      float ring = rounded * sin(clamp((r + 0.5) * row_height / rounded, 0.0, 3.14159));
+      // the ring of this row: its distance from the axis at the row's middle, reached over the surface from this point.
+      // Each ring holds as many stitches as fit around it, so a wide belly gets more stitches (increases) and a narrow
+      // neck fewer (decreases), and every stitch keeps about the stitch size. The ring hardly changes across the row,
+      // so the count of a row does not flicker between two values from one pixel to the next
+      float ring = max(radius * sin(clamp((r + 0.5) * row_height / radius, 0.0, 3.14159)), 0.5 * row_height);
       float count = max(6.0, floor(crochet_tau * ring / stitch_size + 0.5));
       // the rows are worked as one spiral, so the columns lean a little from row to row, as on a real toy
       float u = around * count + 0.12 * r;
-      // the stitches keep the width of their row's middle, so they do not shrink into a star at the pole
-      float width = crochet_tau * max(ring, 0.5 * row_height) / count;
+      float width = crochet_tau * ring / count;
       float column = floor(u);
       for (int dc = -1; dc <= 1; dc++)
       {
@@ -83,10 +86,10 @@ float pattern(SurfaceInfo info)
          float size = 0.85 + 0.3 * surfaceHash(seed + 11.3);
          float depth = 0.8 + 0.2 * surfaceHash(seed + 23.1) + 0.1 * (surfaceHash(vec3(r, 0.0, 7.7)) - 0.5);
          vec2 point = vec2((u - c) * width, (v - r) * row_height);
-         vec2 bottom = vec2(0.5 * width + 0.08 * jitter * width, -0.1 * row_height);
-         vec2 left = vec2((0.08 + lean) * width, 1.05 * row_height);
-         vec2 right = vec2((0.92 + lean) * width, 1.05 * row_height);
-         float loop_radius = 0.38 * width * size;
+         vec2 bottom = vec2(0.5 * width + 0.08 * jitter * width, 0.0);
+         vec2 left = vec2((0.1 + lean) * width, 0.95 * row_height);
+         vec2 right = vec2((0.9 + lean) * width, 0.95 * row_height);
+         float loop_radius = 0.4 * width * size;
          height = crochetFold(height, depth * crochetLoop(point, bottom, left, loop_radius, twist));
          height = crochetFold(height, depth * crochetLoop(point, bottom, right, loop_radius, twist));
       }
