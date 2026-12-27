@@ -2,8 +2,10 @@
 
 #include "check.h"
 #include "core/embeddedfiles.h"
+#include "core/scenejson.h"
 #include "core/shadergenerator.h"
 #include "core/surfacecheck.h"
+#include "core/surfacemap.h"
 #include "shadertesthelpers.h"
 
 namespace
@@ -70,4 +72,47 @@ TEST_CASE(surfaceMapLaysOutCoordinatesOnlyWhereTheyAreRead)
    CHECK(with_map.errors.empty());
    CHECK(!contains(with_map.code, "surface_map"));
    CHECK(with_map.code == generateSceneCode(plain, library, ParameterBinding::Baked).code);
+}
+
+TEST_CASE(surfacePartFixesRoundTripAndOnlyAddCodeWhenSet)
+{
+   const auto library = embeddedLibrary();
+   Scene scene;
+   SceneObject& sphere = *scene.find(addShape(scene, library, "sphere"));
+   sphere.modifiers = {NodeInstance::fromType(*library.find("surface_map"))};
+   const auto without_fixes = generateSurfaceCheckCode(scene, library).code;
+   CHECK(!contains(without_fixes, "surfaceFixPart"));
+
+   SurfacePartFix& fix = surfacemap::partFix(sphere.modifiers.front(), 2);
+   fix.reversed = true;
+   fix.seam_turn_degrees = 45.0f;
+   CHECK(&surfacemap::partFix(sphere.modifiers.front(), 2) == &fix);  // one fix per part
+
+   Scene loaded;
+   std::string error;
+   CHECK(sceneFromJson(sceneToJson(scene, library), library, loaded, error));
+   const auto& fixes = loaded.find(sphere.id)->modifiers.front().part_fixes;
+   CHECK((fixes.size() == 1) && (fixes.front() == fix));
+
+   // fixes are values of the live code: dragging one keeps the code, so the viewport does not rebuild it
+   const auto with_fix = generateSurfaceCheckCode(scene, library);
+   CHECK(with_fix.errors.empty());
+   CHECK(contains(with_fix.code, "surfaceFixPart(mod_surface_map_coordinates("));
+   fix.seam_turn_degrees = 90.0f;
+   CHECK(generateSurfaceCheckCode(scene, library).code == with_fix.code);
+   dumpForValidation("surface_part_fixes.frag", with_fix.code + "\n" + embeddedText("shaders/shading.glsl"));
+
+   // a scene file from before part fixes loads without any
+   auto old_file = sceneToJson(scene, library);
+   std::size_t erased = 0;
+   for (auto& object : old_file["objects"])
+   {
+      for (auto& modifier : object["modifiers"])
+      {
+         erased += modifier.erase("part_fixes");
+      }
+   }
+   CHECK(erased == 1);
+   CHECK(sceneFromJson(old_file, library, loaded, error));
+   CHECK(loaded.find(sphere.id)->modifiers.front().part_fixes.empty());
 }

@@ -65,13 +65,18 @@ const char* const usage_text = R"(usage:
   isoform_cli auto-skeleton <scene> --part <id> --out <scene> [--resolution <mm>] [--max-balls <n>] [--json]
     Fits a Skeleton shape (balls joined by tapered links) to the part, so it can be posed: puts it right after the
     part and hides the part. --resolution is the sampling cell size (default as for sculpt), --max-balls at most 128.
-  isoform_cli surface-map <scene> --part <id> --out <scene> [--mode from_shape|planar|box|cylinder|sphere|along_curve|
-      along_skeleton_limb] [--tile u,v] [--offset u,v] [--rotation <deg>] [--fit] [--json]
+  isoform_cli surface-map <scene> --part <id> [--out <scene>] [--mode from_shape|planar|box|cylinder|sphere|along_curve|
+      along_skeleton_limb] [--tile u,v] [--offset u,v] [--rotation <deg>] [--fit] [--fix-part <n> [--from-other-end on|off]
+      [--reversed on|off] [--seam-turn <deg>]] [--clear-fixes] [--json]
     Sets how patterns that follow the surface (Crochet, the checker, exported texture coordinates) lie on the part, like
     3ds Max's UVW Map: adds a Surface Map modifier on top of its stack when it has none, its gizmo around the part.
     --tile repeats the pattern across the gizmo (or round and along each part), --offset moves it by a share of a
     repeat, --rotation turns it about the mapping's axis (moves the seam), --fit puts the gizmo around the part again.
     Other values (gizmo position, rotation, size, curve bend) are the modifier's values in the scene file.
+    Fixes on the surface, per part (the checker shows part numbers' seams and row starts): --fix-part <n> picks a part,
+    --from-other-end on|off starts its rows at its other end, --reversed on|off sends them round the other way,
+    --seam-turn <deg> turns its seam round the part; --clear-fixes drops all fixes. Without --out nothing is changed
+    and the map and its fixes are only listed.
   isoform_cli curve-tube [<scene>] --out <scene> --stroke x,y,z;x,y,z;... [--radius 2] [--end-scale 1] [--spacing 1]
       [--smoothing 2] [--subtract] [--json]
     Adds a tube along the stroke (world points of its middle line) as a Skeleton shape, like ZBrush's CurveTube:
@@ -303,6 +308,31 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       else if ((arguments.command == "surface-map") && (argument == "--fit"))
       {
          arguments.surface_map.fit = true;
+      }
+      else if ((arguments.command == "surface-map") && (argument == "--clear-fixes"))
+      {
+         arguments.surface_map.clear_fixes = true;
+      }
+      else if ((arguments.command == "surface-map") && has_value && ((argument == "--fix-part") || (argument == "--seam-turn")))
+      {
+         const std::string value = argv[++i];
+         if (argument == "--fix-part")
+         {
+            arguments.surface_map.fix_part = std::max(std::atoi(value.c_str()), 0);
+         }
+         else
+         {
+            arguments.surface_map.seam_turn_degrees = std::strtof(value.c_str(), nullptr);
+         }
+      }
+      else if ((arguments.command == "surface-map") && has_value && ((argument == "--from-other-end") || (argument == "--reversed")))
+      {
+         const std::string value = argv[++i];
+         if ((value != "on") && (value != "off"))
+         {
+            return std::nullopt;
+         }
+         ((argument == "--from-other-end") ? arguments.surface_map.from_other_end : arguments.surface_map.reversed) = (value == "on");
       }
       else if ((arguments.command == "surface-map") && has_value && ((argument == "--mode") || (argument == "--rotation")))
       {

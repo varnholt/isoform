@@ -22,6 +22,7 @@
 #include "editor/outlineediting.h"
 #include "editor/scenecommands.h"
 #include "editor/skeletonediting.h"
+#include "editor/surfacefixtool.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
 
@@ -811,4 +812,5 @@ void registerModelingExtensions(EditorExtensions& extensions)
    autoskeletoncommand::addConvertToSkeleton(extensions);
    curvetubetool::addCurveTubeTool(extensions);
    curverepeattool::addCurveRepeatTool(extensions);
+   surfacefixtool::addSurfaceFixTool(extensions);
 }

@@ -8,8 +8,8 @@
 //   isoform_cli sculpt <scene> --part <id> --out <scene> [--resolution <mm>] [brush options and strokes, see usage_text]
 //   isoform_cli shadowbox [<scene>] --out <scene> [--front ...] [--side ...] [--top ...] [--at x,y,z] [--json]
 //   isoform_cli auto-skeleton <scene> --part <id> --out <scene> [--resolution <mm>] [--max-balls <n>] [--json]
-//   isoform_cli surface-map <scene> --part <id> --out <scene> [--mode <mode>] [--tile u,v] [--offset u,v] [--rotation <deg>]
-//      [--fit] [--json]
+//   isoform_cli surface-map <scene> --part <id> [--out <scene>] [--mode <mode>] [--tile u,v] [--offset u,v] [--rotation <deg>]
+//      [--fit] [--fix-part <n> [--from-other-end on|off] [--reversed on|off] [--seam-turn <deg>]] [--clear-fixes] [--json]
 //   isoform_cli curve-tube [<scene>] --out <scene> --stroke x,y,z;... [--radius <mm>] [--end-scale <s>] [--spacing <s>]
 //      [--smoothing <n>] [--subtract] [--json]
 //   isoform_cli repeat-along <scene> --part <id> --out <scene> --stroke x,y,z;... [--spacing <mm>] [--scale <s>] ...

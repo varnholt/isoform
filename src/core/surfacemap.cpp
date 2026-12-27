@@ -88,6 +88,19 @@ void fitGizmo(const NodeType& type, NodeInstance& map, const Bounds& shape_box)
    setValue(type, map, "gizmo_size", glm::max(shape_box.max - shape_box.min, glm::vec3(smallest_size_mm)));
 }
 
+SurfacePartFix& partFix(NodeInstance& map, int part)
+{
+   for (auto& fix : map.part_fixes)
+   {
+      if (fix.part == part)
+      {
+         return fix;
+      }
+   }
+   map.part_fixes.push_back(SurfacePartFix{.part = part});
+   return map.part_fixes.back();
+}
+
 Bounds boxInObjectSpace(const Bounds& world_box, const glm::mat4& object_to_world)
 {
    const glm::mat4 to_object = glm::inverse(object_to_world);

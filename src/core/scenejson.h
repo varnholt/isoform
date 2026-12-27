@@ -16,6 +16,9 @@ nlohmann::json sceneToJson(const Scene& scene, const NodeLibrary& library);
 /// \return false and an error message when the JSON is not a scene
 bool sceneFromJson(const nlohmann::json& json, const NodeLibrary& library, Scene& scene, std::string& error);
 
+/// \brief a Surface Map's part fixes as scene files store them, for tools that list them.
+nlohmann::json partFixesToJson(const std::vector<SurfacePartFix>& fixes);
+
 /// \brief writes a scene file (.isoform, JSON text).
 bool saveScene(const std::filesystem::path& path, const Scene& scene, const NodeLibrary& library, std::string& error);
 

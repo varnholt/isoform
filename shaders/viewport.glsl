@@ -164,7 +164,8 @@ vec3 costColor(uint count, float top_exponent)
 // shaders/surface.glsl) lie on it: a checker in millimetres of the pattern, tinted red where it is stretched and blue
 // where it is squeezed, with the seams drawn as thin lines and a dot where each part's rows start. Every look of the
 // scene code returns its shape's coordinates packed into the Surface instead of its colours
-// (SceneCodeBuilder::surfaceCheckStatements): color = (around, along, part + 1), emission = (ring, part length, 0).
+// (SceneCodeBuilder::surfaceCheckStatements): color = (around, along, part + 1), emission = (ring, part length, 0);
+// roughness and metallic repeat ring and part length for tools that read the look on the CPU (SurfaceSampler).
 uniform float u_surface_check_mm;  // the side of a checker square
 
 const vec3 CHECK_LIGHT = vec3(0.9);
