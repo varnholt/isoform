@@ -12,6 +12,8 @@ namespace
 {
 // a branch's child carries its parent's part on when it turns away by less than this (cosine of 60 degrees)
 constexpr float carry_on_cosine = 0.5f;
+// two children whose turns differ by less than this (in cosine) are a mirrored pair, like a pair of ears
+constexpr float twin_cosine_difference = 0.05f;
 // how much farther a ball that ends a part counts, so the part it belongs to wins where both measure the ball, mm
 constexpr float foreign_ball_margin_mm = 0.05f;
 // shorter links than this are measured as a single ball, mm
@@ -140,14 +142,26 @@ std::vector<Part> partsOf(const std::vector<SkeletonBall>& balls, std::vector<bo
          {
             const glm::vec3 incoming = glm::normalize(position(last) - position(chain[chain.size() - 2]));
             float straightest = carry_on_cosine;
+            float runner_up = -1.0f;
             for (const int child : candidates)
             {
                const float cosine = glm::dot(incoming, glm::normalize(position(child) - position(last)));
                if (cosine > straightest)
                {
+                  runner_up = straightest;
                   straightest = cosine;
                   next = child;
                }
+               else
+               {
+                  runner_up = std::max(runner_up, cosine);
+               }
+            }
+            // a pair of children turning away alike (two ears) are sewn on as a pair: neither carries the part on, so
+            // the part ends here and stays mirrored
+            if ((next >= 0) && ((straightest - runner_up) < twin_cosine_difference))
+            {
+               next = -1;
             }
          }
          for (const int child : candidates)
