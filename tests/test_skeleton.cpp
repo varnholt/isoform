@@ -112,6 +112,23 @@ TEST_CASE(skeletonRadiusDragFollowsTheMouse)
    CHECK(near(skeleton::draggedRadius(radius, shown, 16.0f, 0.0f), skeleton::min_radius));
 }
 
+TEST_CASE(skeletonSurfaceRowsWidenWhereALimbBlendsIntoTheBody)
+{
+   // a body of radius 20 with a head on top and two arms of radius 6 out to the sides; blended with radius 16
+   const std::vector<SkeletonBall> balls = {
+      {{0, 0, 0}, 20, -1}, {{0, 0, 40}, 15, 0}, {{30, 0, 0}, 6, 0}, {{80, 0, 0}, 6, 2}, {{-30, 0, 0}, 6, 0}, {{-80, 0, 0}, 6, 4}
+   };
+   const float blend = 16.0f;
+   // out on the arm nothing blends: the plain row
+   const glm::vec3 out = {70, -6, 0};
+   CHECK(std::abs(skeleton::surfaceCoordinates(balls, out, blend).ring - skeleton::surfaceCoordinates(balls, out).ring) < 0.01f);
+   // next to the body the fillet widens the row, and every point of that row agrees on its length
+   const glm::vec3 front = {24, -6, 0};
+   const auto blended = skeleton::surfaceCoordinates(balls, front, blend);
+   CHECK(blended.ring > skeleton::surfaceCoordinates(balls, front).ring + 1.0f);
+   CHECK(std::abs(blended.ring - skeleton::surfaceCoordinates(balls, {24, 0, 6}, blend).ring) < 0.01f);
+}
+
 TEST_CASE(skeletonSurfaceRowsRunRoundALimbFromItsStart)
 {
    // one straight limb of radius 10 from z = 0 to z = 50: its rows start at the bottom pole and end at the top one
