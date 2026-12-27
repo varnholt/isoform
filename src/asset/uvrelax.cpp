@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 #include <glm/geometric.hpp>
+#include <limits>
 
 namespace
 {
@@ -13,6 +14,14 @@ constexpr double min_cotangent = 1e-3;
 constexpr double max_cotangent = 1e3;
 // how strongly one corner of each piece is held where it is, so the chart cannot drift (the system is otherwise singular)
 constexpr double pin_weight = 1e8;
+// an untangled corner moves until each of its triangles has at least this share of its true area, or as close to it as
+// it can get
+constexpr double min_area_share = 0.1;
+// a triangle with less than this share of its true area is untangled too: it lies almost flat
+constexpr double squashed_share = 0.01;
+// untangling: how often the corners of turned over triangles move at most, and how finely each finds its best place
+constexpr int untangle_sweeps = 100;
+constexpr int untangle_bisections = 30;
 
 struct FlatTriangle
 {
@@ -39,6 +48,205 @@ FlatTriangle flatten(const glm::vec3& a, const glm::vec3& b, const glm::vec3& c)
       flat.weights[i] = 0.5 * std::clamp(glm::dot(u, v) / area2, min_cotangent, max_cotangent);
    }
    return flat;
+}
+double doubleArea(const glm::dvec2& a, const glm::dvec2& b, const glm::dvec2& c)
+{
+   return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+}
+
+bool turnedOver(const std::vector<std::uint32_t>& triangles, const std::vector<glm::dvec2>& uvs, std::size_t t)
+{
+   return doubleArea(uvs[triangles[3 * t]], uvs[triangles[3 * t + 1]], uvs[triangles[3 * t + 2]]) <= 0.0;
+}
+
+/// true when a triangle lies turned over or almost flat: a share of its true area below squashed_share
+bool squashed(
+   const std::vector<std::uint32_t>& triangles,
+   const std::vector<double>& true_area2,
+   const std::vector<glm::dvec2>& uvs,
+   std::size_t t
+)
+{
+   return doubleArea(uvs[triangles[3 * t]], uvs[triangles[3 * t + 1]], uvs[triangles[3 * t + 2]]) < squashed_share * true_area2[t];
+}
+
+/// clips a convex polygon to the half-plane dot(p, normal) >= offset
+std::vector<glm::dvec2> clip(const std::vector<glm::dvec2>& polygon, const glm::dvec2& normal, double offset)
+{
+   std::vector<glm::dvec2> clipped;
+   for (std::size_t i = 0; i < polygon.size(); ++i)
+   {
+      const glm::dvec2& a = polygon[i];
+      const glm::dvec2& b = polygon[(i + 1) % polygon.size()];
+      const double da = glm::dot(a, normal) - offset;
+      const double db = glm::dot(b, normal) - offset;
+      if (da >= 0.0)
+      {
+         clipped.push_back(a);
+      }
+      if ((da >= 0.0) != (db >= 0.0))
+      {
+         clipped.push_back(a + (da / (da - db)) * (b - a));
+      }
+   }
+   return clipped;
+}
+
+/// moves corner v to where the worst of its triangles is as large as it can be (its area as a share of its true area),
+/// no further than reach from its place (Freitag and Plassmann 2000): each triangle is a half-plane for v, and the best share is
+/// found by bisection over the half-planes' common part
+void untangleCorner(
+   std::uint32_t v,
+   const std::vector<std::uint32_t>& triangles,
+   const std::vector<double>& true_area2,
+   const std::vector<std::uint32_t>& around,
+   double reach,
+   std::vector<glm::dvec2>& uvs
+)
+{
+   struct HalfPlane
+   {
+      glm::dvec2 normal;  //!< doubled area of the triangle = dot(v, normal) - offset
+      double offset = 0.0;
+      double area2 = 0.0;
+   };
+   std::vector<HalfPlane> planes;
+   for (const auto t : around)
+   {
+      const auto* corner = &triangles[3 * t];
+      const int slot = (corner[0] == v) ? 0 : ((corner[1] == v) ? 1 : 2);
+      const glm::dvec2 a = uvs[corner[(slot + 1) % 3]];
+      const glm::dvec2 b = uvs[corner[(slot + 2) % 3]];
+      // doubled area of (v, a, b) = cross(a - v, b - v) = dot(v, (a.y - b.y, b.x - a.x)) + cross(a, b)
+      planes.push_back({glm::dvec2(a.y - b.y, b.x - a.x), -(a.x * b.y - a.y * b.x), std::max(true_area2[t], 1e-12)});
+   }
+   const glm::dvec2 p = uvs[v];
+   const std::vector<glm::dvec2> box{
+      p + glm::dvec2(-reach, -reach), p + glm::dvec2(reach, -reach), p + glm::dvec2(reach, reach), p + glm::dvec2(-reach, reach)
+   };
+   const auto feasible = [&](double share)
+   {
+      auto polygon = box;
+      for (const auto& plane : planes)
+      {
+         polygon = clip(polygon, plane.normal, plane.offset + share * plane.area2);
+         if (polygon.empty())
+         {
+            break;
+         }
+      }
+      return polygon;
+   };
+   double low = std::numeric_limits<double>::max();
+   for (const auto& plane : planes)
+   {
+      low = std::min(low, (glm::dot(p, plane.normal) - plane.offset) / plane.area2);
+   }
+   if (low >= min_area_share)
+   {
+      return;
+   }
+   // the largest share every triangle round v can have, but no more than min_area_share, so v moves no further than needed
+   double high = min_area_share;
+   if (feasible(high).size() >= 3)
+   {
+      low = high;
+   }
+   for (int step = 0; (step < untangle_bisections) && (low < high); ++step)
+   {
+      const double middle = 0.5 * (low + high);
+      ((feasible(middle).size() >= 3) ? low : high) = middle;
+   }
+   const auto polygon = feasible(low);
+   if (polygon.size() < 3)
+   {
+      return;
+   }
+   // the closest point of that region
+   bool inside = true;
+   glm::dvec2 closest = p;
+   double distance = std::numeric_limits<double>::max();
+   for (std::size_t i = 0; i < polygon.size(); ++i)
+   {
+      const glm::dvec2& a = polygon[i];
+      const glm::dvec2& b = polygon[(i + 1) % polygon.size()];
+      inside = inside && (doubleArea(a, b, p) >= 0.0);
+      const glm::dvec2 edge = b - a;
+      const double along = std::clamp(glm::dot(p - a, edge) / std::max(glm::dot(edge, edge), 1e-300), 0.0, 1.0);
+      const glm::dvec2 q = a + along * edge;
+      if (glm::length(q - p) < distance)
+      {
+         distance = glm::length(q - p);
+         closest = q;
+      }
+   }
+   uvs[v] = inside ? p : closest;
+}
+
+/// moves the corners of triangles that lie turned over or almost flat, and their neighbours where that is not enough,
+/// until none does
+void untangle(const std::vector<std::uint32_t>& triangles, const std::vector<double>& true_area2, std::vector<glm::dvec2>& uvs)
+{
+   const std::size_t triangle_count = triangles.size() / 3;
+   std::vector<std::vector<std::uint32_t>> around(uvs.size());
+   for (std::uint32_t t = 0; t < triangle_count; ++t)
+   {
+      for (int i = 0; i < 3; ++i)
+      {
+         around[triangles[3 * t + static_cast<std::uint32_t>(i)]].push_back(t);
+      }
+   }
+   // how far a corner may move in one sweep: as far as its farthest neighbour lay before untangling
+   std::vector<double> reach(uvs.size(), 0.0);
+   for (std::uint32_t t = 0; t < triangle_count; ++t)
+   {
+      for (int i = 0; i < 3; ++i)
+      {
+         const auto v = triangles[3 * t + static_cast<std::uint32_t>(i)];
+         const auto w = triangles[3 * t + static_cast<std::uint32_t>(i + 1) % 3];
+         reach[v] = std::max(reach[v], glm::length(uvs[v] - uvs[w]));
+         reach[w] = std::max(reach[w], glm::length(uvs[v] - uvs[w]));
+      }
+   }
+   std::vector<bool> free(uvs.size(), false);
+   for (int sweep = 0; sweep < untangle_sweeps; ++sweep)
+   {
+      bool tangled = false;
+      for (std::uint32_t t = 0; t < triangle_count; ++t)
+      {
+         if (squashed(triangles, true_area2, uvs, t))
+         {
+            tangled = true;
+            for (int i = 0; i < 3; ++i)
+            {
+               const auto v = triangles[3 * t + static_cast<std::uint32_t>(i)];
+               // a corner that was already free and is still tangled frees its neighbours
+               if (free[v])
+               {
+                  for (const auto other : around[v])
+                  {
+                     for (int j = 0; j < 3; ++j)
+                     {
+                        free[triangles[3 * other + static_cast<std::uint32_t>(j)]] = true;
+                     }
+                  }
+               }
+               free[v] = true;
+            }
+         }
+      }
+      if (!tangled)
+      {
+         return;
+      }
+      for (std::uint32_t v = 0; v < uvs.size(); ++v)
+      {
+         if (free[v])
+         {
+            untangleCorner(v, triangles, true_area2, around[v], reach[v], uvs);
+         }
+      }
+   }
 }
 }  // namespace
 
@@ -113,6 +321,7 @@ void relaxAsRigidAsPossible(
    }
    Eigen::VectorXd right_x(count);
    Eigen::VectorXd right_y(count);
+   std::vector<glm::dvec2> relaxed(uvs.begin(), uvs.end());
    for (int iteration = 0; iteration < iterations; ++iteration)
    {
       right_x.setZero();
@@ -159,7 +368,21 @@ void relaxAsRigidAsPossible(
       const Eigen::VectorXd y = solver.solve(right_y);
       for (Eigen::Index v = 0; v < count; ++v)
       {
-         uvs[static_cast<std::size_t>(v)] = glm::vec2(static_cast<float>(x[v]), static_cast<float>(y[v]));
+         relaxed[static_cast<std::size_t>(v)] = glm::dvec2(x[v], y[v]);
+         uvs[static_cast<std::size_t>(v)] = glm::vec2(relaxed[static_cast<std::size_t>(v)]);
       }
+   }
+
+   // the relaxation does not stop triangles from turning over: where the start is folded (a part's coordinates reach
+   // over its neighbours' surface) and slivers barely resist, a few stay so; their corners move until none does
+   std::vector<double> true_area2(triangle_count);
+   for (std::size_t t = 0; t < triangle_count; ++t)
+   {
+      true_area2[t] = flats[t].corners[1].x * flats[t].corners[2].y;
+   }
+   untangle(triangles, true_area2, relaxed);
+   for (std::size_t v = 0; v < uvs.size(); ++v)
+   {
+      uvs[v] = glm::vec2(relaxed[v]);
    }
 }

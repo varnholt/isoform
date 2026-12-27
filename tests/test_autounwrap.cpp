@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "asset/autounwrap.h"
+#include "asset/uvrelax.h"
 #include "check.h"
 
 namespace
@@ -155,4 +156,42 @@ TEST_CASE(auto_unwrap_mirrored_twins_share_texels_when_asked)
    {
       CHECK(result->charts[0].shares_mirror != result->charts[1].shares_mirror);
    }
+}
+
+// Where the start is folded over (a part's coordinates reach over its neighbours, slivers in a crease) and relaxing
+// does not unfold it, the result still has no triangle turned over, which would bake inside out. Here relaxing gets no
+// iterations at all, so only the untangling can unfold the start.
+TEST_CASE(relaxed_charts_have_no_triangle_turned_over)
+{
+   constexpr int size = 6;
+   std::vector<glm::vec3> positions;
+   std::vector<glm::vec2> uvs;
+   for (int y = 0; y <= size; ++y)
+   {
+      for (int x = 0; x <= size; ++x)
+      {
+         positions.emplace_back(static_cast<float>(x), static_cast<float>(y), 0.0f);
+         uvs.emplace_back(static_cast<float>(x), static_cast<float>(y));
+      }
+   }
+   const auto at = [](int x, int y) { return static_cast<std::uint32_t>(y * (size + 1) + x); };
+   std::vector<std::uint32_t> triangles;
+   for (int y = 0; y < size; ++y)
+   {
+      for (int x = 0; x < size; ++x)
+      {
+         triangles.insert(triangles.end(), {at(x, y), at(x + 1, y), at(x + 1, y + 1), at(x, y), at(x + 1, y + 1), at(x, y + 1)});
+      }
+   }
+   // two corners pushed across their neighbours, one of them on the edge
+   uvs[at(3, 3)] = glm::vec2(4.6f, 2.4f);
+   uvs[at(0, 2)] = glm::vec2(1.7f, 2.2f);
+   relaxAsRigidAsPossible(positions, triangles, uvs, 0);
+   int turned_over = 0;
+   for (std::size_t t = 0; (3 * t) < triangles.size(); ++t)
+   {
+      const glm::vec2 a = uvs[triangles[3 * t]], b = uvs[triangles[3 * t + 1]], c = uvs[triangles[3 * t + 2]];
+      turned_over += (((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)) <= 0.0f) ? 1 : 0;
+   }
+   CHECK(turned_over == 0);
 }

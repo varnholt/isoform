@@ -66,6 +66,8 @@ constexpr int round_bins_covered = 6;
 // a cut keeps within about this share of its part's longest row of the line it follows; further away its edges cost
 // more and more
 constexpr float cut_band_share = 0.02f;
+// an inner vertex whose corners add up to more than this many full turns gets a cut to the chart's edge
+constexpr float ruffle_turns = 1.15f;
 
 struct ChartKey
 {
@@ -863,6 +865,69 @@ std::vector<float> distancesFrom(const Mesher& m, const ChartMesh& c, const std:
    return distance;
 }
 
+/// cuts from each inner vertex whose corners add up to well over a full turn (a ruffle of slivers where a leg presses
+/// into the body) to the nearest edge or cut of the chart: no flat layout can keep such a vertex inside without
+/// turning triangles over, while on an edge its corners may spread as far as they need
+void cutRuffles(const Mesher& m, const ChartMesh& c, const std::vector<std::uint32_t>& triangles, std::unordered_set<std::uint64_t>& cuts)
+{
+   std::vector<float> angle_sum(c.vertices.size(), 0.0f);
+   for (const auto t : triangles)
+   {
+      for (int i = 0; i < 3; ++i)
+      {
+         const auto& p = m.mesh.positions[m.vertex(t, i)];
+         const glm::vec3 u = m.mesh.positions[m.vertex(t, (i + 1) % 3)] - p;
+         const glm::vec3 w = m.mesh.positions[m.vertex(t, (i + 2) % 3)] - p;
+         angle_sum[c.local.at(m.vertex(t, i))] += std::atan2(glm::length(glm::cross(u, w)), glm::dot(u, w));
+      }
+   }
+   std::vector<bool> reached(c.vertices.size());
+   for (std::size_t v = 0; v < c.vertices.size(); ++v)
+   {
+      reached[v] = c.loop[v] >= 0;
+      for (const auto other : c.neighbours[v])
+      {
+         reached[v] = reached[v] || cuts.contains(edgeKey(c.vertices[v], c.vertices[other]));
+      }
+   }
+   for (std::uint32_t v = 0; v < c.vertices.size(); ++v)
+   {
+      if (reached[v] || (angle_sum[v] < ruffle_turns * 2.0f * std::numbers::pi_v<float>))
+      {
+         continue;
+      }
+      const auto distance = distancesFrom(m, c, {v});
+      std::uint32_t nearest = v;
+      for (std::uint32_t other = 0; other < c.vertices.size(); ++other)
+      {
+         if (reached[other] && ((nearest == v) || (distance[other] < distance[nearest])))
+         {
+            nearest = other;
+         }
+      }
+      if (nearest == v)
+      {
+         continue;
+      }
+      // walk back from the nearest edge vertex along falling distance
+      for (auto at = nearest; at != v;)
+      {
+         auto step = at;
+         for (const auto other : c.neighbours[at])
+         {
+            if (distance[other] < distance[step])
+            {
+               step = other;
+            }
+         }
+         cuts.insert(edgeKey(c.vertices[at], c.vertices[step]));
+         reached[at] = true;
+         at = step;
+      }
+      reached[v] = true;
+   }
+}
+
 /// how a chart is laid out before it is relaxed
 struct ChartStart
 {
@@ -1084,6 +1149,7 @@ autoUnwrap(const Mesh& mesh, const AutoUnwrapSurface& surface, const AutoUnwrapO
       if (start.front_end < 0)
       {
          cutChart(m, start.mesh, ends, caps[c], true, cuts);
+         cutRuffles(m, start.mesh, chart_triangles[c], cuts);
          continue;
       }
       // a disc whose far end closes in a pole (a flat ear) opens there like a flower
