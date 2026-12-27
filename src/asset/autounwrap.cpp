@@ -18,9 +18,11 @@
 namespace
 {
 constexpr int relax_iterations = 30;
-// a piece of a part smaller than this share of the mesh joins the chart around it
+// a piece of a part smaller than this share of the mesh, or of fewer triangles, joins the chart beside it
 constexpr double min_piece_share = 0.002;
 constexpr std::size_t min_piece_triangles = 4;
+// small pieces join their neighbours in at most this many rounds (a piece may join another small one first)
+constexpr int max_merge_rounds = 20;
 // how much one mean edge length of border between charts costs against one sample that votes for the other chart
 constexpr float border_weight = 2.5f;
 constexpr int border_passes = 30;
@@ -330,73 +332,93 @@ std::vector<ChartKey> triangleKeys(const Mesher& m, const AutoUnwrapSurface& sur
    return keys;
 }
 
-/// splits the triangles into connected charts of one key each; pieces too small to stand alone join a neighbour
+/// the connected pieces of one key each: the piece (its root triangle) of every triangle
+std::vector<int> keyPieces(const Mesher& m, const std::vector<ChartKey>& keys)
+{
+   std::vector<int> parent(m.triangle_count);
+   std::iota(parent.begin(), parent.end(), 0);
+   for (std::uint32_t t = 0; t < m.triangle_count; ++t)
+   {
+      m.forNeighbours(
+         t,
+         [&](std::uint32_t other, std::uint32_t, std::uint32_t)
+         {
+            if (keys[other] == keys[t])
+            {
+               unite(parent, static_cast<int>(t), static_cast<int>(other));
+            }
+         }
+      );
+   }
+   std::vector<int> piece(m.triangle_count);
+   for (std::uint32_t t = 0; t < m.triangle_count; ++t)
+   {
+      piece[t] = find(parent, static_cast<int>(t));
+   }
+   return piece;
+}
+
+/// splits the triangles into connected charts of one key each; pieces too small to stand alone join the largest piece
+/// beside them, whole, until none is left. A piece joins a piece of its own shape if it can, so the scraps of a small
+/// shape cut by facing direction come together instead of joining the shape they sit on.
 std::vector<int> connectedCharts(const Mesher& m, std::vector<ChartKey>& keys, int& chart_count)
 {
    const double total = std::accumulate(m.areas.begin(), m.areas.end(), 0.0);
-   std::vector<int> chart(m.triangle_count);
-   for (int round = 0; round < 4; ++round)
+   auto piece = keyPieces(m, keys);
+   for (int round = 0; round < max_merge_rounds; ++round)
    {
-      std::vector<int> parent(m.triangle_count);
-      std::iota(parent.begin(), parent.end(), 0);
-      for (std::uint32_t t = 0; t < m.triangle_count; ++t)
-      {
-         m.forNeighbours(
-            t,
-            [&](std::uint32_t other, std::uint32_t, std::uint32_t)
-            {
-               if (keys[other] == keys[t])
-               {
-                  unite(parent, static_cast<int>(t), static_cast<int>(other));
-               }
-            }
-         );
-      }
       std::unordered_map<int, double> piece_area;
       std::unordered_map<int, std::size_t> piece_size;
       for (std::uint32_t t = 0; t < m.triangle_count; ++t)
       {
-         const int root = find(parent, static_cast<int>(t));
-         piece_area[root] += m.areas[t];
-         ++piece_size[root];
+         piece_area[piece[t]] += m.areas[t];
+         ++piece_size[piece[t]];
       }
-      bool merged = false;
+      const auto leftover = [&](std::uint32_t t)
+      { return (piece_area[piece[t]] < min_piece_share * total) || (piece_size[piece[t]] < min_piece_triangles); };
+      // per leftover piece: the largest piece beside it
+      std::unordered_map<int, std::pair<double, ChartKey>> joins;
       for (std::uint32_t t = 0; t < m.triangle_count; ++t)
       {
-         const int root = find(parent, static_cast<int>(t));
-         if ((piece_area[root] >= min_piece_share * total) && (piece_size[root] >= min_piece_triangles))
+         if (!leftover(t))
          {
             continue;
          }
-         // join the neighbouring piece with the largest area
-         double best = -1.0;
-         ChartKey best_key = keys[t];
+         const int own = piece[t];
+         auto& join = joins.try_emplace(own, -1.0, keys[t]).first->second;
          m.forNeighbours(
             t,
             [&](std::uint32_t other, std::uint32_t, std::uint32_t)
             {
-               const int other_root = find(parent, static_cast<int>(other));
-               if ((other_root != root) && (piece_area[other_root] > best))
+               const double score = piece_area[piece[other]] + ((keys[other].object == keys[t].object) ? total : 0.0);
+               if ((piece[other] != own) && (score > join.first))
                {
-                  best = piece_area[other_root];
-                  best_key = keys[other];
+                  join = {score, keys[other]};
                }
             }
          );
-         merged = merged || !(best_key == keys[t]);
-         keys[t] = best_key;
       }
-      std::unordered_map<int, int> numbers;
-      for (std::uint32_t t = 0; t < m.triangle_count; ++t)
-      {
-         chart[t] = numbers.try_emplace(find(parent, static_cast<int>(t)), static_cast<int>(numbers.size())).first->second;
-      }
-      chart_count = static_cast<int>(numbers.size());
-      if (!merged)
+      if (joins.empty())
       {
          break;
       }
+      for (std::uint32_t t = 0; t < m.triangle_count; ++t)
+      {
+         const auto join = joins.find(piece[t]);
+         if (join != joins.end())
+         {
+            keys[t] = join->second.second;
+         }
+      }
+      piece = keyPieces(m, keys);
    }
+   std::unordered_map<int, int> numbers;
+   std::vector<int> chart(m.triangle_count);
+   for (std::uint32_t t = 0; t < m.triangle_count; ++t)
+   {
+      chart[t] = numbers.try_emplace(piece[t], static_cast<int>(numbers.size())).first->second;
+   }
+   chart_count = static_cast<int>(numbers.size());
    return chart;
 }
 
