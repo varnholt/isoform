@@ -124,9 +124,11 @@ float crochetOnParts(SurfaceCoordinates at, float stitch_size, float twist_amoun
       // row keeps one stitch count; a wider row gets more stitches (increases), a narrower one fewer (decreases)
       float ring = max(at.ring + at.ring_growth * ((r + 0.5) * row_height - at.along), 1.0e-3);
       float count = max(6.0, ring / stitch_size);
-      // the rows are worked as one spiral, so the columns lean a little from row to row, as on a real toy; each row also
-      // starts a little apart, so the columns of rows with different counts do not line up into a stripe
-      float u = fract(at.around + (0.12 * r + 0.5 * surfaceHash(vec3(r, 1.3, 9.1))) / count) * count;
+      // every stitch sits on the stitch below, so the columns only lean a little from row to row as the spiral climbs.
+      // Where rows widen or narrow the columns must shift; they stay put at the front (around 0.5) and shift towards the
+      // seam at the back, where a crocheter hides the increases and decreases.
+      float front = floor(0.5 * max(1.0, floor(count + 0.5)));
+      float u = fract(at.around - 0.5 + (front + 0.12 * r) / count) * count;
       height = crochetFold(height, crochetRow(u, (v - r) * row_height, r, count, ring / count, row_height, twist_amount));
    }
    return height;
