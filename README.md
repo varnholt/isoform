@@ -152,11 +152,11 @@ shape to the selected part or group, so a model built from primitives or sculpte
 ball. The fit is plain geometry: balls sit on the middle line of every limb, as thick as the limb
 there, and a ball is only kept where the links between its neighbours would miss the shape. The
 original stays in the scene, hidden, right above the new skeleton, and the log says how much of it
-the skeleton covers. Round, limb-like shapes fit well (the bear: 23 balls, 87 % overlap); flat
-plates such as wings turn lumpy. Agents use `isoform_cli auto-skeleton` or the `auto_skeleton` tool
+the skeleton covers. Round, limb-like shapes fit well; thin or flat parts such as wings turn lumpy (the bear: 69 balls,
+84 % overlap, most of them on its thin, hollow ears). Agents use `isoform_cli auto-skeleton` or the `auto_skeleton` tool
 of the MCP server.
 
-![The bear converted back into a skeleton: 23 balls](docs/images/auto_skeleton_bear.png)
+![The bear converted back into a skeleton: 69 balls](docs/images/auto_skeleton_bear.png)
 
 **Draw tubes on the surface.** The Curve tube tool (toolbar, next to Edit balls) works like ZBrush's
 CurveTube: drag over the model and a tube follows the stroke, for cables, veins, handles or horns. Its
