@@ -21,6 +21,8 @@ int runSculpt(const Arguments& arguments, const NodeLibrary& library);
 /// \brief fits a skeleton of balls into a part and adds it to the scene; returns the exit code.
 int runAutoSkeleton(const Arguments& arguments, const NodeLibrary& library);
 
+/// \brief adds or changes a part's Surface Map modifier (how patterns lie on it); returns the exit code.
+int runSurfaceMap(const Arguments& arguments, const NodeLibrary& library);
 /// \brief adds animation keys to a scene; returns the exit code.
 int runKey(const Arguments& arguments, const NodeLibrary& library);
 

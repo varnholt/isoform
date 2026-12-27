@@ -696,12 +696,13 @@ std::optional<NodeType> parseNodeType(std::string_view text, NodeKind kind, std:
             error = unlocated(origin, "@space parent needs a 3D modifier: 'vec3 warp(vec3 p)', no 2D entries and no lift");
             return std::nullopt;
          }
-         if (!type.has_warp && !type.has_adjust && !type.has_warp2d && !type.has_adjust2d && !type.has_lift)
+         if (!type.has_warp && !type.has_adjust && !type.has_warp2d && !type.has_adjust2d && !type.has_lift && !type.has_coordinates)
          {
             error = unlocated(
                origin,
                "a modifier must define 'vec3 warp(vec3 p)', 'float adjust(float d, vec3 p)', 'vec2 warp2d(vec2 p)', "
-               "'float adjust2d(float d, vec2 p)' or 'float lift(vec3 p)'"
+               "'float adjust2d(float d, vec2 p)', 'float lift(vec3 p)' or "
+               "'SurfaceCoordinates coordinates(vec3 p, SurfaceCoordinates shape)'"
             );
             return std::nullopt;
          }

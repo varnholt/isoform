@@ -337,6 +337,37 @@ def auto_skeleton(scene_path: str, part_id: int, out_path: str, max_balls: int =
 
 
 @server.tool()
+def set_surface_map(
+    scene_path: str,
+    part_id: int,
+    out_path: str,
+    mode: str = "",
+    tile: str = "",
+    offset: str = "",
+    rotation: float | None = None,
+    fit: bool = False,
+) -> dict:
+    """Sets how patterns that follow a part's surface (Crochet, the surface checker, exported texture coordinates)
+    lie on it, like 3ds Max's UVW Map, by adding or changing its Surface Map modifier.
+
+    mode: from_shape (the shape's own parts, the default), planar, box, cylinder, sphere, along_curve or
+    along_skeleton_limb; empty keeps the current one. A new map gets its gizmo around the part. tile: "u,v" repeats
+    across the gizmo (or round and along each part). offset: "u,v" shares of one repeat. rotation: degrees about the
+    mapping's axis (moves the seam). fit: put the gizmo around the part again. Shapes written as code (the sports car,
+    the road tunnel) give no coordinates of their own; planar, box, cylinder or sphere give them some.
+    Check the result with render_scene(checker=True). Returns the mode and the gizmo's position and size in mm.
+    """
+    arguments = ["surface-map", scene_path, "--part", str(part_id), "--out", out_path]
+    arguments += ["--mode", mode] if mode else []
+    arguments += ["--tile", tile] if tile else []
+    arguments += ["--offset", offset] if offset else []
+    arguments += ["--rotation", str(rotation)] if rotation is not None else []
+    arguments += ["--fit"] if fit else []
+    _, result = run_cli(*arguments)
+    return result
+
+
+@server.tool()
 def list_plugins(plugin_folder: str = "") -> dict:
     """Lists Isoform's compiled plugins (.dll/.so/.dylib), whether each is on, why one did not load, and the export
     formats each adds. plugin_folder: empty uses the plugins folder next to the program."""

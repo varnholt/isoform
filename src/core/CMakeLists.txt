@@ -146,6 +146,8 @@ add_library(
     stlwriter.h
     surfacecheck.cpp
     surfacecheck.h
+    surfacemap.cpp
+    surfacemap.h
     units.cpp
     units.h
     voxelcodec.cpp

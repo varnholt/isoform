@@ -250,6 +250,15 @@ suit the size of the scene; the box in the corner sets their size and its cross 
 viewport changes: renders and exports stay as they are. `isoform_cli render --checker [--checker-size <mm>]` draws
 the same picture.
 
+**Surface Map.** The Surface Map modifier (Modify panel, Surface) sets how patterns that follow the surface lie on a
+shape, like 3ds Max's UVW Map. From shape (the default) keeps the shape's own parts and rows; Planar, Box, Cylinder,
+Sphere and Along curve lay the pattern out from a gizmo, which also gives coordinates to shapes written as code, such
+as the sports car; Along skeleton limb runs every limb of a Skeleton from where it joins towards its tip. Tile,
+Offset and Rotation move the pattern; it keeps its own millimetres, so stitches stay the same size. A new map's gizmo
+sits around the shape; Edit gizmo lets the Move, Rotate and Scale tools drag it while the pattern follows, and Fit to
+shape puts it back. `isoform_cli surface-map <scene> --part <id> --mode box --out <scene>` and the MCP tool
+`set_surface_map` do the same.
+
 ![Full shading, the red clay MatCap, and white clay tinted with the materials](docs/images/toy_plane_matcap.png)
 
 **Surface noise.** The Surface Noise modifier moves a surface in and out by 3D noise, for skin, stone or
@@ -459,6 +468,7 @@ float sdf(vec3 p)
   along the part from its start ring, the part's length, where it lies around the part's axis (seam on the back)
   and how long the row through it is (see `shaders/surface.glsl`). Sphere, Ellipsoid, Capsule and Skeleton do;
   a Skeleton's parts are its chains of balls (see `src/core/skeletonsurface.h`).
+  A modifier may define `SurfaceCoordinates coordinates(vec3 p, SurfaceCoordinates shape)` to change them (Surface Map).
 - Modifiers define `vec3 warp(vec3 p)` (change the point before the shape is evaluated) and/or
   `float adjust(float d, vec3 p)` (change the distance afterwards). They work in the object's own space;
   `@space parent` makes one work in the parent's space instead, before the object is moved and turned
@@ -473,7 +483,7 @@ float sdf(vec3 p)
   one click of the field's arrows moves the value (without it, lengths step by the grid snap or 1 mm,
   angles by the angle snap or 1 degree, counts by 1 and other numbers by 0.05 or 0.1).
 - `@order` sorts a node within its category in the Create panel.
-- `@icon <name>` gives a modifier its small icon in the Add modifier list and the stack. Names: `bend`, `twist`,
+- `@icon <name>` gives a modifier its small icon in the Add modifier list and the stack. Names: `surface_map`, `bend`, `twist`,
   `taper`, `stretch`, `mirror`, `grid_array`, `circular_array`, `radial`, `extrude`, `revolve`, `helix`,
   `inflate`, `ripple`, `shell`, `slice`, `offset`, `outline`, `move`. Without it, or with another name, the
   modifier gets a generic icon.

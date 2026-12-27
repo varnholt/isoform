@@ -1,4 +1,5 @@
 #include "editor/modifypanel.h"
+#include "editor/surfacemapediting.h"
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
@@ -112,6 +113,7 @@ void ModifyPanel::draw(EditorContext& context)
    }
    if (object->id != _object_id)
    {
+      context.surface_map_gizmo = -1;
       // A newly selected object opens at its base, so a fresh primitive shows its own values right away.
       _object_id = object->id;
       _stack_index = -1;
@@ -321,6 +323,7 @@ void ModifyPanel::drawModifierList(EditorContext& context, SceneObject& object)
                // As in 3ds Max, a new modifier goes directly above the selected stack entry.
                const int index = _stack_index + 1;
                object.modifiers.insert(object.modifiers.begin() + index, NodeInstance::fromType(*type));
+               surfacemapediting::fitToObject(context, object, object.modifiers[static_cast<std::size_t>(index)]);
                _stack_index = index;
                context.document.touch();
             }
@@ -475,6 +478,7 @@ void ModifyPanel::drawStackEntryValues(EditorContext& context, SceneObject& obje
       {
          drawDisplacementPattern(context, modifier);
       }
+      surfacemapediting::drawSection(context, object, _stack_index);
       ImGui::PopID();
       ImGui::PopID();
       return;

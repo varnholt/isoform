@@ -62,6 +62,7 @@ struct EditorContext
    int outline_point = -1;          //!< the point picked in the selected outline's point list and in Edit points, -1 for none
    int animated_revision = -1;      //!< the document revision the timeline's last shown time made; drawn like a gizmo drag
    bool animation_playing = false;  //!< the timeline plays, so the editor needs frames without input
+   int surface_map_gizmo = -1;      //!< the primary object's Surface Map modifier whose gizmo the tools drag, -1 for none
    bool tool_busy = false;  //!< a viewport tool is in the middle of an edit, so it stays one undo step  //!< where new objects appear: the
                             //!< surface at the view centre or the camera target
 };

@@ -4,6 +4,12 @@
 
 ### Features
 
+- New Surface Map modifier, like 3ds Max's UVW Map: From shape, Planar, Box,
+  Cylinder, Sphere, Along curve and Along skeleton limb, with tile, offset and
+  rotation, and a gizmo the Move, Rotate and Scale tools drag while the
+  pattern follows. Shapes written as code, such as the sports car, get
+  coordinates this way. `isoform_cli surface-map` and the MCP tool
+  `set_surface_map` set it up.
 - New Surface checker shading (toolbar shading list, View > Surface checker):
   a checker laid out the way row patterns follow each shape, red where it is
   stretched, blue where squeezed, seams as thin yellow lines and a green dot
