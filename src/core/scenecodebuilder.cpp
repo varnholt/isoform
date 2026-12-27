@@ -70,7 +70,7 @@ EntryNames entryNamesFor(NodeKind kind)
          return {"prim", {"sdf", "lamp", "lampArea", "coordinates"}};
       case NodeKind::Modifier:
          // the lift is renamed per object, since each one calls its own profile
-         return {"mod", {"warp", "adjust", "warp2d", "adjust2d", "near"}};
+         return {"mod", {"warp", "adjust", "warp2d", "adjust2d", "near", "coordinates"}};
       case NodeKind::Operation:
          return {"op", {"combine", "weight"}};
       case NodeKind::Profile:
@@ -510,8 +510,13 @@ std::string SceneCodeBuilder::libraryCode() const
    std::string code;
    for (const auto& [id, type] : _used_types)
    {
+      const auto renamed = renamedCode(*type);
+      if (renamed.empty())
+      {
+         continue;  // a node with nothing to add here, such as a Surface Map in a scene that reads no coordinates
+      }
       code += "// " + std::string(kindName(type->kind)) + " " + id + "\n";
-      code += renamedCode(*type);
+      code += renamed;
       if (code.back() != '\n')
       {
          code += '\n';
@@ -543,6 +548,11 @@ std::string SceneCodeBuilder::renamedCode(const NodeType& type) const
       {
          code.erase(span->first, span->second - span->first);
       }
+   }
+   if ((type.kind == NodeKind::Modifier) && type.has_coordinates && !type.has_warp && !type.has_adjust && !_uses_coordinates)
+   {
+      // a Surface Map in a scene that reads no coordinates changes nothing, and its code needs their helpers
+      return {};
    }
    if (type.has_coordinates && !_uses_coordinates)
    {
@@ -987,7 +997,12 @@ std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object
       {
          return std::nullopt;
       }
-      modifiers.emplace_back(type, &modifier);
+      // a modifier that only lays out surface coordinates (Surface Map) leaves the distance alone; looks call it
+      const auto changes_distance = type->has_warp || type->has_adjust || type->has_warp2d || type->has_adjust2d || type->has_lift;
+      if (changes_distance)
+      {
+         modifiers.emplace_back(type, &modifier);
+      }
    }
 
    const auto is_volume = (object.kind == SceneObject::Kind::Volume);

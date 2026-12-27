@@ -48,6 +48,7 @@ const char* modifiericons::glyph(const std::string& icon_name)
       {"offset", ICON_FA_EXPAND},
       {"outline", ICON_FA_VECTOR_SQUARE},
       {"move", ICON_FA_UP_DOWN_LEFT_RIGHT},
+      {"surface_map", ICON_FA_CHESS_BOARD},
    };
    const auto it = icons.find(icon_name);
    return (it != icons.end()) ? it->second : generic_icon;

@@ -250,13 +250,29 @@ std::string SceneCodeBuilder::surfaceColorStatements(const SceneObject& object, 
 
 std::string SceneCodeBuilder::surfaceCoordinatesCode(const SceneObject& object)
 {
-   const NodeType* type = (object.kind == SceneObject::Kind::Shape) ? _library.find(object.shape.type_id) : nullptr;
-   if ((type == nullptr) || (type->kind != NodeKind::Primitive) || !type->has_coordinates)
+   if (object.kind != SceneObject::Kind::Shape)
    {
       return no_surface_coordinates;
    }
-   return entryFunctionName(*type, "coordinates") + "(@P@" +
-          makeCall(*type, object.shape, object.id, "shape", BallListLayout::WithSurfaces).arguments + ")";
+   std::string code = no_surface_coordinates;
+   const NodeType* type = _library.find(object.shape.type_id);
+   if ((type != nullptr) && (type->kind == NodeKind::Primitive) && type->has_coordinates)
+   {
+      code = entryFunctionName(*type, "coordinates") + "(@P@" +
+             makeCall(*type, object.shape, object.id, "shape", BallListLayout::WithSurfaces).arguments + ")";
+   }
+   // Surface Map modifiers change them in stack order, whatever their place among the modifiers that change the shape
+   for (std::size_t i = 0; i < object.modifiers.size(); ++i)
+   {
+      const NodeInstance& modifier = object.modifiers[i];
+      const NodeType* modifier_type = modifier.enabled ? _library.find(modifier.type_id) : nullptr;
+      if ((modifier_type != nullptr) && (modifier_type->kind == NodeKind::Modifier) && modifier_type->has_coordinates)
+      {
+         code = entryFunctionName(*modifier_type, "coordinates") + "(@P@, " + code +
+                makeCall(*modifier_type, modifier, object.id, "modifier." + std::to_string(i)).arguments + ")";
+      }
+   }
+   return code;
 }
 
 std::string SceneCodeBuilder::surfaceCheckStatements(const SceneObject& object)

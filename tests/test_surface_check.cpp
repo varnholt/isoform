@@ -48,3 +48,26 @@ TEST_CASE(surfaceCheckSquaresAreRoundSizesThatSuitTheModel)
    CHECK(surfacecheck::squareSizeFor(Bounds{glm::vec3(0.0f), glm::vec3(2000.0f, 1000.0f, 1000.0f)}) == 100.0f);
    CHECK(surfacecheck::squareSizeFor(Bounds{glm::vec3(0.0f), glm::vec3(0.0f)}) > 0.0f);
 }
+
+TEST_CASE(surfaceMapLaysOutCoordinatesOnlyWhereTheyAreRead)
+{
+   const auto library = embeddedLibrary();
+   Scene scene;
+   // a box gives no coordinates of its own; a Surface Map in Box mode gives it some
+   SceneObject& box = *scene.find(addShape(scene, library, "box"));
+   auto map = NodeInstance::fromType(*library.find("surface_map"));
+   map.values[static_cast<std::size_t>(library.find("surface_map")->parameterIndex("mode"))] = glm::vec3(2.0f);
+   box.modifiers = {map};
+   const auto check = generateSurfaceCheckCode(scene, library);
+   CHECK(check.errors.empty());
+   CHECK(contains(check.code, "mod_surface_map_coordinates(q, noSurfaceCoordinates()"));
+   dumpForValidation("surface_map_check.frag", check.code + "\n" + embeddedText("shaders/shading.glsl"));
+
+   // nothing reads them in the shaded code, so the map leaves it as it was without one
+   Scene plain;
+   addShape(plain, library, "box");
+   const auto with_map = generateSceneCode(scene, library, ParameterBinding::Baked);
+   CHECK(with_map.errors.empty());
+   CHECK(!contains(with_map.code, "surface_map"));
+   CHECK(with_map.code == generateSceneCode(plain, library, ParameterBinding::Baked).code);
+}

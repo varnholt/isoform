@@ -37,7 +37,7 @@ bool works2d(const NodeType& type)
 
 bool works3d(const NodeType& type)
 {
-   return type.has_warp || type.has_adjust;
+   return type.has_warp || type.has_adjust || type.has_coordinates;
 }
 }  // namespace
 

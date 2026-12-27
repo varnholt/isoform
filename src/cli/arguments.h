@@ -8,6 +8,7 @@
 #include "core/printcheck.h"
 #include "gpu/retopologyrun.h"
 
+#include <glm/vec2.hpp>
 #include <optional>
 #include <string>
 #include <utility>
@@ -18,6 +19,16 @@ constexpr int exit_usage = 2;
 
 /// \brief the usage text printed when the arguments do not fit a command.
 extern const char* const usage_text;
+
+/// \brief what isoform_cli surface-map sets on a part's Surface Map; values left out stay as they are.
+struct SurfaceMapRequest
+{
+   std::string mode;                       //!< from_shape, planar, box, cylinder, sphere, along_curve, along_skeleton_limb
+   std::optional<glm::vec2> tile;          //!< repeats across the gizmo, or round and along each part
+   std::optional<glm::vec2> offset;        //!< shares of one repeat
+   std::optional<float> rotation_degrees;  //!< about the mapping's axis
+   bool fit = false;                       //!< put the gizmo around the part's measured box again
+};
 
 struct Arguments
 {
@@ -57,6 +68,7 @@ struct Arguments
    CurveTubeRequest curve_tube;                                    //!< curve-tube only
    RepeatRequest repeat;                                           //!< repeat-along only
    KeyRequest key;
+   SurfaceMapRequest surface_map;  //!< surface-map only
    ShadertoyCamera camera;
    std::optional<float> time;           //!< render: the animation time to show
    int turntable_frames = 0;            //!< render: frames of one turn around the model instead of the views

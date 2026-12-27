@@ -35,6 +35,7 @@
 #include "editor/printcheckpanel.h"
 #include "editor/scenecommands.h"
 #include "editor/surfacechecklegend.h"
+#include "editor/surfacemapediting.h"
 #include "editor/theme.h"
 #include "editor/viewcube.h"
 #include "editor/viewportoverlay.h"
@@ -734,6 +735,10 @@ bool ViewportPanel::drawGizmo(EditorContext& context, const glm::vec2& origin, c
    ImGuizmo::SetOrthographic(camera.orthographic);
    ImGuizmo::SetDrawlist();
    ImGuizmo::SetRect(origin.x, origin.y, size.x, size.y);
+   if (bool hovered = false; surfacemapediting::drawGizmo(context, camera, origin, size, hovered))
+   {
+      return hovered;
+   }
 
    ImGuizmo::OPERATION operation = ImGuizmo::TRANSLATE;
    float snap[3] = {context.settings.grid_snap_mm, context.settings.grid_snap_mm, context.settings.grid_snap_mm};

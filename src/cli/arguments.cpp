@@ -65,6 +65,13 @@ const char* const usage_text = R"(usage:
   isoform_cli auto-skeleton <scene> --part <id> --out <scene> [--resolution <mm>] [--max-balls <n>] [--json]
     Fits a Skeleton shape (balls joined by tapered links) to the part, so it can be posed: puts it right after the
     part and hides the part. --resolution is the sampling cell size (default as for sculpt), --max-balls at most 128.
+  isoform_cli surface-map <scene> --part <id> --out <scene> [--mode from_shape|planar|box|cylinder|sphere|along_curve|
+      along_skeleton_limb] [--tile u,v] [--offset u,v] [--rotation <deg>] [--fit] [--json]
+    Sets how patterns that follow the surface (Crochet, the checker, exported texture coordinates) lie on the part, like
+    3ds Max's UVW Map: adds a Surface Map modifier on top of its stack when it has none, its gizmo around the part.
+    --tile repeats the pattern across the gizmo (or round and along each part), --offset moves it by a share of a
+    repeat, --rotation turns it about the mapping's axis (moves the seam), --fit puts the gizmo around the part again.
+    Other values (gizmo position, rotation, size, curve bend) are the modifier's values in the scene file.
   isoform_cli curve-tube [<scene>] --out <scene> --stroke x,y,z;x,y,z;... [--radius 2] [--end-scale 1] [--spacing 1]
       [--smoothing 2] [--subtract] [--json]
     Adds a tube along the stroke (world points of its middle line) as a Skeleton shape, like ZBrush's CurveTube:
@@ -148,7 +155,8 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       else if (argument == "--part" &&
                (arguments.command == "revolve-obj" || arguments.command == "profile-obj" || arguments.command == "sdf-obj" ||
                 arguments.command == "sculpt" || arguments.command == "auto-skeleton" || arguments.command == "key" ||
-                arguments.command == "retopology" || arguments.command == "export-asset" || arguments.command == "repeat-along") &&
+                arguments.command == "retopology" || arguments.command == "export-asset" || arguments.command == "repeat-along" ||
+                arguments.command == "surface-map") &&
                has_value)
       {
          const std::string value = argv[++i];
@@ -291,6 +299,31 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
                                                           : settings.spacing;
             target = std::strtof(value.c_str(), nullptr);
          }
+      }
+      else if ((arguments.command == "surface-map") && (argument == "--fit"))
+      {
+         arguments.surface_map.fit = true;
+      }
+      else if ((arguments.command == "surface-map") && has_value && ((argument == "--mode") || (argument == "--rotation")))
+      {
+         const std::string value = argv[++i];
+         if (argument == "--mode")
+         {
+            arguments.surface_map.mode = value;
+         }
+         else
+         {
+            arguments.surface_map.rotation_degrees = std::strtof(value.c_str(), nullptr);
+         }
+      }
+      else if ((arguments.command == "surface-map") && has_value && ((argument == "--tile") || (argument == "--offset")))
+      {
+         const auto numbers = numberList(argv[++i]);
+         if (!numbers || (numbers->size() != 2))
+         {
+            return std::nullopt;
+         }
+         ((argument == "--tile") ? arguments.surface_map.tile : arguments.surface_map.offset) = glm::vec2((*numbers)[0], (*numbers)[1]);
       }
       else if ((arguments.command == "repeat-along") && ((argument == "--subtract") || (argument == "--keep-rotation")))
       {

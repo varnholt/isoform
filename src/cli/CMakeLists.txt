@@ -34,7 +34,8 @@ add_executable(
     sculptcommand.cpp
     shadertoycommand.cpp
     shadowboxcommand.cpp
-    shadowboxcommand.h)
+    shadowboxcommand.h
+    surfacemapcommand.cpp)
 # stb_image_write ships with GLFW
 target_include_directories(isoform_cli PRIVATE ${glfw_SOURCE_DIR}/deps)
 # asset: the UV unwrap of export-asset
