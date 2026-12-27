@@ -126,6 +126,10 @@ the picked ball always sizes it. X symmetry mirrors every edit across the object
 ball list holds exact positions and radii, Add child and Delete. The bear in
 `examples/skeleton_bear.isoform` is one Skeleton shape with 20 balls, plus a nose and two eyes.
 
+A Crochet material on a Skeleton is built part by part, as a crocheted toy is. The body runs from the root ball up
+through its largest child; every other branch (an arm, a leg) is a part of its own that starts with a small ring at
+its tip and is sewn on where it meets the body. Left and right limbs run round in mirror image, so both sides match.
+
 ![The bear's balls and links in the Front view](docs/images/skeleton_bear_balls.png)
 
 **Build from silhouettes.** ShadowBox (Create panel, Structure) builds a shape from how it looks from
@@ -445,7 +449,8 @@ float sdf(vec3 p)
 - Primitives define `float sdf(vec3 p)`. They may also define `SurfaceCoordinates coordinates(vec3 p)`, which says
   how their surface is built for patterns that run in rows (Crochet): which part the point belongs to, how far it lies
   along the part from its start ring, the part's length, where it lies around the part's axis (seam on the back)
-  and how long the row through it is (see `shaders/surface.glsl`). Sphere, Ellipsoid and Capsule do.
+  and how long the row through it is (see `shaders/surface.glsl`). Sphere, Ellipsoid, Capsule and Skeleton do;
+  a Skeleton's parts are its chains of balls (see `src/core/skeletonsurface.h`).
 - Modifiers define `vec3 warp(vec3 p)` (change the point before the shape is evaluated) and/or
   `float adjust(float d, vec3 p)` (change the distance afterwards). They work in the object's own space;
   `@space parent` makes one work in the parent's space instead, before the object is moved and turned

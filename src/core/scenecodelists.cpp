@@ -3,6 +3,7 @@
 #include "core/embeddedfiles.h"
 #include "core/outlinecurve.h"
 #include "core/skeleton.h"
+#include "core/skeletonsurface.h"
 #include "core/textoutline.h"
 
 #include <algorithm>
@@ -229,20 +230,25 @@ void SceneCodeBuilder::pieceGrid(
    }
 }
 
-std::string SceneCodeBuilder::ballList(const std::vector<SkeletonBall>& balls, int object_id)
+std::string SceneCodeBuilder::ballList(const std::vector<SkeletonBall>& balls, int object_id, BallListLayout layout)
 {
    _uses_ball_lists = true;
    const auto live = (_binding == ParameterBinding::Live);
    auto& target = live ? _parameters : _baked_points;
    const auto first = target.size();
-   const auto links = skeleton::links(skeleton::posed(balls));
+   const auto posed = skeleton::posed(balls);
+   const auto links = skeleton::links(posed);
+   const auto with_surfaces = (layout == BallListLayout::WithSurfaces);
+   const auto surfaces = with_surfaces ? skeleton::surfaceLinks(posed) : std::vector<skeleton::SurfaceLink>{};
+   const auto stride = values_per_link + (with_surfaces ? static_cast<std::size_t>(skeleton::values_per_surface_link) : 0);
    if (!live)
    {
-      animatePose(balls, object_id, first);
+      animatePose(balls, object_id, first, stride);
    }
    target.push_back(static_cast<float>(links.size()));
-   for (const auto& link : links)
+   for (std::size_t i = 0; i < links.size(); ++i)
    {
+      const auto& link = links[i];
       target.insert(
          target.end(),
          {link.a.x,
@@ -260,10 +266,32 @@ std::string SceneCodeBuilder::ballList(const std::vector<SkeletonBall>& balls, i
           static_cast<float>(link.first_child),
           static_cast<float>(link.child_count)}
       );
+      if (with_surfaces)
+      {
+         const auto& surface = surfaces[i];
+         target.insert(
+            target.end(),
+            {static_cast<float>(surface.part),
+             surface.along_at_near,
+             surface.part_length,
+             surface.near_is_second ? 1.0f : 0.0f,
+             surface.axis.x,
+             surface.axis.y,
+             surface.axis.z,
+             surface.seam.x,
+             surface.seam.y,
+             surface.seam.z,
+             surface.mirrored ? 1.0f : 0.0f,
+             static_cast<float>(surface.previous),
+             static_cast<float>(surface.next),
+             surface.far_belongs_to_another ? 1.0f : 0.0f,
+             static_cast<float>(surface.host)}
+         );
+      }
    }
    if (live)
    {
-      target.resize(first + 1 + values_per_link * static_cast<std::size_t>(max_skeleton_balls), 0.0f);
+      target.resize(first + 1 + stride * static_cast<std::size_t>(max_skeleton_balls), 0.0f);
    }
    return live ? slotIndex(first) : std::to_string(first);
 }

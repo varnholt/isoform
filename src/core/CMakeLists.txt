@@ -112,6 +112,8 @@ add_library(
     shadowbox.h
     skeleton.cpp
     skeleton.h
+    skeletonsurface.cpp
+    skeletonsurface.h
     sparsegrid.h
     scene.h
     sculpt.cpp

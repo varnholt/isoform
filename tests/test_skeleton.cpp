@@ -1,10 +1,12 @@
 #include <cmath>
+#include <numbers>
 
 #include "check.h"
 #include "core/scenecheck.h"
 #include "core/scenejson.h"
 #include "core/shadergenerator.h"
 #include "core/skeleton.h"
+#include "core/skeletonsurface.h"
 
 namespace
 {
@@ -108,4 +110,34 @@ TEST_CASE(skeletonRadiusDragFollowsTheMouse)
    CHECK(near(skeleton::draggedRadius(radius, shown, 5.0f, 55.0f), radius * (shown + 50.0f) / shown));
    // dragged inward past the centre: the ball gets as small as allowed, never negative
    CHECK(near(skeleton::draggedRadius(radius, shown, 16.0f, 0.0f), skeleton::min_radius));
+}
+
+TEST_CASE(skeletonSurfaceRowsRunRoundALimbFromItsStart)
+{
+   // one straight limb of radius 10 from z = 0 to z = 50: its rows start at the bottom pole and end at the top one
+   const std::vector<SkeletonBall> balls = {{{0, 0, 0}, 10, -1}, {{0, 0, 50}, 10, 0}};
+   const float cap = 0.5f * std::numbers::pi_v<float> * 10.0f;  // pole to the cap's rim, over the surface
+   const auto side = skeleton::surfaceCoordinates(balls, {0, -10, 25});
+   CHECK(side.part == 0);
+   CHECK(std::abs(side.along - (cap + 25.0f)) < 0.5f);
+   CHECK(std::abs(side.part_length - (2.0f * cap + 50.0f)) < 0.5f);
+   CHECK(std::abs(side.ring - (2.0f * std::numbers::pi_v<float> * 10.0f)) < 0.5f);
+   CHECK(skeleton::surfaceCoordinates(balls, {0, 0, -10}).along < 0.5f);  // the magic ring at the start
+}
+
+TEST_CASE(skeletonSurfaceMirrorsLeftAndRightLimbs)
+{
+   // a body ball with an arm on each side: each arm starts at its hand and runs round the same way seen from outside
+   const std::vector<SkeletonBall> balls = {
+      {{0, 0, 0}, 20, -1}, {{-15, 0, 10}, 8, 0}, {{-45, 0, 0}, 7, 1}, {{15, 0, 10}, 8, 0}, {{45, 0, 0}, 7, 3}
+   };
+   const glm::vec3 left{-32.0f, -6.0f, 9.0f};
+   const auto on_left = skeleton::surfaceCoordinates(balls, left);
+   const auto on_right = skeleton::surfaceCoordinates(balls, {-left.x, left.y, left.z});
+   CHECK(on_left.part != on_right.part);
+   CHECK(on_left.part != skeleton::surfaceCoordinates(balls, {0, -20, 0}).part);  // the arm is a part of its own
+   CHECK(near(on_left.along, on_right.along));
+   CHECK(near(on_left.around, on_right.around));
+   const glm::vec3 hand_tip = balls[2].position + 7.0f * glm::normalize(balls[2].position - balls[1].position);
+   CHECK(skeleton::surfaceCoordinates(balls, hand_tip).along < 0.5f);  // it starts at the hand
 }
