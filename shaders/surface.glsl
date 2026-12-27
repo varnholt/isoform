@@ -1,8 +1,7 @@
 // Helpers for material and mask nodes (library/materials, library/masks). Part of every generated scene,
 // before the node code. map() is declared here and defined at the end of the scene code.
 //
-//   struct SurfaceInfo   what a material sees: world position, pattern position (the layer's space), world normal,
-//                        and how the shape's surface is built (SurfaceCoordinates), for patterns that run in rows
+//   struct SurfaceInfo   what a material sees: world position, pattern position (the layer's space), world normal
 //   struct Look          what a material returns: colour, roughness, metallic, emission, transmission
 //                        (0 opaque .. 1 clear; light passing through is tinted by the colour)
 //   float noise(vec3 p)                                   smooth value noise, 0..1, features about 1 unit apart
@@ -14,51 +13,12 @@
 //                                                         (for (int i = SURFACE_LOOP_ZERO; ...)) and the loop is not
 //                                                         unrolled, which keeps big shaders quick to build
 
-// How a shape's surface is built, as a crocheted toy is made part by part: each part starts at a small ring at one end
-// and its rows go round the part's own axis to the other end. A shape gives these through the optional entry
-// 'SurfaceCoordinates coordinates(vec3 p)' of its node file; shapes without it give noSurfaceCoordinates().
-struct SurfaceCoordinates
-{
-   float part;         // which piece of the shape the point belongs to, from 0 on; -1 when the shape does not say
-   float along;        // mm over the surface from the part's start ring towards its other end
-   float part_length;  // mm over the surface from the start ring to the end ring
-   float around;       // 0..1 around the part's own axis, with the seam (0 and 1) on the back
-   float ring;         // mm: the length of the row through the point
-   float ring_growth;  // how many mm the row grows per mm along: the ring a little further along is about
-                       // ring + ring_growth * distance
-};
-
-SurfaceCoordinates noSurfaceCoordinates()
-{
-   return SurfaceCoordinates(-1.0, 0.0, 0.0, 0.0, 0.0, 0.0);
-}
-
-const float surface_tau = 6.2831853;
-
-// 0..1 around an axis, for a point given across it (across.y towards the back): the seam lies on the back, the front
-// is at 0.5
-float surfaceAround(vec2 across)
-{
-   return fract(atan(-across.x, -across.y) / surface_tau + 0.5);
-}
-
-// the coordinates on a ball of the given radius around the origin, its rows round z from the pole at -z
-SurfaceCoordinates ballSurfaceCoordinates(vec3 p, float radius)
-{
-   float polar = acos(clamp(-p.z / max(length(p), 1.0e-6), -1.0, 1.0));
-   return SurfaceCoordinates(
-      0.0, polar * radius, 0.5 * surface_tau * radius, surfaceAround(p.xy), surface_tau * radius * sin(polar), surface_tau * cos(polar)
-   );
-}
-
 struct SurfaceInfo
 {
-   vec3 position;                   // world, mm
-   vec3 local;                      // where the layer's pattern is laid out, by its space setting: the shape as placed
-                                    // (object), its own space after its modifiers (follow modifiers) or the world
-                                    // position (world)
-   vec3 normal;                     // world, unit length
-   SurfaceCoordinates coordinates;  // at the point, when the shape says how its surface is built and the node reads it
+   vec3 position;  // world, mm
+   vec3 local;     // where the layer's pattern is laid out, by its space setting: the shape as placed (object),
+                   // its own space after its modifiers (follow modifiers) or the world position (world)
+   vec3 normal;    // world, unit length
 };
 
 struct Look

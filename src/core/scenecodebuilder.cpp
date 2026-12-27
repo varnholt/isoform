@@ -289,9 +289,49 @@ SceneCodeBuilder::SceneCodeBuilder(
    }
 }
 
+std::string SceneCodeBuilder::surfaceCode() const
+{
+   auto code = embeddedText("shaders/surface.glsl");
+   if (_uses_coordinates)
+   {
+      // the SurfaceInfo with coordinates replaces the plain one
+      const auto start = code.find("struct SurfaceInfo\n");
+      const auto end = code.find("};\n", start);
+      if ((start != std::string::npos) && (end != std::string::npos))
+      {
+         code.replace(start, end + 3 - start, embeddedText("shaders/surface_coordinates.glsl"));
+      }
+   }
+   return code;
+}
+
+bool SceneCodeBuilder::readsSurfaceCoordinates(const SceneObject& object, bool with_modifiers) const
+{
+   const auto reads = [&](const NodeInstance& instance)
+   {
+      const auto* type = instance.type_id.empty() ? nullptr : _library.find(instance.type_id);
+      return (type != nullptr) && type->reads_coordinates;
+   };
+   const auto layer_reads = [&](const MaterialLayer& layer)
+   { return layer.look.enabled && (reads(layer.look) || reads(layer.mask) || (!layer.bump.empty() && reads(layer.bump.pattern))); };
+   const auto modifier_reads = [&](const NodeInstance& modifier)
+   { return std::any_of(modifier.pattern.begin(), modifier.pattern.end(), reads); };
+   return std::any_of(object.material.begin(), object.material.end(), layer_reads) ||
+          (with_modifiers && std::any_of(object.modifiers.begin(), object.modifiers.end(), modifier_reads));
+}
+
+bool SceneCodeBuilder::sceneReadsSurfaceCoordinates(const SceneObject& object) const
+{
+   return readsSurfaceCoordinates(object, true) ||
+          std::any_of(
+             object.children.begin(), object.children.end(), [&](const SceneObject& child) { return sceneReadsSurfaceCoordinates(child); }
+          );
+}
+
 GeneratedScene SceneCodeBuilder::build(const Scene& scene)
 {
    const auto& root = scene.root();
+   _uses_coordinates = sceneReadsSurfaceCoordinates(root);
    const auto live = (_binding == ParameterBinding::Live);
    if (live)
    {
@@ -341,7 +381,7 @@ GeneratedScene SceneCodeBuilder::build(const Scene& scene)
    {
       code += "#define SCENE_HAS_BUMP\n";
    }
-   code += embeddedText("shaders/surface.glsl") + "\n";
+   code += surfaceCode() + "\n";
    code += embeddedText("shaders/sdf.glsl") + "\n";
    if (!_images.empty() || _images_left_out)
    {
@@ -492,6 +532,17 @@ std::string SceneCodeBuilder::renamedCode(const NodeType& type) const
       if (const auto span = functionSpan(code, "float", lift_entry))
       {
          code.erase(span->first, span->second - span->first);
+      }
+   }
+   if (type.has_coordinates && !_uses_coordinates)
+   {
+      // nothing reads them: the coordinates entry and its helpers (which sit between sdf and it) are left out, so the
+      // code is the same as from a node file without them
+      const auto sdf = functionSpan(code, "float", "sdf");
+      const auto coordinates = functionSpan(code, "SurfaceCoordinates", "coordinates");
+      if (sdf && coordinates && (sdf->second <= coordinates->first))
+      {
+         code.erase(sdf->second, coordinates->second - sdf->second);
       }
    }
    const auto parameters = parameterList(type);
@@ -1008,7 +1059,8 @@ std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object
          }
          const auto target = "modifier." + std::to_string(modifier_index) + ".pattern";
          const auto coordinates = pattern_type->reads_coordinates ? surfaceCoordinatesCode(object) : no_surface_coordinates;
-         call.pattern = entryFunctionName(*pattern_type, "pattern") + "(SurfaceInfo(@P@, @P@, vec3(0.0), " + coordinates + ")" +
+         call.pattern = entryFunctionName(*pattern_type, "pattern") + "(SurfaceInfo(@P@, @P@, vec3(0.0)" +
+                        coordinatesArgument(coordinates) + ")" +
                         makeCall(*pattern_type, instance->pattern.front(), object.id, target).arguments + ")";
       }
       if (type->parent_space)
