@@ -63,18 +63,27 @@ void shadingPicker(EditorContext& context)
    }
    std::string preview = (settings.matcap_display && (current != nullptr)) ? std::string(current->label) : "Lit";
    preview = settings.cost_display ? "Cost" : preview;
+   preview = settings.surface_check_display ? "Checker" : preview;
    ImGui::SameLine();
    ImGui::SetNextItemWidth(theme::px(shading_field_width));
    if (ImGui::BeginCombo("##shading", preview.c_str(), ImGuiComboFlags_HeightLarge))
    {
-      if (ImGui::Selectable("Lit: scene lights and materials", !settings.matcap_display && !settings.cost_display))
+      const bool overlay = settings.cost_display || settings.surface_check_display;
+      if (ImGui::Selectable("Lit: scene lights and materials", !settings.matcap_display && !overlay))
       {
          settings.matcap_display = false;
+         settings.cost_display = false;
+         settings.surface_check_display = false;
+      }
+      if (ImGui::Selectable("Checker: how patterns and textures lie on the surface", settings.surface_check_display))
+      {
+         settings.surface_check_display = true;
          settings.cost_display = false;
       }
       if (ImGui::Selectable("Render cost: where the graphics card spends its time", settings.cost_display))
       {
          settings.cost_display = true;
+         settings.surface_check_display = false;
       }
       ImGui::SeparatorText("MatCap");
       const float size = theme::px(matcap_thumbnail_size);
@@ -86,13 +95,14 @@ void shadingPicker(EditorContext& context)
             ImGui::SameLine();
          }
          ++index;
-         const bool chosen = settings.matcap_display && !settings.cost_display && (matcap.name == settings.matcap);
+         const bool chosen = settings.matcap_display && !overlay && (matcap.name == settings.matcap);
          ImGui::PushID(index);
          ImGui::PushStyleColor(ImGuiCol_Button, chosen ? theme::colors().accent : ImVec4(0, 0, 0, 0));
          if (ImGui::ImageButton("##matcap", matcapThumbnail(matcap.name), {size, size}))
          {
             settings.matcap_display = true;
             settings.cost_display = false;
+            settings.surface_check_display = false;
             settings.matcap = std::string(matcap.name);
          }
          ImGui::PopStyleColor();
@@ -104,7 +114,9 @@ void shadingPicker(EditorContext& context)
    }
    widgets::tooltip(
       "Lit: the scene's lights, shadows and materials. MatCap: every surface coloured from a picture of a lit ball, as in "
-      "sculpting apps, so the form reads clearly; it skips shadows and occlusion, so big scenes draw faster (M toggles it). Render cost: a "
+      "sculpting apps, so the form reads clearly; it skips shadows and occlusion, so big scenes draw faster (M toggles it). Checker: "
+      "squares laid out the way "
+      "patterns follow each shape, red where stretched, blue where squeezed, seams as yellow lines. Render cost: a "
       "heat map of the work each pixel takes, blue cheap to red "
       "expensive, with the parts that take the most time."
    );

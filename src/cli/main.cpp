@@ -1,5 +1,6 @@
 // isoform_cli: works with scene files without the editor window, e.g. for scripts and agents.
-//   isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--cost] [--exact]
+//   isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--cost] [--checker]
+//      [--checker-size <mm>] [--exact]
 //      [--matcap <name>] [--matcap-tint] [--gl 41] [--time <s>] [--turntable <frames>] [--yaw <deg>] [--pitch <deg>]
 //      [--frame x,y,z,x,y,z] [--json]
 //   isoform_cli export <scene> --out <file.stl> [--resolution 0.5] [--format stl|<plugin format>] [--plugins <folder>] [--json]

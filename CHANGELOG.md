@@ -4,6 +4,11 @@
 
 ### Features
 
+- New Surface checker shading (toolbar shading list, View > Surface checker):
+  a checker laid out the way row patterns follow each shape, red where it is
+  stretched, blue where squeezed, seams as thin yellow lines and a green dot
+  where a part's rows start. Only the viewport changes; `isoform_cli render
+  --checker` and the MCP `render_scene` tool draw it too.
 - Material layers have a Bump section, empty by default. Pick a pattern and
   its relief catches the light and darkens in its low parts, like the bump
   map slot of a 3ds Max material, while the shape stays as it is. It shows in

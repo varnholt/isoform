@@ -160,6 +160,8 @@ int runRender(const Arguments& arguments, const NodeLibrary& library)
    options.size = arguments.size;
    options.show_grid = arguments.grid;
    options.cost = arguments.cost;
+   options.surface_check = arguments.surface_check;
+   options.surface_check_mm = arguments.surface_check_mm;
    options.print_check = arguments.print_check;
    options.print_limits = arguments.print_limits;
    options.exact = arguments.exact;

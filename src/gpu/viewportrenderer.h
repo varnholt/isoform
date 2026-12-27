@@ -69,6 +69,7 @@ struct ViewportSettings
    float print_min_wall_mm = 0.8f;
    float print_overhang_degrees = 45.0f;  //!< from the vertical
    float print_plate_z = 0.0f;            //!< the build plate: the model's lowest point
+   float surface_check_mm = 10.0f;        //!< for scene code built with SURFACE_CHECK: the side of a checker square
 };
 
 /// \brief how often a part was computed for the cost view, and how long that took.

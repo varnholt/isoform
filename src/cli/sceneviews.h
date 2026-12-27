@@ -71,6 +71,9 @@ struct SceneRenderOptions
    /// colour each pixel by how often the scene was evaluated for it, write a second image coloured by parts computed,
    /// and report the averages and the cost per part
    bool cost = false;
+   /// draw the surface checker instead of the shaded scene: how patterns lie on the shapes' surface coordinates
+   bool surface_check = false;
+   std::optional<float> surface_check_mm;  //!< the checker's square; empty: one that suits the model
    /// compute the scene at every step of every ray instead of reading its stored distance field far from surfaces
    bool exact = false;
    float time = 0.0f;    //!< the scene's animation time, seconds

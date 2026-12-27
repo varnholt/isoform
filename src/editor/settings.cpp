@@ -132,6 +132,8 @@ void Settings::load(const std::filesystem::path& path)
    matcap = isMatcap(matcap) ? matcap : std::string(matcaps().front().name);
    matcap_tint = json.value("matcap_tint", matcap_tint);
    cost_display = json.value("cost_display", cost_display);
+   surface_check_display = json.value("surface_check_display", surface_check_display);
+   surface_check_mm = std::max(json.value("surface_check_mm", surface_check_mm), 0.0f);
    draft_while_dragging = json.value("draft_while_dragging", draft_while_dragging);
    print_checks = json.value("print_checks", print_checks);
    print_min_wall_mm = json.value("print_min_wall_mm", print_min_wall_mm);
@@ -172,6 +174,8 @@ void Settings::save(const std::filesystem::path& path) const
    json["matcap"] = matcap;
    json["matcap_tint"] = matcap_tint;
    json["cost_display"] = cost_display;
+   json["surface_check_display"] = surface_check_display;
+   json["surface_check_mm"] = surface_check_mm;
    json["draft_while_dragging"] = draft_while_dragging;
    json["print_checks"] = print_checks;
    json["print_min_wall_mm"] = print_min_wall_mm;

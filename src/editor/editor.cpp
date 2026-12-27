@@ -615,9 +615,15 @@ void Editor::run(Command command)
       case Command::ToggleMatcap:
          _settings.matcap_display = !_settings.matcap_display;
          _settings.cost_display = false;
+         _settings.surface_check_display = false;
          break;
       case Command::ToggleCostView:
          _settings.cost_display = !_settings.cost_display;
+         _settings.surface_check_display = false;
+         break;
+      case Command::ToggleSurfaceCheck:
+         _settings.surface_check_display = !_settings.surface_check_display;
+         _settings.cost_display = false;
          break;
       case Command::TogglePrintChecks:
          _settings.print_checks = !_settings.print_checks;

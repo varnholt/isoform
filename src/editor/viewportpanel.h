@@ -101,6 +101,9 @@ private:
    void updateScene(EditorContext& context, bool gizmo_changed = false);
    /// \brief returns the scene code with the render cost heat map's counters while the heat map shows.
    GeneratedScene withCostCounters(GeneratedScene scene) const;
+
+   /// \brief the surface checker's square: the user's choice, or one that suits the scene.
+   float surfaceCheckSquare(const EditorContext& context) const;
    void drawContents(EditorContext& context);
    void handleMouse(EditorContext& context, const glm::vec2& origin, const glm::vec2& size, bool gizmo_hovered);
    bool drawGizmo(EditorContext& context, const glm::vec2& origin, const glm::vec2& size);
@@ -130,9 +133,10 @@ private:
    int _active = 0;
    int _view = 0;
    bool _frame_all = false;
-   bool _scene_shows_cost = false;     //!< the scene code in use counts its work for the render cost heat map
-   std::vector<PartCost> _part_costs;  //!< the parts that took the most time in the last counted frame
-   double _next_cost_sample = 0.0;     //!< ImGui time from which the work per part is counted again
+   bool _scene_shows_cost = false;           //!< the scene code in use counts its work for the render cost heat map
+   bool _scene_shows_surface_check = false;  //!< the scene code in use was built for the surface checker
+   std::vector<PartCost> _part_costs;        //!< the parts that took the most time in the last counted frame
+   double _next_cost_sample = 0.0;           //!< ImGui time from which the work per part is counted again
    int _scene_revision = -1;
    int _scene_generation = -1;
    std::string _scene_error;

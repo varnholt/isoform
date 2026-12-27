@@ -126,6 +126,7 @@ Snapshot::Snapshot()
       {"draft", Command::ToggleDraftShading},
       {"matcap", Command::ToggleMatcap},
       {"cost", Command::ToggleCostView},
+      {"checker", Command::ToggleSurfaceCheck},
       {"print_checks", Command::TogglePrintChecks},
    };
    std::stringstream stream(names);

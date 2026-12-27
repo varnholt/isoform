@@ -134,6 +134,16 @@ GeneratedScene generateSceneCode(
    const KeptCode* kept = nullptr
 );
 
+/// \brief builds live code like generateSceneCode for the viewport's surface checker (SURFACE_CHECK, see
+/// shaders/viewport.glsl): every look returns its shape's surface coordinates instead of its colours.
+GeneratedScene generateSurfaceCheckCode(
+   const Scene& scene,
+   const NodeLibrary& library,
+   const ObjectBoundsMap* bounds = nullptr,
+   GroupLayout groups = GroupLayout::Tables,
+   const KeptCode* kept = nullptr
+);
+
 /// \brief builds Baked code whose animated values (Scene::animation) follow the scene time: the code defines
 /// `void animateScene(float t)`, which must be called with the scene time in seconds (animation::sceneTime) before
 /// map() or mapSurface(), once per pixel. Values without a track stay literals, so a still scene costs nothing more.

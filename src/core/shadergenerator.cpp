@@ -28,13 +28,16 @@ SceneObject withoutChildren(const SceneObject& object)
 
 using scenecode::SceneCodeBuilder;
 
-GeneratedScene generateSceneCode(
+namespace
+{
+GeneratedScene buildSceneCode(
    const Scene& scene,
    const NodeLibrary& library,
    ParameterBinding binding,
    const ObjectBoundsMap* bounds,
    GroupLayout groups,
-   const KeptCode* kept
+   const KeptCode* kept,
+   bool surface_check
 )
 {
    // With no visible geometry there is nothing to cull. Use the same source as the viewport grid.
@@ -48,7 +51,35 @@ GeneratedScene generateSceneCode(
    {
       builder.keep(*kept);
    }
+   if (surface_check)
+   {
+      builder.showSurfaceCheck();
+   }
    return builder.build(scene);
+}
+}  // namespace
+
+GeneratedScene generateSceneCode(
+   const Scene& scene,
+   const NodeLibrary& library,
+   ParameterBinding binding,
+   const ObjectBoundsMap* bounds,
+   GroupLayout groups,
+   const KeptCode* kept
+)
+{
+   return buildSceneCode(scene, library, binding, bounds, groups, kept, false);
+}
+
+GeneratedScene generateSurfaceCheckCode(
+   const Scene& scene,
+   const NodeLibrary& library,
+   const ObjectBoundsMap* bounds,
+   GroupLayout groups,
+   const KeptCode* kept
+)
+{
+   return buildSceneCode(scene, library, ParameterBinding::Live, bounds, groups, kept, true);
 }
 
 GeneratedScene generateAnimatedSceneCode(const Scene& scene, const NodeLibrary& library, const ObjectBoundsMap* bounds)

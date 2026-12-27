@@ -331,7 +331,8 @@ bool SceneCodeBuilder::sceneReadsSurfaceCoordinates(const SceneObject& object) c
 GeneratedScene SceneCodeBuilder::build(const Scene& scene)
 {
    const auto& root = scene.root();
-   _uses_coordinates = sceneReadsSurfaceCoordinates(root);
+   // the surface checker reads every shape's coordinates
+   _uses_coordinates = _surface_check || sceneReadsSurfaceCoordinates(root);
    const auto live = (_binding == ParameterBinding::Live);
    if (live)
    {
@@ -451,6 +452,11 @@ GeneratedScene SceneCodeBuilder::build(const Scene& scene)
    return result;
 }
 
+void SceneCodeBuilder::showSurfaceCheck()
+{
+   _surface_check = true;
+}
+
 bool SceneCodeBuilder::costLive() const
 {
    return _binding == ParameterBinding::Live;
@@ -460,6 +466,10 @@ std::string SceneCodeBuilder::preludeCode() const
 {
    // the cost view's counters (COST_VIEW, see ViewportSettings::cost_stage)
    std::string code = costLive() ? embeddedText("shaders/costcounters.glsl") : std::string();
+   if (_surface_check)
+   {
+      code += "#define SURFACE_CHECK\n";
+   }
    // mapSurface() walks the same distance functions as map() with surface_tracking set: every shape records where it
    // was evaluated, and every group folds its members' records with the weights of their operations. The looks are only
    // computed afterwards, for the few shapes whose weight is left. A tree of whole surfaces, one per object, made the

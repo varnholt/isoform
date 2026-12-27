@@ -167,21 +167,22 @@ std::pair<std::string, std::size_t> SceneCodeBuilder::emitLook(
    {
       _template_base = first;
    }
-   const auto body = lookStatements(object, "q", world_to_object, world_to_object_code) +
-                     (is_volume ? surfaceColorStatements(object, "q") : std::string());
+   const auto body = _surface_check ? surfaceCheckStatements(object)
+                                    : (lookStatements(object, "q", world_to_object, world_to_object_code) +
+                                       (is_volume ? surfaceColorStatements(object, "q") : std::string()));
    _template_base.reset();
    const auto name = templateName("look_", body);
    _definitions[Template::Look].try_emplace(name, "Look " + name + "(vec3 q, float shape_d, int b)\n{\n" + body + "   return look;\n}\n\n");
    // shadow rays ask see-through looks for their transmission alone; opaque ones are left out of that
-   const auto see_through = std::any_of(
-      object.material.begin(),
-      object.material.end(),
-      [&](const MaterialLayer& layer)
-      {
-         const auto* type = layer.look.enabled ? _library.find(layer.look.type_id) : nullptr;
-         return (type != nullptr) && canBeSeeThrough(*type);
-      }
-   );
+   const auto see_through = !_surface_check && std::any_of(
+                                                  object.material.begin(),
+                                                  object.material.end(),
+                                                  [&](const MaterialLayer& layer)
+                                                  {
+                                                     const auto* type = layer.look.enabled ? _library.find(layer.look.type_id) : nullptr;
+                                                     return (type != nullptr) && canBeSeeThrough(*type);
+                                                  }
+                                               );
    if (see_through)
    {
       _definitions[Template::Transmission].try_emplace(
@@ -256,6 +257,14 @@ std::string SceneCodeBuilder::surfaceCoordinatesCode(const SceneObject& object)
    }
    return entryFunctionName(*type, "coordinates") + "(@P@" +
           makeCall(*type, object.shape, object.id, "shape", BallListLayout::WithSurfaces).arguments + ")";
+}
+
+std::string SceneCodeBuilder::surfaceCheckStatements(const SceneObject& object)
+{
+   return "   SurfaceCoordinates coordinates = " + withPoint(surfaceCoordinatesCode(object), "q") +
+          ";\n"
+          "   Look look = Look(vec3(coordinates.around, coordinates.along, coordinates.part + 1.0), 0.0, 0.0, "
+          "vec3(coordinates.ring, coordinates.part_length, 0.0), 0.0);\n";
 }
 
 std::string SceneCodeBuilder::coordinatesArgument(const std::string& coordinates) const
