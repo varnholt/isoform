@@ -259,6 +259,15 @@ sits around the shape; Edit gizmo lets the Move, Rotate and Scale tools drag it 
 shape puts it back. `isoform_cli surface-map <scene> --part <id> --mode box --out <scene>` and the MCP tool
 `set_surface_map` do the same.
 
+**Fix surface.** No UV editor: the Fix surface tool (toolbar and Tools menu) fixes how a part's rows lie right on the
+model, and switches the viewport to the surface checker so the result shows at once. Click a part and its rows start
+at the end nearest the click. Drag across it and the rows go the way you drag: along the part it sets where they
+start, round it which way they go round. Grab a seam line and drag it, and the seam follows the mouse, out of sight.
+The fixes are kept per part on the shape's Surface Map (one is added in From shape mode when it has none), listed in
+the Modify panel while the tool is active, and stored in the scene file. `isoform_cli surface-map <scene> --part <id>
+--fix-part 1 --seam-turn 90 --out <scene>` (also `--from-other-end on|off`, `--reversed on|off`, `--clear-fixes`;
+without `--out` it only lists them) and the MCP tools `set_surface_map` and `get_surface_map` do the same.
+
 ![Full shading, the red clay MatCap, and white clay tinted with the materials](docs/images/toy_plane_matcap.png)
 
 **Surface noise.** The Surface Noise modifier moves a surface in and out by 3D noise, for skin, stone or

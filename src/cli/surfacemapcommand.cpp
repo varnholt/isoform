@@ -65,8 +65,8 @@ void printMap(bool as_json, const SceneObject& part, const NodeType& type, const
       return;
    }
    std::printf(
-      "%s Surface Map on part %d: %s, gizmo at %.1f, %.1f, %.1f mm, %.1f x %.1f x %.1f mm\n",
-      added ? "added" : "the",
+      "%s on part %d: %s, gizmo at %.1f, %.1f, %.1f mm, %.1f x %.1f x %.1f mm\n",
+      added ? "added Surface Map" : "Surface Map",
       part.id,
       surfacemap::modeName(surfacemap::modeOf(type, map)),
       position.x,

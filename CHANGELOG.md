@@ -10,6 +10,11 @@
   pattern follows. Shapes written as code, such as the sports car, get
   coordinates this way. `isoform_cli surface-map` and the MCP tool
   `set_surface_map` set it up.
+- New Fix surface tool: click a part to start its rows there, drag across it
+  to set their direction, drag a seam line to move the seam out of sight,
+  with the checker following live. The fixes are kept per part on the
+  Surface Map; `isoform_cli surface-map --fix-part` and the MCP tools
+  `set_surface_map` and `get_surface_map` read and set them.
 - New Surface checker shading (toolbar shading list, View > Surface checker):
   a checker laid out the way row patterns follow each shape, red where it is
   stretched, blue where squeezed, seams as thin yellow lines and a green dot
