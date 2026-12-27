@@ -6,6 +6,7 @@
 #include <glm/geometric.hpp>
 #include <limits>
 #include <numeric>
+#include <optional>
 #include <unordered_map>
 
 #include "asset/uvrelax.h"
@@ -16,6 +17,7 @@ constexpr int relax_iterations = 30;
 // a piece of a part smaller than this share of the mesh joins the chart around it
 constexpr double min_piece_share = 0.002;
 constexpr std::size_t min_piece_triangles = 4;
+constexpr int piece_rounds = 4;
 constexpr int smoothing_passes = 2;
 constexpr int seam_candidates = 36;
 constexpr float seam_band = 1.0f / seam_candidates;
@@ -38,7 +40,18 @@ constexpr int pinch_bins = 40;
 // near a pole the rows shrink to nothing and one seam cannot let the surface lie flat: relief cuts across the part's
 // sides open the caps where rows are shorter than this share of the part's longest row
 constexpr float relief_ring_share = 0.8f;
+// the relief cuts start about a quarter turn either side of the seam and move up to relief_freedom turns to where they
+// are seen least
 constexpr std::array<float, 2> relief_turns{0.25f, 0.75f};
+constexpr float relief_freedom = 0.0625f;
+// an end of a chart only has a cap where its rows shrink below this share of its longest row: a pole, not an open end
+constexpr float pole_ring_share = 0.5f;
+// a cap smaller than this share of its chart is a sliver at an open end, not worth a cut
+constexpr double min_cap_share = 0.05;
+// a cap reaches at most this share of its chart's length from its pole
+constexpr float max_cap_share = 0.45f;
+// a cap facing the camera this much (area weighted mean of -normal.y) gets no relief cuts: they would show from the front
+constexpr float front_cap_facing = 0.25f;
 
 struct ChartKey
 {
@@ -177,6 +190,10 @@ void splitAtPinches(const Mesher& m, const AutoUnwrapSurface& surface, std::vect
       for (const auto t : triangles)
       {
          const auto& s = surface.centres[t];
+         if ((s.object_id != part.first) || (s.part != part.second))
+         {
+            continue;  // a border triangle whose centre lies on the neighbouring part
+         }
          const int bin = std::clamp(static_cast<int>(s.along / length * pinch_bins), 0, pinch_bins - 1);
          ring[static_cast<std::size_t>(bin)] = std::max(ring[static_cast<std::size_t>(bin)], s.ring);
       }
@@ -206,14 +223,32 @@ void splitAtPinches(const Mesher& m, const AutoUnwrapSurface& surface, std::vect
    }
 }
 
-/// the chart each triangle starts in, from the sample at its centre, with lone triangles taken by their neighbours
+ChartKey sampleKey(const SurfaceCoordinateSample& s, const glm::vec3& normal)
+{
+   return (s.part >= 0) ? ChartKey{s.object_id, s.part} : ChartKey{s.object_id, -1 - facing(normal)};
+}
+
+/// the chart each triangle starts in: the one most of its corners lie in (its centre's when they all differ), so
+/// borders run along the parts' outlines instead of zig-zagging with the triangles' centres; lone triangles are taken
+/// by their neighbours
 std::vector<ChartKey> triangleKeys(const Mesher& m, const AutoUnwrapSurface& surface)
 {
    std::vector<ChartKey> keys(m.triangle_count);
    for (std::uint32_t t = 0; t < m.triangle_count; ++t)
    {
-      const auto& s = surface.centres[t];
-      keys[t] = (s.part >= 0) ? ChartKey{s.object_id, s.part} : ChartKey{s.object_id, -1 - facing(m.normals[t])};
+      std::array<ChartKey, 3> corner_keys{};
+      for (std::size_t i = 0; i < 3; ++i)
+      {
+         corner_keys[i] = sampleKey(surface.corners[3 * t + i], m.normals[t]);
+      }
+      keys[t] = sampleKey(surface.centres[t], m.normals[t]);
+      for (const auto& key : corner_keys)
+      {
+         if (std::ranges::count(corner_keys, key) >= 2)
+         {
+            keys[t] = key;
+         }
+      }
    }
    for (int pass = 0; pass < smoothing_passes; ++pass)
    {
@@ -306,6 +341,162 @@ std::vector<int> connectedCharts(const Mesher& m, std::vector<ChartKey>& keys, i
    return chart;
 }
 
+/// the charts after the cuts, which can leave a chart in several pieces
+struct ChartLayout
+{
+   std::vector<int> chart;            //!< per triangle
+   std::vector<ChartKey> keys;        //!< per triangle
+   std::vector<ChartKey> chart_keys;  //!< per chart
+   std::vector<float> turns;          //!< per chart: its seam's turn
+};
+
+/// true when two neighbouring triangles share both corners of their edge, so their texture coordinates run on
+bool welded(const Mesher& m, std::vector<int>& corner_parent, std::uint32_t t1, std::uint32_t t2, std::uint64_t edge)
+{
+   for (const auto v : {static_cast<std::uint32_t>(edge >> 32), static_cast<std::uint32_t>(edge & 0xffffffffu)})
+   {
+      if (find(corner_parent, static_cast<int>(3 * t1 + m.slotOf(t1, v))) !=
+          find(corner_parent, static_cast<int>(3 * t2 + m.slotOf(t2, v))))
+      {
+         return false;
+      }
+   }
+   return true;
+}
+
+void weld(const Mesher& m, std::vector<int>& corner_parent, std::uint32_t t1, std::uint32_t t2, std::uint64_t edge)
+{
+   for (const auto v : {static_cast<std::uint32_t>(edge >> 32), static_cast<std::uint32_t>(edge & 0xffffffffu)})
+   {
+      unite(corner_parent, static_cast<int>(3 * t1 + m.slotOf(t1, v)), static_cast<int>(3 * t2 + m.slotOf(t2, v)));
+   }
+}
+
+/// the piece of its chart each triangle lies in: triangles joined by welded edges
+std::vector<int> pieces(const Mesher& m, const ChartLayout& layout, std::vector<int>& corner_parent)
+{
+   std::vector<int> parent(m.triangle_count);
+   std::iota(parent.begin(), parent.end(), 0);
+   for (const auto& [edge, triangles] : m.edge_triangles)
+   {
+      if ((triangles.size() == 2) && (layout.chart[triangles[0]] == layout.chart[triangles[1]]) &&
+          welded(m, corner_parent, triangles[0], triangles[1], edge))
+      {
+         unite(parent, static_cast<int>(triangles[0]), static_cast<int>(triangles[1]));
+      }
+   }
+   std::vector<int> piece(m.triangle_count);
+   for (std::uint32_t t = 0; t < m.triangle_count; ++t)
+   {
+      piece[t] = find(parent, static_cast<int>(t));
+   }
+   return piece;
+}
+
+/// a piece too small to stand alone joins the piece next to it with the largest area, across the edges they share (the
+/// nearest triangle's piece when it shares none); a triangle that changes chart loses its coordinates and takes its
+/// neighbours'. Returns whether a piece moved.
+bool mergeSmallPieces(const Mesher& m, ChartLayout& layout, std::vector<int>& corner_parent, std::vector<Corner>& corners)
+{
+   const auto piece = pieces(m, layout, corner_parent);
+   const double total = std::accumulate(m.areas.begin(), m.areas.end(), 0.0);
+   std::unordered_map<int, double> area;
+   std::unordered_map<int, std::size_t> size;
+   std::unordered_map<int, std::vector<std::uint32_t>> members;
+   for (std::uint32_t t = 0; t < m.triangle_count; ++t)
+   {
+      area[piece[t]] += m.areas[t];
+      ++size[piece[t]];
+      members[piece[t]].push_back(t);
+   }
+   const auto is_small = [&](int p) { return (area[p] < min_piece_share * total) || (size[p] < min_piece_triangles); };
+   const auto centre = [&](std::uint32_t t)
+   { return (m.mesh.positions[m.vertex(t, 0)] + m.mesh.positions[m.vertex(t, 1)] + m.mesh.positions[m.vertex(t, 2)]) / 3.0f; };
+   bool moved = false;
+   for (const auto& [p, triangles] : members)
+   {
+      if (!is_small(p))
+      {
+         continue;
+      }
+      int target = -1;
+      for (const auto t : triangles)
+      {
+         m.forNeighbours(
+            t,
+            [&](std::uint32_t other, std::uint32_t, std::uint32_t)
+            {
+               if ((piece[other] != p) && ((target < 0) || (area[piece[other]] > area[target])))
+               {
+                  target = piece[other];
+               }
+            }
+         );
+      }
+      if (target < 0)
+      {
+         float nearest = std::numeric_limits<float>::max();
+         for (std::uint32_t t = 0; t < m.triangle_count; ++t)
+         {
+            const float distance = glm::length(centre(t) - centre(triangles.front()));
+            if ((piece[t] != p) && !is_small(piece[t]) && (distance < nearest))
+            {
+               nearest = distance;
+               target = piece[t];
+            }
+         }
+      }
+      if (target < 0)
+      {
+         continue;
+      }
+      const int target_chart = layout.chart[members[target].front()];
+      for (const auto t : triangles)
+      {
+         if (layout.chart[t] != target_chart)
+         {
+            layout.chart[t] = target_chart;
+            layout.keys[t] = layout.chart_keys[static_cast<std::size_t>(target_chart)];
+            for (std::size_t i = 0; i < 3; ++i)
+            {
+               corners[3 * t + i].valid = false;
+            }
+         }
+         m.forNeighbours(
+            t,
+            [&](std::uint32_t other, std::uint32_t a, std::uint32_t b)
+            {
+               if (piece[other] == target)
+               {
+                  weld(m, corner_parent, t, other, edgeKey(a, b));
+               }
+            }
+         );
+      }
+      moved = true;
+   }
+   return moved;
+}
+
+/// every piece of a chart that stays apart from the rest becomes a chart of its own; charts left empty are dropped
+void separatePieces(const Mesher& m, ChartLayout& layout, std::vector<int>& corner_parent)
+{
+   const auto piece = pieces(m, layout, corner_parent);
+   std::map<int, int> number_of_piece;
+   ChartLayout separated{layout.chart, layout.keys, {}, {}};
+   for (std::uint32_t t = 0; t < m.triangle_count; ++t)
+   {
+      const auto [it, added] = number_of_piece.try_emplace(piece[t], static_cast<int>(separated.chart_keys.size()));
+      if (added)
+      {
+         separated.chart_keys.push_back(layout.chart_keys[static_cast<std::size_t>(layout.chart[t])]);
+         separated.turns.push_back(layout.turns[static_cast<std::size_t>(layout.chart[t])]);
+      }
+      separated.chart[t] = it->second;
+   }
+   layout = std::move(separated);
+}
+
 /// the turn of a part's seam (share of a full turn) where it is least seen; 0 keeps the shape's own seam
 float leastVisibleSeamTurn(const std::vector<std::uint32_t>& triangles, const Mesher& m, const AutoUnwrapSurface& surface)
 {
@@ -332,11 +523,33 @@ float leastVisibleSeamTurn(const std::vector<std::uint32_t>& triangles, const Me
    return (cost(best) < seam_gain * cost(0)) ? (static_cast<float>(best) / seam_candidates) : 0.0f;
 }
 
-/// a corner's coordinates for its triangle's chart, unwrapped next to the triangle's centre
+bool liesOn(const SurfaceCoordinateSample& s, const ChartKey& key)
+{
+   return (s.object_id == key.object) && (s.part == key.part);
+}
+
+/// the sample a triangle's corners are unwrapped next to: its centre, or a corner when only the corners lie on its part
+std::optional<const SurfaceCoordinateSample*> referenceSample(const AutoUnwrapSurface& surface, std::uint32_t t, const ChartKey& key)
+{
+   if (liesOn(surface.centres[t], key))
+   {
+      return &surface.centres[t];
+   }
+   for (std::size_t i = 0; i < 3; ++i)
+   {
+      if (liesOn(surface.corners[3 * t + i], key))
+      {
+         return &surface.corners[3 * t + i];
+      }
+   }
+   return std::nullopt;
+}
+
+/// a corner's coordinates for its triangle's chart, unwrapped next to the triangle's reference sample
 Corner cornerOf(const SurfaceCoordinateSample& centre, const SurfaceCoordinateSample& corner, const ChartKey& key, float turn)
 {
    Corner c;
-   if ((corner.object_id != key.object) || (corner.part != key.part))
+   if (!liesOn(corner, key))
    {
       return c;
    }
@@ -349,31 +562,106 @@ Corner cornerOf(const SurfaceCoordinateSample& centre, const SurfaceCoordinateSa
    return c;
 }
 
-/// the ends of a chart where its rows shrink towards a pole
+/// the ends of a chart where its rows shrink towards a pole, and the relief cuts that open them
 struct Cap
 {
    float ring = 0.0f;                                 //!< rows shorter than this belong to a cap
    float start = std::numeric_limits<float>::max();   //!< along before which the start cap lies
    float end = std::numeric_limits<float>::lowest();  //!< along after which the end cap lies
+   std::array<std::vector<float>, 2> cuts;            //!< the relief cuts' turns (after the seam's) in the start and end cap
 };
 
-bool inCap(const Cap& cap, const SurfaceCoordinateSample& s)
+/// 0 in the start cap, 1 in the end cap, -1 outside both
+int capEnd(const Cap& cap, const SurfaceCoordinateSample& s)
 {
-   return (s.ring < cap.ring) && ((s.along < cap.start) || (s.along > cap.end));
+   if (s.ring >= cap.ring)
+   {
+      return -1;
+   }
+   return (s.along < cap.start) ? 0 : ((s.along > cap.end) ? 1 : -1);
 }
 
 /// true between two neighbouring triangles of a cap that lie on either side of a relief cut
 bool reliefCut(const Cap& cap, const SurfaceCoordinateSample& a, const SurfaceCoordinateSample& b, float turn)
 {
-   if (!inCap(cap, a) || !inCap(cap, b))
+   const int end = capEnd(cap, a);
+   if ((end < 0) || (capEnd(cap, b) != end))
    {
       return false;
    }
    const float around_a = fract(a.around - turn);
    const float around_b = fract(b.around - turn);
    return std::ranges::any_of(
-      relief_turns, [&](float cut) { return (std::abs(around_a - around_b) < relief_turns[0]) && ((around_a < cut) != (around_b < cut)); }
+      cap.cuts[static_cast<std::size_t>(end)],
+      [&](float cut) { return (std::abs(around_a - around_b) < relief_turns[0]) && ((around_a < cut) != (around_b < cut)); }
    );
+}
+
+/// each cap's relief cuts, where they are seen least; none at an open end (no pole) or in a cap facing the front
+void chooseReliefCuts(
+   const std::vector<std::uint32_t>& triangles,
+   const Mesher& m,
+   const AutoUnwrapSurface& surface,
+   const ChartKey& key,
+   float turn,
+   Cap& cap
+)
+{
+   double chart_area = 0.0;
+   for (const auto t : triangles)
+   {
+      chart_area += m.areas[t];
+   }
+   for (int end = 0; end < 2; ++end)
+   {
+      float shortest_row = std::numeric_limits<float>::max();
+      double area = 0.0;
+      double facing_front = 0.0;
+      std::array<double, seam_candidates> seen{};
+      std::array<double, seam_candidates> weight{};
+      for (const auto t : triangles)
+      {
+         const auto& s = surface.centres[t];
+         if (!liesOn(s, key) || (capEnd(cap, s) != end))
+         {
+            continue;
+         }
+         shortest_row = std::min(shortest_row, s.ring);
+         area += m.areas[t];
+         facing_front -= m.areas[t] * s.normal.y;
+         for (int k = 0; k < seam_candidates; ++k)
+         {
+            if (circularDistance(fract(s.around - turn), static_cast<float>(k) / seam_candidates) < seam_band)
+            {
+               seen[static_cast<std::size_t>(k)] += m.areas[t] * visibility(s);
+               weight[static_cast<std::size_t>(k)] += m.areas[t];
+            }
+         }
+      }
+      const bool has_pole = (area > (min_cap_share * chart_area)) && (shortest_row < (pole_ring_share * cap.ring / relief_ring_share));
+      if (!has_pole || (facing_front > (front_cap_facing * area)))
+      {
+         continue;
+      }
+      for (const float centre : relief_turns)
+      {
+         int best = -1;
+         double best_cost = std::numeric_limits<double>::max();
+         for (int k = 0; k < seam_candidates; ++k)
+         {
+            const float candidate = static_cast<float>(k) / seam_candidates;
+            const double cost = (weight[static_cast<std::size_t>(k)] > 0.0)
+                                   ? (seen[static_cast<std::size_t>(k)] / weight[static_cast<std::size_t>(k)])
+                                   : best_cost;
+            if ((std::abs(candidate - centre) <= relief_freedom) && (cost < best_cost))
+            {
+               best_cost = cost;
+               best = k;
+            }
+         }
+         cap.cuts[static_cast<std::size_t>(end)].push_back((best >= 0) ? (static_cast<float>(best) / seam_candidates) : centre);
+      }
+   }
 }
 
 glm::vec2 projected(const glm::vec3& p, int direction)
@@ -512,7 +800,7 @@ autoUnwrap(const Mesh& mesh, const AutoUnwrapSurface& surface, const AutoUnwrapO
    }
    auto keys = triangleKeys(m, surface);
    int chart_count = 0;
-   const auto chart = connectedCharts(m, keys, chart_count);
+   auto chart = connectedCharts(m, keys, chart_count);
    std::vector<ChartKey> chart_keys(static_cast<std::size_t>(chart_count));
    std::vector<std::vector<std::uint32_t>> chart_triangles(static_cast<std::size_t>(chart_count));
    for (std::uint32_t t = 0; t < m.triangle_count; ++t)
@@ -536,25 +824,29 @@ autoUnwrap(const Mesh& mesh, const AutoUnwrapSurface& surface, const AutoUnwrapO
    for (std::uint32_t t = 0; t < m.triangle_count; ++t)
    {
       const auto& key = keys[t];
-      const auto& centre = surface.centres[t];
-      if ((key.part < 0) || (centre.object_id != key.object) || (centre.part != key.part))
+      const auto reference = referenceSample(surface, t, key);
+      if ((key.part < 0) || !reference)
       {
          continue;
       }
       for (int i = 0; i < 3; ++i)
       {
-         corners[3 * t + i] = cornerOf(centre, surface.corners[3 * t + i], key, turns[static_cast<std::size_t>(chart[t])]);
+         corners[3 * t + i] = cornerOf(**reference, surface.corners[3 * t + i], key, turns[static_cast<std::size_t>(chart[t])]);
       }
    }
 
    // a chart's caps, from each pole to the first row that is long enough, get relief cuts
    std::vector<Cap> caps(static_cast<std::size_t>(chart_count));
+   std::vector<std::pair<float, float>> along_range(caps.size(), {std::numeric_limits<float>::max(), std::numeric_limits<float>::lowest()});
    for (std::uint32_t t = 0; t < m.triangle_count; ++t)
    {
-      if (keys[t].part >= 0)
+      if ((keys[t].part >= 0) && liesOn(surface.centres[t], keys[t]))
       {
          auto& cap = caps[static_cast<std::size_t>(chart[t])];
          cap.ring = std::max(cap.ring, relief_ring_share * surface.centres[t].ring);
+         auto& [first, last] = along_range[static_cast<std::size_t>(chart[t])];
+         first = std::min(first, surface.centres[t].along);
+         last = std::max(last, surface.centres[t].along);
       }
    }
    for (std::uint32_t t = 0; t < m.triangle_count; ++t)
@@ -564,6 +856,17 @@ autoUnwrap(const Mesh& mesh, const AutoUnwrapSurface& surface, const AutoUnwrapO
       {
          cap.start = std::min(cap.start, surface.centres[t].along);
          cap.end = std::max(cap.end, surface.centres[t].along);
+      }
+   }
+   for (std::size_t c = 0; c < caps.size(); ++c)
+   {
+      // a cap that reached the far end of its chart would cut a piece off
+      const auto [first, last] = along_range[c];
+      caps[c].start = std::min(caps[c].start, first + max_cap_share * (last - first));
+      caps[c].end = std::max(caps[c].end, last - max_cap_share * (last - first));
+      if (chart_keys[c].part >= 0)
+      {
+         chooseReliefCuts(chart_triangles[c], m, surface, chart_keys[c], turns[c], caps[c]);
       }
    }
 
@@ -601,6 +904,18 @@ autoUnwrap(const Mesh& mesh, const AutoUnwrapSurface& surface, const AutoUnwrapO
          }
       }
    }
+
+   // pieces the cuts cut off join their neighbours or become charts of their own
+   ChartLayout layout{std::move(chart), std::move(keys), std::move(chart_keys), std::move(turns)};
+   for (int round = 0; (round < piece_rounds) && mergeSmallPieces(m, layout, parent, corners); ++round)
+   {
+   }
+   separatePieces(m, layout, parent);
+   chart = std::move(layout.chart);
+   keys = std::move(layout.keys);
+   chart_keys = std::move(layout.chart_keys);
+   turns = std::move(layout.turns);
+   chart_count = static_cast<int>(chart_keys.size());
 
    AutoUnwrapResult result;
    auto& out = result.mesh;

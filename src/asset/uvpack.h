@@ -13,7 +13,8 @@ struct UvPackOptions
    int padding = 4;        //!< pixels kept free around each chart, so baked colours can bleed over its edges
 };
 
-/// \brief a chart's place in the texture, in pixels, its padding included.
+/// \brief the rectangle round a chart's texels in the texture, in pixels, its padding included. Charts nest, so the
+/// rectangles of two charts may overlap while their texels do not.
 struct UvPackedRect
 {
    glm::ivec2 min{0};
@@ -31,9 +32,10 @@ struct UvPacking
 /// \brief a chart that is left out of the packing (its coordinates are set some other way).
 constexpr std::uint32_t unpacked_chart = UINT32_MAX;
 
-/// \brief packs charts into the unit square without overlap: every chart is turned to its smallest bounding rectangle,
-/// the rectangles are placed largest first by MaxRects (best short side fit, turned by 90 degrees where that fits
-/// better), and the scale is the largest one at which all of them fit, found by bisection.
+/// \brief packs charts into the unit square without overlap: every chart is turned to its smallest bounding rectangle
+/// and rastered into a mask of the texels it touches, grown by the padding; the masks are placed largest first at the
+/// lowest free spot of the texture, each in the best of four quarter turns, so small charts fill the gaps and holes of
+/// large ones. The scale is the largest one at which all of them fit, found by bisection; no texel is claimed twice.
 ///
 /// uvs come in millimetres of the surface (any rigid placement per chart) and leave in 0..1; vertex_chart gives each
 /// vertex's chart, or unpacked_chart. indices are the triangles (three per triangle), used to measure the fill.

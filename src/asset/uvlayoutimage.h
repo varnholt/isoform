@@ -6,7 +6,7 @@
 
 /// \brief draws the charts of an Auto Unwrap as they lie in the texture, \p size pixels square, each triangle coloured
 /// by its stretch like the viewport's surface checker: green is true to size, red stretched, blue squeezed; chart
-/// edges are drawn dark.
+/// outlines are drawn dark.
 BakedImage drawUvLayout(const AutoUnwrapResult& result, int size);
 
 #endif  // UVLAYOUTIMAGE_H

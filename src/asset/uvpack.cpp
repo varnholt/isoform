@@ -1,33 +1,16 @@
 #include "asset/uvpack.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <glm/geometric.hpp>
+#include <glm/gtc/constants.hpp>
 #include <limits>
 
 namespace
 {
-// halving the scale range this often leaves it closer than a thousandth of a pixel per chart side
-constexpr int scale_bisection_steps = 24;
-
-struct Rect
-{
-   int x = 0;
-   int y = 0;
-   int width = 0;
-   int height = 0;
-};
-
-bool contains(const Rect& outer, const Rect& inner)
-{
-   return (inner.x >= outer.x) && (inner.y >= outer.y) && ((inner.x + inner.width) <= (outer.x + outer.width)) &&
-          ((inner.y + inner.height) <= (outer.y + outer.height));
-}
-
-bool overlaps(const Rect& a, const Rect& b)
-{
-   return (a.x < (b.x + b.width)) && (b.x < (a.x + a.width)) && (a.y < (b.y + b.height)) && (b.y < (a.y + a.height));
-}
+// halving the scale range this often leaves it within a ten-thousandth of the best scale
+constexpr int scale_bisection_steps = 14;
 
 float cross(const glm::vec2& o, const glm::vec2& a, const glm::vec2& b)
 {
@@ -103,123 +86,282 @@ struct Chart
 {
    std::vector<std::uint32_t> vertices;
    std::vector<glm::vec2> points;
+   std::vector<std::uint32_t> triangles;  //!< three indices into points each
    glm::vec2 size{0.0f};
+};
+
+// the turns a chart is tried in: quarter turns (eighth turns packed no better)
+constexpr int orientation_count = 4;
+
+/// a chart's points turned by steps of a 1 / orientation_count turn, moved to start at 0
+struct Orientation
+{
+   std::vector<glm::vec2> points;
+   glm::vec2 size{0.0f};
+};
+
+Orientation oriented(const Chart& chart, int steps)
+{
+   const float angle = glm::two_pi<float>() * static_cast<float>(steps) / orientation_count;
+   const glm::vec2 u(std::cos(angle), std::sin(angle));
+   const glm::vec2 w(-u.y, u.x);
+   Orientation result;
+   glm::vec2 low(std::numeric_limits<float>::max());
+   for (const auto& p : chart.points)
+   {
+      result.points.emplace_back(glm::dot(p, u), glm::dot(p, w));
+      low = glm::min(low, result.points.back());
+   }
+   for (auto& p : result.points)
+   {
+      p -= low;
+      result.size = glm::max(result.size, p);
+   }
+   return result;
+}
+
+/// a run of claimed texels in one row, from first to last (exclusive)
+struct Span
+{
+   int first = 0;
+   int last = 0;
+};
+
+/// the texels a chart claims at one scale and turn, grown by the padding, as runs per row
+struct Mask
+{
+   int width = 0;
+   int height = 0;
+   std::vector<std::vector<Span>> rows;
+};
+
+/// how far a texel's centre may lie outside a triangle while the texel still touches it (half its diagonal)
+constexpr float texel_reach = 0.7072f;
+
+Mask rasterMask(const Chart& chart, const Orientation& orientation, float scale, int padding)
+{
+   const glm::ivec2 inner = glm::ivec2(glm::ceil(orientation.size * scale)) + glm::ivec2(1);
+   Mask mask{inner.x + 2 * padding, inner.y + 2 * padding, {}};
+   std::vector<std::uint8_t> covered(static_cast<std::size_t>(mask.width) * mask.height, 0);
+   const glm::vec2 offset(static_cast<float>(padding));
+   for (std::size_t i = 0; (i + 2) < chart.triangles.size(); i += 3)
+   {
+      std::array<glm::vec2, 3> c{};
+      for (std::size_t k = 0; k < 3; ++k)
+      {
+         c[k] = offset + scale * orientation.points[chart.triangles[i + k]];
+      }
+      const float orientation = (cross(c[0], c[1], c[2]) < 0.0f) ? -1.0f : 1.0f;
+      const glm::ivec2 low = glm::max(glm::ivec2(glm::floor(glm::min(c[0], glm::min(c[1], c[2])) - texel_reach)), glm::ivec2(0));
+      const glm::ivec2 high =
+         glm::min(glm::ivec2(glm::floor(glm::max(c[0], glm::max(c[1], c[2])) + texel_reach)), glm::ivec2(mask.width - 1, mask.height - 1));
+      for (int y = low.y; y <= high.y; ++y)
+      {
+         for (int x = low.x; x <= high.x; ++x)
+         {
+            const glm::vec2 p(static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f);
+            bool inside = true;
+            for (std::size_t k = 0; (k < 3) && inside; ++k)
+            {
+               const glm::vec2& a = c[k];
+               const glm::vec2& b = c[(k + 1) % 3];
+               const float length = glm::length(b - a);
+               inside = (length <= 0.0f) || ((orientation * cross(a, b, p) / length) >= -texel_reach);
+            }
+            if (inside)
+            {
+               covered[static_cast<std::size_t>(y) * mask.width + x] = 1;
+            }
+         }
+      }
+   }
+   // grow by the padding: a texel within padding texels (along both axes) of a covered one is claimed too
+   const auto grow = [&](int count, int stride, int lines, int line_stride)
+   {
+      for (int line = 0; line < lines; ++line)
+      {
+         std::vector<std::uint8_t> source(static_cast<std::size_t>(count));
+         for (int i = 0; i < count; ++i)
+         {
+            source[static_cast<std::size_t>(i)] =
+               covered[static_cast<std::size_t>(line) * line_stride + static_cast<std::size_t>(i) * stride];
+         }
+         for (int i = 0; i < count; ++i)
+         {
+            std::uint8_t claimed = 0;
+            for (int j = std::max(0, i - padding); (j <= std::min(count - 1, i + padding)) && (claimed == 0); ++j)
+            {
+               claimed = source[static_cast<std::size_t>(j)];
+            }
+            covered[static_cast<std::size_t>(line) * line_stride + static_cast<std::size_t>(i) * stride] = claimed;
+         }
+      }
+   };
+   grow(mask.width, 1, mask.height, mask.width);
+   grow(mask.height, mask.width, mask.width, 1);
+   mask.rows.resize(static_cast<std::size_t>(mask.height));
+   for (int y = 0; y < mask.height; ++y)
+   {
+      for (int x = 0; x < mask.width; ++x)
+      {
+         if (covered[static_cast<std::size_t>(y) * mask.width + x] == 0)
+         {
+            continue;
+         }
+         auto& row = mask.rows[static_cast<std::size_t>(y)];
+         if (!row.empty() && (row.back().last == x))
+         {
+            ++row.back().last;
+         }
+         else
+         {
+            row.push_back({x, x + 1});
+         }
+      }
+   }
+   return mask;
+}
+
+/// the texture's claimed texels; for each texel, the next claimed and the next free one in its row answer "does this
+/// run fit here, and if not, how far must it move" in one step
+class Occupancy
+{
+public:
+   explicit Occupancy(int side)
+       : _side(side), _claimed(static_cast<std::size_t>(side) * side, 0), _next_claimed(_claimed.size()), _next_free(_claimed.size())
+   {
+      for (int y = 0; y < side; ++y)
+      {
+         updateRow(y);
+      }
+   }
+
+   /// the leftmost x at or after x where the mask fits on row y, or nothing
+   std::optional<int> fitInRow(const Mask& mask, int x, int y) const
+   {
+      int colliding_row = 0;
+      while ((x + mask.width) <= _side)
+      {
+         const int moved = firstMove(mask, x, y, colliding_row);
+         if (moved == x)
+         {
+            return x;
+         }
+         x = moved;
+      }
+      return std::nullopt;
+   }
+
+   void claim(const Mask& mask, int x, int y)
+   {
+      for (int r = 0; r < mask.height; ++r)
+      {
+         for (const auto& span : mask.rows[static_cast<std::size_t>(r)])
+         {
+            std::fill_n(&_claimed[index(x + span.first, y + r)], span.last - span.first, std::uint8_t{1});
+         }
+         updateRow(y + r);
+      }
+   }
+
+private:
+   std::size_t index(int x, int y) const
+   {
+      return static_cast<std::size_t>(y) * _side + x;
+   }
+
+   /// x when the mask fits there, else the next x where the first run that collides is past what it hit; the rows are
+   /// tried from the one that collided last, which mostly collides again
+   int firstMove(const Mask& mask, int x, int y, int& colliding_row) const
+   {
+      for (int i = 0; i < mask.height; ++i)
+      {
+         const int r = (colliding_row + i) % mask.height;
+         for (const auto& span : mask.rows[static_cast<std::size_t>(r)])
+         {
+            const int hit = _next_claimed[index(x + span.first, y + r)];
+            if (hit < (x + span.last))
+            {
+               colliding_row = r;
+               return _next_free[index(hit, y + r)] - span.first;
+            }
+         }
+      }
+      return x;
+   }
+
+   void updateRow(int y)
+   {
+      int next_claimed = _side;
+      int next_free = _side;
+      for (int x = _side - 1; x >= 0; --x)
+      {
+         if (_claimed[index(x, y)] != 0)
+         {
+            next_claimed = x;
+         }
+         else
+         {
+            next_free = x;
+         }
+         _next_claimed[index(x, y)] = next_claimed;
+         _next_free[index(x, y)] = next_free;
+      }
+   }
+
+   int _side = 0;
+   std::vector<std::uint8_t> _claimed;
+   std::vector<int> _next_claimed;
+   std::vector<int> _next_free;
 };
 
 struct Placement
 {
-   Rect rect;  //!< padding included
-   bool turned = false;
+   glm::ivec2 corner{0};  //!< the mask's lowest texel, padding included
+   glm::ivec2 size{0};
+   int orientation = 0;
 };
 
-/// MaxRects with the best short side fit rule (Jylänki, "A Thousand Ways to Pack the Bin")
-class MaxRects
+/// places the charts' masks in order, each at the lowest free spot, then the leftmost, in the turn that ends lowest
+std::optional<std::vector<Placement>> placeAll(
+   const std::vector<Chart>& charts,
+   const std::vector<std::array<Orientation, orientation_count>>& orientations,
+   const std::vector<std::size_t>& order,
+   float scale,
+   const UvPackOptions& options
+)
 {
-public:
-   explicit MaxRects(int side) : _free{{0, 0, side, side}}
-   {
-   }
-
-   std::optional<Placement> place(int width, int height)
-   {
-      std::optional<Placement> best;
-      int best_short = std::numeric_limits<int>::max();
-      int best_long = std::numeric_limits<int>::max();
-      for (const auto& space : _free)
-      {
-         for (const bool turned : {false, true})
-         {
-            const int w = turned ? height : width;
-            const int h = turned ? width : height;
-            if ((w > space.width) || (h > space.height))
-            {
-               continue;
-            }
-            const int left_x = space.width - w;
-            const int left_y = space.height - h;
-            const int short_side = std::min(left_x, left_y);
-            const int long_side = std::max(left_x, left_y);
-            if ((short_side < best_short) || ((short_side == best_short) && (long_side < best_long)))
-            {
-               best_short = short_side;
-               best_long = long_side;
-               best = Placement{{space.x, space.y, w, h}, turned};
-            }
-         }
-      }
-      if (best)
-      {
-         occupy(best->rect);
-      }
-      return best;
-   }
-
-private:
-   void occupy(const Rect& used)
-   {
-      std::vector<Rect> next;
-      for (const auto& space : _free)
-      {
-         if (!overlaps(space, used))
-         {
-            next.push_back(space);
-            continue;
-         }
-         if (used.x > space.x)
-         {
-            next.push_back({space.x, space.y, used.x - space.x, space.height});
-         }
-         if ((used.x + used.width) < (space.x + space.width))
-         {
-            next.push_back({used.x + used.width, space.y, space.x + space.width - used.x - used.width, space.height});
-         }
-         if (used.y > space.y)
-         {
-            next.push_back({space.x, space.y, space.width, used.y - space.y});
-         }
-         if ((used.y + used.height) < (space.y + space.height))
-         {
-            next.push_back({space.x, used.y + used.height, space.width, space.y + space.height - used.y - used.height});
-         }
-      }
-      // spaces inside other spaces add nothing
-      _free.clear();
-      for (std::size_t i = 0; i < next.size(); ++i)
-      {
-         bool inside = false;
-         for (std::size_t j = 0; (j < next.size()) && !inside; ++j)
-         {
-            inside = (i != j) && contains(next[j], next[i]) && (!contains(next[i], next[j]) || (j < i));
-         }
-         if (!inside)
-         {
-            _free.push_back(next[i]);
-         }
-      }
-   }
-
-   std::vector<Rect> _free;
-};
-
-glm::ivec2 paddedSize(const Chart& chart, float scale, int padding)
-{
-   return glm::ivec2(glm::ceil(chart.size * scale)) + glm::ivec2(2 * padding);
-}
-
-std::optional<std::vector<Placement>>
-placeAll(const std::vector<Chart>& charts, const std::vector<std::size_t>& order, float scale, const UvPackOptions& options)
-{
-   MaxRects bin(options.resolution);
+   Occupancy occupancy(options.resolution);
    std::vector<Placement> placements(charts.size());
    for (const auto index : order)
    {
-      const auto size = paddedSize(charts[index], scale, options.padding);
-      const auto placed = bin.place(size.x, size.y);
-      if (!placed)
+      std::array<Mask, orientation_count> masks;
+      for (int q = 0; q < orientation_count; ++q)
+      {
+         masks[static_cast<std::size_t>(q)] =
+            rasterMask(charts[index], orientations[index][static_cast<std::size_t>(q)], scale, options.padding);
+      }
+      // the turn whose top edge ends lowest keeps the packed charts low and even
+      std::optional<Placement> best;
+      for (int q = 0; q < orientation_count; ++q)
+      {
+         const auto& mask = masks[static_cast<std::size_t>(q)];
+         const int best_top = best ? (best->corner.y + best->size.y) : (options.resolution + 1);
+         for (int y = 0; (y + mask.height) < best_top; ++y)
+         {
+            if (const auto x = occupancy.fitInRow(mask, 0, y))
+            {
+               best = Placement{{*x, y}, {mask.width, mask.height}, q};
+               break;
+            }
+         }
+      }
+      if (!best)
       {
          return std::nullopt;
       }
-      placements[index] = *placed;
+      occupancy.claim(masks[static_cast<std::size_t>(best->orientation)], best->corner.x, best->corner.y);
+      placements[index] = *best;
    }
    return placements;
 }
@@ -241,8 +383,29 @@ std::optional<UvPacking> packCharts(
          charts[vertex_chart[v]].vertices.push_back(v);
       }
    }
-   std::vector<std::size_t> order;
+   std::vector<std::uint32_t> local(uvs.size());
+   for (const auto& chart : charts)
+   {
+      for (std::uint32_t i = 0; i < chart.vertices.size(); ++i)
+      {
+         local[chart.vertices[i]] = i;
+      }
+   }
    double chart_area = 0.0;
+   for (std::size_t i = 0; (i + 2) < indices.size(); i += 3)
+   {
+      const auto c = vertex_chart[indices[i]];
+      if (c == unpacked_chart)
+      {
+         continue;
+      }
+      for (std::size_t k = 0; k < 3; ++k)
+      {
+         charts[c].triangles.push_back(local[indices[i + k]]);
+      }
+      chart_area += 0.5 * std::abs(static_cast<double>(cross(uvs[indices[i]], uvs[indices[i + 1]], uvs[indices[i + 2]])));
+   }
+   std::vector<std::size_t> order;
    for (std::size_t c = 0; c < charts.size(); ++c)
    {
       auto& chart = charts[c];
@@ -268,7 +431,6 @@ std::optional<UvPacking> packCharts(
          p -= low;
          chart.size = glm::max(chart.size, p);
       }
-      chart_area += static_cast<double>(chart.size.x) * chart.size.y;
       order.push_back(c);
    }
    UvPacking packing;
@@ -277,16 +439,24 @@ std::optional<UvPacking> packCharts(
    {
       return packing;
    }
-   // largest first, the order MaxRects packs best in
+   std::vector<std::array<Orientation, orientation_count>> orientations(charts.size());
+   for (const auto c : order)
+   {
+      for (int q = 0; q < orientation_count; ++q)
+      {
+         orientations[c][static_cast<std::size_t>(q)] = oriented(charts[c], q);
+      }
+   }
+   // largest first: the small ones fill the gaps the large ones leave
    std::ranges::stable_sort(
       order, [&](std::size_t a, std::size_t b) { return (charts[a].size.x * charts[a].size.y) > (charts[b].size.x * charts[b].size.y); }
    );
 
-   // the charts' rectangles cannot cover more than the texture, which bounds the scale from above
+   // the charts cannot cover more than the texture, which bounds the scale from above
    const auto side = static_cast<float>(options.resolution);
    float high = side / static_cast<float>(std::sqrt(std::max(chart_area, 1e-12)));
    float low = 0.0f;
-   std::optional<std::vector<Placement>> placements = placeAll(charts, order, high, options);
+   std::optional<std::vector<Placement>> placements = placeAll(charts, orientations, order, high, options);
    if (placements)
    {
       low = high;
@@ -294,7 +464,7 @@ std::optional<UvPacking> packCharts(
    for (int step = 0; (step < scale_bisection_steps) && (low < high); ++step)
    {
       const float middle = 0.5f * (low + high);
-      if (auto tried = placeAll(charts, order, middle, options))
+      if (auto tried = placeAll(charts, orientations, order, middle, options))
       {
          low = middle;
          placements = std::move(tried);
@@ -314,17 +484,11 @@ std::optional<UvPacking> packCharts(
    {
       const auto& chart = charts[c];
       const auto& placement = (*placements)[c];
-      packing.rects[c] = UvPackedRect{
-         {placement.rect.x, placement.rect.y}, {placement.rect.x + placement.rect.width, placement.rect.y + placement.rect.height}
-      };
-      const glm::vec2 corner(
-         static_cast<float>(placement.rect.x + options.padding), static_cast<float>(placement.rect.y + options.padding)
-      );
+      packing.rects[c] = UvPackedRect{placement.corner, placement.corner + placement.size};
+      const glm::vec2 corner = glm::vec2(placement.corner + glm::ivec2(options.padding));
       for (std::size_t i = 0; i < chart.vertices.size(); ++i)
       {
-         const auto& p = chart.points[i];
-         const glm::vec2 placed = placement.turned ? glm::vec2(p.y, chart.size.x - p.x) : p;
-         uvs[chart.vertices[i]] = (corner + placed * low) / side;
+         uvs[chart.vertices[i]] = (corner + orientations[c][static_cast<std::size_t>(placement.orientation)].points[i] * low) / side;
       }
    }
    for (std::size_t i = 0; (i + 2) < indices.size(); i += 3)

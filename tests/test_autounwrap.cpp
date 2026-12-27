@@ -1,5 +1,6 @@
 #include <glm/gtc/constants.hpp>
 
+#include <algorithm>
 #include <cmath>
 
 #include "asset/autounwrap.h"
@@ -81,14 +82,45 @@ std::expected<AutoUnwrapResult, std::string> unwrapTwoBalls(bool share_mirrored)
    return autoUnwrap(mesh, surface, AutoUnwrapOptions{.pack = {.resolution = 256, .padding = 3}, .share_mirrored = share_mirrored});
 }
 
-bool rectsOverlap(const UvPackedRect& a, const UvPackedRect& b)
+/// the chart owning each texel once every chart's triangles are grown by the padding; -2 where two charts meet
+std::vector<int> texelOwners(const AutoUnwrapResult& result, int size, int padding)
 {
-   return (a.min.x < b.max.x) && (b.min.x < a.max.x) && (a.min.y < b.max.y) && (b.min.y < a.max.y);
+   std::vector<int> owner(static_cast<std::size_t>(size) * size, -1);
+   const auto& mesh = result.mesh;
+   for (std::size_t t = 0; (3 * t + 2) < mesh.indices.size(); ++t)
+   {
+      const glm::vec2 a = mesh.uvs[mesh.indices[3 * t]] * static_cast<float>(size);
+      const glm::vec2 b = mesh.uvs[mesh.indices[3 * t + 1]] * static_cast<float>(size);
+      const glm::vec2 c = mesh.uvs[mesh.indices[3 * t + 2]] * static_cast<float>(size);
+      const glm::ivec2 low = glm::max(glm::ivec2(glm::floor(glm::min(a, glm::min(b, c)))) - padding, glm::ivec2(0));
+      const glm::ivec2 high = glm::min(glm::ivec2(glm::floor(glm::max(a, glm::max(b, c)))) + padding, glm::ivec2(size - 1));
+      const int chart = static_cast<int>(mesh.chart[t]);
+      for (int y = low.y; y <= high.y; ++y)
+      {
+         for (int x = low.x; x <= high.x; ++x)
+         {
+            // a texel whose centre lies within the padding of the triangle (measured at its corners and edges' midpoints)
+            const glm::vec2 p(static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f);
+            bool near = false;
+            for (const auto& q : {a, b, c, (a + b) * 0.5f, (b + c) * 0.5f, (c + a) * 0.5f, (a + b + c) / 3.0f})
+            {
+               near = near || (glm::length(p - q) <= static_cast<float>(padding));
+            }
+            if (!near)
+            {
+               continue;
+            }
+            auto& texel = owner[static_cast<std::size_t>(y) * size + x];
+            texel = ((texel == -1) || (texel == chart)) ? chart : -2;
+         }
+      }
+   }
+   return owner;
 }
 }  // namespace
 
-// Baked textures only work when no texel belongs to two places: charts with their padding never overlap and stay inside
-// the texture, and a ball opened along its seam lies flat without visible stretch.
+// Baked textures only work when no texel belongs to two places: charts grown by their padding never share a texel and
+// stay inside the texture, and a ball opened along its seam lies flat without visible stretch.
 TEST_CASE(auto_unwrap_charts_keep_apart_inside_the_texture)
 {
    const auto result = unwrapTwoBalls(false);
@@ -103,16 +135,9 @@ TEST_CASE(auto_unwrap_charts_keep_apart_inside_the_texture)
    {
       CHECK((uv.x >= 0.0f) && (uv.x <= 1.0f) && (uv.y >= 0.0f) && (uv.y <= 1.0f));
    }
-   for (std::size_t v = 0; v < result->mesh.uvs.size(); ++v)
-   {
-      // every vertex lies inside its own chart's rectangle, so rectangles apart means charts apart
-      const auto t = std::find(result->mesh.indices.begin(), result->mesh.indices.end(), v) - result->mesh.indices.begin();
-      const auto& rect = result->rects[result->mesh.chart[static_cast<std::size_t>(t) / 3]];
-      const glm::vec2 texel = result->mesh.uvs[v] * 256.0f;
-      CHECK((texel.x >= static_cast<float>(rect.min.x + 3)) && (texel.x <= static_cast<float>(rect.max.x - 3)));
-      CHECK((texel.y >= static_cast<float>(rect.min.y + 3)) && (texel.y <= static_cast<float>(rect.max.y - 3)));
-   }
-   CHECK(!rectsOverlap(result->rects[0], result->rects[1]));
+   // padding 3 on each chart: charts grown by their padding claim no texel twice
+   const auto owners = texelOwners(*result, 256, 3);
+   CHECK(std::ranges::count(owners, -2) == 0);
    for (const auto& chart : result->charts)
    {
       CHECK(chart.stretch < 1.2f);

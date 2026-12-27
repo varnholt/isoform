@@ -4,6 +4,7 @@
 #include <cmath>
 #include <glm/common.hpp>
 #include <map>
+#include <vector>
 
 namespace
 {
@@ -12,6 +13,8 @@ const glm::vec3 edge_color(0.05f, 0.05f, 0.06f);
 // log2 of the scale change that shows full red (half size) or blue (double size), as CHECK_STRETCH_RED in
 // shaders/viewport.glsl
 constexpr float full_stretch = 1.0f;
+// how far (pixels) beside an edge's middle the image is looked at to tell an outline from a closed cut
+constexpr float outline_probe = 1.5f;
 
 /// the heat maps' ramp (heatColor() in shaders/viewport.glsl): blue at 0 over green and yellow to red at 1
 glm::vec3 heat(float x)
@@ -41,7 +44,14 @@ float cross(const glm::vec2& a, const glm::vec2& b, const glm::vec2& p)
    return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
 }
 
-void fillTriangle(BakedImage& image, const glm::vec2& a, const glm::vec2& b, const glm::vec2& c, const glm::vec3& color)
+void fillTriangle(
+   BakedImage& image,
+   std::vector<bool>& covered,
+   const glm::vec2& a,
+   const glm::vec2& b,
+   const glm::vec2& c,
+   const glm::vec3& color
+)
 {
    const glm::ivec2 low = glm::max(glm::ivec2(glm::floor(glm::min(a, glm::min(b, c)))), glm::ivec2(0));
    const glm::ivec2 high = glm::min(glm::ivec2(glm::ceil(glm::max(a, glm::max(b, c)))), glm::ivec2(image.size - 1));
@@ -59,9 +69,30 @@ void fillTriangle(BakedImage& image, const glm::vec2& a, const glm::vec2& b, con
          if ((w0 >= 0.0f) && (w1 >= 0.0f) && (w2 >= 0.0f))
          {
             put(image, x, y, color);
+            covered[static_cast<std::size_t>(y) * image.size + x] = true;
          }
       }
    }
+}
+
+bool isCovered(const BakedImage& image, const std::vector<bool>& covered, const glm::vec2& p)
+{
+   const glm::ivec2 texel(glm::floor(p));
+   return (texel.x >= 0) && (texel.y >= 0) && (texel.x < image.size) && (texel.y < image.size) &&
+          covered[static_cast<std::size_t>(texel.y) * image.size + texel.x];
+}
+
+/// true for a chart edge with the chart on one side only; a cut whose sides still lie together is no outline
+bool isOutline(const BakedImage& image, const std::vector<bool>& covered, const glm::vec2& a, const glm::vec2& b)
+{
+   const float length = glm::length(b - a);
+   if (length <= 0.0f)
+   {
+      return false;
+   }
+   const glm::vec2 side = outline_probe * glm::vec2(a.y - b.y, b.x - a.x) / length;
+   const glm::vec2 middle = 0.5f * (a + b);
+   return !isCovered(image, covered, middle + side) || !isCovered(image, covered, middle - side);
 }
 
 void drawLine(BakedImage& image, const glm::vec2& a, const glm::vec2& b, const glm::vec3& color)
@@ -87,6 +118,7 @@ BakedImage drawUvLayout(const AutoUnwrapResult& result, int size)
          put(image, x, y, background);
       }
    }
+   std::vector<bool> covered(static_cast<std::size_t>(size) * size, false);
    const auto& mesh = result.mesh;
    const auto pixel = [&](std::uint32_t v) { return mesh.uvs[v] * static_cast<float>(size); };
    std::map<std::pair<std::uint32_t, std::uint32_t>, int> edge_uses;
@@ -95,7 +127,9 @@ BakedImage drawUvLayout(const AutoUnwrapResult& result, int size)
       const auto* i = &mesh.indices[3 * t];
       const float stretch = (t < result.triangle_stretch.size()) ? result.triangle_stretch[t] : 0.0f;
       // below 0 the texture is stretched (fewer texels per mm): red, as the surface checker shows it
-      fillTriangle(image, pixel(i[0]), pixel(i[1]), pixel(i[2]), heat(0.5f - 0.5f * std::clamp(stretch / full_stretch, -1.0f, 1.0f)));
+      fillTriangle(
+         image, covered, pixel(i[0]), pixel(i[1]), pixel(i[2]), heat(0.5f - 0.5f * std::clamp(stretch / full_stretch, -1.0f, 1.0f))
+      );
       for (int k = 0; k < 3; ++k)
       {
          const auto a = i[k];
@@ -105,7 +139,7 @@ BakedImage drawUvLayout(const AutoUnwrapResult& result, int size)
    }
    for (const auto& [edge, uses] : edge_uses)
    {
-      if (uses == 1)
+      if ((uses == 1) && isOutline(image, covered, pixel(edge.first), pixel(edge.second)))
       {
          drawLine(image, pixel(edge.first), pixel(edge.second), edge_color);
       }
