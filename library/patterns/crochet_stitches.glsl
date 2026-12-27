@@ -70,7 +70,7 @@ float crochetRow(float u, float y, float row, float count, float width, float ro
    float column = min(floor(u), stitches - 1.0);
    float up = y / row_height;
    // the roll of the row, low in the groove to the next row
-   float height = 0.26 + 0.12 * crochetRidge(up);
+   float height = 0.2 + 0.3 * crochetRidge(up);
    // every stitch leans the same way, a little more or less from row to row
    float notch = 0.0;
    float row_lean = 0.24 + 0.04 * (surfaceHash(vec3(row, 1.3, 7.1)) - 0.5);
@@ -104,16 +104,16 @@ float crochetRow(float u, float y, float row, float count, float width, float ro
       float top_x = 0.5 + 0.5 * lean;
       float left = crochetLeg(point * scale, (bottom - vec2(0.05, 0.0)) * scale, vec2(top_x - spread, 1.03) * scale, half_width, twist_amount);
       float right = crochetLeg(point * scale, (bottom + vec2(0.05, 0.0)) * scale, vec2(top_x + spread, 1.03) * scale, half_width, twist_amount);
-      float roll = 0.8 + 0.2 * crochetRidge(up);
+      float roll = 0.6 + 0.4 * crochetRidge(up);
       // two round strands side by side meet in a crease, so each leg keeps its own shading
       float legs = max(left, right);
-      height = crochetCrease(height, (0.28 + 0.72 * fullness * legs) * roll);
+      height = crochetCrease(height, (0.36 + 0.64 * fullness * legs) * roll);
       // the notch: the narrow slit between the two legs, open at the top, closed where they meet at the bottom
       float slit_x = (point.x - mix(bottom.x, top_x, clamp(up, 0.0, 1.0))) * width;
       float slit = exp(-slit_x * slit_x / (0.01 * width * width)) * smoothstep(0.2, 0.65, up) * (1.0 - smoothstep(0.9, 1.0, up));
       notch = max(notch, slit);
    }
-   height *= 1.0 - 0.3 * notch;
+   height *= 1.0 - 0.18 * notch;
    // the small dark hole between the bottoms of two Vs, where the hook went into the row below
    vec2 hole = vec2(fract(u + 0.5 * row_lean + 0.5) - 0.5, up - 0.12) * vec2(width, row_height);
    height *= 1.0 - 0.7 * exp(-dot(hole, hole) / (0.024 * width * width));
