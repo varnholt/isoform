@@ -63,6 +63,8 @@ constexpr float max_cap_share = 0.45f;
 constexpr float front_cap_facing = 0.25f;
 // a part that lies as a disc round its front pole opens its back pole with cuts at these turns
 constexpr std::array<float, 4> petal_turns{0.125f, 0.375f, 0.625f, 0.875f};
+// a far pole closer to the chart's border than this share of its cap's depth is sunk into the part beside it
+constexpr float sunk_pole_share = 0.25f;
 // a part that lies as a disc round its front pole and sits on another part with an open rim (the muzzle on the head)
 // gets this many darts from the rim, this far apart (turns) round the least seen side, each reaching this share of the
 // way to the front
@@ -1197,6 +1199,35 @@ autoUnwrap(const Mesh& mesh, const AutoUnwrapSurface& surface, const AutoUnwrapO
          Cap petals = caps[c];
          petals.cuts[1 - far_end].clear();
          petals.cuts[far_end] = {petal_turns.begin(), petal_turns.end()};
+         // a pole sunk into the part the chart grows from (the back of an ear in the head) lies at the chart's border:
+         // one slit from the border through it opens the chart; petals there would run side by side and cut slivers
+         const auto pole = ends[far_end].vertices.front();
+         std::vector<std::uint32_t> border;
+         std::vector<bool> blocked(start.mesh.vertices.size());
+         for (std::uint32_t v = 0; v < start.mesh.vertices.size(); ++v)
+         {
+            blocked[v] = start.mesh.loop[v] >= 0;
+            if (blocked[v])
+            {
+               border.push_back(v);
+            }
+         }
+         const float cap_depth = std::abs(start.mesh.along[pole] - ((far_end == 0) ? caps[c].start : caps[c].end));
+         if (!border.empty() && (distancesFrom(m, start.mesh, border)[pole] < (sunk_pole_share * cap_depth)))
+         {
+            petals.cuts[far_end].resize(1);
+            if (!blocked[pole])
+            {
+               addCut(
+                  start.mesh,
+                  cutPath(
+                     m, start.mesh, {pole}, blocked, [&](std::uint32_t v) { return start.mesh.loop[v] >= 0; }, petal_turns.front()
+                  ),
+                  blocked,
+                  cuts
+               );
+            }
+         }
          cutChart(m, start.mesh, ends, petals, false, cuts);
       }
       // a disc whose far end is an open rim (the muzzle on the head) gets darts from the rim inward where it is seen
