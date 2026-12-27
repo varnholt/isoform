@@ -331,10 +331,10 @@ TEST_CASE(shaderGeneratorGivesRowPatternsHowTheShapeIsBuilt)
    CHECK(contains(code.code, "noSurfaceCoordinates()"));
    dumpForValidation("surface_coordinates_live.frag", code.code + "\n" + embeddedText("shaders/shading.glsl"));
 
-   // a sphere whose material does not read them is drawn as before: its coordinates are never worked out
+   // a scene where nothing reads them gets the code it had before the coordinates existed: none of it is written
    Scene plain;
    plain.find(addShape(plain, library, "sphere", "union"))->material = {basicMaterial(library, glm::vec3(0.5f), 0.5f, 0.0f)};
-   CHECK(sphere_coordinates(generateSceneCode(plain, library, ParameterBinding::Baked).code) == 0);
+   CHECK(!contains(generateSceneCode(plain, library, ParameterBinding::Baked).code, "SurfaceCoordinates"));
 
    // a posed Skeleton gives its coordinates from the ball list written with each link's place in its part
    Scene toy;
