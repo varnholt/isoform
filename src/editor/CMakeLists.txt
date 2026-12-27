@@ -66,7 +66,8 @@ foreach(module asset plugins)
     endif()
 endforeach()
 # PUBLIC: retopologypanel.h has members only with the asset module, so everything that includes the
-# editor's headers (main.cpp too) must see the same class layout, or the program writes past the Editor.
+# editor's headers (main.cpp too) must see the same class layout, or the program writes past the end
+# of the Editor.
 if(TARGET asset)
     target_compile_definitions(editor PUBLIC HAVE_ASSET_MODULE)
 endif()
