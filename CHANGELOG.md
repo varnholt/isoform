@@ -14,6 +14,10 @@
   pattern, like the Displacement slot of a 3ds Max material. The relief shows
   on the outline, casts real shadows and ends up in mesh exports.
 - Scenes without a bump or Pattern Displacement render exactly as before.
+- New Crochet material and Crochet pattern: matte yarn with rows of V
+  stitches in rings, as a crocheted toy is made. Picking the material fills
+  the bump with the stitches; add Pattern Displacement with the same pattern
+  for stitches that stand out on the outline.
 
 ## 0.5.0
 

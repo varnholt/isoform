@@ -39,7 +39,9 @@ Object (every object needs a unique positive "id" and an "operation"):
   write "space": "object" for patterned layers on modified shapes.
   A layer's optional "bump" is a pattern node that shades a relief onto it, like a bump map: {"type": "noise_relief",
   "values": {...}, "strength": 0.9, "shade": 0.8}; strength is the relief height in mm, shade (0..1) how much darker
-  its low parts are. Patterns: noise_relief (soft value noise, "scale" in mm). The shape does not change.
+  its low parts are. Patterns: noise_relief (soft value noise, "scale" in mm), crochet_stitches (V stitches in rings, "axis" 0/1/2 picks
+  the X/Y/Z axis they run around). The shape does not change. The crochet material fills its layer's bump with
+  crochet_stitches; for close-ups also add a pattern_displacement modifier with crochet_stitches (strength 1.5).
   To move the surface itself (relief on the outline, in exports), add the modifier {"type": "pattern_displacement",
   "values": {"strength": 1.5, "detail": 1}, "pattern": {"type": "noise_relief", "values": {...}}}; strength in mm.
 Group: {"id": 2, "kind": "group", "operation": {...}, "transform": {...}, "modifiers": [...], "children": [...]}
