@@ -43,8 +43,8 @@ float crochetLeg(vec2 point, vec2 bottom, vec2 top, float half_width, float twis
    // round and full, as soft yarn is: the dome only falls off near its edge
    float dome = pow(1.0 - d2, 0.5);
    // the plies wind round the yarn, so they cross the leg in slanted stripes
-   float ply = 0.5 + 0.5 * cos(crochet_tau * (1.5 * a + 0.6 * b));
-   return dome * (1.0 - 0.25 * twist_amount * (1.0 - ply));
+   float ply = 0.5 + 0.5 * cos(crochet_tau * (1.2 * a + 0.7 * b));
+   return dome * (1.0 - 0.7 * twist_amount * (1.0 - ply));
 }
 
 // The stitches of one row. u counts stitches around the ring (0..count), y is the height in the row (mm). A row holds
@@ -82,18 +82,18 @@ float crochetRow(float u, float y, float row, float count, float width, float ro
       vec2 point = vec2((at - c) / span - shift, y / row_height);
       // in stitch units across, row units up; the legs are measured in mm so they stay round
       vec2 scale = vec2(width, row_height);
-      float half_width = 0.25 * width * size;
-      float left = crochetLeg(point * scale, vec2(0.47, 0.06) * scale, vec2(0.2 + lean, 0.96) * scale, half_width, twist_amount);
-      float right = crochetLeg(point * scale, vec2(0.53, 0.06) * scale, vec2(0.8 + lean, 0.96) * scale, half_width, twist_amount);
+      float half_width = 0.22 * width * size;
+      float left = crochetLeg(point * scale, vec2(0.46, 0.04) * scale, vec2(0.04 + lean, 0.97) * scale, half_width, twist_amount);
+      float right = crochetLeg(point * scale, vec2(0.54, 0.04) * scale, vec2(0.96 + lean, 0.97) * scale, half_width, twist_amount);
       // the loops on top of the stitch below lie along the row: a braid the legs grow out of, which fills the gap
       // between two Vs
       float braid = crochetLeg(
          point * scale, vec2(-0.2 + lean, 0.02) * scale, vec2(1.2 + lean, 0.06) * scale, 0.24 * row_height * size, twist_amount
       );
-      // a leg is full right to its edge: where legs meet, only a shallow groove parts them
-      height = crochetFold(height, (braid > 0.0) ? fullness * (0.35 + 0.4 * braid) : 0.0);
-      height = crochetFold(height, (left > 0.0) ? fullness * (0.45 + 0.55 * left) : 0.0);
-      height = crochetFold(height, (right > 0.0) ? fullness * (0.45 + 0.55 * right) : 0.0);
+      // the legs rise smoothly from the yarn around them; where they meet, only a shallow groove parts them
+      height = crochetFold(height, fullness * (0.25 + 0.5 * braid));
+      height = crochetFold(height, fullness * (0.25 + 0.75 * left));
+      height = crochetFold(height, fullness * (0.25 + 0.75 * right));
       // the small hole where two stitches and the row below meet
       vec2 hole = (point - vec2(0.0, 0.0)) * scale;
       height -= 0.3 * exp(-dot(hole, hole) / (0.04 * width * width));
