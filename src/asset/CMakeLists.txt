@@ -1,7 +1,8 @@
 # Asset module: turns a part's mesh into a game asset: UV unwrap, texture maps baked from the field
 # (colour with sculpt paint, normal, ambient occlusion, roughness, metallic) and glTF / OBJ export.
-# xatlas (MIT) cuts the surface into charts and packs them into the unit square for the general unwrap; Auto Unwrap
-# (autounwrap.*) cuts charts by the shapes' parts and packs them with its own packer (uvpack.*).
+# xatlas (MIT) cuts the surface into charts and packs them into the unit square for the general
+# unwrap; Auto Unwrap (autounwrap.*) cuts charts by the shapes' parts and packs them with its own
+# packer (uvpack.*).
 FetchContent_Declare(
     xatlas
     GIT_REPOSITORY https://github.com/jpcy/xatlas.git
@@ -29,10 +30,10 @@ add_library(
     mapbake.cpp
     mapbake.h
     pngencode.cpp
-    uvobjwriter.cpp
-    uvobjwriter.h
     uvlayoutimage.cpp
     uvlayoutimage.h
+    uvobjwriter.cpp
+    uvobjwriter.h
     uvpack.cpp
     uvpack.h
     uvrelax.cpp
