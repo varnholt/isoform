@@ -26,39 +26,52 @@ float crochetCrease(float a, float b)
    return max(a, b) + m * m * k * 0.25;
 }
 
-// the height of one leg of a stitch: a plump grain of twisted yarn from bottom to top (mm), 0 outside it
+// the height of one leg of a stitch (0..1, 0 outside it): a slim strand of twisted yarn from its bottom, where it is
+// widest, narrowing to a point at its top, where it tucks under the next row. Measured in mm so it stays round.
 float crochetLeg(vec2 point, vec2 bottom, vec2 top, float half_width, float twist_amount)
 {
-   vec2 centre = 0.5 * (bottom + top);
    vec2 along = top - bottom;
-   float half_length = 0.5 * length(along);
-   along /= max(2.0 * half_length, 1.0e-6);
-   vec2 local = point - centre;
-   float a = dot(local, along) / half_length;
-   float b = dot(local, vec2(-along.y, along.x)) / half_width;
-   float d2 = a * a + b * b;
-   if (d2 >= 1.0)
+   float leg_length = max(length(along), 1.0e-6);
+   along /= leg_length;
+   vec2 local = point - bottom;
+   float a = dot(local, along) / leg_length;
+   if ((a <= 0.0) || (a >= 1.0))
    {
       return 0.0;
    }
-   // round and full, as soft yarn is: the dome only falls off near its edge
-   float dome = pow(1.0 - d2, 0.3);
+   // full just above the bottom, tapering to a point at the top
+   float width = half_width * 2.0 * sqrt(a) * pow(1.0 - a, 0.8);
+   float b = dot(local, vec2(-along.y, along.x)) / max(width, 1.0e-6);
+   if (abs(b) >= 1.0)
+   {
+      return 0.0;
+   }
+   float dome = pow(1.0 - b * b, 0.35) * (0.5 + 0.5 * sin(3.14159 * pow(a, 0.8)));
    // the plies wind round the yarn, so a few fine slanted stripes cross each leg
-   float ply = 0.5 + 0.5 * cos(crochet_tau * (2.2 * a + 1.1 * b));
-   return dome * (1.0 - 0.5 * twist_amount * (1.0 - ply));
+   float ply = 0.5 + 0.5 * cos(crochet_tau * (3.0 * a + 0.8 * b));
+   return dome * (1.0 - 0.35 * twist_amount * (1.0 - ply));
+}
+
+// the round roll of yarn a row of stitches makes: the rows read first as ridges, the Vs as texture inside them
+float crochetRidge(float y)
+{
+   return pow(max(sin(3.14159 * clamp(y, 0.0, 1.0)), 0.0), 0.5);
 }
 
 // The stitches of one row. u counts stitches around the ring (0..count), y is the height in the row (mm). A row holds
 // a whole number of stitches; the last one, at the seam, takes up what is left of count, so a count that changes a
-// little within a row only moves the seam stitch. A single crochet stitch shows as a small V: two plump legs that
-// meet at its bottom, where it sits in the V of the stitch below, and lean apart to its top. The legs of neighbouring
-// stitches only touch, so small dark holes stay between the Vs and a thin dark line between the rows.
+// little within a row only moves the seam stitch. A single crochet stitch shows as a small V of two slim legs that meet
+// at its bottom and narrow to points at its top. The hook pulls every stitch the same way, so the whole V leans and
+// the fabric shows a diagonal grain. Between the tops of two Vs the hook went in: a small dark dot.
 float crochetRow(float u, float y, float row, float count, float width, float row_height, float twist_amount)
 {
    float stitches = max(1.0, floor(count + 0.5));
    float column = min(floor(u), stitches - 1.0);
-   // the yarn deep in the fabric, seen through the holes
-   float height = 0.0;
+   float up = y / row_height;
+   // the roll of the row, low in the groove to the next row
+   float height = 0.33 + 0.27 * crochetRidge(up);
+   // every stitch leans the same way, a little more or less from row to row
+   float row_lean = 0.24 + 0.04 * (surfaceHash(vec3(row, 1.3, 7.1)) - 0.5);
    for (int dc = -1; dc <= 1; dc++)
    {
       float c = column + float(dc);
@@ -76,23 +89,25 @@ float crochetRow(float u, float y, float row, float count, float width, float ro
       float span = ((c == stitches - 1.0) ? count : (c + 1.0)) - c;
       vec3 seed = vec3(row, c, 3.7);
       // every stitch is worked a little differently: its place, the spread of its legs, size and fullness
-      float shift = 0.18 * (surfaceHash(seed) - 0.5);
-      float spread = 0.34 + 0.08 * (surfaceHash(seed + 5.9) - 0.5);
-      float lean = 0.12 + 0.16 * (surfaceHash(seed + 17.7) - 0.5);
-      float size = 0.9 + 0.2 * surfaceHash(seed + 11.3);
+      float shift = 0.07 * (surfaceHash(seed) - 0.5);
+      float spread = 0.4 + 0.04 * (surfaceHash(seed + 5.9) - 0.5);
+      float lean = row_lean + 0.06 * (surfaceHash(seed + 17.7) - 0.5);
+      float size = 0.95 + 0.1 * surfaceHash(seed + 11.3);
       float fullness = 0.85 + 0.15 * surfaceHash(seed + 23.1);
-      vec2 point = vec2((at - c) / span - shift, y / row_height);
+      vec2 point = vec2((at - c) / span - shift, up);
       // in stitch units across, row units up; the legs are measured in mm so they stay round
       vec2 scale = vec2(width, row_height);
-      float half_width = 0.26 * width * size;
-      float left = crochetLeg(point * scale, vec2(0.43, -0.04) * scale, vec2(0.5 + lean - spread, 1.02) * scale, half_width, twist_amount);
-      float right = crochetLeg(point * scale, vec2(0.57, -0.04) * scale, vec2(0.5 + lean + spread, 1.02) * scale, half_width, twist_amount);
-      height = crochetCrease(height, 0.28 + 0.72 * fullness * left);
-      height = crochetCrease(height, 0.28 + 0.72 * fullness * right);
+      float half_width = 0.25 * width * size;
+      vec2 bottom = vec2(0.5 - 0.5 * lean, 0.04);
+      float top_x = 0.5 + 0.5 * lean;
+      float left = crochetLeg(point * scale, (bottom - vec2(0.08, 0.0)) * scale, vec2(top_x - spread, 0.98) * scale, half_width, twist_amount);
+      float right = crochetLeg(point * scale, (bottom + vec2(0.08, 0.0)) * scale, vec2(top_x + spread, 0.98) * scale, half_width, twist_amount);
+      height = crochetCrease(height, (0.35 + 0.55 * fullness * left) * (0.7 + 0.3 * crochetRidge(up)));
+      height = crochetCrease(height, (0.35 + 0.55 * fullness * right) * (0.7 + 0.3 * crochetRidge(up)));
    }
-   // the small hole between two stitches, just above where their Vs part: the hook went in there
-   vec2 hole = vec2(fract(u + 0.5) - 0.5, y / row_height - 0.8) * vec2(width, row_height);
-   height *= 1.0 - 0.6 * exp(-dot(hole, hole) / (0.015 * width * width));
+   // the small dark dot between the tops of two Vs, where the hook went in
+   vec2 hole = vec2(fract(u + 0.5 - 0.3 * (up - 0.5)) - 0.5, up - 0.82) * vec2(width, row_height);
+   height *= 1.0 - 0.55 * exp(-dot(hole, hole) / (0.006 * width * width));
    return height;
 }
 
@@ -131,7 +146,7 @@ float crochetOnParts(SurfaceCoordinates at, float stitch_size, float twist_amoun
       // Where rows widen or narrow the columns must shift; they stay put at the front (around 0.5) and shift towards the
       // seam at the back, where a crocheter hides the increases and decreases.
       float front = floor(0.5 * max(1.0, floor(count + 0.5)));
-      float u = fract(at.around - 0.5 + (front + 0.12 * r) / count) * count;
+      float u = fract(at.around - 0.5 + (front + 0.3 * r) / count) * count;
       height = max(height, crochetRow(u, (v - r) * row_height, r, count, ring / count, row_height, twist_amount));
    }
    // the first and last rounds are worked into a magic ring pulled tight: their few stitches run out from a hole too
@@ -166,7 +181,7 @@ float crochetAroundAxis(vec3 local, int axis_index, float stitch_size, float twi
       float count = max(6.0, floor(crochet_tau * ring / stitch_size + 0.5));
       // the stitches keep the width of their row's middle, so they do not shrink into a star at the pole
       float width = crochet_tau * max(ring, 0.5 * row_height) / count;
-      float u = mod(around * count + 0.12 * r, count);
+      float u = mod(around * count + 0.3 * r, count);
       height = max(height, crochetRow(u, (v - r) * row_height, r, count, width, row_height, twist_amount));
    }
    return height;
