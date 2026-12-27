@@ -34,6 +34,13 @@
   stitches in rings, as a crocheted toy is made. Picking the material fills
   the bump with the stitches; add Pattern Displacement with the same pattern
   for stitches that stand out on the outline.
+- The bear example (`examples/skeleton_bear.isoform`) is a new crocheted
+  teddy bear, built after a photo: one Skeleton shape for body, head, arms
+  and legs, plus a muzzle, Cup ears, nose and eyes, all in Crochet with Pattern
+  Displacement. It is still posable ball by ball.
+- New Cup shape (More Shapes): a bowl cut from a hollow ball with a rolled
+  rim, for crocheted ears, caps and shells. Row patterns run round it without
+  stretching.
 
 ## 0.5.0
 

@@ -41,7 +41,7 @@ All of these are example scenes you can open, take apart and change. Each pictur
 <td width="25%"><a href="examples/toy_plane.isoform"><img src="docs/images/showcase_toy_plane.png" alt="The toy plane"></a><br><b>Toy plane</b>: primitives, modifiers, outlines, glass and material layers</td>
 <td width="25%"><a href="examples/steam_deck.isoform"><img src="docs/images/showcase_steam_deck.png" alt="A handheld console"></a><br><b>Handheld console</b>: a rounded shell, sticks, trackpads and a screen image</td>
 <td width="25%"><a href="examples/gameboy_sp.isoform"><img src="docs/images/showcase_gameboy_sp.png" alt="A folding handheld"></a><br><b>Folding handheld</b>: a hinged lid, buttons in recesses, image textures</td>
-<td width="25%"><a href="examples/skeleton_bear.isoform"><img src="docs/images/showcase_skeleton_bear.png" alt="The skeleton bear"></a><br><b>Bear</b>: one Skeleton shape of 20 balls, ready to pose</td>
+<td width="25%"><a href="examples/skeleton_bear.isoform"><img src="docs/images/showcase_skeleton_bear.png" alt="A crocheted teddy bear"></a><br><b>Bear</b>: a crocheted teddy on one Skeleton shape, ready to pose</td>
 </tr>
 <tr>
 <td width="25%"><a href="examples/glass_demo.isoform"><img src="docs/images/showcase_glass_demo.png" alt="A glass dome on a wooden base"></a><br><b>Glass</b>: a glass dome over a cube on a wooden stand</td>
@@ -123,8 +123,12 @@ ZBrush's ZSpheres: each ball hangs from a parent and a tapered link joins the tw
 Blend radius. Edit balls in the Modify panel shows them over the model. Drag a ball to grow a child
 out of it, or switch to Move or Radius (Ctrl and Shift do the same while dragging); the ring around
 the picked ball always sizes it. X symmetry mirrors every edit across the object's X = 0 plane. The
-ball list holds exact positions and radii, Add child and Delete. The bear in
-`examples/skeleton_bear.isoform` is one Skeleton shape with 20 balls, plus a nose and two eyes.
+ball list holds exact positions and radii, Add child and Delete. The crocheted bear in
+`examples/skeleton_bear.isoform` is one Skeleton shape of 14 balls for body, head, arms and legs,
+plus a muzzle, ears, nose and eyes in a Head group pivoting at the neck: give the group the same turn
+as the neck ball and the face follows the head. The ears are Cup shapes (Create panel, More Shapes): a bowl
+cut from a hollow ball with a rolled rim, as a crocheted ear is worked. Its rows run round the bowl, over the
+rim and down the inside, so a row pattern is not stretched anywhere on it.
 
 A Crochet material on a Skeleton is built part by part, as a crocheted toy is. The body runs from the root ball up
 through its largest child; every other branch (an arm, a leg) is a part of its own that starts with a small ring at
@@ -148,11 +152,11 @@ shape to the selected part or group, so a model built from primitives or sculpte
 ball. The fit is plain geometry: balls sit on the middle line of every limb, as thick as the limb
 there, and a ball is only kept where the links between its neighbours would miss the shape. The
 original stays in the scene, hidden, right above the new skeleton, and the log says how much of it
-the skeleton covers. Round, limb-like shapes fit well (the bear: 23 balls, 87 % overlap); flat
-plates such as wings turn lumpy. Agents use `isoform_cli auto-skeleton` or the `auto_skeleton` tool
+the skeleton covers. Round, limb-like shapes fit well; thin or flat parts such as wings turn lumpy (the bear: 69 balls,
+84 % overlap, most of them on its thin, hollow ears). Agents use `isoform_cli auto-skeleton` or the `auto_skeleton` tool
 of the MCP server.
 
-![The bear converted back into a skeleton: 23 balls](docs/images/auto_skeleton_bear.png)
+![The bear converted back into a skeleton: 69 balls](docs/images/auto_skeleton_bear.png)
 
 **Draw tubes on the surface.** The Curve tube tool (toolbar, next to Edit balls) works like ZBrush's
 CurveTube: drag over the model and a tube follows the stroke, for cables, veins, handles or horns. Its
@@ -203,10 +207,14 @@ out, Smallest detail how quickly the pattern can change (smaller is safer, but s
 relief and keep a bump for fine fuzz on top. Scene files store the pattern as the modifier's `"pattern"`.
 
 **Crochet.** The Crochet material is matte cotton yarn whose colour drifts a little from stitch to stitch.
-Picking it also puts the Crochet pattern in the layer's bump: rows of V stitches of plump, twisted yarn worked
-in rings around an axis, as a crocheted toy is made. For toys seen up close, add a Pattern Displacement modifier
-with the same Crochet pattern as well (Strength about 0.8 mm; real yarn is low): the stitches then stand out on
-the outline and cast real shadows, and the bump adds the fine yarn on top.
+Picking it also puts the Crochet pattern in the layer's bump: single crochet worked in rings, as a crocheted
+toy is made. Each row is a soft ridge of yarn; in it every stitch is a plump V whose legs meet at the bottom,
+the Vs stack in columns that drift a little as the spiral climbs, and small holes sit between them where the
+hook went in. The rows follow each shape's surface coordinates (see the Surface checker below), so on a
+Skeleton every limb is worked from its own tip. For toys seen up close, add a Pattern Displacement modifier
+with the same Crochet pattern as well: the stitches then stand out on the outline and cast real shadows, and
+the bump adds the fine yarn on top. Keep both low, as real yarn is: the bear uses Strength 1.1 mm on the
+modifier and 0.45 on the bump with 4.2 mm stitches; more turns the rows into stacked tubes in side light.
 
 ![A crochet ball with the bump only (left) and with Pattern Displacement added (right)](docs/images/crochet_bump_vs_displacement.jpg)
 
@@ -475,7 +483,7 @@ float sdf(vec3 p)
 - Primitives define `float sdf(vec3 p)`. They may also define `SurfaceCoordinates coordinates(vec3 p)`, which says
   how their surface is built for patterns that run in rows (Crochet): which part the point belongs to, how far it lies
   along the part from its start ring, the part's length, where it lies around the part's axis (seam on the back)
-  and how long the row through it is (see `shaders/surface.glsl`). Sphere, Ellipsoid, Capsule and Skeleton do;
+  and how long the row through it is (see `shaders/surface.glsl`). Sphere, Ellipsoid, Capsule, Cup and Skeleton do;
   a Skeleton's parts are its chains of balls (see `src/core/skeletonsurface.h`).
   A modifier may define `SurfaceCoordinates coordinates(vec3 p, SurfaceCoordinates shape)` to change them (Surface Map).
 - Modifiers define `vec3 warp(vec3 p)` (change the point before the shape is evaluated) and/or
