@@ -3,10 +3,12 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <glm/glm.hpp>
 #include "editor/filedialog.h"
 #ifdef HAVE_ASSET_MODULE
 #include "asset/assetexport.h"
+#include "asset/uvlayoutimage.h"
 #endif
 #include "gpu/gl.h"
 #include "gpu/scenebounds.h"
@@ -14,6 +16,8 @@
 namespace
 {
 constexpr int side = 640;
+// pixels of the UV layout view's image
+constexpr int uv_layout_view_size = 512;
 using V = glm::vec3;
 using P = glm::vec2;
 
@@ -59,6 +63,12 @@ void raster(std::vector<unsigned>& pixels, std::vector<float>& depth, V a, V b, 
 
 RetopologyPanel::~RetopologyPanel()
 {
+#ifdef HAVE_ASSET_MODULE
+   if (_layout_texture != 0)
+   {
+      glDeleteTextures(1, &_layout_texture);
+   }
+#endif
    _job.requestStop();
    if (_texture)
    {
@@ -207,7 +217,13 @@ void RetopologyPanel::exportAsset(EditorContext& context)
       return;
    }
    const auto started = std::chrono::steady_clock::now();
-   const auto summary = exportTexturedAsset(context.document.scene(), context.library, _id, _result, _texture_size, *path);
+   if (_layout && (_layout->rects.empty() || (_layout_size != _texture_size)))
+   {
+      autoUnwrap(context);
+   }
+   const auto summary = exportTexturedAsset(
+      context.document.scene(), context.library, _id, _result, _texture_size, *path, _layout ? &_layout->mesh : nullptr
+   );
    if (!summary)
    {
       _status = "Could not export the asset: " + summary.error();
@@ -223,6 +239,54 @@ void RetopologyPanel::exportAsset(EditorContext& context)
 #endif
 }
 
+#ifdef HAVE_ASSET_MODULE
+void RetopologyPanel::autoUnwrap(EditorContext& context)
+{
+   const AutoUnwrapOptions options{.pack = {.resolution = _texture_size}};
+   auto layout = autoUnwrapPart(context.document.scene(), context.library, _id, _result, options);
+   if (!layout)
+   {
+      _status = "Auto Unwrap failed: " + layout.error();
+      _layout.reset();
+      return;
+   }
+   _layout = std::move(*layout);
+   _layout_size = _texture_size;
+   const auto image = drawUvLayout(*_layout, uv_layout_view_size);
+   if (_layout_texture == 0)
+   {
+      glCreateTextures(GL_TEXTURE_2D, 1, &_layout_texture);
+      glTextureStorage2D(_layout_texture, 1, GL_RGBA8, uv_layout_view_size, uv_layout_view_size);
+      glTextureParameteri(_layout_texture, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+   }
+   glTextureSubImage2D(_layout_texture, 0, 0, 0, image.size, image.size, GL_RGBA, GL_UNSIGNED_BYTE, image.rgba.data());
+   char fill[64];
+   std::snprintf(fill, sizeof(fill), "%.0f %%", 100.0 * _layout->fill);
+   _status = "Auto Unwrap: " + std::to_string(_layout->charts.size()) + " charts, fill " + fill + ". Exports bake into this layout.";
+}
+
+void RetopologyPanel::drawLayout()
+{
+   if (!_layout || !ImGui::CollapsingHeader("UV layout", ImGuiTreeNodeFlags_DefaultOpen))
+   {
+      return;
+   }
+   const float side = std::min(ImGui::GetContentRegionAvail().x, 360.0f);
+   ImGui::Image(static_cast<ImTextureID>(_layout_texture), ImVec2(side, side));
+   ImGui::TextDisabled("Green true to size, red stretched, blue squeezed");
+   for (const auto& chart : _layout->charts)
+   {
+      ImGui::Text(
+         "%-22s stretch %.2f  worst %.2f%s",
+         chart.name.c_str(),
+         chart.stretch,
+         chart.worst_stretch,
+         chart.seam_turn != 0.0f ? "  seam moved" : ""
+      );
+   }
+}
+#endif
+
 void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
 {
    auto& doc = context.document;
@@ -233,6 +297,9 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
    if (stale || !context.show_retopology)
    {
       _job.requestStop();
+#ifdef HAVE_ASSET_MODULE
+      _layout.reset();
+#endif
       _result = {};
       _status.clear();
    }
@@ -355,6 +422,18 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
             {
                _texture_size = 512 << size_index;
             }
+            if (ImGui::Button("Auto Unwrap"))
+            {
+               autoUnwrap(context);
+            }
+            if (ImGui::IsItemHovered())
+            {
+               ImGui::SetTooltip(
+                  "Lays the texture out like a hand unwrap: one chart per part (Skeleton limbs, body, head, each shape), seams where "
+                  "they are least seen, charts relaxed and packed with one texel density. The export then bakes into it."
+               );
+            }
+            drawLayout();
 #endif
             const auto tris = _result.mesh->faces.size() - _result.quads;
             const auto runtime = tris + 2 * _result.quads;

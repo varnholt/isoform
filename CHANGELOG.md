@@ -4,6 +4,15 @@
 
 ### Features
 
+- Auto Unwrap, the 3ds Max Unwrap UVW / pelt flow in one button: the
+  Retopology panel's Auto Unwrap cuts one texture chart per part (Skeleton
+  limbs, body, head, each shape), puts the seams where they are least seen
+  (back, underside, hidden places; seams set with a Surface Map stay), relaxes
+  the charts and packs them with one texel density with our own packer. A UV
+  layout view shows the charts coloured by stretch, and the textured export
+  bakes into that layout. `isoform_cli export-asset --auto-unwrap` (with
+  `--padding`, `--mirror-uvs`, `--uv-layout`) and the MCP tool `export_asset`
+  do the same and print the fill and each chart's stretch.
 - New Surface Map modifier, like 3ds Max's UVW Map: From shape, Planar, Box,
   Cylinder, Sphere, Along curve and Along skeleton limb, with tile, offset and
   rotation, and a gizmo the Move, Rotate and Scale tools drag while the
