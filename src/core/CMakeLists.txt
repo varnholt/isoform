@@ -144,6 +144,8 @@ add_library(
     stackrules.h
     stlwriter.cpp
     stlwriter.h
+    surfacecheck.cpp
+    surfacecheck.h
     units.cpp
     units.h
     voxelcodec.cpp

@@ -30,6 +30,8 @@ struct Arguments
    float resolution = 0.5f;
    bool grid = false;
    bool cost = false;
+   bool surface_check = false;
+   std::optional<float> surface_check_mm;  //!< the checker's square; empty: one that suits the model
    bool exact = false;
    int path_trace_passes = 0;      //!< 0: the viewport's quick shading
    std::optional<float> exposure;  //!< these replace what the scene file says about its pictures

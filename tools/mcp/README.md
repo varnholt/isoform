@@ -22,7 +22,8 @@ Tools:
   or a Skeleton ball's pose, plus the animation's length and looping. `render_scene` takes a `time` to show a moment, and `turntable` draws one turn around the model; `yaw` and `pitch` move the three-quarter camera, and `frame` keeps one camera for every moment of an animation.
 - `export_shadertoy` - writes the scene as a Shadertoy image tab; an animated scene plays its keys with `iTime`.
 - `render_scene` with `cost` draws the render cost heat map and lists each part's share of the graphics card's time.
-- `set_editor_shading` - switches the editor's viewport between lit, MatCap and the render cost heat map, like the
+- `render_scene` with `checker` draws the surface checker: how patterns and textures lie on each shape.
+- `set_editor_shading` - switches the editor's viewport between lit, MatCap, the render cost heat map and the surface checker, like the
   shading list in its toolbar. The editor reads it when it starts, so close the editor first.
 - `set_editor_appearance` - sets the editor's theme (dark, light, follow system), interface size and accent colour,
   like View > Appearance. The editor reads it when it starts, so close the editor first.

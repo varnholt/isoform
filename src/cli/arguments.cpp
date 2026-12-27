@@ -30,8 +30,11 @@ constexpr float max_pitch_degrees = 90.0f;  // straight up or down has no "up" i
 }  // namespace
 
 const char* const usage_text = R"(usage:
-  isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--cost] [--exact] [--matcap <name>] [--matcap-tint] [--print-check] [--time <s>] [--turntable <frames>]
+  isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--cost] [--checker] [--checker-size <mm>] [--exact] [--matcap <name>] [--matcap-tint] [--print-check] [--time <s>] [--turntable <frames>]
       [--yaw <deg>] [--pitch <deg>] [--frame x,y,z,x,y,z] [--json]
+    --checker draws the surface checker instead of the shaded scene: squares of --checker-size mm (default: one that
+    suits the model) laid out by each shape's surface coordinates, red where they are stretched, blue where squeezed,
+    seams as yellow lines, a green dot where a part's rows start, dark grey where a shape gives no coordinates.
   isoform_cli export <scene> --out <file.stl> [--resolution 0.5] [--format stl|<plugin format>] [--plugins <folder>] [--json]
   isoform_cli print-check <scene> [--min-wall 0.8] [--overhang 45] [--resolution 0.2] [--json]
     Reports what a 3D printer would struggle with: overhangs (surfaces facing down more than --overhang degrees from
@@ -408,6 +411,15 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       else if (argument == "--cost")
       {
          arguments.cost = true;
+      }
+      else if (argument == "--checker")
+      {
+         arguments.surface_check = true;
+      }
+      else if ((argument == "--checker-size") && has_value)
+      {
+         arguments.surface_check = true;
+         arguments.surface_check_mm = std::strtof(argv[++i], nullptr);
       }
       else if (argument == "--print-check")
       {

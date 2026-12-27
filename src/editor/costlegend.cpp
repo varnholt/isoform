@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdio>
 
+#include "editor/heatramp.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
 
@@ -14,35 +15,14 @@ namespace
 {
 constexpr float margin = 8.0f;
 constexpr float panel_width = 260.0f;
-constexpr float ramp_height = 10.0f;
-constexpr int ramp_steps = 32;
 constexpr std::size_t parts_listed = 5;
 // shaders/viewport.glsl colours scene evaluations on a log scale that reaches red at 2^12
 constexpr float ramp_top_exponent = 12.0f;
 
-/// \brief the colour the heat map gives a point of its scale, 0 (one evaluation, blue) to 1 (4096 or more, red); the
-/// same ramp as costColor() in shaders/viewport.glsl.
-ImVec4 rampColor(float x)
-{
-   const auto channel = [x](float centre) { return std::clamp(1.5f - std::abs((4.0f * x) - centre), 0.0f, 1.0f); };
-   return {channel(3.0f), channel(2.0f), channel(1.0f), 1.0f};
-}
-
 void drawRamp()
 {
    const float width = ImGui::GetContentRegionAvail().x;
-   const float height = theme::px(ramp_height);
-   const ImVec2 corner = ImGui::GetCursorScreenPos();
-   ImDrawList* draw = ImGui::GetWindowDrawList();
-   const float step = width / static_cast<float>(ramp_steps);
-   for (int i = 0; i < ramp_steps; ++i)
-   {
-      const ImU32 left = ImGui::GetColorU32(rampColor(static_cast<float>(i) / ramp_steps));
-      const ImU32 right = ImGui::GetColorU32(rampColor(static_cast<float>(i + 1) / ramp_steps));
-      const ImVec2 min{corner.x + (step * static_cast<float>(i)), corner.y};
-      draw->AddRectFilledMultiColor(min, {min.x + step + 1.0f, corner.y + height}, left, right, right, left);
-   }
-   ImGui::Dummy({width, height});
+   heatramp::drawBar(0.0f, 1.0f);
    const auto evaluations_at = [](float x) { return static_cast<int>(std::exp2(x * ramp_top_exponent)); };
    char middle[16];
    char top[16];

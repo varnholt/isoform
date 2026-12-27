@@ -22,6 +22,7 @@
 #include <utility>
 
 #include "core/shadergenerator.h"
+#include "core/surfacecheck.h"
 #include "editor/buildoverlay.h"
 #include "editor/costlegend.h"
 #include "editor/createpanel.h"
@@ -33,6 +34,7 @@
 #include "editor/modelingtools.h"
 #include "editor/printcheckpanel.h"
 #include "editor/scenecommands.h"
+#include "editor/surfacechecklegend.h"
 #include "editor/theme.h"
 #include "editor/viewcube.h"
 #include "editor/viewportoverlay.h"
@@ -163,8 +165,15 @@ void ViewportPanel::updateScene(EditorContext& context, bool gizmo_changed)
    // scene is not redrawn on every intermediate measurement of a large model.
    const bool bounds_ready = _bounds && _bounds->isComplete() && _waiting_for_bounds;
    const bool cost_view_changed = (context.settings.cost_display != _scene_shows_cost);
-   if ((context.document.revision() != _scene_revision) || bounds_ready || cost_view_changed)
+   const bool surface_check_changed = (context.settings.surface_check_display != _scene_shows_surface_check);
+   if ((context.document.revision() != _scene_revision) || bounds_ready || cost_view_changed || surface_check_changed)
    {
+      if (surface_check_changed)
+      {
+         // the checker's looks have nothing in common with the shaded ones, so none of them is worth keeping
+         _scene_shows_surface_check = context.settings.surface_check_display;
+         _kept_code = {};
+      }
       if (cost_view_changed)
       {
          _scene_shows_cost = context.settings.cost_display;
@@ -202,14 +211,11 @@ void ViewportPanel::updateScene(EditorContext& context, bool gizmo_changed)
       const ObjectBoundsMap current =
          (_bounds && gizmo_changed) ? _bounds->currentBounds(context.document.scene(), context.library) : ObjectBoundsMap{};
       const auto* boxes = _bounds ? (gizmo_changed ? &current : &_bounds->objectBounds()) : nullptr;
-      GeneratedScene generated = generateSceneCode(
-         _measuring_opened_scene ? nothing : context.document.scene(),
-         context.library,
-         ParameterBinding::Live,
-         boxes,
-         GroupLayout::Editing,
-         _keep_code ? &_kept_code : nullptr
-      );
+      const Scene& shown = _measuring_opened_scene ? nothing : context.document.scene();
+      const KeptCode* kept = _keep_code ? &_kept_code : nullptr;
+      GeneratedScene generated = _scene_shows_surface_check
+                                    ? generateSurfaceCheckCode(shown, context.library, boxes, GroupLayout::Editing, kept)
+                                    : generateSceneCode(shown, context.library, ParameterBinding::Live, boxes, GroupLayout::Editing, kept);
       if (_keep_code)
       {
          _kept_code = std::move(generated.kept);
@@ -325,6 +331,16 @@ void ViewportPanel::updateScene(EditorContext& context, bool gizmo_changed)
          _cameras[_view].frame(whole ? glm::vec3(0.0f) : glm::vec3(scene.worldMatrix(id)[3]), default_frame_radius_mm);
       }
    }
+}
+
+float ViewportPanel::surfaceCheckSquare(const EditorContext& context) const
+{
+   if (context.settings.surface_check_mm > 0.0f)
+   {
+      return context.settings.surface_check_mm;
+   }
+   const std::optional<Bounds> scene_box = (_bounds != nullptr) ? _bounds->sceneBounds() : std::nullopt;
+   return surfacecheck::squareSizeFor(scene_box.value_or(Bounds{glm::vec3(-default_frame_radius_mm), glm::vec3(default_frame_radius_mm)}));
 }
 
 GeneratedScene ViewportPanel::withCostCounters(GeneratedScene scene) const
@@ -455,6 +471,7 @@ void ViewportPanel::drawContents(EditorContext& context)
    settings.print_overhang_degrees = context.settings.print_overhang_degrees;
    const std::optional<Bounds> scene_box = (_bounds != nullptr) ? _bounds->sceneBounds() : std::nullopt;
    settings.print_plate_z = scene_box ? scene_box->min.z : 0.0f;
+   settings.surface_check_mm = surfaceCheckSquare(context);
    if (_view != _active)
    {
       settings.draft = true;
@@ -950,6 +967,7 @@ void ViewportPanel::drawOverlay(EditorContext& context, const glm::vec2& origin,
       commandMenuItem(context, Command::ToggleDraftWhileDragging, context.settings.draft_while_dragging);
       commandMenuItem(context, Command::ToggleMatcap, context.settings.matcap_display);
       commandMenuItem(context, Command::ToggleCostView, context.settings.cost_display);
+      commandMenuItem(context, Command::ToggleSurfaceCheck, context.settings.surface_check_display);
       commandMenuItem(context, Command::TogglePrintChecks, context.settings.print_checks);
       ImGui::EndPopup();
    }
@@ -959,6 +977,7 @@ void ViewportPanel::drawOverlay(EditorContext& context, const glm::vec2& origin,
    {
       printcheckpanel::draw(context, origin, size);
       costlegend::draw(context, _part_costs, origin, size);
+      surfacechecklegend::draw(context, surfaceCheckSquare(context), origin, size);
    }
 
    const auto& banner_message = _scene_error.empty() ? _shading_warning : _scene_error;

@@ -242,6 +242,14 @@ corner lists the parts that take the most of the graphics card's time (on macOS 
 computations), measured once a second. It shows where a scene is slow while you model; the cross in the box
 turns it off. `isoform_cli render --cost` draws the same picture and writes the numbers.
 
+**Surface checker.** Checker in the same shading list, and View > Surface checker, show how patterns and textures
+lie on every shape: a checker laid out by each shape's surface coordinates, as a row pattern such as Crochet follows
+them. Squares tint red where the pattern is stretched and blue where it is squeezed, seams show as thin yellow lines
+and a green dot marks where a part's rows start. Shapes that do not give coordinates stay dark grey. The squares
+suit the size of the scene; the box in the corner sets their size and its cross turns the checker off. Only the
+viewport changes: renders and exports stay as they are. `isoform_cli render --checker [--checker-size <mm>]` draws
+the same picture.
+
 ![Full shading, the red clay MatCap, and white clay tinted with the materials](docs/images/toy_plane_matcap.png)
 
 **Surface noise.** The Surface Noise modifier moves a surface in and out by 3D noise, for skin, stone or

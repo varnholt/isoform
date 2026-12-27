@@ -140,6 +140,10 @@ public:
    /// \brief keeps the functions of an earlier build in this one (see KeptCode); call before build().
    void keep(const KeptCode& kept);
 
+   /// \brief builds the code for the viewport's surface checker (SURFACE_CHECK, see shaders/viewport.glsl): every look
+   /// returns its shape's surface coordinates instead of its colours; call before build().
+   void showSurfaceCheck();
+
 private:
    /// \brief true when the code may be built for the viewport's cost view (COST_VIEW): only the viewport's live code
    /// carries the counters, so exports and the samplers stay as they were.
@@ -322,6 +326,9 @@ private:
    /// \brief returns shaders/surface.glsl, with the SurfaceInfo of shaders/surface_coordinates.glsl when the scene
    /// reads coordinates.
    std::string surfaceCode() const;
+   /// \brief the body of a look for the surface checker: the shape's surface coordinates at q, packed into a Look as
+   /// shaders/viewport.glsl reads them (surfaceCheckSample).
+   std::string surfaceCheckStatements(const SceneObject& object);
 
    std::string transformedPoint(const glm::mat4& inverse, const std::string& point);
 
@@ -473,6 +480,7 @@ private:
    bool _tables = false;             //!< live code whose groups read their members from tables (GroupLayout::Tables)
    bool _standard_shapes = false;    //!< the code also holds the standard shapes (GroupLayout::Editing)
    const KeptCode* _kept = nullptr;  //!< functions of an earlier build to keep, see keep()
+   bool _surface_check = false;      //!< looks return surface coordinates for the surface checker, see showSurfaceCheck()
    const ObjectBoundsMap* _bounds = nullptr;
    const Animation* _animation = nullptr;                         //!< animated code only: the tracks that drive it
    std::map<std::pair<int, std::string>, std::size_t> _track_of;  //!< (object id, target) -> track index

@@ -9,6 +9,7 @@
 
 #include "core/animation.h"
 #include "core/shadergenerator.h"
+#include "core/surfacecheck.h"
 #include "gpu/gl.h"
 #include "gpu/scenebounds.h"
 #include "gpu/texturepixels.h"
@@ -612,7 +613,9 @@ bool renderSceneViews(
    {
       return false;
    }
-   auto generated = generateSceneCode(scene, library, ParameterBinding::Live, &bounds.objectBounds(), GroupLayout::Unrolled);
+   auto generated = options.surface_check
+                       ? generateSurfaceCheckCode(scene, library, &bounds.objectBounds(), GroupLayout::Unrolled)
+                       : generateSceneCode(scene, library, ParameterBinding::Live, &bounds.objectBounds(), GroupLayout::Unrolled);
    const auto plain_code = generated.code;
    if (options.cost)
    {
@@ -662,6 +665,7 @@ bool renderSceneViews(
    settings.print_min_wall_mm = options.print_limits.min_wall_mm;
    settings.print_overhang_degrees = options.print_limits.overhang_degrees;
    settings.print_plate_z = result.bounds ? result.bounds->min.z : 0.0f;
+   settings.surface_check_mm = options.surface_check_mm.value_or(surfacecheck::squareSizeFor(framed));
    if (options.film_frames > 0)
    {
       if (!options.camera || (path_trace.passes <= 0))

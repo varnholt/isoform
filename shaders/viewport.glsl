@@ -141,16 +141,112 @@ float firstHit(vec3 ro, vec3 rd, float t_max, out vec3 n, out Surface surface)
 }
 #endif
 
+// the heat maps' colour ramp, a display colour: blue at 0 over green and yellow to red at 1
+vec3 heatColor(float x)
+{
+   return clamp(vec3(1.5 - abs(4.0 * x - 3.0), 1.5 - abs(4.0 * x - 2.0), 1.5 - abs(4.0 * x - 1.0)), 0.0, 1.0);
+}
+
 #ifdef COST_VIEW
 uniform int u_cost_stage;  // -1: every evaluation; 0..3: one kind (see cost_stage)
 uniform int u_cost_parts;  // 1: colour by parts computed instead of scene evaluations
 uniform int u_cost_sample_spacing;  // every this many pixels in x and y adds to cost_per_part; 0 for none
 
-// a colour ramp from blue (one) over green and yellow to red (2^top_exponent or more), on a log scale
+// blue for one, red for 2^top_exponent or more, on a log scale
 vec3 costColor(uint count, float top_exponent)
 {
-   float x = clamp(log2(float(count) + 1.0) / top_exponent, 0.0, 1.0);
-   return clamp(vec3(1.5 - abs(4.0 * x - 3.0), 1.5 - abs(4.0 * x - 2.0), 1.5 - abs(4.0 * x - 1.0)), 0.0, 1.0);
+   return heatColor(clamp(log2(float(count) + 1.0) / top_exponent, 0.0, 1.0));
+}
+#endif
+
+#ifdef SURFACE_CHECK
+// The surface checker shows how patterns that follow a shape's surface coordinates (SurfaceCoordinates in
+// shaders/surface.glsl) lie on it: a checker in millimetres of the pattern, tinted red where it is stretched and blue
+// where it is squeezed, with the seams drawn as thin lines and a dot where each part's rows start. Every look of the
+// scene code returns its shape's coordinates packed into the Surface instead of its colours
+// (SceneCodeBuilder::surfaceCheckStatements): color = (around, along, part + 1), emission = (ring, part length, 0).
+uniform float u_surface_check_mm;  // the side of a checker square
+
+const vec3 CHECK_LIGHT = vec3(0.9);
+const vec3 CHECK_DARK = vec3(0.42);
+const vec3 CHECK_NONE = vec3(0.3);  // surfaces whose shape gives no coordinates
+const vec3 CHECK_SEAM_COLOR = vec3(1.0, 0.85, 0.1);
+const vec3 CHECK_START_COLOR = vec3(0.1, 0.85, 0.3);
+const float CHECK_START_DOT_PIXELS = 5.0;
+const float CHECK_SEAM_PIXELS = 1.0;
+const float CHECK_STRETCH_RED = 1.0;   // log2 of the scale that shows full red (half size) or blue (double size)
+const float CHECK_STRETCH_START = 0.15;  // smaller scale changes than this (log2) show no tint
+const float CHECK_STRETCH_FULL = 0.6;
+const float CHECK_LIGHT_FLOOR = 0.45;  // the darkest a surface turned away from the eye gets
+
+struct CheckSample
+{
+   bool has_coordinates;
+   float part;
+   float around;
+   float along;
+   float ring;
+   float part_length;
+};
+
+CheckSample surfaceCheckSample(Surface s)
+{
+   return CheckSample(s.color.z > 0.5, s.color.z - 1.0, s.color.x, s.color.y, s.emission.x, s.emission.y);
+}
+
+// where the point lies on the pattern, in mm: around its row from the front, and along its part from the start ring
+vec2 surfaceCheckTexture(CheckSample c)
+{
+   return vec2((c.around - 0.5) * c.ring, c.along);
+}
+
+// true when the coordinates jump between two samples a pixel apart: another part, or across the seam or a repeat
+bool surfaceCheckSeam(CheckSample a, CheckSample b, float pixel_mm)
+{
+   float far_along = max(0.25 * a.part_length, 8.0 * pixel_mm);
+   return (a.has_coordinates != b.has_coordinates) || (abs(a.part - b.part) > 0.5) || (abs(a.around - b.around) > 0.5) ||
+          (abs(a.along - b.along) > far_along);
+}
+
+// log2 of how much more pattern area a square millimetre of surface holds: below 0 the pattern is stretched (drawn
+// bigger than its own millimetres), above 0 squeezed. ds and dt are how the pattern moves over a millimetre of surface
+// in two directions across. Patterns laid out round a part are slanted near its seam, which keeps their area; only a
+// change of size counts, so the slant shows in the squares alone.
+float surfaceCheckStretch(vec2 ds, vec2 dt)
+{
+   return 0.5 * log2(max(abs(ds.x * dt.y - ds.y * dt.x), 1e-12));
+}
+
+// the display colour of a surface point p with normal n, seen along rd; pixel_mm is how far apart pixels lie there
+vec3 surfaceCheckColor(vec3 p, vec3 n, vec3 rd, float pixel_mm, Surface hit)
+{
+   float light = mix(CHECK_LIGHT_FLOOR, 1.0, abs(dot(n, rd)));
+   CheckSample c = surfaceCheckSample(hit);
+   if (!c.has_coordinates)
+   {
+      return CHECK_NONE * light;
+   }
+   // two more samples a pixel away across the surface tell how the pattern runs there
+   vec3 s = normalize(cross(n, (abs(n.z) < 0.9) ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0)));
+   vec3 t = cross(n, s);
+   float step_mm = CHECK_SEAM_PIXELS * pixel_mm;
+   CheckSample cs = surfaceCheckSample(mapSurface(p + s * step_mm));
+   CheckSample ct = surfaceCheckSample(mapSurface(p + t * step_mm));
+   if (surfaceCheckSeam(c, cs, pixel_mm) || surfaceCheckSeam(c, ct, pixel_mm))
+   {
+      return CHECK_SEAM_COLOR * light;
+   }
+   if (c.along < CHECK_START_DOT_PIXELS * pixel_mm)
+   {
+      return CHECK_START_COLOR * light;
+   }
+   vec2 here = surfaceCheckTexture(c);
+   float stretch = surfaceCheckStretch((surfaceCheckTexture(cs) - here) / step_mm, (surfaceCheckTexture(ct) - here) / step_mm);
+   ivec2 cell = ivec2(floor(here / max(u_surface_check_mm, 1e-3)));
+   vec3 color = (((cell.x + cell.y) & 1) == 0) ? CHECK_LIGHT : CHECK_DARK;
+   float tint = smoothstep(CHECK_STRETCH_START, CHECK_STRETCH_FULL, abs(stretch));
+   vec3 heat = heatColor(0.5 - 0.5 * clamp(stretch / CHECK_STRETCH_RED, -1.0, 1.0));
+   return color * mix(vec3(1.0), heat, tint) * light;
 }
 #endif
 
@@ -340,6 +436,19 @@ bool reusedBackground(vec2 fragment, out vec3 color)
 }
 #endif
 
+// how far apart the rays of neighbouring pixels lie at distance t along the ray through position, in mm
+float pixelFootprint(vec2 position, float t)
+{
+   vec3 ro;
+   vec3 rd;
+   vec3 next_ro;
+   vec3 next_rd;
+   float t_max;
+   pixelRay(position, ro, rd, t_max);
+   pixelRay(position + vec2(1.0, 0.0), next_ro, next_rd, t_max);
+   return length((next_ro + next_rd * t) - (ro + rd * t));
+}
+
 // the backdrop behind the model, in linear colour
 vec3 viewportBackdrop(vec3 rd)
 {
@@ -455,6 +564,13 @@ void main()
 #endif
       object_id = surface.object_id;
       see_through = (surface.transmission > 0.0) ? 1.0 : 0.0;
+#ifdef SURFACE_CHECK
+      color = surfaceCheckColor(p, n, rd, pixelFootprint(fragment + u_jitter, t), surface);
+      if (t_ground >= t)
+      {
+         grid_weight = vec3(0.0);
+      }
+#else
       int id = int(round(object_id));
       bool tinted = (id == u_selected_id) && (u_tint_selected != 0);
       if (tinted)
@@ -505,6 +621,7 @@ void main()
       }
 #ifndef FIRST_HIT_SHADING
       color = printCheckColor(color, p, n);
+#endif
 #endif
    }
    else

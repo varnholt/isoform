@@ -123,6 +123,7 @@ struct SceneUniforms
    GLint print_plate_z = -1;
    GLint print_plate_margin = -1;
    GLint cost_sample_spacing = -1;
+   GLint surface_check_mm = -1;
 };
 
 // a scene program with the locations of its uniforms
@@ -162,6 +163,7 @@ struct SceneShader
       uniforms.print_plate_z = program.uniformLocation("u_print_plate_z");
       uniforms.print_plate_margin = program.uniformLocation("u_print_plate_margin");
       uniforms.cost_sample_spacing = program.uniformLocation("u_cost_sample_spacing");
+      uniforms.surface_check_mm = program.uniformLocation("u_surface_check_mm");
       code = built_code;
    }
 };
@@ -1133,6 +1135,7 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
    glProgramUniform1f(scene_program, scene_uniforms.print_overhang, settings.print_overhang_degrees);
    glProgramUniform1f(scene_program, scene_uniforms.print_plate_z, settings.print_plate_z);
    glProgramUniform1f(scene_program, scene_uniforms.print_plate_margin, print_plate_margin_mm);
+   glProgramUniform1f(scene_program, scene_uniforms.surface_check_mm, settings.surface_check_mm);
    const auto counts_parts = (_impl->cost_per_part_buffer != 0) && (settings.cost_sample_spacing > 0);
    glProgramUniform1i(scene_program, scene_uniforms.cost_sample_spacing, counts_parts ? settings.cost_sample_spacing : 0);
    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, cost_per_part_binding, _impl->cost_per_part_buffer);
