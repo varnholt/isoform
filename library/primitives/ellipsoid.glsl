@@ -38,18 +38,36 @@ float ellipsoidMeridianLength(float t, float across, float along)
    return sum * h / 3.0;
 }
 
-// Rows go round the longest radius, as a crocheted egg is worked from one tip to the other (round z when radii are
-// equal). The seam lies on the back (+y), or underneath when the rows go round y.
+// the axis (0 x, 1 y, 2 z) the rows go round: the long one of an egg, as it is worked from tip to tip, or the short one
+// of a flat disc, as it is worked from the middle out; z when the radii are equal
+int ellipsoidRowAxis(vec3 radii)
+{
+   vec3 r = max(radii, vec3(1.0e-3));
+   float shortest = min(r.x, min(r.y, r.z));
+   float longest = max(r.x, max(r.y, r.z));
+   float middle = r.x + r.y + r.z - shortest - longest;
+   if (longest - shortest < 1.0e-3 * longest)
+   {
+      return 2;
+   }
+   // an egg stands out by its long radius, a disc by its short one; z wins a tie
+   float picked = (longest / middle >= middle / shortest) ? longest : shortest;
+   return (r.z == picked) ? 2 : ((r.x == picked) ? 0 : 1);
+}
+
+// Rows go round the axis ellipsoidRowAxis picks. The seam lies on the back (+y), or underneath when the rows go
+// round y.
 SurfaceCoordinates coordinates(vec3 p)
 {
    vec3 q = p;
    vec3 r = radii;
-   if ((radii.x > radii.y) && (radii.x > radii.z))
+   int axis = ellipsoidRowAxis(radii);
+   if (axis == 0)
    {
       q = p.zyx;
       r = radii.zyx;
    }
-   else if ((radii.y > radii.x) && (radii.y > radii.z))
+   else if (axis == 1)
    {
       q = vec3(p.x, -p.z, -p.y);
       r = radii.xzy;
