@@ -167,16 +167,16 @@ int skeletonLinkIndex(float value)
 }
 
 // whether p lies on the second link's side (or, with towards_second false, the first link's side) of the plane that
-// halves the bend where two links meet at joint. Links that carry straight on have no such plane: rounding would put
-// the point on either side of it.
+// halves the bend where two links meet at joint: the plane through the joint whose normal is the sum of both
+// directions, as a mitred pipe is cut
 bool skeletonPastBend(vec3 p, vec3 joint, vec3 first_axis, vec3 second_axis, bool towards_second)
 {
-   vec3 bend = second_axis - first_axis;
-   if (dot(bend, bend) <= 1.0e-6)
+   vec3 miter = first_axis + second_axis;
+   if (dot(miter, miter) <= 1.0e-6)
    {
       return false;
    }
-   float side = dot(p - joint, bend);
+   float side = dot(p - joint, miter);
    return towards_second ? (side > 0.0) : (side < 0.0);
 }
 
