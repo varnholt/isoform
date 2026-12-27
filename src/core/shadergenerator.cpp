@@ -98,18 +98,12 @@ GeneratedScene generateAnimatedSceneCode(const Scene& scene, const NodeLibrary& 
    return result;
 }
 
-GeneratedScene generateObjectCode(const Scene& scene, const NodeLibrary& library, int object_id)
+namespace
 {
-   const auto path = scene.pathTo(object_id);
-   if (path.empty())
-   {
-      auto result = generateSceneCode(Scene(), library, ParameterBinding::Live);
-      result.errors.push_back("no object with id " + std::to_string(object_id));
-      return result;
-   }
-
-   // the object with its subtree, inside copies of its ancestors that keep only the branch leading to it, so their
-   // transforms and modifiers still place it in the world; as the only member it is the base, so its operation is unused
+/// the object with its subtree, inside copies of its ancestors that keep only the branch leading to it, so their
+/// transforms and modifiers still place it in the world; as the only member it is the base, so its operation is unused
+Scene sceneOfObject(const std::vector<const SceneObject*>& path)
+{
    auto branch = *path.back();
    branch.visible = true;
    for (auto i = path.size() - 1; i-- > 0;)
@@ -120,5 +114,28 @@ GeneratedScene generateObjectCode(const Scene& scene, const NodeLibrary& library
    }
    Scene single;
    single.root() = std::move(branch);
-   return generateSceneCode(single, library, ParameterBinding::Live, nullptr, GroupLayout::Unrolled);
+   return single;
+}
+
+GeneratedScene buildObjectCode(const Scene& scene, const NodeLibrary& library, int object_id, bool surface_check)
+{
+   const auto path = scene.pathTo(object_id);
+   if (path.empty())
+   {
+      auto result = generateSceneCode(Scene(), library, ParameterBinding::Live);
+      result.errors.push_back("no object with id " + std::to_string(object_id));
+      return result;
+   }
+   return buildSceneCode(sceneOfObject(path), library, ParameterBinding::Live, nullptr, GroupLayout::Unrolled, nullptr, surface_check);
+}
+}  // namespace
+
+GeneratedScene generateObjectCode(const Scene& scene, const NodeLibrary& library, int object_id)
+{
+   return buildObjectCode(scene, library, object_id, false);
+}
+
+GeneratedScene generateObjectSurfaceCheckCode(const Scene& scene, const NodeLibrary& library, int object_id)
+{
+   return buildObjectCode(scene, library, object_id, true);
 }

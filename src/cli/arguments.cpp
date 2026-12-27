@@ -106,6 +106,11 @@ const char* const usage_text = R"(usage:
     --texture-size maps from the part's field: colour (with sculpt paint), normal, occlusion / roughness / metallic
     and curvature. .glb writes one glTF file with the maps inside (curvature beside it as <name>_curvature.png),
     .obj writes OBJ, MTL and the maps as PNG files.
+      [--auto-unwrap] [--padding 4] [--mirror-uvs] [--uv-layout <file.png>]
+    --auto-unwrap lays the texture out with one chart per part (Skeleton limbs, body, head, each primitive), seams
+    where they are least seen, charts relaxed and packed with one texel density; prints the fill and each chart's
+    stretch (1.00 is none). --padding keeps that many pixels around each chart; --mirror-uvs lets a part mirrored
+    across X = 0 share its twin's texels; --uv-layout writes the charts coloured by stretch as a PNG.
   isoform_cli nodes [--json]
   isoform_cli plugins [--plugins <folder>] [--json]
     Lists the compiled plugins (default: the plugins folder next to the program) and the export formats they add.
@@ -205,6 +210,22 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       else if ((arguments.command == "export-asset") && (argument == "--texture-size") && has_value)
       {
          arguments.texture_size = std::atoi(argv[++i]);
+      }
+      else if ((arguments.command == "export-asset") && (argument == "--auto-unwrap"))
+      {
+         arguments.auto_unwrap.enabled = true;
+      }
+      else if ((arguments.command == "export-asset") && (argument == "--mirror-uvs"))
+      {
+         arguments.auto_unwrap.share_mirrored = true;
+      }
+      else if ((arguments.command == "export-asset") && (argument == "--padding") && has_value)
+      {
+         arguments.auto_unwrap.padding = std::atoi(argv[++i]);
+      }
+      else if ((arguments.command == "export-asset") && (argument == "--uv-layout") && has_value)
+      {
+         arguments.auto_unwrap.layout_image = argv[++i];
       }
       else if (((arguments.command == "retopology") || (arguments.command == "export-asset")) && has_value &&
                ((argument == "--method") || (argument == "--budget") || (argument == "--segments") || (argument == "--error") ||

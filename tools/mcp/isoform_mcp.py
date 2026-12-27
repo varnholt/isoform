@@ -584,6 +584,10 @@ def export_asset(
     out_path: str = "",
     texture_size: int = 1024,
     cell_size: float = 0.5,
+    auto_unwrap: bool = False,
+    padding: int = 4,
+    mirror_uvs: bool = False,
+    uv_layout_path: str = "",
 ) -> dict:
     """Exports one part as a textured game asset: retopologized mesh, UV charts and baked texture maps.
 
@@ -593,12 +597,23 @@ def export_asset(
     textures embedded) with <name>_curvature.png next to it; .obj writes OBJ + MTL + four PNGs next to it
     (millimetres, Z up). cell_size is the retopology sampling in mm: raise it for large parts. out_path defaults
     to a temporary .glb. Returns the path, triangle, vertex and chart counts and the seconds taken.
+
+    auto_unwrap lays the texture out like a hand unwrap: one chart per part (Skeleton limbs, body, head, each
+    primitive), seams where they are least seen, every chart relaxed and packed with one texel density; the result
+    adds the fill share and each chart's stretch (1.0 is none). padding keeps that many pixels round each chart,
+    mirror_uvs lets parts mirrored across X = 0 share texels, uv_layout_path writes the charts coloured by stretch.
     """
     scene = scene_file(scene_path, scene_json)
     path = out_path or str(Path(tempfile.gettempdir()) / "isoform_mcp" / "asset.glb")
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     arguments = ["export-asset", str(scene), "--part", str(part_id), "--out", path, "--texture-size", str(texture_size),
                  "--resolution", str(cell_size)]
+    if auto_unwrap:
+        arguments += ["--auto-unwrap", "--padding", str(padding)]
+        if mirror_uvs:
+            arguments.append("--mirror-uvs")
+        if uv_layout_path:
+            arguments += ["--uv-layout", uv_layout_path]
     _, result = run_cli(*arguments)
     return result
 

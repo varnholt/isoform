@@ -59,6 +59,11 @@ Mode modeOf(const NodeType& type, const NodeInstance& map)
    return static_cast<Mode>(glm::clamp(value, 0, static_cast<int>(mode_names.size()) - 1));
 }
 
+bool placesSeamsByHand(const NodeType& type, const NodeInstance& map)
+{
+   return (modeOf(type, map) != Mode::FromShape) || (valueOf(type, map, "rotation").x != 0.0f) || (valueOf(type, map, "offset").x != 0.0f);
+}
+
 bool isSurfaceMap(const NodeType& type)
 {
    return (type.kind == NodeKind::Modifier) && type.has_coordinates && (type.parameterIndex("gizmo_size") >= 0);

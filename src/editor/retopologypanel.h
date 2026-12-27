@@ -5,6 +5,10 @@
 #include "editor/editorcontext.h"
 #include "gpu/retopologyrun.h"
 #include "gpu/volumesampler.h"
+#ifdef HAVE_ASSET_MODULE
+#include "asset/autounwrap.h"
+#endif
+#include <optional>
 
 class RetopologyPanel
 {
@@ -38,6 +42,13 @@ private:
    bool _new_result_unseen = false;  //!< a result arrived this frame and the viewport has not drawn its overlay yet
    unsigned int _texture = 0;
    int _texture_size = 1024;  //!< the baked maps' size when exporting a textured asset
+#ifdef HAVE_ASSET_MODULE
+   std::optional<AutoUnwrapResult> _layout;  //!< Auto Unwrap of the current result; exports bake into it
+   unsigned int _layout_texture = 0;         //!< the layout coloured by stretch, for the UV layout view
+   int _layout_size = 0;                     //!< the map size the layout was packed for
+   void autoUnwrap(EditorContext&);
+   void drawLayout();
+#endif
    void start(EditorContext&, VolumeSampler&);
    void preview();
    void save(EditorContext&);

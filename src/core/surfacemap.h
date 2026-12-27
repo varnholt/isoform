@@ -36,6 +36,10 @@ bool usesGizmo(Mode mode);
 /// \brief the mode a Surface Map instance is set to.
 Mode modeOf(const NodeType& type, const NodeInstance& map);
 
+/// \brief true when the artist moved the Surface Map's seams: another mapping mode, or the pattern turned or moved
+/// round the part. Auto Unwrap keeps such seams where they are.
+bool placesSeamsByHand(const NodeType& type, const NodeInstance& map);
+
 /// \brief true when the type is a Surface Map (it has a gizmo).
 bool isSurfaceMap(const NodeType& type);
 

@@ -1,6 +1,8 @@
 # Asset module: turns a part's mesh into a game asset: UV unwrap, texture maps baked from the field
 # (colour with sculpt paint, normal, ambient occlusion, roughness, metallic) and glTF / OBJ export.
-# xatlas (MIT) cuts the surface into charts and packs them into the unit square.
+# xatlas (MIT) cuts the surface into charts and packs them into the unit square for the general
+# unwrap; Auto Unwrap (autounwrap.*) cuts charts by the shapes' parts and packs them with its own
+# packer (uvpack.*).
 FetchContent_Declare(
     xatlas
     GIT_REPOSITORY https://github.com/jpcy/xatlas.git
@@ -23,15 +25,25 @@ add_library(
     assetexport.h
     assetwriter.cpp
     assetwriter.h
+    autounwrap.cpp
+    autounwrap.h
     mapbake.cpp
     mapbake.h
     pngencode.cpp
+    uvlayoutimage.cpp
+    uvlayoutimage.h
     uvobjwriter.cpp
     uvobjwriter.h
+    uvpack.cpp
+    uvpack.h
+    uvrelax.cpp
+    uvrelax.h
     uvunwrap.cpp
     uvunwrap.h)
 target_include_directories(asset PUBLIC ${PROJECT_SOURCE_DIR}/src)
-target_include_directories(asset SYSTEM PRIVATE ${stb_SOURCE_DIR})
+# Auto Unwrap relaxes charts with Eigen's sparse solver (the source instant-meshes already fetches)
+FetchContent_GetProperties(eigen)
+target_include_directories(asset SYSTEM PRIVATE ${stb_SOURCE_DIR} ${eigen_SOURCE_DIR})
 target_link_libraries(
     asset
     PUBLIC core gpu

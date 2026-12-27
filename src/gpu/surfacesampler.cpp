@@ -1,6 +1,7 @@
 #include "gpu/surfacesampler.h"
 
 #include <algorithm>
+#include <cmath>
 #include <glm/vec4.hpp>
 
 #include "core/embeddedfiles.h"
@@ -14,6 +15,8 @@ namespace
 {
 constexpr auto compute_header = "#version 450\n#line 1 1\n";
 constexpr auto bake_main_line = "\n#line 1 2\n";
+// makes shaders/surfacebake.glsl write the surface coordinates of surface check code instead of the material
+constexpr auto coordinates_define = "#define BAKE_SURFACE_COORDINATES\n";
 constexpr GLuint scene_parameter_binding = 0;
 constexpr GLuint point_binding = 1;
 constexpr GLuint sample_binding = 2;
@@ -27,7 +30,8 @@ constexpr float normal_step_mm = 0.01f;
 struct SurfaceSampler::Impl
 {
    ShaderProgram program;
-   std::string code;  //!< the scene code the program was built from
+   std::string code;          //!< the scene code the program was built from
+   bool coordinates = false;  //!< built to write surface coordinates (BAKE_SURFACE_COORDINATES)
    GLuint parameter_buffer = 0;
    GLuint point_buffer = 0;
    GLuint sample_buffer = 0;
@@ -57,7 +61,70 @@ bool SurfaceSampler::sample(
    std::string& error
 )
 {
+   std::vector<glm::vec4> output;
+   if (!run(scene, false, points, normals, occlusion_distance, curvature_step, output, error))
+   {
+      return false;
+   }
    samples.assign(points.size(), SurfaceSample{});
+   for (std::size_t i = 0; i < points.size(); ++i)
+   {
+      auto& sample = samples[i];
+      sample.normal = glm::vec3(output[3 * i]);
+      sample.occlusion = output[3 * i].w;
+      sample.color = glm::vec3(output[3 * i + 1]);
+      sample.roughness = output[3 * i + 1].w;
+      sample.metallic = output[3 * i + 2].x;
+      sample.curvature = output[3 * i + 2].y;
+   }
+   return true;
+}
+
+bool SurfaceSampler::sampleCoordinates(
+   const GeneratedScene& scene,
+   const std::vector<glm::vec3>& points,
+   const std::vector<glm::vec3>& normals,
+   float occlusion_distance,
+   std::vector<SurfaceCoordinateSample>& samples,
+   std::string& error
+)
+{
+   std::vector<glm::vec4> output;
+   if (!run(scene, true, points, normals, occlusion_distance, normal_step_mm, output, error))
+   {
+      return false;
+   }
+   samples.assign(points.size(), SurfaceCoordinateSample{});
+   for (std::size_t i = 0; i < points.size(); ++i)
+   {
+      // the surface check code packs the coordinates into the look (SceneCodeBuilder::surfaceCheckStatements)
+      auto& sample = samples[i];
+      const auto& coordinates = output[3 * i + 1];
+      const auto& lengths = output[3 * i + 2];
+      sample.normal = glm::vec3(output[3 * i]);
+      sample.occlusion = output[3 * i].w;
+      sample.object_id = static_cast<int>(std::lround(coordinates.w));
+      sample.part = static_cast<int>(std::lround(coordinates.z)) - 1;
+      sample.around = coordinates.x;
+      sample.along = coordinates.y;
+      sample.ring = lengths.x;
+      sample.part_length = lengths.y;
+   }
+   return true;
+}
+
+bool SurfaceSampler::run(
+   const GeneratedScene& scene,
+   bool coordinates,
+   const std::vector<glm::vec3>& points,
+   const std::vector<glm::vec3>& normals,
+   float occlusion_distance,
+   float curvature_step,
+   std::vector<glm::vec4>& output,
+   std::string& error
+)
+{
+   output.assign(points.size() * 3, glm::vec4(0.0f));
    if (points.empty())
    {
       return true;
@@ -68,18 +135,21 @@ bool SurfaceSampler::sample(
       glCreateBuffers(1, &_impl->point_buffer);
       glCreateBuffers(1, &_impl->sample_buffer);
    }
-   if (!_impl->program.isValid() || (_impl->code != scene.code))
+   if (!_impl->program.isValid() || (_impl->code != scene.code) || (_impl->coordinates != coordinates))
    {
       _impl->program = ShaderProgram();
       const auto bake_main = embeddedText("shaders/surfacebake.glsl");
       // on OpenGL 4.1 the program writes these instead (see ProgramBuild::startCompute)
       if (!_impl->program.buildCompute(
-             {compute_header, scene.code, bake_main_line, bake_main}, error, {"bake_normal", "bake_color", "bake_metallic"}
+             {compute_header, coordinates ? coordinates_define : "", scene.code, bake_main_line, bake_main},
+             error,
+             {"bake_normal", "bake_color", "bake_metallic"}
           ))
       {
          return false;
       }
       _impl->code = scene.code;
+      _impl->coordinates = coordinates;
    }
    VolumeTextures::shared().bind(scene);
    static const float unused_parameter = 0.0f;
@@ -102,7 +172,6 @@ bool SurfaceSampler::sample(
    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, sample_binding, _impl->sample_buffer);
 
    std::vector<glm::vec4> input(chunk * 2);
-   std::vector<glm::vec4> output(chunk * 3);
    for (std::size_t first = 0; first < points.size(); first += chunk)
    {
       const auto count = std::min(chunk, points.size() - first);
@@ -126,17 +195,7 @@ bool SurfaceSampler::sample(
          glUseProgram(0);
          glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
       }
-      glGetNamedBufferSubData(_impl->sample_buffer, 0, static_cast<GLsizeiptr>(count * 3 * sizeof(glm::vec4)), output.data());
-      for (std::size_t i = 0; i < count; ++i)
-      {
-         auto& sample = samples[first + i];
-         sample.normal = glm::vec3(output[3 * i]);
-         sample.occlusion = output[3 * i].w;
-         sample.color = glm::vec3(output[3 * i + 1]);
-         sample.roughness = output[3 * i + 1].w;
-         sample.metallic = output[3 * i + 2].x;
-         sample.curvature = output[3 * i + 2].y;
-      }
+      glGetNamedBufferSubData(_impl->sample_buffer, 0, static_cast<GLsizeiptr>(count * 3 * sizeof(glm::vec4)), output.data() + 3 * first);
    }
    return true;
 }

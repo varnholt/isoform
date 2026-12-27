@@ -2,6 +2,7 @@
 #include "cli/commands.h"
 
 #include "asset/assetexport.h"
+#include "asset/uvlayoutimage.h"
 #include "cli/commandhelpers.h"
 #include "cli/offscreencontext.h"
 #include "core/nodelibrary.h"
@@ -13,13 +14,47 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
 #include <iostream>
 #include <nlohmann/json.hpp>
+#include <optional>
 #include <string>
 #include <utility>
 
 namespace
 {
+constexpr int layout_image_size = 512;
+
+bool writePng(const std::string& path, const BakedImage& image)
+{
+   const auto bytes = encodePng(image);
+   std::ofstream file(path, std::ios::binary);
+   file.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+   return static_cast<bool>(file);
+}
+
+/// the fill and each chart's stretch, for people
+void printAutoUnwrap(const AutoUnwrapResult& layout)
+{
+   std::printf("Auto Unwrap: fill %.1f %%, %.2f texels per mm\n", 100.0 * layout.fill, layout.texels_per_mm);
+   for (const auto& chart : layout.charts)
+   {
+      if (chart.flipped_triangles > 0)
+      {
+         std::printf("  warning: %zu triangles of %s lie mirrored in the texture\n", chart.flipped_triangles, chart.name.c_str());
+      }
+      std::printf(
+         "  %-24s %5zu triangles  stretch %.2f  worst %.2f%s%s\n",
+         chart.name.c_str(),
+         chart.triangles,
+         chart.stretch,
+         chart.worst_stretch,
+         (chart.seam_turn != 0.0f) ? "  seam moved" : "",
+         chart.shares_mirror ? "  shares its twin's texels" : ""
+      );
+   }
+}
+
 /// export-asset: unwraps the retopology result, bakes its maps and writes a .glb or an OBJ with textures
 int writeUnwrappedAsset(
    const Arguments& arguments,
@@ -34,7 +69,34 @@ int writeUnwrappedAsset(
       std::fprintf(stderr, "--texture-size must be between 64 and 16384\n");
       return exit_usage;
    }
-   const auto summary = exportTexturedAsset(scene, library, arguments.parts.front(), result, arguments.texture_size, arguments.out);
+   const auto& request = arguments.auto_unwrap;
+   std::optional<AutoUnwrapResult> layout;
+   if (request.enabled)
+   {
+      if (!(request.padding >= 0 && request.padding <= 64))
+      {
+         std::fprintf(stderr, "--padding must be between 0 and 64\n");
+         return exit_usage;
+      }
+      const AutoUnwrapOptions options{
+         .pack = {.resolution = arguments.texture_size, .padding = request.padding}, .share_mirrored = request.share_mirrored
+      };
+      auto unwrapped = autoUnwrapPart(scene, library, arguments.parts.front(), result, options);
+      if (!unwrapped)
+      {
+         std::fprintf(stderr, "%s\n", unwrapped.error().c_str());
+         return exit_problems;
+      }
+      layout = std::move(*unwrapped);
+      if (!request.layout_image.empty() && !writePng(request.layout_image, drawUvLayout(*layout, layout_image_size)))
+      {
+         std::fprintf(stderr, "could not write %s\n", request.layout_image.c_str());
+         return exit_problems;
+      }
+   }
+   const auto summary = exportTexturedAsset(
+      scene, library, arguments.parts.front(), result, arguments.texture_size, arguments.out, layout ? &layout->mesh : nullptr
+   );
    if (!summary)
    {
       std::fprintf(stderr, "%s\n", summary.error().c_str());
@@ -43,15 +105,33 @@ int writeUnwrappedAsset(
    const auto seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
    if (arguments.json_output)
    {
-      std::cout << json{{"triangles", summary->triangles},
-                        {"vertices", summary->vertices},
-                        {"source_vertices", summary->source_vertices},
-                        {"charts", summary->chart_count},
-                        {"baked_texels", summary->baked_texels},
-                        {"texture_size", arguments.texture_size},
-                        {"seconds", seconds}}
-                      .dump(1)
-                << "\n";
+      json report{
+         {"triangles", summary->triangles},
+         {"vertices", summary->vertices},
+         {"source_vertices", summary->source_vertices},
+         {"charts", summary->chart_count},
+         {"baked_texels", summary->baked_texels},
+         {"texture_size", arguments.texture_size},
+         {"seconds", seconds}
+      };
+      if (layout)
+      {
+         report["fill"] = layout->fill;
+         report["texels_per_mm"] = layout->texels_per_mm;
+         report["chart_stretch"] = json::array();
+         for (const auto& chart : layout->charts)
+         {
+            report["chart_stretch"].push_back(
+               {{"name", chart.name},
+                {"triangles", chart.triangles},
+                {"stretch", chart.stretch},
+                {"worst_stretch", chart.worst_stretch},
+                {"seam_turn", chart.seam_turn},
+                {"shares_mirror", chart.shares_mirror}}
+            );
+         }
+      }
+      std::cout << report.dump(1) << "\n";
    }
    else
    {
@@ -64,6 +144,10 @@ int writeUnwrappedAsset(
          summary->source_vertices,
          seconds
       );
+      if (layout)
+      {
+         printAutoUnwrap(*layout);
+      }
    }
    return EXIT_SUCCESS;
 }
