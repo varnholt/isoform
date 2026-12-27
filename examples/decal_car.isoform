@@ -407,9 +407,9 @@
       "part": 0,
       "projection": 4,
       "repeat": false,
-      "width": 560.0,
-      "x": 150.0,
-      "y": -260.0
+      "width": 520.0,
+      "x": -125.0,
+      "y": -127.0
      },
      "invert_mask": false,
      "look": {
@@ -437,9 +437,9 @@
       "part": 1,
       "projection": 4,
       "repeat": false,
-      "width": 560.0,
-      "x": -150.0,
-      "y": -260.0
+      "width": 520.0,
+      "x": 125.0,
+      "y": -127.0
      },
      "invert_mask": false,
      "look": {
