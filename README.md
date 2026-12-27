@@ -198,6 +198,14 @@ shadows and ends up in mesh exports. Pick the pattern in the modifier; Strength 
 out, Smallest detail how quickly the pattern can change (smaller is safer, but slower). Use it for coarse
 relief and keep a bump for fine fuzz on top. Scene files store the pattern as the modifier's `"pattern"`.
 
+**Crochet.** The Crochet material is matte cotton yarn whose colour drifts a little from stitch to stitch.
+Picking it also puts the Crochet pattern in the layer's bump: rows of V stitches worked in rings around an
+axis, as a crocheted toy is made. For toys seen up close, add a Pattern Displacement modifier with the same
+Crochet pattern as well (Strength about 1.5 mm): the stitches then stand out on the outline and cast real
+shadows, and the bump adds the fine yarn on top.
+
+![A crochet ball with the bump only (left) and with Pattern Displacement added (right)](docs/images/crochet_bump_vs_displacement.jpg)
+
 ![The same Noise pattern as a bump (left, the outline stays round) and as Pattern Displacement (right, the outline gets bumpy)](docs/images/noise_bump_vs_displacement.jpg)
 
 **Draft or full shading.** Draft shading (D) skips shadows and ambient occlusion and looks through

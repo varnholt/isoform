@@ -131,6 +131,21 @@ TEST_CASE(patternDisplacementRoundTripsAndReadsItsPattern)
    CHECK(baked.parameters.empty());
 }
 
+TEST_CASE(materialsWithABumpLineFillAndClearTheLayersBump)
+{
+   Fixture f;
+   MaterialLayer layer;
+   layer.setLook(*f.library.find("crochet"), f.library);
+   CHECK(layer.bump.pattern.type_id == "crochet_stitches");
+   layer.setLook(*f.library.find("wood"), f.library);
+   CHECK(layer.bump.empty());
+
+   // a bump the user picked stays when the material changes
+   layer.bump.pattern = NodeInstance::fromType(*f.library.find("noise_relief"));
+   layer.setLook(*f.library.find("basic"), f.library);
+   CHECK(layer.bump.pattern.type_id == "noise_relief");
+}
+
 TEST_CASE(referenceImagesRoundTripOutsideTheModel)
 {
    Fixture f;
