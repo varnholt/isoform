@@ -126,7 +126,9 @@ the picked ball always sizes it. X symmetry mirrors every edit across the object
 ball list holds exact positions and radii, Add child and Delete. The crocheted bear in
 `examples/skeleton_bear.isoform` is one Skeleton shape of 14 balls for body, head, arms and legs,
 plus a muzzle, ears, nose and eyes in a Head group pivoting at the neck: give the group the same turn
-as the neck ball and the face follows the head.
+as the neck ball and the face follows the head. The ears are Cup shapes (Create panel, More Shapes): a bowl
+cut from a hollow ball with a rolled rim, as a crocheted ear is worked. Its rows run round the bowl, over the
+rim and down the inside, so a row pattern is not stretched anywhere on it.
 
 A Crochet material on a Skeleton is built part by part, as a crocheted toy is. The body runs from the root ball up
 through its largest child; every other branch (an arm, a leg) is a part of its own that starts with a small ring at
@@ -205,10 +207,14 @@ out, Smallest detail how quickly the pattern can change (smaller is safer, but s
 relief and keep a bump for fine fuzz on top. Scene files store the pattern as the modifier's `"pattern"`.
 
 **Crochet.** The Crochet material is matte cotton yarn whose colour drifts a little from stitch to stitch.
-Picking it also puts the Crochet pattern in the layer's bump: rows of V stitches of plump, twisted yarn worked
-in rings around an axis, as a crocheted toy is made. For toys seen up close, add a Pattern Displacement modifier
-with the same Crochet pattern as well (Strength about 0.8 mm; real yarn is low): the stitches then stand out on
-the outline and cast real shadows, and the bump adds the fine yarn on top.
+Picking it also puts the Crochet pattern in the layer's bump: single crochet worked in rings, as a crocheted
+toy is made. Each row is a soft ridge of yarn; in it every stitch is a plump V whose legs meet at the bottom,
+the Vs stack in columns that drift a little as the spiral climbs, and small holes sit between them where the
+hook went in. The rows follow each shape's surface coordinates (see the Surface checker below), so on a
+Skeleton every limb is worked from its own tip. For toys seen up close, add a Pattern Displacement modifier
+with the same Crochet pattern as well: the stitches then stand out on the outline and cast real shadows, and
+the bump adds the fine yarn on top. Keep both low, as real yarn is: the bear uses Strength 1.1 mm on the
+modifier and 0.45 on the bump with 4.2 mm stitches; more turns the rows into stacked tubes in side light.
 
 ![A crochet ball with the bump only (left) and with Pattern Displacement added (right)](docs/images/crochet_bump_vs_displacement.jpg)
 
@@ -477,7 +483,7 @@ float sdf(vec3 p)
 - Primitives define `float sdf(vec3 p)`. They may also define `SurfaceCoordinates coordinates(vec3 p)`, which says
   how their surface is built for patterns that run in rows (Crochet): which part the point belongs to, how far it lies
   along the part from its start ring, the part's length, where it lies around the part's axis (seam on the back)
-  and how long the row through it is (see `shaders/surface.glsl`). Sphere, Ellipsoid, Capsule and Skeleton do;
+  and how long the row through it is (see `shaders/surface.glsl`). Sphere, Ellipsoid, Capsule, Cup and Skeleton do;
   a Skeleton's parts are its chains of balls (see `src/core/skeletonsurface.h`).
   A modifier may define `SurfaceCoordinates coordinates(vec3 p, SurfaceCoordinates shape)` to change them (Surface Map).
 - Modifiers define `vec3 warp(vec3 p)` (change the point before the shape is evaluated) and/or
