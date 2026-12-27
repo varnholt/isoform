@@ -2,6 +2,7 @@
 // @name Deck Volume Rocker
 // @category Showcase
 // @order 1009
+// @hidden
 // @param plus bool scalar 0 label="Plus sign"
 // Volume button for the top edge (6 mm square, 1.25 mm high, engraved - or + 0.31 mm deep).
 // Local frame: origin at the button centre on the well floor, x along the edge, y up, z out of the screen.

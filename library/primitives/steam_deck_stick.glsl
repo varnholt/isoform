@@ -2,6 +2,7 @@
 // @name Deck Thumbstick
 // @category Showcase
 // @order 1004
+// @hidden
 // Thumbstick with concave cap (dish 11.50 mm centre to 12.16 mm rim), a narrow neck under
 // the cap (4.73 mm stem), a trumpet-shaped flare up to the cap rim and a boot that is one
 // surface with the collar.

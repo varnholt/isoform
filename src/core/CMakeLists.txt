@@ -1,8 +1,10 @@
-# The node library (library/), the renderer shaders (shaders/) and the MatCap images
-# (resources/matcaps/) are compiled into the program, so it runs without them. Users can add their
-# own nodes from a folder at run time.
+# The node library (library/), the renderer shaders (shaders/), the MatCap images
+# (resources/matcaps/) and the assembly scenes are compiled into the program, so it runs without
+# them. Users can add their own nodes from a folder at run time.
 file(GLOB_RECURSE EMBEDDED_TEXT_FILES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/library/*.glsl
      ${PROJECT_SOURCE_DIR}/shaders/*.glsl ${PROJECT_SOURCE_DIR}/resources/matcaps/*.png)
+# Scenes that hold the ready-made groups of core/assemblies.cpp.
+list(APPEND EMBEDDED_TEXT_FILES ${PROJECT_SOURCE_DIR}/examples/steam_deck.isoform)
 set(EMBEDDED_TEXT_SOURCE ${PROJECT_BINARY_DIR}/embedded/embedded_text_files.cpp)
 add_custom_command(
     OUTPUT ${EMBEDDED_TEXT_SOURCE}
@@ -28,6 +30,8 @@ add_library(
     ${EMBEDDED_TEXT_SOURCE}
     ${TEXT_FONT_SOURCE}
     animation.cpp
+    assemblies.cpp
+    assemblies.h
     camerashot.cpp
     camerashot.h
     animation.h

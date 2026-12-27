@@ -2,6 +2,7 @@
 // @name Deck D-pad
 // @category Showcase
 // @order 1005
+// @hidden
 // Cross D-pad button (22.1 mm across, 8.7 mm arms, top 1.75 mm at the centre rising to 2.50 mm).
 // The top runs over into the sides with a 0.9 mm round, as Valve's d-pad does.
 // Local frame: origin at the D-pad centre on the front face, z out of the screen.

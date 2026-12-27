@@ -2,6 +2,7 @@
 // @name Steam Deck Shell
 // @category Showcase
 // @order 1000
+// @hidden
 // Shell of the Steam Deck, measured from Valve's reference STL (millimetres).
 // Local frame: origin at the centre of the front face, x right, y towards the top edge, z out of the screen.
 // The cover glass, trackpads, sticks, D-pad, A/B/X/Y, pills, volume rockers, LED and USB-C tongue are separate objects

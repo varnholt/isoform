@@ -4,6 +4,7 @@
 #include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
 
+#include "core/assemblies.h"
 #include "core/nodelibrary.h"
 #include "core/scene.h"
 #include "editor/document.h"
@@ -56,6 +57,10 @@ int createGroup(Document& document, const NodeLibrary& library);
 /// \brief creates a ShadowBox (core/shadowbox.h) with the default silhouettes at a world position and selects it.
 /// \return the new group id, or 0 when the library lacks the nodes it needs
 int createShadowBox(Document& document, const NodeLibrary& library, const glm::vec3& world_position);
+
+/// \brief creates a ready-made group such as the Steam Deck (core/assemblies.h) at a world position and selects it.
+/// \return the new group id, or 0 when its scene cannot be read
+int createAssembly(Document& document, const NodeLibrary& library, const Assembly& assembly, const glm::vec3& world_position);
 
 /// \brief creates a light above the given world point, aiming straight down, and selects it.
 /// \return the new object id

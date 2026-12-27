@@ -544,6 +544,10 @@ std::optional<NodeType> parseNodeType(std::string_view text, NodeKind kind, std:
       {
          type.category = value;
       }
+      else if (key == "hidden")
+      {
+         type.hidden = true;
+      }
       else if (key == "icon")
       {
          if (!isIdentifier(value))

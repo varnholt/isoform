@@ -268,6 +268,24 @@ int createGroup(Document& document, const NodeLibrary& library)
    return id;
 }
 
+int createAssembly(Document& document, const NodeLibrary& library, const Assembly& assembly, const glm::vec3& world_position)
+{
+   std::string error;
+   auto group = assemblies::load(assembly, library, error);
+   if (!group)
+   {
+      return 0;
+   }
+   Scene& scene = document.scene();
+   const auto [parent_id, index] = insertPlace(document);
+   const glm::mat4 to_parent = (parent_id == scene.root().id) ? glm::mat4(1.0f) : glm::inverse(scene.worldMatrix(parent_id));
+   group->transform.position = glm::vec3(to_parent * glm::vec4(world_position, 1.0f));
+   const int id = scene.insert(std::move(*group), parent_id, index);
+   document.select(id);
+   document.touch();
+   return id;
+}
+
 int createShadowBox(Document& document, const NodeLibrary& library, const glm::vec3& world_position)
 {
    Scene& scene = document.scene();

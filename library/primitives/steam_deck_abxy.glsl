@@ -2,6 +2,7 @@
 // @name Deck A/B/X/Y
 // @category Showcase
 // @order 1006
+// @hidden
 // Four domed face buttons (8.7 mm wide, 2.50 mm high dome, 17.5 mm spacing in a diamond).
 // Valve's top is a sphere of 11 mm radius, joined to the 4.37 mm rim by a 0.9 mm round.
 // Local frame: origin at the diamond centre on the front face, z out of the screen.

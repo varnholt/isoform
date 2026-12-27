@@ -2,6 +2,7 @@
 // @name Deck Steam Quick Pill
 // @category Showcase
 // @order 1008
+// @hidden
 // Wide pill button (16.05 x 6.4 mm, 3.2 mm end radius, 0.40 mm proud) for STEAM and Quick Access.
 // Local frame: origin at the pill centre on the front face, z out of the screen.
 float sdf(vec3 p)
