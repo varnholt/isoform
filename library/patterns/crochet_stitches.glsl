@@ -82,7 +82,7 @@ float crochetRow(float u, float y, float row, float count, float width, float ro
       vec2 point = vec2((at - c) / span - shift, y / row_height);
       // in stitch units across, row units up; the legs are measured in mm so they stay round
       vec2 scale = vec2(width, row_height);
-      float half_width = 0.22 * width * size;
+      float half_width = 0.3 * width * size;
       float left = crochetLeg(point * scale, vec2(0.46, 0.04) * scale, vec2(0.04 + lean, 0.97) * scale, half_width, twist_amount);
       float right = crochetLeg(point * scale, vec2(0.54, 0.04) * scale, vec2(0.96 + lean, 0.97) * scale, half_width, twist_amount);
       // the loops on top of the stitch below lie along the row: a braid the legs grow out of, which fills the gap
