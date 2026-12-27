@@ -321,8 +321,14 @@ float fillet(const std::vector<Link>& pieces, const std::vector<SurfaceLink>& re
 /// \brief the row's length and the point's share of it from the seam, the plain row pushed out by the fillet at
 /// evenly spaced points round it (see the shader's skeletonBlendedRow).
 std::pair<float, float> blendedRow(
-   const std::vector<Link>& pieces, const std::vector<SurfaceLink>& records, const Profile& at, const glm::vec3& axis,
-   const glm::vec3& seam, float around, int part, float blend_radius
+   const std::vector<Link>& pieces,
+   const std::vector<SurfaceLink>& records,
+   const Profile& at,
+   const glm::vec3& axis,
+   const glm::vec3& seam,
+   float around,
+   int part,
+   float blend_radius
 )
 {
    const glm::vec3 side = glm::cross(seam, axis);
