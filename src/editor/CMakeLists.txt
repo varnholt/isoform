@@ -65,8 +65,10 @@ foreach(module asset plugins)
         target_link_libraries(editor PUBLIC ${module})
     endif()
 endforeach()
+# PUBLIC: retopologypanel.h has members only with the asset module, so everything that includes the
+# editor's headers (main.cpp too) must see the same class layout, or the program writes past the Editor.
 if(TARGET asset)
-    target_compile_definitions(editor PRIVATE HAVE_ASSET_MODULE)
+    target_compile_definitions(editor PUBLIC HAVE_ASSET_MODULE)
 endif()
 # the voxel module lives in voxel/ inside the editor (sculpting needs the editor's panels and tools)
 file(GLOB VOXEL_MODULE_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/voxel/*.cpp)
