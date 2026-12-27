@@ -16,6 +16,78 @@ using json = nlohmann::json;
 
 namespace
 {
+const NodeInstance* findSurfaceMap(const SceneObject& part, const NodeType& type)
+{
+   for (const auto& modifier : part.modifiers)
+   {
+      if (modifier.type_id == type.id)
+      {
+         return &modifier;
+      }
+   }
+   return nullptr;
+}
+
+void setPartFix(const SurfaceMapRequest& request, NodeInstance& map)
+{
+   if (request.clear_fixes)
+   {
+      map.part_fixes.clear();
+   }
+   if (!request.fix_part)
+   {
+      return;
+   }
+   SurfacePartFix& fix = surfacemap::partFix(map, *request.fix_part);
+   fix.from_other_end = request.from_other_end.value_or(fix.from_other_end);
+   fix.reversed = request.reversed.value_or(fix.reversed);
+   fix.seam_turn_degrees = request.seam_turn_degrees.value_or(fix.seam_turn_degrees);
+}
+
+void printMap(bool as_json, const SceneObject& part, const NodeType& type, const NodeInstance& map, bool added)
+{
+   const auto value = [&](const char* name) { return map.values[static_cast<std::size_t>(type.parameterIndex(name))]; };
+   const glm::vec3 position = value("gizmo_position");
+   const glm::vec3 size = value("gizmo_size");
+   if (as_json)
+   {
+      std::cout << json{
+                      {"ok", true},
+                      {"part", part.id},
+                      {"added", added},
+                      {"mode", surfacemap::modeName(surfacemap::modeOf(type, map))},
+                      {"gizmo_position", {position.x, position.y, position.z}},
+                      {"gizmo_size", {size.x, size.y, size.z}},
+                      {"part_fixes", partFixesToJson(map.part_fixes)},
+                   }
+                      .dump(1)
+                << "\n";
+      return;
+   }
+   std::printf(
+      "%s on part %d: %s, gizmo at %.1f, %.1f, %.1f mm, %.1f x %.1f x %.1f mm\n",
+      added ? "added Surface Map" : "Surface Map",
+      part.id,
+      surfacemap::modeName(surfacemap::modeOf(type, map)),
+      position.x,
+      position.y,
+      position.z,
+      size.x,
+      size.y,
+      size.z
+   );
+   for (const auto& fix : map.part_fixes)
+   {
+      std::printf(
+         "  part %d: rows start at its %s end, go round %s, seam turned %.1f degrees\n",
+         fix.part,
+         fix.from_other_end ? "other" : "own",
+         fix.reversed ? "the other way" : "as the shape says",
+         fix.seam_turn_degrees
+      );
+   }
+}
+
 // the part's Surface Map, added on top of its stack when it has none; fitted is set when it is new
 NodeInstance* surfaceMapOf(SceneObject& part, const NodeType& type, bool& added)
 {
@@ -74,7 +146,7 @@ int runSurfaceMap(const Arguments& arguments, const NodeLibrary& library)
    const NodeType* type = library.find(surfacemap::node_id);
    const auto mode = arguments.surface_map.mode.empty() ? std::optional<surfacemap::Mode>(surfacemap::Mode::FromShape)
                                                         : surfacemap::modeFromName(arguments.surface_map.mode);
-   if ((arguments.parts.size() != 1) || arguments.out.empty() || !mode || (type == nullptr))
+   if ((arguments.parts.size() != 1) || !mode || (type == nullptr))
    {
       std::fprintf(stderr, "%s", usage_text);
       return exit_usage;
@@ -91,9 +163,21 @@ int runSurfaceMap(const Arguments& arguments, const NodeLibrary& library)
       std::fprintf(stderr, "no shape with id %d\n", arguments.parts.front());
       return exit_problems;
    }
+   const auto& request = arguments.surface_map;
+   const auto only_list = arguments.out.empty();
+   const NodeInstance* listed = findSurfaceMap(*part, *type);
+   if (only_list && (listed == nullptr))
+   {
+      std::fprintf(stderr, "part %d has no Surface Map\n", part->id);
+      return exit_problems;
+   }
+   if (only_list)
+   {
+      printMap(arguments.json_output, *part, *type, *listed, false);
+      return EXIT_SUCCESS;
+   }
    bool added = false;
    NodeInstance& map = *surfaceMapOf(*part, *type, added);
-   const auto& request = arguments.surface_map;
    if (!request.mode.empty() || added)
    {
       setValue(*type, map, "mode", glm::vec3(static_cast<float>(*mode)));
@@ -110,6 +194,7 @@ int runSurfaceMap(const Arguments& arguments, const NodeLibrary& library)
    {
       setValue(*type, map, "rotation", glm::vec3(*request.rotation_degrees));
    }
+   setPartFix(request, map);
    std::string error;
    if ((added || request.fit) && !fitToPart(loaded.scene, library, *type, *part, map, error))
    {
@@ -120,36 +205,6 @@ int runSurfaceMap(const Arguments& arguments, const NodeLibrary& library)
       std::fprintf(stderr, "%s\n", error.c_str());
       return exit_problems;
    }
-   const auto value = [&](const char* name) { return map.values[static_cast<std::size_t>(type->parameterIndex(name))]; };
-   const glm::vec3 position = value("gizmo_position");
-   const glm::vec3 size = value("gizmo_size");
-   if (arguments.json_output)
-   {
-      std::cout << json{
-                      {"ok", true},
-                      {"part", part->id},
-                      {"added", added},
-                      {"mode", surfacemap::modeName(surfacemap::modeOf(*type, map))},
-                      {"gizmo_position", {position.x, position.y, position.z}},
-                      {"gizmo_size", {size.x, size.y, size.z}},
-                   }
-                      .dump(1)
-                << "\n";
-   }
-   else
-   {
-      std::printf(
-         "%s Surface Map on part %d: %s, gizmo at %.1f, %.1f, %.1f mm, %.1f x %.1f x %.1f mm\n",
-         added ? "added" : "changed",
-         part->id,
-         surfacemap::modeName(surfacemap::modeOf(*type, map)),
-         position.x,
-         position.y,
-         position.z,
-         size.x,
-         size.y,
-         size.z
-      );
-   }
+   printMap(arguments.json_output, *part, *type, map, added);
    return EXIT_SUCCESS;
 }

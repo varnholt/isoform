@@ -15,15 +15,28 @@
 #include "core/voxelvolume.h"
 
 /// \brief a node type used in the scene with its own parameter values.
+/// \brief a hand fix of how one part's rows lie (Surface Map): applied to the coordinates the map gives, so an artist
+/// can set where a part's rows start, which way they go round and where its seam lies without a UV editor.
+struct SurfacePartFix
+{
+   int part = 0;                    //!< the part it fixes, as SurfaceCoordinates.part counts them
+   bool from_other_end = false;     //!< the rows start at the part's other end (the pattern stays the right way round)
+   bool reversed = false;           //!< the rows go round the other way
+   float seam_turn_degrees = 0.0f;  //!< how far the seam is turned round the part
+
+   bool operator==(const SurfacePartFix&) const = default;
+};
+
 struct NodeInstance
 {
-   std::string type_id;                //!< id of the NodeType in the library
-   std::vector<glm::vec3> values;      //!< one per parameter of the type, in its order; unused components are 0
-   bool enabled = true;                //!< a disabled modifier is skipped, like the light bulb in a 3ds Max stack
-   std::vector<glm::vec3> points;      //!< the points parameter's list, if the type has one: x, y, corner rounding (mm; -1: smooth)
-   std::vector<SkeletonBall> balls;    //!< the balls parameter's tree, if the type has one (a Skeleton shape)
-   std::string text;                   //!< the text parameter's text, if the type has one (UTF-8, \n starts a new line)
-   std::vector<NodeInstance> pattern;  //!< modifiers that read a pattern (Pattern Displacement): the pattern node, or empty
+   std::string type_id;                     //!< id of the NodeType in the library
+   std::vector<glm::vec3> values;           //!< one per parameter of the type, in its order; unused components are 0
+   bool enabled = true;                     //!< a disabled modifier is skipped, like the light bulb in a 3ds Max stack
+   std::vector<glm::vec3> points;           //!< the points parameter's list, if the type has one: x, y, corner rounding (mm; -1: smooth)
+   std::vector<SkeletonBall> balls;         //!< the balls parameter's tree, if the type has one (a Skeleton shape)
+   std::string text;                        //!< the text parameter's text, if the type has one (UTF-8, \n starts a new line)
+   std::vector<NodeInstance> pattern;       //!< modifiers that read a pattern (Pattern Displacement): the pattern node, or empty
+   std::vector<SurfacePartFix> part_fixes;  //!< a Surface Map's fixes per part, at most one per part; empty: none
 
    /// \brief creates an instance with the type's default values.
    static NodeInstance fromType(const NodeType& type);
@@ -59,16 +72,20 @@ enum class MaterialSpace
 const char* materialSpaceName(MaterialSpace space);
 std::optional<MaterialSpace> materialSpaceFromName(const std::string& name);
 
+/// \brief the image projection that lays the picture out by the shape's surface coordinates: a decal
+constexpr int image_projection_surface = 4;
+
 struct ImageMapping
 {
    std::shared_ptr<const std::string> bytes;
    std::string name;
-   int projection = 0;  // triplanar, XZ, YZ, XY
+   int projection = 0;  // triplanar, XZ, YZ, XY, surface (image_projection_surface)
    float width = 50;
    float angle = 0;
    float x = 0, y = 0;
    float opacity = 1;
    bool repeat = true;
+   int part = -1;  // surface projection only: the part it lies on (SurfaceCoordinates.part), -1 for every part
 };
 
 /// \brief a material layer's bump, like the bump map slot of a 3ds Max material: a pattern node whose relief tilts the

@@ -12,3 +12,9 @@ vec3 warp(vec3 p)
    float s = sin(a);
    return vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z);
 }
+float adjust(float d, vec3 p)
+{
+   // bending stretches space by up to this much; shorten the step so the ray never lands inside a bent part
+   float rate = abs(angle) / span;
+   return d / (1.0 + rate * length(p.xz));
+}

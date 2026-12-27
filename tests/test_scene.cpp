@@ -76,6 +76,29 @@ TEST_CASE(imageLayersRoundTripAndUpdateLive)
    CHECK(!generateSceneCode(f.scene, f.library, ParameterBinding::Baked).errors.empty());
 }
 
+TEST_CASE(decalsKeepTheirPartAndOnlyTheyAddDecalCode)
+{
+   Fixture f;
+   auto id = f.addShape(*f.library.find("sphere"));
+   auto& layer = f.scene.find(id)->material.emplace_back();
+   layer.look = NodeInstance::fromType(*f.library.find("basic"));
+   layer.image = {std::make_shared<const std::string>("\0\xff\x01", 3), "logo.png", 2, 35, 0, 0, 0, 1.0f, false};
+   // a planar image: no decal code, and no part in the file
+   CHECK(generateSceneCode(f.scene, f.library, ParameterBinding::Live).code.find("decalImage") == std::string::npos);
+   CHECK(sceneToJson(f.scene, f.library)["objects"][0]["material"][0]["image"].count("part") == 0);
+
+   layer.image.projection = image_projection_surface;
+   layer.image.part = 0;
+   const auto saved = sceneToJson(f.scene, f.library);
+   Scene copy;
+   std::string error;
+   CHECK(sceneFromJson(saved, f.library, copy, error));
+   CHECK(copy.find(id)->material[0].image.part == 0);
+   const auto decal = generateSceneCode(copy, f.library, ParameterBinding::Live);
+   CHECK(decal.errors.empty());
+   CHECK(decal.code.find("decalImage(layer_image_0, object_info.coordinates") != std::string::npos);
+}
+
 TEST_CASE(bumpRoundTripsUpdatesLiveAndCostsNothingWhenEmpty)
 {
    Fixture f;

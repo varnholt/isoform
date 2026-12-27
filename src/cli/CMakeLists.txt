@@ -12,6 +12,7 @@ add_executable(
     commands.h
     curvetubecommand.cpp
     curvetubecommand.h
+    decalcommand.cpp
     exportcommand.cpp
     keycommand.cpp
     main.cpp

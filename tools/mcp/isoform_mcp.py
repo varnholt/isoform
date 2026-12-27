@@ -337,6 +337,35 @@ def auto_skeleton(scene_path: str, part_id: int, out_path: str, max_balls: int =
 
 
 @server.tool()
+def add_decal(
+    scene_path: str,
+    part_id: int,
+    image_path: str,
+    out_path: str,
+    surface_part: int = -1,
+    width: float = 50.0,
+    at: str = "0,0",
+    angle: float = 0.0,
+    opacity: float = 1.0,
+) -> dict:
+    """Puts a picture (PNG, JPEG or BMP file) on a part like a sticker: a new material layer on top whose image is
+    laid out by the part's surface coordinates and does not repeat. The layer keeps the look of the part's base layer,
+    so the decal shares its gloss. The image is embedded in the scene.
+
+    surface_part: the part of the surface it lies on, -1 for every part. With a Box Surface Map 0 is the +X side,
+    1 -X, 2 +Y, 3 -Y, 4 top, 5 bottom; on a Skeleton 0 is the body and each limb has its own number (render_scene
+    with checker=True shows them). width: mm. at: "u,v", mm across and up the surface from the part's middle.
+    angle: degrees. Shapes written as code (the sports car) give no coordinates: call set_surface_map(mode="box")
+    first. Returns the part and the index of the new layer.
+    """
+    arguments = ["decal", scene_path, "--part", str(part_id), "--image", image_path, "--out", out_path]
+    arguments += ["--surface-part", str(surface_part), "--width", str(width), "--at", at]
+    arguments += ["--angle", str(angle), "--opacity", str(opacity)]
+    _, result = run_cli(*arguments)
+    return result
+
+
+@server.tool()
 def set_surface_map(
     scene_path: str,
     part_id: int,
@@ -346,6 +375,11 @@ def set_surface_map(
     offset: str = "",
     rotation: float | None = None,
     fit: bool = False,
+    fix_part: int | None = None,
+    from_other_end: bool | None = None,
+    reversed: bool | None = None,
+    seam_turn: float | None = None,
+    clear_fixes: bool = False,
 ) -> dict:
     """Sets how patterns that follow a part's surface (Crochet, the surface checker, exported texture coordinates)
     lie on it, like 3ds Max's UVW Map, by adding or changing its Surface Map modifier.
@@ -355,7 +389,11 @@ def set_surface_map(
     across the gizmo (or round and along each part). offset: "u,v" shares of one repeat. rotation: degrees about the
     mapping's axis (moves the seam). fit: put the gizmo around the part again. Shapes written as code (the sports car,
     the road tunnel) give no coordinates of their own; planar, box, cylinder or sphere give them some.
-    Check the result with render_scene(checker=True). Returns the mode and the gizmo's position and size in mm.
+    Fixes on the surface, no UV editor: fix_part picks one of the map's parts (0 is a Skeleton's body), and for it
+    from_other_end starts its rows at its other end, reversed sends them round the other way, seam_turn (degrees)
+    turns its seam round the part, out of sight. clear_fixes drops all fixes first. Values left out stay as they are.
+    Check the result with render_scene(checker=True). Returns the mode, the gizmo's position and size in mm and the
+    part fixes.
     """
     arguments = ["surface-map", scene_path, "--part", str(part_id), "--out", out_path]
     arguments += ["--mode", mode] if mode else []
@@ -363,7 +401,20 @@ def set_surface_map(
     arguments += ["--offset", offset] if offset else []
     arguments += ["--rotation", str(rotation)] if rotation is not None else []
     arguments += ["--fit"] if fit else []
+    arguments += ["--clear-fixes"] if clear_fixes else []
+    arguments += ["--fix-part", str(fix_part)] if fix_part is not None else []
+    arguments += ["--from-other-end", "on" if from_other_end else "off"] if from_other_end is not None else []
+    arguments += ["--reversed", "on" if reversed else "off"] if reversed is not None else []
+    arguments += ["--seam-turn", str(seam_turn)] if seam_turn is not None else []
     _, result = run_cli(*arguments)
+    return result
+
+
+@server.tool()
+def get_surface_map(scene_path: str, part_id: int) -> dict:
+    """Reads a part's Surface Map without changing anything: its mode, the gizmo's position and size in mm and its
+    part fixes (per part: from_other_end, reversed, seam_turn_degrees)."""
+    _, result = run_cli("surface-map", scene_path, "--part", str(part_id))
     return result
 
 

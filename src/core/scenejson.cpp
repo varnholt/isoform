@@ -376,6 +376,29 @@ glm::vec3 parameterFromJson(const json& value, const glm::vec3& fallback)
    return vectorFromJson(value, fallback);
 }
 
+std::vector<SurfacePartFix> partFixesFromJson(const json& value)
+{
+   std::vector<SurfacePartFix> fixes;
+   if (!value.is_array())
+   {
+      return fixes;
+   }
+   for (const auto& entry : value)
+   {
+      if (!entry.is_object())
+      {
+         continue;
+      }
+      SurfacePartFix fix;
+      fix.part = std::max(entry.value("part", 0), 0);
+      fix.from_other_end = entry.value("from_other_end", false);
+      fix.reversed = entry.value("reversed", false);
+      fix.seam_turn_degrees = entry.value("seam_turn_degrees", 0.0f);
+      fixes.push_back(fix);
+   }
+   return fixes;
+}
+
 json nodeToJson(const NodeInstance& node, const NodeLibrary& library)
 {
    json result;
@@ -419,6 +442,10 @@ json nodeToJson(const NodeInstance& node, const NodeLibrary& library)
       }
    }
    result["values"] = values;
+   if (!node.part_fixes.empty())
+   {
+      result["part_fixes"] = partFixesToJson(node.part_fixes);
+   }
    if (!node.pattern.empty())
    {
       result["pattern"] = nodeToJson(node.pattern.front(), library);
@@ -506,6 +533,10 @@ NodeInstance nodeFromJson(const json& data, const NodeLibrary& library)
    if (const auto found = data.find("pattern"); (found != data.end()) && found->is_object())
    {
       node.pattern.push_back(nodeFromJson(*found, library));
+   }
+   if (const auto found = data.find("part_fixes"); found != data.end())
+   {
+      node.part_fixes = partFixesFromJson(*found);
    }
    return node;
 }
@@ -731,6 +762,10 @@ json objectToJson(const SceneObject& object, const NodeLibrary& library)
                {"opacity", im.opacity},
                {"repeat", im.repeat}
             };
+            if (im.part >= 0)
+            {
+               entry["image"]["part"] = im.part;
+            }
          }
          if (!layer.mask.type_id.empty())
          {
@@ -883,8 +918,9 @@ bool objectFromJson(const json& data, const NodeLibrary& library, SceneObject& o
                im.y = image.value("y", 0.f);
                im.opacity = image.value("opacity", 1.f);
                im.repeat = image.value("repeat", true);
-               if (!im.bytes || im.projection < 0 || im.projection > 3 || !(im.width >= 0.001f && im.width <= 1000000.f) ||
-                   !(im.opacity >= 0 && im.opacity <= 1))
+               im.part = image.value("part", -1);
+               if (!im.bytes || im.projection < 0 || im.projection > image_projection_surface || im.part < -1 ||
+                   !(im.width >= 0.001f && im.width <= 1000000.f) || !(im.opacity >= 0 && im.opacity <= 1))
                {
                   error = "Invalid material image";
                   return false;
@@ -934,6 +970,21 @@ void collectIds(const SceneObject& object, std::vector<int>& ids)
    }
 }
 }  // namespace
+
+nlohmann::json partFixesToJson(const std::vector<SurfacePartFix>& fixes)
+{
+   auto result = json::array();
+   for (const auto& fix : fixes)
+   {
+      result.push_back(
+         {{"part", fix.part},
+          {"from_other_end", fix.from_other_end},
+          {"reversed", fix.reversed},
+          {"seam_turn_degrees", fix.seam_turn_degrees}}
+      );
+   }
+   return result;
+}
 
 nlohmann::json sceneToJson(const Scene& scene, const NodeLibrary& library)
 {

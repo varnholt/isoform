@@ -3,6 +3,7 @@
 #include "core/embeddedfiles.h"
 
 #include <glm/mat4x4.hpp>
+#include <glm/trigonometric.hpp>
 
 #include <algorithm>
 #include <cctype>
@@ -270,16 +271,33 @@ std::string SceneCodeBuilder::surfaceCoordinatesCode(const SceneObject& object)
       {
          code = entryFunctionName(*modifier_type, "coordinates") + "(@P@, " + code +
                 makeCall(*modifier_type, modifier, object.id, "modifier." + std::to_string(i)).arguments + ")";
+         code = partFixesCode(code, modifier.part_fixes);
       }
    }
    return code;
+}
+
+std::string SceneCodeBuilder::partFixesCode(std::string coordinates, const std::vector<SurfacePartFix>& fixes)
+{
+   // every fix is written, neutral ones too, so dragging one only changes values and keeps the code
+   for (const auto& fix : fixes)
+   {
+      _uses_part_fixes = true;
+      const auto part = number(static_cast<float>(fix.part));
+      const auto from_other_end = number(fix.from_other_end ? 1.0f : 0.0f);
+      const auto reversed = number(fix.reversed ? 1.0f : 0.0f);
+      const auto seam_turn = number(glm::radians(fix.seam_turn_degrees));
+      coordinates = "surfaceFixPart(" + coordinates + ", " + part + ", " + from_other_end + ", " + reversed + ", " + seam_turn + ")";
+   }
+   return coordinates;
 }
 
 std::string SceneCodeBuilder::surfaceCheckStatements(const SceneObject& object)
 {
    return "   SurfaceCoordinates coordinates = " + withPoint(surfaceCoordinatesCode(object), "q") +
           ";\n"
-          "   Look look = Look(vec3(coordinates.around, coordinates.along, coordinates.part + 1.0), 0.0, 0.0, "
+          "   Look look = Look(vec3(coordinates.around, coordinates.along, coordinates.part + 1.0), coordinates.ring, "
+          "coordinates.part_length, "
           "vec3(coordinates.ring, coordinates.part_length, 0.0), 0.0);\n";
 }
 
@@ -461,9 +479,22 @@ std::string SceneCodeBuilder::lookStatements(
                normal = "transpose(inverse(mat3(" + liveMatrix(world_to_object) + "))) * surface_normal";
             }
             const auto name = "texel_" + std::to_string(i);
-            infos += "   vec4 " + name + " = mappedImage(layer_image_" + std::to_string(slot) + ", " + layer_info + ".local, " + normal +
-                     ", " + std::to_string(im.projection) + ", " + scalar(im.width) + ", " + scalar(im.angle) + ", vec2(" + scalar(im.x) +
-                     ", " + scalar(im.y) + "), " + (im.repeat ? "true" : "false") + ");\n";
+            const auto placement = scalar(im.width) + ", " + scalar(im.angle) + ", vec2(" + scalar(im.x) + ", " + scalar(im.y) + "), " +
+                                   (im.repeat ? "true" : "false") + ");\n";
+            if (im.projection == image_projection_surface)
+            {
+               // a decal: no coordinates (a shape that gives none, and no Surface Map) leaves it out
+               const auto coordinates =
+                  (coordinates_here == no_surface_coordinates) ? no_surface_coordinates : (layer_info + ".coordinates");
+               infos += "   vec4 " + name + " = decalImage(layer_image_" + std::to_string(slot) + ", " + coordinates + ", " +
+                        std::to_string(im.part) + ".0, " + placement;
+               _uses_decals = true;
+            }
+            else
+            {
+               infos += "   vec4 " + name + " = mappedImage(layer_image_" + std::to_string(slot) + ", " + layer_info + ".local, " + normal +
+                        ", " + std::to_string(im.projection) + ", " + placement;
+            }
             alpha = name + ".a * " + scalar(im.opacity);
             const bool bottom = layers.empty() && base == default_look;
             look_call = "imageLook(" + look_call + ", " + name + ".rgb, " + (bottom ? alpha : "1.0") + ")";

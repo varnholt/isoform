@@ -73,7 +73,7 @@ TEST_CASE(autoSkeletonFindsTheLimbsOfABranchingShape)
 
 TEST_CASE(autoSkeletonKeepsRoundEarsRound)
 {
-   // the head of the example teddy bear (examples/skeleton_bear.isoform): a big ball with a snout and two round ears,
+   // the head of the first example teddy bear (an earlier examples/skeleton_bear.isoform): a big ball with a snout and two round ears,
    // blended like the Skeleton shape blends them, sampled as Convert to skeleton samples it
    const std::vector<SkeletonBall> head = {
       {{0, 0, 86}, 8, -1}, {{0, 0, 101}, 17, 0}, {{0, -16, 95}, 9, 1}, {{13, 1, 117}, 8, 1}, {{-13, 1, 117}, 8, 1}

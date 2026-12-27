@@ -8,8 +8,8 @@
 //   isoform_cli sculpt <scene> --part <id> --out <scene> [--resolution <mm>] [brush options and strokes, see usage_text]
 //   isoform_cli shadowbox [<scene>] --out <scene> [--front ...] [--side ...] [--top ...] [--at x,y,z] [--json]
 //   isoform_cli auto-skeleton <scene> --part <id> --out <scene> [--resolution <mm>] [--max-balls <n>] [--json]
-//   isoform_cli surface-map <scene> --part <id> --out <scene> [--mode <mode>] [--tile u,v] [--offset u,v] [--rotation <deg>]
-//      [--fit] [--json]
+//   isoform_cli surface-map <scene> --part <id> [--out <scene>] [--mode <mode>] [--tile u,v] [--offset u,v] [--rotation <deg>]
+//      [--fit] [--fix-part <n> [--from-other-end on|off] [--reversed on|off] [--seam-turn <deg>]] [--clear-fixes] [--json]
 //   isoform_cli curve-tube [<scene>] --out <scene> --stroke x,y,z;... [--radius <mm>] [--end-scale <s>] [--spacing <s>]
 //      [--smoothing <n>] [--subtract] [--json]
 //   isoform_cli repeat-along <scene> --part <id> --out <scene> --stroke x,y,z;... [--spacing <mm>] [--scale <s>] ...
@@ -72,11 +72,11 @@ int main(int argc, char** argv)
 {
    const auto arguments = parseArguments(argc, argv);
    const auto needs_scene =
-      arguments &&
-      ((arguments->command == "render") || (arguments->command == "export") || (arguments->command == "validate") ||
-       (arguments->command == "sculpt") || (arguments->command == "auto-skeleton") || (arguments->command == "key") ||
-       (arguments->command == "surface-map") || (arguments->command == "shadertoy") || (arguments->command == "retopology") ||
-       (arguments->command == "export-asset") || (arguments->command == "print-check") || (arguments->command == "repeat-along"));
+      arguments && ((arguments->command == "render") || (arguments->command == "export") || (arguments->command == "validate") ||
+                    (arguments->command == "sculpt") || (arguments->command == "auto-skeleton") || (arguments->command == "key") ||
+                    (arguments->command == "surface-map") || (arguments->command == "decal") || (arguments->command == "shadertoy") ||
+                    (arguments->command == "retopology") || (arguments->command == "export-asset") ||
+                    (arguments->command == "print-check") || (arguments->command == "repeat-along"));
    if (!arguments || (needs_scene && arguments->scene.empty()))
    {
       std::fprintf(stderr, "%s", usage_text);
@@ -136,6 +136,10 @@ int main(int argc, char** argv)
    if (arguments->command == "surface-map")
    {
       return runSurfaceMap(*arguments, library);
+   }
+   if (arguments->command == "decal")
+   {
+      return runDecal(*arguments, library);
    }
    if (arguments->command == "curve-tube")
    {

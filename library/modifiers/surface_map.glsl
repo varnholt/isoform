@@ -51,11 +51,12 @@ float surfaceMapRepeat(float along, float period)
 }
 
 // rows along a straight strip: u across it (mm from its middle), v up it (mm from its bottom edge); width and height
-// are one repeat
+// are one repeat. Around grows towards -u, as it does round a ball seen from outside (rows run up, around runs to
+// the left), so a decal reads the same way round on every kind of map.
 SurfaceCoordinates surfaceMapStrip(float part, float u, float v, float width, float height, vec2 shift)
 {
    return SurfaceCoordinates(
-      part, surfaceMapRepeat(v + shift.y * height, height), height, fract(u / width + 0.5 + shift.x), width, 0.0
+      part, surfaceMapRepeat(v + shift.y * height, height), height, fract(-u / width + 0.5 + shift.x), width, 0.0
    );
 }
 

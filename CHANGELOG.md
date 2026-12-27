@@ -13,12 +13,27 @@
   bakes into that layout. `isoform_cli export-asset --auto-unwrap` (with
   `--padding`, `--mirror-uvs`, `--uv-layout`) and the MCP tool `export_asset`
   do the same and print the fill and each chart's stretch.
+- Decals: the image texture of a material layer has a new projection,
+  Surface (decal), that places the picture on the surface like a sticker,
+  by the shape's surface coordinates, on every part or on one (one side of a
+  Box map, one Skeleton limb). `isoform_cli decal` and the MCP tool
+  `add_decal` put one on a part.
+- New example `examples/decal_car.isoform`: the sports car in a made-up rally
+  livery (number roundels on both doors, a name on the roof) on a Box
+  Surface Map.
+- Planar and Box Surface Maps now run round the same way as the round
+  shapes, so patterns and decals read the same way on every kind of map.
 - New Surface Map modifier, like 3ds Max's UVW Map: From shape, Planar, Box,
   Cylinder, Sphere, Along curve and Along skeleton limb, with tile, offset and
   rotation, and a gizmo the Move, Rotate and Scale tools drag while the
   pattern follows. Shapes written as code, such as the sports car, get
   coordinates this way. `isoform_cli surface-map` and the MCP tool
   `set_surface_map` set it up.
+- New Fix surface tool: click a part to start its rows there, drag across it
+  to set their direction, drag a seam line to move the seam out of sight,
+  with the checker following live. The fixes are kept per part on the
+  Surface Map; `isoform_cli surface-map --fix-part` and the MCP tools
+  `set_surface_map` and `get_surface_map` read and set them.
 - New Surface checker shading (toolbar shading list, View > Surface checker):
   a checker laid out the way row patterns follow each shape, red where it is
   stretched, blue where squeezed, seams as thin yellow lines and a green dot
@@ -38,6 +53,13 @@
   stitches in rings, as a crocheted toy is made. Picking the material fills
   the bump with the stitches; add Pattern Displacement with the same pattern
   for stitches that stand out on the outline.
+- The bear example (`examples/skeleton_bear.isoform`) is a new crocheted
+  teddy bear, built after a photo: one Skeleton shape for body, head, arms
+  and legs, plus a muzzle, Cup ears, nose and eyes, all in Crochet with Pattern
+  Displacement. It is still posable ball by ball.
+- New Cup shape (More Shapes): a bowl cut from a hollow ball with a rolled
+  rim, for crocheted ears, caps and shells. Row patterns run round it without
+  stretching.
 
 ## 0.5.0
 
