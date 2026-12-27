@@ -41,7 +41,7 @@ All of these are example scenes you can open, take apart and change. Each pictur
 <td width="25%"><a href="examples/toy_plane.isoform"><img src="docs/images/showcase_toy_plane.png" alt="The toy plane"></a><br><b>Toy plane</b>: primitives, modifiers, outlines, glass and material layers</td>
 <td width="25%"><a href="examples/steam_deck.isoform"><img src="docs/images/showcase_steam_deck.png" alt="A handheld console"></a><br><b>Handheld console</b>: a rounded shell, sticks, trackpads and a screen image</td>
 <td width="25%"><a href="examples/gameboy_sp.isoform"><img src="docs/images/showcase_gameboy_sp.png" alt="A folding handheld"></a><br><b>Folding handheld</b>: a hinged lid, buttons in recesses, image textures</td>
-<td width="25%"><a href="examples/skeleton_bear.isoform"><img src="docs/images/showcase_skeleton_bear.png" alt="The skeleton bear"></a><br><b>Bear</b>: one Skeleton shape of 20 balls, ready to pose</td>
+<td width="25%"><a href="examples/skeleton_bear.isoform"><img src="docs/images/showcase_skeleton_bear.png" alt="A crocheted teddy bear"></a><br><b>Bear</b>: a crocheted teddy on one Skeleton shape, ready to pose</td>
 </tr>
 <tr>
 <td width="25%"><a href="examples/glass_demo.isoform"><img src="docs/images/showcase_glass_demo.png" alt="A glass dome on a wooden base"></a><br><b>Glass</b>: a glass dome over a cube on a wooden stand</td>
@@ -123,8 +123,10 @@ ZBrush's ZSpheres: each ball hangs from a parent and a tapered link joins the tw
 Blend radius. Edit balls in the Modify panel shows them over the model. Drag a ball to grow a child
 out of it, or switch to Move or Radius (Ctrl and Shift do the same while dragging); the ring around
 the picked ball always sizes it. X symmetry mirrors every edit across the object's X = 0 plane. The
-ball list holds exact positions and radii, Add child and Delete. The bear in
-`examples/skeleton_bear.isoform` is one Skeleton shape with 20 balls, plus a nose and two eyes.
+ball list holds exact positions and radii, Add child and Delete. The crocheted bear in
+`examples/skeleton_bear.isoform` is one Skeleton shape of 14 balls for body, head, arms and legs,
+plus a muzzle, ears, nose and eyes in a Head group pivoting at the neck: give the group the same turn
+as the neck ball and the face follows the head.
 
 A Crochet material on a Skeleton is built part by part, as a crocheted toy is. The body runs from the root ball up
 through its largest child; every other branch (an arm, a leg) is a part of its own that starts with a small ring at

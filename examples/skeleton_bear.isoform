@@ -1,11 +1,11 @@
 {
  "format": "isoform-scene",
  "version": 1,
- "next_id": 6,
+ "next_id": 17,
  "objects": [
   {
-   "id": 1,
-   "name": "Bear",
+   "id": 15,
+   "name": "Crochet bear",
    "kind": "group",
    "operation": {
     "type": "union"
@@ -15,16 +15,6 @@
      0,
      0,
      0
-    ],
-    "rotation_degrees": [
-     0,
-     0,
-     0
-    ],
-    "scale": [
-     1,
-     1,
-     1
     ]
    },
    "children": [
@@ -41,142 +31,100 @@
         [
          0,
          0,
-         40,
-         14,
+         62,
+         31,
          -1
         ],
         [
          0,
          0,
-         55,
-         16,
+         96,
+         27.5,
          0
         ],
         [
          0,
          0,
-         72,
-         15,
+         120,
+         13,
          1
         ],
         [
          0,
          0,
-         86,
-         8,
+         159,
+         37,
          2
-        ],
-        [
-         0,
-         0,
-         101,
-         17,
-         3
-        ],
-        [
-         0,
-         -16,
-         95,
-         9,
-         4
-        ],
-        [
-         15,
-         0,
-         78,
-         8,
-         2
-        ],
-        [
-         -15,
-         0,
-         78,
-         8,
-         2
-        ],
-        [
-         25,
-         -3,
-         62,
-         6,
-         6
         ],
         [
          -25,
-         -3,
-         62,
-         6,
-         7
+         0,
+         104,
+         10,
+         1
         ],
         [
-         29,
-         -7,
-         47,
-         6.5,
+         -45,
+         -6,
+         56,
+         9.5,
+         4
+        ],
+        [
+         25,
+         0,
+         104,
+         10,
+         1
+        ],
+        [
+         45,
+         -6,
+         56,
+         9.5,
+         6
+        ],
+        [
+         -17,
+         0,
+         40,
+         15,
+         0
+        ],
+        [
+         -18,
+         -3,
+         15,
+         15,
          8
         ],
         [
-         -29,
-         -7,
-         47,
-         6.5,
-         9
-        ],
-        [
-         9,
+         17,
          0,
-         33,
-         10,
+         40,
+         15,
          0
         ],
         [
-         -9,
-         0,
-         33,
-         10,
-         0
-        ],
-        [
-         11,
-         -2,
          18,
-         8,
-         12
-        ],
-        [
-         -11,
-         -2,
-         18,
-         8,
-         13
-        ],
-        [
-         11,
-         -9,
-         5,
-         8,
-         14
-        ],
-        [
-         -11,
-         -9,
-         5,
-         8,
-         15
-        ],
-        [
-         13,
-         1,
-         117,
-         8,
-         4
+         -3,
+         15,
+         15,
+         10
         ],
         [
          -13,
-         1,
-         117,
-         8,
-         4
+         2,
+         152,
+         30,
+         3
+        ],
+        [
+         13,
+         2,
+         152,
+         30,
+         3
         ]
        ],
        "blend": 5
@@ -185,128 +133,647 @@
      "material": [
       {
        "look": {
-        "type": "basic",
+        "type": "crochet",
         "values": {
          "color": [
-          0.32,
-          0.17,
-          0.08
-         ],
-         "roughness": 0.6
+          0.3,
+          0.2,
+          0.235
+         ]
+        }
+       },
+       "space": "object",
+       "bump": {
+        "type": "crochet_stitches",
+        "values": {
+         "stitch_size": 3.4,
+         "axis": 2
+        },
+        "strength": 0.45,
+        "shade": 0.95
+       }
+      }
+     ],
+     "modifiers": [
+      {
+       "type": "pattern_displacement",
+       "values": {
+        "strength": 1.5,
+        "detail": 1.0
+       },
+       "pattern": {
+        "type": "crochet_stitches",
+        "values": {
+         "stitch_size": 3.4,
+         "axis": 2
         }
        }
       }
      ]
     },
     {
-     "id": 3,
-     "name": "Nose",
+     "id": 14,
+     "name": "Head",
+     "kind": "group",
      "operation": {
-      "type": "union_smooth",
-      "values": {
-       "radius": 1
-      }
-     },
-     "shape": {
-      "type": "sphere",
-      "values": {
-       "radius": 3.2
-      }
+      "type": "union"
      },
      "transform": {
       "position": [
        0,
-       -24.5,
-       97
+       0,
+       120
       ]
      },
-     "material": [
+     "children": [
       {
-       "look": {
-        "type": "basic",
+       "id": 3,
+       "name": "Muzzle",
+       "operation": {
+        "type": "union_smooth",
         "values": {
-         "color": [
-          0.08,
-          0.06,
-          0.05
-         ],
-         "roughness": 0.45
+         "radius": 2
         }
-       }
-      }
-     ]
-    },
-    {
-     "id": 4,
-     "name": "Eye left",
-     "operation": {
-      "type": "union"
-     },
-     "shape": {
-      "type": "sphere",
-      "values": {
-       "radius": 2.6
-      }
-     },
-     "transform": {
-      "position": [
-       6.5,
-       -15.5,
-       107
-      ]
-     },
-     "material": [
+       },
+       "shape": {
+        "type": "ellipsoid",
+        "values": {
+         "radii": [
+          21,
+          13,
+          18
+         ]
+        }
+       },
+       "transform": {
+        "position": [
+         0,
+         -30,
+         23
+        ]
+       },
+       "material": [
+        {
+         "look": {
+          "type": "crochet",
+          "values": {
+           "color": [
+            0.3,
+            0.2,
+            0.235
+           ]
+          }
+         },
+         "space": "object",
+         "bump": {
+          "type": "crochet_stitches",
+          "values": {
+           "stitch_size": 3.4,
+           "axis": 1
+          },
+          "strength": 0.45,
+          "shade": 0.95
+         }
+        }
+       ],
+       "modifiers": [
+        {
+         "type": "pattern_displacement",
+         "values": {
+          "strength": 1.5,
+          "detail": 1.0
+         },
+         "pattern": {
+          "type": "crochet_stitches",
+          "values": {
+           "stitch_size": 3.0,
+           "axis": 1
+          }
+         }
+        }
+       ]
+      },
       {
-       "look": {
-        "type": "basic",
+       "id": 8,
+       "name": "Ear left",
+       "kind": "group",
+       "operation": {
+        "type": "union_smooth",
         "values": {
-         "color": [
-          0.05,
-          0.05,
-          0.05
-         ],
-         "roughness": 0.45
+         "radius": 3
         }
-       }
-      }
-     ]
-    },
-    {
-     "id": 5,
-     "name": "Eye right",
-     "operation": {
-      "type": "union"
-     },
-     "shape": {
-      "type": "sphere",
-      "values": {
-       "radius": 2.6
-      }
-     },
-     "transform": {
-      "position": [
-       -6.5,
-       -15.5,
-       107
-      ]
-     },
-     "material": [
+       },
+       "transform": {
+        "position": [
+         37,
+         5,
+         61
+        ],
+        "rotation_degrees": [
+         0,
+         -45,
+         0
+        ]
+       },
+       "children": [
+        {
+         "id": 6,
+         "name": "Ear left rim",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "torus",
+          "values": {
+           "radius1": 13.5,
+           "radius2": 5.2
+          }
+         },
+         "transform": {
+          "position": [
+           0,
+           0,
+           0
+          ],
+          "rotation_degrees": [
+           90,
+           0,
+           0
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "crochet",
+            "values": {
+             "color": [
+              0.3,
+              0.2,
+              0.235
+             ]
+            }
+           },
+           "space": "object",
+           "bump": {
+            "type": "crochet_stitches",
+            "values": {
+             "stitch_size": 3.4,
+             "axis": 1
+            },
+            "strength": 0.45,
+            "shade": 0.95
+           }
+          }
+         ],
+         "modifiers": [
+          {
+           "type": "pattern_displacement",
+           "values": {
+            "strength": 1.5,
+            "detail": 1.0
+           },
+           "pattern": {
+            "type": "crochet_stitches",
+            "values": {
+             "stitch_size": 3.4,
+             "axis": 1
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 7,
+         "name": "Ear left inner",
+         "operation": {
+          "type": "union_smooth",
+          "values": {
+           "radius": 2
+          }
+         },
+         "shape": {
+          "type": "ellipsoid",
+          "values": {
+           "radii": [
+            13.5,
+            3.0,
+            13.5
+           ]
+          }
+         },
+         "transform": {
+          "position": [
+           0,
+           1.5,
+           0
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "crochet",
+            "values": {
+             "color": [
+              0.3,
+              0.2,
+              0.235
+             ]
+            }
+           },
+           "space": "object",
+           "bump": {
+            "type": "crochet_stitches",
+            "values": {
+             "stitch_size": 3.4,
+             "axis": 2
+            },
+            "strength": 0.45,
+            "shade": 0.95
+           }
+          }
+         ]
+        }
+       ]
+      },
       {
-       "look": {
-        "type": "basic",
+       "id": 11,
+       "name": "Ear right",
+       "kind": "group",
+       "operation": {
+        "type": "union_smooth",
         "values": {
-         "color": [
-          0.05,
-          0.05,
-          0.05
-         ],
-         "roughness": 0.45
+         "radius": 3
         }
-       }
+       },
+       "transform": {
+        "position": [
+         -37,
+         5,
+         61
+        ],
+        "rotation_degrees": [
+         0,
+         45,
+         0
+        ]
+       },
+       "children": [
+        {
+         "id": 9,
+         "name": "Ear right rim",
+         "operation": {
+          "type": "union"
+         },
+         "shape": {
+          "type": "torus",
+          "values": {
+           "radius1": 13.5,
+           "radius2": 5.2
+          }
+         },
+         "transform": {
+          "position": [
+           0,
+           0,
+           0
+          ],
+          "rotation_degrees": [
+           90,
+           0,
+           0
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "crochet",
+            "values": {
+             "color": [
+              0.3,
+              0.2,
+              0.235
+             ]
+            }
+           },
+           "space": "object",
+           "bump": {
+            "type": "crochet_stitches",
+            "values": {
+             "stitch_size": 3.4,
+             "axis": 1
+            },
+            "strength": 0.45,
+            "shade": 0.95
+           }
+          }
+         ],
+         "modifiers": [
+          {
+           "type": "pattern_displacement",
+           "values": {
+            "strength": 1.5,
+            "detail": 1.0
+           },
+           "pattern": {
+            "type": "crochet_stitches",
+            "values": {
+             "stitch_size": 3.4,
+             "axis": 1
+            }
+           }
+          }
+         ]
+        },
+        {
+         "id": 10,
+         "name": "Ear right inner",
+         "operation": {
+          "type": "union_smooth",
+          "values": {
+           "radius": 2
+          }
+         },
+         "shape": {
+          "type": "ellipsoid",
+          "values": {
+           "radii": [
+            13.5,
+            3.0,
+            13.5
+           ]
+          }
+         },
+         "transform": {
+          "position": [
+           0,
+           1.5,
+           0
+          ]
+         },
+         "material": [
+          {
+           "look": {
+            "type": "crochet",
+            "values": {
+             "color": [
+              0.3,
+              0.2,
+              0.235
+             ]
+            }
+           },
+           "space": "object",
+           "bump": {
+            "type": "crochet_stitches",
+            "values": {
+             "stitch_size": 3.4,
+             "axis": 2
+            },
+            "strength": 0.45,
+            "shade": 0.95
+           }
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 4,
+       "name": "Nose",
+       "operation": {
+        "type": "union_smooth",
+        "values": {
+         "radius": 1.2
+        }
+       },
+       "shape": {
+        "type": "outline",
+        "values": {
+         "points": [
+          [
+           -11,
+           5.5,
+           3
+          ],
+          [
+           11,
+           5.5,
+           3
+          ],
+          [
+           0,
+           -6,
+           1.5
+          ]
+         ]
+        }
+       },
+       "transform": {
+        "position": [
+         0,
+         -38.5,
+         28
+        ],
+        "rotation_degrees": [
+         90,
+         0,
+         0
+        ]
+       },
+       "material": [
+        {
+         "look": {
+          "type": "crochet",
+          "values": {
+           "color": [
+            0.015,
+            0.014,
+            0.016
+           ]
+          }
+         },
+         "space": "object",
+         "bump": {
+          "type": "crochet_stitches",
+          "values": {
+           "stitch_size": 1.6,
+           "axis": 0
+          },
+          "strength": 0.45,
+          "shade": 0.95
+         }
+        }
+       ],
+       "modifiers": [
+        {
+         "type": "extrude",
+         "values": {
+          "height": 9.0,
+          "rounding": 1.8
+         }
+        }
+       ]
+      },
+      {
+       "id": 5,
+       "name": "Mouth stitch",
+       "operation": {
+        "type": "union"
+       },
+       "shape": {
+        "type": "capsule",
+        "values": {
+         "radius": 1.2,
+         "height": 8
+        }
+       },
+       "transform": {
+        "position": [
+         0,
+         -44.4,
+         20
+        ],
+        "rotation_degrees": [
+         -10,
+         0,
+         0
+        ]
+       },
+       "material": [
+        {
+         "look": {
+          "type": "crochet",
+          "values": {
+           "color": [
+            0.015,
+            0.014,
+            0.016
+           ]
+          }
+         },
+         "space": "object",
+         "bump": {
+          "type": "crochet_stitches",
+          "values": {
+           "stitch_size": 1.6,
+           "axis": 0
+          },
+          "strength": 0.45,
+          "shade": 0.95
+         }
+        }
+       ]
+      },
+      {
+       "id": 12,
+       "name": "Eye left",
+       "operation": {
+        "type": "union"
+       },
+       "shape": {
+        "type": "sphere",
+        "values": {
+         "radius": 2.0
+        }
+       },
+       "transform": {
+        "position": [
+         21.5,
+         -32.26247653315727,
+         42
+        ]
+       },
+       "material": [
+        {
+         "look": {
+          "type": "basic",
+          "values": {
+           "color": [
+            0.015,
+            0.014,
+            0.016
+           ],
+           "roughness": 0.25
+          }
+         }
+        }
+       ]
+      },
+      {
+       "id": 13,
+       "name": "Eye right",
+       "operation": {
+        "type": "union"
+       },
+       "shape": {
+        "type": "sphere",
+        "values": {
+         "radius": 2.0
+        }
+       },
+       "transform": {
+        "position": [
+         -21.5,
+         -32.26247653315727,
+         42
+        ]
+       },
+       "material": [
+        {
+         "look": {
+          "type": "basic",
+          "values": {
+           "color": [
+            0.015,
+            0.014,
+            0.016
+           ],
+           "roughness": 0.25
+          }
+         }
+        }
+       ]
       }
      ]
     }
    ]
+  },
+  {
+   "id": 16,
+   "kind": "light",
+   "name": "Window light",
+   "visible": true,
+   "transform": {
+    "position": [
+     0,
+     0,
+     300
+    ],
+    "rotation_degrees": [
+     40.0,
+     0.0,
+     -25.0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "light": {
+    "type": "directional",
+    "color": [
+     1.0,
+     0.96,
+     0.9
+    ],
+    "intensity": 1.6,
+    "range": 2000.0,
+    "hotspot_degrees": 30.0,
+    "falloff_degrees": 45.0,
+    "softness": 10,
+    "cast_shadows": true
+   }
   }
  ]
 }
