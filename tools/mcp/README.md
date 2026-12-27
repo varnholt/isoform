@@ -24,7 +24,9 @@ Tools:
 - `render_scene` with `cost` draws the render cost heat map and lists each part's share of the graphics card's time.
 - `render_scene` with `checker` draws the surface checker: how patterns and textures lie on each shape.
 - `set_surface_map` - adds or changes a part's Surface Map (from shape, planar, box, cylinder, sphere, along curve,
-  along skeleton limb; tile, offset, rotation), its gizmo fitted around the part.
+  along skeleton limb; tile, offset, rotation), its gizmo fitted around the part, and its fixes per part (rows start
+  at the other end, go round the other way, seam turned).
+- `get_surface_map` - reads a part's Surface Map and its part fixes.
 - `set_editor_shading` - switches the editor's viewport between lit, MatCap, the render cost heat map and the surface checker, like the
   shading list in its toolbar. The editor reads it when it starts, so close the editor first.
 - `set_editor_appearance` - sets the editor's theme (dark, light, follow system), interface size and accent colour,

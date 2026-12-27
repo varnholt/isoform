@@ -301,6 +301,10 @@ std::string SceneCodeBuilder::surfaceCode() const
       {
          code.replace(start, end + 3 - start, embeddedText("shaders/surface_coordinates.glsl"));
       }
+      if (_uses_part_fixes)
+      {
+         code += "\n" + embeddedText("shaders/surface_part_fixes.glsl");
+      }
    }
    return code;
 }

@@ -3,6 +3,7 @@
 #include "core/embeddedfiles.h"
 
 #include <glm/mat4x4.hpp>
+#include <glm/trigonometric.hpp>
 
 #include <algorithm>
 #include <cctype>
@@ -270,16 +271,33 @@ std::string SceneCodeBuilder::surfaceCoordinatesCode(const SceneObject& object)
       {
          code = entryFunctionName(*modifier_type, "coordinates") + "(@P@, " + code +
                 makeCall(*modifier_type, modifier, object.id, "modifier." + std::to_string(i)).arguments + ")";
+         code = partFixesCode(code, modifier.part_fixes);
       }
    }
    return code;
+}
+
+std::string SceneCodeBuilder::partFixesCode(std::string coordinates, const std::vector<SurfacePartFix>& fixes)
+{
+   // every fix is written, neutral ones too, so dragging one only changes values and keeps the code
+   for (const auto& fix : fixes)
+   {
+      _uses_part_fixes = true;
+      const auto part = number(static_cast<float>(fix.part));
+      const auto from_other_end = number(fix.from_other_end ? 1.0f : 0.0f);
+      const auto reversed = number(fix.reversed ? 1.0f : 0.0f);
+      const auto seam_turn = number(glm::radians(fix.seam_turn_degrees));
+      coordinates = "surfaceFixPart(" + coordinates + ", " + part + ", " + from_other_end + ", " + reversed + ", " + seam_turn + ")";
+   }
+   return coordinates;
 }
 
 std::string SceneCodeBuilder::surfaceCheckStatements(const SceneObject& object)
 {
    return "   SurfaceCoordinates coordinates = " + withPoint(surfaceCoordinatesCode(object), "q") +
           ";\n"
-          "   Look look = Look(vec3(coordinates.around, coordinates.along, coordinates.part + 1.0), 0.0, 0.0, "
+          "   Look look = Look(vec3(coordinates.around, coordinates.along, coordinates.part + 1.0), coordinates.ring, "
+          "coordinates.part_length, "
           "vec3(coordinates.ring, coordinates.part_length, 0.0), 0.0);\n";
 }
 

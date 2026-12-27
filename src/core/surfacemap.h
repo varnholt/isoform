@@ -49,6 +49,9 @@ void setGizmoMatrix(const NodeType& type, NodeInstance& map, const glm::mat4& ma
 /// \brief puts the gizmo around a box in the shape's space, unturned.
 void fitGizmo(const NodeType& type, NodeInstance& map, const Bounds& shape_box);
 
+/// \brief the map's fix of a part, added (neutral) when the part has none yet.
+SurfacePartFix& partFix(NodeInstance& map, int part);
+
 /// \brief the box around a world box as seen in an object's own space (the corners taken back through its matrix).
 Bounds boxInObjectSpace(const Bounds& world_box, const glm::mat4& object_to_world);
 }  // namespace surfacemap

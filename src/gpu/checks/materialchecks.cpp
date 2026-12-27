@@ -11,10 +11,13 @@
 
 #include "core/bmpwriter.h"
 #include "core/embeddedfiles.h"
+#include "core/shadergenerator.h"
 #include "core/shadertoyexport.h"
+#include "core/surfacemap.h"
 #include "gpu/gl.h"
 #include "gpu/materialpreview.h"
 #include "gpu/shaderprogram.h"
+#include "gpu/surfacesampler.h"
 #include "gpu/texturepixels.h"
 
 namespace gpucheck
@@ -193,5 +196,58 @@ bool checkMaterialPreview(const CheckContext& context)
    const bool ok = (difference >= min_difference);
    std::printf("material preview: centre differs from the background by %d (%s)\n", difference, ok ? "ball visible" : "FAILED: empty");
    return ok;
+}
+bool checkSurfacePartFixes(const CheckContext& context)
+{
+   const auto& library = context.library;
+   Scene scene;
+   const int id = scene.insert(scene.makeShape(requireType(library, "sphere"), requireType(library, "union")), scene.root().id, 0);
+   SceneObject& sphere = *scene.find(id);
+   sphere.modifiers = {NodeInstance::fromType(requireType(library, surfacemap::node_id))};
+
+   SurfaceSampler sampler;
+   const auto coordinatesAt = [&](glm::vec3 point, SurfaceSample& found)
+   {
+      std::vector<SurfaceSample> samples;
+      std::string error;
+      const auto code = generateSurfaceCheckCode(scene, library);
+      if (!code.errors.empty() || !sampler.sample(code, {point}, {glm::normalize(point)}, 1.0f, 1.0f, samples, error))
+      {
+         std::printf("  sampling failed: %s\n", error.c_str());
+         return false;
+      }
+      found = samples.front();
+      return true;
+   };
+   // the checker look: colour (around, along, part + 1), metallic the part's length
+   const glm::vec3 point = glm::normalize(glm::vec3(0.6f, -0.3f, -0.5f)) * 10.0f;
+   SurfaceSample plain;
+   SurfaceSample fixed;
+   SurfacePartFix& fix = surfacemap::partFix(sphere.modifiers.front(), 0);
+   fix.from_other_end = true;
+   fix.seam_turn_degrees = 90.0f;
+   if (!coordinatesAt(point, fixed))
+   {
+      return false;
+   }
+   sphere.modifiers.front().part_fixes.clear();
+   if (!coordinatesAt(point, plain))
+   {
+      return false;
+   }
+   constexpr float tolerance = 1.0e-3f;
+   const float expected_around = std::fmod(1.0f - plain.color.x + 0.25f, 1.0f);
+   const bool along_ok = std::abs(fixed.color.y - (plain.metallic - plain.color.y)) < tolerance * plain.metallic;
+   const bool around_ok = std::abs(fixed.color.x - expected_around) < tolerance;
+   std::printf(
+      "  along %.3f -> %.3f of %.3f mm, around %.4f -> %.4f (expected %.4f)\n",
+      plain.color.y,
+      fixed.color.y,
+      plain.metallic,
+      plain.color.x,
+      fixed.color.x,
+      expected_around
+   );
+   return along_ok && around_ok && (plain.metallic > 0.0f);
 }
 }  // namespace gpucheck

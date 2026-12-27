@@ -23,11 +23,16 @@ extern const char* const usage_text;
 /// \brief what isoform_cli surface-map sets on a part's Surface Map; values left out stay as they are.
 struct SurfaceMapRequest
 {
-   std::string mode;                       //!< from_shape, planar, box, cylinder, sphere, along_curve, along_skeleton_limb
-   std::optional<glm::vec2> tile;          //!< repeats across the gizmo, or round and along each part
-   std::optional<glm::vec2> offset;        //!< shares of one repeat
-   std::optional<float> rotation_degrees;  //!< about the mapping's axis
-   bool fit = false;                       //!< put the gizmo around the part's measured box again
+   std::string mode;                        //!< from_shape, planar, box, cylinder, sphere, along_curve, along_skeleton_limb
+   std::optional<glm::vec2> tile;           //!< repeats across the gizmo, or round and along each part
+   std::optional<glm::vec2> offset;         //!< shares of one repeat
+   std::optional<float> rotation_degrees;   //!< about the mapping's axis
+   bool fit = false;                        //!< put the gizmo around the part's measured box again
+   std::optional<int> fix_part;             //!< the part whose fix the next three change
+   std::optional<bool> from_other_end;      //!< the fixed part's rows start at its other end
+   std::optional<bool> reversed;            //!< the fixed part's rows go round the other way
+   std::optional<float> seam_turn_degrees;  //!< how far the fixed part's seam is turned
+   bool clear_fixes = false;                //!< drop all part fixes first
 };
 
 struct Arguments
