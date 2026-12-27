@@ -42,10 +42,10 @@ float crochetLeg(vec2 point, vec2 bottom, vec2 top, float half_width, float twis
       return 0.0;
    }
    // round and full, as soft yarn is: the dome only falls off near its edge
-   float dome = sqrt(1.0 - d2);
+   float dome = pow(1.0 - d2, 0.3);
    // the plies wind round the yarn, so a few fine slanted stripes cross each leg
    float ply = 0.5 + 0.5 * cos(crochet_tau * (2.2 * a + 1.1 * b));
-   return dome * (1.0 - 0.2 * twist_amount * (1.0 - ply));
+   return dome * (1.0 - 0.5 * twist_amount * (1.0 - ply));
 }
 
 // The stitches of one row. u counts stitches around the ring (0..count), y is the height in the row (mm). A row holds
@@ -76,23 +76,23 @@ float crochetRow(float u, float y, float row, float count, float width, float ro
       float span = ((c == stitches - 1.0) ? count : (c + 1.0)) - c;
       vec3 seed = vec3(row, c, 3.7);
       // every stitch is worked a little differently: its place, the spread of its legs, size and fullness
-      float shift = 0.12 * (surfaceHash(seed) - 0.5);
-      float spread = 0.44 + 0.08 * (surfaceHash(seed + 5.9) - 0.5);
-      float lean = 0.1 + 0.1 * (surfaceHash(seed + 17.7) - 0.5);
+      float shift = 0.18 * (surfaceHash(seed) - 0.5);
+      float spread = 0.34 + 0.08 * (surfaceHash(seed + 5.9) - 0.5);
+      float lean = 0.12 + 0.16 * (surfaceHash(seed + 17.7) - 0.5);
       float size = 0.9 + 0.2 * surfaceHash(seed + 11.3);
       float fullness = 0.85 + 0.15 * surfaceHash(seed + 23.1);
       vec2 point = vec2((at - c) / span - shift, y / row_height);
       // in stitch units across, row units up; the legs are measured in mm so they stay round
       vec2 scale = vec2(width, row_height);
-      float half_width = 0.29 * width * size;
-      float left = crochetLeg(point * scale, vec2(0.42, 0.02) * scale, vec2(0.5 + lean - spread, 0.98) * scale, half_width, twist_amount);
-      float right = crochetLeg(point * scale, vec2(0.58, 0.02) * scale, vec2(0.5 + lean + spread, 0.98) * scale, half_width, twist_amount);
-      height = crochetCrease(height, 0.05 + 0.95 * fullness * left);
-      height = crochetCrease(height, 0.05 + 0.95 * fullness * right);
+      float half_width = 0.26 * width * size;
+      float left = crochetLeg(point * scale, vec2(0.43, -0.04) * scale, vec2(0.5 + lean - spread, 1.02) * scale, half_width, twist_amount);
+      float right = crochetLeg(point * scale, vec2(0.57, -0.04) * scale, vec2(0.5 + lean + spread, 1.02) * scale, half_width, twist_amount);
+      height = crochetCrease(height, 0.28 + 0.72 * fullness * left);
+      height = crochetCrease(height, 0.28 + 0.72 * fullness * right);
    }
    // the small hole between two stitches, just above where their Vs part: the hook went in there
-   vec2 hole = vec2(fract(u + 0.5) - 0.5, y / row_height) * vec2(width, row_height);
-   height *= 1.0 - 0.7 * exp(-dot(hole, hole) / (0.015 * width * width));
+   vec2 hole = vec2(fract(u + 0.5) - 0.5, y / row_height - 0.8) * vec2(width, row_height);
+   height *= 1.0 - 0.6 * exp(-dot(hole, hole) / (0.015 * width * width));
    return height;
 }
 
