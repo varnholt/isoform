@@ -103,6 +103,9 @@ float crochetRow(float u, float y, float row, float count, float width, float ro
    return height * (0.62 + 0.38 * pow(sin(3.14159 * t), 0.5));
 }
 
+// the height a pulled-tight magic ring settles at: the middle height of a row of stitches
+const float crochet_closed_ring_height = 0.5;
+
 // the magic ring a part starts from, or the last ring that closes it, pulled tight: its first stitches run out from a
 // hole too small to see, level with the rows around it. v counts rows from that end, around runs 0..1 round it.
 float crochetEndRing(float v, float around)
@@ -139,9 +142,9 @@ float crochetOnParts(SurfaceCoordinates at, float stitch_size, float twist_amoun
       height = crochetFold(height, crochetRow(u, (v - r) * row_height, r, count, ring / count, row_height, twist_amount));
    }
    // the first and last rounds are worked into a magic ring pulled tight: their few stitches run out from a hole too
-   // small to see, so no ring stands out at the ends
+   // small to see. They fade to the middle height of a row, not to a dip, so no dot or swirl stands out at the ends.
    float end = min(v, rows - v);
-   return height * mix(0.55, 1.0, smoothstep(0.0, 0.3, end));
+   return mix(crochet_closed_ring_height, height, smoothstep(0.0, 1.2, end));
 }
 
 // rows round an axis of the layer's space, projected from a sphere around its origin
