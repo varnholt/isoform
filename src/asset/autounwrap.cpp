@@ -18,6 +18,8 @@
 namespace
 {
 constexpr int relax_iterations = 30;
+// a chart laid out as a disc starts further from its relaxed shape
+constexpr int disc_relax_iterations = 300;
 // a piece of a part smaller than this share of the mesh, or of fewer triangles, joins the chart beside it
 constexpr double min_piece_share = 0.002;
 constexpr std::size_t min_piece_triangles = 4;
@@ -61,6 +63,12 @@ constexpr float max_cap_share = 0.45f;
 constexpr float front_cap_facing = 0.25f;
 // a part that lies as a disc round its front pole opens its back pole with cuts at these turns
 constexpr std::array<float, 4> petal_turns{0.125f, 0.375f, 0.625f, 0.875f};
+// a part that lies as a disc round its front pole and sits on another part with an open rim (the muzzle on the head)
+// gets this many darts from the rim, this far apart (turns) round the least seen side, each reaching this share of the
+// way to the front
+constexpr int dart_count = 3;
+constexpr float dart_spacing = 0.2f;
+constexpr float dart_share = 0.5f;
 // a boundary loop goes all the way round its part (an open end, not a hole in the side) when it touches this many of
 // round_bins equal turns
 constexpr int round_bins = 8;
@@ -422,8 +430,9 @@ std::vector<int> connectedCharts(const Mesher& m, std::vector<ChartKey>& keys, i
    return chart;
 }
 
-/// the turn of a part's seam (share of a full turn) where it is least seen; 0 keeps the shape's own seam
-float leastVisibleSeamTurn(const std::vector<std::uint32_t>& triangles, const Mesher& m, const AutoUnwrapSurface& surface)
+/// how much a line round a chart's part at each of seam_candidates turns would be seen (area weighted)
+std::array<double, seam_candidates>
+turnVisibility(const std::vector<std::uint32_t>& triangles, const Mesher& m, const AutoUnwrapSurface& surface)
 {
    std::array<double, seam_candidates> seen{};
    std::array<double, seam_candidates> weight{};
@@ -439,13 +448,20 @@ float leastVisibleSeamTurn(const std::vector<std::uint32_t>& triangles, const Me
          }
       }
    }
-   const auto cost = [&](int k) { return (weight[k] > 0.0) ? (seen[k] / weight[k]) : 1e9; };
-   int best = 0;
-   for (int k = 1; k < seam_candidates; ++k)
+   std::array<double, seam_candidates> cost{};
+   for (std::size_t k = 0; k < cost.size(); ++k)
    {
-      best = (cost(k) < cost(best)) ? k : best;
+      cost[k] = (weight[k] > 0.0) ? (seen[k] / weight[k]) : 1e9;
    }
-   return (cost(best) < seam_gain * cost(0)) ? (static_cast<float>(best) / seam_candidates) : 0.0f;
+   return cost;
+}
+
+/// the turn of a part's seam (share of a full turn) where it is least seen; 0 keeps the shape's own seam
+float leastVisibleSeamTurn(const std::vector<std::uint32_t>& triangles, const Mesher& m, const AutoUnwrapSurface& surface)
+{
+   const auto cost = turnVisibility(triangles, m, surface);
+   const auto best = static_cast<std::size_t>(std::ranges::min_element(cost) - cost.begin());
+   return (cost[best] < seam_gain * cost[0]) ? (static_cast<float>(best) / seam_candidates) : 0.0f;
 }
 
 bool liesOn(const SurfaceCoordinateSample& s, const ChartKey& key)
@@ -1183,6 +1199,27 @@ autoUnwrap(const Mesh& mesh, const AutoUnwrapSurface& surface, const AutoUnwrapO
          petals.cuts[far_end] = {petal_turns.begin(), petal_turns.end()};
          cutChart(m, start.mesh, ends, petals, false, cuts);
       }
+      // a disc whose far end is an open rim (the muzzle on the head) gets darts from the rim inward where it is seen
+      // least, so the rim can spread without stretching; they stop well before the front
+      else
+      {
+         const float rim = start.mesh.along[ends[far_end].vertices.front()];
+         const float front = start.mesh.along[ends[static_cast<std::size_t>(start.front_end)].vertices.front()];
+         std::vector<bool> blocked(start.mesh.vertices.size());
+         for (std::size_t v = 0; v < blocked.size(); ++v)
+         {
+            blocked[v] = start.mesh.loop[v] >= 0;
+         }
+         const auto cost = turnVisibility(chart_triangles[c], m, surface);
+         const float hidden = static_cast<float>(std::ranges::min_element(cost) - cost.begin()) / seam_candidates - turns[c];
+         for (int d = 0; d < dart_count; ++d)
+         {
+            const float line = fract(hidden + ((d % 2) ? -1.0f : 1.0f) * static_cast<float>((d + 1) / 2) * dart_spacing);
+            const auto deep_enough = [&](std::uint32_t v)
+            { return !blocked[v] && (std::abs(start.mesh.along[v] - rim) >= dart_share * std::abs(front - rim)); };
+            addCut(start.mesh, cutPath(m, start.mesh, ends[far_end].vertices, blocked, deep_enough, line), blocked, cuts);
+         }
+      }
       // an open end at the centre leaves a hole as wide as its rim
       const auto& centre = ends[static_cast<std::size_t>(start.front_end)];
       float hole = 0.0f;
@@ -1364,7 +1401,7 @@ autoUnwrap(const Mesh& mesh, const AutoUnwrapSurface& surface, const AutoUnwrapO
             uv.x = -uv.x;
          }
       }
-      relaxAsRigidAsPossible(positions, triangles, uvs, relax_iterations);
+      relaxAsRigidAsPossible(positions, triangles, uvs, (starts[c].front_end >= 0) ? disc_relax_iterations : relax_iterations);
       for (std::size_t i = 0; i < uvs.size(); ++i)
       {
          out.uvs[chart_vertices[c][i]] = uvs[i];
