@@ -9,7 +9,7 @@
 
 // Rows of V-shaped stitches worked in rings, as a crocheted toy is made: each ring has as many stitches as fit around
 // it, so the stitches keep their size from the ends to the middle. On shapes that say how their surface is built
-// (SurfaceCoordinates: Sphere, Ellipsoid, Capsule, ...) the rows go round each part's own axis from a small magic ring
+// (SurfaceCoordinates: Sphere, Ellipsoid, Capsule, Torus, Skeleton) the rows go round each part's own axis from a small magic ring
 // at one end to the other end; on other shapes they go round the axis picked in Rows around, projected from a sphere
 // around the layer's origin. Every stitch is two slanted loops of round yarn meeting at the bottom, the loops of one row
 // sitting in the Vs of the row below. Twist winds plies around the yarn, fuzz adds the fine hairs of cotton. Stitch

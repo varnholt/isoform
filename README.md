@@ -449,7 +449,7 @@ float sdf(vec3 p)
 - Primitives define `float sdf(vec3 p)`. They may also define `SurfaceCoordinates coordinates(vec3 p)`, which says
   how their surface is built for patterns that run in rows (Crochet): which part the point belongs to, how far it lies
   along the part from its start ring, the part's length, where it lies around the part's axis (seam on the back)
-  and how long the row through it is (see `shaders/surface.glsl`). Sphere, Ellipsoid, Capsule and Skeleton do;
+  and how long the row through it is (see `shaders/surface.glsl`). Sphere, Ellipsoid, Capsule, Torus and Skeleton do;
   a Skeleton's parts are its chains of balls (see `src/core/skeletonsurface.h`).
 - Modifiers define `vec3 warp(vec3 p)` (change the point before the shape is evaluated) and/or
   `float adjust(float d, vec3 p)` (change the distance afterwards). They work in the object's own space;

@@ -314,8 +314,10 @@ TEST_CASE(shaderGeneratorGivesRowPatternsHowTheShapeIsBuilt)
    crochet(*scene.find(addShape(scene, library, "sphere", "union")));
    const auto box = addShape(scene, library, "box", "union");
    crochet(*scene.find(box));
+   crochet(*scene.find(addShape(scene, library, "torus", "union")));
    const auto code = generateSceneCode(scene, library, ParameterBinding::Live);
    CHECK(code.errors.empty());
+   CHECK(contains(code.code, "prim_torus_coordinates(q"));  // a ring's rows run along it
    // the sphere's look, each corner of its bump and its displacement read where the rows go; the box does not say
    const auto sphere_coordinates = [](const std::string& text)
    {

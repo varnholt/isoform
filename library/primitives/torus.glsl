@@ -11,3 +11,15 @@ float sdf(vec3 p)
    vec2 q = vec2(length(p.xy) - radius1, p.z);
    return length(q) - radius2;
 }
+
+// Rows run along the ring, as on a crocheted ear rim, and stack round the tube: the part starts at the tube's inner
+// side, facing the hole, climbs over the outside and ends at the inner side again, where a filled ear hides the join.
+SurfaceCoordinates coordinates(vec3 p)
+{
+   float r = max(radius2, 1.0e-3);
+   vec2 q = vec2(length(p.xy) - radius1, p.z);
+   // round the tube from its inner side
+   float tube = fract(atan(q.y, -q.x) / surface_tau) * surface_tau;
+   float ring = surface_tau * max(radius1 - r * cos(tube), 1.0e-3);
+   return SurfaceCoordinates(0.0, tube * r, surface_tau * r, surfaceAround(p.xy), ring, surface_tau * sin(tube));
+}
