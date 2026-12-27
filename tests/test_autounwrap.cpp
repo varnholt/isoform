@@ -115,7 +115,7 @@ TEST_CASE(auto_unwrap_charts_keep_apart_inside_the_texture)
    CHECK(!rectsOverlap(result->rects[0], result->rects[1]));
    for (const auto& chart : result->charts)
    {
-      CHECK(chart.stretch < 1.25f);
+      CHECK(chart.stretch < 1.2f);
    }
 }
 

@@ -37,7 +37,7 @@ constexpr float pinch_share = 0.75f;
 constexpr int pinch_bins = 40;
 // near a pole the rows shrink to nothing and one seam cannot let the surface lie flat: relief cuts across the part's
 // sides open the caps where rows are shorter than this share of the part's longest row
-constexpr float relief_ring_share = 0.6f;
+constexpr float relief_ring_share = 0.8f;
 constexpr std::array<float, 2> relief_turns{0.25f, 0.75f};
 
 struct ChartKey
