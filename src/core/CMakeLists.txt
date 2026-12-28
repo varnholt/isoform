@@ -34,6 +34,8 @@ add_library(
     assemblies.h
     camerashot.cpp
     camerashot.h
+    colortext.cpp
+    colortext.h
     animation.h
     autoskeleton.cpp
     autoskeleton.h
@@ -129,6 +131,8 @@ add_library(
     sculptpaint.cpp
     sculptpaint.h
     scenecheck.cpp
+    scenehistory.cpp
+    scenehistory.h
     scenecheck.h
     scenejson.cpp
     scenejson.h

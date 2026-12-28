@@ -65,6 +65,15 @@ add_test(
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cli_agent_surface_tools -P
         ${CMAKE_CURRENT_SOURCE_DIR}/cli_agent_tools.cmake)
 
+# Writes colours as in a colour picker and changes a scene twice, then takes both changes back;
+# fails when a hex colour is read as another colour or a change cannot be undone.
+add_test(
+    NAME cli_scene_history
+    COMMAND
+        ${CMAKE_COMMAND} -DCLI=$<TARGET_FILE:isoform_cli>
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cli_scene_history -P
+        ${CMAKE_CURRENT_SOURCE_DIR}/cli_scene_history.cmake)
+
 # Exports every example as a game asset with Auto Unwrap; fails when a texture layout has a triangle
 # mirrored or lying on another one, or the export reports another problem with it (#337). Needs a
 # GPU and takes a while, so CI leaves it out: run it after changing Auto Unwrap.
