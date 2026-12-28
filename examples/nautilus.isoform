@@ -1,7 +1,7 @@
 {
  "format": "isoform-scene",
  "version": 1,
- "next_id": 11,
+ "next_id": 14,
  "objects": [
   {
    "id": 2,
@@ -31,26 +31,33 @@
      "look": {
       "type": "mother_of_pearl",
       "values": {
-       "glow": 0.6,
-       "shimmer": 0.55,
+       "glow": 0.42,
+       "shimmer": 0.75,
        "color": [
-        0.93,
-        0.76,
-        0.62
+        0.95,
+        0.86,
+        0.78
        ],
-       "roughness": 0.24,
-       "gloss": 0.22,
-       "scale": 40
+       "roughness": 0.12,
+       "gloss": 0.55,
+       "scale": 26
       }
      },
-     "space": "follow_modifiers"
+     "space": "follow_modifiers",
+     "bump": {
+      "type": "nacre_waves",
+      "values": {
+       "scale": 13
+      },
+      "strength": 0.42,
+      "shade": 0
+     }
     },
     {
      "look": {
       "type": "nautilus_flames",
       "values": {
-       "glow": 0.6,
-       "roughness": 0.55
+       "glow": 0.4
       }
      },
      "space": "follow_modifiers",
@@ -67,10 +74,10 @@
       "values": {
        "color": [
         0.95,
-        0.86,
-        0.74
+        0.88,
+        0.78
        ],
-       "roughness": 0.35
+       "roughness": 0.3
       }
      },
      "space": "follow_modifiers",
@@ -98,14 +105,14 @@
    },
    "transform": {
     "position": [
-     -150,
-     165,
+     -138,
+     95,
      56.6
     ],
     "rotation_degrees": [
      90,
      -6,
-     24
+     150
     ]
    },
    "modifiers": [],
@@ -114,18 +121,23 @@
      "look": {
       "type": "mother_of_pearl",
       "values": {
-       "glow": 0.2,
-       "shimmer": 0.2
+       "shimmer": 0.7
       }
      },
-     "space": "follow_modifiers"
+     "space": "follow_modifiers",
+     "bump": {
+      "type": "nacre_waves",
+      "values": {
+       "scale": 13
+      },
+      "strength": 0.4,
+      "shade": 0
+     }
     },
     {
      "look": {
       "type": "nautilus_flames",
-      "values": {
-       "roughness": 0.28
-      }
+      "values": {}
      },
      "space": "follow_modifiers",
      "mask": {
@@ -398,6 +410,135 @@
   },
   {
    "id": 10,
+   "name": "Front wall",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "light_panel",
+    "values": {
+     "width": 1500,
+     "depth": 900
+    }
+   },
+   "transform": {
+    "position": [
+     -120,
+     -1000,
+     420
+    ],
+    "rotation_degrees": [
+     0,
+     70.33129863901534,
+     -96.84277341263095
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "glow",
+      "values": {
+       "color": [
+        1,
+        0.95,
+        0.9
+       ],
+       "strength": 0.75
+      }
+     },
+     "space": "follow_modifiers"
+    }
+   ]
+  },
+  {
+   "id": 11,
+   "name": "Rose panel",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "light_panel",
+    "values": {
+     "width": 700,
+     "depth": 700
+    }
+   },
+   "transform": {
+    "position": [
+     -760,
+     -520,
+     260
+    ],
+    "rotation_degrees": [
+     0,
+     78.34193786844759,
+     -145.61965527615513
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "glow",
+      "values": {
+       "color": [
+        1,
+        0.62,
+        0.72
+       ],
+       "strength": 1.1
+      }
+     },
+     "space": "follow_modifiers"
+    }
+   ]
+  },
+  {
+   "id": 12,
+   "name": "Aqua panel",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "light_panel",
+    "values": {
+     "width": 500,
+     "depth": 700
+    }
+   },
+   "transform": {
+    "position": [
+     720,
+     -560,
+     330
+    ],
+    "rotation_degrees": [
+     0,
+     74.09012408473336,
+     -37.874983651098205
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "glow",
+      "values": {
+       "color": [
+        0.5,
+        0.92,
+        1
+       ],
+       "strength": 1.2
+      }
+     },
+     "space": "follow_modifiers"
+    }
+   ]
+  },
+  {
+   "id": 13,
    "name": "Rim panel",
    "operation": {
     "type": "union"

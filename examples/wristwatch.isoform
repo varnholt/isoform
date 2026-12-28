@@ -1,0 +1,718 @@
+{
+ "format": "isoform-scene",
+ "version": 1,
+ "next_id": 14,
+ "objects": [
+  {
+   "id": 9,
+   "kind": "group",
+   "name": "Wristwatch",
+   "operation": {
+    "type": "union"
+   },
+   "children": [
+    {
+     "id": 1,
+     "name": "Case",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "watch_case",
+      "values": {}
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ]
+     },
+     "modifiers": [],
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.6,
+          0.6,
+          0.61
+         ],
+         "roughness": 0.24,
+         "metallic": 1
+        }
+       },
+       "space": "object",
+       "bump": {
+        "type": "sunburst",
+        "values": {
+         "grain": 0.55,
+         "circles": 1
+        },
+        "strength": 0.05,
+        "shade": 0
+       }
+      },
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.6,
+          0.6,
+          0.61
+         ],
+         "roughness": 0.045,
+         "metallic": 1
+        }
+       },
+       "space": "object",
+       "mask": {
+        "type": "part",
+        "values": {
+         "number": 2
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 2,
+     "name": "Dial",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "watch_dial",
+      "values": {}
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       62
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ]
+     },
+     "modifiers": [],
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.01,
+          0.045,
+          0.17
+         ],
+         "roughness": 0.27,
+         "metallic": 0.85
+        }
+       },
+       "space": "object",
+       "bump": {
+        "type": "sunburst",
+        "values": {
+         "grain": 0.5
+        },
+        "strength": 0.05,
+        "shade": 0
+       }
+      },
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.78,
+          0.78,
+          0.79
+         ],
+         "roughness": 0.05,
+         "metallic": 1
+        }
+       },
+       "space": "object",
+       "mask": {
+        "type": "part",
+        "values": {
+         "number": 2
+        }
+       }
+      },
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.82,
+          0.83,
+          0.85
+         ],
+         "roughness": 0.5
+        }
+       },
+       "space": "object",
+       "mask": {
+        "type": "part",
+        "values": {
+         "number": 3
+        }
+       }
+      },
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.008,
+          0.034,
+          0.13
+         ],
+         "roughness": 0.24,
+         "metallic": 0.85
+        }
+       },
+       "space": "object",
+       "mask": {
+        "type": "part",
+        "values": {
+         "number": 4
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 3,
+     "name": "Hour hand",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "watch_hand",
+      "values": {
+       "hand_length": 88,
+       "tail": 24,
+       "width": 17,
+       "height": 4,
+       "hub": 9
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       74
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       -304
+      ]
+     },
+     "modifiers": [],
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.8,
+          0.8,
+          0.81
+         ],
+         "roughness": 0.05,
+         "metallic": 1
+        }
+       },
+       "space": "object"
+      }
+     ]
+    },
+    {
+     "id": 4,
+     "name": "Minute hand",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "watch_hand",
+      "values": {
+       "hand_length": 138,
+       "tail": 30,
+       "width": 13,
+       "height": 3.6,
+       "hub": 7.5
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       79
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       -50
+      ]
+     },
+     "modifiers": [],
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.8,
+          0.8,
+          0.81
+         ],
+         "roughness": 0.05,
+         "metallic": 1
+        }
+       },
+       "space": "object"
+      }
+     ]
+    },
+    {
+     "id": 5,
+     "name": "Seconds hand",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "watch_hand",
+      "values": {
+       "hand_length": 35,
+       "tail": 11,
+       "width": 2.6,
+       "height": 1.2,
+       "hub": 3.4
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       -78,
+       68
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       -205
+      ]
+     },
+     "modifiers": [],
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.8,
+          0.8,
+          0.81
+         ],
+         "roughness": 0.05,
+         "metallic": 1
+        }
+       },
+       "space": "object"
+      }
+     ]
+    },
+    {
+     "id": 6,
+     "name": "Centre cap",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "chamfer_cyl",
+      "values": {
+       "radius": 4,
+       "height": 4,
+       "fillet": 1
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       82
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ]
+     },
+     "modifiers": [],
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.8,
+          0.8,
+          0.81
+         ],
+         "roughness": 0.05,
+         "metallic": 1
+        }
+       },
+       "space": "object"
+      }
+     ]
+    },
+    {
+     "id": 7,
+     "name": "Crown",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "watch_wheel",
+      "values": {
+       "radius": 31,
+       "teeth": 34,
+       "tooth_depth": 3.4,
+       "rim": 4,
+       "spokes": 0,
+       "hub": 5,
+       "thickness": 30,
+       "bevel": 4
+      }
+     },
+     "transform": {
+      "position": [
+       203,
+       0,
+       32
+      ],
+      "rotation_degrees": [
+       0,
+       90,
+       0
+      ]
+     },
+     "modifiers": [],
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.6,
+          0.6,
+          0.61
+         ],
+         "roughness": 0.06,
+         "metallic": 1
+        }
+       },
+       "space": "object"
+      }
+     ]
+    },
+    {
+     "id": 8,
+     "name": "Strap",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "watch_strap",
+      "values": {}
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       34
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ]
+     },
+     "modifiers": [],
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.26,
+          0.085,
+          0.028
+         ],
+         "roughness": 0.46
+        }
+       },
+       "space": "object",
+       "bump": {
+        "type": "noise_relief",
+        "values": {
+         "scale": 5.5,
+         "detail": 4
+        },
+        "strength": 1.1,
+        "shade": 0.25
+       }
+      },
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.72,
+          0.6,
+          0.44
+         ],
+         "roughness": 0.8
+        }
+       },
+       "space": "object",
+       "mask": {
+        "type": "part",
+        "values": {
+         "number": 2
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "modifiers": [],
+   "transform": {
+    "position": [
+     0,
+     0,
+     342.36378411996407
+    ],
+    "rotation_degrees": [
+     62,
+     0,
+     -14
+    ]
+   }
+  },
+  {
+   "id": 10,
+   "name": "Table",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "box",
+    "values": {
+     "box_length": 5000,
+     "width": 5000,
+     "height": 10
+    }
+   },
+   "transform": {
+    "position": [
+     0,
+     0,
+     -10
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.045,
+        0.047,
+        0.052
+       ],
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ]
+  },
+  {
+   "id": 11,
+   "name": "Key soft box",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "light_panel",
+    "values": {
+     "width": 620,
+     "depth": 460
+    }
+   },
+   "transform": {
+    "position": [
+     -620,
+     -260,
+     1050
+    ],
+    "rotation_degrees": [
+     0,
+     40.04325099636187,
+     -157.24902365721235
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "glow",
+      "values": {
+       "color": [
+        1,
+        0.96,
+        0.9
+       ],
+       "strength": 4.2
+      }
+     },
+     "space": "follow_modifiers"
+    }
+   ]
+  },
+  {
+   "id": 12,
+   "name": "Cool side",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "light_panel",
+    "values": {
+     "width": 240,
+     "depth": 640
+    }
+   },
+   "transform": {
+    "position": [
+     900,
+     -150,
+     520
+    ],
+    "rotation_degrees": [
+     0,
+     71.79923973546668,
+     -9.462322208025618
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "glow",
+      "values": {
+       "color": [
+        0.62,
+        0.78,
+        1
+       ],
+       "strength": 4
+      }
+     },
+     "space": "follow_modifiers"
+    }
+   ]
+  },
+  {
+   "id": 13,
+   "name": "Back light",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "light_panel",
+    "values": {
+     "width": 900,
+     "depth": 240
+    }
+   },
+   "transform": {
+    "position": [
+     100,
+     900,
+     760
+    ],
+    "rotation_degrees": [
+     0,
+     56.034518710400306,
+     83.6598082540901
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "glow",
+      "values": {
+       "color": [
+        1,
+        0.93,
+        0.84
+       ],
+       "strength": 4
+      }
+     },
+     "space": "follow_modifiers"
+    }
+   ]
+  }
+ ],
+ "animation": {
+  "duration": 1.0,
+  "loop": false,
+  "tracks": [],
+  "camera": [
+   {
+    "time": 0.0,
+    "eye": [
+     210,
+     -1180,
+     520
+    ],
+    "target": [
+     6,
+     -40,
+     262
+    ],
+    "angle": 30,
+    "roll": 0.0,
+    "lens_radius": 9,
+    "focus": 1150
+   }
+  ]
+ },
+ "picture": {
+  "exposure": 0.9,
+  "vignette": 0.2
+ }
+}

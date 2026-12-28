@@ -5,8 +5,8 @@
 // @param size float length 100 min=1 label="Shell size"
 // @param growth float scalar 3 min=1.5 max=6 label="Growth per turn"
 // @param base vec3 color 0.88 0.80 0.68 min=0 max=1 label="Shell"
-// @param flame vec3 color 0.36 0.075 0.018 min=0 max=1 label="Flames"
-// @param roughness float scalar 0.3 min=0.02 max=1
+// @param flame vec3 color 0.33 0.060 0.014 min=0 max=1 label="Flames"
+// @param roughness float scalar 0.09 min=0.02 max=1
 // @param glow float scalar 0 min=0 max=1 label="Lets light through"
 // The outside of a Nautilus Shell: red-brown flames that run from the navel to the rim and fade out towards the lip, over
 // fine growth lines. Use the same size and growth as the shape, with the layer's space on Follow modifiers.
@@ -25,15 +25,25 @@ Look material(SurfaceInfo info)
    float side = (p.z < 0.0) ? 0.0 : 7.0;
    float sweep = turn - 0.55 * across * across;  // the growth lines swing back towards the rim
    float wobble = noise(vec3(sweep * 3.0, across * 5.0, side)) + 0.45 * noise(vec3(sweep * 11.0, across * 17.0, side + 3.0));
-   float wave = sin(sweep * 13.0 + 3.0 * wobble) + 0.35 * sin(sweep * 26.0 + 5.0 * wobble + 9.0 * across) * smoothstep(0.35, 0.8, across) + 0.9 * (noise(vec3(sweep * 5.0, across * 2.5, side + 11.0)) - 0.5);
-   float width = mix(-0.15, 0.25, smoothstep(0.1, 0.9, across));
-   float strength = smoothstep(1.7, 2.7, age + 1.1 * (wobble - 0.7));
-   float stripes = smoothstep(width, width + 0.16, wave - 1.3 * (1.0 - strength)) * smoothstep(0.03, 0.14, across);
+   // flames: about 24 to a turn, zigzagging and joining each other, wide at the rim and thinning out towards the navel
+   float place = sweep * 24.0 / 6.28318530718 + 0.55 * (noise(vec3(sweep * 4.0, across * 7.0, side + 5.0)) - 0.5) +
+                 0.30 * (noise(vec3(sweep * 13.0, across * 21.0, side + 9.0)) - 0.5);
+   float number = floor(place);
+   float own = fract(sin((number + side) * 41.37) * 43758.5453);
+   float from_middle = abs(place - number - 0.5);
+   // every second flame splits near the rim, and each ends at its own distance from the navel
+   float split = (own > 0.45) ? 0.13 * smoothstep(0.55, 0.95, across) : 0.0;
+   from_middle = abs(from_middle - split);
+   float strength = smoothstep(0.75, 2.3, age + 0.9 * (own - 0.5) + 0.8 * (1.0 - across));
+   float width = mix(0.10, 0.30, smoothstep(0.1, 0.8, across)) * mix(0.75, 1.15, own) * strength - 0.35 * split;
+   float ragged = 0.05 * (noise(vec3(sweep * 40.0, across * 30.0, side)) - 0.5);
+   float stripes = (1.0 - smoothstep(width - 0.03, width + 0.03, from_middle + ragged)) * smoothstep(0.05 + 0.12 * own, 0.12 + 0.14 * own, across) *
+                   smoothstep(0.0, 0.25, strength);
    float lines = noise(vec3(sweep * 90.0, across * 4.0, side));
    float navel = 1.0 - smoothstep(0.05, 0.32, across + 0.12 * wobble);
 
    vec3 color = base * mix(0.90, 1.05, lines);
    color = mix(color, base * vec3(0.95, 0.62, 0.36), 0.7 * navel);
    color = mix(color, flame * mix(0.75, 1.35, lines) * mix(1.0, 1.5, wobble * 0.5), stripes);
-   return Look(color, roughness + 0.12 * lines, 0.0, vec3(0.0), glow * (1.0 - 0.6 * stripes));
+   return Look(color, roughness + 0.04 * lines, 0.0, vec3(0.0), glow * (1.0 - 0.6 * stripes));
 }
