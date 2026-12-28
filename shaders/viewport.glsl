@@ -107,6 +107,7 @@ float firstHit(vec3 ro, vec3 rd, float t_max, out vec3 n, out Surface surface)
          // what trackSurfaces() does before it walks the scene
          n = normalize(n);
          surface_normal = n;
+         surface_ray = rd;
          surface_world = p;
          surface_tracking = true;
          surface_slot_count = 0;
@@ -561,6 +562,7 @@ void main()
 #else
       vec3 n = sceneNormal(p, t);
       surface_normal = n;
+      surface_ray = rd;
       Surface surface = mapSurface(p);
 #endif
       object_id = surface.object_id;

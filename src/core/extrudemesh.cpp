@@ -338,9 +338,9 @@ std::expected<PolygonMesh, std::string> extrudeMesh(const SceneObject& o)
       return std::unexpected("Expected one extrusion");
    }
    const auto& args = o.modifiers[0].values;
-   if (args.size() < 4 || args[0].x <= 0 || args[2].x != 0)
+   if (args.size() < 4 || args[0].x <= 0 || args[2].x != 0 || (args.size() > 4 && args[4].x != 0))
    {
-      return std::unexpected("Expected a positive untapered extrusion");
+      return std::unexpected("Expected a positive extrusion without taper or bevel");
    }
    const float h = args[0].x, r = std::min(args[1].x, h / 2), z = args[3].x ? -h / 2 : 0.f;
    Builder b;

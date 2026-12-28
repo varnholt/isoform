@@ -646,7 +646,7 @@ std::expected<PolygonMesh, std::string> profileMesh(const SceneObject& part, int
    {
       const auto& mod = part.modifiers.front();
       const auto& args = mod.values;
-      if (mod.enabled && args.size() >= 4 && args[2].x == 0 && args[0].x > 0)
+      if (mod.enabled && args.size() >= 4 && args[2].x == 0 && args[0].x > 0 && (args.size() < 5 || args[4].x == 0))
       {
          const float h = args[0].x, z = args[3].x ? -h / 2 : 0.f;
          if (type == "rectangle" && values.size() >= 2)

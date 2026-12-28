@@ -1,0 +1,357 @@
+{
+ "format": "isoform-scene",
+ "version": 1,
+ "next_id": 8,
+ "objects": [
+  {
+   "id": 1,
+   "name": "Echeveria",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "succulent",
+    "values": {
+     "leaves": 54
+    }
+   },
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "succulent_leaf",
+      "values": {}
+     },
+     "space": "object"
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "name": "Small one",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "succulent",
+    "values": {
+     "radius": 34,
+     "leaves": 34
+    }
+   },
+   "transform": {
+    "position": [
+     80,
+     40,
+     -4
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     40
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "succulent_leaf",
+      "values": {
+       "size": 34,
+       "color": [
+        0.3,
+        0.36,
+        0.3
+       ],
+       "tip": [
+        0.55,
+        0.05,
+        0.16
+       ]
+      }
+     },
+     "space": "object"
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "name": "Left one",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "succulent",
+    "values": {
+     "radius": 42,
+     "leaves": 40
+    }
+   },
+   "transform": {
+    "position": [
+     -82,
+     48,
+     -8
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     90
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "succulent_leaf",
+      "values": {
+       "size": 42,
+       "color": [
+        0.17,
+        0.36,
+        0.33
+       ],
+       "tip": [
+        0.6,
+        0.12,
+        0.1
+       ]
+      }
+     },
+     "space": "object"
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "name": "Soil",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "box",
+    "values": {
+     "box_length": 2500,
+     "width": 2500,
+     "height": 10
+    }
+   },
+   "transform": {
+    "position": [
+     0,
+     0,
+     -16
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ]
+   },
+   "modifiers": [
+    {
+     "type": "surface_noise",
+     "values": {
+      "kind": 1,
+      "scale": 9,
+      "strength": 3,
+      "octaves": 5,
+      "roughness": 0.6,
+      "seed": 2
+     }
+    }
+   ],
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.035,
+        0.026,
+        0.02
+       ],
+       "roughness": 0.9
+      }
+     },
+     "space": "object"
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "name": "Window",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "light_panel",
+    "values": {
+     "width": 260,
+     "depth": 260
+    }
+   },
+   "transform": {
+    "position": [
+     -230,
+     210,
+     260
+    ],
+    "rotation_degrees": [
+     0,
+     51.24593090563204,
+     137.6025622024998
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "glow",
+      "values": {
+       "color": [
+        1,
+        0.93,
+        0.82
+       ],
+       "strength": 7
+      }
+     },
+     "space": "follow_modifiers"
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "name": "Sky",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "light_panel",
+    "values": {
+     "width": 300,
+     "depth": 300
+    }
+   },
+   "transform": {
+    "position": [
+     60,
+     -60,
+     420
+    ],
+    "rotation_degrees": [
+     0,
+     11.42175365896231,
+     -45.0
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "glow",
+      "values": {
+       "color": [
+        0.65,
+        0.82,
+        1
+       ],
+       "strength": 1.1
+      }
+     },
+     "space": "follow_modifiers"
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "name": "Low sun",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "light_panel",
+    "values": {
+     "width": 70,
+     "depth": 60
+    }
+   },
+   "transform": {
+    "position": [
+     260,
+     180,
+     90
+    ],
+    "rotation_degrees": [
+     0,
+     76.65763620291176,
+     34.69515353123397
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "glow",
+      "values": {
+       "color": [
+        1,
+        0.72,
+        0.42
+       ],
+       "strength": 14
+      }
+     },
+     "space": "follow_modifiers"
+    }
+   ]
+  }
+ ],
+ "animation": {
+  "duration": 1.0,
+  "loop": false,
+  "tracks": [],
+  "camera": [
+   {
+    "time": 0.0,
+    "eye": [
+     6,
+     -120,
+     172
+    ],
+    "target": [
+     1,
+     4,
+     16
+    ],
+    "angle": 34,
+    "roll": 0.0,
+    "lens_radius": 2.2,
+    "focus": 205
+   }
+  ]
+ },
+ "picture": {
+  "exposure": 1.55,
+  "vignette": 0.15,
+  "haze_color": [
+   0,
+   0,
+   0
+  ],
+  "haze_per_meter": 0.05
+ }
+}

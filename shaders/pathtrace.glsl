@@ -214,6 +214,7 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
       }
       vec3 n = pathNormal(p);
       surface_normal = n;
+      surface_ray = rd;
       Surface surface = surfaceAt(p, n);
       // The last bounce already asked the lamps for their light. A lamp met by chance as well counts by how much better
       // chance finds it than asking (the power heuristic).
@@ -287,7 +288,19 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
          {
             // thin glass: straight on through, tinted once for the whole pane, so walk to its far side
             float inside = start;
-            for (int i = SHADING_ZERO; i < 24; i++)
+            float spread = frosted(surface.roughness, surface.metallic);
+            int most = 24;
+            if (spread > 0.0)
+            {
+               // the march may stop further in front of a thin wall than the wall is thick: start on its surface
+               most = 96;
+               for (int i = SHADING_ZERO; i < 3; i++)
+               {
+                  p -= n * map(p);
+               }
+               inside = 2.0 * path_detail;
+            }
+            for (int i = SHADING_ZERO; i < most; i++)
             {
                float d = map(p + rd * inside);
                if (d > 2.0 * path_detail)
@@ -298,6 +311,26 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
             }
             ro = p + rd * inside;
             t_min = 0.0;
+            if ((spread > 0.0) && (random() < spread))
+            {
+               // the light comes out spread in all directions, and what shines on the far side glows through
+               vec3 far_side = -n;
+               light += share * lampLight(ro, far_side, start);
+#ifdef SCENE_HAS_LAMPS
+               vec3 to_lamp;
+               float solid_angle;
+               vec3 glow = glowLight(ro, far_side, start, to_lamp, solid_angle);
+               light += share * glow * max(dot(far_side, to_lamp), 0.0) / PI_PATH;
+#endif
+               rd = diffuseDirection(far_side);
+               t_min = start;
+               t_max = 1.0e6;
+               last_point = ro;
+               last_chance = 0.0;
+               seen_directly = false;
+               brightest = u_firefly_limit;
+               continue;
+            }
             bounce -= (panes < MAX_PANES) ? 1 : 0;
             panes++;
             continue;

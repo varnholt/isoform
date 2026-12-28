@@ -1,0 +1,475 @@
+{
+ "format": "isoform-scene",
+ "version": 1,
+ "next_id": 11,
+ "objects": [
+  {
+   "id": 2,
+   "name": "Halved shell",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "nautilus",
+    "values": {}
+   },
+   "transform": {
+    "position": [
+     0,
+     0,
+     75.2
+    ],
+    "rotation_degrees": [
+     90,
+     -6,
+     0
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "mother_of_pearl",
+      "values": {
+       "glow": 0.6,
+       "shimmer": 0.55,
+       "color": [
+        0.93,
+        0.76,
+        0.62
+       ],
+       "roughness": 0.24,
+       "gloss": 0.22,
+       "scale": 40
+      }
+     },
+     "space": "follow_modifiers"
+    },
+    {
+     "look": {
+      "type": "nautilus_flames",
+      "values": {
+       "glow": 0.6,
+       "roughness": 0.55
+      }
+     },
+     "space": "follow_modifiers",
+     "mask": {
+      "type": "part",
+      "values": {
+       "number": 2
+      }
+     }
+    },
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.95,
+        0.86,
+        0.74
+       ],
+       "roughness": 0.35
+      }
+     },
+     "space": "follow_modifiers",
+     "mask": {
+      "type": "part",
+      "values": {
+       "number": 3
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "name": "Whole shell",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "nautilus",
+    "values": {
+     "size": 78,
+     "halved": 0
+    }
+   },
+   "transform": {
+    "position": [
+     -150,
+     165,
+     58.7
+    ],
+    "rotation_degrees": [
+     90,
+     -6,
+     24
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "mother_of_pearl",
+      "values": {
+       "glow": 0.2,
+       "shimmer": 0.2
+      }
+     },
+     "space": "follow_modifiers"
+    },
+    {
+     "look": {
+      "type": "nautilus_flames",
+      "values": {
+       "roughness": 0.28
+      }
+     },
+     "space": "follow_modifiers",
+     "mask": {
+      "type": "part",
+      "values": {
+       "number": 2
+      }
+     }
+    },
+    {
+     "look": {
+      "type": "mother_of_pearl",
+      "values": {}
+     },
+     "space": "follow_modifiers",
+     "mask": {
+      "type": "part",
+      "values": {
+       "number": 3
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": 1,
+   "name": "Floor",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "box",
+    "values": {
+     "box_length": 3000,
+     "width": 3000,
+     "height": 5
+    }
+   },
+   "transform": {
+    "position": [
+     0,
+     0,
+     -5
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.01,
+        0.011,
+        0.014
+       ],
+       "roughness": 0.13
+      }
+     },
+     "space": "follow_modifiers"
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "kind": "light",
+   "name": "Glow behind",
+   "transform": {
+    "position": [
+     35,
+     150,
+     70
+    ]
+   },
+   "light": {
+    "type": "point",
+    "color": [
+     1,
+     0.64,
+     0.34
+    ],
+    "intensity": 3.0,
+    "range": 700,
+    "softness": 8,
+    "cast_shadows": true
+   }
+  },
+  {
+   "id": 5,
+   "kind": "light",
+   "name": "Glow behind the coil",
+   "transform": {
+    "position": [
+     -40,
+     95,
+     105
+    ]
+   },
+   "light": {
+    "type": "point",
+    "color": [
+     1,
+     0.58,
+     0.28
+    ],
+    "intensity": 1.7999999999999998,
+    "range": 500,
+    "softness": 6,
+    "cast_shadows": true
+   }
+  },
+  {
+   "id": 6,
+   "name": "Backdrop",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "box",
+    "values": {
+     "box_length": 10,
+     "width": 5000,
+     "height": 2500
+    }
+   },
+   "transform": {
+    "position": [
+     0,
+     900,
+     0
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.1,
+        0.16,
+        0.24
+       ],
+       "roughness": 0.9
+      }
+     },
+     "space": "follow_modifiers"
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "kind": "light",
+   "name": "Backdrop glow",
+   "transform": {
+    "position": [
+     120,
+     620,
+     190
+    ]
+   },
+   "light": {
+    "type": "point",
+    "color": [
+     0.35,
+     0.6,
+     1
+    ],
+    "intensity": 1.1,
+    "range": 1100,
+    "softness": 20,
+    "cast_shadows": true
+   }
+  },
+  {
+   "id": 8,
+   "name": "Overhead strip",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "light_panel",
+    "values": {
+     "width": 360,
+     "depth": 120
+    }
+   },
+   "transform": {
+    "position": [
+     -40,
+     -170,
+     430
+    ],
+    "rotation_degrees": [
+     0,
+     24.714425698391064,
+     -93.3664606634298
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "glow",
+      "values": {
+       "color": [
+        1,
+        0.95,
+        0.88
+       ],
+       "strength": 7
+      }
+     },
+     "space": "follow_modifiers"
+    }
+   ]
+  },
+  {
+   "id": 9,
+   "name": "Cool side panel",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "light_panel",
+    "values": {
+     "width": 200,
+     "depth": 300
+    }
+   },
+   "transform": {
+    "position": [
+     -430,
+     -20,
+     230
+    ],
+    "rotation_degrees": [
+     0,
+     69.76460489954114,
+     -177.27368900609375
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "glow",
+      "values": {
+       "color": [
+        0.5,
+        0.7,
+        1
+       ],
+       "strength": 8
+      }
+     },
+     "space": "follow_modifiers"
+    }
+   ]
+  },
+  {
+   "id": 10,
+   "name": "Rim panel",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "light_panel",
+    "values": {
+     "width": 120,
+     "depth": 260
+    }
+   },
+   "transform": {
+    "position": [
+     420,
+     190,
+     260
+    ],
+    "rotation_degrees": [
+     0,
+     65.53930482192087,
+     17.198541220065866
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "glow",
+      "values": {
+       "color": [
+        1,
+        0.85,
+        0.7
+       ],
+       "strength": 7
+      }
+     },
+     "space": "follow_modifiers"
+    }
+   ]
+  }
+ ],
+ "animation": {
+  "duration": 1.0,
+  "loop": false,
+  "tracks": [],
+  "camera": [
+   {
+    "time": 0.0,
+    "eye": [
+     -60,
+     -500,
+     85
+    ],
+    "target": [
+     -22,
+     0,
+     64
+    ],
+    "angle": 31,
+    "roll": 0.0,
+    "lens_radius": 4,
+    "focus": 480
+   }
+  ]
+ },
+ "picture": {
+  "haze_color": [
+   0,
+   0,
+   0
+  ],
+  "haze_per_meter": 0.05
+ }
+}
