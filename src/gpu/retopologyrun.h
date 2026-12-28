@@ -71,6 +71,7 @@ struct SampledPiece
    std::optional<PolygonMesh> exact;     //!< the exact quads of a plain turned part, used instead of the surface
    std::optional<PolygonMesh> fallback;  //!< the exact quads of another profile part, if remeshing fails
    float tolerance = 0;                  //!< with an adaptive count: how far its quads may stray from its surface, in mm
+   double plate = 0;                     //!< a thin plate's thickness in mm (a window, a splitter), else 0
 };
 
 /// \brief the sampled part of a retopology, ready to reduce on any thread.

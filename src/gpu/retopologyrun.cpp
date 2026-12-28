@@ -10,6 +10,7 @@
 #include <set>
 #include <unordered_map>
 #include "core/gridsurface.h"
+#include "core/plateremesh.h"
 #include "core/quadremesh.h"
 #include "core/revolvemesh.h"
 #include "core/samplingregion.h"
@@ -988,7 +989,12 @@ quadsOfSize(const RetopologyJob& job, const SampledPiece& piece, double quad, bo
 {
    const double area = surfaceArea(piece.source);
    const auto budget = std::max<size_t>(smallest_piece, static_cast<size_t>(2 * area / ((split ? 4 : 1) * quad * quad)));
-   auto quads = quadRemesh(piece.source, piece.grid, {budget, job.settings.feature_angle, job.settings.relaxation_passes}, stop);
+   const QuadRemeshSettings settings{budget, job.settings.feature_angle, job.settings.relaxation_passes};
+   // a plate thinner than its quads: quads on both faces and one row round the rim, as an artist models it
+   constexpr double plate_quads = 1.5;
+   auto quads = (piece.plate > 0) && (quad > plate_quads * piece.plate)
+                   ? plateRemesh(piece.grid, piece.plate, (split ? 2 : 1) * quad, settings, stop)
+                   : quadRemesh(piece.source, piece.grid, settings, stop);
    if (!quads || !split)
    {
       return quads;
@@ -1159,6 +1165,8 @@ std::expected<RetopologyResult, std::string> runRetopology(RetopologyJob job, St
             continue;
          }
          result.source += piece.source.triangleCount();
+         piece.plate = plateThickness(piece.source, piece.grid);
+         if (std::getenv("ISOFORM_ADAPTIVE_LOG")) std::fprintf(stderr, "PLATE %s %.2f cell %.2f\n", piece.name.c_str(), piece.plate, piece.grid.cell_size);
          auto sized = quadsWithin(job, piece, coarsest, largest_piece, result, stop);
          if (!sized)
          {
