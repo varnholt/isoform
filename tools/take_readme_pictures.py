@@ -19,6 +19,7 @@ repo = Path(__file__).resolve().parent.parent
 plane = repo / "examples/toy_plane.isoform"
 deck = repo / "examples/steam_deck.isoform"
 bear = repo / "examples/skeleton_bear.isoform"
+car = repo / "examples/decal_car.isoform"
 
 # object ids in the example scenes
 plane_wings = 45
@@ -31,6 +32,8 @@ bear_body = 2
 
 # the part of a maximized viewport the plane fills, for the draft and full shading pair
 plane_crop = (500, 360, 940, 740)
+# the part of the 1500 pixel wide render of the decal car that the car fills
+car_crop = (383, 0, 1217, 500)
 
 
 def snapshot(editor, folder, name, scene, select=None, commands=None, tool=None, panel=None):
@@ -103,6 +106,11 @@ def main():
         # the temporary folder may be on another drive, where a rename fails
         shutil.move(renders / "steam_deck_three_quarter.png", out / "steam_deck_lights.png")
         shutil.move(renders / "steam_deck_top.png", out / "steam_deck_lights_top.png")
+
+        subprocess.run([str(cli), "render", str(car), "--out", str(renders), "--views", "three_quarter", "--size", "1500"], check=True)
+        # the car without most of the floor, as a JPEG (a fraction of a PNG's size)
+        car_shot = Image.open(renders / "decal_car_three_quarter.png").convert("RGB")
+        car_shot.crop(car_crop).save(out / "decal_car.jpg", quality=88)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,7 @@
 #include "core/scenecodebuilder.h"
 
 #include "core/embeddedfiles.h"
+#include "core/surfacemap.h"
 
 #include <glm/mat4x4.hpp>
 #include <glm/trigonometric.hpp>
@@ -168,7 +169,7 @@ std::pair<std::string, std::size_t> SceneCodeBuilder::emitLook(
    {
       _template_base = first;
    }
-   const auto body = _surface_check ? surfaceCheckStatements(object)
+   const auto body = _surface_check ? surfaceCheckStatements(object, world_to_object, world_to_object_code)
                                     : (lookStatements(object, "q", world_to_object, world_to_object_code) +
                                        (is_volume ? surfaceColorStatements(object, "q") : std::string()));
    _template_base.reset();
@@ -292,9 +293,14 @@ std::string SceneCodeBuilder::partFixesCode(std::string coordinates, const std::
    return coordinates;
 }
 
-std::string SceneCodeBuilder::surfaceCheckStatements(const SceneObject& object)
+std::string SceneCodeBuilder::surfaceCheckStatements(
+   const SceneObject& object,
+   const glm::mat4& world_to_object,
+   const std::string& world_to_object_code
+)
 {
-   return "   SurfaceCoordinates coordinates = " + withPoint(surfaceCoordinatesCode(object), "q") +
+   return shapeNormalStatement(object, world_to_object, world_to_object_code) +
+          "   SurfaceCoordinates coordinates = " + withPoint(surfaceCoordinatesCode(object), "q") +
           ";\n"
           "   Look look = Look(vec3(coordinates.around, coordinates.along, coordinates.part + 1.0), coordinates.ring, "
           "coordinates.part_length, "
@@ -353,27 +359,53 @@ std::optional<SceneCodeBuilder::BumpCode> SceneCodeBuilder::bumpStatements(
    std::string to_world;
    if (layer.space != MaterialSpace::World)
    {
-      std::string turn;
-      if (_binding == ParameterBinding::Live)
-      {
-         turn = "mat3(" + liveMatrix(world_to_object) + ")";
-      }
-      else
-      {
-         turn = "mat3(";
-         for (auto column = 0; column < 3; ++column)
-         {
-            for (auto row = 0; row < 3; ++row)
-            {
-               turn += number(world_to_object[column][row]) + (((column == 2) && (row == 2)) ? ")" : ", ");
-            }
-         }
-      }
-      to_world = "transpose(" + turn + ") * ";
+      to_world = "transpose(" + objectTurnCode(world_to_object) + ") * ";
    }
    code.statements +=
       "   " + code.slope + " = " + to_world + code.slope + " * (" + scalar(layer.bump.strength) + " / (4.0 * " + bump_step_mm + "));\n";
    return code;
+}
+
+std::string SceneCodeBuilder::objectTurnCode(const glm::mat4& world_to_object)
+{
+   if (_binding == ParameterBinding::Live)
+   {
+      return "mat3(" + liveMatrix(world_to_object) + ")";
+   }
+   std::string turn = "mat3(";
+   for (auto column = 0; column < 3; ++column)
+   {
+      for (auto row = 0; row < 3; ++row)
+      {
+         turn += number(world_to_object[column][row]) + (((column == 2) && (row == 2)) ? ")" : ", ");
+      }
+   }
+   return turn;
+}
+
+std::string
+SceneCodeBuilder::shapeNormalStatement(const SceneObject& object, const glm::mat4& world_to_object, const std::string& world_to_object_code)
+{
+   if (!readsShapeNormal(object))
+   {
+      return {};
+   }
+   // Box (by surface) picks its side by the surface's direction in the shape's space; the bends of modifiers are left out
+   const auto turn = world_to_object_code.empty() ? objectTurnCode(world_to_object) : ("mat3(" + world_to_object_code + ")");
+   return "   surface_shape_normal = transpose(inverse(" + turn + ")) * surface_normal;\n";
+}
+
+bool SceneCodeBuilder::readsShapeNormal(const SceneObject& object) const
+{
+   for (const auto& modifier : object.modifiers)
+   {
+      const NodeType* type = modifier.enabled ? _library.find(modifier.type_id) : nullptr;
+      if ((type != nullptr) && surfacemap::isSurfaceMap(*type) && (surfacemap::modeOf(*type, modifier) == surfacemap::Mode::BoxBySurface))
+      {
+         return true;
+      }
+   }
+   return false;
 }
 
 std::string SceneCodeBuilder::lookStatements(
@@ -392,6 +424,7 @@ std::string SceneCodeBuilder::lookStatements(
       surface.coordinates = surfaceCoordinatesCode(object);
       if (surface.coordinates != no_surface_coordinates)
       {
+         infos += shapeNormalStatement(object, world_to_object, world_to_object_code);
          infos += "   SurfaceCoordinates coordinates = " + withPoint(surface.coordinates, warped_point) + ";\n";
          coordinates_here = "coordinates";
       }

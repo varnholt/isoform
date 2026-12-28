@@ -115,6 +115,8 @@ surface like a sticker (a decal).
 
 ![The hull's material layers in the Modify panel](docs/images/toy_plane_materials.png)
 
+![Decals on a rally car: the number on both doors and the name on the roof](docs/images/decal_car.jpg)
+
 **Bump and displacement.** Two ways to add fine surface detail such as stone grain or crochet stitches. A bump only
 changes the shading, so the detail looks raised but the outline stays smooth and it costs almost nothing.
 Displacement really moves the surface: the detail shows on the silhouette, casts shadows and is printed.

@@ -330,7 +330,7 @@ private:
    std::string surfaceCode() const;
    /// \brief the body of a look for the surface checker: the shape's surface coordinates at q, packed into a Look as
    /// shaders/viewport.glsl reads them (surfaceCheckSample).
-   std::string surfaceCheckStatements(const SceneObject& object);
+   std::string surfaceCheckStatements(const SceneObject& object, const glm::mat4& world_to_object, const std::string& world_to_object_code);
 
    std::string transformedPoint(const glm::mat4& inverse, const std::string& point);
 
@@ -466,6 +466,12 @@ private:
    /// with it; nothing otherwise.
    std::string surfaceColorStatements(const SceneObject& object, const std::string& point);
 
+   /// \brief the code of the object's turn as a mat3 (its world-to-object matrix without the move).
+   std::string objectTurnCode(const glm::mat4& world_to_object);
+   /// \brief true when a Surface Map of the object picks its sides by the surface's direction (Box (by surface)).
+   bool readsShapeNormal(const SceneObject& object) const;
+   /// \brief the statement that sets surface_shape_normal for such a map, or nothing.
+   std::string shapeNormalStatement(const SceneObject& object, const glm::mat4& world_to_object, const std::string& world_to_object_code);
    /// \brief GLSL statements that leave the shape's look in `look`, from its material layers bottom to top.
    /// The object, follow-modifiers and world infos differ only in their local point; each is declared when a layer uses it.
    std::string lookStatements(

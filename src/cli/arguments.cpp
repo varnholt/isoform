@@ -67,7 +67,7 @@ const char* const usage_text = R"(usage:
     Fits a Skeleton shape (balls joined by tapered links) to the part, so it can be posed: puts it right after the
     part and hides the part. --resolution is the sampling cell size (default as for sculpt), --max-balls at most 128.
   isoform_cli surface-map <scene> --part <id> [--out <scene>] [--mode from_shape|planar|box|cylinder|sphere|along_curve|
-      along_skeleton_limb] [--tile u,v] [--offset u,v] [--rotation <deg>] [--fit] [--fix-part <n> [--from-other-end on|off]
+      along_skeleton_limb|box_by_surface] [--tile u,v] [--offset u,v] [--rotation <deg>] [--fit] [--fix-part <n> [--from-other-end on|off]
       [--reversed on|off] [--seam-turn <deg>]] [--clear-fixes] [--json]
     Sets how patterns that follow the surface (Crochet, the checker, exported texture coordinates) lie on the part, like
     3ds Max's UVW Map: adds a Surface Map modifier on top of its stack when it has none, its gizmo around the part.

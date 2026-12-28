@@ -2,7 +2,7 @@
 // @name Surface Map
 // @category Surface
 // @icon surface_map
-// @param mode float count 0 choices="From shape|Planar|Box|Cylinder|Sphere|Along curve|Along skeleton limb" label="Mapping"
+// @param mode float count 0 choices="From shape|Planar|Box|Cylinder|Sphere|Along curve|Along skeleton limb|Box (by surface)" label="Mapping"
 // @param tile vec2 scalar 1 1 min=0.01 label="Tile"
 // @param offset vec2 scalar 0 0 label="Offset"
 // @param rotation float angle 0 label="Rotation"
@@ -20,6 +20,8 @@
 //   Sphere               rows round the gizmo's Z axis, from the pole at its bottom to the one at its top
 //   Along curve          like Cylinder, with the axis bent by Curve bend towards the gizmo's X axis over its height
 //   Along skeleton limb  the shape's own parts, each running from where it joins the part it hangs on to its tip
+//   Box (by surface)     like Box, but each point takes the side its surface faces, so a car's bonnet maps from the
+//                        top and its doors from the sides; where the surface's direction is unknown it works as Box
 // Tile repeats the pattern this many times across the gizmo (or round and along each part); offset moves it by a
 // share of one repeat; rotation turns it about the mapping's axis, which moves the seam. The pattern keeps its own
 // millimetres in every mode, so stitches stay the same size wherever the gizmo is.
@@ -31,6 +33,7 @@ const int surface_map_cylinder = 3;
 const int surface_map_sphere = 4;
 const int surface_map_along_curve = 5;
 const int surface_map_along_limb = 6;
+const int surface_map_box_by_surface = 7;
 
 // the point in the gizmo's space: its position, then its rotation (X, then Y, then Z, as object transforms) undone
 vec3 surfaceMapGizmoPoint(vec3 p, vec3 position, vec3 turn)
@@ -95,11 +98,16 @@ SurfaceCoordinates surfaceMapRetiled(SurfaceCoordinates c, vec2 tiles, vec2 shif
    );
 }
 
-SurfaceCoordinates surfaceMapBox(vec3 q, vec3 size, vec2 tiles, vec2 shift)
+// the axis (0 x, 1 y, 2 z) along which a direction reaches furthest
+int surfaceMapLongestAxis(vec3 reach)
 {
-   vec3 reach = abs(q) / max(size, vec3(1.0e-3));
-   int axis = (reach.x >= reach.y) ? ((reach.x >= reach.z) ? 0 : 2) : ((reach.y >= reach.z) ? 1 : 2);
-   float side = (q[axis] < 0.0) ? -1.0 : 1.0;
+   return (reach.x >= reach.y) ? ((reach.x >= reach.z) ? 0 : 2) : ((reach.y >= reach.z) ? 1 : 2);
+}
+
+// the box's side facing out along the axis on the side of facing (its sign), each side a part of its own
+SurfaceCoordinates surfaceMapBoxSide(vec3 q, vec3 size, vec2 tiles, vec2 shift, int axis, float facing)
+{
+   float side = (facing < 0.0) ? -1.0 : 1.0;
    float part = float(2 * axis) + ((side < 0.0) ? 1.0 : 0.0);
    // each side is seen from outside, so the pattern reads the right way round on all six
    if (axis == 0)
@@ -111,6 +119,24 @@ SurfaceCoordinates surfaceMapBox(vec3 q, vec3 size, vec2 tiles, vec2 shift)
       return surfaceMapStrip(part, -side * q.x, q.z + 0.5 * size.z, size.x / tiles.x, size.z / tiles.y, shift);
    }
    return surfaceMapStrip(part, side * q.x, q.y + 0.5 * size.y, size.x / tiles.x, size.y / tiles.y, shift);
+}
+
+// the side of the gizmo's box the point lies nearest to
+SurfaceCoordinates surfaceMapBox(vec3 q, vec3 size, vec2 tiles, vec2 shift)
+{
+   int axis = surfaceMapLongestAxis(abs(q) / max(size, vec3(1.0e-3)));
+   return surfaceMapBoxSide(q, size, tiles, shift, axis, q[axis]);
+}
+
+// the side the surface faces: normal is its direction in the gizmo's space, zero where it is not known
+SurfaceCoordinates surfaceMapBoxBySurface(vec3 q, vec3 normal, vec3 size, vec2 tiles, vec2 shift)
+{
+   if (dot(normal, normal) < 1.0e-12)
+   {
+      return surfaceMapBox(q, size, tiles, shift);
+   }
+   int axis = surfaceMapLongestAxis(abs(normal));
+   return surfaceMapBoxSide(q, size, tiles, shift, axis, normal[axis]);
 }
 
 SurfaceCoordinates surfaceMapSphere(vec3 q, vec2 tiles, vec2 shift)
@@ -171,6 +197,13 @@ SurfaceCoordinates coordinates(vec3 p, SurfaceCoordinates shape)
    if (kind == surface_map_box)
    {
       return surfaceMapBox(q, size, tile, offset);
+   }
+   if (kind == surface_map_box_by_surface)
+   {
+      // the direction is turned as the point is, without the move
+      vec3 n = surfaceMapGizmoPoint(surface_shape_normal, vec3(0.0), gizmo_rotation);
+      n.xy = vec2(cos(rotation) * n.x + sin(rotation) * n.y, -sin(rotation) * n.x + cos(rotation) * n.y);
+      return surfaceMapBoxBySurface(q, n, size, tile, offset);
    }
    if (kind == surface_map_cylinder)
    {
