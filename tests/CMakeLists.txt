@@ -54,6 +54,17 @@ add_test(NAME cli_render_cost
          COMMAND isoform_cli render ${PROJECT_SOURCE_DIR}/examples/glass_demo.isoform --out
                  ${CMAKE_CURRENT_BINARY_DIR}/cli_render_cost --views front --size 48 --cost)
 
+# Places a Surface Map gizmo by hand, plays the Fix surface tool's click and seam drag, reads the
+# surface part under a point and adds, changes and removes a decal, as an agent does; fails when one
+# of them does not do what the editor does.
+add_test(
+    NAME cli_agent_surface_tools
+    COMMAND
+        ${CMAKE_COMMAND} -DCLI=$<TARGET_FILE:isoform_cli>
+        -DIMAGE=${PROJECT_SOURCE_DIR}/docs/images/decal_car.jpg
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cli_agent_surface_tools -P
+        ${CMAKE_CURRENT_SOURCE_DIR}/cli_agent_tools.cmake)
+
 # Exports with the example plugin's PLY format; fails when the plugin does not load or writes
 # nothing.
 if(BUILD_EXAMPLE_PLUGINS)

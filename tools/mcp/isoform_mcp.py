@@ -347,6 +347,8 @@ def add_decal(
     at: str = "0,0",
     angle: float = 0.0,
     opacity: float = 1.0,
+    projection: str = "surface",
+    repeat: bool = False,
 ) -> dict:
     """Puts a picture (PNG, JPEG or BMP file) on a part like a sticker: a new material layer on top whose image is
     laid out by the part's surface coordinates and does not repeat. The layer keeps the look of the part's base layer,
@@ -354,13 +356,55 @@ def add_decal(
 
     surface_part: the part of the surface it lies on, -1 for every part. With a Box Surface Map 0 is the +X side,
     1 -X, 2 +Y, 3 -Y, 4 top, 5 bottom; on a Skeleton 0 is the body and each limb has its own number (render_scene
-    with checker=True shows them). width: mm. at: "u,v", mm across and up the surface from the part's middle.
-    angle: degrees. Shapes written as code (the sports car) give no coordinates: call set_surface_map(mode="box")
-    first. Returns the part and the index of the new layer.
+    with checker=True shows them, get_surface_map with points tells the part under a point). width: mm. at: "u,v",
+    mm across and up the surface from the part's middle. angle: degrees. Shapes written as code (the sports car) give
+    no coordinates: call set_surface_map(mode="box") or mode="box_by_surface" first. projection: "surface" (the
+    sticker), or "triplanar", "front" (XZ), "side" (YZ), "top" (XY) to lay the image out in space like the editor's
+    image texture, which needs no Surface Map; repeat tiles the image. Returns the part, the index of the new layer
+    and its placement; edit_decal changes or removes it later.
     """
     arguments = ["decal", scene_path, "--part", str(part_id), "--image", image_path, "--out", out_path]
     arguments += ["--surface-part", str(surface_part), "--width", str(width), "--at", at]
     arguments += ["--angle", str(angle), "--opacity", str(opacity)]
+    arguments += ["--projection", projection, "--repeat", "on" if repeat else "off"]
+    _, result = run_cli(*arguments)
+    return result
+
+
+@server.tool()
+def edit_decal(
+    scene_path: str,
+    part_id: int,
+    layer: int,
+    out_path: str,
+    image_path: str = "",
+    surface_part: int | None = None,
+    width: float | None = None,
+    at: str = "",
+    angle: float | None = None,
+    opacity: float | None = None,
+    projection: str = "",
+    repeat: bool | None = None,
+    remove: bool = False,
+) -> dict:
+    """Moves, resizes, turns or swaps the picture of a decal (or any image texture) already on a part, or removes it,
+    like the image controls of a material layer in the editor. layer: the material layer index add_decal returned.
+
+    Values left out stay as they are: image_path swaps the picture, surface_part (-1 every part), width (mm),
+    at ("u,v" mm from the part's middle), angle (degrees), opacity (0..1), projection ("surface", "triplanar", "front",
+    "side", "top") and repeat. remove takes the picture off; a layer above the base layer is removed with it.
+    Returns the layer's placement afterwards.
+    """
+    arguments = ["decal", scene_path, "--part", str(part_id), "--layer", str(layer), "--out", out_path]
+    arguments += ["--remove"] if remove else []
+    arguments += ["--image", image_path] if image_path else []
+    arguments += ["--surface-part", str(surface_part)] if surface_part is not None else []
+    arguments += ["--width", str(width)] if width is not None else []
+    arguments += ["--at", at] if at else []
+    arguments += ["--angle", str(angle)] if angle is not None else []
+    arguments += ["--opacity", str(opacity)] if opacity is not None else []
+    arguments += ["--projection", projection] if projection else []
+    arguments += ["--repeat", "on" if repeat else "off"] if repeat is not None else []
     _, result = run_cli(*arguments)
     return result
 
@@ -380,6 +424,12 @@ def set_surface_map(
     reversed: bool | None = None,
     seam_turn: float | None = None,
     clear_fixes: bool = False,
+    gizmo_position: str = "",
+    gizmo_rotation: str = "",
+    gizmo_size: str = "",
+    bend: float | None = None,
+    start_at: str = "",
+    seam_at: str = "",
 ) -> dict:
     """Sets how patterns that follow a part's surface (Crochet, the surface checker, exported texture coordinates)
     lie on it, like 3ds Max's UVW Map, by adding or changing its Surface Map modifier.
@@ -393,8 +443,12 @@ def set_surface_map(
     Fixes on the surface, no UV editor: fix_part picks one of the map's parts (0 is a Skeleton's body), and for it
     from_other_end starts its rows at its other end, reversed sends them round the other way, seam_turn (degrees)
     turns its seam round the part, out of sight. clear_fixes drops all fixes first. Values left out stay as they are.
-    Check the result with render_scene(checker=True). Returns the mode, the gizmo's position and size in mm and the
-    part fixes.
+    Like the editor's Fix surface tool, start_at "x,y,z" (a world point on the part) starts the rows of the surface
+    part under it at the end nearest it, and seam_at "x,y,z" turns that part's seam onto the point.
+    gizmo_position "x,y,z" (mm, in the part's space), gizmo_rotation "x,y,z" (degrees) and gizmo_size "x,y,z" (mm)
+    place the gizmo by hand, as dragging it in the editor does; bend (degrees) is how far along_curve bends its axis.
+    Check the result with render_scene(checker=True). Returns the mode, the gizmo's position, rotation and size, the
+    bend and the part fixes.
     """
     arguments = ["surface-map", scene_path, "--part", str(part_id), "--out", out_path]
     arguments += ["--mode", mode] if mode else []
@@ -407,15 +461,28 @@ def set_surface_map(
     arguments += ["--from-other-end", "on" if from_other_end else "off"] if from_other_end is not None else []
     arguments += ["--reversed", "on" if reversed else "off"] if reversed is not None else []
     arguments += ["--seam-turn", str(seam_turn)] if seam_turn is not None else []
+    arguments += ["--gizmo-position", gizmo_position] if gizmo_position else []
+    arguments += ["--gizmo-rotation", gizmo_rotation] if gizmo_rotation else []
+    arguments += ["--gizmo-size", gizmo_size] if gizmo_size else []
+    arguments += ["--bend", str(bend)] if bend is not None else []
+    arguments += ["--start-at", start_at] if start_at else []
+    arguments += ["--seam-at", seam_at] if seam_at else []
     _, result = run_cli(*arguments)
     return result
 
 
 @server.tool()
-def get_surface_map(scene_path: str, part_id: int) -> dict:
-    """Reads a part's Surface Map without changing anything: its mode, the gizmo's position and size in mm and its
-    part fixes (per part: from_other_end, reversed, seam_turn_degrees)."""
-    _, result = run_cli("surface-map", scene_path, "--part", str(part_id))
+def get_surface_map(scene_path: str, part_id: int, points: str = "") -> dict:
+    """Reads a part's Surface Map without changing anything: its mode, the gizmo's position, rotation and size, the
+    curve bend and its part fixes (per part: from_other_end, reversed, seam_turn_degrees).
+
+    points: "x,y,z;x,y,z;..." world points on or near the part; for each the result lists where it lies on the
+    surface: the surface part (the number fix_part and add_decal's surface_part take), "along" mm from that part's
+    row start, its "part_length", "around" 0..1 round it from its seam, and the "ring" length in mm.
+    """
+    arguments = ["surface-map", scene_path, "--part", str(part_id)]
+    arguments += ["--probe", points] if points else []
+    _, result = run_cli(*arguments)
     return result
 
 
@@ -589,6 +656,14 @@ def export_asset(
     padding: int = 4,
     mirror_uvs: bool = False,
     uv_layout_path: str = "",
+    method: str = "",
+    budget: int | None = None,
+    local_error: float | None = None,
+    profile_segments: int | None = None,
+    crease_angle: float | None = None,
+    relaxation_passes: int | None = None,
+    separate_pieces: bool = False,
+    weld_pieces: bool = False,
 ) -> dict:
     """Exports one part as a textured game asset: retopologized mesh, UV charts and baked texture maps.
 
@@ -603,6 +678,10 @@ def export_asset(
     primitive), seams where they are least seen, every chart relaxed and packed with one texel density; the result
     adds the fill share and each chart's stretch (1.0 is none). padding keeps that many pixels round each chart,
     mirror_uvs lets parts mirrored across X = 0 share texels, uv_layout_path writes the charts coloured by stretch.
+
+    The mesh is made like retopologize_part, whose options it takes (left out: the command line's defaults): method
+    (quads, fast, shape, adaptive), budget, local_error, profile_segments, crease_angle, relaxation_passes,
+    separate_pieces and weld_pieces, as the editor exports the mesh its Retopology panel made.
     """
     scene = scene_file(scene_path, scene_json)
     path = out_path or str(Path(tempfile.gettempdir()) / "isoform_mcp" / "asset.glb")
@@ -615,6 +694,13 @@ def export_asset(
             arguments.append("--mirror-uvs")
         if uv_layout_path:
             arguments += ["--uv-layout", uv_layout_path]
+    arguments += ["--method", method] if method else []
+    arguments += ["--budget", str(budget)] if budget is not None else []
+    arguments += ["--error", str(local_error)] if local_error is not None else []
+    arguments += ["--segments", str(profile_segments)] if profile_segments is not None else []
+    arguments += ["--crease", str(crease_angle)] if crease_angle is not None else []
+    arguments += ["--passes", str(relaxation_passes)] if relaxation_passes is not None else []
+    arguments += ["--weld"] if weld_pieces else ["--pieces"] if separate_pieces else []
     _, result = run_cli(*arguments)
     return result
 
