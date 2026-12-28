@@ -33,13 +33,14 @@ const char* editoricons::primitive(const std::string& type_id)
       {"spring", ICON_FA_TORNADO},
       {"spur_gear", ICON_FA_GEAR},
       {"enclosure", ICON_FA_BOX_OPEN},
+      {"steam_deck", ICON_FA_GAMEPAD},  // the assembly (core/assemblies.h)
    };
    const auto it = icons.find(type_id);
    if (it != icons.end())
    {
       return it->second;
    }
-   // the Steam Deck parts of the showcase scene
+   // the parts of the Steam Deck, as the outliner lists them
    return type_id.starts_with("steam_deck_") ? ICON_FA_GAMEPAD : ICON_FA_SHAPES;
 }
 

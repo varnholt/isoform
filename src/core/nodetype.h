@@ -44,6 +44,8 @@ enum class BooleanMode
 ///   // @name Box                  UI name (defaults to the id)
 ///   // @category Standard Primitives  grouping in the create panel
 ///   // @order 10                  place in its category (lower first); a category sits where its first node does
+///   // @hidden                    part of an assembly (core/assemblies.h): scenes load it, the Create panel and menu
+///                                 leave it out
 ///   // @icon twist                modifiers: a built-in icon for the editor's lists (unknown or none: a generic one)
 ///   // @mode union                operations only: union | subtract | intersect
 ///   // @blend smooth              operations only: blend style id, e.g. sharp | smooth | chamfer
@@ -69,8 +71,9 @@ struct NodeType
    std::string id;
    std::string name;
    std::string category;
-   int order = 1000;  //!< place in the create panel within its category
-   std::string icon;  //!< built-in icon name from @icon; empty: the editor shows a generic one
+   int order = 1000;     //!< place in the create panel within its category
+   bool hidden = false;  //!< @hidden: left out of the Create panel and menu, e.g. a part of an assembly
+   std::string icon;     //!< built-in icon name from @icon; empty: the editor shows a generic one
    NodeKind kind = NodeKind::Primitive;
    BooleanMode mode = BooleanMode::Union;  //!< operations only
    std::string blend;                      //!< operations only

@@ -2,6 +2,7 @@
 // @name Deck View Menu Pill
 // @category Showcase
 // @order 1007
+// @hidden
 // Small pill button (8.6 x 3.4 mm, 1.7 mm end radius, 1.24 mm proud) for View and Menu.
 // Local frame: origin at the pill centre on the front face, z out of the screen.
 float sdf(vec3 p)

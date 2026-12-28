@@ -146,6 +146,10 @@ void MainMenu::createMenu(EditorContext& context)
    bool open = false;
    for (const NodeType* type : context.library.ofKind(NodeKind::Primitive))
    {
+      if (type->hidden)
+      {
+         continue;  // a part of an assembly, which has its own entry
+      }
       const std::string type_category = type->category.empty() ? "Other" : type->category;
       if (type_category != category)
       {
@@ -155,6 +159,13 @@ void MainMenu::createMenu(EditorContext& context)
          }
          category = type_category;
          open = ImGui::BeginMenu(editoricons::label(editoricons::category(category), editoricons::categoryTitle(category)).c_str());
+         for (const Assembly* assembly : assemblies::inCategory(type->category))
+         {
+            if (open && ImGui::MenuItem(editoricons::label(editoricons::primitive(assembly->id), assembly->name).c_str()))
+            {
+               scenecommands::createAssembly(context.document, context.library, *assembly, context.focus_point());
+            }
+         }
       }
       if (open && ImGui::MenuItem(editoricons::label(editoricons::primitive(type->id), type->name).c_str()))
       {

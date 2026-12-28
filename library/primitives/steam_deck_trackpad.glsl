@@ -2,6 +2,7 @@
 // @name Deck Trackpad
 // @category Showcase
 // @order 1003
+// @hidden
 // Square trackpad plate (32.3 mm, 3.2 mm corner radius), 0.8 mm proud of the front face.
 // Local frame: origin at the centre of the pad on the front face, z out of the screen.
 float sdf(vec3 p)

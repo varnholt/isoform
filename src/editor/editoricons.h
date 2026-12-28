@@ -35,7 +35,7 @@ constexpr const char* browser_version = ICON_FA_GLOBE;
 constexpr const char* extension_item = ICON_FA_PUZZLE_PIECE;        //!< a module's menu item that brings no icon
 constexpr const char* viewport_tool = ICON_FA_WAND_MAGIC_SPARKLES;  //!< a module's viewport tool that brings no icon
 
-/// \brief returns the icon of a primitive type; user nodes and unknown ids get a generic shape icon.
+/// \brief returns the icon of a primitive type or an assembly; user nodes and unknown ids get a generic shape icon.
 const char* primitive(const std::string& type_id);
 
 /// \brief returns the icon of a group of primitives in the Create menu, such as "Standard Primitives".

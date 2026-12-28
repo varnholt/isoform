@@ -92,6 +92,14 @@ bool tileButton(const char* id, const char* icon, const std::string& name, float
    draw->AddText({min.x + (size.x - text_width) * 0.5f, top + icon_size.y + gap}, theme::color(theme::colors().text), label.c_str());
    return clicked;
 }
+
+// node types of one kind as the panel lists them: without the parts of assemblies (@hidden)
+std::vector<const NodeType*> visibleTypes(const NodeLibrary& library, NodeKind kind)
+{
+   std::vector<const NodeType*> types = library.ofKind(kind);
+   std::erase_if(types, [](const NodeType* type) { return type->hidden; });
+   return types;
+}
 }  // namespace
 
 BooleanMode CreatePanel::drawModeToggle()
@@ -170,8 +178,8 @@ void CreatePanel::draw(EditorContext& context)
    std::string category;
    bool first = true;
    int column = 0;
-   std::vector<const NodeType*> types = context.library.ofKind(NodeKind::Primitive);
-   const std::vector<const NodeType*> profiles = context.library.ofKind(NodeKind::Profile);
+   std::vector<const NodeType*> types = visibleTypes(context.library, NodeKind::Primitive);
+   const std::vector<const NodeType*> profiles = visibleTypes(context.library, NodeKind::Profile);
    const std::size_t primitive_count = types.size();
    types.insert(types.end(), profiles.begin(), profiles.end());
    for (std::size_t i = 0; i < types.size(); ++i)
@@ -192,6 +200,21 @@ void CreatePanel::draw(EditorContext& context)
          category = type->category;
          widgets::sectionHeading(category.empty() ? "Other" : editoricons::categoryTitle(category).c_str());
          column = 0;
+         // ready-made groups such as the Steam Deck come first in their section
+         for (const Assembly* assembly : assemblies::inCategory(category))
+         {
+            if (column > 0)
+            {
+               ImGui::SameLine();
+            }
+            const std::string id = "##" + assembly->id;
+            if (tileButton(id.c_str(), editoricons::primitive(assembly->id), assembly->name, width, theme::colors().text_dim))
+            {
+               scenecommands::createAssembly(context.document, context.library, *assembly, context.focus_point());
+            }
+            widgets::tooltip(assembly->description.c_str());
+            column = (column + 1) % columns;
+         }
       }
       if (column > 0)
       {

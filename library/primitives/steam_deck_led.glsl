@@ -2,6 +2,7 @@
 // @name Deck Status LED
 // @category Showcase
 // @order 1011
+// @hidden
 // Power LED window on the top edge (1.75 x 1.5 mm).
 // Local frame: origin at the LED centre on the window floor, x along the edge, y up, z out of the screen.
 float sdf(vec3 p)
