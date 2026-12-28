@@ -1,9 +1,30 @@
 # Changelog
 
-## Unreleased
+## 0.6.1
+
+### Fixes
+
+- Texture export and Auto Unwrap no longer crash, hang or write stale files
+  in the recent unwrap, decal and surface work, and they check their input
+  first.
+
+### Speed
+
+- Measuring object boxes is faster: the boxes are measured side by side.
+- Textured asset export needs much less memory and encodes its maps in
+  parallel.
+- Compiled shader programs are kept on disk in the user's cache folder and
+  survive updates, so the editor starts faster after an install.
+- Retopology is about 4x faster: the quad remesher runs its solvers on
+  several threads.
+
+### Changes
+
+- The Steam Deck is one entry in the Create menu and is made in one step.
 
 ### Documentation
 
+- The README is shorter.
 - The MCP server's README lists every tool again (`repeat_along_curve`,
   `export_asset`, `export_mesh` and `list_plugins` were missing), and
   `isoform_cli --help` mentions `revolve-obj` and `--gl 41`.
