@@ -4,7 +4,7 @@ Quads are teal, triangles amber, polygon edges dark; stored quad diagonals stay 
 editor's overlay. The views use fixed cameras in model coordinates, so two exports of the same
 model are always shown from exactly the same place.
 
-    python tools/retopology_views.py deck.obj --out views/before --object 1_Steam_Deck
+    python tools/retopology_views.py deck.obj --out views/before --object "Steam Deck"
 
 The fixed views frame the Steam Deck example. For any other model pass --fit: the views then look at the
 model's bounding box from the top, front, side and at an angle, plus a close-up of the top centre.

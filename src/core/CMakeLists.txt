@@ -156,6 +156,8 @@ add_library(
     surfacecheck.h
     surfacemap.cpp
     surfacemap.h
+    uniquenames.cpp
+    uniquenames.h
     units.cpp
     units.h
     voxelcodec.cpp
