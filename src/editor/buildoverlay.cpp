@@ -28,6 +28,8 @@ constexpr float sweep_period_seconds = 1.6f;
 constexpr float estimate_cap = 0.95f;
 constexpr auto handover_text = "Finishing the shader...";
 constexpr auto handover_detail = "The graphics driver needs a few seconds";
+constexpr auto first_start_text = "Preparing shaders for your graphics card...";
+constexpr auto first_start_note = "Only on the first start";
 }  // namespace
 
 namespace
@@ -98,7 +100,7 @@ void drawBox(
 }
 }  // namespace
 
-void buildoverlay::draw(const SceneBuildProgress& progress, const glm::vec2& origin, const glm::vec2& size)
+void buildoverlay::draw(const SceneBuildProgress& progress, bool first_start, const glm::vec2& origin, const glm::vec2& size)
 {
    if (!progress.building || (progress.seconds < show_after_seconds))
    {
@@ -128,11 +130,18 @@ void buildoverlay::draw(const SceneBuildProgress& progress, const glm::vec2& ori
       drawBox(handover_text, handover_detail, 1.0f, progress.seconds, origin, size);
       return;
    }
-   char text[64];
-   std::snprintf(text, sizeof(text), "Compiling shaders...  %d s", static_cast<int>(progress.seconds));
-   char detail[64];
+   char text[96];
+   std::snprintf(
+      text, sizeof(text), "%s  %d s", first_start ? first_start_text : "Compiling shaders...", static_cast<int>(progress.seconds)
+   );
+   char detail[96];
    std::optional<float> fraction;
-   if (progress.expected_seconds.has_value())
+   if (first_start)
+   {
+      // step 2 of 2 after measuring: there is no earlier build to estimate from on a first start
+      std::snprintf(detail, sizeof(detail), "%s: building the view", first_start_note);
+   }
+   else if (progress.expected_seconds.has_value())
    {
       std::snprintf(detail, sizeof(detail), "about %d s", static_cast<int>(std::ceil(*progress.expected_seconds)));
       if (*progress.expected_seconds > 0.0f)
@@ -147,15 +156,22 @@ void buildoverlay::draw(const SceneBuildProgress& progress, const glm::vec2& ori
    drawBox(text, detail, fraction, progress.seconds, origin, size);
 }
 
-void buildoverlay::drawMeasuring(int measured, int total, float seconds, const glm::vec2& origin, const glm::vec2& size)
+void buildoverlay::drawMeasuring(int measured, int total, float seconds, bool first_start, const glm::vec2& origin, const glm::vec2& size)
 {
    if ((total <= 0) || (seconds < show_after_seconds))
    {
       return;
    }
-   char text[64];
-   std::snprintf(text, sizeof(text), "Measuring objects...  %d s", static_cast<int>(seconds));
-   char detail[64];
-   std::snprintf(detail, sizeof(detail), "%d of %d", measured, total);
+   char text[96];
+   std::snprintf(text, sizeof(text), "%s  %d s", first_start ? first_start_text : "Measuring objects...", static_cast<int>(seconds));
+   char detail[96];
+   if (first_start)
+   {
+      std::snprintf(detail, sizeof(detail), "%s: measuring objects, %d of %d", first_start_note, measured, total);
+   }
+   else
+   {
+      std::snprintf(detail, sizeof(detail), "%d of %d", measured, total);
+   }
    drawBox(text, detail, static_cast<float>(measured) / static_cast<float>(total), seconds, origin, size);
 }

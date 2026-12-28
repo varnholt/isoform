@@ -32,6 +32,10 @@ std::filesystem::path userFolder();
 /// when needed; an empty folder leaves the cache off, and a folder that cannot be written only means nothing is kept.
 void open(const std::filesystem::path& folder);
 
+/// \brief returns true when the cache is on and held no program when it was opened: the first start on this computer,
+/// when every program is built from its source and the graphics driver has nothing of its own kept either
+bool startedEmpty();
+
 /// \brief starts a key; returns an empty key when the cache is off
 Key start();
 

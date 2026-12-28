@@ -70,6 +70,9 @@ public:
 
    /// \brief returns true while the scene shader builds in the background, so frames keep coming for the overlay.
    bool isBuildingShader() const;
+   /// \brief returns true on the first start on this computer until the first model shows: every shader is built
+   /// from its source then, which takes much longer than later starts
+   bool isFirstStart() const;
 
    /// \brief returns true while a still view is being smoothed, so frames keep coming until it is done.
    bool isRefining() const;
@@ -160,6 +163,7 @@ private:
    bool _measuring_opened_scene = false;  //!< only the grid shows until the opened scene's objects are measured
    bool _requested_model = false;         //!< the scene code asked for last has parts to show
    bool _showing_model = false;           //!< the program in use shows parts, not only the grid
+   bool _built_a_model = false;           //!< a program that shows parts was built since the editor started
    double _opened_at = 0.0;               //!< ImGui time when the scene being measured was opened
    std::vector<ScriptedMouse> _script;
    std::size_t _script_step = 0;

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Fixes
+
+- The first start on a new computer no longer looks like a hang: the window
+  shows "Starting Isoform..." right away, and while the shaders are compiled
+  for the graphics card for the first time the viewport says so, with the step
+  it is on. Closing the editor soon after a first start no longer takes half a
+  minute, and the stored distances wait until the opened scene is shown.
+
 ### Documentation
 
 - The MCP server's README lists every tool again (`repeat_along_curve`,
