@@ -2,7 +2,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <glm/common.hpp>
 #include <glm/geometric.hpp>
+#include <glm/trigonometric.hpp>
 #include <map>
 #include <optional>
 #include <set>
@@ -365,9 +367,9 @@ bool removeFlatTriangle(const std::vector<glm::vec3>& positions, const Polygon& 
    return false;
 }
 
-/// \brief removes every triangle without area left by the extraction or the hole filling. Returns false if one
-/// has no face across its long edge.
-bool removeFlatTriangles(const std::vector<glm::vec3>& positions, std::vector<PolygonFace>& faces)
+/// \brief removes every triangle without area left by the extraction or the hole filling. The corners of one that
+/// has no face across its long edge go to `trouble`; the gap it leaves is filled in the next round.
+void removeFlatTriangles(const std::vector<glm::vec3>& positions, std::vector<PolygonFace>& faces, std::vector<uint32_t>& trouble)
 {
    const auto is_flat = [&](const PolygonFace& face)
    {
@@ -378,35 +380,57 @@ bool removeFlatTriangles(const std::vector<glm::vec3>& positions, std::vector<Po
    size_t rounds = faces.size();
    for (auto flat = std::ranges::find_if(faces, is_flat); flat != faces.end(); flat = std::ranges::find_if(faces, is_flat))
    {
-      if (rounds-- == 0)
-      {
-         return false;
-      }
       const Polygon triangle(flat->corners.begin(), flat->corners.begin() + 3);
       faces.erase(flat);
-      if (!removeFlatTriangle(positions, triangle, faces))
+      const bool resplit = (rounds > 0) && removeFlatTriangle(positions, triangle, faces);
+      rounds -= (rounds > 0) ? 1 : 0;
+      if (!resplit)
       {
-         return false;
+         trouble.insert(trouble.end(), triangle.begin(), triangle.end());
       }
    }
-   return true;
+}
+
+/// \brief closes a hole with a fan of triangles around a new corner at its centre. The new edges all end at the new
+/// corner, so they cannot double an edge of the surface; the corner moves onto the surface with the others later.
+void fillHoleAroundCentre(
+   std::vector<glm::vec3>& positions,
+   const Polygon& hole,
+   std::unordered_set<uint64_t>& edges,
+   std::vector<PolygonFace>& faces
+)
+{
+   glm::vec3 centre(0.f);
+   for (auto corner : hole)
+   {
+      centre += positions[corner];
+   }
+   const auto middle = static_cast<uint32_t>(positions.size());
+   positions.push_back(centre / static_cast<float>(hole.size()));
+   for (size_t i = 0; i < hole.size(); ++i)
+   {
+      const auto a = hole[i], b = hole[(i + 1) % hole.size()];
+      faces.push_back(triangleFace(middle, a, b));
+      edges.insert(edgeKey(middle, a));
+   }
 }
 
 /// \brief closes one simple hole, given as its corners in the winding the new faces need: a quad for four
 /// corners, otherwise triangles, each time cutting off the best shaped corner whose new edge is not an edge of
-/// the surface already. `edges` holds every undirected edge and gains the new ones. Returns false if no corner
-/// can be cut.
-bool fillHole(const std::vector<glm::vec3>& positions, Polygon hole, std::unordered_set<uint64_t>& edges, std::vector<PolygonFace>& faces)
+/// the surface already. When no corner can be cut that way (the corners around the hole are already joined
+/// across it), the hole gets a fan around a new centre corner instead. `edges` holds every undirected edge and
+/// gains the new ones.
+void fillHole(std::vector<glm::vec3>& positions, Polygon hole, std::unordered_set<uint64_t>& edges, std::vector<PolygonFace>& faces)
 {
    if (hole.size() < 3)
    {
-      return hole.empty();
+      return;  // a loop of two corners goes back along one edge: nothing to close
    }
    if ((hole.size() == 4) && !edges.contains(edgeKey(hole[0], hole[2])) && !edges.contains(edgeKey(hole[1], hole[3])) &&
        (worstTriangleQuality(positions, {{hole[0], hole[1], hole[2]}, {hole[0], hole[2], hole[3]}}) > minimum_quality))
    {
       faces.push_back({{hole[0], hole[1], hole[2], hole[3]}});
-      return true;
+      return;
    }
    while (hole.size() > 3)
    {
@@ -429,7 +453,8 @@ bool fillHole(const std::vector<glm::vec3>& positions, Polygon hole, std::unorde
       }
       if (!best)
       {
-         return false;
+         fillHoleAroundCentre(positions, hole, edges, faces);
+         return;
       }
       const auto before = hole[(*best + n - 1) % n], after = hole[(*best + 1) % n];
       faces.push_back(triangleFace(before, hole[*best], after));
@@ -437,12 +462,11 @@ bool fillHole(const std::vector<glm::vec3>& positions, Polygon hole, std::unorde
       hole.erase(hole.begin() + static_cast<std::ptrdiff_t>(*best));
    }
    faces.push_back(triangleFace(hole[0], hole[1], hole[2]));
-   return true;
 }
 
-/// \brief finds the open loops of edges that only one face uses and closes each one. Returns false if a loop
-/// cannot be followed back to its start or closed without doubling an edge.
-bool fillHoles(const std::vector<glm::vec3>& positions, std::vector<PolygonFace>& faces)
+/// \brief finds the open loops of edges that only one face uses and closes each one. The corners of an open
+/// chain that cannot be followed back to its start go to `trouble`.
+void fillHoles(std::vector<glm::vec3>& positions, std::vector<PolygonFace>& faces, std::vector<uint32_t>& trouble)
 {
    std::unordered_set<uint64_t> directed, undirected;
    for (const auto& face : faces)
@@ -476,6 +500,7 @@ bool fillHoles(const std::vector<glm::vec3>& positions, std::vector<PolygonFace>
       Polygon loop;
       auto edge = open.begin();
       const auto start = edge->first;
+      bool closed = true;
       while (true)
       {
          loop.push_back(edge->first);
@@ -488,18 +513,21 @@ bool fillHoles(const std::vector<glm::vec3>& positions, std::vector<PolygonFace>
          edge = open.find(next);
          if (edge == open.end())
          {
-            return false;
+            loop.push_back(next);
+            closed = false;
+            break;
          }
+      }
+      if (!closed)
+      {
+         trouble.insert(trouble.end(), loop.begin(), loop.end());
+         continue;
       }
       for (auto& hole : splitAtRepeatedCorners(std::move(loop)))
       {
-         if (!fillHole(positions, std::move(hole), undirected, faces))
-         {
-            return false;
-         }
+         fillHole(positions, std::move(hole), undirected, faces);
       }
    }
-   return true;
 }
 
 /// \brief drops pieces of fewer faces than a cube has, such as two faces folded onto each other where the
@@ -573,6 +601,228 @@ void chooseFreeDiagonals(std::vector<PolygonFace>& faces)
    }
 }
 
+/// \brief adds the corners of every face that keeps the surface from closing: a face without a usable shape,
+/// every face on an edge that only one face uses, that more than two faces share, or that two faces run along in
+/// the same direction, every quad whose diagonal is already an edge or another quad's diagonal, which the
+/// runtime triangulation would double, and two corners at the same place (two sides of a thin part moved onto
+/// one point), which pinch the surface.
+void findTroubleCorners(const std::vector<glm::vec3>& positions, const std::vector<PolygonFace>& faces, std::vector<uint32_t>& trouble)
+{
+   std::unordered_map<uint64_t, int> directed, undirected;
+   for (const auto& face : faces)
+   {
+      forEachEdge(
+         face,
+         [&](uint32_t a, uint32_t b)
+         {
+            ++directed[directedEdgeKey(a, b)];
+            ++undirected[edgeKey(a, b)];
+         }
+      );
+   }
+   for (const auto& face : faces)
+   {
+      bool broken = !isWellShaped(positions, face);
+      forEachEdge(
+         face,
+         [&](uint32_t a, uint32_t b) {
+            broken |=
+               (directed[directedEdgeKey(a, b)] > 1) || (undirected[edgeKey(a, b)] != 2) || !directed.contains(directedEdgeKey(b, a));
+         }
+      );
+      if (broken)
+      {
+         trouble.insert(trouble.end(), face.corners.begin(), face.corners.begin() + face.cornerCount());
+      }
+   }
+   std::unordered_set<uint64_t> diagonals;
+   for (const auto& face : faces)
+   {
+      const auto diagonal = edgeKey(face.corners[0], face.corners[2]);
+      if (face.quad() && (undirected.contains(diagonal) || !diagonals.insert(diagonal).second))
+      {
+         trouble.insert(trouble.end(), face.corners.begin(), face.corners.end());
+      }
+   }
+   constexpr float same_place = 1e5f;  // corners closer than 0.01 micrometres count as one place
+   std::map<std::array<int64_t, 3>, uint32_t> corner_at;
+   for (const auto& face : faces)
+   {
+      for (int k = 0; k < face.cornerCount(); ++k)
+      {
+         const auto corner = face.corners[k];
+         const auto place = glm::round(positions[corner] * same_place);
+         const auto [found, added] =
+            corner_at.try_emplace({static_cast<int64_t>(place.x), static_cast<int64_t>(place.y), static_cast<int64_t>(place.z)}, corner);
+         if (found->second != corner)
+         {
+            trouble.push_back(found->second);
+            trouble.push_back(corner);
+         }
+      }
+   }
+}
+
+/// \brief removes every face that touches one of the `trouble` corners, which opens a wider hole around them.
+void carveAround(const std::vector<uint32_t>& trouble, std::vector<PolygonFace>& faces)
+{
+   const std::unordered_set<uint32_t> corners(trouble.begin(), trouble.end());
+   std::erase_if(
+      faces,
+      [&](const PolygonFace& face)
+      {
+         return std::ranges::any_of(
+            face.corners.begin(), face.corners.begin() + face.cornerCount(), [&](uint32_t c) { return corners.contains(c); }
+         );
+      }
+   );
+}
+
+/// \brief closes what the extraction left open. A spot that cannot be closed as it is gets its faces removed one
+/// ring further each round and is closed again, so a bad spot costs a few faces around it and never the rest of
+/// the surface. Returns false if the surface is still open after the last round.
+bool closeSurface(std::vector<glm::vec3>& positions, std::vector<PolygonFace>& faces)
+{
+   constexpr int rounds = 8;
+   for (int round = 0; round < rounds; ++round)
+   {
+      std::vector<uint32_t> trouble;
+      fillHoles(positions, faces, trouble);
+      removeFlatTriangles(positions, faces, trouble);
+      chooseFreeDiagonals(faces);
+      findTroubleCorners(positions, faces, trouble);
+      if (trouble.empty())
+      {
+         return true;
+      }
+      carveAround(trouble, faces);
+   }
+   return false;
+}
+
+/// \brief how far a quad is from a flat square: the fold between its two halves (1 - cosine), the worst corner
+/// (|cosine|, 0 for a right angle) and its longest edge over its shortest.
+struct QuadShape
+{
+   float fold = 0.f, corner = 0.f, stretch = 1.f;
+   float cost() const
+   {
+      return fold + corner + (1.f - 1.f / stretch);
+   }
+   bool within(const QuadShape& limit) const
+   {
+      return (fold <= limit.fold) && (corner <= limit.corner) && (stretch <= limit.stretch);
+   }
+};
+
+/// \brief returns the shape of a quad, or nothing if a corner is bent inwards or an edge has no length.
+std::optional<QuadShape> quadShape(const std::vector<glm::vec3>& positions, const Polygon& quad)
+{
+   const auto& p0 = positions[quad[0]];
+   const auto first = glm::cross(positions[quad[1]] - p0, positions[quad[2]] - p0);
+   const auto second = glm::cross(positions[quad[2]] - p0, positions[quad[3]] - p0);
+   const auto first_length = glm::length(first), second_length = glm::length(second);
+   if ((first_length <= 0.f) || (second_length <= 0.f))
+   {
+      return std::nullopt;
+   }
+   QuadShape shape;
+   shape.fold = 1.f - glm::dot(first, second) / (first_length * second_length);
+   const auto up = first / first_length + second / second_length;
+   float shortest = INFINITY, longest = 0.f;
+   for (size_t i = 0; i < 4; ++i)
+   {
+      const auto& p = positions[quad[i]];
+      const auto next = positions[quad[(i + 1) % 4]] - p;
+      const auto previous = positions[quad[(i + 3) % 4]] - p;
+      const auto length = glm::length(next);
+      if ((length <= 0.f) || (glm::length(previous) <= 0.f) || (glm::dot(glm::cross(next, previous), up) <= 0.f))
+      {
+         return std::nullopt;
+      }
+      shortest = std::min(shortest, length);
+      longest = std::max(longest, length);
+      shape.corner = std::max(shape.corner, std::abs(glm::dot(next / length, glm::normalize(previous))));
+   }
+   shape.stretch = longest / shortest;
+   return shape;
+}
+
+/// \brief joins neighbouring triangles into quads where the quad is close to a flat square: a fold of at most 10
+/// degrees between the two triangles, corners between 60 and 120 degrees, no edge more than twice another. Looser
+/// quads skew the corners and bulge once the mesh is subdivided.
+/// The best shaped pairs are joined first. Triangles with only quads around them stay: moving them across rows of
+/// quads would skew those quads.
+void pairTriangles(const std::vector<glm::vec3>& positions, std::vector<PolygonFace>& faces)
+{
+   const QuadShape good{1.f - std::cos(glm::radians(10.f)), std::cos(glm::radians(60.f)), 2.f};
+   std::unordered_map<uint64_t, uint32_t> triangle_along;  // directed edge -> the triangle that runs along it
+   std::unordered_set<uint64_t> edges;
+   for (uint32_t f = 0; f < faces.size(); ++f)
+   {
+      forEachEdge(
+         faces[f],
+         [&](uint32_t a, uint32_t b)
+         {
+            edges.insert(edgeKey(a, b));
+            if (!faces[f].quad())
+            {
+               triangle_along[directedEdgeKey(a, b)] = f;
+            }
+         }
+      );
+   }
+   struct Pair
+   {
+      float cost;
+      uint32_t first, second;
+      PolygonFace quad;
+   };
+   std::vector<Pair> pairs;
+   for (uint32_t f = 0; f < faces.size(); ++f)
+   {
+      if (faces[f].quad())
+      {
+         continue;
+      }
+      const auto& c = faces[f].corners;
+      for (int k = 0; k < 3; ++k)
+      {
+         const auto a = c[k], b = c[(k + 1) % 3], apex = c[(k + 2) % 3];
+         const auto across = triangle_along.find(directedEdgeKey(b, a));
+         if ((across == triangle_along.end()) || (across->second <= f))
+         {
+            continue;  // no triangle across, or the pair is seen from its other triangle
+         }
+         const auto& o = faces[across->second].corners;
+         const auto other_apex = o[0] + o[1] + o[2] - a - b;
+         if ((other_apex == apex) || edges.contains(edgeKey(apex, other_apex)))
+         {
+            continue;
+         }
+         // The shared edge a - b becomes the stored diagonal (corners 0 and 2).
+         const Polygon quad{a, other_apex, b, apex};
+         const auto shape = quadShape(positions, quad);
+         if (shape && shape->within(good))
+         {
+            pairs.push_back({shape->cost(), f, across->second, {{a, other_apex, b, apex}}});
+         }
+      }
+   }
+   std::ranges::sort(pairs, {}, &Pair::cost);
+   std::vector<bool> joined(faces.size(), false);
+   for (const auto& pair : pairs)
+   {
+      if (!joined[pair.first] && !joined[pair.second])
+      {
+         joined[pair.first] = joined[pair.second] = true;
+         faces.push_back(pair.quad);
+      }
+   }
+   size_t index = 0;
+   std::erase_if(faces, [&](const PolygonFace&) { return (index < joined.size()) && joined[index++]; });
+}
+
 void reverseWinding(std::vector<PolygonFace>& faces)
 {
    for (auto& face : faces)
@@ -634,7 +884,14 @@ void projectOntoSurface(PolygonMesh& mesh, const DistanceGrid& grid)
    }
 }
 
-/// \brief drops corners no face uses and renumbers the rest.
+/// \brief returns true if the mesh is closed, consistently wound and every face has a usable shape, as the OBJ
+/// export and the runtime triangulation need.
+bool isClosedSurface(const PolygonMesh& mesh)
+{
+   return mesh.triangulate().isWatertight() &&
+          std::ranges::all_of(mesh.faces, [&](const auto& face) { return isWellShaped(mesh.positions, face); });
+}
+
 /// \brief one remesh at a given quad count: extraction, repair, winding and projection.
 std::expected<PolygonMesh, std::string>
 remeshOnce(const Mesh& surface, const DistanceGrid& grid, const QuadRemeshSettings& settings, size_t quad_count)
@@ -654,25 +911,46 @@ remeshOnce(const Mesh& surface, const DistanceGrid& grid, const QuadRemeshSettin
    mesh.faces = splitIntoQuadsAndTriangles(soup.positions, std::move(soup.polygons));
    mesh.positions = std::move(soup.positions);
    removeBrokenFaces(mesh.positions, mesh.faces);
-   if (!fillHoles(mesh.positions, mesh.faces) || !removeFlatTriangles(mesh.positions, mesh.faces))
+   if (!closeSurface(mesh.positions, mesh.faces))
    {
       return std::unexpected("Quad remeshing left a gap it could not close.");
    }
    removeFoldedPieces(mesh.faces);
-   chooseFreeDiagonals(mesh.faces);
+   pairTriangles(mesh.positions, mesh.faces);
+   if (!closeSurface(mesh.positions, mesh.faces))
+   {
+      return std::unexpected("Quad remeshing left a gap it could not close.");
+   }
    mesh.removeUnusedCorners();
    if (mesh.triangulate().volume() < 0)
    {
       reverseWinding(mesh.faces);
    }
-   projectOntoSurface(mesh, grid);
-   const auto triangles = mesh.triangulate();
-   if (!triangles.isWatertight() || !std::ranges::all_of(mesh.faces, [&](const auto& face) { return isWellShaped(mesh.positions, face); }))
+   // Moving the corners onto the surface can still squash a face; such a spot is opened and closed again.
+   constexpr int repairs = 4;
+   for (int repair = 0;; ++repair)
    {
-      return std::unexpected("Quad remeshing did not give a closed surface.");
+      projectOntoSurface(mesh, grid);
+      std::vector<uint32_t> trouble;
+      findTroubleCorners(mesh.positions, mesh.faces, trouble);
+      if (trouble.empty() && isClosedSurface(mesh))
+      {
+         break;
+      }
+      if ((repair == repairs) || trouble.empty())
+      {
+         return std::unexpected("Quad remeshing did not give a closed surface.");
+      }
+      carveAround(trouble, mesh.faces);
+      if (!closeSurface(mesh.positions, mesh.faces))
+      {
+         return std::unexpected("Quad remeshing left a gap it could not close.");
+      }
+      mesh.removeUnusedCorners();
    }
    return mesh;
 }
+
 }  // namespace
 
 bool isWellShaped(const std::vector<glm::vec3>& positions, const PolygonFace& face)

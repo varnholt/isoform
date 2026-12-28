@@ -563,7 +563,8 @@ namespace
 /// \brief retopologizes one sampled surface with the job's method; notes fallbacks and budget limits in `result`.
 /// A quad remesh that cannot close the surface at the target (a part thinner than its quads, for example) is tried
 /// again with up to four times as many quads, as long as that stays within `ceiling` runtime triangles; a part
-/// with an exact profile mesh (`fallback`) takes that instead.
+/// with an exact profile mesh (`fallback`) takes that instead. If no quad mesh closes, it returns the error rather
+/// than a reduced triangle surface.
 std::expected<PolygonMesh, std::string> retopologizeSurface(
    const RetopologyJob& job,
    const DistanceGrid& grid,
@@ -604,8 +605,8 @@ std::expected<PolygonMesh, std::string> retopologizeSurface(
             return *fallback;  // the part's exact profile mesh beats more and smaller quads
          }
       }
-      // Keep the panel usable: reduce the surface the older way and say why.
-      addNote(result, error + " Reduced the sampled surface instead.");
+      // A reduced triangle surface is no substitute for the quads asked for: say so instead of writing it.
+      return std::unexpected(error + " Try another budget or cell size, or Separate pieces.");
    }
    auto reduced = remesh(grid, settings, std::move(source), stop);
    if (!reduced && !stop.stopRequested())

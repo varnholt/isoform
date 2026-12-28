@@ -16,8 +16,10 @@ struct QuadRemeshSettings
 /// \brief rebuilds a closed triangle surface as evenly sized quads that follow its form, after Jakob et al.,
 /// "Instant Field-Aligned Meshes" (2015): a smooth cross field along the surface and its hard edges decides where
 /// the quad edges run, and a quad lattice along that field decides where the corners go. The few faces the
-/// lattice cannot close as quads stay triangles. Corners are then moved onto the sampled surface of `grid`, and
-/// what the extraction left open (narrow gaps between two walls, for example) is closed with triangles.
+/// lattice cannot close as quads stay triangles, joined into quads in pairs where the shapes allow. Corners are
+/// then moved onto the sampled surface of `grid`, and what the extraction left open (narrow gaps between two
+/// walls, for example) is closed with triangles; a spot that cannot be closed as it is is opened wider and closed
+/// again, so it never costs the quads elsewhere.
 ///
 /// The result is closed, consistently wound and within `settings.budget` runtime triangles, or an error says why
 /// not. Quads are sized evenly over the whole surface, so details smaller than a quad are smoothed over.
