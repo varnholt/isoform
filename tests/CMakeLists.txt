@@ -65,6 +65,17 @@ add_test(
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cli_agent_surface_tools -P
         ${CMAKE_CURRENT_SOURCE_DIR}/cli_agent_tools.cmake)
 
+# Exports the sports car of the decal car example on its own; fails when the mesh is not car sized,
+# as when the export area stopped short of a shape built at real size and wrote a box (#340), or
+# when a half space exports without saying that it never ends.
+add_test(
+    NAME cli_export_size
+    COMMAND
+        ${CMAKE_COMMAND} -DCLI=$<TARGET_FILE:isoform_cli>
+        -DSCENE=${PROJECT_SOURCE_DIR}/examples/decal_car.isoform
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cli_export_size -P
+        ${CMAKE_CURRENT_SOURCE_DIR}/cli_export_size.cmake)
+
 # Exports with the example plugin's PLY format; fails when the plugin does not load or writes
 # nothing.
 if(BUILD_EXAMPLE_PLUGINS)

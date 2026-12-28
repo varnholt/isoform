@@ -4,6 +4,7 @@
 #include <glm/geometric.hpp>
 #include <glm/vec4.hpp>
 #include <optional>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -19,6 +20,10 @@
 
 namespace
 {
+// a cut-off search cube grows by this factor at a time, up to this side length (as the viewport's bounds search)
+constexpr float search_growth = 4.0f;
+constexpr float max_search_side_mm = 512000.0f;
+
 constexpr auto compute_header = "#version 450\n#line 1 1\n";
 constexpr auto sampler_main_line = "\n#line 1 2\n";
 
@@ -56,6 +61,13 @@ struct SamplerUniforms
 GLuint groupCount(int samples)
 {
    return static_cast<GLuint>((samples + work_group_size - 1) / work_group_size);
+}
+
+Bounds grownSearchCube(const Bounds& cube)
+{
+   const auto centre = 0.5f * (cube.min + cube.max);
+   const auto half_side = 0.5f * search_growth * (cube.max.x - cube.min.x);
+   return {centre - glm::vec3(half_side), centre + glm::vec3(half_side)};
 }
 }  // namespace
 
@@ -362,11 +374,6 @@ bool VolumeSampler::mesh(const GeneratedScene& scene, DistanceGrid& grid, Mesh& 
 
 std::optional<Bounds> VolumeSampler::findBounds(const GeneratedScene& scene, const Bounds& search_box, std::string& error)
 {
-   BoundsRefinement refinement(search_box);
-   if (refinement.isDone())
-   {
-      return std::nullopt;
-   }
    const auto* sampler = _impl->cell_programs.find(scene.code, true, error);
    if (sampler == nullptr)
    {
@@ -375,12 +382,29 @@ std::optional<Bounds> VolumeSampler::findBounds(const GeneratedScene& scene, con
    auto& buffers = *_impl->cell_buffers;
    buffers.setParameters(scene.parameters);
    std::vector<float> distances;
-   while (!refinement.isDone())
+   // the search box only guesses how far shapes reach from their origins; a shape that runs into its edge (a car
+   // built at real size) is looked for again in a larger cube until it keeps clear of the edge
+   for (Bounds cube = searchCube(search_box);; cube = grownSearchCube(cube))
    {
-      VolumeTextures::shared().bind(scene);
-      sampler->dispatch(refinement, buffers);
-      buffers.readDistances(refinement.sampleCount(), distances);
-      refinement.feed(distances);
+      BoundsRefinement refinement(cube);
+      while (!refinement.isDone())
+      {
+         VolumeTextures::shared().bind(scene);
+         sampler->dispatch(refinement, buffers);
+         buffers.readDistances(refinement.sampleCount(), distances);
+         refinement.feed(distances);
+      }
+      const auto& found = refinement.result();
+      if (!found || !mayBeCutOff(*found, cube))
+      {
+         return found;
+      }
+      if ((cube.max.x - cube.min.x) >= max_search_side_mm)
+      {
+         error = "The surface reaches past the largest export area (" + std::to_string(static_cast<int>(max_search_side_mm / 1000.0f)) +
+                 " m): a shape never ends (like a Half space that cuts nothing), or a code shape does not return a true "
+                 "distance. Cut it to size with a box, or fix the shape's distance.";
+         return std::nullopt;
+      }
    }
-   return refinement.result();
 }
