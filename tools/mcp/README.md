@@ -17,6 +17,8 @@ Tools:
   editor's eight brushes, with radius, strength, falloff, invert and symmetry), then saves the scene.
 - `add_shadowbox` - adds a ShadowBox: a shape built from its front, side and top silhouettes, and saves the scene.
 - `auto_skeleton` - fits a Skeleton shape to a part or group so it can be posed, and saves the scene.
+- `repeat_along_curve` - puts copies of a part along a stroke on the surface (rivets, studs, scales, a row of holes
+  with `subtract`) into a new group, with spacing, scale, end scale, lift and smoothing, and saves the scene.
 - `add_curve_tube` - adds a tube (or with subtract a groove) along a stroke of world points, and saves the scene.
 - `set_keys` - animates a scene: keys on a part's position, rotation, scale, a shape, boolean or modifier parameter,
   or a Skeleton ball's pose, plus the animation's length and looping. `render_scene` takes a `time` to show a moment, and `turntable` draws one turn around the model; `yaw` and `pitch` move the three-quarter camera, and `frame` keeps one camera for every moment of an animation.
@@ -33,6 +35,11 @@ Tools:
   shading list in its toolbar. The editor reads it when it starts, so close the editor first.
 - `set_editor_appearance` - sets the editor's theme (dark, light, follow system), interface size and accent colour,
   like View > Appearance. The editor reads it when it starts, so close the editor first.
+- `export_asset` - exports one part as a textured game asset (GLB or OBJ): retopologized mesh, UV charts and baked
+  colour, normal, occlusion / roughness / metallic and curvature maps; `auto_unwrap` lays the charts out like a hand
+  unwrap (with `padding`, `mirror_uvs` and a `uv_layout_path` picture of the charts).
+- `export_mesh` - exports the scene's surface as a triangle mesh in mm: STL, or a format a compiled plugin adds.
+- `list_plugins` - lists the compiled plugins, whether each loaded (and why not) and the export formats they add.
 - `retopologize_part` - runs the Retopology panel (Quad Remesh by default) on a part or group and writes the
   quad-dominant mesh as OBJ, with its quad and triangle counts.
 
@@ -66,6 +73,8 @@ Set the `ISOFORM_CLI` environment variable to use another one.
     isoform_cli key <scene> --out <scene> [--part <id> --target position --key 0:0,0,0 --key 2:0,0,40] [--interpolation smooth]
                 [--clear] [--duration 2] [--loop on|off] [--json]
     isoform_cli shadertoy <scene> --out <file.glsl> [--camera-target x,y,z] [--camera-distance mm] [--yaw 35] [--pitch 25] [--json]
+
+`isoform_cli --help` lists every command and option.
 
 It needs an OpenGL 4.5 driver; the window it opens stays hidden. The exit code is 1 when the scene has problems
 or a view shows nothing (the images are still written), 2 for wrong arguments.
