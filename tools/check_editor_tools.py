@@ -75,6 +75,13 @@ CASES = [
             "ISOFORM_SNAPSHOT_MOUSE": then_click(stroke([(0.45, 0.45), (0.56, 0.56)]), (0.56, 0.48)),
         },
     ),
+    # the box stays waiting for its height click: the editor must still settle while the mouse rests
+    (
+        "box waiting for its height",
+        "sculpt_stone",
+        1,
+        {"ISOFORM_SNAPSHOT_TOOL": "create:box", "ISOFORM_SNAPSHOT_MOUSE": stroke([(0.45, 0.45), (0.56, 0.56)])},
+    ),
     (
         "curve tube",
         "sculpt_stone",
