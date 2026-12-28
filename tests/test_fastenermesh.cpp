@@ -10,20 +10,25 @@
 
 namespace
 {
-SceneObject fastener(const std::string& type, float size, bool threaded)
+SceneObject fastener(const std::string& type, float size, bool threaded, float clearance = 0.f)
 {
    SceneObject part;
    part.shape.type_id = type;
    part.shape.values = {glm::vec4(size)};
    const glm::vec4 real_thread(threaded ? 1.f : 0.f);
-   if (type == "metric_nut")
+   if (type.ends_with("_nut"))
    {
-      part.shape.values.insert(part.shape.values.end(), {real_thread, glm::vec4(0.1f)});
+      part.shape.values.insert(part.shape.values.end(), {real_thread, glm::vec4(clearance)});
+   }
+   else if ((type == "set_screw") || (type == "threaded_rod"))
+   {
+      const float length = 5.f * metricSize(size).diameter;
+      part.shape.values.insert(part.shape.values.end(), {glm::vec4(length), real_thread, glm::vec4(clearance)});
    }
    else if (type != "washer")
    {
       const float length = 5.f * metricSize(size).diameter;
-      part.shape.values.insert(part.shape.values.end(), {glm::vec4(length), real_thread, glm::vec4(0.5f * length), glm::vec4(0.f)});
+      part.shape.values.insert(part.shape.values.end(), {glm::vec4(length), real_thread, glm::vec4(0.5f * length), glm::vec4(clearance)});
    }
    return part;
 }
@@ -59,7 +64,18 @@ bool isFolded(const PolygonMesh& mesh, const PolygonFace& face)
 
 TEST_CASE(fastenersAreClosedQuadMeshesInEverySize)
 {
-   for (const std::string type : {"socket_screw", "hex_bolt", "countersunk_screw", "metric_nut", "washer"})
+   for (const std::string type :
+        {"socket_screw",
+         "hex_bolt",
+         "countersunk_screw",
+         "button_screw",
+         "set_screw",
+         "threaded_rod",
+         "metric_nut",
+         "lock_nut",
+         "flange_nut",
+         "cap_nut",
+         "washer"})
    {
       for (size_t size = 0; size < metric_sizes.size(); ++size)
       {
@@ -67,7 +83,8 @@ TEST_CASE(fastenersAreClosedQuadMeshesInEverySize)
          {
             for (const int segments : {8, 48, 96})
             {
-               const auto mesh = fastenerMesh(fastener(type, static_cast<float>(size), threaded), segments);
+               const float clearance = (segments == 48) ? 0.5f : 0.f;
+               const auto mesh = fastenerMesh(fastener(type, static_cast<float>(size), threaded, clearance), segments);
                CHECK(mesh.has_value());
                if (!mesh)
                {

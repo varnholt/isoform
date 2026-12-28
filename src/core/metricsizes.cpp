@@ -14,7 +14,7 @@ const MetricSize& metricSize(float choice)
 
 std::string metricSizesGlsl()
 {
-   constexpr std::array<std::pair<const char*, float MetricSize::*>, 14> columns{{
+   constexpr std::array<std::pair<const char*, float MetricSize::*>, 29> columns{{
       {"metricDiameter", &MetricSize::diameter},
       {"metricPitch", &MetricSize::pitch},
       {"metricSocketHead", &MetricSize::socket_head},
@@ -29,6 +29,21 @@ std::string metricSizesGlsl()
       {"metricCountersunkHeight", &MetricSize::countersunk_height},
       {"metricCountersunkKey", &MetricSize::countersunk_key},
       {"metricCountersunkDepth", &MetricSize::countersunk_depth},
+      {"metricButtonHead", &MetricSize::button_head},
+      {"metricButtonHeight", &MetricSize::button_height},
+      {"metricButtonKey", &MetricSize::button_key},
+      {"metricButtonDepth", &MetricSize::button_depth},
+      {"metricSetKey", &MetricSize::set_key},
+      {"metricSetDepth", &MetricSize::set_depth},
+      {"metricLockFlats", &MetricSize::lock_flats},
+      {"metricLockHeight", &MetricSize::lock_height},
+      {"metricFlangeFlats", &MetricSize::flange_flats},
+      {"metricFlangeDiameter", &MetricSize::flange_diameter},
+      {"metricFlangeEdge", &MetricSize::flange_edge},
+      {"metricFlangeHeight", &MetricSize::flange_height},
+      {"metricCapDiameter", &MetricSize::cap_diameter},
+      {"metricCapHeight", &MetricSize::cap_height},
+      {"metricCapDepth", &MetricSize::cap_depth},
    }};
    std::ostringstream code;
    code.imbue(std::locale::classic());

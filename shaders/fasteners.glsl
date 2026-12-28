@@ -74,6 +74,22 @@ float metricShaft(vec3 p, float choice, float top, float tip, float thread_lengt
    return d;
 }
 
+// screw without a head from z = top down to z = tip: the thread is centred, so both ends look the same
+float metricHeadless(vec3 p, float choice, float top, float tip, bool threaded, float clearance)
+{
+   float pitch = metricPitch(choice);
+   float turns = metricShaftTurns(top - tip, pitch);
+   if (!threaded || turns < 2.0)
+   {
+      return metricShaft(p, choice, top, tip, 0.0, false, clearance);
+   }
+   float major = 0.5 * metricDiameter(choice) - clearance;
+   float minor = major - metricMinorOffset(pitch);
+   float start = 0.5 * (top + tip - (turns + 1.0) * pitch);
+   float d = max(metricThread(p - vec3(0.0, 0.0, start), minor, major, pitch, turns), max(p.z - top, tip - p.z));
+   return max(d, 0.7071068 * (length(p.xy) - minor + tip + 0.5 * pitch - p.z));
+}
+
 // hexagon socket that opens at z = top, with a 45 degree entry chamfer
 float metricSocket(vec3 p, float flats, float top, float depth)
 {
@@ -81,4 +97,27 @@ float metricSocket(vec3 p, float flats, float top, float depth)
    float side = metricHexagon(p.xy, flats);
    float d = metricIntersect(side, top - depth - p.z);
    return min(d, max(0.7071068 * (side - (p.z - top + entry)), top - entry - p.z));
+}
+
+// free room above and below a thread that is centred in a nut of this height
+float metricBoreMargin(float height, float pitch)
+{
+   return 0.5 * (height - (floor(height / pitch - 1.2) + 1.0) * pitch);
+}
+
+// bore of a nut that stands on z = 0, with a chamfer at both ends
+float metricBore(vec3 p, float choice, float height, bool threaded, float clearance)
+{
+   float pitch = metricPitch(choice);
+   float major = 0.5 * metricDiameter(choice) + clearance;
+   float margin = metricBoreMargin(height, pitch);
+   float r = length(p.xy);
+   float bore = r - major;
+   if (threaded)
+   {
+      float turns = floor(height / pitch - 1.2);
+      bore = metricThread(p - vec3(0.0, 0.0, margin), major, major - metricMinorOffset(pitch), pitch, turns);
+   }
+   float level = abs(p.z - 0.5 * height) - 0.5 * height;
+   return min(bore, 0.7071068 * (r - major - margin - level));
 }

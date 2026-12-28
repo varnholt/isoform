@@ -4,8 +4,9 @@
 
 ### Features
 
-- Ready-made metric parts: socket head screw, hex bolt, countersunk screw,
-  hex nut and washer, from M2 to M12 with real ISO sizes. Threads are real or
+- Ready-made metric parts: socket head, countersunk and button head screws,
+  hex bolt, set screw, threaded rod, hex nut, lock nut, flange nut, cap nut
+  and washer, from M2 to M12 with real ISO and DIN sizes. Threads are real or
   plain, with a clearance for printing. They export as clean quad meshes.
 - A Library panel shows the parts as pictures, with a search field, groups,
   favourites, recently used parts and a slider for the picture size. Click a part or drag it into the scene.
