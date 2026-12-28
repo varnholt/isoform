@@ -238,6 +238,14 @@ void RetopologyPanel::exportAsset(EditorContext& context)
    _status = "Exported " + path->filename().string() + ": " + std::to_string(summary->triangles) + " triangles, " +
              std::to_string(summary->chart_count) + " UV pieces, " + std::to_string(_texture_size) + " px maps.";
    context.log.add(LogWindow::Level::Info, _status + " (" + std::to_string(static_cast<int>(seconds + 0.5)) + " s)");
+   for (const auto& warning : summary->warnings)
+   {
+      context.log.add(LogWindow::Level::Error, "Asset export: " + warning);
+   }
+   if (!summary->warnings.empty())
+   {
+      _status += " Some of the look was left out, see the log.";
+   }
 #else
    (void)context;
 #endif

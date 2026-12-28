@@ -26,6 +26,8 @@ add_library(
     gputimer.cpp
     gputimer.h
     image.cpp
+    imagetextures.cpp
+    imagetextures.h
     latestshaderbuild.cpp
     latestshaderbuild.h
     materialpreview.cpp

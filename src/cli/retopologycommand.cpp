@@ -102,6 +102,10 @@ int writeUnwrappedAsset(
       std::fprintf(stderr, "%s\n", summary.error().c_str());
       return exit_problems;
    }
+   for (const auto& warning : summary->warnings)
+   {
+      std::fprintf(stderr, "warning: %s\n", warning.c_str());
+   }
    const auto seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
    if (arguments.json_output)
    {
@@ -111,6 +115,7 @@ int writeUnwrappedAsset(
          {"source_vertices", summary->source_vertices},
          {"charts", summary->chart_count},
          {"baked_texels", summary->baked_texels},
+         {"warnings", summary->warnings},
          {"texture_size", arguments.texture_size},
          {"seconds", seconds}
       };
