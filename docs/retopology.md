@@ -18,13 +18,10 @@ the budget sets the quad size: about half the budget in quads, so details
 smaller than one quad are smoothed over. A whole Game Boy at 8,000 triangles
 takes about a second. Where the quad lattice leaves a gap or a squashed face,
 only that spot is opened a little wider and closed again with a few faces; the
-quads everywhere else stay. Neighbouring triangles are joined into quads, and
-a lone triangle is moved across a short row of quads to meet another one, as
-long as the quads keep their shape. On a rough surface such as a noise rock,
-where the lattice turns too often to stay quads, a lattice with a quarter of
-the quads is split into four quads each instead, when that keeps as close to
-the surface. If a surface still cannot be closed, the panel says so and makes
-no mesh; it does not fall back to reducing the sampled triangles. The older
+quads everywhere else stay. Two neighbouring triangles are joined into a quad
+where that quad is close to a flat square. If a surface still cannot be
+closed, the panel says so and makes no mesh; it does not fall back to reducing
+the sampled triangles. The older
 methods (Fast, Shape Aware, Adaptive) reduce the sampled triangles and pair
 them into quads where they can, leaving a mix of quads and triangles.
 
