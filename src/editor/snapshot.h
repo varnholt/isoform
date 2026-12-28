@@ -58,6 +58,9 @@ public:
    /// \brief returns the mouse steps played to the tool.
    const std::vector<ScriptedMouse>& mouseSteps() const;
 
+   /// \brief true when ISOFORM_SNAPSHOT_COMMANDS asks for "retopology": generate the selection's mesh in its panel.
+   bool generatesRetopology() const;
+
    /// \brief brings the asked-for panel to the front and scrolls it; call between ImGui::NewFrame and the panels.
    void showPanel() const;
 
@@ -79,6 +82,7 @@ public:
 private:
    std::filesystem::path _path;
    std::vector<Command> _commands;
+   bool _retopology = false;
    int _selection = -1;
    std::string _tool;
    std::string _tool_node;

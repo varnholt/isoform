@@ -176,6 +176,10 @@ int main(int argc, char** argv)
    {
       editor.post(command);
    }
+   if (snapshot.generatesRetopology())
+   {
+      editor.generateRetopology();
+   }
    if (!snapshot.tool().empty())
    {
       editor.playTool(snapshot.tool(), snapshot.toolNode(), snapshot.mouseSteps());
