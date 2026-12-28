@@ -230,8 +230,13 @@ public:
          }
          return true;
       }
-      track(context, local);
-      apply(context);
+      // a mouse outside the window has no ray: the shape keeps its last size instead of taking invalid numbers
+      const auto finite = [](const glm::vec3& v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); };
+      if (finite(local.ray_origin) && finite(local.ray_direction))
+      {
+         track(context, local);
+         apply(context);
+      }
       const bool step_done = (_step == 0) ? input.left_released : input.left_clicked;
       if (step_done)
       {
@@ -481,7 +486,8 @@ private:
       return _pivot.z + (glm::dot(offset, input.ray_direction) * along - glm::dot(offset, axis)) / denominator;
    }
 
-   /// \brief writes every step measured so far into the shape and puts its pivot where the drag started.
+   /// \brief writes every step measured so far into the shape and puts its pivot where the drag started. The scene is
+   /// only marked changed when a value moved: while the mouse rests, the viewport can finish its picture.
    void apply(EditorContext& context)
    {
       SceneObject* object = context.document.scene().find(_object_id);
@@ -498,6 +504,7 @@ private:
             lift = &modifier;
          }
       }
+      bool changed = false;
       const auto write = [&](const Step& step, const std::vector<ParameterTarget>& targets, float value)
       {
          // fillets and caps may be zero; sizes keep a sliver so the shape never vanishes while dragging
@@ -509,7 +516,9 @@ private:
          }
          for (const ParameterTarget& target : targets)
          {
-            owner->values[static_cast<std::size_t>(target.parameter)][target.component] = value;
+            float& stored = owner->values[static_cast<std::size_t>(target.parameter)][target.component];
+            changed = changed || (stored != value);
+            stored = value;
          }
       };
       for (std::size_t i = 0; (i <= _step) && (i < _steps.size()); ++i)
@@ -519,8 +528,13 @@ private:
       }
       // Shapes keep their own pivot (the base centre for most, the centre for spheres), so it goes where the drag began.
       const glm::mat4 world = scenecommands::parentWorldMatrix(context.document.scene(), _object_id);
-      object->transform.position = glm::vec3(glm::inverse(world) * glm::vec4(_basis * _pivot, 1.0f));
-      context.document.touch();
+      const glm::vec3 position = glm::vec3(glm::inverse(world) * glm::vec4(_basis * _pivot, 1.0f));
+      changed = changed || (object->transform.position != position);
+      object->transform.position = position;
+      if (changed)
+      {
+         context.document.touch();
+      }
    }
 
    glm::mat3 _basis{1.0f};
