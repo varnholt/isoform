@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 #include "core/stopflag.h"
+#include "gpu/programbinarycache.h"
 
 class ShaderProgram;
 
@@ -55,6 +56,7 @@ private:
    void addStage(unsigned int type, const std::vector<std::string_view>& parts);
    void link(const std::vector<const char*>& feedback = {});
    void applyBindings();
+   bool loadKept();
    void release();
 
    std::vector<Stage> _stages;
@@ -63,7 +65,8 @@ private:
    // the OpenGL 4.1 path's texture units and uniform block bindings, set once the program is linked
    std::vector<std::pair<std::string, int>> _sampler_units;
    std::vector<std::pair<std::string, int>> _block_bindings;
-   bool _compute_unsupported = false;  //!< a compute build asked for on OpenGL 4.1
+   bool _compute_unsupported = false;   //!< a compute build asked for on OpenGL 4.1
+   programbinarycache::Key _cache_key;  //!< where the linked program is kept; empty when it came from there
 };
 
 #endif  // PROGRAMBUILD_H

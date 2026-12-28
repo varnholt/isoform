@@ -12,6 +12,7 @@ add_library(
     distancebake.h
     frametimings.h
     gl.cpp
+    programbinarycache.cpp
     gl.h
     glportable.cpp
     glportable.h

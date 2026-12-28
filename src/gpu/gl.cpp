@@ -28,6 +28,28 @@ constexpr GLuint any_thread_count = 0xFFFFFFFF;
 using PFN_glMaxShaderCompilerThreads = void(GL_LOADER_CALL*)(GLuint count);
 
 bool parallel_shader_compile = false;
+ProgramBinaryFunctions program_binary;
+bool has_program_binary = false;
+
+// finds the program binary functions; a browser has none, and a driver may offer them without any format
+bool loadProgramBinaryFunctions()
+{
+#ifdef __EMSCRIPTEN__
+   return false;
+#else
+   program_binary.get_integer = reinterpret_cast<decltype(program_binary.get_integer)>(glfwGetProcAddress("glGetIntegerv"));
+   program_binary.parameter = reinterpret_cast<decltype(program_binary.parameter)>(glfwGetProcAddress("glProgramParameteri"));
+   program_binary.get_binary = reinterpret_cast<decltype(program_binary.get_binary)>(glfwGetProcAddress("glGetProgramBinary"));
+   program_binary.load_binary = reinterpret_cast<decltype(program_binary.load_binary)>(glfwGetProcAddress("glProgramBinary"));
+   if (!program_binary.get_integer || !program_binary.parameter || !program_binary.get_binary || !program_binary.load_binary)
+   {
+      return false;
+   }
+   GLint formats = 0;
+   program_binary.get_integer(GL_NUM_PROGRAM_BINARY_FORMATS, &formats);
+   return formats > 0;
+#endif
+}
 
 // turns on GL_KHR_parallel_shader_compile, or its older ARB form, when the driver has it
 bool enableParallelShaderCompile()
@@ -86,10 +108,16 @@ bool loadGlFunctions(std::string& missing)
    const auto* force_worker = std::getenv("ISOFORM_FORCE_SHADER_WORKER");
    parallel_shader_compile = (!force_worker || std::string_view(force_worker) != "1") && enableParallelShaderCompile();
    loaded = missing.empty();
+   has_program_binary = loaded && loadProgramBinaryFunctions();
    return loaded;
 }
 
 bool hasParallelShaderCompile()
 {
    return parallel_shader_compile;
+}
+
+const ProgramBinaryFunctions* programBinaryFunctions()
+{
+   return has_program_binary ? &program_binary : nullptr;
 }
