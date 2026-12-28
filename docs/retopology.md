@@ -16,8 +16,15 @@ quads that follow the form and its hard edges, in the style of Instant Meshes
 edges count as hard, Smoothing passes even the quads out along the surface, and
 the budget sets the quad size: about half the budget in quads, so details
 smaller than one quad are smoothed over. A whole Game Boy at 8,000 triangles
-takes about a second. If the quads cannot be closed into a valid surface, the
-panel says so and falls back to reducing the sampled surface. The older
+takes about a second. Where the quad lattice leaves a gap or a squashed face,
+only that spot is opened a little wider and closed again with a few faces; the
+quads everywhere else stay. Neighbouring triangles are joined into quads, and
+a lone triangle is moved across a short row of quads to meet another one, as
+long as the quads keep their shape. On a rough surface such as a noise rock,
+where the lattice turns too often to stay quads, a lattice with a quarter of
+the quads is split into four quads each instead. Only if a surface still
+cannot be closed does the panel say so and fall back to reducing the sampled
+surface. The older
 methods (Fast, Shape Aware, Adaptive) reduce the sampled triangles and pair
 them into quads where they can, leaving a mix of quads and triangles.
 

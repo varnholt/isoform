@@ -2,7 +2,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <glm/common.hpp>
 #include <glm/geometric.hpp>
+#include <glm/trigonometric.hpp>
 #include <map>
 #include <optional>
 #include <set>
@@ -172,6 +174,41 @@ PolygonSoup extractFieldAlignedPolygons(const Mesh& surface, size_t quadCount, f
    }
    soup.polygons = collectPolygons(quads);
    return soup;
+}
+
+/// \brief splits every polygon into quads, one per corner, through new corners at the middle of its edges and at
+/// its centre, as one step of Catmull-Clark subdivision does (without moving the old corners). Each quad becomes
+/// four, a triangle three, a pentagon five: the result is quads only.
+void splitIntoQuadsOnly(PolygonSoup& soup)
+{
+   std::unordered_map<uint64_t, uint32_t> middles;
+   const auto middle = [&](uint32_t a, uint32_t b)
+   {
+      const auto [found, added] = middles.try_emplace(edgeKey(a, b), static_cast<uint32_t>(soup.positions.size()));
+      if (added)
+      {
+         soup.positions.push_back((soup.positions[a] + soup.positions[b]) * 0.5f);
+      }
+      return found->second;
+   };
+   std::vector<Polygon> quads;
+   for (const auto& polygon : soup.polygons)
+   {
+      const auto n = polygon.size();
+      glm::vec3 sum(0.f);
+      for (auto corner : polygon)
+      {
+         sum += soup.positions[corner];
+      }
+      const auto centre = static_cast<uint32_t>(soup.positions.size());
+      soup.positions.push_back(sum / static_cast<float>(n));
+      for (size_t i = 0; i < n; ++i)
+      {
+         const auto previous = polygon[(i + n - 1) % n], corner = polygon[i], next = polygon[(i + 1) % n];
+         quads.push_back({corner, middle(corner, next), centre, middle(previous, corner)});
+      }
+   }
+   soup.polygons = std::move(quads);
 }
 
 /// \brief merges corners at the same position, which the extraction sometimes leaves on both sides of a seam.
@@ -365,9 +402,9 @@ bool removeFlatTriangle(const std::vector<glm::vec3>& positions, const Polygon& 
    return false;
 }
 
-/// \brief removes every triangle without area left by the extraction or the hole filling. Returns false if one
-/// has no face across its long edge.
-bool removeFlatTriangles(const std::vector<glm::vec3>& positions, std::vector<PolygonFace>& faces)
+/// \brief removes every triangle without area left by the extraction or the hole filling. The corners of one that
+/// has no face across its long edge go to `trouble`; the gap it leaves is filled in the next round.
+void removeFlatTriangles(const std::vector<glm::vec3>& positions, std::vector<PolygonFace>& faces, std::vector<uint32_t>& trouble)
 {
    const auto is_flat = [&](const PolygonFace& face)
    {
@@ -378,35 +415,57 @@ bool removeFlatTriangles(const std::vector<glm::vec3>& positions, std::vector<Po
    size_t rounds = faces.size();
    for (auto flat = std::ranges::find_if(faces, is_flat); flat != faces.end(); flat = std::ranges::find_if(faces, is_flat))
    {
-      if (rounds-- == 0)
-      {
-         return false;
-      }
       const Polygon triangle(flat->corners.begin(), flat->corners.begin() + 3);
       faces.erase(flat);
-      if (!removeFlatTriangle(positions, triangle, faces))
+      const bool resplit = (rounds > 0) && removeFlatTriangle(positions, triangle, faces);
+      rounds -= (rounds > 0) ? 1 : 0;
+      if (!resplit)
       {
-         return false;
+         trouble.insert(trouble.end(), triangle.begin(), triangle.end());
       }
    }
-   return true;
+}
+
+/// \brief closes a hole with a fan of triangles around a new corner at its centre. The new edges all end at the new
+/// corner, so they cannot double an edge of the surface; the corner moves onto the surface with the others later.
+void fillHoleAroundCentre(
+   std::vector<glm::vec3>& positions,
+   const Polygon& hole,
+   std::unordered_set<uint64_t>& edges,
+   std::vector<PolygonFace>& faces
+)
+{
+   glm::vec3 centre(0.f);
+   for (auto corner : hole)
+   {
+      centre += positions[corner];
+   }
+   const auto middle = static_cast<uint32_t>(positions.size());
+   positions.push_back(centre / static_cast<float>(hole.size()));
+   for (size_t i = 0; i < hole.size(); ++i)
+   {
+      const auto a = hole[i], b = hole[(i + 1) % hole.size()];
+      faces.push_back(triangleFace(middle, a, b));
+      edges.insert(edgeKey(middle, a));
+   }
 }
 
 /// \brief closes one simple hole, given as its corners in the winding the new faces need: a quad for four
 /// corners, otherwise triangles, each time cutting off the best shaped corner whose new edge is not an edge of
-/// the surface already. `edges` holds every undirected edge and gains the new ones. Returns false if no corner
-/// can be cut.
-bool fillHole(const std::vector<glm::vec3>& positions, Polygon hole, std::unordered_set<uint64_t>& edges, std::vector<PolygonFace>& faces)
+/// the surface already. When no corner can be cut that way (the corners around the hole are already joined
+/// across it), the hole gets a fan around a new centre corner instead. `edges` holds every undirected edge and
+/// gains the new ones.
+void fillHole(std::vector<glm::vec3>& positions, Polygon hole, std::unordered_set<uint64_t>& edges, std::vector<PolygonFace>& faces)
 {
    if (hole.size() < 3)
    {
-      return hole.empty();
+      return;  // a loop of two corners goes back along one edge: nothing to close
    }
    if ((hole.size() == 4) && !edges.contains(edgeKey(hole[0], hole[2])) && !edges.contains(edgeKey(hole[1], hole[3])) &&
        (worstTriangleQuality(positions, {{hole[0], hole[1], hole[2]}, {hole[0], hole[2], hole[3]}}) > minimum_quality))
    {
       faces.push_back({{hole[0], hole[1], hole[2], hole[3]}});
-      return true;
+      return;
    }
    while (hole.size() > 3)
    {
@@ -429,7 +488,8 @@ bool fillHole(const std::vector<glm::vec3>& positions, Polygon hole, std::unorde
       }
       if (!best)
       {
-         return false;
+         fillHoleAroundCentre(positions, hole, edges, faces);
+         return;
       }
       const auto before = hole[(*best + n - 1) % n], after = hole[(*best + 1) % n];
       faces.push_back(triangleFace(before, hole[*best], after));
@@ -437,12 +497,11 @@ bool fillHole(const std::vector<glm::vec3>& positions, Polygon hole, std::unorde
       hole.erase(hole.begin() + static_cast<std::ptrdiff_t>(*best));
    }
    faces.push_back(triangleFace(hole[0], hole[1], hole[2]));
-   return true;
 }
 
-/// \brief finds the open loops of edges that only one face uses and closes each one. Returns false if a loop
-/// cannot be followed back to its start or closed without doubling an edge.
-bool fillHoles(const std::vector<glm::vec3>& positions, std::vector<PolygonFace>& faces)
+/// \brief finds the open loops of edges that only one face uses and closes each one. The corners of an open
+/// chain that cannot be followed back to its start go to `trouble`.
+void fillHoles(std::vector<glm::vec3>& positions, std::vector<PolygonFace>& faces, std::vector<uint32_t>& trouble)
 {
    std::unordered_set<uint64_t> directed, undirected;
    for (const auto& face : faces)
@@ -476,6 +535,7 @@ bool fillHoles(const std::vector<glm::vec3>& positions, std::vector<PolygonFace>
       Polygon loop;
       auto edge = open.begin();
       const auto start = edge->first;
+      bool closed = true;
       while (true)
       {
          loop.push_back(edge->first);
@@ -488,18 +548,21 @@ bool fillHoles(const std::vector<glm::vec3>& positions, std::vector<PolygonFace>
          edge = open.find(next);
          if (edge == open.end())
          {
-            return false;
+            loop.push_back(next);
+            closed = false;
+            break;
          }
+      }
+      if (!closed)
+      {
+         trouble.insert(trouble.end(), loop.begin(), loop.end());
+         continue;
       }
       for (auto& hole : splitAtRepeatedCorners(std::move(loop)))
       {
-         if (!fillHole(positions, std::move(hole), undirected, faces))
-         {
-            return false;
-         }
+         fillHole(positions, std::move(hole), undirected, faces);
       }
    }
-   return true;
 }
 
 /// \brief drops pieces of fewer faces than a cube has, such as two faces folded onto each other where the
@@ -573,6 +636,435 @@ void chooseFreeDiagonals(std::vector<PolygonFace>& faces)
    }
 }
 
+/// \brief adds the corners of every face that keeps the surface from closing: a face without a usable shape,
+/// every face on an edge that only one face uses, that more than two faces share, or that two faces run along in
+/// the same direction, every quad whose diagonal is already an edge or another quad's diagonal, which the
+/// runtime triangulation would double, and two corners at the same place (two sides of a thin part moved onto
+/// one point), which pinch the surface.
+void findTroubleCorners(const std::vector<glm::vec3>& positions, const std::vector<PolygonFace>& faces, std::vector<uint32_t>& trouble)
+{
+   std::unordered_map<uint64_t, int> directed, undirected;
+   for (const auto& face : faces)
+   {
+      forEachEdge(
+         face,
+         [&](uint32_t a, uint32_t b)
+         {
+            ++directed[directedEdgeKey(a, b)];
+            ++undirected[edgeKey(a, b)];
+         }
+      );
+   }
+   for (const auto& face : faces)
+   {
+      bool broken = !isWellShaped(positions, face);
+      forEachEdge(
+         face,
+         [&](uint32_t a, uint32_t b) {
+            broken |=
+               (directed[directedEdgeKey(a, b)] > 1) || (undirected[edgeKey(a, b)] != 2) || !directed.contains(directedEdgeKey(b, a));
+         }
+      );
+      if (broken)
+      {
+         trouble.insert(trouble.end(), face.corners.begin(), face.corners.begin() + face.cornerCount());
+      }
+   }
+   std::unordered_set<uint64_t> diagonals;
+   for (const auto& face : faces)
+   {
+      const auto diagonal = edgeKey(face.corners[0], face.corners[2]);
+      if (face.quad() && (undirected.contains(diagonal) || !diagonals.insert(diagonal).second))
+      {
+         trouble.insert(trouble.end(), face.corners.begin(), face.corners.end());
+      }
+   }
+   constexpr float same_place = 1e5f;  // corners closer than 0.01 micrometres count as one place
+   std::map<std::array<int64_t, 3>, uint32_t> corner_at;
+   for (const auto& face : faces)
+   {
+      for (int k = 0; k < face.cornerCount(); ++k)
+      {
+         const auto corner = face.corners[k];
+         const auto place = glm::round(positions[corner] * same_place);
+         const auto [found, added] =
+            corner_at.try_emplace({static_cast<int64_t>(place.x), static_cast<int64_t>(place.y), static_cast<int64_t>(place.z)}, corner);
+         if (found->second != corner)
+         {
+            trouble.push_back(found->second);
+            trouble.push_back(corner);
+         }
+      }
+   }
+}
+
+/// \brief removes every face that touches one of the `trouble` corners, which opens a wider hole around them.
+void carveAround(const std::vector<uint32_t>& trouble, std::vector<PolygonFace>& faces)
+{
+   const std::unordered_set<uint32_t> corners(trouble.begin(), trouble.end());
+   std::erase_if(
+      faces,
+      [&](const PolygonFace& face)
+      {
+         return std::ranges::any_of(
+            face.corners.begin(), face.corners.begin() + face.cornerCount(), [&](uint32_t c) { return corners.contains(c); }
+         );
+      }
+   );
+}
+
+/// \brief closes what the extraction left open. A spot that cannot be closed as it is gets its faces removed one
+/// ring further each round and is closed again, so a bad spot costs a few faces around it and never the rest of
+/// the surface. Returns false if the surface is still open after the last round.
+bool closeSurface(std::vector<glm::vec3>& positions, std::vector<PolygonFace>& faces)
+{
+   constexpr int rounds = 8;
+   for (int round = 0; round < rounds; ++round)
+   {
+      std::vector<uint32_t> trouble;
+      fillHoles(positions, faces, trouble);
+      removeFlatTriangles(positions, faces, trouble);
+      chooseFreeDiagonals(faces);
+      findTroubleCorners(positions, faces, trouble);
+      if (trouble.empty())
+      {
+         return true;
+      }
+      carveAround(trouble, faces);
+   }
+   return false;
+}
+
+/// \brief how far a quad is from a flat square: the fold between its two halves (1 - cosine), the worst corner
+/// (|cosine|, 0 for a right angle) and its longest edge over its shortest.
+struct QuadShape
+{
+   float fold = 0.f, corner = 0.f, stretch = 1.f;
+   float cost() const
+   {
+      return fold + corner + (1.f - 1.f / stretch);
+   }
+   bool within(const QuadShape& limit) const
+   {
+      return (fold <= limit.fold) && (corner <= limit.corner) && (stretch <= limit.stretch);
+   }
+   QuadShape loosened(const QuadShape& other) const
+   {
+      return {std::max(fold, other.fold), std::max(corner, other.corner), std::max(stretch, other.stretch)};
+   }
+};
+
+/// \brief returns the shape of a quad, or nothing if a corner is bent inwards or an edge has no length.
+std::optional<QuadShape> quadShape(const std::vector<glm::vec3>& positions, const Polygon& quad)
+{
+   const auto& p0 = positions[quad[0]];
+   const auto first = glm::cross(positions[quad[1]] - p0, positions[quad[2]] - p0);
+   const auto second = glm::cross(positions[quad[2]] - p0, positions[quad[3]] - p0);
+   const auto first_length = glm::length(first), second_length = glm::length(second);
+   if ((first_length <= 0.f) || (second_length <= 0.f))
+   {
+      return std::nullopt;
+   }
+   QuadShape shape;
+   shape.fold = 1.f - glm::dot(first, second) / (first_length * second_length);
+   const auto up = first / first_length + second / second_length;
+   float shortest = INFINITY, longest = 0.f;
+   for (size_t i = 0; i < 4; ++i)
+   {
+      const auto& p = positions[quad[i]];
+      const auto next = positions[quad[(i + 1) % 4]] - p;
+      const auto previous = positions[quad[(i + 3) % 4]] - p;
+      const auto length = glm::length(next);
+      if ((length <= 0.f) || (glm::length(previous) <= 0.f) || (glm::dot(glm::cross(next, previous), up) <= 0.f))
+      {
+         return std::nullopt;
+      }
+      shortest = std::min(shortest, length);
+      longest = std::max(longest, length);
+      shape.corner = std::max(shape.corner, std::abs(glm::dot(next / length, glm::normalize(previous))));
+   }
+   shape.stretch = longest / shortest;
+   return shape;
+}
+
+Polygon cornersOf(const PolygonFace& face)
+{
+   return Polygon(face.corners.begin(), face.corners.begin() + face.cornerCount());
+}
+
+/// \brief joins two faces along their one shared edge, which `first` runs along as a -> b and `second` as b -> a.
+/// Returns nothing if they share more than that edge.
+std::optional<Polygon> joinAlong(const Polygon& first, const Polygon& second, uint32_t a, uint32_t b)
+{
+   const auto rotated = [](const Polygon& polygon, uint32_t start)
+   {
+      Polygon result(polygon.size());
+      const auto at = std::ranges::find(polygon, start) - polygon.begin();
+      for (size_t i = 0; i < polygon.size(); ++i)
+      {
+         result[i] = polygon[(at + i) % polygon.size()];
+      }
+      return result;
+   };
+   Polygon joined = rotated(first, b);    // b ... a
+   const auto rest = rotated(second, a);  // a ... b: keep the corners between them
+   joined.insert(joined.end(), rest.begin() + 1, rest.end() - 1);
+   auto sorted = joined;
+   std::ranges::sort(sorted);
+   if (std::ranges::adjacent_find(sorted) != sorted.end())
+   {
+      return std::nullopt;
+   }
+   return joined;
+}
+
+/// \brief returns an edge `face` shares with `other`, in the direction `face` runs along it.
+std::optional<std::pair<uint32_t, uint32_t>> sharedEdge(const Polygon& face, const Polygon& other)
+{
+   for (size_t i = 0; i < face.size(); ++i)
+   {
+      const auto a = face[i], b = face[(i + 1) % face.size()];
+      for (size_t k = 0; k < other.size(); ++k)
+      {
+         if ((other[k] == b) && (other[(k + 1) % other.size()] == a))
+         {
+            return std::pair{a, b};
+         }
+      }
+   }
+   return std::nullopt;
+}
+
+/// \brief turns pairs of triangles into quads. Two neighbouring triangles become one quad directly. A triangle
+/// with quads around it is moved across a short row of quads towards the nearest other triangle: the triangle and
+/// the quad beside it form a five-cornered face, which is cut again so that the triangle comes out on the far
+/// side. When the two triangles meet, they become a quad. Every quad this makes must keep a usable shape, or the
+/// move is not made. A closed surface always has an even number of triangles, so most of them find a partner.
+void pairTriangles(const std::vector<glm::vec3>& positions, std::vector<PolygonFace>& faces)
+{
+   constexpr size_t longest_row = 6;  // quads a triangle may be moved across
+   constexpr uint32_t none = ~0u;
+   std::unordered_map<uint64_t, std::array<uint32_t, 2>> faces_on_edge;
+   std::unordered_set<uint64_t> edges;
+   const auto link = [&](uint32_t f)
+   {
+      forEachEdge(
+         faces[f],
+         [&](uint32_t a, uint32_t b)
+         {
+            auto [slot, added] = faces_on_edge.try_emplace(edgeKey(a, b), std::array{none, none});
+            slot->second[slot->second[0] == none ? 0 : 1] = f;
+            edges.insert(edgeKey(a, b));
+         }
+      );
+   };
+   const auto unlink = [&](uint32_t f)
+   {
+      forEachEdge(
+         faces[f],
+         [&](uint32_t a, uint32_t b)
+         {
+            auto& slot = faces_on_edge[edgeKey(a, b)];
+            for (auto& entry : slot)
+            {
+               entry = (entry == f) ? none : entry;
+            }
+            if ((slot[0] == none) && (slot[1] == none))
+            {
+               edges.erase(edgeKey(a, b));
+            }
+         }
+      );
+   };
+   const auto neighbours = [&](uint32_t f)
+   {
+      std::vector<uint32_t> result;
+      forEachEdge(
+         faces[f],
+         [&](uint32_t a, uint32_t b)
+         {
+            for (auto other : faces_on_edge[edgeKey(a, b)])
+            {
+               if ((other != none) && (other != f))
+               {
+                  result.push_back(other);
+               }
+            }
+         }
+      );
+      return result;
+   };
+   for (uint32_t f = 0; f < faces.size(); ++f)
+   {
+      link(f);
+   }
+
+   // A quad this makes may be as far from a square as `good`, or as the quads it replaces and the quads around
+   // the two triangles already are (on a rough surface they are all folded and skewed), but never beyond `worst`.
+   const QuadShape good{1.f - std::cos(glm::radians(25.f)), std::cos(glm::radians(40.f)), 3.f};
+   const QuadShape worst{1.f - std::cos(glm::radians(60.f)), std::cos(glm::radians(30.f)), 4.f};
+   const auto limitAround = [&](const std::vector<uint32_t>& path)
+   {
+      auto limit = good;
+      const auto widen = [&](uint32_t f)
+      {
+         if (faces[f].quad())
+         {
+            if (const auto shape = quadShape(positions, cornersOf(faces[f])))
+            {
+               limit = limit.loosened(*shape);
+            }
+         }
+      };
+      for (auto f : path)
+      {
+         widen(f);
+      }
+      for (auto f : {path.front(), path.back()})
+      {
+         for (auto other : neighbours(f))
+         {
+            widen(other);
+         }
+      }
+      return QuadShape{std::min(limit.fold, worst.fold), std::min(limit.corner, worst.corner), std::min(limit.stretch, worst.stretch)};
+   };
+
+   // Tries to move the triangle path.front() along the quads of the path into the triangle path.back().
+   std::vector<bool> removed(faces.size(), false);
+   const auto move = [&](const std::vector<uint32_t>& path)
+   {
+      const auto limit = limitAround(path);
+      const auto usable = [&](const Polygon& quad) -> std::optional<float>
+      {
+         const auto shape = quadShape(positions, quad);
+         return (shape && shape->within(limit)) ? std::optional(shape->cost()) : std::nullopt;
+      };
+      Polygon triangle = cornersOf(faces[path.front()]);
+      std::vector<Polygon> quads;
+      std::unordered_set<uint64_t> new_edges;
+      for (size_t i = 1; i < path.size(); ++i)
+      {
+         const auto next = cornersOf(faces[path[i]]);
+         const auto edge = sharedEdge(triangle, next);
+         if (!edge)
+         {
+            return false;
+         }
+         const auto joined = joinAlong(triangle, next, edge->first, edge->second);
+         if (!joined)
+         {
+            return false;
+         }
+         if (i + 1 == path.size())
+         {
+            // Two triangles: the joined face is the quad; its corners 1 and 3 must not be joined already.
+            if ((joined->size() != 4) || edges.contains(edgeKey((*joined)[1], (*joined)[3])) || !usable(*joined))
+            {
+               return false;
+            }
+            quads.push_back(*joined);
+            break;
+         }
+         // Cut the five-cornered face so the triangle holds the edge towards the next face on the path.
+         const auto ahead = sharedEdge(next, cornersOf(faces[path[i + 1]]));
+         if ((joined->size() != 5) || !ahead)
+         {
+            return false;
+         }
+         const auto& p = *joined;
+         const auto j = static_cast<size_t>(std::ranges::find(p, ahead->first) - p.begin());
+         std::optional<float> best;
+         Polygon best_quad, best_triangle;
+         uint64_t best_cut = 0;
+         for (const size_t start : {(j + 4) % 5, j})
+         {
+            // The triangle is p[start], p[start + 1], p[start + 2]; the cut joins p[start] and p[start + 2].
+            const Polygon cut_triangle{p[start], p[(start + 1) % 5], p[(start + 2) % 5]};
+            const Polygon cut_quad{p[(start + 2) % 5], p[(start + 3) % 5], p[(start + 4) % 5], p[start]};
+            const auto cut = edgeKey(p[start], p[(start + 2) % 5]);
+            const auto cost = usable(cut_quad);
+            if (!cost || edges.contains(cut) || new_edges.contains(cut) || (best && (*best <= *cost)))
+            {
+               continue;
+            }
+            best = cost;
+            best_quad = cut_quad;
+            best_triangle = cut_triangle;
+            best_cut = cut;
+         }
+         if (!best)
+         {
+            return false;
+         }
+         quads.push_back(best_quad);
+         new_edges.insert(best_cut);
+         triangle = best_triangle;
+      }
+      for (auto f : path)
+      {
+         unlink(f);
+      }
+      removed[path.front()] = true;
+      for (size_t i = 1; i < path.size(); ++i)
+      {
+         const auto& q = quads[i - 1];
+         faces[path[i]] = {{q[0], q[1], q[2], q[3]}};
+         link(path[i]);
+      }
+      return true;
+   };
+
+   for (uint32_t start = 0; start < faces.size(); ++start)
+   {
+      if (removed[start] || faces[start].quad())
+      {
+         continue;
+      }
+      // Breadth first over the quads around the triangle; each other triangle reached ends a candidate path.
+      std::unordered_map<uint32_t, uint32_t> came_from{{start, none}};
+      std::vector<uint32_t> layer{start};
+      bool paired = false;
+      for (size_t depth = 0; (depth <= longest_row) && !layer.empty() && !paired; ++depth)
+      {
+         std::vector<uint32_t> next_layer;
+         for (auto f : layer)
+         {
+            for (auto other : neighbours(f))
+            {
+               if (!came_from.try_emplace(other, f).second)
+               {
+                  continue;
+               }
+               if (faces[other].quad())
+               {
+                  next_layer.push_back(other);
+                  continue;
+               }
+               std::vector<uint32_t> path{other};
+               for (auto back = f; back != none; back = came_from[back])
+               {
+                  path.push_back(back);
+               }
+               std::ranges::reverse(path);
+               if (move(path))
+               {
+                  paired = true;
+                  break;
+               }
+            }
+            if (paired)
+            {
+               break;
+            }
+         }
+         layer = std::move(next_layer);
+      }
+   }
+   size_t index = 0;
+   std::erase_if(faces, [&](const PolygonFace&) { return removed[index++]; });
+}
+
 void reverseWinding(std::vector<PolygonFace>& faces)
 {
    for (auto& face : faces)
@@ -634,15 +1126,26 @@ void projectOntoSurface(PolygonMesh& mesh, const DistanceGrid& grid)
    }
 }
 
-/// \brief drops corners no face uses and renumbers the rest.
+/// \brief returns true if the mesh is closed, consistently wound and every face has a usable shape, as the OBJ
+/// export and the runtime triangulation need.
+bool isClosedSurface(const PolygonMesh& mesh)
+{
+   return mesh.triangulate().isWatertight() &&
+          std::ranges::all_of(mesh.faces, [&](const auto& face) { return isWellShaped(mesh.positions, face); });
+}
+
 /// \brief one remesh at a given quad count: extraction, repair, winding and projection.
 std::expected<PolygonMesh, std::string>
-remeshOnce(const Mesh& surface, const DistanceGrid& grid, const QuadRemeshSettings& settings, size_t quad_count)
+remeshOnce(const Mesh& surface, const DistanceGrid& grid, const QuadRemeshSettings& settings, size_t quad_count, bool subdivide)
 {
+   // A subdivided lattice has about four quads for each quad it starts from.
+   constexpr size_t quads_per_subdivided_quad = 4;
    PolygonSoup soup;
    try
    {
-      soup = extractFieldAlignedPolygons(surface, quad_count, settings.crease, settings.smoothing);
+      soup = extractFieldAlignedPolygons(
+         surface, subdivide ? std::max<size_t>(quad_count / quads_per_subdivided_quad, 1) : quad_count, settings.crease, settings.smoothing
+      );
    }
    catch (const std::exception& error)
    {
@@ -650,45 +1153,67 @@ remeshOnce(const Mesh& surface, const DistanceGrid& grid, const QuadRemeshSettin
    }
    weldCoincidentCorners(soup);
    removeRepeatedCorners(soup.polygons);
+   if (subdivide)
+   {
+      splitIntoQuadsOnly(soup);
+   }
    PolygonMesh mesh;
    mesh.faces = splitIntoQuadsAndTriangles(soup.positions, std::move(soup.polygons));
    mesh.positions = std::move(soup.positions);
    removeBrokenFaces(mesh.positions, mesh.faces);
-   if (!fillHoles(mesh.positions, mesh.faces) || !removeFlatTriangles(mesh.positions, mesh.faces))
+   if (!closeSurface(mesh.positions, mesh.faces))
    {
       return std::unexpected("Quad remeshing left a gap it could not close.");
    }
    removeFoldedPieces(mesh.faces);
-   chooseFreeDiagonals(mesh.faces);
+   pairTriangles(mesh.positions, mesh.faces);
+   if (!closeSurface(mesh.positions, mesh.faces))
+   {
+      return std::unexpected("Quad remeshing left a gap it could not close.");
+   }
    mesh.removeUnusedCorners();
    if (mesh.triangulate().volume() < 0)
    {
       reverseWinding(mesh.faces);
    }
-   projectOntoSurface(mesh, grid);
-   const auto triangles = mesh.triangulate();
-   if (!triangles.isWatertight() || !std::ranges::all_of(mesh.faces, [&](const auto& face) { return isWellShaped(mesh.positions, face); }))
+   // Moving the corners onto the surface can still squash a face; such a spot is opened and closed again.
+   constexpr int repairs = 4;
+   for (int repair = 0;; ++repair)
    {
-      return std::unexpected("Quad remeshing did not give a closed surface.");
+      projectOntoSurface(mesh, grid);
+      std::vector<uint32_t> trouble;
+      findTroubleCorners(mesh.positions, mesh.faces, trouble);
+      if (trouble.empty() && isClosedSurface(mesh))
+      {
+         break;
+      }
+      if ((repair == repairs) || trouble.empty())
+      {
+         return std::unexpected("Quad remeshing did not give a closed surface.");
+      }
+      carveAround(trouble, mesh.faces);
+      if (!closeSurface(mesh.positions, mesh.faces))
+      {
+         return std::unexpected("Quad remeshing left a gap it could not close.");
+      }
+      mesh.removeUnusedCorners();
    }
    return mesh;
 }
-}  // namespace
 
-bool isWellShaped(const std::vector<glm::vec3>& positions, const PolygonFace& face)
+/// \brief returns the share of the faces that are quads.
+double quadShare(const PolygonMesh& mesh)
 {
-   const auto& c = face.corners;
-   const auto& p = positions;
-   const auto across = glm::cross(p[c[2]] - p[c[0]], p[c[3]] - p[c[1]]);
-   return (triangleQuality(p[c[0]], p[c[1]], p[c[2]]) > minimum_quality) &&
-          (!face.quad() || (triangleQuality(p[c[0]], p[c[2]], p[c[3]]) > minimum_quality)) && (glm::dot(across, across) > 0.f);
+   const auto quads = std::ranges::count_if(mesh.faces, [](const PolygonFace& face) { return face.quad(); });
+   return mesh.faces.empty() ? 0. : static_cast<double>(quads) / static_cast<double>(mesh.faces.size());
 }
 
+/// \brief remeshes with as many quads as fit the budget. The extraction lands near the requested quad count, not
+/// on it: aim a little low, then correct the count from what came out. Each attempt costs about as much as the
+/// first.
 std::expected<PolygonMesh, std::string>
-quadRemesh(const Mesh& surface, const DistanceGrid& grid, const QuadRemeshSettings& settings, StopToken stop)
+remeshToBudget(const Mesh& surface, const DistanceGrid& grid, const QuadRemeshSettings& settings, bool subdivide, StopToken stop)
 {
-   // The extraction lands near the requested quad count, not on it: aim a little low, then correct the count
-   // from what came out. Each attempt costs about as much as the first.
    constexpr int attempts = 3;
    constexpr double aim = 0.95;
    double quad_count = static_cast<double>(settings.budget) / 2 * aim;
@@ -699,7 +1224,7 @@ quadRemesh(const Mesh& surface, const DistanceGrid& grid, const QuadRemeshSettin
       {
          break;
       }
-      auto mesh = remeshOnce(surface, grid, settings, static_cast<size_t>(quad_count));
+      auto mesh = remeshOnce(surface, grid, settings, static_cast<size_t>(quad_count), subdivide);
       if (!mesh)
       {
          return mesh;
@@ -715,6 +1240,35 @@ quadRemesh(const Mesh& surface, const DistanceGrid& grid, const QuadRemeshSettin
          break;
       }
       quad_count *= static_cast<double>(settings.budget) * aim / used;
+   }
+   return best;
+}
+}  // namespace
+
+bool isWellShaped(const std::vector<glm::vec3>& positions, const PolygonFace& face)
+{
+   const auto& c = face.corners;
+   const auto& p = positions;
+   const auto across = glm::cross(p[c[2]] - p[c[0]], p[c[3]] - p[c[1]]);
+   return (triangleQuality(p[c[0]], p[c[1]], p[c[2]]) > minimum_quality) &&
+          (!face.quad() || (triangleQuality(p[c[0]], p[c[2]], p[c[3]]) > minimum_quality)) && (glm::dot(across, across) > 0.f);
+}
+
+std::expected<PolygonMesh, std::string>
+quadRemesh(const Mesh& surface, const DistanceGrid& grid, const QuadRemeshSettings& settings, StopToken stop)
+{
+   // On a rough surface (noise, a rock) the quad lattice turns often and leaves many triangles. A lattice with a
+   // quarter of the quads, each face then split into quads, gives quads only; it is tried when the first result
+   // has too few, and kept if it has more.
+   constexpr double enough_quads = 0.9;
+   auto best = remeshToBudget(surface, grid, settings, false, stop);
+   if (best && (quadShare(*best) < enough_quads) && !stop.stopRequested())
+   {
+      auto subdivided = remeshToBudget(surface, grid, settings, true, stop);
+      if (subdivided && (quadShare(*subdivided) > quadShare(*best)))
+      {
+         best = std::move(subdivided);
+      }
    }
    if (stop.stopRequested())
    {
