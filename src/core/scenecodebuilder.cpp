@@ -338,8 +338,9 @@ bool SceneCodeBuilder::sceneReadsSurfaceCoordinates(const SceneObject& object) c
 GeneratedScene SceneCodeBuilder::build(const Scene& scene)
 {
    const auto& root = scene.root();
-   // the surface checker reads every shape's coordinates
-   _uses_coordinates = _surface_check || sceneReadsSurfaceCoordinates(root);
+   // The surface checker reads every shape's coordinates. Kept functions that pass them need SurfaceInfo to carry them
+   // still, so removing the last part that reads them needs no new program.
+   _uses_coordinates = _surface_check || sceneReadsSurfaceCoordinates(root) || ((_kept != nullptr) && _kept->surface_coordinates);
    const auto live = (_binding == ParameterBinding::Live);
    if (live)
    {
@@ -1204,6 +1205,12 @@ void SceneCodeBuilder::keep(const KeptCode& kept)
 
 void SceneCodeBuilder::addKeptCode()
 {
+   // functions kept from code whose SurfaceInfo had no surface coordinates make it with too few fields: the first part
+   // that reads them needs a new program anyway
+   if (_uses_coordinates && !_kept->surface_coordinates)
+   {
+      return;
+   }
    const auto add = [](auto& to, const auto& from)
    {
       for (const auto& [name, definition] : from)
@@ -1263,6 +1270,7 @@ KeptCode SceneCodeBuilder::keptCode() const
    }
    kept.point_lists = _uses_point_lists;
    kept.ball_lists = _uses_ball_lists;
+   kept.surface_coordinates = _uses_coordinates;
    kept.deepest_group = _deepest_group;
    return kept;
 }

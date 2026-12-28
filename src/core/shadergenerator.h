@@ -77,6 +77,7 @@ struct KeptCode
    std::set<std::string> node_types;  //!< library nodes whose functions they call
    bool point_lists = false;
    bool ball_lists = false;
+   bool surface_coordinates = false;  //!< SurfaceInfo carried the surface coordinates, so the functions pass them
    int deepest_group = 0;
 };
 
