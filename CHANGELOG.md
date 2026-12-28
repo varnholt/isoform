@@ -33,6 +33,9 @@
 
 ### Fixes
 
+- High quality pictures are drawn in small tiles sized by how long they take,
+  with short rests, so a long render no longer keeps the graphics card so busy
+  that Windows may reset its driver.
 - Exporting a textured game asset with Separate pieces no longer fails with
   "the retopology has no faces".
 - Objects in OBJ files carry their plain scene name ("Hex bolt" instead of
