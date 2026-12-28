@@ -320,9 +320,9 @@ const SceneObject* nextSibling(const SceneObject& group, int id)
    return nullptr;
 }
 
-/// \brief the exact quad mesh of a piece that is a panel with a window cut right after it (a screen frame) and no
-/// other cut reaching it, placed in the world; nothing for other pieces.
-std::optional<PolygonMesh> windowedPieceMesh(
+/// \brief returns the window cut right after a piece's lead when the lead is a panel with that window cut into it (a
+/// screen frame) and no other cut reaches it; nothing for other pieces.
+const SceneObject* windowOf(
    const Scene& scene,
    const NodeLibrary& library,
    int id,
@@ -334,16 +334,12 @@ std::optional<PolygonMesh> windowedPieceMesh(
 {
    const auto* lead = scene.find(piece.lead);
    const auto* window = nextSibling(*scene.find(id), piece.lead);
-   if (piece.blended || !window || !piece.keep.contains(window->id))
+   if (piece.blended || !window || !piece.keep.contains(window->id) || !windowedProfileMesh(*lead, *window) ||
+       !sameVolume(scene, library, id, {piece.lead, window->id}, cut, options, sampler))
    {
-      return std::nullopt;
+      return nullptr;
    }
-   auto mesh = inWorld(scene, *lead, windowedProfileMesh(*lead, *window));
-   if (!mesh || !sameVolume(scene, library, id, {piece.lead, window->id}, cut, options, sampler))
-   {
-      return std::nullopt;
-   }
-   return mesh;
+   return window;
 }
 
 /// \brief samples each piece on its own; pieces that are plain profile parts take their exact quad mesh instead.
@@ -362,7 +358,7 @@ std::expected<RetopologyJob, std::string> preparePieces(
    job.weld = options.weld_pieces;
    job.combine_materials = options.combine_materials;
    std::vector<bool> untouched;
-   std::vector<std::optional<PolygonMesh>> windowed;
+   std::vector<const SceneObject*> windows;
    for (const auto& piece : pieces)
    {
       auto surface = sampleShown(scene, library, id, piece.keep, options.cell_size, sampler);
@@ -375,7 +371,7 @@ std::expected<RetopologyJob, std::string> preparePieces(
          continue;  // cut away completely
       }
       untouched.push_back(isUntouchedProfile(scene, library, id, piece, **surface, options, sampler));
-      windowed.push_back(untouched.back() ? std::nullopt : windowedPieceMesh(scene, library, id, piece, **surface, options, sampler));
+      windows.push_back(untouched.back() ? nullptr : windowOf(scene, library, id, piece, **surface, options, sampler));
       job.pieces.push_back({
          .id = piece.lead,
          .name = scene.find(piece.lead)->name,
@@ -401,7 +397,9 @@ std::expected<RetopologyJob, std::string> preparePieces(
    {
       const auto& lead = *scene.find(job.pieces[i].id);
       const int segments = segmentsOf(scene, lead, quad_size, options.segments);
-      auto exact = untouched[i] ? profileInWorld(scene, lead, segments) : std::move(windowed[i]);
+      auto exact = untouched[i] ? profileInWorld(scene, lead, segments)
+                   : windows[i] ? inWorld(scene, lead, windowedProfileMesh(lead, *windows[i], quad_size))
+                                : std::nullopt;
       const auto& type = lead.shape.type_id;
       const bool revolved = (lead.modifiers.size() == 1) && (lead.modifiers.front().type_id == "revolve");
       const bool turned =
@@ -443,10 +441,10 @@ std::expected<RetopologyJob, std::string> preparePieces(
 std::vector<size_t> shareBudget(const std::vector<double>& areas, size_t budget)
 {
    const double total = std::accumulate(areas.begin(), areas.end(), 0.0);
-   // Half of the budget goes to the floors, so a small object such as a D-pad keeps its shape instead of the few quads
-   // its area would earn; large flat areas give up the rest. No floor goes beyond a box of four by four quads per side.
+   // A quarter of the budget goes to the floors, so a small piece such as a button gets enough quads to stay
+   // round instead of the few its area would earn; no floor goes beyond a box of four by four quads per side.
    constexpr size_t round_piece = 192;
-   const size_t floor = std::clamp(budget / (2 * areas.size()), smallest_piece, round_piece);
+   const size_t floor = std::clamp(budget / (4 * areas.size()), smallest_piece, round_piece);
    const auto reserved = floor * areas.size();
    const double spare = budget > reserved ? static_cast<double>(budget - reserved) : 0.0;
    std::vector<size_t> shares;

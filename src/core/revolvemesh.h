@@ -25,8 +25,9 @@ std::optional<float> profileRadius(const SceneObject& part);
 int segmentsForSize(float radius, float quad_size);
 
 // Local-space quads of an extruded rounded rectangle with a rectangular window cut into its top (a screen
-// frame): `window` is a plain subtraction beside `panel` in the same group, turned and scaled alike.
-std::expected<PolygonMesh, std::string> windowedProfileMesh(const SceneObject& panel, const SceneObject& window);
+// frame): `window` is a plain subtraction beside `panel` in the same group, turned and scaled alike. `edge` splits the
+// long sides into quads about that long (0: one quad per side).
+std::expected<PolygonMesh, std::string> windowedProfileMesh(const SceneObject& panel, const SceneObject& window, float edge = 0);
 
 // Export explicit parts, preserving their world placement and crease normals.
 std::expected<size_t, std::string>

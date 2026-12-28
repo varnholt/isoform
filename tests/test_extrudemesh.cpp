@@ -2,6 +2,7 @@
 #include <cmath>
 #include <glm/glm.hpp>
 #include <set>
+#include <utility>
 #include "check.h"
 #include "core/extrudemesh.h"
 
@@ -91,9 +92,10 @@ TEST_CASE(windowedPanelIsClosedQuadsWithTheWindowCutOut)
    // A 40 x 30 panel, 2 thick with corners of radius 3 in four steps each, and a 20 x 10 window: once as a pocket
    // 1.5 deep, once through.
    const double rounded = 40 * 30 - 4 * 3 * 3 * (1 - 2 * std::sin(std::acos(-1.) / 8));
-   for (const float floor : {0.5f, 0.f})
+   // With an edge length, the long sides are split into quads about that long; the shape stays the same.
+   for (const auto [floor, edge] : {std::pair{0.5f, 0.f}, {0.f, 0.f}, {0.5f, 5.f}, {0.f, 5.f}})
    {
-      auto m = windowedPanel({40, 30}, 3, 0, 2, 0, {{-12, -4}, {8, 6}, floor});
+      auto m = windowedPanel({40, 30}, 3, 0, 2, 0, {{-12, -4}, {8, 6}, floor}, edge);
       CHECK(m.has_value());
       if (!m)
       {
@@ -103,6 +105,20 @@ TEST_CASE(windowedPanelIsClosedQuadsWithTheWindowCutOut)
       const auto triangles = m->triangulate();
       CHECK(triangles.isWatertight());
       CHECK(std::abs(triangles.volume() - (rounded * 2 - 20 * 10 * (2 - floor))) < 0.5);
+      if (edge > 0)
+      {
+         // Unsplit, the long sides are single 34 mm quads; split, the longest edge is a mitre across a corner of the
+         // frame (16 mm from the panel's bottom right to the window's).
+         float longest = 0;
+         for (const auto& f : m->faces)
+         {
+            for (int k = 0; k < 4; k++)
+            {
+               longest = std::max(longest, glm::distance(m->positions[f.corners[k]], m->positions[f.corners[(k + 1) % 4]]));
+            }
+         }
+         CHECK(longest < 17);
+      }
    }
    // A window reaching past the flat top is refused, not meshed into a broken frame.
    CHECK(!windowedPanel({40, 30}, 3, 0, 2, 0, {{-12, -4}, {8, 6}, 2.f}).has_value());

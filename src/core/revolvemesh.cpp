@@ -755,7 +755,7 @@ float roundedRectangleDistance(glm::vec2 p, glm::vec2 half, float radius)
 }
 }  // namespace
 
-std::expected<PolygonMesh, std::string> windowedProfileMesh(const SceneObject& panel, const SceneObject& window)
+std::expected<PolygonMesh, std::string> windowedProfileMesh(const SceneObject& panel, const SceneObject& window, float edge)
 {
    const auto height = extrudedRectangle(panel);
    const auto cut = extrudedRectangle(window);
@@ -784,7 +784,7 @@ std::expected<PolygonMesh, std::string> windowedProfileMesh(const SceneObject& p
          return std::unexpected("The window reaches the panel's edge");
       }
    }
-   return windowedPanel(size, radius, height->first, height->second, bevel, hole);
+   return windowedPanel(size, radius, height->first, height->second, bevel, hole, edge);
 }
 
 std::expected<size_t, std::string>
