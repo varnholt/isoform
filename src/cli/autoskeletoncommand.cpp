@@ -52,7 +52,7 @@ int runAutoSkeleton(const Arguments& arguments, const NodeLibrary& library)
       std::fprintf(stderr, "%s\n", error.c_str());
       return exit_problems;
    }
-   if (!saveScene(arguments.out, loaded.scene, library, error))
+   if (!saveToolScene(arguments.out, loaded.scene, library, error))
    {
       std::fprintf(stderr, "%s\n", error.c_str());
       return exit_problems;

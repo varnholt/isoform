@@ -7,6 +7,7 @@
 #include <cstdio>
 
 #include "core/filepaths.h"
+#include "core/printmesh.h"
 #include "core/samplingregion.h"
 #include "core/shadergenerator.h"
 #include "core/stlwriter.h"
@@ -90,7 +91,7 @@ void StlExportDialog::startExport(EditorContext& context, VolumeSampler& sampler
    std::vector<dualcontouring::GridEdge> edges;
    if (sampler.sample(code, grid, error))
    {
-      edges = dualcontouring::crossingEdges(grid);
+      edges = printmesh::crossingEdges(grid);
       sampler.measureCrossings(code, edges, crossings, error);
    }
    if (!error.empty())
@@ -104,7 +105,7 @@ void StlExportDialog::startExport(EditorContext& context, VolumeSampler& sampler
       [grid = std::move(grid), edges = std::move(edges), crossings = std::move(crossings), target](StopToken)
       {
          Result result;
-         const Mesh mesh = dualcontouring::contour(grid, edges, crossings);
+         const Mesh mesh = printmesh::contour(grid, edges, crossings);
          result.triangles = mesh.triangleCount();
          result.volume_mm3 = mesh.volume();
          result.watertight = mesh.isWatertight();

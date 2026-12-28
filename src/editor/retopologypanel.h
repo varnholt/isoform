@@ -55,6 +55,8 @@ private:
    int _layout_size = 0;                     //!< the map size the layout was packed for
    void autoUnwrap(EditorContext&);
    void drawLayout();
+   /// what would spoil a bake into the layout, as a sentence to append to the status; empty when it bakes cleanly
+   static std::string layoutWarning(const AutoUnwrapResult& layout);
 #endif
    void start(EditorContext&, VolumeSampler&);
    void preview();

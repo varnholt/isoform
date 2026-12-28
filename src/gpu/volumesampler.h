@@ -9,6 +9,7 @@
 #include "core/bounds.h"
 #include "core/dualcontouring.h"
 #include "core/marchingtetrahedra.h"
+#include "core/printmesh.h"
 #include "core/shadergenerator.h"
 
 /// \brief evaluates a scene's distance function on the GPU over a regular grid.
@@ -45,8 +46,14 @@ public:
    /// measureCrossings() and dualcontouring::contour() in one call. The grid's values are filled as by sample().
    bool mesh(const GeneratedScene& scene, DistanceGrid& grid, Mesh& mesh, std::string& error);
 
+   /// \brief like mesh(), but builds the mesh for a print file with printmesh::contour(): closed, no face crossing
+   /// another, no loose bits. report, when given, says what the repair changed.
+   bool printMesh(const GeneratedScene& scene, DistanceGrid& grid, Mesh& mesh, std::string& error, printmesh::Report* report = nullptr);
+
    /// \brief finds a box around everything inside the surface by sampling a coarse grid within search_box,
-   /// then refining. Returns nothing for an empty scene.
+   /// then refining. Where the surface runs into the edge of the search box, it searches larger boxes until the
+   /// surface keeps clear of the edge. Returns nothing for an empty scene, and nothing with an error for a surface
+   /// that never ends.
    std::optional<Bounds> findBounds(const GeneratedScene& scene, const Bounds& search_box, std::string& error);
 
 private:

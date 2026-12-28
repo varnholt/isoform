@@ -250,4 +250,60 @@ bool checkSurfacePartFixes(const CheckContext& context)
    );
    return along_ok && around_ok && (plain.metallic > 0.0f);
 }
+
+bool checkDecalBake(const CheckContext& context)
+{
+   const auto& library = context.library;
+   Scene scene;
+   const int id = scene.insert(scene.makeShape(requireType(library, "sphere"), requireType(library, "union")), scene.root().id, 0);
+   SceneObject& sphere = *scene.find(id);
+   sphere.modifiers = {NodeInstance::fromType(requireType(library, surfacemap::node_id))};
+   MaterialLayer base;
+   base.setLook(requireType(library, "basic"), library);
+   MaterialLayer decal;
+   decal.look = base.look;
+   // a pure red 2 x 2 BMP sticker, 10 mm wide, on the front of the sphere
+   // a header and two rows of two red pixels (blue, green, red) padded to four bytes
+   std::string bmp = {'B', 'M', 70, 0, 0, 0, 0, 0, 0, 0, 54, 0, 0, 0, 40, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 1, 0, 24, 0};
+   bmp.resize(54, '\0');
+   for (int row = 0; row < 2; ++row)
+   {
+      bmp += std::string{0, 0, '\xff', 0, 0, '\xff', 0, 0};
+   }
+   decal.image.bytes = std::make_shared<const std::string>(std::move(bmp));
+   decal.image.projection = image_projection_surface;
+   decal.image.repeat = false;
+   decal.image.width = 10.0f;
+   sphere.material = {base, decal};
+
+   // sample the colour all over the sphere as the asset export's bake does: from the part's own code
+   std::vector<glm::vec3> points;
+   std::vector<glm::vec3> normals;
+   constexpr int count = 4000;
+   const float golden_angle = 3.14159265f * (3.0f - std::sqrt(5.0f));
+   for (int i = 0; i < count; ++i)
+   {
+      const float z = 1.0f - 2.0f * (static_cast<float>(i) + 0.5f) / count;
+      const float ring = std::sqrt(1.0f - z * z);
+      const glm::vec3 normal(ring * std::cos(golden_angle * i), ring * std::sin(golden_angle * i), z);
+      normals.push_back(normal);
+      points.push_back(normal * 10.0f);
+   }
+   SurfaceSampler sampler;
+   std::vector<SurfaceSample> samples;
+   std::string error;
+   const auto code = generateObjectCode(scene, library, id);
+   if (!code.errors.empty() || !sampler.sample(code, points, normals, 1.0f, 1.0f, samples, error))
+   {
+      std::printf("  sampling failed: %s\n", code.errors.empty() ? error.c_str() : code.errors.front().c_str());
+      return false;
+   }
+   // before the pictures were bound, the sticker area baked black
+   const auto red = std::ranges::count_if(samples, [](const auto& s) { return s.color.r > 0.5f && s.color.g < 0.2f && s.color.b < 0.2f; });
+   const auto black = std::ranges::count_if(samples, [](const auto& s) { return glm::all(glm::lessThan(s.color, glm::vec3(0.05f))); });
+   std::printf(
+      "  %zu of %d samples show the red sticker, %zu are black\n", static_cast<std::size_t>(red), count, static_cast<std::size_t>(black)
+   );
+   return (red > 0) && (black == 0);
+}
 }  // namespace gpucheck

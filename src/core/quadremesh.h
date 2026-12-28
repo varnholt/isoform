@@ -19,8 +19,7 @@ struct QuadRemeshSettings
 /// lattice cannot close as quads stay triangles, joined into quads in pairs where the shapes allow. Corners are
 /// then moved onto the sampled surface of `grid`, and what the extraction left open (narrow gaps between two
 /// walls, for example) is closed with triangles; a spot that cannot be closed as it is is opened wider and closed
-/// again, so it never costs the quads elsewhere. A rough surface that leaves too many triangles is remeshed with
-/// a coarser lattice split into quads only.
+/// again, so it never costs the quads elsewhere.
 ///
 /// The result is closed, consistently wound and within `settings.budget` runtime triangles, or an error says why
 /// not. Quads are sized evenly over the whole surface, so details smaller than a quad are smoothed over.

@@ -4,6 +4,7 @@
 #include <string>
 #include "core/retopology.h"
 #include "core/scene.h"
+#include "core/uniquenames.h"
 
 // Local-space topology for isolated solids of revolution. Each quadrant
 // contributes one side of the square grid that closes a solid end.
@@ -34,7 +35,8 @@ std::expected<void, std::string> saveObjWithMaterials(
    std::vector<std::pair<int, PolygonMesh>> parts
 );
 
-// Appends a triangle or quad part in place. OBJ vertex and normal indices span all parts.
+// Appends a triangle or quad part in place, as an OBJ object with the given name (numbered when it repeats).
+// OBJ vertex and normal indices span all parts.
 class ObjWriter
 {
 public:
@@ -42,4 +44,5 @@ public:
 
 private:
    size_t offset = 1, nid = 1;
+   UniqueNames names;
 };

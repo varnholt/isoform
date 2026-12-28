@@ -16,6 +16,8 @@ constexpr float resolution = 64.0f;
 constexpr float resolution_without_inside = 1024.0f;
 // and stops early, keeping the safe but looser box, when this many cells are still of interest
 constexpr std::size_t max_cells = 1000000;
+// a box closer to the search edge than this share of the search size may be cut off by it
+constexpr float search_edge_fraction = 1.0f / 64.0f;
 
 // half the diagonal of a unit cube: a cell holds surface only if its centre reads at most this many cell sizes
 const float half_cell_diagonal = 0.5f * std::sqrt(3.0f);
@@ -36,6 +38,20 @@ bool inside(const Bounds& box, const glm::vec3& lo, const glm::vec3& hi)
    return glm::all(glm::greaterThanEqual(lo, box.min)) && glm::all(glm::lessThanEqual(hi, box.max));
 }
 }  // namespace
+
+Bounds searchCube(const Bounds& search_box)
+{
+   const auto extent = search_box.max - search_box.min;
+   const auto half_side = 0.5f * std::max({extent.x, extent.y, extent.z});
+   const auto centre = 0.5f * (search_box.min + search_box.max);
+   return {centre - glm::vec3(half_side), centre + glm::vec3(half_side)};
+}
+
+bool mayBeCutOff(const Bounds& box, const Bounds& search_cube)
+{
+   const auto edge = search_edge_fraction * (search_cube.max.x - search_cube.min.x);
+   return glm::any(glm::lessThan(box.min, search_cube.min + edge)) || glm::any(glm::greaterThan(box.max, search_cube.max - edge));
+}
 
 BoundsRefinement::BoundsRefinement(const Bounds& search_box)
 {

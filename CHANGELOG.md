@@ -18,6 +18,30 @@
   space with repeat, place the Surface Map gizmo by hand, do what the Fix
   surface tool's click and seam drag do at a point, and tell which surface
   part lies under a point. `export_asset` takes the retopology options.
+- Agents can write colours as a colour picker shows them: `"#ff8800"` or
+  `{"srgb": [255, 136, 0]}` in a scene file, `"#ff8800"` or `"srgb:255,136,0"`
+  in the tools. Plain numbers stay linear, so existing scenes look the same.
+  `validate_scene` lists every colour with its hex code.
+- Tools that overwrite a scene file keep the last 10 versions in a
+  `.isoform-history` folder next to it; `undo_scene` (CLI `undo`) puts one back.
+- A textured game asset now holds one mesh per object instead of a single
+  merged mesh, named like the objects in the scene. They share one texture.
+
+### Fixes
+
+- Exporting a textured game asset with Separate pieces no longer fails with
+  "the retopology has no faces".
+- Objects in OBJ files carry their plain scene name ("Hex bolt" instead of
+  "2_Hex_bolt"). A repeated name gets a number.
+
+### Fixes
+
+- Auto Unwrap no longer mirrors or smears the texture on round parts that
+  have no surface coordinates of their own, like the Steam Deck's sticks and
+  D-pad: no triangle lies mirrored or on another one in the texture sheet any
+  more, in any example. When a layout would still show mirrored or smeared,
+  the export says so in the editor's status and log, and the command line
+  prints a warning and exits with 1 instead of reporting success.
 
 ## 0.6.2
 

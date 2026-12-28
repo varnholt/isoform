@@ -1,5 +1,7 @@
 #include "cli/curvetubecommand.h"
 
+#include "cli/commandhelpers.h"
+
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
@@ -50,7 +52,7 @@ int runCurveTube(const CurveTubeRequest& request, const NodeLibrary& library)
       object.shape.values[static_cast<std::size_t>(blend)].x = 0.0f;
    }
    const int id = scene.insert(std::move(object), scene.root().id, static_cast<int>(scene.root().children.size()));
-   if (!saveScene(request.out, scene, library, error))
+   if (!saveToolScene(request.out, scene, library, error))
    {
       std::fprintf(stderr, "%s\n", error.c_str());
       return exit_problems;

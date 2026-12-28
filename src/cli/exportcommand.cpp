@@ -6,6 +6,7 @@
 #include "cli/plugincommands.h"
 #include "core/marchingtetrahedra.h"
 #include "core/nodelibrary.h"
+#include "core/printmesh.h"
 #include "core/samplingregion.h"
 #include "core/sculpt.h"
 #include "core/shadergenerator.h"
@@ -53,7 +54,7 @@ int runExport(const Arguments& arguments, const NodeLibrary& library)
    const auto bounds = sampler.findBounds(code, surfaceSearchBox(loaded.scene), error);
    if (!bounds.has_value())
    {
-      std::fprintf(stderr, "the scene has no surface to export: %s\n", error.c_str());
+      std::fprintf(stderr, "%s\n", error.empty() ? "the scene has no surface to export" : error.c_str());
       return exit_problems;
    }
 
@@ -64,7 +65,8 @@ int runExport(const Arguments& arguments, const NodeLibrary& library)
       return exit_problems;
    }
    Mesh mesh;
-   if (!sampler.mesh(code, grid, mesh, error))
+   printmesh::Report repair;
+   if (!sampler.printMesh(code, grid, mesh, error, &repair))
    {
       std::fprintf(stderr, "could not sample the shape: %s\n", error.c_str());
       return exit_problems;
@@ -99,6 +101,14 @@ int runExport(const Arguments& arguments, const NodeLibrary& library)
       std::cout << json{{"path", arguments.out},
                         {"triangles", mesh.triangleCount()},
                         {"watertight", mesh.isWatertight()},
+                        {"shells", printmesh::countShells(mesh)},
+                        {"solids", printmesh::countSolids(mesh)},
+                        {"crossing_triangles", repair.crossing_triangles},
+                        {"repair",
+                         {{"samples_filled", repair.samples_filled},
+                          {"vertices_split", repair.vertices_split},
+                          {"loose_shells_removed", repair.loose_shells_removed},
+                          {"vertices_moved", repair.vertices_moved}}},
                         {"volume_mm3", mesh.volume()},
                         {"bounds_mm", {{low.x, low.y, low.z}, {high.x, high.y, high.z}}},
                         {"size_mm", {size.x, size.y, size.z}},

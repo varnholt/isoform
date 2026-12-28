@@ -7,6 +7,7 @@
 #include <limits>
 #include <map>
 #include <set>
+#include <utility>
 
 #include "asset/assetwriter.h"
 #include "asset/mapbake.h"
@@ -14,6 +15,8 @@
 #include "core/scene.h"
 #include "core/shadergenerator.h"
 #include "core/surfacemap.h"
+#include "core/uniquenames.h"
+#include "gpu/image.h"
 #include "gpu/surfacesampler.h"
 
 namespace
@@ -24,29 +27,28 @@ float occlusionDistance(const glm::vec3& low, const glm::vec3& high)
    return std::max(0.04f * glm::length(high - low), 0.1f);
 }
 
-/// the sampled surface and the profile parts of a retopology as one triangle mesh
-Mesh joinedTriangles(const RetopologyResult& retopology)
+/// a retopology's objects as one triangle mesh, so they share a texture, and what is needed to take it apart again
+struct JoinedRetopology
 {
-   Mesh joined;
-   auto append = [&joined](const Mesh& mesh)
+   Mesh mesh;
+   std::vector<JoinedObject> objects;
+};
+
+JoinedRetopology joinObjects(const RetopologyResult& retopology, const Scene& scene, int part_id)
+{
+   JoinedRetopology joined;
+   UniqueNames names;
+   for (const auto& [id, polygons] : retopology.parts(part_id))
    {
-      const auto offset = static_cast<uint32_t>(joined.positions.size());
-      joined.positions.insert(joined.positions.end(), mesh.positions.begin(), mesh.positions.end());
-      for (const auto index : mesh.indices)
+      const auto triangles = polygons.triangulate();
+      const auto offset = static_cast<uint32_t>(joined.mesh.positions.size());
+      joined.mesh.positions.insert(joined.mesh.positions.end(), triangles.positions.begin(), triangles.positions.end());
+      for (const auto index : triangles.indices)
       {
-         joined.indices.push_back(index + offset);
+         joined.mesh.indices.push_back(index + offset);
       }
-   };
-   if (retopology.sampledFaces && retopology.mesh)
-   {
-      auto sampled = *retopology.mesh;
-      sampled.positions.resize(retopology.sampledVertices);
-      sampled.faces.resize(retopology.sampledFaces);
-      append(sampled.triangulate());
-   }
-   for (const auto& part : retopology.profiles)
-   {
-      append(part.second.triangulate());
+      const auto* object = scene.find(id);
+      joined.objects.push_back({names.take(object ? object->name : ""), static_cast<uint32_t>(triangles.positions.size())});
    }
    return joined;
 }
@@ -78,6 +80,18 @@ void nameObjects(const SceneObject& object, std::map<int, std::string>& names)
       nameObjects(child, names);
    }
 }
+/// \brief what the part's look leaves out of the baked colour: the shader generator's errors (e.g. an image layer
+/// past the image limit) and pictures that do not decode, which bake as transparent
+std::vector<std::string> bakeWarnings(const GeneratedScene& code)
+{
+   auto warnings = code.errors;
+   const auto unreadable = std::ranges::count_if(code.images, [](const auto& bytes) { return decodePixels(*bytes).rgba.empty(); });
+   if (unreadable > 0)
+   {
+      warnings.push_back(std::to_string(unreadable) + " decal or image picture(s) could not be read and are left out of the colour map");
+   }
+   return warnings;
+}
 }  // namespace
 
 std::expected<AutoUnwrapResult, std::string> autoUnwrapPart(
@@ -89,7 +103,7 @@ std::expected<AutoUnwrapResult, std::string> autoUnwrapPart(
 )
 {
    const auto* part = scene.find(part_id);
-   const Mesh joined = joinedTriangles(retopology);
+   const Mesh joined = joinObjects(retopology, scene, part_id).mesh;
    if ((part == nullptr) || joined.indices.empty())
    {
       return std::unexpected("the retopology has no faces");
@@ -149,7 +163,7 @@ std::expected<AssetExportSummary, std::string> exportTexturedAsset(
    {
       return std::unexpected("choose a .glb or .obj file name");
    }
-   const Mesh joined = joinedTriangles(retopology);
+   const auto [joined, joined_objects] = joinObjects(retopology, scene, part_id);
    if (joined.indices.empty())
    {
       return std::unexpected("the retopology has no faces");
@@ -176,6 +190,7 @@ std::expected<AssetExportSummary, std::string> exportTexturedAsset(
    }
    const auto occlusion_distance = occlusionDistance(low, high);
    const auto code = generateObjectCode(scene, library, part_id);
+   const auto warnings = bakeWarnings(code);
    SurfaceSampler surface_sampler;
    BakedMaps maps;
    if (!bakeMaps(surface_sampler, code, *unwrapped, texture_size, occlusion_distance, maps, error))
@@ -185,17 +200,25 @@ std::expected<AssetExportSummary, std::string> exportTexturedAsset(
 
    const auto* part = scene.find(part_id);
    const auto name = part ? part->name : std::string("part");
-   const auto written = (extension == ".glb") ? (writeGlb(out, *unwrapped, maps, name, error) && writeCurvaturePng(out, maps, error))
-                                              : writeObjWithMaps(out, *unwrapped, maps, name, error);
+   const auto objects = splitObjects(*unwrapped, joined_objects);
+   const auto written = (extension == ".glb") ? (writeGlb(out, objects, maps, name, error) && writeCurvaturePng(out, maps, error))
+                                              : writeObjWithMaps(out, objects, maps, error);
    if (!written)
    {
       return std::unexpected(error);
    }
+   std::vector<std::string> object_names;
+   for (const auto& object : objects)
+   {
+      object_names.push_back(object.name);
+   }
    return AssetExportSummary{
+      .objects = std::move(object_names),
       .triangles = unwrapped->indices.size() / 3,
       .vertices = unwrapped->positions.size(),
       .source_vertices = joined.positions.size(),
       .chart_count = unwrapped->chart_count,
       .baked_texels = maps.texels,
+      .warnings = warnings,
    };
 }

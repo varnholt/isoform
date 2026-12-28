@@ -8,7 +8,8 @@ Tools:
 - `list_nodes` - the node types (primitives, profiles, modifiers, operations, materials, masks) with their
   parameters, units, defaults and ranges.
 - `validate_scene` - checks a scene for unknown node types, nodes in the wrong place, misspelt parameter names
-  and missing or repeated object ids.
+  and missing or repeated object ids, and lists every material and light colour with its hex code.
+- `undo_scene` - takes back the last change (or several) a tool made to a scene file, or lists the earlier versions.
 - `render_scene` - renders front, side, top and three-quarter views with the editor's own viewport renderer and
   returns the images, their PNG paths, the model size in mm and any problems.
 - `check_print` - checks a scene for 3D printing: overhangs that need support and walls thinner than a minimum,
@@ -50,6 +51,29 @@ Tools:
 
 Scenes can be given as a file path or as JSON text. The server's instructions describe the scene format.
 
+## Colours
+
+Write colours as a colour picker shows them. A scene file, `sculpt_part`'s `color` and colour keys of `set_keys` take:
+
+- `"#ff8800"` (or `"#f80"`): sRGB hex.
+- `{"srgb": [255, 136, 0]}` in a scene file, `"srgb:255,136,0"` in a tool option: sRGB numbers, 0..255. When no
+  number is above 1 they are read as 0..1 (`[1, 0.53, 0]`).
+- `[0.6, 0.25, 0.03]` in a scene file, `"0.6,0.25,0.03"` or `"linear:0.6,0.25,0.03"` in a tool option: linear RGB
+  0..1. This is how the editor saves colours, so every existing scene keeps its look. The same numbers look much
+  lighter than in a colour picker: this "orange" shows as a pale yellow (#cb8930).
+
+Scene files keep storing linear numbers: a colour given as hex is converted when the scene is read and saved as
+numbers the next time a tool or the editor writes the file. `validate_scene`, `list_nodes` (`default_hex`) and
+`sculpt_part` (`paint_color`) show colours as hex too.
+
+## Undo
+
+Every tool that overwrites a scene file (`sculpt_part`, `set_keys`, `set_surface_map`, `add_decal`, `edit_decal`,
+`add_shadowbox`, `auto_skeleton`, `add_curve_tube`, `repeat_along_curve`) first copies the old file into a
+`.isoform-history` folder next to it. The last 10 versions are kept, per scene file. `undo_scene` puts the newest one
+back (`steps` for more than one) and keeps the file it replaced there as `<name>.undone`. The editor does not use
+this folder; it has its own undo.
+
 ## Setup
 
 1. Build the program: `python tools/build.py` (it builds `isoform_cli` next to the editor).
@@ -69,7 +93,7 @@ Set the `ISOFORM_CLI` environment variable to use another one.
     isoform_cli nodes [--json]
     isoform_cli validate <scene> [--json]
     isoform_cli sculpt <scene> --part <id> --out <scene> [--brush standard] [--stroke "x,y,z;x,y,z"] [--drag x,y,z]
-                [--radius 5] [--strength 0.5] [--falloff smooth] [--invert] [--symmetry xyz] [--resolution mm] [--json]
+                [--radius 5] [--strength 0.5] [--falloff smooth] [--invert] [--symmetry xyz] [--resolution mm] [--color "#ff8800"] [--json]
     isoform_cli shadowbox [<scene>] --out <scene> [--front "x,z,r;..."] [--side "y,z,r;..."] [--top "x,y,r;..."]
                 [--at x,y,z] [--json]
     isoform_cli auto-skeleton <scene> --part <id> --out <scene> [--resolution mm] [--max-balls 128] [--json]
@@ -77,6 +101,7 @@ Set the `ISOFORM_CLI` environment variable to use another one.
                 [--spacing 1] [--smoothing 2] [--subtract] [--json]
     isoform_cli key <scene> --out <scene> [--part <id> --target position --key 0:0,0,0 --key 2:0,0,40] [--interpolation smooth]
                 [--clear] [--duration 2] [--loop on|off] [--json]
+    isoform_cli undo <scene> [--steps 1] [--list] [--json]
     isoform_cli shadertoy <scene> --out <file.glsl> [--camera-target x,y,z] [--camera-distance mm] [--yaw 35] [--pitch 25] [--json]
 
 `isoform_cli --help` lists every command and option.

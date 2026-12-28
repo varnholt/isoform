@@ -68,21 +68,10 @@ struct BinaryBuilder
    }
 };
 
-bool writeFile(const std::filesystem::path& path, const std::vector<std::uint8_t>& bytes, std::string& error)
-{
-   std::ofstream file(path, std::ios::binary);
-   file.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-   file.close();
-   if (!file)
-   {
-      error = "could not write " + path.string();
-      return false;
-   }
-   return true;
-}
-}  // namespace
+constexpr std::size_t accessors_per_mesh = 5;  // position, normal, tangent, texture coordinate, index
 
-bool writeGlb(const std::filesystem::path& path, const UvMesh& mesh, const BakedMaps& maps, const std::string& name, std::string& error)
+// adds the mesh's vertex data to the buffer and describes it in \p accessors_per_mesh accessors
+void addMesh(const UvMesh& mesh, BinaryBuilder& bin, std::ostringstream& accessors)
 {
    const auto normals = vertexNormals(mesh);
    const auto tangents = vertexTangents(mesh, normals);
@@ -102,13 +91,100 @@ bool writeGlb(const std::filesystem::path& path, const UvMesh& mesh, const Baked
       gl_tangents[i] = glm::vec4(toGltf(glm::vec3(tangents[i])), tangents[i].w);
       uvs[i] = glm::vec2(mesh.uvs[i].x, 1.0f - mesh.uvs[i].y);  // glTF's v runs down the image
    }
-
-   BinaryBuilder bin;
    const auto position_view = bin.add(positions.data(), count * sizeof(glm::vec3), gl_array_buffer);
    const auto normal_view = bin.add(gl_normals.data(), count * sizeof(glm::vec3), gl_array_buffer);
    const auto tangent_view = bin.add(gl_tangents.data(), count * sizeof(glm::vec4), gl_array_buffer);
    const auto uv_view = bin.add(uvs.data(), count * sizeof(glm::vec2), gl_array_buffer);
    const auto index_view = bin.add(mesh.indices.data(), mesh.indices.size() * sizeof(std::uint32_t), gl_element_array_buffer);
+   const auto describe = [&accessors](int view, int component, std::size_t elements, const char* type) -> std::ostringstream&
+   {
+      accessors << "{\"bufferView\":" << view << ",\"componentType\":" << component << ",\"count\":" << elements << ",\"type\":\"" << type
+                << "\"";
+      return accessors;
+   };
+   describe(position_view, gl_float, count, "VEC3")
+      << ",\"min\":[" << low.x << "," << low.y << "," << low.z << "],\"max\":[" << high.x << "," << high.y << "," << high.z << "]},";
+   describe(normal_view, gl_float, count, "VEC3") << "},";
+   describe(tangent_view, gl_float, count, "VEC4") << "},";
+   describe(uv_view, gl_float, count, "VEC2") << "},";
+   describe(index_view, gl_unsigned_int, mesh.indices.size(), "SCALAR") << "}";
+}
+
+bool writeFile(const std::filesystem::path& path, const std::vector<std::uint8_t>& bytes, std::string& error)
+{
+   std::ofstream file(path, std::ios::binary);
+   file.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+   file.close();
+   if (!file)
+   {
+      error = "could not write " + path.string();
+      return false;
+   }
+   return true;
+}
+}  // namespace
+
+std::vector<AssetObject> splitObjects(const UvMesh& mesh, std::span<const JoinedObject> joined)
+{
+   std::vector<AssetObject> objects;
+   std::vector<std::uint32_t> object_of_source;
+   for (const auto& object : joined)
+   {
+      object_of_source.insert(object_of_source.end(), object.vertex_count, static_cast<std::uint32_t>(objects.size()));
+      objects.push_back({object.name, {}});
+   }
+   std::vector<std::uint32_t> local(mesh.positions.size());
+   for (std::size_t v = 0; v < mesh.positions.size(); ++v)
+   {
+      auto& target = objects[object_of_source.at(mesh.source_index[v])].mesh;
+      local[v] = static_cast<std::uint32_t>(target.positions.size());
+      target.positions.push_back(mesh.positions[v]);
+      target.uvs.push_back(mesh.uvs[v]);
+      target.source_index.push_back(mesh.source_index[v]);
+   }
+   for (std::size_t t = 0; t < mesh.chart.size(); ++t)
+   {
+      auto& target = objects[object_of_source.at(mesh.source_index[mesh.indices[3 * t]])].mesh;
+      for (std::size_t corner = 0; corner < 3; ++corner)
+      {
+         target.indices.push_back(local[mesh.indices[3 * t + corner]]);
+      }
+      target.chart.push_back(mesh.chart[t]);
+   }
+   std::erase_if(objects, [](const AssetObject& object) { return object.mesh.indices.empty(); });
+   for (auto& object : objects)
+   {
+      object.mesh.chart_count = mesh.chart_count;
+   }
+   return objects;
+}
+
+bool writeGlb(
+   const std::filesystem::path& path,
+   std::span<const AssetObject> objects,
+   const BakedMaps& maps,
+   const std::string& name,
+   std::string& error
+)
+{
+   BinaryBuilder bin;
+   std::ostringstream nodes;
+   std::ostringstream node_indices;
+   std::ostringstream meshes;
+   std::ostringstream accessors;
+   for (std::size_t i = 0; i < objects.size(); ++i)
+   {
+      const auto* separator = (i > 0) ? "," : "";
+      const auto object_name = escaped(objects[i].name);
+      node_indices << separator << i;
+      nodes << separator << "{\"mesh\":" << i << ",\"name\":\"" << object_name << "\"}";
+      const auto first = accessors_per_mesh * i;
+      meshes << separator << "{\"name\":\"" << object_name << "\",\"primitives\":[{\"attributes\":{\"POSITION\":" << first
+             << ",\"NORMAL\":" << first + 1 << ",\"TANGENT\":" << first + 2 << ",\"TEXCOORD_0\":" << first + 3
+             << "},\"indices\":" << first + 4 << ",\"material\":0}]}";
+      accessors << separator;
+      addMesh(objects[i].mesh, bin, accessors);
+   }
    int image_views[3];
    const BakedImage* images[3] = {&maps.color, &maps.normal, &maps.occlusion};
    // encoding a large map takes seconds; the maps are independent, so they encode side by side
@@ -126,10 +202,8 @@ bool writeGlb(const std::filesystem::path& path, const UvMesh& mesh, const Baked
    std::ostringstream j;
    // One JSON document, laid out by hand so the keys line up.
    // clang-format off
-   j << "{\"asset\":{\"version\":\"2.0\",\"generator\":\"Isoform\"},\"scene\":0,\"scenes\":[{\"nodes\":[0]}],"
-     << "\"nodes\":[{\"mesh\":0,\"name\":\"" << escaped(name) << "\"}],"
-     << "\"meshes\":[{\"name\":\"" << escaped(name) << "\",\"primitives\":[{\"attributes\":{\"POSITION\":0,\"NORMAL\":1,"
-     << "\"TANGENT\":2,\"TEXCOORD_0\":3},\"indices\":4,\"material\":0}]}],"
+   j << "{\"asset\":{\"version\":\"2.0\",\"generator\":\"Isoform\"},\"scene\":0,\"scenes\":[{\"nodes\":[" << node_indices.str() << "]}],"
+     << "\"nodes\":[" << nodes.str() << "],\"meshes\":[" << meshes.str() << "],"
      << "\"materials\":[{\"name\":\"" << escaped(name) << "\",\"pbrMetallicRoughness\":{\"baseColorTexture\":{\"index\":0},"
      << "\"metallicRoughnessTexture\":{\"index\":2},\"metallicFactor\":1,\"roughnessFactor\":1},"
      << "\"normalTexture\":{\"index\":1},\"occlusionTexture\":{\"index\":2}}],"
@@ -140,14 +214,7 @@ bool writeGlb(const std::filesystem::path& path, const UvMesh& mesh, const Baked
    {
       j << (i ? "," : "") << "{\"bufferView\":" << image_views[i] << ",\"mimeType\":\"image/png\"}";
    }
-   j << "],\"accessors\":["
-     << "{\"bufferView\":" << position_view << ",\"componentType\":" << gl_float << ",\"count\":" << count << ",\"type\":\"VEC3\",\"min\":["
-     << low.x << "," << low.y << "," << low.z << "],\"max\":[" << high.x << "," << high.y << "," << high.z << "]},"
-     << "{\"bufferView\":" << normal_view << ",\"componentType\":" << gl_float << ",\"count\":" << count << ",\"type\":\"VEC3\"},"
-     << "{\"bufferView\":" << tangent_view << ",\"componentType\":" << gl_float << ",\"count\":" << count << ",\"type\":\"VEC4\"},"
-     << "{\"bufferView\":" << uv_view << ",\"componentType\":" << gl_float << ",\"count\":" << count << ",\"type\":\"VEC2\"},"
-     << "{\"bufferView\":" << index_view << ",\"componentType\":" << gl_unsigned_int << ",\"count\":" << mesh.indices.size()
-     << ",\"type\":\"SCALAR\"}],"
+   j << "],\"accessors\":[" << accessors.str() << "],"
      << "\"bufferViews\":[" << bin.views.str() << "],\"buffers\":[{\"byteLength\":" << bin.bytes.size() << "}]}";
    // clang-format on
    auto json = j.str();
@@ -198,13 +265,7 @@ bool writeCurvaturePng(const std::filesystem::path& path, const BakedMaps& maps,
    return writeFile(path.parent_path() / (path.stem().string() + "_curvature.png"), encodePng(maps.curvature), error);
 }
 
-bool writeObjWithMaps(
-   const std::filesystem::path& path,
-   const UvMesh& mesh,
-   const BakedMaps& maps,
-   const std::string& name,
-   std::string& error
-)
+bool writeObjWithMaps(const std::filesystem::path& path, std::span<const AssetObject> objects, const BakedMaps& maps, std::string& error)
 {
    if (!writeMapPngs(path, maps, error))
    {
@@ -221,7 +282,15 @@ bool writeObjWithMaps(
    mtl.close();
    std::ofstream obj(path);
    obj << "mtllib " << mtl_path.filename().string() << "\n";
-   if (!mtl || !writeUvObj(obj, mesh, name, stem) || !(obj.close(), obj))
+   bool written = static_cast<bool>(mtl);
+   std::size_t vertices = 0;
+   for (const auto& object : objects)
+   {
+      written = written && writeUvObj(obj, object.mesh, object.name, stem, vertices);
+      vertices += object.mesh.positions.size();
+   }
+   obj.close();
+   if (!written || !obj)
    {
       error = "could not write " + path.string();
       return false;
