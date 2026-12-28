@@ -11,6 +11,7 @@
 
 #include "asset/assetwriter.h"
 #include "check.h"
+#include "core/uniquenames.h"
 
 namespace
 {
@@ -74,7 +75,8 @@ TEST_CASE(glbOfABallIsAValidGltfFile)
    }
    const BakedMaps maps{grey(128), grey(128), grey(128), grey(128), 0};
    const auto path = std::filesystem::temp_directory_path() / "isoform_test_ball.glb";
-   CHECK(writeGlb(path, *mesh, maps, "ball \"one\"", error));
+   const std::vector<AssetObject> objects{{"ball \"one\"", *mesh}};
+   CHECK(writeGlb(path, objects, maps, "ball \"one\"", error));
 
    std::ifstream file(path, std::ios::binary);
    const std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
@@ -129,5 +131,50 @@ TEST_CASE(glbOfABallIsAValidGltfFile)
       const auto& view = document["bufferViews"][image["bufferView"].get<std::size_t>()];
       const auto start = bin_offset + 8 + view.value("byteOffset", std::size_t{0});
       CHECK(bytes[start] == 0x89 && bytes[start + 1] == 'P' && bytes[start + 2] == 'N' && bytes[start + 3] == 'G');
+   }
+}
+
+// Two objects unwrapped into one texture come apart again: each keeps its own faces and name, and nothing is lost.
+TEST_CASE(objectsSharingATextureAreWrittenAsSeparateMeshes)
+{
+   const auto one = ball();
+   auto joined = one;
+   const auto offset = static_cast<uint32_t>(one.positions.size());
+   for (const auto& position : one.positions)
+   {
+      joined.positions.push_back(position + glm::vec3(50.f, 0.f, 0.f));
+   }
+   for (const auto index : one.indices)
+   {
+      joined.indices.push_back(index + offset);
+   }
+   std::string error;
+   const auto unwrapped = unwrapUvs(joined, UvUnwrapOptions{.resolution = 128}, error);
+   CHECK(unwrapped.has_value());
+   if (!unwrapped)
+   {
+      return;
+   }
+   UniqueNames names;
+   const std::vector<JoinedObject> places{{names.take("Ball"), offset}, {names.take("Ball"), offset}};
+   const auto objects = splitObjects(*unwrapped, places);
+   CHECK(objects.size() == 2);
+   if (objects.size() != 2)
+   {
+      return;
+   }
+   CHECK(objects[0].name == "Ball");
+   CHECK(objects[1].name == "Ball 2");
+   CHECK(objects[0].mesh.positions.size() + objects[1].mesh.positions.size() == unwrapped->positions.size());
+   for (std::size_t i = 0; i < 2; ++i)
+   {
+      const auto& mesh = objects[i].mesh;
+      CHECK(mesh.indices.size() == one.indices.size());
+      bool in_place = true;
+      for (const auto index : mesh.indices)
+      {
+         in_place = in_place && (index < mesh.positions.size()) && ((mesh.positions[index].x > 25.f) == (i == 1));
+      }
+      CHECK(in_place);
    }
 }

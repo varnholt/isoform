@@ -671,7 +671,9 @@ def export_asset(
     ambient occlusion / roughness / metallic in one image (R, G, B, as glTF reads them), and a curvature map (mid grey
     flat, lighter convex, darker concave). out_path ending in .glb writes one binary glTF 2.0 file (metres, Y up,
     textures embedded) with <name>_curvature.png next to it; .obj writes OBJ + MTL + four PNGs next to it
-    (millimetres, Z up). cell_size is the retopology sampling in mm: raise it for large parts. out_path defaults
+    (millimetres, Z up). The file holds one mesh per object, named like the scene's objects (a repeated name gets a
+    number) and all sharing one texture; the result lists them as "objects". Set separate_pieces to keep the shapes a
+    group unites apart; without it a group is one object. cell_size is the retopology sampling in mm: raise it for large parts. out_path defaults
     to a temporary .glb. Returns the path, triangle, vertex and chart counts and the seconds taken.
 
     auto_unwrap lays the texture out like a hand unwrap: one chart per part (Skeleton limbs, body, head, each

@@ -1,6 +1,6 @@
 #include "asset/uvobjwriter.h"
 
-bool writeUvObj(std::ostream& out, const UvMesh& mesh, const std::string& name, const std::string& material)
+bool writeUvObj(std::ostream& out, const UvMesh& mesh, const std::string& name, const std::string& material, size_t vertices_before)
 {
    out << "o " << (name.empty() ? std::string("asset") : name) << "\n";
    for (const auto& position : mesh.positions)
@@ -20,7 +20,7 @@ bool writeUvObj(std::ostream& out, const UvMesh& mesh, const std::string& name, 
       out << "f";
       for (size_t k = 0; k < 3; ++k)
       {
-         const auto index = mesh.indices[i + k] + 1;
+         const auto index = vertices_before + mesh.indices[i + k] + 1;
          out << " " << index << "/" << index;
       }
       out << "\n";
