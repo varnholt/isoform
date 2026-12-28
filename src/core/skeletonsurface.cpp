@@ -4,6 +4,7 @@
 #include <cmath>
 #include <glm/geometric.hpp>
 #include <glm/gtc/constants.hpp>
+#include <optional>
 #include <utility>
 
 namespace skeleton
@@ -112,6 +113,25 @@ std::vector<Part> partsOf(const std::vector<SkeletonBall>& balls, std::vector<bo
    std::vector<Part> parts;
    // (where a part hangs from, its first ball after that)
    std::vector<std::pair<int, int>> pending;
+   // from a to b, or none where both balls stand at the same place (a ball placed twice)
+   const auto direction = [](const glm::vec3& a, const glm::vec3& b) -> std::optional<glm::vec3>
+   {
+      const glm::vec3 offset = b - a;
+      const float length = glm::length(offset);
+      return (length > 1e-6f) ? std::optional<glm::vec3>(offset / length) : std::nullopt;
+   };
+   // the way the chain comes into its last ball, from the nearest earlier ball at another place; none for a chain of one
+   const auto incomingDirection = [&](const std::vector<int>& chain) -> std::optional<glm::vec3>
+   {
+      for (auto it = chain.rbegin() + 1; (chain.size() > 1) && (it != chain.rend()); ++it)
+      {
+         if (const auto way = direction(position(*it), position(chain.back())))
+         {
+            return way;
+         }
+      }
+      return std::nullopt;
+   };
    const auto follow = [&](std::vector<int> chain)
    {
       while (true)
@@ -134,18 +154,17 @@ std::vector<Part> partsOf(const std::vector<SkeletonBall>& balls, std::vector<bo
          {
             next = candidates.front();
          }
-         else if (chain.size() == 1)
+         else if (const auto incoming = incomingDirection(chain); !incoming)
          {
             next = largestOf(candidates);
          }
          else
          {
-            const glm::vec3 incoming = glm::normalize(position(last) - position(chain[chain.size() - 2]));
             float straightest = carry_on_cosine;
             float runner_up = -1.0f;
             for (const int child : candidates)
             {
-               const float cosine = glm::dot(incoming, glm::normalize(position(child) - position(last)));
+               const float cosine = glm::dot(*incoming, direction(position(last), position(child)).value_or(*incoming));
                if (cosine > straightest)
                {
                   runner_up = straightest;

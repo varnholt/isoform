@@ -197,6 +197,25 @@ TEST_CASE(relaxed_charts_have_no_triangle_turned_over)
    CHECK(turned_over == 0);
 }
 
+TEST_CASE(relaxing_survives_a_corner_of_only_flat_triangles)
+{
+   // a square laid out mirrored, plus a corner on its diagonal that only touches a triangle without area: that corner
+   // must not stop the whole chart from relaxing out of its mirrored start
+   const std::vector<glm::vec3> positions{{0.5f, 0.5f, 0}, {0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}};
+   const std::vector<std::uint32_t> triangles{1, 3, 0, 1, 2, 3, 1, 3, 4};
+   std::vector<glm::vec2> uvs;
+   for (const auto& p : positions)
+   {
+      uvs.emplace_back(-p.x, p.y);
+   }
+   relaxAsRigidAsPossible(positions, triangles, uvs, 10);
+   for (std::size_t t = 1; t < 3; ++t)
+   {
+      const glm::vec2 a = uvs[triangles[3 * t]], b = uvs[triangles[3 * t + 1]], c = uvs[triangles[3 * t + 2]];
+      CHECK(((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)) > 0.0f);
+   }
+}
+
 TEST_CASE(flat_chart_packs_into_the_texture)
 {
    // three points on a line: a chart with a length but no area
