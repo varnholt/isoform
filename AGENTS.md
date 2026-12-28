@@ -18,6 +18,10 @@ Notes for AI coding tools that work in this repository.
   change one.
 - Run `python tools/build.py --target core_tests --test` and
   `python tools/check_glsl.py` before you push.
+- After changing an interactive tool (sculpting, drag creation, curve tools, Fix surface, gizmo drags,
+  retopology), run `python tools/check_editor_tools.py`. It plays one scripted stroke per tool in the
+  editor and checks that it exits cleanly and changes the picture. It needs a GPU, so it is a local
+  check and not part of CI; a full run takes a few minutes.
 
 ## Pull requests
 

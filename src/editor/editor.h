@@ -69,6 +69,9 @@ public:
 
    /// \brief starts a viewport tool and plays mouse steps to it, for checks without a person at the screen.
    /// \param create_type_id the shape the drag-creation tool places, may be empty
+   /// \brief opens the Retopology panel and generates the primary selection's mesh, as pressing Generate does.
+   void generateRetopology();
+
    void playTool(const std::string& tool_id, const std::string& create_type_id, std::vector<ScriptedMouse> steps);
 
    /// \brief writes settings.json next to the program.

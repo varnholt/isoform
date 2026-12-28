@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <glm/glm.hpp>
+#include <utility>
 #include "editor/filedialog.h"
 #ifdef HAVE_ASSET_MODULE
 #include "asset/assetexport.h"
@@ -386,7 +387,7 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
             _result = {};
             _status.clear();
          }
-         if (ImGui::Button("Generate"))
+         if (ImGui::Button("Generate") || std::exchange(_generate_requested, false))
          {
             start(context, sampler);
          }

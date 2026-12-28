@@ -141,6 +141,12 @@ void Editor::initialize(GLFWwindow* window)
    updateTitle();
 }
 
+void Editor::generateRetopology()
+{
+   _context.show_retopology = true;
+   _retopology.requestGenerate();
+}
+
 void Editor::playTool(const std::string& tool_id, const std::string& create_type_id, std::vector<ScriptedMouse> steps)
 {
    _context.active_tool = tool_id;

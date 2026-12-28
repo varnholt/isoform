@@ -137,6 +137,7 @@ Snapshot::Snapshot()
    std::stringstream stream(names);
    for (std::string name; std::getline(stream, name, ',');)
    {
+      _retopology = _retopology || (name == "retopology");
       const auto it = known.find(name);
       if (it != known.end())
       {
@@ -153,6 +154,11 @@ bool Snapshot::isActive() const
 const std::vector<Command>& Snapshot::commands() const
 {
    return _commands;
+}
+
+bool Snapshot::generatesRetopology() const
+{
+   return _retopology;
 }
 
 const std::string& Snapshot::tool() const

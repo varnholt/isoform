@@ -14,6 +14,9 @@ constexpr double min_cotangent = 1e-3;
 constexpr double max_cotangent = 1e3;
 // how strongly one corner of each piece is held where it is, so the chart cannot drift (the system is otherwise singular)
 constexpr double pin_weight = 1e8;
+// every corner is held at its start this weakly, far below any edge's weight: a corner that touches only triangles
+// without area (no edge weight at all) then stays where it is instead of making the whole chart's solve fail
+constexpr double start_weight = 1e-8;
 // an untangled corner moves until each of its triangles has at least this share of its true area, or as close to it as
 // it can get
 constexpr double min_area_share = 0.1;
@@ -298,6 +301,11 @@ void relaxAsRigidAsPossible(
    {
       piece[static_cast<std::size_t>(root(static_cast<int>(triangles[i])))] = root(static_cast<int>(triangles[(i / 3) * 3 + (i + 1) % 3]));
    }
+   for (Eigen::Index v = 0; v < count; ++v)
+   {
+      entries.emplace_back(static_cast<int>(v), static_cast<int>(v), start_weight);
+   }
+   const std::vector<glm::vec2> start = uvs;
    std::vector<std::size_t> pinned;
    for (std::size_t v = 0; v < piece.size(); ++v)
    {
@@ -324,8 +332,11 @@ void relaxAsRigidAsPossible(
    std::vector<glm::dvec2> relaxed(uvs.begin(), uvs.end());
    for (int iteration = 0; iteration < iterations; ++iteration)
    {
-      right_x.setZero();
-      right_y.setZero();
+      for (Eigen::Index v = 0; v < count; ++v)
+      {
+         right_x[v] = start_weight * start[static_cast<std::size_t>(v)].x;
+         right_y[v] = start_weight * start[static_cast<std::size_t>(v)].y;
+      }
       for (std::size_t i = 0; i < pinned.size(); ++i)
       {
          right_x[static_cast<Eigen::Index>(pinned[i])] = pin_weight * held[i].x;

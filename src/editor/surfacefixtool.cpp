@@ -179,18 +179,26 @@ private:
    {
       const Gesture gesture = _gesture;
       _gesture = Gesture::None;
-      SurfacePartFix* fix = pressedFix(context);
-      if ((gesture != Gesture::SetStartOrDirection) || (fix == nullptr))
+      if (gesture != Gesture::SetStartOrDirection)
       {
          return;
       }
+      // the part's fix is only made when the gesture changes it, so a click that leaves the rows as they are adds no
+      // empty entry to the Surface Map
+      const auto flip = [&](bool SurfacePartFix::*setting)
+      {
+         if (SurfacePartFix* fix = pressedFix(context))
+         {
+            fix->*setting = !(fix->*setting);
+            context.document.touch();
+         }
+      };
       if (!_dragged)
       {
          // a click: the rows start at the end nearest it
          if (_press.along > 0.5f * _press.part_length)
          {
-            fix->from_other_end = !fix->from_other_end;
-            context.document.touch();
+            flip(&SurfacePartFix::from_other_end);
          }
          return;
       }
@@ -206,15 +214,13 @@ private:
          // along the part: the rows follow the drag from its start to its end
          if (along_mm < 0.0f)
          {
-            fix->from_other_end = !fix->from_other_end;
-            context.document.touch();
+            flip(&SurfacePartFix::from_other_end);
          }
          return;
       }
       if (around_mm < 0.0f)
       {
-         fix->reversed = !fix->reversed;
-         context.document.touch();
+         flip(&SurfacePartFix::reversed);
       }
    }
 

@@ -158,3 +158,14 @@ TEST_CASE(skeletonSurfaceMirrorsLeftAndRightLimbs)
    const glm::vec3 hand_tip = balls[2].position + 7.0f * glm::normalize(balls[2].position - balls[1].position);
    CHECK(skeleton::surfaceCoordinates(balls, hand_tip).along < 0.5f);  // it starts at the hand
 }
+
+TEST_CASE(skeletonSurfacePartRunsOnPastTwoBallsAtTheSamePlace)
+{
+   // a ball placed twice at the same spot (a doubled click) must not end the part there: the straight limb carries on
+   const std::vector<SkeletonBall> balls = {
+      {{0, 0, 0}, 10, -1}, {{0, 0, 30}, 10, 0}, {{0, 0, 30}, 10, 1}, {{0, 0, 60}, 8, 2}, {{25, 0, 35}, 5, 2}
+   };
+   const int start = skeleton::surfaceCoordinates(balls, {0, -10, 10}).part;
+   CHECK(skeleton::surfaceCoordinates(balls, {0, -8, 50}).part == start);
+   CHECK(skeleton::surfaceCoordinates(balls, {22, -5, 34}).part != start);
+}
