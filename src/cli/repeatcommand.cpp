@@ -1,5 +1,7 @@
 #include "cli/repeatcommand.h"
 
+#include "cli/commandhelpers.h"
+
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
@@ -90,7 +92,7 @@ int runRepeatAlong(const RepeatRequest& request, const NodeLibrary& library)
       std::fprintf(stderr, "the stroke has no length\n");
       return exit_problems;
    }
-   if (!saveScene(request.out, scene, library, error))
+   if (!saveToolScene(request.out, scene, library, error))
    {
       std::fprintf(stderr, "%s\n", error.c_str());
       return exit_problems;

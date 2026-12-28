@@ -4,7 +4,7 @@ Quads are teal, triangles amber, polygon edges dark; stored quad diagonals stay 
 editor's overlay. The views use fixed cameras in model coordinates, so two exports of the same
 model are always shown from exactly the same place.
 
-    python tools/retopology_views.py deck.obj --out views/before --object 1_Steam_Deck
+    python tools/retopology_views.py deck.obj --out views/before --object "Steam Deck"
 
 The fixed views frame the Steam Deck example. For any other model pass --fit: the views then look at the
 model's bounding box from the top, front, side and at an angle, plus a close-up of the top centre.
@@ -70,7 +70,8 @@ def camera(yaw, pitch):
     return right, up, toward
 
 
-def render(positions, polygons, view, width, views=VIEWS):
+def render(positions, polygons, view, width, views=VIEWS, marks=()):
+    """marks: (vertex index, colour) dots drawn on top where the vertex is visible, such as poles"""
     yaw, pitch, centre, extent = views[view]
     right, up, toward = camera(yaw, pitch)
     height = width * 3 // 4
@@ -120,7 +121,24 @@ def render(positions, polygons, view, width, views=VIEWS):
             pixels = colour[lo[1] : hi[1] + 1, lo[0] : hi[0] + 1]
             pixels[visible] = fill.astype(np.uint8)
             pixels[visible & edge] = (12, 23, 31)
+    draw_marks(colour, depth, screen, marks, tolerance=0.01 * extent)
     return Image.fromarray(colour)
+
+
+def draw_marks(colour, depth, screen, marks, tolerance, radius=4):
+    height, width = depth.shape
+    ys, xs = np.mgrid[-radius : radius + 1, -radius : radius + 1]
+    disc = xs**2 + ys**2 <= radius**2
+    for vertex, rgb in marks:
+        x, y, z = screen[vertex]
+        column, row = int(x), int(y)
+        if not ((radius <= column < width - radius) and (radius <= row < height - radius)):
+            continue
+        # hidden behind other faces: the nearest surface at that pixel is clearly in front of the vertex
+        if depth[row, column] > z + tolerance:
+            continue
+        window = colour[row - radius : row + radius + 1, column - radius : column + radius + 1]
+        window[disc] = rgb
 
 
 def main():

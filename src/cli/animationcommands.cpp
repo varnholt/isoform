@@ -5,6 +5,7 @@
 #include <glm/geometric.hpp>
 
 #include "core/animation.h"
+#include "core/colortext.h"
 #include "core/samplingregion.h"
 #include "core/scene.h"
 #include "core/shadertoyexport.h"
@@ -93,12 +94,21 @@ std::string applyKeyRequest(Scene& scene, const NodeLibrary& library, const KeyR
    {
       const auto colon = text.find(':');
       const auto time = (colon == std::string::npos) ? std::nullopt : numberList(text.substr(0, colon));
-      const auto value = (colon == std::string::npos) ? std::nullopt : numberList(text.substr(colon + 1));
+      auto value = (colon == std::string::npos) ? std::nullopt : numberList(text.substr(colon + 1));
+      if (!value && (colon != std::string::npos) && (components == 3))
+      {
+         // a colour key may be written as in a colour picker: "1:#ff8800", "1:srgb:255,136,0" or "1:linear:0.6,0.2,0"
+         if (const auto color = colortext::parseColor(text.substr(colon + 1)))
+         {
+            value = std::vector<float>{color->r, color->g, color->b};
+         }
+      }
       if (!time || (time->size() != 1) || ((*time)[0] < 0.0f) || !value ||
           ((value->size() != 1) && (value->size() != static_cast<std::size_t>(components))))
       {
          return "a key is time:value with " + std::to_string(components) +
-                " number(s), e.g. 1.5:" + ((components == 1) ? std::string("20") : std::string("0,10,20")) + "; got \"" + text + "\"";
+                " number(s), e.g. 1.5:" + ((components == 1) ? std::string("20") : std::string("0,10,20 (a colour also 1.5:#ff8800)")) +
+                "; got \"" + text + "\"";
       }
       glm::vec3 key(0.0f);
       for (int i = 0; i < components; ++i)

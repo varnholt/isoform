@@ -12,6 +12,8 @@ bool checkMaterialPreview(const CheckContext& context);
 // samples a sphere's surface coordinates with and without a Surface Map part fix: the rows start at the other end, go
 // round the other way and the seam turns as the fix says
 bool checkSurfacePartFixes(const CheckContext& context);
+// samples the colour of a sphere with a red decal as the asset export bakes it: the sticker shows red, nothing is black
+bool checkDecalBake(const CheckContext& context);
 }  // namespace gpucheck
 
 #endif  // GPU_CHECKS_MATERIALCHECKS_H

@@ -18,13 +18,10 @@ the budget sets the quad size: about half the budget in quads, so details
 smaller than one quad are smoothed over. A whole Game Boy at 8,000 triangles
 takes about a second. Where the quad lattice leaves a gap or a squashed face,
 only that spot is opened a little wider and closed again with a few faces; the
-quads everywhere else stay. Neighbouring triangles are joined into quads, and
-a lone triangle is moved across a short row of quads to meet another one, as
-long as the quads keep their shape. On a rough surface such as a noise rock,
-where the lattice turns too often to stay quads, a lattice with a quarter of
-the quads is split into four quads each instead, when that keeps as close to
-the surface. If a surface still cannot be closed, the panel says so and makes
-no mesh; it does not fall back to reducing the sampled triangles. The older
+quads everywhere else stay. Two neighbouring triangles are joined into a quad
+where that quad is close to a flat square. If a surface still cannot be
+closed, the panel says so and makes no mesh; it does not fall back to reducing
+the sampled triangles. The older
 methods (Fast, Shape Aware, Adaptive) reduce the sampled triangles and pair
 them into quads where they can, leaving a mix of quads and triangles.
 
@@ -131,6 +128,111 @@ Use the first two rows and basic validity checks tonight. Add the remaining chec
 before enabling export. Measure face quality separately on flat and curved regions.
 Report sampled errors as estimates. A low error against a coarse grid can hide a
 missing hole, so compare against analytic fixtures or a finer independent reference.
+
+## Quad flow score
+
+`tools/quad_flow_score.py` exports one part of every example with Quad Remesh at the default
+settings (the mesh a game asset gets before Auto Unwrap) and scores it against the part's true
+surface. The true surface is the scene's own Shadertoy export, with only that part visible and in
+its rest pose, evaluated on the GPU. The proof models are the crochet bear
+(examples/skeleton_bear.isoform) and the Game Boy SP.
+
+Exports keep one mesh per object, as real exports do (Separate pieces). Each object is scored on
+its own, against the true surface of that piece alone, so an eye is not judged by the body that
+buries half of it. The model total adds up the counts, takes the largest of the maxima and weighs
+shares and means by surface area. `--merged` scores one merged mesh instead.
+
+Real quality shows when polygons are scarce, so every model is also scored at low budgets: by
+default 1,500 and 3,000 runtime triangles for the whole exported model, shared by its objects
+(`--budgets` sets others, `default` is the CLI's own default). The full run takes a while; the
+noise rock alone takes minutes at the default budget. For the proof models it also writes
+wireframe pictures with the poles marked (red: five or more edges, blue: three) to
+build/quad_score/pictures.
+
+    python tools/quad_flow_score.py                  every example, default and low budgets
+    python tools/quad_flow_score.py --check          proof models only, about 20 s
+    python tools/quad_flow_score.py --write-baseline record the proof models as the new baseline
+
+### Comparing two builds
+
+Proof pictures for every quad change come from the compare mode at low budgets. It runs two
+builds on the same models (the bear, the Game Boy, the toy plane and the noise rock unless
+`--only` names others) and budgets (1,500 and 3,000 unless `--budgets` says otherwise):
+
+    python tools/quad_flow_score.py --compare <old isoform_cli> <new isoform_cli> --labels main,fix --out <folder>
+
+The folder gets:
+
+- compare.md: one table with a / b for every number of the model totals, `+` where b is better
+  and `-` where it is worse, then the same per object. An export that fails is marked as failed.
+- pictures/<model>_<budget>.png: a left, b right, from the same cameras, poles marked. The top
+  row shows the whole model, the bottom row a close-up of the busiest area (where poles and
+  triangles crowd most on either side), seen along the surface there.
+- compare.json with every number, and the exported OBJ files in a/ and b/.
+
+`--check` fails when a proof model got clearly worse than tools/quad_flow_baseline.json, for
+example 3 points less quad area, 4 degrees worse corners or 30 % more distance to the surface. The
+slack for each number is in the tool. When a change makes the proof models better, record the new
+baseline and update the table below.
+
+What the columns mean:
+
+- Quads and quad area: share of faces that are quads, by count and by surface area.
+- Poles: share of inner vertices with other than four edges. Poles curved/sharp counts those on
+  curved areas (the surface bends with a radius below a third of the model's size) or next to a
+  sharp edge (faces meet at more than the 40 degree crease angle). Poles on flat areas are fine.
+- Corner p95: the worst 5 % of quad corners are this many degrees away from 90 (skew).
+- Edge CV: how much edge lengths vary (standard deviation over mean). Parts with their own exact
+  rings, such as buttons, raise it on purpose.
+- Sharp followed: share of the true sharp edges (where the true surface turns by more than the
+  crease angle between two neighbouring faces) that run along an edge loop within 20 degrees.
+  The JSON also has how far those edges are from the surface and how often the loop continues.
+- Mean and max mm: distance of the mesh to the true surface, sampled at the vertices, one random
+  point in every face and every edge midpoint.
+- Sub2: the same after two levels of Catmull-Clark subdivision. Flipped is the share of the area
+  whose faces point away from the true surface. The JSON has level one and how far the normals
+  wander (lumps) as well.
+
+### Baseline, 28 December 2026
+
+main at 3c12aec, measured on Windows. Export times depend on the machine.
+
+| Case | Quads % | Quad area % | Poles % | Poles curved/sharp | Corner p95 deg | Edge CV | Sharp followed % | Mean mm | Max mm | Sub2 max mm | Sub2 flipped % | Export s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| animation_demo | 98 | 99 | 3 | 98 | 7.4 | 0.06 | - | 0.015 | 0.15 | 0.16 | 0.0 | 2.2 |
+| autobahn_tunnel | 100 | 100 | 1 | 18 | 3.6 | 0.04 | 100 | 9.441 | 65.00 | 84.50 | 1.5 | 3.2 |
+| decal_car | 100 | 100 | 1 | 14 | 3.2 | 0.04 | 100 | 9.254 | 65.01 | 84.50 | 1.3 | 2.9 |
+| gameboy_sp | 94 | 97 | 10 | 341 | 17.1 | 0.15 | 72 | 0.259 | 2.91 | 3.59 | 0.3 | 4.3 |
+| gameboy_sp_weld | 90 | 97 | 18 | 634 | 30.8 | 1.58 | 70 | 0.337 | 10.26 | 10.26 | 12.3 | 7.0 |
+| glass_demo | 100 | 100 | 5 | 8 | 17.0 | 1.57 | - | 0.023 | 0.07 | 0.15 | 0.0 | 1.5 |
+| light_orbit | 100 | 100 | 0 | 0 | 5.4 | 0.22 | - | 0.043 | 0.14 | 0.18 | 0.0 | 1.1 |
+| material_switches | 100 | 100 | 2 | 0 | 22.5 | 0.08 | - | 0.021 | 0.07 | 0.07 | 0.0 | 1.0 |
+| noise_demo (fell back) | 10 | 35 | 79 | 3162 | 45.9 | 0.86 | 26 | 0.030 | 0.39 | 0.49 | 0.1 | 193.7 |
+| outline_demo | 100 | 100 | 0 | 0 | 5.6 | 0.74 | - | 0.033 | 0.18 | 0.37 | 0.0 | 1.6 |
+| pokeball | 97 | 100 | 5 | 37 | 17.9 | 0.80 | 80 | 7.067 | 31.30 | 31.30 | 2.7 | 2.1 |
+| sample_scene | 97 | 99 | 4 | 115 | 10.1 | 0.08 | 95 | 0.118 | 0.92 | 0.80 | 0.0 | 1.4 |
+| sculpt_stone | 97 | 99 | 3 | 93 | 8.8 | 0.07 | - | - | - | - | - | 2.2 |
+| shadowbox_car | 97 | 99 | 4 | 89 | 10.9 | 0.08 | 97 | 0.036 | 0.54 | 0.60 | 0.0 | 2.6 |
+| skeleton_bear | 87 | 95 | 19 | 736 | 31.1 | 0.17 | 61 | 0.174 | 2.90 | 2.94 | 0.0 | 3.6 |
+| stage_light | 100 | 100 | 2 | 0 | 22.5 | 0.08 | - | 0.049 | 0.16 | 0.17 | 0.0 | 1.7 |
+| steam_deck | 98 | 99 | 10 | 335 | 25.8 | 2.26 | 52 | 0.386 | 5.00 | 5.66 | 24.3 | 3.3 |
+| toy_plane | 96 | 99 | 7 | 213 | 14.2 | 0.10 | 84 | 0.315 | 2.38 | 2.49 | 0.0 | 2.5 |
+
+Notes:
+
+- Bear: about one face in eight is a triangle, and nearly every pole sits on a curved area. The
+  poles do not gather where the limbs and ears join. Subdivision keeps the shape (2.94 mm worst,
+  almost nothing flips); the 2.9 mm worst case is at the snout.
+- Game Boy at the defaults: the buttons, D-pad and screen melt (#336), so the worst distance is
+  2.9 mm and about 230 poles sit next to sharp edges. gameboy_sp_weld is the same model with
+  Separate pieces and weld.
+- The sports car in decal_car and autobahn_tunnel comes out as a large box (620 mm wide) instead
+  of a car, so its distance is meaningless until that is fixed.
+- Poke Ball, Steam Deck and Game Boy with weld are made of separate pieces. Faces where pieces
+  touch or sit inside each other count as off the surface and as flipped, so compare those rows
+  only with themselves.
+- noise_demo falls back to reducing the sampled surface after three minutes (#335).
+- sculpt_stone has no true surface: the Shadertoy export leaves out sculpt volumes.
 
 ## First baseline — 21 December 2026
 

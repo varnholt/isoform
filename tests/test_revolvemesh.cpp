@@ -110,8 +110,8 @@ TEST_CASE(revolvedObjPreservesSeparatePartsAndRejectsUnsupportedSelection)
    std::ostringstream out;
    auto result = writeRevolvedParts(out, scene, {a, b}, 16);
    CHECK(result && *result == 2 * revolveMesh(part, 16)->faces.size());
-   CHECK(out.str().contains("o " + std::to_string(a) + "_Thumb_stick"));
-   CHECK(out.str().contains("o " + std::to_string(b) + "_Thumb_stick"));
+   CHECK(out.str().contains("o Thumb stick\n"));
+   CHECK(out.str().contains("o Thumb stick 2\n"));
    CHECK(out.str().contains("vn "));
    CHECK(!out.str().contains("nan"));
    std::ostringstream invalid;

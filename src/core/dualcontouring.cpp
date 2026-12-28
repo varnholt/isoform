@@ -21,6 +21,8 @@ constexpr int face_corners = 4;
 // along the surface by noise.
 constexpr float feature_share = 0.05f;
 constexpr int jacobi_sweeps = 12;
+// how far a vertex kept near its cell may reach past the cell's faces, as a share of the cell
+constexpr float near_cell_margin = 0.5f;
 
 glm::ivec3 axisStep(int axis)
 {
@@ -182,16 +184,21 @@ void symmetricEigen(glm::mat3 a, glm::vec3& values, glm::mat3& vectors)
    values = {a[0][0], a[1][1], a[2][2]};
 }
 
-/// the point closest to all planes through the crossings, measured from their centre, so directions the planes do
-/// not pin down (along a flat face, along an edge line) keep the centre's position
-glm::vec3 fitVertex(const std::vector<const Crossing*>& crossings, const glm::vec3& cell_min, const glm::vec3& cell_max)
+glm::vec3 massPoint(const std::vector<const Crossing*>& crossings)
 {
    glm::vec3 centre(0.0f);
    for (const auto* crossing : crossings)
    {
       centre += crossing->position;
    }
-   centre /= static_cast<float>(crossings.size());
+   return centre / static_cast<float>(crossings.size());
+}
+
+/// the point closest to all planes through the crossings, measured from their centre, so directions the planes do
+/// not pin down (along a flat face, along an edge line) keep the centre's position
+glm::vec3 fitVertex(const std::vector<const Crossing*>& crossings, const glm::vec3& cell_min, const glm::vec3& cell_max, bool in_cell)
+{
+   const glm::vec3 centre = massPoint(crossings);
 
    glm::mat3 normal_matrix(0.0f);
    glm::vec3 pull(0.0f);
@@ -205,18 +212,76 @@ glm::vec3 fitVertex(const std::vector<const Crossing*>& crossings, const glm::ve
    glm::mat3 directions;
    symmetricEigen(normal_matrix, weights, directions);
    const float strongest = glm::max(weights.x, glm::max(weights.y, weights.z));
-   glm::vec3 offset(0.0f);
-   for (int i = 0; i < 3; ++i)
+   const auto solve = [&](const glm::mat3& matrix, const glm::vec3& right)
    {
-      if (weights[i] > feature_share * strongest)
+      glm::vec3 values;
+      glm::mat3 vectors;
+      symmetricEigen(matrix, values, vectors);
+      glm::vec3 result(0.0f);
+      for (int i = 0; i < 3; ++i)
       {
-         offset += directions[i] * (glm::dot(directions[i], pull) / weights[i]);
+         if (values[i] > feature_share * strongest)
+         {
+            result += vectors[i] * (glm::dot(vectors[i], right) / values[i]);
+         }
       }
+      return result;
+   };
+   glm::vec3 offset = solve(normal_matrix, pull);
+   const glm::vec3 size = cell_max - cell_min;
+   if (in_cell)
+   {
+      // The best point near the cell: an axis that goes too far is held at that limit, and the planes
+      // place the vertex along the others again. A corner just past the cell then becomes a point on the edge line
+      // where it meets that limit, still on the surface, instead of a point pushed off it.
+      const glm::vec3 low = cell_min - near_cell_margin * size - centre;
+      const glm::vec3 high = cell_max + near_cell_margin * size - centre;
+      glm::bvec3 held(false);
+      for (int round = 0; round < 3; ++round)
+      {
+         bool changed = false;
+         glm::vec3 fixed(0.0f);
+         for (int axis = 0; axis < 3; ++axis)
+         {
+            if (!held[axis] && ((offset[axis] < low[axis]) || (offset[axis] > high[axis])))
+            {
+               held[axis] = true;
+               changed = true;
+            }
+            if (held[axis])
+            {
+               fixed[axis] = glm::clamp(offset[axis], low[axis], high[axis]);
+            }
+         }
+         if (!changed)
+         {
+            break;
+         }
+         glm::mat3 free_matrix = normal_matrix;
+         glm::vec3 right = pull - normal_matrix * fixed;
+         for (int axis = 0; axis < 3; ++axis)
+         {
+            if (held[axis])
+            {
+               for (int k = 0; k < 3; ++k)
+               {
+                  free_matrix[axis][k] = 0.0f;
+                  free_matrix[k][axis] = 0.0f;
+               }
+               right[axis] = 0.0f;
+            }
+         }
+         offset = solve(free_matrix, right);
+         for (int axis = 0; axis < 3; ++axis)
+         {
+            offset[axis] = held[axis] ? fixed[axis] : offset[axis];
+         }
+      }
+      return centre + glm::clamp(offset, low, high);
    }
    // An edge or corner can lie just past the cell whose crossings point at it. Allowing the neighbouring cells keeps
    // it sharp; further out, nearly parallel planes would throw the vertex far off, so it stops at that margin.
-   const glm::vec3 margin = cell_max - cell_min;
-   return glm::clamp(centre + offset, cell_min - margin, cell_max + margin);
+   return glm::clamp(centre + offset, cell_min - size, cell_max + size);
 }
 
 /// the separate pieces of surface in one cell: crossed edges that the surface joins on the cube's faces. A face
@@ -347,7 +412,13 @@ Crossing estimate(const GridEdge& edge)
    return crossing;
 }
 
-Mesh contour(const DistanceGrid& grid, const std::vector<GridEdge>& edges, const std::vector<Crossing>& crossings)
+Mesh contour(
+   const DistanceGrid& grid,
+   const std::vector<GridEdge>& edges,
+   const std::vector<Crossing>& crossings,
+   const Options& options,
+   VertexCells* placement
+)
 {
    Mesh mesh;
    if (edges.empty() || (crossings.size() != edges.size()))
@@ -411,7 +482,15 @@ Mesh contour(const DistanceGrid& grid, const std::vector<GridEdge>& edges, const
                }
             }
          }
-         mesh.positions.push_back(piece_crossings.empty() ? 0.5f * (cell_min + cell_max) : fitVertex(piece_crossings, cell_min, cell_max));
+         const glm::vec3 middle = 0.5f * (cell_min + cell_max);
+         mesh.positions.push_back(
+            piece_crossings.empty() ? middle : fitVertex(piece_crossings, cell_min, cell_max, options.vertex_in_cell)
+         );
+         if (placement != nullptr)
+         {
+            placement->cells.push_back(origin);
+            placement->mass_points.push_back(piece_crossings.empty() ? middle : massPoint(piece_crossings));
+         }
       }
       return surface;
    };

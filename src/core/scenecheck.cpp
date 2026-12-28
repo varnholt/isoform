@@ -1,4 +1,5 @@
 #include "core/scenecheck.h"
+#include "core/colortext.h"
 
 #include <algorithm>
 #include <set>
@@ -134,9 +135,9 @@ private:
       {
          _messages.push_back(where + " light: \"type\" must be \"directional\", \"point\" or \"spot\"");
       }
-      if (const auto color = found->find("color"); (color != found->end()) && !color->is_array())
+      if (const auto color = found->find("color"); (color != found->end()) && !colortext::isColorJson(*color))
       {
-         _messages.push_back(where + " light: \"color\" must be a list of three numbers");
+         _messages.push_back(where + " light \"color\": " + colortext::color_forms);
       }
    }
 
@@ -174,6 +175,10 @@ private:
             else if (type->parameters[static_cast<std::size_t>(index)].type == ParameterType::Balls)
             {
                checkBalls(value, where + " \"" + name + "\"");
+            }
+            else if ((type->parameters[static_cast<std::size_t>(index)].unit == ParameterUnit::Color) && !colortext::isColorJson(value))
+            {
+               _messages.push_back(where + " \"" + name + "\": " + colortext::color_forms);
             }
          }
       }

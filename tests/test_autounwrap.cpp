@@ -227,3 +227,39 @@ TEST_CASE(flat_chart_packs_into_the_texture)
       CHECK((uv.x >= 0.0f) && (uv.x <= 1.0f) && (uv.y >= 0.0f) && (uv.y <= 1.0f));
    }
 }
+
+// A small round part whose shape gives no surface coordinates (a revolved stick beside a big shell) is cut by the
+// directions it faces. Its pieces are too small to stand alone, but joining them all into one chart and projecting it
+// flat folds the ball onto itself: its texture would show mirrored and smeared (#337). Every triangle must lie the
+// right way round, none on another, and the layout must report nothing that would spoil the bake.
+TEST_CASE(auto_unwrap_small_round_part_without_coordinates_does_not_fold)
+{
+   Mesh mesh;
+   constexpr float half = 100.0f;
+   for (int corner = 0; corner < 8; ++corner)
+   {
+      mesh.positions.emplace_back((corner & 1) ? half : -half, (corner & 2) ? half : -half, ((corner & 4) ? half : -half) - 2 * half);
+   }
+   // each side of the box as two triangles, facing out
+   mesh.indices = {0, 2, 3, 0, 3, 1, 4, 5, 7, 4, 7, 6, 0, 1, 5, 0, 5, 4, 2, 6, 7, 2, 7, 3, 0, 4, 6, 0, 6, 2, 1, 3, 7, 1, 7, 5};
+   const auto box_triangles = mesh.indices.size() / 3;
+   addBall(mesh, glm::vec3(0.0f, 0.0f, radius), 12, 16);
+   const auto points = autoUnwrapSamplePoints(mesh);
+   AutoUnwrapSurface surface;
+   const std::size_t triangles = mesh.indices.size() / 3;
+   for (std::size_t i = 0; i < points.size(); ++i)
+   {
+      const std::size_t t = (i < triangles) ? i : (i - triangles) / 3;
+      SurfaceCoordinateSample s;
+      s.object_id = (t < box_triangles) ? 1 : 2;
+      (i < triangles ? surface.centres : surface.corners).push_back(s);
+   }
+   const auto result = autoUnwrap(mesh, surface, AutoUnwrapOptions{.pack = {.resolution = 512, .padding = 2}});
+   CHECK(result.has_value());
+   if (result)
+   {
+      CHECK(result->mirrored_triangles == 0);
+      CHECK(result->overlapping_triangles == 0);
+      CHECK(autoUnwrapProblems(*result).empty());
+   }
+}

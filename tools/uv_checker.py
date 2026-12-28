@@ -4,7 +4,7 @@ Run with Blender, which does the unwrap with the same rule for every mesh: by de
 face turns to another side of the model's bounding box and at creases over 40 degrees, then unwrap
 angle based; --method smart uses Smart UV Project instead.
 
-    blender --background --factory-startup --python tools/uv_checker.py -- deck.obj --object 1_Steam_Deck
+    blender --background --factory-startup --python tools/uv_checker.py -- deck.obj --object "Steam Deck"
         --region left_grip -155 -60 -45 -115 0 5 --region right_grip 115 -60 -45 155 0 5
 
 Per region it reports the 95th percentile of the checker stretch (the larger over the smaller

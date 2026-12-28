@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
-#include <glm/vector_relational.hpp>
 #include <limits>
 #include <thread>
 #include <utility>
@@ -17,8 +16,6 @@ namespace
 // parts (array copies) are all found. The smaller ones come next for fields that a modifier like Twist shrinks far
 // away: their cells are fine enough to see past that halo, where the large cube takes the halo for surface.
 constexpr std::array<float, 7> search_half_extents_mm{1000.0f, 64.0f, 256.0f, 4000.0f, 16000.0f, 64000.0f, 256000.0f};
-// a box closer to the search edge than this share of the search size may be cut off by it
-constexpr float search_edge_fraction = 1.0f / 64.0f;
 // levels with more samples than this are refined on a worker thread: millions of them take the CPU tens of ms
 constexpr std::size_t max_samples_on_caller = std::size_t{1} << 16;
 
@@ -26,12 +23,6 @@ Bounds searchCube(std::size_t index)
 {
    const auto half_extent = search_half_extents_mm[index];
    return {glm::vec3(-half_extent), glm::vec3(half_extent)};
-}
-
-bool nearEdge(const Bounds& box, const Bounds& search)
-{
-   const auto edge = search_edge_fraction * (search.max.x - search.min.x);
-   return glm::any(glm::lessThan(box.min, search.min + edge)) || glm::any(glm::greaterThan(box.max, search.max - edge));
 }
 }  // namespace
 
@@ -178,7 +169,7 @@ void BoundsMeasurement::finishLevel()
       return;
    }
    // a later cube without surface lies in a gap of a shape the first one cut off, such as below a car's floor
-   if (box && !nearEdge(*box, searchCube(_search)))
+   if (box && !mayBeCutOff(*box, searchCube(_search)))
    {
       _result = box;
       _done = true;

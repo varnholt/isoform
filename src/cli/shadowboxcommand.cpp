@@ -1,5 +1,7 @@
 #include "cli/shadowboxcommand.h"
 
+#include "cli/commandhelpers.h"
+
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
@@ -101,7 +103,7 @@ int runShadowBox(const ShadowBoxRequest& request, const NodeLibrary& library)
    }
    group->transform.position = position;
    const int id = scene.insert(std::move(*group), scene.root().id, static_cast<int>(scene.root().children.size()));
-   if (!saveScene(request.out, scene, library, error))
+   if (!saveToolScene(request.out, scene, library, error))
    {
       std::fprintf(stderr, "%s\n", error.c_str());
       return exit_problems;

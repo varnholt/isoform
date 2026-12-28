@@ -52,6 +52,7 @@ constexpr Check checks[] = {
    {"Measuring progress", gpucheck::checkMeasuringProgress},
    {"Material preview", gpucheck::checkMaterialPreview},
    {"Surface part fixes", gpucheck::checkSurfacePartFixes},
+   {"Decal bake", gpucheck::checkDecalBake},
    {"Outline distances", gpucheck::checkOutlineDistances},
    {"Skeleton distances", gpucheck::checkSkeletonDistances},
    {"Sculpt conversion", gpucheck::checkSculptConversion},

@@ -957,8 +957,7 @@ bool ObjWriter::append(std::ostream& data, PolygonMesh& mesh, const glm::mat4& w
    {
       return false;
    }
-   std::replace_if(name.begin(), name.end(), [](char c) { return c == '\r' || c == '\n' || c == ' '; }, '_');
-   data << "o " << id << "_" << name << "\n";
+   data << "o " << names.take(std::move(name)) << "\n";
    if (materials)
    {
       data << "usemtl part_" << id << "\n";

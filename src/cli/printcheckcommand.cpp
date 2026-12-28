@@ -86,7 +86,7 @@ int runPrintCheck(const Arguments& arguments, const NodeLibrary& library)
    const auto bounds = sampler.findBounds(code, surfaceSearchBox(loaded.scene), error);
    if (!bounds.has_value())
    {
-      std::fprintf(stderr, "the scene has no surface to check: %s\n", error.c_str());
+      std::fprintf(stderr, "%s\n", error.empty() ? "the scene has no surface to check" : error.c_str());
       return exit_problems;
    }
    DistanceGrid grid = gridAround(*bounds, resolution);

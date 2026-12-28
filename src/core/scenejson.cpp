@@ -1,4 +1,5 @@
 #include "core/scenejson.h"
+#include "core/colortext.h"
 #include "core/outlinecurve.h"
 
 #include <algorithm>
@@ -237,14 +238,14 @@ PictureLook pictureFromJson(const json& value)
    PictureLook look;
    look.exposure = std::max(value.value("exposure", look.exposure), 0.0f);
    look.vignette = std::clamp(value.value("vignette", look.vignette), 0.0f, 0.5f);
-   look.haze_color = vectorFromJson(value.value("haze_color", json::array()), look.haze_color);
+   look.haze_color = colortext::colorFromJson(value.value("haze_color", json::array()), look.haze_color).value_or(look.haze_color);
    look.haze_per_meter = std::max(value.value("haze_per_meter", look.haze_per_meter), 0.0f);
    look.shutter = std::max(value.value("shutter", look.shutter), 0.0f);
    for (const auto& item : value.value("flares", json::array()))
    {
       LensFlare flare;
       flare.position = vectorFromJson(item.at("position"), flare.position);
-      flare.color = vectorFromJson(item.value("color", json::array()), flare.color);
+      flare.color = colortext::colorFromJson(item.value("color", json::array()), flare.color).value_or(flare.color);
       flare.strength = item.value("strength", flare.strength);
       flare.direction = vectorFromJson(item.value("direction", json::array()), flare.direction);
       look.flares.push_back(flare);
@@ -525,7 +526,9 @@ NodeInstance nodeFromJson(const json& data, const NodeLibrary& library)
       {
          if (const auto found = named->find(spec.name); found != named->end())
          {
-            value = parameterFromJson(*found, spec.default_value);
+            // a colour may also be written as sRGB ("#ff8800", {"srgb": [...]}); it is stored linear
+            const auto color = (spec.unit == ParameterUnit::Color) ? colortext::colorFromJson(*found, spec.default_value) : std::nullopt;
+            value = color.value_or(parameterFromJson(*found, spec.default_value));
          }
       }
       node.values.push_back(clampToSpec(spec, value));
@@ -563,7 +566,7 @@ Light lightFromJson(const json& data)
    }
    // a value the file leaves out gets what the editor would give a new light of the type
    Light light = defaultLight(lightTypeFromName(data.value("type", std::string())).value_or(LightType::Directional));
-   light.color = vectorFromJson(data.value("color", json()), light.color);
+   light.color = colortext::colorFromJson(data.value("color", json()), light.color).value_or(light.color);
    light.intensity = data.value("intensity", light.intensity);
    light.range = data.value("range", light.range);
    light.hotspot_degrees = data.value("hotspot_degrees", light.hotspot_degrees);
