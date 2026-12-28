@@ -34,7 +34,7 @@ struct DecalRequest
 /// \brief what isoform_cli surface-map sets on a part's Surface Map; values left out stay as they are.
 struct SurfaceMapRequest
 {
-   std::string mode;                        //!< from_shape, planar, box, cylinder, sphere, along_curve, along_skeleton_limb
+   std::string mode;                        //!< from_shape, planar, box, cylinder, sphere, along_curve, along_skeleton_limb, box_by_surface
    std::optional<glm::vec2> tile;           //!< repeats across the gizmo, or round and along each part
    std::optional<glm::vec2> offset;         //!< shares of one repeat
    std::optional<float> rotation_degrees;   //!< about the mapping's axis

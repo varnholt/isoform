@@ -8,8 +8,8 @@
 
 namespace
 {
-constexpr std::array<const char*, 7> mode_names =
-   {"from_shape", "planar", "box", "cylinder", "sphere", "along_curve", "along_skeleton_limb"};
+constexpr std::array<const char*, 8> mode_names =
+   {"from_shape", "planar", "box", "cylinder", "sphere", "along_curve", "along_skeleton_limb", "box_by_surface"};
 constexpr float smallest_size_mm = 0.01f;
 
 glm::vec3 valueOf(const NodeType& type, const NodeInstance& map, const char* name)

@@ -384,8 +384,9 @@ def set_surface_map(
     """Sets how patterns that follow a part's surface (Crochet, the surface checker, exported texture coordinates)
     lie on it, like 3ds Max's UVW Map, by adding or changing its Surface Map modifier.
 
-    mode: from_shape (the shape's own parts, the default), planar, box, cylinder, sphere, along_curve or
-    along_skeleton_limb; empty keeps the current one. A new map gets its gizmo around the part. tile: "u,v" repeats
+    mode: from_shape (the shape's own parts, the default), planar, box, cylinder, sphere, along_curve,
+    along_skeleton_limb or box_by_surface (like box, but each point takes the side its surface faces, so a car's bonnet
+    maps from the top and not from the front); empty keeps the current one. A new map gets its gizmo around the part. tile: "u,v" repeats
     across the gizmo (or round and along each part). offset: "u,v" shares of one repeat. rotation: degrees about the
     mapping's axis (moves the seam). fit: put the gizmo around the part again. Shapes written as code (the sports car,
     the road tunnel) give no coordinates of their own; planar, box, cylinder or sphere give them some.

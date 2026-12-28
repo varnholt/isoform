@@ -24,13 +24,14 @@ enum class Mode
    Sphere,
    AlongCurve,
    AlongSkeletonLimb,
+   BoxBySurface,
 };
 
 /// \brief the name of a mode as the CLI takes it (from_shape, planar, ...), and back; unknown names give nothing.
 const char* modeName(Mode mode);
 std::optional<Mode> modeFromName(const std::string& name);
 
-/// \brief true for modes laid out by the gizmo (Planar to Along curve); the others follow the shape's own parts.
+/// \brief true for modes laid out by the gizmo (Planar to Along curve, and Box (by surface)); the others follow the shape's own parts.
 bool usesGizmo(Mode mode);
 
 /// \brief the mode a Surface Map instance is set to.

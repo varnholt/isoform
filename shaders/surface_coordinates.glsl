@@ -20,6 +20,10 @@ SurfaceCoordinates noSurfaceCoordinates()
    return SurfaceCoordinates(-1.0, 0.0, 0.0, 0.0, 0.0, 0.0);
 }
 
+// the surface's direction in the shape's space where the generator knows it (a Surface Map in Box (by surface) mode
+// reads it), else zero
+vec3 surface_shape_normal = vec3(0.0);
+
 const float surface_tau = 6.2831853;
 
 // 0..1 around an axis, for a point given across it (across.y towards the back): the seam lies on the back, the front
