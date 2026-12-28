@@ -16,6 +16,15 @@
 - Tools that overwrite a scene file keep the last 10 versions in a
   `.isoform-history` folder next to it; `undo_scene` (CLI `undo`) puts one back.
 
+### Fixes
+
+- Auto Unwrap no longer mirrors or smears the texture on round parts that
+  have no surface coordinates of their own, like the Steam Deck's sticks and
+  D-pad: no triangle lies mirrored or on another one in the texture sheet any
+  more, in any example. When a layout would still show mirrored or smeared,
+  the export says so in the editor's status and log, and the command line
+  prints a warning and exits with 1 instead of reporting success.
+
 ## 0.6.2
 
 ### Features
