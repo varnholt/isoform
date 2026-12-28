@@ -153,6 +153,9 @@ void RetopologyPanel::preview()
 void RetopologyPanel::start(EditorContext& context, VolumeSampler& sampler)
 {
    auto& doc = context.document;
+#ifdef HAVE_ASSET_MODULE
+   _layout.reset();  // a new mesh needs a new layout
+#endif
    if (_id != doc.primary() || _generation != doc.generation())
    {
       _pan = P(0);
@@ -377,6 +380,9 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
          }
          if (changed)
          {
+#ifdef HAVE_ASSET_MODULE
+            _layout.reset();  // the layout holds a copy of the old mesh; exporting it would write the old shape
+#endif
             _result = {};
             _status.clear();
          }

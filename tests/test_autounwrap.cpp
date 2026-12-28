@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "asset/autounwrap.h"
+#include "asset/uvpack.h"
 #include "asset/uvrelax.h"
 #include "check.h"
 
@@ -194,4 +195,16 @@ TEST_CASE(relaxed_charts_have_no_triangle_turned_over)
       turned_over += (((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)) <= 0.0f) ? 1 : 0;
    }
    CHECK(turned_over == 0);
+}
+
+TEST_CASE(flat_chart_packs_into_the_texture)
+{
+   // three points on a line: a chart with a length but no area
+   std::vector<glm::vec2> uvs{{0.0f, 0.0f}, {10.0f, 0.0f}, {20.0f, 0.0f}};
+   const auto packing = packCharts(uvs, {0, 0, 0}, 1, {0, 1, 2}, UvPackOptions{.resolution = 256, .padding = 2});
+   CHECK(packing.has_value());
+   for (const auto& uv : uvs)
+   {
+      CHECK((uv.x >= 0.0f) && (uv.x <= 1.0f) && (uv.y >= 0.0f) && (uv.y <= 1.0f));
+   }
 }

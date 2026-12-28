@@ -503,6 +503,16 @@ std::optional<UvPacking> packCharts(
    // the charts cannot cover more than the texture, which bounds the scale from above
    const auto side = static_cast<float>(options.resolution);
    float high = side / static_cast<float>(std::sqrt(std::max(chart_area, 1e-12)));
+   // nor can any chart be wider than the texture: a flat chart (no area, but a length) would otherwise ask for masks
+   // billions of texels wide
+   for (const auto c : order)
+   {
+      const float extent = std::max(charts[c].size.x, charts[c].size.y);
+      if (extent > 0.0f)
+      {
+         high = std::min(high, side / extent);
+      }
+   }
    float low = 0.0f;
    auto placements = placeInAnyOrder(charts, orientations, orders, high, options);
    if (placements)

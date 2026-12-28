@@ -4,6 +4,7 @@
 #include "gpu/image.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -17,6 +18,15 @@ namespace
 {
 constexpr std::uintmax_t max_image_bytes = 16u * 1024u * 1024u;  // as the editor's image texture
 constexpr auto plain_look = "basic";
+// the widths a scene file accepts for a material image (see scenejson.cpp); others would save a file that cannot open
+constexpr float min_width_mm = 0.001f;
+constexpr float max_width_mm = 1000000.0f;
+
+bool isPlaceable(const DecalRequest& request)
+{
+   return (request.width >= min_width_mm) && (request.width <= max_width_mm) && std::isfinite(request.at.x) &&
+          std::isfinite(request.at.y) && std::isfinite(request.angle_degrees) && std::isfinite(request.opacity);
+}
 
 std::shared_ptr<const std::string> readImage(const std::string& path)
 {
@@ -50,7 +60,7 @@ bool hasSurfaceCoordinates(const SceneObject& part, const NodeLibrary& library)
 int runDecal(const Arguments& arguments, const NodeLibrary& library)
 {
    const DecalRequest& request = arguments.decal;
-   if ((arguments.parts.size() != 1) || request.image.empty() || arguments.out.empty() || !(request.width > 0.0f))
+   if ((arguments.parts.size() != 1) || request.image.empty() || arguments.out.empty() || !isPlaceable(request))
    {
       std::fprintf(stderr, "%s", usage_text);
       return exit_usage;
