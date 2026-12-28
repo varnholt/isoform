@@ -365,26 +365,13 @@ TEST_CASE(profileBoreUsesContinuousLoopsAndRejectsBlindCuts)
    CHECK(!profileMesh(plate));
 }
 
-TEST_CASE(flatCylinderCapsUseOnlyTheRim)
-{
-   SceneObject object;
-   object.shape.type_id = "cylinder";
-   object.shape.values = {{10, 0, 0}, {5, 0, 0}};
-   auto result = profileMesh(object);
-   CHECK(result && result->positions.size() == 64 && result->faces.size() == 62);
-   if (result)
-   {
-      CHECK(result->triangulate().isWatertight());
-   }
-}
-
 TEST_CASE(gridCapsCloseAFlatEndWithSquareQuads)
 {
    // A button top as an artist models it: a quad grid inside the rim, not strips from one side to the other.
    SceneObject object;
    object.shape.type_id = "cylinder";
    object.shape.values = {{10, 0, 0}, {5, 0, 0}};
-   auto result = profileMesh(object, 16, true);
+   auto result = profileMesh(object, 16);
    CHECK(result.has_value());
    if (result)
    {
@@ -392,6 +379,55 @@ TEST_CASE(gridCapsCloseAFlatEndWithSquareQuads)
       CHECK(std::ranges::all_of(result->faces, [](const PolygonFace& face) { return face.quad(); }));
       CHECK(std::ranges::all_of(result->faces, [&](const PolygonFace& face) { return isWellShaped(result->positions, face); }));
    }
+}
+
+TEST_CASE(roundPartsLookRoundAtTheQuadSizeAndSmallPartsStayLight)
+{
+   // A round part's rim strays from the true circle by a small part of a quad, whatever its size, and a part
+   // smaller than a quad is only a few quads.
+   SceneObject cylinder;
+   cylinder.shape.type_id = "cylinder";
+   for (const float quad_size : {1.f, 3.f, 10.f})
+   {
+      for (const float radius : {0.9f, 4.f, 14.5f, 40.f})
+      {
+         cylinder.shape.values = {{radius, 0, 0}, {radius, 0, 0}};
+         const auto mesh = profileMesh(cylinder, segmentsForSize(*profileRadius(cylinder), quad_size));
+         CHECK(mesh && mesh->triangulate().isWatertight());
+         if (!mesh)
+         {
+            continue;
+         }
+         float deviation = 0;
+         for (const auto& face : mesh->faces)
+         {
+            for (size_t i = 0; i < 4; ++i)
+            {
+               const auto a = mesh->positions[face.corners[i]], b = mesh->positions[face.corners[(i + 1) % 4]];
+               const auto on_rim = [&](glm::vec3 p) { return std::abs(glm::length(glm::vec2(p)) - radius) < 1e-4f; };
+               if (on_rim(a) && on_rim(b) && (a.z == b.z))
+               {
+                  deviation = std::max(deviation, radius - glm::length(glm::vec2(a + b) * 0.5f));
+               }
+            }
+         }
+         CHECK(deviation < quad_size / 8);
+         CHECK(std::ranges::all_of(mesh->faces, [&](const PolygonFace& face) { return isWellShaped(mesh->positions, face); }));
+         if (radius < quad_size)
+         {
+            CHECK(mesh->faces.size() <= 16);
+         }
+      }
+   }
+   SceneObject light;
+   light.shape.type_id = "steam_deck_led";
+   const auto small = profileMesh(light, segmentsForSize(*profileRadius(light), 3));
+   CHECK(small && small->triangulate().isWatertight() && small->faces.size() <= 60);
+   SceneObject stick;
+   stick.shape.type_id = "steam_deck_stick";
+   const auto coarse = profileMesh(stick, segmentsForSize(*profileRadius(stick), 10));
+   const auto fine = profileMesh(stick, segmentsForSize(*profileRadius(stick), 1));
+   CHECK(coarse && fine && coarse->triangulate().isWatertight() && (4 * coarse->faces.size() < fine->faces.size()));
 }
 
 TEST_CASE(profileExtrusionsKeepSimpleFaces)
@@ -410,5 +446,5 @@ TEST_CASE(profileExtrusionsKeepSimpleFaces)
    part.shape.type_id = "circle";
    part.shape.values = {{4, 0, 0}};
    auto disc = profileMesh(part, 16);
-   CHECK(disc && disc->positions.size() == 32 && disc->triangulate().isWatertight());
+   CHECK(disc && disc->positions.size() == 50 && disc->triangulate().isWatertight());
 }

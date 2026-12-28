@@ -1,17 +1,26 @@
 #pragma once
 #include <filesystem>
+#include <optional>
 #include <ostream>
 #include "core/retopology.h"
 #include "core/scene.h"
 
 // Local-space topology for isolated solids of revolution. Each quadrant
-// contributes one side of the square grid that closes a solid end.
-// Flat ends are zipped into strips across the rim by default, with no inner corners; grid_caps closes them
-// with a quad grid instead, as an artist would model a button top.
-std::expected<PolygonMesh, std::string> revolveMesh(const SceneObject& object, int segments = 48, bool grid_caps = false);
+// contributes one side of the square grid that closes a solid end, as an artist would model a button top.
+// The profile keeps only the rings the segment count can show: a point closer to its neighbours' line than the
+// rings' own chord error adds no ring.
+std::expected<PolygonMesh, std::string> revolveMesh(const SceneObject& object, int segments = 48);
 
 // Local-space geometry shared by profile export and the viewport.
-std::expected<PolygonMesh, std::string> profileMesh(const SceneObject& part, int segments = 32, bool grid_caps = false);
+std::expected<PolygonMesh, std::string> profileMesh(const SceneObject& part, int segments = 32);
+
+// The radius in local units that decides how round a profile part looks: the widest ring of a revolved part, the
+// corner radius of a rounded panel or box. Nothing for parts without round outlines.
+std::optional<float> profileRadius(const SceneObject& part);
+
+// The segment count that makes a ring of this radius out of edges about `quad_size` long: a multiple of eight
+// from 8 to 96. Small parts get few segments, large ones look round at the quad size of the rest of the model.
+int segmentsForSize(float radius, float quad_size);
 
 // Export explicit parts, preserving their world placement and crease normals.
 std::expected<size_t, std::string>

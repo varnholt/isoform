@@ -714,7 +714,7 @@ def retopologize_part(
     cell_size: float = 0.5,
     budget: int = 8000,
     local_error: float = 0.25,
-    profile_segments: int = 32,
+    profile_segments: int = 0,
     crease_angle: float = 40.0,
     relaxation_passes: int = 2,
     separate_pieces: bool = False,
@@ -728,6 +728,7 @@ def retopologize_part(
     weld_pieces: like separate_pieces, then join overlapping pieces into one mesh with a strip of quads per seam.
     cell_size: mm between distance samples. budget: most runtime triangles (a quad counts as two).
     local_error: mm the reduced surface may move. The sampled surface is written first, then the profile parts.
+    profile_segments: segments around round profile parts; 0 picks them from each part's size and the quad size.
     Returns quad, triangle and runtime triangle counts. Render out_path with tools/retopology_views.py to see it.
     """
     arguments = ["retopology", scene_path, "--part", str(part_id), "--out", out_path, "--method", method]

@@ -343,9 +343,10 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
          const bool quad_remesh = _method == RetopologyMethod::QuadRemesh;
          if (_method != RetopologyMethod::Fast)
          {
-            if (ImGui::SliderInt("Profile segments", &_segments, 8, 96, "%d", ImGuiSliderFlags_AlwaysClamp))
+            // 0 picks each round part's segments from its size, so it looks as round as the rest of the model.
+            if (ImGui::SliderInt("Profile segments", &_segments, 0, 96, _segments ? "%d" : "By size", ImGuiSliderFlags_AlwaysClamp))
             {
-               _segments = std::clamp(((_segments + 4) / 8) * 8, 8, 96);
+               _segments = std::clamp(((_segments + 4) / 8) * 8, 0, 96);
                changed = true;
             }
          }
@@ -465,7 +466,7 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
             {
                ImGui::TextDisabled("Sampled source triangles %zu", _result.source);
             }
-            if (!_result.profiles.empty() && _result.segments < _segments)
+            if (!_result.profiles.empty() && (_segments > 0) && (_result.segments < _segments))
             {
                ImGui::TextDisabled("Profile segments reduced to %d for budget.", _result.segments);
             }
