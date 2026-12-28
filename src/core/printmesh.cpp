@@ -7,7 +7,9 @@
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
 #include <glm/vec2.hpp>
+#include <glm/vector_relational.hpp>
 #include <numeric>
+#include <unordered_map>
 #include <utility>
 
 namespace printmesh
@@ -175,34 +177,38 @@ std::vector<glm::ivec3> fillThinParts(DistanceGrid& grid)
    Samples samples(grid);
    std::vector<glm::ivec3> filled;
    std::vector<glm::ivec3> work;
+   const float value = filled_value * grid.cell_size;
+   // only ever outside to inside, so it ends: every fill leaves fewer outside samples
+   const auto settle = [&](const glm::ivec3& start)
+   {
+      work.push_back(start);
+      while (!work.empty())
+      {
+         const glm::ivec3 origin = work.back();
+         work.pop_back();
+         const int corner = cornerToFill(samples, origin);
+         if (corner < 0)
+         {
+            continue;
+         }
+         const glm::ivec3 p = origin + cornerOffset(corner);
+         samples.value(p) = value;
+         filled.push_back(p);
+         // the eight cubes around the sample, this one included, may have changed
+         for (int c = 0; c < 8; ++c)
+         {
+            work.push_back(p - cornerOffset(c));
+         }
+      }
+   };
    for (int z = -1; z < grid.size.z; ++z)
    {
       for (int y = -1; y < grid.size.y; ++y)
       {
          for (int x = -1; x < grid.size.x; ++x)
          {
-            work.emplace_back(x, y, z);
+            settle({x, y, z});
          }
-      }
-   }
-   const float value = filled_value * grid.cell_size;
-   // only ever outside to inside, so it ends: every round leaves fewer outside samples
-   while (!work.empty())
-   {
-      const glm::ivec3 origin = work.back();
-      work.pop_back();
-      const int corner = cornerToFill(samples, origin);
-      if (corner < 0)
-      {
-         continue;
-      }
-      const glm::ivec3 p = origin + cornerOffset(corner);
-      samples.value(p) = value;
-      filled.push_back(p);
-      // the eight cubes around the sample, this one included, may have changed
-      for (int c = 0; c < 8; ++c)
-      {
-         work.push_back(p - cornerOffset(c));
       }
    }
    return filled;
@@ -422,6 +428,13 @@ public:
       std::ranges::sort(_entries);
    }
 
+   /// files triangle t under the cells of its new box as well; its old cells keep it, which only costs a test
+   void update(uint32_t t, const Box& box)
+   {
+      _boxes[t] = box;
+      forEachCell(box, [&](uint64_t key) { _moved[key].push_back(t); });
+   }
+
    /// calls visit(other) once for every other triangle whose box shares a cell with triangle t's box
    template <typename Visit>
    void forEachNeighbour(uint32_t t, std::vector<uint32_t>& scratch, Visit visit) const
@@ -437,6 +450,16 @@ public:
                if (it->second != t)
                {
                   scratch.push_back(it->second);
+               }
+               if (const auto moved = _moved.find(key); moved != _moved.end())
+               {
+                  for (const uint32_t other : moved->second)
+                  {
+                     if (other != t)
+                     {
+                        scratch.push_back(other);
+                     }
+                  }
                }
             }
          }
@@ -467,7 +490,25 @@ private:
 
    std::vector<Box> _boxes;
    std::vector<std::pair<uint64_t, uint32_t>> _entries;
+   std::unordered_map<uint64_t, std::vector<uint32_t>> _moved;
 };
+
+/// true when the two triangles' bounding boxes do not touch, so they cannot cross
+bool boxesApart(const Mesh& mesh, uint32_t a, uint32_t b)
+{
+   glm::vec3 low_a(mesh.positions[vertexOf(mesh, a, 0)]);
+   glm::vec3 high_a(low_a);
+   glm::vec3 low_b(mesh.positions[vertexOf(mesh, b, 0)]);
+   glm::vec3 high_b(low_b);
+   for (uint32_t i = 1; i < corners; ++i)
+   {
+      low_a = glm::min(low_a, mesh.positions[vertexOf(mesh, a, i)]);
+      high_a = glm::max(high_a, mesh.positions[vertexOf(mesh, a, i)]);
+      low_b = glm::min(low_b, mesh.positions[vertexOf(mesh, b, i)]);
+      high_b = glm::max(high_b, mesh.positions[vertexOf(mesh, b, i)]);
+   }
+   return glm::any(glm::lessThan(high_a, low_b)) || glm::any(glm::lessThan(high_b, low_a));
+}
 
 /// marks every triangle that crosses another one; only pairs where at least one triangle is listed in `check`
 std::size_t markCrossing(const Mesh& mesh, const TriangleCells& cells, const std::vector<uint32_t>& check, std::vector<uint8_t>& crossing)
@@ -485,6 +526,10 @@ std::size_t markCrossing(const Mesh& mesh, const TriangleCells& cells, const std
             {
                return;
             }
+            if (boxesApart(mesh, t, other))
+            {
+               return;
+            }
             if (trianglesCross(mesh, t, other))
             {
                found += (crossing[t] == 0) ? 1 : 0;
@@ -498,24 +543,24 @@ std::size_t markCrossing(const Mesh& mesh, const TriangleCells& cells, const std
    return found;
 }
 
-std::vector<TriangleCells::Box> boundingBoxes(const Mesh& mesh, float cell)
+TriangleCells::Box boundingBox(const Mesh& mesh, uint32_t t, float cell, const glm::vec3& origin)
+{
+   glm::vec3 low(mesh.positions[vertexOf(mesh, t, 0)]);
+   glm::vec3 high(low);
+   for (uint32_t i = 1; i < corners; ++i)
+   {
+      low = glm::min(low, mesh.positions[vertexOf(mesh, t, i)]);
+      high = glm::max(high, mesh.positions[vertexOf(mesh, t, i)]);
+   }
+   return {glm::ivec3(glm::floor((low - origin) / cell)), glm::ivec3(glm::floor((high - origin) / cell))};
+}
+
+std::vector<TriangleCells::Box> boundingBoxes(const Mesh& mesh, float cell, const glm::vec3& origin)
 {
    std::vector<TriangleCells::Box> boxes(mesh.triangleCount());
-   glm::vec3 origin = mesh.positions.empty() ? glm::vec3(0.0f) : mesh.positions.front();
-   for (const auto& p : mesh.positions)
-   {
-      origin = glm::min(origin, p);
-   }
    for (uint32_t t = 0; t < boxes.size(); ++t)
    {
-      glm::vec3 low(mesh.positions[vertexOf(mesh, t, 0)]);
-      glm::vec3 high(low);
-      for (uint32_t i = 1; i < corners; ++i)
-      {
-         low = glm::min(low, mesh.positions[vertexOf(mesh, t, i)]);
-         high = glm::max(high, mesh.positions[vertexOf(mesh, t, i)]);
-      }
-      boxes[t] = {glm::ivec3(glm::floor((low - origin) / cell)), glm::ivec3(glm::floor((high - origin) / cell))};
+      boxes[t] = boundingBox(mesh, t, cell, origin);
    }
    return boxes;
 }
@@ -798,21 +843,8 @@ std::size_t relaxCrossings(
 )
 {
    const std::size_t triangle_count = mesh.triangleCount();
-   // a vertex never gets further than half a cell past its own cell, so a face never leaves the box of its corners'
-   // cells and their neighbours: the neighbour lists hold for every round
-   std::vector<TriangleCells::Box> boxes(triangle_count);
-   for (uint32_t t = 0; t < triangle_count; ++t)
-   {
-      glm::ivec3 low = placement.cells[vertexOf(mesh, t, 0)];
-      glm::ivec3 high = low;
-      for (uint32_t i = 1; i < corners; ++i)
-      {
-         low = glm::min(low, placement.cells[vertexOf(mesh, t, i)]);
-         high = glm::max(high, placement.cells[vertexOf(mesh, t, i)]);
-      }
-      boxes[t] = {low - glm::ivec3(1), high + glm::ivec3(1)};
-   }
-   const TriangleCells cells(std::move(boxes));
+   // triangles filed under the grid cells their boxes touch; a triangle that moves is filed again
+   TriangleCells cells(boundingBoxes(mesh, cell_size, origin));
 
    std::vector<std::vector<uint32_t>> faces_of(mesh.positions.size());
    for (uint32_t t = 0; t < triangle_count; ++t)
@@ -909,6 +941,7 @@ std::size_t relaxCrossings(
       for (const uint32_t t : check)
       {
          crossing[t] = 0;
+         cells.update(t, boundingBox(mesh, t, cell_size, origin));
       }
       // a face that crossed one of the checked faces may be clear now too; recheck those neighbours as well
       std::vector<uint32_t> scratch;
@@ -1028,7 +1061,12 @@ std::size_t countCrossingTriangles(const Mesh& mesh)
    {
       return 0;
    }
-   const TriangleCells cells(boundingBoxes(mesh, longest));
+   glm::vec3 low = mesh.positions.front();
+   for (const auto& p : mesh.positions)
+   {
+      low = glm::min(low, p);
+   }
+   const TriangleCells cells(boundingBoxes(mesh, longest, low));
    std::vector<uint8_t> crossing(mesh.triangleCount(), 0);
    std::vector<uint32_t> check(mesh.triangleCount());
    std::iota(check.begin(), check.end(), 0u);
