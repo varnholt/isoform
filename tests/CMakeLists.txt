@@ -54,8 +54,9 @@ add_test(NAME cli_render_cost
          COMMAND isoform_cli render ${PROJECT_SOURCE_DIR}/examples/glass_demo.isoform --out
                  ${CMAKE_CURRENT_BINARY_DIR}/cli_render_cost --views front --size 48 --cost)
 
-# Places a Surface Map gizmo by hand, plays the Fix surface tool's click and seam drag, reads the surface part under a
-# point and adds, changes and removes a decal, as an agent does; fails when one of them does not do what the editor does.
+# Places a Surface Map gizmo by hand, plays the Fix surface tool's click and seam drag, reads the
+# surface part under a point and adds, changes and removes a decal, as an agent does; fails when one
+# of them does not do what the editor does.
 add_test(
     NAME cli_agent_surface_tools
     COMMAND
