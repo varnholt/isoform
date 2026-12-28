@@ -4,13 +4,11 @@
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
 
-#include "core/filepaths.h"
 #include "gpu/gl.h"
 #include "gpu/programbinarycache.h"
 
 namespace
 {
-const char* const shader_cache_folder = "shader_cache";
 constexpr int window_size = 64;  // never shown; the renderer draws into its own framebuffers
 }  // namespace
 
@@ -55,6 +53,6 @@ bool OffscreenContext::create(std::string& error)
       error = "missing OpenGL functions: " + missing;
       return false;
    }
-   programbinarycache::open(programFolder() / shader_cache_folder);
+   programbinarycache::open(programbinarycache::userFolder());
    return true;
 }

@@ -4,6 +4,7 @@
 #include <array>
 #include <atomic>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <mutex>
 #include <string>
@@ -76,11 +77,12 @@ void prune(const std::filesystem::path& folder)
 {
    std::error_code error;
    std::vector<std::pair<std::filesystem::file_time_type, std::filesystem::path>> files;
-   for (const auto& entry : std::filesystem::directory_iterator(folder, error))
+   // stepped with error codes: a folder that cannot be read only skips the pruning
+   for (std::filesystem::directory_iterator it(folder, error), end; !error && (it != end); it.increment(error))
    {
-      if (entry.path().extension() == ".bin")
+      if (it->path().extension() == ".bin")
       {
-         files.emplace_back(entry.last_write_time(error), entry.path());
+         files.emplace_back(it->last_write_time(error), it->path());
       }
    }
    if (files.size() <= kept_programs)
@@ -100,9 +102,32 @@ bool Key::isEmpty() const
    return (first == 0) && (second == 0);
 }
 
+std::filesystem::path userFolder()
+{
+   const auto from = [](const char* name) -> std::filesystem::path
+   {
+      const char* value = std::getenv(name);
+      return ((value != nullptr) && (*value != '\0')) ? std::filesystem::path(value) : std::filesystem::path();
+   };
+#if defined(_WIN32)
+   const auto base = from("LOCALAPPDATA");
+   return base.empty() ? base : (base / "Isoform" / "shader_cache");
+#elif defined(__APPLE__)
+   const auto home = from("HOME");
+   return home.empty() ? home : (home / "Library" / "Caches" / "Isoform" / "shader_cache");
+#else
+   if (const auto cache = from("XDG_CACHE_HOME"); !cache.empty())
+   {
+      return cache / "isoform" / "shader_cache";
+   }
+   const auto home = from("HOME");
+   return home.empty() ? home : (home / ".cache" / "isoform" / "shader_cache");
+#endif
+}
+
 void open(const std::filesystem::path& folder)
 {
-   if (glversion::isPortable() || (programBinaryFunctions() == nullptr))
+   if (folder.empty() || glversion::isPortable() || (programBinaryFunctions() == nullptr))
    {
       return;
    }

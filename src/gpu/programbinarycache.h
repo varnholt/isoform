@@ -24,7 +24,12 @@ struct Key
    bool isEmpty() const;
 };
 
-/// \brief turns the cache on with folder as its home; needs a current context. The folder is created when needed.
+/// \brief returns the user's own cache folder for programs (never the program folder, which may be read-only), or
+/// an empty path when there is none
+std::filesystem::path userFolder();
+
+/// \brief turns the cache on with folder as its home; needs a current context. The folder is created when needed; an empty folder
+/// leaves the cache off, and a folder that cannot be written only means nothing is kept.
 void open(const std::filesystem::path& folder);
 
 /// \brief starts a key; returns an empty key when the cache is off

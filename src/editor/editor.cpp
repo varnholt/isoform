@@ -28,7 +28,6 @@ const char* const settings_file = "settings.json";
 const char* const nodes_folder = "nodes";
 // boxes of measured objects, so a scene opened again shows without measuring them first
 const char* const measured_boxes_file = "measured_boxes.txt";
-const char* const shader_cache_folder = "shader_cache";
 const char* const unsaved_popup = "Unsaved changes";
 const char* const program_name = "Isoform";
 const char* const untitled_name = "Untitled";
@@ -126,7 +125,7 @@ void Editor::initialize(GLFWwindow* window)
    // before the first program is built, so that every program can come from the cache
    if (loadGlFunctions(error))
    {
-      programbinarycache::open(settingsFolder() / shader_cache_folder);
+      programbinarycache::open(programbinarycache::userFolder());
    }
    error.clear();
    if (!_viewport.initialize(error))
