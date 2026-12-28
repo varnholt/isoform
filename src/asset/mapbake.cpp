@@ -11,6 +11,8 @@ namespace
 {
 // passes of edge padding: each grows the charts by one texel
 constexpr int dilation_passes = 16;
+// how many texels are sampled at once: enough to keep the GPU busy, few enough to stay small at 16384 px
+constexpr std::size_t bake_chunk = std::size_t{1} << 20;
 
 std::uint8_t toByte(float value)
 {
@@ -162,12 +164,72 @@ bool bakeMaps(
    const auto normals = vertexNormals(mesh);
    const auto tangents = vertexTangents(mesh, normals);
 
-   // texel centres inside each triangle, with the interpolated position and tangent frame
+   for (auto* image : {&maps.color, &maps.normal, &maps.occlusion, &maps.curvature})
+   {
+      image->size = size;
+      image->rgba.assign(static_cast<std::size_t>(size) * size * 4, 0);
+   }
+   maps.texels = 0;
+
+   // texel centres inside each triangle, with the interpolated position and tangent frame; they are sampled and
+   // written in chunks, so a large texture never holds every texel's point and sample at once
    std::vector<int> texel_of_point;
    std::vector<glm::vec3> points;
    std::vector<glm::vec3> point_normals;
    std::vector<glm::vec4> point_tangents;
    std::vector<std::uint8_t> covered(static_cast<std::size_t>(size) * size, 0);
+   std::vector<SurfaceSample> samples;
+   // curvature compares samples a little apart, so the sampling grid of the field does not show as noise; one
+   // occlusion distance is the radius that reads as fully convex (white) or fully concave (black)
+   const auto curvature_step = 0.1f * occlusion_distance;
+   const auto flush = [&]()
+   {
+      if (!sampler.sample(scene, points, point_normals, occlusion_distance, curvature_step, samples, error))
+      {
+         return false;
+      }
+      for (std::size_t i = 0; i < samples.size(); ++i)
+      {
+         const auto& s = samples[i];
+         const auto texel = static_cast<std::size_t>(texel_of_point[i]) * 4;
+         const glm::vec3 c(linearToSrgb(s.color.r), linearToSrgb(s.color.g), linearToSrgb(s.color.b));
+         maps.color.rgba[texel] = toByte(c.r);
+         maps.color.rgba[texel + 1] = toByte(c.g);
+         maps.color.rgba[texel + 2] = toByte(c.b);
+         maps.color.rgba[texel + 3] = 255;
+
+         // the field's normal in the tangent frame of the mesh
+         const auto& n = point_normals[i];
+         auto t = glm::vec3(point_tangents[i]);
+         t = glm::normalize(t - n * glm::dot(n, t));
+         const auto b = glm::cross(n, t) * ((point_tangents[i].w < 0.0f) ? -1.0f : 1.0f);
+         const glm::vec3 local(glm::dot(s.normal, t), glm::dot(s.normal, b), std::max(glm::dot(s.normal, n), 0.05f));
+         const auto unit = glm::normalize(local);
+         maps.normal.rgba[texel] = toByte(unit.x * 0.5f + 0.5f);
+         maps.normal.rgba[texel + 1] = toByte(unit.y * 0.5f + 0.5f);
+         maps.normal.rgba[texel + 2] = toByte(unit.z * 0.5f + 0.5f);
+         maps.normal.rgba[texel + 3] = 255;
+
+         maps.occlusion.rgba[texel] = toByte(s.occlusion);
+         maps.occlusion.rgba[texel + 1] = toByte(s.roughness);
+         maps.occlusion.rgba[texel + 2] = toByte(s.metallic);
+         maps.occlusion.rgba[texel + 3] = 255;
+
+         // the Laplacian of a sphere of radius r is 2 / r: flat surfaces are mid grey
+         const auto curvature = 0.5f + 0.5f * std::clamp(0.5f * s.curvature * occlusion_distance, -1.0f, 1.0f);
+         for (int channel = 0; channel < 3; ++channel)
+         {
+            maps.curvature.rgba[texel + channel] = toByte(curvature);
+         }
+         maps.curvature.rgba[texel + 3] = 255;
+      }
+      maps.texels += samples.size();
+      texel_of_point.clear();
+      points.clear();
+      point_normals.clear();
+      point_tangents.clear();
+      return true;
+   };
    for (std::size_t t = 0; t + 2 < mesh.indices.size(); t += 3)
    {
       const std::uint32_t v[3] = {mesh.indices[t], mesh.indices[t + 1], mesh.indices[t + 2]};
@@ -208,60 +270,18 @@ bool bakeMaps(
             points.push_back(mesh.positions[v[0]] * w0 + mesh.positions[v[1]] * w1 + mesh.positions[v[2]] * w2);
             point_normals.push_back(glm::normalize(normals[v[0]] * w0 + normals[v[1]] * w1 + normals[v[2]] * w2));
             point_tangents.push_back(tangents[v[0]] * w0 + tangents[v[1]] * w1 + tangents[v[2]] * w2);
+            if ((points.size() >= bake_chunk) && !flush())
+            {
+               return false;
+            }
          }
       }
    }
 
-   std::vector<SurfaceSample> samples;
-   // curvature compares samples a little apart, so the sampling grid of the field does not show as noise; one
-   // occlusion distance is the radius that reads as fully convex (white) or fully concave (black)
-   const auto curvature_step = 0.1f * occlusion_distance;
-   if (!sampler.sample(scene, points, point_normals, occlusion_distance, curvature_step, samples, error))
+   if (!points.empty() && !flush())
    {
       return false;
    }
-
-   for (auto* image : {&maps.color, &maps.normal, &maps.occlusion, &maps.curvature})
-   {
-      image->size = size;
-      image->rgba.assign(static_cast<std::size_t>(size) * size * 4, 0);
-   }
-   for (std::size_t i = 0; i < samples.size(); ++i)
-   {
-      const auto& s = samples[i];
-      const auto texel = static_cast<std::size_t>(texel_of_point[i]) * 4;
-      const glm::vec3 c(linearToSrgb(s.color.r), linearToSrgb(s.color.g), linearToSrgb(s.color.b));
-      maps.color.rgba[texel] = toByte(c.r);
-      maps.color.rgba[texel + 1] = toByte(c.g);
-      maps.color.rgba[texel + 2] = toByte(c.b);
-      maps.color.rgba[texel + 3] = 255;
-
-      // the field's normal in the tangent frame of the mesh
-      const auto& n = point_normals[i];
-      auto t = glm::vec3(point_tangents[i]);
-      t = glm::normalize(t - n * glm::dot(n, t));
-      const auto b = glm::cross(n, t) * ((point_tangents[i].w < 0.0f) ? -1.0f : 1.0f);
-      const glm::vec3 local(glm::dot(s.normal, t), glm::dot(s.normal, b), std::max(glm::dot(s.normal, n), 0.05f));
-      const auto unit = glm::normalize(local);
-      maps.normal.rgba[texel] = toByte(unit.x * 0.5f + 0.5f);
-      maps.normal.rgba[texel + 1] = toByte(unit.y * 0.5f + 0.5f);
-      maps.normal.rgba[texel + 2] = toByte(unit.z * 0.5f + 0.5f);
-      maps.normal.rgba[texel + 3] = 255;
-
-      maps.occlusion.rgba[texel] = toByte(s.occlusion);
-      maps.occlusion.rgba[texel + 1] = toByte(s.roughness);
-      maps.occlusion.rgba[texel + 2] = toByte(s.metallic);
-      maps.occlusion.rgba[texel + 3] = 255;
-
-      // the Laplacian of a sphere of radius r is 2 / r: flat surfaces are mid grey
-      const auto curvature = 0.5f + 0.5f * std::clamp(0.5f * s.curvature * occlusion_distance, -1.0f, 1.0f);
-      for (int channel = 0; channel < 3; ++channel)
-      {
-         maps.curvature.rgba[texel + channel] = toByte(curvature);
-      }
-      maps.curvature.rgba[texel + 3] = 255;
-   }
-   maps.texels = samples.size();
    dilate({&maps.color, &maps.normal, &maps.occlusion, &maps.curvature}, covered, size);
    return true;
 }

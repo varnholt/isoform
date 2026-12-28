@@ -6,7 +6,10 @@
 #include <glm/geometric.hpp>
 #include <glm/gtc/constants.hpp>
 #include <limits>
+#include <numeric>
+#include <optional>
 #include <random>
+#include <thread>
 
 #include "core/parallelfor.h"
 
@@ -17,6 +20,11 @@ constexpr int scale_bisection_steps = 14;
 // how many orders of the charts are packed side by side, and the seed of their shuffles
 constexpr std::size_t order_count = 24;
 constexpr std::uint32_t packing_seed = 1;
+// the largest texture side the occupancy tables can index, and what they cost a texel
+constexpr int max_side = std::numeric_limits<std::uint16_t>::max();
+constexpr std::size_t occupancy_bytes_per_texel = 2 * sizeof(std::uint16_t);
+// how much memory the orders packed side by side may hold at once
+constexpr std::size_t occupancy_budget = std::size_t{512} << 20;
 
 float cross(const glm::vec2& o, const glm::vec2& a, const glm::vec2& b)
 {
@@ -228,17 +236,18 @@ Mask rasterMask(const Chart& chart, const Orientation& orientation, float scale,
    return mask;
 }
 
-/// the texture's claimed texels; for each texel, the next claimed and the next free one in its row answer "does this
-/// run fit here, and if not, how far must it move" in one step
+/// the texture's claimed texels: for each texel, the next claimed and the next free one in its row answer "does this
+/// run fit here, and if not, how far must it move" in one step. A texel is claimed when it is its own next claimed one,
+/// so the two tables are all there is: four bytes a texel
 class Occupancy
 {
 public:
    explicit Occupancy(int side)
-       : _side(side), _claimed(static_cast<std::size_t>(side) * side, 0), _next_claimed(_claimed.size()), _next_free(_claimed.size())
+       : _side(side), _next_claimed(static_cast<std::size_t>(side) * side, static_cast<Texel>(side)), _next_free(_next_claimed.size())
    {
       for (int y = 0; y < side; ++y)
       {
-         updateRow(y);
+         std::iota(&_next_free[index(0, y)], &_next_free[index(0, y)] + side, Texel{0});
       }
    }
 
@@ -262,18 +271,34 @@ public:
    {
       for (int r = 0; r < mask.height; ++r)
       {
-         for (const auto& span : mask.rows[static_cast<std::size_t>(r)])
+         const auto& spans = mask.rows[static_cast<std::size_t>(r)];
+         if (spans.empty())
          {
-            std::fill_n(&_claimed[index(x + span.first, y + r)], span.last - span.first, std::uint8_t{1});
+            continue;
          }
-         updateRow(y + r);
+         for (const auto& span : spans)
+         {
+            for (int i = x + span.first; i < (x + span.last); ++i)
+            {
+               _next_claimed[index(i, y + r)] = static_cast<Texel>(i);
+            }
+         }
+         updateRow(y + r, x + spans.back().last);
       }
    }
 
 private:
+   // a texture side is at most max_side texels, so a column fits into 16 bits
+   using Texel = std::uint16_t;
+
    std::size_t index(int x, int y) const
    {
       return static_cast<std::size_t>(y) * _side + x;
+   }
+
+   bool claimed(int x, int y) const
+   {
+      return _next_claimed[index(x, y)] == x;
    }
 
    /// x when the mask fits there, else the next x where the first run that collides is past what it hit; the rows are
@@ -296,13 +321,19 @@ private:
       return x;
    }
 
-   void updateRow(int y)
+   /// recomputes row y's tables left of end, where its claimed texels changed; the texels from end on are as they were
+   void updateRow(int y, int end)
    {
       int next_claimed = _side;
       int next_free = _side;
-      for (int x = _side - 1; x >= 0; --x)
+      if (end < _side)
       {
-         if (_claimed[index(x, y)] != 0)
+         next_claimed = claimed(end, y) ? end : _next_claimed[index(end, y)];
+         next_free = claimed(end, y) ? _next_free[index(end, y)] : end;
+      }
+      for (int x = end - 1; x >= 0; --x)
+      {
+         if (claimed(x, y))
          {
             next_claimed = x;
          }
@@ -310,15 +341,14 @@ private:
          {
             next_free = x;
          }
-         _next_claimed[index(x, y)] = next_claimed;
-         _next_free[index(x, y)] = next_free;
+         _next_claimed[index(x, y)] = static_cast<Texel>(next_claimed);
+         _next_free[index(x, y)] = static_cast<Texel>(next_free);
       }
    }
 
    int _side = 0;
-   std::vector<std::uint8_t> _claimed;
-   std::vector<int> _next_claimed;
-   std::vector<int> _next_free;
+   std::vector<Texel> _next_claimed;
+   std::vector<Texel> _next_free;
 };
 
 struct Placement
@@ -394,10 +424,23 @@ std::optional<std::vector<Placement>> placeInAnyOrder(
 )
 {
    const auto masks = rasterMasks(charts, orientations, orders.front(), scale, options.padding);
-   std::vector<std::optional<std::vector<Placement>>> placed(orders.size());
-   parallelFor(orders.size(), [&](std::size_t i) { placed[i] = placeAll(masks, orders[i], options); });
-   const auto first = std::ranges::find_if(placed, [](const auto& p) { return p.has_value(); });
-   return (first != placed.end()) ? std::move(*first) : std::nullopt;
+   // each order packs into its own occupancy, so only as many run side by side as the memory budget holds; batches go
+   // in order and stop at the first that fits, which keeps the answer the first order that fits
+   const auto occupancy_bytes = static_cast<std::size_t>(options.resolution) * options.resolution * occupancy_bytes_per_texel;
+   const auto threads = static_cast<std::size_t>(std::max(1u, std::thread::hardware_concurrency()));
+   const auto batch = std::clamp<std::size_t>(occupancy_budget / std::max<std::size_t>(occupancy_bytes, 1), 1, threads);
+   for (std::size_t begin = 0; begin < orders.size(); begin += batch)
+   {
+      const auto count = std::min(batch, orders.size() - begin);
+      std::vector<std::optional<std::vector<Placement>>> placed(count);
+      parallelFor(count, [&](std::size_t i) { placed[i] = placeAll(masks, orders[begin + i], options); });
+      const auto first = std::ranges::find_if(placed, [](const auto& p) { return p.has_value(); });
+      if (first != placed.end())
+      {
+         return std::move(*first);
+      }
+   }
+   return std::nullopt;
 }
 }  // namespace
 
@@ -409,6 +452,10 @@ std::optional<UvPacking> packCharts(
    const UvPackOptions& options
 )
 {
+   if (options.resolution > max_side)
+   {
+      return std::nullopt;
+   }
    std::vector<Chart> charts(chart_count);
    for (std::uint32_t v = 0; v < vertex_chart.size(); ++v)
    {
