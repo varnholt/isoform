@@ -89,8 +89,8 @@ constexpr float min_projected_facing = 0.3f;
 // than a texel of a small texture are still seen
 constexpr int min_overlap_grid = 1024;
 constexpr int max_overlap_grid = 4096;
-// how far a flat projection that folds when fully relaxed goes towards its relaxed layout instead, tried in turn; the
-// last, none, always stays clean
+// how far a split piece that folds again when relaxed in the last round goes towards its relaxed layout instead,
+// tried in turn; the last, none, always stays clean
 constexpr std::array<float, 4> relax_fallback_shares{0.75f, 0.5f, 0.25f, 0.0f};
 // a chart that folds when relaxed is split and relaxed again up to this many times; what still folds or stays
 // stretched is then unfolded triangle by triangle
@@ -2050,11 +2050,11 @@ autoUnwrap(const Mesh& mesh, const AutoUnwrapSurface& surface, const AutoUnwrapO
          out.uvs[chart_vertices[c][i]] = uvs[i];
       }
    };
-   // relaxing towards the surface's own angles can fold a flat projection where the surface is saddle shaped, so a
-   // chart cut by facing direction stays clean
+   // relaxing towards the surface's own angles can fold a chart where the surface is saddle shaped (the rim of a
+   // flat projection, a part's coordinates round a pole); such charts are split below
    for (std::size_t c = 0; c < geometry.size(); ++c)
    {
-      relax(c, (starts[c].front_end >= 0) ? disc_relax_iterations : relax_iterations, chart_keys[c].part < 0);
+      relax(c, (starts[c].front_end >= 0) ? disc_relax_iterations : relax_iterations, false);
    }
 
    // what relaxing could not lay out without folding is split into charts that do not, which relax once more; a piece
