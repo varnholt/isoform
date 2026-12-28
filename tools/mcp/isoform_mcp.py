@@ -678,6 +678,8 @@ def export_asset(
     primitive), seams where they are least seen, every chart relaxed and packed with one texel density; the result
     adds the fill share and each chart's stretch (1.0 is none). padding keeps that many pixels round each chart,
     mirror_uvs lets parts mirrored across X = 0 share texels, uv_layout_path writes the charts coloured by stretch.
+    It also counts mirrored_triangles and overlapping_triangles in the texture and lists in problems what would
+    show mirrored or smeared in the bake (those, or a chart stretched more than 3 times); the file is still written.
 
     The mesh is made like retopologize_part, whose options it takes (left out: the command line's defaults): method
     (quads, fast, shape, adaptive), budget, local_error, profile_segments, crease_angle, relaxation_passes,

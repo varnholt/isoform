@@ -31,6 +31,10 @@ Notes for AI coding tools that work in this repository.
   Proof pictures for a quad change come from `--compare <old cli> <new cli> --out <folder>`: both builds at low
   budgets, one table and side-by-side wireframes per model.
 
+- After changing Auto Unwrap, run `ctest --test-dir build -R cli_asset_uv_layout`. It exports every example as a
+  game asset and fails when a texture layout has a mirrored or overlapping triangle or the export warns about it. It
+  needs a GPU, so it is a local check; it takes two to three minutes.
+
 ## Releases
 
 - Follow the checklist in `docs/releasing.md`, including the itch.io page notes.

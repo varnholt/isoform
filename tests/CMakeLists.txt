@@ -65,6 +65,16 @@ add_test(
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cli_agent_surface_tools -P
         ${CMAKE_CURRENT_SOURCE_DIR}/cli_agent_tools.cmake)
 
+# Exports every example as a game asset with Auto Unwrap; fails when a texture layout has a triangle
+# mirrored or lying on another one, or the export reports another problem with it (#337). Needs a
+# GPU and takes a while, so CI leaves it out: run it after changing Auto Unwrap.
+add_test(
+    NAME cli_asset_uv_layout
+    COMMAND
+        ${CMAKE_COMMAND} -DCLI=$<TARGET_FILE:isoform_cli> -DEXAMPLES=${PROJECT_SOURCE_DIR}/examples
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cli_asset_uv_layout -P
+        ${CMAKE_CURRENT_SOURCE_DIR}/cli_asset_uv_layout.cmake)
+
 # Exports the sports car of the decal car example on its own; fails when the mesh is not car sized,
 # as when the export area stopped short of a shape built at real size and wrote a box (#340), or
 # when a half space exports without saying that it never ends.

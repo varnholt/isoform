@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdio>
 #include <functional>
 #include <glm/geometric.hpp>
 #include <limits>
@@ -80,6 +81,23 @@ constexpr int round_bins_covered = 6;
 constexpr float cut_band_share = 0.02f;
 // an inner vertex whose corners add up to more than this many full turns gets a cut to the chart's edge
 constexpr float ruffle_turns = 1.15f;
+// a chart cut by facing direction is laid out by projecting it flat along that direction: every triangle in it must
+// face that way at least this much (cosine of the angle), or the projection folds it over the others or squashes it
+// to a line. A round part made of no shape's surface coordinates is split into several flat charts instead.
+constexpr float min_projected_facing = 0.3f;
+// overlaps are looked for at the texel centres of a grid of at least this many texels a side, so triangles smaller
+// than a texel of a small texture are still seen
+constexpr int min_overlap_grid = 1024;
+constexpr int max_overlap_grid = 4096;
+// how far a split piece that folds again when relaxed in the last round goes towards its relaxed layout instead,
+// tried in turn; the last, none, always stays clean
+constexpr std::array<float, 4> relax_fallback_shares{0.75f, 0.5f, 0.25f, 0.0f};
+// a chart that folds when relaxed is split and relaxed again up to this many times; what still folds or stays
+// stretched is then unfolded triangle by triangle
+constexpr int split_rounds = 3;
+// a texel centre this close to a triangle's edge (as a share of the way to the opposite corner) counts as on the edge,
+// not inside, so triangles that only share an edge do not overlap
+constexpr double overlap_edge_share = 1e-4;
 
 struct ChartKey
 {
@@ -125,6 +143,19 @@ int facing(const glm::vec3& n)
    const glm::vec3 a = glm::abs(n);
    const int axis = (a.x >= a.y && a.x >= a.z) ? 0 : ((a.y >= a.z) ? 1 : 2);
    return 2 * axis + ((n[axis] < 0.0f) ? 1 : 0);
+}
+
+/// how much a surface with normal n faces the facing direction (0..5: +x, -x, +y, -y, +z, -z): the cosine between them
+float facingShare(const glm::vec3& n, int direction)
+{
+   return ((direction % 2) ? -1.0f : 1.0f) * n[direction / 2];
+}
+
+/// true when a triangle facing n may go into the chart of key: a chart cut by facing direction only takes triangles that
+/// lie flat when projected along it; a part laid out from its surface coordinates takes any
+bool fitsKey(const glm::vec3& n, const ChartKey& key)
+{
+   return (key.part >= 0) || (facingShare(n, -1 - key.part) >= min_projected_facing);
 }
 
 /// how much a seam at a surface point would be seen: most on the front, less on top, least on the back, underneath
@@ -325,7 +356,7 @@ std::vector<ChartKey> triangleKeys(const Mesher& m, const AutoUnwrapSurface& sur
          float best_cost = cost(best);
          for (const auto& [other, length] : around)
          {
-            if (cost(other) < best_cost)
+            if (fitsKey(m.normals[t], other) && (cost(other) < best_cost))
             {
                best = other;
                best_cost = cost(other);
@@ -368,6 +399,19 @@ std::vector<int> keyPieces(const Mesher& m, const std::vector<ChartKey>& keys)
    return piece;
 }
 
+/// numbers the pieces (root triangle of each triangle) 0, 1, ... as charts
+std::vector<int> chartNumbers(const std::vector<int>& piece, int& chart_count)
+{
+   std::unordered_map<int, int> numbers;
+   std::vector<int> chart(piece.size());
+   for (std::size_t t = 0; t < piece.size(); ++t)
+   {
+      chart[t] = numbers.try_emplace(piece[t], static_cast<int>(numbers.size())).first->second;
+   }
+   chart_count = static_cast<int>(numbers.size());
+   return chart;
+}
+
 /// splits the triangles into connected charts of one key each; pieces too small to stand alone join the largest piece
 /// beside them, whole, until none is left. A piece joins a piece of its own shape if it can, so the scraps of a small
 /// shape cut by facing direction come together instead of joining the shape they sit on.
@@ -386,6 +430,24 @@ std::vector<int> connectedCharts(const Mesher& m, std::vector<ChartKey>& keys, i
       }
       const auto leftover = [&](std::uint32_t t)
       { return (piece_area[piece[t]] < min_piece_share * total) || (piece_size[piece[t]] < min_piece_triangles); };
+      // per leftover piece: the facing directions all its triangles fit (bit d for direction d), so it only joins a
+      // chart it lies flat in
+      std::unordered_map<int, unsigned> fitting;
+      for (std::uint32_t t = 0; t < m.triangle_count; ++t)
+      {
+         if (leftover(t))
+         {
+            auto& bits = fitting.try_emplace(piece[t], 0x3fu).first->second;
+            for (int d = 0; d < 6; ++d)
+            {
+               if (!fitsKey(m.normals[t], ChartKey{keys[t].object, -1 - d}))
+               {
+                  bits &= ~(1u << d);
+               }
+            }
+         }
+      }
+      const auto fits = [&](int own, const ChartKey& key) { return (key.part >= 0) || ((fitting[own] >> (-1 - key.part)) & 1u); };
       // per leftover piece: the largest piece beside it
       std::unordered_map<int, std::pair<double, ChartKey>> joins;
       for (std::uint32_t t = 0; t < m.triangle_count; ++t)
@@ -401,7 +463,7 @@ std::vector<int> connectedCharts(const Mesher& m, std::vector<ChartKey>& keys, i
             [&](std::uint32_t other, std::uint32_t, std::uint32_t)
             {
                const double score = piece_area[piece[other]] + ((keys[other].object == keys[t].object) ? total : 0.0);
-               if ((piece[other] != own) && (score > join.first))
+               if ((piece[other] != own) && (score > join.first) && fits(own, keys[other]))
                {
                   join = {score, keys[other]};
                }
@@ -422,14 +484,7 @@ std::vector<int> connectedCharts(const Mesher& m, std::vector<ChartKey>& keys, i
       }
       piece = keyPieces(m, keys);
    }
-   std::unordered_map<int, int> numbers;
-   std::vector<int> chart(m.triangle_count);
-   for (std::uint32_t t = 0; t < m.triangle_count; ++t)
-   {
-      chart[t] = numbers.try_emplace(piece[t], static_cast<int>(numbers.size())).first->second;
-   }
-   chart_count = static_cast<int>(numbers.size());
-   return chart;
+   return chartNumbers(piece, chart_count);
 }
 
 /// how much a line round a chart's part at each of seam_candidates turns would be seen (area weighted)
@@ -998,6 +1053,250 @@ double signedArea(const glm::vec2& a, const glm::vec2& b, const glm::vec2& c)
    return 0.5 * (static_cast<double>(b.x - a.x) * (c.y - a.y) - static_cast<double>(b.y - a.y) * (c.x - a.x));
 }
 
+/// true when two triangles overlap by more than a touch: no edge of either separates them (separating axis test)
+bool trianglesOverlap(const std::array<glm::vec2, 3>& a, const std::array<glm::vec2, 3>& b, float tolerance)
+{
+   for (const auto* triangle : {&a, &b})
+   {
+      for (std::size_t i = 0; i < 3; ++i)
+      {
+         const glm::vec2 edge = (*triangle)[(i + 1) % 3] - (*triangle)[i];
+         const glm::vec2 axis(-edge.y, edge.x);
+         float a_low = std::numeric_limits<float>::max();
+         float a_high = std::numeric_limits<float>::lowest();
+         float b_low = a_low;
+         float b_high = a_high;
+         for (std::size_t k = 0; k < 3; ++k)
+         {
+            a_low = std::min(a_low, glm::dot(axis, a[k]));
+            a_high = std::max(a_high, glm::dot(axis, a[k]));
+            b_low = std::min(b_low, glm::dot(axis, b[k]));
+            b_high = std::max(b_high, glm::dot(axis, b[k]));
+         }
+         const float slack = tolerance * glm::length(axis);
+         if ((a_high <= b_low + slack) || (b_high <= a_low + slack))
+         {
+            return false;
+         }
+      }
+   }
+   return true;
+}
+
+/// flat triangles sorted into square cells, to find the ones a new triangle lands on
+class FlatTriangleGrid
+{
+public:
+   /// cell: about one mean edge long
+   explicit FlatTriangleGrid(float cell) : _cell(std::max(cell, min_scale)), _tolerance(1e-3f * _cell)
+   {
+   }
+
+   void add(const std::array<glm::vec2, 3>& triangle)
+   {
+      const auto index = _triangles.size();
+      _triangles.push_back(triangle);
+      cells(triangle, [&](std::uint64_t at) { _cells[at].push_back(index); });
+   }
+
+   /// true when the triangle overlaps one added before by more than a touch
+   bool overlaps(const std::array<glm::vec2, 3>& triangle) const
+   {
+      bool found = false;
+      cells(
+         triangle,
+         [&](std::uint64_t at)
+         {
+            const auto cell = _cells.find(at);
+            for (std::size_t i = 0; !found && (cell != _cells.end()) && (i < cell->second.size()); ++i)
+            {
+               found = trianglesOverlap(triangle, _triangles[cell->second[i]], _tolerance);
+            }
+         }
+      );
+      return found;
+   }
+
+   /// the mean edge length of the triangles, for the cell size
+   static float meanEdge(const std::vector<std::array<glm::vec2, 3>>& triangles)
+   {
+      double sum = 0.0;
+      for (const auto& t : triangles)
+      {
+         sum += glm::length(t[1] - t[0]) + glm::length(t[2] - t[1]) + glm::length(t[0] - t[2]);
+      }
+      return static_cast<float>(sum / (3.0 * static_cast<double>(std::max<std::size_t>(triangles.size(), 1))));
+   }
+
+private:
+   template <typename Visit>
+   void cells(const std::array<glm::vec2, 3>& t, Visit visit) const
+   {
+      const glm::ivec2 low(glm::floor(glm::min(t[0], glm::min(t[1], t[2])) / _cell));
+      const glm::ivec2 high(glm::floor(glm::max(t[0], glm::max(t[1], t[2])) / _cell));
+      for (int y = low.y; y <= high.y; ++y)
+      {
+         for (int x = low.x; x <= high.x; ++x)
+         {
+            visit((static_cast<std::uint64_t>(static_cast<std::uint32_t>(x)) << 32) | static_cast<std::uint32_t>(y));
+         }
+      }
+   }
+
+   float _cell;
+   float _tolerance;
+   std::vector<std::array<glm::vec2, 3>> _triangles;
+   std::unordered_map<std::uint64_t, std::vector<std::size_t>> _cells;
+};
+
+/// true when a chart's flat layout turns a triangle over or lays one on another, so its bake would show twice
+bool coversItself(const std::vector<glm::vec2>& uvs, const std::vector<std::uint32_t>& triangles)
+{
+   std::vector<std::array<glm::vec2, 3>> flat;
+   for (std::size_t i = 0; (i + 2) < triangles.size(); i += 3)
+   {
+      flat.push_back({uvs[triangles[i]], uvs[triangles[i + 1]], uvs[triangles[i + 2]]});
+      if (signedArea(flat.back()[0], flat.back()[1], flat.back()[2]) <= 0.0)
+      {
+         return true;
+      }
+   }
+   FlatTriangleGrid grid(FlatTriangleGrid::meanEdge(flat));
+   for (const auto& triangle : flat)
+   {
+      if (grid.overlaps(triangle))
+      {
+         return true;
+      }
+      grid.add(triangle);
+   }
+   return false;
+}
+
+/// a chart cut by facing direction lies flat when projected along it, but a surface that steps back over itself (the
+/// underside of a grip curling in) can land on itself there: such a chart is grown again from its largest triangle,
+/// taking each neighbour that does not land on a triangle it already holds, and what is left starts a further chart
+std::vector<int> splitSelfCoveringCharts(const Mesher& m, std::vector<ChartKey>& keys, const std::vector<int>& chart, int& chart_count)
+{
+   std::vector<std::vector<std::uint32_t>> members(static_cast<std::size_t>(chart_count));
+   for (std::uint32_t t = 0; t < m.triangle_count; ++t)
+   {
+      members[static_cast<std::size_t>(chart[t])].push_back(t);
+   }
+   bool split = false;
+   for (const auto& triangles : members)
+   {
+      const ChartKey key = keys[triangles.front()];
+      if (key.part >= 0)
+      {
+         continue;
+      }
+      const int direction = -1 - key.part;
+      std::unordered_map<std::uint32_t, std::array<glm::vec2, 3>> flat;
+      std::vector<std::array<glm::vec2, 3>> all;
+      for (const auto t : triangles)
+      {
+         auto& corners = flat[t];
+         for (int i = 0; i < 3; ++i)
+         {
+            corners[static_cast<std::size_t>(i)] = projected(m.mesh.positions[m.vertex(t, i)], direction);
+         }
+         all.push_back(corners);
+      }
+      const float cell = FlatTriangleGrid::meanEdge(all);
+      std::unordered_map<std::uint32_t, int> piece_of;
+      auto by_size = triangles;
+      std::ranges::sort(by_size, std::greater<>(), [&](std::uint32_t t) { return m.areas[t]; });
+      int pieces = 0;
+      for (const auto seed : by_size)
+      {
+         if (piece_of.contains(seed))
+         {
+            continue;
+         }
+         const int piece = pieces++;
+         FlatTriangleGrid grid(cell);
+         std::queue<std::uint32_t> queue;
+         const auto take = [&](std::uint32_t t)
+         {
+            piece_of[t] = piece;
+            grid.add(flat.at(t));
+            queue.push(t);
+         };
+         take(seed);
+         while (!queue.empty())
+         {
+            const auto t = queue.front();
+            queue.pop();
+            m.forNeighbours(
+               t,
+               [&](std::uint32_t other, std::uint32_t, std::uint32_t)
+               {
+                  if (flat.contains(other) && !piece_of.contains(other) && !grid.overlaps(flat.at(other)))
+                  {
+                     take(other);
+                  }
+               }
+            );
+         }
+      }
+      if (pieces > 1)
+      {
+         split = true;
+         for (const auto t : triangles)
+         {
+            keys[t].segment = piece_of.at(t);
+         }
+      }
+   }
+   return split ? chartNumbers(keyPieces(m, keys), chart_count) : chart;
+}
+
+/// how many triangles cover a texel centre of a size x size grid that another triangle covers too; triangles whose
+/// chart is left out (twins sharing texels on purpose) are not looked at
+std::size_t overlappingTriangles(const UvMesh& mesh, const std::vector<bool>& left_out, int size)
+{
+   std::vector<int> owner(static_cast<std::size_t>(size) * static_cast<std::size_t>(size), -1);
+   std::vector<bool> overlaps(mesh.indices.size() / 3, false);
+   for (std::size_t t = 0; t < overlaps.size(); ++t)
+   {
+      if (left_out[mesh.chart[t]])
+      {
+         continue;
+      }
+      const glm::vec2 a = mesh.uvs[mesh.indices[3 * t]] * static_cast<float>(size);
+      const glm::vec2 b = mesh.uvs[mesh.indices[3 * t + 1]] * static_cast<float>(size);
+      const glm::vec2 c = mesh.uvs[mesh.indices[3 * t + 2]] * static_cast<float>(size);
+      const double area = signedArea(a, b, c);
+      if (area == 0.0)
+      {
+         continue;
+      }
+      const glm::ivec2 low = glm::max(glm::ivec2(glm::floor(glm::min(a, glm::min(b, c)))), glm::ivec2(0));
+      const glm::ivec2 high = glm::min(glm::ivec2(glm::floor(glm::max(a, glm::max(b, c)))), glm::ivec2(size - 1));
+      for (int y = low.y; y <= high.y; ++y)
+      {
+         for (int x = low.x; x <= high.x; ++x)
+         {
+            const glm::vec2 p(static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f);
+            if ((signedArea(p, b, c) / area <= overlap_edge_share) || (signedArea(a, p, c) / area <= overlap_edge_share) ||
+                (signedArea(a, b, p) / area <= overlap_edge_share))
+            {
+               continue;
+            }
+            auto& texel = owner[static_cast<std::size_t>(y) * static_cast<std::size_t>(size) + static_cast<std::size_t>(x)];
+            if (texel >= 0)
+            {
+               overlaps[static_cast<std::size_t>(texel)] = true;
+               overlaps[t] = true;
+            }
+            texel = static_cast<int>(t);
+         }
+      }
+   }
+   return static_cast<std::size_t>(std::ranges::count(overlaps, true));
+}
+
 /// the singular values of the map from a triangle's surface to its texture coordinates, both in millimetres
 glm::vec2
 scaleChanges(const glm::vec3& a, const glm::vec3& b, const glm::vec3& c, const glm::vec2& ua, const glm::vec2& ub, const glm::vec2& uc)
@@ -1082,6 +1381,308 @@ struct ChartGeometry
    glm::vec3 centre{0.0f};
    double area = 0.0;
 };
+
+/// each chart's triangles, area and centre
+std::vector<ChartGeometry> chartGeometry(const UvMesh& out, const std::vector<double>& areas)
+{
+   std::vector<ChartGeometry> geometry(out.chart_count);
+   for (std::uint32_t t = 0; t < out.chart.size(); ++t)
+   {
+      auto& g = geometry[out.chart[t]];
+      g.triangles.push_back(t);
+      g.area += areas[t];
+      g.centre += static_cast<float>(areas[t]) *
+                  (out.positions[out.indices[3 * t]] + out.positions[out.indices[3 * t + 1]] + out.positions[out.indices[3 * t + 2]]) /
+                  3.0f;
+   }
+   for (auto& g : geometry)
+   {
+      g.centre /= static_cast<float>(std::max(g.area, 1e-12));
+   }
+   return geometry;
+}
+
+/// the area weighted mean of max(s1, 1 / s2) over a chart's triangles, with its coordinates in millimetres
+float chartStretch(const UvMesh& out, const std::vector<std::uint32_t>& triangles, const std::vector<double>& areas)
+{
+   double weighted = 0.0;
+   double area = 0.0;
+   for (const auto t : triangles)
+   {
+      const auto* i = &out.indices[3 * t];
+      const glm::vec2 s =
+         scaleChanges(out.positions[i[0]], out.positions[i[1]], out.positions[i[2]], out.uvs[i[0]], out.uvs[i[1]], out.uvs[i[2]]);
+      weighted += std::max(s.x, 1.0f / std::max(s.y, min_scale)) * areas[t];
+      area += areas[t];
+   }
+   return static_cast<float>(weighted / std::max(area, 1e-12));
+}
+
+/// a triangle laid flat as its own shape, corner 0 at the origin, corner 1 on +x, counter-clockwise
+std::array<glm::vec2, 3> ownShape(const glm::vec3& a, const glm::vec3& b, const glm::vec3& c)
+{
+   const glm::vec3 ab = b - a;
+   const glm::vec3 ac = c - a;
+   const float length = std::max(glm::length(ab), min_scale);
+   const float along = glm::dot(ac, ab) / length;
+   return {
+      glm::vec2(0.0f),
+      glm::vec2(length, 0.0f),
+      glm::vec2(along, std::max(std::sqrt(std::max(glm::dot(ac, ac) - along * along, 0.0f)), min_scale))
+   };
+}
+
+/// what is left of a chart that relaxing could not lay out cleanly, laid out again: each piece starts from its largest
+/// triangle as its own shape and unfolds across its edges, every triangle as its own shape, as long as none lands on
+/// another; a triangle closing a loop joins when it lies the right way round and is not stretched too much. Returns the
+/// piece of each triangle (0, 1, ...) and each piece's coordinates per vertex.
+std::pair<std::unordered_map<std::uint32_t, std::uint32_t>, std::vector<std::unordered_map<std::uint32_t, glm::vec2>>> unfoldChart(
+   const UvMesh& out,
+   const std::vector<std::uint32_t>& triangles,
+   const std::unordered_map<std::uint64_t, std::vector<std::uint32_t>>& edge_triangles,
+   const std::vector<double>& areas
+)
+{
+   const auto corner = [&](std::uint32_t t, int i) { return out.indices[3 * t + static_cast<std::uint32_t>(i)]; };
+   std::vector<std::array<glm::vec2, 3>> shapes;
+   for (const auto t : triangles)
+   {
+      shapes.push_back(ownShape(out.positions[corner(t, 0)], out.positions[corner(t, 1)], out.positions[corner(t, 2)]));
+   }
+   const float cell = FlatTriangleGrid::meanEdge(shapes);
+   const std::unordered_set<std::uint32_t> members(triangles.begin(), triangles.end());
+   std::unordered_map<std::uint32_t, std::uint32_t> piece_of;
+   std::vector<std::unordered_map<std::uint32_t, glm::vec2>> placed;
+   auto by_size = triangles;
+   std::ranges::sort(by_size, std::greater<>(), [&](std::uint32_t t) { return areas[t]; });
+   for (const auto seed : by_size)
+   {
+      if (piece_of.contains(seed))
+      {
+         continue;
+      }
+      const auto piece = static_cast<std::uint32_t>(placed.size());
+      auto& uv = placed.emplace_back();
+      FlatTriangleGrid grid(cell);
+      const auto shape = ownShape(out.positions[corner(seed, 0)], out.positions[corner(seed, 1)], out.positions[corner(seed, 2)]);
+      for (int i = 0; i < 3; ++i)
+      {
+         uv[corner(seed, i)] = shape[static_cast<std::size_t>(i)];
+      }
+      grid.add(shape);
+      piece_of[seed] = piece;
+      std::queue<std::uint32_t> queue;
+      queue.push(seed);
+      while (!queue.empty())
+      {
+         const auto t = queue.front();
+         queue.pop();
+         for (int e = 0; e < 3; ++e)
+         {
+            for (const auto other : edge_triangles.at(edgeKey(corner(t, e), corner(t, (e + 1) % 3))))
+            {
+               if (!members.contains(other) || piece_of.contains(other))
+               {
+                  continue;
+               }
+               // the corner of other not on the shared edge, and its own shape turned onto the edge's placed ends
+               int free = 0;
+               while ((corner(other, free) == corner(t, e)) || (corner(other, free) == corner(t, (e + 1) % 3)))
+               {
+                  ++free;
+               }
+               const int a = (free + 1) % 3;
+               const int b = (free + 2) % 3;
+               const auto own = ownShape(out.positions[corner(other, 0)], out.positions[corner(other, 1)], out.positions[corner(other, 2)]);
+               const glm::vec2 from = own[static_cast<std::size_t>(b)] - own[static_cast<std::size_t>(a)];
+               const glm::vec2 to = uv.at(corner(other, b)) - uv.at(corner(other, a));
+               const float angle = std::atan2(to.y, to.x) - std::atan2(from.y, from.x);
+               const auto turned = [&](const glm::vec2& p)
+               {
+                  const glm::vec2 d = p - own[static_cast<std::size_t>(a)];
+                  return uv.at(corner(other, a)) +
+                         glm::vec2(std::cos(angle) * d.x - std::sin(angle) * d.y, std::sin(angle) * d.x + std::cos(angle) * d.y);
+               };
+               const auto existing = uv.find(corner(other, free));
+               const glm::vec2 third = (existing != uv.end()) ? existing->second : turned(own[static_cast<std::size_t>(free)]);
+               std::array<glm::vec2, 3> flat;
+               flat[static_cast<std::size_t>(free)] = third;
+               flat[static_cast<std::size_t>(a)] = uv.at(corner(other, a));
+               flat[static_cast<std::size_t>(b)] = uv.at(corner(other, b));
+               if ((signedArea(flat[0], flat[1], flat[2]) <= 0.0) || grid.overlaps(flat))
+               {
+                  continue;
+               }
+               if (existing != uv.end())
+               {
+                  const glm::vec2 s = scaleChanges(
+                     out.positions[corner(other, 0)],
+                     out.positions[corner(other, 1)],
+                     out.positions[corner(other, 2)],
+                     flat[0],
+                     flat[1],
+                     flat[2]
+                  );
+                  if (std::max(s.x, 1.0f / std::max(s.y, min_scale)) > auto_unwrap_max_stretch)
+                  {
+                     continue;
+                  }
+               }
+               uv[corner(other, free)] = third;
+               grid.add(flat);
+               piece_of[other] = piece;
+               queue.push(other);
+            }
+         }
+      }
+   }
+   return {piece_of, placed};
+}
+
+/// the last resort for a chart whose relaxed layout still turns a triangle over or lays one on another (a part's
+/// coordinates folding round a pole). While unfold is false it is grown again from its largest triangle, taking each
+/// neighbour that lies the right way round and on no triangle it already holds, and what is left starts further charts,
+/// which keep their relaxed coordinates. With unfold, such a chart, and one relaxing left stretched more than
+/// auto_unwrap_max_stretch, is laid out again by unfoldChart. Returns, per chart after the split, the chart it came from.
+std::vector<std::uint32_t> splitCoveringCharts(
+   UvMesh& out,
+   std::vector<std::uint32_t>& vertex_chart,
+   const std::vector<ChartGeometry>& geometry,
+   const std::vector<double>& areas,
+   bool unfold
+)
+{
+   std::vector<std::uint32_t> origin(out.chart_count);
+   std::iota(origin.begin(), origin.end(), 0u);
+   std::unordered_map<std::uint64_t, std::vector<std::uint32_t>> edge_triangles;
+   for (std::uint32_t t = 0; t < out.chart.size(); ++t)
+   {
+      for (int i = 0; i < 3; ++i)
+      {
+         edge_triangles[edgeKey(out.indices[3 * t + i], out.indices[3 * t + (i + 1) % 3])].push_back(t);
+      }
+   }
+   const auto flat = [&](std::uint32_t t) -> std::array<glm::vec2, 3>
+   { return {out.uvs[out.indices[3 * t]], out.uvs[out.indices[3 * t + 1]], out.uvs[out.indices[3 * t + 2]]}; };
+   for (std::uint32_t c = 0; c < geometry.size(); ++c)
+   {
+      const auto& triangles = geometry[c].triangles;
+      std::vector<std::uint32_t> corners;
+      for (const auto t : triangles)
+      {
+         corners.insert(corners.end(), {out.indices[3 * t], out.indices[3 * t + 1], out.indices[3 * t + 2]});
+      }
+      if (triangles.empty() ||
+          (!coversItself(out.uvs, corners) && !(unfold && (chartStretch(out, triangles, areas) > auto_unwrap_max_stretch))))
+      {
+         continue;
+      }
+      // the piece (0, 1, ...) of each triangle, and with unfold each piece's coordinates per vertex
+      std::unordered_map<std::uint32_t, std::uint32_t> piece_of;
+      std::vector<std::unordered_map<std::uint32_t, glm::vec2>> unfolded;
+      if (unfold)
+      {
+         std::tie(piece_of, unfolded) = unfoldChart(out, triangles, edge_triangles, areas);
+      }
+      else
+      {
+         std::vector<std::array<glm::vec2, 3>> all;
+         for (const auto t : triangles)
+         {
+            all.push_back(flat(t));
+         }
+         const float cell = FlatTriangleGrid::meanEdge(all);
+         auto by_size = triangles;
+         std::ranges::sort(
+            by_size, std::greater<>(), [&](std::uint32_t t) { return std::abs(signedArea(flat(t)[0], flat(t)[1], flat(t)[2])); }
+         );
+         std::uint32_t pieces = 0;
+         for (const auto seed : by_size)
+         {
+            if (piece_of.contains(seed))
+            {
+               continue;
+            }
+            const auto piece = pieces++;
+            piece_of[seed] = piece;
+            const auto seed_corners = flat(seed);
+            if (signedArea(seed_corners[0], seed_corners[1], seed_corners[2]) <= 0.0)
+            {
+               continue;  // alone until it is unfolded
+            }
+            FlatTriangleGrid grid(cell);
+            grid.add(seed_corners);
+            std::queue<std::uint32_t> queue;
+            queue.push(seed);
+            while (!queue.empty())
+            {
+               const auto t = queue.front();
+               queue.pop();
+               for (int i = 0; i < 3; ++i)
+               {
+                  for (const auto other : edge_triangles.at(edgeKey(out.indices[3 * t + i], out.indices[3 * t + (i + 1) % 3])))
+                  {
+                     const auto corners_of_other = flat(other);
+                     if ((out.chart[other] != c) || piece_of.contains(other) ||
+                         (signedArea(corners_of_other[0], corners_of_other[1], corners_of_other[2]) <= 0.0) ||
+                         grid.overlaps(corners_of_other))
+                     {
+                        continue;
+                     }
+                     piece_of[other] = piece;
+                     grid.add(corners_of_other);
+                     queue.push(other);
+                  }
+               }
+            }
+         }
+      }
+      // piece 0 keeps the chart's number; a corner shared by pieces is copied for every piece but the first that uses it
+      std::vector<std::uint32_t> number;
+      std::unordered_map<std::uint64_t, std::uint32_t> copies;
+      std::unordered_map<std::uint32_t, std::uint32_t> keeper;
+      for (const auto t : triangles)
+      {
+         const auto piece = piece_of.at(t);
+         while (number.size() <= piece)
+         {
+            number.push_back(number.empty() ? c : out.chart_count++);
+            if (number.size() > 1)
+            {
+               origin.push_back(c);
+            }
+         }
+         out.chart[t] = number[piece];
+         for (int i = 0; i < 3; ++i)
+         {
+            auto& v = out.indices[3 * t + i];
+            const auto original = v;
+            if (keeper.try_emplace(v, piece).first->second == piece)
+            {
+               vertex_chart[v] = number[piece];
+            }
+            else
+            {
+               const auto [copy, added] =
+                  copies.try_emplace((static_cast<std::uint64_t>(v) << 32) | piece, static_cast<std::uint32_t>(out.positions.size()));
+               if (added)
+               {
+                  out.positions.push_back(out.positions[v]);
+                  out.uvs.push_back(out.uvs[v]);
+                  out.source_index.push_back(out.source_index[v]);
+                  vertex_chart.push_back(number[piece]);
+               }
+               v = copy->second;
+            }
+            if (unfold)
+            {
+               out.uvs[v] = unfolded[piece].at(original);
+            }
+         }
+      }
+   }
+   return origin;
+}
 }  // namespace
 
 std::vector<glm::vec3> autoUnwrapSamplePoints(const Mesh& mesh)
@@ -1116,7 +1717,7 @@ autoUnwrap(const Mesh& mesh, const AutoUnwrapSurface& surface, const AutoUnwrapO
    }
    auto keys = triangleKeys(m, surface);
    int chart_count = 0;
-   auto chart = connectedCharts(m, keys, chart_count);
+   auto chart = splitSelfCoveringCharts(m, keys, connectedCharts(m, keys, chart_count), chart_count);
    std::vector<ChartKey> chart_keys(static_cast<std::size_t>(chart_count));
    std::vector<std::vector<std::uint32_t>> chart_triangles(static_cast<std::size_t>(chart_count));
    for (std::uint32_t t = 0; t < m.triangle_count; ++t)
@@ -1391,26 +1992,17 @@ autoUnwrap(const Mesh& mesh, const AutoUnwrapSurface& surface, const AutoUnwrapO
    }
 
    // relax each chart, the right way round
-   std::vector<ChartGeometry> geometry(static_cast<std::size_t>(chart_count));
+   auto geometry = chartGeometry(out, m.areas);
    std::vector<std::vector<std::uint32_t>> chart_vertices(static_cast<std::size_t>(chart_count));
    for (std::uint32_t v = 0; v < vertex_chart.size(); ++v)
    {
       chart_vertices[vertex_chart[v]].push_back(v);
    }
-   for (std::uint32_t t = 0; t < m.triangle_count; ++t)
+   std::vector<std::uint32_t> local;
+   // relaxes chart c; a chart that must stay clean goes only as far towards its relaxed layout as it does not fold
+   const auto relax = [&](std::size_t c, int iterations, bool stay_clean)
    {
-      auto& g = geometry[static_cast<std::size_t>(chart[t])];
-      g.triangles.push_back(t);
-      g.area += m.areas[t];
-      g.centre += static_cast<float>(m.areas[t]) *
-                  (out.positions[out.indices[3 * t]] + out.positions[out.indices[3 * t + 1]] + out.positions[out.indices[3 * t + 2]]) /
-                  3.0f;
-   }
-   std::vector<std::uint32_t> local(out.positions.size());
-   for (std::size_t c = 0; c < geometry.size(); ++c)
-   {
-      auto& g = geometry[c];
-      g.centre /= static_cast<float>(std::max(g.area, 1e-12));
+      local.resize(out.positions.size());
       std::vector<glm::vec3> positions;
       std::vector<glm::vec2> uvs;
       for (const auto v : chart_vertices[c])
@@ -1421,7 +2013,7 @@ autoUnwrap(const Mesh& mesh, const AutoUnwrapSurface& surface, const AutoUnwrapO
       }
       std::vector<std::uint32_t> triangles;
       double area = 0.0;
-      for (const auto t : g.triangles)
+      for (const auto t : geometry[c].triangles)
       {
          for (int i = 0; i < 3; ++i)
          {
@@ -1436,10 +2028,66 @@ autoUnwrap(const Mesh& mesh, const AutoUnwrapSurface& surface, const AutoUnwrapO
             uv.x = -uv.x;
          }
       }
-      relaxAsRigidAsPossible(positions, triangles, uvs, (starts[c].front_end >= 0) ? disc_relax_iterations : relax_iterations);
+      const auto unrelaxed = uvs;
+      relaxAsRigidAsPossible(positions, triangles, uvs, iterations);
+      if (stay_clean && coversItself(uvs, triangles) && !coversItself(unrelaxed, triangles))
+      {
+         const auto relaxed = uvs;
+         for (const float share : relax_fallback_shares)
+         {
+            for (std::size_t i = 0; i < uvs.size(); ++i)
+            {
+               uvs[i] = glm::mix(unrelaxed[i], relaxed[i], share);
+            }
+            if (!coversItself(uvs, triangles))
+            {
+               break;
+            }
+         }
+      }
       for (std::size_t i = 0; i < uvs.size(); ++i)
       {
          out.uvs[chart_vertices[c][i]] = uvs[i];
+      }
+   };
+   // relaxing towards the surface's own angles can fold a chart where the surface is saddle shaped (the rim of a
+   // flat projection, a part's coordinates round a pole); such charts are split below
+   for (std::size_t c = 0; c < geometry.size(); ++c)
+   {
+      relax(c, (starts[c].front_end >= 0) ? disc_relax_iterations : relax_iterations, false);
+   }
+
+   // what relaxing could not lay out without folding is split into charts that do not, which relax once more; a piece
+   // that folds again is split again, and in the last round only relaxes as far as it stays clean
+   for (int round = 0; round <= split_rounds; ++round)
+   {
+      const auto origin = splitCoveringCharts(out, vertex_chart, geometry, m.areas, round == split_rounds);
+      const auto unsplit = geometry.size();
+      if (origin.size() == unsplit)
+      {
+         round = std::max(round, split_rounds - 1);  // nothing more to grow: straight on to unfolding what is left
+         continue;
+      }
+      chart_count = static_cast<int>(out.chart_count);
+      for (std::size_t c = unsplit; c < origin.size(); ++c)
+      {
+         chart_keys.push_back(chart_keys[origin[c]]);
+         turns.push_back(turns[origin[c]]);
+      }
+      geometry = chartGeometry(out, m.areas);
+      chart.assign(out.chart.begin(), out.chart.end());
+      chart_vertices.assign(out.chart_count, {});
+      for (std::uint32_t v = 0; v < vertex_chart.size(); ++v)
+      {
+         chart_vertices[vertex_chart[v]].push_back(v);
+      }
+      const std::set<std::uint32_t> split(origin.begin() + static_cast<std::ptrdiff_t>(unsplit), origin.end());
+      for (std::size_t c = 0; (round < split_rounds) && (c < origin.size()); ++c)
+      {
+         if (((c >= unsplit) || split.contains(static_cast<std::uint32_t>(c))) && (geometry[c].triangles.size() > 1))
+         {
+            relax(c, disc_relax_iterations, (round + 1) == split_rounds);
+         }
       }
    }
 
@@ -1576,7 +2224,41 @@ autoUnwrap(const Mesh& mesh, const AutoUnwrapSurface& surface, const AutoUnwrapO
             break;
          }
       }
+      if (!report.shares_mirror)
+      {
+         result.mirrored_triangles += report.flipped_triangles;
+      }
       result.charts.push_back(report);
    }
+   std::vector<bool> shares_texels(static_cast<std::size_t>(chart_count));
+   for (std::size_t c = 0; c < shares_texels.size(); ++c)
+   {
+      shares_texels[c] = twin_of[c] >= 0;
+   }
+   result.overlapping_triangles =
+      overlappingTriangles(out, shares_texels, std::clamp(options.pack.resolution, min_overlap_grid, max_overlap_grid));
    return result;
+}
+
+std::vector<std::string> autoUnwrapProblems(const AutoUnwrapResult& result)
+{
+   std::vector<std::string> problems;
+   if (result.mirrored_triangles > 0)
+   {
+      problems.push_back(std::to_string(result.mirrored_triangles) + " triangles lie mirrored in the texture");
+   }
+   if (result.overlapping_triangles > 0)
+   {
+      problems.push_back(std::to_string(result.overlapping_triangles) + " triangles overlap others in the texture");
+   }
+   for (const auto& chart : result.charts)
+   {
+      if (chart.stretch > auto_unwrap_max_stretch)
+      {
+         char stretch[32];
+         std::snprintf(stretch, sizeof(stretch), "%.1f", chart.stretch);
+         problems.push_back(chart.name + " is stretched " + stretch + " times");
+      }
+   }
+   return problems;
 }
