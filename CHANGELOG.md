@@ -10,6 +10,15 @@
   surface tool's click and seam drag do at a point, and tell which surface
   part lies under a point. `export_asset` takes the retopology options.
 
+### Fixes
+
+- Auto Unwrap no longer mirrors or smears the texture on round parts that
+  have no surface coordinates of their own, like the Steam Deck's sticks and
+  D-pad: no triangle lies mirrored or on another one in the texture sheet any
+  more, in any example. When a layout would still show mirrored or smeared,
+  the export says so in the editor's status and log, and the command line
+  prints a warning and exits with 1 instead of reporting success.
+
 ## 0.6.2
 
 ### Features

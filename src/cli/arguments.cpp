@@ -122,7 +122,8 @@ const char* const usage_text = R"(usage:
     --auto-unwrap lays the texture out with one chart per part (Skeleton limbs, body, head, each primitive), seams
     where they are least seen, charts relaxed and packed with one texel density; prints the fill and each chart's
     stretch (1.00 is none). --padding keeps that many pixels around each chart; --mirror-uvs lets a part mirrored
-    across X = 0 share its twin's texels; --uv-layout writes the charts coloured by stretch as a PNG.
+    across X = 0 share its twin's texels; --uv-layout writes the charts coloured by stretch as a PNG. When triangles
+    lie mirrored or overlap in the texture, or a chart is stretched more than 3 times, it warns and exits with 1.
   isoform_cli nodes [--json]
   isoform_cli plugins [--plugins <folder>] [--json]
     Lists the compiled plugins (default: the plugins folder next to the program) and the export formats they add.

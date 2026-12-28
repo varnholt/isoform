@@ -65,6 +65,16 @@ add_test(
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cli_agent_surface_tools -P
         ${CMAKE_CURRENT_SOURCE_DIR}/cli_agent_tools.cmake)
 
+# Exports every example as a game asset with Auto Unwrap; fails when a texture layout has a triangle
+# mirrored or lying on another one, or the export reports another problem with it (#337). Needs a
+# GPU and takes a while, so CI leaves it out: run it after changing Auto Unwrap.
+add_test(
+    NAME cli_asset_uv_layout
+    COMMAND
+        ${CMAKE_COMMAND} -DCLI=$<TARGET_FILE:isoform_cli> -DEXAMPLES=${PROJECT_SOURCE_DIR}/examples
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cli_asset_uv_layout -P
+        ${CMAKE_CURRENT_SOURCE_DIR}/cli_asset_uv_layout.cmake)
+
 # Exports with the example plugin's PLY format; fails when the plugin does not load or writes
 # nothing.
 if(BUILD_EXAMPLE_PLUGINS)

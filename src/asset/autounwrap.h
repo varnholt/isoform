@@ -55,7 +55,16 @@ struct AutoUnwrapResult
    std::vector<UvPackedRect> rects;      //!< per chart, pixels with padding; empty for charts sharing a twin's
    double fill = 0.0;                    //!< share of the texture the charts cover
    float texels_per_mm = 0.0f;
+   std::size_t mirrored_triangles = 0;     //!< lie mirrored in the texture, apart from twins sharing texels on purpose
+   std::size_t overlapping_triangles = 0;  //!< share texels with another triangle, apart from twins sharing on purpose
 };
+
+/// \brief a chart stretched more than this on average (AutoUnwrapChart::stretch) bakes visibly smeared.
+constexpr float auto_unwrap_max_stretch = 3.0f;
+
+/// \brief what would spoil a bake into the layout, for people: mirrored or overlapping triangles and charts stretched
+/// more than auto_unwrap_max_stretch. Empty when the layout bakes cleanly.
+std::vector<std::string> autoUnwrapProblems(const AutoUnwrapResult& result);
 
 /// \brief cuts the mesh into one chart per part of the shapes it was made from (Skeleton limbs, body, head, each
 /// primitive), opens each chart along its part's seam, turned round the part to where the surface is least seen

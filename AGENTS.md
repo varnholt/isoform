@@ -29,6 +29,10 @@ Notes for AI coding tools that work in this repository.
   `docs/retopology.md`. When a change makes the proof models better, record the new numbers with
   `--write-baseline` and update the table there.
 
+- After changing Auto Unwrap, run `ctest --test-dir build -R cli_asset_uv_layout`. It exports every example as a
+  game asset and fails when a texture layout has a mirrored or overlapping triangle or the export warns about it. It
+  needs a GPU, so it is a local check.
+
 ## Releases
 
 - Follow the checklist in `docs/releasing.md`, including the itch.io page notes.
