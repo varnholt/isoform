@@ -1,11 +1,13 @@
 #include "asset/assetwriter.h"
 
+#include <array>
 #include <cstring>
 #include <fstream>
 #include <limits>
 #include <sstream>
 
 #include "asset/uvobjwriter.h"
+#include "core/parallelfor.h"
 
 namespace
 {
@@ -109,10 +111,12 @@ bool writeGlb(const std::filesystem::path& path, const UvMesh& mesh, const Baked
    const auto index_view = bin.add(mesh.indices.data(), mesh.indices.size() * sizeof(std::uint32_t), gl_element_array_buffer);
    int image_views[3];
    const BakedImage* images[3] = {&maps.color, &maps.normal, &maps.occlusion};
+   // encoding a large map takes seconds; the maps are independent, so they encode side by side
+   std::array<std::vector<std::uint8_t>, 3> pngs;
+   parallelFor(pngs.size(), [&](std::size_t i) { pngs[i] = encodePng(*images[i]); });
    for (int i = 0; i < 3; ++i)
    {
-      const auto png = encodePng(*images[i]);
-      image_views[i] = bin.add(png.data(), png.size(), 0);
+      image_views[i] = bin.add(pngs[i].data(), pngs[i].size(), 0);
    }
    while (bin.bytes.size() % 4 != 0)
    {
@@ -174,9 +178,19 @@ bool writeGlb(const std::filesystem::path& path, const UvMesh& mesh, const Baked
 bool writeMapPngs(const std::filesystem::path& path, const BakedMaps& maps, std::string& error)
 {
    const auto stem = path.stem().string();
-   return writeFile(path.parent_path() / (stem + "_color.png"), encodePng(maps.color), error) &&
-          writeFile(path.parent_path() / (stem + "_normal.png"), encodePng(maps.normal), error) &&
-          writeFile(path.parent_path() / (stem + "_orm.png"), encodePng(maps.occlusion), error) && writeCurvaturePng(path, maps, error);
+   const std::array<std::pair<const BakedImage*, const char*>, 4> files{
+      {{&maps.color, "_color.png"}, {&maps.normal, "_normal.png"}, {&maps.occlusion, "_orm.png"}, {&maps.curvature, "_curvature.png"}}
+   };
+   std::array<std::vector<std::uint8_t>, files.size()> pngs;
+   parallelFor(files.size(), [&](std::size_t i) { pngs[i] = encodePng(*files[i].first); });
+   for (std::size_t i = 0; i < files.size(); ++i)
+   {
+      if (!writeFile(path.parent_path() / (stem + files[i].second), pngs[i], error))
+      {
+         return false;
+      }
+   }
+   return true;
 }
 
 bool writeCurvaturePng(const std::filesystem::path& path, const BakedMaps& maps, std::string& error)
