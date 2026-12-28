@@ -34,12 +34,14 @@
 #include "editor/modelingtools.h"
 #include "editor/printcheckpanel.h"
 #include "editor/scenecommands.h"
+#include "editor/startuptimes.h"
 #include "editor/surfacechecklegend.h"
 #include "editor/surfacemapediting.h"
 #include "editor/theme.h"
 #include "editor/viewcube.h"
 #include "editor/viewportoverlay.h"
 #include "editor/widgets.h"
+#include "gpu/programbinarycache.h"
 #include "gpu/rendercost.h"
 
 namespace
@@ -277,6 +279,7 @@ void ViewportPanel::updateScene(EditorContext& context, bool gizmo_changed)
       if (*built)
       {
          _showing_model = _requested_model;
+         _built_a_model = _built_a_model || _showing_model;
          _scene_error = _generator_errors;
       }
       else if (_keep_code)
@@ -547,18 +550,33 @@ void ViewportPanel::drawContents(EditorContext& context)
    {
       // a big scene takes a while; without a word the empty grid looks like a failed open (#168)
       const auto progress = _bounds->progress();
-      buildoverlay::drawMeasuring(progress.measured, progress.total, static_cast<float>(ImGui::GetTime() - _opened_at), _origin, _size);
+      buildoverlay::drawMeasuring(
+         progress.measured, progress.total, static_cast<float>(ImGui::GetTime() - _opened_at), isFirstStart(), _origin, _size
+      );
    }
    else
    {
       // one box at a time, and "the last version" only when the program in use shows a model (#217)
       auto progress = _renderer.sceneBuildProgress();
+      if (_showing_model || (_requested_model && progress.showing_draft))
+      {
+         startuptimes::mark("model_picture");
+      }
+      if (_showing_model && !progress.building && !_renderer.isRefining())
+      {
+         startuptimes::mark("full_quality");
+      }
       progress.showing_previous = progress.showing_previous && _showing_model;
-      buildoverlay::draw(progress, _origin, _size);
+      buildoverlay::draw(progress, isFirstStart(), _origin, _size);
    }
    drawOverlay(context, _origin, _size);
    drawBringBack(context, _origin, _size);
    handleMouse(context, _origin, _size, gizmo_hovered);
+}
+
+bool ViewportPanel::isFirstStart() const
+{
+   return !_built_a_model && programbinarycache::startedEmpty();
 }
 
 glm::vec3 ViewportPanel::orbitPivot(const EditorContext& context) const
@@ -1150,8 +1168,11 @@ void ViewportPanel::frameBounds(const Bounds& bounds)
 
 void ViewportPanel::updateBakedDistances(EditorContext& context, bool dragging)
 {
-   if (!_bake_wanted || dragging || (ImGui::GetTime() < _bake_after) || _renderer.sceneBuildProgress().building ||
-       _measuring_opened_scene || (_bounds == nullptr))
+   // An opened scene first gets its own program: the stored distances need a large program of their own, and the
+   // driver would build both at once. A failed build that is about to be retried (no scene revision) counts as building.
+   const bool first_picture_pending = _requested_model && !_showing_model;
+   if (!_bake_wanted || dragging || (ImGui::GetTime() < _bake_after) || _renderer.sceneBuildProgress().building || first_picture_pending ||
+       (_scene_revision < 0) || _measuring_opened_scene || (_bounds == nullptr))
    {
       return;
    }

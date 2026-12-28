@@ -26,6 +26,7 @@ constexpr std::uint64_t fnv_prime = 0x100000001b3ULL;
 
 std::mutex mutex;
 std::filesystem::path cache_folder;
+bool started_empty = false;
 Key driver_key;
 std::atomic<bool> enabled = false;
 std::atomic<unsigned int> temp_counter = 0;
@@ -141,6 +142,15 @@ void open(const std::filesystem::path& folder)
    cache_folder = folder;
    driver_key = key;
    enabled = true;
+   std::error_code error;
+   const auto first = std::filesystem::directory_iterator(folder, error);
+   started_empty = error || (first == std::filesystem::directory_iterator());
+}
+
+bool startedEmpty()
+{
+   std::lock_guard lock(mutex);
+   return enabled && started_empty;
 }
 
 Key start()

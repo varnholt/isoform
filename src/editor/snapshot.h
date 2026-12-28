@@ -96,6 +96,7 @@ private:
    std::filesystem::path _frame_times_path;
    std::vector<float> _frame_times_ms;
    std::vector<FrameTimings> _stages;
+   bool _capture_busy = false;  //!< ISOFORM_SNAPSHOT_BUSY=1: capture at the frame count, settled or not
    bool _synchronize = false;
 
    std::chrono::steady_clock::time_point _frame_start;

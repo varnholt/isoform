@@ -17,6 +17,7 @@
 #include "editor/editor.h"
 #include "editor/settings.h"
 #include "editor/snapshot.h"
+#include "editor/startuptimes.h"
 #include "editor/theme.h"
 
 #ifdef __EMSCRIPTEN__
@@ -49,6 +50,34 @@ struct FrameLoop
    Snapshot& snapshot;
    GLFWwindow* window;
 };
+
+#ifndef __EMSCRIPTEN__
+// Shows a word in the window before the editor builds its first programs. On a first start the graphics driver compiles
+// every shader from its source, and the window would otherwise stay blank (or white) for seconds.
+void showStartingFrame(GLFWwindow* window)
+{
+   ImGui_ImplOpenGL3_NewFrame();
+   ImGui_ImplGlfw_NewFrame();
+   ImGui::NewFrame();
+   const ImGuiViewport* viewport = ImGui::GetMainViewport();
+   constexpr auto text = "Starting Isoform...";
+   const ImVec2 size = ImGui::CalcTextSize(text);
+   ImGui::GetForegroundDrawList()->AddText(
+      {viewport->Pos.x + (viewport->Size.x - size.x) * 0.5f, viewport->Pos.y + (viewport->Size.y - size.y) * 0.5f},
+      ImGui::GetColorU32(theme::colors().text_dim),
+      text
+   );
+   ImGui::Render();
+   int width = 0;
+   int height = 0;
+   glfwGetFramebufferSize(window, &width, &height);
+   glViewport(0, 0, width, height);
+   glClearColor(theme::colors().app_background.x, theme::colors().app_background.y, theme::colors().app_background.z, 1.0f);
+   glClear(GL_COLOR_BUFFER_BIT);
+   ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+   glfwSwapBuffers(window);
+}
+#endif
 
 // one frame of the editor: input, panels, drawing; false when the snapshot harness is done
 bool runFrame(FrameLoop& loop)
@@ -100,6 +129,7 @@ bool runFrame(FrameLoop& loop)
       FrameTimer timer(FrameStage::Swap);
       glfwSwapBuffers(window);
    }
+   startuptimes::mark("first_frame");
    snapshot.waitForGpu(FrameStage::PresentWait);
    return true;
 }
@@ -143,6 +173,7 @@ int main(int argc, char** argv)
    // the canvas fills the browser window and follows its size
    emscripten_glfw_make_canvas_resizable(window, "window", nullptr);
 #endif
+   startuptimes::mark("window");
    glfwMakeContextCurrent(window);
 #ifndef __EMSCRIPTEN__
    // the browser paces the frames itself
@@ -160,8 +191,13 @@ int main(int argc, char** argv)
    theme::update(settings.appearance, displayScale(window));
    ImGui_ImplGlfw_InitForOpenGL(window, true);
    ImGui_ImplOpenGL3_Init(glversion::imguiGlslVersion());
+#ifndef __EMSCRIPTEN__
+   showStartingFrame(window);
+   startuptimes::mark("starting_frame");
+#endif
 
    editor.initialize(window);
+   startuptimes::mark("initialized");
    snapshot.startTiming();
    if (argc > 1)
    {
@@ -225,6 +261,12 @@ int main(int argc, char** argv)
    ImGui_ImplOpenGL3_Shutdown();
    ImGui_ImplGlfw_Shutdown();
    ImGui::DestroyContext();
+#ifdef _WIN32
+   // Everything is saved by now. Destroying the GL context waits until the driver finishes every compile still running,
+   // and a large program left over from the first start can keep the closed editor alive for half a minute.
+   std::fflush(nullptr);
+   std::_Exit(0);
+#endif
    glfwDestroyWindow(window);
    glfwTerminate();
    return 0;

@@ -50,6 +50,11 @@ Snapshot::Snapshot()
    {
       _frames_before_capture = std::max(std::atoi(frames), 1);
    }
+   // a picture of the waiting state: capture at the frame count even while the editor is still busy
+   if (const char* busy = std::getenv("ISOFORM_SNAPSHOT_BUSY"))
+   {
+      _capture_busy = (std::string(busy) == "1");
+   }
    if (const char* id = std::getenv("ISOFORM_SNAPSHOT_SELECT"))
    {
       _selection = std::atoi(id);
@@ -250,7 +255,7 @@ bool Snapshot::frameDone(int framebuffer_width, int framebuffer_height, bool edi
    {
       return false;
    }
-   if (editor_busy)
+   if (editor_busy && !_capture_busy)
    {
       if (std::chrono::duration<float>(now - _started).count() < settle_timeout_seconds)
       {
