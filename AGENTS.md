@@ -28,6 +28,8 @@ Notes for AI coding tools that work in this repository.
   `--check` it scores every example and draws wireframe pictures with the poles marked, see "Quad flow score" in
   `docs/retopology.md`. When a change makes the proof models better, record the new numbers with
   `--write-baseline` and update the table there.
+  Proof pictures for a quad change come from `--compare <old cli> <new cli> --out <folder>`: both builds at low
+  budgets, one table and side-by-side wireframes per model.
 
 - After changing Auto Unwrap, run `ctest --test-dir build -R cli_asset_uv_layout`. It exports every example as a
   game asset and fails when a texture layout has a mirrored or overlapping triangle or the export warns about it. It

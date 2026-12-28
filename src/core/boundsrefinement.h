@@ -56,4 +56,11 @@ private:
    bool _done = false;
 };
 
+/// \brief returns the cube BoundsRefinement searches for a search box: around its centre, as wide as its longest side.
+Bounds searchCube(const Bounds& search_box);
+
+/// \brief returns true when a box found within the search cube comes so close to the cube's edge that the edge may
+/// have cut it off: the shape then reaches further, and a larger cube is needed to find all of it.
+bool mayBeCutOff(const Bounds& box, const Bounds& search_cube);
+
 #endif  // BOUNDSREFINEMENT_H

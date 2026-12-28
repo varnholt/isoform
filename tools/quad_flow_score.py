@@ -13,13 +13,19 @@ Poke Ball), the hidden faces count as off the surface.
 - Catmull-Clark subdivision, one and two levels: distance, normals that wander (lumps) and faces that flip
 - export time
 
-    python tools/quad_flow_score.py                      score every example (a few minutes)
+    python tools/quad_flow_score.py                      score every example at the default and two low budgets
     python tools/quad_flow_score.py --check              proof models only; fails when one got clearly worse
     python tools/quad_flow_score.py --write-baseline     record the proof models' numbers as the new baseline
+    python tools/quad_flow_score.py --compare <cli_a> <cli_b> --out <folder>
+                                                         two builds on the same models and budgets, side by side
 
-It needs a GPU (for the export and the true surface), numpy, moderngl and Pillow. Results and
-the wireframe pictures of the proof models (poles marked: red with five or more edges, blue with three) go to
-build/quad_score.
+Exports keep one mesh per object (--pieces), as real exports do: each object is scored against its own true surface,
+plus a total for the model. --merged scores one merged mesh instead. --budgets sets the runtime triangle budgets for
+the whole exported model (default: the CLI's default, 1500 and 3000; with --compare 1500 and 3000). --check and
+--write-baseline keep scoring the merged mesh at the default budget, as the baseline was recorded.
+
+It needs a GPU (for the export and the true surface), numpy, moderngl and Pillow. Results and the wireframe pictures
+(poles marked: red with five or more edges, blue with three) go to build/quad_score, or build/quad_compare.
 """
 
 import argparse
@@ -66,6 +72,8 @@ CASES = {
     "toy_plane": ("toy_plane", 13, []),
 }
 PROOF_MODELS = ("skeleton_bear", "gameboy_sp")
+# the models --compare runs unless --only names others
+COMPARE_MODELS = ("skeleton_bear", "gameboy_sp", "toy_plane", "noise_demo")
 # the Shadertoy export leaves out sculpt volumes, so these have no true surface to compare with
 NO_TRUE_SURFACE = {"sculpt_stone"}
 
@@ -200,7 +208,9 @@ class Mesh:
         first[flip], second[flip] = 1 - first[flip], 1 - second[flip]
         upper = (rng.random(len(self.faces)) < 0.5) & (self.sizes == 4)  # which half of a quad
         far = np.where(upper[:, None], corners[:, 3], corners[:, 1])
-        inside = corners[:, 0] + first[:, None] * (far - corners[:, 0]) + second[:, None] * (corners[:, 2] - corners[:, 0])
+        inside = (
+            corners[:, 0] + first[:, None] * (far - corners[:, 0]) + second[:, None] * (corners[:, 2] - corners[:, 0])
+        )
         midpoints = self.positions[self.edges].mean(axis=1)
         return np.vstack([self.positions[used], inside, midpoints])
 
@@ -299,6 +309,7 @@ def classify_poles(mesh):
     return {
         "pole_share": float(poles.sum() / max(interior.sum(), 1)),
         "poles": int(poles.sum()),
+        "inner_vertices": int(interior.sum()),
         "poles_6_plus": int((interior & (valence >= 6)).sum()),
         "poles_flat": int((poles & ~sharp & ~curved).sum()),
         "poles_curved": int((poles & curved).sum()),
@@ -374,35 +385,126 @@ def score_mesh(mesh, surface):
     return result
 
 
-def export(cli, name, out):
+def budget_name(budget):
+    return "default" if budget is None else str(budget)
+
+
+def export(cli, name, out, budget=None, pieces=False):
+    """Exports the case's part. Returns the OBJ and the export's facts, or no OBJ and the error when it failed."""
     scene, part, extra = CASES[name]
-    obj = out / f"{name}.obj"
+    obj = out / (f"{name}.obj" if budget is None else f"{name}_{budget}.obj")
     command = [str(cli), "retopology", str(ROOT / "examples" / f"{scene}.isoform"), "--part", str(part)]
     command += ["--method", "quads", *extra, "--out", str(obj), "--json"]
+    if pieces and ("--pieces" not in extra):
+        command.append("--pieces")
+    if budget is not None:
+        command += ["--budget", str(budget)]
     started = time.perf_counter()
     run = subprocess.run(command, capture_output=True, text=True)
     seconds = time.perf_counter() - started
     if run.returncode != 0:
-        raise RuntimeError(f"{name}: export failed: {run.stderr.strip()}")
+        return None, {"export_seconds": seconds, "error": (run.stderr or run.stdout).strip()}
     report = json.loads(run.stdout)
-    return obj, {"export_seconds": seconds, "fell_back": "Reduced the sampled surface" in report.get("note", "")}
+    return obj, {
+        "export_seconds": seconds,
+        "fell_back": "Reduced the sampled surface" in report.get("note", ""),
+        "runtime_triangles": report["runtime_triangles"],
+    }
 
 
-def load_true_surface(cli, context, name, out):
-    """the true surface of the exported part alone: the other top-level parts are hidden, so a floor or a tunnel
-    around the part does not count as its surface"""
-    scene, part, _ = CASES[name]
-    if scene in NO_TRUE_SURFACE:
-        return None
-    document = json.loads((ROOT / "examples" / f"{scene}.isoform").read_text(encoding="utf-8"))
-    for item in document["objects"]:
-        if (item.get("id") != part) and (item.get("kind") != "light"):
-            item["visible"] = False
-    alone = out / f"{name}_alone.isoform"
-    alone.write_text(json.dumps(document), encoding="utf-8")
-    glsl = out / f"{name}_alone.glsl"
-    subprocess.run([str(cli), "shadertoy", str(alone), "--out", str(glsl)], check=True, capture_output=True)
-    return TrueSurface(context, glsl.read_text(encoding="utf-8"))
+def is_visible(item):
+    return item.get("visible", True)
+
+
+def has_geometry(item):
+    if (not is_visible(item)) or (item.get("kind") == "light"):
+        return False
+    return (item.get("kind") != "group") or any(has_geometry(child) for child in item.get("children", []))
+
+
+def operation(item):
+    return (item.get("operation") or {}).get("type", "union")
+
+
+def piece_keeps(group, outer_cuts=(), pieces=None):
+    """The pieces `--pieces` splits a group into, as {lead id: ids kept visible when the piece is sampled alone}.
+    Mirrors collectPieces in src/gpu/retopologyrun.cpp: a plain union starts a piece, blended unions after it melt
+    into it, and every cut after a piece's lead still applies to it."""
+    pieces = {} if pieces is None else pieces
+    children = [child for child in group.get("children", []) if is_visible(child) and has_geometry(child)]
+    for i, lead in enumerate(children):
+        if (i > 0) and (operation(lead) != "union"):
+            continue
+        keep, cuts, blended = {lead["id"]}, list(outer_cuts), False
+        for j in range(i + 1, len(children)):
+            kind = operation(children[j])
+            if kind == "union":
+                cuts += [later["id"] for later in children[j + 1 :] if not operation(later).startswith("union")]
+                break
+            if kind.startswith("union"):
+                keep.add(children[j]["id"])
+                blended = True
+            else:
+                cuts.append(children[j]["id"])
+        if (lead.get("kind") == "group") and (not lead.get("modifiers")) and (not blended):
+            piece_keeps(lead, cuts, pieces)
+            continue
+        pieces[lead["id"]] = keep | set(cuts)
+    return pieces
+
+
+def show_only(group, keep):
+    """hides everything below the group that is not kept and holds nothing kept, like showOnly in the exporter"""
+    shown = False
+    for child in group.get("children", []):
+        if child.get("id") not in keep:
+            child["visible"] = is_visible(child) and (child.get("kind") == "group") and show_only(child, keep)
+        shown |= is_visible(child)
+    return shown
+
+
+class TrueSurfaces:
+    """True surfaces from the scenes' Shadertoy exports: a part alone, or one of its pieces alone (only what the
+    exporter sampled for that piece is visible, so a piece is not judged by the parts that bury it). Each is
+    exported and compiled once per run."""
+
+    def __init__(self, cli, folder):
+        import moderngl
+
+        self.context = moderngl.create_standalone_context(require=430)
+        self.cli, self.folder = cli, folder
+        self.surfaces, self.keeps, self.texts = {}, {}, {}
+        folder.mkdir(parents=True, exist_ok=True)
+
+    def get(self, name, lead=None):
+        scene, part, extra = CASES[name]
+        if scene in NO_TRUE_SURFACE:
+            return None
+        if scene not in self.texts:
+            self.texts[scene] = (ROOT / "examples" / f"{scene}.isoform").read_text(encoding="utf-8")
+        document = json.loads(self.texts[scene])
+        root = next(item for item in document["objects"] if item.get("id") == part)
+        if scene not in self.keeps:
+            self.keeps[scene] = piece_keeps(root) if root.get("kind") == "group" else {}
+        # welded pieces merge into one surface, so they are judged against the part as a whole
+        keep = None if ("--weld" in extra) else self.keeps[scene].get(lead)
+        key = (scene, part, lead if keep else None)
+        if key not in self.surfaces:
+            # the other top-level parts are hidden, so a floor or a tunnel around the part is not its surface
+            for item in document["objects"]:
+                if (item.get("id") != part) and (item.get("kind") != "light"):
+                    item["visible"] = False
+            if keep:
+                show_only(root, keep)
+            stem = f"{scene}_{part}" + (f"_piece_{lead}" if keep else "")
+            alone = self.folder / f"{stem}.isoform"
+            alone.write_text(json.dumps(document), encoding="utf-8")
+            glsl = self.folder / f"{stem}.glsl"
+            subprocess.run(
+                [str(self.cli), "shadertoy", str(alone), "--out", str(glsl)], check=True, capture_output=True
+            )
+            self.surfaces[key] = TrueSurface(self.context, glsl.read_text(encoding="utf-8"))
+        return self.surfaces[key]
 
 
 def read_mesh(obj):
@@ -411,34 +513,350 @@ def read_mesh(obj):
     return Mesh(*weld(positions, polygons))
 
 
-def draw_poles(mesh, folder):
-    folder.mkdir(parents=True, exist_ok=True)
-    valence = mesh.valence()
-    interior = ~mesh.boundary_vertices()
-    marks = [(v, (230, 50, 50)) for v in np.flatnonzero(interior & (valence >= 5))]
-    marks += [(v, (60, 120, 255)) for v in np.flatnonzero(interior & (valence == 3))]
-    polygons = [list(face[:size]) for face, size in zip(mesh.faces, mesh.sizes)]
-    views = retopology_views.fit_views(mesh.positions[np.unique(mesh.faces)])
+def read_objects(obj):
+    """one welded mesh per OBJ object, in file order"""
+    positions, objects, current = [], {}, ""
+    with obj.open(encoding="utf-8") as file:
+        for line in file:
+            fields = line.split()
+            if not fields:
+                continue
+            if fields[0] == "o":
+                current = " ".join(fields[1:])
+            elif fields[0] == "v":
+                positions.append([float(x) for x in fields[1:4]])
+            elif fields[0] == "f":
+                objects.setdefault(current, []).append([int(token.split("/")[0]) - 1 for token in fields[1:]])
+    positions = np.array(positions)
+    meshes = {}
+    for name, polygons in objects.items():
+        used, local = np.unique(np.concatenate(polygons), return_inverse=True)
+        sizes = np.cumsum([0] + [len(polygon) for polygon in polygons])
+        local_polygons = [tuple(local[sizes[k] : sizes[k + 1]]) for k in range(len(polygons))]
+        meshes[name] = Mesh(*weld(positions[used], local_polygons))
+    return meshes
+
+
+def lead_of(object_name):
+    """the part id an exported piece is named after, as in 3_Muzzle"""
+    head = object_name.split("_", 1)[0]
+    return int(head) if head.isdigit() else None
+
+
+def model_total(scores, meshes):
+    """One score for all objects of a model: counts add up, maxima take the largest, shares and means are weighted
+    by surface area (the sharp edge numbers by sharp edge count)."""
+    total = {}
+    for key in sorted({key for score in scores.values() for key in score}):
+        values = [(score[key], name) for name, score in scores.items() if score.get(key) is not None]
+        if not values:
+            total[key] = None
+        elif all(isinstance(value, int) for value, _ in values):
+            total[key] = sum(value for value, _ in values)
+        elif "max" in key:
+            total[key] = max(value for value, _ in values)
+        else:
+            weigh = (
+                (lambda name: scores[name]["sharp_edges"])
+                if key.startswith("sharp_")
+                else (lambda name: meshes[name].areas.sum())
+            )
+            weights = np.array([weigh(name) for _, name in values], np.float64)
+            numbers = np.array([value for value, _ in values], np.float64)
+            total[key] = (
+                float((numbers * weights).sum() / weights.sum()) if weights.sum() > 0 else float(numbers.mean())
+            )
+    faces = total.get("quads", 0) + total.get("triangles", 0)
+    total["quad_share"] = total.get("quads", 0) / max(faces, 1)
+    total["pole_share"] = total.get("poles", 0) / max(total.get("inner_vertices", 0), 1)
+    total["objects"] = len(scores)
+    return total
+
+
+def score_export(cli, surfaces, name, out, budget=None, pieces=True):
+    """exports and scores one case at one budget: each object on its own and the model as a whole"""
+    obj, facts = export(cli, name, out, budget, pieces)
+    if obj is None:
+        return {"export": facts}, {}
+    meshes = read_objects(obj) if pieces else {"merged": read_mesh(obj)}
+    objects = {
+        object_name: score_mesh(mesh, surfaces.get(name, lead_of(object_name) if pieces else None))
+        for object_name, mesh in meshes.items()
+    }
+    return {"export": facts, "objects": objects, "total": {**facts, **model_total(objects, meshes)}}, meshes
+
+
+POLE_COLOURS = ((230, 50, 50), (60, 120, 255))  # five or more edges, three edges
+CLOSE_UP_SHARE = 0.45  # the close-up window as a share of the model's largest side
+
+
+def combined_drawing(meshes):
+    """all objects' polygons in one list, with their poles as marks"""
+    positions, polygons, marks, offset = [], [], [], 0
+    for mesh in meshes.values():
+        used = np.zeros(len(mesh.positions), bool)
+        used[np.unique(mesh.faces)] = True
+        inner = used & ~mesh.boundary_vertices()
+        valence = mesh.valence()
+        marks += [(offset + v, POLE_COLOURS[0]) for v in np.flatnonzero(inner & (valence >= 5))]
+        marks += [(offset + v, POLE_COLOURS[1]) for v in np.flatnonzero(inner & (valence == 3))]
+        polygons += [[offset + int(i) for i in face[:size]] for face, size in zip(mesh.faces, mesh.sizes)]
+        positions.append(mesh.positions)
+        offset += len(mesh.positions)
+    return np.vstack(positions), polygons, marks
+
+
+def overview_views(positions):
+    views = retopology_views.fit_views(positions)
     # step back a little from the whole-model views so tall models such as the opened Game Boy fit
-    views = {name: (*view[:3], view[3] * (1 if name == "fit_close" else 1.3)) for name, view in views.items()}
+    return {name: (*view[:3], view[3] * (1 if name == "fit_close" else 1.3)) for name, view in views.items()}
+
+
+def draw_poles(meshes, folder):
+    folder.mkdir(parents=True, exist_ok=True)
+    positions, polygons, marks = combined_drawing(meshes)
+    views = overview_views(positions[np.unique(np.concatenate(polygons))])
     for view in views:
-        image = retopology_views.render(mesh.positions, polygons, view, 1400, views, marks)
+        image = retopology_views.render(positions, polygons, view, 1400, views, marks)
         image.save(folder / f"{view}.png")
 
 
-def score_cases(cli, names, out, pictures):
-    import moderngl
+def framed_view(positions, yaw, pitch, margin=1.08):
+    """a view from the given direction whose window just holds all the points"""
+    right, up, _ = retopology_views.camera(yaw, pitch)
+    across, upward = positions @ right, positions @ up
+    width = max(np.ptp(across), np.ptp(upward) * 4 / 3) * margin
+    middle = ((across.min() + across.max()) / 2) * right + ((upward.min() + upward.max()) / 2) * up
+    return (yaw, pitch, tuple(middle), width)
 
-    context = moderngl.create_standalone_context(require=430)
+
+def busiest_view(drawings):
+    """A close-up of the spot where poles and triangles crowd most, over all given drawings, so every side is shown
+    from the same camera. The camera looks along the surface normal there."""
+    points, everything = [], []
+    for positions, polygons, marks in drawings:
+        points += [positions[vertex] for vertex, _ in marks]
+        points += [positions[polygon].mean(axis=0) for polygon in polygons if len(polygon) == 3]
+        everything.append(positions[np.unique(np.concatenate(polygons))])
+    everything = np.vstack(everything)
+    low, high = everything.min(axis=0), everything.max(axis=0)
+    largest = (high - low).max()
+    cell = 0.12 * largest
+    if points:
+        points = np.array(points)
+        keys, inverse, counts = np.unique(
+            np.floor((points - low) / cell).astype(np.int64), axis=0, return_inverse=True, return_counts=True
+        )
+        spot = points[inverse.ravel() == counts.argmax()].mean(axis=0)
+    else:
+        spot = (low + high) / 2
+    normal = np.zeros(3)
+    for positions, polygons, _ in drawings:
+        for polygon in polygons:
+            corners = positions[polygon]
+            if np.linalg.norm(corners.mean(axis=0) - spot) < cell:
+                normal += np.cross(corners[2] - corners[0], corners[-1] - corners[1])
+    if np.linalg.norm(normal) < 1e-12:
+        return (35, 35, tuple(spot), CLOSE_UP_SHARE * largest)
+    normal /= np.linalg.norm(normal)
+    pitch = np.degrees(np.arcsin(np.clip(normal[2], -1, 1)))
+    yaw = np.degrees(np.arctan2(normal[0], -normal[1]))
+    return (float(yaw), float(pitch), tuple(spot), CLOSE_UP_SHARE * largest)
+
+
+def in_front_removed(drawing, view):
+    """drops polygons well in front of a close-up's centre, so nothing between the camera and the spot hides it"""
+    positions, polygons, marks = drawing
+    toward = retopology_views.camera(view[0], view[1])[2]
+    depth = (positions - np.array(view[2])) @ toward
+    kept = [polygon for polygon in polygons if depth[polygon].min() < 0.4 * view[3]]
+    return positions, kept, [(v, colour) for v, colour in marks if depth[v] < 0.4 * view[3]]
+
+
+def font(size):
+    from PIL import ImageFont
+
+    try:
+        return ImageFont.truetype("arial.ttf", size)
+    except OSError:
+        return ImageFont.load_default(size=size)
+
+
+def caption(label, total):
+    if not total:
+        return f"{label}: export failed"
+    return (
+        f"{label}: {total['quads']} quads, {total['triangles']} triangles, {total['runtime_triangles']} runtime, "
+        f"{total['poles']} poles ({total['poles_curved_or_sharp']} curved/sharp), {total['objects']} objects"
+    )
+
+
+def draw_comparison(title, sides, path, width=900):
+    """One picture: each side (label, meshes, total score, error) in a column, the overview above the close-up of
+    the busiest area, all from the same cameras. Poles: red with five or more edges, blue with three."""
+    from PIL import Image, ImageDraw
+
+    drawings = {label: combined_drawing(meshes) for label, meshes, _, _ in sides if meshes}
+    height, header, band = width * 3 // 4, 44, 34
+    picture = Image.new("RGB", (width * len(sides), header + 2 * (band + height)), (14, 18, 24))
+    pen = ImageDraw.Draw(picture)
+    pen.text((12, 10), title, fill=(235, 235, 235), font=font(24))
+    if drawings:
+        everything = np.vstack([p[np.unique(np.concatenate(polygons))] for p, polygons, _ in drawings.values()])
+        overview = ("overview", framed_view(everything, *retopology_views.FIT_VIEWS["fit_angle"][:2]))
+        close = ("close-up of the busiest area", busiest_view(list(drawings.values())))
+    for column, (label, meshes, total, error) in enumerate(sides):
+        left = column * width
+        for row, (name, view) in enumerate((overview, close) if drawings else ()):
+            top = header + row * (band + height)
+            text = caption(label, total) if row == 0 else f"{label}: {name}"
+            pen.text((left + 10, top + 8), text, fill=(235, 235, 235), font=font(17))
+            if label not in drawings:
+                pen.text(
+                    (left + 20, top + band + 20),
+                    "export failed:\n" + (error or "")[:300],
+                    fill=(240, 120, 110),
+                    font=font(17),
+                )
+                continue
+            drawing = drawings[label] if row == 0 else in_front_removed(drawings[label], view)
+            image = retopology_views.render(*drawing[:2], "view", width, {"view": view}, drawing[2])
+            picture.paste(image, (left, top + band))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    picture.save(path)
+
+
+def score_cases(cli, names, out, pictures):
+    """the proof check: one merged mesh per case at the default budget, as the baseline was recorded"""
+    surfaces = TrueSurfaces(cli, out)
     scores = {}
     for name in names:
-        obj, timing = export(cli, name, out)
+        obj, facts = export(cli, name, out)
+        if obj is None:
+            raise RuntimeError(f"{name}: export failed: {facts['error']}")
         mesh = read_mesh(obj)
-        scores[name] = {**timing, **score_mesh(mesh, load_true_surface(cli, context, name, out))}
+        facts.pop("runtime_triangles")
+        scores[name] = {**facts, **score_mesh(mesh, surfaces.get(name))}
         if pictures and name in PROOF_MODELS:
-            draw_poles(mesh, out / "pictures" / name)
+            draw_poles({"merged": mesh}, out / "pictures" / name)
         print(f"{name}: {scores[name]['quad_share']:.0%} quads, {scores[name]['export_seconds']:.1f} s", flush=True)
     return scores
+
+
+def score_budgets(cli, names, budgets, out, pieces):
+    """every case at every budget, each object on its own and the model total; pictures for the proof models"""
+    surfaces = TrueSurfaces(cli, out / "surfaces")
+    results = {}
+    for name in names:
+        for budget in budgets:
+            key = f"{name} {budget_name(budget)}"
+            results[key], meshes = score_export(cli, surfaces, name, out, budget, pieces)
+            if meshes and (name in PROOF_MODELS):
+                draw_poles(meshes, out / "pictures" / key.replace(" ", "_"))
+            print(f"{key}: {summary(results[key])}", flush=True)
+    return results
+
+
+def summary(result):
+    if "total" not in result:
+        return "export failed: " + result["export"]["error"]
+    total = result["total"]
+    return f"{total['quad_share']:.0%} quads, {total['objects']} objects, {total['export_seconds']:.1f} s"
+
+
+def compare_builds(clis, labels, names, budgets, out, pieces):
+    """runs both builds on the same cases and budgets; writes compare.md, compare.json and one picture per case and
+    budget"""
+    surfaces = TrueSurfaces(clis[0], out / "surfaces")
+    results = {}
+    for name in names:
+        for budget in budgets:
+            key = f"{name} {budget_name(budget)}"
+            sides = []
+            for cli, label, folder in zip(clis, labels, ("a", "b")):
+                (out / folder).mkdir(parents=True, exist_ok=True)
+                result, meshes = score_export(cli, surfaces, name, out / folder, budget, pieces)
+                results.setdefault(key, {})[folder] = result
+                sides.append((label, meshes, result.get("total"), result["export"].get("error")))
+                print(f"{key} {label}: {summary(result)}", flush=True)
+            title = f"{name}, budget {budget_name(budget)} runtime triangles" + ("" if pieces else ", merged mesh")
+            draw_comparison(title, sides, out / "pictures" / f"{name}_{budget_name(budget)}.png")
+    return results
+
+
+# measurement: better when "higher" or "lower"; the compare table marks a change only where the shown numbers differ
+BETTER = {
+    "quad_share": "higher",
+    "quad_share_area": "higher",
+    "pole_share": "lower",
+    "poles": "lower",
+    "poles_curved_or_sharp": "lower",
+    "corner_angle_p95": "lower",
+    "edge_length_cv": "lower",
+    "sharp_followed_share": "higher",
+    "distance_mean": "lower",
+    "distance_max": "lower",
+    "subdiv2_distance_max": "lower",
+    "subdiv2_flipped_share": "lower",
+    "export_seconds": "lower",
+}
+
+
+def cell(form, value):
+    return "-" if value is None else form.format(value).replace("%", "")
+
+
+def versus(form, key, a, b):
+    """a / b with + where b is better and - where it is worse"""
+    shown_a, shown_b = cell(form, (a or {}).get(key)), cell(form, (b or {}).get(key))
+    text = f"{shown_a} / {shown_b}"
+    if (shown_a == shown_b) or ("-" in (shown_a, shown_b)) or (key not in BETTER):
+        return text
+    higher = b[key] > a[key]
+    return text + (" +" if higher == (BETTER[key] == "higher") else " -")
+
+
+def compare_table(results):
+    columns = [("Runtime tris", "runtime_triangles", "{}"), *TABLE_COLUMNS[1:]]
+    lines = ["| Case | " + " | ".join(title for title, _, _ in columns) + " |"]
+    lines.append("| --- |" + " ---: |" * len(columns))
+    for key, sides in results.items():
+        a, b = sides["a"].get("total"), sides["b"].get("total")
+        failed = " ".join(f"({side} failed)" for side in ("a", "b") if not sides[side].get("total"))
+        cells = [versus(form, column, a, b) for _, column, form in columns]
+        lines.append(f"| {key} {failed}".rstrip() + " | " + " | ".join(cells) + " |")
+    return "\n".join(lines)
+
+
+def failed_exports(results, labels):
+    lines = [
+        f"- {key}, {label}: {sides[side]['export']['error']}"
+        for key, sides in results.items()
+        for side, label in zip(("a", "b"), labels)
+        if "error" in sides[side]["export"]
+    ]
+    return ["Failed exports:", "", *lines, ""] if lines else []
+
+
+OBJECT_COLUMNS = [
+    ("Quads %", "quad_share", "{:.0%}"),
+    ("Poles", "poles", "{}"),
+    ("Poles curved/sharp", "poles_curved_or_sharp", "{}"),
+    ("Corner p95 deg", "corner_angle_p95", "{:.1f}"),
+    ("Mean mm", "distance_mean", "{:.3f}"),
+    ("Max mm", "distance_max", "{:.2f}"),
+]
+
+
+def object_table(results):
+    lines = ["| Case | Object | " + " | ".join(title for title, _, _ in OBJECT_COLUMNS) + " |"]
+    lines.append("| --- | --- |" + " ---: |" * len(OBJECT_COLUMNS))
+    for key, sides in results.items():
+        a, b = sides["a"].get("objects", {}), sides["b"].get("objects", {})
+        for name in list(a) + [name for name in b if name not in a]:
+            cells = [versus(form, column, a.get(name), b.get(name)) for _, column, form in OBJECT_COLUMNS]
+            lines.append(f"| {key} | {name} | " + " | ".join(cells) + " |")
+    return "\n".join(lines)
 
 
 def regressions(scores, baseline):
@@ -474,41 +892,109 @@ TABLE_COLUMNS = [
 
 
 def table(scores):
+    """one row per case; a case whose export failed shows the error"""
     lines = ["| " + " | ".join(title for title, _, _ in TABLE_COLUMNS) + " |"]
     lines.append("| --- |" + " ---: |" * (len(TABLE_COLUMNS) - 1))
     for name, score in scores.items():
+        if "error" in score:
+            lines.append(f"| {name} (export failed: {score['error']}) |" + " - |" * (len(TABLE_COLUMNS) - 1))
+            continue
         cells = [name + (" (fell back)" if score.get("fell_back") else "")]
-        for _, key, form in TABLE_COLUMNS[1:]:
-            value = score.get(key)
-            cells.append("-" if value is None else form.format(value).replace("%", ""))
+        cells += [cell(form, score.get(key)) for _, key, form in TABLE_COLUMNS[1:]]
         lines.append("| " + " | ".join(cells) + " |")
     return "\n".join(lines)
 
 
-def rounded(scores):
-    return {name: {k: (round(v, 4) if isinstance(v, float) else v) for k, v in s.items()} for name, s in scores.items()}
+def rounded(value):
+    if isinstance(value, dict):
+        return {key: rounded(item) for key, item in value.items()}
+    return round(value, 4) if isinstance(value, float) else value
+
+
+def parse_budgets(text):
+    """comma-separated runtime triangle budgets; "default" leaves the CLI's own default"""
+    return [None if item.strip() == "default" else int(item) for item in text.split(",")]
+
+
+def find_cli(path):
+    return path if path.exists() else path.with_suffix("")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--cli", type=Path, default=ROOT / "build/src/cli/isoform_cli.exe")
-    parser.add_argument("--out", type=Path, default=ROOT / "build/quad_score")
-    parser.add_argument("--only", help="comma-separated case names, default all")
-    parser.add_argument("--check", action="store_true", help="score the proof models and compare them with the baseline")
+    parser.add_argument("--out", type=Path, help="output folder, default build/quad_score (build/quad_compare)")
+    parser.add_argument(
+        "--only", help="comma-separated case names, default all (with --compare: " + ",".join(COMPARE_MODELS) + ")"
+    )
+    parser.add_argument(
+        "--check", action="store_true", help="score the proof models and compare them with the baseline"
+    )
     parser.add_argument("--write-baseline", action="store_true", help="store the proof models' numbers as the baseline")
+    parser.add_argument(
+        "--budgets",
+        help="runtime triangle budgets per exported model, default default,1500,3000 (with --compare: 1500,3000)",
+    )
+    parser.add_argument(
+        "--merged", action="store_true", help="score the export as one merged mesh, not one mesh per object"
+    )
+    parser.add_argument(
+        "--compare", nargs=2, type=Path, metavar=("CLI_A", "CLI_B"), help="score two builds side by side"
+    )
+    parser.add_argument("--labels", help="comma-separated names for the two builds in --compare, default a,b")
     args = parser.parse_args()
-    if not args.cli.exists():
-        args.cli = args.cli.with_suffix("")
-    names = PROOF_MODELS if (args.check or args.write_baseline) else (args.only.split(",") if args.only else list(CASES))
+    baseline_run = args.check or args.write_baseline
+    if args.compare and baseline_run:
+        parser.error("--compare does not go with --check or --write-baseline")
+    if baseline_run:
+        names = PROOF_MODELS
+    else:
+        names = args.only.split(",") if args.only else list(COMPARE_MODELS if args.compare else CASES)
     unknown = [name for name in names if name not in CASES]
     if unknown:
         parser.error(f"unknown case {', '.join(unknown)}; known: {', '.join(CASES)}")
-    args.out.mkdir(parents=True, exist_ok=True)
+    out = args.out or (ROOT / ("build/quad_compare" if args.compare else "build/quad_score"))
+    out.mkdir(parents=True, exist_ok=True)
+    budgets = parse_budgets(args.budgets or ("1500,3000" if args.compare else "default,1500,3000"))
     started = time.perf_counter()
-    scores = rounded(score_cases(args.cli, names, args.out, pictures=not args.check))
-    (args.out / "scores.json").write_text(json.dumps(scores, indent=1, sort_keys=True), encoding="utf-8")
-    print(table(scores))
-    print(f"scored {len(scores)} cases in {time.perf_counter() - started:.0f} s; details in {args.out / 'scores.json'}")
+    if args.compare:
+        clis = [find_cli(path) for path in args.compare]
+        labels = args.labels.split(",") if args.labels else ["a", "b"]
+        results = rounded(compare_builds(clis, labels, names, budgets, out, pieces=not args.merged))
+        (out / "compare.json").write_text(json.dumps(results, indent=1, sort_keys=True), encoding="utf-8")
+        seconds = time.perf_counter() - started
+        report = [
+            "# Quad flow compare",
+            "",
+            f"a = {labels[0]}: {clis[0]}",
+            f"b = {labels[1]}: {clis[1]}",
+            "",
+            "Each cell is a / b. + means b is better, - means b is worse. Budgets are runtime triangles for the whole",
+            "exported model" + (", shared by its objects." if not args.merged else ", scored as one merged mesh."),
+            "",
+            compare_table(results),
+            "",
+            *failed_exports(results, labels),
+            "## Per object",
+            "",
+            object_table(results),
+            "",
+            f"Pictures in {out / 'pictures'}. Run time {seconds:.0f} s.",
+        ]
+        (out / "compare.md").write_text("\n".join(report) + "\n", encoding="utf-8")
+        print(compare_table(results))
+        print(f"compared {len(results)} cases in {seconds:.0f} s; report in {out / 'compare.md'}")
+        return
+    cli = find_cli(args.cli)
+    if baseline_run:
+        scores = rounded(score_cases(cli, names, out, pictures=False))
+        rows = scores
+    else:
+        scores = rounded(score_budgets(cli, names, budgets, out, pieces=not args.merged))
+        rows = {key: result.get("total") or result["export"] for key, result in scores.items()}
+    (out / "scores.json").write_text(json.dumps(scores, indent=1, sort_keys=True), encoding="utf-8")
+    print(table(rows))
+    print(f"scored {len(scores)} cases in {time.perf_counter() - started:.0f} s; details in {out / 'scores.json'}")
     if args.write_baseline:
         BASELINE.write_text(json.dumps(scores, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     if args.check:

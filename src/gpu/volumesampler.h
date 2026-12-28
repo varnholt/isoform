@@ -46,7 +46,9 @@ public:
    bool mesh(const GeneratedScene& scene, DistanceGrid& grid, Mesh& mesh, std::string& error);
 
    /// \brief finds a box around everything inside the surface by sampling a coarse grid within search_box,
-   /// then refining. Returns nothing for an empty scene.
+   /// then refining. Where the surface runs into the edge of the search box, it searches larger boxes until the
+   /// surface keeps clear of the edge. Returns nothing for an empty scene, and nothing with an error for a surface
+   /// that never ends.
    std::optional<Bounds> findBounds(const GeneratedScene& scene, const Bounds& search_box, std::string& error);
 
 private:
