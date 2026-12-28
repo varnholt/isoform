@@ -1,0 +1,3 @@
+["final wristwatch", "D:/media/isoform_nautilus/new_cli.exe", "render", "examples/wristwatch.isoform", "--out", "D:/media/isoform_nautilus/final_v2", "--size", "1600", "--path-trace", "500", "--views", "front"]
+["final nautilus", "D:/media/isoform_nautilus/new_cli.exe", "render", "examples/nautilus.isoform", "--out", "D:/media/isoform_nautilus/final_v2", "--size", "1600", "--path-trace", "500", "--views", "front"]
+["final succulent", "D:/media/isoform_nautilus/new_cli.exe", "render", "examples/succulent.isoform", "--out", "D:/media/isoform_nautilus/final_v2", "--size", "1400", "--path-trace", "400", "--views", "front"]

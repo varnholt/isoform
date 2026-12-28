@@ -1,0 +1,111 @@
+23:30:25 parity old exit 0 4.7s size: 63.5 x 52.7 x 46.5 mm (X, Y, Z)
+stored distance field: 76932 bricks, samples 0.093 mm apart, 0.12 s
+front: D:/media/isoform_nautilus/round1/old/glass_demo_front.png (model covers 58%, drawn in 1.83 s)
+23:30:52 parity new exit 0 2.9s size: 63.5 x 52.7 x 46.5 mm (X, Y, Z)
+stored distance field: 76932 bricks, samples 0.093 mm apart, 0.07 s
+front: D:/media/isoform_nautilus/round1/new/glass_demo_front.png (model covers 58%, drawn in 1.26 s)
+23:31:35 movement small exit 0 20.0s size: 3062.5 x 3062.5 x 796.9 mm (X, Y, Z)
+stored distance field: 52311 bricks, samples 2.991 mm apart, 2.50 s
+front: D:/media/isoform_nautilus/round1/movement/watch_movement_front.png (model covers 100%, drawn in 11.84 s)
+23:32:19 draft wristwatch exit 0 20.8s size: 5031.2 x 5031.2 x 1289.1 mm (X, Y, Z)
+stored distance field: 53836 bricks, samples 4.913 mm apart, 0.36 s
+front: D:/media/isoform_nautilus/round1/draft/wristwatch_front.png (model covers 73%, drawn in 17.00 s)
+23:33:12 draft nautilus exit 0 29.1s size: 5031.2 x 3015.6 x 2812.5 mm (X, Y, Z)
+stored distance field: 49085 bricks, samples 4.913 mm apart, 0.26 s
+front: D:/media/isoform_nautilus/round1/draft/nautilus_front.png (model covers 100%, drawn in 25.49 s)
+23:36:13 draft succulent exit 0 158.3s size: 2562.5 x 2562.5 x 484.4 mm (X, Y, Z)
+stored distance field: 66506 bricks, samples 2.502 mm apart, 0.34 s
+front: D:/media/isoform_nautilus/round1/draft/succulent_front.png (model covers 100%, drawn in 155.20 s)
+23:36:37 ctest cli_render exit 0 1.8s Test project D:/worktrees/isoform-nautilus/build
+    Start 2: cli_render
+1/1 Test #2: cli_render .......................   Passed    1.73 sec
+
+100% tests passed, 0 tests failed out of 1
+
+Total Test time (real) =   1.74 sec
+23:37:03 ctest cli_turntable exit 0 1.7s Test project D:/worktrees/isoform-nautilus/build
+    Start 3: cli_turntable
+1/1 Test #3: cli_turntable ....................   Passed    1.59 sec
+
+100% tests passed, 0 tests failed out of 1
+
+Total Test time (real) =   1.63 sec
+23:37:28 ctest cli_render_frame exit 0 1.6s Test project D:/worktrees/isoform-nautilus/build
+    Start 4: cli_render_frame
+1/1 Test #4: cli_render_frame .................   Passed    1.57 sec
+
+100% tests passed, 0 tests failed out of 1
+
+Total Test time (real) =   1.58 sec
+23:37:54 ctest cli_render_keyed_light exit 0 3.3s Test project D:/worktrees/isoform-nautilus/build
+    Start 5: cli_render_keyed_light
+1/1 Test #5: cli_render_keyed_light ...........   Passed    3.28 sec
+
+100% tests passed, 0 tests failed out of 1
+
+Total Test time (real) =   3.28 sec
+23:38:20 ctest cli_render_cost exit 0 2.6s Test project D:/worktrees/isoform-nautilus/build
+    Start 6: cli_render_cost
+1/1 Test #6: cli_render_cost ..................   Passed    2.52 sec
+
+100% tests passed, 0 tests failed out of 1
+
+Total Test time (real) =   2.56 sec
+23:38:48 ctest cli_agent_surface_tools exit 0 4.4s Test project D:/worktrees/isoform-nautilus/build
+    Start 7: cli_agent_surface_tools
+1/1 Test #7: cli_agent_surface_tools ..........   Passed    4.34 sec
+
+100% tests passed, 0 tests failed out of 1
+
+Total Test time (real) =   4.35 sec
+23:39:12 ctest cli_scene_history exit 0 0.2s Test project D:/worktrees/isoform-nautilus/build
+    Start 8: cli_scene_history
+1/1 Test #8: cli_scene_history ................   Passed    0.16 sec
+
+100% tests passed, 0 tests failed out of 1
+
+Total Test time (real) =   0.17 sec
+23:39:45 ctest cli_export_size exit 0 10.0s Test project D:/worktrees/isoform-nautilus/build
+    Start 10: cli_export_size
+1/1 Test #10: cli_export_size ..................   Passed    9.96 sec
+
+100% tests passed, 0 tests failed out of 1
+
+Total Test time (real) =   9.97 sec
+23:40:13 ctest cli_export_objects exit 0 4.3s Test project D:/worktrees/isoform-nautilus/build
+    Start 12: cli_export_objects
+1/1 Test #12: cli_export_objects ...............   Passed    4.23 sec
+
+100% tests passed, 0 tests failed out of 1
+
+Total Test time (real) =   4.24 sec
+23:40:41 ctest cli_print_valid exit 0 4.8s Test project D:/worktrees/isoform-nautilus/build
+    Start 11: cli_print_valid
+1/1 Test #11: cli_print_valid ..................   Passed    4.76 sec
+
+100% tests passed, 0 tests failed out of 1
+
+Total Test time (real) =   4.77 sec
+23:41:06 ctest cli_plugin_export exit 0 1.5s Test project D:/worktrees/isoform-nautilus/build
+    Start 13: cli_plugin_export
+1/1 Test #13: cli_plugin_export ................   Passed    1.50 sec
+
+100% tests passed, 0 tests failed out of 1
+
+Total Test time (real) =   1.51 sec
+23:44:45 ctest cli_asset_uv_layout exit 8 195.7s e surface reaches past the largest
+  export area (512 m): a shape never ends (like a Half space that cuts
+  nothing), or a code shape does not return a true distance.  Cut it to size
+  with a box, or fix the shape's distance.
+
+
+
+
+
+0% tests passed, 1 tests failed out of 1
+
+Total Test time (real) = 195.70 sec
+
+The following tests FAILED:
+	  9 - cli_asset_uv_layout (Failed)
+Errors while running CTest

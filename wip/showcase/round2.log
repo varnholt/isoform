@@ -1,0 +1,10 @@
+23:46:41 wrist exit 0 30.8s size: 9031.2 x 5031.2 x 5046.9 mm (X, Y, Z)
+stored distance field: 45268 bricks, samples 8.820 mm apart, 0.34 s
+front: D:/media/isoform_nautilus/round2/w/wristwatch_front.png (model covers 100%, drawn in 26.89 s)
+23:47:06 A exit 0 14.3s size: 5031.2 x 3015.6 x 2812.5 mm (X, Y, Z)
+stored distance field: 49085 bricks, samples 4.913 mm apart, 0.02 s
+front: D:/media/isoform_nautilus/round2/A/vA_front.png (model covers 100%, drawn in 12.71 s)
+23:47:32 B exit 0 13.9s size: 5031.2 x 3015.6 x 2812.5 mm (X, Y, Z)
+stored distance field: 49085 bricks, samples 4.913 mm apart, 0.02 s
+front: D:/media/isoform_nautilus/round2/B/vB_front.png (model covers 100%, drawn in 12.23 s)
+23:47:44 tunnel on main exit 1 1.6s The surface reaches past the largest export area (512 m): a shape never ends (like a Half space that cuts nothing), or a code shape does not return a true distance. Cut it to size with a box, or fix the shape's distance.
