@@ -6,8 +6,7 @@
 
 - Retopology and game asset exports now write one mesh per object, named
   like the scene object (an OBJ object, a glTF node), instead of one merged
-  skin. Shapes blended into each other stay one mesh. All objects of a game
-  asset share one texture sheet. One merged mesh is still a choice in the
+  skin. Shapes blended into each other stay one mesh. One merged mesh is still a choice in the
   panel (`--merged`, `merged` for agents), and objects that share a material
   can be combined into one mesh for fewer draw calls (`--combine-materials`).
   Buttons and feet keep their exact rings at low budgets (eight segments

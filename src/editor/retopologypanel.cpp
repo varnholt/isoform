@@ -235,9 +235,8 @@ void RetopologyPanel::exportAsset(EditorContext& context)
       return;
    }
    const auto seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-   _status = "Exported " + path->filename().string() + ": " + std::to_string(summary->objects.size()) + " objects, " +
-             std::to_string(summary->triangles) + " triangles, " + std::to_string(summary->chart_count) + " UV pieces, " +
-             std::to_string(_texture_size) + " px maps.";
+   _status = "Exported " + path->filename().string() + ": " + std::to_string(summary->triangles) + " triangles, " +
+             std::to_string(summary->chart_count) + " UV pieces, " + std::to_string(_texture_size) + " px maps.";
    context.log.add(LogWindow::Level::Info, _status + " (" + std::to_string(static_cast<int>(seconds + 0.5)) + " s)");
 #else
    (void)context;

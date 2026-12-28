@@ -2,8 +2,6 @@
 
 #include <xatlas.h>
 
-#include <algorithm>
-#include <cstdint>
 #include <memory>
 
 std::optional<UvMesh> unwrapUvs(const Mesh& mesh, const UvUnwrapOptions& options, std::string& error)
@@ -65,22 +63,4 @@ std::optional<UvMesh> unwrapUvs(const Mesh& mesh, const UvUnwrapOptions& options
       }
    }
    return result;
-}
-
-MeshObjectSlice sliceObject(const UvMesh& mesh, const MeshObject& object)
-{
-   MeshObjectSlice slice;
-   std::vector<uint32_t> local(mesh.positions.size(), UINT32_MAX);
-   const auto end = std::min(3 * (object.first_triangle + object.triangles), mesh.indices.size());
-   for (auto i = 3 * object.first_triangle; i < end; ++i)
-   {
-      auto& index = local[mesh.indices[i]];
-      if (index == UINT32_MAX)
-      {
-         index = static_cast<uint32_t>(slice.vertices.size());
-         slice.vertices.push_back(mesh.indices[i]);
-      }
-      slice.indices.push_back(index);
-   }
-   return slice;
 }

@@ -3,7 +3,6 @@
 
 #include <filesystem>
 #include <string>
-#include <vector>
 
 #include "asset/mapbake.h"
 #include "asset/uvunwrap.h"
@@ -12,17 +11,6 @@
 /// metallic-roughness material. Converts Isoform's millimetres with Z up to glTF's metres with Y up.
 bool writeGlb(const std::filesystem::path& path, const UvMesh& mesh, const BakedMaps& maps, const std::string& name, std::string& error);
 
-/// \brief like writeGlb, with one glTF mesh and node per object, named like it, below a node named \p name. All objects
-/// share the one material and its texture sheet.
-bool writeGlb(
-   const std::filesystem::path& path,
-   const UvMesh& mesh,
-   const std::vector<MeshObject>& objects,
-   const BakedMaps& maps,
-   const std::string& name,
-   std::string& error
-);
-
 /// \brief writes the mesh as OBJ with an MTL file next to it and the maps as PNG files (<name>_color.png,
 /// _normal.png, _orm.png, _curvature.png); the MTL uses map_Kd, norm/map_Bump and the PBR extension keys (map_Pr, map_Pm).
 bool writeObjWithMaps(
@@ -30,15 +18,6 @@ bool writeObjWithMaps(
    const UvMesh& mesh,
    const BakedMaps& maps,
    const std::string& name,
-   std::string& error
-);
-
-/// \brief like writeObjWithMaps, with each object as its own OBJ object; all of them use the one material.
-bool writeObjWithMaps(
-   const std::filesystem::path& path,
-   const UvMesh& mesh,
-   const std::vector<MeshObject>& objects,
-   const BakedMaps& maps,
    std::string& error
 );
 
