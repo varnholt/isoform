@@ -48,19 +48,20 @@ float sdf(vec3 p)
       float t = clamp(l.x, 0.0, 1.0);
       l.z -= curl * t * t * 0.55 + 0.9 * l.y * l.y;
       // spoon shaped: slim at the stem, widest at two thirds, drawn into a small point
-      float wide = leaf_width * (0.42 + 0.58 * smoothstep(0.0, 0.66, t)) * sqrt(max(1.0 - pow(max(t - 0.58, 0.0) / 0.42, 1.75), 0.0)) + 0.006;
-      float thick = plumpness * (0.75 + 0.45 * smoothstep(0.0, 0.6, t)) * sqrt(max(1.0 - pow(max(t - 0.55, 0.0) / 0.45, 3.0), 0.0)) + 0.004;
+      float wide = leaf_width * (0.42 + 0.58 * smoothstep(0.0, 0.66, t));
+      float thick = plumpness * (0.75 + 0.45 * smoothstep(0.0, 0.6, t));
+      float closing = max(l.x - 0.58, 0.0) / 0.42;  // 0 along the blade, 1 at the tip
       vec2 e = vec2(l.y, l.z - 0.2 * thick);
       vec2 axes = vec2(wide, thick);
-      float k = length(e / axes);
-      float section = k * (k - 1.0) / max(length(e / (axes * axes)), 1e-3);
-      float ends = max(-l.x, l.x - 1.0);
-      float one = ((ends > 0.0) ? length(vec2(ends, max(section, 0.0))) : section) * size;
+      float k = sqrt(dot(e / axes, e / axes) + pow(closing, 1.7));
+      vec3 slope = vec3(e / (axes * axes), 0.85 * pow(closing, 0.7) / 0.42);
+      float section = k * (k - 1.0) / max(length(slope), 1e-3);
+      float one = ((l.x < 0.0) ? length(vec2(l.x, max(section, 0.0))) : section) * size;
       if (one < d)
       {
          d = one;
          leaf = float(i);
-         rim = max(smoothstep(0.88, 1.0, t), 0.6 * smoothstep(0.86, 1.02, abs(l.y) / wide) * smoothstep(0.35, 0.85, t));
+         rim = max(smoothstep(0.88, 1.0, t), 0.6 * smoothstep(0.86, 1.02, abs(l.y) / (wide * sqrt(max(1.0 - pow(closing, 1.7), 0.02)))) * smoothstep(0.35, 0.85, t));
       }
    }
    // whole part: the leaf's number; the rest: how close to its tip or rim

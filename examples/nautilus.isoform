@@ -17,7 +17,7 @@
     "position": [
      0,
      0,
-     75.2
+     72.5
     ],
     "rotation_degrees": [
      90,
@@ -100,7 +100,7 @@
     "position": [
      -150,
      165,
-     58.7
+     56.6
     ],
     "rotation_degrees": [
      90,
@@ -448,16 +448,16 @@
    {
     "time": 0.0,
     "eye": [
-     -60,
+     -66,
      -500,
      85
     ],
     "target": [
-     -22,
+     -34,
      0,
-     64
+     60
     ],
-    "angle": 31,
+    "angle": 33.5,
     "roll": 0.0,
     "lens_radius": 4,
     "focus": 480

@@ -418,7 +418,7 @@
      "transform": {
       "position": [
        -14,
-       132,
+       125,
        27
       ],
       "rotation_degrees": [
@@ -1432,8 +1432,8 @@
      },
      "transform": {
       "position": [
-       -114,
-       -66,
+       -107,
+       -61,
        47
       ],
       "rotation_degrees": [
@@ -1533,8 +1533,8 @@
    },
    "transform": {
     "position": [
-     -114,
-     -66,
+     -107,
+     -61,
      0
     ],
     "rotation_degrees": [
@@ -2959,7 +2959,7 @@
    "transform": {
     "position": [
      -14,
-     132,
+     125,
      27
     ],
     "rotation_degrees": [
@@ -3234,8 +3234,8 @@
    },
    "transform": {
     "position": [
-     -114,
-     -66,
+     -107,
+     -61,
      47
     ],
     "rotation_degrees": [
