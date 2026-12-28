@@ -14,9 +14,11 @@
 */
 
 #include "field.h"
+#include "phaseparallel.h"
 
 static const Float sqrt_3_over_4 = 0.866025403784439f;
 static const uint32_t INVALID = (uint32_t) -1;
+static const uint32_t PHASE_GRAIN_SIZE = 512;  // Isoform: vertices per chunk of a parallel phase
 
 Vector3f rotate180(const Vector3f &q, const Vector3f &/* unused */) {
     return -q;
@@ -704,14 +706,14 @@ optimize_orientations_impl(MultiResolutionHierarchy &mRes, int level,
     };
 
     Float error = 0.0f;
-    for (const std::vector<uint32_t> &phase_ : phases) {
-        tbb::blocked_range<uint32_t> range(0u, (uint32_t)phase_.size(), GRAIN_SIZE);
-        phase = &phase_;
+    // Isoform: the free vertices of a phase run on several threads, the linked ones in order (see phaseparallel.h)
+    const std::vector<PhaseSplit> &splits = mRes.phaseSplits(level);
+    for (size_t p = 0; p < phases.size(); ++p) {
         if (mRes.frozenQ())
-            tbb::parallel_for(range, solve_frozen);
+            solve_phase(splits[p], phase, PHASE_GRAIN_SIZE, solve_frozen);
         else
-            tbb::parallel_for(range, solve_normal);
-        progress(phase_.size());
+            solve_phase(splits[p], phase, PHASE_GRAIN_SIZE, solve_normal);
+        progress(phases[p].size());
     }
 
     return error;
@@ -816,8 +818,7 @@ freeze_ivars_orientations_impl(MultiResolutionHierarchy &mRes, int level,
         }
     };
 
-    tbb::parallel_for(
-        tbb::blocked_range<uint32_t>(0, mRes.size(level), GRAIN_SIZE), map);
+    parallel_blocks(mRes.size(level), GRAIN_SIZE, map);  // Isoform: each vertex writes only its own links
     mRes.setFrozenQ(true);
 }
 
@@ -1002,14 +1003,14 @@ template <typename CompatFunctor, typename RoundFunctor> static inline Float opt
     };
 
     Float error = 0.0f;
-    for (const std::vector<uint32_t> &phase_ : phases) {
-        tbb::blocked_range<uint32_t> range(0u, (uint32_t)phase_.size(), GRAIN_SIZE);
-        phase = &phase_;
+    // Isoform: the free vertices of a phase run on several threads, the linked ones in order (see phaseparallel.h)
+    const std::vector<PhaseSplit> &splits = mRes.phaseSplits(level);
+    for (size_t p = 0; p < phases.size(); ++p) {
         if (mRes.frozenO())
-            tbb::parallel_for(range, solve_frozen);
+            solve_phase(splits[p], phase, PHASE_GRAIN_SIZE, solve_frozen);
         else
-            tbb::parallel_for(range, solve_normal);
-        progress(phase_.size());
+            solve_phase(splits[p], phase, PHASE_GRAIN_SIZE, solve_normal);
+        progress(phases[p].size());
     }
 
     return error;
@@ -1201,8 +1202,7 @@ static inline void freeze_ivars_positions_impl(MultiResolutionHierarchy &mRes,
         }
     };
 
-    tbb::parallel_for(
-        tbb::blocked_range<uint32_t>(0, mRes.size(level), GRAIN_SIZE), map);
+    parallel_blocks(mRes.size(level), GRAIN_SIZE, map);  // Isoform: each vertex writes only its own links
 
     mRes.setFrozenO(true);
 }

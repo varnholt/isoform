@@ -12,6 +12,7 @@
 */
 
 #include "extract.h"
+#include "phaseparallel.h"
 #include "field.h"
 #include "dset.h"
 #include "dedge.h"
@@ -178,7 +179,8 @@ extract_graph(const MultiResolutionHierarchy &mRes, bool extrinsic, int rosy, in
         };
 
         if (deterministic)
-            std::stable_sort(collapse_edge_vec.begin(), collapse_edge_vec.end(), WeightedEdgeComparator());
+            // Isoform: same order as std::stable_sort
+            parallel_stable_sort(collapse_edge_vec.data(), collapse_edge_vec.data() + collapse_edge_vec.size(), WeightedEdgeComparator());
         else
             tbb::parallel_sort(collapse_edge_vec.begin(), collapse_edge_vec.end(), WeightedEdgeComparator());
 
