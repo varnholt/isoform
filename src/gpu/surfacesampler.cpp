@@ -8,6 +8,7 @@
 #include "gpu/gl.h"
 #include "gpu/glportable.h"
 #include "gpu/glversion.h"
+#include "gpu/imagetextures.h"
 #include "gpu/shaderprogram.h"
 #include "gpu/volumetextures.h"
 
@@ -35,6 +36,7 @@ struct SurfaceSampler::Impl
    GLuint parameter_buffer = 0;
    GLuint point_buffer = 0;
    GLuint sample_buffer = 0;
+   ImageTextures images;  //!< the decal and image layer pictures the scene code samples
 };
 
 SurfaceSampler::SurfaceSampler() : _impl(new Impl)
@@ -152,6 +154,8 @@ bool SurfaceSampler::run(
       _impl->coordinates = coordinates;
    }
    VolumeTextures::shared().bind(scene);
+   _impl->images.upload(scene.images);
+   _impl->images.bind();
    static const float unused_parameter = 0.0f;
    const auto* parameters = scene.parameters.empty() ? &unused_parameter : scene.parameters.data();
    const auto parameter_count = std::max<std::size_t>(scene.parameters.size(), 1);

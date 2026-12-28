@@ -16,6 +16,7 @@
 #include "core/shadergenerator.h"
 #include "core/surfacemap.h"
 #include "core/uniquenames.h"
+#include "gpu/image.h"
 #include "gpu/surfacesampler.h"
 
 namespace
@@ -78,6 +79,18 @@ void nameObjects(const SceneObject& object, std::map<int, std::string>& names)
    {
       nameObjects(child, names);
    }
+}
+/// \brief what the part's look leaves out of the baked colour: the shader generator's errors (e.g. an image layer
+/// past the image limit) and pictures that do not decode, which bake as transparent
+std::vector<std::string> bakeWarnings(const GeneratedScene& code)
+{
+   auto warnings = code.errors;
+   const auto unreadable = std::ranges::count_if(code.images, [](const auto& bytes) { return decodePixels(*bytes).rgba.empty(); });
+   if (unreadable > 0)
+   {
+      warnings.push_back(std::to_string(unreadable) + " decal or image picture(s) could not be read and are left out of the colour map");
+   }
+   return warnings;
 }
 }  // namespace
 
@@ -177,6 +190,7 @@ std::expected<AssetExportSummary, std::string> exportTexturedAsset(
    }
    const auto occlusion_distance = occlusionDistance(low, high);
    const auto code = generateObjectCode(scene, library, part_id);
+   const auto warnings = bakeWarnings(code);
    SurfaceSampler surface_sampler;
    BakedMaps maps;
    if (!bakeMaps(surface_sampler, code, *unwrapped, texture_size, occlusion_distance, maps, error))
@@ -205,5 +219,6 @@ std::expected<AssetExportSummary, std::string> exportTexturedAsset(
       .source_vertices = joined.positions.size(),
       .chart_count = unwrapped->chart_count,
       .baked_texels = maps.texels,
+      .warnings = warnings,
    };
 }

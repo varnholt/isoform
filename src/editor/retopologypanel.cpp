@@ -243,6 +243,14 @@ void RetopologyPanel::exportAsset(EditorContext& context)
       _status + " (" + std::to_string(static_cast<int>(seconds + 0.5)) + " s)" + warning
    );
    _status += warning;
+   for (const auto& bake_warning : summary->warnings)
+   {
+      context.log.add(LogWindow::Level::Error, "Asset export: " + bake_warning);
+   }
+   if (!summary->warnings.empty())
+   {
+      _status += " Some of the look was left out, see the log.";
+   }
 #else
    (void)context;
 #endif

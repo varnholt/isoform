@@ -22,6 +22,7 @@ struct AssetExportSummary
    std::size_t source_vertices = 0;  //!< before splitting
    unsigned chart_count = 0;
    std::size_t baked_texels = 0;
+   std::vector<std::string> warnings;  //!< what the baked maps leave out, e.g. a decal picture that could not be read
 };
 
 /// \brief Auto Unwrap of a part's retopology (see autoUnwrap): samples where the mesh lies in its shapes' surface

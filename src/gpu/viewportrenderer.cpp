@@ -24,6 +24,7 @@
 #include "core/scene.h"
 #include "gpu/gl.h"
 #include "gpu/image.h"
+#include "gpu/imagetextures.h"
 #include "gpu/latestshaderbuild.h"
 #include "gpu/refinementmask.h"
 #include "gpu/shaderprogram.h"
@@ -319,35 +320,8 @@ struct ViewportRenderer::Impl
 {
    Output mode = Output::Viewport;
    using Images = std::vector<std::shared_ptr<const std::string>>;
-   Images active_images, background_images;
-   std::vector<GLuint> textures;
-   void uploadImages(const Images& images)
-   {
-      if (active_images == images)
-      {
-         return;
-      }
-      for (auto& texture : textures)
-      {
-         deleteTexture(texture);
-      }
-      textures.clear();
-      active_images = images;
-      for (const auto& bytes : images)
-      {
-         auto image = decodePixels(*bytes);
-         if (image.rgba.empty())
-         {
-            image = {1, 1, {0, 0, 0, 0}};
-         }
-         auto& texture = textures.emplace_back();
-         glCreateTextures(GL_TEXTURE_2D, 1, &texture);
-         glTextureStorage2D(texture, 1, GL_SRGB8_ALPHA8, image.width, image.height);
-         glTextureSubImage2D(texture, 0, 0, 0, image.width, image.height, GL_RGBA, GL_UNSIGNED_BYTE, image.rgba.data());
-         glTextureParameteri(texture, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-         glTextureParameteri(texture, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-      }
-   }
+   Images background_images;
+   ImageTextures image_textures;
    /// \brief the sculpted objects' volumes the program in use reads (GeneratedScene::volumes)
    struct Volumes
    {
@@ -526,10 +500,7 @@ bool ViewportRenderer::tracePaths(
    glProgramUniform1f(id, program.uniformLocation("u_firefly_limit"), settings.firefly_limit);
    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, scene_parameter_binding, _impl->parameter_buffer);
    _impl->bake.bind();
-   for (GLuint i = 0; i < _impl->textures.size(); ++i)
-   {
-      glBindTextureUnit(i + 2, _impl->textures[i]);
-   }
+   _impl->image_textures.bind();
    VolumeTextures::shared().bind(_impl->active_volumes.ids, _impl->active_volumes.volumes, _impl->active_volumes.colors);
    glBindVertexArray(_impl->vertex_array);
    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
@@ -635,7 +606,7 @@ bool ViewportRenderer::Impl::reuse(const GeneratedScene& scene)
    draft_active = false;
    // Identical GLSL can describe different dimensions, transforms and materials.
    useVolumes({scene.volume_object_ids, scene.volumes, scene.surface_colors});
-   uploadImages(scene.images);
+   image_textures.upload(scene.images);
    uploadParameters(scene.parameters);
    return true;
 }
@@ -757,7 +728,7 @@ bool ViewportRenderer::Impl::isRefining() const
 
 void ViewportRenderer::Impl::release()
 {
-   uploadImages({});
+   image_textures.upload({});
    deleteTexture(matcap_texture);
    matcap_loaded.clear();
    for (auto& target : views)
@@ -901,7 +872,7 @@ bool ViewportRenderer::setScene(const GeneratedScene& scene)
    _impl->activate(std::move(shader));
    _impl->failed_code.clear();
    _impl->useVolumes({scene.volume_object_ids, scene.volumes, scene.surface_colors});
-   _impl->uploadImages(scene.images);
+   _impl->image_textures.upload(scene.images);
    _impl->uploadParameters(scene.parameters);
    clearBakedDistances();
    return true;
@@ -976,7 +947,7 @@ void ViewportRenderer::requestDraft(const GeneratedScene& draft)
    {
       _impl->draft.cancel();
       _impl->useVolumes({draft.volume_object_ids, draft.volumes, draft.surface_colors});
-      _impl->uploadImages(draft.images);
+      _impl->image_textures.upload(draft.images);
       _impl->uploadParameters(draft.parameters);
       return;
    }
@@ -997,7 +968,7 @@ std::optional<bool> ViewportRenderer::pollScene()
          _impl->draft_active = true;
          const auto& scene = _impl->draft_scene;
          _impl->useVolumes({scene.volume_object_ids, scene.volumes, scene.surface_colors});
-         _impl->uploadImages(scene.images);
+         _impl->image_textures.upload(scene.images);
          _impl->uploadParameters(scene.parameters);
          return true;
       }
@@ -1018,7 +989,7 @@ std::optional<bool> ViewportRenderer::pollScene()
    shader.take(std::move(result->program), result->code);
    _impl->activate(std::move(shader));
    _impl->useVolumes(_impl->background_volumes);
-   _impl->uploadImages(_impl->background_images);
+   _impl->image_textures.upload(_impl->background_images);
    _impl->uploadParameters(_impl->background_parameters);
    _impl->failed_code.clear();
    _impl->compile_error.clear();
@@ -1148,10 +1119,7 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
    }
    glBindFramebuffer(GL_FRAMEBUFFER, listed ? target.refinement.listedFramebuffer() : target.scene_framebuffer);
    glViewport(0, 0, scene_size.x, scene_size.y);
-   for (GLuint i = 0; i < _impl->textures.size(); ++i)
-   {
-      glBindTextureUnit(i + 2, _impl->textures[i]);
-   }
+   _impl->image_textures.bind();
    VolumeTextures::shared().bind(_impl->active_volumes.ids, _impl->active_volumes.volumes, _impl->active_volumes.colors);
    glUseProgram(scene_program);
    if ((sample > 0) && !listed)
