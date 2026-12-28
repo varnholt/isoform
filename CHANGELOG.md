@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.6.2
+
+### Features
+
+- The Surface Map has a new mapping, Box (by surface). It picks the box side
+  a surface faces, so on a long shape like the sports car the bonnet maps
+  from the top and the doors from the sides, without stretched patterns.
+  Surfaces inside the box keep their nearest side. The CLI and the MCP
+  server call it `box_by_surface`. Scenes that use Box render as before.
+
+### Fixes
+
+- The first start on a new computer no longer looks like a hang. The window
+  shows "Starting Isoform..." right away, and while the shaders are prepared
+  for the graphics card the viewport says so, with the step it is on.
+- On Windows, closing the editor soon after a first start no longer takes
+  half a minute.
+- Opening the crochet bear or the decal car no longer builds a scene shader
+  that fails and has to be built again, so the first picture comes sooner.
+- Drag creation of a box settles while it waits for the height click, so the
+  viewport finishes sharpening its picture. Moving the mouse out of the
+  viewport no longer gives the box an invalid size.
+- Two Skeleton balls at the same spot no longer split a limb into a separate
+  part.
+- Auto Unwrap no longer leaves a chart mirrored when one of its corners only
+  touches triangles without area.
+- A Fix surface click that changes nothing no longer adds an empty entry to
+  the Surface Map.
+
+### Build
+
+- The macOS build runs every night when main has changed, on release tags
+  and on manual runs. A real macOS failure now shows up and stops a release.
+
+### Documentation
+
+- The README shows the decal car next to the material layers text.
+- A local check plays each interactive editor tool once
+  (`tools/check_editor_tools.py`).
+
 ## 0.6.1
 
 ### Fixes
@@ -21,14 +61,6 @@
 ### Changes
 
 - The Steam Deck is one entry in the Create menu and is made in one step.
-
-### Fixes
-
-- The first start on a new computer no longer looks like a hang: the window
-  shows "Starting Isoform..." right away, and while the shaders are compiled
-  for the graphics card for the first time the viewport says so, with the step
-  it is on. Closing the editor soon after a first start no longer takes half a
-  minute, and the stored distances wait until the opened scene is shown.
 
 ### Documentation
 
