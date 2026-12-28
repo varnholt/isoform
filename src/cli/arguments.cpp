@@ -42,6 +42,7 @@ const char* const usage_text = R"(usage:
     patches with area, centre and box. render --print-check colours the same in the images (red overhang, blue thin).
   isoform_cli sdf-obj <scene> --part <id> [--part <id> ...] --out <file.obj> [--resolution 0.5]
   isoform_cli profile-obj <scene> --part <id> [--part <id> ...] --out <file.obj>
+    Writes profile parts as quad meshes; revolve-obj is its older name and does the same.
   isoform_cli sculpt <scene> --part <id> --out <scene> [--resolution <mm>] [--json]
       [--brush standard|clay|inflate|smooth|move|flatten|pinch|dam] [--radius <mm>] [--strength 0..1]
       [--falloff smooth|sharp|flat|linear] [--invert] [--symmetry xyz] [--stroke x,y,z;x,y,z;...] [--drag x,y,z]
@@ -143,6 +144,7 @@ pictures of a scene with such a camera are taken through it. The next options re
 --flare x,y,z,r,g,b,strength adds the glare of a bright light there; may be given up to 8 times.
 --camera eyex,y,z,targetx,y,z,angle,roll takes a 16:9 picture from that point (mm, horizontal angle of view in degrees).
 --exact skips the stored distances; it is a check for tests and comparisons, the pictures look the same.
+--gl 41 (any command) renders with OpenGL 4.1 core, as on macOS, to check the portable shader path.
 )";
 
 std::optional<Arguments> parseArguments(int argc, char** argv)

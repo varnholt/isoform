@@ -9,3 +9,6 @@ std::optional<glm::vec3> parsePoint(const std::string& text);
 
 /// \brief reads points written as "x,y,z;x,y,z;...", as the stroke options take them; nothing if one is not a point.
 std::optional<std::vector<glm::vec3>> parsePointList(const std::string& text);
+
+/// \brief reads a stroke written as "x,y,z;x,y,z;...": false unless it has a start and an end.
+bool parseStroke(const std::string& text, std::vector<glm::vec3>& points);

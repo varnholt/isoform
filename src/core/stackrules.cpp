@@ -16,7 +16,17 @@ bool isProfileShape(const SceneObject& object, const NodeLibrary& library)
    return (type != nullptr) && (type->kind == NodeKind::Profile);
 }
 
-/// returns the stack index of the first lift, switched off or not, so the 2D/3D split does not jump when it is toggled
+bool works2d(const NodeType& type)
+{
+   return type.has_warp2d || type.has_adjust2d;
+}
+
+bool works3d(const NodeType& type)
+{
+   return type.has_warp || type.has_adjust || type.has_coordinates;
+}
+}  // namespace
+
 int liftIndex(const SceneObject& object, const NodeLibrary& library)
 {
    for (auto i = 0u; i < object.modifiers.size(); ++i)
@@ -29,17 +39,6 @@ int liftIndex(const SceneObject& object, const NodeLibrary& library)
    }
    return no_lift;
 }
-
-bool works2d(const NodeType& type)
-{
-   return type.has_warp2d || type.has_adjust2d;
-}
-
-bool works3d(const NodeType& type)
-{
-   return type.has_warp || type.has_adjust || type.has_coordinates;
-}
-}  // namespace
 
 StackSpace spaceAt(const SceneObject& object, const NodeLibrary& library, int position)
 {

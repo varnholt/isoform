@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Documentation
+
+- The MCP server's README lists every tool again (`repeat_along_curve`,
+  `export_asset`, `export_mesh` and `list_plugins` were missing), and
+  `isoform_cli --help` mentions `revolve-obj` and `--gl 41`.
+
 ## 0.6.0
 
 ### Features

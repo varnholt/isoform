@@ -274,8 +274,8 @@ void RetopologyPanel::drawLayout()
    {
       return;
    }
-   const float side = std::min(ImGui::GetContentRegionAvail().x, 360.0f);
-   ImGui::Image(static_cast<ImTextureID>(_layout_texture), ImVec2(side, side));
+   const float image_side = std::min(ImGui::GetContentRegionAvail().x, 360.0f);
+   ImGui::Image(static_cast<ImTextureID>(_layout_texture), ImVec2(image_side, image_side));
    ImGui::TextDisabled("Green true to size, red stretched, blue squeezed");
    for (const auto& chart : _layout->charts)
    {

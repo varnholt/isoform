@@ -72,11 +72,6 @@ double sharedVolume(const WeldPiece& small, const WeldPiece& other)
    return shared;
 }
 
-int cornerCount(const PolygonFace& face)
-{
-   return face.quad() ? 4 : 3;
-}
-
 uint64_t edgeKey(uint32_t from, uint32_t to)
 {
    return (static_cast<uint64_t>(from) << 32) | to;
@@ -92,7 +87,7 @@ float medianEdgeLength(const PolygonMesh& mesh)
    std::vector<float> lengths;
    for (const auto& face : mesh.faces)
    {
-      const int n = cornerCount(face);
+      const int n = face.cornerCount();
       for (int k = 0; k < n; ++k)
       {
          lengths.push_back(glm::distance(mesh.positions[face.corners[k]], mesh.positions[face.corners[(k + 1) % n]]));
@@ -134,7 +129,7 @@ std::optional<std::vector<Loop>> openings(const std::vector<PolygonFace>& faces)
    std::unordered_set<uint64_t> edges;
    for (const auto& face : faces)
    {
-      const int n = cornerCount(face);
+      const int n = face.cornerCount();
       for (int k = 0; k < n; ++k)
       {
          edges.insert(edgeKey(face.corners[k], face.corners[(k + 1) % n]));
@@ -280,11 +275,11 @@ glm::vec3 faceNormal(const std::vector<glm::vec3>& positions, const PolygonFace&
 glm::vec3 faceCentre(const std::vector<glm::vec3>& positions, const PolygonFace& face)
 {
    glm::vec3 sum(0.f);
-   for (int k = 0; k < cornerCount(face); ++k)
+   for (int k = 0; k < face.cornerCount(); ++k)
    {
       sum += positions[face.corners[k]];
    }
-   return sum / static_cast<float>(cornerCount(face));
+   return sum / static_cast<float>(face.cornerCount());
 }
 
 /// \brief true if the face looks the way the surface it lies on faces.
@@ -292,25 +287,6 @@ bool facesOutward(const std::vector<glm::vec3>& positions, const PolygonFace& fa
 {
    const auto s = distance(surface.fields, faceCentre(positions, face));
    return s && (glm::dot(faceNormal(positions, face), s->gradient) > 0.f);
-}
-
-void removeUnusedCorners(PolygonMesh& mesh)
-{
-   std::vector<uint32_t> renumbered(mesh.positions.size(), UINT32_MAX);
-   std::vector<glm::vec3> positions;
-   for (auto& face : mesh.faces)
-   {
-      for (auto& corner : face.corners)
-      {
-         if (renumbered[corner] == UINT32_MAX)
-         {
-            renumbered[corner] = static_cast<uint32_t>(positions.size());
-            positions.push_back(mesh.positions[corner]);
-         }
-         corner = renumbered[corner];
-      }
-   }
-   mesh.positions = std::move(positions);
 }
 
 /// \brief bridges an opening of piece a with one of piece b by two rows of faces meeting on their crossing.
@@ -456,7 +432,7 @@ void relaxAroundSeams(
    for (uint32_t f = 0; f < mesh.faces.size(); ++f)
    {
       const auto& face = mesh.faces[f];
-      const int n = cornerCount(face);
+      const int n = face.cornerCount();
       for (int k = 0; k < n; ++k)
       {
          neighbours[face.corners[k]].push_back(face.corners[(k + 1) % n]);
@@ -537,7 +513,7 @@ std::optional<PolygonMesh> weldOverlap(const WeldPiece& a, const WeldPiece& b)
    const auto offset = static_cast<uint32_t>(a.mesh.positions.size());
    const auto keep = [&](const PolygonFace& face, const WeldPiece& other, float margin)
    {
-      for (int k = 0; k < cornerCount(face); ++k)
+      for (int k = 0; k < face.cornerCount(); ++k)
       {
          if (isInsideOrNear(other.fields, mesh.positions[face.corners[k]], margin))
          {
@@ -607,7 +583,7 @@ std::optional<PolygonMesh> weldOverlap(const WeldPiece& a, const WeldPiece& b)
       }
    }
    relaxAroundSeams(mesh, seam_corners, offset, static_cast<uint32_t>(b.mesh.positions.size()), a, b);
-   removeUnusedCorners(mesh);
+   mesh.removeUnusedCorners();
    const auto triangles = mesh.triangulate();
    if (!triangles.isWatertight() || !(triangles.volume() > 0.0) ||
        !std::ranges::all_of(mesh.faces, [&](const PolygonFace& face) { return isWellShaped(mesh.positions, face); }))

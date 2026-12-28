@@ -7,26 +7,9 @@
 #include <sstream>
 #include <vector>
 
+#include "cli/arguments.h"
 #include "cli/pointtext.h"
 #include "core/scenejson.h"
-
-namespace
-{
-constexpr int exit_problems = 1;
-constexpr int exit_usage = 2;
-
-// a stroke needs a start and an end
-bool parseStroke(const std::string& text, std::vector<glm::vec3>& points)
-{
-   auto parsed = parsePointList(text);
-   if (!parsed || (parsed->size() < 2))
-   {
-      return false;
-   }
-   points = std::move(*parsed);
-   return true;
-}
-}  // namespace
 
 int runCurveTube(const CurveTubeRequest& request, const NodeLibrary& library)
 {

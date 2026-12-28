@@ -898,7 +898,7 @@ bool ObjWriter::append(std::ostream& data, PolygonMesh& mesh, const glm::mat4& w
    {
       std::array<size_t, 4> refs;
       int corner = 0;
-      for (auto i : std::span(mesh.faces[t].corners).first(mesh.faces[t].quad() ? 4 : 3))
+      for (auto i : std::span(mesh.faces[t].corners).first(mesh.faces[t].cornerCount()))
       {
          if (smooth[i])
          {
@@ -933,7 +933,7 @@ bool ObjWriter::append(std::ostream& data, PolygonMesh& mesh, const glm::mat4& w
       }
       corner = 0;
       data << "f";
-      for (auto i : std::span(mesh.faces[t].corners).first(mesh.faces[t].quad() ? 4 : 3))
+      for (auto i : std::span(mesh.faces[t].corners).first(mesh.faces[t].cornerCount()))
       {
          data << " " << offset + i << "//" << refs[corner++];
       }

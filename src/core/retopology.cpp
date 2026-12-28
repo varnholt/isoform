@@ -1,6 +1,7 @@
 #include "core/retopology.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <glm/geometric.hpp>
 #include <glm/trigonometric.hpp>
 #include <map>
@@ -301,6 +302,30 @@ std::expected<PolygonMesh, std::string> pairTriangles(const Mesh& mesh, Pairing 
       result.faces.push_back({{v[0], v[1], v[2], v[2]}});
    }
    return result;
+}
+
+std::size_t PolygonMesh::runtimeTriangles() const
+{
+   return faces.size() + static_cast<std::size_t>(std::ranges::count_if(faces, [](const auto& face) { return face.quad(); }));
+}
+
+void PolygonMesh::removeUnusedCorners()
+{
+   std::vector<uint32_t> renumbered(positions.size(), UINT32_MAX);
+   std::vector<glm::vec3> used;
+   for (auto& face : faces)
+   {
+      for (auto& corner : face.corners)
+      {
+         if (renumbered[corner] == UINT32_MAX)
+         {
+            renumbered[corner] = static_cast<uint32_t>(used.size());
+            used.push_back(positions[corner]);
+         }
+         corner = renumbered[corner];
+      }
+   }
+   positions = std::move(used);
 }
 
 Mesh PolygonMesh::triangulate() const
