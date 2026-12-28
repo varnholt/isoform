@@ -59,6 +59,8 @@ add_library(
     marchingtetrahedra.cpp
     marchingtetrahedra.h
     mesh.cpp
+    printmesh.cpp
+    printmesh.h
     filepaths.cpp
     filepaths.h
     meshmetrics.h
