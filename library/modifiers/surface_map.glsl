@@ -20,8 +20,9 @@
 //   Sphere               rows round the gizmo's Z axis, from the pole at its bottom to the one at its top
 //   Along curve          like Cylinder, with the axis bent by Curve bend towards the gizmo's X axis over its height
 //   Along skeleton limb  the shape's own parts, each running from where it joins the part it hangs on to its tip
-//   Box (by surface)     like Box, but each point takes the side its surface faces, so a car's bonnet maps from the
-//                        top and its doors from the sides; where the surface's direction is unknown it works as Box
+//   Box (by surface)     like Box, but where the surface runs side-on to the nearest side it takes the side it faces,
+//                        so a long bonnet maps from the top and not stretched from the front; surfaces facing inwards,
+//                        and points where the surface's direction is unknown, work as Box
 // Tile repeats the pattern this many times across the gizmo (or round and along each part); offset moves it by a
 // share of one repeat; rotation turns it about the mapping's axis, which moves the seam. The pattern keeps its own
 // millimetres in every mode, so stitches stay the same size wherever the gizmo is.
@@ -128,15 +129,26 @@ SurfaceCoordinates surfaceMapBox(vec3 q, vec3 size, vec2 tiles, vec2 shift)
    return surfaceMapBoxSide(q, size, tiles, shift, axis, q[axis]);
 }
 
-// the side the surface faces: normal is its direction in the gizmo's space, zero where it is not known
+// Box, but where the surface runs side-on to the side the point lies nearest to (the front of a long bonnet, nearest
+// to the box's front), the side the surface faces instead, so the pattern does not stretch. A surface facing back
+// towards the box's middle (a door's inner panel, a seat under the roof) keeps its nearest side: taking the side it
+// faces would show that side's pattern a second time, inside. normal is the surface's direction in the gizmo's space,
+// zero where it is not known.
 SurfaceCoordinates surfaceMapBoxBySurface(vec3 q, vec3 normal, vec3 size, vec2 tiles, vec2 shift)
 {
-   if (dot(normal, normal) < 1.0e-12)
+   int axis = surfaceMapLongestAxis(abs(q) / max(size, vec3(1.0e-3)));
+   float facing = (q[axis] < 0.0) ? -1.0 : 1.0;
+   float length_squared = dot(normal, normal);
+   if (length_squared > 1.0e-12)
    {
-      return surfaceMapBox(q, size, tiles, shift);
+      vec3 n = normal * inversesqrt(length_squared);
+      if (abs(n[axis]) < 0.5)
+      {
+         axis = surfaceMapLongestAxis(abs(n));
+         facing = n[axis];
+      }
    }
-   int axis = surfaceMapLongestAxis(abs(normal));
-   return surfaceMapBoxSide(q, size, tiles, shift, axis, normal[axis]);
+   return surfaceMapBoxSide(q, size, tiles, shift, axis, facing);
 }
 
 SurfaceCoordinates surfaceMapSphere(vec3 q, vec2 tiles, vec2 shift)
