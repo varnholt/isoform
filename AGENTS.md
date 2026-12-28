@@ -22,6 +22,12 @@ Notes for AI coding tools that work in this repository.
   retopology), run `python tools/check_editor_tools.py`. It plays one scripted stroke per tool in the
   editor and checks that it exits cleanly and changes the picture. It needs a GPU, so it is a local
   check and not part of CI; a full run takes a few minutes.
+- After changing retopology or Quad Remesh, run `python tools/quad_flow_score.py --check`. It exports the proof
+  models (the crochet bear and the Game Boy SP) and fails when one got clearly worse than the baseline in
+  `tools/quad_flow_baseline.json`. It needs a GPU, so it is a local check; it takes about 20 seconds. Without
+  `--check` it scores every example and draws wireframe pictures with the poles marked, see "Quad flow score" in
+  `docs/retopology.md`. When a change makes the proof models better, record the new numbers with
+  `--write-baseline` and update the table there.
 
 ## Releases
 
