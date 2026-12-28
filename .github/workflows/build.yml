@@ -6,10 +6,15 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+  # nightly macOS build (see the macos job): GitHub's Mac runners are rarely free on a busy
+  # push, so the Mac build runs at night, on release tags and on manual runs instead
+  schedule:
+    - cron: '17 2 * * *'
 
 jobs:
   format:
     # same rules as deceptus_engine: _clang-format for C++, .cmake-format.yaml for CMake
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -25,6 +30,7 @@ jobs:
 
   wasm:
     # WebAssembly build: the editor page and the core tests, which run in Node.js (issue #150)
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -75,6 +81,7 @@ jobs:
         uses: actions/deploy-pages@v4
 
   build:
+    if: github.event_name != 'schedule'
     strategy:
       fail-fast: false
       matrix:
@@ -85,17 +92,8 @@ jobs:
           - name: linux
             os: ubuntu-24.04
             exe: ''
-          # macOS stops at OpenGL 4.1, so the editor builds there but needs a Metal or Vulkan
-          # renderer before it can run; the core tests run everywhere. macOS is not packaged and
-          # GitHub's Mac runners are sometimes unavailable for a long time, so a macOS failure or
-          # timeout does not fail the build.
-          - name: macos
-            os: macos-15
-            exe: ''
-            optional: true
     runs-on: ${{ matrix.os }}
     name: ${{ matrix.name }}
-    continue-on-error: ${{ matrix.optional == true }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -105,15 +103,10 @@ jobs:
         uses: ilammy/msvc-dev-cmd@v1
 
       - name: Install build tools
-        if: matrix.name != 'windows'
-        shell: bash
+        if: matrix.name == 'linux'
         run: |
-          if [ "${{ matrix.name }}" = linux ]; then
-            sudo apt-get update
-            sudo apt-get install -y ninja-build libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev xvfb xauth libgl1-mesa-dri
-          else
-            brew install ninja
-          fi
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev xvfb xauth libgl1-mesa-dri
 
       - name: Configure
         # Linux builds GLFW for X11 only; Wayland desktops run it through XWayland
@@ -136,13 +129,7 @@ jobs:
         shell: bash
         run: |
           mkdir isoform
-          if [ "${{ matrix.name }}" = macos ]; then
-            # the editor is an app bundle; ad-hoc signed, as Apple Silicon wants every program signed
-            cp -R build/src/editor/Isoform.app isoform/
-            codesign --force --deep --sign - isoform/Isoform.app
-          else
-            cp build/src/editor/isoform${{ matrix.exe }} isoform/
-          fi
+          cp build/src/editor/isoform${{ matrix.exe }} isoform/
           cp build/src/cli/isoform_cli${{ matrix.exe }} README.md LICENSE isoform/
           if [ "${{ matrix.name }}" = windows ]; then
             7z a -tzip isoform-${{ matrix.name }}.zip isoform > /dev/null
@@ -155,8 +142,94 @@ jobs:
           name: isoform-${{ matrix.name }}
           path: isoform-${{ matrix.name }}.zip
 
-  # preview and release also run when the optional macOS job was cancelled (no runner free);
-  # they publish only the Windows and Linux zips, so a missing zip still fails them
+  macos-changes:
+    # the nightly run builds macOS only when main moved since the last successful nightly run
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      changed: ${{ steps.check.outputs.changed }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs?event=schedule&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // ""')
+          if [[ "$last" == "$GITHUB_SHA" ]]; then
+            echo "main is unchanged since the last successful nightly build ($last)"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  macos:
+    # macOS stops at OpenGL 4.1, so the editor builds there but needs a Metal or Vulkan renderer
+    # before it can run; the core tests run everywhere. GitHub's Mac runners are rarely free on a
+    # busy push, so this job runs nightly, on release tags and on manual runs, not on every push
+    # or pull request. A failure here is a real failure: it turns the run red and stops a release.
+    needs: macos-changes
+    if: >-
+      !cancelled() && (
+        (github.event_name == 'schedule' && needs.macos-changes.outputs.changed == 'true') ||
+        github.event_name == 'workflow_dispatch' ||
+        startsWith(github.ref, 'refs/tags/v'))
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: brew install ninja
+
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGLFW_BUILD_WAYLAND=OFF
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Test
+        run: build/tests/core_tests
+
+      - name: Package
+        run: |
+          mkdir isoform
+          # the editor is an app bundle; ad-hoc signed, as Apple Silicon wants every program signed
+          cp -R build/src/editor/Isoform.app isoform/
+          codesign --force --deep --sign - isoform/Isoform.app
+          cp build/src/cli/isoform_cli README.md LICENSE isoform/
+          zip -qry isoform-macos.zip isoform
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: isoform-macos
+          path: isoform-macos.zip
+
+  macos-report:
+    # a failed nightly macOS build opens a GitHub issue labelled "ci", or comments on the open one
+    needs: macos
+    if: always() && github.event_name == 'schedule' && needs.macos.result == 'failure'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Open or update the issue
+        run: |
+          repo="$GITHUB_REPOSITORY"
+          title="Nightly macOS build fails"
+          body="The nightly macOS build failed on main at $GITHUB_SHA: $GITHUB_SERVER_URL/$repo/actions/runs/$GITHUB_RUN_ID"
+          gh label create ci --repo "$repo" --color ededed --description "Build and CI problems" 2> /dev/null || true
+          number=$(gh issue list --repo "$repo" --label ci --state open --search "\"$title\" in:title" --json number --jq '.[0].number // ""')
+          if [[ -n "$number" ]]; then
+            gh issue comment "$number" --repo "$repo" --body "$body"
+          else
+            gh issue create --repo "$repo" --label ci --title "$title" --body "$body"
+          fi
+
+  # preview runs even when a Windows or Linux build failed; it publishes only the Windows and
+  # Linux zips, so a missing zip still fails it
   preview:
     if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.format.result == 'success' && needs.build.result != 'skipped'
     needs: [build, format]
@@ -190,9 +263,12 @@ jobs:
             gh release create latest isoform-windows.zip isoform-linux.zip --repo "$repo" --target "$GITHUB_SHA" --prerelease --title "Latest main build" --notes "$notes"
           fi
 
+  # release also runs when the macOS job was cancelled (no Mac runner free), but not when the
+  # macOS build really failed; it publishes only the Windows and Linux zips, so a missing zip
+  # still fails it
   release:
-    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.build.result != 'skipped'
-    needs: build
+    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.build.result != 'skipped' && needs.macos.result != 'failure'
+    needs: [build, macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
