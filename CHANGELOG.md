@@ -4,6 +4,19 @@
 
 ### Features
 
+- Three showcase scenes: a halved nautilus shell, a watch movement and a
+  succulent. Each has its own camera, lights and exposure for path tracing.
+- Path traced pictures let light glow through thin, rough see-through surfaces
+  such as shell, paper, leaves or milk glass (new Thin Shell material). Clear
+  glass with a roughness up to 0.35 looks as before.
+- Mother of Pearl, a material whose soft colours change with the angle it is
+  seen from. Own materials can read that angle from `surface_ray`.
+- Light Panel, a soft box for path traced pictures, in the Create panel's
+  new Lighting category.
+- Extrude has a Bevel that cuts both rims at 45 degrees.
+- Watch parts (Watch Wheel, Balance Wheel, Hairspring, Slotted Screw, Watch
+  Jewel), the Nautilus Shell and Succulent shapes, and the reliefs Geneva
+  Stripes, Sunburst and Perlage.
 - Agents reach more of the surface tools. The CLI and the MCP server can now
   move, resize, swap and remove a decal (`edit_decal`), lay an image out in
   space with repeat, place the Surface Map gizmo by hand, do what the Fix

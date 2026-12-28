@@ -29,6 +29,8 @@ float sdf(vec3 p)
   and how long the row through it is (see `shaders/surface.glsl`). Sphere, Ellipsoid, Capsule, Cup and Skeleton do;
   a Skeleton's parts are its chains of balls (see `src/core/skeletonsurface.h`).
   A modifier may define `SurfaceCoordinates coordinates(vec3 p, SurfaceCoordinates shape)` to change them (Surface Map).
+- A primitive that defines `vec3 lamp(...)` and `float lampArea(...)` is a lamp when its material glows: path traced
+  pictures aim for its glowing face directly, which keeps soft light free of grain (see `library/primitives/light_panel.glsl`).
 - Modifiers define `vec3 warp(vec3 p)` (change the point before the shape is evaluated) and/or
   `float adjust(float d, vec3 p)` (change the distance afterwards). They work in the object's own space;
   `@space parent` makes one work in the parent's space instead, before the object is moved and turned
@@ -58,7 +60,9 @@ float sdf(vec3 p)
   A layer without the field (files saved before it existed) loads as `follow_modifiers` and looks as it did. Edge, cavity and
   curvature masks measure the surface itself and look the same in every space.
   `Look(color, roughness, metallic, emission, transmission)`: transmission 0 is opaque, towards 1 the surface
-  is see-through like the Glass material, and what lies behind shows tinted by the colour. Model glass as a
+  is see-through like the Glass material, and what lies behind shows tinted by the colour. A see-through look that is
+  rough (above 0.35) or metallic is frosted instead: it shows nothing behind it, but light glows through (path traced
+  pictures only; the live view shows it solid). `surface_ray` is the direction the surface is looked at along. Model glass as a
   thin shell (Shell modifier), so what sits inside stays its own surface. Older four-argument
   `Look` constructors default to zero transmission.
 - Patterns (`library/patterns`, user folder `nodes/patterns`) define `float pattern(SurfaceInfo info)` returning a

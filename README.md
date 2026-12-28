@@ -27,6 +27,22 @@ Also as a [sharper video](docs/images/demo.mp4). Every frame comes from the scen
 
 **The same scene to take apart** (`examples/autobahn_tunnel_breakdown.isoform`): 98 named objects and groups.
 
+[![A halved nautilus shell glowing from behind, with a whole striped shell out of focus](docs/images/showcase_nautilus.jpg)](examples/nautilus.isoform)
+
+**Nautilus** (`examples/nautilus.isoform`): one shape written as code. The shell is thin enough for the light behind it to glow through.
+
+[![Macro view of a mechanical watch movement with gold wheels, rubies and blue screws](docs/images/showcase_watch_movement.jpg)](examples/watch_movement.isoform)
+
+**Watch movement** (`examples/watch_movement.isoform`): bevelled bridges, wheels, jewels and screws from the library, with striped and brushed finishes.
+
+[![A succulent with powdery green leaves and pink tips](docs/images/showcase_succulent.jpg)](examples/succulent.isoform)
+
+**Succulent** (`examples/succulent.isoform`): one shape whose leaves each sit a golden angle further round than the last.
+
+These three are path traced and carry their own camera and lights:
+
+    isoform_cli render examples/nautilus.isoform --out pictures --size 1600 --path-trace 500 --views front
+
 Every picture below is an example scene you can open and change.
 
 <table>

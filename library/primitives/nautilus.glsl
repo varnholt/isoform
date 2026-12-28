@@ -83,7 +83,7 @@ float sdf(vec3 p)
    }
    d = min(d, shell);
    surface_part = (outside > -0.35 * wall * r) ? 2.0 : 1.0;
-   if (halved > 0.5)
+   if (halved != 0)
    {
       if (p.z > d - 0.001 * r)
       {
