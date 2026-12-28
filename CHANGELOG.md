@@ -7,6 +7,9 @@
 - Ready-made metric parts: socket head screw, hex bolt, countersunk screw,
   hex nut and washer, from M2 to M12 with real ISO sizes. Threads are real or
   plain, with a clearance for printing. They export as clean quad meshes.
+- A Library panel shows the parts as pictures, with a search field, groups,
+  favourites, recently used parts and a slider for the picture size. Click a part or drag it into the scene.
+  The old Bolt and Hex Nut left the menus; scenes that use them still load.
 - The parts can be searched by name, tag, group and size, and added from the
   command line (`parts`, `add-part`) and by agents (`find_parts`, `add_part`).
 - Agents reach more of the surface tools. The CLI and the MCP server can now

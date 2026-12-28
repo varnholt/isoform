@@ -96,6 +96,7 @@ Snapshot::Snapshot()
    {
       const std::map<std::string, const char*> panels{
          {"create", panel_names::create},
+         {"library", panel_names::library},
          {"materials", panel_names::materials},
          {"scene", panel_names::scene},
          {"modify", panel_names::modify},

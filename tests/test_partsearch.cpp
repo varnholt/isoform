@@ -2,6 +2,7 @@
 #include <string>
 
 #include "check.h"
+#include "core/partobject.h"
 #include "core/partsearch.h"
 
 namespace
@@ -38,4 +39,32 @@ TEST_CASE(partNamesComeBeforeTags)
    library.loadEmbedded();
    const auto found = partsearch::find(library, "nut");
    CHECK(!found.empty() && (found.front().part->id == "metric_nut"));
+}
+
+TEST_CASE(newPartsAreSteelInTheWantedSize)
+{
+   NodeLibrary library;
+   library.loadEmbedded();
+   Scene scene;
+   auto screw = scene.makeShape(*library.find("socket_screw"), *library.find("union"));
+   dressPart(screw, library, {{"size", 6.0f}});
+   CHECK(screw.shape.values.front().x == 6.0f);
+   CHECK(!screw.material.empty());
+   const auto metallic = static_cast<size_t>(library.find("basic")->parameterIndex("metallic"));
+   CHECK(!screw.material.empty() && (screw.material.front().look.values.at(metallic).x > 0.5f));
+}
+
+TEST_CASE(aPartOfTheUsersOwnBringsItsGroup)
+{
+   NodeLibrary library;
+   library.loadEmbedded();
+   NodeType thruster;
+   thruster.id = "my_thruster";
+   thruster.name = "Thruster";
+   thruster.category = "Spaceship";
+   thruster.tags = {"engine"};
+   library.add(thruster);
+   const auto groups = partsearch::groups(library);
+   CHECK(std::ranges::find(groups, "Spaceship") != groups.end());
+   CHECK(finds(library, "engine", "my_thruster", "Spaceship"));
 }

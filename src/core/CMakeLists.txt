@@ -71,6 +71,8 @@ add_library(
     fastenermesh.h
     metricsizes.cpp
     metricsizes.h
+    partobject.cpp
+    partobject.h
     partsearch.cpp
     partsearch.h
     extrudemesh.h

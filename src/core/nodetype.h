@@ -45,6 +45,7 @@ enum class BooleanMode
 ///   // @category Standard Primitives  grouping in the create panel
 ///   // @order 10                  place in its category (lower first); a category sits where its first node does
 ///   // @tags allen, cap screw    makes a primitive a ready-made part: other words the Library finds it by
+///   // @replaced_by hex_bolt     an old node: scenes load it, the menus leave it out (sets @hidden)
 ///   // @hidden                    part of an assembly (core/assemblies.h): scenes load it, the Create panel and menu
 ///                                 leave it out
 ///   // @icon twist                modifiers: a built-in icon for the editor's lists (unknown or none: a generic one)
@@ -72,6 +73,7 @@ struct NodeType
    std::string id;
    std::string name;
    std::string category;
+   std::string replaced_by;        //!< @replaced_by: the node to use instead; scenes still load this one, menus leave it out
    std::vector<std::string> tags;  //!< @tags: other words to find a ready-made part by; a primitive with tags is a part
    int order = 1000;               //!< place in the create panel within its category
    bool hidden = false;            //!< @hidden: left out of the Create panel and menu, e.g. a part of an assembly

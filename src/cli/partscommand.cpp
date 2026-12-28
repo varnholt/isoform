@@ -11,6 +11,7 @@
 
 #include "cli/arguments.h"
 #include "cli/commandhelpers.h"
+#include "core/partobject.h"
 #include "core/partsearch.h"
 #include "core/scenecheck.h"
 #include "core/scenejson.h"
@@ -174,6 +175,7 @@ int runAddPart(const AddPartRequest& request, const NodeLibrary& library)
       return fail(error, exit_problems);
    }
    auto object = scene.makeShape(*type, *library.find("union"));
+   dressPart(object, library);
    for (const auto& setting : request.settings)
    {
       const auto problem = applySetting(*type, object.shape, setting);

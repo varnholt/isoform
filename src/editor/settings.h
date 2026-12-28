@@ -9,6 +9,13 @@
 #include "core/units.h"
 #include "editor/appearance.h"
 
+/// \brief how many parts the Library panel lists under Recent.
+constexpr std::size_t max_recent_parts = 12;
+
+/// \brief range of the Library panel's picture size, in unscaled pixels.
+constexpr float smallest_part_picture = 56.0f;
+constexpr float largest_part_picture = 256.0f;
+
 /// \brief the user's editor preferences, kept in settings.json next to the program; the browser page keeps them in
 /// its local storage.
 struct Settings
@@ -37,6 +44,9 @@ struct Settings
    float grid_spacing_mm = 10.0f;
    Appearance appearance;                            //!< colour theme, interface size and accent colour (View > Appearance)
    std::vector<std::filesystem::path> recent_files;  //!< newest first
+   std::vector<std::string> favourite_parts;         //!< ids of Library parts, in the order they were starred
+   std::vector<std::string> recent_parts;            //!< ids of Library parts, last used first
+   float part_picture_size = 92.0f;                  //!< least width of a Library picture, in unscaled pixels
    int window_width = 1600;
    int window_height = 960;
    bool window_maximized = false;

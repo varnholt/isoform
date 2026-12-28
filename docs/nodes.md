@@ -43,7 +43,8 @@ float sdf(vec3 p)
   one click of the field's arrows moves the value (without it, lengths step by the grid snap or 1 mm,
   angles by the angle snap or 1 degree, counts by 1 and other numbers by 0.05 or 0.1).
 - `@tags allen, cap screw` makes a primitive a ready-made part: the parts search finds it by these words as well as by
-  its name and category.
+  its name and category, and the Library panel shows it instead of the Create panel.
+- `@replaced_by hex_bolt` retires a node: scenes that use it still load, the menus leave it out.
 - `@order` sorts a node within its category in the Create panel.
 - `@icon <name>` gives a modifier its small icon in the Add modifier list and the stack. Names: `surface_map`, `bend`, `twist`,
   `taper`, `stretch`, `mirror`, `grid_array`, `circular_array`, `radial`, `extrude`, `revolve`, `helix`,

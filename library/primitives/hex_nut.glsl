@@ -1,6 +1,7 @@
 // @node hex_nut
 // @name Hex Nut
 // @category Mechanical
+// @replaced_by metric_nut
 // @param size float scalar 6 min=2 max=20 label="Size (M)"
 // @param clearance float length 0.2 min=0 max=1 label="Thread clearance"
 // @param chamfered bool scalar 1 label="Chamfered corners"

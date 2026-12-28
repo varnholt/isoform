@@ -93,11 +93,12 @@ bool tileButton(const char* id, const char* icon, const std::string& name, float
    return clicked;
 }
 
-// node types of one kind as the panel lists them: without the parts of assemblies (@hidden)
+// node types of one kind as the panel lists them: without the parts of assemblies (@hidden) and
+// the ready-made parts, which the Library panel shows
 std::vector<const NodeType*> visibleTypes(const NodeLibrary& library, NodeKind kind)
 {
    std::vector<const NodeType*> types = library.ofKind(kind);
-   std::erase_if(types, [](const NodeType* type) { return type->hidden; });
+   std::erase_if(types, [](const NodeType* type) { return type->hidden || !type->tags.empty(); });
    return types;
 }
 }  // namespace

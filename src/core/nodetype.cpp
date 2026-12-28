@@ -556,6 +556,11 @@ std::optional<NodeType> parseNodeType(std::string_view text, NodeKind kind, std:
             }
          }
       }
+      else if (key == "replaced_by")
+      {
+         type.replaced_by = value;
+         type.hidden = true;
+      }
       else if (key == "hidden")
       {
          type.hidden = true;
