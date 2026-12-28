@@ -23,6 +23,10 @@ Notes for AI coding tools that work in this repository.
   editor and checks that it exits cleanly and changes the picture. It needs a GPU, so it is a local
   check and not part of CI; a full run takes a few minutes.
 
+## Releases
+
+- Follow the checklist in `docs/releasing.md`, including the itch.io page notes.
+
 ## Pull requests
 
 - Keep a PR in draft until the author asks for a review.
