@@ -76,6 +76,15 @@ add_test(
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cli_export_size -P
         ${CMAKE_CURRENT_SOURCE_DIR}/cli_export_size.cmake)
 
+# Exports a group of three shapes with separate pieces as GLB, textured OBJ and plain OBJ; fails
+# when the file does not hold one mesh per object, named like the object.
+add_test(
+    NAME cli_export_objects
+    COMMAND
+        ${CMAKE_COMMAND} -DCLI=$<TARGET_FILE:isoform_cli>
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cli_export_objects -P
+        ${CMAKE_CURRENT_SOURCE_DIR}/cli_export_objects.cmake)
+
 # Exports with the example plugin's PLY format; fails when the plugin does not load or writes
 # nothing.
 if(BUILD_EXAMPLE_PLUGINS)

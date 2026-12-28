@@ -5,6 +5,7 @@
 #include <expected>
 #include <filesystem>
 #include <string>
+#include <vector>
 
 #include "asset/autounwrap.h"
 #include "gpu/retopologyrun.h"
@@ -15,6 +16,7 @@ class Scene;
 /// \brief what a textured asset export produced.
 struct AssetExportSummary
 {
+   std::vector<std::string> objects;  //!< the names of the meshes in the file, one per object
    std::size_t triangles = 0;
    std::size_t vertices = 0;         //!< after splitting at UV seams
    std::size_t source_vertices = 0;  //!< before splitting
@@ -33,12 +35,12 @@ std::expected<AutoUnwrapResult, std::string> autoUnwrapPart(
    const AutoUnwrapOptions& options
 );
 
-/// \brief turns a part's retopology into a game asset: joins the sampled surface and the profile parts into one
-/// mesh, unwraps it, bakes colour, normal, occlusion / roughness / metallic and curvature maps from the part's own
-/// field and writes \p out. The extension picks the format: .glb (one file, textures inside) or .obj (OBJ, MTL and
-/// PNG maps next to it). The curvature map is written as <stem>_curvature.png next to either. \p layout, from
-/// autoUnwrapPart on the same retopology, replaces the general unwrap. Needs a current OpenGL context with loaded
-/// functions.
+/// \brief turns a part's retopology into a game asset: unwraps its objects (the sampled surface, the profile parts and
+/// the separate pieces) into one shared texture, bakes colour, normal, occlusion / roughness / metallic and curvature
+/// maps from the part's own field and writes \p out with a mesh per object, named like the scene's objects. The
+/// extension picks the format: .glb (one file, textures inside) or .obj (OBJ, MTL and PNG maps next to it). The
+/// curvature map is written as <stem>_curvature.png next to either. \p layout, from autoUnwrapPart on the same
+/// retopology, replaces the general unwrap. Needs a current OpenGL context with loaded functions.
 std::expected<AssetExportSummary, std::string> exportTexturedAsset(
    const Scene& scene,
    const NodeLibrary& library,

@@ -106,6 +106,7 @@ int writeUnwrappedAsset(
    if (arguments.json_output)
    {
       json report{
+         {"objects", summary->objects},
          {"triangles", summary->triangles},
          {"vertices", summary->vertices},
          {"source_vertices", summary->source_vertices},
