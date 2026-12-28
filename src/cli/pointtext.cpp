@@ -30,3 +30,14 @@ std::optional<std::vector<glm::vec3>> parsePointList(const std::string& text)
    }
    return points;
 }
+
+bool parseStroke(const std::string& text, std::vector<glm::vec3>& points)
+{
+   auto parsed = parsePointList(text);
+   if (!parsed || (parsed->size() < 2))
+   {
+      return false;
+   }
+   points = std::move(*parsed);
+   return true;
+}

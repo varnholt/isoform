@@ -12,6 +12,10 @@ enum class StackSpace
    Solid3d,    //!< a solid shape, a group, or above the lift: 3D modifiers and nothing that lifts
 };
 
+/// \brief returns the stack index of the first modifier that lifts a profile into a solid (Extrude, Revolve, Sweep),
+/// switched off or not, so the 2D/3D split does not jump when it is toggled; -1 when there is none.
+int liftIndex(const SceneObject& object, const NodeLibrary& library);
+
 /// \brief returns the space at an insert position of an object's stack (0 = directly on the shape, size = on top).
 StackSpace spaceAt(const SceneObject& object, const NodeLibrary& library, int position);
 

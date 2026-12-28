@@ -55,20 +55,6 @@ constexpr float lift_line_thickness = 2.0f;
 constexpr float problem_banner_alpha = 0.85f;
 constexpr std::string_view image_texture_requester = "image texture";
 
-/// \brief returns the index of the modifier that lifts a profile into a solid, or -1.
-int liftIndex(const SceneObject& object, const NodeLibrary& library)
-{
-   for (std::size_t i = 0; i < object.modifiers.size(); ++i)
-   {
-      const NodeType* type = library.find(object.modifiers[i].type_id);
-      if ((type != nullptr) && type->isLift())
-      {
-         return static_cast<int>(i);
-      }
-   }
-   return -1;
-}
-
 /// \brief explains in plain words why a modifier cannot go at an insert position.
 std::string refusalReason(const SceneObject& object, const NodeLibrary& library, const NodeType& modifier, int position)
 {

@@ -8,15 +8,13 @@
 #include <sstream>
 #include <vector>
 
+#include "cli/arguments.h"
 #include "core/scenecheck.h"
 #include "core/scenejson.h"
 #include "core/shadowbox.h"
 
 namespace
 {
-constexpr int exit_problems = 1;
-constexpr int exit_usage = 2;
-
 /// parses "a,b[,rounding];a,b[,rounding];..."; a point without a rounding is a sharp corner
 std::optional<std::vector<glm::vec3>> parsePoints(const std::string& text)
 {
