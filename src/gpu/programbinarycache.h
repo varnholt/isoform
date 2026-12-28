@@ -28,8 +28,8 @@ struct Key
 /// an empty path when there is none
 std::filesystem::path userFolder();
 
-/// \brief turns the cache on with folder as its home; needs a current context. The folder is created when needed; an empty folder
-/// leaves the cache off, and a folder that cannot be written only means nothing is kept.
+/// \brief turns the cache on with folder as its home; needs a current context and loads the GL functions if needed. The folder is created
+/// when needed; an empty folder leaves the cache off, and a folder that cannot be written only means nothing is kept.
 void open(const std::filesystem::path& folder);
 
 /// \brief starts a key; returns an empty key when the cache is off

@@ -127,7 +127,8 @@ std::filesystem::path userFolder()
 
 void open(const std::filesystem::path& folder)
 {
-   if (folder.empty() || glversion::isPortable() || (programBinaryFunctions() == nullptr))
+   std::string missing;
+   if (folder.empty() || !loadGlFunctions(missing) || glversion::isPortable() || (programBinaryFunctions() == nullptr))
    {
       return;
    }

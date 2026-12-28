@@ -1,6 +1,5 @@
 #include "editor/editor.h"
 #include "gpu/frametimings.h"
-#include "gpu/gl.h"
 #include "gpu/programbinarycache.h"
 
 #include <GLFW/glfw3.h>
@@ -123,11 +122,7 @@ void Editor::initialize(GLFWwindow* window)
    _window = window;
    std::string error;
    // before the first program is built, so that every program can come from the cache
-   if (loadGlFunctions(error))
-   {
-      programbinarycache::open(programbinarycache::userFolder());
-   }
-   error.clear();
+   programbinarycache::open(programbinarycache::userFolder());
    if (!_viewport.initialize(error))
    {
       _log.add(LogWindow::Level::Error, "Viewport: " + error);
