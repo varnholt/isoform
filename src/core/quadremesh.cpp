@@ -1088,8 +1088,34 @@ std::array<glm::vec3, 2> halfNormals(const std::vector<glm::vec3>& positions, co
    return {glm::cross(positions[c[1]] - p0, positions[c[2]] - p0), glm::cross(positions[c[2]] - p0, positions[c[3]] - p0)};
 }
 
-/// \brief moves each corner onto the sampled surface, unless that would turn one of its faces over.
-void projectOntoSurface(PolygonMesh& mesh, const DistanceGrid& grid)
+/// \brief moves a point onto the sampled surface from further away than projectToSurface allows, and through a
+/// field whose slope is far below one, as a noise displacement gives: Newton steps along the gradient, each at
+/// most a third of a cell, up to `steps` of them.
+std::optional<glm::vec3> projectFromFurther(const DistanceGrid& grid, glm::vec3 point, int steps)
+{
+   constexpr float flattest_slope = 0.05f;
+   const float stride = grid.cell_size / 3.f;
+   for (int step = 0; step < steps; ++step)
+   {
+      const auto sample = sampleGrid(grid, point);
+      const auto slope = sample ? glm::length(sample->gradient) : 0.f;
+      if (slope < flattest_slope)
+      {
+         return std::nullopt;
+      }
+      const auto distance = sample->value / slope;
+      if (std::abs(distance) < grid.cell_size * 0.0001f)
+      {
+         return point;
+      }
+      point -= (sample->gradient / slope) * std::clamp(distance, -stride, stride);
+   }
+   return std::nullopt;
+}
+
+/// \brief moves each corner onto the sampled surface, unless that would turn one of its faces over. `steps` above
+/// one lets corners further away reach it, as the new corners of a split lattice are (see projectFromFurther).
+void projectOntoSurface(PolygonMesh& mesh, const DistanceGrid& grid, int steps)
 {
    std::vector<std::vector<uint32_t>> faces_of(mesh.positions.size());
    for (uint32_t f = 0; f < mesh.faces.size(); ++f)
@@ -1101,7 +1127,7 @@ void projectOntoSurface(PolygonMesh& mesh, const DistanceGrid& grid)
    }
    for (uint32_t v = 0; v < mesh.positions.size(); ++v)
    {
-      const auto target = projectToSurface(grid, mesh.positions[v]);
+      const auto target = (steps > 1) ? projectFromFurther(grid, mesh.positions[v], steps) : projectToSurface(grid, mesh.positions[v]);
       if (!target)
       {
          continue;
@@ -1176,11 +1202,13 @@ remeshOnce(const Mesh& surface, const DistanceGrid& grid, const QuadRemeshSettin
    {
       reverseWinding(mesh.faces);
    }
+   // The middle of a coarse edge can lie a few cells off a curved surface.
+   constexpr int far_steps = 12;
    // Moving the corners onto the surface can still squash a face; such a spot is opened and closed again.
    constexpr int repairs = 4;
    for (int repair = 0;; ++repair)
    {
-      projectOntoSurface(mesh, grid);
+      projectOntoSurface(mesh, grid, subdivide ? far_steps : 1);
       std::vector<uint32_t> trouble;
       findTroubleCorners(mesh.positions, mesh.faces, trouble);
       if (trouble.empty() && isClosedSurface(mesh))
@@ -1199,6 +1227,35 @@ remeshOnce(const Mesh& surface, const DistanceGrid& grid, const QuadRemeshSettin
       mesh.removeUnusedCorners();
    }
    return mesh;
+}
+
+/// \brief returns how far the faces lie from the sampled surface on average: the distance at the middle of each
+/// face and of each of its edges (the corners lie on the surface already).
+double surfaceDeviation(const PolygonMesh& mesh, const DistanceGrid& grid)
+{
+   double sum = 0.;
+   size_t count = 0;
+   const auto add = [&](glm::vec3 p)
+   {
+      if (const auto sample = sampleGrid(grid, p))
+      {
+         sum += std::abs(sample->value) / std::max(glm::length(sample->gradient), 0.5f);
+         ++count;
+      }
+   };
+   for (const auto& face : mesh.faces)
+   {
+      const int n = face.cornerCount();
+      glm::vec3 centre(0.f);
+      for (int k = 0; k < n; ++k)
+      {
+         const auto& p = mesh.positions[face.corners[k]];
+         centre += p;
+         add((p + mesh.positions[face.corners[(k + 1) % n]]) * 0.5f);
+      }
+      add(centre / static_cast<float>(n));
+   }
+   return count == 0 ? 0. : sum / static_cast<double>(count);
 }
 
 /// \brief returns the share of the faces that are quads.
@@ -1259,13 +1316,15 @@ quadRemesh(const Mesh& surface, const DistanceGrid& grid, const QuadRemeshSettin
 {
    // On a rough surface (noise, a rock) the quad lattice turns often and leaves many triangles. A lattice with a
    // quarter of the quads, each face then split into quads, gives quads only; it is tried when the first result
-   // has too few, and kept if it has more.
+   // has too few, and kept if it has more and does not lie much further from the surface.
    constexpr double enough_quads = 0.9;
+   constexpr double furthest_from_surface = 1.3;
    auto best = remeshToBudget(surface, grid, settings, false, stop);
    if (best && (quadShare(*best) < enough_quads) && !stop.stopRequested())
    {
       auto subdivided = remeshToBudget(surface, grid, settings, true, stop);
-      if (subdivided && (quadShare(*subdivided) > quadShare(*best)))
+      if (subdivided && (quadShare(*subdivided) > quadShare(*best)) &&
+          (surfaceDeviation(*subdivided, grid) <= surfaceDeviation(*best, grid) * furthest_from_surface))
       {
          best = std::move(subdivided);
       }

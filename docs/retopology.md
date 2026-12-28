@@ -22,9 +22,9 @@ quads everywhere else stay. Neighbouring triangles are joined into quads, and
 a lone triangle is moved across a short row of quads to meet another one, as
 long as the quads keep their shape. On a rough surface such as a noise rock,
 where the lattice turns too often to stay quads, a lattice with a quarter of
-the quads is split into four quads each instead. Only if a surface still
-cannot be closed does the panel say so and fall back to reducing the sampled
-surface. The older
+the quads is split into four quads each instead, when that keeps as close to
+the surface. If a surface still cannot be closed, the panel says so and makes
+no mesh; it does not fall back to reducing the sampled triangles. The older
 methods (Fast, Shape Aware, Adaptive) reduce the sampled triangles and pair
 them into quads where they can, leaving a mix of quads and triangles.
 
