@@ -1,5 +1,7 @@
 #include "cli/nodelisting.h"
 
+#include "core/colortext.h"
+
 #include <array>
 #include <cmath>
 #include <cstdio>
@@ -125,6 +127,11 @@ json parameterJson(const ParameterSpec& spec)
 {
    json result{{"name", spec.name}, {"label", spec.label}, {"type", typeName(spec.type)}, {"unit", unitName(spec.unit)}};
    result["default"] = valueJson(spec);
+   if (spec.unit == ParameterUnit::Color)
+   {
+      // the default as a colour picker shows it; a scene may give a colour as such a hex text too
+      result["default_hex"] = colortext::hexFromLinear(spec.default_value);
+   }
    if (std::isfinite(spec.min_value))
    {
       result["min"] = shortest(spec.min_value);
@@ -213,6 +220,10 @@ std::string nodeListingText(const NodeLibrary& library)
       {
          text << "   " << parameter["name"].get<std::string>() << " " << parameter["type"].get<std::string>() << " "
               << parameter["unit"].get<std::string>() << " default " << parameter["default"].dump();
+         if (parameter.contains("default_hex"))
+         {
+            text << " (" << parameter["default_hex"].get<std::string>() << ")";
+         }
          if (parameter.contains("min"))
          {
             text << " min " << parameter["min"].dump();

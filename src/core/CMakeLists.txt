@@ -34,6 +34,8 @@ add_library(
     assemblies.h
     camerashot.cpp
     camerashot.h
+    colortext.cpp
+    colortext.h
     animation.h
     autoskeleton.cpp
     autoskeleton.h
@@ -131,6 +133,8 @@ add_library(
     sculptpaint.cpp
     sculptpaint.h
     scenecheck.cpp
+    scenehistory.cpp
+    scenehistory.h
     scenecheck.h
     scenejson.cpp
     scenejson.h
@@ -154,6 +158,8 @@ add_library(
     surfacecheck.h
     surfacemap.cpp
     surfacemap.h
+    uniquenames.cpp
+    uniquenames.h
     units.cpp
     units.h
     voxelcodec.cpp

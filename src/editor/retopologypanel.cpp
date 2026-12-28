@@ -237,13 +237,29 @@ void RetopologyPanel::exportAsset(EditorContext& context)
    const auto seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
    _status = "Exported " + path->filename().string() + ": " + std::to_string(summary->triangles) + " triangles, " +
              std::to_string(summary->chart_count) + " UV pieces, " + std::to_string(_texture_size) + " px maps.";
-   context.log.add(LogWindow::Level::Info, _status + " (" + std::to_string(static_cast<int>(seconds + 0.5)) + " s)");
+   const auto warning = _layout ? layoutWarning(*_layout) : std::string{};
+   context.log.add(
+      warning.empty() ? LogWindow::Level::Info : LogWindow::Level::Error,
+      _status + " (" + std::to_string(static_cast<int>(seconds + 0.5)) + " s)" + warning
+   );
+   _status += warning;
 #else
    (void)context;
 #endif
 }
 
 #ifdef HAVE_ASSET_MODULE
+std::string RetopologyPanel::layoutWarning(const AutoUnwrapResult& layout)
+{
+   const auto problems = autoUnwrapProblems(layout);
+   std::string warning;
+   for (const auto& problem : problems)
+   {
+      warning += (warning.empty() ? " Warning: the texture will show mirrored or smeared in places: " : "; ") + problem;
+   }
+   return warning.empty() ? warning : warning + ".";
+}
+
 void RetopologyPanel::autoUnwrap(EditorContext& context)
 {
    const AutoUnwrapOptions options{.pack = {.resolution = _texture_size}};
@@ -266,7 +282,8 @@ void RetopologyPanel::autoUnwrap(EditorContext& context)
    glTextureSubImage2D(_layout_texture, 0, 0, 0, image.size, image.size, GL_RGBA, GL_UNSIGNED_BYTE, image.rgba.data());
    char fill[64];
    std::snprintf(fill, sizeof(fill), "%.0f %%", 100.0 * _layout->fill);
-   _status = "Auto Unwrap: " + std::to_string(_layout->charts.size()) + " charts, fill " + fill + ". Exports bake into this layout.";
+   _status = "Auto Unwrap: " + std::to_string(_layout->charts.size()) + " charts, fill " + fill + ". Exports bake into this layout." +
+             layoutWarning(*_layout);
 }
 
 void RetopologyPanel::drawLayout()

@@ -30,7 +30,7 @@ int runKey(const Arguments& arguments, const NodeLibrary& library)
    request.part = arguments.parts.empty() ? 0 : arguments.parts.front();
    auto problem = applyKeyRequest(loaded.scene, library, request);
    std::string error;
-   if (problem.empty() && !saveScene(arguments.out, loaded.scene, library, error))
+   if (problem.empty() && !saveToolScene(arguments.out, loaded.scene, library, error))
    {
       problem = error;
    }
