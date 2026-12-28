@@ -7,6 +7,7 @@
 #include <limits>
 #include <map>
 #include <set>
+#include <string>
 
 #include "asset/assetwriter.h"
 #include "asset/mapbake.h"
@@ -24,29 +25,45 @@ float occlusionDistance(const glm::vec3& low, const glm::vec3& high)
    return std::max(0.04f * glm::length(high - low), 0.1f);
 }
 
-/// the sampled surface and the profile parts of a retopology as one triangle mesh
-Mesh joinedTriangles(const RetopologyResult& retopology)
+/// a retopology as one triangle mesh, and which run of its triangles belongs to which object
+struct JoinedTriangles
 {
-   Mesh joined;
-   auto append = [&joined](const Mesh& mesh)
+   Mesh mesh;
+   std::vector<MeshObject> objects;
+};
+
+/// joins the retopology's parts in the order of RetopologyResult::parts. With one mesh per object, each object is
+/// named like its scene object (a repeated name gets the object's number); a merged skin is one object named like the
+/// part.
+JoinedTriangles joinedTriangles(const Scene& scene, int part_id, const RetopologyResult& retopology)
+{
+   JoinedTriangles joined;
+   const bool per_object = !retopology.pieces.empty();
+   std::set<std::string> used;
+   for (const auto& [id, polygons] : retopology.parts(part_id))
    {
-      const auto offset = static_cast<uint32_t>(joined.positions.size());
-      joined.positions.insert(joined.positions.end(), mesh.positions.begin(), mesh.positions.end());
+      const auto mesh = polygons.triangulate();
+      const auto offset = static_cast<uint32_t>(joined.mesh.positions.size());
+      joined.mesh.positions.insert(joined.mesh.positions.end(), mesh.positions.begin(), mesh.positions.end());
       for (const auto index : mesh.indices)
       {
-         joined.indices.push_back(index + offset);
+         joined.mesh.indices.push_back(index + offset);
       }
-   };
-   if (retopology.sampledFaces && retopology.mesh)
-   {
-      auto sampled = *retopology.mesh;
-      sampled.positions.resize(retopology.sampledVertices);
-      sampled.faces.resize(retopology.sampledFaces);
-      append(sampled.triangulate());
-   }
-   for (const auto& part : retopology.profiles)
-   {
-      append(part.second.triangulate());
+      const auto triangles = mesh.indices.size() / 3;
+      if (!per_object && !joined.objects.empty())
+      {
+         joined.objects.back().triangles += triangles;
+         continue;
+      }
+      const auto* object = scene.find(per_object ? id : part_id);
+      auto name = object ? object->name : std::string("part");
+      std::ranges::replace_if(name, [](char c) { return (c == '\r') || (c == '\n'); }, ' ');
+      if (!used.insert(name).second)
+      {
+         name += "_" + std::to_string(id);
+         used.insert(name);
+      }
+      joined.objects.push_back({name, joined.mesh.indices.size() / 3 - triangles, triangles});
    }
    return joined;
 }
@@ -89,7 +106,7 @@ std::expected<AutoUnwrapResult, std::string> autoUnwrapPart(
 )
 {
    const auto* part = scene.find(part_id);
-   const Mesh joined = joinedTriangles(retopology);
+   const Mesh joined = joinedTriangles(scene, part_id, retopology).mesh;
    if ((part == nullptr) || joined.indices.empty())
    {
       return std::unexpected("the retopology has no faces");
@@ -149,7 +166,8 @@ std::expected<AssetExportSummary, std::string> exportTexturedAsset(
    {
       return std::unexpected("choose a .glb or .obj file name");
    }
-   const Mesh joined = joinedTriangles(retopology);
+   const auto parts = joinedTriangles(scene, part_id, retopology);
+   const Mesh& joined = parts.mesh;
    if (joined.indices.empty())
    {
       return std::unexpected("the retopology has no faces");
@@ -185,13 +203,15 @@ std::expected<AssetExportSummary, std::string> exportTexturedAsset(
 
    const auto* part = scene.find(part_id);
    const auto name = part ? part->name : std::string("part");
-   const auto written = (extension == ".glb") ? (writeGlb(out, *unwrapped, maps, name, error) && writeCurvaturePng(out, maps, error))
-                                              : writeObjWithMaps(out, *unwrapped, maps, name, error);
+   const auto written = (extension == ".glb")
+                           ? (writeGlb(out, *unwrapped, parts.objects, maps, name, error) && writeCurvaturePng(out, maps, error))
+                           : writeObjWithMaps(out, *unwrapped, parts.objects, maps, error);
    if (!written)
    {
       return std::unexpected(error);
    }
    return AssetExportSummary{
+      .objects = parts.objects,
       .triangles = unwrapped->indices.size() / 3,
       .vertices = unwrapped->positions.size(),
       .source_vertices = joined.positions.size(),

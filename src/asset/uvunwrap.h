@@ -21,6 +21,25 @@ struct UvMesh
    uint32_t chart_count = 0;
 };
 
+/// \brief one object of a mesh that holds several: its name and the run of triangles that belong to it.
+struct MeshObject
+{
+   std::string name;
+   std::size_t first_triangle = 0;
+   std::size_t triangles = 0;
+};
+
+/// \brief the triangles of one object with its own vertices: `vertices` lists the mesh vertices it uses, in order of
+/// first use, and `indices` points into that list.
+struct MeshObjectSlice
+{
+   std::vector<uint32_t> vertices;
+   std::vector<uint32_t> indices;
+};
+
+/// \brief cuts one object out of \p mesh.
+MeshObjectSlice sliceObject(const UvMesh& mesh, const MeshObject& object);
+
 /// \brief settings of the unwrap.
 struct UvUnwrapOptions
 {

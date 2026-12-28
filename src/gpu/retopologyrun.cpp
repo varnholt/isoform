@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <glm/glm.hpp>
+#include <map>
 #include <numeric>
 #include <optional>
 #include <set>
@@ -255,6 +256,7 @@ std::expected<RetopologyJob, std::string> preparePieces(
       {}, {}, {}, {options.budget, options.crease, options.passes, 0.f, true}, Pairing::FlowAligned, false, options.budget, true
    };
    job.weld = options.weld_pieces;
+   job.combine_materials = options.combine_materials;
    std::vector<bool> untouched;
    for (const auto& piece : pieces)
    {
@@ -268,41 +270,56 @@ std::expected<RetopologyJob, std::string> preparePieces(
          continue;  // cut away completely
       }
       untouched.push_back(isUntouchedProfile(scene, library, id, piece, **surface, options, sampler));
-      job.pieces.push_back({piece.lead, std::move((*surface)->grid), std::move((*surface)->mesh)});
+      job.pieces.push_back({
+         .id = piece.lead,
+         .name = scene.find(piece.lead)->name,
+         .material = options.combine_materials ? partMaterialDescription(scene, library, piece.lead) : std::string(),
+         .grid = std::move((*surface)->grid),
+         .source = std::move((*surface)->mesh),
+      });
    }
    // Turned parts (buttons, feet, hinges) take their exact rings: what an artist would model, with a quad grid on
-   // their flat ends. Other profile parts (extruded panels) keep theirs for when the remesher cannot close them, as
-   // on a plate thinner than its quads; otherwise the remesher's quads are cleaner. Sixteen segments keep a small
-   // turned part round. If the turned parts would take more than half of the budget, they are remeshed too.
-   constexpr int turned_segments = 16;
-   size_t used = 0;
+   // their flat ends. Sixteen segments keep a small turned part round. At a low budget the rings get eight segments
+   // before the turned parts give up their exact meshes: a button with eight segments is still a clean cap with a ring
+   // of quads, where remeshing it with a few quads crushes it. They may take up to three fifths of the budget.
+   std::vector<bool> turned(job.pieces.size());
    for (size_t i = 0; i < job.pieces.size(); ++i)
    {
       const auto& lead = *scene.find(job.pieces[i].id);
-      auto exact = untouched[i] ? profileInWorld(scene, lead, turned_segments, true) : std::nullopt;
-      const bool turned = lead.modifiers.empty() && ((lead.shape.type_id == "cylinder") || (lead.shape.type_id == "chamfer_cyl"));
-      if (exact && turned)
-      {
-         used += exact->runtimeTriangles();
-         job.pieces[i].exact = std::move(exact);
-      }
-      else
-      {
-         job.pieces[i].fallback = std::move(exact);
-      }
+      turned[i] = untouched[i] && lead.modifiers.empty() && ((lead.shape.type_id == "cylinder") || (lead.shape.type_id == "chamfer_cyl"));
    }
-   job.result.segments = turned_segments;
-   if (used > options.budget / 2)
+   job.result.segments = 0;
+   for (const int segments : {16, 8})  // profile rings come in steps of eight segments
    {
-      for (auto& piece : job.pieces)
+      size_t used = 0;
+      std::vector<std::optional<PolygonMesh>> exact(job.pieces.size());
+      for (size_t i = 0; i < job.pieces.size(); ++i)
       {
-         if (piece.exact)
+         if (turned[i])
          {
-            piece.fallback = std::move(piece.exact);
-            piece.exact.reset();
+            exact[i] = profileInWorld(scene, *scene.find(job.pieces[i].id), segments, true);
+            used += exact[i] ? exact[i]->runtimeTriangles() : 0;
          }
       }
-      job.result.segments = 0;
+      if (used <= options.budget * 3 / 5)
+      {
+         for (size_t i = 0; i < job.pieces.size(); ++i)
+         {
+            job.pieces[i].exact = std::move(exact[i]);
+         }
+         job.result.segments = segments;
+         break;
+      }
+   }
+   // Other profile parts (extruded panels) keep theirs for when the remesher cannot close them, as on a plate thinner
+   // than its quads; otherwise the remesher's quads are cleaner. Turned parts that did not fit
+   // even with eight segments are remeshed with the same fallback.
+   for (size_t i = 0; i < job.pieces.size(); ++i)
+   {
+      if (!job.pieces[i].exact && untouched[i])
+      {
+         job.pieces[i].fallback = profileInWorld(scene, *scene.find(job.pieces[i].id), 16, true);
+      }
    }
    if (job.pieces.empty())
    {
@@ -327,10 +344,10 @@ double surfaceArea(const Mesh& mesh)
 std::vector<size_t> shareBudget(const std::vector<double>& areas, size_t budget)
 {
    const double total = std::accumulate(areas.begin(), areas.end(), 0.0);
-   // A quarter of the budget goes to the floors, so a small piece such as a button gets enough quads to stay
-   // round instead of the few its area would earn; no floor goes beyond a box of four by four quads per side.
+   // Half of the budget goes to the floors, so a small object such as a D-pad keeps its shape instead of the few quads
+   // its area would earn; large flat areas give up the rest. No floor goes beyond a box of four by four quads per side.
    constexpr size_t round_piece = 192;
-   const size_t floor = std::clamp(budget / (4 * areas.size()), smallest_piece, round_piece);
+   const size_t floor = std::clamp(budget / (2 * areas.size()), smallest_piece, round_piece);
    const auto reserved = floor * areas.size();
    const double spare = budget > reserved ? static_cast<double>(budget - reserved) : 0.0;
    std::vector<size_t> shares;
@@ -339,6 +356,41 @@ std::vector<size_t> shareBudget(const std::vector<double>& areas, size_t budget)
       shares.push_back(floor + static_cast<size_t>(spare * area / std::max(total, 1e-9)));
    }
    return shares;
+}
+
+/// \brief joins the pieces whose material looks the same into the first of them, for fewer draw calls in a game.
+/// Pieces are kept in their order; a piece without a material entry stays on its own.
+void combineByMaterial(std::vector<std::pair<int, PolygonMesh>>& pieces, const std::map<int, std::string>& materials)
+{
+   std::map<std::string, size_t> first;
+   std::vector<std::pair<int, PolygonMesh>> combined;
+   for (auto& [id, mesh] : pieces)
+   {
+      const auto material = materials.find(id);
+      if (material == materials.end())
+      {
+         combined.emplace_back(id, std::move(mesh));
+         continue;
+      }
+      const auto [slot, added] = first.try_emplace(material->second, combined.size());
+      if (added)
+      {
+         combined.emplace_back(id, std::move(mesh));
+         continue;
+      }
+      auto& target = combined[slot->second].second;
+      const auto offset = static_cast<uint32_t>(target.positions.size());
+      target.positions.insert(target.positions.end(), mesh.positions.begin(), mesh.positions.end());
+      for (auto face : mesh.faces)
+      {
+         for (auto& corner : face.corners)
+         {
+            corner += offset;
+         }
+         target.faces.push_back(face);
+      }
+   }
+   pieces = std::move(combined);
 }
 }  // namespace
 
@@ -579,7 +631,8 @@ std::expected<PolygonMesh, std::string> retopologizeSurface(
    if (job.quad_remesh)
    {
       // Whether a thin part closes depends on the exact quad count, so the steps are small.
-      constexpr double densest = 8, step = 1.5;
+      // A thin part (a screen frame) can need many times its share of a low budget, up to the ceiling.
+      constexpr double densest = 24, step = 1.3;
       std::string error;
       size_t last = 0;
       for (double density = 1; density <= densest; density *= step)
@@ -606,7 +659,7 @@ std::expected<PolygonMesh, std::string> retopologizeSurface(
          }
       }
       // A reduced triangle surface is no substitute for the quads asked for: say so instead of writing it.
-      return std::unexpected(error + " Try another budget or cell size, or Separate pieces.");
+      return std::unexpected(error + " Try another budget or cell size.");
    }
    auto reduced = remesh(grid, settings, std::move(source), stop);
    if (!reduced && !stop.stopRequested())
@@ -674,9 +727,9 @@ std::expected<RetopologyResult, std::string> runRetopology(RetopologyJob job, St
       if (remaining < smallest_piece * order.size())
       {
          return std::unexpected(
-            "Budget too small for " + std::to_string(job.pieces.size()) + " pieces. Use at least " +
+            "Budget too small for " + std::to_string(job.pieces.size()) + " objects. Use at least " +
             std::to_string(job.budget - remaining + smallest_piece * order.size()) +
-            " triangles, fewer profile segments, or turn off separate pieces."
+            " triangles, fewer profile segments, or one merged mesh."
          );
       }
       // Small pieces first: one that needs more quads to close takes them from the pieces still to come, and the
@@ -700,7 +753,8 @@ std::expected<RetopologyResult, std::string> runRetopology(RetopologyJob job, St
          auto mesh = retopologizeSurface(job, piece.grid, std::move(piece.source), settings, ceiling, piece.fallback, result, stop);
          if (!mesh)
          {
-            return std::unexpected(mesh.error());
+            // name the object, so the artist knows which one to fix or give more room
+            return std::unexpected(stop.stopRequested() ? mesh.error() : piece.name + ": " + mesh.error());
          }
          remaining -= std::min(remaining, mesh->runtimeTriangles());
          remaining_shares -= shares[k];
@@ -718,6 +772,15 @@ std::expected<RetopologyResult, std::string> runRetopology(RetopologyJob job, St
       for (auto& piece : welded)
       {
          result.pieces.emplace_back(piece.id, std::move(piece.mesh));
+      }
+      if (job.combine_materials)
+      {
+         std::map<int, std::string> materials;
+         for (const auto& piece : job.pieces)
+         {
+            materials[piece.id] = piece.material;
+         }
+         combineByMaterial(result.pieces, materials);
       }
       result.combine({});
       return std::move(result);

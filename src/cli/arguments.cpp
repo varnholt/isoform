@@ -108,16 +108,19 @@ const char* const usage_text = R"(usage:
     first, --lift mm off the surface. Each copy stands on the surface and turns along the stroke (--keep-rotation keeps
     the part's own turn). The copies go into a new group; --subtract carves them out.
   isoform_cli retopology <scene> --part <id> --out <file.obj> [--method fast|shape|adaptive|quads] [--resolution 0.5]
-      [--budget 8000] [--segments 32] [--error 0.25] [--crease 40] [--passes 2] [--pieces] [--weld] [--json]
-    Runs the Retopology panel on a part or group and writes its polygons (sampled surface first, then profile parts).
-    --pieces (with --method quads) keeps the parts a group unites as separate pieces, each its own OBJ object.
-    --weld does the same, then joins overlapping pieces into one mesh with a strip of quads along each seam.
+      [--budget 8000] [--segments 32] [--error 0.25] [--crease 40] [--passes 2] [--merged] [--weld]
+      [--combine-materials] [--json]
+    Runs the Retopology panel on a part or group and writes its polygons. With --method quads (the default) every
+    object of a group gets its own mesh, an OBJ object named like the scene object; shapes blended into each other
+    stay one mesh. --merged writes one merged skin instead. --weld joins overlapping objects into one mesh with a
+    strip of quads along each seam; --combine-materials joins objects that share a material (fewer draw calls).
     --resolution is the cell size, --error the local error in mm, --budget the runtime triangle ceiling.
   isoform_cli export-asset <scene> --part <id> --out <file.glb|file.obj> [retopology options] [--texture-size 1024] [--json]
     Retopologizes the part like the retopology command, unwraps it into non-overlapping UV charts and bakes
     --texture-size maps from the part's field: colour (with sculpt paint), normal, occlusion / roughness / metallic
     and curvature. .glb writes one glTF file with the maps inside (curvature beside it as <name>_curvature.png),
-    .obj writes OBJ, MTL and the maps as PNG files.
+    .obj writes OBJ, MTL and the maps as PNG files. Each object is its own glTF node or OBJ object, and all of them
+    share one texture sheet; --merged writes one mesh.
       [--auto-unwrap] [--padding 4] [--mirror-uvs] [--uv-layout <file.png>]
     --auto-unwrap lays the texture out with one chart per part (Skeleton limbs, body, head, each primitive), seams
     where they are least seen, charts relaxed and packed with one texel density; prints the fill and each chart's
@@ -288,11 +291,18 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       }
       else if (((arguments.command == "retopology") || (arguments.command == "export-asset")) && (argument == "--pieces"))
       {
-         arguments.retopology.separate_pieces = true;
+         arguments.retopology.separate_pieces = true;  // the default now; kept so older scripts still run
+      }
+      else if (((arguments.command == "retopology") || (arguments.command == "export-asset")) && (argument == "--merged"))
+      {
+         arguments.retopology.separate_pieces = false;
+      }
+      else if (((arguments.command == "retopology") || (arguments.command == "export-asset")) && (argument == "--combine-materials"))
+      {
+         arguments.retopology.combine_materials = true;
       }
       else if (((arguments.command == "retopology") || (arguments.command == "export-asset")) && (argument == "--weld"))
       {
-         arguments.retopology.separate_pieces = true;
          arguments.retopology.weld_pieces = true;
       }
       else if ((arguments.command == "sculpt") && ((argument == "--invert") || (argument == "--merge-layer")))

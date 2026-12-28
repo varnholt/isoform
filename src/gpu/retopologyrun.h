@@ -33,8 +33,9 @@ struct RetopologyOptions
    size_t budget = 8000;
    float crease = 40.f;
    int passes = 2;
-   bool separate_pieces = false;  //!< quad remesh only: keep the parts a group unites as separate pieces
-   bool weld_pieces = false;      //!< with separate pieces: join overlapping pieces into one mesh along their seams
+   bool separate_pieces = true;     //!< quad remesh only: one mesh per object of a group; false: one merged skin
+   bool weld_pieces = false;        //!< with separate pieces: join overlapping pieces into one mesh along their seams
+   bool combine_materials = false;  //!< with separate pieces: join the objects that share a material into one mesh
 };
 
 /// \brief a retopologized group: the sampled surface followed by the procedural profile parts.
@@ -60,6 +61,8 @@ struct RetopologyResult
 struct SampledPiece
 {
    int id = 0;
+   std::string name;      //!< the leading object's name, for messages
+   std::string material;  //!< with combine_materials: what the piece's material looks like; equal ones become one mesh
    DistanceGrid grid;
    Mesh source;
    std::optional<PolygonMesh> exact;     //!< the exact quads of a plain turned part, used instead of the surface
@@ -79,6 +82,7 @@ struct RetopologyJob
    bool quad_remesh = false;          //!< rebuild the surface as field-aligned quads instead of reducing it
    std::vector<SampledPiece> pieces;  //!< with separate pieces: these instead of `source`
    bool weld = false;                 //!< join overlapping pieces along their seams
+   bool combine_materials = false;    //!< join pieces with the same material into one mesh
 };
 
 /// \brief replaces profile parts and samples the rest of the object. Needs the sampler's GL context.

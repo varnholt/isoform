@@ -28,15 +28,23 @@ no mesh; it does not fall back to reducing the sampled triangles. The older
 methods (Fast, Shape Aware, Adaptive) reduce the sampled triangles and pair
 them into quads where they can, leaving a mix of quads and triangles.
 
-Separate pieces (Quad Remesh only) keeps the parts a group unites as their own
-pieces instead of one merged skin: on a Game Boy, the case, lid, every button,
-foot and hinge come out as separate objects in the OBJ, each with its own quads.
-Small parts keep their shape this way, where the merged skin would smooth a
-button into a bump. Cuts still apply to the parts they come after, and a part
-blended smoothly into another stays with it. Round parts such as buttons and
-feet (cylinders and rounded cylinders) that no cut touches use their exact
-rings; a thin panel the quads cannot close uses its exact outline. The budget
-is shared by surface area, with a floor so small parts stay round.
+Output (Quad Remesh only) is one mesh per object by default: on a Game Boy,
+the case, lid, every button, foot and hinge come out as separate objects in the
+OBJ (and as separate nodes in a game asset), each with its own quads and named
+like the scene object. Small parts keep their shape this way, where a merged
+skin would smooth a button into a bump. Cuts still apply to the parts they come
+after, and shapes blended smoothly into each other stay one mesh. Round parts
+such as buttons and feet (cylinders and rounded cylinders) that no cut touches
+use their exact rings, with eight segments instead of sixteen when the budget
+is low; a thin panel the quads cannot close uses its exact outline. The budget
+is shared by surface area, after a floor for every object so small parts keep
+their shape; large flat areas give up the rest. If an object still cannot be
+meshed cleanly, the panel names it and writes nothing.
+
+One merged mesh (`--merged` on the command line) makes one skin around
+everything instead. Combine objects that share a material
+(`--combine-materials`) joins objects that look the same into one mesh, for
+fewer draw calls in a game.
 
 Round parts such as buttons and feet keep their exact rings, and their flat
 tops are closed with a small quad grid, as a modeller would build them, not
@@ -44,7 +52,7 @@ with long strips from one side to the other.
 
 ![Button tops as strips and as a quad grid](images/retopology/grid_caps_gameboy_buttons.png)
 
-Weld where they touch (with Separate pieces, `--weld` on the command line)
+Weld where they touch (with one mesh per object, `--weld` on the command line)
 joins pieces that run into each other into one closed mesh. The faces of each
 piece inside the other are removed, and two rows of quads bridge the gap,
 meeting on the line where the surfaces cross, so the crease stays sharp. Each

@@ -169,7 +169,7 @@ void RetopologyPanel::start(EditorContext& context, VolumeSampler& sampler)
    _status.clear();
    _dirty = true;
    const RetopologyOptions options{
-      _method, _segments, _deviation, _step, static_cast<size_t>(_budget), _angle, _passes, _pieces, _pieces && _weld
+      _method, _segments, _deviation, _step, static_cast<size_t>(_budget), _angle, _passes, _pieces, _pieces && _weld, _pieces && _combine
    };
    auto bounds = context.scene_bounds ? context.scene_bounds->boundsOf(_id) : std::nullopt;
    auto prepared = prepareRetopology(doc.scene(), context.library, _id, options, sampler, bounds);
@@ -235,8 +235,9 @@ void RetopologyPanel::exportAsset(EditorContext& context)
       return;
    }
    const auto seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-   _status = "Exported " + path->filename().string() + ": " + std::to_string(summary->triangles) + " triangles, " +
-             std::to_string(summary->chart_count) + " UV pieces, " + std::to_string(_texture_size) + " px maps.";
+   _status = "Exported " + path->filename().string() + ": " + std::to_string(summary->objects.size()) + " objects, " +
+             std::to_string(summary->triangles) + " triangles, " + std::to_string(summary->chart_count) + " UV pieces, " +
+             std::to_string(_texture_size) + " px maps.";
    context.log.add(LogWindow::Level::Info, _status + " (" + std::to_string(static_cast<int>(seconds + 0.5)) + " s)");
 #else
    (void)context;
@@ -359,22 +360,30 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
          changed |= ImGui::SliderInt(quad_remesh ? "Smoothing passes" : "Relaxation passes", &_passes, 0, 8);
          if (quad_remesh)
          {
-            changed |= ImGui::Checkbox("Separate pieces", &_pieces);
+            int output = _pieces ? 0 : 1;
+            changed |= ImGui::Combo("Output", &output, "One mesh per object\0One merged mesh\0");
+            _pieces = output == 0;
             if (ImGui::IsItemHovered())
             {
                ImGui::SetTooltip(
-                  "Keeps the parts a group unites (buttons, case, lid) as separate pieces, each with its own quads and "
-                  "material. Cuts still apply; blended parts stay with the part they blend into."
+                  "One mesh per object: every object of the group (case, lid, each button) gets its own mesh and quads, "
+                  "named like the object; shapes blended into each other stay one mesh. Cuts still apply.\n"
+                  "One merged mesh: one skin around everything, as for a print."
                );
             }
             if (_pieces)
             {
+               changed |= ImGui::Checkbox("Combine objects that share a material", &_combine);
+               if (ImGui::IsItemHovered())
+               {
+                  ImGui::SetTooltip("Joins objects that look the same into one mesh: fewer draw calls in a game.");
+               }
                changed |= ImGui::Checkbox("Weld where they touch", &_weld);
                if (ImGui::IsItemHovered())
                {
                   ImGui::SetTooltip(
-                     "Joins pieces that overlap into one closed mesh: each piece keeps its own quads and a narrow strip "
-                     "of quads runs along the seam. Joins that are not simple stay as separate pieces."
+                     "Joins objects that overlap into one closed mesh: each keeps its own quads and a narrow strip "
+                     "of quads runs along the seam. Joins that are not simple stay separate."
                   );
                }
             }
@@ -447,7 +456,7 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
             ImGui::Text("Quads %zu    Triangles %zu    Runtime %zu / %d", _result.quads, tris, runtime, _budget);
             if (!_result.pieces.empty())
             {
-               ImGui::TextDisabled("%zu separate pieces", _result.pieces.size());
+               ImGui::TextDisabled("%zu objects", _result.pieces.size());
             }
             else if (!_result.profiles.empty())
             {

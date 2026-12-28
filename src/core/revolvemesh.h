@@ -1,6 +1,7 @@
 #pragma once
 #include <filesystem>
 #include <ostream>
+#include <string>
 #include "core/retopology.h"
 #include "core/scene.h"
 
@@ -19,6 +20,10 @@ writeRevolvedParts(std::ostream& out, Scene& scene, const std::vector<int>& ids,
 
 // MTL approximates the first enabled material on each selected part.
 void writePartMaterials(std::ostream& out, const Scene& scene, const NodeLibrary& library, const std::vector<int>& ids);
+
+// The MTL lines (colour, shine, roughness, metallic) for the object's first enabled material; a group takes the material
+// of the first shape below it. Two objects that look the same get the same text.
+std::string partMaterialDescription(const Scene& scene, const NodeLibrary& library, int id);
 
 // Writes the parts (scene object id and world-space mesh) as one OBJ file, with an MTL file of the same name beside it
 // that holds each part's material. Returns what could not be written.

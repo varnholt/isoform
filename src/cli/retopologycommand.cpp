@@ -11,6 +11,7 @@
 #include "gpu/retopologyrun.h"
 #include "gpu/volumesampler.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -105,7 +106,13 @@ int writeUnwrappedAsset(
    const auto seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
    if (arguments.json_output)
    {
+      json objects = json::array();
+      for (const auto& object : summary->objects)
+      {
+         objects.push_back({{"name", object.name}, {"triangles", object.triangles}});
+      }
       json report{
+         {"objects", objects},
          {"triangles", summary->triangles},
          {"vertices", summary->vertices},
          {"source_vertices", summary->source_vertices},
@@ -136,8 +143,9 @@ int writeUnwrappedAsset(
    else
    {
       std::printf(
-         "%s: %zu triangles, %u UV charts, %zu vertices (%zu before seams), %.1f s\n",
+         "%s: %zu objects, %zu triangles, %u UV charts, %zu vertices (%zu before seams), %.1f s\n",
          arguments.out.c_str(),
+         summary->objects.size(),
          summary->triangles,
          summary->chart_count,
          summary->vertices,
@@ -204,7 +212,8 @@ int runRetopologyCommand(const Arguments& arguments, const NodeLibrary& library)
       return writeUnwrappedAsset(arguments, loaded.scene, library, *result, started);
    }
    const auto seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-   if (const auto saved = saveObjWithMaterials(arguments.out, loaded.scene, library, result->parts(id)); !saved)
+   const auto parts = result->parts(id);
+   if (const auto saved = saveObjWithMaterials(arguments.out, loaded.scene, library, parts); !saved)
    {
       std::fprintf(stderr, "%s\n", saved.error().c_str());
       return exit_problems;
@@ -213,7 +222,19 @@ int runRetopologyCommand(const Arguments& arguments, const NodeLibrary& library)
    const auto runtime = triangles + 2 * result->quads;
    if (arguments.json_output)
    {
-      std::cout << json{{"quads", result->quads},
+      json objects = json::array();
+      for (const auto& [part, mesh] : parts)
+      {
+         const auto* object = loaded.scene.find(part);
+         objects.push_back(
+            {{"id", part},
+             {"name", object ? object->name : std::string()},
+             {"quads", std::ranges::count_if(mesh.faces, [](const auto& face) { return face.quad(); })},
+             {"runtime_triangles", mesh.runtimeTriangles()}}
+         );
+      }
+      std::cout << json{{"objects", objects},
+                        {"quads", result->quads},
                         {"triangles", triangles},
                         {"runtime_triangles", runtime},
                         {"budget", options.budget},
@@ -230,8 +251,9 @@ int runRetopologyCommand(const Arguments& arguments, const NodeLibrary& library)
    else
    {
       std::printf(
-         "%s: %zu quads, %zu triangles, runtime %zu / %zu, %.1f s\n",
+         "%s: %zu objects, %zu quads, %zu triangles, runtime %zu / %zu, %.1f s\n",
          arguments.out.c_str(),
+         parts.size(),
          result->quads,
          triangles,
          runtime,

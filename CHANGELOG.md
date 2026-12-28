@@ -4,6 +4,16 @@
 
 ### Features
 
+- Retopology and game asset exports now write one mesh per object, named
+  like the scene object (an OBJ object, a glTF node), instead of one merged
+  skin. Shapes blended into each other stay one mesh. All objects of a game
+  asset share one texture sheet. One merged mesh is still a choice in the
+  panel (`--merged`, `merged` for agents), and objects that share a material
+  can be combined into one mesh for fewer draw calls (`--combine-materials`).
+  Buttons and feet keep their exact rings at low budgets (eight segments
+  instead of a crushed remesh), and every object gets a floor of quads. An
+  object that cannot be meshed cleanly is named in the error.
+
 - Agents reach more of the surface tools. The CLI and the MCP server can now
   move, resize, swap and remove a decal (`edit_decal`), lay an image out in
   space with repeat, place the Surface Map gizmo by hand, do what the Fix

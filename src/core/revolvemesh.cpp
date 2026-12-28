@@ -778,69 +778,106 @@ std::expected<void, std::string> saveObjWithMaterials(
    return {};
 }
 
+namespace
+{
+/// \brief the object whose material stands for `object`: itself if it has material layers, otherwise the first shape
+/// below it that has some (a group carries no material of its own), otherwise itself.
+const SceneObject& materialSource(const SceneObject& object)
+{
+   if (!object.material.empty())
+   {
+      return object;
+   }
+   for (const auto& child : object.children)
+   {
+      if (!child.visible)
+      {
+         continue;
+      }
+      const auto& source = materialSource(child);
+      if (!source.material.empty())
+      {
+         return source;
+      }
+   }
+   return object;
+}
+}  // namespace
+
+std::string partMaterialDescription(const Scene& scene, const NodeLibrary& library, int id)
+{
+   const auto* found = scene.find(id);
+   if (!found)
+   {
+      return {};
+   }
+   const auto& part = materialSource(*found);
+   glm::vec3 color(0.75f), emission(0);
+   float roughness = 0.5f, metallic = 0, strength = 0;
+   for (const auto& layer : part.material)
+   {
+      if (!layer.look.enabled)
+      {
+         continue;
+      }
+      const auto* type = library.find(layer.look.type_id);
+      if (!type)
+      {
+         continue;
+      }
+      for (size_t i = 0; i < type->parameters.size(); ++i)
+      {
+         const auto& spec = type->parameters[i];
+         const auto v = i < layer.look.values.size() ? layer.look.values[i] : spec.default_value;
+         if (spec.name == "color")
+         {
+            color = v;
+         }
+         if (spec.name == "roughness")
+         {
+            roughness = std::clamp(v.x, 0.f, 1.f);
+         }
+         if (spec.name == "metallic")
+         {
+            metallic = std::clamp(v.x, 0.f, 1.f);
+         }
+         if (spec.name == "strength")
+         {
+            strength = v.x;
+         }
+      }
+      // MTL cannot evaluate the procedural screen artwork.
+      if (type->id == "screen")
+      {
+         color = {0.012f, 0.017f, 0.022f};
+         roughness = 0.16f;
+      }
+      if (type->id == "glow")
+      {
+         emission = color * strength;
+         color *= 0.2f;
+      }
+      break;
+   }
+   std::ostringstream out;
+   const auto rgb = [&](const char* name, glm::vec3 v) { out << name << " " << v.x << " " << v.y << " " << v.z << "\n"; };
+   rgb("Kd", color);
+   rgb("Ks", glm::mix(glm::vec3(0.04f), color, metallic));
+   rgb("Ke", emission);
+   out << "Ns " << std::min(1000.f, 2.f / std::max(0.001f, roughness * roughness) - 2.f) << "\nPr " << roughness << "\nPm " << metallic
+       << "\nillum 2\n";
+   return out.str();
+}
+
 void writePartMaterials(std::ostream& out, const Scene& scene, const NodeLibrary& library, const std::vector<int>& ids)
 {
    for (int id : ids)
    {
-      const auto* part = scene.find(id);
-      if (!part)
+      if (!scene.find(id))
       {
          continue;
       }
-      glm::vec3 color(0.75f), emission(0);
-      float roughness = 0.5f, metallic = 0, strength = 0;
-      for (const auto& layer : part->material)
-      {
-         if (!layer.look.enabled)
-         {
-            continue;
-         }
-         const auto* type = library.find(layer.look.type_id);
-         if (!type)
-         {
-            continue;
-         }
-         for (size_t i = 0; i < type->parameters.size(); ++i)
-         {
-            const auto& spec = type->parameters[i];
-            const auto v = i < layer.look.values.size() ? layer.look.values[i] : spec.default_value;
-            if (spec.name == "color")
-            {
-               color = v;
-            }
-            if (spec.name == "roughness")
-            {
-               roughness = std::clamp(v.x, 0.f, 1.f);
-            }
-            if (spec.name == "metallic")
-            {
-               metallic = std::clamp(v.x, 0.f, 1.f);
-            }
-            if (spec.name == "strength")
-            {
-               strength = v.x;
-            }
-         }
-         // MTL cannot evaluate the procedural screen artwork.
-         if (type->id == "screen")
-         {
-            color = {0.012f, 0.017f, 0.022f};
-            roughness = 0.16f;
-         }
-         if (type->id == "glow")
-         {
-            emission = color * strength;
-            color *= 0.2f;
-         }
-         break;
-      }
-      const auto rgb = [&](const char* name, glm::vec3 v) { out << name << " " << v.x << " " << v.y << " " << v.z << "\n"; };
-      out << "newmtl part_" << id << "\n";
-      rgb("Kd", color);
-      rgb("Ks", glm::mix(glm::vec3(0.04f), color, metallic));
-      rgb("Ke", emission);
-      out << "Ns " << std::min(1000.f, 2.f / std::max(0.001f, roughness * roughness) - 2.f) << "\nPr " << roughness << "\nPm " << metallic
-          << "\nillum 2\n\n";
+      out << "newmtl part_" << id << "\n" << partMaterialDescription(scene, library, id) << "\n";
    }
 }
 
