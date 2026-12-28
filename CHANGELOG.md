@@ -9,6 +9,24 @@
   space with repeat, place the Surface Map gizmo by hand, do what the Fix
   surface tool's click and seam drag do at a point, and tell which surface
   part lies under a point. `export_asset` takes the retopology options.
+- A textured game asset now holds one mesh per object instead of a single
+  merged mesh, named like the objects in the scene. They share one texture.
+
+### Fixes
+
+- Exporting a textured game asset with Separate pieces no longer fails with
+  "the retopology has no faces".
+- Objects in OBJ files carry their plain scene name ("Hex bolt" instead of
+  "2_Hex_bolt"). A repeated name gets a number.
+
+### Fixes
+
+- Auto Unwrap no longer mirrors or smears the texture on round parts that
+  have no surface coordinates of their own, like the Steam Deck's sticks and
+  D-pad: no triangle lies mirrored or on another one in the texture sheet any
+  more, in any example. When a layout would still show mirrored or smeared,
+  the export says so in the editor's status and log, and the command line
+  prints a warning and exits with 1 instead of reporting success.
 
 ## 0.6.2
 

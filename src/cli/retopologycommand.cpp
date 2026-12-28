@@ -20,6 +20,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace
 {
@@ -110,6 +111,7 @@ int writeUnwrappedAsset(
    if (arguments.json_output)
    {
       json report{
+         {"objects", summary->objects},
          {"triangles", summary->triangles},
          {"vertices", summary->vertices},
          {"source_vertices", summary->source_vertices},
@@ -123,6 +125,9 @@ int writeUnwrappedAsset(
       {
          report["fill"] = layout->fill;
          report["texels_per_mm"] = layout->texels_per_mm;
+         report["mirrored_triangles"] = layout->mirrored_triangles;
+         report["overlapping_triangles"] = layout->overlapping_triangles;
+         report["problems"] = autoUnwrapProblems(*layout);
          report["chart_stretch"] = json::array();
          for (const auto& chart : layout->charts)
          {
@@ -131,6 +136,7 @@ int writeUnwrappedAsset(
                 {"triangles", chart.triangles},
                 {"stretch", chart.stretch},
                 {"worst_stretch", chart.worst_stretch},
+                {"mirrored_triangles", chart.flipped_triangles},
                 {"seam_turn", chart.seam_turn},
                 {"shares_mirror", chart.shares_mirror}}
             );
@@ -153,6 +159,17 @@ int writeUnwrappedAsset(
       {
          printAutoUnwrap(*layout);
       }
+   }
+   // the file is written, but a layout that spoils the bake is not a success
+   const auto problems = layout ? autoUnwrapProblems(*layout) : std::vector<std::string>{};
+   if (!problems.empty())
+   {
+      std::fprintf(stderr, "warning: the texture will show mirrored or smeared in places:\n");
+      for (const auto& problem : problems)
+      {
+         std::fprintf(stderr, "  %s\n", problem.c_str());
+      }
+      return exit_problems;
    }
    return EXIT_SUCCESS;
 }
