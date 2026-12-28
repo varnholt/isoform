@@ -2,21 +2,29 @@
 #include "cli/commands.h"
 #include "cli/offscreencontext.h"
 #include "core/scenejson.h"
+#include "core/shadergenerator.h"
 #include "core/surfacemap.h"
 #include "gpu/gl.h"
 #include "gpu/scenebounds.h"
+#include "gpu/surfacesampler.h"
 
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <expected>
+#include <glm/geometric.hpp>
 #include <iostream>
 #include <nlohmann/json.hpp>
 #include <string>
+#include <vector>
 
 using json = nlohmann::json;
 
 namespace
 {
+constexpr float probe_occlusion_mm = 1.0f;  // the sampler's occlusion reach; not read here
+constexpr float full_turn_degrees = 360.0f;
+
 const NodeInstance* findSurfaceMap(const SceneObject& part, const NodeType& type)
 {
    for (const auto& modifier : part.modifiers)
@@ -45,24 +53,53 @@ void setPartFix(const SurfaceMapRequest& request, NodeInstance& map)
    fix.seam_turn_degrees = request.seam_turn_degrees.value_or(fix.seam_turn_degrees);
 }
 
-void printMap(bool as_json, const SceneObject& part, const NodeType& type, const NodeInstance& map, bool added)
+json probedToJson(const std::vector<SurfaceCoordinateSample>& probed)
+{
+   json points = json::array();
+   for (const auto& sample : probed)
+   {
+      points.push_back(
+         {{"part", sample.part},
+          {"along", sample.along},
+          {"part_length", sample.part_length},
+          {"around", sample.around},
+          {"ring", sample.ring}}
+      );
+   }
+   return points;
+}
+
+void printMap(
+   bool as_json,
+   const SceneObject& part,
+   const NodeType& type,
+   const NodeInstance& map,
+   bool added,
+   const std::vector<SurfaceCoordinateSample>& probed
+)
 {
    const auto value = [&](const char* name) { return map.values[static_cast<std::size_t>(type.parameterIndex(name))]; };
    const glm::vec3 position = value("gizmo_position");
+   const glm::vec3 rotation = value("gizmo_rotation");
    const glm::vec3 size = value("gizmo_size");
    if (as_json)
    {
-      std::cout << json{
-                      {"ok", true},
-                      {"part", part.id},
-                      {"added", added},
-                      {"mode", surfacemap::modeName(surfacemap::modeOf(type, map))},
-                      {"gizmo_position", {position.x, position.y, position.z}},
-                      {"gizmo_size", {size.x, size.y, size.z}},
-                      {"part_fixes", partFixesToJson(map.part_fixes)},
-                   }
-                      .dump(1)
-                << "\n";
+      json result{
+         {"ok", true},
+         {"part", part.id},
+         {"added", added},
+         {"mode", surfacemap::modeName(surfacemap::modeOf(type, map))},
+         {"gizmo_position", {position.x, position.y, position.z}},
+         {"gizmo_rotation", {rotation.x, rotation.y, rotation.z}},
+         {"gizmo_size", {size.x, size.y, size.z}},
+         {"bend", value("bend").x},
+         {"part_fixes", partFixesToJson(map.part_fixes)},
+      };
+      if (!probed.empty())
+      {
+         result["points"] = probedToJson(probed);
+      }
+      std::cout << result.dump(1) << "\n";
       return;
    }
    std::printf(
@@ -85,6 +122,17 @@ void printMap(bool as_json, const SceneObject& part, const NodeType& type, const
          fix.from_other_end ? "other" : "own",
          fix.reversed ? "the other way" : "as the shape says",
          fix.seam_turn_degrees
+      );
+   }
+   for (const auto& sample : probed)
+   {
+      std::printf(
+         "  point on surface part %d: %.1f of %.1f mm along, %.3f round, row %.1f mm\n",
+         sample.part,
+         sample.along,
+         sample.part_length,
+         sample.around,
+         sample.ring
       );
    }
 }
@@ -124,11 +172,6 @@ bool fitToPart(
    std::string& error
 )
 {
-   OffscreenContext context;
-   if (!context.create(error) || !loadGlFunctions(error))
-   {
-      return false;
-   }
    SceneBounds bounds;
    bounds.measureAll(scene, library);
    const auto box = bounds.boundsOf(part.id);
@@ -140,6 +183,80 @@ bool fitToPart(
    surfacemap::fitGizmo(type, map, surfacemap::boxInObjectSpace(*box, scene.worldMatrix(part.id)));
    return true;
 }
+// where the points lie in the part's surface coordinates, fixes included; points off the surface move onto it
+std::expected<std::vector<SurfaceCoordinateSample>, std::string>
+probeSurface(const Scene& scene, const NodeLibrary& library, int part_id, const std::vector<glm::vec3>& points)
+{
+   const GeneratedScene code = generateObjectSurfaceCheckCode(scene, library, part_id);
+   if (!code.errors.empty())
+   {
+      return std::unexpected(code.errors.front());
+   }
+   // a first guess at the surface's direction: away from the part's centre; the sampler measures the real one
+   const glm::vec3 centre = glm::vec3(scene.worldMatrix(part_id)[3]);
+   std::vector<glm::vec3> normals;
+   for (const auto& point : points)
+   {
+      const glm::vec3 away = point - centre;
+      normals.push_back((glm::length(away) > 0.0f) ? glm::normalize(away) : glm::vec3(0.0f, 0.0f, 1.0f));
+   }
+   SurfaceSampler sampler;
+   std::vector<SurfaceCoordinateSample> samples;
+   std::string error;
+   if (!sampler.sampleCoordinates(code, points, normals, probe_occlusion_mm, samples, error))
+   {
+      return std::unexpected(error);
+   }
+   return samples;
+}
+
+// the Fix surface tool's gestures at points: a click starts the rows at the nearest end, a seam drag turns the seam
+bool applyGestures(
+   const SurfaceMapRequest& request,
+   const Scene& scene,
+   const NodeLibrary& library,
+   int part_id,
+   NodeInstance& map,
+   std::string& error
+)
+{
+   const auto gesture = [&](const glm::vec3& point, auto&& change)
+   {
+      const auto probed = probeSurface(scene, library, part_id, {point});
+      if (!probed)
+      {
+         error = probed.error();
+         return false;
+      }
+      const SurfaceCoordinateSample& sample = probed->front();
+      if (sample.part < 0)
+      {
+         error = "the point is on no surface part: the part gives no surface coordinates there";
+         return false;
+      }
+      change(sample, surfacemap::partFix(map, sample.part));
+      return true;
+   };
+   if (request.start_at && !gesture(
+                              *request.start_at,
+                              [](const SurfaceCoordinateSample& sample, SurfacePartFix& fix)
+                              {
+                                 if (sample.along > 0.5f * sample.part_length)
+                                 {
+                                    fix.from_other_end = !fix.from_other_end;
+                                 }
+                              }
+                           ))
+   {
+      return false;
+   }
+   return !request.seam_at ||
+          gesture(
+             *request.seam_at,
+             [](const SurfaceCoordinateSample& sample, SurfacePartFix& fix)
+             { fix.seam_turn_degrees = std::remainder(fix.seam_turn_degrees - sample.around * full_turn_degrees, full_turn_degrees); }
+          );
+}
 }  // namespace
 
 int runSurfaceMap(const Arguments& arguments, const NodeLibrary& library)
@@ -148,7 +265,8 @@ int runSurfaceMap(const Arguments& arguments, const NodeLibrary& library)
    const auto mode = arguments.surface_map.mode.empty() ? std::optional<surfacemap::Mode>(surfacemap::Mode::FromShape)
                                                         : surfacemap::modeFromName(arguments.surface_map.mode);
    // a turn that is not a number would be saved as null, and the scene would no longer open
-   const bool turn_ok = std::isfinite(arguments.surface_map.seam_turn_degrees.value_or(0.0f));
+   const bool turn_ok = std::isfinite(arguments.surface_map.seam_turn_degrees.value_or(0.0f)) &&
+                        std::isfinite(arguments.surface_map.bend_degrees.value_or(0.0f));
    if ((arguments.parts.size() != 1) || !mode || (type == nullptr) || !turn_ok)
    {
       std::fprintf(stderr, "%s", usage_text);
@@ -168,15 +286,48 @@ int runSurfaceMap(const Arguments& arguments, const NodeLibrary& library)
    }
    const auto& request = arguments.surface_map;
    const auto only_list = arguments.out.empty();
+   const bool changes_fixes_at_points = request.start_at || request.seam_at;
+   if (only_list && changes_fixes_at_points)
+   {
+      std::fprintf(stderr, "--start-at and --seam-at change the map: give --out\n");
+      return exit_usage;
+   }
    const NodeInstance* listed = findSurfaceMap(*part, *type);
    if (only_list && (listed == nullptr))
    {
       std::fprintf(stderr, "part %d has no Surface Map\n", part->id);
       return exit_problems;
    }
+   std::string error;
+   OffscreenContext context;
+   const bool needs_gpu = !request.probe.empty() || changes_fixes_at_points || request.fit || (listed == nullptr);
+   if (needs_gpu && (!context.create(error) || !loadGlFunctions(error)))
+   {
+      std::fprintf(stderr, "%s\n", error.c_str());
+      return exit_problems;
+   }
+   const auto probe = [&]() -> std::optional<std::vector<SurfaceCoordinateSample>>
+   {
+      if (request.probe.empty())
+      {
+         return std::vector<SurfaceCoordinateSample>{};
+      }
+      auto probed = probeSurface(loaded.scene, library, part->id, request.probe);
+      if (!probed)
+      {
+         std::fprintf(stderr, "%s\n", probed.error().c_str());
+         return std::nullopt;
+      }
+      return std::move(*probed);
+   };
    if (only_list)
    {
-      printMap(arguments.json_output, *part, *type, *listed, false);
+      const auto probed = probe();
+      if (!probed)
+      {
+         return exit_problems;
+      }
+      printMap(arguments.json_output, *part, *type, *listed, false, *probed);
       return EXIT_SUCCESS;
    }
    bool added = false;
@@ -198,16 +349,42 @@ int runSurfaceMap(const Arguments& arguments, const NodeLibrary& library)
       setValue(*type, map, "rotation", glm::vec3(*request.rotation_degrees));
    }
    setPartFix(request, map);
-   std::string error;
    if ((added || request.fit) && !fitToPart(loaded.scene, library, *type, *part, map, error))
    {
       std::fprintf(stderr, "%s\n", error.c_str());
+   }
+   // given values win over the fitted gizmo
+   const std::pair<const char*, const std::optional<glm::vec3>&> gizmo[] = {
+      {"gizmo_position", request.gizmo_position},
+      {"gizmo_rotation", request.gizmo_rotation},
+      {"gizmo_size", request.gizmo_size},
+   };
+   for (const auto& [name, value] : gizmo)
+   {
+      if (value)
+      {
+         setValue(*type, map, name, *value);
+      }
+   }
+   if (request.bend_degrees)
+   {
+      setValue(*type, map, "bend", glm::vec3(*request.bend_degrees));
+   }
+   if (changes_fixes_at_points && !applyGestures(request, loaded.scene, library, part->id, map, error))
+   {
+      std::fprintf(stderr, "%s\n", error.c_str());
+      return exit_problems;
+   }
+   const auto probed = probe();
+   if (!probed)
+   {
+      return exit_problems;
    }
    if (!saveScene(arguments.out, loaded.scene, library, error))
    {
       std::fprintf(stderr, "%s\n", error.c_str());
       return exit_problems;
    }
-   printMap(arguments.json_output, *part, *type, map, added);
+   printMap(arguments.json_output, *part, *type, map, added, *probed);
    return EXIT_SUCCESS;
 }

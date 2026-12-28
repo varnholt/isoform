@@ -1,6 +1,7 @@
 #include "cli/arguments.h"
 
 #include "cli/animationcommands.h"
+#include "cli/pointtext.h"
 #include "core/marchingtetrahedra.h"
 #include "core/nodelibrary.h"
 #include "core/printcheck.h"
@@ -67,24 +68,34 @@ const char* const usage_text = R"(usage:
     Fits a Skeleton shape (balls joined by tapered links) to the part, so it can be posed: puts it right after the
     part and hides the part. --resolution is the sampling cell size (default as for sculpt), --max-balls at most 128.
   isoform_cli surface-map <scene> --part <id> [--out <scene>] [--mode from_shape|planar|box|cylinder|sphere|along_curve|
-      along_skeleton_limb|box_by_surface] [--tile u,v] [--offset u,v] [--rotation <deg>] [--fit] [--fix-part <n> [--from-other-end on|off]
-      [--reversed on|off] [--seam-turn <deg>]] [--clear-fixes] [--json]
+      along_skeleton_limb|box_by_surface] [--tile u,v] [--offset u,v] [--rotation <deg>] [--fit] [--gizmo-position x,y,z]
+      [--gizmo-rotation x,y,z] [--gizmo-size x,y,z] [--bend <deg>] [--fix-part <n> [--from-other-end on|off]
+      [--reversed on|off] [--seam-turn <deg>]] [--start-at x,y,z] [--seam-at x,y,z] [--clear-fixes]
+      [--probe x,y,z;...] [--json]
     Sets how patterns that follow the surface (Crochet, the checker, exported texture coordinates) lie on the part, like
     3ds Max's UVW Map: adds a Surface Map modifier on top of its stack when it has none, its gizmo around the part.
     --tile repeats the pattern across the gizmo (or round and along each part), --offset moves it by a share of a
     repeat, --rotation turns it about the mapping's axis (moves the seam), --fit puts the gizmo around the part again.
-    Other values (gizmo position, rotation, size, curve bend) are the modifier's values in the scene file.
+    --gizmo-position (mm) and --gizmo-rotation (degrees, X then Y then Z) place the gizmo in the part's space,
+    --gizmo-size sets its size in mm, --bend how far along_curve bends its axis over the gizmo's height.
     Fixes on the surface, per part (the checker shows part numbers' seams and row starts): --fix-part <n> picks a part,
     --from-other-end on|off starts its rows at its other end, --reversed on|off sends them round the other way,
-    --seam-turn <deg> turns its seam round the part; --clear-fixes drops all fixes. Without --out nothing is changed
-    and the map and its fixes are only listed.
-  isoform_cli decal <scene> --part <id> --image <file> --out <scene> [--surface-part <n>] [--width <mm>] [--at u,v]
-      [--angle <deg>] [--opacity 0..1] [--json]
+    --seam-turn <deg> turns its seam round the part; --clear-fixes drops all fixes. Like the Fix surface tool's
+    gestures, --start-at starts the rows of the surface part under a point (world mm, on or near the part) at the end
+    nearest it, and --seam-at turns that part's seam onto the point. --probe lists the surface coordinates at points:
+    the surface part, mm along it from its row start, its length, the share round it from its seam and the row's
+    length. Without --out nothing is changed and the map, its fixes and the probed points are only listed.
+  isoform_cli decal <scene> --part <id> [--image <file>] --out <scene> [--layer <n> [--remove]] [--surface-part <n>]
+      [--width <mm>] [--at u,v] [--angle <deg>] [--opacity 0..1] [--repeat on|off]
+      [--projection surface|triplanar|front|side|top] [--json]
     Puts a picture on the part like a sticker: a new material layer on top whose image (PNG, JPEG or BMP, embedded in
     the scene) is laid out by the part's surface coordinates, without repeating. The layer keeps the look of the part's
     base layer, so the decal shares its gloss. --surface-part puts it on one part of the surface only (Box map: 0 +X
     side, 1 -X, 2 +Y, 3 -Y, 4 top, 5 bottom; Skeleton: one limb); --at is mm across and up from the part's middle.
     Shapes written as code give no coordinates: add a Surface Map first (surface-map --mode box).
+    --layer changes the image of that material layer instead (only the options given; --image swaps the picture),
+    --remove takes it off: a layer above the base goes with it. --projection triplanar, front (XZ), side (YZ) or top
+    (XY) lays the image out in space instead of by the surface, as the editor's image texture does; --repeat on tiles it.
   isoform_cli curve-tube [<scene>] --out <scene> --stroke x,y,z;x,y,z;... [--radius 2] [--end-scale 1] [--spacing 1]
       [--smoothing 2] [--subtract] [--json]
     Adds a tube along the stroke (world points of its middle line) as a Skeleton shape, like ZBrush's CurveTube:
@@ -335,9 +346,13 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
             target = std::strtof(value.c_str(), nullptr);
          }
       }
+      else if ((arguments.command == "decal") && (argument == "--remove"))
+      {
+         arguments.decal.remove = true;
+      }
       else if ((arguments.command == "decal") && has_value &&
                ((argument == "--image") || (argument == "--surface-part") || (argument == "--width") || (argument == "--angle") ||
-                (argument == "--opacity")))
+                (argument == "--opacity") || (argument == "--layer")))
       {
          const std::string value = argv[++i];
          DecalRequest& decal = arguments.decal;
@@ -349,11 +364,34 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
          {
             decal.surface_part = std::max(std::atoi(value.c_str()), -1);
          }
+         else if (argument == "--layer")
+         {
+            decal.layer = std::max(std::atoi(value.c_str()), 0);
+         }
          else
          {
-            float& target = (argument == "--width") ? decal.width : (argument == "--angle") ? decal.angle_degrees : decal.opacity;
-            target = std::strtof(value.c_str(), nullptr);
+            const float number = std::strtof(value.c_str(), nullptr);
+            ((argument == "--width") ? decal.width : (argument == "--angle") ? decal.angle_degrees : decal.opacity) = number;
          }
+      }
+      else if ((arguments.command == "decal") && has_value && (argument == "--repeat"))
+      {
+         const std::string value = argv[++i];
+         if ((value != "on") && (value != "off"))
+         {
+            return std::nullopt;
+         }
+         arguments.decal.repeat = (value == "on");
+      }
+      else if ((arguments.command == "decal") && has_value && (argument == "--projection"))
+      {
+         const std::string value = argv[++i];
+         const auto found = std::find(image_projection_names.begin(), image_projection_names.end(), value);
+         if (found == image_projection_names.end())
+         {
+            return std::nullopt;
+         }
+         arguments.decal.projection = static_cast<int>(found - image_projection_names.begin());
       }
       else if ((arguments.command == "decal") && has_value && (argument == "--at"))
       {
@@ -363,6 +401,36 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
             return std::nullopt;
          }
          arguments.decal.at = glm::vec2((*numbers)[0], (*numbers)[1]);
+      }
+      else if ((arguments.command == "surface-map") && has_value &&
+               ((argument == "--gizmo-position") || (argument == "--gizmo-rotation") || (argument == "--gizmo-size") ||
+                (argument == "--start-at") || (argument == "--seam-at")))
+      {
+         const auto point = parsePoint(argv[++i]);
+         if (!point)
+         {
+            return std::nullopt;
+         }
+         SurfaceMapRequest& map = arguments.surface_map;
+         auto& target = (argument == "--gizmo-position")   ? map.gizmo_position
+                        : (argument == "--gizmo-rotation") ? map.gizmo_rotation
+                        : (argument == "--gizmo-size")     ? map.gizmo_size
+                        : (argument == "--start-at")       ? map.start_at
+                                                           : map.seam_at;
+         target = *point;
+      }
+      else if ((arguments.command == "surface-map") && has_value && (argument == "--bend"))
+      {
+         arguments.surface_map.bend_degrees = std::strtof(argv[++i], nullptr);
+      }
+      else if ((arguments.command == "surface-map") && has_value && (argument == "--probe"))
+      {
+         auto points = parsePointList(argv[++i]);
+         if (!points || points->empty())
+         {
+            return std::nullopt;
+         }
+         arguments.surface_map.probe = std::move(*points);
       }
       else if ((arguments.command == "surface-map") && (argument == "--fit"))
       {

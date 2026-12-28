@@ -8,7 +8,9 @@
 #include "core/printcheck.h"
 #include "gpu/retopologyrun.h"
 
+#include <array>
 #include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
 #include <optional>
 #include <string>
 #include <utility>
@@ -20,15 +22,24 @@ constexpr int exit_usage = 2;
 /// \brief the usage text printed when the arguments do not fit a command.
 extern const char* const usage_text;
 
-/// \brief what isoform_cli decal puts on a part: an image laid out by its surface coordinates.
+/// \brief the decal command's names for the image projections, in the order of ImageMapping::projection.
+inline constexpr std::array<const char*, 5> image_projection_names = {"triplanar", "front", "side", "top", "surface"};
+
+/// \brief what isoform_cli decal puts on a part: an image laid out by its surface coordinates, or how it changes the
+/// image of a layer it already has. Values left out take their defaults on a new layer and stay as they are on one
+/// that is changed.
 struct DecalRequest
 {
-   std::string image;         //!< PNG, JPEG or BMP file
-   int surface_part = -1;     //!< the part of the surface it lies on (one side of a Box map, one limb); -1 for every part
-   float width = 50.0f;       //!< mm
-   glm::vec2 at{0.0f, 0.0f};  //!< mm across and up the surface from the part's middle
-   float angle_degrees = 0.0f;
-   float opacity = 1.0f;
+   std::string image;                //!< PNG, JPEG or BMP file
+   std::optional<int> layer;         //!< the material layer to change instead of adding one
+   bool remove = false;              //!< with layer: take the image off (and the layer, unless it is the base)
+   std::optional<int> projection;    //!< ImageMapping::projection; a new layer lies on the surface
+   std::optional<bool> repeat;       //!< tile the image; a new layer does not
+   std::optional<int> surface_part;  //!< the part of the surface it lies on (one side of a Box map, one limb); -1 for every part
+   std::optional<float> width;       //!< mm
+   std::optional<glm::vec2> at;      //!< mm across and up the surface from the part's middle
+   std::optional<float> angle_degrees;
+   std::optional<float> opacity;
 };
 
 /// \brief what isoform_cli surface-map sets on a part's Surface Map; values left out stay as they are.
@@ -44,6 +55,13 @@ struct SurfaceMapRequest
    std::optional<bool> reversed;            //!< the fixed part's rows go round the other way
    std::optional<float> seam_turn_degrees;  //!< how far the fixed part's seam is turned
    bool clear_fixes = false;                //!< drop all part fixes first
+   std::optional<glm::vec3> gizmo_position;  //!< mm, in the part's space
+   std::optional<glm::vec3> gizmo_rotation;  //!< degrees, X then Y then Z
+   std::optional<glm::vec3> gizmo_size;      //!< mm
+   std::optional<float> bend_degrees;        //!< along_curve: how far the axis bends over the gizmo's height
+   std::optional<glm::vec3> start_at;        //!< a point on the part: its surface part's rows start at the end nearest it
+   std::optional<glm::vec3> seam_at;         //!< a point on the part: its surface part's seam is turned onto it
+   std::vector<glm::vec3> probe;             //!< points on the part whose surface coordinates are listed
 };
 
 /// \brief what isoform_cli export-asset --auto-unwrap asks for.

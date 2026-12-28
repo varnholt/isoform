@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- Agents reach more of the surface tools. The CLI and the MCP server can now
+  move, resize, swap and remove a decal (`edit_decal`), lay an image out in
+  space with repeat, place the Surface Map gizmo by hand, do what the Fix
+  surface tool's click and seam drag do at a point, and tell which surface
+  part lies under a point. `export_asset` takes the retopology options.
+
 ## 0.6.2
 
 ### Features

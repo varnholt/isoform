@@ -26,18 +26,23 @@ Tools:
 - `render_scene` with `cost` draws the render cost heat map and lists each part's share of the graphics card's time.
 - `render_scene` with `checker` draws the surface checker: how patterns and textures lie on each shape.
 - `set_surface_map` - adds or changes a part's Surface Map (from shape, planar, box, cylinder, sphere, along curve,
-  along skeleton limb; tile, offset, rotation), its gizmo fitted around the part, and its fixes per part (rows start
-  at the other end, go round the other way, seam turned).
-- `get_surface_map` - reads a part's Surface Map and its part fixes.
+  along skeleton limb, box by surface; tile, offset, rotation), its gizmo fitted around the part or placed by hand
+  (position, rotation, size, curve bend), and its fixes per part (rows start at the other end, go round the other
+  way, seam turned). `start_at` and `seam_at` do what the Fix surface tool's click and seam drag do at a point.
+- `get_surface_map` - reads a part's Surface Map and its part fixes; with `points` it tells which surface part lies
+  under each point and where on it (along, around), the numbers `fix_part` and decals take.
 - `add_decal` - puts a picture on a part like a sticker (a non-repeating image laid out by its surface coordinates),
-  on every part of the surface or one side of a Box map or one limb of a Skeleton.
+  on every part of the surface or one side of a Box map or one limb of a Skeleton; `projection` and `repeat` lay it
+  out in space instead, like the editor's image texture.
+- `edit_decal` - moves, resizes, turns, swaps or removes a decal or image texture already on a part.
 - `set_editor_shading` - switches the editor's viewport between lit, MatCap, the render cost heat map and the surface checker, like the
   shading list in its toolbar. The editor reads it when it starts, so close the editor first.
 - `set_editor_appearance` - sets the editor's theme (dark, light, follow system), interface size and accent colour,
   like View > Appearance. The editor reads it when it starts, so close the editor first.
 - `export_asset` - exports one part as a textured game asset (GLB or OBJ): retopologized mesh, UV charts and baked
   colour, normal, occlusion / roughness / metallic and curvature maps; `auto_unwrap` lays the charts out like a hand
-  unwrap (with `padding`, `mirror_uvs` and a `uv_layout_path` picture of the charts).
+  unwrap (with `padding`, `mirror_uvs` and a `uv_layout_path` picture of the charts); it takes the retopology
+  options of `retopologize_part` (method, budget, error, ...).
 - `export_mesh` - exports the scene's surface as a triangle mesh in mm: STL, or a format a compiled plugin adds.
 - `list_plugins` - lists the compiled plugins, whether each loaded (and why not) and the export formats they add.
 - `retopologize_part` - runs the Retopology panel (Quad Remesh by default) on a part or group and writes the
