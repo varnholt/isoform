@@ -27,7 +27,7 @@ enum class RetopologyMethod
 struct RetopologyOptions
 {
    RetopologyMethod method = RetopologyMethod::QuadRemesh;
-   int segments = 32;
+   int segments = 0;  //!< segments around each round profile part; 0 picks them from its size and the quad size
    float deviation = 0.25f;
    float cell_size = 0.5f;
    size_t budget = 8000;

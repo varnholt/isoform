@@ -209,15 +209,18 @@ Contour makeContour(const std::vector<glm::vec3>& points)
 }  // namespace
 
 // Match the raised tips and smooth intersection on the D-pad. Use the
-// same number of vertices on each inset so the rim is a continuous strip.
-PolygonMesh deckCross()
+// same number of vertices on each inset so the rim is a continuous strip. A coarse pad (few quads to spend)
+// takes one step along each arm, two around each corner and a single rounded step to the top.
+PolygonMesh deckCross(bool coarse)
 {
    Builder b;
-   auto previous = crossCap(b, 22.1f, 8.7f, 0.9f, -4.6f, true, true, 2, 4);
+   const int steps = coarse ? 1 : 2, arc = coarse ? 2 : 4;
+   const auto insets = coarse ? std::vector<float>{0.f, 0.8f} : std::vector<float>{0.f, 0.1f, 0.4f, 0.8f};
+   auto previous = crossCap(b, 22.1f, 8.7f, 0.9f, -4.6f, true, true, steps, arc);
    const auto start = b.mesh.positions.size();
-   for (float inset : {0.f, 0.1f, 0.4f, 0.8f})
+   for (float inset : insets)
    {
-      auto rim = crossCap(b, 22.1f - 2 * inset, 8.7f - 2 * inset, 0.9f - inset, 0, false, inset == 0.8f, 2, 4);
+      auto rim = crossCap(b, 22.1f - 2 * inset, 8.7f - 2 * inset, 0.9f - inset, 0, false, inset == insets.back(), steps, arc);
       b.bridge(previous, rim);
       previous = std::move(rim);
       float blend = std::sqrt(0.9f) - std::sqrt(inset);
@@ -235,9 +238,11 @@ PolygonMesh deckCross()
 }
 
 // A single central quad, four strips and rounded corner patches. Capsules
-// share the two centres on each end and omit the zero-length strips.
-std::expected<PolygonMesh, std::string> roundedPanel(P size, float radius, float bottom, float top, float bevel)
+// share the two centres on each end and omit the zero-length strips. A coarse panel (a small part, few
+// segments) turns each corner in two steps and each bevel in one.
+std::expected<PolygonMesh, std::string> roundedPanel(P size, float radius, float bottom, float top, float bevel, bool coarse)
 {
+   const int arc = coarse ? 2 : 4, bevel_steps = coarse ? 1 : 2;
    const P extent = size * 0.5f - radius;
    if (extent.x <= 0 || extent.y < 0 || bevel < 0 || bevel >= radius || top - bottom <= 2 * bevel)
    {
@@ -253,13 +258,13 @@ std::expected<PolygonMesh, std::string> roundedPanel(P size, float radius, float
       Id arcs[4][5]{};
       for (int i = 0; i < 4; i++)
       {
-         for (int j = 0; j <= 4; j++)
+         for (int j = 0; j <= arc; j++)
          {
-            if (capsule && j == 4 && i % 2 == 1)
+            if (capsule && j == arc && i % 2 == 1)
             {
                continue;
             }
-            const float a = quarter * (i + j / 4.f);
+            const float a = quarter * (i + static_cast<float>(j) / arc);
             arcs[i][j] = b.point(centres[i] + r * P(std::cos(a), std::sin(a)), z);
             row.push_back(arcs[i][j]);
          }
@@ -295,13 +300,13 @@ std::expected<PolygonMesh, std::string> roundedPanel(P size, float radius, float
          int next = (i + 1) % 4;
          if (c[i] == c[next])
          {
-            arcs[i][4] = arcs[next][0];
+            arcs[i][arc] = arcs[next][0];
          }
          else
          {
-            face(c[i], arcs[i][4], arcs[next][0], c[next]);
+            face(c[i], arcs[i][arc], arcs[next][0], c[next]);
          }
-         for (int j : {0, 2})
+         for (int j = 0; j < arc; j += 2)
          {
             face(c[i], arcs[i][j], arcs[i][j + 1], arcs[i][j + 2]);
          }
@@ -313,15 +318,15 @@ std::expected<PolygonMesh, std::string> roundedPanel(P size, float radius, float
       layer(radius, top, true, false);
       return std::move(b.mesh);
    }
-   for (int i = 0; i <= 2; ++i)
+   for (int i = 0; i <= bevel_steps; ++i)
    {
-      float a = quarter * i / 2;
+      const float a = quarter * static_cast<float>(i) / bevel_steps;
       layer(radius - bevel + bevel * std::sin(a), bottom + bevel * (1 - std::cos(a)), i == 0, true);
    }
-   for (int i = 0; i <= 2; ++i)
+   for (int i = 0; i <= bevel_steps; ++i)
    {
-      float a = quarter * i / 2;
-      layer(radius - bevel + bevel * std::cos(a), top - bevel + bevel * std::sin(a), i == 2, false);
+      const float a = quarter * static_cast<float>(i) / bevel_steps;
+      layer(radius - bevel + bevel * std::cos(a), top - bevel + bevel * std::sin(a), i == bevel_steps, false);
    }
    return std::move(b.mesh);
 }

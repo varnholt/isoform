@@ -36,7 +36,7 @@ private:
    std::string _status;
    int _id = -1, _revision = -1, _generation = -1;
    RetopologyMethod _method = RetopologyMethod::QuadRemesh;
-   int _segments = 32;
+   int _segments = 0;  // 0: by size
    float _deviation = 0.25f;
    int _budget = 8000, _passes = 2;
    bool _pieces = true, _weld = false, _combine = false;  //!< one mesh per object by default, as a game asset wants

@@ -101,7 +101,6 @@ struct Builder
 {
    int segments;
    PolygonMesh mesh;
-   bool grid_caps = false;
 
    Ring ring(Point p)
    {
@@ -124,25 +123,11 @@ struct Builder
       }
    }
 
-   // Map concentric squares to circles. Boundary indices reuse the exact
-   // positions of the outer ring so the cap needs no welding or pole fan.
-   void cap(const Ring& rim, Point edge, float centre, bool bottom, bool curved = false)
+   // Map concentric squares to circles: a small quad grid inside the rim, as an artist closes a button top, never
+   // strips from one side to the other. Boundary indices reuse the exact positions of the outer ring so the cap
+   // needs no welding or pole fan.
+   void cap(const Ring& rim, Point edge, float centre, bool bottom)
    {
-      if (!curved && !grid_caps && (centre == edge.y))
-      {
-         // Zip opposite sides of a flat rim into parallel strips, with
-         // no centre vertices or pole. Keep curved caps on a sewn grid.
-         for (int i = 0; i < segments / 2 - 1; ++i)
-         {
-            PolygonFace f{{rim[i], rim[i + 1], rim[segments - 2 - i], rim[segments - 1 - i]}};
-            if (bottom)
-            {
-               std::swap(f.corners[1], f.corners[3]);
-            }
-            mesh.faces.push_back(f);
-         }
-         return;
-      }
       const int n = segments / 4;
       std::vector<uint32_t> grid((n + 1) * (n + 1));
       auto at = [&](int i, int j) -> uint32_t& { return grid[j * (n + 1) + i]; };
@@ -288,13 +273,15 @@ PolygonMesh buttonCluster(int segments)
       auto last = b.ring({4.37f, -3.6f});
       b.cap(last, {4.37f, -3.6f}, -3.6f, true);
       const auto crown = b.mesh.positions.size();
-      for (float r : {4.37f, 4.32f, 4.17f, 3.92f, 3.47f})
+      // The rounded crown edge: five rings, or two when the buttons are drawn with the fewest segments.
+      const auto crown_rings = segments <= 8 ? std::vector<float>{4.37f, 3.47f} : std::vector<float>{4.37f, 4.32f, 4.17f, 3.92f, 3.47f};
+      for (float r : crown_rings)
       {
          auto next = b.ring({r, 0});
          b.bridge(last, next);
          last = std::move(next);
       }
-      b.cap(last, {3.47f, 0}, 0, false, true);
+      b.cap(last, {3.47f, 0}, 0, false);
       for (size_t i = begin; i < b.mesh.positions.size(); ++i)
       {
          auto& p = b.mesh.positions[i];
@@ -453,15 +440,134 @@ std::expected<std::vector<Point>, std::string> profile(const SceneObject& o)
    }
    return chain;
 }
+
+float widest(const std::vector<Point>& path)
+{
+   return std::ranges::max(path, {}, [](Point p) { return p.x; }).x;
+}
+
+/// \brief drops the profile points that lie closer to the line through their neighbours than the rings' own chord
+/// error, so the profile is as fine as the rings and no finer: a small part gets few rings. Keeps the points on the
+/// axis and the cap rims.
+std::vector<Point> simplified(const std::vector<Point>& path, int segments)
+{
+   const float tolerance = widest(path) * (1 - std::cos(std::numbers::pi_v<float> / static_cast<float>(segments)));
+   std::vector<bool> keep(path.size(), false);
+   keep.front() = keep[1] = keep[path.size() - 2] = keep.back() = true;
+   auto split = [&](auto&& self, size_t first, size_t last) -> void
+   {
+      float farthest = 0;
+      size_t at = first;
+      const Point along = path[last] - path[first];
+      const float length = glm::length(along);
+      for (size_t i = first + 1; i < last; ++i)
+      {
+         const Point offset = path[i] - path[first];
+         const float distance = length > 0 ? std::abs(along.x * offset.y - along.y * offset.x) / length : glm::length(offset);
+         if (distance > farthest)
+         {
+            farthest = distance;
+            at = i;
+         }
+      }
+      if (farthest > tolerance)
+      {
+         keep[at] = true;
+         self(self, first, at);
+         self(self, at, last);
+      }
+   };
+   split(split, 1, path.size() - 2);
+   std::vector<Point> result;
+   for (size_t i = 0; i < path.size(); ++i)
+   {
+      if (keep[i])
+      {
+         result.push_back(path[i]);
+      }
+   }
+   return result;
+}
 }  // namespace
 
-std::expected<PolygonMesh, std::string> revolveMesh(const SceneObject& object, int segments, bool grid_caps)
+std::optional<float> profileRadius(const SceneObject& part)
+{
+   const auto& values = part.shape.values;
+   const auto& type = part.shape.type_id;
+   if (part.kind == SceneObject::Kind::Group)
+   {
+      return std::nullopt;  // a bored plate: its bores are not known here
+   }
+   if (part.modifiers.empty())
+   {
+      // The corner radii of the rounded panels in profileMesh.
+      static const std::map<std::string, float, std::less<>> panels{
+         {"steam_deck_led", 0.55f},
+         {"steam_deck_dpad", 11.05f},
+         {"steam_deck_abxy", 4.37f},
+         {"steam_deck_glass", 3.95f},
+         {"steam_deck_display", 1.2f},
+         {"steam_deck_trackpad", 3.2f},
+         {"steam_deck_pill_small", 1.7f},
+         {"steam_deck_pill_wide", 3.2f}
+      };
+      if (const auto panel = panels.find(type); panel != panels.end())
+      {
+         return panel->second;
+      }
+      if (((type == "sphere") || (type == "capsule")) && !values.empty())
+      {
+         return values[0].x;
+      }
+      if ((type == "chamfer_box") && (values.size() >= 4) && (values[3].x > 0))
+      {
+         return values[3].x;
+      }
+      if ((type == "torus") && (values.size() >= 2))
+      {
+         return values[0].x + values[1].x;
+      }
+   }
+   if ((part.modifiers.size() == 1) && (part.modifiers.front().type_id == "extrude"))
+   {
+      if ((type == "circle") && !values.empty())
+      {
+         return values[0].x;
+      }
+      if ((type == "rectangle") && (values.size() >= 2) && (values[1].x > 0))
+      {
+         return values[1].x;
+      }
+      return std::nullopt;
+   }
+   if (auto path = profile(part))
+   {
+      return widest(*path);
+   }
+   return std::nullopt;
+}
+
+int segmentsForSize(float radius, float quad_size)
+{
+   // Rim edges about one quad long. The rim then strays from the true circle by at most an eighth of a quad
+   // (radius * (1 - cos(pi / n)) with n >= 2 pi radius / quad_size), so the outline reads as round.
+   constexpr int fewest = 8, most = 96;
+   if (!(radius > 0) || !(quad_size > 0))
+   {
+      return fewest;
+   }
+   const float around = std::numbers::pi_v<float> * 2 * radius / quad_size;
+   const int rounded_up = static_cast<int>(std::ceil(std::min(around, static_cast<float>(most)) / 8)) * 8;
+   return std::clamp(rounded_up, fewest, most);
+}
+
+std::expected<PolygonMesh, std::string> revolveMesh(const SceneObject& object, int segments)
 {
    if (segments < 8 || segments > 512 || segments % 8)
    {
       return std::unexpected("Segments must be a multiple of eight from 8 to 512");
    }
-   Builder b{segments, {}, grid_caps};
+   Builder b{segments, {}};
    const auto& s = object.shape;
    if (s.type_id == "torus" && object.modifiers.empty() && s.values.size() >= 2)
    {
@@ -489,7 +595,7 @@ std::expected<PolygonMesh, std::string> revolveMesh(const SceneObject& object, i
       {
          return std::unexpected(path.error());
       }
-      const auto& p = *path;
+      const auto p = simplified(*path, segments);
       auto last = b.ring(p[1]);
       b.cap(last, p[1], p.front().y, true);
       for (size_t i = 2; i + 1 < p.size(); i++)
@@ -508,7 +614,7 @@ std::expected<PolygonMesh, std::string> revolveMesh(const SceneObject& object, i
    return std::move(b.mesh);
 }
 
-std::expected<PolygonMesh, std::string> profileMesh(const SceneObject& part, int segments, bool grid_caps)
+std::expected<PolygonMesh, std::string> profileMesh(const SceneObject& part, int segments)
 {
    if (segments < 8 || segments > 512 || segments % 8)
    {
@@ -524,9 +630,7 @@ std::expected<PolygonMesh, std::string> profileMesh(const SceneObject& part, int
    {
       if ((type == "box" && values.size() >= 3) || (type == "chamfer_box" && values.size() >= 4))
       {
-         return boxPatches(
-            {values[1].x, values[0].x, values[2].x}, type == "box" ? 0.f : values[3].x, values[2].x / 2, std::max(1, segments / 16)
-         );
+         return boxPatches({values[1].x, values[0].x, values[2].x}, type == "box" ? 0.f : values[3].x, values[2].x / 2, segments / 8);
       }
       if (type == "sphere" && values.size() >= 3 && values[1].x == 0)
       {
@@ -554,7 +658,7 @@ std::expected<PolygonMesh, std::string> profileMesh(const SceneObject& part, int
             }
             if (values[1].x > args[1].x && args[1].x >= 0 && args[1].x < h / 2 && size.x > 2 * values[1].x && size.y >= 2 * values[1].x)
             {
-               return roundedPanel(size, values[1].x, z, z + h, args[1].x);
+               return roundedPanel(size, values[1].x, z, z + h, args[1].x, segments <= 8);
             }
          }
          if (type == "circle" && !values.empty() && args[1].x == 0)
@@ -562,7 +666,7 @@ std::expected<PolygonMesh, std::string> profileMesh(const SceneObject& part, int
             SceneObject cylinder;
             cylinder.shape.type_id = "cylinder";
             cylinder.shape.values = {values[0], args[0]};
-            auto result = revolveMesh(cylinder, segments, grid_caps);
+            auto result = revolveMesh(cylinder, segments);
             if (result)
             {
                for (auto& p : result->positions)
@@ -578,17 +682,18 @@ std::expected<PolygonMesh, std::string> profileMesh(const SceneObject& part, int
    // Match the rounded extrusion dimensions in library/primitives/steam_deck_*.glsl.
    if (part.modifiers.empty())
    {
+      const bool coarse = segments <= 8;
       if (type == "steam_deck_abxy")
       {
          return buttonCluster(std::min(segments, 24));
       }
       if (type == "steam_deck_dpad")
       {
-         return deckCross();
+         return deckCross(coarse);
       }
       if (type == "steam_deck_led")
       {
-         auto panel = roundedPanel({1.75f, 1.5f}, 0.55f, -0.2f, 0.12f, 0.02f);
+         auto panel = roundedPanel({1.75f, 1.5f}, 0.55f, -0.2f, 0.12f, 0.02f, coarse);
          if (panel)
          {
             for (auto& p : panel->positions)
@@ -600,26 +705,26 @@ std::expected<PolygonMesh, std::string> profileMesh(const SceneObject& part, int
       }
       if (type == "steam_deck_glass")
       {
-         return roundedPanel({173.8f, 106.7f}, 3.95f, -1, 0, 0.15f);
+         return roundedPanel({173.8f, 106.7f}, 3.95f, -1, 0, 0.15f, coarse);
       }
       if (type == "steam_deck_display")
       {
-         return roundedPanel({151.7f, 95.2f}, 1.2f, -0.2f, 0.05f, 0.02f);
+         return roundedPanel({151.7f, 95.2f}, 1.2f, -0.2f, 0.05f, 0.02f, coarse);
       }
       if (type == "steam_deck_trackpad")
       {
-         return roundedPanel({32.3f, 32.3f}, 3.2f, -1, 0.8f, 0.22f);
+         return roundedPanel({32.3f, 32.3f}, 3.2f, -1, 0.8f, 0.22f, coarse);
       }
       if (type == "steam_deck_pill_small")
       {
-         return roundedPanel({8.6f, 3.4f}, 1.7f, -3.5f, 1.24f, 0.35f);
+         return roundedPanel({8.6f, 3.4f}, 1.7f, -3.5f, 1.24f, 0.35f, coarse);
       }
       if (type == "steam_deck_pill_wide")
       {
-         return roundedPanel({16.04f, 6.4f}, 3.2f, -1.5f, 0.40f, 0.15f);
+         return roundedPanel({16.04f, 6.4f}, 3.2f, -1.5f, 0.40f, 0.15f, coarse);
       }
    }
-   return revolveMesh(part, segments, grid_caps);
+   return revolveMesh(part, segments);
 }
 
 std::expected<size_t, std::string>
