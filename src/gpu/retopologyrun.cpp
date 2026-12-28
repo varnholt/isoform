@@ -5,6 +5,7 @@
 #include <numeric>
 #include <optional>
 #include <set>
+#include "core/fastenermesh.h"
 #include "core/quadremesh.h"
 #include "core/revolvemesh.h"
 #include "core/samplingregion.h"
@@ -324,9 +325,8 @@ std::expected<RetopologyJob, std::string> preparePieces(
       auto exact = untouched[i] ? profileInWorld(scene, lead, segments) : std::nullopt;
       const auto& type = lead.shape.type_id;
       const bool revolved = (lead.modifiers.size() == 1) && (lead.modifiers.front().type_id == "revolve");
-      const bool turned =
-         revolved ||
-         (lead.modifiers.empty() && ((type == "cylinder") || (type == "chamfer_cyl") || (type == "cone") || (type == "steam_deck_stick")));
+      const bool turned = revolved || (lead.modifiers.empty() && ((type == "cylinder") || (type == "chamfer_cyl") || (type == "cone") ||
+                                                                  (type == "steam_deck_stick") || isFastener(type)));
       if (exact && turned)
       {
          used += exact->runtimeTriangles();

@@ -67,6 +67,10 @@ add_library(
     filepaths.h
     meshmetrics.h
     extrudemesh.cpp
+    fastenermesh.cpp
+    fastenermesh.h
+    metricsizes.cpp
+    metricsizes.h
     extrudemesh.h
     revolvemesh.cpp
     revolvemesh.h
