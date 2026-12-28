@@ -35,9 +35,20 @@ feet (cylinders and rounded cylinders) that no cut touches use their exact
 rings; a thin panel the quads cannot close uses its exact outline. The budget
 is shared by surface area, with a floor so small parts stay round.
 
-Round parts such as buttons and feet keep their exact rings, and their flat
-tops are closed with a small quad grid, as a modeller would build them, not
-with long strips from one side to the other.
+Round parts such as buttons, feet and sticks keep their exact rings, and their
+flat tops are closed with a small quad grid, as a modeller would build them, not
+with long strips from one side to the other. This holds with and without
+Separate pieces.
+
+How many segments a round part gets follows its size and the budget. Each
+ring is made of edges about as long as the quads of the rest of the model, so
+a big knob looks as round as the case around it, and its outline strays from
+the true circle by at most an eighth of a quad. A part smaller than a quad,
+such as a status light, gets the fewest segments (eight) and only a few quads.
+Along the profile, a ring is kept only where the outline bends more than the
+rings can show. If the round parts would take too much of the budget, their
+quads grow until they fit. Profile segments (`--segments` on the command line)
+fixes one count for every round part instead; 0, the default, picks it by size.
 
 ![Button tops as strips and as a quad grid](images/retopology/grid_caps_gameboy_buttons.png)
 

@@ -108,11 +108,12 @@ const char* const usage_text = R"(usage:
     first, --lift mm off the surface. Each copy stands on the surface and turns along the stroke (--keep-rotation keeps
     the part's own turn). The copies go into a new group; --subtract carves them out.
   isoform_cli retopology <scene> --part <id> --out <file.obj> [--method fast|shape|adaptive|quads] [--resolution 0.5]
-      [--budget 8000] [--segments 32] [--error 0.25] [--crease 40] [--passes 2] [--pieces] [--weld] [--json]
+      [--budget 8000] [--segments 0] [--error 0.25] [--crease 40] [--passes 2] [--pieces] [--weld] [--json]
     Runs the Retopology panel on a part or group and writes its polygons (sampled surface first, then profile parts).
     --pieces (with --method quads) keeps the parts a group unites as separate pieces, each its own OBJ object.
     --weld does the same, then joins overlapping pieces into one mesh with a strip of quads along each seam.
     --resolution is the cell size, --error the local error in mm, --budget the runtime triangle ceiling.
+    --segments fixes the segment count of round profile parts (8 to 96); 0, the default, picks it from each part's size.
   isoform_cli export-asset <scene> --part <id> --out <file.glb|file.obj> [retopology options] [--texture-size 1024] [--json]
     Retopologizes the part like the retopology command, unwraps it into non-overlapping UV charts and bakes
     --texture-size maps from the part's field: colour (with sculpt paint), normal, occlusion / roughness / metallic
@@ -281,7 +282,8 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
          }
          else if (argument == "--segments")
          {
-            options.segments = std::clamp(std::atoi(value.c_str()) / 8 * 8, 8, 96);
+            const int segments = std::atoi(value.c_str());
+            options.segments = segments > 0 ? std::clamp(segments / 8 * 8, 8, 96) : 0;
          }
          else if (argument == "--error")
          {

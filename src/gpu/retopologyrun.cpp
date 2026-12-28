@@ -29,9 +29,9 @@ void addNote(RetopologyResult& result, const std::string& sentence)
 
 /// \brief returns the exact quad mesh of a part built from a profile (a cylinder, a revolved or extruded
 /// outline), placed in the world, or nothing for other parts.
-std::optional<PolygonMesh> profileInWorld(const Scene& scene, const SceneObject& part, int segments, bool grid_caps = false)
+std::optional<PolygonMesh> profileInWorld(const Scene& scene, const SceneObject& part, int segments)
 {
-   auto mesh = profileMesh(part, segments, grid_caps);
+   auto mesh = profileMesh(part, segments);
    if (!mesh)
    {
       return std::nullopt;
@@ -54,6 +54,40 @@ std::optional<PolygonMesh> profileInWorld(const Scene& scene, const SceneObject&
       }
    }
    return std::move(*mesh);
+}
+
+double surfaceArea(const Mesh& mesh)
+{
+   double area = 0;
+   for (size_t t = 0; t < mesh.triangleCount(); ++t)
+   {
+      const auto* v = mesh.indices.data() + 3 * t;
+      area += 0.5 * glm::length(glm::cross(mesh.positions[v[1]] - mesh.positions[v[0]], mesh.positions[v[2]] - mesh.positions[v[0]]));
+   }
+   return area;
+}
+
+/// \brief a segment count that is valid for every profile part, to find out whether a part has a profile mesh.
+constexpr int probe_segments = 16;
+
+/// \brief returns the edge length of a quad when `budget` runtime triangles (two per quad) cover `area`.
+float quadSize(double area, size_t budget)
+{
+   return static_cast<float>(std::sqrt(area / static_cast<double>(std::max<size_t>(budget / 2, 1))));
+}
+
+/// \brief returns the segment count of a profile part: `fixed` if set, otherwise as many as make its rim out of edges
+/// about `quad_size` long in the world, so it looks as round as the rest of the model and a small part stays light.
+int segmentsOf(const Scene& scene, const SceneObject& part, float quad_size, int fixed)
+{
+   if (fixed > 0)
+   {
+      return fixed;
+   }
+   const auto radius = profileRadius(part);
+   const glm::mat3 world(scene.worldMatrix(part.id));
+   const float scale = std::max({glm::length(world[0]), glm::length(world[1]), glm::length(world[2])});
+   return segmentsForSize(radius ? *radius * scale : 0.f, quad_size);
 }
 
 /// \brief one separate piece: the child that leads it and every object to keep visible when sampling it alone.
@@ -228,7 +262,7 @@ bool isUntouchedProfile(
 {
    constexpr double same_volume = 0.005;
    const auto* lead = scene.find(piece.lead);
-   if (piece.blended || (lead->kind != SceneObject::Kind::Shape) || !profileInWorld(scene, *lead, options.segments))
+   if (piece.blended || (lead->kind != SceneObject::Kind::Shape) || !profileInWorld(scene, *lead, probe_segments))
    {
       return false;
    }
@@ -270,28 +304,41 @@ std::expected<RetopologyJob, std::string> preparePieces(
       untouched.push_back(isUntouchedProfile(scene, library, id, piece, **surface, options, sampler));
       job.pieces.push_back({piece.lead, std::move((*surface)->grid), std::move((*surface)->mesh)});
    }
-   // Turned parts (buttons, feet, hinges) take their exact rings: what an artist would model, with a quad grid on
+   // Turned parts (buttons, feet, hinges, sticks) take their exact rings: what an artist would model, with a quad grid on
    // their flat ends. Other profile parts (extruded panels) keep theirs for when the remesher cannot close them, as
-   // on a plate thinner than its quads; otherwise the remesher's quads are cleaner. Sixteen segments keep a small
-   // turned part round. If the turned parts would take more than half of the budget, they are remeshed too.
-   constexpr int turned_segments = 16;
+   // on a plate thinner than its quads; otherwise the remesher's quads are cleaner. Each part's rings have edges
+   // about as long as the quads of the whole group, so a big knob is round and a small light stays a few quads.
+   // If the turned parts would take more than half of the budget, they are remeshed too.
+   double area = 0;
+   for (const auto& piece : job.pieces)
+   {
+      area += surfaceArea(piece.source);
+   }
+   const float quad_size = quadSize(area, options.budget);
    size_t used = 0;
+   int most = 0;
    for (size_t i = 0; i < job.pieces.size(); ++i)
    {
       const auto& lead = *scene.find(job.pieces[i].id);
-      auto exact = untouched[i] ? profileInWorld(scene, lead, turned_segments, true) : std::nullopt;
-      const bool turned = lead.modifiers.empty() && ((lead.shape.type_id == "cylinder") || (lead.shape.type_id == "chamfer_cyl"));
+      const int segments = segmentsOf(scene, lead, quad_size, options.segments);
+      auto exact = untouched[i] ? profileInWorld(scene, lead, segments) : std::nullopt;
+      const auto& type = lead.shape.type_id;
+      const bool revolved = (lead.modifiers.size() == 1) && (lead.modifiers.front().type_id == "revolve");
+      const bool turned =
+         revolved ||
+         (lead.modifiers.empty() && ((type == "cylinder") || (type == "chamfer_cyl") || (type == "cone") || (type == "steam_deck_stick")));
       if (exact && turned)
       {
          used += exact->runtimeTriangles();
          job.pieces[i].exact = std::move(exact);
+         most = std::max(most, segments);
       }
       else
       {
          job.pieces[i].fallback = std::move(exact);
       }
    }
-   job.result.segments = turned_segments;
+   job.result.segments = most;
    if (used > options.budget / 2)
    {
       for (auto& piece : job.pieces)
@@ -309,17 +356,6 @@ std::expected<RetopologyJob, std::string> preparePieces(
       return std::unexpected("No surface sampled. Try a smaller cell size.");
    }
    return job;
-}
-
-double surfaceArea(const Mesh& mesh)
-{
-   double area = 0;
-   for (size_t t = 0; t < mesh.triangleCount(); ++t)
-   {
-      const auto* v = mesh.indices.data() + 3 * t;
-      area += 0.5 * glm::length(glm::cross(mesh.positions[v[1]] - mesh.positions[v[0]], mesh.positions[v[2]] - mesh.positions[v[0]]));
-   }
-   return area;
 }
 
 /// \brief shares the budget among the pieces by surface area, so quads are about the same size on all of them,
@@ -416,9 +452,10 @@ std::expected<std::variant<RetopologyJob, RetopologyResult>, std::string> prepar
    const auto budget = options.budget;
    size_t reserved = 0;
    std::optional<Scene> residual;
+   bool sampled = true;
+   std::vector<std::pair<int, int>> profile_parts;  // the id each profile part is exported as, and the object it is built from
    if (options.method != RetopologyMethod::Fast)
    {
-      initial.segments = options.segments;
       // Split only hard unions. Keep Boolean cutters and deformed groups
       // together so a procedural replacement cannot fill a cut.
       auto collect = [&](auto&& self, SceneObject& part) -> bool
@@ -450,36 +487,99 @@ std::expected<std::variant<RetopologyJob, RetopologyResult>, std::string> prepar
          {
             return true;
          }
-         auto mesh = profileInWorld(scene, part, initial.segments);
-         if (!mesh)
+         if (!profileInWorld(scene, part, probe_segments))
          {
             return true;
          }
-         initial.profiles.emplace_back(group ? part.children.front().id : part.id, std::move(*mesh));
+         profile_parts.emplace_back(group ? part.children.front().id : part.id, part.id);
          return false;
       };
-      bool sampled = true;
+      residual.emplace(scene);
+      bool transformed = false;
+      for (auto* parent = residual->parentOf(id); parent; parent = residual->parentOf(parent->id))
+      {
+         transformed |= !parent->modifiers.empty();
+      }
+      sampled = transformed || collect(collect, *residual->find(id));
+      if (profile_parts.empty())
+      {
+         residual.reset();
+      }
+   }
+   sampled |= profile_parts.empty();
+   Mesh source;
+   std::optional<DistanceGrid> grid;
+   if (sampled)
+   {
+      auto code = generateObjectCode(residual ? *residual : scene, library, id);
+      if (!code.errors.empty())
+      {
+         return std::unexpected(code.errors.front());
+      }
+      std::string error;
+      if (!bounds)
+      {
+         bounds = sampler.findBounds(code, surfaceSearchBox(scene), error);
+      }
+      if (!bounds)
+      {
+         return std::unexpected(error.empty() ? "No surface found." : error);
+      }
+      grid = gridWithinSamples(*bounds, options.cell_size, max_samples);
+      if (grid->cell_size > options.cell_size)
+      {
+         char sizes[96];
+         std::snprintf(
+            sizes, sizeof(sizes), "The selection is too big for %.2f mm cells; used %.2f mm.", options.cell_size, grid->cell_size
+         );
+         addNote(initial, sizes);
+      }
+      if (!sampler.mesh(code, *grid, source, error))
+      {
+         return std::unexpected(error);
+      }
+      if (source.indices.empty())
+      {
+         return std::unexpected("No surface sampled. Try a smaller cell size.");
+      }
+   }
+   if (!profile_parts.empty())
+   {
+      // Each profile part's rings get edges about as long as the quads of the whole selection. Leave room for the
+      // sampled surface when reducing an assembly: while the parts take more than their share, the quads grow.
+      double area = sampled ? surfaceArea(source) : 0.0;
+      for (const auto& [part_id, shape_id] : profile_parts)
+      {
+         area += surfaceArea(profileInWorld(scene, *scene.find(shape_id), probe_segments)->triangulate());
+      }
+      float quad_size = quadSize(area, budget);
+      int fixed = options.segments;
       for (;;)
       {
-         residual.emplace(scene);
          initial.profiles.clear();
-         bool transformed = false;
-         for (auto* parent = residual->parentOf(id); parent; parent = residual->parentOf(parent->id))
-         {
-            transformed |= !parent->modifiers.empty();
-         }
-         sampled = transformed || collect(collect, *residual->find(id));
+         initial.segments = 0;
          reserved = 0;
-         for (const auto& part : initial.profiles)
+         for (const auto& [part_id, shape_id] : profile_parts)
          {
-            reserved += part.second.runtimeTriangles();
+            const auto& part = *scene.find(shape_id);
+            const int segments = segmentsOf(scene, part, quad_size, fixed);
+            auto mesh = profileInWorld(scene, part, segments);
+            reserved += mesh->runtimeTriangles();
+            initial.profiles.emplace_back(part_id, std::move(*mesh));
+            initial.segments = std::max(initial.segments, segments);
          }
-         // Leave room for the sampled surface when reducing an assembly.
-         if (initial.segments <= 8 || reserved <= (sampled ? budget * 2 / 5 : budget))
+         if ((initial.segments <= 8) || (reserved <= (sampled ? budget * 2 / 5 : budget)))
          {
             break;
          }
-         initial.segments -= 8;
+         if (fixed > 0)
+         {
+            fixed -= 8;
+         }
+         else
+         {
+            quad_size *= 1.25f;
+         }
       }
       // At very low budgets the fixed bevels and caps alone can exceed
       // the limit. Keep the parts separate and reduce their triangulations.
@@ -511,51 +611,17 @@ std::expected<std::variant<RetopologyJob, RetopologyResult>, std::string> prepar
       {
          return std::unexpected("Budget too small to keep all parts closed. Increase the triangle budget.");
       }
-      if (initial.profiles.empty())
-      {
-         residual.reset();
-      }
-      if (!sampled && !initial.profiles.empty())
+      if (!sampled)
       {
          initial.combine({});
          return initial;
       }
    }
-   auto code = generateObjectCode(residual ? *residual : scene, library, id);
-   if (!code.errors.empty())
-   {
-      return std::unexpected(code.errors.front());
-   }
-   std::string error;
-   if (!bounds)
-   {
-      bounds = sampler.findBounds(code, surfaceSearchBox(scene), error);
-   }
-   if (!bounds)
-   {
-      return std::unexpected(error.empty() ? "No surface found." : error);
-   }
-   auto grid = gridWithinSamples(*bounds, options.cell_size, max_samples);
-   if (grid.cell_size > options.cell_size)
-   {
-      char sizes[96];
-      std::snprintf(sizes, sizeof(sizes), "The selection is too big for %.2f mm cells; used %.2f mm.", options.cell_size, grid.cell_size);
-      addNote(initial, sizes);
-   }
-   Mesh source;
-   if (!sampler.mesh(code, grid, source, error))
-   {
-      return std::unexpected(error);
-   }
-   if (source.indices.empty())
-   {
-      return std::unexpected("No surface sampled. Try a smaller cell size.");
-   }
    const auto method = options.method;
    const bool adaptive = (method == RetopologyMethod::Adaptive) || quad_remesh;
    const RemeshSettings settings{budget - reserved, options.crease, options.passes, adaptive ? options.deviation : 0.f, quad_remesh};
    const bool cleanup = method == RetopologyMethod::ShapeAware;
-   return RetopologyJob{std::move(initial), std::move(grid), std::move(source), settings, pairing, cleanup, budget, quad_remesh};
+   return RetopologyJob{std::move(initial), std::move(*grid), std::move(source), settings, pairing, cleanup, budget, quad_remesh};
 }
 
 namespace
