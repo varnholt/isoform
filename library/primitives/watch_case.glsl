@@ -25,7 +25,7 @@ float sdf(vec3 p)
    float bar = 0.135 * radius;
    vec2 side = vec2(abs(p.x) - 0.5 * strap - 0.5 * bar, abs(p.y));
    float reach = radius + lug_length;
-   float arch = 1.9 * radius;
+   float arch = 3.6 * radius;
    float crown = length(vec2(side.y, p.z - waist + arch + 0.02 * radius)) - arch;
    float belly = 0.42 * waist - p.z - 0.55 * max(side.y - 0.8 * radius, 0.0);
    vec2 l = vec2(abs(side.x) - 0.5 * bar, max(max(crown, 0.8 * belly), side.y - reach));

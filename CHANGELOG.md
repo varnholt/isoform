@@ -4,8 +4,8 @@
 
 ### Features
 
-- Three showcase scenes: a halved nautilus shell, a watch movement and a
-  succulent. Each has its own camera, lights and exposure for path tracing.
+- Four showcase scenes: a halved nautilus shell, a watch movement, a succulent
+  and a wristwatch. Each has its own camera, lights and exposure for path tracing.
 - Path traced pictures let light glow through thin, rough see-through surfaces
   such as shell, paper, leaves or milk glass (new Thin Shell material). Clear
   glass with a roughness up to 0.35 looks as before.
@@ -15,8 +15,8 @@
   new Lighting category.
 - Extrude has a Bevel that cuts both rims at 45 degrees.
 - Watch parts (Watch Wheel, Balance Wheel, Hairspring, Slotted Screw, Watch
-  Jewel), the Nautilus Shell and Succulent shapes, and the reliefs Geneva
-  Stripes, Sunburst and Perlage.
+  Jewel, Watch Case, Watch Dial, Watch Hand, Watch Strap), the Nautilus Shell and Succulent shapes, and the reliefs Geneva
+  Stripes, Sunburst, Perlage and Nacre Waves.
 - Agents reach more of the surface tools. The CLI and the MCP server can now
   move, resize, swap and remove a decal (`edit_decal`), lay an image out in
   space with repeat, place the Surface Map gizmo by hand, do what the Fix

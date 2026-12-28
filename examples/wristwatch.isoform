@@ -1,7 +1,7 @@
 {
  "format": "isoform-scene",
  "version": 1,
- "next_id": 14,
+ "next_id": 18,
  "objects": [
   {
    "id": 9,
@@ -443,7 +443,7 @@
       "position": [
        0,
        0,
-       34
+       121
       ],
       "rotation_degrees": [
        0,
@@ -504,7 +504,7 @@
     "position": [
      0,
      0,
-     342.36378411996407
+     321.8024137403957
     ],
     "rotation_degrees": [
      62,
@@ -546,11 +546,11 @@
       "type": "basic",
       "values": {
        "color": [
-        0.045,
-        0.047,
-        0.052
+        0.018,
+        0.017,
+        0.017
        ],
-       "roughness": 0.32
+       "roughness": 0.3
       }
      },
      "space": "object"
@@ -566,20 +566,20 @@
    "shape": {
     "type": "light_panel",
     "values": {
-     "width": 620,
-     "depth": 460
+     "width": 700,
+     "depth": 520
     }
    },
    "transform": {
     "position": [
-     -620,
-     -260,
-     1050
+     -660,
+     -430,
+     1080
     ],
     "rotation_degrees": [
      0,
-     40.04325099636187,
-     -157.24902365721235
+     45.282077522405004,
+     -146.91514707126504
     ]
    },
    "modifiers": [],
@@ -593,7 +593,7 @@
         0.96,
         0.9
        ],
-       "strength": 4.2
+       "strength": 5
       }
      },
      "space": "follow_modifiers"
@@ -602,6 +602,92 @@
   },
   {
    "id": 12,
+   "name": "Front fill",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "light_panel",
+    "values": {
+     "width": 1000,
+     "depth": 620
+    }
+   },
+   "transform": {
+    "position": [
+     560,
+     -1450,
+     260
+    ],
+    "rotation_degrees": [
+     0,
+     90.0,
+     -68.8830953355366
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "glow",
+      "values": {
+       "color": [
+        1,
+        0.95,
+        0.9
+       ],
+       "strength": 1.5
+      }
+     },
+     "space": "follow_modifiers"
+    }
+   ]
+  },
+  {
+   "id": 13,
+   "name": "Low left fill",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "light_panel",
+    "values": {
+     "width": 500,
+     "depth": 420
+    }
+   },
+   "transform": {
+    "position": [
+     -1000,
+     -700,
+     200
+    ],
+    "rotation_degrees": [
+     0,
+     90.93868663697104,
+     -145.00797980144134
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "glow",
+      "values": {
+       "color": [
+        0.8,
+        0.88,
+        1
+       ],
+       "strength": 2
+      }
+     },
+     "space": "follow_modifiers"
+    }
+   ]
+  },
+  {
+   "id": 14,
    "name": "Cool side",
    "operation": {
     "type": "union"
@@ -644,7 +730,7 @@
    ]
   },
   {
-   "id": 13,
+   "id": 15,
    "name": "Back light",
    "operation": {
     "type": "union"
@@ -653,19 +739,19 @@
     "type": "light_panel",
     "values": {
      "width": 900,
-     "depth": 240
+     "depth": 300
     }
    },
    "transform": {
     "position": [
      100,
-     900,
-     760
+     700,
+     1250
     ],
     "rotation_degrees": [
      0,
-     56.034518710400306,
-     83.6598082540901
+     32.733896642795536,
+     81.86989764584403
     ]
    },
    "modifiers": [],
@@ -685,6 +771,74 @@
      "space": "follow_modifiers"
     }
    ]
+  },
+  {
+   "id": 16,
+   "name": "Backdrop",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "box",
+    "values": {
+     "box_length": 10,
+     "width": 9000,
+     "height": 5000
+    }
+   },
+   "transform": {
+    "position": [
+     0,
+     1900,
+     0
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.13,
+        0.12,
+        0.11
+       ],
+       "roughness": 0.9
+      }
+     },
+     "space": "object"
+    }
+   ]
+  },
+  {
+   "id": 17,
+   "kind": "light",
+   "name": "Backdrop glow",
+   "transform": {
+    "position": [
+     -150,
+     1450,
+     420
+    ]
+   },
+   "light": {
+    "type": "point",
+    "color": [
+     1,
+     0.8,
+     0.58
+    ],
+    "intensity": 3.4,
+    "range": 2200,
+    "softness": 25,
+    "cast_shadows": true
+   }
   }
  ],
  "animation": {
@@ -702,17 +856,17 @@
     "target": [
      4.8,
      -10,
-     330.6
+     303.6
     ],
-    "angle": 42.3,
+    "angle": 41.6,
     "roll": 0.0,
-    "lens_radius": 9,
-    "focus": 1323
+    "lens_radius": 12,
+    "focus": 1327
    }
   ]
  },
  "picture": {
-  "exposure": 0.9,
+  "exposure": 1.25,
   "vignette": 0.2
  }
 }

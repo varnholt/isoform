@@ -4,7 +4,7 @@
 // @order 1068
 // @param width float length 102 min=1 label="Width at the watch"
 // @param narrow float length 84 min=1 label="Width at the back"
-// @param reach float length 236 min=1 label="Half length"
+// @param reach float length 262 min=1 label="Half length"
 // @param drop float length 235 min=1 label="Half drop"
 // @param thickness float length 20 min=0.1 label="Thickness"
 // @param stitch float length 15 min=0.5 label="Stitch length"

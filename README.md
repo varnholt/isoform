@@ -39,7 +39,11 @@ Also as a [sharper video](docs/images/demo.mp4). Every frame comes from the scen
 
 **Succulent** (`examples/succulent.isoform`): one shape whose leaves each sit a golden angle further round than the last.
 
-These three are path traced and carry their own camera and lights:
+[![A steel wristwatch with a blue dial and a brown leather strap](docs/images/showcase_wristwatch.jpg)](examples/wristwatch.isoform)
+
+**Wristwatch** (`examples/wristwatch.isoform`): case, dial, hands and strap are parts from the library.
+
+These four are path traced and carry their own camera and lights:
 
     isoform_cli render examples/nautilus.isoform --out pictures --size 1600 --path-trace 500 --views front
 
