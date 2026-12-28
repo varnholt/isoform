@@ -24,8 +24,6 @@
   `validate_scene` lists every colour with its hex code.
 - Tools that overwrite a scene file keep the last 10 versions in a
   `.isoform-history` folder next to it; `undo_scene` (CLI `undo`) puts one back.
-- A textured game asset now holds one mesh per object instead of a single
-  merged mesh, named like the objects in the scene. They share one texture.
 
 ### Fixes
 
