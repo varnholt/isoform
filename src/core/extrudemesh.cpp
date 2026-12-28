@@ -237,10 +237,49 @@ PolygonMesh deckCross(bool coarse)
    return std::move(b.mesh);
 }
 
+namespace
+{
+/// \brief the rim of a window: five points round each corner, matching the five points of a panel's rounded
+/// corner, so the frame between them is one ring of quads. The middle point is the window's corner (the middle of its
+/// arc, when rounded); the others step back along its two sides by half and all of `step`.
+Side windowRing(Builder& b, const PanelWindow& window, float step, float z)
+{
+   const P corners[] = {window.max, {window.min.x, window.max.y}, window.min, {window.max.x, window.min.y}};
+   Side ring;
+   for (int i = 0; i < 4; i++)
+   {
+      const P back = rotate({0, -1}, i), ahead = rotate({-1, 0}, i);
+      const P arc_middle = corners[i] + window.radius * (1 - std::numbers::sqrt2_v<float> / 2) * (back + ahead);
+      for (const float t : {-1.f, -0.5f, 0.f, 0.5f, 1.f})
+      {
+         ring.push_back(b.point(t == 0 ? arc_middle : corners[i] + step * std::abs(t) * (t < 0 ? back : ahead), z));
+      }
+   }
+   return ring;
+}
+
+/// \brief the four sides of a window ring as patch boundaries, counterclockwise from its lower left corner.
+void windowFloor(Builder& b, const Side& ring)
+{
+   const auto side = [&](int from)
+   {
+      Side s;
+      for (int k = 0; k <= 5; k++)
+      {
+         s.push_back(ring[(5 * from + 2 + k) % ring.size()]);
+      }
+      return s;
+   };
+   b.patch(side(2), side(3), side(0), side(1), false);
+}
+
 // A single central quad, four strips and rounded corner patches. Capsules
 // share the two centres on each end and omit the zero-length strips. A coarse panel (a small part, few
 // segments) turns each corner in two steps and each bevel in one.
-std::expected<PolygonMesh, std::string> roundedPanel(P size, float radius, float bottom, float top, float bevel, bool coarse)
+// With a window, the top is a ring of quads round the window instead, its walls go down to the window's floor,
+// and a window through the whole panel leaves a ring on the bottom too.
+std::expected<PolygonMesh, std::string>
+panel(P size, float radius, float bottom, float top, float bevel, bool coarse, const PanelWindow* window)
 {
    const int arc = coarse ? 2 : 4, bevel_steps = coarse ? 1 : 2;
    const P extent = size * 0.5f - radius;
@@ -251,6 +290,20 @@ std::expected<PolygonMesh, std::string> roundedPanel(P size, float radius, float
    Builder b;
    const P centres[] = {{extent.x, extent.y}, {-extent.x, extent.y}, {-extent.x, -extent.y}, {extent.x, -extent.y}};
    const bool capsule = extent.y == 0;
+   Side window_top, window_bottom;
+   if (window)
+   {
+      const P span = window->max - window->min;
+      const float step = std::min(radius, 0.25f * std::min(span.x, span.y));
+      if (coarse || capsule || span.x <= 0 || span.y <= 0 || window->floor >= top || window->floor < bottom || window->radius < 0 ||
+          window->radius > step / 2)
+      {
+         return std::unexpected("Unsupported panel window");
+      }
+      window_top = windowRing(b, *window, step, top);
+      window_bottom = windowRing(b, *window, step, window->floor);
+   }
+   const bool through = window && (window->floor == bottom);
    Side previous;
    auto layer = [&](float r, float z, bool cap, bool flip)
    {
@@ -276,6 +329,16 @@ std::expected<PolygonMesh, std::string> roundedPanel(P size, float radius, float
       previous = row;
       if (!cap)
       {
+         return;
+      }
+      if (window && !flip)
+      {
+         b.bridge(row, window_top);
+         return;
+      }
+      if (through && flip)
+      {
+         b.bridge(window_bottom, row);
          return;
       }
       auto face = [&](Id a, Id x, Id y, Id d)
@@ -316,19 +379,40 @@ std::expected<PolygonMesh, std::string> roundedPanel(P size, float radius, float
    {
       layer(radius, bottom, true, true);
       layer(radius, top, true, false);
-      return std::move(b.mesh);
    }
-   for (int i = 0; i <= bevel_steps; ++i)
+   else
    {
-      const float a = quarter * static_cast<float>(i) / bevel_steps;
-      layer(radius - bevel + bevel * std::sin(a), bottom + bevel * (1 - std::cos(a)), i == 0, true);
+      for (int i = 0; i <= bevel_steps; ++i)
+      {
+         const float a = quarter * static_cast<float>(i) / bevel_steps;
+         layer(radius - bevel + bevel * std::sin(a), bottom + bevel * (1 - std::cos(a)), i == 0, true);
+      }
+      for (int i = 0; i <= bevel_steps; ++i)
+      {
+         const float a = quarter * static_cast<float>(i) / bevel_steps;
+         layer(radius - bevel + bevel * std::cos(a), top - bevel + bevel * std::sin(a), i == bevel_steps, false);
+      }
    }
-   for (int i = 0; i <= bevel_steps; ++i)
+   if (window)
    {
-      const float a = quarter * static_cast<float>(i) / bevel_steps;
-      layer(radius - bevel + bevel * std::cos(a), top - bevel + bevel * std::sin(a), i == bevel_steps, false);
+      b.bridge(window_top, window_bottom);
+      if (!through)
+      {
+         windowFloor(b, window_bottom);
+      }
    }
    return std::move(b.mesh);
+}
+}  // namespace
+
+std::expected<PolygonMesh, std::string> roundedPanel(P size, float radius, float bottom, float top, float bevel, bool coarse)
+{
+   return panel(size, radius, bottom, top, bevel, coarse, nullptr);
+}
+
+std::expected<PolygonMesh, std::string> windowedPanel(P size, float radius, float bottom, float top, float bevel, const PanelWindow& window)
+{
+   return panel(size, radius, bottom, top, bevel, false, &window);
 }
 
 std::expected<PolygonMesh, std::string> extrudeMesh(const SceneObject& o)

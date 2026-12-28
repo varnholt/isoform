@@ -6,6 +6,7 @@
 #include <iomanip>
 #include <map>
 #include <numbers>
+#include <optional>
 #include <set>
 #include <span>
 #include <sstream>
@@ -725,6 +726,65 @@ std::expected<PolygonMesh, std::string> profileMesh(const SceneObject& part, int
       }
    }
    return revolveMesh(part, segments);
+}
+
+namespace
+{
+/// \brief the height range of a plain extruded rectangle in its own space, or nothing for other shapes.
+std::optional<std::pair<float, float>> extrudedRectangle(const SceneObject& o)
+{
+   if ((o.kind != SceneObject::Kind::Shape) || (o.shape.type_id != "rectangle") || (o.shape.values.size() < 2) || (o.modifiers.size() != 1))
+   {
+      return std::nullopt;
+   }
+   const auto& extrude = o.modifiers.front();
+   const auto& args = extrude.values;
+   if (!extrude.enabled || (extrude.type_id != "extrude") || (args.size() < 4) || (args[2].x != 0) || (args[0].x <= 0))
+   {
+      return std::nullopt;
+   }
+   const float bottom = args[3].x ? -args[0].x / 2 : 0.f;
+   return std::pair{bottom, bottom + args[0].x};
+}
+
+/// \brief signed distance from a point to a rounded rectangle centred on the origin.
+float roundedRectangleDistance(glm::vec2 p, glm::vec2 half, float radius)
+{
+   const auto q = glm::abs(p) - half + radius;
+   return glm::length(glm::max(q, 0.f)) + std::min(std::max(q.x, q.y), 0.f) - radius;
+}
+}  // namespace
+
+std::expected<PolygonMesh, std::string> windowedProfileMesh(const SceneObject& panel, const SceneObject& window)
+{
+   const auto height = extrudedRectangle(panel);
+   const auto cut = extrudedRectangle(window);
+   if (!height || !cut || (window.operation.type_id != "subtract") || (window.modifiers.front().values[1].x != 0) ||
+       (window.transform.rotation_degrees != panel.transform.rotation_degrees) || (window.transform.scale != panel.transform.scale))
+   {
+      return std::unexpected("Expected a panel and a rectangular window cut with sharp walls");
+   }
+   const auto size = glm::vec2(panel.shape.values[0]);
+   const float radius = panel.shape.values[1].x, bevel = panel.modifiers.front().values[1].x;
+   // Both turn and scale alike, so the window's offset in the panel's space places it.
+   const auto offset = glm::vec3(glm::inverse(panel.transform.toParent()) * glm::vec4(window.transform.position, 1));
+   const auto half = glm::vec2(window.shape.values[0]) / 2.f;
+   const PanelWindow hole{
+      glm::vec2(offset) - half, glm::vec2(offset) + half, std::max(offset.z + cut->first, height->first), window.shape.values[1].x
+   };
+   constexpr float margin = 1e-3f;
+   if ((offset.z + cut->second < height->second) || (hole.floor >= height->second))
+   {
+      return std::unexpected("The window does not open the panel's top");
+   }
+   for (const auto corner : {hole.min, hole.max, glm::vec2(hole.min.x, hole.max.y), glm::vec2(hole.max.x, hole.min.y)})
+   {
+      if (roundedRectangleDistance(corner, size / 2.f, radius) > -(bevel + margin))
+      {
+         return std::unexpected("The window reaches the panel's edge");
+      }
+   }
+   return windowedPanel(size, radius, height->first, height->second, bevel, hole);
 }
 
 std::expected<size_t, std::string>

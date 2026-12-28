@@ -85,3 +85,25 @@ TEST_CASE(rectangleGridFollowsDimensions)
    }
    CHECK(std::abs(m->triangulate().volume() / 3.2 - (1024 - (4 - std::acos(-1.)) * 2.2 * 2.2)) < 0.2);
 }
+
+TEST_CASE(windowedPanelIsClosedQuadsWithTheWindowCutOut)
+{
+   // A 40 x 30 panel, 2 thick with corners of radius 3 in four steps each, and a 20 x 10 window: once as a pocket
+   // 1.5 deep, once through.
+   const double rounded = 40 * 30 - 4 * 3 * 3 * (1 - 2 * std::sin(std::acos(-1.) / 8));
+   for (const float floor : {0.5f, 0.f})
+   {
+      auto m = windowedPanel({40, 30}, 3, 0, 2, 0, {{-12, -4}, {8, 6}, floor});
+      CHECK(m.has_value());
+      if (!m)
+      {
+         return;
+      }
+      CHECK(std::ranges::all_of(m->faces, [](const PolygonFace& f) { return f.quad(); }));
+      const auto triangles = m->triangulate();
+      CHECK(triangles.isWatertight());
+      CHECK(std::abs(triangles.volume() - (rounded * 2 - 20 * 10 * (2 - floor))) < 0.5);
+   }
+   // A window reaching past the flat top is refused, not meshed into a broken frame.
+   CHECK(!windowedPanel({40, 30}, 3, 0, 2, 0, {{-12, -4}, {8, 6}, 2.f}).has_value());
+}

@@ -1,6 +1,5 @@
 #include "gpu/retopologyrun.h"
 #include <algorithm>
-#include <cstdio>
 #include <glm/glm.hpp>
 #include <map>
 #include <numeric>
@@ -28,11 +27,9 @@ void addNote(RetopologyResult& result, const std::string& sentence)
    result.note += (result.note.empty() ? "" : " ") + sentence;
 }
 
-/// \brief returns the exact quad mesh of a part built from a profile (a cylinder, a revolved or extruded
-/// outline), placed in the world, or nothing for other parts.
-std::optional<PolygonMesh> profileInWorld(const Scene& scene, const SceneObject& part, int segments)
+/// \brief places a part's local mesh in the world, or returns nothing for a missing mesh or a flat placement.
+std::optional<PolygonMesh> inWorld(const Scene& scene, const SceneObject& part, std::expected<PolygonMesh, std::string> mesh)
 {
-   auto mesh = profileMesh(part, segments);
    if (!mesh)
    {
       return std::nullopt;
@@ -55,6 +52,13 @@ std::optional<PolygonMesh> profileInWorld(const Scene& scene, const SceneObject&
       }
    }
    return std::move(*mesh);
+}
+
+/// \brief returns the exact quad mesh of a part built from a profile (a cylinder, a revolved or extruded
+/// outline), placed in the world, or nothing for other parts.
+std::optional<PolygonMesh> profileInWorld(const Scene& scene, const SceneObject& part, int segments)
+{
+   return inWorld(scene, part, profileMesh(part, segments));
 }
 
 double surfaceArea(const Mesh& mesh)
@@ -249,6 +253,28 @@ sampleShown(const Scene& scene, const NodeLibrary& library, int id, const std::s
    return surface;
 }
 
+/// \brief returns true when the piece, sampled with only the objects in `keep` shown, encloses the same volume as
+/// `cut`, the piece sampled with all its cuts: none of the other cuts reaches it.
+bool sameVolume(
+   const Scene& scene,
+   const NodeLibrary& library,
+   int id,
+   const std::set<int>& keep,
+   const SampledSurface& cut,
+   const RetopologyOptions& options,
+   VolumeSampler& sampler
+)
+{
+   constexpr double same_volume = 0.005;
+   const auto alone = sampleShown(scene, library, id, keep, options.cell_size, sampler);
+   if (!alone || !*alone)
+   {
+      return false;
+   }
+   const double whole = (*alone)->mesh.volume();
+   return std::abs(whole - cut.mesh.volume()) <= same_volume * std::abs(whole);
+}
+
 /// \brief returns true for a piece that is a single profile part (a button, a foot) untouched by the cuts kept
 /// with it: sampled with and without its cuts, it encloses the same volume. Its exact quad mesh can replace it.
 bool isUntouchedProfile(
@@ -261,19 +287,63 @@ bool isUntouchedProfile(
    VolumeSampler& sampler
 )
 {
-   constexpr double same_volume = 0.005;
    const auto* lead = scene.find(piece.lead);
    if (piece.blended || (lead->kind != SceneObject::Kind::Shape) || !profileInWorld(scene, *lead, probe_segments))
    {
       return false;
    }
-   const auto alone = sampleShown(scene, library, id, {piece.lead}, options.cell_size, sampler);
-   if (!alone || !*alone)
+   return sameVolume(scene, library, id, {piece.lead}, cut, options, sampler);
+}
+
+/// \brief returns the visible object right after `id` among its siblings below `group`, or nothing.
+const SceneObject* nextSibling(const SceneObject& group, int id)
+{
+   for (size_t i = 0; i < group.children.size(); ++i)
    {
-      return false;
+      const auto& child = group.children[i];
+      if (child.id == id)
+      {
+         for (size_t j = i + 1; j < group.children.size(); ++j)
+         {
+            if (group.children[j].visible)
+            {
+               return &group.children[j];
+            }
+         }
+         return nullptr;
+      }
+      if (const auto* found = nextSibling(child, id))
+      {
+         return found;
+      }
    }
-   const double whole = (*alone)->mesh.volume();
-   return std::abs(whole - cut.mesh.volume()) <= same_volume * std::abs(whole);
+   return nullptr;
+}
+
+/// \brief the exact quad mesh of a piece that is a panel with a window cut right after it (a screen frame) and no
+/// other cut reaching it, placed in the world; nothing for other pieces.
+std::optional<PolygonMesh> windowedPieceMesh(
+   const Scene& scene,
+   const NodeLibrary& library,
+   int id,
+   const Piece& piece,
+   const SampledSurface& cut,
+   const RetopologyOptions& options,
+   VolumeSampler& sampler
+)
+{
+   const auto* lead = scene.find(piece.lead);
+   const auto* window = nextSibling(*scene.find(id), piece.lead);
+   if (piece.blended || !window || !piece.keep.contains(window->id))
+   {
+      return std::nullopt;
+   }
+   auto mesh = inWorld(scene, *lead, windowedProfileMesh(*lead, *window));
+   if (!mesh || !sameVolume(scene, library, id, {piece.lead, window->id}, cut, options, sampler))
+   {
+      return std::nullopt;
+   }
+   return mesh;
 }
 
 /// \brief samples each piece on its own; pieces that are plain profile parts take their exact quad mesh instead.
@@ -292,6 +362,7 @@ std::expected<RetopologyJob, std::string> preparePieces(
    job.weld = options.weld_pieces;
    job.combine_materials = options.combine_materials;
    std::vector<bool> untouched;
+   std::vector<std::optional<PolygonMesh>> windowed;
    for (const auto& piece : pieces)
    {
       auto surface = sampleShown(scene, library, id, piece.keep, options.cell_size, sampler);
@@ -304,6 +375,7 @@ std::expected<RetopologyJob, std::string> preparePieces(
          continue;  // cut away completely
       }
       untouched.push_back(isUntouchedProfile(scene, library, id, piece, **surface, options, sampler));
+      windowed.push_back(untouched.back() ? std::nullopt : windowedPieceMesh(scene, library, id, piece, **surface, options, sampler));
       job.pieces.push_back({
          .id = piece.lead,
          .name = scene.find(piece.lead)->name,
@@ -313,7 +385,7 @@ std::expected<RetopologyJob, std::string> preparePieces(
       });
    }
    // Turned parts (buttons, feet, hinges, sticks) take their exact rings: what an artist would model, with a quad grid on
-   // their flat ends. Other profile parts (extruded panels) keep theirs for when the
+   // their flat ends. Other profile parts (extruded panels, a screen frame round its window) keep theirs for when the
    // remesher cannot close them, as on a plate thinner than its quads; otherwise the remesher's quads are cleaner.
    // Each part's rings have edges about as long as the quads of the whole group, so a big knob is round and a small
    // light stays a few quads. If the turned parts would take more than half of the budget, they are remeshed too.
@@ -329,13 +401,13 @@ std::expected<RetopologyJob, std::string> preparePieces(
    {
       const auto& lead = *scene.find(job.pieces[i].id);
       const int segments = segmentsOf(scene, lead, quad_size, options.segments);
-      auto exact = untouched[i] ? profileInWorld(scene, lead, segments) : std::nullopt;
+      auto exact = untouched[i] ? profileInWorld(scene, lead, segments) : std::move(windowed[i]);
       const auto& type = lead.shape.type_id;
       const bool revolved = (lead.modifiers.size() == 1) && (lead.modifiers.front().type_id == "revolve");
       const bool turned =
          revolved ||
          (lead.modifiers.empty() && ((type == "cylinder") || (type == "chamfer_cyl") || (type == "cone") || (type == "steam_deck_stick")));
-      if (exact && turned)
+      if (exact && turned && untouched[i])
       {
          used += exact->runtimeTriangles();
          job.pieces[i].exact = std::move(exact);

@@ -11,7 +11,9 @@
   can be combined into one mesh for fewer draw calls (`--combine-materials`).
   Buttons and feet keep their exact rings at low budgets (eight segments
   instead of a crushed remesh), and every object gets a floor of quads. An
-  object that cannot be meshed cleanly is named in the error.
+  object that cannot be meshed cleanly is named in the error. A thin panel with
+  a window cut into it (a screen frame) keeps a clean ring of quads round the
+  window instead of failing or breaking into slivers.
 
 - Agents reach more of the surface tools. The CLI and the MCP server can now
   move, resize, swap and remove a decal (`edit_decal`), lay an image out in

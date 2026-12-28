@@ -24,6 +24,10 @@ std::optional<float> profileRadius(const SceneObject& part);
 // from 8 to 96. Small parts get few segments, large ones look round at the quad size of the rest of the model.
 int segmentsForSize(float radius, float quad_size);
 
+// Local-space quads of an extruded rounded rectangle with a rectangular window cut into its top (a screen
+// frame): `window` is a plain subtraction beside `panel` in the same group, turned and scaled alike.
+std::expected<PolygonMesh, std::string> windowedProfileMesh(const SceneObject& panel, const SceneObject& window);
+
 // Export explicit parts, preserving their world placement and crease normals.
 std::expected<size_t, std::string>
 writeRevolvedParts(std::ostream& out, Scene& scene, const std::vector<int>& ids, int segments = 48, const std::string& material_file = {});
