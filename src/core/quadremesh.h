@@ -26,6 +26,11 @@ struct QuadRemeshSettings
 std::expected<PolygonMesh, std::string>
 quadRemesh(const Mesh& surface, const DistanceGrid& grid, const QuadRemeshSettings& settings, StopToken stop = {});
 
+/// \brief splits every face into quads, one per corner (from its middle to the middles of the two edges at that
+/// corner), and moves the new corners onto the sampled surface of `grid`: a mesh of quads only, with four times as
+/// many quads as before and a corner joining three where a triangle was.
+PolygonMesh splitIntoQuads(const PolygonMesh& mesh, const DistanceGrid& grid);
+
 /// \brief returns true if both halves of the face have a usable shape and its diagonals give a normal, as the
 /// OBJ export and the runtime triangulation need.
 bool isWellShaped(const std::vector<glm::vec3>& positions, const PolygonFace& face);

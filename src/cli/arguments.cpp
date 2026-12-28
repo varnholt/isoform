@@ -108,14 +108,16 @@ const char* const usage_text = R"(usage:
     first, --lift mm off the surface. Each copy stands on the surface and turns along the stroke (--keep-rotation keeps
     the part's own turn). The copies go into a new group; --subtract carves them out.
   isoform_cli retopology <scene> --part <id> --out <file.obj> [--method fast|shape|adaptive|quads] [--resolution 0.5]
-      [--budget 8000] [--segments 0] [--error 0.25] [--crease 40] [--passes 2] [--merged] [--weld]
+      [--tolerance 0.5] [--budget 0] [--segments 0] [--error 0.25] [--crease 40] [--passes 2] [--merged] [--weld]
       [--combine-materials] [--json]
     Runs the Retopology panel on a part or group and writes its polygons. With --method quads (the default) every
     object of a group gets its own mesh, an OBJ object named like the scene object; shapes blended into each other
     stay one mesh. --merged writes one merged skin instead. --weld joins overlapping objects into one mesh with a
     strip of quads along each seam; --combine-materials joins objects that share a material (fewer draw calls).
-    --segments 0 picks the segments round each round part from its size and the quad size.
-    --resolution is the cell size, --error the local error in mm, --budget the runtime triangle ceiling.
+    Each object gets as many quads as keep it within --tolerance percent of its size of its surface (flat parts few,
+    round parts more); --budget is then only a ceiling: an export that needs more fails and names the largest objects.
+    One merged mesh and the other methods aim for --budget runtime triangles (0: 8000).
+    --resolution is the cell size, --error the local error in mm.
     --segments fixes the segment count of round profile parts (8 to 96); 0, the default, picks it from each part's size.
   isoform_cli export-asset <scene> --part <id> --out <file.glb|file.obj> [retopology options] [--texture-size 1024] [--json]
     Retopologizes the part like the retopology command, unwraps it into non-overlapping UV charts and bakes
@@ -257,7 +259,7 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       }
       else if (((arguments.command == "retopology") || (arguments.command == "export-asset")) && has_value &&
                ((argument == "--method") || (argument == "--budget") || (argument == "--segments") || (argument == "--error") ||
-                (argument == "--crease") || (argument == "--passes")))
+                (argument == "--crease") || (argument == "--passes") || (argument == "--tolerance")))
       {
          const std::string value = argv[++i];
          auto& options = arguments.retopology;
@@ -282,7 +284,11 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
          }
          else if (argument == "--budget")
          {
-            options.budget = static_cast<size_t>(std::max(4, std::atoi(value.c_str())));
+            options.budget = static_cast<size_t>(std::max(0, std::atoi(value.c_str())));
+         }
+         else if (argument == "--tolerance")
+         {
+            options.tolerance = std::clamp(std::strtof(value.c_str(), nullptr), 0.05f, 10.f);
          }
          else if (argument == "--segments")
          {

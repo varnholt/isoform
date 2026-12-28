@@ -962,6 +962,61 @@ bool isWellShaped(const std::vector<glm::vec3>& positions, const PolygonFace& fa
           (!face.quad() || (triangleQuality(p[c[0]], p[c[2]], p[c[3]]) > minimum_quality)) && (glm::dot(across, across) > 0.f);
 }
 
+PolygonMesh splitIntoQuads(const PolygonMesh& mesh, const DistanceGrid& grid)
+{
+   PolygonMesh split;
+   split.positions = mesh.positions;
+   std::unordered_map<uint64_t, uint32_t> middles;
+   auto middle = [&](uint32_t a, uint32_t b)
+   {
+      const uint64_t key = (static_cast<uint64_t>(std::min(a, b)) << 32) | std::max(a, b);
+      const auto [found, added] = middles.try_emplace(key, static_cast<uint32_t>(split.positions.size()));
+      if (added)
+      {
+         split.positions.push_back(0.5f * (mesh.positions[a] + mesh.positions[b]));
+      }
+      return found->second;
+   };
+   for (const auto& face : mesh.faces)
+   {
+      const int n = face.cornerCount();
+      glm::vec3 centre(0.f);
+      for (int k = 0; k < n; ++k)
+      {
+         centre += mesh.positions[face.corners[k]];
+      }
+      const auto inner = static_cast<uint32_t>(split.positions.size());
+      split.positions.push_back(centre / static_cast<float>(n));
+      for (int k = 0; k < n; ++k)
+      {
+         const auto corner = face.corners[k];
+         const auto next = face.corners[(k + 1) % n];
+         const auto previous = face.corners[(k + n - 1) % n];
+         PolygonFace quad;
+         quad.corners = {corner, middle(corner, next), inner, middle(previous, corner)};
+         split.faces.push_back(quad);
+      }
+   }
+   // The new corners lie on the old flat faces; a few steps along the distance field bring them onto the surface.
+   // Each step goes at most a quarter of a cell; a corner that would turn a face over stays where it is.
+   for (int step = 0; step < 8; ++step)
+   {
+      for (auto& p : split.positions)
+      {
+         const auto at = sampleGrid(grid, p);
+         if (!at || (glm::dot(at->gradient, at->gradient) < 1e-8f))
+         {
+            continue;
+         }
+         const glm::vec3 move = -at->value * at->gradient / glm::dot(at->gradient, at->gradient);
+         const float length = glm::length(move);
+         p += length > grid.cell_size / 4 ? move * (grid.cell_size / 4 / length) : move;
+      }
+   }
+   projectOntoSurface(split, grid);
+   return split;
+}
+
 std::expected<PolygonMesh, std::string>
 quadRemesh(const Mesh& surface, const DistanceGrid& grid, const QuadRemeshSettings& settings, StopToken stop)
 {

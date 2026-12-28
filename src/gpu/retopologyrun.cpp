@@ -1,10 +1,15 @@
 #include "gpu/retopologyrun.h"
 #include <algorithm>
+#include <cstdio>
 #include <glm/glm.hpp>
+#include <limits>
 #include <map>
+#include <numbers>
 #include <numeric>
 #include <optional>
 #include <set>
+#include <unordered_map>
+#include "core/gridsurface.h"
 #include "core/quadremesh.h"
 #include "core/revolvemesh.h"
 #include "core/samplingregion.h"
@@ -81,6 +86,15 @@ float quadSize(double area, size_t budget)
    return static_cast<float>(std::sqrt(area / static_cast<double>(std::max<size_t>(budget / 2, 1))));
 }
 
+/// \brief returns the radius of a round profile part in the world, 0 for other parts.
+float worldRadius(const Scene& scene, const SceneObject& part)
+{
+   const auto radius = profileRadius(part);
+   const glm::mat3 world(scene.worldMatrix(part.id));
+   const float scale = std::max({glm::length(world[0]), glm::length(world[1]), glm::length(world[2])});
+   return radius ? *radius * scale : 0.f;
+}
+
 /// \brief returns the segment count of a profile part: `fixed` if set, otherwise as many as make its rim out of edges
 /// about `quad_size` long in the world, so it looks as round as the rest of the model and a small part stays light.
 int segmentsOf(const Scene& scene, const SceneObject& part, float quad_size, int fixed)
@@ -89,10 +103,30 @@ int segmentsOf(const Scene& scene, const SceneObject& part, float quad_size, int
    {
       return fixed;
    }
-   const auto radius = profileRadius(part);
-   const glm::mat3 world(scene.worldMatrix(part.id));
-   const float scale = std::max({glm::length(world[0]), glm::length(world[1]), glm::length(world[2])});
-   return segmentsForSize(radius ? *radius * scale : 0.f, quad_size);
+   return segmentsForSize(worldRadius(scene, part), quad_size);
+}
+
+/// \brief returns the length of a rim edge on a circle of `radius` whose middle strays `tolerance` from the circle.
+float chordFor(float radius, float tolerance)
+{
+   const float sag = std::min(tolerance, radius);
+   return 2 * std::sqrt(std::max(2 * radius * sag - sag * sag, 0.f));
+}
+
+/// \brief returns the diagonal of a mesh's bounding box.
+float meshSize(const Mesh& mesh)
+{
+   if (mesh.positions.empty())
+   {
+      return 0;
+   }
+   glm::vec3 low = mesh.positions.front(), high = low;
+   for (const auto& p : mesh.positions)
+   {
+      low = glm::min(low, p);
+      high = glm::max(high, p);
+   }
+   return glm::length(high - low);
 }
 
 /// \brief one separate piece: the child that leads it and every object to keep visible when sampling it alone.
@@ -355,6 +389,7 @@ std::expected<RetopologyJob, std::string> preparePieces(
    RetopologyJob job{
       {}, {}, {}, {options.budget, options.crease, options.passes, 0.f, true}, Pairing::FlowAligned, false, options.budget, true
    };
+   job.adaptive = true;
    job.weld = options.weld_pieces;
    job.combine_materials = options.combine_materials;
    std::vector<bool> untouched;
@@ -385,74 +420,55 @@ std::expected<RetopologyJob, std::string> preparePieces(
    // remesher cannot close them, as on a plate thinner than its quads; otherwise the remesher's quads are cleaner.
    // Each part's rings have edges about as long as the quads of the whole group, so a big knob is round and a small
    // light stays a few quads. If the turned parts would take more than half of the budget, they are remeshed too.
-   double area = 0;
+   //
+   // Each object may stray `tolerance` percent of its own size from its surface, but no less than a fifth of that
+   // share of the whole model (a small button need not be exact to the hundredth of a millimetre) and no less
+   // than a quarter of a sample cell, which is as exact as the sampled surface is.
+   Mesh all;
    for (const auto& piece : job.pieces)
    {
-      area += surfaceArea(piece.source);
+      all.positions.insert(all.positions.end(), piece.source.positions.begin(), piece.source.positions.end());
    }
-   const float quad_size = quadSize(area, options.budget);
-   size_t used = 0;
+   const float share = options.tolerance / 100.f;
+   const float least = std::max(share / 5 * meshSize(all), options.cell_size / 4);
    int most = 0;
    for (size_t i = 0; i < job.pieces.size(); ++i)
    {
-      const auto& lead = *scene.find(job.pieces[i].id);
-      const int segments = segmentsOf(scene, lead, quad_size, options.segments);
+      auto& piece = job.pieces[i];
+      const float size = meshSize(piece.source);
+      piece.tolerance = std::max(share * size, least);
+      const auto& lead = *scene.find(piece.id);
+      // A round part's rim strays from the circle by no more than the tolerance of a part as wide as the rim (a long
+      // hinge is as round as a button), but by at least a fifth of the model's share: its exact rings cost little.
+      // A window frame gets about ten quads across.
+      const float radius = worldRadius(scene, lead);
+      const float rim = std::max({share * 2 * radius, share / 5 * meshSize(all), options.cell_size / 4});
+      const int segments = segmentsOf(scene, lead, chordFor(radius, rim), options.segments);
       auto exact = untouched[i] ? profileInWorld(scene, lead, segments)
-                   : windows[i] ? inWorld(scene, lead, windowedProfileMesh(lead, *windows[i], quad_size))
+                   : windows[i] ? inWorld(scene, lead, windowedProfileMesh(lead, *windows[i], size / 10))
                                 : std::nullopt;
       const auto& type = lead.shape.type_id;
       const bool revolved = (lead.modifiers.size() == 1) && (lead.modifiers.front().type_id == "revolve");
       const bool turned =
          revolved ||
          (lead.modifiers.empty() && ((type == "cylinder") || (type == "chamfer_cyl") || (type == "cone") || (type == "steam_deck_stick")));
-      if (exact && turned && untouched[i])
+      // A window frame takes its ring of quads too: the remesher cannot follow the window's corners as cleanly.
+      if (exact && ((turned && untouched[i]) || windows[i]))
       {
-         used += exact->runtimeTriangles();
-         job.pieces[i].exact = std::move(exact);
-         most = std::max(most, segments);
+         piece.exact = std::move(exact);
+         most = std::max(most, windows[i] ? 0 : segments);
       }
       else
       {
-         job.pieces[i].fallback = std::move(exact);
+         piece.fallback = std::move(exact);
       }
    }
    job.result.segments = most;
-   if (used > options.budget / 2)
-   {
-      for (auto& piece : job.pieces)
-      {
-         if (piece.exact)
-         {
-            piece.fallback = std::move(piece.exact);
-            piece.exact.reset();
-         }
-      }
-      job.result.segments = 0;
-   }
    if (job.pieces.empty())
    {
       return std::unexpected("No surface sampled. Try a smaller cell size.");
    }
    return job;
-}
-
-/// \brief shares the budget among the pieces by surface area, so quads are about the same size on all of them,
-/// after a floor for every piece.
-std::vector<size_t> shareBudget(const std::vector<double>& areas, size_t budget)
-{
-   const double total = std::accumulate(areas.begin(), areas.end(), 0.0);
-   // A quarter of the budget goes to the floors, so a small piece such as a button gets enough quads to stay
-   // round instead of the few its area would earn; no floor goes beyond a box of four by four quads per side.
-   constexpr size_t round_piece = 192;
-   const size_t floor = std::clamp(budget / (4 * areas.size()), smallest_piece, round_piece);
-   const auto reserved = floor * areas.size();
-   const double spare = budget > reserved ? static_cast<double>(budget - reserved) : 0.0;
-   std::vector<size_t> shares;
-   for (const auto area : areas)
-   {
-      shares.push_back(floor + static_cast<size_t>(spare * area / std::max(total, 1e-9)));
-   }
-   return shares;
 }
 
 /// \brief joins the pieces whose material looks the same into the first of them, for fewer draw calls in a game.
@@ -562,7 +578,7 @@ std::expected<std::variant<RetopologyJob, RetopologyResult>, std::string> prepar
    const bool quad_remesh = options.method == RetopologyMethod::QuadRemesh;
    const auto pairing = quad_remesh ? Pairing::FlowAligned : Pairing::Geometric;
    RetopologyResult initial;
-   const auto budget = options.budget;
+   const auto budget = targetBudget(options);
    size_t reserved = 0;
    std::optional<Scene> residual;
    bool sampled = true;
@@ -827,66 +843,390 @@ std::expected<PolygonMesh, std::string> retopologizeSurface(
    }
    return pairTriangles(reduced->mesh, job.pairing, settings.feature_angle);
 }
+
+/// \brief returns how far the mesh strays from the grid's surface: the distance that nine in ten of its face middles
+/// and edge middles stay within. The last tenth sits on hard edges the quads round off a little; more and smaller
+/// quads everywhere would barely help there, and loops along those edges are the cure.
+float deviation(const PolygonMesh& mesh, const DistanceGrid& grid)
+{
+   std::vector<float> distances;
+   auto add = [&](glm::vec3 p)
+   {
+      const auto sample = sampleGrid(grid, p);
+      distances.push_back(sample ? std::abs(sample->value) : grid.cell_size * 4);
+   };
+   for (const auto& face : mesh.faces)
+   {
+      const size_t n = face.quad() ? 4 : 3;
+      glm::vec3 middle(0.f);
+      for (size_t c = 0; c < n; ++c)
+      {
+         const auto& a = mesh.positions[face.corners[c]];
+         middle += a;
+         add(0.5f * (a + mesh.positions[face.corners[(c + 1) % n]]));
+      }
+      add(middle / static_cast<float>(n));
+   }
+   if (distances.empty())
+   {
+      return 0;
+   }
+   if (const char* dump = std::getenv("ISOFORM_ADAPTIVE_DUMP"))
+   {
+      static int count = 0;
+      std::vector<std::pair<float, glm::vec3>> all;
+      for (const auto& face : mesh.faces)
+      {
+         const size_t n = face.quad() ? 4 : 3;
+         glm::vec3 middle(0.f);
+         for (size_t c = 0; c < n; ++c)
+         {
+            const auto& a = mesh.positions[face.corners[c]];
+            middle += a;
+            const auto e = 0.5f * (a + mesh.positions[face.corners[(c + 1) % n]]);
+            const auto smp = sampleGrid(grid, e);
+            all.emplace_back(smp ? std::abs(smp->value) : 99.f, e);
+         }
+         middle /= static_cast<float>(n);
+         const auto smp = sampleGrid(grid, middle);
+         all.emplace_back(smp ? std::abs(smp->value) : 99.f, middle);
+      }
+      std::ranges::sort(all, std::greater{}, [](const auto& x) { return x.first; });
+      FILE* f = std::fopen((std::string(dump) + "/dev_" + std::to_string(count++) + ".txt").c_str(), "w");
+      std::fprintf(f, "%zu faces\n", mesh.faces.size());
+      for (size_t i = 0; i < all.size() / 10; ++i)
+      {
+         std::fprintf(f, "%.3f %.3f %.3f %.3f\n", all[i].first, all[i].second.x, all[i].second.y, all[i].second.z);
+      }
+      std::fclose(f);
+   }
+   if (std::getenv("ISOFORM_ADAPTIVE_LOG"))
+   {
+      auto copy = distances;
+      std::ranges::sort(copy);
+      double sum = 0;
+      for (auto d : copy) sum += d;
+      std::fprintf(stderr, "   mean %.3f p50 %.3f p90 %.3f p98 %.3f max %.3f\n", sum / copy.size(), copy[copy.size() / 2], copy[copy.size() * 9 / 10], copy[copy.size() * 98 / 100], copy.back());
+   }
+   const auto at = distances.begin() + static_cast<std::ptrdiff_t>((distances.size() - 1) * 9 / 10);
+   std::nth_element(distances.begin(), at, distances.end());
+   return *at;
+}
+
+/// \brief returns the largest quad size that still puts eight quads round the thin round parts of a surface (a
+/// bear's arms and legs, a stick), or 0 when it has too few of them to matter. At each of up to 4000 surface points
+/// it walks inward to the middle of the part; the part is round there when the surface lies about as far away
+/// across as straight back (a limb), not only straight back (a plate, which needs no quads round its edge).
+double thinPartQuad(const Mesh& surface, const DistanceGrid& grid)
+{
+   constexpr size_t points = 4000;
+   constexpr double around = 8, share = 0.08;  // eight quads round limbs that make up at least 8% of the surface
+   const size_t stride = std::max<size_t>(1, surface.positions.size() / points);
+   std::vector<double> sizes;
+   size_t seen = 0;
+   for (size_t i = 0; i < surface.positions.size(); i += stride)
+   {
+      ++seen;
+      const auto p = surface.positions[i];
+      const auto at = sampleGrid(grid, p);
+      if (!at || (glm::length(at->gradient) < 1e-6f))
+      {
+         continue;
+      }
+      const glm::vec3 n = glm::normalize(at->gradient);
+      // walk inward while the distance grows: it peaks in the middle of the part, at the part's radius
+      float radius = 0;
+      for (float depth = grid.cell_size; depth < 200.f; depth += grid.cell_size)
+      {
+         const auto inside = sampleGrid(grid, p - n * depth);
+         if (!inside || (-inside->value < radius))
+         {
+            break;
+         }
+         radius = -inside->value;
+      }
+      if (radius < 2 * grid.cell_size)
+      {
+         continue;  // thinner than the sampling resolves
+      }
+      const glm::vec3 middle = p - n * radius;
+      const glm::vec3 side = glm::normalize(glm::cross(n, std::abs(n.x) < 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0)));
+      const glm::vec3 other = glm::cross(n, side);
+      float across = 0;  // how far inside the part a step of one radius sideways still is, at most
+      for (const auto direction : {side, -side, other, -other})
+      {
+         const auto there = sampleGrid(grid, middle + direction * radius);
+         across = std::max(across, there ? -there->value : 0.f);
+      }
+      if (across < 0.4f * radius)
+      {
+         sizes.push_back(2 * std::numbers::pi * radius / around);
+      }
+   }
+   if (std::getenv("ISOFORM_ADAPTIVE_LOG")) std::fprintf(stderr, "THINCOUNT %zu of %zu\n", sizes.size(), seen);
+   if (sizes.size() < static_cast<size_t>(share * static_cast<double>(seen)) || sizes.empty())
+   {
+      return 0;
+   }
+   // the thin part's typical radius decides, not its very tip
+   const auto at = sizes.begin() + static_cast<std::ptrdiff_t>(sizes.size() / 4);
+   std::nth_element(sizes.begin(), at, sizes.end());
+   return *at;
+}
+
+/// \brief a piece's quads and the quad size they were made with.
+struct SizedQuads
+{
+   PolygonMesh mesh;
+   double quad = 0;
+};
+
+/// \brief remeshes a piece with quads about `quad` long; `split`: with half as many across, each face then split
+/// into quads, for quads only.
+std::expected<PolygonMesh, std::string>
+quadsOfSize(const RetopologyJob& job, const SampledPiece& piece, double quad, bool split, StopToken stop)
+{
+   const double area = surfaceArea(piece.source);
+   const auto budget = std::max<size_t>(smallest_piece, static_cast<size_t>(2 * area / ((split ? 4 : 1) * quad * quad)));
+   auto quads = quadRemesh(piece.source, piece.grid, {budget, job.settings.feature_angle, job.settings.relaxation_passes}, stop);
+   if (!quads || !split)
+   {
+      return quads;
+   }
+   return splitIntoQuads(*quads, piece.grid);
+}
+
+/// \brief returns the piece's quads at `quad` size with no triangles left, where the remesher left many: on rounded
+/// forms it scatters triangles among its quads, and a mesh made of quads only from half as many quads across, each
+/// split into four, follows the form as well when it keeps as close to the surface. A hard-surface piece with only
+/// a few triangles keeps its direct quads: the coarser pass would make its flat panels wavy.
+PolygonMesh quadsOnly(const RetopologyJob& job, const SampledPiece& piece, PolygonMesh direct, double quad, StopToken stop)
+{
+   constexpr double few_triangles = 0.03;
+   const auto triangles = std::ranges::count_if(direct.faces, [](const auto& face) { return !face.quad(); });
+   if (static_cast<double>(triangles) <= few_triangles * static_cast<double>(direct.faces.size()))
+   {
+      return direct;
+   }
+   auto split = quadsOfSize(job, piece, quad, true, stop);
+   if (!split)
+   {
+      return direct;
+   }
+   const float before = deviation(direct, piece.grid), after = deviation(*split, piece.grid);
+   if (std::getenv("ISOFORM_ADAPTIVE_LOG")) std::fprintf(stderr, "SPLIT %s direct %.3f split %.3f tol %.3f\n", piece.name.c_str(), before, after, piece.tolerance);
+   // nearly as close as the direct quads, and no closer to the tolerance than a quarter of a cell: a fold that
+   // stays within the tolerance would still show
+   return (after <= before * 1.25f + piece.grid.cell_size / 4) ? std::move(*split) : direct;
+}
+
+/// \brief remeshes one piece with as many quads as keep it within its tolerance: from a few big quads, finer and
+/// finer, each step sized from how far the last one strayed, then once between the last quads too big and the first
+/// small enough, so the piece gets no more than it needs. Never coarser than `coarsest` or eight quads round its limbs. Notes a
+/// piece that stays farther off within `ceiling` runtime triangles, and fails one that never closes.
+std::expected<SizedQuads, std::string>
+quadsWithin(const RetopologyJob& job, const SampledPiece& piece, double coarsest, size_t ceiling, RetopologyResult& result, StopToken stop)
+{
+   constexpr int attempts = 10;
+   const double area = surfaceArea(piece.source);
+   double quad = std::min<double>(meshSize(piece.source) / 6, coarsest);  // at least about six quads across
+   if (const double thin = thinPartQuad(piece.source, piece.grid); thin > 0)
+   {
+      quad = std::min(quad, thin);
+   }
+   double too_big = 0;  // the smallest quad size seen that strays too far
+   std::optional<SizedQuads> best, fits;
+   float strayed = 0;
+   std::string error;
+   for (int attempt = 0; attempt < attempts; ++attempt)
+   {
+      if (2 * area / (quad * quad) > static_cast<double>(ceiling))
+      {
+         break;
+      }
+      auto quads = quadsOfSize(job, piece, quad, false, stop);
+      if (stop.stopRequested())
+      {
+         return std::unexpected("Cancelled");
+      }
+      if (!quads)
+      {
+         if (piece.fallback)
+         {
+            return SizedQuads{*piece.fallback, 0};  // the part's exact profile mesh beats more and smaller quads
+         }
+         error = quads.error();
+         if (fits)
+         {
+            break;
+         }
+         quad *= 0.75;  // too big to close a thin part: try smaller ones
+         continue;
+      }
+      // A thin plate (a splitter, a window) that collapsed into a lump still has its faces near the surface, since
+      // both sides are close: it shows in the area it lost. A mesh that keeps the form keeps its area.
+      constexpr double kept_area = 0.75;
+      const double ratio = surfaceArea(quads->triangulate()) / std::max(area, 1e-9);
+      const float off = ratio < kept_area ? std::numeric_limits<float>::max() : deviation(*quads, piece.grid);
+      if (std::getenv("ISOFORM_ADAPTIVE_LOG")) std::fprintf(stderr, "ADAPT %s quad %.2f tris %zu strayed %.3f tol %.3f\n", piece.name.c_str(), quad, quads->runtimeTriangles(), off, piece.tolerance);
+      if (off <= piece.tolerance)
+      {
+         fits = SizedQuads{std::move(*quads), quad};
+         // between the last size that strayed and this one, try once more in the middle of the quad counts
+         if ((too_big == 0) || (too_big < quad * 1.2))
+         {
+            break;
+         }
+         const double between = std::sqrt(too_big * quad);
+         too_big = 0;
+         quad = between;
+         continue;
+      }
+      if (fits)
+      {
+         break;  // the middle strayed: the finer quads stay
+      }
+      strayed = off;
+      best = SizedQuads{std::move(*quads), quad};
+      too_big = quad;
+      quad *= (ratio < kept_area) ? 0.6 : std::clamp(0.9 * std::sqrt(piece.tolerance / off), 0.35, 0.85);
+   }
+   if (fits)
+   {
+      return std::move(*fits);
+   }
+   if (!best)
+   {
+      return std::unexpected(error.empty() ? "Needs more than " + std::to_string(ceiling) + " triangles." : error);
+   }
+   char note[160];
+   if (strayed == std::numeric_limits<float>::max())
+   {
+      std::snprintf(note, sizeof(note), "%s is too thin for quads of this size; it lost part of its surface.", piece.name.c_str());
+   }
+   else
+   {
+      std::snprintf(note, sizeof(note), "%s stays within %.2f mm of its surface, not %.2f mm.", piece.name.c_str(), strayed, piece.tolerance);
+   }
+   addNote(result, note);
+   return std::move(*best);
+}
+
+/// \brief returns the objects with the most runtime triangles, largest first, as "name count" for a message.
+std::string largest(const RetopologyJob& job, const std::vector<std::optional<PolygonMesh>>& meshes)
+{
+   std::vector<size_t> order(meshes.size());
+   std::iota(order.begin(), order.end(), size_t{0});
+   std::ranges::sort(order, std::greater{}, [&](size_t i) { return meshes[i]->runtimeTriangles(); });
+   std::string names;
+   for (size_t n = 0; n < std::min<size_t>(order.size(), 3); ++n)
+   {
+      names += (n ? ", " : "") + job.pieces[order[n]].name + " " + std::to_string(meshes[order[n]]->runtimeTriangles());
+   }
+   return names;
+}
 }  // namespace
+
+size_t targetBudget(const RetopologyOptions& options)
+{
+   return options.budget ? options.budget : 8000;
+}
 
 std::expected<RetopologyResult, std::string> runRetopology(RetopologyJob job, StopToken stop)
 {
    auto& result = job.result;
    if (!job.pieces.empty())
    {
-      // Exact profile parts first, then the sampled pieces share what is left.
+      // Each piece gets the quads its tolerance asks for; exact profile parts keep theirs.
+      constexpr size_t largest_piece = 400000;
       std::vector<std::optional<PolygonMesh>> meshes(job.pieces.size());
-      size_t remaining = job.budget;
-      std::vector<size_t> order;
-      std::vector<double> areas;
+      std::vector<double> quads(job.pieces.size(), 0.0);
+      // A model gets about this many quads along its longest size at least, so its forms read the same in any export;
+      // the tolerance only adds quads where a piece needs them.
+      constexpr double across = 48;
+      Mesh all;
+      for (const auto& piece : job.pieces)
+      {
+         all.positions.insert(all.positions.end(), piece.source.positions.begin(), piece.source.positions.end());
+      }
+      const double coarsest = meshSize(all) / across;
       for (size_t i = 0; i < job.pieces.size(); ++i)
       {
          auto& piece = job.pieces[i];
          if (piece.exact)
          {
-            remaining -= std::min(remaining, piece.exact->runtimeTriangles());
             meshes[i] = std::move(piece.exact);
             continue;
          }
-         order.push_back(i);
-         areas.push_back(surfaceArea(piece.source));
-      }
-      if (remaining < smallest_piece * order.size())
-      {
-         return std::unexpected(
-            "Budget too small for " + std::to_string(job.pieces.size()) + " objects. Use at least " +
-            std::to_string(job.budget - remaining + smallest_piece * order.size()) +
-            " triangles, fewer profile segments, or one merged mesh."
-         );
-      }
-      // Small pieces first: one that needs more quads to close takes them from the pieces still to come, and the
-      // largest piece, last, takes what is left.
-      auto shares = shareBudget(areas, remaining);
-      std::vector<size_t> by_share(order.size());
-      std::iota(by_share.begin(), by_share.end(), size_t{0});
-      std::ranges::sort(by_share, {}, [&](size_t k) { return shares[k]; });
-      size_t remaining_shares = std::accumulate(shares.begin(), shares.end(), size_t{0});
-      for (size_t n = 0; n < by_share.size(); ++n)
-      {
-         const auto k = by_share[n];
-         auto& piece = job.pieces[order[k]];
          result.source += piece.source.triangleCount();
-         const size_t later = smallest_piece * (by_share.size() - n - 1);
-         const size_t ceiling = remaining > later ? remaining - later : smallest_piece;
-         auto settings = job.settings;
-         settings.target_triangles = std::clamp(
-            static_cast<size_t>(static_cast<double>(remaining) * shares[k] / std::max<size_t>(remaining_shares, 1)), smallest_piece, ceiling
-         );
-         auto mesh = retopologizeSurface(job, piece.grid, std::move(piece.source), settings, ceiling, piece.fallback, result, stop);
-         if (!mesh)
+         auto sized = quadsWithin(job, piece, coarsest, largest_piece, result, stop);
+         if (!sized)
          {
-            // name the object, so the artist knows which one to fix or give more room
-            return std::unexpected(stop.stopRequested() ? mesh.error() : piece.name + ": " + mesh.error());
+            // name the object, so the artist knows which one to fix
+            return std::unexpected(stop.stopRequested() ? sized.error() : piece.name + ": " + sized.error());
          }
-         remaining -= std::min(remaining, mesh->runtimeTriangles());
-         remaining_shares -= shares[k];
-         meshes[order[k]] = std::move(*mesh);
+         meshes[i] = std::move(sized->mesh);
+         quads[i] = sized->quad;
       }
+      // The big pieces of a model (a bear's body and head, a case and its lid: a quarter of the largest one's surface
+      // or more) share one quad size, the finest any of them needs, and no piece is coarser than that: next to each
+      // other, different sizes would show.
+      double biggest = 0;
+      for (size_t i = 0; i < job.pieces.size(); ++i)
+      {
+         biggest = std::max(biggest, quads[i] > 0 ? surfaceArea(job.pieces[i].source) : 0.0);
+      }
+      double shared = 0;
+      for (size_t i = 0; i < job.pieces.size(); ++i)
+      {
+         if ((quads[i] > 0) && (surfaceArea(job.pieces[i].source) >= biggest / 4))
+         {
+            shared = shared > 0 ? std::min(shared, quads[i]) : quads[i];
+         }
+      }
+      for (size_t i = 0; (i < job.pieces.size()) && (shared > 0); ++i)
+      {
+         if (quads[i] > shared * 1.15)
+         {
+            auto finer = quadsOfSize(job, job.pieces[i], shared, false, stop);
+            if (finer)
+            {
+               meshes[i] = std::move(*finer);
+               quads[i] = shared;
+            }
+            else if (stop.stopRequested())
+            {
+               return std::unexpected("Cancelled");
+            }
+         }
+      }
+      for (size_t i = 0; i < job.pieces.size(); ++i)
+      {
+         if (quads[i] > 0)
+         {
+            meshes[i] = quadsOnly(job, job.pieces[i], std::move(*meshes[i]), quads[i], stop);
+         }
+      }
+      if (stop.stopRequested())
+      {
+         return std::unexpected("Cancelled");
+      }
+      size_t total = 0;
+      for (const auto& mesh : meshes)
+      {
+         total += mesh->runtimeTriangles();
+      }
+      if (job.budget && (total > job.budget))
+      {
+         // a coarser mesh than the tolerance allows is not written: say what takes the room instead
+         return std::unexpected(
+            "The objects need " + std::to_string(total) + " runtime triangles, more than the budget of " + std::to_string(job.budget) +
+            ". Most: " + largest(job, meshes) + ". Raise the budget or the tolerance."
+         );
+      }
+      char counted[96];
+      std::snprintf(counted, sizeof(counted), "%zu runtime triangles for %zu objects.", total, job.pieces.size());
+      addNote(result, counted);
       std::vector<WeldPiece> welded;
       for (size_t i = 0; i < job.pieces.size(); ++i)
       {
@@ -894,7 +1234,7 @@ std::expected<RetopologyResult, std::string> runRetopology(RetopologyJob job, St
       }
       if (job.weld)
       {
-         weldPieces(welded, job.budget);
+         weldPieces(welded, job.budget ? job.budget : std::numeric_limits<size_t>::max());
       }
       for (auto& piece : welded)
       {
