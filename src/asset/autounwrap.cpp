@@ -960,6 +960,10 @@ void cutRuffles(const Mesher& m, const ChartMesh& c, const std::vector<std::uint
                step = other;
             }
          }
+         if (step == at)
+         {
+            break;  // no lower neighbour (a zero-length edge): stop rather than loop for ever
+         }
          cuts.insert(edgeKey(c.vertices[at], c.vertices[step]));
          reached[at] = true;
          at = step;

@@ -6,6 +6,7 @@
 #include "gpu/gl.h"
 #include "gpu/scenebounds.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
@@ -146,7 +147,9 @@ int runSurfaceMap(const Arguments& arguments, const NodeLibrary& library)
    const NodeType* type = library.find(surfacemap::node_id);
    const auto mode = arguments.surface_map.mode.empty() ? std::optional<surfacemap::Mode>(surfacemap::Mode::FromShape)
                                                         : surfacemap::modeFromName(arguments.surface_map.mode);
-   if ((arguments.parts.size() != 1) || !mode || (type == nullptr))
+   // a turn that is not a number would be saved as null, and the scene would no longer open
+   const bool turn_ok = std::isfinite(arguments.surface_map.seam_turn_degrees.value_or(0.0f));
+   if ((arguments.parts.size() != 1) || !mode || (type == nullptr) || !turn_ok)
    {
       std::fprintf(stderr, "%s", usage_text);
       return exit_usage;
