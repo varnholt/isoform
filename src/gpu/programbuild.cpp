@@ -59,7 +59,8 @@ ProgramBuild::ProgramBuild(ProgramBuild&& other) noexcept
       _stop(std::move(other._stop)),
       _sampler_units(std::exchange(other._sampler_units, {})),
       _block_bindings(std::exchange(other._block_bindings, {})),
-      _compute_unsupported(std::exchange(other._compute_unsupported, false))
+      _compute_unsupported(std::exchange(other._compute_unsupported, false)),
+      _cache_key(std::exchange(other._cache_key, {}))
 {
 }
 
@@ -74,6 +75,7 @@ ProgramBuild& ProgramBuild::operator=(ProgramBuild&& other) noexcept
       _sampler_units = std::exchange(other._sampler_units, {});
       _block_bindings = std::exchange(other._block_bindings, {});
       _compute_unsupported = std::exchange(other._compute_unsupported, false);
+      _cache_key = std::exchange(other._cache_key, {});
    }
    return *this;
 }
@@ -81,6 +83,13 @@ ProgramBuild& ProgramBuild::operator=(ProgramBuild&& other) noexcept
 void ProgramBuild::startGraphics(const std::vector<std::string_view>& vertex, const std::vector<std::string_view>& fragment)
 {
    release();
+   _cache_key = programbinarycache::start();
+   programbinarycache::addStage(_cache_key, GL_VERTEX_SHADER, vertex);
+   programbinarycache::addStage(_cache_key, GL_FRAGMENT_SHADER, fragment);
+   if (loadKept())
+   {
+      return;
+   }
    addStage(GL_VERTEX_SHADER, vertex);
    addStage(GL_FRAGMENT_SHADER, fragment);
    link();
@@ -102,6 +111,12 @@ void ProgramBuild::startCompute(const std::vector<std::string_view>& compute, co
       // no 4.1 form: the build counts as started and ready, and finish() reports it, so callers that wait for it do
       // not wait forever
       _compute_unsupported = true;
+      return;
+   }
+   _cache_key = programbinarycache::start();
+   programbinarycache::addStage(_cache_key, GL_COMPUTE_SHADER, compute);
+   if (loadKept())
+   {
       return;
    }
    addStage(GL_COMPUTE_SHADER, compute);
@@ -172,6 +187,7 @@ bool ProgramBuild::finish(ShaderProgram& program, std::string& log)
    }
    _stages.clear();
    applyBindings();
+   programbinarycache::store(std::exchange(_cache_key, {}), _program);
    program = ShaderProgram(std::exchange(_program, 0));
    return true;
 }
@@ -255,12 +271,30 @@ void ProgramBuild::link(const std::vector<const char*>& feedback)
    {
       glTransformFeedbackVaryings(_program, static_cast<GLsizei>(feedback.size()), feedback.data(), GL_INTERLEAVED_ATTRIBS);
    }
+   programbinarycache::prepare(_cache_key, _program);
    glLinkProgram(_program);
+}
+
+bool ProgramBuild::loadKept()
+{
+   if (_stop.stopRequested())
+   {
+      return false;
+   }
+   _program = programbinarycache::load(_cache_key);
+   if (_program == 0)
+   {
+      return false;
+   }
+   // already kept: nothing to store when it finishes
+   _cache_key = {};
+   return true;
 }
 
 void ProgramBuild::release()
 {
    _compute_unsupported = false;
+   _cache_key = {};
    _sampler_units.clear();
    _block_bindings.clear();
    for (const auto& stage : _stages)

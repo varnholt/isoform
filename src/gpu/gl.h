@@ -46,6 +46,7 @@ constexpr GLenum GL_RGBA32F = 0x8814;
 constexpr GLenum GL_RGBA16F = 0x881A;
 constexpr GLenum GL_CONSTANT_ALPHA = 0x8003;
 constexpr GLenum GL_ONE_MINUS_CONSTANT_ALPHA = 0x8004;
+constexpr GLenum GL_VENDOR = 0x1F00;
 constexpr GLenum GL_RENDERER = 0x1F01;
 constexpr GLenum GL_VERSION = 0x1F02;
 constexpr GLenum GL_TEXTURE_2D = 0x0DE1;
@@ -87,6 +88,9 @@ constexpr GLenum GL_COMPILE_STATUS = 0x8B81;
 constexpr GLenum GL_LINK_STATUS = 0x8B82;
 constexpr GLenum GL_INFO_LOG_LENGTH = 0x8B84;
 constexpr GLenum GL_COMPLETION_STATUS_KHR = 0x91B1;
+constexpr GLenum GL_PROGRAM_BINARY_RETRIEVABLE_HINT = 0x8257;
+constexpr GLenum GL_PROGRAM_BINARY_LENGTH = 0x8741;
+constexpr GLenum GL_NUM_PROGRAM_BINARY_FORMATS = 0x87FE;
 constexpr GLenum GL_FRAMEBUFFER = 0x8D40;
 constexpr GLenum GL_COLOR_ATTACHMENT0 = 0x8CE0;
 constexpr GLenum GL_COLOR_ATTACHMENT1 = 0x8CE1;
@@ -269,5 +273,18 @@ bool loadGlFunctions(std::string& missing);
 /// \brief returns true when the driver builds shaders in the background, so GL_COMPLETION_STATUS_KHR can be polled
 /// instead of waiting for a compile or link to finish. Valid after loadGlFunctions.
 bool hasParallelShaderCompile();
+
+/// \brief the functions that save a linked program and restore it later (see programbinarycache)
+struct ProgramBinaryFunctions
+{
+   void(GL_LOADER_CALL* get_integer)(GLenum name, GLint* data) = nullptr;
+   void(GL_LOADER_CALL* parameter)(GLuint program, GLenum name, GLint value) = nullptr;
+   void(GL_LOADER_CALL* get_binary)(GLuint program, GLsizei size, GLsizei* length, GLenum* format, void* binary) = nullptr;
+   void(GL_LOADER_CALL* load_binary)(GLuint program, GLenum format, const void* binary, GLsizei length) = nullptr;
+};
+
+/// \brief returns the program binary functions, or nullptr when the driver has none or offers no binary format, as
+/// in a browser. Valid after loadGlFunctions.
+const ProgramBinaryFunctions* programBinaryFunctions();
 
 #endif  // GL_H

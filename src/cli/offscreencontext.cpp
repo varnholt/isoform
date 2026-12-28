@@ -5,6 +5,7 @@
 #include <GLFW/glfw3.h>
 
 #include "gpu/gl.h"
+#include "gpu/programbinarycache.h"
 
 namespace
 {
@@ -52,5 +53,6 @@ bool OffscreenContext::create(std::string& error)
       error = "missing OpenGL functions: " + missing;
       return false;
    }
+   programbinarycache::open(programbinarycache::userFolder());
    return true;
 }
