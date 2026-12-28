@@ -372,6 +372,22 @@ bool VolumeSampler::mesh(const GeneratedScene& scene, DistanceGrid& grid, Mesh& 
    return true;
 }
 
+bool VolumeSampler::printMesh(const GeneratedScene& scene, DistanceGrid& grid, Mesh& mesh, std::string& error, printmesh::Report* report)
+{
+   if (!sample(scene, grid, error))
+   {
+      return false;
+   }
+   const auto edges = printmesh::crossingEdges(grid, report);
+   std::vector<dualcontouring::Crossing> crossings;
+   if (!measureCrossings(scene, edges, crossings, error))
+   {
+      return false;
+   }
+   mesh = printmesh::contour(grid, edges, crossings, report);
+   return true;
+}
+
 std::optional<Bounds> VolumeSampler::findBounds(const GeneratedScene& scene, const Bounds& search_box, std::string& error)
 {
    const auto* sampler = _impl->cell_programs.find(scene.code, true, error);

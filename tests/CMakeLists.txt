@@ -95,6 +95,15 @@ add_test(
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cli_export_size -P
         ${CMAKE_CURRENT_SOURCE_DIR}/cli_export_size.cmake)
 
+# Exports examples for printing at a coarse resolution; fails when a file is not one closed solid
+# without crossing faces and loose bits (#332).
+add_test(
+    NAME cli_print_valid
+    COMMAND
+        ${CMAKE_COMMAND} -DCLI=$<TARGET_FILE:isoform_cli> -DEXAMPLES=${PROJECT_SOURCE_DIR}/examples
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cli_print_valid -P
+        ${CMAKE_CURRENT_SOURCE_DIR}/cli_print_valid.cmake)
+
 # Exports a group of three shapes with separate pieces as GLB, textured OBJ and plain OBJ; fails
 # when the file does not hold one mesh per object, named like the object.
 add_test(
