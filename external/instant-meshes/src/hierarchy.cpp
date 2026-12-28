@@ -37,8 +37,8 @@ AdjacencyMatrix downsample_graph(const AdjacencyMatrix adj, const MatrixXf &V,
     cout << "  Collapsing .. ";
     cout.flush();
 
-    tbb::parallel_for(
-        tbb::blocked_range<uint32_t>(0u, (uint32_t) V.cols(), GRAIN_SIZE),
+    parallel_blocks( // Isoform: every iteration writes only its own items
+        (uint32_t) V.cols(), GRAIN_SIZE,
         [&](const tbb::blocked_range<uint32_t> &range) {
             for (uint32_t i = range.begin(); i != range.end(); ++i) {
                 uint32_t nNeighbors = adj[i + 1] - adj[i];
@@ -58,7 +58,7 @@ AdjacencyMatrix downsample_graph(const AdjacencyMatrix adj, const MatrixXf &V,
         progress("Downsampling graph (2/6)", 0.0f);
 
     if (deterministic)
-        std::stable_sort(entries, entries + nLinks, std::less<Entry>());
+        parallel_stable_sort(entries, entries + nLinks, std::less<Entry>());  // Isoform: same order as std::stable_sort
     else
         tbb::parallel_sort(entries, entries + nLinks, std::less<Entry>());
 
@@ -81,8 +81,8 @@ AdjacencyMatrix downsample_graph(const AdjacencyMatrix adj, const MatrixXf &V,
     to_upper.resize(2, vertexCount);
     to_lower.resize(V.cols());
 
-    tbb::parallel_for(
-        tbb::blocked_range<uint32_t>(0u, (uint32_t) nCollapsed, GRAIN_SIZE),
+    parallel_blocks( // Isoform: every iteration writes only its own items
+        (uint32_t) nCollapsed, GRAIN_SIZE,
         [&](const tbb::blocked_range<uint32_t> &range) {
             for (uint32_t i = range.begin(); i != range.end(); ++i) {
                 const Entry &e = entries[i];
@@ -129,8 +129,8 @@ AdjacencyMatrix downsample_graph(const AdjacencyMatrix adj, const MatrixXf &V,
 
     VectorXu neighborhoodSize(V_p.cols() + 1);
 
-    tbb::parallel_for(
-        tbb::blocked_range<uint32_t>(0u, (uint32_t) V_p.cols(), GRAIN_SIZE),
+    parallel_blocks( // Isoform: every iteration writes only its own items
+        (uint32_t) V_p.cols(), GRAIN_SIZE,
         [&](const tbb::blocked_range<uint32_t> &range) {
             std::vector<Link> scratch;
             for (uint32_t i = range.begin(); i != range.end(); ++i) {
@@ -168,8 +168,8 @@ AdjacencyMatrix downsample_graph(const AdjacencyMatrix adj, const MatrixXf &V,
     for (uint32_t i=0; i<neighborhoodSize.size(); ++i)
         adj_p[i] = links + neighborhoodSize[i];
 
-    tbb::parallel_for(
-        tbb::blocked_range<uint32_t>(0u, (uint32_t) V_p.cols(), GRAIN_SIZE),
+    parallel_blocks( // Isoform: every iteration writes only its own items
+        (uint32_t) V_p.cols(), GRAIN_SIZE,
         [&](const tbb::blocked_range<uint32_t> &range) {
             std::vector<Link> scratch;
             for (uint32_t i = range.begin(); i != range.end(); ++i) {
@@ -408,6 +408,14 @@ MultiResolutionHierarchy::MultiResolutionHierarchy() {
     mFrozenO = mFrozenQ = false;
 }
 
+const std::vector<PhaseSplit> &MultiResolutionHierarchy::phaseSplits(int level) const {
+    if (mPhaseSplits.size() != mPhases.size())
+        mPhaseSplits.assign(mPhases.size(), {});
+    if (mPhaseSplits[level].size() != mPhases[level].size())
+        mPhaseSplits[level] = split_phases(mAdj[level], mPhases[level], (uint32_t) mV[level].cols());
+    return mPhaseSplits[level];
+}
+
 void MultiResolutionHierarchy::build(bool deterministic, const ProgressCallback &progress) {
     std::vector<std::vector<uint32_t>> phases;
     cout << "Processing level 0 .." << endl;
@@ -521,6 +529,7 @@ void MultiResolutionHierarchy::free() {
     mCQw.clear(); mCOw.clear();
     mToUpper.clear(); mToLower.clear();
     mPhases.clear();
+    mPhaseSplits.clear();
     mF.resize(0, 0);
     mE2E.resize(0);
     mTotalSize = 0;

@@ -6,8 +6,9 @@
 # 7b3160864a2e1025af498c84cfed91cbfb613698, without the viewer, file readers, point cloud input and
 # saved state, plus dset.h (zlib licence, LICENSE-dset.txt) and pcg32.h (Apache 2.0) from the same
 # author. Local changes are marked "Isoform:": the progress output is silenced, a serial stand-in
-# replaces Intel TBB (shim/tbb), std::stable_sort replaces the parallel stable sort, and the
-# extraction no longer projects onto a ray-traced copy of the input.
+# replaces Intel TBB (shim/tbb), a stable sort replaces the parallel sort, the extraction no longer
+# projects onto a ray-traced copy of the input, and the solver phases and a few loops run on a
+# thread pool with the same result as the serial loops (src/phaseparallel.*).
 
 include(FetchContent)
 # Eigen 3.4 (MPL 2.0, used with EIGEN_MPL2_ONLY), header only: download it without running its own
@@ -29,6 +30,7 @@ add_library(
     src/hierarchy.cpp
     src/meshstats.cpp
     src/normal.cpp
+    src/phaseparallel.cpp
     src/reorder.cpp
     src/subdivide.cpp)
 target_include_directories(instant_meshes SYSTEM PUBLIC src ${eigen_SOURCE_DIR})

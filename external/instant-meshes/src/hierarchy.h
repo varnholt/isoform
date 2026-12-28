@@ -15,6 +15,7 @@
 #pragma once
 
 #include "adjacency.h"
+#include "phaseparallel.h"
 
 class Serializer;
 
@@ -44,6 +45,8 @@ public:
     inline ordered_lock &mutex() { return mMutex; }
 
     inline const std::vector<std::vector<uint32_t>> &phases(int level) const { return mPhases[level]; }
+    // Isoform: the phases of a level split for running on several threads (see phaseparallel.h)
+    const std::vector<PhaseSplit> &phaseSplits(int level) const;
     inline const AdjacencyMatrix &adj(int level = 0) const { return mAdj[level]; }
     inline AdjacencyMatrix &adj(int level = 0) { return mAdj[level]; }
     inline const MatrixXf &V(int level = 0) const { return mV[level]; }
@@ -110,6 +113,7 @@ public:
     MatrixXu mF;
     VectorXu mE2E;
     std::vector<std::vector<std::vector<uint32_t>>> mPhases;
+    mutable std::vector<std::vector<PhaseSplit>> mPhaseSplits;  // Isoform: filled on first use
     std::vector<AdjacencyMatrix> mAdj;
     std::vector<MatrixXf> mV;
     std::vector<MatrixXf> mN;
