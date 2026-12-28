@@ -266,15 +266,10 @@ std::vector<PolygonFace> splitIntoQuadsAndTriangles(const std::vector<glm::vec3>
    return faces;
 }
 
-int cornerCount(const PolygonFace& face)
-{
-   return face.quad() ? 4 : 3;
-}
-
 template <typename Visit>
 void forEachEdge(const PolygonFace& face, const Visit& visit)
 {
-   const int n = cornerCount(face);
+   const int n = face.cornerCount();
    for (int k = 0; k < n; ++k)
    {
       visit(face.corners[k], face.corners[(k + 1) % n]);
@@ -346,7 +341,7 @@ bool removeFlatTriangle(const std::vector<glm::vec3>& positions, const Polygon& 
    // The triangle has the edge after -> before; the face across the long edge runs before -> after.
    for (auto face = faces.begin(); face != faces.end(); ++face)
    {
-      const int n = cornerCount(*face);
+      const int n = face->cornerCount();
       for (int k = 0; k < n; ++k)
       {
          if ((face->corners[k] == before) && (face->corners[(k + 1) % n] == after))
@@ -607,7 +602,7 @@ void projectOntoSurface(PolygonMesh& mesh, const DistanceGrid& grid)
    std::vector<std::vector<uint32_t>> faces_of(mesh.positions.size());
    for (uint32_t f = 0; f < mesh.faces.size(); ++f)
    {
-      for (int k = 0; k < cornerCount(mesh.faces[f]); ++k)
+      for (int k = 0; k < mesh.faces[f].cornerCount(); ++k)
       {
          faces_of[mesh.faces[f].corners[k]].push_back(f);
       }
@@ -640,30 +635,6 @@ void projectOntoSurface(PolygonMesh& mesh, const DistanceGrid& grid)
 }
 
 /// \brief drops corners no face uses and renumbers the rest.
-void removeUnusedCorners(PolygonMesh& mesh)
-{
-   std::vector<uint32_t> renumbered(mesh.positions.size(), UINT32_MAX);
-   std::vector<glm::vec3> positions;
-   for (auto& face : mesh.faces)
-   {
-      for (auto& corner : face.corners)
-      {
-         if (renumbered[corner] == UINT32_MAX)
-         {
-            renumbered[corner] = static_cast<uint32_t>(positions.size());
-            positions.push_back(mesh.positions[corner]);
-         }
-         corner = renumbered[corner];
-      }
-   }
-   mesh.positions = std::move(positions);
-}
-
-size_t runtimeTriangles(const PolygonMesh& mesh)
-{
-   return mesh.faces.size() + std::ranges::count_if(mesh.faces, [](const auto& face) { return face.quad(); });
-}
-
 /// \brief one remesh at a given quad count: extraction, repair, winding and projection.
 std::expected<PolygonMesh, std::string>
 remeshOnce(const Mesh& surface, const DistanceGrid& grid, const QuadRemeshSettings& settings, size_t quad_count)
@@ -689,7 +660,7 @@ remeshOnce(const Mesh& surface, const DistanceGrid& grid, const QuadRemeshSettin
    }
    removeFoldedPieces(mesh.faces);
    chooseFreeDiagonals(mesh.faces);
-   removeUnusedCorners(mesh);
+   mesh.removeUnusedCorners();
    if (mesh.triangulate().volume() < 0)
    {
       reverseWinding(mesh.faces);
@@ -733,9 +704,9 @@ quadRemesh(const Mesh& surface, const DistanceGrid& grid, const QuadRemeshSettin
       {
          return mesh;
       }
-      const auto used = static_cast<double>(runtimeTriangles(*mesh));
+      const auto used = static_cast<double>(mesh->runtimeTriangles());
       const bool fits = used <= static_cast<double>(settings.budget);
-      if (fits && (!best || (used > static_cast<double>(runtimeTriangles(*best)))))
+      if (fits && (!best || (used > static_cast<double>(best->runtimeTriangles()))))
       {
          best = std::move(mesh);
       }

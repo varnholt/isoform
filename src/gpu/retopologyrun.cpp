@@ -27,11 +27,6 @@ void addNote(RetopologyResult& result, const std::string& sentence)
    result.note += (result.note.empty() ? "" : " ") + sentence;
 }
 
-size_t runtimeTriangles(const PolygonMesh& mesh)
-{
-   return mesh.faces.size() + std::ranges::count_if(mesh.faces, [](const auto& face) { return face.quad(); });
-}
-
 /// \brief returns the exact quad mesh of a part built from a profile (a cylinder, a revolved or extruded
 /// outline), placed in the world, or nothing for other parts.
 std::optional<PolygonMesh> profileInWorld(const Scene& scene, const SceneObject& part, int segments, bool grid_caps = false)
@@ -288,7 +283,7 @@ std::expected<RetopologyJob, std::string> preparePieces(
       const bool turned = lead.modifiers.empty() && ((lead.shape.type_id == "cylinder") || (lead.shape.type_id == "chamfer_cyl"));
       if (exact && turned)
       {
-         used += runtimeTriangles(*exact);
+         used += exact->runtimeTriangles();
          job.pieces[i].exact = std::move(exact);
       }
       else
@@ -477,7 +472,7 @@ std::expected<std::variant<RetopologyJob, RetopologyResult>, std::string> prepar
          reserved = 0;
          for (const auto& part : initial.profiles)
          {
-            reserved += runtimeTriangles(part.second);
+            reserved += part.second.runtimeTriangles();
          }
          // Leave room for the sampled surface when reducing an assembly.
          if (initial.segments <= 8 || reserved <= (sampled ? budget * 2 / 5 : budget))
@@ -604,7 +599,7 @@ std::expected<PolygonMesh, std::string> retopologizeSurface(
             return quads;
          }
          error = quads.error();
-         if (fallback && (runtimeTriangles(*fallback) <= ceiling))
+         if (fallback && (fallback->runtimeTriangles() <= ceiling))
          {
             return *fallback;  // the part's exact profile mesh beats more and smaller quads
          }
@@ -668,7 +663,7 @@ std::expected<RetopologyResult, std::string> runRetopology(RetopologyJob job, St
          auto& piece = job.pieces[i];
          if (piece.exact)
          {
-            remaining -= std::min(remaining, runtimeTriangles(*piece.exact));
+            remaining -= std::min(remaining, piece.exact->runtimeTriangles());
             meshes[i] = std::move(piece.exact);
             continue;
          }
@@ -706,7 +701,7 @@ std::expected<RetopologyResult, std::string> runRetopology(RetopologyJob job, St
          {
             return std::unexpected(mesh.error());
          }
-         remaining -= std::min(remaining, runtimeTriangles(*mesh));
+         remaining -= std::min(remaining, mesh->runtimeTriangles());
          remaining_shares -= shares[k];
          meshes[order[k]] = std::move(*mesh);
       }

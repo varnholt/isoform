@@ -565,7 +565,7 @@ std::vector<RowConstraints> traceRows(const PolygonMesh& mesh, float crease)
    for (const auto& face : mesh.faces)
    {
       const auto& v = face.corners;
-      const int count = face.quad() ? 4 : 3;
+      const int count = face.cornerCount();
       for (int j = 0; j < count; ++j)
       {
          auto [it, added] = sides.emplace(std::minmax(v[j], v[(j + 1) % count]), &face);
@@ -577,7 +577,7 @@ std::vector<RowConstraints> traceRows(const PolygonMesh& mesh, float crease)
                rows[v[k]].pairs.push_back(pair);
             }
             const auto& other = *it->second;
-            for (int k = 0; k < (other.quad() ? 4 : 3); ++k)
+            for (int k = 0; k < other.cornerCount(); ++k)
             {
                auto x = other.corners[k];
                if (x != v[j] && x != v[(j + 1) % count])
