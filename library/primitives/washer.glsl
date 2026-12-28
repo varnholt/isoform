@@ -1,6 +1,7 @@
 // @node washer
 // @name Washer
 // @category Fasteners
+// @tags flat, ring, shim, disc, ISO 7089, DIN 125
 // @order 2140
 // @param size float count 5 choices=M2|M2.5|M3|M4|M5|M6|M8|M10|M12 label="Size"
 float sdf(vec3 p)

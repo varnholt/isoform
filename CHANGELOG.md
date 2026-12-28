@@ -4,6 +4,11 @@
 
 ### Features
 
+- Ready-made metric parts: socket head screw, hex bolt, countersunk screw,
+  hex nut and washer, from M2 to M12 with real ISO sizes. Threads are real or
+  plain, with a clearance for printing. They export as clean quad meshes.
+- The parts can be searched by name, tag, group and size, and added from the
+  command line (`parts`, `add-part`) and by agents (`find_parts`, `add_part`).
 - Agents reach more of the surface tools. The CLI and the MCP server can now
   move, resize, swap and remove a decal (`edit_decal`), lay an image out in
   space with repeat, place the Surface Map gizmo by hand, do what the Fix

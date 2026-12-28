@@ -1,6 +1,7 @@
 // @node countersunk_screw
 // @name Countersunk Screw
 // @category Fasteners
+// @tags flat head, flush, allen, hex socket, machine screw, ISO 10642, DIN 7991
 // @order 2030
 // @param size float count 5 choices=M2|M2.5|M3|M4|M5|M6|M8|M10|M12 label="Size"
 // @param shaft_length float length 20 min=2 max=300 label="Length"

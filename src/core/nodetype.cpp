@@ -544,6 +544,18 @@ std::optional<NodeType> parseNodeType(std::string_view text, NodeKind kind, std:
       {
          type.category = value;
       }
+      else if (key == "tags")
+      {
+         std::istringstream list{std::string(value)};
+         std::string tag;
+         while (std::getline(list, tag, ','))
+         {
+            if (const auto word = trim(tag); !word.empty())
+            {
+               type.tags.emplace_back(word);
+            }
+         }
+      }
       else if (key == "hidden")
       {
          type.hidden = true;
