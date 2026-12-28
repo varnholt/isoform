@@ -4,14 +4,18 @@
 #include <cstdio>
 #include <cstdlib>
 #include <glm/glm.hpp>
+#include <limits>
 #include <map>
 #include <numeric>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 #include "core/gridsurface.h"
 
 namespace
 {
+uint32_t root(std::vector<uint32_t>& parent, uint32_t v);
+
 /// \brief returns `grid` with its surface pushed out by `distance`, grown by enough cells that the thicker shape
 /// still fits. Samples in the new border take the nearest old sample plus the way to it, which is outside anyway.
 DistanceGrid thickened(const DistanceGrid& grid, float distance)
@@ -37,6 +41,31 @@ DistanceGrid thickened(const DistanceGrid& grid, float distance)
       }
    }
    return out;
+}
+
+/// \brief returns how many separate pieces the triangle surface has, counting only those with at least a hundredth
+/// of its area: specks the sampling leaves do not count.
+size_t pieceCount(const Mesh& mesh)
+{
+   std::vector<uint32_t> parent(mesh.positions.size());
+   std::iota(parent.begin(), parent.end(), 0u);
+   for (size_t t = 0; t + 2 < mesh.indices.size(); t += 3)
+   {
+      for (int k = 1; k < 3; ++k)
+      {
+         parent[root(parent, mesh.indices[t + k])] = root(parent, mesh.indices[t]);
+      }
+   }
+   std::unordered_map<uint32_t, double> areas;
+   double total = 0;
+   for (size_t t = 0; t + 2 < mesh.indices.size(); t += 3)
+   {
+      const auto& a = mesh.positions[mesh.indices[t]];
+      const double area = 0.5 * glm::length(glm::cross(mesh.positions[mesh.indices[t + 1]] - a, mesh.positions[mesh.indices[t + 2]] - a));
+      areas[root(parent, mesh.indices[t])] += area;
+      total += area;
+   }
+   return static_cast<size_t>(std::ranges::count_if(areas, [&](const auto& piece) { return piece.second >= total / 100; }));
 }
 
 /// \brief finds the representative of `v`, shortening the path on the way.
@@ -196,7 +225,7 @@ double plateThickness(const Mesh& surface, const DistanceGrid& grid)
       bool flat = true;
       for (const auto direction : {side, -side, other, -other})
       {
-         const auto there = sampleGrid(grid, middle + direction * 4.f * half);
+         const auto there = sampleGrid(grid, middle + direction * 2.f * half);
          flat = flat && there && (-there->value >= sideways * radius);
       }
       if (flat)
@@ -219,13 +248,157 @@ double plateThickness(const Mesh& surface, const DistanceGrid& grid)
    return 2 * *at;
 }
 
+namespace
+{
+/// \brief splits the grid into one grid per separate plate (the panes of a car's glass): each sample belongs to the
+/// plate whose inside is nearest, and in each plate's grid the others are pushed away, as far as the way round
+/// them from that plate. Specks of the sampling (under a hundredth of the inside) are left out.
+std::vector<std::pair<DistanceGrid, double>> splitPlates(const DistanceGrid& grid)
+{
+   const auto count = grid.values.size();
+   const glm::ivec3 size = grid.size;
+   auto index = [&](glm::ivec3 c) { return (static_cast<size_t>(c.z) * size.y + c.y) * size.x + c.x; };
+   auto inGrid = [&](glm::ivec3 c) { return glm::all(glm::greaterThanEqual(c, glm::ivec3(0))) && glm::all(glm::lessThan(c, size)); };
+   const glm::ivec3 steps[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+   auto cellOf = [&](size_t i)
+   {
+      return glm::ivec3(static_cast<int>(i % size.x), static_cast<int>((i / size.x) % size.y), static_cast<int>(i / (static_cast<size_t>(size.x) * size.y)));
+   };
+   // the inside of each plate, as connected samples below zero
+   constexpr int none = -1;
+   std::vector<int> label(count, none);
+   std::vector<size_t> sizes;
+   std::vector<size_t> queue;
+   for (size_t i = 0; i < count; ++i)
+   {
+      if ((grid.values[i] >= 0) || (label[i] != none))
+      {
+         continue;
+      }
+      const int id = static_cast<int>(sizes.size());
+      sizes.push_back(0);
+      queue.assign(1, i);
+      label[i] = id;
+      for (size_t q = 0; q < queue.size(); ++q)
+      {
+         ++sizes[id];
+         const auto c = cellOf(queue[q]);
+         for (const auto& step : steps)
+         {
+            const auto n = c + step;
+            if (inGrid(n) && (grid.values[index(n)] < 0) && (label[index(n)] == none))
+            {
+               label[index(n)] = id;
+               queue.push_back(index(n));
+            }
+         }
+      }
+   }
+   size_t inside = 0;
+   for (auto n : sizes)
+   {
+      inside += n;
+   }
+   std::vector<int> kept;
+   for (int id = 0; id < static_cast<int>(sizes.size()); ++id)
+   {
+      if (sizes[id] * 100 >= inside)
+      {
+         kept.push_back(id);
+      }
+   }
+   if (kept.size() < 2)
+   {
+      return {};
+   }
+   // every outside sample goes to the plate whose inside it reaches first
+   queue.clear();
+   for (size_t i = 0; i < count; ++i)
+   {
+      if ((label[i] != none) && (sizes[label[i]] * 100 < inside))
+      {
+         label[i] = none;  // a speck: its samples go to the nearest plate like outside ones
+      }
+      if (label[i] != none)
+      {
+         queue.push_back(i);
+      }
+   }
+   for (size_t q = 0; q < queue.size(); ++q)
+   {
+      const auto c = cellOf(queue[q]);
+      for (const auto& step : steps)
+      {
+         const auto n = c + step;
+         if (inGrid(n) && (label[index(n)] == none))
+         {
+            label[index(n)] = label[queue[q]];
+            queue.push_back(index(n));
+         }
+      }
+   }
+   std::vector<std::pair<DistanceGrid, double>> plates;
+   for (int id : kept)
+   {
+      // inside the plate's own region the distance stays; beyond it, the way from the region's border, which is
+      // never less than the way to the plate
+      DistanceGrid own = grid;
+      std::vector<float> reach(count, std::numeric_limits<float>::max());
+      queue.clear();
+      for (size_t i = 0; i < count; ++i)
+      {
+         if (label[i] == id)
+         {
+            reach[i] = grid.values[i];
+            queue.push_back(i);
+         }
+      }
+      for (size_t q = 0; q < queue.size(); ++q)
+      {
+         const auto c = cellOf(queue[q]);
+         for (const auto& step : steps)
+         {
+            const auto n = c + step;
+            if (inGrid(n) && (label[index(n)] != id) && (reach[index(n)] > reach[queue[q]] + grid.cell_size))
+            {
+               reach[index(n)] = std::max(reach[queue[q]], 0.f) + grid.cell_size;
+               queue.push_back(index(n));
+            }
+         }
+      }
+      for (size_t i = 0; i < count; ++i)
+      {
+         if (label[i] != id)
+         {
+            own.values[i] = std::max(std::abs(grid.values[i]), reach[i]);
+         }
+      }
+      plates.emplace_back(std::move(own), static_cast<double>(sizes[id]) / static_cast<double>(inside));
+   }
+   return plates;
+}
+
 std::expected<PolygonMesh, std::string>
-plateRemesh(const DistanceGrid& grid, double thickness, double quad, const QuadRemeshSettings& settings, StopToken stop)
+onePlate(const DistanceGrid& grid, double thickness, double quad, const QuadRemeshSettings& settings, StopToken stop)
 {
    constexpr double thick_share = 0.8;  // the thickened plate is about this share of a quad thick
-   const auto distance = static_cast<float>(std::max(0.0, (thick_share * quad - thickness) / 2));
-   const auto thick = thickened(grid, distance);
-   const Mesh surface = polygonize(thick);
+   // Thickening must not close the gap between two plates (two windows either side of a pillar): the surface keeps
+   // its count of pieces, or the plate is thickened less.
+   const auto form = pieceCount(polygonize(grid));
+   auto distance = static_cast<float>(std::max(0.0, (thick_share * quad - thickness) / 2));
+   DistanceGrid thick;
+   Mesh surface;
+   for (int attempt = 0;; ++attempt)
+   {
+      thick = thickened(grid, distance);
+      surface = polygonize(thick);
+      if (std::getenv("ISOFORM_ADAPTIVE_LOG")) std::fprintf(stderr, "THICKEN quad %.1f distance %.1f pieces %zu vs %zu\n", quad, distance, pieceCount(surface), form);
+      if ((pieceCount(surface) == form) || (attempt == 3))
+      {
+         break;
+      }
+      distance /= 2;
+   }
    if (surface.indices.empty())
    {
       return std::unexpected("The thickened plate has no surface.");
@@ -233,6 +406,7 @@ plateRemesh(const DistanceGrid& grid, double thickness, double quad, const QuadR
    auto mesh = quadRemesh(surface, thick, settings, stop);
    if (!mesh)
    {
+      if (std::getenv("ISOFORM_ADAPTIVE_LOG")) std::fprintf(stderr, "PLATEFAIL %s\n", mesh.error().c_str());
       return mesh;
    }
    // back by the same distance along the normal: the faces land on the plate's faces, the rim's middle on its rim
@@ -248,7 +422,42 @@ plateRemesh(const DistanceGrid& grid, double thickness, double quad, const QuadR
    settle(*mesh, grid);
    if (!mesh->triangulate().isWatertight() || !std::ranges::all_of(mesh->faces, [&](const auto& face) { return isWellShaped(mesh->positions, face); }))
    {
+      if (std::getenv("ISOFORM_ADAPTIVE_LOG")) std::fprintf(stderr, "PLATEFAIL rim\n");
       return std::unexpected("The plate's rim did not close.");
    }
    return mesh;
+}
+}  // namespace
+
+std::expected<PolygonMesh, std::string>
+plateRemesh(const DistanceGrid& grid, double thickness, double quad, const QuadRemeshSettings& settings, StopToken stop)
+{
+   const auto plates = splitPlates(grid);
+   if (plates.empty())
+   {
+      return onePlate(grid, thickness, quad, settings, stop);
+   }
+   // each pane on its own, so thickening one never reaches the next
+   PolygonMesh all;
+   for (const auto& [plate, share] : plates)
+   {
+      auto own = settings;
+      own.budget = std::max<size_t>(8, static_cast<size_t>(static_cast<double>(settings.budget) * share));
+      auto mesh = onePlate(plate, thickness, quad, own, stop);
+      if (!mesh)
+      {
+         return mesh;
+      }
+      const auto offset = static_cast<uint32_t>(all.positions.size());
+      all.positions.insert(all.positions.end(), mesh->positions.begin(), mesh->positions.end());
+      for (auto face : mesh->faces)
+      {
+         for (auto& corner : face.corners)
+         {
+            corner += offset;
+         }
+         all.faces.push_back(face);
+      }
+   }
+   return all;
 }

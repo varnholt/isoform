@@ -1074,7 +1074,7 @@ quadsWithin(const RetopologyJob& job, const SampledPiece& piece, double coarsest
       constexpr double kept_area = 0.75;
       const double ratio = surfaceArea(quads->triangulate()) / std::max(area, 1e-9);
       const float off = ratio < kept_area ? std::numeric_limits<float>::max() : deviation(*quads, piece.grid);
-      if (std::getenv("ISOFORM_ADAPTIVE_LOG")) std::fprintf(stderr, "ADAPT %s quad %.2f tris %zu strayed %.3f tol %.3f\n", piece.name.c_str(), quad, quads->runtimeTriangles(), off, piece.tolerance);
+      if (std::getenv("ISOFORM_ADAPTIVE_LOG")) std::fprintf(stderr, "ADAPT %s quad %.2f tris %zu strayed %.3f tol %.3f area %.2f\n", piece.name.c_str(), quad, quads->runtimeTriangles(), off, piece.tolerance, ratio);
       if (off <= piece.tolerance)
       {
          fits = SizedQuads{std::move(*quads), quad};
