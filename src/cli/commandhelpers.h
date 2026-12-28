@@ -33,4 +33,8 @@ LoadedScene loadAndCheck(const std::string& path, const NodeLibrary& library);
 
 void printProblems(const std::vector<std::string>& problems);
 
+/// writes a scene file a command made; a file it replaces is kept first in the scene's history (see scenehistory), so
+/// `isoform_cli undo` can put it back. Returns false and the reason when either fails.
+bool saveToolScene(const std::string& path, const Scene& scene, const NodeLibrary& library, std::string& error);
+
 #endif  // COMMANDHELPERS_H

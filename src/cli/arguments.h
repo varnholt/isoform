@@ -122,6 +122,8 @@ struct Arguments
    std::optional<Bounds> frame;         //!< render: the box to frame instead of the model
    std::string format;                  //!< export: stl or the id of a plugin export format
    std::string plugin_folder;           //!< export, plugins: where compiled plugins are; empty for next to the program
+   int undo_steps = 1;                  //!< undo: how many changes to take back
+   bool undo_list = false;              //!< undo: only list the earlier versions
 };
 
 /// \brief reads the command and its options; nullopt when they do not fit together.

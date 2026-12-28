@@ -181,7 +181,7 @@ int runDecal(const Arguments& arguments, const NodeLibrary& library)
       {
          part->material.erase(part->material.begin() + static_cast<std::ptrdiff_t>(index));
       }
-      if (!saveScene(arguments.out, loaded.scene, library, error))
+      if (!saveToolScene(arguments.out, loaded.scene, library, error))
       {
          std::fprintf(stderr, "%s\n", error.c_str());
          return exit_problems;
@@ -207,7 +207,7 @@ int runDecal(const Arguments& arguments, const NodeLibrary& library)
    }
    place(request, image);
 
-   if (!saveScene(arguments.out, loaded.scene, library, error))
+   if (!saveToolScene(arguments.out, loaded.scene, library, error))
    {
       std::fprintf(stderr, "%s\n", error.c_str());
       return exit_problems;

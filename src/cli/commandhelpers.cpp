@@ -2,6 +2,7 @@
 
 #include "core/nodelibrary.h"
 #include "core/scenecheck.h"
+#include "core/scenehistory.h"
 #include "core/scenejson.h"
 #include "core/shadergenerator.h"
 
@@ -46,4 +47,10 @@ void printProblems(const std::vector<std::string>& problems)
    {
       std::printf("problem: %s\n", problem.c_str());
    }
+}
+
+bool saveToolScene(const std::string& path, const Scene& scene, const NodeLibrary& library, std::string& error)
+{
+   error = scenehistory::keep(path);
+   return error.empty() && saveScene(path, scene, library, error);
 }

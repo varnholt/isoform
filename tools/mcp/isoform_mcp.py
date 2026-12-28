@@ -22,7 +22,14 @@ EXE = "isoform_cli.exe" if os.name == "nt" else "isoform_cli"
 CLI_TIMEOUT_SECONDS = 300
 
 INSTRUCTIONS = """Isoform builds models from signed distance fields. A scene is JSON; Z is up, lengths are millimetres,
-angles degrees, colours linear RGB 0..1.
+angles degrees.
+Colours: write them as in a colour picker, "color": "#ff8800" (sRGB hex) or {"srgb": [255, 136, 0]} (0..255, or 0..1
+when no number is above 1). A plain list [0.6, 0.25, 0.03] is linear RGB 0..1, as the editor saves it; the same numbers
+look much lighter than in a colour picker (that orange shows as a pale yellow). Every tool that takes a colour takes
+the same forms as text ("#ff8800", "srgb:255,136,0", "linear:0.6,0.25,0.03"). validate_scene lists every colour of the
+scene with its hex, so check there what you wrote.
+Every tool that overwrites a scene file keeps the old one first (the last 10 versions, in a .isoform-history folder
+next to it): undo_scene takes changes back, so risky tries need no hand-made copy.
 
 {"format": "isoform-scene", "version": 1, "objects": [ ... ]}
 Object (every object needs a unique positive "id" and an "operation"):
@@ -31,7 +38,7 @@ Object (every object needs a unique positive "id" and an "operation"):
    "shape": {"type": "sphere", "values": {"radius": 10}},
    "modifiers": [{"type": "taper", "values": {...}}],  bottom (on the shape) to top
    "transform": {"position": [x, y, z], "rotation_degrees": [x, y, z], "scale": [1, 1, 1]},
-   "material": [{"look": {"type": "basic", "values": {"color": [0.8, 0.2, 0.1], "roughness": 0.4}}},
+   "material": [{"look": {"type": "basic", "values": {"color": "#e63c1e", "roughness": 0.4}}},
                 {"look": {...}, "mask": {"type": "edges", "values": {...}}, "amount": 1, "space": "object"}]}
   A layer's "space" places its look and mask: "object" on the shape as placed, so modifiers such as elongate,
   twist or bend do not stretch the pattern; "follow_modifiers" stretches and bends it with the shape; "world"
@@ -127,7 +134,9 @@ def list_nodes(kind: str = "") -> list[dict]:
 @server.tool()
 def validate_scene(scene_path: str = "", scene_json: str = "") -> dict:
     """Checks a scene: unknown node types, nodes of the wrong kind, misspelt parameter names, missing or
-    repeated ids. Give a scene file path or the scene as JSON text. Returns {"ok": bool, "problems": [...]}."""
+    repeated ids. Give a scene file path or the scene as JSON text. Returns {"ok": bool, "problems": [...],
+    "colors": [...]}: every material and light colour with its object, layer and parameter, as stored ("linear") and
+    as the sRGB "hex" a colour picker shows, to check that a colour is the one meant."""
     _, result = run_cli("validate", str(scene_file(scene_path, scene_json)))
     return result
 
@@ -260,7 +269,8 @@ def sculpt_part(
     mask (before the stroke, separated by ";", in order): invert, clear, blur, cavity, edges, facing:x,y,z (the surface
     facing that world direction). mask_stroke: world points along which a mask is painted with the brush's radius and
     strength (mask_erase: erased instead), also before the stroke. Masked parts are protected from the stroke.
-    color: "r,g,b" (0..1, the same values as a material colour) for painting. paint: "fill" (the whole surface) or
+    color: the paint colour, "#ff8800" or "srgb:255,136,0" as in a colour picker, or linear "r,g,b" (0..1, as a
+    material colour is stored); the result's paint_color shows it as hex. paint: "fill" (the whole surface) or
     "clear". paint_stroke: world points along which color is painted with the brush's radius and strength
     (paint_erase: wiped off). Painting also runs before the stroke; masked parts keep their paint.
     Returns the grid size, the time taken, the number of dabs, the part's layers, masked_share and painted_share
@@ -577,7 +587,7 @@ def set_keys(
     out_path: str,
     part_id: int = 0,
     target: str = "",
-    keys: list[list[float]] | None = None,
+    keys: list[list[float | str]] | None = None,
     interpolation: str = "",
     clear: bool = False,
     duration: float = 0.0,
@@ -592,7 +602,8 @@ def set_keys(
     off, above 1 makes it brighter), light.intensity, light.range (mm), light.hotspot and light.falloff (a spot light's
     cone, half angles in degrees), light.softness (mm) or pose.<ball> (a Skeleton ball's rotation, which turns the balls
     hanging from it; ball index from 0). keys: [[time, value], ...] for a number or
-    [[time, x, y, z], ...] for a vector, time in seconds. interpolation: smooth (default for a new track), linear or
+    [[time, x, y, z], ...] for a vector, time in seconds; a colour key may be [time, "#ff8800"] (or "srgb:255,136,0"),
+    while [time, r, g, b] numbers are linear. interpolation: smooth (default for a new track), linear or
     step. clear removes the part's keys on that target first (all its keys when target is empty).
     duration (seconds, 0 keeps it) and loop ("on", "off", "" keeps it) set the whole animation's length and looping.
     Returns the number of tracks and keys. Check the motion with render_scene(time=...) or export_shadertoy.
@@ -612,6 +623,22 @@ def set_keys(
         arguments += ["--duration", str(duration)]
     if loop:
         arguments += ["--loop", loop]
+    _, result = run_cli(*arguments)
+    return result
+
+
+@server.tool()
+def undo_scene(scene_path: str, steps: int = 1, list_only: bool = False) -> dict:
+    """Takes back changes the tools made to a scene file. Every tool that overwrites a scene (sculpt_part, set_keys,
+    set_surface_map, add_decal, edit_decal, add_shadowbox, auto_skeleton, add_curve_tube, repeat_along_curve) first
+    keeps the old file in a .isoform-history folder next to it, the last 10 versions.
+
+    steps: how many changes to take back (1: the last one). The replaced file is kept as <name>.undone in that folder,
+    so an undo can be taken back by hand. list_only: change nothing, only list the earlier versions.
+    Returns restored_steps, earlier_versions (steps back and path, newest first) and replaced_version_kept_at.
+    """
+    arguments = ["undo", scene_path, "--steps", str(steps)]
+    arguments += ["--list"] if list_only else []
     _, result = run_cli(*arguments)
     return result
 

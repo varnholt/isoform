@@ -65,6 +65,15 @@ add_test(
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cli_agent_surface_tools -P
         ${CMAKE_CURRENT_SOURCE_DIR}/cli_agent_tools.cmake)
 
+# Writes colours as in a colour picker and changes a scene twice, then takes both changes back;
+# fails when a hex colour is read as another colour or a change cannot be undone.
+add_test(
+    NAME cli_scene_history
+    COMMAND
+        ${CMAKE_COMMAND} -DCLI=$<TARGET_FILE:isoform_cli>
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cli_scene_history -P
+        ${CMAKE_CURRENT_SOURCE_DIR}/cli_scene_history.cmake)
+
 # Exports the sports car of the decal car example on its own; fails when the mesh is not car sized,
 # as when the export area stopped short of a shape built at real size and wrote a box (#340), or
 # when a half space exports without saying that it never ends.

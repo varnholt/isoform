@@ -49,7 +49,7 @@ const char* const usage_text = R"(usage:
       [--falloff smooth|sharp|flat|linear] [--invert] [--symmetry xyz] [--stroke x,y,z;x,y,z;...] [--drag x,y,z]
       [--layer <name>|base] [--layer-strength <-1..2>] [--layer-visible 0|1] [--merge-layer]
       [--mask-stroke x,y,z;...] [--mask invert|clear|blur|cavity|edges|facing:x,y,z]
-      [--color r,g,b] [--paint-stroke x,y,z;...] [--paint fill|clear]
+      [--color <colour>] [--paint-stroke x,y,z;...] [--paint fill|clear]
     Converts the part to a sculpt object (unless it is one), then sculpts it: options apply to the strokes after them,
     --stroke points are world positions near the surface, --drag moves the surface at the stroke's first point
     (Move brush). --resolution is the cell size of a new conversion.
@@ -57,7 +57,7 @@ const char* const usage_text = R"(usage:
     --layer-visible and --merge-layer (into the base) act on that layer. A stroke shows its layer at strength 1 again.
     --mask-stroke paints a mask along the points (with --invert: erases it); masked parts are protected from the strokes
     after it. --mask changes the whole mask; facing masks the surface facing the world direction x,y,z.
-    --paint-stroke paints --color (0..1 each, default white) along the points (with --invert: wipes it off); --paint
+    --paint-stroke paints --color (default white) along the points (with --invert: wipes it off); --paint
     fill paints the whole surface, clear removes the paint. Masked parts keep their paint.
   isoform_cli shadowbox [<scene>] --out <scene> [--front <points>] [--side <points>] [--top <points>] [--at x,y,z] [--json]
     Adds a ShadowBox: the shape whose front, side and top silhouettes are the given outlines (the intersection of
@@ -132,8 +132,12 @@ const char* const usage_text = R"(usage:
     Sets animation keys. Targets: position, rotation, scale, shape.<parameter>, operation.<parameter>,
     modifier.<index>.<parameter> (0 is the bottom of the stack), material.<layer>.<parameter>, material.<layer>.amount,
     material.<layer>.mask.<parameter>, light.color, light.intensity, light.range, light.hotspot, light.falloff (spot
-    angles in degrees), light.softness, pose.<ball> (a Skeleton ball's rotation, which turns the balls hanging from it). A value is one number or x,y,z, e.g. --key 0:0,0,0 --key 2:0,0,40. --clear removes
+    angles in degrees), light.softness, pose.<ball> (a Skeleton ball's rotation, which turns the balls hanging from it). A value is one number or x,y,z, e.g. --key 0:0,0,0 --key 2:0,0,40; a colour may be --key 1:#ff8800. --clear removes
     the part's keys first (only the target's when one is given).
+  isoform_cli undo <scene> [--steps 1] [--list] [--json]
+    Takes back the last change (or the last --steps changes) a command made to the scene file. Every command that
+    overwrites a scene first keeps the old file in the .isoform-history folder next to it (the last 10 versions); undo
+    puts one back and keeps the replaced file there as <name>.undone. --list only lists the earlier versions.
   isoform_cli shadertoy <scene> --out <file.glsl> [--camera-target x,y,z] [--camera-distance <mm>] [--yaw <deg>] [--pitch <deg>]
     Writes a Shadertoy image tab. An animated scene plays with iTime.
 render takes --time <s> to show an animated scene at that time, and --turntable <frames> to draw one turn around the
@@ -143,6 +147,11 @@ view and with one camera, so the model keeps its size: for a turntable video.
 the horizon. --frame frames that box (min and max corner, mm) instead of the model and keeps the camera as it is: give
 the same box to every --time of an animation and the clip's camera stands still.
 Scenes are Isoform scene files (JSON). Z is up, lengths are millimetres, angles degrees.
+Colours (sculpt --color, colour keys, colours in a scene file) may be sRGB as in a colour picker: "#ff8800", or
+"srgb:255,136,0" (0..255, or 0..1 when no number is above 1). Plain numbers "0.6,0.25,0.03" (or "linear:...") are
+linear RGB 0..1, as scene files store them: the same numbers look much lighter than in a colour picker. In a scene file
+write "color": "#ff8800" or {"srgb": [255, 136, 0]}; a list of numbers stays linear. validate --json lists every colour
+with its hex.
 --matcap colours every surface from a MatCap image instead of lights and materials (clay_red, white_clay,
 grey_skin, dark_wax, chrome, toon); --matcap-tint tints it with each surface's material colour.
 Each view is framed tightly to the model; --size is the longer image side, the other follows the model's shape.
@@ -696,6 +705,14 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       else if (argument == "--matcap-tint")
       {
          arguments.matcap_tint = true;
+      }
+      else if ((arguments.command == "undo") && (argument == "--steps") && has_value)
+      {
+         arguments.undo_steps = std::atoi(argv[++i]);
+      }
+      else if ((arguments.command == "undo") && (argument == "--list"))
+      {
+         arguments.undo_list = true;
       }
       else if (argument == "--json")
       {

@@ -4,6 +4,7 @@
 #include "cli/commandhelpers.h"
 #include "cli/offscreencontext.h"
 #include "cli/pointtext.h"
+#include "core/colortext.h"
 #include "core/marchingtetrahedra.h"
 #include "core/nodelibrary.h"
 #include "core/scenejson.h"
@@ -251,7 +252,8 @@ int runSculpt(const Arguments& arguments, const NodeLibrary& library)
       }
       else if (option == "--color")
       {
-         const auto color = parsePoint(value);
+         // "#ff8800" or "srgb:255,136,0" as in a colour picker, or linear "r,g,b" as a material's colour
+         const auto color = colortext::parseColor(value);
          if (!color)
          {
             return bad();
@@ -369,7 +371,7 @@ int runSculpt(const Arguments& arguments, const NodeLibrary& library)
       }
    }
 
-   if (!saveScene(arguments.out, scene, library, error))
+   if (!saveToolScene(arguments.out, scene, library, error))
    {
       std::fprintf(stderr, "%s\n", error.c_str());
       return exit_problems;
@@ -394,6 +396,7 @@ int runSculpt(const Arguments& arguments, const NodeLibrary& library)
                       {"layers", layers},
                       {"masked_share", maskedShare(object.sculpt_mask, volume)},
                       {"painted_share", paintedShare(object.sculpt_paint, volume)},
+                      {"paint_color", colortext::hexFromLinear(paint_color)},
                    }
                       .dump(1)
                 << "\n";
