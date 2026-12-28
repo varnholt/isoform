@@ -130,6 +130,42 @@ float meshSize(const Mesh& mesh)
    return glm::length(high - low);
 }
 
+/// \brief returns the size of the largest separate part of a mesh (one of a car's four tyres, one bolt of twenty):
+/// the diagonal of its bounding box. Copies far apart do not make a small part big.
+float copySize(const Mesh& mesh)
+{
+   std::vector<uint32_t> parent(mesh.positions.size());
+   std::iota(parent.begin(), parent.end(), 0u);
+   auto root = [&](uint32_t v)
+   {
+      while (parent[v] != v)
+      {
+         parent[v] = parent[parent[v]];
+         v = parent[v];
+      }
+      return v;
+   };
+   for (size_t t = 0; t + 2 < mesh.indices.size(); t += 3)
+   {
+      parent[root(mesh.indices[t + 1])] = root(mesh.indices[t]);
+      parent[root(mesh.indices[t + 2])] = root(mesh.indices[t]);
+   }
+   std::unordered_map<uint32_t, std::pair<glm::vec3, glm::vec3>> boxes;
+   for (uint32_t v = 0; v < mesh.positions.size(); ++v)
+   {
+      const auto& p = mesh.positions[v];
+      const auto [box, added] = boxes.try_emplace(root(v), p, p);
+      box->second.first = glm::min(box->second.first, p);
+      box->second.second = glm::max(box->second.second, p);
+   }
+   float largest = 0;
+   for (const auto& [part, box] : boxes)
+   {
+      largest = std::max(largest, glm::length(box.second - box.first));
+   }
+   return largest;
+}
+
 /// \brief one separate piece: the child that leads it and every object to keep visible when sampling it alone.
 struct Piece
 {
@@ -146,6 +182,15 @@ bool isPlainUnion(const SceneObject& object)
 bool isBlendedUnion(const SceneObject& object)
 {
    return object.operation.type_id.starts_with("union") && !isPlainUnion(object);
+}
+
+/// \brief returns true for a group without modifiers or with only modifiers that place copies of its content (mirror,
+/// radial symmetry, arrays): sampled with only some of its children shown, each still gets its copies, so the
+/// children can be pieces of their own (a car's four tyres, rims and brakes).
+bool onlyCopies(const SceneObject& group)
+{
+   static const std::set<std::string> copies{"mirror", "radial_symmetry", "array_grid", "array_circular"};
+   return std::ranges::all_of(group.modifiers, [](const auto& modifier) { return !modifier.enabled || copies.contains(modifier.type_id); });
 }
 
 /// \brief splits a group whose children combine in order into pieces. Each plain union starts a piece; blended
@@ -197,7 +242,7 @@ void collectPieces(const SceneObject& group, const std::vector<int>& outer_cuts,
             cuts.push_back(next.id);
          }
       }
-      if ((lead.kind == SceneObject::Kind::Group) && lead.modifiers.empty() && !blended)
+      if ((lead.kind == SceneObject::Kind::Group) && onlyCopies(lead) && !blended)
       {
          collectPieces(lead, cuts, pieces);
          continue;
@@ -377,6 +422,151 @@ const SceneObject* windowOf(
    return window;
 }
 
+/// \brief a mirror above a part: its axis in the frame of the mirrored group's parent, where it copies across.
+struct MirrorCopy
+{
+   glm::mat4 frame;  //!< the parent's world matrix
+   int axis = 0;
+};
+
+/// \brief returns the mirrors in the groups between `part` and the retopologized group `top`, innermost first;
+/// `others`: whether those groups also place copies in another way (radial symmetry, arrays).
+std::vector<MirrorCopy> mirrorsAbove(const Scene& scene, int part, int top, bool& others)
+{
+   std::vector<MirrorCopy> mirrors;
+   others = false;
+   Scene tree(scene);  // the parent lookup needs a scene it may change
+   for (const auto* group = tree.parentOf(part); group && (group->id != top); group = tree.parentOf(group->id))
+   {
+      const auto* outer = tree.parentOf(group->id);
+      for (const auto& modifier : group->modifiers)
+      {
+         if (!modifier.enabled)
+         {
+            continue;
+         }
+         if ((modifier.type_id != "mirror") || (modifier.values.size() < 3))
+         {
+            others = true;
+            continue;
+         }
+         for (int axis = 0; axis < 3; ++axis)
+         {
+            if (modifier.values[axis].x != 0)
+            {
+               mirrors.push_back({outer ? scene.worldMatrix(outer->id) : glm::mat4(1), axis});
+            }
+         }
+      }
+   }
+   return mirrors;
+}
+
+/// \brief returns the scene with the mirrors in the groups between `part` and `top` switched off: sampled, it gives
+/// the part once.
+Scene withoutMirrors(const Scene& scene, int part, int top)
+{
+   Scene single(scene);
+   for (auto* group = single.parentOf(part); group && (group->id != top); group = single.parentOf(group->id))
+   {
+      for (auto& modifier : group->modifiers)
+      {
+         if (modifier.type_id == "mirror")
+         {
+            modifier.enabled = false;
+         }
+      }
+   }
+   return single;
+}
+
+/// \brief returns the matrix that reflects world positions across a mirror.
+glm::mat4 across(const MirrorCopy& mirror)
+{
+   glm::mat4 flip(1);
+   flip[mirror.axis][mirror.axis] = -1;
+   return mirror.frame * flip * glm::inverse(mirror.frame);
+}
+
+/// \brief returns true when the positions, with the copies of the mirrors before each, lie on the kept side of every
+/// mirror: there a mirror copies them whole, and copying the finished mesh gives the same.
+bool onKeptSide(std::vector<glm::vec3> positions, const std::vector<MirrorCopy>& mirrors)
+{
+   glm::vec3 low(std::numeric_limits<float>::max()), high(-std::numeric_limits<float>::max());
+   for (const auto& p : positions)
+   {
+      low = glm::min(low, p);
+      high = glm::max(high, p);
+   }
+   const float margin = 1e-3f * glm::length(high - low);
+   for (const auto& mirror : mirrors)
+   {
+      const glm::mat4 local = glm::inverse(mirror.frame);
+      if (std::ranges::any_of(positions, [&](const auto& p) { return glm::vec3(local * glm::vec4(p, 1))[mirror.axis] < -margin; }))
+      {
+         return false;
+      }
+      const auto reflect = across(mirror);
+      const size_t count = positions.size();
+      for (size_t c = 0; c < count; ++c)
+      {
+         positions.push_back(glm::vec3(reflect * glm::vec4(positions[c], 1)));
+      }
+   }
+   return true;
+}
+
+/// \brief adds the mirrored copies of a finished mesh, the mirrored ones with their winding turned.
+void addCopies(PolygonMesh& mesh, const std::vector<glm::mat4>& copies)
+{
+   for (const auto& reflect : copies)
+   {
+      const auto offset = static_cast<uint32_t>(mesh.positions.size());
+      const size_t corners = mesh.positions.size(), faces = mesh.faces.size();
+      for (size_t c = 0; c < corners; ++c)
+      {
+         mesh.positions.push_back(glm::vec3(reflect * glm::vec4(mesh.positions[c], 1)));
+      }
+      for (size_t f = 0; f < faces; ++f)
+      {
+         auto face = mesh.faces[f];
+         for (auto& corner : face.corners)
+         {
+            corner += offset;
+         }
+         if (face.quad())
+         {
+            std::swap(face.corners[1], face.corners[3]);
+         }
+         else
+         {
+            face.corners = {face.corners[0], face.corners[2], face.corners[1], face.corners[1]};
+         }
+         mesh.faces.push_back(face);
+      }
+   }
+}
+
+/// \brief returns the surface points of all pieces with their mirrored copies, for the size of the whole model.
+Mesh wholeModel(const std::vector<SampledPiece>& pieces)
+{
+   Mesh all;
+   for (const auto& piece : pieces)
+   {
+      const auto first = all.positions.size();
+      all.positions.insert(all.positions.end(), piece.source.positions.begin(), piece.source.positions.end());
+      for (const auto& reflect : piece.copies)
+      {
+         const auto last = all.positions.size();
+         for (auto c = first; c < last; ++c)
+         {
+            all.positions.push_back(glm::vec3(reflect * glm::vec4(all.positions[c], 1)));
+         }
+      }
+   }
+   return all;
+}
+
 /// \brief samples each piece on its own; pieces that are plain profile parts take their exact quad mesh instead.
 std::expected<RetopologyJob, std::string> preparePieces(
    const Scene& scene,
@@ -395,9 +585,20 @@ std::expected<RetopologyJob, std::string> preparePieces(
    job.combine_materials = options.combine_materials;
    std::vector<bool> untouched;
    std::vector<const SceneObject*> windows;
+   std::vector<bool> other_copies;
    for (const auto& piece : pieces)
    {
-      auto surface = sampleShown(scene, library, id, piece.keep, options.cell_size, sampler);
+      // A part under mirrors (a car's four wheels from one) is sampled and meshed once and its mesh mirrored: finer
+      // cells for one copy than for the box round all, and the same quads on every copy.
+      bool others = false;
+      auto mirrors = mirrorsAbove(scene, piece.lead, id, others);
+      const Scene single = mirrors.empty() ? scene : withoutMirrors(scene, piece.lead, id);
+      auto surface = sampleShown(single, library, id, piece.keep, options.cell_size, sampler);
+      if (surface && *surface && !mirrors.empty() && !onKeptSide((*surface)->mesh.positions, mirrors))
+      {
+         mirrors.clear();  // a mirror cuts the part: sample it with its copies
+         surface = sampleShown(scene, library, id, piece.keep, options.cell_size, sampler);
+      }
       if (!surface)
       {
          return std::unexpected(surface.error());
@@ -406,14 +607,22 @@ std::expected<RetopologyJob, std::string> preparePieces(
       {
          continue;  // cut away completely
       }
-      untouched.push_back(isUntouchedProfile(scene, library, id, piece, **surface, options, sampler));
-      windows.push_back(untouched.back() ? nullptr : windowOf(scene, library, id, piece, **surface, options, sampler));
+      const Scene& sampled = mirrors.empty() ? scene : single;
+      untouched.push_back(isUntouchedProfile(sampled, library, id, piece, **surface, options, sampler));
+      windows.push_back(untouched.back() ? nullptr : windowOf(sampled, library, id, piece, **surface, options, sampler));
+      other_copies.push_back(others);
+      std::vector<glm::mat4> copies;
+      for (const auto& mirror : mirrors)
+      {
+         copies.push_back(across(mirror));
+      }
       job.pieces.push_back({
          .id = piece.lead,
          .name = scene.find(piece.lead)->name,
          .material = options.combine_materials ? partMaterialDescription(scene, library, piece.lead) : std::string(),
          .grid = std::move((*surface)->grid),
          .source = std::move((*surface)->mesh),
+         .copies = std::move(copies),
       });
    }
    // Turned parts (buttons, feet, hinges, sticks) take their exact rings: what an artist would model, with a quad grid on
@@ -425,18 +634,14 @@ std::expected<RetopologyJob, std::string> preparePieces(
    // Each object may stray `tolerance` percent of its own size from its surface, but no less than a fifth of that
    // share of the whole model (a small button need not be exact to the hundredth of a millimetre) and no less
    // than a quarter of a sample cell, which is as exact as the sampled surface is.
-   Mesh all;
-   for (const auto& piece : job.pieces)
-   {
-      all.positions.insert(all.positions.end(), piece.source.positions.begin(), piece.source.positions.end());
-   }
+   const Mesh all = wholeModel(job.pieces);
    const float share = options.tolerance / 100.f;
    const float least = std::max(share / 5 * meshSize(all), options.cell_size / 4);
    int most = 0;
    for (size_t i = 0; i < job.pieces.size(); ++i)
    {
       auto& piece = job.pieces[i];
-      const float size = meshSize(piece.source);
+      const float size = copySize(piece.source);
       piece.tolerance = std::max(share * size, least);
       const auto& lead = *scene.find(piece.id);
       // A round part's rim strays from the circle by no more than the tolerance of a part as wide as the rim (a long
@@ -445,9 +650,11 @@ std::expected<RetopologyJob, std::string> preparePieces(
       const float radius = worldRadius(scene, lead);
       const float rim = std::max({share * 2 * radius, share / 5 * meshSize(all), options.cell_size / 4});
       const int segments = segmentsOf(scene, lead, chordFor(radius, rim), options.segments);
-      auto exact = untouched[i] ? profileInWorld(scene, lead, segments)
-                   : windows[i] ? inWorld(scene, lead, windowedProfileMesh(lead, *windows[i], size / 10))
-                                : std::nullopt;
+      // an exact mesh is the part once: radial or array copies would be missing from it
+      auto exact = other_copies[i] ? std::nullopt
+                   : untouched[i]  ? profileInWorld(scene, lead, segments)
+                   : windows[i]    ? inWorld(scene, lead, windowedProfileMesh(lead, *windows[i], size / 10))
+                                   : std::nullopt;
       const auto& type = lead.shape.type_id;
       const bool revolved = (lead.modifiers.size() == 1) && (lead.modifiers.front().type_id == "revolve");
       const bool turned =
@@ -1035,7 +1242,7 @@ quadsWithin(const RetopologyJob& job, const SampledPiece& piece, double coarsest
 {
    constexpr int attempts = 10;
    const double area = surfaceArea(piece.source);
-   double quad = std::min<double>(meshSize(piece.source) / 6, coarsest);  // at least about six quads across
+   double quad = std::min<double>(copySize(piece.source) / 6, coarsest);  // at least about six quads across
    if (const double thin = thinPartQuad(piece.source, piece.grid); thin > 0)
    {
       quad = std::min(quad, thin);
@@ -1071,7 +1278,7 @@ quadsWithin(const RetopologyJob& job, const SampledPiece& piece, double coarsest
       }
       // A thin plate (a splitter, a window) that collapsed into a lump still has its faces near the surface, since
       // both sides are close: it shows in the area it lost. A mesh that keeps the form keeps its area.
-      constexpr double kept_area = 0.75;
+      constexpr double kept_area = 0.65;
       const double ratio = surfaceArea(quads->triangulate()) / std::max(area, 1e-9);
       const float off = ratio < kept_area ? std::numeric_limits<float>::max() : deviation(*quads, piece.grid);
       if (std::getenv("ISOFORM_ADAPTIVE_LOG")) std::fprintf(stderr, "ADAPT %s quad %.2f tris %zu strayed %.3f tol %.3f area %.2f\n", piece.name.c_str(), quad, quads->runtimeTriangles(), off, piece.tolerance, ratio);
@@ -1150,11 +1357,7 @@ std::expected<RetopologyResult, std::string> runRetopology(RetopologyJob job, St
       // A model gets about this many quads along its longest size at least, so its forms read the same in any export;
       // the tolerance only adds quads where a piece needs them.
       constexpr double across = 48;
-      Mesh all;
-      for (const auto& piece : job.pieces)
-      {
-         all.positions.insert(all.positions.end(), piece.source.positions.begin(), piece.source.positions.end());
-      }
+      const Mesh all = wholeModel(job.pieces);
       const double coarsest = meshSize(all) / across;
       for (size_t i = 0; i < job.pieces.size(); ++i)
       {
@@ -1218,6 +1421,10 @@ std::expected<RetopologyResult, std::string> runRetopology(RetopologyJob job, St
       if (stop.stopRequested())
       {
          return std::unexpected("Cancelled");
+      }
+      for (size_t i = 0; i < job.pieces.size(); ++i)
+      {
+         addCopies(*meshes[i], job.pieces[i].copies);
       }
       size_t total = 0;
       for (const auto& mesh : meshes)
