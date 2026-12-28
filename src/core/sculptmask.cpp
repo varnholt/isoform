@@ -175,10 +175,10 @@ void paintDab(Mask& mask, const VoxelVolume& volume, const sculpt::BrushSettings
 }
 }  // namespace
 
-bool nearSurface(const VoxelVolume& volume, std::size_t brick)
+bool nearSurface(const VoxelVolume& volume, std::size_t brick_index)
 {
    const float band = surface_band_cells * volume.cell_size;
-   const auto& values = *volume.bricks[brick];
+   const auto& values = *volume.bricks[brick_index];
    return std::any_of(values.begin(), values.end(), [band](float value) { return std::abs(value) < band; });
 }
 

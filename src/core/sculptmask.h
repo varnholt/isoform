@@ -19,7 +19,7 @@ namespace sculptmask
 using Mask = SparseGrid<std::uint8_t>;
 
 /// \brief true when one of the brick's samples lies close enough to the surface for the whole-mask functions.
-bool nearSurface(const VoxelVolume& volume, std::size_t brick);
+bool nearSurface(const VoxelVolume& volume, std::size_t brick_index);
 
 /// \brief returns the mask with one dab painted in (or erased with settings.invert), mirrored like the brushes.
 Mask painted(const Mask& mask, const VoxelVolume& volume, const sculpt::BrushSettings& settings, const glm::vec3& center);
