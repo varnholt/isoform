@@ -119,14 +119,41 @@ missing hole, so compare against analytic fixtures or a finer independent refere
 `tools/quad_flow_score.py` exports one part of every example with Quad Remesh at the default
 settings (the mesh a game asset gets before Auto Unwrap) and scores it against the part's true
 surface. The true surface is the scene's own Shadertoy export, with only that part visible and in
-its rest pose, evaluated on the GPU. A full run takes about five minutes, three of them for the
-noise rock. The proof models are the crochet bear (examples/skeleton_bear.isoform) and the Game
-Boy SP. For them the tool also writes wireframe pictures with the poles marked (red: five or more
-edges, blue: three) to build/quad_score/pictures.
+its rest pose, evaluated on the GPU. The proof models are the crochet bear
+(examples/skeleton_bear.isoform) and the Game Boy SP.
 
-    python tools/quad_flow_score.py                  every example, with pictures
+Exports keep one mesh per object, as real exports do (Separate pieces). Each object is scored on
+its own, against the true surface of that piece alone, so an eye is not judged by the body that
+buries half of it. The model total adds up the counts, takes the largest of the maxima and weighs
+shares and means by surface area. `--merged` scores one merged mesh instead.
+
+Real quality shows when polygons are scarce, so every model is also scored at low budgets: by
+default 1,500 and 3,000 runtime triangles for the whole exported model, shared by its objects
+(`--budgets` sets others, `default` is the CLI's own default). The full run takes a while; the
+noise rock alone takes minutes at the default budget. For the proof models it also writes
+wireframe pictures with the poles marked (red: five or more edges, blue: three) to
+build/quad_score/pictures.
+
+    python tools/quad_flow_score.py                  every example, default and low budgets
     python tools/quad_flow_score.py --check          proof models only, about 20 s
     python tools/quad_flow_score.py --write-baseline record the proof models as the new baseline
+
+### Comparing two builds
+
+Proof pictures for every quad change come from the compare mode at low budgets. It runs two
+builds on the same models (the bear, the Game Boy, the toy plane and the noise rock unless
+`--only` names others) and budgets (1,500 and 3,000 unless `--budgets` says otherwise):
+
+    python tools/quad_flow_score.py --compare <old isoform_cli> <new isoform_cli> --labels main,fix --out <folder>
+
+The folder gets:
+
+- compare.md: one table with a / b for every number of the model totals, `+` where b is better
+  and `-` where it is worse, then the same per object. An export that fails is marked as failed.
+- pictures/<model>_<budget>.png: a left, b right, from the same cameras, poles marked. The top
+  row shows the whole model, the bottom row a close-up of the busiest area (where poles and
+  triangles crowd most on either side), seen along the surface there.
+- compare.json with every number, and the exported OBJ files in a/ and b/.
 
 `--check` fails when a proof model got clearly worse than tools/quad_flow_baseline.json, for
 example 3 points less quad area, 4 degrees worse corners or 30 % more distance to the surface. The
