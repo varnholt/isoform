@@ -2,7 +2,6 @@
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
-#include <fstream>
 #include <string>
 
 #include "check.h"
@@ -276,6 +275,40 @@ TEST_CASE(shaderGeneratorKeepsTheCodeWhenTheLastPartOfAKindGoes)
    const auto kept = generateSceneCode(scene, library, ParameterBinding::Live, nullptr, GroupLayout::Editing, &before.kept);
    CHECK(kept.errors.empty());
    CHECK(kept.code == before.code);
+}
+
+TEST_CASE(shaderGeneratorKeepsCodeAcrossSurfaceCoordinates)
+{
+   // SurfaceInfo carries the surface coordinates only while something reads them, so code kept from a scene without
+   // such a reader has to fit a scene with one, and the other way round, or the editor's program does not compile
+   const auto library = embeddedLibrary();
+   const auto crochet = [&](SceneObject& shape)
+   {
+      MaterialLayer layer;
+      layer.setLook(*library.find("crochet"), library);
+      shape.material = {layer};
+   };
+   Scene plain;
+   addShape(plain, library, "sphere", "union");
+   Scene knitted = plain;
+   crochet(*knitted.find(addShape(knitted, library, "capsule", "union")));
+
+   const auto compiles = [&](const std::string& name, const Scene& scene, const KeptCode& kept)
+   {
+      const auto code = generateSceneCode(scene, library, ParameterBinding::Live, nullptr, GroupLayout::Editing, &kept);
+      CHECK(code.errors.empty());
+      dumpForValidation(name, code.code + "\n" + embeddedText("shaders/shading.glsl"));
+      return code;
+   };
+   const auto from_plain = generateSceneCode(plain, library, ParameterBinding::Live, nullptr, GroupLayout::Editing);
+   const auto gained = compiles("kept_gains_coordinates.frag", knitted, from_plain.kept);
+   // every SurfaceInfo the code makes has the same number of fields as the struct
+   CHECK(!contains(gained.code, ", surface_normal);"));
+
+   const auto from_knitted = generateSceneCode(knitted, library, ParameterBinding::Live, nullptr, GroupLayout::Editing);
+   const auto lost = compiles("kept_loses_coordinates.frag", plain, from_knitted.kept);
+   // the functions the knitted scene had still fit once the knitted part is gone
+   CHECK(!contains(lost.code, ", surface_normal);"));
 }
 
 TEST_CASE(shaderGeneratorCoversTheWholeLibrary)
