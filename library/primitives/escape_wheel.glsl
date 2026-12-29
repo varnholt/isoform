@@ -29,7 +29,7 @@ float escape_wheel_tooth(vec2 p, float pitch)
       vec2 q = p - from;
       vec2 away = q - side * clamp(dot(q, side) / dot(side, side), 0.0, 1.0);
       d = min(d, dot(away, away));
-      inside = min(inside, side.y * q.x - side.x * q.y);
+      inside = min(inside, side.x * q.y - side.y * q.x);
    }
    return (inside > 0.0) ? -sqrt(d) : sqrt(d);
 }
