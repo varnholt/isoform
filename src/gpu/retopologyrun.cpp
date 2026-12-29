@@ -14,6 +14,7 @@
 #include <unordered_map>
 #include "core/fastenermesh.h"
 #include "core/gridsurface.h"
+#include "core/machinemesh.h"
 #include "core/plateremesh.h"
 #include "core/quadremesh.h"
 #include "core/revolvemesh.h"
@@ -98,7 +99,7 @@ bool isTurned(const SceneObject& lead)
    const auto& type = lead.shape.type_id;
    const bool revolved = (lead.modifiers.size() == 1) && (lead.modifiers.front().type_id == "revolve");
    return revolved || (lead.modifiers.empty() && ((type == "cylinder") || (type == "chamfer_cyl") || (type == "cone") ||
-                                                  (type == "steam_deck_stick") || isFastener(type)));
+                                                  (type == "steam_deck_stick") || isFastener(type) || isMachinePart(type)));
 }
 
 /// \brief returns the radius of a round profile part in the world, 0 for other parts.

@@ -1,12 +1,11 @@
 #include <algorithm>
 #include <glm/glm.hpp>
-#include <map>
 #include <string>
-#include <utility>
 
 #include "check.h"
 #include "core/fastenermesh.h"
 #include "core/metricsizes.h"
+#include "meshchecks.h"
 
 namespace
 {
@@ -43,34 +42,6 @@ SceneObject fastener(const std::string& type, float size, bool threaded, float c
       part.shape.values.insert(part.shape.values.end(), {glm::vec4(length), real_thread, glm::vec4(0.5f * length), glm::vec4(clearance)});
    }
    return part;
-}
-
-/// \brief returns true if every edge joins two faces that run along it in opposite directions.
-bool isClosed(const PolygonMesh& mesh)
-{
-   std::map<std::pair<uint32_t, uint32_t>, int> edges;
-   for (const auto& face : mesh.faces)
-   {
-      for (size_t i = 0; i < 4; ++i)
-      {
-         ++edges[{face.corners[i], face.corners[(i + 1) % 4]}];
-      }
-   }
-   return std::ranges::all_of(
-      edges,
-      [&](const auto& edge)
-      {
-         const auto other = edges.find({edge.first.second, edge.first.first});
-         return (edge.second == 1) && (other != edges.end()) && (other->second == 1);
-      }
-   );
-}
-
-bool isFolded(const PolygonMesh& mesh, const PolygonFace& face)
-{
-   const auto corner = [&](size_t i) { return glm::dvec3(mesh.positions[face.corners[i % 4]]); };
-   const auto normal = [&](size_t i) { return glm::cross(corner(i + 1) - corner(i), corner(i + 2) - corner(i + 1)); };
-   return (glm::dot(normal(0), normal(1)) <= 0) || (glm::dot(normal(0), normal(2)) <= 0) || (glm::dot(normal(0), normal(3)) <= 0);
 }
 }  // namespace
 

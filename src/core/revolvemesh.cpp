@@ -13,6 +13,7 @@
 #include <sstream>
 #include "core/extrudemesh.h"
 #include "core/fastenermesh.h"
+#include "core/machinemesh.h"
 #include "core/outlinecurve.h"
 
 namespace
@@ -504,6 +505,10 @@ std::optional<float> profileRadius(const SceneObject& part)
    if (part.modifiers.empty())
    {
       if (const auto radius = fastenerRadius(part))
+      {
+         return radius;
+      }
+      if (const auto radius = machinePartRadius(part))
       {
          return radius;
       }
@@ -1229,6 +1234,10 @@ std::expected<PolygonMesh, std::string> profileMesh(const SceneObject& part, int
    if (auto fastener = fastenerMesh(part, segments))
    {
       return std::move(*fastener);
+   }
+   if (auto machine_part = machinePartMesh(part, segments))
+   {
+      return std::move(*machine_part);
    }
    const auto& values = part.shape.values;
    const auto& type = part.shape.type_id;
