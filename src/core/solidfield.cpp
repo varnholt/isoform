@@ -89,6 +89,17 @@ std::optional<GridSample> SolidField::evaluate(const Node& node, glm::vec3 p)
    {
    case Op::Exact:
    {
+      if (node.grid)
+      {
+         // Beyond its grid a part is far from the point; the grid's cheap estimate does there, and a field joined
+         // from many exact parts (a shell with sixteen speaker holes) costs only the parts near the point.
+         const auto& grid = *node.grid;
+         const auto last = grid.origin + glm::vec3(grid.size - 1) * grid.cell_size;
+         if (glm::any(glm::lessThan(p, grid.origin)) || glm::any(glm::greaterThan(p, last)))
+         {
+            return evaluate(Node{Op::Part, Blend::Sharp, 0.f, node.grid, {}, nullptr, nullptr}, p);
+         }
+      }
       const auto difference = [&](glm::vec3 axis)
       { return (node.distance(p + axis * gradient_step) - node.distance(p - axis * gradient_step)) / (2.f * gradient_step); };
       return GridSample{node.distance(p), {difference({1.f, 0.f, 0.f}), difference({0.f, 1.f, 0.f}), difference({0.f, 0.f, 1.f})}};

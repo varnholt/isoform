@@ -25,7 +25,7 @@ public:
    static SolidField of(const DistanceGrid& grid);
    /// \brief a part given by its exact signed distance (such as CpuObjectSdf::distance), defined everywhere; the
    /// direction comes from central differences gradient_step apart. `counted`, when given, is the same part sampled
-   /// on a grid (outliving the field): it is not read for distances, only listed by grids() for counting volume.
+   /// on a grid (outliving the field): listed by grids() for counting volume, and read for points beyond the grid.
    static SolidField of(std::function<float(glm::vec3)> distance, const DistanceGrid* counted = nullptr);
    static constexpr float gradient_step = 1e-3f;  // mm
    /// \brief the two solids joined; with a blend the crease where they cross is rounded or bevelled `radius` wide.

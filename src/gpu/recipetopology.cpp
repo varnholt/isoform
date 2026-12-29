@@ -456,7 +456,7 @@ private:
    /// sampled grid stands in.
    std::function<float(glm::vec3)> exactDistance(const SceneObject& object, bool once, const ShapeSample& sample)
    {
-      if (!_sources.exact_distance)
+      if (!_sources.exact_distance || std::getenv("RECIPE_GRID"))  // RECIPE_GRID: sampled grids only, to compare
       {
          return {};
       }

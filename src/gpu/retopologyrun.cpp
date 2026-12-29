@@ -1138,15 +1138,39 @@ std::expected<RetopologyJob, std::string> piecesForBudget(
       // budget. Then its faces are split coarser until it fits that share (its rings and joins keep the quad size),
       // so the sampled pieces are not starved. A piece that no longer closes when split coarser keeps the last mesh
       // that did; small round parts cannot go below their rings, however coarse their faces.
-      constexpr int most_tries = 3;
+      constexpr int most_tries = 4;
       constexpr double slack = 1.1;
       constexpr float coarsest_split = 3.f;  // quad sizes
       std::vector<std::optional<PolygonMesh>> built(job.pieces.size());
       std::vector<std::string> whys(job.pieces.size());
       std::vector<float> splits(job.pieces.size(), quad_size);
       std::vector<bool> settled(job.pieces.size(), false);
+      const auto shareOf = [&](size_t i) { return static_cast<double>(options.budget) * surfaceArea(job.pieces[i].source) / std::max(area, 1e-9); };
       for (int attempt = 0; attempt < most_tries; ++attempt)
       {
+         // Pieces that cannot shrink (round rings of small parts) take more than their share; the others then aim
+         // below theirs, so the recipe as a whole takes no more than its area's share and the sampled pieces get theirs.
+         double scale = 1;
+         if (attempt > 0)
+         {
+            double fair = 0, fixed = 0, open = 0;
+            for (size_t i = 0; i < job.pieces.size(); ++i)
+            {
+               if (built[i])
+               {
+                  fair += shareOf(i);
+                  if (settled[i])
+                  {
+                     fixed += static_cast<double>(built[i]->runtimeTriangles());
+                  }
+                  else
+                  {
+                     open += shareOf(i);
+                  }
+               }
+            }
+            scale = (open > 0) ? std::clamp((fair - fixed) / open, 0.5, 1.0) : 1.0;
+         }
          for (size_t i = 0; i < job.pieces.size(); ++i)
          {
             if (settled[i])
@@ -1171,7 +1195,7 @@ std::expected<RetopologyJob, std::string> piecesForBudget(
                continue;
             }
             built[i] = std::move(mesh);
-            const double share = static_cast<double>(options.budget) * surfaceArea(piece.source) / std::max(area, 1e-9);
+            const double share = scale * shareOf(i);
             const double triangles = static_cast<double>(built[i]->runtimeTriangles());
             if (std::getenv("RECIPE_LOG"))
             {
