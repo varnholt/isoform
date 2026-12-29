@@ -4,8 +4,8 @@
 
 ### Features
 
-- Three showcase scenes: a nautilus shell on a beach, a watch movement and a
-  succulent. Each has its own camera, lights and exposure for path tracing.
+- Two showcase scenes: a nautilus shell on a beach and a watch movement. Each
+  has its own camera, lights and exposure for path tracing.
 - Path traced pictures let light glow through thin, rough see-through surfaces
   such as shell, paper, leaves or milk glass (new Thin Shell material). Clear
   glass with a roughness up to 0.35 looks as before.
@@ -17,8 +17,7 @@
   like the sun.
 - Extrude has a Bevel that cuts both rims at 45 degrees.
 - Clockwork parts (Balance Wheel, Hairspring, Slotted Screw, Watch Jewel), the
-  Nautilus Shell (whole or naturally broken) and Succulent shapes, and the reliefs Geneva Stripes, Perlage
-  and Nacre Waves.
+  Nautilus Shell shape (whole or naturally broken), and the reliefs Geneva Stripes, Perlage and Nacre Waves.
 - Retopology and game asset exports now write one mesh per object, named
   like the scene object (an OBJ object, a glTF node), instead of one merged
   skin. Shapes blended into each other stay one mesh. One merged mesh is still a choice in the

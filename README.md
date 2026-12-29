@@ -35,10 +35,6 @@ Also as a [sharper video](docs/images/demo.mp4). Every frame comes from the scen
 
 **Watch movement** (`examples/watch_movement.isoform`): bevelled bridges, wheels, jewels and screws from the library, with striped and brushed finishes.
 
-[![A succulent with powdery green leaves and pink tips](docs/images/showcase_succulent.jpg)](examples/succulent.isoform)
-
-**Succulent** (`examples/succulent.isoform`): one shape whose leaves each sit a golden angle further round than the last.
-
 [![A steel wristwatch with a blue dial and a brown leather strap](docs/images/showcase_wristwatch.jpg)](examples/wristwatch.isoform)
 
 **Wristwatch** (`examples/wristwatch.isoform`): case, dial, hands and strap are parts from the library. The name on the dial is a decal.
