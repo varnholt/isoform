@@ -1789,6 +1789,7 @@ struct SizedQuads
 {
    PolygonMesh mesh;
    double quad = 0;
+   bool thin = false;  //!< bigger quads did not close it or lost its surface: its size comes from being thin
 };
 
 /// \brief remeshes a piece with quads about `quad` long; `split`: with half as many across, each face then split
@@ -1853,6 +1854,7 @@ quadsWithin(const RetopologyJob& job, const SampledPiece& piece, double coarsest
       quad = std::min(quad, thin);
    }
    double too_big = 0;  // the smallest quad size seen that strays too far
+   bool thin = false;
    std::optional<SizedQuads> best, fits;
    float strayed = 0;
    std::string error;
@@ -1878,6 +1880,7 @@ quadsWithin(const RetopologyJob& job, const SampledPiece& piece, double coarsest
          {
             break;
          }
+         thin = true;
          quad *= 0.75;  // too big to close a thin part: try smaller ones
          continue;
       }
@@ -1899,9 +1902,10 @@ quadsWithin(const RetopologyJob& job, const SampledPiece& piece, double coarsest
             ratio
          );
       }
+      thin |= (ratio < kept_area);
       if (off <= piece.tolerance)
       {
-         fits = SizedQuads{std::move(*quads), quad};
+         fits = SizedQuads{std::move(*quads), quad, thin};
          // between the last size that strayed and this one, try once more in the middle of the quad counts
          if ((too_big == 0) || (too_big < quad * 1.2))
          {
@@ -1917,7 +1921,7 @@ quadsWithin(const RetopologyJob& job, const SampledPiece& piece, double coarsest
          break;  // the middle strayed: the finer quads stay
       }
       strayed = off;
-      best = SizedQuads{std::move(*quads), quad};
+      best = SizedQuads{std::move(*quads), quad, thin};
       too_big = quad;
       quad *= (ratio < kept_area) ? 0.6 : std::clamp(0.9 * std::sqrt(piece.tolerance / off), 0.35, 0.85);
    }
@@ -1973,6 +1977,7 @@ std::expected<RetopologyResult, std::string> runRetopology(RetopologyJob job, St
       constexpr size_t largest_piece = 400000;
       std::vector<std::optional<PolygonMesh>> meshes(job.pieces.size());
       std::vector<double> quads(job.pieces.size(), 0.0);
+      std::vector<bool> thin(job.pieces.size(), false);
       // A model gets about this many quads along its longest size at least, so its forms read the same in any export;
       // the tolerance only adds quads where a piece needs them.
       constexpr double across = 48;
@@ -2000,11 +2005,13 @@ std::expected<RetopologyResult, std::string> runRetopology(RetopologyJob job, St
          }
          meshes[i] = std::move(sized->mesh);
          quads[i] = sized->quad;
+         thin[i] = sized->thin;
       }
       // The big pieces of a model (a bear's body and head, a case and its lid: a quarter of the largest one's surface
       // or more) share one quad size, the finest any of them needs, and no piece is coarser than that: next to each
       // other, different sizes would show. Pieces with exact rings count for what is big too (a car's tyre), though
-      // their own quads stay.
+      // their own quads stay. A thin piece (a door a fraction of a millimetre thick) that needs small quads only to
+      // stay closed keeps them to itself: they must not spread over a whole case.
       double biggest = 0;
       for (const auto& piece : job.pieces)
       {
@@ -2013,7 +2020,7 @@ std::expected<RetopologyResult, std::string> runRetopology(RetopologyJob job, St
       double shared = 0;
       for (size_t i = 0; i < job.pieces.size(); ++i)
       {
-         if ((quads[i] > 0) && (surfaceArea(job.pieces[i].source) >= biggest / 4))
+         if ((quads[i] > 0) && !thin[i] && (surfaceArea(job.pieces[i].source) >= biggest / 4))
          {
             shared = shared > 0 ? std::min(shared, quads[i]) : quads[i];
          }
