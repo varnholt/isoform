@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <deque>
@@ -16,6 +17,7 @@
 #include <glm/vec2.hpp>
 #include <glm/vec4.hpp>
 #include <string_view>
+#include <thread>
 #include <utility>
 
 #include "core/embeddedfiles.h"
@@ -83,6 +85,15 @@ constexpr int pick_channels = 4;
 // on its own, so every submission stays short.
 constexpr int max_band_pixels = 1 << 16;
 
+// High quality pictures keep the GPU busy for minutes, and some of their pixels cost a hundred times more than others.
+// They are drawn in tiles that each wait for the GPU, as wide as fits the tile time, with a rest now and then: the
+// desktop stays usable and no tile comes near the two seconds after which Windows resets the driver.
+constexpr int path_tile_rows = 32;
+constexpr int min_path_tile_width = 16;
+constexpr float path_tile_ms = 40.0f;
+constexpr float path_work_ms = 200.0f;  // of drawing between two rests
+constexpr auto path_rest = std::chrono::milliseconds(10);
+
 // A still view keeps adding samples offset by a fraction of a pixel and averages them, which smooths edges. The first
 // sample is a raymarch of the whole image; the later ones only of the pixels they can still change (RefinementMask).
 constexpr int samples_per_pixel = 16;
@@ -94,6 +105,49 @@ constexpr float spread_frame_ms = 20.0f;
 
 // what a pick returns where nothing was hit, or before the first frame
 constexpr std::array<GLfloat, pick_channels> empty_pick = {no_hit, no_hit, 0.0f, 0.0f};
+
+// draws the passes of a high quality picture in tiles, see path_tile_ms
+class PathTiles
+{
+public:
+   void draw(const glm::ivec2& size)
+   {
+      glEnable(GL_SCISSOR_TEST);
+      for (auto y = 0; y < size.y; y += path_tile_rows)
+      {
+         for (auto x = 0; x < size.x;)
+         {
+            const auto width = std::min(_width, size.x - x);
+            glScissor(x, y, width, std::min(path_tile_rows, size.y - y));
+            const auto start = std::chrono::steady_clock::now();
+            glDrawArrays(GL_TRIANGLES, 0, fullscreen_triangle_vertices);
+            glFinish();
+            const std::chrono::duration<float, std::milli> elapsed = std::chrono::steady_clock::now() - start;
+            adapt(width, elapsed.count());
+            x += width;
+         }
+      }
+      glDisable(GL_SCISSOR_TEST);
+   }
+
+private:
+   void adapt(int width, float milliseconds)
+   {
+      // the next tile may show something far more expensive, so the width grows slowly and shrinks at once
+      const auto fitting = static_cast<float>(width) * path_tile_ms / std::max(milliseconds, 0.1f);
+      const auto widest = std::min(2.0f * static_cast<float>(_width), static_cast<float>(max_band_pixels / path_tile_rows));
+      _width = std::max(static_cast<int>(std::min(fitting, widest)), min_path_tile_width);
+      _worked_ms += milliseconds;
+      if (_worked_ms >= path_work_ms)
+      {
+         std::this_thread::sleep_for(path_rest);
+         _worked_ms = 0.0f;
+      }
+   }
+
+   int _width = min_path_tile_width;
+   float _worked_ms = 0.0f;
+};
 
 struct SceneUniforms
 {
@@ -531,7 +585,9 @@ bool ViewportRenderer::tracePaths(
       ++flares;
    }
    glProgramUniform1i(id, program.uniformLocation("u_flare_count"), flares);
-   for (auto pass = 0; pass < settings.passes; ++pass)
+   PathTiles tiles;
+   auto reset = false;
+   for (auto pass = 0; (pass < settings.passes) && !reset; ++pass)
    {
       if (!settings.shutter_parameters.empty())
       {
@@ -542,8 +598,8 @@ bool ViewportRenderer::tracePaths(
          glEnable(GL_BLEND);  // the first pass replaces what the new texture held, the others add to it
       }
       glProgramUniform1i(id, program.uniformLocation("u_pass"), pass);
-      _impl->drawSceneBands(size);
-      glFinish();  // keeps the driver from queueing more work than it allows one program at a time
+      tiles.draw(size);
+      reset = glGetGraphicsResetStatus() != GL_NO_ERROR;
    }
    glDisable(GL_BLEND);
 
@@ -559,7 +615,7 @@ bool ViewportRenderer::tracePaths(
    glDeleteFramebuffers(1, &framebuffer);
    deleteTexture(light);
    deleteTexture(picture);
-   if (glGetGraphicsResetStatus() != GL_NO_ERROR)
+   if (reset || (glGetGraphicsResetStatus() != GL_NO_ERROR))
    {
       error = "the graphics driver was reset while following light paths";
       return false;
