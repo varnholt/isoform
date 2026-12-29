@@ -27,9 +27,9 @@ Also as a [sharper video](docs/images/demo.mp4). Every frame comes from the scen
 
 **The same scene to take apart** (`examples/autobahn_tunnel_breakdown.isoform`): 98 named objects and groups.
 
-[![A halved nautilus shell glowing from behind, with a whole striped shell out of focus](docs/images/showcase_nautilus.jpg)](examples/nautilus.isoform)
+[![A striped nautilus shell lying on wet sand at the water's edge, with red sandstone boulders behind it](docs/images/showcase_nautilus.jpg)](examples/nautilus.isoform)
 
-**Nautilus** (`examples/nautilus.isoform`): one shape written as code. The shell is thin enough for the light behind it to glow through.
+**Nautilus** (`examples/nautilus.isoform`): a shell on a beach in north-western Australia. Shell, sand, rocks, sea and sky are parts from the library.
 
 [![Macro view of a mechanical watch movement with gold wheels, rubies and blue screws](docs/images/showcase_watch_movement.jpg)](examples/watch_movement.isoform)
 
