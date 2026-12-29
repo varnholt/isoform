@@ -1,6 +1,8 @@
 #ifndef CPUSCENE_H
 #define CPUSCENE_H
 
+#include <functional>
+
 #include "core/nodelibrary.h"
 #include "core/scene.h"
 
@@ -36,5 +38,9 @@ private:
    std::unique_ptr<Object> _root;
    std::vector<std::string> _errors;
 };
+
+/// \brief the signed distance of a lone shape with its own modifiers, in its local space (its transform and any
+/// parents left out); empty when the CPU code cannot evaluate it. The returned function keeps what it needs alive.
+std::function<float(glm::vec3)> localObjectDistance(const SceneObject& object, const NodeLibrary& library);
 
 #endif  // CPUSCENE_H

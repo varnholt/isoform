@@ -5,6 +5,8 @@
 #include <numbers>
 #include "check.h"
 #include "core/deformmesh.h"
+#include "core/nodelibrary.h"
+#include "cpusdf/cpuscene.h"
 
 namespace
 {
@@ -255,6 +257,28 @@ TEST_CASE(toyPlaneCanopyShellHasBothWallsOnTheSurface)
    // The inner wall sits where the shader's tapered field puts it: under the narrow top the taper's distance
    // estimate is short, so the shader draws a wall up to 1 / scale times the thickness there.
    CHECK(result->largest_snap < 3 * thickness);
+}
+
+TEST_CASE(anyShapeTheCpuCodeKnowsIsSnappedAndRefined)
+{
+   // a capsule has no distance of its own in deformmesh.cpp: the CPU copies of the library nodes supply it
+   NodeLibrary library;
+   CHECK(library.loadEmbedded().empty());
+   const auto object = shape(
+      "capsule",
+      {{3, 0, 0}, {14, 0, 0}},
+      {node("taper", {{0.4f, 0, 0}, {14, 0, 0}, {1, 0, 0}, {0, 0, 0}}),
+       node("twist", {{60, 0, 0}, {14, 0, 0}}),
+       node("shell", {{0.5f, 0, 0}})}
+   );
+   const auto distance_of = [&](const SceneObject& lone) { return localObjectDistance(lone, library); };
+   const float edge = 0.8f;
+   const auto result = deformedMesh(object, edge, 32, true, distance_of);
+   CHECK(result.has_value());
+   CHECK(result->largest_snap > 0);  // the corners were moved onto the CPU surface
+   const auto field = localObjectDistance(object, library);
+   CHECK(static_cast<bool>(field));
+   CHECK(good(measure(result->mesh, field), 1e-3f, 0.05f * edge));
 }
 
 TEST_CASE(deformersBelowAnUnmappedModifierAreRefused)
