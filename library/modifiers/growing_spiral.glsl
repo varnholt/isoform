@@ -3,11 +3,11 @@
 // @category 2D to 3D
 // @icon spiral
 // @param axis_offset float length 9 min=0 label="Distance from axis"
-// @param turns float scalar 4 min=0.1 max=20 label="Turns"
+// @param turns float scalar 5 min=0.1 max=20 label="Turns"
 // @param growth float scalar 1.9 min=1 max=10 step=0.05 label="Growth per turn"
 // @param climb float length 10 label="Climb per turn"
 // @param thickening float scalar 1 min=0.2 max=10 step=0.05 label="Extra section growth"
-// @param tip float scalar 0 min=0 max=20 label="Pointed start (turns)"
+// @param tip float scalar 1 min=0 max=20 label="Pointed start (turns)"
 // @param wall float length 0.8 min=0 label="Wall (0 = solid)"
 // @param lip float length 0.8 min=0 label="Lip thickness"
 // @param flare float scalar 0 min=0 max=2 label="Flare at the opening"
