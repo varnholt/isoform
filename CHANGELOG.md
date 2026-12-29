@@ -56,6 +56,10 @@
 - Pipes: elbow from 10 to 180 degrees, tee or cross, flange with a bolt circle, and
   hand wheel. Panels: vent plate and access hatch with hinges and a latch. All of
   them export as clean quads.
+- Switches and electrics: rocker switch, indicator lamp, round connector with pins
+  or sockets, USB-C port, cable gland (M12 to M32), heat sink with fins or pins, and
+  cooling fan (40 to 140 mm). Housing, lens, contacts and rotor can be shown as
+  objects of their own, and all of them export as clean quads.
 - Matching holes: clearance, counterbore, countersunk and tapped hole, nut trap,
   slotted hole and keyhole, sized after ISO 273 and DIN 974 so the screws of the
   same size fit. Adding one cuts the selected object.
