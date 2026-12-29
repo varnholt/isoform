@@ -147,3 +147,48 @@ float machineStud(vec3 p, float radius, float low, float high, float edge)
    float level = abs(p.z - 0.5 * (low + high)) - 0.5 * (high - low);
    return max(metricIntersect(r, level), 0.7071068 * (r + p.z - high + edge));
 }
+
+float machineBox(vec3 p, vec3 half_size)
+{
+   vec3 d = abs(p) - half_size;
+   return min(max(d.x, max(d.y, d.z)), 0.0) + length(max(d, 0.0));
+}
+
+// a hexagon nut without a thread between two heights, chamfered on both sides
+float machineNut(vec3 p, float bore, float flats, float low, float high)
+{
+   float r = length(p.xy);
+   float level = abs(p.z - 0.5 * (low + high)) - 0.5 * (high - low);
+   float nut = metricIntersect(metricHexagon(p.xy, flats), level);
+   return max(max(nut, 0.5 * (r - 0.475 * flats) + 0.8660254 * level), bore - r);
+}
+
+// a square plate with rounded corners, a round opening and a screw hole in every corner, seen from above
+float machineHoledSquare(vec2 q, float half_size, float corner, float opening, float hole, float place)
+{
+   float d = machineRectangle(q, vec2(half_size), corner);
+   return max(max(d, opening - length(q)), hole - length(abs(q) - place));
+}
+
+// cable glands with an M12, M16, M20, M25 or M32 thread: diameter, width across flats, thread length, widest cable
+vec4 machineGland(float choice)
+{
+   int i = int(choice + 0.5);
+   if (i <= 0) return vec4(12.0, 15.0, 8.0, 6.5);
+   if (i <= 1) return vec4(16.0, 20.0, 10.0, 10.0);
+   if (i <= 2) return vec4(20.0, 24.0, 10.0, 12.0);
+   if (i <= 3) return vec4(25.0, 30.0, 11.0, 17.0);
+   return vec4(32.0, 38.0, 12.0, 22.0);
+}
+
+// fans of 40, 60, 80, 92, 120 and 140 mm: width, distance of the screw holes, diameter of the holes
+vec3 machineFan(float choice)
+{
+   int i = int(choice + 0.5);
+   if (i <= 0) return vec3(40.0, 32.0, 3.5);
+   if (i <= 1) return vec3(60.0, 50.0, 4.3);
+   if (i <= 2) return vec3(80.0, 71.5, 4.3);
+   if (i <= 3) return vec3(92.0, 82.5, 4.3);
+   if (i <= 4) return vec3(120.0, 105.0, 4.3);
+   return vec3(140.0, 124.5, 4.3);
+}

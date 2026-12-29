@@ -89,6 +89,12 @@ add_library(
     pipemesh.h
     panelmesh.cpp
     panelmesh.h
+    partbodies.cpp
+    partbodies.h
+    electricsmesh.cpp
+    electricsmesh.h
+    coolingmesh.cpp
+    coolingmesh.h
     partvalues.h
     metricsizes.cpp
     metricsizes.h

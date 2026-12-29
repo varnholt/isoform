@@ -94,8 +94,35 @@ std::vector<Example> examples()
       {"vent_plate", {200, 30, 2, 20, 1, 100, 0, 0}},
       {"access_hatch", {100, 75, 6, 9, 14, 1}},
       {"access_hatch", {300, 40, 20, 100, 0, 1}},
-      {"access_hatch", {30, 60, 2, 1, 100, 0}}
+      {"access_hatch", {30, 60, 2, 1, 100, 0}},
+      {"rocker_switch", {13, 19, 12, 0}},
+      {"rocker_switch", {60, 20, -15, 1}},
+      {"rocker_switch", {10, 80, 0, 2}},
+      {"round_connector", {16, 4, 0, 2, 0}},
+      {"round_connector", {40, 12, 1, 3, 0}},
+      {"round_connector", {4, 1, 1, 8, 1}},
+      {"round_connector", {120, 6, 0, 0, 2}},
+      {"usb_c_port", {7.35f, 1, 0}},
+      {"usb_c_port", {5, 0, 1}},
+      {"usb_c_port", {20, 1, 2}},
+      {"heat_sink", {40, 40, 20, 4, 9, 1.4f, 0}},
+      {"heat_sink", {40, 40, 20, 4, 9, 1.4f, 7}},
+      {"heat_sink", {10, 200, 2, 50, 2, 30, 0}},
+      {"heat_sink", {4, 4, 30, 1, 60, 1, 40}}
    };
+   for (int i = 0; i < 6; ++i)
+   {
+      result.push_back({"indicator_lamp", {static_cast<float>(i), static_cast<float>(i % 3), static_cast<float>(i / 3), 2}});
+      result.push_back({"indicator_lamp", {static_cast<float>(i), static_cast<float>(i % 3), 2, 2}});
+      result.push_back({"cooling_fan", {static_cast<float>(i), 5.f + 10.f * static_cast<float>(i), 3.f + 2.f * static_cast<float>(i), 0}});
+      result.push_back({"cooling_fan", {static_cast<float>(i), 25, 7, 1.f + static_cast<float>(i % 2)}});
+   }
+   for (int i = 0; i < 5; ++i)
+   {
+      const float threaded = (i % 2 == 0) ? 1.f : 0.f;
+      result.push_back({"cable_gland", {static_cast<float>(i), 25, threaded, 0, 2, 1}});
+      result.push_back({"cable_gland", {static_cast<float>(i), 1, 1.f - threaded, 0.2f, 0, 0}});
+   }
    for (int i = 0; i < 10; ++i)
    {
       result.push_back({"ball_bearing", {static_cast<float>(i), 0}});
