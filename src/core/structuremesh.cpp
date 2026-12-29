@@ -6,23 +6,13 @@
 #include <glm/glm.hpp>
 #include <glm/trigonometric.hpp>
 
-#include "core/metricsizes.h"
 #include "core/partbuilder.h"
+#include "core/partvalues.h"
 #include "core/sheetmesh.h"
 
 namespace
 {
-using Values = std::vector<float>;
-
-float clearanceRadius(float choice)
-{
-   return 0.5f * metricSize(choice).hole_medium;
-}
-
-float wholeNumber(float value)
-{
-   return std::floor(value + 0.5f);
-}
+using Values = PartValues;
 
 /// \brief evenly spaced places round `middle`.
 std::vector<float> row(float middle, float count, float pitch)

@@ -61,6 +61,11 @@
   bracket, pipe clamp, hinge that opens from 0 to 180 degrees with a clearance for
   printing, and pull handle. Their holes fit the library's screws, and they export as
   clean quads, holes included.
+- Beams and plates: T-slot profile (20, 30 and 40 mm), I-beam, box section and
+  gusset plate, at any length.
+- Pipes: elbow from 10 to 180 degrees, tee or cross, flange with a bolt circle, and
+  hand wheel. Panels: vent plate and access hatch with hinges and a latch. All of
+  them export as clean quads.
 - Matching holes: clearance, counterbore, countersunk and tapped hole, nut trap,
   slotted hole and keyhole, sized after ISO 273 and DIN 974 so the screws of the
   same size fit. Adding one cuts the selected object.

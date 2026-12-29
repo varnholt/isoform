@@ -9,8 +9,11 @@
 #include <utility>
 #include <vector>
 
-#include "core/metricsizes.h"
+#include "core/beammesh.h"
+#include "core/panelmesh.h"
 #include "core/partbuilder.h"
+#include "core/partvalues.h"
+#include "core/pipemesh.h"
 #include "core/structuremesh.h"
 
 namespace
@@ -19,19 +22,7 @@ constexpr float tau = 2.f * std::numbers::pi_v<float>;
 
 using Outline = std::vector<glm::vec2>;
 
-/// \brief the numbers of a part's parameters in the order of its node file.
-using Values = std::vector<float>;
-
-/// \brief rounds the wanted vertices per ring to a multiple of `step`.
-int rounded(int wanted, int step)
-{
-   return step * std::max(1, (wanted + step / 2) / step);
-}
-
-glm::vec2 onCircle(float angle)
-{
-   return {std::cos(angle), std::sin(angle)};
-}
+using Values = PartValues;
 
 template <size_t Count>
 const glm::vec3& chosen(const std::array<glm::vec3, Count>& sizes, float choice)
@@ -120,7 +111,7 @@ constexpr std::array<glm::vec3, 10> bearings{
 std::optional<PolygonMesh> bearingMesh(const Values& values, int wanted)
 {
    const auto& size = chosen(bearings, values[0]);
-   const int segments = rounded(wanted, 8);
+   const int segments = roundedTo(wanted, 8);
    const float bore = 0.5f * size.x;
    const float outside = 0.5f * size.y;
    const float gap = outside - bore;
@@ -203,7 +194,7 @@ std::optional<PolygonMesh> bushingMesh(const Values& values, int wanted)
        {bore + edge, length},
        {bore, length - edge},
        {bore, edge}},
-      rounded(wanted, 8)
+      roundedTo(wanted, 8)
    );
 }
 
@@ -255,7 +246,7 @@ std::optional<PolygonMesh> pulleyMesh(const Values& values, int wanted)
       outline.end(),
       {{hub, std::max(height - edge, width)}, {hub - edge, height}, {bore + edge, height}, {bore, height - edge}, {bore, edge}}
    );
-   return turned(outline, rounded(wanted, 8));
+   return turned(outline, roundedTo(wanted, 8));
 }
 
 constexpr std::array<glm::vec3, 5> collars{{{10.f, 6.f, 3.f}, {12.f, 8.f, 4.f}, {16.f, 8.f, 4.f}, {20.f, 10.f, 5.f}, {22.f, 12.f, 6.f}}};
@@ -271,7 +262,7 @@ std::optional<PolygonMesh> collarMesh(const Values& values, int wanted)
    const float width = size.y;
    const float edge = 0.05f * width;
    const float hole = 0.5f * size.z;
-   const int segments = std::max(rounded(wanted, 8), 24);
+   const int segments = std::max(roundedTo(wanted, 8), 24);
    const int columns = segments / 4;
    const int rows = std::max(2, segments / 8);
    const int first = 5 * segments / 8;
@@ -371,7 +362,7 @@ std::optional<PolygonMesh> springMesh(const Values& values, int wanted)
    const float count = std::max(std::floor(values[3] + 0.5f), 1.f);
    const float closed = 2.f * wire * 1.02f;
    const float pitch = std::max((values[2] - 2.f * wire - 2.f * closed) / count, closed);
-   const int per_turn = rounded(wanted, 8);
+   const int per_turn = roundedTo(wanted, 8);
    const int sections = per_turn * (static_cast<int>(count) + 2);
    PartBuilder builder(around);
    // a circle across the wire after `turn` turns, moved along the wire by `ahead`
@@ -567,7 +558,7 @@ std::optional<PolygonMesh> pointerKnobMesh(const Values& values, int wanted)
    const float foot = 0.24f * height;
    const float edge = 0.045f * outer;
    const float lean = std::min(0.05f, 0.045f * outer / (height - foot));
-   const int segments = std::max(rounded(wanted, 24), 48);
+   const int segments = std::max(roundedTo(wanted, 24), 48);
    const int front = segments / 6;      // quads round the pointed end
    const int back = 5 * segments / 12;  // quads round the wide end
    const int side = 5 * segments / 24;
@@ -692,7 +683,7 @@ PolygonMesh buttonCap(float hole, float cap, int segments)
 
 std::optional<PolygonMesh> buttonMesh(const Values& values, int wanted)
 {
-   const int segments = rounded(wanted, 12);
+   const int segments = roundedTo(wanted, 12);
    const float hole = chosen(button_holes, values[0]).x;
    const float piece = values[2];
    if (piece > 1.5f)
@@ -754,7 +745,7 @@ PolygonMesh boxMesh(const glm::vec3& centre, const glm::vec3& half)
 std::optional<PolygonMesh> toggleMesh(const Values& values, int wanted)
 {
    constexpr int step = 20;  // the box has two quads along its short sides for every three along the long ones
-   const int segments = rounded(wanted, step);
+   const int segments = roundedTo(wanted, step);
    const int across = segments / 5;
    const float hole = 0.5f * values[0];
    const float top = 1.45f * hole;
@@ -846,7 +837,7 @@ std::optional<PolygonMesh> toggleMesh(const Values& values, int wanted)
          local.y * std::sin(tilt) + local.z * std::cos(tilt) + top - 0.5f * hole
       };
    }
-   builder.append(plainNut(hole, 2.67f * hole, 0.f, 0.62f * hole, rounded(wanted, 12)));
+   builder.append(plainNut(hole, 2.67f * hole, 0.f, 0.62f * hole, roundedTo(wanted, 12)));
    for (const float y : {-1.35f, 0.f, 1.35f})
    {
       builder.append(boxMesh({0.f, y * hole, back - 2.f * half.z - 0.5f * hole}, {0.4f * hole, 0.12f * hole, 0.8f * hole}));
@@ -871,10 +862,10 @@ float halfOfFirst(const Values& values)
 template <size_t Place>
 float screwHole(const Values& values)
 {
-   return 0.5f * metricSize(values[Place]).hole_medium;
+   return clearanceRadius(values[Place]);
 }
 
-constexpr std::array<MachineKind, 16> kinds{{
+constexpr std::array<MachineKind, 26> kinds{{
    {"ball_bearing", 2, [](const Values& values) { return 0.5f * chosen(bearings, values[0]).y; }, bearingMesh},
    {"flange_bushing", 5, [](const Values& values) { return 0.5f * std::max(values[1], values[3]); }, bushingMesh},
    {"v_pulley", 5, halfOfFirst, pulleyMesh},
@@ -891,6 +882,16 @@ constexpr std::array<MachineKind, 16> kinds{{
    {"pipe_clamp", 4, screwHole<3>, pipeClampMesh},
    {"hinge", 9, screwHole<6>, hingeMesh},
    {"pull_handle", 5, [](const Values& values) { return 0.5f * values[2]; }, pullHandleMesh},
+   {"slot_profile", 2, [](const Values& values) { return 10.f + 5.f * values[0]; }, slotProfileMesh},
+   {"i_beam", 6, [](const Values& values) { return values[4]; }, beamMesh},
+   {"box_section", 5, [](const Values& values) { return values[3]; }, boxSectionMesh},
+   {"gusset_plate", 6, [](const Values& values) { return 0.5f * std::min(values[0], values[1]); }, gussetMesh},
+   {"pipe_elbow", 5, halfOfFirst, pipeElbowMesh},
+   {"pipe_tee", 6, halfOfFirst, pipeTeeMesh},
+   {"pipe_flange", 7, screwHole<6>, pipeFlangeMesh},
+   {"hand_wheel", 5, halfOfFirst, handWheelMesh},
+   {"vent_plate", 8, screwHole<7>, ventPlateMesh},
+   {"access_hatch", 6, [](const Values& values) { return values[4]; }, accessHatchMesh},
 }};
 
 const MachineKind* findKind(std::string_view type_id)
