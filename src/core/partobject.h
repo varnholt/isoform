@@ -11,4 +11,12 @@
 /// \param values parameter values by name; the others keep their defaults
 void dressPart(SceneObject& object, const NodeLibrary& library, const std::map<std::string, float>& values = {});
 
+/// \brief puts a pattern of the Library on a shape as relief: a Pattern Displacement on top of its modifiers. One that is
+/// already on top is replaced, so patterns can be tried one after the other. On a cylinder the pattern runs round it.
+/// \return false for a group, which has no surface of its own
+bool applyRelief(SceneObject& object, const NodeType& pattern, const NodeLibrary& library);
+
+/// \brief makes a steel shape that shows a pattern: a plate, or a cylinder for a pattern that runs round by default.
+SceneObject reliefSample(Scene& scene, const NodeType& pattern, const NodeLibrary& library);
+
 #endif  // PARTOBJECT_H

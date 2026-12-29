@@ -12,6 +12,11 @@
 - Matching holes: clearance, counterbore, countersunk and tapped hole, nut trap,
   slotted hole and keyhole, sized after ISO 273 and DIN 974 so the screws of the
   same size fit. Adding one cuts the selected object.
+- Patterns for surfaces: diamond and straight knurl, ribs, honeycomb, round holes,
+  vent slots, tread plate, rivet rows, panel lines and weave. A click in the Library
+  puts one on the selected object as real relief, round a cylinder or flat on a
+  plate; deeper than the plate, the holes go through. They also work as a
+  material's bump.
 - A Library panel shows the parts as pictures, with a search field, groups,
   favourites, recently used parts and a slider for the picture size. Click a part or drag it into the scene.
   The old Bolt and Hex Nut left the menus; scenes that use them still load.

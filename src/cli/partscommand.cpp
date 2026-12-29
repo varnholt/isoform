@@ -95,6 +95,29 @@ int fail(const std::string& message, int code)
    std::fprintf(stderr, "%s\n", message.c_str());
    return code;
 }
+
+/// \brief sets a pattern's own parameters, or the strength and detail of the relief it makes.
+std::string applyReliefSetting(const NodeType& pattern, SceneObject& object, const NodeLibrary& library, const std::string& setting)
+{
+   auto& relief = object.modifiers.back();
+   const auto& displacement = *library.find(relief.type_id);
+   const bool own = pattern.parameterIndex(setting.substr(0, setting.find('='))) >= 0;
+   const bool other = displacement.parameterIndex(setting.substr(0, setting.find('='))) >= 0;
+   return (own || !other) ? applySetting(pattern, relief.pattern.front(), setting) : applySetting(displacement, relief, setting);
+}
+
+int report(const AddPartRequest& request, const std::string& name, int id)
+{
+   if (request.json_output)
+   {
+      std::cout << nlohmann::json{{"ok", true}, {"id", id}, {"name", name}, {"scene", request.out}}.dump(1) << "\n";
+   }
+   else
+   {
+      std::printf("added %s as object %d to %s\n", name.c_str(), id, request.out.c_str());
+   }
+   return 0;
+}
 }  // namespace
 
 int runPartList(const PartListRequest& request, const NodeLibrary& library)
@@ -128,6 +151,7 @@ int runPartList(const PartListRequest& request, const NodeLibrary& library)
           {"group", match.part->category},
           {"tags", match.part->tags},
           {"cuts", match.part->cutter},
+          {"relief", match.part->kind == NodeKind::Pattern},
           {"parameters", parameters}}
       );
    }
@@ -175,6 +199,28 @@ int runAddPart(const AddPartRequest& request, const NodeLibrary& library)
    {
       return fail(error, exit_problems);
    }
+   const bool pattern = type->kind == NodeKind::Pattern;
+   if (!request.on.empty())
+   {
+      const auto id = parseNumber(request.on);
+      auto* object = id ? scene.find(static_cast<int>(*id)) : nullptr;
+      if (!pattern || (object == nullptr) || !applyRelief(*object, *type, library))
+      {
+         return fail("--on: needs a pattern and the id of a shape, not " + request.on, exit_usage);
+      }
+      for (const auto& setting : request.settings)
+      {
+         if (const auto problem = applyReliefSetting(*type, *object, library, setting); !problem.empty())
+         {
+            return fail(problem, exit_usage);
+         }
+      }
+      if (!saveToolScene(request.out, scene, library, error))
+      {
+         return fail(error, exit_problems);
+      }
+      return report(request, type->name, object->id);
+   }
    auto* parent = &scene.root();
    auto index = parent->children.size();
    if (!request.after.empty())
@@ -188,11 +234,14 @@ int runAddPart(const AddPartRequest& request, const NodeLibrary& library)
       }
       index = static_cast<std::size_t>(before - parent->children.data()) + 1;
    }
-   auto object = scene.makeShape(*type, *library.find(type->cutter ? "subtract" : "union"));
-   dressPart(object, library);
+   auto object = pattern ? reliefSample(scene, *type, library) : scene.makeShape(*type, *library.find(type->cutter ? "subtract" : "union"));
+   if (!pattern)
+   {
+      dressPart(object, library);
+   }
    for (const auto& setting : request.settings)
    {
-      const auto problem = applySetting(*type, object.shape, setting);
+      const auto problem = pattern ? applyReliefSetting(*type, object, library, setting) : applySetting(*type, object.shape, setting);
       if (!problem.empty())
       {
          return fail(problem, exit_usage);
@@ -210,13 +259,5 @@ int runAddPart(const AddPartRequest& request, const NodeLibrary& library)
    {
       return fail(error, exit_problems);
    }
-   if (request.json_output)
-   {
-      std::cout << nlohmann::json{{"ok", true}, {"id", id}, {"name", name}, {"scene", request.out}}.dump(1) << "\n";
-   }
-   else
-   {
-      std::printf("added %s as object %d to %s\n", name.c_str(), id, request.out.c_str());
-   }
-   return 0;
+   return report(request, name, id);
 }

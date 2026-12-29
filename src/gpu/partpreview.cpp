@@ -209,8 +209,11 @@ std::optional<unsigned int> PartPreview::poll(const NodeLibrary& library, const 
          return 0;
       }
       _scene = Scene();
-      auto object = _scene.makeShape(part, *operation);
-      dressPart(object, library);
+      auto object = (part.kind == NodeKind::Pattern) ? reliefSample(_scene, part, library) : _scene.makeShape(part, *operation);
+      if (part.kind != NodeKind::Pattern)
+      {
+         dressPart(object, library);
+      }
       _object_id = object.id;
       _scene.insert(std::move(object), 0, 0);
       const auto code = generateSceneCode(_scene, library, ParameterBinding::Live);

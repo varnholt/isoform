@@ -63,11 +63,12 @@ const char* const usage_text = R"(usage:
     Lists the ready-made parts (screws, nuts, ...) that fit every word: in the name, the tags or the group, or a size
     such as M6. Without words it lists them all.
   isoform_cli add-part [<scene>] --type <part> --out <scene> [--set <parameter>=<value> ...] [--at x,y,z]
-      [--rotation x,y,z] [--name <name>] [--after <id>] [--json]
+      [--rotation x,y,z] [--name <name>] [--after <id>] [--on <id>] [--json]
     Adds a ready-made part. A value is a number, on, off or a choice, e.g. --set size=M6 --set shaft_length=16. Screws
     have their pivot where the head seats and point down. Holes
     cut every shape above them in the same group: --after <id> puts a part right after that object, so what follows
-    stays whole. Without <scene> it starts from an empty scene.
+    stays whole. Patterns (knurls, holes, ribs, ...) are relief for a shape: --on <id> names it, and strength=<mm> sets
+    how far they stand out (negative: cut in); without --on they come on a sample. Without <scene> it starts from an empty scene.
   isoform_cli shadowbox [<scene>] --out <scene> [--front <points>] [--side <points>] [--top <points>] [--at x,y,z] [--json]
     Adds a ShadowBox: the shape whose front, side and top silhouettes are the given outlines (the intersection of
     three extruded Outline shapes, in a group). Points are "a,b[,rounding];..." with rounding -1 smooth, 0 (or left
@@ -732,12 +733,13 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       }
       else if ((arguments.command == "add-part") && has_value &&
                ((argument == "--type") || (argument == "--at") || (argument == "--rotation") || (argument == "--name") ||
-                (argument == "--after")))
+                (argument == "--after") || (argument == "--on")))
       {
          std::string& target = (argument == "--type")       ? arguments.add_part.type
                                : (argument == "--at")       ? arguments.add_part.position
                                : (argument == "--rotation") ? arguments.add_part.rotation
                                : (argument == "--after")    ? arguments.add_part.after
+                               : (argument == "--on")       ? arguments.add_part.on
                                                             : arguments.add_part.name;
          target = argv[++i];
       }
