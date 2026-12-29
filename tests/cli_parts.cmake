@@ -43,3 +43,12 @@ string(JSON operation GET "${text}" objects 1 operation type)
 if(NOT kind STREQUAL "clearance_hole" OR NOT operation STREQUAL "subtract")
     message(FATAL_ERROR "the hole does not cut the first object: ${errors} ${text}")
 endif()
+
+# a pattern goes on the shape it is told to; the washer now stands last
+execute_process(COMMAND ${CLI} add-part ${scene} --type round_holes --on 2 --set strength=-3 --set diameter=2 --out ${scene}
+                RESULT_VARIABLE result ERROR_VARIABLE errors)
+file(READ ${scene} text)
+string(JSON kind GET "${text}" objects 2 modifiers 0 pattern type)
+if(NOT result EQUAL 0 OR NOT kind STREQUAL "round_holes")
+    message(FATAL_ERROR "the pattern is not on the washer: ${errors} ${text}")
+endif()
