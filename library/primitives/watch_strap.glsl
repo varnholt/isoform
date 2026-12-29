@@ -25,7 +25,8 @@ float sdf(vec3 p)
    vec2 w = vec2(x - half_width, abs(middle - 0.5 * (pad - thickness * 0.62)) - 0.5 * pad) + 0.16 * thickness;
    float d = min(max(w.x, w.y), 0.0) + length(max(w, 0.0)) - 0.16 * thickness;
    // the case takes the top of the loop
-   d = max(d, 0.7 * (0.80 * reach - abs(p.y)) * ((q.y > 0.0) ? 1.0 : -1e3));
+   float opening = min(0.7 * (0.70 * reach - abs(p.y)), q.y);
+   d = max(d, opening);
    surface_part = 1.0;
 
    // seam: short threads lying in the leather, following the loop
@@ -36,7 +37,7 @@ float sdf(vec3 p)
    vec3 t = vec3(x - half_width + 0.36 * thickness, max(abs(s) - 0.42 * stitch, 0.0), middle - surface + 0.02 * thickness);
    float sag = 0.05 * thickness * (s * s) / (0.18 * stitch * stitch);
    float thread = length(vec3(t.xy, t.z + sag)) - 0.085 * thickness;
-   thread = max(thread, 0.7 * (0.86 * reach - abs(p.y)) * ((q.y > 0.0) ? 1.0 : -1e3));
+   thread = max(thread, min(0.7 * (0.86 * reach - abs(p.y)), q.y));
    if (thread < d)
    {
       d = thread;
