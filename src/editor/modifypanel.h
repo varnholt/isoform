@@ -26,6 +26,9 @@ private:
    void drawStackProblem(EditorContext& context, const SceneObject& object);
    void drawName(EditorContext& context, SceneObject& object);
    void drawLight(EditorContext& context, SceneObject& object);
+   /// \brief how path traced pictures of the scene are finished, shown while nothing is selected.
+   void drawPictureSettings(EditorContext& context);
+
    /// \brief the scene's sky, shown while nothing is selected.
    void drawSky(EditorContext& context);
    /// \brief the scene's water, shown while nothing is selected.

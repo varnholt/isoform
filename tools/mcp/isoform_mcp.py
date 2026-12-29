@@ -160,6 +160,8 @@ def render_scene(
     cost: bool = False,
     checker: bool = False,
     checker_size: float = 0.0,
+    path_trace: int = 0,
+    denoise: bool | None = None,
 ) -> list:
     """Renders a scene with the editor's viewport renderer and returns the images.
 
@@ -185,6 +187,10 @@ def render_scene(
     surface coordinates, as row patterns follow them; red where stretched, blue where squeezed, seams yellow, a green
     dot where a part's rows start, dark grey for shapes without coordinates. checker_size: the square in mm (0: one
     that suits the model).
+    path_trace: follow light from surface to surface with this many passes for a high quality picture, through the
+    scene's camera when it has one; 32 is a draft, 256 a good picture. It takes seconds to minutes per view, so ask for
+    one view and a small size. denoise: remove the grain that is left (needs at least 8 passes), so a draft of 16 to 64
+    passes is usable; left out, the scene's own setting counts.
     """
     scene = scene_file(scene_path, scene_json)
     folder = Path(out_dir) if out_dir else Path(tempfile.gettempdir()) / "isoform_mcp" / "renders"
@@ -200,6 +206,8 @@ def render_scene(
     options += ["--cost"] if cost else []
     options += ["--checker"] if checker else []
     options += ["--checker-size", str(checker_size)] if checker_size > 0.0 else []
+    options += ["--path-trace", str(path_trace)] if path_trace > 0 else []
+    options += ["--denoise", "on" if denoise else "off"] if denoise is not None else []
     _, result = run_cli("render", str(scene), "--out", str(folder), "--views", views, "--size", str(size), *options)
     content = [json.dumps(result, indent=1)]
     rendered = result.get("views", [])

@@ -231,6 +231,10 @@ json pictureToJson(const PictureLook& look)
       {"shutter", look.shutter},
       {"flares", flares}
    };
+   if (look.denoise)
+   {
+      result["denoise"] = true;
+   }
    if (look.sky != Sky{})
    {
       result["sky"] = {
@@ -276,6 +280,7 @@ PictureLook pictureFromJson(const json& value)
       flare.direction = vectorFromJson(item.value("direction", json::array()), flare.direction);
       look.flares.push_back(flare);
    }
+   look.denoise = value.value("denoise", look.denoise);
    if (const auto found = value.find("sky"); (found != value.end()) && found->is_object())
    {
       look.sky.enabled = found->value("enabled", true);

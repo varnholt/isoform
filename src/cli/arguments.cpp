@@ -188,6 +188,8 @@ Each view is framed tightly to the model; --size is the longer image side, the o
 --path-trace <passes> follows light from surface to surface for a high quality picture; 256 passes are a good start,
 more remove grain. Glowing materials light the scene. --exposure brightens (above 1) or darkens it,
 --vignette 0.25 darkens the corners, --haze r,g,b,thickness fills the air (thickness per metre, about 0.01).
+--denoise on removes most of the grain once the passes are done, so 16 to 64 passes make a usable draft; it needs at
+least 8. Fine detail that the few passes have not shown yet may come out soft; with more passes it changes less and less.
 --film frames,fps writes numbered pictures from --time on through the camera of the scene's timeline. Without --camera,
 pictures of a scene with such a camera are taken through it. The next options replace what the scene file says:
 --lens radius,distance blurs what is not at that distance (mm). --shutter <seconds> blurs what the timeline moves.
@@ -816,6 +818,15 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       else if ((argument == "--shutter") && has_value)
       {
          arguments.shutter = std::strtof(argv[++i], nullptr);
+      }
+      else if ((arguments.command == "render") && (argument == "--denoise") && has_value)
+      {
+         const std::string_view value = argv[++i];
+         if ((value != "on") && (value != "off"))
+         {
+            return std::nullopt;
+         }
+         arguments.denoise = (value == "on");
       }
       else if ((argument == "--vignette") && has_value)
       {

@@ -36,6 +36,8 @@ add_library(
     measuredboxcache.h
     partpreview.cpp
     partpreview.h
+    pathdenoiser.cpp
+    pathdenoiser.h
     programbinarycache.cpp
     programbuild.cpp
     programbuild.h

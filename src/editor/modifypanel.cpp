@@ -96,6 +96,7 @@ void ModifyPanel::draw(EditorContext& context)
       ImGui::TextWrapped("Select an object in the viewport or in the Scene list, or create one in the Create panel.");
       drawSky(context);
       drawWater(context);
+      drawPictureSettings(context);
       ImGui::End();
       return;
    }
@@ -239,6 +240,20 @@ void ModifyPanel::drawWater(EditorContext& context)
       water::clamp(water);
       context.document.touch();
    }
+}
+
+void ModifyPanel::drawPictureSettings(EditorContext& context)
+{
+   widgets::sectionHeading("Path traced pictures");
+   widgets::rowLabel("Remove grain");
+   if (ImGui::Checkbox("##denoise", &context.document.scene().picture.denoise))
+   {
+      context.document.touch();
+   }
+   widgets::tooltip(
+      "Pictures drawn with isoform_cli render --path-trace, or by an agent, are cleaned of the grain that is left, so a\n"
+      "draft of 16 to 64 passes is usable. The view here does not change. Fine detail may come out soft in short drafts."
+   );
 }
 
 void ModifyPanel::drawLight(EditorContext& context, SceneObject& object)

@@ -14,6 +14,9 @@
 - Path traced pictures let light glow through thin, rough see-through surfaces
   such as shell, paper, leaves or milk glass (new Thin Shell material). Clear
   glass with a roughness up to 0.35 looks as before.
+- Cleaner path traced drafts: `isoform_cli render --path-trace 32 --denoise on` removes most of the grain and keeps edges,
+  texture and reflections. "Remove grain" in the Modify panel (nothing selected) stores it with the scene, and the
+  `render_scene` agent tool can now path trace, with `path_trace` and `denoise`. Off by default.
 - Extrude has a Bevel that cuts both rims at 45 degrees, as on machined parts.
 - Sky and sun for outdoor scenes: sun direction and height, brightness, haze and clouds, in the Modify panel while
   nothing is selected. The sky lights the live view and path traced pictures, with sharp sun shadows and real glints on

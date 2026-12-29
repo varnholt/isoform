@@ -48,6 +48,15 @@ add_test(
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cli_render_keyed_light -P
         ${CMAKE_CURRENT_SOURCE_DIR}/keyed_light_render.cmake)
 
+# Path traces a tiny draft and removes its grain; fails when one of the noise removal's shaders does
+# not compile.
+add_test(
+    NAME cli_render_denoised
+    COMMAND
+        isoform_cli render ${PROJECT_SOURCE_DIR}/examples/glass_demo.isoform --out
+        ${CMAKE_CURRENT_BINARY_DIR}/cli_render_denoised --views front --size 32 --path-trace 8
+        --denoise on)
+
 # Draws the render-cost heat map; fails when the cost view's shader does not compile, as when the
 # GPU clock's #extension line no longer comes first (#228).
 add_test(NAME cli_render_cost

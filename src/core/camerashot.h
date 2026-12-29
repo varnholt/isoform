@@ -54,6 +54,7 @@ struct PictureLook
    std::vector<LensFlare> flares;
    Sky sky;      //!< also shown by the live view
    Water water;  //!< also shown by the live view
+   bool denoise = false;  //!< removes the grain that is left when the picture is done
 
    bool operator==(const PictureLook&) const = default;
 };

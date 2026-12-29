@@ -29,6 +29,8 @@ Tools:
   brightness, haze and clouds.
 - `set_water` - fills a scene with water up to a level: waves, colour, clearness, foam and how far things are wet.
 - `export_shadertoy` - writes the scene as a Shadertoy image tab; an animated scene plays its keys with `iTime`.
+- `render_scene` with `path_trace` follows light from surface to surface for a high quality picture; `denoise` cleans the
+  grain of a quick draft.
 - `render_scene` with `cost` draws the render cost heat map and lists each part's share of the graphics card's time.
 - `render_scene` with `checker` draws the surface checker: how patterns and textures lie on each shape.
 - `set_surface_map` - adds or changes a part's Surface Map (from shape, planar, box, cylinder, sphere, along curve,

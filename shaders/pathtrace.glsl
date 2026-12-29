@@ -582,6 +582,109 @@ vec3 lensFlare(vec2 at, vec2 light, vec4 color)
    return flare * color.a;
 }
 
+// a random ray through a place of the picture and the lens; reach is how far away the scene ends
+void cameraRay(vec2 ndc, out vec3 ro, out vec3 rd, out float reach)
+{
+   vec4 near_point = u_inverse_view_projection * vec4(ndc, -1.0, 1.0);
+   vec4 far_point = u_inverse_view_projection * vec4(ndc, 1.0, 1.0);
+   ro = near_point.xyz / near_point.w;
+   vec3 ray = far_point.xyz / far_point.w - ro;
+   reach = length(ray);
+   rd = normalize(ray);
+   if (u_lens.x > 0.0)
+   {
+      // through a random point of the lens, aimed at the point of the plane in focus that the pixel shows
+      vec4 middle = u_inverse_view_projection * vec4(0.0, 0.0, 1.0, 1.0);
+      vec3 forward = normalize(middle.xyz / middle.w - u_eye);
+      vec3 sharp = u_eye + rd * (u_lens.y / dot(rd, forward));
+      float angle = 2.0 * PI_PATH * random();
+      mat3 lens = basisAround(forward);
+      ro = u_eye + (lens[0] * cos(angle) + lens[1] * sin(angle)) * sqrt(random()) * u_lens.x;
+      rd = normalize(sharp - ro);
+   }
+}
+
+#ifdef PATH_FEATURES
+// What the noise removal (pathfilter.glsl) knows about each pixel besides its light: which surface it shows. Behind clear
+// glass and in polished metal that is the surface seen through or in it.
+layout(location = 1) out vec4 out_color;  // rgb: the surface's own colour, a: its squared length
+layout(location = 2) out vec4 out_depth;  // x: logarithm of the distance, y: its square, z: 1
+
+const int FEATURE_SURFACES = 6;
+const float POLISHED = 0.1;       // roughness
+const float LEAST_COAT = 0.04;    // what a black surface still reflects; light is divided by the colour, so never zero
+const float NOTHING_MET = 1.0e6;  // mm
+
+void main()
+{
+   seedRandom(uvec2(gl_FragCoord.xy), uint(u_pass) + 0x40000000u);  // other rays than the light's own passes
+   vec2 position = floor(gl_FragCoord.xy) + vec2(random(), random());
+   vec3 ro;
+   vec3 rd;
+   float reach;
+   cameraRay(position / u_resolution * 2.0 - 1.0, ro, rd, reach);
+   path_detail = 0.001;
+   vec3 normal = vec3(0.0);
+   vec3 color = vec3(1.0);
+   float travelled = 0.0;
+   float start = 0.0;
+   for (int i = SHADING_ZERO; i < FEATURE_SURFACES; i++)
+   {
+      float t = pathMarch(ro, rd, start, reach);
+      if (t < 0.0)
+      {
+         normal = vec3(0.0);
+         travelled += NOTHING_MET;
+         break;
+      }
+      travelled += t;
+      if (i == 0)
+      {
+         path_detail = max(PATH_DETAIL_FRACTION * t, 0.0001);
+      }
+      vec3 p = ro + rd * t;
+      normal = pathNormal(p);
+      surface_normal = normal;
+      Surface surface = surfaceAt(p, normal);
+      normal = (dot(normal, rd) > 0.0) ? -normal : normal;
+      normal = bumpedNormal(normal, rd);
+      bool clear = surface.transmission > 0.5;
+      bool mirror = (surface.metallic > 0.5) && (surface.roughness < POLISHED);
+      color *= surface.color + ((clear || mirror) ? 0.0 : LEAST_COAT);
+      if (!clear && !mirror)
+      {
+         break;
+      }
+      ro = p;
+      start = 6.0 * path_detail;
+      if (mirror)
+      {
+         rd = reflect(rd, normal);
+         continue;
+      }
+      // on through the glass, to its far side
+      for (int j = SHADING_ZERO; j < 24; j++)
+      {
+         float d = map(p + rd * start);
+         if (d > 2.0 * path_detail)
+         {
+            break;
+         }
+         start += max(-d, 2.0 * path_detail);
+      }
+   }
+   if (any(isnan(normal)) || any(isnan(color)))
+   {
+      normal = vec3(0.0);
+      color = vec3(1.0);
+   }
+   color = max(color, vec3(LEAST_COAT));
+   float depth = log(max(travelled, 0.001));
+   out_light = vec4(normal, 1.0);
+   out_color = vec4(color, dot(color, color));
+   out_depth = vec4(depth, depth * depth, 1.0, 0.0);
+}
+#else
 void main()
 {
    if (u_resolve != 0)
@@ -594,24 +697,12 @@ void main()
    seedRandom(uvec2(gl_FragCoord.xy), uint(u_pass));
    vec2 position = floor(gl_FragCoord.xy) + vec2(random(), random());
    vec2 ndc = position / u_resolution * 2.0 - 1.0;
-   vec4 near_point = u_inverse_view_projection * vec4(ndc, -1.0, 1.0);
-   vec4 far_point = u_inverse_view_projection * vec4(ndc, 1.0, 1.0);
-   vec3 ro = near_point.xyz / near_point.w;
-   vec3 ray = far_point.xyz / far_point.w - ro;
-   vec3 rd = normalize(ray);
-   if (u_lens.x > 0.0)
-   {
-      // through a random point of the lens, aimed at the point of the plane in focus that the pixel shows
-      vec4 middle = u_inverse_view_projection * vec4(0.0, 0.0, 1.0, 1.0);
-      vec3 forward = normalize(middle.xyz / middle.w - u_eye);
-      vec3 sharp = u_eye + rd * (u_lens.y / dot(rd, forward));
-      float angle = 2.0 * PI_PATH * random();
-      mat3 lens = basisAround(forward);
-      ro = u_eye + (lens[0] * cos(angle) + lens[1] * sin(angle)) * sqrt(random()) * u_lens.x;
-      rd = normalize(sharp - ro);
-   }
+   vec3 ro;
+   vec3 rd;
+   float reach;
+   cameraRay(ndc, ro, rd, reach);
    path_detail = 0.001;
-   vec3 light = followPath(ro, rd, length(ray));
+   vec3 light = followPath(ro, rd, reach);
    vec2 at = ndc * vec2(u_resolution.x / u_resolution.y, 1.0);
    for (int i = 0; i < u_flare_count; i++)
    {
@@ -625,3 +716,4 @@ void main()
    out_light = sound ? (out_light + vec4(min(sun_seen, vec3(BRIGHTEST_GLINT)), 0.0)) : vec4(0.0);
 #endif
 }
+#endif
