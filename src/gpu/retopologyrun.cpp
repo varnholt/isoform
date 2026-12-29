@@ -995,6 +995,7 @@ std::optional<PolygonMesh> recipePiece(
    const Mesh& sampled,
    const DistanceGrid& grid,
    float quad_size,
+   float split,
    const RetopologyOptions& options,
    VolumeSampler& sampler,
    std::string& why
@@ -1043,8 +1044,25 @@ std::optional<PolygonMesh> recipePiece(
       {
          return ownCopies(scene, shape, positions);
       },
+      [&](const SceneObject& shape, bool once) -> std::function<float(glm::vec3)>
+      {
+         auto alone = std::make_shared<Scene>(scene);
+         if (once)
+         {
+            for (auto& modifier : alone->find(shape.id)->modifiers)
+            {
+               modifier.enabled = modifier.enabled && !placesCopies(modifier.type_id);
+            }
+         }
+         auto cpu = std::make_shared<CpuObjectSdf>(*alone, library, shape.id);
+         if (!cpu->valid())
+         {
+            return {};
+         }
+         return [alone, cpu](glm::vec3 p) { return cpu->distance(p); };
+      },
    };
-   auto mesh = recipeMesh(scene, library, ordered, quad_size, sources, why);
+   auto mesh = recipeMesh(scene, library, ordered, quad_size, split, sources, why);
    if (mesh)
    {
       if (const auto problem = differs(*mesh, sampled.volume(), SolidField::of(grid), grid.cell_size))
@@ -1055,7 +1073,10 @@ std::optional<PolygonMesh> recipePiece(
    }
    if (std::getenv("RECIPE_LOG"))
    {
-      std::fprintf(stderr, "recipe %s: %s\n", scene.find(piece.lead)->name.c_str(), mesh ? "built" : why.c_str());
+      std::fprintf(
+         stderr, "recipe %s: %s (%zu runtime triangles)\n", scene.find(piece.lead)->name.c_str(), mesh ? "built" : why.c_str(),
+         mesh ? mesh->runtimeTriangles() : size_t{0}
+      );
    }
    return mesh;
 }
@@ -1110,19 +1131,88 @@ std::expected<RetopologyJob, std::string> piecesForBudget(
    int most = 0;
    std::vector<bool> from_recipe(job.pieces.size(), false);
    double recipe_area = 0;
-   for (size_t i = 0; i < job.pieces.size(); ++i)
+   if (options.recipe)
    {
-      if (options.recipe)
+      // Pieces built from their recipe have their faces split to about the quad size, but joins cut finer rows, edges
+      // round up and thin plates have rows along their edges, so a piece may take more than its area's share of the
+      // budget. Then its faces are split coarser until it fits that share (its rings and joins keep the quad size),
+      // so the sampled pieces are not starved. A piece that no longer closes when split coarser keeps the last mesh
+      // that did; small round parts cannot go below their rings, however coarse their faces.
+      constexpr int most_tries = 3;
+      constexpr double slack = 1.1;
+      constexpr float coarsest_split = 3.f;  // quad sizes
+      std::vector<std::optional<PolygonMesh>> built(job.pieces.size());
+      std::vector<std::string> whys(job.pieces.size());
+      std::vector<float> splits(job.pieces.size(), quad_size);
+      std::vector<bool> settled(job.pieces.size(), false);
+      for (int attempt = 0; attempt < most_tries; ++attempt)
       {
-         std::string why;
-         if (auto built = recipePiece(scene, library, id, *sources[i], job.pieces[i].source, job.pieces[i].grid, quad_size, options, sampler, why))
+         for (size_t i = 0; i < job.pieces.size(); ++i)
+         {
+            if (settled[i])
+            {
+               continue;
+            }
+            auto& piece = job.pieces[i];
+            std::string why;
+            auto mesh = recipePiece(scene, library, id, *sources[i], piece.source, piece.grid, quad_size, splits[i], options, sampler, why);
+            if (!mesh)
+            {
+               if (attempt == 0)
+               {
+                  whys[i] = why;
+               }
+               settled[i] = true;  // the first try failed, or the last closed mesh stays
+               continue;
+            }
+            if (built[i] && (mesh->runtimeTriangles() >= built[i]->runtimeTriangles()))
+            {
+               settled[i] = true;  // coarser faces saved nothing (round rings, or a join that cut finer): keep the last
+               continue;
+            }
+            built[i] = std::move(mesh);
+            const double share = static_cast<double>(options.budget) * surfaceArea(piece.source) / std::max(area, 1e-9);
+            const double triangles = static_cast<double>(built[i]->runtimeTriangles());
+            if (std::getenv("RECIPE_LOG"))
+            {
+               std::fprintf(stderr, "  %s: faces split to %.3f, %.0f runtime triangles, area share %.0f\n", piece.name.c_str(), splits[i], triangles, share);
+            }
+            const float coarser = std::min(splits[i] * static_cast<float>(std::sqrt(triangles / std::max(share, 1.0))), coarsest_split * quad_size);
+            if ((triangles <= slack * share) || (coarser <= splits[i] * 1.05f))
+            {
+               settled[i] = true;
+            }
+            else
+            {
+               splits[i] = coarser;
+            }
+         }
+      }
+      for (size_t i = 0; i < job.pieces.size(); ++i)
+      {
+         if (built[i])
          {
             recipe_area += surfaceArea(job.pieces[i].source);
-            job.pieces[i].exact = std::move(built);
-            from_recipe[i] = true;
-            continue;
          }
-         job.result.recipe_fallbacks.emplace_back(job.pieces[i].name, why);
+      }
+      for (size_t i = 0; i < job.pieces.size(); ++i)
+      {
+         if (built[i])
+         {
+            job.pieces[i].exact = std::move(built[i]);
+            from_recipe[i] = true;
+         }
+         else
+         {
+            job.result.recipe_fallbacks.emplace_back(job.pieces[i].name, whys[i]);
+         }
+      }
+   }
+   for (size_t i = 0; i < job.pieces.size(); ++i)
+   {
+      if (from_recipe[i])
+      {
+         continue;
       }
       const auto& lead = *scene.find(job.pieces[i].id);
       const int segments = segmentsOf(scene, lead, quad_size, options.segments);

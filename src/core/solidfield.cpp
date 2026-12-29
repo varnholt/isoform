@@ -10,12 +10,12 @@ SolidField SolidField::of(const DistanceGrid& grid)
    return field;
 }
 
-SolidField SolidField::of(std::function<float(glm::vec3)> distance)
+SolidField SolidField::of(std::function<float(glm::vec3)> distance, const DistanceGrid* counted)
 {
    SolidField field;
    if (distance)
    {
-      field._node = std::make_shared<const Node>(Node{Op::Exact, Blend::Sharp, 0.f, nullptr, std::move(distance), nullptr, nullptr});
+      field._node = std::make_shared<const Node>(Node{Op::Exact, Blend::Sharp, 0.f, counted, std::move(distance), nullptr, nullptr});
    }
    return field;
 }
@@ -148,13 +148,9 @@ std::optional<GridSample> SolidField::at(glm::vec3 p) const
 
 void SolidField::collect(const Node& node, std::vector<const DistanceGrid*>& grids)
 {
-   if (node.op == Op::Exact)
+   if ((node.op == Op::Part) || (node.op == Op::Exact))
    {
-      return;
-   }
-   if (node.op == Op::Part)
-   {
-      if (std::ranges::find(grids, node.grid) == grids.end())
+      if (node.grid && (std::ranges::find(grids, node.grid) == grids.end()))
       {
          grids.push_back(node.grid);
       }
