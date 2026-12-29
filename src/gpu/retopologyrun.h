@@ -89,7 +89,7 @@ struct RetopologyJob
    std::vector<SampledPiece> pieces;  //!< with separate pieces: these instead of `source`
    bool weld = false;                 //!< join overlapping pieces along their seams
    bool combine_materials = false;    //!< join pieces with the same material into one mesh
-   bool adaptive = false;             //!< each piece gets the quads its tolerance asks for; `budget` is a ceiling (0: none)
+   bool adaptive = false;             //!< each piece gets the quads its tolerance asks for (no budget); else the pieces share `budget`
 };
 
 /// \brief returns the budget the triangle methods and one merged mesh aim for: the set one, or 8000.

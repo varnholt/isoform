@@ -92,6 +92,15 @@ float quadSize(double area, size_t budget)
    return static_cast<float>(std::sqrt(area / static_cast<double>(std::max<size_t>(budget / 2, 1))));
 }
 
+/// \brief returns true for a profile part that turns about one axis (a button, a foot, a hinge, a stick).
+bool isTurned(const SceneObject& lead)
+{
+   const auto& type = lead.shape.type_id;
+   const bool revolved = (lead.modifiers.size() == 1) && (lead.modifiers.front().type_id == "revolve");
+   return revolved || (lead.modifiers.empty() && ((type == "cylinder") || (type == "chamfer_cyl") || (type == "cone") ||
+                                                  (type == "steam_deck_stick") || isFastener(type)));
+}
+
 /// \brief returns the radius of a round profile part in the world, 0 for other parts.
 float worldRadius(const Scene& scene, const SceneObject& part)
 {
@@ -920,6 +929,88 @@ std::optional<TurnedRings> turnedRings(
    return TurnedRings{std::move(*mesh), segments};
 }
 
+/// \brief samples each piece on its own for a model that must fit `options.budget`: the pieces share the budget by
+/// area later. Turned profile parts take their exact rings, about as long as the quads of the whole group, unless
+/// they would take more than half of the budget; other profile parts keep theirs for when remeshing fails.
+std::expected<RetopologyJob, std::string> piecesForBudget(
+   const Scene& scene,
+   const NodeLibrary& library,
+   int id,
+   const std::vector<Piece>& pieces,
+   const RetopologyOptions& options,
+   VolumeSampler& sampler
+)
+{
+   RetopologyJob job{
+      {}, {}, {}, {options.budget, options.crease, options.passes, 0.f, true}, Pairing::FlowAligned, false, options.budget, true
+   };
+   job.weld = options.weld_pieces;
+   job.combine_materials = options.combine_materials;
+   std::vector<bool> untouched;
+   for (const auto& piece : pieces)
+   {
+      auto surface = sampleShown(scene, library, id, piece.keep, options.cell_size, sampler);
+      if (!surface)
+      {
+         return std::unexpected(surface.error());
+      }
+      if (!*surface)
+      {
+         continue;  // cut away completely
+      }
+      untouched.push_back(isUntouchedProfile(scene, library, id, piece, **surface, options, sampler));
+      job.pieces.push_back({
+         .id = piece.lead,
+         .name = scene.find(piece.lead)->name,
+         .material = options.combine_materials ? partMaterialDescription(scene, library, piece.lead) : std::string(),
+         .grid = std::move((*surface)->grid),
+         .source = std::move((*surface)->mesh),
+      });
+   }
+   double area = 0;
+   for (const auto& piece : job.pieces)
+   {
+      area += surfaceArea(piece.source);
+   }
+   const float quad_size = quadSize(area, options.budget);
+   size_t used = 0;
+   int most = 0;
+   for (size_t i = 0; i < job.pieces.size(); ++i)
+   {
+      const auto& lead = *scene.find(job.pieces[i].id);
+      const int segments = segmentsOf(scene, lead, quad_size, options.segments);
+      auto exact = untouched[i] ? profileInWorld(scene, lead, segments) : std::nullopt;
+      if (exact && isTurned(lead))
+      {
+         used += exact->runtimeTriangles();
+         job.pieces[i].exact = std::move(exact);
+         most = std::max(most, segments);
+      }
+      else
+      {
+         job.pieces[i].fallback = std::move(exact);
+      }
+   }
+   job.result.segments = most;
+   if (used > options.budget / 2)
+   {
+      for (auto& piece : job.pieces)
+      {
+         if (piece.exact)
+         {
+            piece.fallback = std::move(piece.exact);
+            piece.exact.reset();
+         }
+      }
+      job.result.segments = 0;
+   }
+   if (job.pieces.empty())
+   {
+      return std::unexpected("No surface sampled. Try a smaller cell size.");
+   }
+   return job;
+}
+
 /// \brief samples each piece on its own; pieces that are plain profile parts take their exact quad mesh instead.
 std::expected<RetopologyJob, std::string> preparePieces(
    const Scene& scene,
@@ -930,6 +1021,10 @@ std::expected<RetopologyJob, std::string> preparePieces(
    VolumeSampler& sampler
 )
 {
+   if (options.budget)
+   {
+      return piecesForBudget(scene, library, id, pieces, options, sampler);
+   }
    RetopologyJob job{
       {}, {}, {}, {options.budget, options.crease, options.passes, 0.f, true}, Pairing::FlowAligned, false, options.budget, true
    };
@@ -1190,10 +1285,7 @@ std::expected<RetopologyJob, std::string> preparePieces(
                    : untouched[i]  ? profileInWorld(scene, lead, segments)
                    : windows[i]    ? inWorld(scene, lead, windowedProfileMesh(lead, *windows[i], size / 10))
                                    : std::nullopt;
-      const auto& type = lead.shape.type_id;
-      const bool revolved = (lead.modifiers.size() == 1) && (lead.modifiers.front().type_id == "revolve");
-      const bool turned = revolved || (lead.modifiers.empty() && ((type == "cylinder") || (type == "chamfer_cyl") || (type == "cone") ||
-                                                                  (type == "steam_deck_stick") || isFastener(type)));
+      const bool turned = isTurned(lead);
       // A window frame takes its ring of quads too: the remesher cannot follow the window's corners as cleanly.
       if (exact && ((turned && untouched[i]) || windows[i]))
       {
@@ -1527,7 +1619,7 @@ std::expected<PolygonMesh, std::string> retopologizeSurface(
    {
       // Whether a thin part closes depends on the exact quad count, so the steps are small.
       // A thin part (a screen frame) can need many times its share of a low budget, up to the ceiling.
-      constexpr double densest = 24, step = 1.3;
+      constexpr double densest = 24, step = 1.5;
       std::string error;
       size_t last = 0;
       for (double density = 1; density <= densest; density *= step)
@@ -1538,7 +1630,8 @@ std::expected<PolygonMesh, std::string> retopologizeSurface(
             break;  // the ceiling allows no more quads than the last attempt
          }
          last = budget;
-         auto quads = quadRemesh(source, grid, {budget, settings.feature_angle, settings.relaxation_passes}, stop);
+         // corners settle only on meshes sized by their tolerance; a budget's quads stay as the remesher placed them
+         auto quads = quadRemesh(source, grid, {budget, settings.feature_angle, settings.relaxation_passes, job.adaptive}, stop);
          if (stop.stopRequested())
          {
             return std::unexpected("Cancelled");
@@ -1873,6 +1966,83 @@ quadsWithin(const RetopologyJob& job, const SampledPiece& piece, double coarsest
    return std::move(*best);
 }
 
+/// \brief shares the budget among the pieces by surface area, so quads are about the same size on all of them,
+/// after a floor for every piece.
+std::vector<size_t> shareBudget(const std::vector<double>& areas, size_t budget)
+{
+   const double total = std::accumulate(areas.begin(), areas.end(), 0.0);
+   // A quarter of the budget goes to the floors, so a small piece such as a button gets enough quads to stay
+   // round instead of the few its area would earn; no floor goes beyond a box of four by four quads per side.
+   constexpr size_t round_piece = 192;
+   const size_t floor = std::clamp(budget / (4 * areas.size()), smallest_piece, round_piece);
+   const auto reserved = floor * areas.size();
+   const double spare = budget > reserved ? static_cast<double>(budget - reserved) : 0.0;
+   std::vector<size_t> shares;
+   for (const auto area : areas)
+   {
+      shares.push_back(floor + static_cast<size_t>(spare * area / std::max(total, 1e-9)));
+   }
+   return shares;
+}
+
+/// \brief remeshes the pieces of a model that must fit `job.budget`: exact profile parts first, then the sampled
+/// pieces share what is left by surface area, small pieces first, so one that needs more quads to close takes them
+/// from the pieces still to come and the largest piece takes what is left.
+std::expected<std::vector<std::optional<PolygonMesh>>, std::string> piecesWithinBudget(RetopologyJob& job, StopToken stop)
+{
+   auto& result = job.result;
+   std::vector<std::optional<PolygonMesh>> meshes(job.pieces.size());
+   size_t remaining = job.budget;
+   std::vector<size_t> order;
+   std::vector<double> areas;
+   for (size_t i = 0; i < job.pieces.size(); ++i)
+   {
+      auto& piece = job.pieces[i];
+      if (piece.exact)
+      {
+         remaining -= std::min(remaining, piece.exact->runtimeTriangles());
+         meshes[i] = std::move(piece.exact);
+         continue;
+      }
+      order.push_back(i);
+      areas.push_back(surfaceArea(piece.source));
+   }
+   if (remaining < smallest_piece * order.size())
+   {
+      return std::unexpected(
+         "Budget too small for " + std::to_string(job.pieces.size()) + " pieces. Use at least " +
+         std::to_string(job.budget - remaining + smallest_piece * order.size()) +
+         " triangles, fewer profile segments, or turn off separate pieces."
+      );
+   }
+   auto shares = shareBudget(areas, remaining);
+   std::vector<size_t> by_share(order.size());
+   std::iota(by_share.begin(), by_share.end(), size_t{0});
+   std::ranges::sort(by_share, {}, [&](size_t k) { return shares[k]; });
+   size_t remaining_shares = std::accumulate(shares.begin(), shares.end(), size_t{0});
+   for (size_t n = 0; n < by_share.size(); ++n)
+   {
+      const auto k = by_share[n];
+      auto& piece = job.pieces[order[k]];
+      result.source += piece.source.triangleCount();
+      const size_t later = smallest_piece * (by_share.size() - n - 1);
+      const size_t ceiling = remaining > later ? remaining - later : smallest_piece;
+      auto settings = job.settings;
+      settings.target_triangles = std::clamp(
+         static_cast<size_t>(static_cast<double>(remaining) * shares[k] / std::max<size_t>(remaining_shares, 1)), smallest_piece, ceiling
+      );
+      auto mesh = retopologizeSurface(job, piece.grid, std::move(piece.source), settings, ceiling, piece.fallback, result, stop);
+      if (!mesh)
+      {
+         return std::unexpected(piece.name + ": " + mesh.error());
+      }
+      remaining -= std::min(remaining, mesh->runtimeTriangles());
+      remaining_shares -= shares[k];
+      meshes[order[k]] = std::move(*mesh);
+   }
+   return meshes;
+}
+
 /// \brief returns the objects with the most runtime triangles, largest first, as "name count" for a message.
 std::string largest(const RetopologyJob& job, const std::vector<std::optional<PolygonMesh>>& meshes)
 {
@@ -1886,6 +2056,95 @@ std::string largest(const RetopologyJob& job, const std::vector<std::optional<Po
    }
    return names;
 }
+/// \brief remeshes the pieces of a model without a budget: each piece gets the quads its tolerance asks for, the big
+/// pieces share the finest quad size any of them needs, and exact profile parts keep theirs.
+std::expected<std::vector<std::optional<PolygonMesh>>, std::string> piecesWithinTolerance(RetopologyJob& job, StopToken stop)
+{
+   auto& result = job.result;
+   // Each piece gets the quads its tolerance asks for; exact profile parts keep theirs.
+   constexpr size_t largest_piece = 400000;
+   std::vector<std::optional<PolygonMesh>> meshes(job.pieces.size());
+   std::vector<double> quads(job.pieces.size(), 0.0);
+   std::vector<bool> thin(job.pieces.size(), false);
+   // A model gets about this many quads along its longest size at least, so its forms read the same in any export;
+   // the tolerance only adds quads where a piece needs them.
+   constexpr double across = 48;
+   const Mesh all = wholeModel(job.pieces);
+   const double coarsest = meshSize(all) / across;
+   for (size_t i = 0; i < job.pieces.size(); ++i)
+   {
+      auto& piece = job.pieces[i];
+      if (piece.exact)
+      {
+         meshes[i] = std::move(piece.exact);
+         continue;
+      }
+      result.source += piece.source.triangleCount();
+      piece.plate = plateThickness(piece.source, piece.grid);
+      auto sized = quadsWithin(job, piece, coarsest, largest_piece, result, stop);
+      if (!sized)
+      {
+         // name the object, so the artist knows which one to fix
+         return std::unexpected(stop.stopRequested() ? sized.error() : piece.name + ": " + sized.error());
+      }
+      meshes[i] = std::move(sized->mesh);
+      quads[i] = sized->quad;
+      thin[i] = sized->thin;
+   }
+   // The big pieces of a model (a bear's body and head, a case and its lid: a quarter of the largest one's surface
+   // or more) share one quad size, the finest any of them needs, and no piece is coarser than that: next to each
+   // other, different sizes would show. Pieces with exact rings count for what is big too (a car's tyre), though
+   // their own quads stay. A thin piece (a door a fraction of a millimetre thick) that needs small quads only to
+   // stay closed keeps them to itself: they must not spread over a whole case.
+   double biggest = 0;
+   for (const auto& piece : job.pieces)
+   {
+      biggest = std::max(biggest, surfaceArea(piece.source));
+   }
+   double shared = 0;
+   for (size_t i = 0; i < job.pieces.size(); ++i)
+   {
+      if ((quads[i] > 0) && !thin[i] && (surfaceArea(job.pieces[i].source) >= biggest / 4))
+      {
+         shared = shared > 0 ? std::min(shared, quads[i]) : quads[i];
+      }
+   }
+   for (size_t i = 0; (i < job.pieces.size()) && (shared > 0); ++i)
+   {
+      if (quads[i] > shared * 1.15)
+      {
+         auto finer = quadsOfSize(job, job.pieces[i], shared, false, stop);
+         if (finer)
+         {
+            meshes[i] = std::move(*finer);
+            quads[i] = shared;
+         }
+         else if (stop.stopRequested())
+         {
+            return std::unexpected("Cancelled");
+         }
+      }
+   }
+   for (size_t i = 0; i < job.pieces.size(); ++i)
+   {
+      if (quads[i] > 0)
+      {
+         float crease = 0;
+         meshes[i] = followGentlerEdges(job, job.pieces[i], std::move(*meshes[i]), quads[i], stop, crease);
+         meshes[i] = quadsOnly(job, job.pieces[i], std::move(*meshes[i]), quads[i], stop, crease);
+      }
+   }
+   if (stop.stopRequested())
+   {
+      return std::unexpected("Cancelled");
+   }
+   for (size_t i = 0; i < job.pieces.size(); ++i)
+   {
+      addCopies(*meshes[i], job.pieces[i].copies);
+   }
+   return meshes;
+}
+
 }  // namespace
 
 size_t targetBudget(const RetopologyOptions& options)
@@ -1898,149 +2157,23 @@ std::expected<RetopologyResult, std::string> runRetopology(RetopologyJob job, St
    auto& result = job.result;
    if (!job.pieces.empty())
    {
-      // Each piece gets the quads its tolerance asks for; exact profile parts keep theirs.
-      constexpr size_t largest_piece = 400000;
-      std::vector<std::optional<PolygonMesh>> meshes(job.pieces.size());
-      std::vector<double> quads(job.pieces.size(), 0.0);
-      std::vector<bool> thin(job.pieces.size(), false);
-      // A model gets about this many quads along its longest size at least, so its forms read the same in any export;
-      // the tolerance only adds quads where a piece needs them.
-      constexpr double across = 48;
-      const Mesh all = wholeModel(job.pieces);
-      const double coarsest = meshSize(all) / across;
-      for (size_t i = 0; i < job.pieces.size(); ++i)
+      auto meshes = job.adaptive ? piecesWithinTolerance(job, stop) : piecesWithinBudget(job, stop);
+      if (!meshes)
       {
-         auto& piece = job.pieces[i];
-         if (piece.exact)
-         {
-            meshes[i] = std::move(piece.exact);
-            continue;
-         }
-         result.source += piece.source.triangleCount();
-         piece.plate = plateThickness(piece.source, piece.grid);
-         auto sized = quadsWithin(job, piece, coarsest, largest_piece, result, stop);
-         if (!sized)
-         {
-            // name the object, so the artist knows which one to fix
-            return std::unexpected(stop.stopRequested() ? sized.error() : piece.name + ": " + sized.error());
-         }
-         meshes[i] = std::move(sized->mesh);
-         quads[i] = sized->quad;
-         thin[i] = sized->thin;
+         return std::unexpected(meshes.error());
       }
-      // The big pieces of a model (a bear's body and head, a case and its lid: a quarter of the largest one's surface
-      // or more) share one quad size, the finest any of them needs, and no piece is coarser than that: next to each
-      // other, different sizes would show. Pieces with exact rings count for what is big too (a car's tyre), though
-      // their own quads stay. A thin piece (a door a fraction of a millimetre thick) that needs small quads only to
-      // stay closed keeps them to itself: they must not spread over a whole case.
-      double biggest = 0;
-      for (const auto& piece : job.pieces)
-      {
-         biggest = std::max(biggest, surfaceArea(piece.source));
-      }
-      double shared = 0;
-      for (size_t i = 0; i < job.pieces.size(); ++i)
-      {
-         if ((quads[i] > 0) && !thin[i] && (surfaceArea(job.pieces[i].source) >= biggest / 4))
-         {
-            shared = shared > 0 ? std::min(shared, quads[i]) : quads[i];
-         }
-      }
-      for (size_t i = 0; (i < job.pieces.size()) && (shared > 0); ++i)
-      {
-         if (quads[i] > shared * 1.15)
-         {
-            auto finer = quadsOfSize(job, job.pieces[i], shared, false, stop);
-            if (finer)
-            {
-               meshes[i] = std::move(*finer);
-               quads[i] = shared;
-            }
-            else if (stop.stopRequested())
-            {
-               return std::unexpected("Cancelled");
-            }
-         }
-      }
-      // A budget wins over the tolerance: when the parts need more, every remeshed part takes bigger quads in the
-      // same proportion until the model fits. Parts that lose their surface at bigger quads keep theirs, and only a
-      // model whose exact parts alone take more is refused.
-      std::vector<std::optional<PolygonMesh>> finished;
-      std::vector<bool> settled(job.pieces.size(), false);
       size_t total = 0;
-      constexpr int rounds = 6;
-      for (int round = 0; round < rounds; ++round)
+      for (const auto& mesh : *meshes)
       {
-         finished = meshes;
-         for (size_t i = 0; i < job.pieces.size(); ++i)
-         {
-            if (quads[i] > 0)
-            {
-               float crease = 0;
-               finished[i] = followGentlerEdges(job, job.pieces[i], std::move(*finished[i]), quads[i], stop, crease);
-               finished[i] = quadsOnly(job, job.pieces[i], std::move(*finished[i]), quads[i], stop, crease);
-            }
-            addCopies(*finished[i], job.pieces[i].copies);
-         }
-         if (stop.stopRequested())
-         {
-            return std::unexpected("Cancelled");
-         }
-         total = 0;
-         for (const auto& mesh : finished)
-         {
-            total += mesh->runtimeTriangles();
-         }
-         if (!job.budget || (total <= job.budget))
-         {
-            break;
-         }
-         const double grow = std::sqrt(static_cast<double>(total) / static_cast<double>(job.budget)) * 1.05;
-         bool coarser = false;
-         for (size_t i = 0; i < job.pieces.size(); ++i)
-         {
-            if ((quads[i] <= 0) || settled[i])
-            {
-               continue;
-            }
-            auto bigger = quadsOfSize(job, job.pieces[i], quads[i] * grow, false, stop);
-            if (stop.stopRequested())
-            {
-               return std::unexpected("Cancelled");
-            }
-            constexpr double kept_area = 0.65;
-            const double area = surfaceArea(job.pieces[i].source);
-            if (bigger && (surfaceArea(bigger->triangulate()) >= kept_area * area))
-            {
-               meshes[i] = std::move(*bigger);
-               quads[i] *= grow;
-               coarser = true;
-            }
-            else
-            {
-               settled[i] = true;
-            }
-         }
-         if (!coarser)
-         {
-            break;
-         }
+         total += mesh->runtimeTriangles();
       }
-      if (job.budget && (total > job.budget))
-      {
-         return std::unexpected(
-            "The objects need " + std::to_string(total) + " runtime triangles, more than the budget of " + std::to_string(job.budget) +
-            ". Most: " + largest(job, finished) + ". Raise the budget."
-         );
-      }
-      meshes = std::move(finished);
       char counted[96];
       std::snprintf(counted, sizeof(counted), "%zu runtime triangles for %zu objects.", total, job.pieces.size());
       addNote(result, counted);
       std::vector<WeldPiece> welded;
       for (size_t i = 0; i < job.pieces.size(); ++i)
       {
-         welded.push_back({job.pieces[i].id, std::move(*meshes[i]), {&job.pieces[i].grid}});
+         welded.push_back({job.pieces[i].id, std::move(*(*meshes)[i]), {&job.pieces[i].grid}});
       }
       if (job.weld)
       {

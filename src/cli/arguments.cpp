@@ -121,8 +121,8 @@ const char* const usage_text = R"(usage:
     object of a group gets its own mesh, an OBJ object named like the scene object; shapes blended into each other
     stay one mesh. --merged writes one merged skin instead. --weld joins overlapping objects into one mesh with a
     strip of quads along each seam; --combine-materials joins objects that share a material (fewer draw calls).
-    Each object gets as many quads as keep it within --tolerance percent of its size of its surface (flat parts few,
-    round parts more); --budget is then only a ceiling: an export that needs more fails and names the largest objects.
+    With --budget the objects share that many runtime triangles by surface area. Without one, each object gets as
+    many quads as keep it within --tolerance percent of its size of its surface (flat parts few, round parts more).
     One merged mesh and the other methods aim for --budget runtime triangles (0: 8000).
     --resolution is the cell size, --error the local error in mm.
     --segments fixes the segment count of round profile parts (8 to 96); 0, the default, picks it from each part's size.

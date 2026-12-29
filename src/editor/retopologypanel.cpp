@@ -391,7 +391,16 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
          }
          changed |= ImGui::DragFloat("Cell size (mm)", &_step, 0.01f, 0.02f, 100.f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
          const bool per_object = quad_remesh && _pieces;
-         if (per_object)
+         // With one mesh per object the budget is optional: without one, the tolerance sizes each object.
+         changed |= ImGui::DragInt(
+            "Triangle budget", &_budget, 100, per_object ? 0 : 4, 500000, _budget ? "%d" : (per_object ? "None: by tolerance" : "8000"),
+            ImGuiSliderFlags_AlwaysClamp
+         );
+         if (per_object && ImGui::IsItemHovered())
+         {
+            ImGui::SetTooltip("Runtime triangles the whole export shares. 0: each object gets as many as its tolerance asks for.");
+         }
+         if (per_object && !_budget)
          {
             changed |= ImGui::SliderFloat("Tolerance", &_tolerance, 0.1f, 3.f, "%.1f %% of each object", ImGuiSliderFlags_AlwaysClamp);
             if (ImGui::IsItemHovered())
@@ -402,11 +411,6 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
                );
             }
          }
-         // With one mesh per object the budget is only a ceiling: 0 sets none.
-         changed |= ImGui::DragInt(
-            per_object ? "Triangle limit" : "Triangle budget", &_budget, 100, per_object ? 0 : 4, 500000,
-            _budget ? "%d" : (per_object ? "No limit" : "8000"), ImGuiSliderFlags_AlwaysClamp
-         );
          changed |= ImGui::SliderFloat("Crease angle", &_angle, 5, 120, "%.0f deg", ImGuiSliderFlags_AlwaysClamp);
          changed |= ImGui::SliderInt(quad_remesh ? "Smoothing passes" : "Relaxation passes", &_passes, 0, 8);
          if (quad_remesh)

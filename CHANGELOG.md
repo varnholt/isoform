@@ -15,17 +15,17 @@
   a window cut into it (a screen frame) keeps a clean ring of quads round the
   window instead of failing or breaking into slivers.
 
-- Retopology gives each object as many quads as it needs instead of a fixed
-  count: quads are added until the mesh stays within the tolerance of the true
+- Retopology without a triangle budget gives each object as many quads as it
+  needs: quads are added until the mesh stays within the tolerance of the true
   surface (default 1 % of the object's size; `--tolerance`, a slider in the
-  panel), so flat parts get few quads and detailed parts more. The triangle
-  budget is now an optional ceiling that names the objects that do not fit.
-  Thin plates (windows, splitters, fins) are meshed as panes with a clean rim
-  instead of collapsing. Turned parts (wheels, pulleys, knobs, bottles) become
-  rings of quads, with round holes drilled along their axis cut in as quads.
-  Parts under mirrors, radial symmetry and arrays are meshed once and copied,
-  so every copy is identical. Quad corners settle onto hard edges, so sharp
-  edges come out straight and small steps no longer pull up spikes.
+  panel), so flat parts get few quads and detailed parts more. With a budget,
+  the objects share it as before. Sized by the tolerance, thin plates
+  (windows, splitters, fins) are meshed as panes with a clean rim instead of
+  collapsing. Turned parts (wheels, pulleys, knobs, bottles) become rings of
+  quads, with round holes drilled along their axis cut in as quads. Parts
+  under mirrors, radial symmetry and arrays are meshed once and copied, so
+  every copy is identical. Quad corners settle onto hard edges, so sharp edges
+  come out straight and small steps no longer pull up spikes.
 - Ready-made metric parts: socket head, countersunk and button head screws,
   hex bolt, set screw, threaded rod, hex nut, lock nut, flange nut, cap nut
   and washer, from M2 to M12 with real ISO and DIN sizes. Threads are real or
