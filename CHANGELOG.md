@@ -4,6 +4,12 @@
 
 ### Features
 
+- A wristwatch example scene with its own camera, lights and exposure for path
+  tracing.
+- Watch parts: Watch Case, Watch Dial, Watch Hand, Watch Strap and Watch Wheel,
+  and the Sunburst relief for brushed metal.
+- Light Panel, a soft box for path traced pictures, in the Create panel's new
+  Lighting category.
 - Ready-made metric parts: socket head, countersunk, button head, pan head and
   thumb screws, hex bolt, set screw, threaded rod, hex, square, lock, flange, cap
   and wing nuts, washer, spring washer, threaded insert for plastic, standoff, dome
@@ -38,6 +44,9 @@
 
 ### Fixes
 
+- High quality pictures are drawn in small tiles sized by how long they take,
+  with short rests, so a long render no longer keeps the graphics card so busy
+  that Windows may reset its driver.
 - Exporting a textured game asset with Separate pieces no longer fails with
   "the retopology has no faces".
 - Objects in OBJ files carry their plain scene name ("Hex bolt" instead of
