@@ -14,8 +14,17 @@
 #include <cstdlib>
 #include <string>
 
-/// spike: compares the CPU distance of objects (src/cpusdf) with the GPU's sampled map() on a coarse grid.
+/// compares the CPU distance of objects (src/cpusdf) with the GPU's sampled map() on a coarse grid, and fails when a
+/// point differs by more than the tolerance: 1e-3 mm plus float rounding, which grows with the size of the numbers
+/// (a scene metres across rounds by more than a thousandth of a millimetre on the GPU alone).
+/// Objects the CPU cannot evaluate yet are listed as skipped and do not fail the check.
+/// Without a GPU it prints "no GPU, skipped" and returns no_gpu_exit_code.
 /// usage: isoform_cli cpu-sdf-compare <scene> [object id ...]  (no ids: every object directly under the root)
+namespace
+{
+constexpr int no_gpu_exit_code = 77;
+}
+
 int runCpuSdfCompare(int argc, char** argv, const NodeLibrary& library)
 {
    if (argc < 3)
@@ -50,10 +59,12 @@ int runCpuSdfCompare(int argc, char** argv, const NodeLibrary& library)
    VolumeSampler sampler;
    if (!context.create(error) || !sampler.initialize(error))
    {
-      std::fprintf(stderr, "%s\n", error.c_str());
-      return EXIT_FAILURE;
+      // without a GPU there is nothing to compare with: the check is skipped (tests/cli_cpu_sdf_compare.cmake)
+      std::printf("no GPU, skipped: %s\n", error.c_str());
+      return no_gpu_exit_code;
    }
    double worst_all = 0.0;
+   int failed = 0;
    for (const int id : ids)
    {
       const auto* object = loaded.scene.find(id);
@@ -80,11 +91,13 @@ int runCpuSdfCompare(int argc, char** argv, const NodeLibrary& library)
       if (!sampler.sample(code, grid, error))
       {
          std::printf("%4d sampling failed: %s\n", id, error.c_str());
+         ++failed;
          continue;
       }
       const auto started = std::chrono::steady_clock::now();
       double worst = 0.0;
       double worst_near = 0.0;
+      double worst_excess = 0.0;  // the most a point is beyond its tolerance
       std::size_t near_count = 0;
       for (int z = 0; z < grid.size.z; ++z)
       {
@@ -96,6 +109,8 @@ int runCpuSdfCompare(int argc, char** argv, const NodeLibrary& library)
                const float gpu = grid.at(x, y, z);
                const double difference = std::abs(double(cpu.distance(point)) - gpu);
                worst = std::max(worst, difference);
+               const float magnitude = std::max(std::abs(point.x), std::max(std::abs(point.y), std::abs(point.z))) + std::abs(gpu);
+               worst_excess = std::max(worst_excess, difference - (1e-3 + 1e-6 * double(magnitude)));
                if (std::abs(gpu) < 2.0f * grid.cell_size)
                {
                   worst_near = std::max(worst_near, difference);
@@ -106,11 +121,21 @@ int runCpuSdfCompare(int argc, char** argv, const NodeLibrary& library)
       }
       const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
       worst_all = std::max(worst_all, worst);
+      if (worst_excess > 0.0)
+      {
+         ++failed;
+      }
       std::printf(
-         "%4d %-28s %8zu points, max |cpu-gpu| %.2e mm (near surface: %.2e mm over %zu points), cell %.3f mm, cpu %.2f us/point\n", id,
-         object->name.c_str(), grid.values.size(), worst, worst_near, near_count, grid.cell_size, 1e6 * seconds / double(grid.values.size())
+         "%4d %-28s %8zu points, max |cpu-gpu| %.2e mm (near surface: %.2e mm over %zu points), cell %.3f mm, cpu %.2f us/point%s\n", id,
+         object->name.c_str(), grid.values.size(), worst, worst_near, near_count, grid.cell_size, 1e6 * seconds / double(grid.values.size()),
+         (worst_excess > 0.0) ? "  OVER TOLERANCE" : ""
       );
    }
    std::printf("worst difference over all objects: %.2e mm\n", worst_all);
+   if (failed > 0)
+   {
+      std::printf("%d object(s) over tolerance\n", failed);
+      return EXIT_FAILURE;
+   }
    return EXIT_SUCCESS;
 }

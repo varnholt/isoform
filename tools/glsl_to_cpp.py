@@ -12,7 +12,9 @@ import pathlib
 import re
 import sys
 
-KINDS = ["primitives", "modifiers", "operations", "profiles"]
+KINDS = ["primitives", "modifiers", "operations", "profiles", "patterns"]
+# the pattern helpers of shaders/surface.glsl that reliefs (pattern displacement) need; the rest is for looks
+SURFACE_HELPERS = {"surfaceHash", "reliefLayout", "noise", "fbm"}
 HELPERS = ["shaders/sdf.glsl", "shaders/machineparts.glsl", "shaders/fasteners.glsl"]
 
 # C++ words that GLSL code may use as names
@@ -24,6 +26,8 @@ CPP_ONLY_WORDS = {
 }
 # names that carry meaning only for looks; functions that mention them are left out
 LOOK_TYPES = re.compile(r"\b(SurfaceCoordinates|SurfaceInfo|Look|Surface|lamp|lampArea)\b")
+# patterns read SurfaceInfo (glslcompat.h has it without surface coordinates); patterns that read coordinates are left out
+PATTERN_LOOK_TYPES = re.compile(r"\b(SurfaceCoordinates|Look|Surface|lamp|lampArea|coordinates)\b")
 
 FLOAT_LITERAL = re.compile(r"(?<![\w.])((?:\d+\.\d*|\.\d+)(?:[eE][+-]?\d+)?|\d+[eE][+-]?\d+)(?![\w.])")
 PARAM_TYPES = {"float": "float", "vec2": "vec2", "vec3": "vec3", "bool": "bool", "points": "int", "balls": "int",
@@ -210,7 +214,8 @@ def parse_header(text):
 def node_source(kind, path):
     text = path.read_text(encoding="utf-8")
     node_id, params = parse_header(text)
-    body_items = [item for item in top_level_items(convert_code(text)) if not LOOK_TYPES.search(item)]
+    look_types = PATTERN_LOOK_TYPES if kind == "patterns" else LOOK_TYPES
+    body_items = [item for item in top_level_items(convert_code(text)) if not look_types.search(item)]
     names = [name + "_" if name in CPP_ONLY_WORDS else name for name, _ in params]
     members = []
     setters = []
@@ -294,6 +299,10 @@ def main():
             elif re.match(r"\w+\s+\w+\s*\(", item):
                 item = "inline " + item
             helpers.append(item)
+    for item in top_level_items(convert_code((root / "shaders/surface.glsl").read_text(encoding="utf-8"))):
+        m = re.match(r"\w+\s+(\w+)\s*\(", item)
+        if m and m.group(1) in SURFACE_HELPERS:
+            helpers.append("inline " + item)
     helpers.append("}  // namespace glslcpu")
     # GLSL files define helpers in any order across files: declare them all first
     declarations = [item.split("{", 1)[0].strip() + ";" for item in helpers if item.startswith("inline ")]
@@ -306,6 +315,8 @@ def main():
         for path in sorted((root / "library" / kind).glob("*.glsl")):
             node_id, symbol, source = node_source(kind, path)
             key = f"{kind}/{node_id}"
+            if kind == "patterns" and re.search(r"\bcoordinates\b", strip_comments(path.read_text(encoding="utf-8"))):
+                continue  # surface coordinates are not ported
             if (only is not None) and (node_id not in only):
                 continue
             write_if_changed(out / f"node_{kind}_{node_id}.cpp", source)

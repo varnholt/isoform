@@ -5,9 +5,9 @@ set(CPUSDF_GENERATED ${PROJECT_BINARY_DIR}/cpusdf)
 set(CPUSDF_EXCLUDED ${CMAKE_CURRENT_SOURCE_DIR}/excluded_nodes.txt)
 file(GLOB CPUSDF_INPUTS CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/library/primitives/*.glsl
      ${PROJECT_SOURCE_DIR}/library/modifiers/*.glsl ${PROJECT_SOURCE_DIR}/library/operations/*.glsl
-     ${PROJECT_SOURCE_DIR}/library/profiles/*.glsl)
+     ${PROJECT_SOURCE_DIR}/library/profiles/*.glsl ${PROJECT_SOURCE_DIR}/library/patterns/*.glsl)
 list(APPEND CPUSDF_INPUTS ${PROJECT_SOURCE_DIR}/shaders/sdf.glsl ${PROJECT_SOURCE_DIR}/shaders/machineparts.glsl
-     ${PROJECT_SOURCE_DIR}/shaders/fasteners.glsl ${PROJECT_SOURCE_DIR}/src/core/metricsizes.cpp
+     ${PROJECT_SOURCE_DIR}/shaders/fasteners.glsl ${PROJECT_SOURCE_DIR}/shaders/surface.glsl ${PROJECT_SOURCE_DIR}/src/core/metricsizes.cpp
      ${PROJECT_SOURCE_DIR}/tools/glsl_to_cpp.py ${CPUSDF_EXCLUDED})
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CPUSDF_INPUTS})
 execute_process(

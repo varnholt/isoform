@@ -28,6 +28,11 @@ struct CpuNode
    virtual vec2 warp2d(vec2 p) { return p; }
    virtual float adjust2d(float d, vec2) { return d; }
    virtual float lift(vec3) { return 1e9f; }
+   /// \brief reliefs: whether the pattern can still move the surface at distance d (GLSL near(), renamed for C++)
+   virtual bool near_(float) { return true; }
+   virtual float adjust(float d, vec3, float) { return d; }
+   /// \brief pattern nodes: the relief height, 0..1
+   virtual float pattern(SurfaceInfo) { return 0.0f; }
 
    /// \brief lifts call profile(q): the 2D shape below them on the stack.
    std::function<float(vec2)> profile_function;
