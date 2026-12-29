@@ -12,38 +12,9 @@ namespace
 {
 using Loop = std::vector<uint32_t>;
 
-/// \brief the distance in one field. A piece's field ends close around it; beyond, the distance grows by how far
-/// the point lies outside, and the direction is the one at the field's edge.
-std::optional<GridSample> sampleBeyond(const DistanceGrid& field, glm::vec3 p)
+bool isInsideOrNear(const SolidField& field, glm::vec3 p, float margin)
 {
-   const auto last = field.origin + glm::vec3(field.size - 1) * field.cell_size * 0.9999f;
-   const auto inside = glm::clamp(p, field.origin, last);
-   auto sample = sampleGrid(field, inside);
-   if (sample)
-   {
-      sample->value += glm::distance(p, inside);
-   }
-   return sample;
-}
-
-/// \brief the distance to the nearest of the fields and the direction away from it.
-std::optional<GridSample> distance(const std::vector<const DistanceGrid*>& fields, glm::vec3 p)
-{
-   std::optional<GridSample> nearest;
-   for (const auto* field : fields)
-   {
-      const auto sample = sampleBeyond(*field, p);
-      if (sample && (!nearest || (sample->value < nearest->value)))
-      {
-         nearest = sample;
-      }
-   }
-   return nearest;
-}
-
-bool isInsideOrNear(const std::vector<const DistanceGrid*>& fields, glm::vec3 p, float margin)
-{
-   const auto sample = distance(fields, p);
+   const auto sample = field.at(p);
    return sample && (sample->value < margin);
 }
 
@@ -51,7 +22,7 @@ bool isInsideOrNear(const std::vector<const DistanceGrid*>& fields, glm::vec3 p,
 double sharedVolume(const WeldPiece& small, const WeldPiece& other)
 {
    double shared = 0.0;
-   for (const auto* field : small.fields)
+   for (const auto* field : small.field.grids())
    {
       const double cell = static_cast<double>(field->cell_size) * field->cell_size * field->cell_size;
       for (int z = 0; z < field->size.z; ++z)
@@ -61,7 +32,7 @@ double sharedVolume(const WeldPiece& small, const WeldPiece& other)
             for (int x = 0; x < field->size.x; ++x)
             {
                const glm::vec3 p = field->origin + glm::vec3(x, y, z) * field->cell_size;
-               if ((field->at(x, y, z) < 0.f) && isInsideOrNear(other.fields, p, 0.f))
+               if ((field->at(x, y, z) < 0.f) && isInsideOrNear(other.field, p, 0.f))
                {
                   shared += cell;
                }
@@ -201,7 +172,7 @@ std::optional<glm::vec3> newtonOntoCrossing(const WeldPiece& a, const WeldPiece&
    glm::vec3 p = start;
    for (int step = 0; step < steps; ++step)
    {
-      const auto da = distance(a.fields, p), db = distance(b.fields, p);
+      const auto da = a.field.at(p), db = b.field.at(p);
       if (!da || !db)
       {
          return std::nullopt;
@@ -220,7 +191,7 @@ std::optional<glm::vec3> newtonOntoCrossing(const WeldPiece& a, const WeldPiece&
       const float la = (bb * da->value - ab * db->value) / det, lb = (aa * db->value - ab * da->value) / det;
       p -= la * ga + lb * gb;
    }
-   const auto da = distance(a.fields, p), db = distance(b.fields, p);
+   const auto da = a.field.at(p), db = b.field.at(p);
    if (!da || !db || (std::abs(da->value) > tolerance) || (std::abs(db->value) > tolerance))
    {
       return std::nullopt;
@@ -237,7 +208,7 @@ std::optional<glm::vec3> alternatingOntoCrossing(const WeldPiece& a, const WeldP
    {
       for (const auto* piece : {&a, &b})
       {
-         const auto s = distance(piece->fields, p);
+         const auto s = piece->field.at(p);
          const float steepness = s ? glm::dot(s->gradient, s->gradient) : 0.f;
          if (steepness < 0.0625f)
          {
@@ -246,7 +217,7 @@ std::optional<glm::vec3> alternatingOntoCrossing(const WeldPiece& a, const WeldP
          p -= s->gradient * (s->value / steepness);
       }
    }
-   const auto da = distance(a.fields, p), db = distance(b.fields, p);
+   const auto da = a.field.at(p), db = b.field.at(p);
    if (!da || !db || (std::abs(da->value) > tolerance) || (std::abs(db->value) > tolerance))
    {
       return std::nullopt;
@@ -285,7 +256,7 @@ glm::vec3 faceCentre(const std::vector<glm::vec3>& positions, const PolygonFace&
 /// \brief true if the face looks the way the surface it lies on faces.
 bool facesOutward(const std::vector<glm::vec3>& positions, const PolygonFace& face, const WeldPiece& surface)
 {
-   const auto s = distance(surface.fields, faceCentre(positions, face));
+   const auto s = surface.field.at(faceCentre(positions, face));
    return s && (glm::dot(faceNormal(positions, face), s->gradient) > 0.f);
 }
 
@@ -468,7 +439,7 @@ void relaxAroundSeams(
          auto target = centre;
          for (int step = 0; step < 4; ++step)
          {
-            const auto sample = distance(own.fields, target);
+            const auto sample = own.field.at(target);
             const float steepness = sample ? glm::dot(sample->gradient, sample->gradient) : 0.f;
             if (steepness < 0.0625f)
             {
@@ -498,7 +469,7 @@ void relaxAroundSeams(
 }
 }  // namespace
 
-std::optional<PolygonMesh> weldOverlap(const WeldPiece& a, const WeldPiece& b)
+std::optional<PolygonMesh> weldOverlap(const WeldPiece& a, const WeldPiece& b, Join join)
 {
    // Keep the openings about a third of a quad clear of the other piece, so the bridging rows are not slivers.
    constexpr float clearance = 0.35f;
@@ -511,11 +482,14 @@ std::optional<PolygonMesh> weldOverlap(const WeldPiece& a, const WeldPiece& b)
    mesh.positions = a.mesh.positions;
    mesh.positions.insert(mesh.positions.end(), b.mesh.positions.begin(), b.mesh.positions.end());
    const auto offset = static_cast<uint32_t>(a.mesh.positions.size());
+   // A united piece keeps what lies outside the other, clear of it; an intersected one what lies well inside it.
+   const bool inside = (join == Join::Intersect);
    const auto keep = [&](const PolygonFace& face, const WeldPiece& other, float margin)
    {
       for (int k = 0; k < face.cornerCount(); ++k)
       {
-         if (isInsideOrNear(other.fields, mesh.positions[face.corners[k]], margin))
+         const auto p = mesh.positions[face.corners[k]];
+         if (inside ? !isInsideOrNear(other.field, p, -margin) : isInsideOrNear(other.field, p, margin))
          {
             return false;
          }
@@ -524,7 +498,7 @@ std::optional<PolygonMesh> weldOverlap(const WeldPiece& a, const WeldPiece& b)
    };
    // Only pieces that run into each other have a seam; a button in its hole only comes close.
    const auto pokesInto = [&](const PolygonMesh& mesh_, const WeldPiece& other)
-   { return std::ranges::any_of(mesh_.positions, [&](glm::vec3 p) { return isInsideOrNear(other.fields, p, 0.f); }); };
+   { return std::ranges::any_of(mesh_.positions, [&](glm::vec3 p) { return isInsideOrNear(other.field, p, 0.f) != inside; }); };
    if (!pokesInto(a.mesh, b) || !pokesInto(b.mesh, a))
    {
       return std::nullopt;
@@ -592,6 +566,10 @@ std::optional<PolygonMesh> weldOverlap(const WeldPiece& a, const WeldPiece& b)
    }
    // The weld must not lose what both pieces enclose together. A coarse piece can lose a whole side to the cut,
    // and the bridge then squashes it. Gaining is fine: a narrow gap between a part and its recess is bridged over.
+   if (inside)
+   {
+      return mesh;
+   }
    constexpr double loss_tolerance = 0.2;
    const double volume_a = a.mesh.triangulate().volume(), volume_b = b.mesh.triangulate().volume();
    const auto& small = (volume_a < volume_b) ? a : b;
@@ -601,6 +579,18 @@ std::optional<PolygonMesh> weldOverlap(const WeldPiece& a, const WeldPiece& b)
       return std::nullopt;
    }
    return mesh;
+}
+
+WeldPiece complement(const WeldPiece& b)
+{
+   WeldPiece turned = b;
+   for (auto& face : turned.mesh.faces)
+   {
+      const auto c = face.corners;
+      face.corners = face.quad() ? std::array<uint32_t, 4>{c[0], c[3], c[2], c[1]} : std::array<uint32_t, 4>{c[0], c[2], c[1], c[1]};
+   }
+   turned.field = b.field.complement();
+   return turned;
 }
 
 void weldPieces(std::vector<WeldPiece>& pieces, size_t budget)
@@ -642,7 +632,7 @@ void weldPieces(std::vector<WeldPiece>& pieces, size_t budget)
                pieces[i].id = pieces[j].id;
             }
             pieces[i].mesh = std::move(*welded);
-            pieces[i].fields.insert(pieces[i].fields.end(), pieces[j].fields.begin(), pieces[j].fields.end());
+            pieces[i].field = pieces[i].field.united(pieces[j].field);
             boxes[i] = bounds(pieces[i].mesh);
             pieces.erase(pieces.begin() + static_cast<std::ptrdiff_t>(j));
             boxes.erase(boxes.begin() + static_cast<std::ptrdiff_t>(j));

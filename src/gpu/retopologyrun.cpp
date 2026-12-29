@@ -2174,7 +2174,7 @@ std::expected<RetopologyResult, std::string> runRetopology(RetopologyJob job, St
       std::vector<WeldPiece> welded;
       for (size_t i = 0; i < job.pieces.size(); ++i)
       {
-         welded.push_back({job.pieces[i].id, std::move(*(*meshes)[i]), {&job.pieces[i].grid}});
+         welded.push_back({job.pieces[i].id, std::move(*(*meshes)[i]), SolidField::of(job.pieces[i].grid)});
       }
       if (job.weld)
       {

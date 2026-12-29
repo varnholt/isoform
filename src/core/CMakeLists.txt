@@ -127,6 +127,8 @@ add_library(
     quadremesh.h
     refinemesh.cpp
     refinemesh.h
+    solidfield.cpp
+    solidfield.h
     weldpieces.cpp
     weldpieces.h
     mesh.h

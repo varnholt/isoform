@@ -133,7 +133,7 @@ TEST_CASE(weldingJoinsAPegToAPlateWithClosedQuads)
    const auto peg_grid = sampled(peg, glm::vec3(-5, -5, 0), glm::vec3(5, 5, 10), 0.125f);
    const auto plate = plateMesh();
    const auto stick = pegMesh();
-   const WeldPiece a{1, plate, {&slab_grid}}, b{2, stick, {&peg_grid}};
+   const WeldPiece a{1, plate, SolidField::of(slab_grid)}, b{2, stick, SolidField::of(peg_grid)};
    const auto welded = weldOverlap(a, b);
    CHECK(welded.has_value());
    if (!welded)
@@ -155,6 +155,26 @@ TEST_CASE(weldingRefusesToSquashAPegWithoutRings)
    // cut away; the weld must leave the two pieces as they are instead of bridging the plate to the peg's top.
    const auto slab_grid = sampled(slab, glm::vec3(-14, -14, -2), glm::vec3(14, 14, 6), 0.25f);
    const auto peg_grid = sampled(peg, glm::vec3(-5, -5, 0), glm::vec3(5, 5, 10), 0.125f);
-   const WeldPiece a{1, plateMesh(), {&slab_grid}}, b{2, pegMesh(false), {&peg_grid}};
+   const WeldPiece a{1, plateMesh(), SolidField::of(slab_grid)}, b{2, pegMesh(false), SolidField::of(peg_grid)};
    CHECK(!weldOverlap(a, b).has_value());
+}
+
+TEST_CASE(takingAPegOutOfAPlateLeavesAClosedPocket)
+{
+   const auto slab_grid = sampled(slab, glm::vec3(-14, -14, -2), glm::vec3(14, 14, 6), 0.25f);
+   const auto peg_grid = sampled(peg, glm::vec3(-5, -5, 0), glm::vec3(5, 5, 10), 0.125f);
+   const auto plate = plateMesh();
+   const auto stick = pegMesh();
+   const WeldPiece a{1, plate, SolidField::of(slab_grid)}, b{2, stick, SolidField::of(peg_grid)};
+   const auto pocketed = weldOverlap(a, complement(b), Join::Intersect);
+   CHECK(pocketed.has_value());
+   if (!pocketed)
+   {
+      return;
+   }
+   const auto triangles = pocketed->triangulate();
+   CHECK(triangles.isWatertight());
+   // the plate less the part of the peg inside it
+   const double expected = plate.triangulate().volume() - stick.triangulate().volume() * 2.0 / 6.0;
+   CHECK(std::abs(triangles.volume() - expected) < 0.03 * expected);
 }
