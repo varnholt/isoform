@@ -9,7 +9,9 @@
 #include <utility>
 #include <vector>
 
+#include "core/metricsizes.h"
 #include "core/partbuilder.h"
+#include "core/structuremesh.h"
 
 namespace
 {
@@ -865,7 +867,14 @@ float halfOfFirst(const Values& values)
    return 0.5f * values[0];
 }
 
-constexpr std::array<MachineKind, 10> kinds{{
+/// \brief the radius of the screw holes in a sheet, whose size is the parameter with this number.
+template <size_t Place>
+float screwHole(const Values& values)
+{
+   return 0.5f * metricSize(values[Place]).hole_medium;
+}
+
+constexpr std::array<MachineKind, 16> kinds{{
    {"ball_bearing", 2, [](const Values& values) { return 0.5f * chosen(bearings, values[0]).y; }, bearingMesh},
    {"flange_bushing", 5, [](const Values& values) { return 0.5f * std::max(values[1], values[3]); }, bushingMesh},
    {"v_pulley", 5, halfOfFirst, pulleyMesh},
@@ -876,6 +885,12 @@ constexpr std::array<MachineKind, 10> kinds{{
    {"pointer_knob", 3, halfOfFirst, pointerKnobMesh},
    {"push_button", 4, [](const Values& values) { return 1.17f * chosen(button_holes, values[0]).x; }, buttonMesh},
    {"toggle_switch", 3, halfOfFirst, toggleMesh},
+   {"mounting_plate", 9, screwHole<7>, mountingPlateMesh},
+   {"l_bracket", 6, screwHole<5>, angleBracketMesh},
+   {"u_bracket", 7, screwHole<6>, channelBracketMesh},
+   {"pipe_clamp", 4, screwHole<3>, pipeClampMesh},
+   {"hinge", 9, screwHole<6>, hingeMesh},
+   {"pull_handle", 5, [](const Values& values) { return 0.5f * values[2]; }, pullHandleMesh},
 }};
 
 const MachineKind* findKind(std::string_view type_id)

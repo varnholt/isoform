@@ -525,11 +525,12 @@ std::string SceneCodeBuilder::libraryCode() const
    static const std::regex machine_helper(R"(\bmachine[A-Z]\w*\()");
    const auto uses = [this](const std::regex& helper)
    { return std::ranges::any_of(_used_types, [&](const auto& used) { return std::regex_search(used.second->code, helper); }); };
-   if (uses(metric_helper))
+   const bool machine = uses(machine_helper);
+   if (machine || uses(metric_helper))  // the machine helpers build on the metric ones
    {
       code += metricSizesGlsl() + embeddedText("shaders/fasteners.glsl") + "\n";
    }
-   if (uses(machine_helper))
+   if (machine)
    {
       code += embeddedText("shaders/machineparts.glsl") + "\n";
    }

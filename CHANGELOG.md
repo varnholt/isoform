@@ -43,6 +43,10 @@
 - Controls: knurled knob, pointer knob, push button with flat, domed or mushroom
   cap for 12 to 22 mm holes, and toggle switch. A button's housing and cap can be
   shown as two objects, to colour or light the cap.
+- Structure: mounting plate with a grid of plain or countersunk holes, L and U
+  bracket, pipe clamp, hinge that opens from 0 to 180 degrees with a clearance for
+  printing, and pull handle. Their holes fit the library's screws, and they export as
+  clean quads, holes included.
 - Matching holes: clearance, counterbore, countersunk and tapped hole, nut trap,
   slotted hole and keyhole, sized after ISO 273 and DIN 974 so the screws of the
   same size fit. Adding one cuts the selected object.
