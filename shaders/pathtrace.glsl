@@ -149,7 +149,14 @@ vec3 lampLight(vec3 p, vec3 n, float start)
          continue;
       }
       float reach = (lamp.type == 0) ? 1.0e6 : length(lamp.position - p);
-      if (!lamp.cast_shadows || (pathMarch(p, to_light, start, reach) < 0.0))
+      float blocked_at = lamp.cast_shadows ? pathMarch(p, to_light, start, reach) : -1.0;
+      if ((blocked_at >= 0.0) && (lamp.type == 0))
+      {
+         // a glowing, see-through surface is a sky (Day Sky): the sun stands behind it
+         Surface sky = surfaceAt(p + to_light * blocked_at, -to_light);
+         blocked_at = ((sky.transmission > 0.99) && any(greaterThan(sky.emission, vec3(0.0)))) ? -1.0 : blocked_at;
+      }
+      if (blocked_at < 0.0)
       {
          light += lamp.color * lamp.intensity * attenuation * facing;
       }

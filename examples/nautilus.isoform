@@ -1,28 +1,325 @@
 {
  "format": "isoform-scene",
  "version": 1,
- "next_id": 14,
+ "next_id": 22,
  "objects": [
   {
-   "id": 2,
-   "name": "Halved shell",
+   "id": 1,
+   "name": "Sand",
    "operation": {
     "type": "union"
    },
    "shape": {
-    "type": "nautilus",
-    "values": {}
+    "type": "sand_bed",
+    "values": {
+     "box_length": 9000,
+     "width": 4600,
+     "shore": 640
+    }
    },
    "transform": {
     "position": [
      0,
      0,
-     72.5
+     0
     ],
     "rotation_degrees": [
-     90,
-     -6,
+     0,
+     0,
      0
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "beach_sand",
+      "values": {
+       "wet_below": -21
+      }
+     },
+     "space": "world",
+     "bump": {
+      "type": "sand_grains",
+      "values": {},
+      "strength": 0.45,
+      "shade": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "name": "Sand against the broken shell",
+   "operation": {
+    "type": "union_smooth",
+    "values": {
+     "radius": 26
+    }
+   },
+   "shape": {
+    "type": "ellipsoid",
+    "values": {
+     "radii": [
+      120,
+      52,
+      24
+     ]
+    }
+   },
+   "transform": {
+    "position": [
+     70,
+     -14,
+     -14
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "beach_sand",
+      "values": {
+       "wet_below": -21
+      }
+     },
+     "space": "world",
+     "bump": {
+      "type": "sand_grains",
+      "values": {},
+      "strength": 0.45,
+      "shade": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "name": "Sand against the whole shell",
+   "operation": {
+    "type": "union_smooth",
+    "values": {
+     "radius": 26
+    }
+   },
+   "shape": {
+    "type": "ellipsoid",
+    "values": {
+     "radii": [
+      105,
+      46,
+      26
+     ]
+    }
+   },
+   "transform": {
+    "position": [
+     -133,
+     94,
+     -16
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "beach_sand",
+      "values": {
+       "wet_below": -21
+      }
+     },
+     "space": "world",
+     "bump": {
+      "type": "sand_grains",
+      "values": {},
+      "strength": 0.45,
+      "shade": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "name": "Sand in front of the broken shell",
+   "operation": {
+    "type": "union_smooth",
+    "values": {
+     "radius": 22
+    }
+   },
+   "shape": {
+    "type": "ellipsoid",
+    "values": {
+     "radii": [
+      80,
+      34,
+      26
+     ]
+    }
+   },
+   "transform": {
+    "position": [
+     96,
+     -64,
+     -13
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "beach_sand",
+      "values": {
+       "wet_below": -21
+      }
+     },
+     "space": "world",
+     "bump": {
+      "type": "sand_grains",
+      "values": {},
+      "strength": 0.45,
+      "shade": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "name": "Sand blown behind the whole shell",
+   "operation": {
+    "type": "union_smooth",
+    "values": {
+     "radius": 30
+    }
+   },
+   "shape": {
+    "type": "ellipsoid",
+    "values": {
+     "radii": [
+      120,
+      50,
+      34
+     ]
+    }
+   },
+   "transform": {
+    "position": [
+     -88,
+     152,
+     -12
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "beach_sand",
+      "values": {
+       "wet_below": -21
+      }
+     },
+     "space": "world",
+     "bump": {
+      "type": "sand_grains",
+      "values": {},
+      "strength": 0.45,
+      "shade": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "name": "Sand at the rocks",
+   "operation": {
+    "type": "union_smooth",
+    "values": {
+     "radius": 40
+    }
+   },
+   "shape": {
+    "type": "ellipsoid",
+    "values": {
+     "radii": [
+      330,
+      120,
+      46
+     ]
+    }
+   },
+   "transform": {
+    "position": [
+     420,
+     430,
+     -30
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "beach_sand",
+      "values": {
+       "wet_below": -21
+      }
+     },
+     "space": "world",
+     "bump": {
+      "type": "sand_grains",
+      "values": {},
+      "strength": 0.45,
+      "shade": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "name": "Broken shell",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "nautilus",
+    "values": {
+     "broken": 1
+    }
+   },
+   "transform": {
+    "position": [
+     72,
+     12,
+     49
+    ],
+    "rotation_degrees": [
+     58,
+     -16,
+     -12
     ]
    },
    "modifiers": [],
@@ -31,16 +328,14 @@
      "look": {
       "type": "mother_of_pearl",
       "values": {
-       "glow": 0.62,
-       "shimmer": 0.5,
+       "shimmer": 1.0,
        "color": [
-        0.95,
-        0.79,
-        0.65
+        0.97,
+        0.9,
+        0.82
        ],
-       "roughness": 0.2,
-       "gloss": 0.35,
-       "scale": 30
+       "gloss": 0.06,
+       "roughness": 0.18
       }
      },
      "space": "follow_modifiers",
@@ -49,7 +344,7 @@
       "values": {
        "scale": 13
       },
-      "strength": 0.12,
+      "strength": 0.15,
       "shade": 0
      }
     },
@@ -57,7 +352,7 @@
      "look": {
       "type": "nautilus_flames",
       "values": {
-       "glow": 0.4
+       "roughness": 0.16
       }
      },
      "space": "follow_modifiers",
@@ -73,11 +368,11 @@
       "type": "basic",
       "values": {
        "color": [
-        0.95,
         0.88,
-        0.78
+        0.82,
+        0.72
        ],
-       "roughness": 0.3
+       "roughness": 0.75
       }
      },
      "space": "follow_modifiers",
@@ -91,7 +386,7 @@
    ]
   },
   {
-   "id": 3,
+   "id": 8,
    "name": "Whole shell",
    "operation": {
     "type": "union"
@@ -99,20 +394,19 @@
    "shape": {
     "type": "nautilus",
     "values": {
-     "size": 78,
-     "halved": 0
+     "size": 92
     }
    },
    "transform": {
     "position": [
-     -138,
-     95,
-     56.6
+     -136,
+     104,
+     45
     ],
     "rotation_degrees": [
-     90,
-     -6,
-     150
+     80,
+     -12,
+     16
     ]
    },
    "modifiers": [],
@@ -121,7 +415,14 @@
      "look": {
       "type": "mother_of_pearl",
       "values": {
-       "shimmer": 0.7
+       "shimmer": 1.0,
+       "color": [
+        0.97,
+        0.9,
+        0.82
+       ],
+       "gloss": 0.06,
+       "roughness": 0.18
       }
      },
      "space": "follow_modifiers",
@@ -130,14 +431,16 @@
       "values": {
        "scale": 13
       },
-      "strength": 0.4,
+      "strength": 0.15,
       "shade": 0
      }
     },
     {
      "look": {
       "type": "nautilus_flames",
-      "values": {}
+      "values": {
+       "roughness": 0.16
+      }
      },
      "space": "follow_modifiers",
      "mask": {
@@ -149,8 +452,15 @@
     },
     {
      "look": {
-      "type": "mother_of_pearl",
-      "values": {}
+      "type": "basic",
+      "values": {
+       "color": [
+        0.88,
+        0.82,
+        0.72
+       ],
+       "roughness": 0.75
+      }
      },
      "space": "follow_modifiers",
      "mask": {
@@ -163,116 +473,546 @@
    ]
   },
   {
-   "id": 1,
-   "name": "Floor",
+   "id": 9,
+   "name": "Rock right",
    "operation": {
     "type": "union"
    },
    "shape": {
-    "type": "box",
+    "type": "sandstone",
     "values": {
-     "box_length": 3000,
-     "width": 3000,
-     "height": 5
+     "size": [
+      380,
+      260,
+      150
+     ],
+     "seed": 3,
+     "layer": 14
     }
    },
    "transform": {
     "position": [
-     0,
-     0,
-     -5
+     440,
+     470,
+     40
     ],
     "rotation_degrees": [
-     0,
-     0,
-     0
+     9,
+     -13,
+     18
     ]
    },
    "modifiers": [],
    "material": [
     {
      "look": {
-      "type": "basic",
+      "type": "red_sandstone",
       "values": {
-       "color": [
-        0.01,
-        0.011,
-        0.014
-       ],
-       "roughness": 0.13
+       "layer": 14
       }
      },
-     "space": "follow_modifiers"
+     "space": "follow_modifiers",
+     "bump": {
+      "type": "noise_relief",
+      "values": {
+       "scale": 2.2,
+       "detail": 4
+      },
+      "strength": 0.8,
+      "shade": 0
+     }
     }
    ]
   },
   {
-   "id": 4,
-   "kind": "light",
-   "name": "Glow behind",
-   "transform": {
-    "position": [
-     35,
-     150,
-     70
-    ]
-   },
-   "light": {
-    "type": "point",
-    "color": [
-     1,
-     0.64,
-     0.34
-    ],
-    "intensity": 3.0,
-    "range": 700,
-    "softness": 8,
-    "cast_shadows": true
-   }
-  },
-  {
-   "id": 5,
-   "kind": "light",
-   "name": "Glow behind the coil",
-   "transform": {
-    "position": [
-     -40,
-     95,
-     105
-    ]
-   },
-   "light": {
-    "type": "point",
-    "color": [
-     1,
-     0.58,
-     0.28
-    ],
-    "intensity": 1.7999999999999998,
-    "range": 500,
-    "softness": 6,
-    "cast_shadows": true
-   }
-  },
-  {
-   "id": 6,
-   "name": "Backdrop",
+   "id": 10,
+   "name": "Rock right behind",
    "operation": {
     "type": "union"
    },
    "shape": {
-    "type": "box",
+    "type": "sandstone",
     "values": {
-     "box_length": 10,
-     "width": 5000,
-     "height": 2500
+     "size": [
+      340,
+      260,
+      190
+     ],
+     "seed": 8,
+     "layer": 14
+    }
+   },
+   "transform": {
+    "position": [
+     720,
+     660,
+     60
+    ],
+    "rotation_degrees": [
+     -8,
+     14,
+     -30
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "red_sandstone",
+      "values": {
+       "layer": 14
+      }
+     },
+     "space": "follow_modifiers",
+     "bump": {
+      "type": "noise_relief",
+      "values": {
+       "scale": 2.2,
+       "detail": 4
+      },
+      "strength": 0.8,
+      "shade": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": 11,
+   "name": "Slab in front of it",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "sandstone",
+    "values": {
+     "size": [
+      230,
+      170,
+      70
+     ],
+     "seed": 5,
+     "layer": 11
+    }
+   },
+   "transform": {
+    "position": [
+     230,
+     560,
+     4
+    ],
+    "rotation_degrees": [
+     4,
+     6,
+     -24
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "red_sandstone",
+      "values": {
+       "layer": 11
+      }
+     },
+     "space": "follow_modifiers",
+     "bump": {
+      "type": "noise_relief",
+      "values": {
+       "scale": 2.2,
+       "detail": 4
+      },
+      "strength": 0.8,
+      "shade": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": 12,
+   "name": "Rock far right",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "sandstone",
+    "values": {
+     "size": [
+      520,
+      340,
+      250
+     ],
+     "seed": 11,
+     "layer": 18
+    }
+   },
+   "transform": {
+    "position": [
+     980,
+     900,
+     50
+    ],
+    "rotation_degrees": [
+     4,
+     5,
+     12
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "red_sandstone",
+      "values": {
+       "layer": 18
+      }
+     },
+     "space": "follow_modifiers",
+     "bump": {
+      "type": "noise_relief",
+      "values": {
+       "scale": 2.2,
+       "detail": 4
+      },
+      "strength": 0.8,
+      "shade": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": 13,
+   "name": "Small stone",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "sandstone",
+    "values": {
+     "size": [
+      74,
+      58,
+      34
+     ],
+     "seed": 14,
+     "layer": 6
+    }
+   },
+   "transform": {
+    "position": [
+     236,
+     250,
+     2
+    ],
+    "rotation_degrees": [
+     8,
+     4,
+     40
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "red_sandstone",
+      "values": {
+       "layer": 6
+      }
+     },
+     "space": "follow_modifiers",
+     "bump": {
+      "type": "noise_relief",
+      "values": {
+       "scale": 2.2,
+       "detail": 4
+      },
+      "strength": 0.8,
+      "shade": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": 14,
+   "name": "Rock left at the water",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "sandstone",
+    "values": {
+     "size": [
+      330,
+      220,
+      130
+     ],
+     "seed": 17,
+     "layer": 13
+    }
+   },
+   "transform": {
+    "position": [
+     -640,
+     980,
+     -8
+    ],
+    "rotation_degrees": [
+     5,
+     -7,
+     35
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "red_sandstone",
+      "values": {
+       "layer": 13
+      }
+     },
+     "space": "follow_modifiers",
+     "bump": {
+      "type": "noise_relief",
+      "values": {
+       "scale": 2.2,
+       "detail": 4
+      },
+      "strength": 0.8,
+      "shade": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": 15,
+   "name": "Rock in the shallows",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "sandstone",
+    "values": {
+     "size": [
+      240,
+      180,
+      110
+     ],
+     "seed": 21,
+     "layer": 13
+    }
+   },
+   "transform": {
+    "position": [
+     -330,
+     1240,
+     -34
+    ],
+    "rotation_degrees": [
+     -6,
+     4,
+     10
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "red_sandstone",
+      "values": {
+       "layer": 13
+      }
+     },
+     "space": "follow_modifiers",
+     "bump": {
+      "type": "noise_relief",
+      "values": {
+       "scale": 2.2,
+       "detail": 4
+      },
+      "strength": 0.8,
+      "shade": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": 16,
+   "name": "Headland",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "sandstone",
+    "values": {
+     "size": [
+      2300,
+      1100,
+      330
+     ],
+     "seed": 25,
+     "layer": 30,
+     "worn": 0.9
+    }
+   },
+   "transform": {
+    "position": [
+     3300,
+     5000,
+     -20
+    ],
+    "rotation_degrees": [
+     3,
+     7,
+     -10
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "red_sandstone",
+      "values": {
+       "layer": 30
+      }
+     },
+     "space": "follow_modifiers",
+     "bump": {
+      "type": "noise_relief",
+      "values": {
+       "scale": 2.2,
+       "detail": 4
+      },
+      "strength": 0.8,
+      "shade": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": 17,
+   "name": "Headland tip",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "sandstone",
+    "values": {
+     "size": [
+      1000,
+      600,
+      200
+     ],
+     "seed": 31,
+     "layer": 24,
+     "worn": 0.9
+    }
+   },
+   "transform": {
+    "position": [
+     1950,
+     4700,
+     -30
+    ],
+    "rotation_degrees": [
+     -4,
+     9,
+     14
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "red_sandstone",
+      "values": {
+       "layer": 24
+      }
+     },
+     "space": "follow_modifiers",
+     "bump": {
+      "type": "noise_relief",
+      "values": {
+       "scale": 2.2,
+       "detail": 4
+      },
+      "strength": 0.8,
+      "shade": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": 18,
+   "name": "Far point",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "sandstone",
+    "values": {
+     "size": [
+      1900,
+      700,
+      170
+     ],
+     "seed": 29,
+     "layer": 26,
+     "worn": 0.9
+    }
+   },
+   "transform": {
+    "position": [
+     -3500,
+     5400,
+     -10
+    ],
+    "rotation_degrees": [
+     2,
+     -5,
+     8
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "red_sandstone",
+      "values": {
+       "layer": 26
+      }
+     },
+     "space": "follow_modifiers",
+     "bump": {
+      "type": "noise_relief",
+      "values": {
+       "scale": 2.2,
+       "detail": 4
+      },
+      "strength": 0.8,
+      "shade": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": 19,
+   "name": "Sea",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "sea_water",
+    "values": {
+     "box_length": 13500,
+     "width": 6200
     }
    },
    "transform": {
     "position": [
      0,
      900,
-     0
+     -34
     ],
     "rotation_degrees": [
      0,
@@ -284,301 +1024,84 @@
    "material": [
     {
      "look": {
-      "type": "basic",
-      "values": {
-       "color": [
-        0.1,
-        0.16,
-        0.24
-       ],
-       "roughness": 0.9
-      }
+      "type": "beach_water",
+      "values": {}
      },
      "space": "follow_modifiers"
     }
    ]
   },
   {
-   "id": 7,
-   "kind": "light",
-   "name": "Backdrop glow",
+   "id": 20,
+   "name": "Sky",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "sphere",
+    "values": {
+     "radius": 7200
+    }
+   },
    "transform": {
     "position": [
-     120,
-     620,
-     190
+     0,
+     0,
+     120
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ]
+   },
+   "modifiers": [
+    {
+     "type": "shell",
+     "values": {
+      "thickness": 20
+     }
+    }
+   ],
+   "material": [
+    {
+     "look": {
+      "type": "day_sky",
+      "values": {
+       "strength": 1.0
+      }
+     },
+     "space": "object"
+    }
+   ]
+  },
+  {
+   "id": 21,
+   "kind": "light",
+   "name": "Sun",
+   "transform": {
+    "position": [
+     0,
+     0,
+     900
+    ],
+    "rotation_degrees": [
+     0,
+     48.0,
+     -138.0
     ]
    },
    "light": {
-    "type": "point",
+    "type": "directional",
     "color": [
-     0.35,
-     0.6,
-     1
+     1,
+     0.93,
+     0.8
     ],
-    "intensity": 1.1,
-    "range": 1100,
-    "softness": 20,
+    "intensity": 3.4,
+    "softness": 0.25,
     "cast_shadows": true
    }
-  },
-  {
-   "id": 8,
-   "name": "Overhead strip",
-   "operation": {
-    "type": "union"
-   },
-   "shape": {
-    "type": "light_panel",
-    "values": {
-     "width": 360,
-     "depth": 120
-    }
-   },
-   "transform": {
-    "position": [
-     -40,
-     -170,
-     430
-    ],
-    "rotation_degrees": [
-     0,
-     24.714425698391064,
-     -93.3664606634298
-    ]
-   },
-   "modifiers": [],
-   "material": [
-    {
-     "look": {
-      "type": "glow",
-      "values": {
-       "color": [
-        1,
-        0.95,
-        0.88
-       ],
-       "strength": 7
-      }
-     },
-     "space": "follow_modifiers"
-    }
-   ]
-  },
-  {
-   "id": 9,
-   "name": "Cool side panel",
-   "operation": {
-    "type": "union"
-   },
-   "shape": {
-    "type": "light_panel",
-    "values": {
-     "width": 200,
-     "depth": 300
-    }
-   },
-   "transform": {
-    "position": [
-     -430,
-     -20,
-     230
-    ],
-    "rotation_degrees": [
-     0,
-     69.76460489954114,
-     -177.27368900609375
-    ]
-   },
-   "modifiers": [],
-   "material": [
-    {
-     "look": {
-      "type": "glow",
-      "values": {
-       "color": [
-        0.5,
-        0.7,
-        1
-       ],
-       "strength": 8
-      }
-     },
-     "space": "follow_modifiers"
-    }
-   ]
-  },
-  {
-   "id": 10,
-   "name": "Front wall",
-   "operation": {
-    "type": "union"
-   },
-   "shape": {
-    "type": "light_panel",
-    "values": {
-     "width": 1500,
-     "depth": 900
-    }
-   },
-   "transform": {
-    "position": [
-     -120,
-     -1000,
-     420
-    ],
-    "rotation_degrees": [
-     0,
-     70.33129863901534,
-     -96.84277341263095
-    ]
-   },
-   "modifiers": [],
-   "material": [
-    {
-     "look": {
-      "type": "glow",
-      "values": {
-       "color": [
-        1,
-        0.95,
-        0.9
-       ],
-       "strength": 0.75
-      }
-     },
-     "space": "follow_modifiers"
-    }
-   ]
-  },
-  {
-   "id": 11,
-   "name": "Rose panel",
-   "operation": {
-    "type": "union"
-   },
-   "shape": {
-    "type": "light_panel",
-    "values": {
-     "width": 700,
-     "depth": 700
-    }
-   },
-   "transform": {
-    "position": [
-     -760,
-     -520,
-     260
-    ],
-    "rotation_degrees": [
-     0,
-     78.34193786844759,
-     -145.61965527615513
-    ]
-   },
-   "modifiers": [],
-   "material": [
-    {
-     "look": {
-      "type": "glow",
-      "values": {
-       "color": [
-        1,
-        0.62,
-        0.72
-       ],
-       "strength": 1.1
-      }
-     },
-     "space": "follow_modifiers"
-    }
-   ]
-  },
-  {
-   "id": 12,
-   "name": "Aqua panel",
-   "operation": {
-    "type": "union"
-   },
-   "shape": {
-    "type": "light_panel",
-    "values": {
-     "width": 500,
-     "depth": 700
-    }
-   },
-   "transform": {
-    "position": [
-     720,
-     -560,
-     330
-    ],
-    "rotation_degrees": [
-     0,
-     74.09012408473336,
-     -37.874983651098205
-    ]
-   },
-   "modifiers": [],
-   "material": [
-    {
-     "look": {
-      "type": "glow",
-      "values": {
-       "color": [
-        0.5,
-        0.92,
-        1
-       ],
-       "strength": 1.2
-      }
-     },
-     "space": "follow_modifiers"
-    }
-   ]
-  },
-  {
-   "id": 13,
-   "name": "Rim panel",
-   "operation": {
-    "type": "union"
-   },
-   "shape": {
-    "type": "light_panel",
-    "values": {
-     "width": 120,
-     "depth": 260
-    }
-   },
-   "transform": {
-    "position": [
-     420,
-     190,
-     260
-    ],
-    "rotation_degrees": [
-     0,
-     65.53930482192087,
-     17.198541220065866
-    ]
-   },
-   "modifiers": [],
-   "material": [
-    {
-     "look": {
-      "type": "glow",
-      "values": {
-       "color": [
-        1,
-        0.85,
-        0.7
-       ],
-       "strength": 7
-      }
-     },
-     "space": "follow_modifiers"
-    }
-   ]
   }
  ],
  "animation": {
@@ -589,28 +1112,23 @@
    {
     "time": 0.0,
     "eye": [
-     -66,
-     -500,
-     85
+     -4,
+     -560,
+     176
     ],
     "target": [
-     -39,
-     0,
-     60
+     -6,
+     60,
+     66
     ],
-    "angle": 35.2,
+    "angle": 35.5,
     "roll": 0.0,
-    "lens_radius": 4,
-    "focus": 480
+    "lens_radius": 2.2,
+    "focus": 585
    }
   ]
  },
  "picture": {
-  "haze_color": [
-   0,
-   0,
-   0
-  ],
-  "haze_per_meter": 0.05
+  "exposure": 0.74
  }
 }

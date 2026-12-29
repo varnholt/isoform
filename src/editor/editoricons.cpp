@@ -52,6 +52,7 @@ const char* editoricons::category(const std::string& category)
       {"More Shapes", ICON_FA_SHAPES},
       {"Mechanical", ICON_FA_GEARS},
       {"Organic", ICON_FA_SEEDLING},
+      {"Nature", ICON_FA_MOUNTAIN_SUN},
       {"Cutters", ICON_FA_SCISSORS},
       {"Print helpers", ICON_FA_PRINT},
       {"Lighting", ICON_FA_LIGHTBULB},
