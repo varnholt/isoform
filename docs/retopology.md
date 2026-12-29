@@ -38,6 +38,15 @@ is shared by surface area, after a floor for every object so small parts keep
 their shape; large flat areas give up the rest. If an object still cannot be
 meshed cleanly, the panel names it and writes nothing.
 
+Set the budget to 0 (or pass `--tolerance` without `--budget`) and each object
+is sized by its Tolerance instead: as many quads as keep it within that share
+of its size of the true surface, so flat parts get few and curved parts more.
+Sized this way, turned parts with cuts about their own axis (a tyre, a pulley)
+become rings, parts under mirrors and repeats are meshed once and copied, thin
+plates get quads on both faces and one row round the rim, and quad corners
+settle onto hard edges. It is not the default yet: on some models it still
+follows sharp edges less well than the budget does.
+
 One merged mesh (`--merged` on the command line) makes one skin around
 everything instead. Combine objects that share a material
 (`--combine-materials`) joins objects that look the same into one mesh, for

@@ -30,9 +30,9 @@ struct RetopologyOptions
    int segments = 0;  //!< segments around each round profile part; 0 picks them from its size and the quad size
    float deviation = 0.25f;
    float cell_size = 0.5f;
-   /// \brief most runtime triangles. With one mesh per object (quad remesh) it is only a ceiling, 0 for none: each
-   /// object gets as many quads as `tolerance` asks for. One merged mesh and the other methods aim for it (0: 8000).
-   size_t budget = 0;
+   /// \brief runtime triangles the export aims for, shared by its objects. 0 with one mesh per object (quad remesh):
+   /// each object gets as many quads as `tolerance` asks for; for one merged mesh and the other methods: 8000.
+   size_t budget = 8000;
    float tolerance = 1.0f;  //!< one mesh per object: how far its quads may stray from its surface, in % of its size
    float crease = 40.f;
    int passes = 2;

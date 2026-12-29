@@ -115,15 +115,15 @@ const char* const usage_text = R"(usage:
     first, --lift mm off the surface. Each copy stands on the surface and turns along the stroke (--keep-rotation keeps
     the part's own turn). The copies go into a new group; --subtract carves them out.
   isoform_cli retopology <scene> --part <id> --out <file.obj> [--method fast|shape|adaptive|quads] [--resolution 0.5]
-      [--tolerance 1] [--budget 0] [--segments 0] [--error 0.25] [--crease 40] [--passes 2] [--merged] [--weld]
+      [--budget 8000] [--tolerance 1] [--segments 0] [--error 0.25] [--crease 40] [--passes 2] [--merged] [--weld]
       [--combine-materials] [--json]
     Runs the Retopology panel on a part or group and writes its polygons. With --method quads (the default) every
     object of a group gets its own mesh, an OBJ object named like the scene object; shapes blended into each other
     stay one mesh. --merged writes one merged skin instead. --weld joins overlapping objects into one mesh with a
     strip of quads along each seam; --combine-materials joins objects that share a material (fewer draw calls).
-    With --budget the objects share that many runtime triangles by surface area. Without one, each object gets as
-    many quads as keep it within --tolerance percent of its size of its surface (flat parts few, round parts more).
-    One merged mesh and the other methods aim for --budget runtime triangles (0: 8000).
+    The objects share --budget runtime triangles (default 8000) by surface area. With --tolerance and no --budget, or
+    --budget 0, each object instead gets as many quads as keep it within --tolerance percent of its size of its
+    surface (flat parts few, round parts more); turned parts become rings and repeated parts identical copies.
     --resolution is the cell size, --error the local error in mm.
     --segments fixes the segment count of round profile parts (8 to 96); 0, the default, picks it from each part's size.
   isoform_cli export-asset <scene> --part <id> --out <file.glb|file.obj> [retopology options] [--texture-size 1024] [--json]
@@ -190,6 +190,7 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
    }
    Arguments arguments;
    arguments.command = argv[1];
+   bool budget_given = false, tolerance_given = false;
    for (auto i = 2; i < argc; ++i)
    {
       const std::string argument = argv[i];
@@ -292,10 +293,12 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
          else if (argument == "--budget")
          {
             options.budget = static_cast<size_t>(std::max(0, std::atoi(value.c_str())));
+            budget_given = true;
          }
          else if (argument == "--tolerance")
          {
             options.tolerance = std::clamp(std::strtof(value.c_str(), nullptr), 0.05f, 10.f);
+            tolerance_given = true;
          }
          else if (argument == "--segments")
          {
@@ -775,6 +778,10 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
          std::fprintf(stderr, "unknown argument: %s\n", argument.c_str());
          return std::nullopt;
       }
+   }
+   if (tolerance_given && !budget_given)
+   {
+      arguments.retopology.budget = 0;  // a tolerance alone sizes each object by it
    }
    return arguments;
 }

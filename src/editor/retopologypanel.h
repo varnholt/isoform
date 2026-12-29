@@ -38,7 +38,7 @@ private:
    RetopologyMethod _method = RetopologyMethod::QuadRemesh;
    int _segments = 0;  // 0: by size
    float _deviation = 0.25f;
-   int _budget = 0, _passes = 2;  // budget 0: sized by the tolerance with one mesh per object, otherwise 8000
+   int _budget = 8000, _passes = 2;  // budget 0: sized by the tolerance with one mesh per object, otherwise 8000
    float _tolerance = 1.0f;       // percent of each object's size
    bool _pieces = true, _weld = false, _combine = false;  //!< one mesh per object by default, as a game asset wants
    float _step = 0.5f, _angle = 40, _yaw = 0.35f, _pitch = 0.48f, _zoom = 1;
