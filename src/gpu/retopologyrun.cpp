@@ -2119,6 +2119,10 @@ quadsWithin(const RetopologyJob& job, const SampledPiece& piece, double coarsest
 /// after a floor for every piece.
 std::vector<size_t> shareBudget(const std::vector<double>& areas, size_t budget)
 {
+   if (areas.empty())
+   {
+      return {};  // every piece is built already (from its recipe)
+   }
    const double total = std::accumulate(areas.begin(), areas.end(), 0.0);
    // A quarter of the budget goes to the floors, so a small piece such as a button gets enough quads to stay
    // round instead of the few its area would earn; no floor goes beyond a box of four by four quads per side.
