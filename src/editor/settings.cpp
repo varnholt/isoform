@@ -127,6 +127,7 @@ void Settings::load(const std::filesystem::path& path)
    right_collapsed = json.value("right_collapsed", right_collapsed);
    show_grid = json.value("show_grid", show_grid);
    show_camera_guides = json.value("show_camera_guides", show_camera_guides);
+   camera_guides_unfolded = json.value("camera_guides_unfolded", camera_guides_unfolded);
    camera_guides = cameraguides::linesFromText(json.value("camera_guide_lines", std::string("golden"))).value_or(camera_guides);
    camera_guides.size_reference =
       cameraguides::sizeReferenceFromName(json.value("size_reference", std::string())).value_or(camera_guides.size_reference);
@@ -188,6 +189,7 @@ void Settings::save(const std::filesystem::path& path) const
    json["right_collapsed"] = right_collapsed;
    json["show_grid"] = show_grid;
    json["show_camera_guides"] = show_camera_guides;
+   json["camera_guides_unfolded"] = camera_guides_unfolded;
    json["camera_guide_lines"] = cameraguides::linesToText(camera_guides);
    json["size_reference"] = cameraguides::sizeReferenceName(camera_guides.size_reference);
    json["placement_corner"] = cameraguides::cornerName(placement_corner);

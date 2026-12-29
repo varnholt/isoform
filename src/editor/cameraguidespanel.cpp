@@ -19,7 +19,7 @@
 namespace
 {
 constexpr float margin = 8.0f;
-constexpr float panel_width = 290.0f;
+constexpr float panel_width = 250.0f;
 constexpr float line_width = 1.5f;
 constexpr float rim_width = 3.5f;
 constexpr ImU32 line_color = IM_COL32(255, 255, 255, 215);
@@ -108,7 +108,7 @@ void drawFrame(const EditorContext& context, const OrbitCamera& camera, const gl
    draw.PopClipRect();
 }
 
-// four choices laid out like the corners of the picture; returns the one clicked
+// four choices laid out like the corners of the picture
 template <typename Item>
 void cornerGrid(Item item)
 {
@@ -261,6 +261,12 @@ void draw(EditorContext& context, OrbitCamera& camera, const glm::vec2& origin, 
                                   ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoFocusOnAppearing;
    if (ImGui::Begin("##camera_guides", nullptr, flags))
    {
+      if (ImGui::SmallButton(settings.camera_guides_unfolded ? ICON_FA_CHEVRON_UP : ICON_FA_CHEVRON_DOWN))
+      {
+         settings.camera_guides_unfolded = !settings.camera_guides_unfolded;
+      }
+      widgets::tooltip(settings.camera_guides_unfolded ? "Fold the panel up to see the whole picture" : "Show the settings");
+      ImGui::SameLine();
       ImGui::TextUnformatted(ICON_FA_CAMERA "  Camera guides");
       ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::GetFrameHeight());
       if (ImGui::SmallButton(ICON_FA_XMARK))
@@ -268,11 +274,18 @@ void draw(EditorContext& context, OrbitCamera& camera, const glm::vec2& origin, 
          settings.show_camera_guides = false;
       }
       widgets::tooltip("Turn the camera guides off (also View > Camera guides)");
-      const float viewport_aspect = size.x / size.y;
-      linesSection(settings.camera_guides);
-      sizeSection(settings.camera_guides);
-      placementSection(context, camera, viewport_aspect);
-      pictureCameraSection(context, camera, viewport_aspect);
+      if (settings.camera_guides_unfolded)
+      {
+         // the fields' usual colour vanishes on the see-through panel
+         ImGui::PushStyleColor(ImGuiCol_FrameBg, ImGui::GetStyleColorVec4(ImGuiCol_FrameBgHovered));
+         ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonHovered));
+         const float viewport_aspect = size.x / size.y;
+         linesSection(settings.camera_guides);
+         sizeSection(settings.camera_guides);
+         placementSection(context, camera, viewport_aspect);
+         pictureCameraSection(context, camera, viewport_aspect);
+         ImGui::PopStyleColor(2);
+      }
    }
    ImGui::End();
 }
