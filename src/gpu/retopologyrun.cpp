@@ -1793,13 +1793,13 @@ struct SizedQuads
 };
 
 /// \brief remeshes a piece with quads about `quad` long; `split`: with half as many across, each face then split
-/// into quads, for quads only.
+/// into quads, for quads only. `crease`: the bend in degrees from which edges are followed (0: the job's).
 std::expected<PolygonMesh, std::string>
-quadsOfSize(const RetopologyJob& job, const SampledPiece& piece, double quad, bool split, StopToken stop)
+quadsOfSize(const RetopologyJob& job, const SampledPiece& piece, double quad, bool split, StopToken stop, float crease = 0)
 {
    const double area = surfaceArea(piece.source);
    const auto budget = std::max<size_t>(smallest_piece, static_cast<size_t>(2 * area / ((split ? 4 : 1) * quad * quad)));
-   const QuadRemeshSettings settings{budget, job.settings.feature_angle, job.settings.relaxation_passes};
+   const QuadRemeshSettings settings{budget, (crease > 0) ? crease : job.settings.feature_angle, job.settings.relaxation_passes};
    // a plate thinner than its quads: quads on both faces and one row round the rim, as an artist models it
    constexpr double plate_quads = 1.5;
    auto quads = (piece.plate > 0) && (quad > plate_quads * piece.plate)
@@ -1812,11 +1812,59 @@ quadsOfSize(const RetopologyJob& job, const SampledPiece& piece, double quad, bo
    return splitIntoQuads(*quads, piece.grid);
 }
 
+/// \brief returns the piece's quads at `quad` size remeshed once more with gentler bends followed as edges, when that
+/// mesh stays at least as close to the surface with hardly more faces or triangles: a car's shoulder line is soft
+/// at the size of its samples but sharp at the size of its quads, and rows along it keep the side from going wavy.
+/// Pieces with small rounded edges (a Game Boy case) get more faces that way and keep their mesh.
+PolygonMesh
+followGentlerEdges(const RetopologyJob& job, const SampledPiece& piece, PolygonMesh direct, double quad, StopToken stop, float& crease)
+{
+   constexpr float gentler = 20.f;
+   constexpr double kept_area = 0.9;
+   if ((piece.plate > 0) || (job.settings.feature_angle <= gentler))
+   {
+      return direct;
+   }
+   auto soft = quadsOfSize(job, piece, quad, false, stop, gentler);
+   if (!soft || (surfaceArea(soft->triangulate()) < kept_area * surfaceArea(direct.triangulate())))
+   {
+      return direct;
+   }
+   const auto triangles = [](const PolygonMesh& mesh)
+   { return std::ranges::count_if(mesh.faces, [](const auto& face) { return !face.quad(); }); };
+   const float before = deviation(direct, piece.grid), after = deviation(*soft, piece.grid);
+   if (std::getenv("ISOFORM_ADAPTIVE_LOG"))
+   {
+      std::fprintf(
+         stderr,
+         "GENTLE %s faces %zu -> %zu tris %td -> %td strayed %.3f -> %.3f\n",
+         piece.name.c_str(),
+         direct.faces.size(),
+         soft->faces.size(),
+         triangles(direct),
+         triangles(*soft),
+         before,
+         after
+      );
+   }
+   // a few faces or triangles more are worth straight rows
+   const auto faces = static_cast<double>(direct.faces.size());
+   const bool lean = (static_cast<double>(soft->faces.size()) <= 1.02 * faces) &&
+                     (static_cast<double>(triangles(*soft)) <= static_cast<double>(triangles(direct)) + 0.002 * faces);
+   if ((after <= before) && lean)
+   {
+      crease = gentler;
+      return std::move(*soft);
+   }
+   return direct;
+}
+
 /// \brief returns the piece's quads at `quad` size with no triangles left, where the remesher left many: on rounded
 /// forms it scatters triangles among its quads, and a mesh made of quads only from half as many quads across, each
 /// split into four, follows the form as well when it keeps as close to the surface. A hard-surface piece with only
 /// a few triangles keeps its direct quads: the coarser pass would make its flat panels wavy.
-PolygonMesh quadsOnly(const RetopologyJob& job, const SampledPiece& piece, PolygonMesh direct, double quad, StopToken stop)
+PolygonMesh
+quadsOnly(const RetopologyJob& job, const SampledPiece& piece, PolygonMesh direct, double quad, StopToken stop, float crease = 0)
 {
    constexpr double few_triangles = 0.03;
    const auto triangles = std::ranges::count_if(direct.faces, [](const auto& face) { return !face.quad(); });
@@ -1824,7 +1872,7 @@ PolygonMesh quadsOnly(const RetopologyJob& job, const SampledPiece& piece, Polyg
    {
       return direct;
    }
-   auto split = quadsOfSize(job, piece, quad, true, stop);
+   auto split = quadsOfSize(job, piece, quad, true, stop, crease);
    if (!split)
    {
       return direct;
@@ -2045,7 +2093,9 @@ std::expected<RetopologyResult, std::string> runRetopology(RetopologyJob job, St
       {
          if (quads[i] > 0)
          {
-            meshes[i] = quadsOnly(job, job.pieces[i], std::move(*meshes[i]), quads[i], stop);
+            float crease = 0;
+            meshes[i] = followGentlerEdges(job, job.pieces[i], std::move(*meshes[i]), quads[i], stop, crease);
+            meshes[i] = quadsOnly(job, job.pieces[i], std::move(*meshes[i]), quads[i], stop, crease);
          }
       }
       if (stop.stopRequested())
