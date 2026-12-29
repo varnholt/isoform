@@ -61,7 +61,7 @@ std::string refusalReason(const SceneObject& object, const NodeLibrary& library,
    if (modifier.isLift())
    {
       return (liftIndex(object, library) >= 0) ? "This shape already has a modifier that makes it a solid."
-                                               : "Extrude, Revolve and Sweep work on 2D profiles only.";
+                                               : "Extrude, Revolve, Helix Sweep and Growing Spiral work on 2D profiles only.";
    }
    if (spaceAt(object, library, position) == StackSpace::Profile2d)
    {
