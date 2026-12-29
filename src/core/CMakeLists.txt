@@ -97,6 +97,8 @@ add_library(
     extrudemesh.h
     wingnutmesh.cpp
     wingnutmesh.h
+    primitivemesh.cpp
+    primitivemesh.h
     revolvemesh.cpp
     revolvemesh.h
     surfacenets.cpp
@@ -125,6 +127,8 @@ add_library(
     turnedbody.h
     quadremesh.cpp
     quadremesh.h
+    deformmesh.cpp
+    deformmesh.h
     refinemesh.cpp
     refinemesh.h
     solidfield.cpp
