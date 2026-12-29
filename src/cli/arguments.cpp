@@ -158,10 +158,10 @@ const char* const usage_text = R"(usage:
     the tooth counts, --angle round the driver. axle fixes anything (a gear, a hand, a group) to the driver's axle;
     --angle is where it points while the first wheel is at turn 0. The
     relation stays in the scene, so changing a tooth count moves and turns the whole train. Without --angle or --offset
+    the part goes to the nearest place from where it stands. Animate it with key --target turn on the first wheel.
     --clock lets the time of day turn the part, as it is modelled at midnight: 43200 for an hour hand, 3600 for a minute
     hand, 60 for a seconds hand. The Shadertoy export then shows the viewer's time, pictures the time set with
-    key --time-of-day or render --time-of-day h:m:s (or now). Without --angle or --offset
-    the part goes to the nearest place from where it stands. Animate it with key --target turn on the first wheel.
+    key --time-of-day or render --time-of-day h:m:s (or now).
   isoform_cli sky <scene> [--out <scene>] [--sky on|off] [--sun turn,height] [--sky-brightness <n>] [--sky-haze <0..1>]
       [--clouds <0..1>] [--json]
     Gives the scene a sky with a sun that lights it, in the live view and in path traced pictures, or changes the one it

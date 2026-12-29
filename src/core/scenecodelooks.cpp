@@ -507,7 +507,8 @@ std::string SceneCodeBuilder::lookStatements(
             std::string normal = "surface_normal";
             if (layer.space != MaterialSpace::World)
             {
-               normal = "transpose(inverse(mat3(" + liveMatrix(world_to_object) + "))) * surface_normal";
+               const auto turn = world_to_object_code.empty() ? objectTurnCode(world_to_object) : ("mat3(" + world_to_object_code + ")");
+               normal = "transpose(inverse(" + turn + ")) * surface_normal";
             }
             const auto name = "texel_" + std::to_string(i);
             const auto picture = (_binding == ParameterBinding::Baked) ? std::to_string(slot) : ("layer_image_" + std::to_string(slot));
