@@ -226,9 +226,10 @@ TEST_CASE(toyPlaneHullStretchedAndTaperedLiesOnItsSurface)
       const glm::vec3 tapered(glm::vec2(p) / taperScale(p.z, 0.05f, 298), p.z);
       return taperAdjust(ellipsoidSdf(elongateWarp(tapered, amount), radii), p, 0.05f, 298);
    };
-   // the tips of this long ellipsoid curve tightly (radius 22.7^2 / 149 across), so even quads sag there by up to
-   // edge^2 / (4 radius); refining by curvature would remove that
-   CHECK(good(measure(result->mesh, field), 1e-3f, edge * edge / (4 * 22.7f * 22.7f / 149)));
+   // the tips of this long ellipsoid curve tightly (radius 22.7^2 / 149 across): the edges there are cut finer
+   // until their middles stay on the surface, so no face sags much even at 6 mm quads
+   const auto m = measure(result->mesh, field);
+   CHECK(good(m, 1e-3f, 0.05f * edge));
 }
 
 TEST_CASE(toyPlaneCanopyShellHasBothWallsOnTheSurface)
@@ -250,7 +251,7 @@ TEST_CASE(toyPlaneCanopyShellHasBothWallsOnTheSurface)
       return shellAdjust(taperAdjust(d, p, 0.7f, 125, 2), thickness);
    };
    const auto m = measure(result->mesh, field);
-   CHECK(m.closed && m.volume > 0 && m.quads > 0.9f && m.worst_corner < 1e-3f);
+   CHECK(good(m, 1e-3f, 0.05f * edge));
    // The inner wall sits where the shader's tapered field puts it: under the narrow top the taper's distance
    // estimate is short, so the shader draws a wall up to 1 / scale times the thickness there.
    CHECK(result->largest_snap < 3 * thickness);
