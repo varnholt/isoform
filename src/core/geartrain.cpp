@@ -1,8 +1,10 @@
 #include "core/geartrain.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <ctime>
 #include <glm/geometric.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/mat4x4.hpp>
@@ -27,6 +29,7 @@ constexpr double half_turn = 180.0;
 constexpr std::pair<DriveKind, const char*> drive_kind_names[] = {
    {DriveKind::Mesh, "mesh"},
    {DriveKind::Axle, "axle"},
+   {DriveKind::Clock, "clock"},
 };
 
 /// \brief returns which value of the shape belongs to a parameter, or nothing when it has no such parameter.
@@ -239,16 +242,22 @@ bool place(Scene& scene, const NodeLibrary& library, const SceneObject& driver, 
    return turnWithTrain(scene, library, driven) || changed;
 }
 
-template <typename Object>
-void collectDriven(Object& object, std::vector<Object*>& driven)
+bool followsClock(const Drive& drive)
 {
-   if (object.drive.kind != DriveKind::None)
+   return drive.kind == DriveKind::Clock;
+}
+
+/// \brief collects the objects whose drive is wanted, from an object down.
+template <typename Object>
+void collectBy(Object& object, bool (*wanted)(const Drive&), std::vector<Object*>& found)
+{
+   if (wanted(object.drive))
    {
-      driven.push_back(&object);
+      found.push_back(&object);
    }
    for (auto& child : object.children)
    {
-      collectDriven(child, driven);
+      collectBy(child, wanted, found);
    }
 }
 
@@ -258,7 +267,7 @@ template <typename Visit, typename Orphan>
 void inDriveOrder(Scene& scene, const Visit& visit, const Orphan& orphan)
 {
    std::vector<SceneObject*> waiting;
-   collectDriven(scene.root(), waiting);
+   collectBy(scene.root(), hasDriver, waiting);
    while (!waiting.empty())
    {
       const auto is_waiting = [&](int id)
@@ -281,7 +290,26 @@ void inDriveOrder(Scene& scene, const Visit& visit, const Orphan& orphan)
       }
    }
 }
+
+/// \brief the turn of an object that follows the clock; midnight is 0. The Shadertoy export has the same rule.
+double clockTurn(const Drive& drive, double seconds)
+{
+   const double shown = (drive.ticks_per_second > 0.0f) ? (std::floor(seconds * drive.ticks_per_second) / drive.ticks_per_second) : seconds;
+   const double turns = shown / drive.period_seconds;
+   return drive.flipped ? (full_turn * turns) : (-full_turn * turns);
+}
+
+/// \brief turns every driven object as its driver stands now and leaves its place alone.
+void turnDriven(Scene& scene, const NodeLibrary& library)
+{
+   inDriveOrder(scene, [&](SceneObject&, SceneObject& driven) { turnWithTrain(scene, library, driven); }, [](SceneObject&) {});
+}
 }  // namespace
+
+bool hasDriver(const Drive& drive)
+{
+   return (drive.kind == DriveKind::Mesh) || (drive.kind == DriveKind::Axle);
+}
 
 const char* driveKindName(DriveKind kind)
 {
@@ -318,6 +346,10 @@ std::string check(const Scene& scene, const NodeLibrary& library, int id, const 
    {
       return "there is no object with id " + std::to_string(id);
    }
+   if (drive.kind == DriveKind::Clock)
+   {
+      return (drive.period_seconds > 0.0f) ? std::string() : "one turn must take longer than 0 seconds";
+   }
    if ((drive.driver_id == 0) || (driver == nullptr))
    {
       return "there is no object with id " + std::to_string(drive.driver_id);
@@ -339,7 +371,7 @@ std::string check(const Scene& scene, const NodeLibrary& library, int id, const 
       }
       chain.push_back(above);
       const SceneObject* object = scene.find(above);
-      above = ((object != nullptr) && (object->drive.kind != DriveKind::None)) ? object->drive.driver_id : 0;
+      above = ((object != nullptr) && hasDriver(object->drive)) ? object->drive.driver_id : 0;
    }
    return {};
 }
@@ -360,6 +392,7 @@ std::string connect(Scene& scene, const NodeLibrary& library, int id, const Driv
    }
    object->drive = drive;
    settle(scene, library);
+   showTime(scene, library, scene.animation.time_of_day);
    return {};
 }
 
@@ -395,6 +428,10 @@ std::string describe(const Scene& scene, const NodeLibrary& library, int id)
    if ((driven == nullptr) || (driven->drive.kind == DriveKind::None) || !check(scene, library, id, driven->drive).empty())
    {
       return "turns on its own";
+   }
+   if (driven->drive.kind == DriveKind::Clock)
+   {
+      return "follows the time of day";
    }
    const SceneObject& driver = *scene.find(driven->drive.driver_id);
    if (driven->drive.kind == DriveKind::Axle)
@@ -438,15 +475,50 @@ bool settle(Scene& scene, const NodeLibrary& library)
    return changed;
 }
 
-void turnDriven(Scene& scene, const NodeLibrary& library)
+bool hasClock(const Scene& scene)
 {
-   inDriveOrder(scene, [&](SceneObject&, SceneObject& driven) { turnWithTrain(scene, library, driven); }, [](SceneObject&) {});
+   std::vector<const SceneObject*> clocks;
+   collectBy(scene.root(), followsClock, clocks);
+   return !clocks.empty();
+}
+
+bool clockMoved(const Scene& scene, double seconds)
+{
+   constexpr double visible_degrees = 0.2;
+   std::vector<const SceneObject*> clocks;
+   collectBy(scene.root(), followsClock, clocks);
+   return std::ranges::any_of(
+      clocks,
+      [&](const SceneObject* object)
+      { return std::abs(clockTurn(object->drive, seconds) - object->transform.turn_degrees) > visible_degrees; }
+   );
+}
+
+void showTime(Scene& scene, const NodeLibrary& library, double seconds)
+{
+   std::vector<SceneObject*> clocks;
+   collectBy(scene.root(), followsClock, clocks);
+   for (SceneObject* object : clocks)
+   {
+      object->transform.turn_degrees = static_cast<float>(clockTurn(object->drive, seconds));
+   }
+   turnDriven(scene, library);
+}
+
+double secondsSinceMidnight()
+{
+   using namespace std::chrono;
+   const auto now = system_clock::now();
+   const std::time_t whole = system_clock::to_time_t(now);
+   const std::tm local = *std::localtime(&whole);
+   const double fraction = duration<double>(now - system_clock::from_time_t(whole)).count();
+   return 3600.0 * local.tm_hour + 60.0 * local.tm_min + local.tm_sec + fraction;
 }
 
 std::vector<int> turnedByOthers(const Scene& scene)
 {
    std::vector<const SceneObject*> driven;
-   collectDriven(scene.root(), driven);
+   collectBy(scene.root(), +[](const Drive& drive) { return drive.kind != DriveKind::None; }, driven);
    std::vector<int> ids;
    std::ranges::transform(driven, std::back_inserter(ids), &SceneObject::id);
    return ids;
@@ -455,7 +527,7 @@ std::vector<int> turnedByOthers(const Scene& scene)
 std::optional<TurnLaw> turnLaw(const Scene& scene, const NodeLibrary& library, int id)
 {
    const SceneObject* driven = scene.find(id);
-   if ((driven == nullptr) || (driven->drive.kind == DriveKind::None) || !check(scene, library, id, driven->drive).empty())
+   if ((driven == nullptr) || !hasDriver(driven->drive) || !check(scene, library, id, driven->drive).empty())
    {
       return std::nullopt;
    }

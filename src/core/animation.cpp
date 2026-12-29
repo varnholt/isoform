@@ -274,6 +274,11 @@ float sceneTime(const Animation& animation, float seconds)
    return (wrapped < 0.0f) ? (wrapped + duration) : wrapped;
 }
 
+bool moves(const Scene& scene)
+{
+   return !scene.animation.tracks.empty() || geartrain::hasClock(scene);
+}
+
 glm::vec3 evaluate(const AnimationTrack& track, float time)
 {
    const auto& keys = track.keys;
@@ -421,7 +426,7 @@ void apply(Scene& scene, const NodeLibrary& library, float time)
          layer->first->amount = std::clamp(layer->first->amount, 0.0f, 1.0f);
       }
    }
-   geartrain::turnDriven(scene, library);
+   geartrain::showTime(scene, library, static_cast<double>(scene.animation.time_of_day) + time);
 }
 
 void setKey(Animation& animation, int object_id, const std::string& target, float time, const glm::vec3& value, Interpolation interpolation)
@@ -490,7 +495,11 @@ std::string checkTarget(const Scene& scene, const NodeLibrary& library, int obje
    {
       return "there is no object with id " + std::to_string(object_id);
    }
-   if ((target == turn_target) && (object->drive.kind != DriveKind::None))
+   if ((target == turn_target) && (object->drive.kind == DriveKind::Clock))
+   {
+      return "object " + std::to_string(object_id) + " follows the time of day, so its turn cannot be animated";
+   }
+   if ((target == turn_target) && hasDriver(object->drive))
    {
       return "object " + std::to_string(object_id) + " is turned by object " + std::to_string(object->drive.driver_id) +
              "; animate the turn of the first wheel of the train";

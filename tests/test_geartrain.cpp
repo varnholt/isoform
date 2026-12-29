@@ -148,3 +148,51 @@ TEST_CASE(aCopiedGearTrainDrivesItself)
    SceneObject copy = scene.duplicate(group);
    CHECK(copy.children[1].drive.driver_id == copy.children[0].id);
 }
+
+TEST_CASE(theTimeOfDayTurnsClockHandsAndWhatTheyDrive)
+{
+   const auto library = embeddedLibrary();
+   Scene scene;
+   const int minute_wheel = addGear(scene, library, 15, 1);
+   const int wheel = addGear(scene, library, 45, 1);
+   const int seconds = addGear(scene, library, 20, 1);
+   scene.animation.time_of_day = 3.0f * 3600 + 15 * 60 + 10.7f;  // 3:15:10.7
+   Drive clock{DriveKind::Clock};
+   clock.period_seconds = 3600.0f;
+   CHECK(geartrain::connect(scene, library, minute_wheel, clock).empty());
+   CHECK(geartrain::connect(scene, library, wheel, {DriveKind::Mesh, minute_wheel}).empty());
+   clock.period_seconds = 60.0f;
+   clock.ticks_per_second = 1.0f;
+   CHECK(geartrain::connect(scene, library, seconds, clock).empty());
+
+   Scene loaded;
+   std::string error;
+   CHECK(sceneFromJson(sceneToJson(scene, library), library, loaded, error));
+   const auto shown = [&](int id) { return std::fmod(loaded.find(id)->transform.turn_degrees, 360.0f); };
+   CHECK(std::abs(shown(minute_wheel) + 91.07f) < 0.05f);  // a quarter past, clockwise
+   CHECK(std::abs(shown(seconds) + 60.0f) < 0.05f);        // it ticks: still at second 10
+   CHECK(meshed(loaded, minute_wheel, wheel));
+   animation::apply(loaded, library, 0.4f);
+   CHECK(std::abs(shown(seconds) + 66.0f) < 0.05f);  // films run on from the time of the pictures
+
+   scene.animation.camera = {{0.0f, {{0, -500, 0}, {0, 0, 0}, 30.0f}}};
+   ShadertoyOptions options;
+   lookThrough(options, scene.animation.camera.front().camera);
+   CHECK(near(options.camera_distance, 500.0) && near(options.camera_yaw_degrees, 0.0) && near(options.camera_pitch_degrees, 0.0));
+   dumpForValidation("clock_shadertoy.glsl", exportShadertoy(scene, library, options));
+}
+
+TEST_CASE(theBoxOfATurningPartHoldsAllItSweeps)
+{
+   // an arm that points along X while it is measured must not be cut off when it points along Y
+   const auto library = embeddedLibrary();
+   Scene scene;
+   const int arm = scene.insert(scene.makeShape(*library.find("box"), *library.find("union")), root_id, 0);
+   Drive clock{DriveKind::Clock};
+   geartrain::connect(scene, library, arm, clock);
+   const ObjectBoundsMap along_x{{arm, {glm::vec3(-4, -3, 0), glm::vec3(4, 3, 7)}}};
+   const ObjectBoundsMap along_y{{arm, {glm::vec3(-3, -4, 0), glm::vec3(3, 4, 7)}}};
+   const auto text = exportShadertoy(scene, library, {}, &along_x);
+   CHECK(text == exportShadertoy(scene, library, {}, &along_y));
+   CHECK(text != exportShadertoy(scene, library, {}));  // and it is still used to skip the part from afar
+}

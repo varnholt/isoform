@@ -295,6 +295,10 @@ json animationToJson(const Scene& scene)
       );
    }
    json result{{"duration", animation.duration}, {"loop", animation.loop}, {"tracks", tracks}};
+   if (animation.time_of_day != Animation{}.time_of_day)
+   {
+      result["time_of_day"] = animation.time_of_day;
+   }
    if (!animation.camera.empty())
    {
       auto camera = json::array();
@@ -311,6 +315,7 @@ bool animationFromJson(const json& value, Animation& animation, std::string& err
 {
    animation.duration = std::max(value.value("duration", animation.duration), Animation::min_duration);
    animation.loop = value.value("loop", animation.loop);
+   animation.time_of_day = value.value("time_of_day", animation.time_of_day);
    for (const auto& item : value.value("camera", json::array()))
    {
       animation.camera.push_back(cameraKeyFromJson(item));
@@ -691,6 +696,15 @@ bool layersFromJson(const json& data, SceneObject& object)
 
 json driveToJson(const Drive& drive)
 {
+   if (drive.kind == DriveKind::Clock)
+   {
+      return {
+         {"kind", driveKindName(drive.kind)},
+         {"period_seconds", drive.period_seconds},
+         {"ticks_per_second", drive.ticks_per_second},
+         {"flipped", drive.flipped},
+      };
+   }
    return {
       {"kind", driveKindName(drive.kind)},
       {"driver", drive.driver_id},
@@ -713,8 +727,10 @@ bool driveFromJson(const json& data, Drive& drive)
    drive.angle_degrees = data.value("angle_degrees", 0.0f);
    drive.offset = data.value("offset", 0.0f);
    drive.flipped = data.value("flipped", false);
-   drive.placed_by_hand = !data.contains("angle_degrees");
-   return drive.driver_id > 0;
+   drive.period_seconds = data.value("period_seconds", drive.period_seconds);
+   drive.ticks_per_second = data.value("ticks_per_second", drive.ticks_per_second);
+   drive.placed_by_hand = hasDriver(drive) && !data.contains("angle_degrees");
+   return hasDriver(drive) ? (drive.driver_id > 0) : (drive.period_seconds > 0.0f);
 }
 
 json objectToJson(const SceneObject& object, const NodeLibrary& library)
@@ -742,7 +758,8 @@ json objectToJson(const SceneObject& object, const NodeLibrary& library)
       {"rotation_degrees", vectorToJson(object.transform.rotation_degrees)},
       {"scale", vectorToJson(object.transform.scale)},
    };
-   if (object.transform.turn_degrees != 0.0f)
+   // a driven object gets its turn from its driver or the clock, so the file does not change with the hour it is saved at
+   if ((object.transform.turn_degrees != 0.0f) && (object.drive.kind == DriveKind::None))
    {
       result["transform"]["turn_degrees"] = object.transform.turn_degrees;
    }
@@ -892,7 +909,7 @@ bool objectFromJson(const json& data, const NodeLibrary& library, SceneObject& o
    }
    if (const auto found = data.find("drive"); (found != data.end()) && !driveFromJson(*found, object.drive))
    {
-      error = "the drive of \"" + object.name + "\" needs a kind (mesh or axle) and a driver";
+      error = "the drive of \"" + object.name + "\" needs a kind (mesh, axle or clock) and a driver, or for clock a period_seconds above 0";
       return false;
    }
 
@@ -1192,6 +1209,7 @@ bool sceneFromJson(const nlohmann::json& json_data, const NodeLibrary& library, 
       const auto highest_id = ids.empty() ? 0 : ids.back();
       loaded.setNextId(std::max(json_data.value("next_id", 1), highest_id + 1));
       geartrain::settle(loaded, library);
+      geartrain::showTime(loaded, library, loaded.animation.time_of_day);
 
       scene = std::move(loaded);
       return true;

@@ -146,18 +146,21 @@ const char* const usage_text = R"(usage:
     Lists the compiled plugins (default: the plugins folder next to the program) and the export formats they add.
   isoform_cli validate <scene> [--json]
   isoform_cli key <scene> --out <scene> [--part <id> --target <value> --key <time>:<value> [--key ...]]
-      [--interpolation linear|smooth|step] [--clear] [--duration <s>] [--loop on|off] [--json]
+      [--interpolation linear|smooth|step] [--clear] [--duration <s>] [--loop on|off] [--time-of-day h:m:s] [--json]
     Sets animation keys. Targets: position, rotation, scale, turn (degrees about the part's own axis), shape.<parameter>, operation.<parameter>,
     modifier.<index>.<parameter> (0 is the bottom of the stack), material.<layer>.<parameter>, material.<layer>.amount,
     material.<layer>.mask.<parameter>, light.color, light.intensity, light.range, light.hotspot, light.falloff (spot
     angles in degrees), light.softness, pose.<ball> (a Skeleton ball's rotation, which turns the balls hanging from it). A value is one number or x,y,z, e.g. --key 0:0,0,0 --key 2:0,0,40; a colour may be --key 1:#ff8800. --clear removes
     the part's keys first (only the target's when one is given).
   isoform_cli drive <scene> --part <id> --by <id> [--as mesh|axle] [--angle <deg>] [--offset <mm>] [--flip] [--out <scene>]
-      [--json]; or drive <scene> --part <id> --free
+      [--json]; or drive <scene> --part <id> --clock <seconds per turn> [--ticks <per second>] [--flip]; or ... --free
     Lets one object turn another. mesh puts a gear's teeth into the driver's teeth: right distance, same module, ratio by
     the tooth counts, --angle round the driver. axle fixes anything (a gear, a hand, a group) to the driver's axle;
     --angle is where it points while the first wheel is at turn 0. The
     relation stays in the scene, so changing a tooth count moves and turns the whole train. Without --angle or --offset
+    --clock lets the time of day turn the part, as it is modelled at midnight: 43200 for an hour hand, 3600 for a minute
+    hand, 60 for a seconds hand. The Shadertoy export then shows the viewer's time, pictures the time set with
+    key --time-of-day or render --time-of-day h:m:s (or now). Without --angle or --offset
     the part goes to the nearest place from where it stands. Animate it with key --target turn on the first wheel.
   isoform_cli sky <scene> [--out <scene>] [--sky on|off] [--sun turn,height] [--sky-brightness <n>] [--sky-haze <0..1>]
       [--clouds <0..1>] [--json]
@@ -169,7 +172,8 @@ const char* const usage_text = R"(usage:
     overwrites a scene first keeps the old file in the .isoform-history folder next to it (the last 10 versions); undo
     puts one back and keeps the replaced file there as <name>.undone. --list only lists the earlier versions.
   isoform_cli shadertoy <scene> --out <file.glsl> [--camera-target x,y,z] [--camera-distance <mm>] [--yaw <deg>] [--pitch <deg>]
-    Writes a Shadertoy image tab. An animated scene plays with iTime.
+    Writes a Shadertoy image tab. An animated scene plays with iTime, and what follows the clock shows the viewer's time.
+    Without camera options it looks through the scene's picture camera, if it has one.
 render takes --time <s> to show an animated scene at that time, and --turntable <frames> to draw one turn around the
 model in that many frames instead of the views (<scene>_turntable_000.png, ...), from the height of the three-quarter
 view and with one camera, so the model keeps its size: for a turntable video.
@@ -740,6 +744,31 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
          {
             ((argument == "--angle") ? arguments.drive.angle_degrees : arguments.drive.offset) = numbers->front();
          }
+      }
+      else if ((arguments.command == "drive") && has_value && ((argument == "--clock") || (argument == "--ticks")))
+      {
+         const auto numbers = numberList(argv[++i]);
+         if (!numbers || (numbers->size() != 1) || (numbers->front() < 0.0f))
+         {
+            return std::nullopt;
+         }
+         if (argument == "--clock")
+         {
+            arguments.drive.clock_seconds = numbers->front();
+         }
+         else
+         {
+            arguments.drive.ticks_per_second = numbers->front();
+         }
+      }
+      else if (((arguments.command == "key") || (arguments.command == "render")) && has_value && (argument == "--time-of-day"))
+      {
+         const auto seconds = timeOfDay(argv[++i]);
+         if (!seconds)
+         {
+            return std::nullopt;
+         }
+         ((arguments.command == "key") ? arguments.key.time_of_day : arguments.time_of_day) = seconds;
       }
       else if ((arguments.command == "drive") && has_value && (argument == "--as"))
       {

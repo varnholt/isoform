@@ -78,7 +78,9 @@ struct AutoUnwrapRequest
 /// \brief what isoform_cli drive was given: the object of --part is turned by another one.
 struct DriveRequest
 {
-   int by = 0;  //!< the driver; 0 sets the part free
+   int by = 0;                          //!< the driver
+   std::optional<float> clock_seconds;  //!< the time of day drives the part: seconds for one turn
+   float ticks_per_second = 0.0f;       //!< with clock_seconds; 0 moves evenly
    DriveKind kind = DriveKind::Mesh;
    std::optional<float> angle_degrees;  //!< not given: from where the part stands
    std::optional<float> offset;         //!< mm along the axle; not given: from where the part stands
@@ -145,6 +147,7 @@ struct Arguments
    DriveRequest drive;             //!< drive only
    SkyRequest sky;                 //!< sky and render
    ShadertoyCamera camera;
+   std::optional<float> time_of_day;    //!< render: seconds since midnight, instead of the scene's
    std::optional<float> time;           //!< render: the animation time to show
    int turntable_frames = 0;            //!< render: frames of one turn around the model instead of the views
    float yaw_degrees = 0.0f;            //!< render: turns the three-quarter view about the vertical axis

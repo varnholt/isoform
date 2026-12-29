@@ -12,9 +12,9 @@
 int runDrive(const Arguments& arguments, const NodeLibrary& library)
 {
    const DriveRequest& request = arguments.drive;
-   if ((arguments.parts.size() != 1) || (request.free == (request.by > 0)))
+   if ((arguments.parts.size() != 1) || ((request.free ? 1 : 0) + ((request.by > 0) ? 1 : 0) + (request.clock_seconds ? 1 : 0) != 1))
    {
-      std::fprintf(stderr, "drive needs --part <id> and either --by <id> or --free\n");
+      std::fprintf(stderr, "drive needs --part <id> and one of --by <id>, --clock <seconds> and --free\n");
       return exit_usage;
    }
    auto loaded = loadAndCheck(arguments.scene, library);
@@ -26,13 +26,20 @@ int runDrive(const Arguments& arguments, const NodeLibrary& library)
    Scene& scene = loaded.scene;
    const int part = arguments.parts.front();
    Drive drive;
-   if (!request.free)
+   if (request.clock_seconds)
+   {
+      drive.kind = DriveKind::Clock;
+      drive.period_seconds = *request.clock_seconds;
+      drive.ticks_per_second = request.ticks_per_second;
+      drive.flipped = request.flipped;
+   }
+   if (request.by > 0)
    {
       drive = {request.kind, request.by};
       drive.placed_by_hand = true;
    }
    auto problem = geartrain::connect(scene, library, part, drive);
-   if (problem.empty() && !request.free)
+   if (problem.empty() && (request.by > 0))
    {
       // now angle and offset hold where the part stood; the given ones replace them
       drive = scene.find(part)->drive;

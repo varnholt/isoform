@@ -1,7 +1,14 @@
 #include "core/shadertoyexport.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <glm/common.hpp>
+#include <glm/exponential.hpp>
+#include <glm/geometric.hpp>
+#include <glm/mat4x4.hpp>
+#include <glm/trigonometric.hpp>
+#include <limits>
 #include <set>
 #include <string>
 #include <vector>
@@ -14,11 +21,12 @@ namespace
 constexpr auto max_antialiasing = 4;      // 16 samples per pixel is already slow for detailed scenes
 constexpr auto min_ray_length = 1000.0f;  // millimetres, so small scenes still reach the horizon
 constexpr auto ray_length_per_distance = 8.0f;
+constexpr auto min_view_degrees = 1.0f;
+constexpr auto max_view_degrees = 170.0f;
 
 // the camera, the floor and mainImage; the constants before it come from the export options
 constexpr auto main_image_code = R"(
 const float GRID_SPACING = 10.0;  // millimetres, like the lines of a print bed
-const float LENS_ZOOM = 2.0;      // 2.0 is roughly a 53 degree vertical field of view
 
 vec3 cameraPosition()
 {
@@ -147,24 +155,100 @@ void hideSculpts(SceneObject& object, std::vector<std::string>& names)
    }
 }
 
-/// \brief leaves out the boxes of moving objects: the ones a track drives, what hangs below them and the groups around
-/// them. Their boxes were measured where they stand at one moment, so skipping by them would cut them off elsewhere.
-/// \return true when the object or something below it moves
-bool dropMovingBoxes(const SceneObject& object, const std::set<int>& driven, bool carried, ObjectBoundsMap& bounds)
+/// \brief the objects that do not stand still while the scene plays.
+struct Movers
 {
-   const auto moves = carried || driven.contains(object.id);
-   auto holds_moving = moves;
+   std::set<int> moving;   //!< may go anywhere
+   std::set<int> turning;  //!< only turn about their own axis
+};
+
+Movers moversOf(const Scene& scene)
+{
+   Movers movers;
+   for (const int id : geartrain::turnedByOthers(scene))
+   {
+      movers.turning.insert(id);
+   }
+   for (const auto& track : scene.animation.tracks)
+   {
+      (track.target == "turn" ? movers.turning : movers.moving).insert(track.object_id);
+   }
+   return movers;
+}
+
+/// \brief the box around everything a box sweeps when it turns about an axis (a unit vector) through a point.
+Bounds sweptBox(const Bounds& box, const glm::vec3& point, const glm::vec3& axis)
+{
+   float low = std::numeric_limits<float>::max();
+   float high = std::numeric_limits<float>::lowest();
+   float radius = 0.0f;
+   for (int corner = 0; corner < 8; ++corner)
+   {
+      const glm::vec3 away =
+         glm::vec3((corner & 1) ? box.max.x : box.min.x, (corner & 2) ? box.max.y : box.min.y, (corner & 4) ? box.max.z : box.min.z) -
+         point;
+      const float along = glm::dot(away, axis);
+      low = std::min(low, along);
+      high = std::max(high, along);
+      radius = std::max(radius, glm::length(away - along * axis));
+   }
+   const glm::vec3 half = radius * glm::sqrt(glm::max(1.0f - axis * axis, 0.0f));
+   const glm::vec3 first = point + low * axis;
+   const glm::vec3 last = point + high * axis;
+   return {glm::min(first, last) - half, glm::max(first, last) + half};
+}
+
+enum class Boxes
+{
+   Hold,   //!< everything stays inside the boxes as they are now
+   Leave,  //!< something may leave them
+};
+
+/// \brief makes the boxes hold while the scene plays: they were measured where everything stands at one moment, and
+/// skipping a part by such a box would cut it off elsewhere. The box of a part that only turns grows to all it sweeps, and
+/// the groups around it grow along; boxes of parts that go anywhere are left out, with those of the groups around them.
+/// \param carried true below a mover: the box moves with it
+/// \param bent true below modifiers, which may put the part elsewhere than its own transform says
+Boxes keepBoxesTrue(const Scene& scene, const SceneObject& object, const Movers& movers, bool carried, bool bent, ObjectBoundsMap& bounds)
+{
+   const bool turns = movers.turning.contains(object.id);
+   bent = bent || !object.modifiers.empty();
+   const bool sweeps = turns && !carried && !bent && !movers.moving.contains(object.id);
+   bool leaves = !sweeps && (carried || turns || movers.moving.contains(object.id));
+   const auto own = bounds.find(object.id);
    for (const auto& child : object.children)
    {
-      holds_moving = dropMovingBoxes(child, driven, moves, bounds) || holds_moving;
+      const bool child_carried = carried || turns || movers.moving.contains(object.id);
+      const bool child_leaves = keepBoxesTrue(scene, child, movers, child_carried, bent, bounds) == Boxes::Leave;
+      leaves = leaves || (child_leaves && !child_carried);
+      if (const auto box = bounds.find(child.id); (own != bounds.end()) && (box != bounds.end()))
+      {
+         own->second = {glm::min(own->second.min, box->second.min), glm::max(own->second.max, box->second.max)};
+      }
    }
-   if (holds_moving)
+   if (leaves)
    {
       bounds.erase(object.id);
+      return Boxes::Leave;
    }
-   return holds_moving;
+   if (sweeps && (own != bounds.end()))
+   {
+      const glm::mat4 world = scene.worldMatrix(object.id);
+      own->second = sweptBox(own->second, glm::vec3(world[3]), glm::normalize(glm::vec3(world[2])));
+   }
+   return Boxes::Hold;
 }
 }  // namespace
+
+void lookThrough(ShadertoyOptions& options, const ShotCamera& camera)
+{
+   const glm::vec3 away = camera.eye - camera.target;
+   options.camera_target = camera.target;
+   options.camera_distance = std::max(glm::length(away), 1.0f);
+   options.camera_yaw_degrees = glm::degrees(std::atan2(away.x, -away.y));
+   options.camera_pitch_degrees = glm::degrees(std::asin(std::clamp(away.z / options.camera_distance, -1.0f, 1.0f)));
+   options.view_degrees = camera.horizontal_degrees;
+}
 
 std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, const ShadertoyOptions& options, const ObjectBoundsMap* bounds)
 {
@@ -172,21 +256,13 @@ std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, cons
    Scene shown = scene;
    std::vector<std::string> sculpts;
    hideSculpts(shown.root(), sculpts);
-   const auto animated = !scene.animation.tracks.empty();
+   const auto animated = animation::moves(scene);
+   const auto follows_clock = geartrain::hasClock(scene);
    ObjectBoundsMap still_bounds;
    if (animated && (bounds != nullptr))
    {
       still_bounds = *bounds;
-      std::set<int> driven;
-      for (const auto& track : scene.animation.tracks)
-      {
-         driven.insert(track.object_id);
-      }
-      for (const int id : geartrain::turnedByOthers(scene))
-      {
-         driven.insert(id);
-      }
-      dropMovingBoxes(scene.root(), driven, false, still_bounds);
+      keepBoxesTrue(scene, scene.root(), moversOf(scene), false, false, still_bounds);
    }
    auto generated = animated ? generateAnimatedSceneCode(shown, library, (bounds != nullptr) ? &still_bounds : nullptr)
                              : generateSceneCode(shown, library, ParameterBinding::Baked, bounds);
@@ -206,7 +282,13 @@ std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, cons
    }
    if (animated)
    {
-      text += "// The scene is animated: it plays with iTime" + std::string(scene.animation.loop ? " and loops" : "") + ".\n";
+      if (follows_clock)
+      {
+         text += "// It shows your local time (iDate).\n";
+      }
+      text += scene.animation.tracks.empty()
+                 ? std::string()
+                 : "// The scene is animated: it plays with iTime" + std::string(scene.animation.loop ? " and loops" : "") + ".\n";
    }
    text += "// Paste this into the Image tab of a new Shadertoy.\n";
    for (const auto& error : generated.errors)
@@ -234,6 +316,8 @@ std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, cons
    text += "const bool AUTO_ROTATE = " + boolText(options.auto_rotate) + ";\n";
    text += "const bool GROUND_SHADOW = " + boolText(options.ground_shadow) + ";\n";
    text += "const int ANTIALIASING = " + std::to_string(std::clamp(options.antialiasing, 1, max_antialiasing)) + ";\n";
+   const float zoom = 1.0f / std::tan(glm::radians(0.5f * std::clamp(options.view_degrees, min_view_degrees, max_view_degrees)));
+   text += "const float LENS_ZOOM = " + floatText(zoom) + ";  // 2.0 is roughly a 53 degree vertical field of view\n";
    std::string main_image = main_image_code;
    if (animated)
    {
@@ -245,7 +329,8 @@ std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, cons
       main_image.replace(
          main_image.find(entry),
          entry.size(),
-         entry + "   animateScene(ANIMATION_LOOP ? mod(iTime, ANIMATION_DURATION) : min(iTime, ANIMATION_DURATION));\n"
+         entry + (follows_clock ? "   time_of_day = iDate.w;\n" : "") +
+            "   animateScene(ANIMATION_LOOP ? mod(iTime, ANIMATION_DURATION) : min(iTime, ANIMATION_DURATION));\n"
       );
    }
    text += main_image;

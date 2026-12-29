@@ -236,6 +236,7 @@ void Editor::frame()
       }
    }
    settleGears();
+   showLiveClock();
    // Invalidate edited boxes before the renderer reads them for culling.
    {
       FrameTimer timer(FrameStage::Bounds);
@@ -281,6 +282,23 @@ void Editor::frame()
    settleGears();  // before the edit becomes an undo step
    _document.endFrame(ImGui::IsAnyItemActive() || _viewport.isInteracting() || _context.tool_busy);
    updateTitle();
+}
+
+void Editor::showLiveClock()
+{
+   constexpr double seconds_between_steps = 1.0;  // every step draws the scene again, all day long: easy on the graphics card
+   const double now = ImGui::GetTime();
+   if (!_context.live_clock || (now - _clock_shown_at < seconds_between_steps))
+   {
+      return;
+   }
+   _clock_shown_at = now;
+   const double seconds = geartrain::secondsSinceMidnight();
+   if (geartrain::clockMoved(_document.scene(), seconds))
+   {
+      _document.showWithoutUndo([&](Scene& scene) { geartrain::showTime(scene, _library, seconds); });
+      _context.animated_revision = _document.revision();
+   }
 }
 
 void Editor::settleGears()
@@ -665,7 +683,7 @@ void Editor::run(Command command)
          _settings.print_checks = !_settings.print_checks;
          break;
       case Command::ExportShadertoy:
-         _shadertoy_dialog.open(_viewport.camera());
+         _shadertoy_dialog.open(_viewport.camera(), _document.scene());
          break;
       case Command::ExportStl:
          _stl_dialog.open(_context, _sampler);

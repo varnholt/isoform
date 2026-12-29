@@ -171,7 +171,16 @@ private:
       if (!document.scene().animation.tracks.empty())
       {
          const float time = sceneTime(document.scene().animation);
-         document.showWithoutUndo([&](Scene& scene) { animation::apply(scene, context.library, time); });
+         document.showWithoutUndo(
+            [&](Scene& scene)
+            {
+               animation::apply(scene, context.library, time);
+               if (context.live_clock)
+               {
+                  geartrain::showTime(scene, context.library, geartrain::secondsSinceMidnight());
+               }
+            }
+         );
          context.animated_revision = document.revision();
       }
       if (SceneObject* object = document.scene().find(document.primary()))
@@ -331,8 +340,9 @@ private:
       std::vector<std::pair<std::string, glm::vec3>> keys;
       std::vector<std::pair<std::string, glm::vec3>> starts;  // a new track starts with the value before the change
       const bool driven = (object.drive.kind != DriveKind::None);
+      const bool has_driver = hasDriver(object.drive);
       const auto comes_from_driver = [&](const std::string& target)
-      { return driven && ((target == "position") || (target == "rotation") || (target == "turn")); };
+      { return (driven && (target == "turn")) || (has_driver && ((target == "position") || (target == "rotation"))); };
       for (const auto& target : animation::targetsOf(object, context.library))
       {
          if (comes_from_driver(target))
@@ -356,7 +366,7 @@ private:
             }
          }
       }
-      if (keys.empty() && driven)
+      if (keys.empty() && has_driver)
       {
          return;  // the status line says which wheel to key instead
       }
@@ -478,7 +488,7 @@ private:
          );
          return;
       }
-      if (const SceneObject* driver = scene.find(object->drive.driver_id); (object->drive.kind != DriveKind::None) && (driver != nullptr))
+      if (const SceneObject* driver = scene.find(object->drive.driver_id); hasDriver(object->drive) && (driver != nullptr))
       {
          widgets::fittedText(object->name + " is turned by " + driver->name + ": key the Turn of the first wheel.");
          return;

@@ -5,8 +5,10 @@
 
 #include <algorithm>
 #include <cfloat>
+#include <cmath>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/geartrain.h"
@@ -18,6 +20,17 @@ namespace
 {
 constexpr float angle_speed_degrees = 0.5f;
 constexpr float full_turn_degrees = 360.0f;
+constexpr auto clock_label = "The time of day";
+constexpr float seconds_per_minute = 60.0f;
+constexpr float seconds_per_hour = 3600.0f;
+
+/// \brief the usual times of one turn, in seconds.
+constexpr std::pair<const char*, float> clock_periods[] = {
+   {"24 hours", 86400.0f},
+   {"12 hours (hour hand)", 43200.0f},
+   {"1 hour (minute hand)", seconds_per_hour},
+   {"1 minute (seconds hand)", seconds_per_minute},
+};
 
 struct Candidate
 {
@@ -67,14 +80,21 @@ std::vector<Candidate> candidatesFor(const Scene& scene, const NodeLibrary& libr
 std::optional<Drive> drawDriver(const EditorContext& context, const SceneObject& object)
 {
    const Scene& scene = context.document.scene();
-   const SceneObject* driver = (object.drive.kind != DriveKind::None) ? scene.find(object.drive.driver_id) : nullptr;
+   const SceneObject* driver = hasDriver(object.drive) ? scene.find(object.drive.driver_id) : nullptr;
+   const bool clock = (object.drive.kind == DriveKind::Clock);
    std::optional<Drive> picked;
    widgets::rowLabel("Turned by");
-   if (ImGui::BeginCombo("##driver", (driver != nullptr) ? driver->name.c_str() : "Nothing", ImGuiComboFlags_HeightLarge))
+   if (ImGui::BeginCombo(
+          "##driver", (driver != nullptr) ? driver->name.c_str() : (clock ? clock_label : "Nothing"), ImGuiComboFlags_HeightLarge
+       ))
    {
-      if (ImGui::Selectable("Nothing", driver == nullptr))
+      if (ImGui::Selectable("Nothing", object.drive.kind == DriveKind::None))
       {
          picked = Drive{};
+      }
+      if (ImGui::Selectable(clock_label, clock))
+      {
+         picked = clock ? object.drive : Drive{DriveKind::Clock};
       }
       for (const Candidate& candidate : candidatesFor(scene, context.library, object))
       {
@@ -89,9 +109,85 @@ std::optional<Drive> drawDriver(const EditorContext& context, const SceneObject&
    }
    widgets::tooltip(
       "The object that turns this one. A gear runs with its teeth in the other gear's teeth: it moves to the right distance\n"
-      "and takes the same module. Anything else sits on the other object's axle, e.g. a hand on a wheel."
+      "and takes the same module. Anything else sits on the other object's axle, e.g. a hand on a wheel.\n"
+      "The time of day turns an object like a clock hand, and what it points at with Turn 0 is midnight."
    );
    return picked;
+}
+
+/// \brief the time of day pictures and films start at, as hours, minutes and seconds.
+bool drawPictureTime(Animation& animation)
+{
+   const float hours = std::floor(animation.time_of_day / seconds_per_hour);
+   const float minutes = std::floor((animation.time_of_day - hours * seconds_per_hour) / seconds_per_minute);
+   float parts[3] = {hours, minutes, animation.time_of_day - hours * seconds_per_hour - minutes * seconds_per_minute};
+   widgets::NumberSpec spec;
+   spec.format = "%02.0f";
+   spec.speed = 0.1f;
+   spec.step = 1.0f;
+   spec.min_value = 0.0f;
+   spec.max_value = 59.0f;
+   widgets::rowLabel("Pictures at");
+   const bool changed = widgets::numberValue("##picture_time", parts, 3, spec);
+   widgets::tooltip("The time of day pictures show and films start at: hours, minutes, seconds");
+   if (changed)
+   {
+      animation.time_of_day = std::min(parts[0], 23.0f) * seconds_per_hour + parts[1] * seconds_per_minute + parts[2];
+   }
+   return changed;
+}
+
+/// \brief the settings of an object the time of day turns; returns true when something changed.
+bool drawClock(EditorContext& context, SceneObject& object)
+{
+   Drive& drive = object.drive;
+   Animation& animation = context.document.scene().animation;
+   bool changed = false;
+   const auto* usual = std::ranges::find(clock_periods, drive.period_seconds, &std::pair<const char*, float>::second);
+   widgets::rowLabel("One turn in");
+   if (ImGui::BeginCombo("##period", (usual != std::end(clock_periods)) ? usual->first : "Another time"))
+   {
+      for (const auto& [name, seconds] : clock_periods)
+      {
+         if (ImGui::Selectable(name, seconds == drive.period_seconds))
+         {
+            drive.period_seconds = seconds;
+            changed = true;
+         }
+      }
+      ImGui::EndCombo();
+   }
+   widgets::NumberSpec seconds;
+   seconds.format = "%.0f s";
+   seconds.step = 1.0f;
+   seconds.min_value = 1.0f;
+   seconds.max_value = FLT_MAX;
+   widgets::rowLabel("Seconds");
+   changed = widgets::numberValue("##period_seconds", &drive.period_seconds, 1, seconds) || changed;
+   widgets::tooltip("The time of one turn in seconds, for anything else than the usual hands");
+   widgets::NumberSpec ticks;
+   ticks.format = "%.0f";
+   ticks.speed = 0.05f;
+   ticks.step = 1.0f;
+   ticks.min_value = 0.0f;
+   ticks.max_value = 60.0f;
+   widgets::rowLabel("Ticks a second");
+   changed = widgets::numberValue("##ticks", &drive.ticks_per_second, 1, ticks) || changed;
+   widgets::tooltip("0 moves evenly, 1 jumps once a second like a quartz clock, 6 or 8 trembles on like a mechanical watch");
+   widgets::rowLabel("Backwards");
+   changed = ImGui::Checkbox("##clock_flipped", &drive.flipped) || changed;
+   widgets::tooltip("Turns the other way than a clock hand seen from the end of the axle (the object's Z axis)");
+   changed = drawPictureTime(animation) || changed;
+   widgets::rowLabel("Show now");
+   if (ImGui::Checkbox("##live_clock", &context.live_clock) || (changed && !context.live_clock))
+   {
+      context.document.showWithoutUndo([&](Scene& scene) { geartrain::showTime(scene, context.library, scene.animation.time_of_day); });
+   }
+   widgets::tooltip(
+      "Shows this computer's time here, once a second; off, the time of the pictures, which also runs on in the timeline.\n"
+      "The Shadertoy export always shows the viewer's time"
+   );
+   return changed;
 }
 
 const char* howLabel(DriveKind kind)
@@ -204,9 +300,13 @@ void drivesection::draw(EditorContext& context, SceneObject& object)
       const auto problem = geartrain::connect(context.document.scene(), context.library, object.id, *picked);
       changed = problem.empty();
    }
-   if (object.drive.kind != DriveKind::None)
+   if (hasDriver(object.drive))
    {
       changed = drawPlace(context, object) || changed;
+   }
+   else if (object.drive.kind == DriveKind::Clock)
+   {
+      changed = drawClock(context, object) || changed;
    }
    if (changed)
    {

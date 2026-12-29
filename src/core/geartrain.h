@@ -13,8 +13,9 @@ struct SceneObject;
 enum class DriveKind
 {
    None,
-   Mesh,  //!< a gear whose teeth run in the driver's teeth: it turns the other way, faster or slower by the tooth counts
-   Axle,  //!< anything fixed to the driver's axle: it turns with the driver
+   Mesh,   //!< a gear whose teeth run in the driver's teeth: it turns the other way, faster or slower by the tooth counts
+   Axle,   //!< anything fixed to the driver's axle: it turns with the driver
+   Clock,  //!< the time of day turns it, like a clock hand; it needs no driver and can drive others
 };
 
 /// \brief the name of a drive kind in scene files, the command line and the MCP tools, and back.
@@ -27,13 +28,18 @@ struct Drive
 {
    DriveKind kind = DriveKind::None;
    int driver_id = 0;
-   float angle_degrees = 0.0f;   //!< Mesh: where round the driver the gear sits; Axle: how the object points while the first wheel is at 0
-   float offset = 0.0f;          //!< millimetres along the driver's axle
-   bool flipped = false;         //!< the object faces the other way along the axle
-   bool placed_by_hand = false;  //!< not saved: the object was moved, so the next settle() reads the numbers above from it
+   float angle_degrees = 0.0f;  //!< Mesh: where round the driver the gear sits; Axle: how the object points while the first wheel is at 0
+   float offset = 0.0f;         //!< millimetres along the driver's axle
+   bool flipped = false;        //!< the object faces the other way along the axle
+   float period_seconds = 3600.0f;  //!< Clock: the time of one turn; clockwise seen from the end of the axle, or flipped
+   float ticks_per_second = 0.0f;   //!< Clock: how often it steps on; 0 moves evenly
+   bool placed_by_hand = false;     //!< not saved: the object was moved, so the next settle() reads the numbers above from it
 
    bool operator==(const Drive&) const = default;
 };
+
+/// \brief true when another object drives this one, so its place and turn follow from it.
+bool hasDriver(const Drive& drive);
 
 /// \brief trains of gears and axles: which object turns which, and by how much.
 ///
@@ -78,10 +84,19 @@ std::string describe(const Scene& scene, const NodeLibrary& library, int id);
 /// \return true when anything changed
 bool settle(Scene& scene, const NodeLibrary& library);
 
-/// \brief turns every driven object as its driver stands now and leaves its place alone; for playing an animation.
-void turnDriven(Scene& scene, const NodeLibrary& library);
+/// \brief true when the time of day turns any object.
+bool hasClock(const Scene& scene);
 
-/// \brief returns the ids of all driven objects.
+/// \brief true when the objects that follow the clock would visibly move to show this time, in seconds since midnight.
+bool clockMoved(const Scene& scene, double seconds);
+
+/// \brief turns the objects that follow the clock to a time of day, in seconds since midnight, and then the trains.
+void showTime(Scene& scene, const NodeLibrary& library, double seconds);
+
+/// \brief returns the seconds since midnight, local time, on this computer.
+double secondsSinceMidnight();
+
+/// \brief returns the ids of all objects that something else turns, the clock included.
 std::vector<int> turnedByOthers(const Scene& scene);
 
 /// \brief returns how a driven object turns, or nothing when nothing drives it.

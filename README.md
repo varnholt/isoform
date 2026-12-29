@@ -187,6 +187,11 @@ second gear, an arm or a clock hand. Turn once keys the first wheel, and the res
 Shadertoy export too. Change a tooth count and the train moves back into mesh. To move a running train, group it and move
 the group.
 
+**Clocks that show the time.** Under Gears and axles, let The time of day turn a hand or the first wheel of a train: one
+turn in 12 hours, an hour, a minute or any other time, evenly or in ticks. The editor shows the time of your computer, the
+Shadertoy export the time of whoever looks at it, and pictures and films a time you set, so they can be repeated. Try it
+with `examples/wristwatch.isoform`.
+
 **For agents.** Almost every feature is also an `isoform_cli` command and a tool of the MCP server in
 [tools/mcp](tools/mcp/README.md).
 

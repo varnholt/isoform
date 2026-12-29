@@ -9,6 +9,10 @@
   axle. Distance, module, ratio and tooth position follow by themselves, also after a tooth count changes. Turn the first
   wheel by hand or in the timeline and the whole train turns, in films and in the Shadertoy export too. Also
   `isoform_cli drive` and the `connect_gears` agent tool.
+- Clocks that show the time: the time of day can turn any object, once in 12 hours, an hour, a minute or any other time,
+  evenly or in ticks, and gears driven by it follow. The Shadertoy export shows the viewer's own time, pictures and films
+  a time you set. The example wristwatch does it. Also `isoform_cli drive --clock` and `--time-of-day`.
+- The Shadertoy export starts from the scene's saved picture camera, when it has one.
 - Every object has a Turn about its own axis, which can be animated.
 - Spur gears have a Backlash setting, and gears with fewer than 18 teeth are undercut, so they run in big gears.
 - Sky and sun for outdoor scenes: sun direction and height, brightness, haze and clouds, in the Modify panel while

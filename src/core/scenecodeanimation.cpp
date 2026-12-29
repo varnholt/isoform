@@ -100,7 +100,21 @@ bool SceneCodeBuilder::transformAnimated(const SceneObject& object) const
 std::optional<geartrain::TurnLaw> SceneCodeBuilder::animatedTurn(const SceneObject& object) const
 {
    const auto law = geartrain::turnLaw(*_scene, _library, object.id).value_or(geartrain::TurnLaw{object.id, 1.0, 0.0});
-   return _track_of.contains({law.root_id, "turn"}) ? std::optional(law) : std::nullopt;
+   const SceneObject* first = _scene->find(law.root_id);
+   const bool runs = _track_of.contains({law.root_id, "turn"}) || ((first != nullptr) && (first->drive.kind == DriveKind::Clock));
+   return runs ? std::optional(law) : std::nullopt;
+}
+
+std::string SceneCodeBuilder::firstTurn(int object_id)
+{
+   const Drive& drive = _scene->find(object_id)->drive;
+   if (drive.kind != DriveKind::Clock)
+   {
+      return *trackValue(object_id, "turn") + ".x";
+   }
+   _follows_clock = true;
+   const float period = drive.flipped ? -drive.period_seconds : drive.period_seconds;
+   return "clockTurn(" + floatLiteral(period) + ", " + floatLiteral(drive.ticks_per_second) + ")";
 }
 
 std::string SceneCodeBuilder::animatedInverse(const SceneObject& object)
@@ -116,7 +130,7 @@ std::string SceneCodeBuilder::animatedInverse(const SceneObject& object)
       if (const auto law = animatedTurn(object))
       {
          turn = floatLiteral(static_cast<float>(law->offset_degrees)) + " + " + floatLiteral(static_cast<float>(law->ratio)) + " * " +
-                *trackValue(law->root_id, "turn") + ".x";
+                firstTurn(law->root_id);
       }
       _animation_globals += "mat4 " + name + ";\n";
       _animate_derived += "   " + name + " = inverseTransform(" + position + ", " + rotation + ", " + scale + ", " + turn + ");\n";
@@ -182,6 +196,10 @@ std::string SceneCodeBuilder::animationCode() const
    // what the animated code builds its moving parts with; same order and maths as skeleton::rotationMatrix and
    // Transform::toParent
    std::string code = embeddedText("shaders/animationhelpers.glsl");
+   if (_follows_clock)
+   {
+      code += embeddedText("shaders/clock.glsl");
+   }
    if (_animated_point_lists)
    {
       // writes one posed skeleton link into the ball list, as skeleton::links stores it

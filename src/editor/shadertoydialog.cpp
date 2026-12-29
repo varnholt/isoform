@@ -29,16 +29,27 @@ bool allBoxesMeasured(const EditorContext& context)
 }
 }  // namespace
 
-void ShadertoyDialog::open(const OrbitCamera& camera)
+void ShadertoyDialog::open(const OrbitCamera& camera, const Scene& scene)
 {
-   _options.camera_target = camera.target;
-   _options.camera_distance = camera.distance;
-   _options.camera_yaw_degrees = camera.yaw_degrees + shadertoy_yaw_offset_degrees;
-   _options.camera_pitch_degrees = camera.pitch_degrees;
+   _view = camera;
+   useView();
+   if (const auto saved = cameraAt(scene.animation.camera, 0.0f))
+   {
+      lookThrough(_options, *saved);
+   }
    _open = true;
    _request_focus = true;
    _code_revision = -1;
    _status.clear();
+}
+
+void ShadertoyDialog::useView()
+{
+   _options.camera_target = _view.target;
+   _options.camera_distance = _view.distance;
+   _options.camera_yaw_degrees = _view.yaw_degrees + shadertoy_yaw_offset_degrees;
+   _options.camera_pitch_degrees = _view.pitch_degrees;
+   _options.view_degrees = ShadertoyOptions::default_view_degrees;
 }
 
 void ShadertoyDialog::regenerate(const EditorContext& context)
@@ -74,6 +85,22 @@ void ShadertoyDialog::draw(EditorContext& context, float top)
    bool changed = (_code_revision != context.document.revision()) || (!_code_has_all_boxes && allBoxesMeasured(context));
 
    widgets::sectionHeading("Camera");
+   if (const auto saved = cameraAt(context.document.scene().animation.camera, 0.0f); saved)
+   {
+      if (ImGui::Button("Picture camera"))
+      {
+         lookThrough(_options, *saved);
+         changed = true;
+      }
+      widgets::tooltip("Looks through the camera saved in the scene for its pictures; the export starts with it");
+      ImGui::SameLine();
+      if (ImGui::Button("Current view"))
+      {
+         useView();
+         changed = true;
+      }
+      widgets::tooltip("Looks from where the viewport looked when this window opened");
+   }
    changed = widgets::lengthField("Target", &_options.camera_target.x, 3, context.settings.display_unit, -FLT_MAX, FLT_MAX) || changed;
    changed = widgets::lengthField("Distance", &_options.camera_distance, 1, context.settings.display_unit, 1.0f, FLT_MAX) || changed;
    widgets::rowLabel("Yaw / pitch");
@@ -82,7 +109,7 @@ void ShadertoyDialog::draw(EditorContext& context, float top)
    angles.speed = angle_speed;
    angles.step = stepSize(ParameterUnit::Angle, -FLT_MAX, FLT_MAX, 0.0f, widgets::stepSnap());
    changed = widgets::numberValue("##angles", &_options.camera_yaw_degrees, 2, angles) || changed;
-   widgets::tooltip("Taken from the current view when the dialog opened");
+   widgets::tooltip("Which way the camera looks: round the scene, and down from above");
    widgets::rowLabel("Mouse orbits");
    changed = ImGui::Checkbox("##orbit", &_options.orbit_with_mouse) || changed;
    widgets::tooltip("Dragging in the Shadertoy view turns the camera");

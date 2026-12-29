@@ -27,9 +27,11 @@ Tools:
   or a Skeleton ball's pose, plus the animation's length and looping. `render_scene` takes a `time` to show a moment, and `turntable` draws one turn around the model; `yaw` and `pitch` move the three-quarter camera, and `frame` keeps one camera for every moment of an animation.
 - `connect_gears` - lets one part turn another: a gear whose teeth run in the driver's teeth (right distance, module and
   ratio), or anything on the driver's axle. Animate the `turn` of the first wheel and the whole train follows.
+  With `clock_seconds` the time of day turns a part, such as a clock hand or the first wheel of a clock.
 - `set_sky` - gives a scene a sky with a sun that lights it, for outdoor pictures: sun direction and height,
   brightness, haze and clouds.
-- `export_shadertoy` - writes the scene as a Shadertoy image tab; an animated scene plays its keys with `iTime`.
+- `export_shadertoy` - writes the scene as a Shadertoy image tab; an animated scene plays its keys with `iTime`, and
+  clock hands show the viewer's time. It looks through the scene's picture camera unless told otherwise.
 - `render_scene` with `cost` draws the render cost heat map and lists each part's share of the graphics card's time.
 - `render_scene` with `checker` draws the surface checker: how patterns and textures lie on each shape.
 - `set_surface_map` - adds or changes a part's Surface Map (from shape, planar, box, cylinder, sphere, along curve,
