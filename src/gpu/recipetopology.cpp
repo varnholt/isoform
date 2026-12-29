@@ -1,3 +1,5 @@
+#include <cstdio>
+#include <cstdlib>
 #include "gpu/recipetopology.h"
 #include <algorithm>
 #include <cmath>
@@ -269,6 +271,10 @@ private:
       {
          blend = Blend::Sharp;
          radius = 0;
+      }
+      if (std::getenv("RECIPE_LOG"))
+      {
+         std::fprintf(stderr, "  join %s: %s radius %.3f (quad %.3f)\n", object.name.c_str(), type->blend.c_str(), blending->second, _quad);
       }
       const bool cut = (type->mode == BooleanMode::Subtract);
       const Join join = (type->mode == BooleanMode::Union) ? Join::Unite : Join::Intersect;

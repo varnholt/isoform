@@ -1,17 +1,31 @@
 #include "core/weldpieces.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <functional>
 #include <glm/geometric.hpp>
 #include <limits>
 #include <unordered_map>
 #include <unordered_set>
+#include <cstdio>
+#include <cstdlib>
 #include "core/gridsurface.h"
 #include "core/quadremesh.h"
+#include "core/refinemesh.h"
 
 namespace
 {
 using Loop = std::vector<uint32_t>;
+
+/// \brief with RECIPE_LOG set, says on stderr why a join gave up; returns nothing for the caller to pass on.
+std::nullopt_t giveUp(const char* why)
+{
+   if (std::getenv("RECIPE_LOG"))
+   {
+      std::fprintf(stderr, "  join gives up: %s\n", why);
+   }
+   return std::nullopt;
+}
 
 bool isInsideOrNear(const SolidField& field, glm::vec3 p, float margin)
 {
@@ -281,6 +295,7 @@ bool bridge(PolygonMesh& mesh, const Loop& a_loop, Loop b_loop, const Rows& rows
    const auto n = a_loop.size(), m = b_loop.size();
    if ((n < 3) || (m < 3))
    {
+      giveUp("an opening with fewer than three corners");
       return false;
    }
    const auto& p = mesh.positions;
@@ -346,6 +361,7 @@ bool bridge(PolygonMesh& mesh, const Loop& a_loop, Loop b_loop, const Rows& rows
          const auto corner = rows.place(mesh.positions[a_loop[i % n]], mesh.positions[b_loop[j % m]], l);
          if (!corner)
          {
+            giveUp("no corner found between the openings");
             return false;
          }
          lines[l].push_back(static_cast<uint32_t>(mesh.positions.size()));
@@ -407,6 +423,7 @@ bool bridge(PolygonMesh& mesh, const Loop& a_loop, Loop b_loop, const Rows& rows
       const auto& face = mesh.faces[f];
       if (!isWellShaped(mesh.positions, face) || !facesOutward(mesh.positions, face, *surface_of[f - first_new]))
       {
+         giveUp(!isWellShaped(mesh.positions, face) ? "badly shaped bridge face" : "bridge face turned over");
          return false;
       }
    }
@@ -545,17 +562,13 @@ float gapBetween(const std::vector<glm::vec3>& positions, const Loop& a_loop, co
    return static_cast<float>(sum / static_cast<double>(a_loop.size()));
 }
 
-/// \brief joins two pieces, sharp when `blended` is null, else with a band `band` wide on each side of the crossing
-/// rebuilt on the blended surface.
-std::optional<PolygonMesh> joinOverlap(const WeldPiece& a, const WeldPiece& b, Join join, const SolidField* blended, float band)
+/// \brief one try at joining two pieces with the openings `clearance` quads clear of the other piece.
+std::optional<PolygonMesh> joinOnce(const WeldPiece& a, const WeldPiece& b, Join join, const SolidField* blended, float band, float clearance)
 {
-   // Keep the openings about a third of a quad clear of the other piece (and of the blend), so the bridging rows
-   // are not slivers.
-   constexpr float clearance = 0.35f;
    const float spacing_a = medianEdgeLength(a.mesh), spacing_b = medianEdgeLength(b.mesh);
    if ((spacing_a <= 0.f) || (spacing_b <= 0.f))
    {
-      return std::nullopt;
+      return giveUp("empty piece");
    }
    PolygonMesh mesh;
    mesh.positions = a.mesh.positions;
@@ -580,7 +593,7 @@ std::optional<PolygonMesh> joinOverlap(const WeldPiece& a, const WeldPiece& b, J
    { return std::ranges::any_of(mesh_.positions, [&](glm::vec3 p) { return isInsideOrNear(other.field, p, 0.f) != inside; }); };
    if (!pokesInto(a.mesh, b) || !pokesInto(b.mesh, a))
    {
-      return std::nullopt;
+      return giveUp(!pokesInto(a.mesh, b) ? "a does not poke into b" : "b does not poke into a");
    }
    std::vector<PolygonFace> a_faces, b_faces;
    for (const auto& face : a.mesh.faces)
@@ -603,12 +616,19 @@ std::optional<PolygonMesh> joinOverlap(const WeldPiece& a, const WeldPiece& b, J
    }
    if ((a_faces.size() == a.mesh.faces.size()) || (b_faces.size() == b.mesh.faces.size()) || a_faces.empty() || b_faces.empty())
    {
-      return std::nullopt;  // no overlap, or one piece lies inside the other
+      return giveUp((a_faces.size() == a.mesh.faces.size()) ? "a keeps every face"
+                    : (b_faces.size() == b.mesh.faces.size()) ? "b keeps every face"
+                    : a_faces.empty()                         ? "a loses every face"
+                                                              : "b loses every face");
    }
    const auto a_loops = openings(a_faces), b_loops = openings(b_faces);
    if (!a_loops || !b_loops || (a_loops->size() != b_loops->size()))
    {
-      return std::nullopt;
+      if (std::getenv("RECIPE_LOG") && a_loops && b_loops)
+      {
+         std::fprintf(stderr, "  openings: a %zu, b %zu\n", a_loops->size(), b_loops->size());
+      }
+      return giveUp(!a_loops ? "a corner on two openings of a" : !b_loops ? "a corner on two openings of b" : "opening counts differ");
    }
    mesh.faces = std::move(a_faces);
    mesh.faces.insert(mesh.faces.end(), b_faces.begin(), b_faces.end());
@@ -673,16 +693,23 @@ std::optional<PolygonMesh> joinOverlap(const WeldPiece& a, const WeldPiece& b, J
       }
       if (!bridge(mesh, a_loop, std::move(b_loop), rows))
       {
-         return std::nullopt;
+         return giveUp("bridge failed");
       }
    }
    relaxAroundSeams(mesh, seam_corners, offset, static_cast<uint32_t>(b.mesh.positions.size()), a, b);
    mesh.removeUnusedCorners();
    const auto triangles = mesh.triangulate();
-   if (!triangles.isWatertight() || !(triangles.volume() > 0.0) ||
-       !std::ranges::all_of(mesh.faces, [&](const PolygonFace& face) { return isWellShaped(mesh.positions, face); }))
+   if (!triangles.isWatertight())
    {
-      return std::nullopt;
+      return giveUp("not watertight");
+   }
+   if (!(triangles.volume() > 0.0))
+   {
+      return giveUp("volume not positive");
+   }
+   if (!std::ranges::all_of(mesh.faces, [&](const PolygonFace& face) { return isWellShaped(mesh.positions, face); }))
+   {
+      return giveUp("badly shaped face");
    }
    // The weld must not lose what both pieces enclose together. A coarse piece can lose a whole side to the cut,
    // and the bridge then squashes it. Gaining is fine: a narrow gap between a part and its recess is bridged over.
@@ -696,9 +723,71 @@ std::optional<PolygonMesh> joinOverlap(const WeldPiece& a, const WeldPiece& b, J
    const double together = volume_a + volume_b - sharedVolume(small, (&small == &a) ? b : a);
    if (triangles.volume() < together - loss_tolerance * std::min(volume_a, volume_b))
    {
-      return std::nullopt;
+      return giveUp("loses volume");
    }
    return mesh;
+}
+
+/// \brief the piece with its faces near `other` cut to the quad size of `other`, when `other` is clearly finer: a
+/// slot or recess smaller than the piece's quads leaves no corner inside it to cut away. Nothing when there is no
+/// finer piece near.
+std::optional<WeldPiece> finerNear(const WeldPiece& piece, const WeldPiece& other)
+{
+   const float spacing = medianEdgeLength(piece.mesh), other_spacing = medianEdgeLength(other.mesh);
+   if ((other_spacing <= 0.f) || (other_spacing > 0.75f * spacing))
+   {
+      return std::nullopt;
+   }
+   const auto box = bounds(other.mesh);
+   const auto near = [&](glm::vec3 p)
+   { return glm::all(glm::greaterThanEqual(p, box.min - spacing)) && glm::all(glm::lessThanEqual(p, box.max + spacing)); };
+   const auto& positions = piece.mesh.positions;
+   auto refined = refineEdges(
+      piece.mesh,
+      [&](uint32_t u, uint32_t v)
+      {
+         if (!near(positions[u]) && !near(positions[v]))
+         {
+            return 1;
+         }
+         return std::max(1, static_cast<int>(std::ceil(glm::distance(positions[u], positions[v]) / other_spacing)));
+      }
+   );
+   if (refined.faces.size() == piece.mesh.faces.size())
+   {
+      return std::nullopt;
+   }
+   return WeldPiece{piece.id, std::move(refined), piece.field};
+}
+
+/// \brief joins two pieces, sharp when `blended` is null, else with a band `band` wide on each side of the crossing
+/// rebuilt on the blended surface. The openings stay about a third of a quad clear of the other piece (and of the
+/// blend), so the bridging rows are not slivers; a shallow cut or a thin part gets less clearance, and a feature
+/// finer than the other piece's quads gets that piece's faces near it cut finer first.
+std::optional<PolygonMesh> joinOverlap(const WeldPiece& a, const WeldPiece& b, Join join, const SolidField* blended, float band)
+{
+   constexpr std::array clearances{0.35f, 0.15f, 0.05f};
+   for (const float clearance : clearances)
+   {
+      if (auto mesh = joinOnce(a, b, join, blended, band, clearance))
+      {
+         return mesh;
+      }
+   }
+   const auto fine_a = finerNear(a, b), fine_b = finerNear(b, a);
+   if (!fine_a && !fine_b)
+   {
+      return std::nullopt;
+   }
+   giveUp("retrying with faces near the finer piece cut finer");
+   for (const float clearance : clearances)
+   {
+      if (auto mesh = joinOnce(fine_a ? *fine_a : a, fine_b ? *fine_b : b, join, blended, band, clearance))
+      {
+         return mesh;
+      }
+   }
+   return std::nullopt;
 }
 }  // namespace
 
