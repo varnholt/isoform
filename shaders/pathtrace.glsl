@@ -46,16 +46,21 @@ uint random_state;
 // view looks far closer than that, which costs most of the time on large scenes and shows nothing more.
 float path_detail = 0.001;
 
+#ifdef SCENE_HAS_SKY
+const int PATH_MAX_STEPS = 480;  // outdoors rays skim far over ground and water before they reach the sky
+#else
 const int PATH_MAX_STEPS = 160;
+#endif
 const float PATH_DETAIL_FRACTION = 0.0001;     // of the distance to the first surface
 const float PATH_TOLERANCE_FRACTION = 0.0006;  // of the distance travelled since the last surface
 
 float pathMarch(vec3 ro, vec3 rd, float t_min, float t_max)
 {
    float t = t_min;
+   float d = 0.0;
    for (int i = SHADING_ZERO; i < PATH_MAX_STEPS; i++)
    {
-      float d = marchDistance(ro + rd * t);
+      d = marchDistance(ro + rd * t);
       if (d < path_detail + PATH_TOLERANCE_FRACTION * t)
       {
          return t;
@@ -66,6 +71,13 @@ float pathMarch(vec3 ro, vec3 rd, float t_min, float t_max)
          return -1.0;
       }
    }
+#ifdef SCENE_HAS_SKY
+   // still well clear of everything: it goes on into the sky
+   if (d > 10.0 * (path_detail + PATH_TOLERANCE_FRACTION * t))
+   {
+      return -1.0;
+   }
+#endif
    // a ray that grazes a surface runs out of steps close to it
    return t;
 }
