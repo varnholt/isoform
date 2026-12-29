@@ -97,6 +97,8 @@ add_library(
     extrudemesh.h
     wingnutmesh.cpp
     wingnutmesh.h
+    primitivemesh.cpp
+    primitivemesh.h
     revolvemesh.cpp
     revolvemesh.h
     surfacenets.cpp
