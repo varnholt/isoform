@@ -47,6 +47,7 @@ float sdf(vec3 p)
 - `@tags allen, cap screw` makes a primitive a ready-made part: the parts search finds it by these words as well as by
   its name and category, and the Library panel shows it instead of the Create panel.
 - `@replaced_by hex_bolt` retires a node: scenes that use it still load, the menus leave it out.
+- `@retired` does the same for a node that nothing replaces.
 - `@order` sorts a node within its category in the Create panel.
 - `@icon <name>` gives a modifier its small icon in the Add modifier list and the stack. Names: `surface_map`, `bend`, `twist`,
   `taper`, `stretch`, `mirror`, `grid_array`, `circular_array`, `radial`, `extrude`, `revolve`, `helix`,

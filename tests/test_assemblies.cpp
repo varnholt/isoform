@@ -59,9 +59,8 @@ TEST_CASE(everyHiddenPrimitiveComesWithAnAssembly)
       if (!type->replaced_by.empty())
       {
          CHECK(library.find(type->replaced_by) != nullptr);
-         continue;
       }
-      if (type->hidden && !brought.contains(type->id))
+      if (type->hidden && !type->retired && !brought.contains(type->id))
       {
          std::printf("  %s is hidden but no assembly creates it\n", type->id.c_str());
          CHECK(false);

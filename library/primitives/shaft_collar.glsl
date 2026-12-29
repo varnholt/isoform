@@ -2,6 +2,7 @@
 // @name Shaft Collar
 // @category Turning
 // @tags set collar, stop ring, lock ring, axle, DIN 705
+// @retired
 // @order 2430
 // @param shaft float count 2 choices=5mm|6mm|8mm|10mm|12mm label="Shaft"
 float sdf(vec3 p)

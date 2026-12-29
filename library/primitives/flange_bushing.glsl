@@ -2,6 +2,7 @@
 // @name Flanged Bushing
 // @category Turning
 // @tags sleeve, plain bearing, bush, slide, bronze, spacer, collar, ISO 2795
+// @retired
 // @order 2410
 // @param bore_diameter float length 8 min=0.5 max=300 label="Bore"
 // @param diameter float length 12 min=1 max=400 label="Diameter"

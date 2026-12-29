@@ -37,12 +37,12 @@
 - Light Panel, a soft box for path traced pictures, in the Create panel's new
   Lighting category.
 - Ready-made metric parts: socket head, countersunk, button head, pan head and
-  thumb screws, hex bolt, set screw, threaded rod, hex, square, lock, flange, cap
-  and wing nuts, washer, spring washer, threaded insert for plastic, standoff, dome
-  and flat rivets, from M2 to M12 with ISO and DIN sizes where a standard exists. Threads are real or
+  thumb screws, hex bolt, set screw, threaded rod, hex, square, lock, cap
+  and wing nuts, washer, spring washer, threaded insert for plastic, standoff and dome
+  rivet, from M2 to M12 with ISO and DIN sizes where a standard exists. Threads are real or
   plain, with a clearance for printing. They export as clean quad meshes.
-- Turning parts: ball bearings (623 to 6202, open or shielded), flanged bushing,
-  V-belt pulley, shaft collar and compression spring; the spur gear joins them and
+- Turning parts: ball bearings (623 to 6202, open or shielded) and
+  compression spring; the spur gear joins them and
   exports as clean quads.
 - Controls: knurled knob, pointer knob, push button with flat, domed or mushroom
   cap for 12 to 22 mm holes, and toggle switch. A button's housing and cap can be
@@ -51,10 +51,10 @@
   bracket, pipe clamp, hinge that opens from 0 to 180 degrees with a clearance for
   printing, and pull handle. Their holes fit the library's screws, and they export as
   clean quads, holes included.
-- Beams and plates: T-slot profile (20, 30 and 40 mm), I-beam, box section and
-  gusset plate, at any length.
-- Pipes: elbow from 10 to 180 degrees, tee or cross, flange with a bolt circle, and
-  hand wheel. Panels: vent plate and access hatch with hinges and a latch. All of
+- Beams: T-slot profile (20, 30 and 40 mm) and I-beam, at any
+  length.
+- Pipes: elbow from 10 to 180 degrees, tee or cross, and flange with a bolt
+  circle. Panels: vent plate and access hatch with hinges and a latch. All of
   them export as clean quads.
 - Switches and electrics: rocker switch, indicator lamp, round connector with pins
   or sockets, USB-C port, cable gland (M12 to M32), heat sink with fins or pins, and
