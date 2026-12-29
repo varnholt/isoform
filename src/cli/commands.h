@@ -29,6 +29,9 @@ int runDecal(const Arguments& arguments, const NodeLibrary& library);
 /// \brief adds animation keys to a scene; returns the exit code.
 int runKey(const Arguments& arguments, const NodeLibrary& library);
 
+/// \brief moves a scene's camera so an object sits on a golden ratio crossing; returns the exit code.
+int runPlaceCamera(const Arguments& arguments, const NodeLibrary& library);
+
 /// \brief gives a scene a sky and sun, or changes them; returns the exit code.
 int runSky(const Arguments& arguments, const NodeLibrary& library);
 

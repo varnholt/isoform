@@ -4,6 +4,11 @@
 
 ### Features
 
+- Camera guides (View > Camera guides): golden ratio lines, golden spirals, thirds, and a 1 m ruler or a hand that shows
+  how large things are. "Place selected object" moves the camera so the object sits on a golden ratio crossing and the
+  horizon on a line; no object moves. "Use this view" stores the view as the camera of path traced pictures. Also
+  `isoform_cli place-camera`, `render --guides` and `--size-reference` (drawn on a copy of the picture), and the
+  `place_on_golden_ratio` agent tool.
 - Sky and sun for outdoor scenes: sun direction and height, brightness, haze and clouds, in the Modify panel while
   nothing is selected. The sky lights the live view and path traced pictures, with sharp sun shadows and real glints on
   water and metal. Also `isoform_cli sky` and the `set_sky` agent tool. Off by default.

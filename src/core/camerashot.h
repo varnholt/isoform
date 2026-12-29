@@ -1,6 +1,7 @@
 #ifndef CAMERASHOT_H
 #define CAMERASHOT_H
 
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <optional>
 #include <vector>
@@ -19,6 +20,9 @@ struct ShotCamera
 
    bool operator==(const ShotCamera&) const = default;
 };
+
+/// \brief width over height of the pictures a ShotCamera takes.
+constexpr float shot_aspect = 16.0f / 9.0f;
 
 /// \brief the camera at one moment of the animation.
 struct CameraKey
@@ -59,5 +63,11 @@ struct PictureLook
 /// \brief returns the camera at a scene time from keys sorted by time: the first key's before it, the last key's after
 /// it, nothing without keys.
 std::optional<ShotCamera> cameraAt(const std::vector<CameraKey>& keys, float time);
+
+/// \brief returns the camera moved and turned so that a point shows at a place in the picture, from the same distance and
+/// the same side as before. The picture is level afterwards (no roll) and keeps its angle of view.
+/// \param place 0..1 across and down from the picture's top left corner
+/// \param horizon how far down the picture the horizon lies, 0..1; empty to look as steeply as before
+ShotCamera placeInPicture(const ShotCamera& camera, const glm::vec3& point, const glm::vec2& place, std::optional<float> horizon);
 
 #endif  // CAMERASHOT_H

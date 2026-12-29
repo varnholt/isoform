@@ -187,8 +187,7 @@ int runRender(const Arguments& arguments, const NodeLibrary& library)
    options.film_fps = arguments.film_fps;
    if (!arguments.free_camera.empty())
    {
-      const auto& c = arguments.free_camera;
-      options.camera = ShotCamera{{c[0], c[1], c[2]}, {c[3], c[4], c[5]}, c[6], c[7]};
+      options.camera = shotCameraFrom(arguments.free_camera);
    }
    else if ((arguments.path_trace_passes > 0) && !arguments.frame)
    {
@@ -201,6 +200,8 @@ int runRender(const Arguments& arguments, const NodeLibrary& library)
    }
    options.matcap = arguments.matcap;
    options.matcap_tint = arguments.matcap_tint;
+   options.guides = arguments.guides;
+   options.size_reference_object = arguments.parts.empty() ? 0 : arguments.parts.front();
    options.folder = arguments.out;
    options.file_prefix = std::filesystem::path(arguments.scene).stem().string();
    SceneRenderResult result;
@@ -226,6 +227,10 @@ int runRender(const Arguments& arguments, const NodeLibrary& library)
       for (const auto& view : result.views)
       {
          json view_json{{"view", view.name}, {"path", view.path.generic_string()}, {"coverage", view.coverage}, {"seconds", view.seconds}};
+         if (!view.guides_path.empty())
+         {
+            view_json["guides"] = view.guides_path.generic_string();
+         }
          if (view.cost)
          {
             view_json["cost"] = costJson(*view.cost);
@@ -261,6 +266,10 @@ int runRender(const Arguments& arguments, const NodeLibrary& library)
          view.coverage * percent,
          view.seconds
       );
+      if (!view.guides_path.empty())
+      {
+         std::printf("  with guides: %s\n", view.guides_path.generic_string().c_str());
+      }
       if (view.cost)
       {
          printCost(*view.cost);

@@ -75,6 +75,14 @@ glints on water and metal. From the command line:
 
     isoform_cli sky scene.isoform --sun 225,30 --clouds 0.4
 
+**Composing a picture.** View > Camera guides draws golden ratio lines, golden spirals, thirds and a 1 m ruler or a hand
+for scale over the view. Place selected object moves the camera, never the scene, so the object sits on a golden ratio
+crossing and the horizon on a line; Use this view stores the camera for path traced pictures. From the command line, the
+lines go onto a copy of the picture:
+
+    isoform_cli place-camera scene.isoform --part 3 --crossing lower-left --horizon upper
+    isoform_cli render scene.isoform --out pictures --path-trace 64 --views front --guides golden,spiral-lower-left --size-reference hand --part 3
+
 `--turntable 60` draws one turn around the model in 60 pictures, ready for ffmpeg.
 
 ## The editor

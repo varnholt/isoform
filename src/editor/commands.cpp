@@ -37,6 +37,7 @@ const std::vector<CommandInfo>& allCommands()
       {Command::ZoomSelected, "Zoom selected", ICON_FA_CROSSHAIRS, "Shift+Z"},
       {Command::MaximizeViewport, "Maximize viewport", ICON_FA_MAXIMIZE, "Alt+W"},
       {Command::ToggleGrid, "Grid", ICON_FA_TABLE_CELLS, "G"},
+      {Command::ToggleCameraGuides, "Camera guides", ICON_FA_CAMERA, ""},
       {Command::ToggleSky, "Sky and sun", ICON_FA_CLOUD_SUN, ""},
       {Command::ToggleDraftShading, "Draft shading", ICON_FA_FEATHER, "D"},
       {Command::ToggleDraftWhileDragging, "Draft while dragging", ICON_FA_FEATHER_POINTED, ""},

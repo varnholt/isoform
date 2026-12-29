@@ -6,6 +6,7 @@
 #include <glm/vec3.hpp>
 
 #include "core/bounds.h"
+#include "core/camerashot.h"
 #include "gpu/viewportrenderer.h"
 
 /// \brief the named views of the viewport, as in 3ds Max.
@@ -53,6 +54,13 @@ struct OrbitCamera
 
    /// \brief returns true for the axis views and orbited axis views.
    bool isOrthographic() const;
+
+   /// \brief returns the camera that takes the picture shown by the largest 16:9 frame in a viewport of this aspect ratio.
+   ShotCamera shotCamera(float viewport_aspect) const;
+
+   /// \brief looks through a picture's camera: the largest 16:9 frame in the viewport shows its picture, without its roll.
+   /// \param subject the view turns around the point of the line of sight nearest to this
+   void lookThrough(const ShotCamera& shot, float viewport_aspect, const glm::vec3& subject);
 
    /// \brief frames a sphere so it fills the view.
    void frame(const glm::vec3& center, float radius);

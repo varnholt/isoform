@@ -27,6 +27,9 @@ Tools:
   or a Skeleton ball's pose, plus the animation's length and looping. `render_scene` takes a `time` to show a moment, and `turntable` draws one turn around the model; `yaw` and `pitch` move the three-quarter camera, and `frame` keeps one camera for every moment of an animation.
 - `set_sky` - gives a scene a sky with a sun that lights it, for outdoor pictures: sun direction and height,
   brightness, haze and clouds.
+- `place_on_golden_ratio` - turns and moves the scene's camera so an object sits on a golden ratio crossing and the
+  horizon on a line, without moving any object. `render_scene` takes the camera it returns, and with `guides` and
+  `size_reference` also returns a copy of each picture with composition lines and a ruler or hand for scale.
 - `export_shadertoy` - writes the scene as a Shadertoy image tab; an animated scene plays its keys with `iTime`.
 - `render_scene` with `cost` draws the render cost heat map and lists each part's share of the graphics card's time.
 - `render_scene` with `checker` draws the surface checker: how patterns and textures lie on each shape.
@@ -72,7 +75,7 @@ numbers the next time a tool or the editor writes the file. `validate_scene`, `l
 
 ## Undo
 
-Every tool that overwrites a scene file (`sculpt_part`, `set_keys`, `set_sky`, `set_surface_map`, `add_decal`, `edit_decal`,
+Every tool that overwrites a scene file (`sculpt_part`, `set_keys`, `set_sky`, `place_on_golden_ratio`, `set_surface_map`, `add_decal`, `edit_decal`,
 `add_shadowbox`, `auto_skeleton`, `add_curve_tube`, `repeat_along_curve`) first copies the old file into a
 `.isoform-history` folder next to it. The last 10 versions are kept, per scene file. `undo_scene` puts the newest one
 back (`steps` for more than one) and keeps the file it replaced there as `<name>.undone`. The editor does not use

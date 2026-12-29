@@ -100,22 +100,22 @@ struct FramedView
    ViewportCamera camera;
    int width = 0;
    int height = 0;
+   std::vector<cameraguides::Stroke> guides;  // drawn on a copy of the picture
 };
 
 FramedView placeCamera(const ShotCamera& free, int width)
 {
-   constexpr float aspect = 16.0f / 9.0f;
    constexpr float near_mm = 20.0f;
    constexpr float far_mm = 400000.0f;
    FramedView framed;
    framed.width = width;
-   framed.height = static_cast<int>(std::lround(static_cast<float>(width) / aspect));
+   framed.height = static_cast<int>(std::lround(static_cast<float>(width) / shot_aspect));
    const auto forward = glm::normalize(free.target - free.eye);
    const auto up = glm::vec3(glm::rotate(glm::mat4(1.0f), glm::radians(free.roll_degrees), forward) * glm::vec4(up_axis, 0.0f));
    framed.camera.position = free.eye;
    framed.camera.view = glm::lookAt(free.eye, free.target, up);
-   const auto vertical = 2.0f * std::atan(std::tan(0.5f * glm::radians(free.horizontal_degrees)) / aspect);
-   framed.camera.projection = glm::perspective(vertical, aspect, near_mm, far_mm);
+   const auto vertical = 2.0f * std::atan(std::tan(0.5f * glm::radians(free.horizontal_degrees)) / shot_aspect);
+   framed.camera.projection = glm::perspective(vertical, shot_aspect, near_mm, far_mm);
    return framed;
 }
 
@@ -384,16 +384,50 @@ std::vector<PartCost> measurePartCosts(const Scene& scene, ViewportRenderer& ren
    return rendercost::partCosts(scene, renderer.readCostPerPart());
 }
 
-bool writeImage(const std::filesystem::path& path, const ViewportRenderer& renderer, int width, int height)
+// writes rows of 8-bit RGBA pixels that start at the bottom, as GL returns them
+bool writeRows(const std::filesystem::path& path, int width, int height, const std::vector<unsigned char>& pixels)
+{
+   stbi_flip_vertically_on_write(1);
+   return stbi_write_png(path.string().c_str(), width, height, rgba_channels, pixels.data(), width * rgba_channels) != 0;
+}
+
+std::filesystem::path guidesPath(const std::filesystem::path& picture)
+{
+   auto path = picture;
+   return path.replace_filename(picture.stem().string() + "_guides.png");
+}
+
+// writes a picture to `path`, and next to it a copy with the framed view's guides when it has any
+bool writePicture(const std::filesystem::path& path, const FramedView& framed, std::vector<unsigned char> pixels)
+{
+   if (!writeRows(path, framed.width, framed.height, pixels))
+   {
+      return false;
+   }
+   if (framed.guides.empty())
+   {
+      return true;
+   }
+   auto lines = framed.guides;
+   for (auto& line : lines)
+   {
+      for (auto& point : line)
+      {
+         point.y = 1.0f - point.y;  // the rows start at the bottom
+      }
+   }
+   cameraguides::drawInto(pixels, {framed.width, framed.height}, lines);
+   return writeRows(guidesPath(path), framed.width, framed.height, pixels);
+}
+
+std::vector<unsigned char> opaquePixels(const ViewportRenderer& renderer, int width, int height)
 {
    auto pixels = readTextureRgba(renderer.colorTexture(), width, height);
    for (auto i = 3u; i < pixels.size(); i += rgba_channels)
    {
       pixels[i] = 255;  // the viewport image is opaque; its alpha channel carries nothing
    }
-   // GL rows start at the bottom
-   stbi_flip_vertically_on_write(1);
-   return stbi_write_png(path.string().c_str(), width, height, rgba_channels, pixels.data(), width * rgba_channels) != 0;
+   return pixels;
 }
 
 // draws the framed picture until it is smooth, writes it to `rendered.path` and checks it; `label` names it in errors
@@ -422,7 +456,7 @@ bool finishPicture(
       return false;
    }
    rendered.coverage = measureCoverage(renderer, framed.width, framed.height);
-   if (!writeImage(rendered.path, renderer, framed.width, framed.height))
+   if (!writePicture(rendered.path, framed, opaquePixels(renderer, framed.width, framed.height)))
    {
       error = "cannot write " + rendered.path.string();
       return false;
@@ -508,14 +542,30 @@ bool tracePicture(
    {
       return false;
    }
-   stbi_flip_vertically_on_write(1);
-   const auto row = framed.width * rgba_channels;
-   if (stbi_write_png(path.string().c_str(), framed.width, framed.height, rgba_channels, pixels.data(), row) == 0)
+   if (!writePicture(path, framed, std::move(pixels)))
    {
       error = "cannot write " + path.string();
       return false;
    }
    return true;
+}
+
+// the lines asked for, placed for a framed view
+std::vector<cameraguides::Stroke> guidesFor(const SceneRenderOptions& options, const FramedView& framed, const SceneBounds& bounds)
+{
+   auto strokes = cameraguides::compositionLines(options.guides);
+   const auto object = (options.size_reference_object > 0) ? bounds.boundsOf(options.size_reference_object) : std::nullopt;
+   Bounds subject = object.value_or(bounds.sceneBounds().value_or(Bounds{glm::vec3(0.0f), glm::vec3(0.0f)}));
+   if (!object && options.camera)
+   {
+      subject = {options.camera->target, options.camera->target};
+   }
+   const cameraguides::PictureView view{
+      framed.camera.view, framed.camera.projection, static_cast<float>(framed.width) / static_cast<float>(framed.height)
+   };
+   const auto reference = cameraguides::sizeReferenceLines(options.guides.size_reference, view, subject);
+   strokes.insert(strokes.end(), reference.begin(), reference.end());
+   return strokes;
 }
 
 // true when a visible shape has no box around it, so the scene goes on outside the measured one
@@ -742,6 +792,11 @@ bool renderSceneViews(
       rendered.name = sceneViewName(view);
       rendered.path = options.folder / (options.file_prefix + "_" + rendered.name + ".png");
       rendered.seconds = std::chrono::duration<float>(std::chrono::steady_clock::now() - framing_start).count();
+      framed_view.guides = guidesFor(options, framed_view, bounds);
+      if (!framed_view.guides.empty())
+      {
+         rendered.guides_path = guidesPath(rendered.path);
+      }
       if (!finishPicture(renderer, framed_view, settings, result.bounds.has_value(), rendered.name + " view", rendered, error))
       {
          return false;
@@ -764,7 +819,7 @@ bool renderSceneViews(
          parts_settings.cost_parts = true;
          renderer.render(width, height, framed_view.camera, parts_settings);
          cost.parts_path = options.folder / (options.file_prefix + "_" + sceneViewName(view) + "_parts.png");
-         if (!writeImage(cost.parts_path, renderer, width, height))
+         if (!writeRows(cost.parts_path, width, height, opaquePixels(renderer, width, height)))
          {
             error = "cannot write " + cost.parts_path.string();
             return false;

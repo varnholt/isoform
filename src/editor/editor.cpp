@@ -617,6 +617,9 @@ void Editor::run(Command command)
       case Command::ToggleGrid:
          _settings.show_grid = !_settings.show_grid;
          break;
+      case Command::ToggleCameraGuides:
+         _settings.show_camera_guides = !_settings.show_camera_guides;
+         break;
       case Command::ToggleSky:
       {
          Sky& sky = _document.scene().picture.sky;

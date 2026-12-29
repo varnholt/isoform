@@ -170,7 +170,8 @@ int main(int argc, char** argv)
                     (arguments->command == "sculpt") || (arguments->command == "auto-skeleton") || (arguments->command == "key") ||
                     (arguments->command == "surface-map") || (arguments->command == "decal") || (arguments->command == "sky") ||
                     (arguments->command == "shadertoy") || (arguments->command == "retopology") || (arguments->command == "export-asset") ||
-                    (arguments->command == "print-check") || (arguments->command == "repeat-along") || (arguments->command == "undo"));
+                    (arguments->command == "print-check") || (arguments->command == "place-camera") ||
+                    (arguments->command == "repeat-along") || (arguments->command == "undo"));
    if (!arguments || (needs_scene && arguments->scene.empty()))
    {
       std::fprintf(stderr, "%s", usage_text);
@@ -249,6 +250,10 @@ int main(int argc, char** argv)
    if (arguments->command == "surface-map")
    {
       return runSurfaceMap(*arguments, library);
+   }
+   if (arguments->command == "place-camera")
+   {
+      return runPlaceCamera(*arguments, library);
    }
    if (arguments->command == "sky")
    {

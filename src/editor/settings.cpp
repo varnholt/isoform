@@ -126,6 +126,12 @@ void Settings::load(const std::filesystem::path& path)
    left_collapsed = json.value("left_collapsed", left_collapsed);
    right_collapsed = json.value("right_collapsed", right_collapsed);
    show_grid = json.value("show_grid", show_grid);
+   show_camera_guides = json.value("show_camera_guides", show_camera_guides);
+   camera_guides = cameraguides::linesFromText(json.value("camera_guide_lines", std::string("golden"))).value_or(camera_guides);
+   camera_guides.size_reference =
+      cameraguides::sizeReferenceFromName(json.value("size_reference", std::string())).value_or(camera_guides.size_reference);
+   placement_corner = cameraguides::cornerFromName(json.value("placement_corner", std::string())).value_or(placement_corner);
+   placement_horizon = cameraguides::horizonFromName(json.value("placement_horizon", std::string())).value_or(placement_horizon);
    draft_shading = json.value("draft_shading", draft_shading);
    matcap_display = json.value("matcap_display", matcap_display);
    matcap = json.value("matcap", matcap);
@@ -181,6 +187,11 @@ void Settings::save(const std::filesystem::path& path) const
    json["left_collapsed"] = left_collapsed;
    json["right_collapsed"] = right_collapsed;
    json["show_grid"] = show_grid;
+   json["show_camera_guides"] = show_camera_guides;
+   json["camera_guide_lines"] = cameraguides::linesToText(camera_guides);
+   json["size_reference"] = cameraguides::sizeReferenceName(camera_guides.size_reference);
+   json["placement_corner"] = cameraguides::cornerName(placement_corner);
+   json["placement_horizon"] = cameraguides::horizonName(placement_horizon);
    json["draft_shading"] = draft_shading;
    json["matcap_display"] = matcap_display;
    json["matcap"] = matcap;

@@ -6,6 +6,8 @@
 #include "cli/partscommand.h"
 #include "cli/repeatcommand.h"
 #include "cli/shadowboxcommand.h"
+#include "core/cameraguides.h"
+#include "core/camerashot.h"
 #include "core/printcheck.h"
 #include "gpu/retopologyrun.h"
 
@@ -126,11 +128,14 @@ struct Arguments
    CurveTubeRequest curve_tube;                                    //!< curve-tube only
    RepeatRequest repeat;                                           //!< repeat-along only
    KeyRequest key;
-   PartListRequest part_list;      //!< parts only
-   AddPartRequest add_part;        //!< add-part only
-   SurfaceMapRequest surface_map;  //!< surface-map only
-   DecalRequest decal;             //!< decal only
-   SkyRequest sky;                 //!< sky and render
+   PartListRequest part_list;                          //!< parts only
+   AddPartRequest add_part;                            //!< add-part only
+   SurfaceMapRequest surface_map;                      //!< surface-map only
+   DecalRequest decal;                                 //!< decal only
+   CameraGuides guides;                                //!< render only: drawn on a copy of each picture
+   PictureCorner crossing = PictureCorner::LowerLeft;  //!< place-camera: the golden ratio crossing the object goes to
+   HorizonLine horizon = HorizonLine::Upper;           //!< place-camera: the line the horizon goes to
+   SkyRequest sky;                                     //!< sky and render
    ShadertoyCamera camera;
    std::optional<float> time;           //!< render: the animation time to show
    int turntable_frames = 0;            //!< render: frames of one turn around the model instead of the views
@@ -142,6 +147,9 @@ struct Arguments
    int undo_steps = 1;                  //!< undo: how many changes to take back
    bool undo_list = false;              //!< undo: only list the earlier versions
 };
+
+/// \brief returns the camera that the eight numbers of --camera describe.
+ShotCamera shotCameraFrom(const std::vector<float>& numbers);
 
 /// \brief reads the command and its options; nullopt when they do not fit together.
 std::optional<Arguments> parseArguments(int argc, char** argv);
