@@ -195,6 +195,19 @@ vec3 glowLight(vec3 p, vec3 n, float start, out vec3 to_lamp, out float solid_an
 
 #ifdef SCENE_HAS_SKY
 const float SCATTERED_SUN = 4.0;  // the brightest glint seen by way of a matte surface, or it leaves dots
+const float BRIGHTEST_GLINT = 60.0;  // of the sun itself and its mirror images, which are found reliably
+vec3 sun_seen = vec3(0.0);  // their light, kept apart because u_firefly_limit would dim it
+
+// adds sunlight a path found; most is the limit after a matte surface, 0 before one
+void addSun(inout vec3 light, vec3 found, float most)
+{
+   if (most > 0.0)
+   {
+      light += min(found, vec3(most));
+      return;
+   }
+   sun_seen += found;
+}
 
 // the power heuristic: how much one way of finding the light counts beside the other
 float countedShare(float chance, float other)
@@ -242,7 +255,7 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
    float last_chance = -1.0;  // how likely the last bounce took this direction, per solid angle; -1 for a sharp mirror
 #ifdef SCENE_HAS_SKY
    float sun_chance = -1.0;    // see sunMet()
-   float brightest_sun = 1.0e6;
+   float brightest_sun = 0.0;  // see addSun()
 #endif
    for (int bounce = 0; bounce <= u_bounces; bounce++)
    {
@@ -261,7 +274,7 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
       {
          light += share * surroundings(rd, seen_directly);
 #ifdef SCENE_HAS_SKY
-         light += min(share * sunMet(rd, sun_chance), vec3(brightest_sun));
+         addSun(light, share * sunMet(rd, sun_chance), brightest_sun);
 #endif
          break;
       }
@@ -327,7 +340,7 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
       }
 #endif
 #ifdef SCENE_HAS_SKY
-      light += min(share * sunLight(p, n, rd, surface, f0, alpha, start), vec3(brightest_sun));
+      addSun(light, share * sunLight(p, n, rd, surface, f0, alpha, start), brightest_sun);
 #endif
       if (random() < coat_chance)
       {
@@ -447,4 +460,8 @@ void main()
    // a broken path (NaN or infinite) is left out instead of spoiling the pixel for good
    bool sound = !any(isnan(light)) && !any(isinf(light));
    out_light = sound ? vec4(min(light, vec3(u_firefly_limit)), 1.0) : vec4(0.0);
+#ifdef SCENE_HAS_SKY
+   sound = sound && !any(isnan(sun_seen)) && !any(isinf(sun_seen));
+   out_light = sound ? (out_light + vec4(min(sun_seen, vec3(BRIGHTEST_GLINT)), 0.0)) : vec4(0.0);
+#endif
 }

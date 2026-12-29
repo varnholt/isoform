@@ -9,7 +9,7 @@
 // The colours come from sunlight scattered once in flat layers of air and haze, plus a share for light scattered more
 // often. src/core/sky.cpp computes the sunlight that is left at the ground from the same numbers.
 
-const float SKY_SUN = 12.0;  // sunlight above the air
+const float SKY_SUN = 8.0;  // sunlight above the air
 const vec3 SKY_AIR = vec3(0.046, 0.108, 0.265);  // how much the air scatters on the way straight up
 const vec3 SKY_OZONE = vec3(0.020, 0.050, 0.002);
 const float SUN_RADIUS = 0.00465;  // of the disc, radians
