@@ -2,9 +2,9 @@
 // @name Watch Strap
 // @category Mechanical
 // @order 1068
-// @param width float length 102 min=1 label="Width at the watch"
-// @param narrow float length 84 min=1 label="Width at the back"
-// @param reach float length 262 min=1 label="Half length"
+// @param width float length 200 min=1 label="Width at the watch"
+// @param narrow float length 160 min=1 label="Width at the back"
+// @param reach float length 275 min=1 label="Half length"
 // @param drop float length 235 min=1 label="Half drop"
 // @param thickness float length 20 min=0.1 label="Thickness"
 // @param stitch float length 15 min=0.5 label="Stitch length"
@@ -24,9 +24,14 @@ float sdf(vec3 p)
    float pad = thickness * mix(0.62, 0.8 + 0.45 * smoothstep(-0.2, 0.8, up), smoothstep(0.15, 1.0, rim));
    vec2 w = vec2(x - half_width, abs(middle - 0.5 * (pad - thickness * 0.62)) - 0.5 * pad) + 0.16 * thickness;
    float d = min(max(w.x, w.y), 0.0) + length(max(w, 0.0)) - 0.16 * thickness;
-   // the case takes the top of the loop
-   float opening = min(0.7 * (0.70 * reach - abs(p.y)), q.y);
+   // the round case takes the top of the loop
+   float opening = min(0.7 * (0.68 * reach - length(p.xy)), q.y);
    d = max(d, opening);
+   // and the leather lies flat against its side
+   float flat_top = q.y - 0.77 * drop;
+   float soft = 0.4 * thickness;
+   float h = max(soft - abs(d - flat_top), 0.0) / soft;
+   d = max(d, flat_top) + 0.25 * h * h * soft;
    surface_part = 1.0;
 
    // seam: short threads lying in the leather, following the loop

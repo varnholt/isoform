@@ -7,8 +7,8 @@
 // @param height float length 88 min=2 label="Height"
 // @param opening float length 174 min=5 label="Opening radius"
 // @param depth float length 26 min=0 label="Opening depth"
-// @param strap float length 104 min=1 label="Strap width"
-// @param lug_length float length 58 min=0 label="Lug length"
+// @param strap float length 204 min=1 label="Strap width"
+// @param lug_length float length 45 min=0 label="Lug length"
 // A round wristwatch case with a stepped bezel, an opening for the dial and four lugs that curve down to the strap, which
 // runs along Y. The Part mask gives each part its own material: 1 middle and lugs, 2 bezel and bevels. Stands on z = 0.
 float sdf(vec3 p)
