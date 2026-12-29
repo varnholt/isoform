@@ -34,6 +34,8 @@ add_library(
     assemblies.h
     camerashot.cpp
     camerashot.h
+    sky.cpp
+    sky.h
     colortext.cpp
     colortext.h
     animation.h

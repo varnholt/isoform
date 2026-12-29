@@ -617,6 +617,14 @@ void Editor::run(Command command)
       case Command::ToggleGrid:
          _settings.show_grid = !_settings.show_grid;
          break;
+      case Command::ToggleSky:
+      {
+         Sky& sky = _document.scene().picture.sky;
+         sky.enabled = !sky.enabled;
+         _document.touch();
+         _document.select(-1);  // the Modify panel shows the sky's settings while nothing is selected
+         break;
+      }
       case Command::ToggleDraftShading:
          _settings.draft_shading = !_settings.draft_shading;
          break;

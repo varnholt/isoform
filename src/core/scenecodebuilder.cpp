@@ -375,10 +375,18 @@ GeneratedScene SceneCodeBuilder::build(const Scene& scene)
          " lights"
       );
    }
+   if (scene.picture.sky.enabled)
+   {
+      lights.insert(lights.begin(), sunLight(scene.picture.sky));  // first, so it always casts shadows
+   }
    limitShadowLights(lights);
    // before the animation code is put together: moving lights and lamps add tracks to it
    const auto lamp_code = lampCode(root);
-   const auto light_code = lightCode(lights);
+   auto light_code = lightCode(lights);
+   if (scene.picture.sky.enabled)
+   {
+      light_code += skyCode(scene.picture.sky);  // its values go right behind those of the lights
+   }
    std::string code;
    if (_binding == ParameterBinding::Live)
    {

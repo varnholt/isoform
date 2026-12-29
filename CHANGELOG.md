@@ -4,6 +4,9 @@
 
 ### Features
 
+- Sky and sun for outdoor scenes: sun direction and height, brightness, haze and clouds, in the Modify panel while
+  nothing is selected. The sky lights the live view and path traced pictures, with sharp sun shadows and real glints on
+  water and metal. Also `isoform_cli sky` and the `set_sky` agent tool. Off by default.
 - Retopology and game asset exports now write one mesh per object, named
   like the scene object (an OBJ object, a glTF node), instead of one merged
   skin. Shapes blended into each other stay one mesh. One merged mesh is still a choice in the
