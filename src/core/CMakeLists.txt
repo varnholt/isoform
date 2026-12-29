@@ -71,6 +71,10 @@ add_library(
     fastenermesh.h
     machinemesh.cpp
     machinemesh.h
+    sheetmesh.cpp
+    sheetmesh.h
+    structuremesh.cpp
+    structuremesh.h
     metricsizes.cpp
     metricsizes.h
     partbuilder.cpp

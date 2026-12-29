@@ -63,6 +63,7 @@ constexpr Check checks[] = {
 int main(int argc, char** argv)
 {
    const std::filesystem::path folder = (argc > 1) ? std::filesystem::path(argv[1]) : std::filesystem::current_path();
+   const std::string wanted = (argc > 2) ? argv[2] : "";  // runs only the checks whose name contains it
 
    if (glfwInit() == GLFW_FALSE)
    {
@@ -104,6 +105,10 @@ int main(int argc, char** argv)
    auto ok = true;
    for (const Check& check : checks)
    {
+      if (std::string(check.name).find(wanted) == std::string::npos)
+      {
+         continue;
+      }
       if (check.needs_compute && glversion::isPortable())
       {
          std::printf("%s skipped: needs OpenGL 4.3 or newer\n", check.name);

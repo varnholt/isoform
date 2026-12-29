@@ -85,3 +85,37 @@ float machineRectangle(vec2 q, vec2 half_size, float radius)
    vec2 d = abs(q) - half_size + radius;
    return min(max(d.x, d.y), 0.0) + length(max(d, 0.0)) - radius;
 }
+
+// Sheet metal: legs that lie on z = 0 and bends of a quarter turn whose middle line has a radius of 1.5 thicknesses.
+
+// the rounded corners at a leg's free end, seen from above; u is measured from that end
+float machineLegEnd(float u, float side, float radius)
+{
+   vec2 d = vec2(u, side) + radius;
+   return min(max(d.x, d.y), 0.0) + length(max(d, 0.0)) - radius;
+}
+
+// a flat leg from x = start, where a bend goes on, to its free end; before the start the distance to that edge
+float machineLeg(vec3 q, float start, float end, float half_width, float radius, float thickness)
+{
+   float side = abs(q.y) - half_width;
+   float level = abs(q.z - 0.5 * thickness) - 0.5 * thickness;
+   if (q.x < start) return length(vec3(start - q.x, max(side, 0.0), max(level, 0.0)));
+   return metricIntersect(machineLegEnd(q.x - end, side, radius), level);
+}
+
+// a bend from a leg on z = 0 to one on x = 0
+float machineBend(vec3 q, float half_width, float thickness)
+{
+   float radius = 2.0 * thickness;
+   if (q.x > radius || q.z > radius) return 1e5;
+   float level = abs(length(vec2(q.x - radius, q.z - radius)) - 1.5 * thickness) - 0.5 * thickness;
+   return metricIntersect(level, abs(q.y) - half_width);
+}
+
+// distance along a row of evenly spaced places round 0 to the nearest of them
+float machineRow(float x, float count, float pitch)
+{
+   float i = clamp(floor(x / pitch + 0.5 * count), 0.0, count - 1.0);
+   return x - pitch * (i - 0.5 * (count - 1.0));
+}
