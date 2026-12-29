@@ -204,6 +204,12 @@ private:
    /// for pieces and grid entries up, so most edits of the text and its spacing only change values.
    std::string textList(const std::vector<outlinecurve::Piece>& pieces);
 
+   /// \brief stores a text for exported code, as few values as it takes, and returns the number that starts it.
+   std::string bakedText(const std::vector<outlinecurve::Piece>& pieces);
+
+   /// \brief returns the stored texts and the function that measures them.
+   std::string bakedTextCode() const;
+
    /// \brief returns the list (textList) of a node's text, laid out by its values: in lines, or round a circle for a node
    /// with a ring_radius.
    std::string textPieces(const NodeType& type, const NodeInstance& instance);
@@ -556,7 +562,8 @@ private:
    int _deepest_group = 0;                                                      //!< the deepest depth a group sits at
    glm::mat4 _world_to_parent{1.0f};  //!< while emitting a group's members: from the scene to the group's own space
    std::vector<float> _parameters;
-   std::vector<float> _baked_points;  //!< Baked mode: the point lists, written as a constant array
+   std::vector<float> _baked_points;     //!< Baked mode: the point lists, written as a constant array
+   std::vector<glm::vec4> _baked_texts;  //!< Baked mode: the texts, see shaders/textdistance_baked.glsl
    bool _uses_point_lists = false;
    bool _uses_ball_lists = false;
    std::vector<std::shared_ptr<const std::string>> _images;

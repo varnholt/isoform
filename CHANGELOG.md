@@ -18,6 +18,7 @@
 - For dials, gauges and scales: Dial Marks, Dial Numbers (any words round a circle or part of one) and Clock Hand in
   seven styles, all as 2D shapes to extrude.
 - The Shadertoy export starts from the scene's saved picture camera, when it has one.
+- Texts in the Shadertoy export take far less code and are quicker to draw.
 - The Shadertoy export carries small pictures, such as decals. Before, a decal was lost but its layer still covered what
   lies below it.
 - Every object has a Turn about its own axis, which can be animated.

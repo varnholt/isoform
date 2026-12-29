@@ -24,6 +24,13 @@ Size sizeOf(int teeth, int span)
    return {distance, 0.192 * pitch / reach * degrees_per_radian, 90.0 - (seen - 0.5 * pitch) * degrees_per_radian};
 }
 
+int smallestSpan(int teeth)
+{
+   constexpr double hub = 0.2;  // the hub's radius in tooth pitches, as in escape_anchor.glsl
+   const double pitch = 2.0 * std::numbers::pi / teeth;
+   return static_cast<int>(std::ceil(0.5 + std::sqrt(8.0 * hub / pitch)));
+}
+
 double jump(const Ticking& ticking)
 {
    return ticking.snaps ? 0.1 : 0.25;

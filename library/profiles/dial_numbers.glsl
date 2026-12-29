@@ -16,9 +16,5 @@
 
 float sdf2d(vec2 p)
 {
-   if (pointListPieceCount(text) == 0)
-   {
-      return 1e9;
-   }
-   return pointListDistance(text, p / size) * size;
+   return textDistance(text, p / size) * size;
 }

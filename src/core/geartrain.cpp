@@ -25,8 +25,9 @@ constexpr auto anchored_radius_parameter = "wheel_radius";  // of the wheel an a
 constexpr auto span_parameter = "span";
 constexpr auto clockwise_parameter = "clockwise";
 constexpr auto wind_parameter = "wind";
-constexpr float same_length = 1e-4f;   // millimetres; smaller corrections are rounding, not a change
-constexpr float same_degrees = 1e-3f;  // degrees
+constexpr int fewest_escape_teeth = 8;  // of an escape wheel
+constexpr float same_length = 1e-4f;    // millimetres; smaller corrections are rounding, not a change
+constexpr float same_degrees = 1e-3f;   // degrees
 constexpr float same_module = 1e-6f;
 constexpr double full_turn = 360.0;
 constexpr double half_turn = 180.0;
@@ -77,14 +78,17 @@ int wholeValue(const SceneObject& object, const NodeLibrary& library, const char
    return static_cast<int>(std::lround(shapeLength(object, library, name).value_or(0.0f)));
 }
 
+/// \brief how many teeth of its wheel an anchor spans: enough to clear the teeth, and at most a third of them.
+int anchorSpan(const SceneObject& wheel, const SceneObject& anchor, const NodeLibrary& library)
+{
+   const int teeth = std::max(wholeValue(wheel, library, teeth_parameter), fewest_escape_teeth);
+   return std::clamp(wholeValue(anchor, library, span_parameter), escapement::smallestSpan(teeth), teeth / 3);
+}
+
 escapement::Size escapementSize(const SceneObject& wheel, const SceneObject& anchor, const NodeLibrary& library)
 {
-   constexpr int fewest_teeth = 8;
-   constexpr int smallest_span = 2;
-   const int teeth = std::max(wholeValue(wheel, library, teeth_parameter), fewest_teeth);
-   // the pallets have to stay on the wheel's upper half
-   const int span = std::clamp(wholeValue(anchor, library, span_parameter), smallest_span, std::max(teeth / 3, smallest_span));
-   return escapement::sizeOf(teeth, span);
+   const int teeth = std::max(wholeValue(wheel, library, teeth_parameter), fewest_escape_teeth);
+   return escapement::sizeOf(teeth, anchorSpan(wheel, anchor, library));
 }
 
 /// \brief where an object stands in the world without its own turn.
@@ -336,6 +340,7 @@ bool fitAnchor(const Scene& scene, const NodeLibrary& library, SceneObject& whee
    fit(anchor, clockwise_parameter, clockwise);
    fit(anchor, teeth_parameter, *shapeLength(wheel, library, teeth_parameter));
    fit(anchor, anchored_radius_parameter, wheel_radius);
+   fit(anchor, span_parameter, static_cast<float>(anchorSpan(wheel, anchor, library)));
    return changed;
 }
 

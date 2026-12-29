@@ -51,7 +51,10 @@ float sdf(vec3 p)
       d = min(d, length(q - arm * clamp(dot(q, arm) / dot(arm, arm), 0.0, 1.0)) - 0.1 * pitch);
    }
    d *= wheel_radius;
-   float hub = max(0.2 * pitch * wheel_radius, 0.5 * bore_diameter + 0.06 * wheel_radius);
+   // the hub stays clear of the teeth that pass below it
+   float room = 0.8 * (1.0 / cos(beta) - 1.0) * wheel_radius;
+   float hub = min(max(0.2 * pitch * wheel_radius, 0.5 * bore_diameter + 0.06 * wheel_radius), room);
+   float bore = min(0.5 * bore_diameter, 0.7 * hub);
    d = min(d, length(p.xy) - hub);
    if (lever > 0.0)
    {
@@ -65,7 +68,7 @@ float sdf(vec3 p)
       fork = max(fork, -max(abs(end.x) - 0.8 * halfBar, -end.y));
       d = min(d, min(bar, fork));
    }
-   d = max(d, 0.5 * bore_diameter - length(p.xy));
+   d = max(d, bore - length(p.xy));
    vec2 w = vec2(d, abs(p.z - 0.5 * thickness) - 0.5 * thickness);
    return min(max(w.x, w.y), 0.0) + length(max(w, 0.0));
 }

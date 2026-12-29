@@ -17,6 +17,9 @@ struct Size
 /// \param span teeth between the pallets
 Size sizeOf(int teeth, int span);
 
+/// \brief the fewest teeth an anchor can span without its hub touching the teeth below it.
+int smallestSpan(int teeth);
+
 /// \brief the ticks of a train, counted on its first wheel. With v = turn / tick_degrees + 0.5, a tick starts at every
 /// whole v: the wheel jumps while the anchor swings over, as the sine of pi v.
 struct Ticking
