@@ -1,8 +1,6 @@
 #include "core/plateremesh.h"
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
-#include <cstdlib>
 #include <glm/glm.hpp>
 #include <limits>
 #include <map>
@@ -233,12 +231,6 @@ double plateThickness(const Mesh& surface, const DistanceGrid& grid)
          radii.push_back(half);
       }
    }
-   if (std::getenv("ISOFORM_ADAPTIVE_LOG"))
-   {
-      auto copy = radii;
-      std::ranges::sort(copy);
-      std::fprintf(stderr, "PLATECOUNT %zu of %zu median half %.2f\n", radii.size(), seen, copy.empty() ? 0.0 : copy[copy.size() / 2]);
-   }
    if (radii.empty() || (static_cast<double>(radii.size()) < plate_share * static_cast<double>(seen)))
    {
       return 0;
@@ -392,7 +384,6 @@ onePlate(const DistanceGrid& grid, double thickness, double quad, const QuadReme
    {
       thick = thickened(grid, distance);
       surface = polygonize(thick);
-      if (std::getenv("ISOFORM_ADAPTIVE_LOG")) std::fprintf(stderr, "THICKEN quad %.1f distance %.1f pieces %zu vs %zu\n", quad, distance, pieceCount(surface), form);
       if ((pieceCount(surface) == form) || (attempt == 3))
       {
          break;
@@ -410,7 +401,6 @@ onePlate(const DistanceGrid& grid, double thickness, double quad, const QuadReme
    auto mesh = quadRemesh(surface, thick, plate_settings, stop);
    if (!mesh)
    {
-      if (std::getenv("ISOFORM_ADAPTIVE_LOG")) std::fprintf(stderr, "PLATEFAIL %s\n", mesh.error().c_str());
       return mesh;
    }
    // back by the same distance along the normal: the faces land on the plate's faces, the rim's middle on its rim
@@ -426,7 +416,6 @@ onePlate(const DistanceGrid& grid, double thickness, double quad, const QuadReme
    settle(*mesh, grid);
    if (!mesh->triangulate().isWatertight() || !std::ranges::all_of(mesh->faces, [&](const auto& face) { return isWellShaped(mesh->positions, face); }))
    {
-      if (std::getenv("ISOFORM_ADAPTIVE_LOG")) std::fprintf(stderr, "PLATEFAIL rim\n");
       return std::unexpected("The plate's rim did not close.");
    }
    return mesh;

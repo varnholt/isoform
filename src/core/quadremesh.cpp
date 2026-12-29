@@ -1,6 +1,5 @@
 #include "core/quadremesh.h"
 #include <algorithm>
-#include <cstdlib>
 #include <array>
 #include <cmath>
 #include <glm/common.hpp>
@@ -1106,7 +1105,7 @@ remeshOnce(const Mesh& surface, const DistanceGrid& grid, const QuadRemeshSettin
    for (int repair = 0;; ++repair)
    {
       projectOntoSurface(mesh, grid);
-      if (settings.settle && !std::getenv("ISOFORM_NO_SETTLE"))
+      if (settings.settle)
       {
          settleOnFeatures(mesh, grid);
       }

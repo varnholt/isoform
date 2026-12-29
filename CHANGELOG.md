@@ -15,6 +15,17 @@
   a window cut into it (a screen frame) keeps a clean ring of quads round the
   window instead of failing or breaking into slivers.
 
+- Retopology gives each object as many quads as it needs instead of a fixed
+  count: quads are added until the mesh stays within the tolerance of the true
+  surface (default 1 % of the object's size; `--tolerance`, a slider in the
+  panel), so flat parts get few quads and detailed parts more. The triangle
+  budget is now an optional ceiling that names the objects that do not fit.
+  Thin plates (windows, splitters, fins) are meshed as panes with a clean rim
+  instead of collapsing. Turned parts (wheels, pulleys, knobs, bottles) become
+  rings of quads, with round holes drilled along their axis cut in as quads.
+  Parts under mirrors, radial symmetry and arrays are meshed once and copied,
+  so every copy is identical. Quad corners settle onto hard edges, so sharp
+  edges come out straight and small steps no longer pull up spikes.
 - Agents reach more of the surface tools. The CLI and the MCP server can now
   move, resize, swap and remove a decal (`edit_decal`), lay an image out in
   space with repeat, place the Surface Map gizmo by hand, do what the Fix

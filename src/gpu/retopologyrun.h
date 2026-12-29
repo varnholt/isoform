@@ -33,7 +33,7 @@ struct RetopologyOptions
    /// \brief most runtime triangles. With one mesh per object (quad remesh) it is only a ceiling, 0 for none: each
    /// object gets as many quads as `tolerance` asks for. One merged mesh and the other methods aim for it (0: 8000).
    size_t budget = 0;
-   float tolerance = 0.5f;  //!< one mesh per object: how far its quads may stray from its surface, in % of its size
+   float tolerance = 1.0f;  //!< one mesh per object: how far its quads may stray from its surface, in % of its size
    float crease = 40.f;
    int passes = 2;
    bool separate_pieces = true;     //!< quad remesh only: one mesh per object of a group; false: one merged skin

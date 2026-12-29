@@ -896,10 +896,6 @@ std::optional<TurnedRings> turnedRings(
       segments = *fitting;
    }
    auto turned = revolveOutline(outline.chains, outline.loops, segments, holes);
-   if (std::getenv("ISOFORM_ADAPTIVE_LOG") && !turned)
-   {
-      std::fprintf(stderr, "TURNED %s holes %zu: %s\n", piece.name.c_str(), holes.size(), turned.error().c_str());
-   }
    auto mesh = inWorld(scene, *scene.find(objects.front()), std::move(turned));
    if (!mesh)
    {
@@ -916,35 +912,6 @@ std::optional<TurnedRings> turnedRings(
       middles.push_back(sum / static_cast<float>(face.cornerCount()));
    }
    const bool close = nearSampledSurface(piece.grid, mesh->positions, limit) && nearSampledSurface(piece.grid, middles, limit);
-   if (std::getenv("ISOFORM_ADAPTIVE_LOG") && !close)
-   {
-      for (const auto* points : {&mesh->positions, &middles})
-      {
-         for (const auto p : *points)
-         {
-            if (const auto sample = sampleGrid(piece.grid, p); !sample || (std::abs(sample->value) > limit))
-            {
-               std::fprintf(stderr, "FAR (%g %g %g) %g limit %g\n", p.x, p.y, p.z, sample ? sample->value : -1.f, limit);
-               break;
-            }
-         }
-      }
-   }
-   if (std::getenv("ISOFORM_ADAPTIVE_LOG"))
-   {
-      std::fprintf(
-         stderr,
-         "TURNED %s holes %zu skipped %d chains %zu loops %zu segments %d faces %zu close %d\n",
-         piece.name.c_str(),
-         holes.size(),
-         skipped,
-         outline.chains.size(),
-         outline.loops.size(),
-         segments,
-         mesh->faces.size(),
-         close ? 1 : 0
-      );
-   }
    if (!close)
    {
       return std::nullopt;
@@ -1149,17 +1116,6 @@ std::expected<RetopologyJob, std::string> preparePieces(
                sampled.others = true;  // the pair holds a mirror image: no exact mesh of the part once fits it
             }
          }
-      }
-      if (std::getenv("ISOFORM_ADAPTIVE_LOG"))
-      {
-         std::fprintf(
-            stderr,
-            "COPIES %s %zu placements %d pair %d\n",
-            scene.find(pieces[i].lead)->name.c_str(),
-            placements.size(),
-            fits ? 1 : 0,
-            sampled.pair ? 1 : 0
-         );
       }
       if (fits)
       {
@@ -1667,54 +1623,6 @@ float deviation(const PolygonMesh& mesh, const DistanceGrid& grid)
    {
       return 0;
    }
-   if (const char* dump = std::getenv("ISOFORM_ADAPTIVE_DUMP"))
-   {
-      static int count = 0;
-      std::vector<std::pair<float, glm::vec3>> all;
-      for (const auto& face : mesh.faces)
-      {
-         const size_t n = face.quad() ? 4 : 3;
-         glm::vec3 middle(0.f);
-         for (size_t c = 0; c < n; ++c)
-         {
-            const auto& a = mesh.positions[face.corners[c]];
-            middle += a;
-            const auto e = 0.5f * (a + mesh.positions[face.corners[(c + 1) % n]]);
-            const auto smp = sampleGrid(grid, e);
-            all.emplace_back(smp ? std::abs(smp->value) : 99.f, e);
-         }
-         middle /= static_cast<float>(n);
-         const auto smp = sampleGrid(grid, middle);
-         all.emplace_back(smp ? std::abs(smp->value) : 99.f, middle);
-      }
-      std::ranges::sort(all, std::greater{}, [](const auto& x) { return x.first; });
-      FILE* f = std::fopen((std::string(dump) + "/dev_" + std::to_string(count++) + ".txt").c_str(), "w");
-      std::fprintf(f, "%zu faces\n", mesh.faces.size());
-      for (size_t i = 0; i < all.size() / 10; ++i)
-      {
-         std::fprintf(f, "%.3f %.3f %.3f %.3f\n", all[i].first, all[i].second.x, all[i].second.y, all[i].second.z);
-      }
-      std::fclose(f);
-   }
-   if (std::getenv("ISOFORM_ADAPTIVE_LOG"))
-   {
-      auto copy = distances;
-      std::ranges::sort(copy);
-      double sum = 0;
-      for (auto d : copy)
-      {
-         sum += d;
-      }
-      std::fprintf(
-         stderr,
-         "   mean %.3f p50 %.3f p90 %.3f p98 %.3f max %.3f\n",
-         sum / copy.size(),
-         copy[copy.size() / 2],
-         copy[copy.size() * 9 / 10],
-         copy[copy.size() * 98 / 100],
-         copy.back()
-      );
-   }
    const auto at = distances.begin() + static_cast<std::ptrdiff_t>((distances.size() - 1) * 9 / 10);
    std::nth_element(distances.begin(), at, distances.end());
    return *at;
@@ -1769,10 +1677,6 @@ double thinPartQuad(const Mesh& surface, const DistanceGrid& grid)
       {
          sizes.push_back(2 * std::numbers::pi * radius / around);
       }
-   }
-   if (std::getenv("ISOFORM_ADAPTIVE_LOG"))
-   {
-      std::fprintf(stderr, "THINCOUNT %zu of %zu\n", sizes.size(), seen);
    }
    if (sizes.size() < static_cast<size_t>(share * static_cast<double>(seen)) || sizes.empty())
    {
@@ -1833,20 +1737,6 @@ followGentlerEdges(const RetopologyJob& job, const SampledPiece& piece, PolygonM
    const auto triangles = [](const PolygonMesh& mesh)
    { return std::ranges::count_if(mesh.faces, [](const auto& face) { return !face.quad(); }); };
    const float before = deviation(direct, piece.grid), after = deviation(*soft, piece.grid);
-   if (std::getenv("ISOFORM_ADAPTIVE_LOG"))
-   {
-      std::fprintf(
-         stderr,
-         "GENTLE %s faces %zu -> %zu tris %td -> %td strayed %.3f -> %.3f\n",
-         piece.name.c_str(),
-         direct.faces.size(),
-         soft->faces.size(),
-         triangles(direct),
-         triangles(*soft),
-         before,
-         after
-      );
-   }
    // a few faces or triangles more are worth straight rows
    const auto faces = static_cast<double>(direct.faces.size());
    const bool lean = (static_cast<double>(soft->faces.size()) <= 1.02 * faces) &&
@@ -1878,10 +1768,6 @@ quadsOnly(const RetopologyJob& job, const SampledPiece& piece, PolygonMesh direc
       return direct;
    }
    const float before = deviation(direct, piece.grid), after = deviation(*split, piece.grid);
-   if (std::getenv("ISOFORM_ADAPTIVE_LOG"))
-   {
-      std::fprintf(stderr, "SPLIT %s direct %.3f split %.3f tol %.3f\n", piece.name.c_str(), before, after, piece.tolerance);
-   }
    // nearly as close as the direct quads, and no closer to the tolerance than a quarter of a cell: a fold that
    // stays within the tolerance would still show
    return (after <= before * 1.25f + piece.grid.cell_size / 4) ? std::move(*split) : direct;
@@ -1937,19 +1823,6 @@ quadsWithin(const RetopologyJob& job, const SampledPiece& piece, double coarsest
       constexpr double kept_area = 0.65;
       const double ratio = surfaceArea(quads->triangulate()) / std::max(area, 1e-9);
       const float off = ratio < kept_area ? std::numeric_limits<float>::max() : deviation(*quads, piece.grid);
-      if (std::getenv("ISOFORM_ADAPTIVE_LOG"))
-      {
-         std::fprintf(
-            stderr,
-            "ADAPT %s quad %.2f tris %zu strayed %.3f tol %.3f area %.2f\n",
-            piece.name.c_str(),
-            quad,
-            quads->runtimeTriangles(),
-            off,
-            piece.tolerance,
-            ratio
-         );
-      }
       thin |= (ratio < kept_area);
       if (off <= piece.tolerance)
       {
@@ -2041,10 +1914,6 @@ std::expected<RetopologyResult, std::string> runRetopology(RetopologyJob job, St
          }
          result.source += piece.source.triangleCount();
          piece.plate = plateThickness(piece.source, piece.grid);
-         if (std::getenv("ISOFORM_ADAPTIVE_LOG"))
-         {
-            std::fprintf(stderr, "PLATE %s %.2f cell %.2f\n", piece.name.c_str(), piece.plate, piece.grid.cell_size);
-         }
          auto sized = quadsWithin(job, piece, coarsest, largest_piece, result, stop);
          if (!sized)
          {

@@ -108,7 +108,7 @@ const char* const usage_text = R"(usage:
     first, --lift mm off the surface. Each copy stands on the surface and turns along the stroke (--keep-rotation keeps
     the part's own turn). The copies go into a new group; --subtract carves them out.
   isoform_cli retopology <scene> --part <id> --out <file.obj> [--method fast|shape|adaptive|quads] [--resolution 0.5]
-      [--tolerance 0.5] [--budget 0] [--segments 0] [--error 0.25] [--crease 40] [--passes 2] [--merged] [--weld]
+      [--tolerance 1] [--budget 0] [--segments 0] [--error 0.25] [--crease 40] [--passes 2] [--merged] [--weld]
       [--combine-materials] [--json]
     Runs the Retopology panel on a part or group and writes its polygons. With --method quads (the default) every
     object of a group gets its own mesh, an OBJ object named like the scene object; shapes blended into each other
