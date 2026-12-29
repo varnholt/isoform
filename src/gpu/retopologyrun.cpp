@@ -1689,10 +1689,10 @@ std::expected<PolygonMesh, std::string> retopologizeSurface(
    return pairTriangles(reduced->mesh, job.pairing, settings.feature_angle);
 }
 
-/// \brief returns how far the mesh strays from the grid's surface: the distance that nine in ten of its face middles
-/// and edge middles stay within. The last tenth sits on hard edges the quads round off a little; more and smaller
+/// \brief returns how far the mesh strays from the grid's surface: the distance that `share` of its face middles
+/// and edge middles stay within, nine in ten by default. The last tenth sits on hard edges the quads round off a little; more and smaller
 /// quads everywhere would barely help there, and loops along those edges are the cure.
-float deviation(const PolygonMesh& mesh, const DistanceGrid& grid)
+float deviation(const PolygonMesh& mesh, const DistanceGrid& grid, double share = 0.9)
 {
    std::vector<float> distances;
    auto add = [&](glm::vec3 p)
@@ -1716,7 +1716,7 @@ float deviation(const PolygonMesh& mesh, const DistanceGrid& grid)
    {
       return 0;
    }
-   const auto at = distances.begin() + static_cast<std::ptrdiff_t>((distances.size() - 1) * 9 / 10);
+   const auto at = distances.begin() + static_cast<std::ptrdiff_t>(static_cast<double>(distances.size() - 1) * share);
    std::nth_element(distances.begin(), at, distances.end());
    return *at;
 }
@@ -1863,7 +1863,17 @@ quadsOnly(const RetopologyJob& job, const SampledPiece& piece, PolygonMesh direc
    const float before = deviation(direct, piece.grid), after = deviation(*split, piece.grid);
    // nearly as close as the direct quads, and no closer to the tolerance than a quarter of a cell: a fold that
    // stays within the tolerance would still show
-   return (after <= before * 1.25f + piece.grid.cell_size / 4) ? std::move(*split) : direct;
+   const float slack = piece.grid.cell_size / 4;
+   if (after > before * 1.25f + slack)
+   {
+      return direct;
+   }
+   // Its worst spots must stay as close too, since half as many quads across round off the hard edges they cannot
+   // follow (a bear's muzzle, a plane's hull), unless the direct mesh is mostly triangles anyway (a thin seam).
+   constexpr double mostly_triangles = 1.0 / 3;
+   constexpr double worst = 0.995;
+   const bool broken = static_cast<double>(triangles) > mostly_triangles * static_cast<double>(direct.faces.size());
+   return (broken || (deviation(*split, piece.grid, worst) <= deviation(direct, piece.grid, worst) * 1.25f)) ? std::move(*split) : direct;
 }
 
 /// \brief remeshes one piece with as many quads as keep it within its tolerance: from a few big quads, finer and
@@ -2056,6 +2066,34 @@ std::string largest(const RetopologyJob& job, const std::vector<std::optional<Po
    }
    return names;
 }
+/// \brief returns for each piece the quad size the default budget would give it, shared among the pieces as a budget
+/// shares it (exact profile parts first, then a floor for every piece, then by area), never coarser than `coarsest`:
+/// sized by its tolerance, no piece gets fewer quads than the default budget would give it, so a small knob keeps the
+/// quads that hold its edges, and the tolerance only adds quads.
+std::vector<double> defaultBudgetQuadSizes(const RetopologyJob& job, double coarsest)
+{
+   std::vector<double> sizes(job.pieces.size(), coarsest);
+   size_t remaining = RetopologyOptions{}.budget;
+   std::vector<size_t> sampled;
+   std::vector<double> areas;
+   for (size_t i = 0; i < job.pieces.size(); ++i)
+   {
+      if (job.pieces[i].exact)
+      {
+         remaining -= std::min(remaining, job.pieces[i].exact->runtimeTriangles());
+         continue;
+      }
+      sampled.push_back(i);
+      areas.push_back(surfaceArea(job.pieces[i].source));
+   }
+   const auto shares = shareBudget(areas, std::max(remaining, smallest_piece * sampled.size()));
+   for (size_t k = 0; k < sampled.size(); ++k)
+   {
+      sizes[sampled[k]] = std::min(coarsest, std::sqrt(2 * areas[k] / static_cast<double>(shares[k])));
+   }
+   return sizes;
+}
+
 /// \brief remeshes the pieces of a model without a budget: each piece gets the quads its tolerance asks for, the big
 /// pieces share the finest quad size any of them needs, and exact profile parts keep theirs.
 std::expected<std::vector<std::optional<PolygonMesh>>, std::string> piecesWithinTolerance(RetopologyJob& job, StopToken stop)
@@ -2071,6 +2109,7 @@ std::expected<std::vector<std::optional<PolygonMesh>>, std::string> piecesWithin
    constexpr double across = 48;
    const Mesh all = wholeModel(job.pieces);
    const double coarsest = meshSize(all) / across;
+   const auto floors = defaultBudgetQuadSizes(job, coarsest);
    for (size_t i = 0; i < job.pieces.size(); ++i)
    {
       auto& piece = job.pieces[i];
@@ -2081,7 +2120,7 @@ std::expected<std::vector<std::optional<PolygonMesh>>, std::string> piecesWithin
       }
       result.source += piece.source.triangleCount();
       piece.plate = plateThickness(piece.source, piece.grid);
-      auto sized = quadsWithin(job, piece, coarsest, largest_piece, result, stop);
+      auto sized = quadsWithin(job, piece, floors[i], largest_piece, result, stop);
       if (!sized)
       {
          // name the object, so the artist knows which one to fix

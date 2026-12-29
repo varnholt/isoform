@@ -24,7 +24,10 @@
   knobs, bottles) become rings of quads, with round holes drilled along their
   axis cut in as quads; parts under mirrors, radial symmetry and arrays are
   meshed once and copied, so every copy is identical; and quad corners settle
-  onto hard edges. The default stays the 8,000 triangle budget shared by the
+  onto hard edges. No object gets fewer quads than the 8,000 triangle budget
+  would give it, so small knobs and buttons keep their edges, and big rounded
+  parts are no longer rebuilt from coarser quads where that rounds off their
+  hard edges. The default stays the 8,000 triangle budget shared by the
   objects, unchanged.
 - Ready-made metric parts: socket head, countersunk and button head screws,
   hex bolt, set screw, threaded rod, hex nut, lock nut, flange nut, cap nut
