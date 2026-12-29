@@ -287,8 +287,35 @@ PolygonMesh boxMesh(glm::vec3 low, glm::vec3 high)
    return boxMesh(low, high, glm::ivec3(glm::round(high - low)));
 }
 
+/// \brief the sharpest fold inside any quad, in degrees: the angle between the halves either diagonal cuts it into.
+/// A quad bent over a sharp edge of the solid folds by about the edge's angle.
+float worstFold(const PolygonMesh& mesh)
+{
+   float worst = 0.f;
+   for (const auto& face : mesh.faces)
+   {
+      if (!face.quad())
+      {
+         continue;
+      }
+      const auto& c = face.corners;
+      const auto& p = mesh.positions;
+      for (int k = 0; k < 2; ++k)
+      {
+         const auto n1 = glm::cross(p[c[k + 1]] - p[c[k]], p[c[k + 2]] - p[c[k]]);
+         const auto n2 = glm::cross(p[c[(k + 2) % 4]] - p[c[k]], p[c[(k + 3) % 4]] - p[c[k]]);
+         const float lengths = glm::length(n1) * glm::length(n2);
+         if (lengths > 0.f)
+         {
+            worst = std::max(worst, glm::degrees(std::acos(std::clamp(glm::dot(n1, n2) / lengths, -1.f, 1.f))));
+         }
+      }
+   }
+   return worst;
+}
+
 /// \brief welds two flush boxes and checks the result is their union: closed, the expected volume, every corner on
-/// the union's surface, and quads but for a triangle where each upright crease ends on the flush top or bottom.
+/// the union's surface, quads only and none folded over an edge.
 void checkFlushUnion(glm::vec3 a_low, glm::vec3 a_high, const PolygonMesh& a_mesh, glm::vec3 b_low, glm::vec3 b_high, const PolygonMesh& b_mesh, double expected)
 {
    const auto a_distance = [=](glm::vec3 p) { return box(p, a_low, a_high); };
@@ -311,9 +338,11 @@ void checkFlushUnion(glm::vec3 a_low, glm::vec3 a_high, const PolygonMesh& a_mes
       worst = std::max(worst, std::abs(std::min(a_distance(p), b_distance(p))));
    }
    CHECK(worst < 0.05f);
-   std::printf("    flush union: %zu faces, %zu triangles, volume %.2f of %.2f, worst corner %.3f mm\n", welded->faces.size(),
-               triangleCount(*welded), triangles.volume(), expected, worst);
-   CHECK(triangleCount(*welded) <= 8);
+   const float fold = worstFold(*welded);
+   std::printf("    flush union: %zu faces, %zu triangles, volume %.2f of %.2f, worst corner %.3f mm, worst fold %.0f deg\n",
+               welded->faces.size(), triangleCount(*welded), triangles.volume(), expected, worst, fold);
+   CHECK(triangleCount(*welded) == 0);
+   CHECK(fold < 30.f);
 }
 }  // namespace
 
@@ -324,6 +353,15 @@ TEST_CASE(weldingACrossOfTwoFlushBarsKeepsOneFlatTop)
    // four upright edges where their sides meet: closed, the cross's volume, nothing off its surface.
    const glm::vec3 a_low(-6, -2, 0), a_high(6, 2, 2), b_low(-2, -6, 0), b_high(2, 6, 2);
    checkFlushUnion(a_low, a_high, boxMesh(a_low, a_high), b_low, b_high, boxMesh(b_low, b_high), 160.0);
+}
+
+TEST_CASE(weldingFlushBarsWhoseQuadsDoNotLineUpEndsTheCreasesOnCorners)
+{
+   // A T: a bar along y in quads of about 0.8 mm ends inside a bar along x in 1 mm quads, both 2 mm high. The
+   // upright creases where the bars' sides meet end on the flush top and bottom between the corners of either bar;
+   // the weld gives the openings corners there, and evens out their corner counts along the flush stretches.
+   const glm::vec3 a_low(-6, -2, 0), a_high(6, 2, 2), b_low(-1.25f, -7.f, 0.f), b_high(1.25f, 0.4f, 2.f);
+   checkFlushUnion(a_low, a_high, boxMesh(a_low, a_high), b_low, b_high, boxMesh(b_low, b_high, glm::ivec3(3, 9, 3)), 96.0 + 2.5 * 5.0 * 2.0);
 }
 
 namespace
@@ -430,6 +468,8 @@ void checkBlendedJoin(const BlendCase& c)
    CHECK(band_corners >= 32);  // at least two rings of new corners around the peg
    CHECK(worst < 0.02f);
 
+   std::printf("    blended: %zu faces, %zu triangles, worst corner %.3f mm, worst fold %.0f deg\n", joined->faces.size(),
+               triangleCount(*joined), worst, worstFold(*joined));
    const double expected = volumeInside(c.exact, glm::vec3(-13, -13, -1), glm::vec3(13, 13, 9), 0.1f);
    CHECK(std::abs(triangles.volume() - expected) < 0.01 * expected);
 }
