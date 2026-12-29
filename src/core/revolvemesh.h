@@ -1,8 +1,11 @@
 #pragma once
+#include <expected>
 #include <filesystem>
+#include <glm/vec2.hpp>
 #include <optional>
 #include <ostream>
 #include <string>
+#include <vector>
 #include "core/retopology.h"
 #include "core/scene.h"
 #include "core/uniquenames.h"
@@ -12,6 +15,12 @@
 // The profile keeps only the rings the segment count can show: a point closer to its neighbours' line than the
 // rings' own chord error adds no ring.
 std::expected<PolygonMesh, std::string> revolveMesh(const SceneObject& object, int segments = 48);
+
+// Spins outlines given in (distance from the z axis, height) round the z axis, `segments` quads round (a multiple of
+// eight): chains run from the axis out and back to it and close their ends with a quad grid; loops stay clear of the
+// axis and close on themselves. Points closer to their neighbours' line than the rings' own chord error add no ring.
+std::expected<PolygonMesh, std::string>
+revolveOutline(const std::vector<std::vector<glm::vec2>>& chains, const std::vector<std::vector<glm::vec2>>& loops, int segments);
 
 // Local-space geometry shared by profile export and the viewport.
 std::expected<PolygonMesh, std::string> profileMesh(const SceneObject& part, int segments = 32);

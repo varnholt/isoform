@@ -15,6 +15,7 @@
 #include "core/revolvemesh.h"
 #include "core/samplingregion.h"
 #include "core/shadergenerator.h"
+#include "core/turnedbody.h"
 #include "core/weldpieces.h"
 #include "gpu/volumesampler.h"
 
@@ -567,6 +568,119 @@ Mesh wholeModel(const std::vector<SampledPiece>& pieces)
    return all;
 }
 
+/// \brief adds the objects below `group` that `keep` names to `ordered`, in the order they combine (the scene order).
+void keptInOrder(const SceneObject& group, const std::set<int>& keep, std::vector<int>& ordered)
+{
+   for (const auto& child : group.children)
+   {
+      if (keep.contains(child.id))
+      {
+         ordered.push_back(child.id);
+      }
+      else if (child.kind == SceneObject::Kind::Group)
+      {
+         keptInOrder(child, keep, ordered);
+      }
+   }
+}
+
+/// \brief returns true when every point lies within `limit` of the sampled surface in `grid`.
+bool nearSampledSurface(const DistanceGrid& grid, const std::vector<glm::vec3>& points, float limit)
+{
+   return std::ranges::all_of(
+      points,
+      [&](glm::vec3 point)
+      {
+         const auto sample = sampleGrid(grid, point);
+         return sample && (std::abs(sample->value) <= limit);
+      }
+   );
+}
+
+struct TurnedRings
+{
+   PolygonMesh mesh;
+   int segments = 0;
+};
+
+/// \brief The ring mesh of a piece that turns about one axis, such as a tyre with its opening and grooves cut out: its
+/// objects' outlines are combined in the plane through the axis and spun round it. Cuts that do not turn about the
+/// axis (tread notches) are left out of the rings. The rings are used only when they and the sampled piece stay
+/// within the piece's tolerance of each other, both ways; nothing otherwise, and the piece is remeshed instead.
+/// `least_rim` is the smallest amount a rim may stray from its circle, `fixed_segments` a segment count the user set.
+std::optional<TurnedRings> turnedRings(
+   const Scene& scene,
+   const std::vector<int>& objects,
+   const SampledPiece& piece,
+   float share,
+   float least_rim,
+   int fixed_segments
+)
+{
+   int skipped = 0;
+   const auto body = TurnedBody::of(scene, objects, skipped);
+   if (!body || piece.source.positions.empty())
+   {
+      return std::nullopt;
+   }
+   const float limit = piece.tolerance + piece.grid.cell_size;
+   const glm::mat4 to_lead = glm::inverse(body->world());
+   const float scale = glm::length(glm::vec3(body->world()[0]));
+   glm::vec2 low(0.f, std::numeric_limits<float>::max()), high(0.f, std::numeric_limits<float>::lowest());
+   for (const auto& position : piece.source.positions)
+   {
+      if (std::abs(body->distanceAt(position)) > limit)
+      {
+         return std::nullopt;  // a cut the rings leave out reaches deeper than the tolerance (a drilled hole)
+      }
+      const glm::vec3 local(to_lead * glm::vec4(position, 1.f));
+      high.x = std::max(high.x, glm::length(glm::vec2(local)));
+      low.y = std::min(low.y, local.z);
+      high.y = std::max(high.y, local.z);
+   }
+   const float margin = limit / scale;
+   low.y -= margin;
+   high += glm::vec2(margin);
+   constexpr float cells_across = 400.f;
+   const auto outline = body->outline(low, high, std::max(high.x, high.y - low.y) / cells_across);
+   float widest = 0;
+   for (const auto* outlines : {&outline.chains, &outline.loops})
+   {
+      for (const auto& path : *outlines)
+      {
+         for (const auto& point : path)
+         {
+            widest = std::max(widest, point.x);
+         }
+      }
+   }
+   const float radius = widest * scale;
+   const float rim = std::max(share * 2 * radius, least_rim);
+   const int segments = (fixed_segments > 0) ? fixed_segments : segmentsForSize(radius, chordFor(radius, rim));
+   auto mesh = inWorld(scene, *scene.find(objects.front()), revolveOutline(outline.chains, outline.loops, segments));
+   if (!mesh)
+   {
+      return std::nullopt;
+   }
+   std::vector<glm::vec3> middles;
+   for (const auto& face : mesh->faces)
+   {
+      glm::vec3 sum(0.f);
+      for (int k = 0; k < face.cornerCount(); ++k)
+      {
+         sum += mesh->positions[face.corners[k]];
+      }
+      middles.push_back(sum / static_cast<float>(face.cornerCount()));
+   }
+   const bool close = nearSampledSurface(piece.grid, mesh->positions, limit) && nearSampledSurface(piece.grid, middles, limit);
+   if (std::getenv("ISOFORM_ADAPTIVE_LOG")) std::fprintf(stderr, "TURNED %s skipped %d chains %zu loops %zu segments %d faces %zu close %d\n", piece.name.c_str(), skipped, outline.chains.size(), outline.loops.size(), segments, mesh->faces.size(), close ? 1 : 0);
+   if (!close)
+   {
+      return std::nullopt;
+   }
+   return TurnedRings{std::move(*mesh), segments};
+}
+
 /// \brief samples each piece on its own; pieces that are plain profile parts take their exact quad mesh instead.
 std::expected<RetopologyJob, std::string> preparePieces(
    const Scene& scene,
@@ -586,6 +700,7 @@ std::expected<RetopologyJob, std::string> preparePieces(
    std::vector<bool> untouched;
    std::vector<const SceneObject*> windows;
    std::vector<bool> other_copies;
+   std::vector<std::vector<int>> members;
    for (const auto& piece : pieces)
    {
       // A part under mirrors (a car's four wheels from one) is sampled and meshed once and its mesh mirrored: finer
@@ -611,6 +726,7 @@ std::expected<RetopologyJob, std::string> preparePieces(
       untouched.push_back(isUntouchedProfile(sampled, library, id, piece, **surface, options, sampler));
       windows.push_back(untouched.back() ? nullptr : windowOf(sampled, library, id, piece, **surface, options, sampler));
       other_copies.push_back(others);
+      keptInOrder(*scene.find(id), piece.keep, members.emplace_back());
       std::vector<glm::mat4> copies;
       for (const auto& mirror : mirrors)
       {
@@ -669,6 +785,16 @@ std::expected<RetopologyJob, std::string> preparePieces(
       else
       {
          piece.fallback = std::move(exact);
+      }
+      // Parts that turn about one axis but are cut (a tyre), or are not a plain profile part (a tube), take rings too.
+      if (!piece.exact && !other_copies[i] && !windows[i])
+      {
+         const float least_rim = std::max(share / 5 * meshSize(all), options.cell_size / 4);
+         if (auto rings = turnedRings(scene, members[i], piece, share, least_rim, options.segments))
+         {
+            piece.exact = std::move(rings->mesh);
+            most = std::max(most, rings->segments);
+         }
       }
    }
    job.result.segments = most;
@@ -1381,11 +1507,12 @@ std::expected<RetopologyResult, std::string> runRetopology(RetopologyJob job, St
       }
       // The big pieces of a model (a bear's body and head, a case and its lid: a quarter of the largest one's surface
       // or more) share one quad size, the finest any of them needs, and no piece is coarser than that: next to each
-      // other, different sizes would show.
+      // other, different sizes would show. Pieces with exact rings count for what is big too (a car's tyre), though
+      // their own quads stay.
       double biggest = 0;
-      for (size_t i = 0; i < job.pieces.size(); ++i)
+      for (const auto& piece : job.pieces)
       {
-         biggest = std::max(biggest, quads[i] > 0 ? surfaceArea(job.pieces[i].source) : 0.0);
+         biggest = std::max(biggest, surfaceArea(piece.source));
       }
       double shared = 0;
       for (size_t i = 0; i < job.pieces.size(); ++i)

@@ -615,6 +615,146 @@ std::expected<PolygonMesh, std::string> revolveMesh(const SceneObject& object, i
    return std::move(b.mesh);
 }
 
+namespace
+{
+/// \brief keeps the ends of an open path and every point that strays more than `tolerance` from the line through the
+/// points kept round it.
+std::vector<Point> keptPoints(const std::vector<Point>& path, float tolerance)
+{
+   std::vector<bool> keep(path.size(), false);
+   keep.front() = keep.back() = true;
+   const auto split = [&](const auto& self, size_t first, size_t last) -> void
+   {
+      float farthest = 0;
+      size_t at = first;
+      const Point along = path[last] - path[first];
+      const float length = glm::length(along);
+      for (size_t i = first + 1; i < last; ++i)
+      {
+         const Point offset = path[i] - path[first];
+         const float distance = (length > 0) ? std::abs(along.x * offset.y - along.y * offset.x) / length : glm::length(offset);
+         if (distance > farthest)
+         {
+            farthest = distance;
+            at = i;
+         }
+      }
+      if (farthest > tolerance)
+      {
+         keep[at] = true;
+         self(self, first, at);
+         self(self, at, last);
+      }
+   };
+   split(split, 0, path.size() - 1);
+   std::vector<Point> result;
+   for (size_t i = 0; i < path.size(); ++i)
+   {
+      if (keep[i])
+      {
+         result.push_back(path[i]);
+      }
+   }
+   return result;
+}
+
+/// \brief keptPoints for a closed loop: it is split at the point farthest from its first.
+std::vector<Point> keptLoopPoints(const std::vector<Point>& loop, float tolerance)
+{
+   size_t far = 0;
+   for (size_t i = 1; i < loop.size(); ++i)
+   {
+      if (glm::distance(loop[i], loop[0]) > glm::distance(loop[far], loop[0]))
+      {
+         far = i;
+      }
+   }
+   std::vector<Point> first(loop.begin(), loop.begin() + static_cast<std::ptrdiff_t>(far) + 1);
+   std::vector<Point> second(loop.begin() + static_cast<std::ptrdiff_t>(far), loop.end());
+   second.push_back(loop[0]);
+   auto result = keptPoints(first, tolerance);
+   const auto rest = keptPoints(second, tolerance);
+   result.insert(result.end(), rest.begin() + 1, rest.end() - 1);
+   return result;
+}
+}  // namespace
+
+std::expected<PolygonMesh, std::string>
+revolveOutline(const std::vector<std::vector<glm::vec2>>& chains, const std::vector<std::vector<glm::vec2>>& loops, int segments)
+{
+   if (segments < 8 || segments > 512 || segments % 8)
+   {
+      return std::unexpected("Segments must be a multiple of eight from 8 to 512");
+   }
+   float widest_ring = 0;
+   for (const auto* outlines : {&chains, &loops})
+   {
+      for (const auto& outline : *outlines)
+      {
+         widest_ring = std::max(widest_ring, widest(outline));
+      }
+   }
+   const float tolerance = widest_ring * (1 - std::cos(std::numbers::pi_v<float> / static_cast<float>(segments)));
+   PolygonMesh all;
+   const auto append = [&](const PolygonMesh& part)
+   {
+      const auto offset = static_cast<uint32_t>(all.positions.size());
+      all.positions.insert(all.positions.end(), part.positions.begin(), part.positions.end());
+      for (auto face : part.faces)
+      {
+         for (auto& corner : face.corners)
+         {
+            corner += offset;
+         }
+         all.faces.push_back(face);
+      }
+   };
+   for (const auto& chain : chains)
+   {
+      const auto p = keptPoints(chain, tolerance);
+      if (p.size() < 3)
+      {
+         return std::unexpected("Outline too short to turn");
+      }
+      Builder b{segments, {}};
+      auto last = b.ring(p[1]);
+      b.cap(last, p[1], p.front().y, true);
+      for (size_t i = 2; i + 1 < p.size(); ++i)
+      {
+         auto next = b.ring(p[i]);
+         b.bridge(last, next);
+         last = std::move(next);
+      }
+      b.cap(last, p[p.size() - 2], p.back().y, false);
+      append(b.mesh);
+   }
+   for (const auto& loop : loops)
+   {
+      const auto p = keptLoopPoints(loop, tolerance);
+      if (p.size() < 3)
+      {
+         return std::unexpected("Outline too short to turn");
+      }
+      Builder b{segments, {}};
+      const auto first = b.ring(p[0]);
+      auto last = first;
+      for (size_t i = 1; i < p.size(); ++i)
+      {
+         auto next = b.ring(p[i]);
+         b.bridge(last, next);
+         last = std::move(next);
+      }
+      b.bridge(last, first);
+      append(b.mesh);
+   }
+   const auto triangles = all.triangulate();
+   if (all.faces.empty() || !triangles.isWatertight() || !(triangles.volume() > 0))
+   {
+      return std::unexpected("Invalid turned solid");
+   }
+   return all;
+}
+
 std::expected<PolygonMesh, std::string> profileMesh(const SceneObject& part, int segments)
 {
    if (segments < 8 || segments > 512 || segments % 8)
