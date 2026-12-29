@@ -75,6 +75,17 @@ add_library(
     sheetmesh.h
     structuremesh.cpp
     structuremesh.h
+    sectionmesh.cpp
+    sectionmesh.h
+    roundedbox.cpp
+    roundedbox.h
+    beammesh.cpp
+    beammesh.h
+    pipemesh.cpp
+    pipemesh.h
+    panelmesh.cpp
+    panelmesh.h
+    partvalues.h
     metricsizes.cpp
     metricsizes.h
     partbuilder.cpp
