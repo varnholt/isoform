@@ -387,7 +387,7 @@ quality criteria. The initial deliverable is geometry for static assets.
 ## Direct quad export for rotational parts
 
 Use profile-obj with repeated --part IDs for cylinders, ring tori,
-solid revolved outlines and compatible untapered extrusions. Supported
+solid revolved outlines and compatible extrusions without taper or bevel. Supported
 extruded profiles include rectangles, crosses, circles and outlines with
 matching opposite sides. A 2D transform can precede extrusion and a centred
 linear array can follow it. Parent modifiers and partial sweeps are unsupported.
