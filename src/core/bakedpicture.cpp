@@ -19,8 +19,11 @@ namespace
 {
 using Color = std::array<float, 4>;
 
-// Browsers on Direct3D hold at most 4096 uvec4 of constants in a shader, all arrays together.
-constexpr std::size_t max_constants = 3072;
+// uvec4 of constants. Drivers build shaders with long tables slowly, and past a few thousand they draw rubbish; the outlines
+// and lists of a scene need room there too.
+constexpr std::size_t max_constants = 768;
+constexpr std::size_t max_constants_for_shape = 256;
+constexpr std::size_t max_constants_for_colors = 512;
 constexpr int bits_per_shape_texel = 4;
 constexpr int bits_per_color_texel = 16;  // 4 each for red, green, blue and cover
 constexpr int bits_per_constant = 128;
@@ -84,6 +87,48 @@ bool hasOneColor(const Picture& picture, Color& color)
       }
    }
    return found;
+}
+
+/// \brief the part of a picture that covers anything, in pixels.
+struct Area
+{
+   int x = 0;
+   int y = 0;
+   int width = 0;
+   int height = 0;
+};
+
+Area coveredArea(const Picture& picture)
+{
+   int left = picture.width;
+   int top = picture.height;
+   int right = -1;
+   int bottom = -1;
+   for (int y = 0; y < picture.height; ++y)
+   {
+      for (int x = 0; x < picture.width; ++x)
+      {
+         if (picture.texels[static_cast<std::size_t>(y) * picture.width + x][3] > 0.0f)
+         {
+            left = std::min(left, x);
+            right = std::max(right, x);
+            top = std::min(top, y);
+            bottom = y;
+         }
+      }
+   }
+   return (right < 0) ? Area{0, 0, 1, 1} : Area{left, top, right - left + 1, bottom - top + 1};
+}
+
+Picture cut(const Picture& from, const Area& area)
+{
+   Picture to{area.width, area.height, {}};
+   for (int y = 0; y < area.height; ++y)
+   {
+      const auto row = from.texels.begin() + (static_cast<std::ptrdiff_t>(area.y) + y) * from.width + area.x;
+      to.texels.insert(to.texels.end(), row, row + area.width);
+   }
+   return to;
 }
 
 /// \brief averages the picture down to a size.
@@ -167,7 +212,8 @@ std::string readerCode(const Picture& picture, bool shape_only, const Color& col
    const std::string per_word = shape_only ? "8" : "2";
    const std::string bits = std::to_string(shape_only ? bits_per_shape_texel : bits_per_color_texel);
    code += ");\n\nvec4 pictureRead_" + index + "(ivec2 at)\n{\n";
-   code += "   at = clamp(at, ivec2(0), ivec2(" + std::to_string(picture.width - 1) + ", " + std::to_string(picture.height - 1) + "));\n";
+   code += "   if (any(lessThan(at, ivec2(0))) || any(greaterThanEqual(at, ivec2(" + std::to_string(picture.width) + ", " +
+           std::to_string(picture.height) + "))))\n   {\n      return vec4(0.0);\n   }\n";
    code += "   int i = at.y * " + std::to_string(picture.width) + " + at.x;\n";
    code += "   uint word = PICTURE_" + index + "[i / (4 * " + per_word + ")][(i / " + per_word + ") % 4] >> uint(" + bits + " * (i % " +
            per_word + "));\n";
@@ -192,24 +238,28 @@ Code write(const std::vector<std::string>& files, const std::vector<std::string>
 {
    Code code;
    std::string sizes;
+   std::string places;
    std::string reads;
-   const auto room = max_constants * bits_per_constant / std::max<std::size_t>(files.size(), 1);
+   const auto share = max_constants / std::max<std::size_t>(files.size(), 1);
    for (std::size_t i = 0; i < files.size(); ++i)
    {
       const auto index = std::to_string(i);
       const std::string when = "   if (picture == " + index + ") ";
-      const Picture picture = decoded(files[i]);
-      if (picture.texels.empty())
+      const Picture whole = decoded(files[i]);
+      if (whole.texels.empty())
       {
          code.left_out.push_back("the picture \"" + names[i] + "\" could not be read");
          continue;
       }
+      const Area area = coveredArea(whole);
+      const Picture picture = cut(whole, area);
       Color color{};
       const bool shape_only = hasOneColor(picture, color);
+      const auto room = std::min(share, shape_only ? max_constants_for_shape : max_constants_for_colors) * bits_per_constant;
       const auto texels = static_cast<double>(room) / (shape_only ? bits_per_shape_texel : bits_per_color_texel);
       const double scale = std::min(1.0, std::sqrt(texels / static_cast<double>(picture.texels.size())));
-      const int width = std::max(static_cast<int>(picture.width * scale), 1);
-      const int height = std::max(static_cast<int>(picture.height * scale), 1);
+      const int width = std::max(static_cast<int>(area.width * scale), 1);
+      const int height = std::max(static_cast<int>(area.height * scale), 1);
       if (scale < 1.0)
       {
          code.notes.push_back(
@@ -218,16 +268,23 @@ Code write(const std::vector<std::string>& files, const std::vector<std::string>
          );
       }
       code.text += readerCode(shrunk(picture, width, height), shape_only, color, index);
-      sizes += when + "return vec2(" + std::to_string(width) + ".0, " + std::to_string(height) + ".0);\n";
+      sizes += when + "return vec2(" + std::to_string(whole.width) + ".0, " + std::to_string(whole.height) + ".0);\n";
+      const auto across = static_cast<float>(whole.width) / static_cast<float>(area.width);
+      const auto down = static_cast<float>(whole.height) / static_cast<float>(area.height);
+      places += when + "return (uv * vec2(" + number(across) + ", " + number(down) + ") - vec2(" +
+                number(static_cast<float>(area.x) / static_cast<float>(area.width)) + ", " +
+                number(static_cast<float>(area.y) / static_cast<float>(area.height)) + ")) * vec2(" + std::to_string(width) + ".0, " +
+                std::to_string(height) + ".0);\n";
       reads += when + "return pictureRead_" + index + "(at);\n";
    }
    code.text += "vec2 pictureSize(int picture)\n{\n" + sizes + "   return vec2(1.0);\n}\n\n";
+   // the place in the stored texels; only the part of the picture that covers anything is stored
+   code.text += "vec2 picturePlace(int picture, vec2 uv)\n{\n" + places + "   return uv;\n}\n\n";
    code.text += "vec4 pictureRead(int picture, ivec2 at)\n{\n" + reads + "   return vec4(0.0);\n}\n\n";
    // smooth between the texels, where nothing is covered without a say in the colour
    code.text +=
       "vec4 pictureTexel(int picture, vec2 uv)\n{\n"
-      "   vec2 size = pictureSize(picture);\n"
-      "   vec2 at = fract(uv) * size - 0.5;\n"
+      "   vec2 at = picturePlace(picture, fract(uv)) - 0.5;\n"
       "   ivec2 low = ivec2(floor(at));\n"
       "   vec2 part = at - floor(at);\n"
       "   vec4 sum = vec4(0.0);\n"
