@@ -238,6 +238,9 @@ private:
 
    void addError(const SceneObject& object, const std::string& message);
 
+   /// \brief returns the code that lays image layers on surfaces; baked code carries the pictures itself.
+   std::string imageCode();
+
    /// \brief finds a node's type and checks it has the right kind; reports an error otherwise.
    const NodeType* resolve(const SceneObject& object, const NodeInstance& instance, NodeKind kind);
 
@@ -543,6 +546,7 @@ private:
    bool _uses_point_lists = false;
    bool _uses_ball_lists = false;
    std::vector<std::shared_ptr<const std::string>> _images;
+   std::vector<std::string> _image_names;
    bool _uses_coordinates = false;  //!< a material, mask or pattern reads info.coordinates: SurfaceInfo carries them
    bool _uses_part_fixes = false;   //!< a Surface Map fixes parts by hand: surfaceFixPart() is written
    bool _uses_bump = false;         //!< a material layer has a bump: the code defines SCENE_HAS_BUMP

@@ -433,3 +433,27 @@ TEST_CASE(shadertoyExportIsCompleteAndSelfContained)
    CHECK(contains(empty_text, "void mainImage("));
    dumpForValidation("shadertoy_empty.glsl", empty_text);
 }
+
+TEST_CASE(exportedCodeCarriesPicturesOrSaysWhy)
+{
+   // a decal on top of other layers; one that cannot be read must not cover them
+   const auto library = embeddedLibrary();
+   Scene scene;
+   const int id = scene.insert(scene.makeShape(*library.find("sphere"), *library.find("union")), root_id, 0);
+   MaterialLayer decal;
+   decal.look = NodeInstance::fromType(*library.find("basic"));
+   // a black square on white, 2 x 2 pixels
+   const std::string bitmap(
+      "BM\x46\0\0\0\0\0\0\0\x36\0\0\0\x28\0\0\0\2\0\0\0\2\0\0\0\1\0\x18\0\0\0\0\0\x10\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0"
+      "\0\0\0\xff\xff\xff\0\0\xff\xff\xff\xff\xff\xff\0\0",
+      70
+   );
+   decal.image = {std::make_shared<const std::string>(bitmap), "logo.bmp", 3, 5, 0, 0, 0, 1.0f, false};
+   scene.find(id)->material.push_back(decal);
+   const auto readable = generateSceneCode(scene, library, ParameterBinding::Baked);
+   CHECK(readable.errors.empty() && readable.warnings.empty());
+   dumpForValidation("picture_shadertoy.glsl", exportShadertoy(scene, library, {}));
+
+   scene.find(id)->material.back().image.bytes = std::make_shared<const std::string>("no picture");
+   CHECK(generateSceneCode(scene, library, ParameterBinding::Baked).errors.size() == 1);
+}

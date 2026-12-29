@@ -44,6 +44,8 @@ add_library(
     backgroundjob.h
     bmpwriter.cpp
     bmpwriter.h
+    bakedpicture.cpp
+    bakedpicture.h
     boundsrefinement.cpp
     boundsrefinement.h
     creationsteps.cpp

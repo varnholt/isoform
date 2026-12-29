@@ -247,7 +247,9 @@ void lookThrough(ShadertoyOptions& options, const ShotCamera& camera)
    options.camera_distance = std::max(glm::length(away), 1.0f);
    options.camera_yaw_degrees = glm::degrees(std::atan2(away.x, -away.y));
    options.camera_pitch_degrees = glm::degrees(std::asin(std::clamp(away.z / options.camera_distance, -1.0f, 1.0f)));
-   options.view_degrees = camera.horizontal_degrees;
+   // the camera's angle spans the width of the picture, and Shadertoy shows 16 to 9
+   constexpr float height_per_width = 9.0f / 16.0f;
+   options.view_degrees = 2.0f * glm::degrees(std::atan(height_per_width * std::tan(glm::radians(0.5f * camera.horizontal_degrees))));
 }
 
 std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, const ShadertoyOptions& options, const ObjectBoundsMap* bounds)

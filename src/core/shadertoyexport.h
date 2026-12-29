@@ -23,8 +23,8 @@ struct ShadertoyOptions
    bool ground_shadow = true;                  //!< draws a floor at Z = 0 that catches shadows
 };
 
-/// \brief points the export's camera like a picture camera. A square picture from that camera fits the height of the
-/// Shadertoy view; its roll and its lens blur are left out.
+/// \brief points the export's camera like a picture camera. Shadertoy then shows what a 16 to 9
+/// picture from that camera shows; its roll and its lens blur are left out.
 void lookThrough(ShadertoyOptions& options, const ShotCamera& camera);
 
 /// \brief returns a complete single-tab Shadertoy shader (mainImage) with the scene baked in.
