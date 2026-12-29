@@ -102,6 +102,10 @@ add_library(
     crossfield.h
     fieldremesh.cpp
     fieldremesh.h
+    plateremesh.cpp
+    plateremesh.h
+    turnedbody.cpp
+    turnedbody.h
     quadremesh.cpp
     quadremesh.h
     weldpieces.cpp

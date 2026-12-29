@@ -118,17 +118,23 @@ const char* const usage_text = R"(usage:
     first, --lift mm off the surface. Each copy stands on the surface and turns along the stroke (--keep-rotation keeps
     the part's own turn). The copies go into a new group; --subtract carves them out.
   isoform_cli retopology <scene> --part <id> --out <file.obj> [--method fast|shape|adaptive|quads] [--resolution 0.5]
-      [--budget 8000] [--segments 0] [--error 0.25] [--crease 40] [--passes 2] [--pieces] [--weld] [--json]
-    Runs the Retopology panel on a part or group and writes its polygons (sampled surface first, then profile parts).
-    --pieces (with --method quads) keeps the parts a group unites as separate pieces, each its own OBJ object.
-    --weld does the same, then joins overlapping pieces into one mesh with a strip of quads along each seam.
-    --resolution is the cell size, --error the local error in mm, --budget the runtime triangle ceiling.
+      [--budget 8000] [--tolerance 1] [--segments 0] [--error 0.25] [--crease 40] [--passes 2] [--merged] [--weld]
+      [--combine-materials] [--json]
+    Runs the Retopology panel on a part or group and writes its polygons. With --method quads (the default) every
+    object of a group gets its own mesh, an OBJ object named like the scene object; shapes blended into each other
+    stay one mesh. --merged writes one merged skin instead. --weld joins overlapping objects into one mesh with a
+    strip of quads along each seam; --combine-materials joins objects that share a material (fewer draw calls).
+    The objects share --budget runtime triangles (default 8000) by surface area. With --tolerance and no --budget, or
+    --budget 0, each object instead gets as many quads as keep it within --tolerance percent of its size of its
+    surface (flat parts few, round parts more); turned parts become rings and repeated parts identical copies.
+    --resolution is the cell size, --error the local error in mm.
     --segments fixes the segment count of round profile parts (8 to 96); 0, the default, picks it from each part's size.
   isoform_cli export-asset <scene> --part <id> --out <file.glb|file.obj> [retopology options] [--texture-size 1024] [--json]
     Retopologizes the part like the retopology command, unwraps it into non-overlapping UV charts and bakes
     --texture-size maps from the part's field: colour (with sculpt paint), normal, occlusion / roughness / metallic
     and curvature. .glb writes one glTF file with the maps inside (curvature beside it as <name>_curvature.png),
-    .obj writes OBJ, MTL and the maps as PNG files.
+    .obj writes OBJ, MTL and the maps as PNG files. Each object is its own glTF node or OBJ object, and all of them
+    share one texture sheet; --merged writes one mesh.
       [--auto-unwrap] [--padding 4] [--mirror-uvs] [--uv-layout <file.png>]
     --auto-unwrap lays the texture out with one chart per part (Skeleton limbs, body, head, each primitive), seams
     where they are least seen, charts relaxed and packed with one texel density; prints the fill and each chart's
@@ -187,6 +193,7 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
    }
    Arguments arguments;
    arguments.command = argv[1];
+   bool budget_given = false, tolerance_given = false;
    for (auto i = 2; i < argc; ++i)
    {
       const std::string argument = argv[i];
@@ -263,7 +270,7 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       }
       else if (((arguments.command == "retopology") || (arguments.command == "export-asset")) && has_value &&
                ((argument == "--method") || (argument == "--budget") || (argument == "--segments") || (argument == "--error") ||
-                (argument == "--crease") || (argument == "--passes")))
+                (argument == "--crease") || (argument == "--passes") || (argument == "--tolerance")))
       {
          const std::string value = argv[++i];
          auto& options = arguments.retopology;
@@ -288,7 +295,13 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
          }
          else if (argument == "--budget")
          {
-            options.budget = static_cast<size_t>(std::max(4, std::atoi(value.c_str())));
+            options.budget = static_cast<size_t>(std::max(0, std::atoi(value.c_str())));
+            budget_given = true;
+         }
+         else if (argument == "--tolerance")
+         {
+            options.tolerance = std::clamp(std::strtof(value.c_str(), nullptr), 0.05f, 10.f);
+            tolerance_given = true;
          }
          else if (argument == "--segments")
          {
@@ -310,11 +323,18 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       }
       else if (((arguments.command == "retopology") || (arguments.command == "export-asset")) && (argument == "--pieces"))
       {
-         arguments.retopology.separate_pieces = true;
+         arguments.retopology.separate_pieces = true;  // the default now; kept so older scripts still run
+      }
+      else if (((arguments.command == "retopology") || (arguments.command == "export-asset")) && (argument == "--merged"))
+      {
+         arguments.retopology.separate_pieces = false;
+      }
+      else if (((arguments.command == "retopology") || (arguments.command == "export-asset")) && (argument == "--combine-materials"))
+      {
+         arguments.retopology.combine_materials = true;
       }
       else if (((arguments.command == "retopology") || (arguments.command == "export-asset")) && (argument == "--weld"))
       {
-         arguments.retopology.separate_pieces = true;
          arguments.retopology.weld_pieces = true;
       }
       else if ((arguments.command == "sculpt") && ((argument == "--invert") || (argument == "--merge-layer")))
@@ -764,6 +784,10 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
          std::fprintf(stderr, "unknown argument: %s\n", argument.c_str());
          return std::nullopt;
       }
+   }
+   if (tolerance_given && !budget_given)
+   {
+      arguments.retopology.budget = 0;  // a tolerance alone sizes each object by it
    }
    return arguments;
 }

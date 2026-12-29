@@ -734,11 +734,13 @@ def export_asset(
     uv_layout_path: str = "",
     method: str = "",
     budget: int | None = None,
+    tolerance: float | None = None,
     local_error: float | None = None,
     profile_segments: int | None = None,
     crease_angle: float | None = None,
     relaxation_passes: int | None = None,
-    separate_pieces: bool = False,
+    merged: bool = False,
+    combine_materials: bool = False,
     weld_pieces: bool = False,
 ) -> dict:
     """Exports one part as a textured game asset: retopologized mesh, UV charts and baked texture maps.
@@ -747,10 +749,11 @@ def export_asset(
     ambient occlusion / roughness / metallic in one image (R, G, B, as glTF reads them), and a curvature map (mid grey
     flat, lighter convex, darker concave). out_path ending in .glb writes one binary glTF 2.0 file (metres, Y up,
     textures embedded) with <name>_curvature.png next to it; .obj writes OBJ + MTL + four PNGs next to it
-    (millimetres, Z up). The file holds one mesh per object, named like the scene's objects (a repeated name gets a
-    number) and all sharing one texture; the result lists them as "objects". Set separate_pieces to keep the shapes a
-    group unites apart; without it a group is one object. cell_size is the retopology sampling in mm: raise it for large parts. out_path defaults
-    to a temporary .glb. Returns the path, triangle, vertex and chart counts and the seconds taken.
+    (millimetres, Z up). cell_size is the retopology sampling in mm: raise it for large parts. out_path defaults
+    to a temporary .glb. Every object of the part is its own glTF node or OBJ object, named like the scene object
+    (a repeated name gets a number; shapes blended into each other stay one mesh), and all of them share one texture
+    sheet; merged writes one mesh. Returns the path, the objects, triangle, vertex and chart counts and the seconds
+    taken.
 
     auto_unwrap lays the texture out like a hand unwrap: one chart per part (Skeleton limbs, body, head, each
     primitive), seams where they are least seen, every chart relaxed and packed with one texel density; the result
@@ -760,8 +763,8 @@ def export_asset(
     show mirrored or smeared in the bake (those, or a chart stretched more than 3 times); the file is still written.
 
     The mesh is made like retopologize_part, whose options it takes (left out: the command line's defaults): method
-    (quads, fast, shape, adaptive), budget, local_error, profile_segments, crease_angle, relaxation_passes,
-    separate_pieces and weld_pieces, as the editor exports the mesh its Retopology panel made.
+    (quads, fast, shape, adaptive), budget, tolerance, local_error, profile_segments, crease_angle, relaxation_passes,
+    merged, combine_materials and weld_pieces, as the editor exports the mesh its Retopology panel made.
     """
     scene = scene_file(scene_path, scene_json)
     path = out_path or str(Path(tempfile.gettempdir()) / "isoform_mcp" / "asset.glb")
@@ -776,11 +779,14 @@ def export_asset(
             arguments += ["--uv-layout", uv_layout_path]
     arguments += ["--method", method] if method else []
     arguments += ["--budget", str(budget)] if budget is not None else []
+    arguments += ["--tolerance", str(tolerance)] if tolerance is not None else []
     arguments += ["--error", str(local_error)] if local_error is not None else []
     arguments += ["--segments", str(profile_segments)] if profile_segments is not None else []
     arguments += ["--crease", str(crease_angle)] if crease_angle is not None else []
     arguments += ["--passes", str(relaxation_passes)] if relaxation_passes is not None else []
-    arguments += ["--weld"] if weld_pieces else ["--pieces"] if separate_pieces else []
+    arguments += ["--merged"] if merged else []
+    arguments += ["--combine-materials"] if combine_materials else []
+    arguments += ["--weld"] if weld_pieces else []
     _, result = run_cli(*arguments)
     return result
 
@@ -793,31 +799,38 @@ def retopologize_part(
     method: str = "quads",
     cell_size: float = 0.5,
     budget: int = 8000,
+    tolerance: float = 1.0,
     local_error: float = 0.25,
     profile_segments: int = 0,
     crease_angle: float = 40.0,
     relaxation_passes: int = 2,
-    separate_pieces: bool = False,
+    merged: bool = False,
+    combine_materials: bool = False,
     weld_pieces: bool = False,
 ) -> dict:
     """Runs the editor's Retopology panel on a part or group and writes the quads and triangles to out_path (OBJ).
 
     method: quads (default: evenly sized quads along the form and its hard edges), or the older reductions fast,
     shape and adaptive, which leave a triangle mesh. relaxation_passes are smoothing passes for quads.
-    separate_pieces (quads only): keep the parts a group unites (buttons, case, lid) as separate OBJ objects.
-    weld_pieces: like separate_pieces, then join overlapping pieces into one mesh with a strip of quads per seam.
-    cell_size: mm between distance samples. budget: most runtime triangles (a quad counts as two).
-    local_error: mm the reduced surface may move. The sampled surface is written first, then the profile parts.
+    With quads every object of a group (buttons, case, lid) is its own OBJ object, named like the scene object;
+    shapes blended into each other stay one mesh. merged: one merged skin instead. combine_materials: join objects
+    that share a material into one mesh (fewer draw calls). weld_pieces: join overlapping objects into one mesh with
+    a strip of quads per seam.
+    cell_size: mm between distance samples. budget: runtime triangles the objects share (a quad counts as two).
+    budget 0 sizes each object by tolerance instead: as many quads as keep it within tolerance percent of its size
+    of its surface; turned parts become rings and repeated parts identical copies.
+    local_error: mm the reduced surface may move.
     profile_segments: segments around round profile parts; 0 picks them from each part's size and the quad size.
-    Returns quad, triangle and runtime triangle counts. Render out_path with tools/retopology_views.py to see it.
+    Returns the objects (name, quads, runtime triangles) and the quad, triangle and runtime triangle counts. Render
+    out_path with tools/retopology_views.py to see it.
     """
     arguments = ["retopology", scene_path, "--part", str(part_id), "--out", out_path, "--method", method]
     arguments += ["--resolution", str(cell_size), "--budget", str(budget), "--error", str(local_error)]
+    arguments += ["--tolerance", str(tolerance)]
     arguments += ["--segments", str(profile_segments), "--crease", str(crease_angle), "--passes", str(relaxation_passes)]
-    if weld_pieces:
-        arguments.append("--weld")
-    elif separate_pieces:
-        arguments.append("--pieces")
+    arguments += ["--merged"] if merged else []
+    arguments += ["--combine-materials"] if combine_materials else []
+    arguments += ["--weld"] if weld_pieces else []
     _, result = run_cli(*arguments)
     return result
 

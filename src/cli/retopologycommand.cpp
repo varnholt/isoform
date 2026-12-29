@@ -251,13 +251,14 @@ int runRetopologyCommand(const Arguments& arguments, const NodeLibrary& library)
    }
    else
    {
+      const auto limit = options.budget ? " / " + std::to_string(options.budget) : std::string();
       std::printf(
-         "%s: %zu quads, %zu triangles, runtime %zu / %zu, %.1f s\n",
+         "%s: %zu quads, %zu triangles, runtime %zu%s, %.1f s\n",
          arguments.out.c_str(),
          result->quads,
          triangles,
          runtime,
-         options.budget,
+         limit.c_str(),
          seconds
       );
       if (!result->note.empty())
