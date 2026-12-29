@@ -230,6 +230,92 @@ TEST_CASE(takingAPegOutOfAPlateLeavesAClosedPocket)
 
 namespace
 {
+/// \brief the distance of the box from `low` to `high`.
+float box(glm::vec3 p, glm::vec3 low, glm::vec3 high)
+{
+   const auto q = glm::abs(p - 0.5f * (low + high)) - 0.5f * (high - low);
+   return glm::length(glm::max(q, 0.f)) + std::min(std::max({q.x, q.y, q.z}), 0.f);
+}
+
+/// \brief the box from `low` to `high` (whole millimetres) as an even grid of 1 mm quads.
+PolygonMesh boxMesh(glm::ivec3 low, glm::ivec3 high)
+{
+   const auto cells = high - low;
+   PolygonMesh mesh;
+   std::map<std::tuple<int, int, int>, uint32_t> corners;
+   const auto corner = [&](glm::ivec3 c)
+   {
+      const auto [it, added] = corners.try_emplace({c.x, c.y, c.z}, static_cast<uint32_t>(mesh.positions.size()));
+      if (added)
+      {
+         mesh.positions.emplace_back(glm::vec3(c + low));
+      }
+      return it->second;
+   };
+   for (int axis = 0; axis < 3; ++axis)
+   {
+      const int u = (axis + 1) % 3, v = (axis + 2) % 3;
+      for (int side = 0; side < 2; ++side)
+      {
+         for (int i = 0; i < cells[u]; ++i)
+         {
+            for (int j = 0; j < cells[v]; ++j)
+            {
+               glm::ivec3 c[4];
+               const int du[4] = {0, 1, 1, 0}, dv[4] = {0, 0, 1, 1};
+               for (int k = 0; k < 4; ++k)
+               {
+                  c[k][axis] = side * cells[axis];
+                  c[k][u] = i + du[k];
+                  c[k][v] = j + dv[k];
+               }
+               PolygonFace face{{corner(c[0]), corner(c[1]), corner(c[2]), corner(c[3])}};
+               if (!side)
+               {
+                  std::swap(face.corners[1], face.corners[3]);
+               }
+               mesh.faces.push_back(face);
+            }
+         }
+      }
+   }
+   return mesh;
+}
+}  // namespace
+
+TEST_CASE(weldingACrossOfTwoFlushBarsKeepsOneFlatTop)
+{
+   // A D-pad: a bar along x and one along y, both 2 mm high, so their tops and bottoms lie in one plane and no
+   // crease runs across them. The weld keeps one copy of the shared top and bottom and joins the bars along the
+   // four upright edges where their sides meet: closed, quads only, the cross's volume, nothing off its surface.
+   const glm::vec3 a_low(-6, -2, 0), a_high(6, 2, 2), b_low(-2, -6, 0), b_high(2, 6, 2);
+   const auto a_distance = [=](glm::vec3 p) { return box(p, a_low, a_high); };
+   const auto b_distance = [=](glm::vec3 p) { return box(p, b_low, b_high); };
+   const auto a_grid = sampled(a_distance, glm::vec3(-8, -4, -2), glm::vec3(8, 4, 4), 0.25f);
+   const auto b_grid = sampled(b_distance, glm::vec3(-4, -8, -2), glm::vec3(4, 8, 4), 0.25f);
+   const WeldPiece a{1, boxMesh(a_low, a_high), SolidField::of(a_grid)}, b{2, boxMesh(b_low, b_high), SolidField::of(b_grid)};
+   const auto welded = weldOverlap(a, b);
+   CHECK(welded.has_value());
+   if (!welded)
+   {
+      return;
+   }
+   const auto triangles = welded->triangulate();
+   CHECK(triangles.isWatertight());
+   CHECK(std::abs(triangles.volume() - 160.0) < 1.6);
+   float worst = 0.f;
+   for (const auto& p : welded->positions)
+   {
+      worst = std::max(worst, std::abs(std::min(a_distance(p), b_distance(p))));
+   }
+   CHECK(worst < 0.05f);
+   std::printf("    cross: %zu faces, %zu triangles, volume %.2f of 160, worst corner %.3f mm\n", welded->faces.size(),
+               triangleCount(*welded), triangles.volume(), worst);
+   CHECK(triangleCount(*welded) == 0);
+}
+
+namespace
+{
 /// \brief the volume enclosed where `distance` is below zero, counted on cells of `step` inside the box.
 double volumeInside(const std::function<float(glm::vec3)>& distance, glm::vec3 low, glm::vec3 high, float step)
 {

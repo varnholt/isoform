@@ -306,14 +306,104 @@ glm::vec3 pulledOnto(const SolidField& field, glm::vec3 p)
    return target;
 }
 
-/// \brief gives the opening `loop` (running the way its faces run) up to `target` corners while its faces stay
-/// quads: an edge of the opening is cut in three and its quad A B C D (A B on the opening) becomes four, two side by
-/// side along the opening, one at each end reaching across to C and D, and one along C D. Two corners more per cut,
-/// the longest edges first, at most one cut per face; the faces beyond stay as they are. New corners are pulled
-/// onto `field`.
-void addCornersToOpening(PolygonMesh& mesh, Loop& loop, size_t target, const SolidField& field)
+/// \brief the median edge length of a closed loop.
+float medianOf(const std::vector<glm::vec3>& positions, const Loop& loop)
 {
-   if (target < loop.size() + 2)
+   std::vector<float> lengths;
+   for (size_t i = 0; i < loop.size(); ++i)
+   {
+      lengths.push_back(glm::distance(positions[loop[i]], positions[loop[(i + 1) % loop.size()]]));
+   }
+   std::ranges::nth_element(lengths, lengths.begin() + lengths.size() / 2);
+   return lengths[lengths.size() / 2];
+}
+
+/// \brief which edges of the opening `coarse` to cut in three so its corners pair up one to one with those of the
+/// opening `fine` (both running the same way round), the pairs lying as close as they can: a walk along both loops
+/// at once, each step either one edge on both or one edge of `coarse`, cut, against three of `fine`. With an odd
+/// difference one step takes two edges of `fine` against one uncut edge, which leaves a triangle. Nothing to cut
+/// if no such walk exists (`fine` has more than three corners to each of `coarse`).
+std::vector<bool> edgesToCut(const std::vector<glm::vec3>& positions, const Loop& coarse, const Loop& fine, const std::vector<bool>& cuttable)
+{
+   const size_t n = coarse.size(), m = fine.size();
+   std::vector<bool> cut(n, false);
+   if ((m <= n) || (m > 3 * n))
+   {
+      return cut;
+   }
+   const auto c = [&](size_t i, float t)
+   { return glm::mix(positions[coarse[i % n]], positions[coarse[(i + 1) % n]], t); };
+   const auto nearest = std::ranges::min_element(fine, {}, [&](uint32_t v) { return glm::distance(positions[v], positions[coarse[0]]); });
+   const auto first = static_cast<size_t>(nearest - fine.begin());
+   const float odd_step_cost = 4.f * medianOf(positions, coarse);
+   constexpr float none = std::numeric_limits<float>::max();
+   enum Step : uint8_t
+   {
+      Even,
+      Cut,
+      Odd
+   };
+   float best_total = none;
+   for (const int shift : {-2, -1, 0, 1, 2})
+   {
+      const auto f = [&](size_t j) { return positions[fine[(first + m + static_cast<size_t>(shift + static_cast<int>(m)) + j) % m]]; };
+      std::vector<float> cost((n + 1) * (m + 1), none);
+      std::vector<Step> how((n + 1) * (m + 1), Even);
+      const auto at = [&](size_t i, size_t j) { return i * (m + 1) + j; };
+      cost[at(0, 0)] = 0.f;
+      for (size_t i = 0; i < n; ++i)
+      {
+         for (size_t j = 0; j <= m; ++j)
+         {
+            const float here = cost[at(i, j)];
+            if (here == none)
+            {
+               continue;
+            }
+            const auto relax = [&](size_t j2, float add, Step step)
+            {
+               if ((j2 <= m) && (here + add < cost[at(i + 1, j2)]))
+               {
+                  cost[at(i + 1, j2)] = here + add;
+                  how[at(i + 1, j2)] = step;
+               }
+            };
+            relax(j + 1, glm::distance(c(i, 1.f), f(j + 1)), Even);
+            if (cuttable[i])
+            {
+               relax(j + 3, glm::distance(c(i, 1.f / 3.f), f(j + 1)) + glm::distance(c(i, 2.f / 3.f), f(j + 2)) + glm::distance(c(i, 1.f), f(j + 3)), Cut);
+            }
+            if ((m - n) % 2 == 1)
+            {
+               relax(j + 2, odd_step_cost + glm::distance(c(i, 1.f), f(j + 2)), Odd);
+            }
+         }
+      }
+      // At most one odd step: each costs far more than any pairing could save.
+      if (cost[at(n, m)] >= best_total)
+      {
+         continue;
+      }
+      best_total = cost[at(n, m)];
+      std::ranges::fill(cut, false);
+      for (size_t i = n, j = m; i > 0; --i)
+      {
+         const auto step = how[at(i, j)];
+         cut[i - 1] = (step == Cut);
+         j -= (step == Even) ? 1 : (step == Cut) ? 3 : 2;
+      }
+   }
+   return cut;
+}
+
+/// \brief gives the opening `loop` (running the way its faces run) as many corners as the opening `other` (running
+/// the same way round) while its faces stay quads: an edge of the opening is cut in three and its quad A B C D (A B
+/// on the opening) becomes four, two side by side along the opening, one at each end reaching across to C and D,
+/// and one along C D. The edges are chosen so the corners of both openings pair up closest; at most one cut per
+/// face; the faces beyond stay as they are. New corners are pulled onto `field`.
+void addCornersToOpening(PolygonMesh& mesh, Loop& loop, const Loop& other, const SolidField& field)
+{
+   if (other.size() < loop.size() + 2)
    {
       return;
    }
@@ -329,21 +419,19 @@ void addCornersToOpening(PolygonMesh& mesh, Loop& loop, size_t target, const Sol
          }
       }
    }
-   std::vector<size_t> order(loop.size());
-   for (size_t i = 0; i < order.size(); ++i)
+   std::vector<bool> cuttable(loop.size());
+   for (size_t i = 0; i < loop.size(); ++i)
    {
-      order[i] = i;
+      cuttable[i] = face_of.contains(edgeKey(loop[i], loop[(i + 1) % loop.size()]));
    }
-   const auto length = [&](size_t i) { return glm::distance(mesh.positions[loop[i]], mesh.positions[loop[(i + 1) % loop.size()]]); };
-   std::ranges::sort(order, [&](size_t x, size_t y) { return length(x) > length(y); });
-   const auto cuts = std::min((target - loop.size()) / 2, order.size());
+   const auto cut = edgesToCut(mesh.positions, loop, other, cuttable);
    std::unordered_set<size_t> cut_faces;
    std::vector<std::vector<uint32_t>> inserted(loop.size());
-   for (const auto i : order)
+   for (size_t i = 0; i < loop.size(); ++i)
    {
-      if (cut_faces.size() == cuts)
+      if (!cut[i])
       {
-         break;
+         continue;
       }
       const auto u = loop[i], v = loop[(i + 1) % loop.size()];
       const auto found = face_of.find(edgeKey(u, v));
@@ -597,6 +685,22 @@ void relaxAroundSeams(PolygonMesh& mesh, const std::vector<uint32_t>& seam_corne
          moving[w] = !onCrossing(w);
       }
    }
+   // A corner on a sharp edge (where a flush top meets its side) stays too: sliding it would cut the edge off.
+   for (uint32_t v = 0; v < corners; ++v)
+   {
+      for (size_t i = 0; moving[v] && (i < faces_of[v].size()); ++i)
+      {
+         const auto n = glm::normalize(faceNormal(mesh.positions, mesh.faces[faces_of[v][i]]));
+         for (size_t k = i + 1; k < faces_of[v].size(); ++k)
+         {
+            if (glm::dot(n, glm::normalize(faceNormal(mesh.positions, mesh.faces[faces_of[v][k]]))) < 0.7f)
+            {
+               moving[v] = false;
+               break;
+            }
+         }
+      }
+   }
    for (int pass = 0; pass < passes; ++pass)
    {
       for (uint32_t v = 0; v < corners; ++v)
@@ -709,14 +813,29 @@ std::optional<PolygonMesh> joinOnce(const WeldPiece& a, const WeldPiece& b, Join
    const auto offset = static_cast<uint32_t>(a.mesh.positions.size());
    // A united piece keeps what lies outside the other, clear of it; an intersected one what lies well inside it.
    const bool inside = (join == Join::Intersect);
-   const auto keep = [&](const PolygonFace& face, const WeldPiece& other, float margin)
+   // Where a's surface lies on b's and faces the same way (flush tops of a united D-pad), the two pieces share it:
+   // a keeps its copy, b loses its own as lying near a, and the seam runs along the outline of the shared part.
+   const bool keeps_shared = !inside && !blended;
+   const auto onShared = [&](glm::vec3 p, glm::vec3 normal, const WeldPiece& other, float spacing)
    {
+      // On the other surface, and a step out along the face clear of it: the direction of a sampled field is
+      // blurred along its edges, a step is not.
+      const float step = 0.25f * spacing;
+      const auto s = other.field.at(p), out = other.field.at(p + step * normal);
+      return s && out && (std::abs(s->value) < 0.05f * spacing) && (out->value > 0.5f * step);
+   };
+   const auto keep = [&](const PolygonFace& face, const WeldPiece& other, float margin, bool shares, float spacing)
+   {
+      const auto normal = glm::normalize(faceNormal(mesh.positions, face));
       for (int k = 0; k < face.cornerCount(); ++k)
       {
          const auto p = mesh.positions[face.corners[k]];
          if (inside ? !isInsideOrNear(other.field, p, -margin) : isInsideOrNear(other.field, p, margin))
          {
-            return false;
+            if (!shares || !onShared(p, normal, other, spacing))
+            {
+               return false;
+            }
          }
       }
       return true;
@@ -731,7 +850,7 @@ std::optional<PolygonMesh> joinOnce(const WeldPiece& a, const WeldPiece& b, Join
    std::vector<PolygonFace> a_faces, b_faces;
    for (const auto& face : a.mesh.faces)
    {
-      if (keep(face, b, band + clearance * spacing_a))
+      if (keep(face, b, band + clearance * spacing_a, keeps_shared, spacing_a))
       {
          a_faces.push_back(face);
       }
@@ -742,7 +861,7 @@ std::optional<PolygonMesh> joinOnce(const WeldPiece& a, const WeldPiece& b, Join
       {
          corner += offset;
       }
-      if (keep(face, a, band + clearance * spacing_b))
+      if (keep(face, a, band + clearance * spacing_b, false, spacing_b))
       {
          b_faces.push_back(face);
       }
@@ -767,21 +886,33 @@ std::optional<PolygonMesh> joinOnce(const WeldPiece& a, const WeldPiece& b, Join
    mesh.faces.insert(mesh.faces.end(), b_faces.begin(), b_faces.end());
    const float fine = std::min(spacing_a, spacing_b), coarse = std::max(spacing_a, spacing_b);
    Rows rows;
+   const auto joined = joinedField(a.field, b.field, join, Blend::Sharp, 0.f);
    if (!blended)
    {
-      // One line on the crossing: the crease stays sharp.
+      // One line on the crossing: the crease stays sharp. Where the pieces share a flat surface there is no
+      // crossing between the openings, only the shared surface: the line runs on it, halfway.
       rows.place = [&](glm::vec3 a_corner, glm::vec3 b_corner, size_t) -> std::optional<glm::vec3>
       {
          const auto start = 0.5f * (a_corner + b_corner);
+         const float apart = 0.25f * glm::distance(a_corner, b_corner);
+         const auto clear = [&](glm::vec3 p)
+         { return (glm::distance(p, a_corner) > apart) && (glm::distance(p, b_corner) > apart) && (glm::distance(p, start) <= 2.f * coarse); };
          const auto crossing = ontoCrossing(a, b, start, 0.25f * fine);
-         if (!crossing || (glm::distance(*crossing, start) > 2.f * coarse))
+         if (crossing && clear(*crossing))
          {
-            return std::nullopt;
+            return crossing;
          }
-         return crossing;
+         const auto shared = pulledOnto(joined, start);
+         const auto s = joined.at(shared);
+         if (s && (std::abs(s->value) < 0.25f * fine) && clear(shared))
+         {
+            return shared;
+         }
+         return std::nullopt;
       };
-      rows.a_side = &a.field;
-      rows.b_side = &b.field;
+      // The new faces lie on the joined surface, a piece's own beside the crease and the shared one between flush
+      // pieces, so they must face along it.
+      rows.a_side = rows.b_side = &joined;
    }
    else
    {
@@ -822,12 +953,12 @@ std::optional<PolygonMesh> joinOnce(const WeldPiece& a, const WeldPiece& b, Join
       auto b_opening = (*b_loops)[best];
       if (a_opening.size() < b_opening.size())
       {
-         addCornersToOpening(mesh, a_opening, b_opening.size(), a.field);
+         addCornersToOpening(mesh, a_opening, Loop(b_opening.rbegin(), b_opening.rend()), a.field);
          owner.resize(mesh.positions.size(), Owner::A);
       }
       else
       {
-         addCornersToOpening(mesh, b_opening, a_opening.size(), b.field);
+         addCornersToOpening(mesh, b_opening, Loop(a_opening.rbegin(), a_opening.rend()), b.field);
          owner.resize(mesh.positions.size(), Owner::B);
       }
       seam_corners.insert(seam_corners.end(), a_opening.begin(), a_opening.end());
