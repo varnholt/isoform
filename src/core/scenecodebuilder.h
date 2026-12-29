@@ -117,6 +117,9 @@ void collectLights(
    std::vector<const SceneObject*>& chain
 );
 
+/// \brief the sky's sun as a parallel light for the live view; no object places it.
+CollectedLight sunLight(const Sky& sky);
+
 /// \brief puts cast_shadows on the first shadow-casting lights only.
 void limitShadowLights(std::vector<CollectedLight>& lights);
 
@@ -175,6 +178,8 @@ private:
    /// \brief GLSL for the scene lights: the struct, the count and sceneLight(i); in Live mode the light values sit in
    /// fixed slots of the parameter buffer, so moving or changing a light only changes values, not the code.
    std::string lightCode(const std::vector<CollectedLight>& lights);
+   /// \brief GLSL for the scene's sky: its values and shaders/sky.glsl; in Live mode the values sit in the parameters.
+   std::string skyCode(const Sky& sky);
    /// \brief the functions that find points on glowing shapes (see NodeType::has_lamp); empty without such shapes.
    std::string lampCode(const SceneObject& root);
 

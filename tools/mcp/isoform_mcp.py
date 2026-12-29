@@ -677,6 +677,39 @@ def set_keys(
 
 
 @server.tool()
+def set_sky(
+    scene_path: str,
+    out_path: str = "",
+    enabled: bool = True,
+    sun_turn: float | None = None,
+    sun_height: float | None = None,
+    brightness: float | None = None,
+    haze: float | None = None,
+    clouds: float | None = None,
+) -> dict:
+    """Gives a scene a sky with a sun that lights it (outdoor pictures), changes the one it has, or turns it off.
+
+    It shows in render_scene, the editor and path traced pictures, and replaces the studio backdrop. Values left out stay
+    as they are. sun_turn: where the sun stands in degrees, 0 towards +X, 90 towards +Y (270 is behind the front view's
+    camera). sun_height: degrees above the horizon; 5 is a sunset, 25 a late afternoon, 60 noon. brightness: 1 is normal.
+    haze: 0 clear air to 1 a milky day. clouds: 0 none to 1 overcast. Without out_path it changes the scene file.
+    Returns the sky's values.
+    """
+    arguments = ["sky", scene_path, "--sky", "on" if enabled else "off"]
+    arguments += ["--out", out_path] if out_path else []
+    if sun_turn is not None or sun_height is not None:
+        current = json.loads(Path(scene_path).read_text(encoding="utf-8")).get("picture", {}).get("sky", {})
+        turn = sun_turn if sun_turn is not None else current.get("sun_turn", 225.0)
+        height = sun_height if sun_height is not None else current.get("sun_height", 40.0)
+        arguments += ["--sun", f"{turn},{height}"]
+    arguments += ["--sky-brightness", str(brightness)] if brightness is not None else []
+    arguments += ["--sky-haze", str(haze)] if haze is not None else []
+    arguments += ["--clouds", str(clouds)] if clouds is not None else []
+    _, result = run_cli(*arguments)
+    return result
+
+
+@server.tool()
 def undo_scene(scene_path: str, steps: int = 1, list_only: bool = False) -> dict:
     """Takes back changes the tools made to a scene file. Every tool that overwrites a scene (sculpt_part, set_keys,
     set_surface_map, add_decal, edit_decal, add_shadowbox, auto_skeleton, add_curve_tube, repeat_along_curve) first

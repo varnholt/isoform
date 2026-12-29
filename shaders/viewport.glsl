@@ -454,6 +454,12 @@ float pixelFootprint(vec2 position, float t)
 // the backdrop behind the model, in linear colour
 vec3 viewportBackdrop(vec3 rd)
 {
+#ifdef SCENE_HAS_SKY
+   if (u_matcap == 0)
+   {
+      return background(rd);
+   }
+#endif
    return backdrop(rd, u_backdrop_below, u_backdrop_above);
 }
 
