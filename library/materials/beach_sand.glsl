@@ -29,6 +29,6 @@ Look material(SurfaceInfo info)
    float glint = step(kind, 0.02);
    c = mix(c, vec3(0.88, 0.86, 0.82), glint);
    float wet = 1.0 - smoothstep(wet_below - 5.0, wet_below + 5.0, info.local.z + 9.0 * (noise(info.local / 60.0) - 0.5));
-   c *= mix(vec3(1.0), vec3(0.46, 0.44, 0.42), wet);
-   return Look(c, mix(mix(0.92, 0.18, glint), 0.16, wet), 0.0, vec3(0.0), 0.0);
+   c *= mix(vec3(1.0), vec3(0.36, 0.34, 0.32), wet);
+   return Look(c, mix(mix(0.92, 0.18, glint), 0.03 + 0.15 * smoothstep(0.50, 0.75, fbm(info.local / 38.0 + 7.0)), wet), 0.0, vec3(0.0), 0.0);
 }

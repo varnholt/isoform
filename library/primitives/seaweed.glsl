@@ -26,7 +26,7 @@ float sdf(vec3 p)
       float u = q.x / (0.13 * size.x);
       float side = 0.34 * size.y * (noise(vec3(u, r.x * 50.0, seed)) - 0.5) + 0.10 * size.y * (noise(vec3(u * 3.3, r.y * 50.0, seed)) - 0.5);
       float lift = size.z * (noise(vec3(u * 1.4, r.z * 50.0, seed + 5.0)) - 0.35);
-      float thick = strand * mix(0.5, 1.25, r.w) * (0.75 + 0.5 * noise(vec3(u * 5.0, r.x * 9.0, 2.0)));
+      float thick = strand * mix(0.5, 1.25, r.w) * (0.75 + 0.5 * noise(vec3(u * 5.0, r.x * 9.0, 2.0))) * (0.15 + 0.85 * smoothstep(1.0, 0.7, abs(q.x) / reach));
       // a flat ribbon that twists on its way
       float twist = 5.0 * noise(vec3(u * 0.9, r.y * 20.0, 7.0));
       vec2 c = vec2(q.y - side, p.z - lift);
