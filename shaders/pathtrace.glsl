@@ -196,7 +196,7 @@ vec3 lampLight(vec3 p, vec3 n, float start)
       {
          vec3 found = lamp.color * lamp.intensity * attenuation * facing;
 #ifdef SCENE_HAS_WATER
-         found *= underWater(p) ? waterDimming(p, to_light, reach) : vec3(1.0);
+         found *= underWater(p + n * start) ? waterDimming(p, to_light, reach) : vec3(1.0);
 #endif
          light += found;
       }
@@ -263,7 +263,7 @@ float sunFacing(vec3 p, vec3 n, float start, out vec3 to_light)
    to_light = normalize(to_sun + basisAround(to_sun) * vec3(radius * cos(angle), radius * sin(angle), 0.0));
    sun_through = vec3(1.0);
 #ifdef SCENE_HAS_WATER
-   if (underWater(p))
+   if (underWater(p + n * start))  // foam lies on the surface, not under it
    {
       vec3 in_air = to_light;
       sun_through = waterSun(p, in_air, to_light);

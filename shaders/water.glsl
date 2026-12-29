@@ -36,14 +36,18 @@ float waterWaveSum(vec2 at, out vec2 slope)
    {
       // golden angle steps inside a fan around the wave direction, wider for the short waves
       float side = fract(0.5 + float(i) * 0.618034) - 0.5;
-      float angle = turn + side * min(0.9 + 0.45 * float(i), WATER_TURN);
+      float angle = turn + side * min(1.1 + 0.55 * float(i), WATER_TURN);
       vec2 dir = vec2(cos(angle), sin(angle));
-      float x = dot(q, dir) * along + 2.4 * float(i * i);
+      // no crest runs straight for long
+      vec2 across = vec2(-dir.y, dir.x);
+      float sway = dot(q, across) * along * 0.37 + 1.7 * float(i);
+      float x = dot(q, dir) * along + 2.4 * float(i * i) + 1.5 * sin(sway);
+      vec2 climb = along * (dir + 0.555 * cos(sway) * across);
       float wave = exp(sin(x) - 1.0);
       float rise = wave * cos(x);
       float shown = 1.0 - smoothstep(0.25, 0.5, water_detail * along / WATER_TURN);
       sum += weight * mix(0.466, wave, shown);
-      slope += weight * shown * rise * along * dir;
+      slope += weight * shown * rise * climb;
       total += weight;
       q -= dir * rise * weight * 0.35 / along;
       weight *= 0.56;
@@ -211,6 +215,23 @@ float waterMirror(float facing, bool below)
    return 0.5 * (across * across + upright * upright);
 }
 
+// 0 on the borders between the cells of a net with uneven meshes about 1 wide, larger inside them
+float foamCell(vec2 q)
+{
+   vec2 cell = floor(q);
+   float nearest = 8.0;
+   float second = 8.0;
+   for (int i = 0; i < 9; i++)
+   {
+      vec2 other = cell + vec2(i % 3 - 1, i / 3 - 1);
+      vec2 middle = other + vec2(surfaceHash(vec3(other, 1.0)), surfaceHash(vec3(other, 2.0)));
+      float gap = distance(q, middle);
+      second = min(second, max(gap, nearest));
+      nearest = min(nearest, gap);
+   }
+   return second - nearest;
+}
+
 float waterFoam(vec3 p)
 {
    float reach = waterReach().y;
@@ -224,13 +245,17 @@ float waterFoam(vec3 p)
       return 0.0;
    }
    float near = 1.0 - gap / reach;
-   // bubbles in clusters: threads of foam round open cells, closing up towards the edge
-   vec3 q = vec3(p.xy / max(0.9 * reach, 1.0e-3), 0.37);
-   vec3 drift = vec3(fbm(1.7 * q), fbm(1.7 * q + 19.0), 0.0) - 0.5;
-   float threads = 1.0 - abs(2.0 * fbm(4.5 * q + 2.6 * drift) - 1.0);
-   float fine = 1.0 - abs(2.0 * fbm(17.0 * q + 4.0 * drift + 7.0) - 1.0);
-   float lace = 0.68 * threads + 0.32 * fine;
-   return smoothstep(0.0, 0.16, lace - mix(1.02, 0.50, sqrt(near))) * smoothstep(0.0, 0.25, near);
+   // thinner in some places than in others
+   near += 0.9 * (fbm(vec3(p.xy / (5.0 * reach), 0.37)) - 0.55) * (1.0 - near);
+   vec2 q = p.xy / (1.5 * reach);
+   q += 0.55 * vec2(noise(vec3(1.9 * q, 3.0)), noise(vec3(1.9 * q, 8.0)));
+   // threads round open cells, closing up into a white rim where the water ends
+   float width = clamp(near, 0.0, 1.0);
+   width *= width;
+   float lace = 1.0 - smoothstep(0.25 * width, 0.55 * width + 0.02, foamCell(q));
+   lace = max(lace, 0.8 * (1.0 - smoothstep(0.2 * width, 0.6 * width + 0.02, foamCell(3.1 * q + 5.0))));
+   lace *= smoothstep(0.05, 0.35, near);
+   return clamp(max(lace, smoothstep(0.86, 0.97, near)), 0.0, 1.0);
 }
 
 vec3 waterSun(vec3 p, vec3 to_sun, out vec3 to_light)
@@ -272,7 +297,7 @@ void wetten(inout Surface s, vec3 p)
    float wet = (splash > 0.0) ? (1.0 - smoothstep(0.55 * edge, max(edge, 1.0e-3), above)) : float(underWater(p));
    // water fills the pores of rough, matte things: they turn darker and deeper in colour
    float pores = smoothstep(0.25, 0.7, s.roughness) * (1.0 - s.metallic) * (1.0 - s.transmission);
-   vec3 soaked = s.color * mix(vec3(0.42), vec3(0.85), s.color);
+   vec3 soaked = s.color * mix(vec3(0.30), vec3(0.62), s.color);
    s.color = mix(s.color, soaked, wet * pores);
    // above the water a film of it shines; below there is no film to shine
    float film = wet * smoothstep(-0.5, 0.5, above / max(waterWaves().x, 0.5)) * float(!underWater(p));
