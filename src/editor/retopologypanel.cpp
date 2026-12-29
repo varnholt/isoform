@@ -169,7 +169,17 @@ void RetopologyPanel::start(EditorContext& context, VolumeSampler& sampler)
    _status.clear();
    _dirty = true;
    const RetopologyOptions options{
-      _method, _segments, _deviation, _step, static_cast<size_t>(_budget), _angle, _passes, _pieces, _pieces && _weld
+      .method = _method,
+      .segments = _segments,
+      .deviation = _deviation,
+      .cell_size = _step,
+      .budget = static_cast<size_t>(_budget),
+      .tolerance = _tolerance,
+      .crease = _angle,
+      .passes = _passes,
+      .separate_pieces = _pieces,
+      .weld_pieces = _pieces && _weld,
+      .combine_materials = _pieces && _combine,
    };
    auto bounds = context.scene_bounds ? context.scene_bounds->boundsOf(_id) : std::nullopt;
    auto prepared = prepareRetopology(doc.scene(), context.library, _id, options, sampler, bounds);
@@ -380,27 +390,60 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
             changed |= ImGui::DragFloat("Local error (mm)", &_deviation, 0.01f, 0.001f, 10.f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
          }
          changed |= ImGui::DragFloat("Cell size (mm)", &_step, 0.01f, 0.02f, 100.f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-         changed |= ImGui::DragInt("Triangle budget", &_budget, 100, 4, 500000, "%d", ImGuiSliderFlags_AlwaysClamp);
+         const bool per_object = quad_remesh && _pieces;
+         // With one mesh per object the budget is optional: without one, the tolerance sizes each object.
+         changed |= ImGui::DragInt(
+            "Triangle budget",
+            &_budget,
+            100,
+            per_object ? 0 : 4,
+            500000,
+            _budget ? "%d" : (per_object ? "None: by tolerance" : "8000"),
+            ImGuiSliderFlags_AlwaysClamp
+         );
+         if (per_object && ImGui::IsItemHovered())
+         {
+            ImGui::SetTooltip("Runtime triangles the whole export shares. 0: each object gets as many as its tolerance asks for.");
+         }
+         if (per_object && !_budget)
+         {
+            changed |= ImGui::SliderFloat("Tolerance", &_tolerance, 0.1f, 3.f, "%.1f %% of each object", ImGuiSliderFlags_AlwaysClamp);
+            if (ImGui::IsItemHovered())
+            {
+               ImGui::SetTooltip(
+                  "How far each object's quads may stray from its surface, as a share of the object's size. Every object "
+                  "gets as many quads as that takes: fewer on flat parts, more on round ones."
+               );
+            }
+         }
          changed |= ImGui::SliderFloat("Crease angle", &_angle, 5, 120, "%.0f deg", ImGuiSliderFlags_AlwaysClamp);
          changed |= ImGui::SliderInt(quad_remesh ? "Smoothing passes" : "Relaxation passes", &_passes, 0, 8);
          if (quad_remesh)
          {
-            changed |= ImGui::Checkbox("Separate pieces", &_pieces);
+            int output = _pieces ? 0 : 1;
+            changed |= ImGui::Combo("Output", &output, "One mesh per object\0One merged mesh\0");
+            _pieces = output == 0;
             if (ImGui::IsItemHovered())
             {
                ImGui::SetTooltip(
-                  "Keeps the parts a group unites (buttons, case, lid) as separate pieces, each with its own quads and "
-                  "material. Cuts still apply; blended parts stay with the part they blend into."
+                  "One mesh per object: every object of the group (case, lid, each button) gets its own mesh and quads, "
+                  "named like the object; shapes blended into each other stay one mesh. Cuts still apply.\n"
+                  "One merged mesh: one skin around everything, as for a print."
                );
             }
             if (_pieces)
             {
+               changed |= ImGui::Checkbox("Combine objects that share a material", &_combine);
+               if (ImGui::IsItemHovered())
+               {
+                  ImGui::SetTooltip("Joins objects that look the same into one mesh: fewer draw calls in a game.");
+               }
                changed |= ImGui::Checkbox("Weld where they touch", &_weld);
                if (ImGui::IsItemHovered())
                {
                   ImGui::SetTooltip(
-                     "Joins pieces that overlap into one closed mesh: each piece keeps its own quads and a narrow strip "
-                     "of quads runs along the seam. Joins that are not simple stay as separate pieces."
+                     "Joins objects that overlap into one closed mesh: each keeps its own quads and a narrow strip "
+                     "of quads runs along the seam. Joins that are not simple stay separate."
                   );
                }
             }
@@ -470,10 +513,17 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
 #endif
             const auto tris = _result.mesh->faces.size() - _result.quads;
             const auto runtime = tris + 2 * _result.quads;
-            ImGui::Text("Quads %zu    Triangles %zu    Runtime %zu / %d", _result.quads, tris, runtime, _budget);
+            if (_budget)
+            {
+               ImGui::Text("Quads %zu    Triangles %zu    Runtime %zu / %d", _result.quads, tris, runtime, _budget);
+            }
+            else
+            {
+               ImGui::Text("Quads %zu    Triangles %zu    Runtime %zu", _result.quads, tris, runtime);
+            }
             if (!_result.pieces.empty())
             {
-               ImGui::TextDisabled("%zu separate pieces", _result.pieces.size());
+               ImGui::TextDisabled("%zu objects", _result.pieces.size());
             }
             else if (!_result.profiles.empty())
             {

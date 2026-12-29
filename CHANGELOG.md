@@ -4,6 +4,34 @@
 
 ### Features
 
+- Retopology and game asset exports now write one mesh per object, named
+  like the scene object (an OBJ object, a glTF node), instead of one merged
+  skin. Shapes blended into each other stay one mesh. One merged mesh is still a choice in the
+  panel (`--merged`, `merged` for agents), and objects that share a material
+  can be combined into one mesh for fewer draw calls (`--combine-materials`).
+  Buttons and feet keep their exact rings at low budgets (eight segments
+  instead of a crushed remesh), and every object gets a floor of quads. An
+  object that cannot be meshed cleanly is named in the error. A thin panel with
+  a window cut into it (a screen frame) keeps a clean ring of quads round the
+  window instead of failing or breaking into slivers.
+
+- Retopology can size each object by a tolerance instead of a triangle budget
+  (budget 0 in the panel, or `--tolerance` without `--budget`): quads are
+  added until the mesh stays within the tolerance of the true surface (default
+  1 % of the object's size), so flat parts get few quads and detailed parts
+  more. Sized this way, thin plates (windows, splitters, fins) are meshed as
+  panes with a clean rim instead of collapsing; turned parts (wheels, pulleys,
+  knobs, bottles) become rings of quads, with round holes drilled along their
+  axis cut in as quads; parts under mirrors, radial symmetry and arrays are
+  meshed once and copied, so every copy is identical; and quad corners settle
+  onto hard edges. The default stays the 8,000 triangle budget shared by the
+  objects, unchanged.
+- A wristwatch example scene with its own camera, lights and exposure for path
+  tracing.
+- Watch parts: Watch Case, Watch Dial, Watch Hand, Watch Strap and Watch Wheel,
+  and the Sunburst relief for brushed metal.
+- Light Panel, a soft box for path traced pictures, in the Create panel's new
+  Lighting category.
 - Ready-made metric parts: socket head, countersunk, button head, pan head and
   thumb screws, hex bolt, set screw, threaded rod, hex, square, lock, flange, cap
   and wing nuts, washer, spring washer, threaded insert for plastic, standoff, dome
@@ -39,11 +67,12 @@
   `validate_scene` lists every colour with its hex code.
 - Tools that overwrite a scene file keep the last 10 versions in a
   `.isoform-history` folder next to it; `undo_scene` (CLI `undo`) puts one back.
-- A textured game asset now holds one mesh per object instead of a single
-  merged mesh, named like the objects in the scene. They share one texture.
 
 ### Fixes
 
+- High quality pictures are drawn in small tiles sized by how long they take,
+  with short rests, so a long render no longer keeps the graphics card so busy
+  that Windows may reset its driver.
 - Exporting a textured game asset with Separate pieces no longer fails with
   "the retopology has no faces".
 - Objects in OBJ files carry their plain scene name ("Hex bolt" instead of

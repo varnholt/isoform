@@ -54,6 +54,7 @@ const char* editoricons::category(const std::string& category)
       {"Organic", ICON_FA_SEEDLING},
       {"Cutters", ICON_FA_SCISSORS},
       {"Print helpers", ICON_FA_PRINT},
+      {"Lighting", ICON_FA_LIGHTBULB},
       {"Showcase", ICON_FA_GAMEPAD},
    };
    const auto it = icons.find(category);

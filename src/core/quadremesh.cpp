@@ -15,6 +15,7 @@
 #include "core/meshmetrics.h"
 
 // The Instant Meshes headers define `cout` as a silent stream; keep them after the standard headers.
+#include <Eigen/Eigenvalues>
 #include "dedge.h"
 #include "extract.h"
 #include "field.h"
@@ -884,6 +885,179 @@ void projectOntoSurface(PolygonMesh& mesh, const DistanceGrid& grid)
    }
 }
 
+struct SurfacePoint
+{
+   glm::vec3 position;
+   glm::vec3 normal;
+};
+
+/// \brief walks a point onto the zero surface along the distance field, at most `limit` away; nothing when the
+/// field is too flat or the surface farther.
+std::optional<SurfacePoint> walkOntoSurface(const DistanceGrid& grid, glm::vec3 start, float limit)
+{
+   glm::vec3 p = start;
+   for (int step = 0; step < 12; ++step)
+   {
+      const auto at = sampleGrid(grid, p);
+      if (!at || (glm::dot(at->gradient, at->gradient) < 1e-8f))
+      {
+         return {};
+      }
+      const float slope = glm::length(at->gradient);
+      p -= at->gradient * (at->value / (slope * slope));
+      if (std::abs(at->value) < grid.cell_size * 0.01f)
+      {
+         break;
+      }
+   }
+   const auto at = sampleGrid(grid, p);
+   if (!at || (glm::length(p - start) > limit) || (std::abs(at->value) > grid.cell_size * 0.05f) ||
+       (glm::dot(at->gradient, at->gradient) < 1e-8f))
+   {
+      return {};
+   }
+   return SurfacePoint{p, glm::normalize(at->gradient)};
+}
+
+/// \brief moves each corner to where the surface around it says it belongs, as dual contouring places its
+/// corners: the surface is sampled across the corner's faces, and the corner goes to the point closest to all
+/// the tangent planes found there. Where the planes all face one way the corner only moves across the surface
+/// to their average height, so a step much smaller than a quad no longer pulls single corners up into spikes.
+/// Where they form two or three distinct directions the corner belongs on a hard edge or the corner between
+/// them; it goes there only when at least two of its neighbours do too, since hard edges run in chains: a lone
+/// corner near an edge its row does not follow would only dent the row. A corner never moves more than a third
+/// of its edges' length, and a move that would squash or turn over one of its faces is not made.
+void settleOnFeatures(PolygonMesh& mesh, const DistanceGrid& grid)
+{
+   const auto corner_count = mesh.positions.size();
+   std::vector<std::vector<uint32_t>> faces_of(corner_count);
+   std::vector<std::set<uint32_t>> neighbours(corner_count);
+   for (uint32_t f = 0; f < mesh.faces.size(); ++f)
+   {
+      const auto& face = mesh.faces[f];
+      const int n = face.cornerCount();
+      for (int k = 0; k < n; ++k)
+      {
+         faces_of[face.corners[k]].push_back(f);
+         neighbours[face.corners[k]].insert(face.corners[(k + 1) % n]);
+         neighbours[face.corners[(k + 1) % n]].insert(face.corners[k]);
+      }
+   }
+   // Directions weaker than this share of the strongest are taken as one surface seen at slightly different
+   // angles, not as a hard edge.
+   constexpr float distinct_direction = 0.1f;
+   struct Move
+   {
+      glm::vec3 across{0.f};     // along the one main direction: onto the surface's average height
+      glm::vec3 onto_edge{0.f};  // along the other distinct directions: onto the hard edge or corner
+      float limit = 0.f;
+      bool on_edge = false;
+   };
+   std::vector<Move> moves(corner_count);
+   for (uint32_t v = 0; v < corner_count; ++v)
+   {
+      if (faces_of[v].empty())
+      {
+         continue;
+      }
+      const glm::vec3 corner = mesh.positions[v];
+      float reach = 0.f;
+      std::vector<glm::vec3> probes{corner};
+      for (auto other : neighbours[v])
+      {
+         probes.push_back(0.5f * (corner + mesh.positions[other]));
+         reach += glm::length(mesh.positions[other] - corner);
+      }
+      reach /= static_cast<float>(std::max<size_t>(neighbours[v].size(), 1));
+      for (auto f : faces_of[v])
+      {
+         const auto& face = mesh.faces[f];
+         glm::vec3 centre(0.f);
+         for (int k = 0; k < face.cornerCount(); ++k)
+         {
+            centre += mesh.positions[face.corners[k]];
+         }
+         probes.push_back(centre / static_cast<float>(face.cornerCount()));
+      }
+      Eigen::Matrix3f planes = Eigen::Matrix3f::Zero();
+      Eigen::Vector3f heights = Eigen::Vector3f::Zero();
+      int found = 0;
+      for (const auto& probe : probes)
+      {
+         const auto point = walkOntoSurface(grid, probe, reach * 0.5f);
+         if (!point)
+         {
+            continue;
+         }
+         const Eigen::Vector3f n(point->normal.x, point->normal.y, point->normal.z);
+         const Eigen::Vector3f p(point->position.x, point->position.y, point->position.z);
+         planes += n * n.transpose();
+         heights += n * n.dot(p);
+         ++found;
+      }
+      if (found < 3)
+      {
+         continue;
+      }
+      const Eigen::Vector3f c(corner.x, corner.y, corner.z);
+      const Eigen::SelfAdjointEigenSolver<Eigen::Matrix3f> solver(planes);
+      const Eigen::Vector3f values = solver.eigenvalues();
+      const Eigen::Matrix3f vectors = solver.eigenvectors();
+      const Eigen::Vector3f off = heights - planes * c;
+      auto& move = moves[v];
+      move.limit = reach / 3;
+      for (int i = 0; i < 3; ++i)
+      {
+         if (values(i) <= distinct_direction * values(2))
+         {
+            continue;
+         }
+         const Eigen::Vector3f part = vectors.col(i) * (vectors.col(i).dot(off) / values(i));
+         if (i == 2)
+         {
+            move.across = glm::vec3(part.x(), part.y(), part.z());
+         }
+         else
+         {
+            move.onto_edge += glm::vec3(part.x(), part.y(), part.z());
+            move.on_edge = true;
+         }
+      }
+   }
+   for (uint32_t v = 0; v < corner_count; ++v)
+   {
+      const auto& move = moves[v];
+      if (move.limit <= 0.f)
+      {
+         continue;
+      }
+      const auto chained = std::ranges::count_if(neighbours[v], [&](uint32_t other) { return moves[other].on_edge; });
+      glm::vec3 step = move.across + ((move.on_edge && (chained >= 2)) ? move.onto_edge : glm::vec3(0.f));
+      const float length = glm::length(step);
+      if (length > move.limit)
+      {
+         step *= move.limit / length;
+      }
+      const glm::vec3 corner = mesh.positions[v];
+      std::vector<std::array<glm::vec3, 2>> before;
+      for (auto f : faces_of[v])
+      {
+         before.push_back(halfNormals(mesh.positions, mesh.faces[f]));
+      }
+      mesh.positions[v] = corner + step;
+      for (size_t i = 0; i < faces_of[v].size(); ++i)
+      {
+         const auto& face = mesh.faces[faces_of[v][i]];
+         const auto after = halfNormals(mesh.positions, face);
+         if ((glm::dot(after[0], before[i][0]) <= 0.f) || (glm::dot(after[1], before[i][1]) <= 0.f) || !isWellShaped(mesh.positions, face))
+         {
+            mesh.positions[v] = corner;
+            break;
+         }
+      }
+   }
+}
+
 /// \brief returns true if the mesh is closed, consistently wound and every face has a usable shape, as the OBJ
 /// export and the runtime triangulation need.
 bool isClosedSurface(const PolygonMesh& mesh)
@@ -931,6 +1105,10 @@ remeshOnce(const Mesh& surface, const DistanceGrid& grid, const QuadRemeshSettin
    for (int repair = 0;; ++repair)
    {
       projectOntoSurface(mesh, grid);
+      if (settings.settle)
+      {
+         settleOnFeatures(mesh, grid);
+      }
       std::vector<uint32_t> trouble;
       findTroubleCorners(mesh.positions, mesh.faces, trouble);
       if (trouble.empty() && isClosedSurface(mesh))
@@ -960,6 +1138,61 @@ bool isWellShaped(const std::vector<glm::vec3>& positions, const PolygonFace& fa
    const auto across = glm::cross(p[c[2]] - p[c[0]], p[c[3]] - p[c[1]]);
    return (triangleQuality(p[c[0]], p[c[1]], p[c[2]]) > minimum_quality) &&
           (!face.quad() || (triangleQuality(p[c[0]], p[c[2]], p[c[3]]) > minimum_quality)) && (glm::dot(across, across) > 0.f);
+}
+
+PolygonMesh splitIntoQuads(const PolygonMesh& mesh, const DistanceGrid& grid)
+{
+   PolygonMesh split;
+   split.positions = mesh.positions;
+   std::unordered_map<uint64_t, uint32_t> middles;
+   auto middle = [&](uint32_t a, uint32_t b)
+   {
+      const uint64_t key = (static_cast<uint64_t>(std::min(a, b)) << 32) | std::max(a, b);
+      const auto [found, added] = middles.try_emplace(key, static_cast<uint32_t>(split.positions.size()));
+      if (added)
+      {
+         split.positions.push_back(0.5f * (mesh.positions[a] + mesh.positions[b]));
+      }
+      return found->second;
+   };
+   for (const auto& face : mesh.faces)
+   {
+      const int n = face.cornerCount();
+      glm::vec3 centre(0.f);
+      for (int k = 0; k < n; ++k)
+      {
+         centre += mesh.positions[face.corners[k]];
+      }
+      const auto inner = static_cast<uint32_t>(split.positions.size());
+      split.positions.push_back(centre / static_cast<float>(n));
+      for (int k = 0; k < n; ++k)
+      {
+         const auto corner = face.corners[k];
+         const auto next = face.corners[(k + 1) % n];
+         const auto previous = face.corners[(k + n - 1) % n];
+         PolygonFace quad;
+         quad.corners = {corner, middle(corner, next), inner, middle(previous, corner)};
+         split.faces.push_back(quad);
+      }
+   }
+   // The new corners lie on the old flat faces; a few steps along the distance field bring them onto the surface.
+   // Each step goes at most a quarter of a cell; a corner that would turn a face over stays where it is.
+   for (int step = 0; step < 8; ++step)
+   {
+      for (auto& p : split.positions)
+      {
+         const auto at = sampleGrid(grid, p);
+         if (!at || (glm::dot(at->gradient, at->gradient) < 1e-8f))
+         {
+            continue;
+         }
+         const glm::vec3 move = -at->value * at->gradient / glm::dot(at->gradient, at->gradient);
+         const float length = glm::length(move);
+         p += length > grid.cell_size / 4 ? move * (grid.cell_size / 4 / length) : move;
+      }
+   }
+   projectOntoSurface(split, grid);
+   return split;
 }
 
 std::expected<PolygonMesh, std::string>

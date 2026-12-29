@@ -29,6 +29,8 @@ float sdf(vec3 p)
   and how long the row through it is (see `shaders/surface.glsl`). Sphere, Ellipsoid, Capsule, Cup and Skeleton do;
   a Skeleton's parts are its chains of balls (see `src/core/skeletonsurface.h`).
   A modifier may define `SurfaceCoordinates coordinates(vec3 p, SurfaceCoordinates shape)` to change them (Surface Map).
+- A primitive that defines `vec3 lamp(...)` and `float lampArea(...)` is a lamp when its material glows: path traced
+  pictures aim for its glowing face directly, which keeps soft light free of grain (see `library/primitives/light_panel.glsl`).
 - Modifiers define `vec3 warp(vec3 p)` (change the point before the shape is evaluated) and/or
   `float adjust(float d, vec3 p)` (change the distance afterwards). They work in the object's own space;
   `@space parent` makes one work in the parent's space instead, before the object is moved and turned
