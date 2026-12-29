@@ -78,8 +78,8 @@ private:
    /// circular array: they are measured in 3D.
    struct Drill
    {
-      const SceneObject* group = nullptr;  //!< the cut object: a group, or the cylinder itself
-      glm::mat4 from_lead{1.f};            //!< the lead's space to the group's space
+      const SceneObject* group = nullptr;    //!< the cut object: a group, or the cylinder itself
+      glm::mat4 from_lead{1.f};              //!< the lead's space to the group's space
       const NodeInstance* repeat = nullptr;  //!< the group's radial symmetry or circular array, if any
       struct Cylinder
       {

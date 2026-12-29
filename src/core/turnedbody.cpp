@@ -404,8 +404,7 @@ std::optional<TurnedBody> TurnedBody::of(const Scene& scene, const std::vector<i
       return std::nullopt;
    }
    const auto* lead = scene.find(objects.front());
-   if (!lead || (lead->kind != SceneObject::Kind::Shape) || hasEnabledModifier(*lead) ||
-       !turnedPrimitive(lead->shape, glm::vec2(0.f)))
+   if (!lead || (lead->kind != SceneObject::Kind::Shape) || hasEnabledModifier(*lead) || !turnedPrimitive(lead->shape, glm::vec2(0.f)))
    {
       return std::nullopt;
    }
@@ -519,7 +518,10 @@ std::optional<TurnedBody> TurnedBody::of(const Scene& scene, const std::vector<i
                continue;  // a hole beside the part (bolt pockets of the hub next to the rim) cuts nothing of it
             }
             body._holes.push_back(
-               {glm::vec2(low), valueOf(cylinder.shape->shape, 0) * cylinder.scale / lead_scale, std::min(low.z, high.z), std::max(low.z, high.z)}
+               {glm::vec2(low),
+                valueOf(cylinder.shape->shape, 0) * cylinder.scale / lead_scale,
+                std::min(low.z, high.z),
+                std::max(low.z, high.z)}
             );
          }
       }
@@ -602,7 +604,9 @@ TurnedBody::Outline TurnedBody::outline(glm::vec2 low, glm::vec2 high, float cel
    const auto normal = [&](glm::vec2 p)
    {
       const float h = 0.05f * cell;
-      const glm::vec2 gradient(field(p + glm::vec2(h, 0)) - field(p - glm::vec2(h, 0)), field(p + glm::vec2(0, h)) - field(p - glm::vec2(0, h)));
+      const glm::vec2 gradient(
+         field(p + glm::vec2(h, 0)) - field(p - glm::vec2(h, 0)), field(p + glm::vec2(0, h)) - field(p - glm::vec2(0, h))
+      );
       const float length = glm::length(gradient);
       return (length > 0) ? gradient / length : glm::vec2(0.f);
    };
@@ -612,7 +616,8 @@ TurnedBody::Outline TurnedBody::outline(glm::vec2 low, glm::vec2 high, float cel
       {
          return found->second;
       }
-      const std::array<std::pair<glm::ivec2, glm::ivec2>, 4> sides{{{{0, 0}, {1, 0}}, {{1, 0}, {1, 1}}, {{1, 1}, {0, 1}}, {{0, 1}, {0, 0}}}};
+      const std::array<std::pair<glm::ivec2, glm::ivec2>, 4> sides{{{{0, 0}, {1, 0}}, {{1, 0}, {1, 1}}, {{1, 1}, {0, 1}}, {{0, 1}, {0, 0}}}
+      };
       glm::mat2 fit(0.f);
       glm::vec2 target(0.f), middle(0.f);
       int count = 0;

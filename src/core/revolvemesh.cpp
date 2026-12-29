@@ -745,10 +745,10 @@ constexpr float flatness = 2.5e-3f;
 struct HolePlan
 {
    DrilledHole hole;
-   float distance = 0;    //!< of the middle from the axis
-   float angle = 0;       //!< of the middle round the axis
-   int steps = 1;         //!< segments from the middle to each side of its block
-   float half_width = 0;  //!< of its block from the axis outwards
+   float distance = 0;          //!< of the middle from the axis
+   float angle = 0;             //!< of the middle round the axis
+   int steps = 1;               //!< segments from the middle to each side of its block
+   float half_width = 0;        //!< of its block from the axis outwards
    std::vector<float> heights;  //!< of the flat faces it passes
 };
 
@@ -784,7 +784,8 @@ planHoles(const std::vector<DrilledHole>& holes, const std::vector<std::vector<P
                continue;
             }
             plan.heights.push_back(a.y);
-            plan.half_width = std::min(plan.half_width, 0.8f * std::min(plan.distance - std::min(a.x, b.x), std::max(a.x, b.x) - plan.distance));
+            plan.half_width =
+               std::min(plan.half_width, 0.8f * std::min(plan.distance - std::min(a.x, b.x), std::max(a.x, b.x) - plan.distance));
          }
       }
       if ((plan.heights.empty()) || (plan.heights.size() > 2))
@@ -999,8 +1000,9 @@ std::expected<void, std::string> cutHoles(PolygonMesh& mesh, const std::vector<H
       else
       {
          // a pocket: its floor is at the end of the hole away from the face
-         const float floor = (std::abs(plan.heights.front() - plan.hole.high) < std::abs(plan.heights.front() - plan.hole.low)) ? plan.hole.low
-                                                                                                                         : plan.hole.high;
+         const float floor = (std::abs(plan.heights.front() - plan.hole.high) < std::abs(plan.heights.front() - plan.hole.low))
+                                ? plan.hole.low
+                                : plan.hole.high;
          Builder cap{corners, {}};
          const auto rim = cap.ring({plan.hole.radius, floor});
          cap.cap(rim, {plan.hole.radius, floor}, floor, false);
@@ -1008,7 +1010,9 @@ std::expected<void, std::string> cutHoles(PolygonMesh& mesh, const std::vector<H
          const auto offset = static_cast<uint32_t>(mesh.positions.size());
          for (const auto p : cap.mesh.positions)
          {
-            mesh.positions.emplace_back(centre + glm::vec2(p.x * std::cos(rotate) - p.y * std::sin(rotate), p.x * std::sin(rotate) + p.y * std::cos(rotate)), p.z);
+            mesh.positions.emplace_back(
+               centre + glm::vec2(p.x * std::cos(rotate) - p.y * std::sin(rotate), p.x * std::sin(rotate) + p.y * std::cos(rotate)), p.z
+            );
          }
          for (const auto id : rim)
          {
@@ -1063,7 +1067,8 @@ std::optional<int> segmentsForHoles(const std::vector<DrilledHole>& holes, int s
       const float step = tau / static_cast<float>(count);
       const auto onCorner = [&](const DrilledHole& hole)
       {
-         const float turns = angleBetween(std::atan2(holes.front().centre.y, holes.front().centre.x), std::atan2(hole.centre.y, hole.centre.x)) / step;
+         const float turns =
+            angleBetween(std::atan2(holes.front().centre.y, holes.front().centre.x), std::atan2(hole.centre.y, hole.centre.x)) / step;
          return std::abs(turns - std::round(turns)) < 1e-3f;
       };
       if (std::ranges::all_of(holes, onCorner))

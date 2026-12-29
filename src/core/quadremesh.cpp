@@ -15,13 +15,13 @@
 #include "core/meshmetrics.h"
 
 // The Instant Meshes headers define `cout` as a silent stream; keep them after the standard headers.
+#include <Eigen/Eigenvalues>
 #include "dedge.h"
 #include "extract.h"
 #include "field.h"
 #include "meshstats.h"
 #include "normal.h"
 #include "subdivide.h"
-#include <Eigen/Eigenvalues>
 
 namespace
 {
@@ -948,7 +948,7 @@ void settleOnFeatures(PolygonMesh& mesh, const DistanceGrid& grid)
    constexpr float distinct_direction = 0.1f;
    struct Move
    {
-      glm::vec3 across{0.f};   // along the one main direction: onto the surface's average height
+      glm::vec3 across{0.f};     // along the one main direction: onto the surface's average height
       glm::vec3 onto_edge{0.f};  // along the other distinct directions: onto the hard edge or corner
       float limit = 0.f;
       bool on_edge = false;

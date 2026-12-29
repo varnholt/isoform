@@ -84,7 +84,8 @@ void joinClose(PolygonMesh& mesh, float limit)
 {
    std::vector<uint32_t> parent(mesh.positions.size());
    std::iota(parent.begin(), parent.end(), 0u);
-   auto key = [&](glm::ivec3 c) { return (static_cast<int64_t>(c.x) * 73856093) ^ (static_cast<int64_t>(c.y) * 19349663) ^ (static_cast<int64_t>(c.z) * 83492791); };
+   auto key = [&](glm::ivec3 c)
+   { return (static_cast<int64_t>(c.x) * 73856093) ^ (static_cast<int64_t>(c.y) * 19349663) ^ (static_cast<int64_t>(c.z) * 83492791); };
    std::unordered_multimap<int64_t, uint32_t> buckets;
    for (uint32_t v = 0; v < mesh.positions.size(); ++v)
    {
@@ -254,7 +255,9 @@ std::vector<std::pair<DistanceGrid, double>> splitPlates(const DistanceGrid& gri
    const glm::ivec3 steps[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
    auto cellOf = [&](size_t i)
    {
-      return glm::ivec3(static_cast<int>(i % size.x), static_cast<int>((i / size.x) % size.y), static_cast<int>(i / (static_cast<size_t>(size.x) * size.y)));
+      return glm::ivec3(
+         static_cast<int>(i % size.x), static_cast<int>((i / size.x) % size.y), static_cast<int>(i / (static_cast<size_t>(size.x) * size.y))
+      );
    };
    // the inside of each plate, as connected samples below zero
    constexpr int none = -1;
@@ -414,7 +417,8 @@ onePlate(const DistanceGrid& grid, double thickness, double quad, const QuadReme
    }
    joinClose(*mesh, static_cast<float>(std::min(thickness / 3, quad / 10)));
    settle(*mesh, grid);
-   if (!mesh->triangulate().isWatertight() || !std::ranges::all_of(mesh->faces, [&](const auto& face) { return isWellShaped(mesh->positions, face); }))
+   if (!mesh->triangulate().isWatertight() ||
+       !std::ranges::all_of(mesh->faces, [&](const auto& face) { return isWellShaped(mesh->positions, face); }))
    {
       return std::unexpected("The plate's rim did not close.");
    }
