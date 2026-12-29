@@ -3,6 +3,7 @@
 
 #include "cli/animationcommands.h"
 #include "cli/curvetubecommand.h"
+#include "cli/partscommand.h"
 #include "cli/repeatcommand.h"
 #include "cli/shadowboxcommand.h"
 #include "core/printcheck.h"
@@ -112,6 +113,8 @@ struct Arguments
    CurveTubeRequest curve_tube;                                    //!< curve-tube only
    RepeatRequest repeat;                                           //!< repeat-along only
    KeyRequest key;
+   PartListRequest part_list;      //!< parts only
+   AddPartRequest add_part;        //!< add-part only
    SurfaceMapRequest surface_map;  //!< surface-map only
    DecalRequest decal;             //!< decal only
    ShadertoyCamera camera;

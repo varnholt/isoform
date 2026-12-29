@@ -1,6 +1,7 @@
 // @node bolt
 // @name Bolt
 // @category Mechanical
+// @replaced_by hex_bolt
 // @param size float scalar 6 min=2 max=20 label="Size (M)"
 // @param shaft_length float length 20 min=1 label="Shaft length"
 // @param socket_head bool scalar 0 label="Socket cap head (off: hex head)"

@@ -26,7 +26,9 @@
 ///   ISOFORM_SNAPSHOT_PANEL=<panel>[:<scroll>] brings a panel to the front (create, materials, scene, modify)
 ///                                      and scrolls it, 0 at the top and 1 at the bottom
 ///   ISOFORM_SNAPSHOT_INPUT=<f,x,y,b;...> raw mouse from frame f on: x, y in window pixels, buttons left=1,
-///                                      middle=4, 8 holds Alt (Alt+middle orbits)
+///                                      middle=4, 8 holds Alt (Alt+middle orbits), 16 holds Ctrl; an optional fifth
+///                                      number turns the wheel once in frame f
+///   ISOFORM_SNAPSHOT_TEXT=<f>:<text>   types this text in frame f, into the field clicked before
 ///   ISOFORM_SNAPSHOT_FRAME_TIMES=<file> writes how long each frame took, in ms, one per line; the first one
 ///                                      includes opening the scene. The .stages.csv sidecar records CPU time in ms
 ///                                      for native builds, draws, bounds, swaps and picks per frame.
@@ -70,7 +72,7 @@ public:
    /// Collect a blocking GPU wait only in synchronized snapshot traces.
    void waitForGpu(FrameStage stage) const;
 
-   // ISOFORM_SNAPSHOT_INPUT entries are frame,x,y,buttons separated by semicolons (left=1, middle=4, 8 holds Alt).
+   // ISOFORM_SNAPSHOT_INPUT entries are frame,x,y,buttons separated by semicolons (left=1, middle=4, 8 holds Alt, 16 holds Ctrl).
    void replayInput() const;
 
    /// \brief counts a finished frame; saves the picture when it is time: after the asked-for number of frames, and
@@ -94,8 +96,11 @@ private:
       float x;
       float y;
       int buttons;
+      float wheel;
    };
    std::vector<Input> _input;
+   int _text_frame = -1;
+   std::string _text;
    int _frames = 0;
    std::filesystem::path _frame_times_path;
    std::vector<float> _frame_times_ms;

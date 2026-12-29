@@ -10,9 +10,11 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/creationsteps.h"
+#include "core/partobject.h"
 #include "core/surfaceframe.h"
 #include "core/units.h"
 #include "editor/autoskeletoncommand.h"
@@ -754,6 +756,12 @@ int createObject(EditorContext& context, const NodeType& type, BooleanMode mode,
 {
    const int id = scenecommands::createShape(context.document, context.library, type, mode, world_position);
    SceneObject* object = context.document.scene().find(id);
+   const auto values = std::exchange(context.create_values, {});
+   if ((object != nullptr) && !type.tags.empty())
+   {
+      dressPart(*object, context.library, values);
+      context.document.touch();
+   }
    if ((object == nullptr) || (type.kind != NodeKind::Profile))
    {
       return id;

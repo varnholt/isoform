@@ -131,6 +131,7 @@ void Settings::load(const std::filesystem::path& path)
    matcap = json.value("matcap", matcap);
    matcap = isMatcap(matcap) ? matcap : std::string(matcaps().front().name);
    matcap_tint = json.value("matcap_tint", matcap_tint);
+   part_picture_size = std::clamp(json.value("part_picture_size", part_picture_size), smallest_part_picture, largest_part_picture);
    cost_display = json.value("cost_display", cost_display);
    surface_check_display = json.value("surface_check_display", surface_check_display);
    surface_check_mm = std::max(json.value("surface_check_mm", surface_check_mm), 0.0f);
@@ -143,6 +144,17 @@ void Settings::load(const std::filesystem::path& path)
    window_width = json.value("window_width", window_width);
    window_height = json.value("window_height", window_height);
    window_maximized = json.value("window_maximized", window_maximized);
+   for (const auto& [name, list] : {std::pair{"favourite_parts", &favourite_parts}, {"recent_parts", &recent_parts}})
+   {
+      list->clear();
+      for (const auto& entry : json.value(name, nlohmann::json::array()))
+      {
+         if (entry.is_string())
+         {
+            list->push_back(entry.get<std::string>());
+         }
+      }
+   }
    recent_files.clear();
    if (json.contains("recent_files") && json["recent_files"].is_array())
    {
@@ -173,6 +185,7 @@ void Settings::save(const std::filesystem::path& path) const
    json["matcap_display"] = matcap_display;
    json["matcap"] = matcap;
    json["matcap_tint"] = matcap_tint;
+   json["part_picture_size"] = part_picture_size;
    json["cost_display"] = cost_display;
    json["surface_check_display"] = surface_check_display;
    json["surface_check_mm"] = surface_check_mm;
@@ -187,6 +200,8 @@ void Settings::save(const std::filesystem::path& path) const
    json["window_width"] = window_width;
    json["window_height"] = window_height;
    json["window_maximized"] = window_maximized;
+   json["favourite_parts"] = favourite_parts;
+   json["recent_parts"] = recent_parts;
    json["recent_files"] = nlohmann::json::array();
    for (const auto& recent : recent_files)
    {

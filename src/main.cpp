@@ -163,6 +163,8 @@ int main(int argc, char** argv)
 #endif
    Settings& settings = editor.settings();
    glfwWindowHint(GLFW_MAXIMIZED, (settings.window_maximized && !snapshot.isActive()) ? GLFW_TRUE : GLFW_FALSE);
+   // a scripted run must not cover what the person at the screen is doing
+   glfwWindowHint(GLFW_VISIBLE, snapshot.isActive() ? GLFW_FALSE : GLFW_TRUE);
    GLFWwindow* window = glfwCreateWindow(settings.window_width, settings.window_height, "Isoform", nullptr, nullptr);
    if (window == nullptr)
    {

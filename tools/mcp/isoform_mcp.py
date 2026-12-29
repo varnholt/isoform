@@ -312,6 +312,47 @@ def sculpt_part(
 
 
 @server.tool()
+def find_parts(search: str = "", group: str = "") -> dict:
+    """Finds ready-made hard-surface parts (screws, bolts, nuts, washers, ...) to add with add_part.
+
+    search: words that must all fit the part's name, tags or group, or name a size: "allen m6", "nut", "washer".
+    Empty lists every part. group: only this group; the answer lists the groups. Each part has its id, tags and
+    parameters with defaults and choices; "asked_for" repeats the size named in the search. Prefer a part over
+    building a screw or nut from primitives: it has real metric sizes and exports as a clean quad mesh.
+    """
+    _, result = run_cli("parts", *search.split(), *(["--group", group] if group else []))
+    return result
+
+
+@server.tool()
+def add_part(
+    part: str,
+    out_path: str,
+    scene_path: str = "",
+    settings: dict[str, str | float | bool] | None = None,
+    at: str = "",
+    rotation: str = "",
+    name: str = "",
+) -> dict:
+    """Adds a ready-made part from find_parts to a scene and saves it to out_path.
+
+    settings: parameters by name, e.g. {"size": "M6", "shaft_length": 16, "threaded": true}. at: "x,y,z" in mm,
+    rotation: "x,y,z" in degrees. Screws have their pivot where the head seats (countersunk: its flush top face) and
+    point down -Z; nuts and washers stand on their pivot. scene_path: add to this scene; empty starts a new one.
+    Returns the new object's id and name.
+    """
+    arguments = ["add-part"] + ([scene_path] if scene_path else []) + ["--type", part, "--out", out_path]
+    for parameter, value in (settings or {}).items():
+        text = ("on" if value else "off") if isinstance(value, bool) else str(value)
+        arguments += ["--set", f"{parameter}={text}"]
+    for option, value in (("--at", at), ("--rotation", rotation), ("--name", name)):
+        if value:
+            arguments += [option, value]
+    _, result = run_cli(*arguments)
+    return result
+
+
+@server.tool()
 def add_shadowbox(out_path: str, front: str = "", side: str = "", top: str = "", scene_path: str = "", at: str = "") -> dict:
     """Adds a ShadowBox (as in ZBrush): the shape whose front, side and top silhouettes are the given outlines.
 

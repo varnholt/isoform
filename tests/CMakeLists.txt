@@ -65,6 +65,13 @@ add_test(
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cli_agent_surface_tools -P
         ${CMAKE_CURRENT_SOURCE_DIR}/cli_agent_tools.cmake)
 
+# Searches the ready-made parts and adds one to a scene.
+add_test(
+    NAME cli_parts
+    COMMAND
+        ${CMAKE_COMMAND} -DCLI=$<TARGET_FILE:isoform_cli>
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cli_parts -P ${CMAKE_CURRENT_SOURCE_DIR}/cli_parts.cmake)
+
 # Writes colours as in a colour picker and changes a scene twice, then takes both changes back;
 # fails when a hex colour is read as another colour or a change cannot be undone.
 add_test(
