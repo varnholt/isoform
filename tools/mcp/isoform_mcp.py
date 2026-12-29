@@ -313,11 +313,11 @@ def sculpt_part(
 
 @server.tool()
 def find_parts(search: str = "", group: str = "") -> dict:
-    """Finds ready-made hard-surface parts (screws, bolts, nuts, washers, ...) to add with add_part.
+    """Finds ready-made hard-surface parts (screws, bolts, nuts, washers, holes for them, ...) to add with add_part.
 
     search: words that must all fit the part's name, tags or group, or name a size: "allen m6", "nut", "washer".
     Empty lists every part. group: only this group; the answer lists the groups. Each part has its id, tags and
-    parameters with defaults and choices; "asked_for" repeats the size named in the search. Prefer a part over
+    parameters with defaults and choices; "asked_for" repeats the size named in the search. "cuts" marks holes: they are subtracted. Prefer a part over
     building a screw or nut from primitives: it has real metric sizes and exports as a clean quad mesh.
     """
     _, result = run_cli("parts", *search.split(), *(["--group", group] if group else []))
@@ -333,19 +333,22 @@ def add_part(
     at: str = "",
     rotation: str = "",
     name: str = "",
+    after: str = "",
 ) -> dict:
     """Adds a ready-made part from find_parts to a scene and saves it to out_path.
 
     settings: parameters by name, e.g. {"size": "M6", "shaft_length": 16, "threaded": true}. at: "x,y,z" in mm,
     rotation: "x,y,z" in degrees. Screws have their pivot where the head seats (countersunk: its flush top face) and
-    point down -Z; nuts and washers stand on their pivot. scene_path: add to this scene; empty starts a new one.
+    point down -Z; nuts and washers stand on their pivot.
+    Holes start at their pivot in the surface and point down -Z; a screw at the same place fits in. A hole cuts every
+    shape above it in the same group, so add it right after the object to drill: after is the id of that object. scene_path: add to this scene; empty starts a new one.
     Returns the new object's id and name.
     """
     arguments = ["add-part"] + ([scene_path] if scene_path else []) + ["--type", part, "--out", out_path]
     for parameter, value in (settings or {}).items():
         text = ("on" if value else "off") if isinstance(value, bool) else str(value)
         arguments += ["--set", f"{parameter}={text}"]
-    for option, value in (("--at", at), ("--rotation", rotation), ("--name", name)):
+    for option, value in (("--at", at), ("--rotation", rotation), ("--name", name), ("--after", after)):
         if value:
             arguments += [option, value]
     _, result = run_cli(*arguments)

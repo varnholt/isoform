@@ -21,6 +21,9 @@
   hex bolt, set screw, threaded rod, hex nut, lock nut, flange nut, cap nut
   and washer, from M2 to M12 with real ISO and DIN sizes. Threads are real or
   plain, with a clearance for printing. They export as clean quad meshes.
+- Matching holes: clearance, counterbore, countersunk and tapped hole, nut trap,
+  slotted hole and keyhole, sized after ISO 273 and DIN 974 so the screws of the
+  same size fit. Adding one cuts the selected object.
 - A Library panel shows the parts as pictures, with a search field, groups,
   favourites, recently used parts and a slider for the picture size. Click a part or drag it into the scene.
   The old Bolt and Hex Nut left the menus; scenes that use them still load.
