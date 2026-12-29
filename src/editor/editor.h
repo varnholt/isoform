@@ -94,6 +94,9 @@ private:
    };
 
    void drawDockspace();
+
+   /// \brief brings every gear train back in mesh after an edit; does nothing while the scene stays as it is.
+   void settleGears();
    void drawExtensionPanels();
    void saveAppearanceIfChanged();
    void handleToolShortcuts();
@@ -117,6 +120,7 @@ private:
    Appearance _saved_appearance;  //!< as last written to the settings file
    NodeLibrary _library;
    Document _document;
+   int _settled_revision = -1;  //!< the document revision whose gear trains are known to be in mesh
    CommandQueue _commands;
    LogWindow _log;
    EditorExtensions _extensions;

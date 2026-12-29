@@ -155,7 +155,8 @@ const char* const usage_text = R"(usage:
   isoform_cli drive <scene> --part <id> --by <id> [--as mesh|axle] [--angle <deg>] [--offset <mm>] [--flip] [--out <scene>]
       [--json]; or drive <scene> --part <id> --free
     Lets one object turn another. mesh puts a gear's teeth into the driver's teeth: right distance, same module, ratio by
-    the tooth counts, --angle round the driver. axle fixes anything (a gear, a hand, a group) to the driver's axle. The
+    the tooth counts, --angle round the driver. axle fixes anything (a gear, a hand, a group) to the driver's axle;
+    --angle is where it points while the first wheel is at turn 0. The
     relation stays in the scene, so changing a tooth count moves and turns the whole train. Without --angle or --offset
     the part goes to the nearest place from where it stands. Animate it with key --target turn on the first wheel.
   isoform_cli sky <scene> [--out <scene>] [--sky on|off] [--sun turn,height] [--sky-brightness <n>] [--sky-haze <0..1>]

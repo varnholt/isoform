@@ -100,20 +100,20 @@ std::optional<GearPair> gearPair(const SceneObject& driver, const SceneObject& d
    return (first && second) ? std::optional(GearPair{*first, *second}) : std::nullopt;
 }
 
-/// \brief how the driven object turns when its driver turns; the driver's own turn counts as the root.
-geartrain::TurnLaw lawOf(const SceneObject& driver, const SceneObject& driven, const NodeLibrary& library)
+/// \brief how a driven object turns, from how its driver turns.
+geartrain::TurnLaw lawBehind(const geartrain::TurnLaw& driver_law, const SceneObject& driver, const SceneObject& driven, const NodeLibrary& library)
 {
    const Drive& drive = driven.drive;
-   geartrain::TurnLaw law{driver.id, 1.0, 0.0};
-   if (drive.kind == DriveKind::Mesh)
+   // on an axle the angle is the one the object shows while the first wheel stands at 0, so hands can be set; where the
+   // teeth of the wheels in between happened to fall in place does not turn it
+   geartrain::TurnLaw law{driver_law.root_id, driver_law.ratio, 0.0};
+   if (const auto gears = gearPair(driver, driven, library); gears && (drive.kind == DriveKind::Mesh))
    {
-      const auto gears = gearPair(driver, driven, library);
-      const double driver_teeth = gears ? gears->driver.teeth : 1;
-      const double driven_teeth = gears ? gears->driven.teeth : 1;
+      const double ratio = -static_cast<double>(gears->driver.teeth) / gears->driven.teeth;
       const double angle = drive.angle_degrees;
-      law.ratio = -driver_teeth / driven_teeth;
+      law.ratio = ratio * driver_law.ratio;
       // where a tooth of the driver points at the driven gear, a gap of the driven gear has to look back at it
-      law.offset_degrees = angle + half_turn - half_turn / driven_teeth + angle * driver_teeth / driven_teeth;
+      law.offset_degrees = angle + half_turn - half_turn / gears->driven.teeth + ratio * (driver_law.offset_degrees - angle);
    }
    if (drive.flipped)
    {
@@ -181,9 +181,15 @@ bool correct(glm::vec3& value, const glm::vec3& wanted, float tolerance)
    return true;
 }
 
-bool turnTo(SceneObject& object, const geartrain::TurnLaw& law, float driver_turn)
+/// \brief turns a driven object as the first wheel of its train stands now.
+bool turnWithTrain(const Scene& scene, const NodeLibrary& library, SceneObject& object)
 {
-   const auto turn = static_cast<float>(law.offset_degrees + law.ratio * driver_turn);
+   const auto law = geartrain::turnLaw(scene, library, object.id);
+   if (!law)
+   {
+      return false;
+   }
+   const auto turn = static_cast<float>(law->offset_degrees + law->ratio * scene.find(law->root_id)->transform.turn_degrees);
    const bool changed = std::abs(object.transform.turn_degrees - turn) > same_degrees;
    object.transform.turn_degrees = turn;
    return changed;
@@ -229,7 +235,7 @@ bool place(Scene& scene, const NodeLibrary& library, const SceneObject& driver, 
       transform.rotation_degrees = Transform::fromMatrix(glm::mat4(glm::transpose(unitAxes(parent)) * seat.axes)).rotation_degrees;
       changed = true;
    }
-   return turnTo(driven, lawOf(driver, driven, library), driver.transform.turn_degrees) || changed;
+   return turnWithTrain(scene, library, driven) || changed;
 }
 
 template <typename Object>
@@ -432,7 +438,7 @@ void turnDriven(Scene& scene, const NodeLibrary& library)
 {
    inDriveOrder(
       scene,
-      [&](SceneObject& driver, SceneObject& driven) { turnTo(driven, lawOf(driver, driven, library), driver.transform.turn_degrees); },
+      [&](SceneObject&, SceneObject& driven) { turnWithTrain(scene, library, driven); },
       [](SceneObject&) {}
    );
 }
@@ -453,14 +459,8 @@ std::optional<TurnLaw> turnLaw(const Scene& scene, const NodeLibrary& library, i
    {
       return std::nullopt;
    }
-   TurnLaw law{id, 1.0, 0.0};
-   while (driven->drive.kind != DriveKind::None)
-   {
-      const SceneObject* driver = scene.find(driven->drive.driver_id);
-      const TurnLaw step = lawOf(*driver, *driven, library);
-      law = {driver->id, law.ratio * step.ratio, law.offset_degrees + law.ratio * step.offset_degrees};
-      driven = driver;
-   }
-   return law;
+   const SceneObject& driver = *scene.find(driven->drive.driver_id);
+   const TurnLaw driver_law = turnLaw(scene, library, driver.id).value_or(TurnLaw{driver.id, 1.0, 0.0});
+   return lawBehind(driver_law, driver, *driven, library);
 }
 }  // namespace geartrain

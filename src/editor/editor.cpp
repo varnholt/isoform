@@ -235,6 +235,7 @@ void Editor::frame()
          _modify_panel.draw(_context);
       }
    }
+   settleGears();
    // Invalidate edited boxes before the renderer reads them for culling.
    {
       FrameTimer timer(FrameStage::Bounds);
@@ -277,8 +278,24 @@ void Editor::frame()
       _context.tool_busy = false;
    }
    _document.validateSelection();
+   settleGears();  // before the edit becomes an undo step
    _document.endFrame(ImGui::IsAnyItemActive() || _viewport.isInteracting() || _context.tool_busy);
    updateTitle();
+}
+
+void Editor::settleGears()
+{
+   const int revision = _document.revision();
+   // while the timeline shows a time, only the turns follow it, as in films and in the Shadertoy export
+   if ((revision == _settled_revision) || (revision == _context.animated_revision))
+   {
+      return;
+   }
+   if (geartrain::settle(_document.scene(), _library))
+   {
+      _document.touch();
+   }
+   _settled_revision = _document.revision();
 }
 
 void Editor::drawDockspace()

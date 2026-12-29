@@ -693,7 +693,7 @@ def connect_gears(
     kind "mesh": part_id is a gear (a shape with teeth and gear_module, e.g. spur_gear) whose teeth run in those of the
     gear driven_by. It moves to the right distance, takes the driver's module and turns the other way by the ratio of the
     tooth counts. angle: degrees round the driver where it sits. kind "axle": part_id (any part or group) sits on the
-    axle of driven_by and turns with it; angle: how far it is turned on the axle. offset: mm along the driver's axle. Left
+    axle of driven_by and turns with it; angle: how it points while the first wheel is at turn 0. offset: mm along the driver's axle. Left
     out, angle and offset come from where the part stands. flip turns it to face the other way along the axle.
     driven_by 0 sets the part free. Change tooth counts, modules or places later and the train follows by itself.
     To run it, animate only the first wheel: set_keys(part_id=<first wheel>, target="turn", keys=[[0, 0], [4, 360]],

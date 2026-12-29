@@ -27,7 +27,7 @@ struct Drive
 {
    DriveKind kind = DriveKind::None;
    int driver_id = 0;
-   float angle_degrees = 0.0f;   //!< Mesh: where round the driver the gear sits; Axle: how far it is turned on the axle
+   float angle_degrees = 0.0f;   //!< Mesh: where round the driver the gear sits; Axle: how the object points while the first wheel is at 0
    float offset = 0.0f;          //!< millimetres along the driver's axle
    bool flipped = false;         //!< the object faces the other way along the axle
    bool placed_by_hand = false;  //!< not saved: the object was moved, so the next settle() reads the numbers above from it

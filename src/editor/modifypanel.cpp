@@ -20,6 +20,7 @@
 #include "core/filepaths.h"
 #include "core/sculpt.h"
 #include "core/stackrules.h"
+#include "editor/drivesection.h"
 #include "editor/editorextensions.h"
 #include "editor/modifiericons.h"
 #include "editor/pointlisteditor.h"
@@ -135,6 +136,8 @@ void ModifyPanel::draw(EditorContext& context)
    {
       drawStackEntryValues(context, *object);
       drawTransform(context, *object);
+      drivesection::draw(context, *object);
+      object = context.document.scene().find(_object_id);  // a gear added beside it moves the objects in memory
       if ((object->kind == SceneObject::Kind::Shape) || (object->kind == SceneObject::Kind::Volume))
       {
          drawMaterial(context, *object);
@@ -624,6 +627,14 @@ void ModifyPanel::drawTransform(EditorContext& context, SceneObject& object)
    rotation.step = stepSize(ParameterUnit::Angle, -FLT_MAX, FLT_MAX, 0.0f, widgets::stepSnap());
    changed = widgets::numberValue("##rotation", &transform.rotation_degrees.x, 3, rotation) || changed;
    widgets::tooltip("Rotation in degrees, applied around X, then Y, then Z");
+   const bool placed_by_driver = (object.drive.kind != DriveKind::None);
+   object.drive.placed_by_hand = object.drive.placed_by_hand || (changed && placed_by_driver);
+   if (!placed_by_driver)
+   {
+      widgets::rowLabel("Turn");
+      changed = widgets::numberValue("##turn", &transform.turn_degrees, 1, rotation) || changed;
+      widgets::tooltip("Turn about the object's own Z axis, like a wheel on its axle; the gears and hands it drives turn along");
+   }
    const NodeType* shape_type = context.library.find(object.shape.type_id);
    if ((object.kind == SceneObject::Kind::Shape) && (shape_type != nullptr) && (shape_type->kind == NodeKind::Profile))
    {

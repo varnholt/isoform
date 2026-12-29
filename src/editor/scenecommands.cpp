@@ -226,7 +226,8 @@ void setWorldMatrix(Scene& scene, int id, const glm::mat4& world)
    {
       return;
    }
-   object->transform = Transform::fromMatrix(glm::inverse(parentWorldMatrix(scene, id)) * world);
+   object->transform = Transform::fromMatrix(glm::inverse(parentWorldMatrix(scene, id)) * world, object->transform.turn_degrees);
+   object->drive.placed_by_hand = (object->drive.kind != DriveKind::None);
 }
 
 int createShape(
