@@ -1,0 +1,3205 @@
+{
+ "format": "isoform-scene",
+ "next_id": 56,
+ "objects": [
+  {
+   "id": 1,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.2,
+        0.23,
+        0.24
+       ],
+       "metallic": 0,
+       "roughness": 0.45
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Housing",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "chamfer_box",
+    "values": {
+     "box_length": 70,
+     "width": 176,
+     "height": 34,
+     "fillet": 3
+    }
+   },
+   "transform": {
+    "position": [
+     0,
+     2,
+     5
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 2,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.035,
+        0.04,
+        0.05
+       ],
+       "metallic": 0.3,
+       "roughness": 0.42
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Front panel",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "chamfer_box",
+    "values": {
+     "box_length": 27,
+     "width": 164,
+     "height": 2,
+     "fillet": 0.6
+    }
+   },
+   "transform": {
+    "position": [
+     0,
+     -32.5,
+     22
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 3,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Panel screw",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "button_screw",
+    "values": {
+     "clearance": 0.0,
+     "shaft_length": 8,
+     "size": 2,
+     "thread_length": 0.0,
+     "threaded": true
+    }
+   },
+   "transform": {
+    "position": [
+     -77,
+     -34.5,
+     13
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 4,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Panel screw",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "button_screw",
+    "values": {
+     "clearance": 0.0,
+     "shaft_length": 8,
+     "size": 2,
+     "thread_length": 0.0,
+     "threaded": true
+    }
+   },
+   "transform": {
+    "position": [
+     -77,
+     -34.5,
+     31
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 5,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Panel screw",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "button_screw",
+    "values": {
+     "clearance": 0.0,
+     "shaft_length": 8,
+     "size": 2,
+     "thread_length": 0.0,
+     "threaded": true
+    }
+   },
+   "transform": {
+    "position": [
+     77,
+     -34.5,
+     13
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 6,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Panel screw",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "button_screw",
+    "values": {
+     "clearance": 0.0,
+     "shaft_length": 8,
+     "size": 2,
+     "thread_length": 0.0,
+     "threaded": true
+    }
+   },
+   "transform": {
+    "position": [
+     77,
+     -34.5,
+     31
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 7,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.012,
+        0.012,
+        0.014
+       ],
+       "metallic": 0,
+       "roughness": 0.38
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Foot",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "chamfer_cyl",
+    "values": {
+     "radius": 7,
+     "height": 6,
+     "fillet": 1
+    }
+   },
+   "transform": {
+    "position": [
+     -72,
+     -22,
+     0
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 8,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.012,
+        0.012,
+        0.014
+       ],
+       "metallic": 0,
+       "roughness": 0.38
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Foot",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "chamfer_cyl",
+    "values": {
+     "radius": 7,
+     "height": 6,
+     "fillet": 1
+    }
+   },
+   "transform": {
+    "position": [
+     -72,
+     26,
+     0
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 9,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.012,
+        0.012,
+        0.014
+       ],
+       "metallic": 0,
+       "roughness": 0.38
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Foot",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "chamfer_cyl",
+    "values": {
+     "radius": 7,
+     "height": 6,
+     "fillet": 1
+    }
+   },
+   "transform": {
+    "position": [
+     72,
+     -22,
+     0
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 10,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.012,
+        0.012,
+        0.014
+       ],
+       "metallic": 0,
+       "roughness": 0.38
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Foot",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "chamfer_cyl",
+    "values": {
+     "radius": 7,
+     "height": 6,
+     "fillet": 1
+    }
+   },
+   "transform": {
+    "position": [
+     72,
+     26,
+     0
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 11,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.012,
+        0.012,
+        0.014
+       ],
+       "metallic": 0,
+       "roughness": 0.38
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Speed",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "pointer_knob",
+    "values": {
+     "bore_diameter": 6.0,
+     "diameter": 23,
+     "height": 15
+    }
+   },
+   "transform": {
+    "position": [
+     -52,
+     -34.5,
+     22
+    ],
+    "rotation_degrees": [
+     90,
+     205,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 12,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Torque",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "knurled_knob",
+    "values": {
+     "bore_diameter": 6.0,
+     "diameter": 19,
+     "height": 14,
+     "ridges": 36.0
+    }
+   },
+   "transform": {
+    "position": [
+     -18,
+     -34.5,
+     22
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 13,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Direction",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "toggle_switch",
+    "values": {
+     "panel": 2.0,
+     "size": 6,
+     "tilt": 16
+    }
+   },
+   "transform": {
+    "position": [
+     9,
+     -34.5,
+     22
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 14,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Mode",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "toggle_switch",
+    "values": {
+     "panel": 2.0,
+     "size": 6,
+     "tilt": -16
+    }
+   },
+   "transform": {
+    "position": [
+     24,
+     -34.5,
+     22
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 15,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Ready housing",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "push_button",
+    "values": {
+     "cap": 1,
+     "panel": 2.0,
+     "piece": 1,
+     "size": 0
+    }
+   },
+   "transform": {
+    "position": [
+     43,
+     -34.5,
+     22
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 16,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.05,
+        0.62,
+        0.16
+       ],
+       "metallic": 0,
+       "roughness": 0.15
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Ready",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "push_button",
+    "values": {
+     "cap": 1,
+     "panel": 2.0,
+     "piece": 2,
+     "size": 0
+    }
+   },
+   "transform": {
+    "position": [
+     43,
+     -34.5,
+     22
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 17,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Stop housing",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "push_button",
+    "values": {
+     "cap": 2,
+     "panel": 2.0,
+     "piece": 1,
+     "size": 0
+    }
+   },
+   "transform": {
+    "position": [
+     64,
+     -34.5,
+     22
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 18,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.55,
+        0.015,
+        0.012
+       ],
+       "metallic": 0,
+       "roughness": 0.28
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Stop",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "push_button",
+    "values": {
+     "cap": 2,
+     "panel": 2.0,
+     "piece": 2,
+     "size": 0
+    }
+   },
+   "transform": {
+    "position": [
+     64,
+     -34.5,
+     22
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 19,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.035,
+        0.04,
+        0.05
+       ],
+       "metallic": 0.3,
+       "roughness": 0.42
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Plate",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "chamfer_box",
+    "values": {
+     "box_length": 104,
+     "width": 164,
+     "height": 8,
+     "fillet": 1.2
+    }
+   },
+   "transform": {
+    "position": [
+     0,
+     24,
+     84
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 20,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Bearing seat A",
+   "operation": {
+    "enabled": true,
+    "type": "subtract",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "cylinder",
+    "values": {
+     "radius": 11,
+     "height": 10
+    }
+   },
+   "transform": {
+    "position": [
+     -34,
+     25,
+     91
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 21,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Bearing seat B",
+   "operation": {
+    "enabled": true,
+    "type": "subtract",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "cylinder",
+    "values": {
+     "radius": 11,
+     "height": 10
+    }
+   },
+   "transform": {
+    "position": [
+     19.376580213261676,
+     25,
+     100.41173122954763
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 22,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Bearing seat C",
+   "operation": {
+    "enabled": true,
+    "type": "subtract",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "cylinder",
+    "values": {
+     "radius": 11,
+     "height": 10
+    }
+   },
+   "transform": {
+    "position": [
+     46.50221734203364,
+     25,
+     68.08465572992675
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 23,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Bearing A",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "ball_bearing",
+    "values": {
+     "bearing": 4,
+     "shield": 1
+    }
+   },
+   "transform": {
+    "position": [
+     -34,
+     23.4,
+     91
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 24,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Spacer A",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "washer",
+    "values": {
+     "size": 6
+    }
+   },
+   "transform": {
+    "position": [
+     -34,
+     16.3,
+     91
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 25,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.8,
+        0.42,
+        0.1
+       ],
+       "metallic": 0.95,
+       "roughness": 0.28
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Gear A",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "spur_gear",
+    "values": {
+     "bore_diameter": 22,
+     "gear_module": 2,
+     "teeth": 36,
+     "thickness": 8
+    }
+   },
+   "transform": {
+    "position": [
+     -34,
+     14,
+     91
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 26,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Gear bearing A",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "ball_bearing",
+    "values": {
+     "bearing": 4,
+     "shield": 0.0
+    }
+   },
+   "transform": {
+    "position": [
+     -34,
+     13.2,
+     91
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 27,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Axle A",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "socket_screw",
+    "values": {
+     "clearance": 0.0,
+     "shaft_length": 40,
+     "size": 6,
+     "thread_length": 0.0,
+     "threaded": true
+    }
+   },
+   "transform": {
+    "position": [
+     -34,
+     6.2,
+     91
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 28,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Axle nut A",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "lock_nut",
+    "values": {
+     "clearance": 0.0,
+     "size": 6,
+     "threaded": true
+    }
+   },
+   "transform": {
+    "position": [
+     -34,
+     25,
+     91
+    ],
+    "rotation_degrees": [
+     -90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 29,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Bearing B",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "ball_bearing",
+    "values": {
+     "bearing": 4,
+     "shield": 1
+    }
+   },
+   "transform": {
+    "position": [
+     19.376580213261676,
+     23.4,
+     100.41173122954763
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 30,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Spacer B",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "washer",
+    "values": {
+     "size": 6
+    }
+   },
+   "transform": {
+    "position": [
+     19.376580213261676,
+     16.3,
+     100.41173122954763
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 31,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Gear B",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "spur_gear",
+    "values": {
+     "bore_diameter": 12,
+     "gear_module": 2,
+     "teeth": 18,
+     "thickness": 8
+    }
+   },
+   "transform": {
+    "position": [
+     19.376580213261676,
+     14,
+     100.41173122954763
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 32,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.8,
+        0.42,
+        0.1
+       ],
+       "metallic": 0.95,
+       "roughness": 0.28
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Bushing B",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "flange_bushing",
+    "values": {
+     "bore_diameter": 8,
+     "diameter": 12,
+     "flange_diameter": 20,
+     "flange_height": 1.6,
+     "shaft_length": 9
+    }
+   },
+   "transform": {
+    "position": [
+     19.376580213261676,
+     4.5,
+     100.41173122954763
+    ],
+    "rotation_degrees": [
+     -90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 33,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Axle B",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "hex_bolt",
+    "values": {
+     "clearance": 0.0,
+     "shaft_length": 40,
+     "size": 6,
+     "thread_length": 0.0,
+     "threaded": true
+    }
+   },
+   "transform": {
+    "position": [
+     19.376580213261676,
+     4.4,
+     100.41173122954763
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 34,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Axle nut B",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "lock_nut",
+    "values": {
+     "clearance": 0.0,
+     "size": 6,
+     "threaded": true
+    }
+   },
+   "transform": {
+    "position": [
+     19.376580213261676,
+     25,
+     100.41173122954763
+    ],
+    "rotation_degrees": [
+     -90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 35,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Bearing C",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "ball_bearing",
+    "values": {
+     "bearing": 4,
+     "shield": 1
+    }
+   },
+   "transform": {
+    "position": [
+     46.50221734203364,
+     23.4,
+     68.08465572992675
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 36,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Spacer C",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "washer",
+    "values": {
+     "size": 6
+    }
+   },
+   "transform": {
+    "position": [
+     46.50221734203364,
+     16.3,
+     68.08465572992675
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 37,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.75,
+        0.16,
+        0.02
+       ],
+       "metallic": 0.25,
+       "roughness": 0.35
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Gear C",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "spur_gear",
+    "values": {
+     "bore_diameter": 22,
+     "gear_module": 2,
+     "teeth": 24,
+     "thickness": 8
+    }
+   },
+   "transform": {
+    "position": [
+     46.50221734203364,
+     14,
+     68.08465572992675
+    ],
+    "rotation_degrees": [
+     90,
+     -10,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 38,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Gear bearing C",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "ball_bearing",
+    "values": {
+     "bearing": 4,
+     "shield": 0.0
+    }
+   },
+   "transform": {
+    "position": [
+     46.50221734203364,
+     13.2,
+     68.08465572992675
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 39,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Axle C",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "socket_screw",
+    "values": {
+     "clearance": 0.0,
+     "shaft_length": 40,
+     "size": 6,
+     "thread_length": 0.0,
+     "threaded": true
+    }
+   },
+   "transform": {
+    "position": [
+     46.50221734203364,
+     6.2,
+     68.08465572992675
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 40,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Axle nut C",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "lock_nut",
+    "values": {
+     "clearance": 0.0,
+     "size": 6,
+     "threaded": true
+    }
+   },
+   "transform": {
+    "position": [
+     46.50221734203364,
+     25,
+     68.08465572992675
+    ],
+    "rotation_degrees": [
+     -90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 41,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Rivet",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "dome_rivet",
+    "values": {
+     "shaft_length": 7,
+     "size": 4
+    }
+   },
+   "transform": {
+    "position": [
+     -14.08141571295791,
+     6,
+     102.5
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 42,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Rivet",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "dome_rivet",
+    "values": {
+     "shaft_length": 7,
+     "size": 4
+    }
+   },
+   "transform": {
+    "position": [
+     -34.0,
+     6,
+     114.0
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 43,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Rivet",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "dome_rivet",
+    "values": {
+     "shaft_length": 7,
+     "size": 4
+    }
+   },
+   "transform": {
+    "position": [
+     -53.918584287042094,
+     6,
+     102.5
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 44,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Rivet",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "dome_rivet",
+    "values": {
+     "shaft_length": 7,
+     "size": 4
+    }
+   },
+   "transform": {
+    "position": [
+     -53.91858428704209,
+     6,
+     79.5
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 45,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Rivet",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "dome_rivet",
+    "values": {
+     "shaft_length": 7,
+     "size": 4
+    }
+   },
+   "transform": {
+    "position": [
+     -34.00000000000001,
+     6,
+     68.0
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 46,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Rivet",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "dome_rivet",
+    "values": {
+     "shaft_length": 7,
+     "size": 4
+    }
+   },
+   "transform": {
+    "position": [
+     -14.081415712957916,
+     6,
+     79.49999999999999
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 47,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Tension",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "thumb_screw",
+    "values": {
+     "clearance": 0.0,
+     "shaft_length": 30,
+     "size": 3,
+     "thread_length": 0.0,
+     "threaded": true
+    }
+   },
+   "transform": {
+    "position": [
+     66,
+     0,
+     122
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 48,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Tension spring",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "compression_spring",
+    "values": {
+     "diameter": 8.4,
+     "shaft_length": 14,
+     "turns": 5,
+     "wire_diameter": 1.1
+    }
+   },
+   "transform": {
+    "position": [
+     66,
+     15,
+     122
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 49,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Tension washer",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "washer",
+    "values": {
+     "size": 3
+    }
+   },
+   "transform": {
+    "position": [
+     66,
+     16,
+     122
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 50,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Plate screw",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "socket_screw",
+    "values": {
+     "clearance": 0.0,
+     "shaft_length": 14,
+     "size": 3,
+     "thread_length": 0.0,
+     "threaded": true
+    }
+   },
+   "transform": {
+    "position": [
+     -74,
+     15.2,
+     128
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 51,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Plate washer",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "washer",
+    "values": {
+     "size": 3
+    }
+   },
+   "transform": {
+    "position": [
+     -74,
+     16,
+     128
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 52,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Plate screw",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "socket_screw",
+    "values": {
+     "clearance": 0.0,
+     "shaft_length": 14,
+     "size": 3,
+     "thread_length": 0.0,
+     "threaded": true
+    }
+   },
+   "transform": {
+    "position": [
+     -74,
+     15.2,
+     48
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 53,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Plate washer",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "washer",
+    "values": {
+     "size": 3
+    }
+   },
+   "transform": {
+    "position": [
+     -74,
+     16,
+     48
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 54,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Plate screw",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "socket_screw",
+    "values": {
+     "clearance": 0.0,
+     "shaft_length": 14,
+     "size": 3,
+     "thread_length": 0.0,
+     "threaded": true
+    }
+   },
+   "transform": {
+    "position": [
+     74,
+     15.2,
+     50
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  },
+  {
+   "id": 55,
+   "kind": "shape",
+   "material": [
+    {
+     "amount": 1.0,
+     "invert_mask": false,
+     "look": {
+      "enabled": true,
+      "type": "basic",
+      "values": {
+       "color": [
+        0.42,
+        0.43,
+        0.45
+       ],
+       "metallic": 0.9,
+       "roughness": 0.32
+      }
+     },
+     "space": "object"
+    }
+   ],
+   "modifiers": [],
+   "name": "Plate washer",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "shape": {
+    "enabled": true,
+    "type": "washer",
+    "values": {
+     "size": 3
+    }
+   },
+   "transform": {
+    "position": [
+     74,
+     16,
+     50
+    ],
+    "rotation_degrees": [
+     90,
+     0,
+     0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "visible": true
+  }
+ ],
+ "version": 1
+}

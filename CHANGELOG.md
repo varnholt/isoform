@@ -19,6 +19,28 @@
 - Clockwork parts (Balance Wheel, Hairspring, Slotted Screw, Watch Jewel), the
   Nautilus Shell (whole or naturally broken) and Succulent shapes, and the reliefs Geneva Stripes, Perlage
   and Nacre Waves.
+- Retopology and game asset exports now write one mesh per object, named
+  like the scene object (an OBJ object, a glTF node), instead of one merged
+  skin. Shapes blended into each other stay one mesh. One merged mesh is still a choice in the
+  panel (`--merged`, `merged` for agents), and objects that share a material
+  can be combined into one mesh for fewer draw calls (`--combine-materials`).
+  Buttons and feet keep their exact rings at low budgets (eight segments
+  instead of a crushed remesh), and every object gets a floor of quads. An
+  object that cannot be meshed cleanly is named in the error. A thin panel with
+  a window cut into it (a screen frame) keeps a clean ring of quads round the
+  window instead of failing or breaking into slivers.
+
+- Retopology can size each object by a tolerance instead of a triangle budget
+  (budget 0 in the panel, or `--tolerance` without `--budget`): quads are
+  added until the mesh stays within the tolerance of the true surface (default
+  1 % of the object's size), so flat parts get few quads and detailed parts
+  more. Sized this way, thin plates (windows, splitters, fins) are meshed as
+  panes with a clean rim instead of collapsing; turned parts (wheels, pulleys,
+  knobs, bottles) become rings of quads, with round holes drilled along their
+  axis cut in as quads; parts under mirrors, radial symmetry and arrays are
+  meshed once and copied, so every copy is identical; and quad corners settle
+  onto hard edges. The default stays the 8,000 triangle budget shared by the
+  objects, unchanged.
 - A wristwatch example scene with its own camera, lights and exposure for path
   tracing.
 - Watch parts: Watch Case, Watch Dial, Watch Hand, Watch Strap and Watch Wheel,
@@ -30,6 +52,16 @@
   and wing nuts, washer, spring washer, threaded insert for plastic, standoff, dome
   and flat rivets, from M2 to M12 with ISO and DIN sizes where a standard exists. Threads are real or
   plain, with a clearance for printing. They export as clean quad meshes.
+- Turning parts: ball bearings (623 to 6202, open or shielded), flanged bushing,
+  V-belt pulley, shaft collar and compression spring; the spur gear joins them and
+  exports as clean quads.
+- Controls: knurled knob, pointer knob, push button with flat, domed or mushroom
+  cap for 12 to 22 mm holes, and toggle switch. A button's housing and cap can be
+  shown as two objects, to colour or light the cap.
+- Structure: mounting plate with a grid of plain or countersunk holes, L and U
+  bracket, pipe clamp, hinge that opens from 0 to 180 degrees with a clearance for
+  printing, and pull handle. Their holes fit the library's screws, and they export as
+  clean quads, holes included.
 - Matching holes: clearance, counterbore, countersunk and tapped hole, nut trap,
   slotted hole and keyhole, sized after ISO 273 and DIN 974 so the screws of the
   same size fit. Adding one cuts the selected object.
@@ -54,8 +86,6 @@
   `validate_scene` lists every colour with its hex code.
 - Tools that overwrite a scene file keep the last 10 versions in a
   `.isoform-history` folder next to it; `undo_scene` (CLI `undo`) puts one back.
-- A textured game asset now holds one mesh per object instead of a single
-  merged mesh, named like the objects in the scene. They share one texture.
 
 ### Fixes
 

@@ -30,11 +30,15 @@ struct RetopologyOptions
    int segments = 0;  //!< segments around each round profile part; 0 picks them from its size and the quad size
    float deviation = 0.25f;
    float cell_size = 0.5f;
+   /// \brief runtime triangles the export aims for, shared by its objects. 0 with one mesh per object (quad remesh):
+   /// each object gets as many quads as `tolerance` asks for; for one merged mesh and the other methods: 8000.
    size_t budget = 8000;
+   float tolerance = 1.0f;  //!< one mesh per object: how far its quads may stray from its surface, in % of its size
    float crease = 40.f;
    int passes = 2;
-   bool separate_pieces = false;  //!< quad remesh only: keep the parts a group unites as separate pieces
-   bool weld_pieces = false;      //!< with separate pieces: join overlapping pieces into one mesh along their seams
+   bool separate_pieces = true;     //!< quad remesh only: one mesh per object of a group; false: one merged skin
+   bool weld_pieces = false;        //!< with separate pieces: join overlapping pieces into one mesh along their seams
+   bool combine_materials = false;  //!< with separate pieces: join the objects that share a material into one mesh
 };
 
 /// \brief a retopologized group: the sampled surface followed by the procedural profile parts.
@@ -60,10 +64,15 @@ struct RetopologyResult
 struct SampledPiece
 {
    int id = 0;
+   std::string name;      //!< the leading object's name, for messages
+   std::string material;  //!< with combine_materials: what the piece's material looks like; equal ones become one mesh
    DistanceGrid grid;
    Mesh source;
    std::optional<PolygonMesh> exact;     //!< the exact quads of a plain turned part, used instead of the surface
    std::optional<PolygonMesh> fallback;  //!< the exact quads of another profile part, if remeshing fails
+   float tolerance = 0;                  //!< with an adaptive count: how far its quads may stray from its surface, in mm
+   double plate = 0;                     //!< a thin plate's thickness in mm (a window, a splitter), else 0
+   std::vector<glm::mat4> copies;        //!< where copies of the finished mesh go (sampled once); none: as sampled
 };
 
 /// \brief the sampled part of a retopology, ready to reduce on any thread.
@@ -79,7 +88,12 @@ struct RetopologyJob
    bool quad_remesh = false;          //!< rebuild the surface as field-aligned quads instead of reducing it
    std::vector<SampledPiece> pieces;  //!< with separate pieces: these instead of `source`
    bool weld = false;                 //!< join overlapping pieces along their seams
+   bool combine_materials = false;    //!< join pieces with the same material into one mesh
+   bool adaptive = false;             //!< each piece gets the quads its tolerance asks for (no budget); else the pieces share `budget`
 };
+
+/// \brief returns the budget the triangle methods and one merged mesh aim for: the set one, or 8000.
+size_t targetBudget(const RetopologyOptions& options);
 
 /// \brief replaces profile parts and samples the rest of the object. Needs the sampler's GL context.
 /// Returns a finished result if nothing is left to sample. Pass known bounds to skip measuring them.

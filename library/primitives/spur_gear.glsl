@@ -1,6 +1,8 @@
 // @node spur_gear
 // @name Spur Gear
-// @category Mechanical
+// @category Turning
+// @tags cog, toothed wheel, gearbox, involute, pinion, DIN 867
+// @order 2450
 // @param teeth float count 20 min=6 max=200 label="Teeth"
 // @param gear_module float length 1 min=0.2 label="Module"
 // @param thickness float length 6 min=0.1 label="Thickness"

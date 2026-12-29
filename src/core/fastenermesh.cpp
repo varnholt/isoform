@@ -312,55 +312,6 @@ PolygonMesh wingNutMesh(const NutValues& nut, int segments)
    return builder.take();
 }
 
-/// \brief the flat-topped ridges of metricKnurl() in shaders/fasteners.glsl; their edges lie on every fourth of a period.
-struct Knurl
-{
-   float radius;
-   float depth;
-   int count;
-
-   float at(float angle) const
-   {
-      const float x = static_cast<float>(count) * angle / tau + 0.375f;
-      const float crest = std::clamp((0.375f - std::abs(x - std::floor(x) - 0.5f)) / 0.25f, 0.f, 1.f);
-      return radius - depth * (1.f - crest);
-   }
-};
-
-/// \brief adds a knurled band between two heights, with a 45 degree chamfer at both ends that starts on the radius core.
-/// The ridges lean from the angle `from` at the lower end to the angle `to` at the upper end.
-void addKnurl(PartBuilder& builder, const Knurl& knurl, float core, float low, float high, float from, float to, int rows)
-{
-   const auto ring = [&](auto radius, auto height)
-   {
-      return builder.placedRing(
-         [&](int i)
-         {
-            const float angle = tau * static_cast<float>(i) / static_cast<float>(builder.segments());
-            const float z = height(angle);
-            const float turned = angle + glm::mix(from, to, (z - low) / (high - low));
-            return glm::vec3(radius(angle) * std::cos(turned), radius(angle) * std::sin(turned), z);
-         }
-      );
-   };
-   const auto ridges = [&](float angle) { return knurl.at(angle); };
-   const auto round = [core](float) { return core; };
-   builder.to(ring(round, [low](float) { return low; }));
-   for (int row = 0; row <= rows; ++row)
-   {
-      const float share = static_cast<float>(row) / static_cast<float>(rows);
-      builder.to(ring(
-         ridges,
-         [&](float angle)
-         {
-            const float chamfer = knurl.at(angle) - core;
-            return glm::mix(low + chamfer, high - chamfer, share);
-         }
-      ));
-   }
-   builder.to(ring(round, [high](float) { return high; }));
-}
-
 constexpr int insert_ridges = 24;
 constexpr int thumb_ridges = 30;
 
@@ -381,8 +332,8 @@ PolygonMesh insertMesh(NutValues nut, int segments)
    builder.start(mouth);
    builder.to(builder.ring(0.84f * radius, 0.f));
    builder.to(builder.ring(core, 0.04f * radius));
-   addKnurl(builder, knurl, core, 0.16f * length, 0.16f * length + band, 0.f, lean, 3);
-   addKnurl(builder, knurl, core, 0.6f * length, 0.6f * length + band, lean, 0.f, 3);
+   builder.knurl(knurl, core, 0.16f * length, 0.16f * length + band, 0.f, lean, 3);
+   builder.knurl(knurl, core, 0.6f * length, 0.6f * length + band, lean, 0.f, 3);
    builder.to(builder.ring(core, length));
    builder.to(builder.ring(nut.major() + bore.margin, length));
    builder.to(builder.ring(nut.major(), length - bore.margin));
@@ -501,7 +452,7 @@ void addThumbHead(PartBuilder& builder, const MetricSize& size)
    const float low = size.thumb_height - size.thumb_grip;
    builder.to(builder.ring(0.5f * size.thumb_shoulder, 0.f));
    builder.to(builder.ring(0.5f * size.thumb_shoulder, low));
-   addKnurl(builder, {radius, 0.045f * radius, thumb_ridges}, core, low, size.thumb_height, 0.f, 0.f, 1);
+   builder.knurl({radius, 0.045f * radius, thumb_ridges}, core, low, size.thumb_height, 0.f, 0.f, 1);
    builder.roundCap(builder.last(), core, false);
 }
 

@@ -522,10 +522,17 @@ std::string SceneCodeBuilder::libraryCode() const
 {
    std::string code;
    static const std::regex metric_helper(R"(\bmetric[A-Z]\w*\()");
-   const auto uses_metric_sizes = [](const auto& used) { return std::regex_search(used.second->code, metric_helper); };
-   if (std::ranges::any_of(_used_types, uses_metric_sizes))
+   static const std::regex machine_helper(R"(\bmachine[A-Z]\w*\()");
+   const auto uses = [this](const std::regex& helper)
+   { return std::ranges::any_of(_used_types, [&](const auto& used) { return std::regex_search(used.second->code, helper); }); };
+   const bool machine = uses(machine_helper);
+   if (machine || uses(metric_helper))  // the machine helpers build on the metric ones
    {
       code += metricSizesGlsl() + embeddedText("shaders/fasteners.glsl") + "\n";
+   }
+   if (machine)
+   {
+      code += embeddedText("shaders/machineparts.glsl") + "\n";
    }
    for (const auto& [id, type] : _used_types)
    {

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <limits>
 #include <map>
 
 namespace
@@ -106,7 +107,15 @@ void PartBuilder::roundCap(const Ring& rim, float radius, bool bottom)
    const float z = _mesh.positions[rim.front()].z;
    const float corner = 0.8f * radius;
    const float flats = corner * std::numbers::sqrt3_v<float>;
-   const auto inner = shapedRing([&](float angle) { return 0.5f * (corner + hexagonRadius(flats, angle)); }, [z](float) { return z; });
+   // the vertices stay on the rim's own spokes, wherever its first vertex lies
+   const auto inner = placedRing(
+      [&](int i)
+      {
+         const float angle = tau * static_cast<float>(i) / static_cast<float>(_segments);
+         const auto out = glm::normalize(glm::vec2(_mesh.positions[rim[static_cast<size_t>(i)]]));
+         return glm::vec3(0.5f * (corner + hexagonRadius(flats, angle)) * out, z);
+      }
+   );
    cap(inner, bottom);
    if (bottom)
    {
@@ -180,6 +189,189 @@ void PartBuilder::thread(const Thread& thread, bool inside)
    const Ring upper_end = turned(upper, -rows_per_turn - 1);
    bridge(_last, inside ? upper_end : lower);
    _last = inside ? lower : upper_end;
+}
+
+void PartBuilder::knurl(const Knurl& ridge, float core, float low, float high, float lean_from, float lean_to, int rows)
+{
+   const auto ring = [&](auto radius_at, auto height_at)
+   {
+      return placedRing(
+         [&](int i)
+         {
+            const float angle = tau * static_cast<float>(i) / static_cast<float>(_segments);
+            const float z = height_at(angle);
+            const float turned = angle + glm::mix(lean_from, lean_to, (z - low) / (high - low));
+            return glm::vec3(radius_at(angle) * std::cos(turned), radius_at(angle) * std::sin(turned), z);
+         }
+      );
+   };
+   const auto ridges = [&](float angle) { return ridge.at(angle); };
+   const auto round = [core](float) { return core; };
+   if (std::abs(radius(_last) - core) + std::abs(_mesh.positions[_last.front()].z - low) > 1e-5f)
+   {
+      to(ring(round, [low](float) { return low; }));
+   }
+   for (int row = 0; row <= rows; ++row)
+   {
+      const float share = static_cast<float>(row) / static_cast<float>(rows);
+      to(ring(
+         ridges,
+         [&](float angle)
+         {
+            const float chamfer = ridge.at(angle) - core;
+            return glm::mix(low + chamfer, high - chamfer, share);
+         }
+      ));
+   }
+   to(ring(round, [high](float) { return high; }));
+}
+
+void PartBuilder::gridCap(const Ring& rim, int across, bool bottom)
+{
+   const int along = _segments / 2 - across;
+   std::vector<uint32_t> grid(static_cast<size_t>((across + 1) * (along + 1)));
+   const auto at = [&](int a, int b) -> uint32_t& { return grid[static_cast<size_t>(b * (across + 1) + a)]; };
+   const auto edge = [&](int i) { return rim[static_cast<size_t>(i % _segments)]; };
+   for (int a = 0; a <= across; ++a)
+   {
+      at(a, 0) = edge(a);
+      at(a, along) = edge(2 * across + along - a);
+   }
+   for (int b = 0; b <= along; ++b)
+   {
+      at(across, b) = edge(across + b);
+      at(0, b) = edge(2 * _segments - b);
+   }
+   const auto point = [&](int a, int b) { return _mesh.positions[at(a, b)]; };
+   for (int b = 1; b < along; ++b)
+   {
+      const float v = static_cast<float>(b) / static_cast<float>(along);
+      for (int a = 1; a < across; ++a)
+      {
+         // the sides are blended into each other (a Coons patch)
+         const float u = static_cast<float>(a) / static_cast<float>(across);
+         const auto rows = glm::mix(point(a, 0), point(a, along), v);
+         const auto columns = glm::mix(point(0, b), point(across, b), u);
+         const auto corners = glm::mix(glm::mix(point(0, 0), point(across, 0), u), glm::mix(point(0, along), point(across, along), u), v);
+         at(a, b) = add(rows + columns - corners);
+      }
+   }
+   for (int b = 0; b < along; ++b)
+   {
+      for (int a = 0; a < across; ++a)
+      {
+         face(at(a, b), at(a + 1, b), at(a + 1, b + 1), at(a, b + 1), bottom);
+      }
+   }
+}
+
+void PartBuilder::roundGridCap(const Ring& rim, int across, bool bottom)
+{
+   const int half = _segments / 2;
+   const std::array<int, 5> corners{0, across, half, half + across, _segments};
+   const auto onRim = [&](int i) { return _mesh.positions[rim[static_cast<size_t>(i % _segments)]]; };
+   const float z = onRim(0).z;
+   const auto inner = placedRing(
+      [&](int i)
+      {
+         const auto next = std::ranges::upper_bound(corners, i);
+         const auto before = next - 1;
+         const float share = static_cast<float>(i - *before) / static_cast<float>(*next - *before);
+         const auto straight = glm::mix(onRim(*before), onRim(*next), share);
+         return glm::vec3(0.4f * glm::vec2(straight + onRim(i)), z);
+      }
+   );
+   gridCap(inner, across, bottom);
+   if (bottom)
+   {
+      bridge(inner, rim);
+   }
+   else
+   {
+      bridge(rim, inner);
+   }
+}
+
+void PartBuilder::changeTo(const Ring& ring)
+{
+   const bool finer = ring.size() > _last.size();
+   const Ring fine = finer ? ring : _last;
+   const Ring coarse = finer ? _last : ring;
+   for (size_t i = 0; i < coarse.size(); ++i)
+   {
+      // three edges on one side and one on the other: two vertices in between make four quads
+      const auto left = coarse[i];
+      const auto right = coarse[(i + 1) % coarse.size()];
+      const std::array<uint32_t, 4> row{fine[3 * i], fine[3 * i + 1], fine[3 * i + 2], fine[(3 * i + 3) % fine.size()]};
+      const auto between = [&](size_t k)
+      {
+         const auto across = glm::mix(_mesh.positions[left], _mesh.positions[right], static_cast<float>(k) / 3.f);
+         return add(glm::mix(_mesh.positions[row[k]], across, 0.5f));
+      };
+      const auto first = between(1);
+      const auto second = between(2);
+      face(row[0], row[1], first, left, finer);
+      face(row[1], row[2], second, first, finer);
+      face(row[2], row[3], right, second, finer);
+      face(left, first, second, right, finer);
+   }
+   _last = ring;
+}
+
+void PartBuilder::along(const std::vector<glm::vec2>& outline)
+{
+   constexpr float same = 1e-5f;
+   for (const auto& point : outline)
+   {
+      const auto& last = _mesh.positions[_last.front()];
+      if (glm::distance(glm::vec2(glm::length(glm::vec2(last)), last.z), point) > same)
+      {
+         to(ring(point.x, point.y));
+      }
+   }
+}
+
+void PartBuilder::loop(const std::vector<glm::vec2>& outline)
+{
+   const auto first = ring(outline.front().x, outline.front().y);
+   start(first);
+   along(outline);
+   to(first);
+}
+
+void PartBuilder::dropUnused()
+{
+   constexpr auto unused = std::numeric_limits<uint32_t>::max();
+   std::vector<uint32_t> places(_mesh.positions.size(), unused);
+   std::vector<glm::vec3> kept;
+   for (auto& face : _mesh.faces)
+   {
+      for (auto& corner : face.corners)
+      {
+         auto& place = places[corner];
+         if (place == unused)
+         {
+            place = static_cast<uint32_t>(kept.size());
+            kept.push_back(_mesh.positions[corner]);
+         }
+         corner = place;
+      }
+   }
+   _mesh.positions = std::move(kept);
+}
+
+void PartBuilder::append(const PolygonMesh& other)
+{
+   const auto offset = static_cast<uint32_t>(_mesh.positions.size());
+   _mesh.positions.insert(_mesh.positions.end(), other.positions.begin(), other.positions.end());
+   for (auto face : other.faces)
+   {
+      for (auto& corner : face.corners)
+      {
+         corner += offset;
+      }
+      _mesh.faces.push_back(face);
+   }
 }
 
 void PartBuilder::face(uint32_t a, uint32_t b, uint32_t c, uint32_t d, bool flipped)
