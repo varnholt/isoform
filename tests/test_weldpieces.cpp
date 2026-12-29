@@ -588,7 +588,7 @@ PolygonMesh barrelMesh(float radius, float length, int segments, int rings, floa
 
 /// \brief the Game Boy's hinge barrel (radius 5.13 mm, quads about 3.5 mm) with an accessory slot 0.95 mm wide and
 /// 5.8 mm long cut 0.68 mm deep into its underside along its axis: the slot is narrower than the barrel's quads.
-/// Checks the cut closes, reaches the slot's floor, and leaves no face across the slot.
+/// Checks the cut closes, reaches the slot's floor, leaves no face across the slot and no new triangle.
 void checkSlotInBarrel(Blend blend, float radius, float turn)
 {
    const float r = 5.13f;
@@ -633,6 +633,8 @@ void checkSlotInBarrel(Blend blend, float radius, float turn)
                triangleCount(*cut), worst, static_cast<long long>(floor_corners), static_cast<long long>(across));
    CHECK(worst < 0.05f + radius);
    CHECK(across == 0);
+   // Only the barrel's own end caps are triangles: faces near the slot are cut finer, the caps far off stay.
+   CHECK(triangleCount(*cut) <= 18);
    CHECK(floor_corners >= 2);
 }
 }  // namespace

@@ -1801,6 +1801,169 @@ std::optional<PolygonMesh> joinOnce(const WeldPiece& a, const WeldPiece& b, Join
    return mesh;
 }
 
+/// \brief the mesh with the edges `wanted` cut in three, and only the faces around them split: a quad with both of
+/// two opposite sides cut becomes a row (or a grid) of quads, a quad with one side cut becomes four quads reaching
+/// across to its uncut far side, so the cutting stops one quad out instead of running round the part along its rows
+/// of quads. A side cut alone on a quad that has another side cut too gets its opposite side cut. A triangle may have
+/// one side cut and becomes two quads and a triangle. New corners are pulled onto `field`. Nothing if no edge is
+/// wanted, or if a triangle would get two sides cut.
+std::optional<PolygonMesh> cutInThreeNear(const PolygonMesh& mesh, const SolidField& field, const std::function<bool(uint32_t, uint32_t)>& wanted)
+{
+   const auto key = [](uint32_t u, uint32_t v) { return edgeKey(std::min(u, v), std::max(u, v)); };
+   std::unordered_set<uint64_t> cut;
+   for (const auto& face : mesh.faces)
+   {
+      const int n = face.cornerCount();
+      for (int k = 0; k < n; ++k)
+      {
+         if (wanted(face.corners[k], face.corners[(k + 1) % n]))
+         {
+            cut.insert(key(face.corners[k], face.corners[(k + 1) % n]));
+         }
+      }
+   }
+   if (cut.empty())
+   {
+      return std::nullopt;
+   }
+   const auto sidesCut = [&](const PolygonFace& face)
+   {
+      std::array<bool, 4> sides{};
+      const int n = face.cornerCount();
+      for (int k = 0; k < n; ++k)
+      {
+         sides[k] = cut.contains(key(face.corners[k], face.corners[(k + 1) % n]));
+      }
+      return sides;
+   };
+   for (bool changed = true; changed;)
+   {
+      changed = false;
+      for (const auto& face : mesh.faces)
+      {
+         const auto sides = sidesCut(face);
+         const auto count = std::ranges::count(sides, true);
+         if (!face.quad())
+         {
+            if (count >= 2)
+            {
+               return std::nullopt;
+            }
+            continue;
+         }
+         if (count < 2)
+         {
+            continue;
+         }
+         for (int k = 0; k < 2; ++k)
+         {
+            if (sides[k] != sides[k + 2])
+            {
+               cut.insert(key(face.corners[k], face.corners[k + 1]));
+               cut.insert(key(face.corners[k + 2], face.corners[(k + 3) % 4]));
+               changed = true;
+            }
+         }
+      }
+   }
+   PolygonMesh out;
+   out.positions = mesh.positions;
+   std::unordered_map<uint64_t, std::array<uint32_t, 2>> thirds;
+   // the corners from u to v along their edge, ends included
+   const auto along = [&](uint32_t u, uint32_t v) -> std::vector<uint32_t>
+   {
+      if (!cut.contains(key(u, v)))
+      {
+         return {u, v};
+      }
+      auto found = thirds.find(key(u, v));
+      if (found == thirds.end())
+      {
+         const auto low = std::min(u, v), high = std::max(u, v);
+         const auto first = static_cast<uint32_t>(out.positions.size());
+         out.positions.push_back(mixedOnto(field, out.positions, {{low, 2.f / 3.f}, {high, 1.f / 3.f}}));
+         out.positions.push_back(mixedOnto(field, out.positions, {{low, 1.f / 3.f}, {high, 2.f / 3.f}}));
+         found = thirds.emplace(key(u, v), std::array<uint32_t, 2>{first, first + 1}).first;
+      }
+      auto [m1, m2] = found->second;
+      if (u > v)
+      {
+         std::swap(m1, m2);
+      }
+      return {u, m1, m2, v};
+   };
+   const auto inside = [&](glm::vec3 p)
+   {
+      out.positions.push_back(pulledOnto(field, p));
+      return static_cast<uint32_t>(out.positions.size() - 1);
+   };
+   for (const auto& face : mesh.faces)
+   {
+      const auto sides = sidesCut(face);
+      const auto count = std::ranges::count(sides, true);
+      const auto& c = face.corners;
+      if (count == 0)
+      {
+         out.faces.push_back(face);
+         continue;
+      }
+      const auto k = static_cast<int>(std::ranges::find(sides, true) - sides.begin());
+      if (!face.quad())
+      {
+         const auto a = c[k], b = c[(k + 1) % 3], apex = c[(k + 2) % 3];
+         const auto e = along(a, b);
+         const auto p = inside((out.positions[e[1]] + out.positions[b] + out.positions[apex]) / 3.f);
+         out.faces.push_back(PolygonFace{{a, e[1], p, apex}});
+         out.faces.push_back(PolygonFace{{e[1], e[2], b, p}});
+         out.faces.push_back(PolygonFace{{p, b, apex, apex}});
+         continue;
+      }
+      if (count == 1)
+      {
+         const auto a = c[k], b = c[(k + 1) % 4], cc = c[(k + 2) % 4], d = c[(k + 3) % 4];
+         const auto e = along(a, b);
+         const auto at = [&](float u, float v)
+         {
+            const auto& p = out.positions;
+            return (1.f - u) * (1.f - v) * p[a] + u * (1.f - v) * p[b] + u * v * p[cc] + (1.f - u) * v * p[d];
+         };
+         const auto p1 = inside(at(1.f / 3.f, 0.5f)), p2 = inside(at(2.f / 3.f, 0.5f));
+         out.faces.push_back(PolygonFace{{a, e[1], p1, d}});
+         out.faces.push_back(PolygonFace{{e[1], e[2], p2, p1}});
+         out.faces.push_back(PolygonFace{{e[2], b, cc, p2}});
+         out.faces.push_back(PolygonFace{{p1, p2, cc, d}});
+         continue;
+      }
+      const auto bottom = along(c[0], c[1]), top = along(c[3], c[2]), left = along(c[0], c[3]), right = along(c[1], c[2]);
+      const auto n = bottom.size() - 1, m = left.size() - 1;
+      std::vector<std::vector<uint32_t>> grid(m + 1, std::vector<uint32_t>(n + 1));
+      for (size_t j = 0; j <= m; ++j)
+      {
+         for (size_t i = 0; i <= n; ++i)
+         {
+            if ((j == 0) || (j == m) || (i == 0) || (i == n))
+            {
+               grid[j][i] = (j == 0) ? bottom[i] : (j == m) ? top[i] : (i == 0) ? left[j] : right[j];
+               continue;
+            }
+            const float u = static_cast<float>(i) / static_cast<float>(n), v = static_cast<float>(j) / static_cast<float>(m);
+            const auto& p = out.positions;
+            const auto coons = (1.f - v) * p[bottom[i]] + v * p[top[i]] + (1.f - u) * p[left[j]] + u * p[right[j]] -
+                               ((1.f - u) * (1.f - v) * p[c[0]] + u * (1.f - v) * p[c[1]] + u * v * p[c[2]] + (1.f - u) * v * p[c[3]]);
+            grid[j][i] = inside(coons);
+         }
+      }
+      for (size_t j = 0; j < m; ++j)
+      {
+         for (size_t i = 0; i < n; ++i)
+         {
+            out.faces.push_back(PolygonFace{{grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]}});
+         }
+      }
+   }
+   return out;
+}
+
 /// \brief the piece with its faces near `other` cut to the quad size of `other`, when `other` is clearly finer: a
 /// slot or recess smaller than the piece's quads leaves no corner inside it to cut away. Nothing when there is no
 /// finer piece near.
@@ -1814,26 +1977,29 @@ std::optional<WeldPiece> finerNear(const WeldPiece& piece, const WeldPiece& othe
    const auto box = bounds(other.mesh);
    const auto near = [&](glm::vec3 p)
    { return glm::all(glm::greaterThanEqual(p, box.min - spacing)) && glm::all(glm::lessThanEqual(p, box.max + spacing)); };
-   const auto& positions = piece.mesh.positions;
-   auto refined = refineEdges(
-      piece.mesh,
-      [&](uint32_t u, uint32_t v)
+   // Edges near the finer piece and clearly longer than its quads are cut in three, and again, until they are short.
+   constexpr int most_levels = 3;
+   auto refined = piece.mesh;
+   bool cut = false;
+   for (int level = 0; level < most_levels; ++level)
+   {
+      const auto& positions = refined.positions;
+      auto finer = cutInThreeNear(refined, piece.field,
+                                  [&](uint32_t u, uint32_t v)
+                                  {
+                                     return (near(positions[u]) || near(positions[v])) &&
+                                            (glm::distance(positions[u], positions[v]) > 1.25f * other_spacing);
+                                  });
+      if (!finer)
       {
-         if (!near(positions[u]) && !near(positions[v]))
-         {
-            return 1;
-         }
-         return std::max(1, static_cast<int>(std::ceil(glm::distance(positions[u], positions[v]) / other_spacing)));
+         break;
       }
-   );
-   if (refined.faces.size() == piece.mesh.faces.size())
+      refined = std::move(*finer);
+      cut = true;
+   }
+   if (!cut)
    {
       return std::nullopt;
-   }
-   // The new corners lie on the old faces; on a curved part those are chords, inside its surface.
-   for (size_t v = positions.size(); v < refined.positions.size(); ++v)
-   {
-      refined.positions[v] = pulledOnto(piece.field, refined.positions[v]);
    }
    return WeldPiece{piece.id, std::move(refined), piece.field};
 }
