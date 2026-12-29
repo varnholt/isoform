@@ -24,8 +24,8 @@ struct LayerRecipe
    const char* mask;
    const char* look;
    float amount;
-   float size_share;                      // pattern size as a share of the shape's longest side
-   float width_share = 0.0f;              // line width as a share of the pattern size, for masks that draw lines
+   float size_share;                       // pattern size as a share of the shape's longest side
+   float width_share = 0.0f;               // line width as a share of the pattern size, for masks that draw lines
    std::vector<NamedValue> look_values{};  // where the look differs from its defaults
    std::vector<NamedValue> mask_values{};
 };
@@ -41,7 +41,10 @@ const std::vector<Recipe>& recipes()
    static const std::vector<NamedValue> steel = {{"color", {0.55f, 0.54f, 0.52f}}, {"roughness", glm::vec3(0.42f)}};
    static const std::vector<NamedValue> crisp = {{"softness", glm::vec3(0.1f)}};
    static const std::vector<Recipe> all = {
-      {{"worn_edges", "Worn edges", "Outer edges rubbed down to a paler, matt version of the material: wood, stone, ceramic, plastic.", false},
+      {{"worn_edges",
+        "Worn edges",
+        "Outer edges rubbed down to a paler, matt version of the material: wood, stone, ceramic, plastic.",
+        false},
        {{"worn_edges", paler_look, 0.5f, 0.025f}}},
       {{"worn_edges_metal", "Worn edges, bare metal", "Paint knocked off the outer edges down to the metal.", false},
        {{"worn_edges", "metal", 0.5f, 0.025f, 0.0f, steel}}},
@@ -62,7 +65,9 @@ const std::vector<Recipe>& recipes()
       {{"used", "Used", "Light wear: paler edges, a few scratches and some dirt in the hollows.", true},
        {{"scratches", paler_look, 0.25f, 0.18f, 0.012f}, {"worn_edges", paler_look, 0.35f, 0.02f}, {"grime", "dirt", 0.4f, 0.05f}}},
       {{"used_metal", "Used, painted metal", "Light wear: paint off the edges, a few scratches and some dirt in the hollows.", true},
-       {{"scratches", "metal", 0.25f, 0.18f, 0.012f, steel}, {"worn_edges", "metal", 0.4f, 0.02f, 0.0f, steel}, {"grime", "dirt", 0.4f, 0.05f}}},
+       {{"scratches", "metal", 0.25f, 0.18f, 0.012f, steel},
+        {"worn_edges", "metal", 0.4f, 0.02f, 0.0f, steel},
+        {"grime", "dirt", 0.4f, 0.05f}}},
       {{"neglected", "Old and dirty", "Heavy wear: worn edges and patches, dirt in the hollows, streaks and dust.", true},
        {{"worn_patches", paler_look, 0.25f, 0.2f},
         {"worn_edges", paler_look, 0.65f, 0.035f},
@@ -129,8 +134,7 @@ const WearKind* wear::findKind(std::string_view id)
    return (found != all.end()) ? &*found : nullptr;
 }
 
-std::size_t
-wear::add(SceneObject& object, const WearKind& kind, float shape_size, const WearOptions& options, const NodeLibrary& library)
+std::size_t wear::add(SceneObject& object, const WearKind& kind, float shape_size, const WearOptions& options, const NodeLibrary& library)
 {
    if (object.material.empty())
    {
@@ -140,7 +144,8 @@ wear::add(SceneObject& object, const WearKind& kind, float shape_size, const Wea
    }
    const auto first = object.material.size();
    const MaterialLayer base = object.material.front();
-   const auto recipe = std::ranges::find_if(recipes(), [&](const Recipe& candidate) { return candidate.kind.id == std::string_view(kind.id); });
+   const auto recipe =
+      std::ranges::find_if(recipes(), [&](const Recipe& candidate) { return candidate.kind.id == std::string_view(kind.id); });
    auto seed = options.seed.value_or(1.0f);
    for (const auto& layer_recipe : recipe->layers)
    {

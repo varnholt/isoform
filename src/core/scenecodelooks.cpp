@@ -568,8 +568,8 @@ std::string SceneCodeBuilder::lookStatements(
          {
             // in the layer's space like its pattern; the bends of modifiers are left out, as for Box (by surface)
             const auto turn = world_to_object_code.empty() ? objectTurnCode(world_to_object) : ("mat3(" + world_to_object_code + ")");
-            const auto normal =
-               (layer.space == MaterialSpace::World) ? std::string("surface_normal") : ("transpose(inverse(" + turn + ")) * surface_normal");
+            const auto normal = (layer.space == MaterialSpace::World) ? std::string("surface_normal")
+                                                                      : ("transpose(inverse(" + turn + ")) * surface_normal");
             mask = "(wear_shape_normal = " + normal + ", " + mask + ")";
          }
          if (layer.invert_mask)
