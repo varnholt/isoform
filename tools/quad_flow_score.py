@@ -476,6 +476,24 @@ class TrueSurfaces:
         self.surfaces, self.keeps, self.texts = {}, {}, {}
         folder.mkdir(parents=True, exist_ok=True)
 
+    def lead_named(self, name, object_name):
+        """the lead id of the one piece whose lead object is called `object_name`, or None"""
+        scene, part, _ = CASES[name]
+        if scene in NO_TRUE_SURFACE:
+            return None
+        if scene not in self.texts:
+            self.texts[scene] = (ROOT / "examples" / f"{scene}.isoform").read_text(encoding="utf-8")
+        document = json.loads(self.texts[scene])
+        root = next(item for item in document["objects"] if item.get("id") == part)
+        keeps = piece_keeps(root) if root.get("kind") == "group" else {}
+        named, stack = [], [root]
+        while stack:
+            item = stack.pop()
+            if (item.get("id") in keeps) and (item.get("name") == object_name):
+                named.append(item["id"])
+            stack.extend(item.get("children", []))
+        return named[0] if len(named) == 1 else None
+
     def get(self, name, lead=None):
         scene, part, extra = CASES[name]
         if scene in NO_TRUE_SURFACE:
@@ -537,10 +555,13 @@ def read_objects(obj):
     return meshes
 
 
-def lead_of(object_name):
-    """the part id an exported piece is named after, as in 3_Muzzle"""
+def lead_of(object_name, surfaces=None, name=None):
+    """the part id an exported piece is named after: its id, as in 3_Muzzle, or the name of the scene object it
+    starts with (Muzzle), when no other piece of the model has that name"""
     head = object_name.split("_", 1)[0]
-    return int(head) if head.isdigit() else None
+    if head.isdigit():
+        return int(head)
+    return surfaces.lead_named(name, object_name) if surfaces else None
 
 
 def model_total(scores, meshes):
@@ -580,7 +601,7 @@ def score_export(cli, surfaces, name, out, budget=None, pieces=True):
         return {"export": facts}, {}
     meshes = read_objects(obj) if pieces else {"merged": read_mesh(obj)}
     objects = {
-        object_name: score_mesh(mesh, surfaces.get(name, lead_of(object_name) if pieces else None))
+        object_name: score_mesh(mesh, surfaces.get(name, lead_of(object_name, surfaces, name) if pieces else None))
         for object_name, mesh in meshes.items()
     }
     return {"export": facts, "objects": objects, "total": {**facts, **model_total(objects, meshes)}}, meshes

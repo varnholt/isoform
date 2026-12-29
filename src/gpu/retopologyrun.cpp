@@ -1822,6 +1822,10 @@ quadsWithin(const RetopologyJob& job, const SampledPiece& piece, double coarsest
       // both sides are close: it shows in the area it lost. A mesh that keeps the form keeps its area.
       constexpr double kept_area = 0.65;
       const double ratio = surfaceArea(quads->triangulate()) / std::max(area, 1e-9);
+      if ((ratio < kept_area) && piece.fallback && !fits)
+      {
+         return SizedQuads{*piece.fallback, 0};  // a sheet the quads cannot hold: its exact profile mesh holds it
+      }
       const float off = ratio < kept_area ? std::numeric_limits<float>::max() : deviation(*quads, piece.grid);
       thin |= (ratio < kept_area);
       if (off <= piece.tolerance)
