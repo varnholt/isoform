@@ -18,7 +18,7 @@
 ///
 /// Spike scope: shapes (primitives, profiles with a lift and 2D modifiers), local-space 3D modifiers, groups with
 /// their operations, transforms with the shader's distance scaling. Not yet: parent-space modifiers, pattern reliefs,
-/// sculpted volumes, point and ball lists, the box floor of distance-shrinking modifiers. Unsupported parts make
+/// sculpted volumes, the box floor of distance-shrinking modifiers. Unsupported parts make
 /// valid() false and are named in errors().
 class CpuObjectSdf
 {

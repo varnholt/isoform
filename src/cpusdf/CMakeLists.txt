@@ -7,7 +7,8 @@ file(GLOB CPUSDF_INPUTS CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/library/primitiv
      ${PROJECT_SOURCE_DIR}/library/modifiers/*.glsl ${PROJECT_SOURCE_DIR}/library/operations/*.glsl
      ${PROJECT_SOURCE_DIR}/library/profiles/*.glsl)
 list(APPEND CPUSDF_INPUTS ${PROJECT_SOURCE_DIR}/shaders/sdf.glsl ${PROJECT_SOURCE_DIR}/shaders/machineparts.glsl
-     ${PROJECT_SOURCE_DIR}/shaders/fasteners.glsl ${PROJECT_SOURCE_DIR}/src/core/metricsizes.cpp
+     ${PROJECT_SOURCE_DIR}/shaders/fasteners.glsl ${PROJECT_SOURCE_DIR}/shaders/pointlistpieces.glsl
+     ${PROJECT_SOURCE_DIR}/shaders/balllist.glsl ${PROJECT_SOURCE_DIR}/shaders/balllist_surface.glsl ${PROJECT_SOURCE_DIR}/src/core/metricsizes.cpp
      ${PROJECT_SOURCE_DIR}/tools/glsl_to_cpp.py ${CPUSDF_EXCLUDED})
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CPUSDF_INPUTS})
 execute_process(

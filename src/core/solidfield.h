@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -22,6 +23,10 @@ public:
    SolidField() = default;
    /// \brief the part sampled in `grid`; the grid must outlive the field.
    static SolidField of(const DistanceGrid& grid);
+   /// \brief a part given by its exact signed distance (such as CpuObjectSdf::distance), defined everywhere; the
+   /// direction comes from central differences gradient_step apart.
+   static SolidField of(std::function<float(glm::vec3)> distance);
+   static constexpr float gradient_step = 1e-3f;  // mm
    /// \brief the two solids joined; with a blend the crease where they cross is rounded or bevelled `radius` wide.
    SolidField united(const SolidField& other, Blend blend = Blend::Sharp, float radius = 0.f) const;
    SolidField without(const SolidField& other, Blend blend = Blend::Sharp, float radius = 0.f) const;
@@ -43,6 +48,7 @@ private:
    enum class Op
    {
       Part,
+      Exact,
       Union,
       Intersection,
       Complement
@@ -53,6 +59,7 @@ private:
       Blend blend = Blend::Sharp;
       float radius = 0.f;
       const DistanceGrid* grid = nullptr;
+      std::function<float(glm::vec3)> distance;  // Op::Exact
       std::shared_ptr<const Node> a, b;
    };
    static std::optional<GridSample> evaluate(const Node& node, glm::vec3 p);

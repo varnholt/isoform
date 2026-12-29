@@ -1,9 +1,12 @@
 #include "cpusdf/cpuscene.h"
 #include "cpusdf/cpunode.h"
 
+#include "core/scenecodelists.h"
+
 #include <glm/mat4x4.hpp>
 
 #include <algorithm>
+#include <cmath>
 
 using glslcpu::CpuNode;
 
@@ -69,6 +72,46 @@ struct CpuObjectSdf::Object
 
 namespace
 {
+float valueNamed(const NodeInstance& instance, const NodeType& type, const char* name)
+{
+   const auto index = type.parameterIndex(name);
+   return ((index >= 0) && (static_cast<std::size_t>(index) < instance.values.size())) ? instance.values[index].x : 0.0f;
+}
+
+/// \brief packs the node's point, text or ball list into its SOURCE as the shader reads them (core/scenecodelists.h),
+/// at rest, and puts where each starts into the list parameter's value. Point and text lists take the live layout for
+/// its grid of pieces: then a point reads only the pieces near it.
+void packLists(const NodeInstance& instance, const NodeType* type, CpuNode& node, std::vector<glm::vec3>& values)
+{
+   for (std::size_t i = 0; (type != nullptr) && (i < type->parameters.size()); ++i)
+   {
+      const auto parameter_type = type->parameters[i].type;
+      std::size_t first = 0;
+      if (parameter_type == ParameterType::Points)
+      {
+         first = scenecode::packPointList(node.SOURCE, instance.points, true);
+      }
+      else if (parameter_type == ParameterType::Text)
+      {
+         const auto alignment = static_cast<int>(std::lround(valueNamed(instance, *type, "align")));
+         first = scenecode::packTextList(node.SOURCE, instance.text, valueNamed(instance, *type, "spacing"), alignment, true);
+      }
+      else if (parameter_type == ParameterType::Balls)
+      {
+         first = scenecode::packBallList(node.SOURCE, instance.balls, scenecode::BallListLayout::Links, false);
+      }
+      else
+      {
+         continue;
+      }
+      if (values.size() <= i)
+      {
+         values.resize(i + 1, glm::vec3(0.0f));
+      }
+      values[i].x = static_cast<float>(first);
+   }
+}
+
 std::unique_ptr<CpuNode> instantiate(const NodeInstance& instance, const NodeLibrary& library, std::vector<std::string>& errors)
 {
    auto node = glslcpu::makeCpuNode(instance.type_id);
@@ -78,12 +121,9 @@ std::unique_ptr<CpuNode> instantiate(const NodeInstance& instance, const NodeLib
       return nullptr;
    }
    const auto* type = library.find(instance.type_id);
-   if ((type != nullptr) && (type->pointListIndex() >= 0 || type->ballListIndex() >= 0 || type->textIndex() >= 0))
-   {
-      errors.push_back("node " + instance.type_id + " reads a list, which is not ported");
-   }
    // the values as the shader gets them (SceneCodeBuilder::parameterValue): angles in radians
    auto values = instance.values;
+   packLists(instance, type, *node, values);
    for (std::size_t i = 0; (type != nullptr) && (i < values.size()) && (i < type->parameters.size()); ++i)
    {
       if (type->parameters[i].unit == ParameterUnit::Angle)

@@ -6,7 +6,17 @@
 SolidField SolidField::of(const DistanceGrid& grid)
 {
    SolidField field;
-   field._node = std::make_shared<const Node>(Node{Op::Part, Blend::Sharp, 0.f, &grid, nullptr, nullptr});
+   field._node = std::make_shared<const Node>(Node{Op::Part, Blend::Sharp, 0.f, &grid, {}, nullptr, nullptr});
+   return field;
+}
+
+SolidField SolidField::of(std::function<float(glm::vec3)> distance)
+{
+   SolidField field;
+   if (distance)
+   {
+      field._node = std::make_shared<const Node>(Node{Op::Exact, Blend::Sharp, 0.f, nullptr, std::move(distance), nullptr, nullptr});
+   }
    return field;
 }
 
@@ -17,7 +27,7 @@ SolidField SolidField::combined(Op op, const SolidField& other, Blend blend, flo
       return empty() ? other : *this;
    }
    SolidField field;
-   field._node = std::make_shared<const Node>(Node{op, blend, radius, nullptr, _node, other._node});
+   field._node = std::make_shared<const Node>(Node{op, blend, radius, nullptr, {}, _node, other._node});
    return field;
 }
 
@@ -69,7 +79,7 @@ SolidField SolidField::complement() const
       return *this;
    }
    SolidField field;
-   field._node = std::make_shared<const Node>(Node{Op::Complement, Blend::Sharp, 0.f, nullptr, _node, nullptr});
+   field._node = std::make_shared<const Node>(Node{Op::Complement, Blend::Sharp, 0.f, nullptr, {}, _node, nullptr});
    return field;
 }
 
@@ -77,6 +87,12 @@ std::optional<GridSample> SolidField::evaluate(const Node& node, glm::vec3 p)
 {
    switch (node.op)
    {
+   case Op::Exact:
+   {
+      const auto difference = [&](glm::vec3 axis)
+      { return (node.distance(p + axis * gradient_step) - node.distance(p - axis * gradient_step)) / (2.f * gradient_step); };
+      return GridSample{node.distance(p), {difference({1.f, 0.f, 0.f}), difference({0.f, 1.f, 0.f}), difference({0.f, 0.f, 1.f})}};
+   }
    case Op::Part:
    {
       const auto& grid = *node.grid;
@@ -132,6 +148,10 @@ std::optional<GridSample> SolidField::at(glm::vec3 p) const
 
 void SolidField::collect(const Node& node, std::vector<const DistanceGrid*>& grids)
 {
+   if (node.op == Op::Exact)
+   {
+      return;
+   }
    if (node.op == Op::Part)
    {
       if (std::ranges::find(grids, node.grid) == grids.end())
