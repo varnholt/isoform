@@ -4,6 +4,9 @@
 
 ### Features
 
+- Path traced pictures let light glow through thin, rough see-through surfaces
+  such as shell, paper, leaves or milk glass (new Thin Shell material). Clear
+  glass with a roughness up to 0.35 looks as before.
 - Sky and sun for outdoor scenes: sun direction and height, brightness, haze and clouds, in the Modify panel while
   nothing is selected. The sky lights the live view and path traced pictures, with sharp sun shadows and real glints on
   water and metal. Also `isoform_cli sky` and the `set_sky` agent tool. Off by default.

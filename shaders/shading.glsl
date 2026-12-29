@@ -515,6 +515,8 @@ vec3 shadeHit(vec3 ro, vec3 rd, float t, float t_max, vec3 n, Surface s, out vec
       {
          s.transmission = 0.0;
       }
+      // the light a frosted surface lets through is only followed in path traced pictures; here it looks solid
+      s.transmission *= 1.0 - frosted(s.roughness, s.metallic);
       if (draft)
       {
          color += behind * (1.0 - 0.85 * s.transmission) * shadeDraft(rd, bumpedNormal(n, rd), s);

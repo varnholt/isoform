@@ -42,6 +42,14 @@ Look materialLook(vec3 color, float roughness, float metallic, vec3 emission)
    return Look(color, roughness, metallic, emission, 0.0);
 }
 
+// How far a see-through look is frosted: 0 lets you look through it, 1 only lets light through, spread out in all
+// directions, like thin shell, paper or milk glass. Rough glass up to 0.35 stays clear; a see-through look with a metallic
+// gloss (nacre) is always frosted, however smooth it is.
+float frosted(float roughness, float metallic)
+{
+   return max(smoothstep(0.35, 0.55, roughness), smoothstep(0.0, 0.1, metallic));
+}
+
 float map(vec3 p);
 
 // surface_slot_count (shaders/surfacetracking.glsl) is never negative, but changes while the scene runs
