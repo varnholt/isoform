@@ -2,8 +2,8 @@
 // @name Day Sky
 // @category Materials
 // @order 22
-// @param zenith vec3 color 0.045 0.17 0.55 min=0 max=1 label="Overhead"
-// @param horizon vec3 color 0.27 0.52 0.86 min=0 max=1 label="Horizon"
+// @param zenith vec3 color 0.055 0.155 0.39 min=0 max=1 label="Overhead"
+// @param horizon vec3 color 0.24 0.40 0.60 min=0 max=1 label="Horizon"
 // @param strength float scalar 1 min=0 max=20 label="Brightness"
 // @param clouds float scalar 0.3 min=0 max=1 label="Clouds"
 // @param haze float scalar 0.35 min=0.02 max=1 label="Haze height"

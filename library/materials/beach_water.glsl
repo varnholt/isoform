@@ -2,9 +2,9 @@
 // @name Beach Water
 // @category Materials
 // @order 54
-// @param shallow vec3 color 0.42 0.80 0.74 min=0 max=1 label="Shallow"
-// @param lagoon vec3 color 0.02 0.46 0.52 min=0 max=1 label="Lagoon"
-// @param deep vec3 color 0.008 0.12 0.26 min=0 max=1 label="Deep"
+// @param shallow vec3 color 0.30 0.36 0.335 min=0 max=1 label="Shallow"
+// @param lagoon vec3 color 0.045 0.165 0.185 min=0 max=1 label="Lagoon"
+// @param deep vec3 color 0.006 0.050 0.105 min=0 max=1 label="Deep"
 // @param lagoon_at float length 350 min=1 label="Lagoon from the shore"
 // @param deep_at float length 2600 min=1 label="Deep from the shore"
 // @param foam float scalar 0.7 min=0 max=1 label="Foam"
@@ -24,9 +24,9 @@ Look material(SurfaceInfo info)
    float strength = smoothstep(0.25, 0.6, noise(vec3(p.x / 600.0, 12.0, 0.5)));
    float off = p.y - crest;
    float lace = fbm(vec3(p.xy / 16.0, 3.0));
-   float front = (1.0 - smoothstep(-70.0, 8.0, abs(off + 22.0) - 45.0 + 60.0 * lace)) * strength;
+   float front = (1.0 - smoothstep(-70.0, 8.0, abs(off + 22.0) - 45.0 + 85.0 * lace)) * strength;
    float trail = smoothstep(0.52, 0.62, fbm(vec3(p.x / 40.0, p.y / 24.0, 15.0))) * (1.0 - smoothstep(0.0, 1.2 * breaker_at, abs(off))) * 0.6;
    float white = clamp(foam * (1.5 * front + trail), 0.0, 1.0);
-   c = mix(c, vec3(0.90, 0.93, 0.93), white);
+   c = mix(c, vec3(0.78, 0.81, 0.81), white);
    return Look(c, mix(0.06, 0.7, white), 0.0, vec3(0.0), 0.0);
 }
