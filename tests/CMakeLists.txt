@@ -120,6 +120,15 @@ add_test(
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cli_export_objects -P
         ${CMAKE_CURRENT_SOURCE_DIR}/cli_export_objects.cmake)
 
+# Compares the CPU distance of every example's objects with the GPU's; fails above 1e-3 mm plus float rounding,
+# skipped without a GPU.
+add_test(
+    NAME cli_cpu_sdf_compare
+    COMMAND
+        ${CMAKE_COMMAND} -DCLI=$<TARGET_FILE:isoform_cli> -DEXAMPLES=${PROJECT_SOURCE_DIR}/examples -P
+        ${CMAKE_CURRENT_SOURCE_DIR}/cli_cpu_sdf_compare.cmake)
+set_tests_properties(cli_cpu_sdf_compare PROPERTIES SKIP_REGULAR_EXPRESSION "no GPU, skipped")
+
 # Exports with the example plugin's PLY format; fails when the plugin does not load or writes
 # nothing.
 if(BUILD_EXAMPLE_PLUGINS)

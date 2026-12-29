@@ -113,6 +113,14 @@ using uint = unsigned int;
 // written and ignored here) and the circle constant
 inline thread_local float surface_part = 0.0f;
 constexpr float surface_tau = 6.2831853f;
+/// \brief what a pattern reads (shaders/surface.glsl), without surface coordinates: reliefs pass the point as both
+/// positions and no normal
+struct SurfaceInfo
+{
+   vec3 position;
+   vec3 local;
+   vec3 normal;
+};
 }  // namespace glslcpu
 
 #endif  // GLSLCOMPAT_H
