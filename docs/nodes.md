@@ -65,7 +65,8 @@ float sdf(vec3 p)
   `Look(color, roughness, metallic, emission, transmission)`: transmission 0 is opaque, towards 1 the surface
   is see-through like the Glass material, and what lies behind shows tinted by the colour. A see-through look that is
   rough (above 0.35) or metallic is frosted instead: it shows nothing behind it, but light glows through (path traced
-  pictures only; the live view shows it solid). Model glass as a
+  pictures only; the live view shows it solid). `surface_ray` is the direction the surface is looked at along, for colours
+  that change with the angle. Model glass as a
   thin shell (Shell modifier), so what sits inside stays its own surface. Older four-argument
   `Look` constructors default to zero transmission.
 - Patterns (`library/patterns`, user folder `nodes/patterns`) define `float pattern(SurfaceInfo info)` returning a

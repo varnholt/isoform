@@ -551,6 +551,7 @@ vec3 shadeHit(vec3 ro, vec3 rd, float t, float t_max, vec3 n, Surface s, out vec
       vec3 p = ro + rd * t;
       n = sceneNormal(p, t);
       surface_normal = n;
+      surface_ray = rd;
       s = mapSurface(p);
       if (missed && s.transmission > 0.0)
       {

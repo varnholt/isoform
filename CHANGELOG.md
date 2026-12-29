@@ -4,6 +4,9 @@
 
 ### Features
 
+- Mother of Pearl, a material whose soft colours change with the angle it is
+  seen from, with the relief Nacre Waves. Own materials can read that angle from
+  `surface_ray`.
 - Path traced pictures let light glow through thin, rough see-through surfaces
   such as shell, paper, leaves or milk glass (new Thin Shell material). Clear
   glass with a roughness up to 0.35 looks as before.
