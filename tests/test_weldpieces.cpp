@@ -608,3 +608,76 @@ TEST_CASE(cuttingASmoothSlotNarrowerThanTheQuadsIntoABarrelCloses)
    checkSlotInBarrel(Blend::Smooth, 0.22f, 0.f);
    checkSlotInBarrel(Blend::Smooth, 0.22f, 0.5f);
 }
+
+namespace
+{
+/// \brief the box from `low` to `high` with all its edges rounded by `rounding`.
+float roundedBox(glm::vec3 p, glm::vec3 low, glm::vec3 high, float rounding)
+{
+   const auto q = glm::abs(p - 0.5f * (low + high)) - 0.5f * (high - low) + rounding;
+   return glm::length(glm::max(q, 0.f)) + std::min(std::max({q.x, q.y, q.z}), 0.f) - rounding;
+}
+
+/// \brief the mesh with each corner moved onto the surface of `field`.
+PolygonMesh onto(PolygonMesh mesh, const SolidField& field)
+{
+   for (auto& p : mesh.positions)
+   {
+      for (int step = 0; step < 8; ++step)
+      {
+         const auto s = field.at(p);
+         p -= s->gradient * (s->value / std::max(glm::dot(s->gradient, s->gradient), 1e-6f));
+      }
+   }
+   return mesh;
+}
+}  // namespace
+
+namespace
+{
+/// \brief the Game Boy's battery cover: a plate 0.6 mm thick with rounded edges under the shell's flat bottom (its
+/// own edges rounded by 1.9 mm), only 0.03 mm inside it, smoothly united with a 0.45 mm radius, both covered in
+/// quads of about 3.6 mm. The fillet is wider than the overlap, so the rows bend round the cover's thin rounded
+/// edge. `cell` samples both on grids that coarse (0: their exact distances).
+void checkThinCover(float cell)
+{
+   constexpr float r = 0.45f;
+   const glm::vec3 shell_low(-21.6f, -21.6f, 0.f), shell_high(21.6f, 21.6f, 10.8f), cover_low(-14.4f, -7.2f, -0.57f), cover_high(14.4f, 7.2f, 0.03f);
+   const auto shell = [=](glm::vec3 p) { return roundedBox(p, shell_low, shell_high, 1.9f); };
+   const auto cover = [=](glm::vec3 p) { return roundedBox(p, cover_low, cover_high, 0.3f); };
+   const auto shell_grid = (cell > 0.f) ? sampled(shell, shell_low - 1.f, shell_high + 1.f, cell) : DistanceGrid{};
+   const auto cover_grid = (cell > 0.f) ? sampled(cover, cover_low - 1.f, cover_high + 1.f, cell) : DistanceGrid{};
+   const auto shell_mesh = onto(boxMesh(shell_low, shell_high, glm::ivec3(12, 12, 3)), SolidField::of(shell));
+   const WeldPiece a{1, shell_mesh, (cell > 0.f) ? SolidField::of(shell_grid) : SolidField::of(shell)};
+   const WeldPiece b{2, onto(boxMesh(cover_low, cover_high, glm::ivec3(8, 4, 1)), SolidField::of(cover)), (cell > 0.f) ? SolidField::of(cover_grid) : SolidField::of(cover)};
+   const auto joined = blendOverlap(a, b, Join::Unite, Blend::Smooth, r);
+   CHECK(joined.has_value());
+   if (!joined)
+   {
+      return;
+   }
+   const auto triangles = joined->triangulate();
+   CHECK(triangles.isWatertight());
+   const auto exact = [&](glm::vec3 p) { return smoothMin(shell(p), cover(p), r); };
+   float worst = 0.f;
+   for (const auto& p : joined->positions)
+   {
+      worst = std::max(worst, std::abs(exact(p)));
+   }
+   // What the cover and its foot add to the shell, measured on the exact solids so the shell's coarse rounded
+   // edges cancel out.
+   const glm::vec3 low(-16, -9, -1), high(16, 9, 1);
+   const double added = triangles.volume() - shell_mesh.triangulate().volume();
+   const double expected = volumeInside(exact, low, high, 0.05f) - volumeInside(shell, low, high, 0.05f);
+   std::printf("    cover: %zu faces, %zu triangles, worst corner %.3f mm, adds %.1f of %.1f mm3\n", joined->faces.size(), triangleCount(*joined), worst,
+               added, expected);
+   CHECK(worst < 0.05f);
+   CHECK(std::abs(added - expected) < 0.05 * expected);
+}
+}  // namespace
+
+TEST_CASE(aThinCoverBarelyInsideAShellJoinsWithASmoothFoot)
+{
+   checkThinCover(0.f);
+   checkThinCover(0.3f);  // coarse grids: the middle of a face bent round the thin cover lies where they blur
+}

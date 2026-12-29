@@ -282,10 +282,26 @@ struct Rows
 };
 
 /// \brief true if the face looks the way the surface it lies on faces.
+/// The direction is read at the corners, which lie on the surface: the middle of a face bent round a thin part can
+/// lie deep inside it, where a sampled field hardly knows which way is out. A tie is settled at the middle.
 bool facesOutward(const std::vector<glm::vec3>& positions, const PolygonFace& face, const SolidField& surface)
 {
+   const auto normal = faceNormal(positions, face);
+   const float area = glm::length(normal);
+   int votes = 0;
+   for (int k = 0; k < face.cornerCount(); ++k)
+   {
+      // A corner on an edge of the surface, its direction across the face, abstains.
+      const auto s = surface.at(positions[face.corners[k]]);
+      const float along = s ? glm::dot(normal, s->gradient) / std::max(area * glm::length(s->gradient), 1e-12f) : 0.f;
+      votes += (along > 0.25f) ? 1 : (along < -0.25f) ? -1 : 0;
+   }
+   if (votes != 0)
+   {
+      return votes > 0;
+   }
    const auto s = surface.at(faceCentre(positions, face));
-   return s && (glm::dot(faceNormal(positions, face), s->gradient) > 0.f);
+   return s && (glm::dot(normal, s->gradient) > 0.f);
 }
 
 /// \brief moves a point a few steps down the slope of `field` until the distance is `level`; the point as it was if
