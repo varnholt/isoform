@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <numbers>
 #include <set>
 #include <utility>
 
@@ -200,4 +201,50 @@ SectionMesh::Points arcOf(glm::vec2 centre, float radius, float from, float to, 
 void append(SectionMesh::Points& points, const SectionMesh::Points& next)
 {
    points.insert(points.end(), next.begin() + (points.empty() ? 0 : 1), next.end());
+}
+
+SectionMesh HoledSquare::section(int eighth) const
+{
+   constexpr float quarter = 0.5f * std::numbers::pi_v<float>;
+   constexpr float diagonal = 0.5f * std::numbers::sqrt2_v<float>;
+   const int fine = (eighth < 6) ? 1 : 2;
+   const int across = 2 * fine;
+   // each screw hole has a square block of its own, whose inner corner lies half way to the opening
+   const float block = 0.5f * (diagonal * opening + place - hole);
+   const glm::vec2 inner(block, block);
+   // the opening may almost touch the sides, so the row between them follows its curve
+   SectionMesh::Points rim;
+   for (int i = 0; i <= eighth; ++i)
+   {
+      const float share = static_cast<float>(i) / static_cast<float>(eighth);
+      const float reach = glm::mix(0.5f * (opening + half), glm::length(inner), share * share);
+      rim.push_back(reach * onCircle(0.5f * quarter * share));
+   }
+   rim.back() = inner;
+   SectionMesh result;
+   result.between(arcOf({0.f, 0.f}, opening, 0.f, 0.5f * quarter, eighth), rim);
+   result.between(rim, lineOf({half, 0.f}, {half, block}, eighth), across);
+   result.mirrorDiagonal();
+
+   const glm::vec2 bend(half - corner, half - corner);
+   auto outline = lineOf(inner, {half, block}, across);
+   append(outline, lineOf({half, block}, {half, bend.y}, fine));
+   append(outline, arcOf(bend, corner, 0.f, quarter, 4 * fine));
+   append(outline, lineOf({bend.x, half}, {block, half}, fine));
+   append(outline, lineOf({block, half}, inner, across));
+   SectionMesh::Points round;
+   for (size_t i = 0; i < outline.size(); ++i)
+   {
+      // half way between evenly spread and straight inwards from the outline
+      const float share = static_cast<float>(i) / static_cast<float>(outline.size() - 1);
+      const float even = 4.f * quarter * share - 2.f * quarter;
+      const auto out = outline[i] - glm::vec2(place, place);
+      const bool ends = (i == 0) || (i + 1 == outline.size());
+      const float facing = ends ? even : std::atan2(out.y - out.x, out.x + out.y);  // measured from the diagonal
+      round.push_back(glm::vec2(place, place) + hole * onCircle(0.5f * (even + facing) + 0.5f * quarter));
+   }
+   result.between(outline, round, 2);
+   result.mirrorX();
+   result.mirrorY();
+   return result;
 }

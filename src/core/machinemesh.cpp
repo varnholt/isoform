@@ -10,7 +10,10 @@
 #include <vector>
 
 #include "core/beammesh.h"
+#include "core/coolingmesh.h"
+#include "core/electricsmesh.h"
 #include "core/panelmesh.h"
+#include "core/partbodies.h"
 #include "core/partbuilder.h"
 #include "core/partvalues.h"
 #include "core/pipemesh.h"
@@ -628,22 +631,6 @@ std::optional<PolygonMesh> pointerKnobMesh(const Values& values, int wanted)
    return builder.take();
 }
 
-/// \brief a hexagon nut without a thread, chamfered on both sides.
-PolygonMesh plainNut(float bore, float flats, float low, float high, int segments)
-{
-   PartBuilder builder(segments);
-   const float rim = 0.475f * flats;
-   const auto mouth = builder.ring(bore, low);
-   builder.start(mouth);
-   builder.to(builder.ring(rim, low));
-   builder.to(builder.chamferedHexagon(flats, rim, low, -1.f));
-   builder.to(builder.chamferedHexagon(flats, rim, high, 1.f));
-   builder.to(builder.ring(rim, high));
-   builder.to(builder.ring(bore, high));
-   builder.to(mouth);
-   return builder.take();
-}
-
 constexpr std::array<glm::vec3, 4> button_holes{{{6.f, 0.f, 0.f}, {8.f, 0.f, 0.f}, {9.5f, 0.f, 0.f}, {11.f, 0.f, 0.f}}};
 
 PolygonMesh buttonCap(float hole, float cap, int segments)
@@ -669,15 +656,7 @@ PolygonMesh buttonCap(float hole, float cap, int segments)
    const float ball = mushroom ? 1.5f * wide : 1.1f * stem;
    const float middle = shoulder - std::sqrt(ball * ball - wide * wide);
    builder.along({{stem, low}, {wide, low}, {wide, shoulder}});
-   const float first = std::acos(wide / ball);
-   const float last = std::acos(0.5f * wide / ball);
-   constexpr int steps = 4;
-   for (int i = 1; i <= steps; ++i)
-   {
-      const auto point = ball * onCircle(glm::mix(first, last, static_cast<float>(i) / static_cast<float>(steps)));
-      builder.to(builder.ring(point.x, middle + point.y));
-   }
-   builder.domeCap(builder.last(), ball, middle);
+   closeWithDome(builder, wide, ball, middle);
    return builder.take();
 }
 
@@ -719,26 +698,6 @@ std::optional<PolygonMesh> buttonMesh(const Values& values, int wanted)
    {
       builder.append(buttonCap(hole, values[1], segments));
    }
-   return builder.take();
-}
-
-PolygonMesh boxMesh(const glm::vec3& centre, const glm::vec3& half)
-{
-   PartBuilder builder(4);
-   const auto ring = [&](float side)
-   {
-      return builder.placedRing(
-         [&](int i)
-         {
-            const bool left = (i == 1) || (i == 2);
-            return centre + half * glm::vec3(left ? -1.f : 1.f, (i > 1) ? -1.f : 1.f, side);
-         }
-      );
-   };
-   builder.start(ring(-1.f));
-   builder.gridCap(builder.last(), 1, true);
-   builder.to(ring(1.f));
-   builder.gridCap(builder.last(), 1, false);
    return builder.take();
 }
 
@@ -865,7 +824,7 @@ float screwHole(const Values& values)
    return clearanceRadius(values[Place]);
 }
 
-constexpr std::array<MachineKind, 26> kinds{{
+constexpr std::array<MachineKind, 33> kinds{{
    {"ball_bearing", 2, [](const Values& values) { return 0.5f * chosen(bearings, values[0]).y; }, bearingMesh},
    {"flange_bushing", 5, [](const Values& values) { return 0.5f * std::max(values[1], values[3]); }, bushingMesh},
    {"v_pulley", 5, halfOfFirst, pulleyMesh},
@@ -892,6 +851,13 @@ constexpr std::array<MachineKind, 26> kinds{{
    {"hand_wheel", 5, halfOfFirst, handWheelMesh},
    {"vent_plate", 8, screwHole<7>, ventPlateMesh},
    {"access_hatch", 6, [](const Values& values) { return values[4]; }, accessHatchMesh},
+   {"rocker_switch", 4, [](const Values& values) { return 0.5f * values[1]; }, rockerSwitchMesh},
+   {"indicator_lamp", 4, lampRadius, indicatorLampMesh},
+   {"round_connector", 5, halfOfFirst, roundConnectorMesh},
+   {"usb_c_port", 3, [](const Values&) { return 1.58f; }, usbPortMesh},
+   {"cable_gland", 6, glandRadius, cableGlandMesh},
+   {"heat_sink", 7, halfOfFirst, heatSinkMesh},
+   {"cooling_fan", 4, fanRadius, coolingFanMesh},
 }};
 
 const MachineKind* findKind(std::string_view type_id)
