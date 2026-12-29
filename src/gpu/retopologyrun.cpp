@@ -1962,36 +1962,78 @@ std::expected<RetopologyResult, std::string> runRetopology(RetopologyJob job, St
             }
          }
       }
-      for (size_t i = 0; i < job.pieces.size(); ++i)
-      {
-         if (quads[i] > 0)
-         {
-            float crease = 0;
-            meshes[i] = followGentlerEdges(job, job.pieces[i], std::move(*meshes[i]), quads[i], stop, crease);
-            meshes[i] = quadsOnly(job, job.pieces[i], std::move(*meshes[i]), quads[i], stop, crease);
-         }
-      }
-      if (stop.stopRequested())
-      {
-         return std::unexpected("Cancelled");
-      }
-      for (size_t i = 0; i < job.pieces.size(); ++i)
-      {
-         addCopies(*meshes[i], job.pieces[i].copies);
-      }
+      // A budget wins over the tolerance: when the parts need more, every remeshed part takes bigger quads in the
+      // same proportion until the model fits. Parts that lose their surface at bigger quads keep theirs, and only a
+      // model whose exact parts alone take more is refused.
+      std::vector<std::optional<PolygonMesh>> finished;
+      std::vector<bool> settled(job.pieces.size(), false);
       size_t total = 0;
-      for (const auto& mesh : meshes)
+      constexpr int rounds = 6;
+      for (int round = 0; round < rounds; ++round)
       {
-         total += mesh->runtimeTriangles();
+         finished = meshes;
+         for (size_t i = 0; i < job.pieces.size(); ++i)
+         {
+            if (quads[i] > 0)
+            {
+               float crease = 0;
+               finished[i] = followGentlerEdges(job, job.pieces[i], std::move(*finished[i]), quads[i], stop, crease);
+               finished[i] = quadsOnly(job, job.pieces[i], std::move(*finished[i]), quads[i], stop, crease);
+            }
+            addCopies(*finished[i], job.pieces[i].copies);
+         }
+         if (stop.stopRequested())
+         {
+            return std::unexpected("Cancelled");
+         }
+         total = 0;
+         for (const auto& mesh : finished)
+         {
+            total += mesh->runtimeTriangles();
+         }
+         if (!job.budget || (total <= job.budget))
+         {
+            break;
+         }
+         const double grow = std::sqrt(static_cast<double>(total) / static_cast<double>(job.budget)) * 1.05;
+         bool coarser = false;
+         for (size_t i = 0; i < job.pieces.size(); ++i)
+         {
+            if ((quads[i] <= 0) || settled[i])
+            {
+               continue;
+            }
+            auto bigger = quadsOfSize(job, job.pieces[i], quads[i] * grow, false, stop);
+            if (stop.stopRequested())
+            {
+               return std::unexpected("Cancelled");
+            }
+            constexpr double kept_area = 0.65;
+            const double area = surfaceArea(job.pieces[i].source);
+            if (bigger && (surfaceArea(bigger->triangulate()) >= kept_area * area))
+            {
+               meshes[i] = std::move(*bigger);
+               quads[i] *= grow;
+               coarser = true;
+            }
+            else
+            {
+               settled[i] = true;
+            }
+         }
+         if (!coarser)
+         {
+            break;
+         }
       }
       if (job.budget && (total > job.budget))
       {
-         // a coarser mesh than the tolerance allows is not written: say what takes the room instead
          return std::unexpected(
             "The objects need " + std::to_string(total) + " runtime triangles, more than the budget of " + std::to_string(job.budget) +
-            ". Most: " + largest(job, meshes) + ". Raise the budget or the tolerance."
+            ". Most: " + largest(job, finished) + ". Raise the budget."
          );
       }
+      meshes = std::move(finished);
       char counted[96];
       std::snprintf(counted, sizeof(counted), "%zu runtime triangles for %zu objects.", total, job.pieces.size());
       addNote(result, counted);
