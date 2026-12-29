@@ -15,9 +15,9 @@ struct SceneObject;
 enum class DriveKind
 {
    None,
-   Mesh,   //!< a gear whose teeth run in the driver's teeth: it turns the other way, faster or slower by the tooth counts
-   Axle,   //!< anything fixed to the driver's axle: it turns with the driver
-   Clock,  //!< the time of day turns it, like a clock hand; it needs no driver and can drive others
+   Mesh,        //!< a gear whose teeth run in the driver's teeth: it turns the other way, faster or slower by the tooth counts
+   Axle,        //!< anything fixed to the driver's axle: it turns with the driver
+   Clock,       //!< the time of day turns it, like a clock hand; it needs no driver and can drive others
    Escapement,  //!< an anchor that rocks on an escape wheel and lets it, with its whole train, through in ticks
    Swing,       //!< a balance wheel or anything else an anchor swings to and fro; it stays where it is
 };

@@ -528,7 +528,7 @@ private:
    std::string _animation_globals;    //!< the values animateScene() sets and the scene reads
    std::string _animate_tracks;       //!< animateScene(): the track values first
    std::string _animate_derived;      //!< then the matrices, scales and poses built from them
-   bool _ticks = false;          //!< animated code only: a train ticks through an escapement
+   bool _ticks = false;               //!< animated code only: a train ticks through an escapement
    bool _follows_clock = false;       //!< animated code only: something turns with the time of day
    bool _animated_point_lists = false;
    bool _animated_lights = false;      //!< animated code: animateScene() calls animateLights()

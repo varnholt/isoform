@@ -1,15 +1,15 @@
 #include "core/textoutline.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <glm/geometric.hpp>
 #include <glm/gtc/constants.hpp>
 #include <glm/mat2x2.hpp>
 #include <glm/trigonometric.hpp>
 #include <iterator>
-#include <sstream>
-#include <cmath>
-#include <cstddef>
-#include <glm/geometric.hpp>
 #include <numbers>
+#include <sstream>
 
 #define STB_TRUETYPE_IMPLEMENTATION
 #define STBTT_STATIC

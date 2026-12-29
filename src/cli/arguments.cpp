@@ -747,7 +747,8 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
             ((argument == "--angle") ? arguments.drive.angle_degrees : arguments.drive.offset) = numbers->front();
          }
       }
-      else if ((arguments.command == "drive") && has_value && ((argument == "--clock") || (argument == "--ticks") || (argument == "--swing")))
+      else if ((arguments.command == "drive") && has_value &&
+               ((argument == "--clock") || (argument == "--ticks") || (argument == "--swing")))
       {
          const auto numbers = numberList(argv[++i]);
          if (!numbers || (numbers->size() != 1) || (numbers->front() < 0.0f))

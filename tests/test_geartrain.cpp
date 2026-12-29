@@ -201,7 +201,8 @@ TEST_CASE(anEscapementMakesTheTrainTick)
 {
    const auto library = embeddedLibrary();
    Scene scene;
-   const auto add = [&](const char* type) { return scene.insert(scene.makeShape(*library.find(type), *library.find("union")), root_id, 0); };
+   const auto add = [&](const char* type)
+   { return scene.insert(scene.makeShape(*library.find(type), *library.find("union")), root_id, 0); };
    const int minute_wheel = addGear(scene, library, 60, 1);
    const int pinion = addGear(scene, library, 10, 1);
    const int wheel = add("escape_wheel");  // 15 teeth: 30 ticks a turn

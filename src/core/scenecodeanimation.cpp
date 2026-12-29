@@ -132,10 +132,12 @@ std::string SceneCodeBuilder::turnCode(const geartrain::TurnLaw& law)
       first = "escapementTurn" + arguments + floatLiteral(static_cast<float>(escapement::jump(*ticking))) + ")";
       if (law.swing_degrees != 0.0)
       {
-         swing = " + " + floatLiteral(static_cast<float>(law.swing_degrees)) + " * escapementSwing" + arguments + (law.snaps ? "true)" : "false)");
+         swing = " + " + floatLiteral(static_cast<float>(law.swing_degrees)) + " * escapementSwing" + arguments +
+                 (law.snaps ? "true)" : "false)");
       }
    }
-   return floatLiteral(static_cast<float>(law.offset_degrees)) + " + " + floatLiteral(static_cast<float>(law.ratio)) + " * " + first + swing;
+   return floatLiteral(static_cast<float>(law.offset_degrees)) + " + " + floatLiteral(static_cast<float>(law.ratio)) + " * " + first +
+          swing;
 }
 
 std::optional<std::string> SceneCodeBuilder::windValue(int object_id)

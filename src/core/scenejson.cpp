@@ -919,7 +919,8 @@ bool objectFromJson(const json& data, const NodeLibrary& library, SceneObject& o
    }
    if (const auto found = data.find("drive"); (found != data.end()) && !driveFromJson(*found, object.drive))
    {
-      error = "the drive of \"" + object.name + "\" needs a kind (mesh, axle, escapement, swing or clock) and a driver, or for clock a period_seconds above 0";
+      error = "the drive of \"" + object.name +
+              "\" needs a kind (mesh, axle, escapement, swing or clock) and a driver, or for clock a period_seconds above 0";
       return false;
    }
 

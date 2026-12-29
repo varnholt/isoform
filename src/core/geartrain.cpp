@@ -20,7 +20,7 @@ namespace
 constexpr auto teeth_parameter = "teeth";
 constexpr auto module_parameter = "gear_module";
 constexpr auto thickness_parameter = "thickness";
-constexpr auto wheel_radius_parameter = "radius";        // of an escape wheel
+constexpr auto wheel_radius_parameter = "radius";           // of an escape wheel
 constexpr auto anchored_radius_parameter = "wheel_radius";  // of the wheel an anchor fits
 constexpr auto span_parameter = "span";
 constexpr auto clockwise_parameter = "clockwise";
@@ -215,7 +215,8 @@ const SceneObject* anchorOn(const Scene& scene, const NodeLibrary& library, int 
 }
 
 /// \brief how an escape wheel has to stand for its anchor to catch its teeth, or nothing for any other object.
-std::optional<double> anchoredOffset(const Scene& scene, const NodeLibrary& library, const SceneObject& wheel, const geartrain::TurnLaw& law)
+std::optional<double>
+anchoredOffset(const Scene& scene, const NodeLibrary& library, const SceneObject& wheel, const geartrain::TurnLaw& law)
 {
    const SceneObject* anchor = anchorOn(scene, library, wheel.id);
    if (anchor == nullptr)
@@ -454,7 +455,9 @@ void tickFirstWheels(const Scene& scene, const NodeLibrary& library, SceneObject
       const auto ticking = (object.id != 0) ? geartrain::tickingOf(scene, library, object.id) : std::nullopt;
       const double turn = object.transform.turn_degrees;
       object.transform.tick_degrees =
-         ticking ? static_cast<float>(geartrain::turnOf(scene, library, object.id).offset_degrees + escapement::shiftDegrees(*ticking, turn)) : 0.0f;
+         ticking
+            ? static_cast<float>(geartrain::turnOf(scene, library, object.id).offset_degrees + escapement::shiftDegrees(*ticking, turn))
+            : 0.0f;
    }
    std::ranges::for_each(object.children, [&](SceneObject& child) { tickFirstWheels(scene, library, child); });
 }
