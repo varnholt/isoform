@@ -302,6 +302,10 @@ def main():
     for item in top_level_items(convert_code((root / "shaders/surface.glsl").read_text(encoding="utf-8"))):
         m = re.match(r"\w+\s+(\w+)\s*\(", item)
         if m and m.group(1) in SURFACE_HELPERS:
+            # GPU compilers fuse a * b + c; the hash magnifies the difference, so the CPU fuses it too
+            item = item.replace("p = fract(p * 0.3183099f + 0.1f);",
+                                "p = fract(vec3(std::fma(p.x, 0.3183099f, 0.1f), std::fma(p.y, 0.3183099f, 0.1f), "
+                                "std::fma(p.z, 0.3183099f, 0.1f)));")
             helpers.append("inline " + item)
     helpers.append("}  // namespace glslcpu")
     # GLSL files define helpers in any order across files: declare them all first

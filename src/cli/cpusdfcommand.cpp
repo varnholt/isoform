@@ -16,7 +16,8 @@
 
 /// compares the CPU distance of objects (src/cpusdf) with the GPU's sampled map() on a coarse grid, and fails when a
 /// point differs by more than the tolerance: 1e-3 mm plus float rounding, which grows with the size of the numbers
-/// (a scene metres across rounds by more than a thousandth of a millimetre on the GPU alone).
+/// (a scene metres across rounds by more than a thousandth of a millimetre on the GPU alone), plus the texture unit's
+/// blending precision for sculpt volumes (CpuObjectSdf::filterTolerance).
 /// Objects the CPU cannot evaluate yet are listed as skipped and do not fail the check.
 /// Without a GPU it prints "no GPU, skipped" and returns no_gpu_exit_code.
 /// usage: isoform_cli cpu-sdf-compare <scene> [object id ...]  (no ids: every object directly under the root)
@@ -110,7 +111,7 @@ int runCpuSdfCompare(int argc, char** argv, const NodeLibrary& library)
                const double difference = std::abs(double(cpu.distance(point)) - gpu);
                worst = std::max(worst, difference);
                const float magnitude = std::max(std::abs(point.x), std::max(std::abs(point.y), std::abs(point.z))) + std::abs(gpu);
-               worst_excess = std::max(worst_excess, difference - (1e-3 + 1e-6 * double(magnitude)));
+               worst_excess = std::max(worst_excess, difference - (1e-3 + 1e-6 * double(magnitude) + double(cpu.filterTolerance())));
                if (std::abs(gpu) < 2.0f * grid.cell_size)
                {
                   worst_near = std::max(worst_near, difference);

@@ -21,10 +21,14 @@ struct Modifier
 };
 
 /// \brief what texture() returns for a linear, clamp-to-edge 3D texture of the volume at texel coordinates
-float textureLinear(const VoxelVolume& volume, const glm::vec3& texel)
+float textureLinear(const VoxelVolume& volume, const glm::vec3& coordinate)
 {
+   // the shader passes (coordinate + 0.5) / samples and the texture unit takes the texel back from that
+   const glm::vec3 samples(volume.size);
+   const glm::vec3 texel = ((coordinate + 0.5f) / samples) * samples - 0.5f;
    const glm::vec3 base = glm::floor(texel);
-   const glm::vec3 f = texel - base;
+   // GPUs blend with 8 fractional bits, so the weights are rounded as the texture unit rounds them
+   const glm::vec3 f = glm::round((texel - base) * 256.0f) / 256.0f;
    const glm::ivec3 i(base);
    float result = 0.0f;
    for (int corner = 0; corner < 8; ++corner)
@@ -224,13 +228,16 @@ std::unique_ptr<Object> build(
    const std::vector<const SceneObject*>& path,
    std::size_t depth,
    const NodeLibrary& library,
-   std::vector<std::string>& errors
+   std::vector<std::string>& errors,
+   float parent_scale,
+   float& filter_tolerance
 )
 {
    auto object = std::make_unique<Object>();
    object->to_local = glm::inverse(source.transform.toParent());
    const auto scale = glm::abs(source.transform.scale);
    object->scale = std::min(scale.x, std::min(scale.y, scale.z));
+   const float world_scale = parent_scale * object->scale;
    // the shader's side: step(0, position) * 2 - 1, so 0 counts as positive
    const auto& position = source.transform.position;
    object->side = glm::vec3(position.x < 0.0f ? -1.0f : 1.0f, position.y < 0.0f ? -1.0f : 1.0f, position.z < 0.0f ? -1.0f : 1.0f);
@@ -240,6 +247,11 @@ std::unique_ptr<Object> build(
       if (!object->volume)
       {
          errors.push_back("sculpted volume " + source.name + " has no voxels");
+      }
+      else
+      {
+         // the texture unit blends with 8-bit weights: up to half a 1/256 step of a cell per axis
+         filter_tolerance = std::max(filter_tolerance, 3.0f * object->volume->cell_size * world_scale / 512.0f);
       }
    }
 
@@ -326,7 +338,7 @@ std::unique_ptr<Object> build(
          continue;
       }
       object->operations.push_back(object->children.empty() ? nullptr : instantiate(child.operation, library, errors));
-      object->children.push_back(build(child, path, depth + 1, library, errors));
+      object->children.push_back(build(child, path, depth + 1, library, errors, world_scale, filter_tolerance));
    }
    return object;
 }
@@ -340,7 +352,7 @@ CpuObjectSdf::CpuObjectSdf(const Scene& scene, const NodeLibrary& library, int o
       _errors.push_back("no object with id " + std::to_string(object_id));
       return;
    }
-   _root = build(*path.front(), path, 0, library, _errors);
+   _root = build(*path.front(), path, 0, library, _errors, 1.0f, _filter_tolerance);
 }
 
 CpuObjectSdf::~CpuObjectSdf() = default;
@@ -358,4 +370,9 @@ const std::vector<std::string>& CpuObjectSdf::errors() const
 float CpuObjectSdf::distance(const glm::vec3& world) const
 {
    return _root ? _root->distance(world) : 1e9f;
+}
+
+float CpuObjectSdf::filterTolerance() const
+{
+   return _filter_tolerance;
 }
