@@ -159,14 +159,7 @@ vec3 lampLight(vec3 p, vec3 n, float start)
          continue;
       }
       float reach = (lamp.type == 0) ? 1.0e6 : length(lamp.position - p);
-      float blocked_at = lamp.cast_shadows ? pathMarch(p, to_light, start, reach) : -1.0;
-      if ((blocked_at >= 0.0) && (lamp.type == 0))
-      {
-         // a glowing, see-through surface is a sky (Day Sky): the sun stands behind it
-         Surface sky = surfaceAt(p + to_light * blocked_at, -to_light);
-         blocked_at = ((sky.transmission > 0.99) && any(greaterThan(sky.emission, vec3(0.0)))) ? -1.0 : blocked_at;
-      }
-      if (blocked_at < 0.0)
+      if (!lamp.cast_shadows || (pathMarch(p, to_light, start, reach) < 0.0))
       {
          light += lamp.color * lamp.intensity * attenuation * facing;
       }
@@ -209,15 +202,24 @@ float countedShare(float chance, float other)
    return chance * chance / max(chance * chance + other * other, 1.0e-20);
 }
 
-// what a surface sends on along rd of the sunlight falling on it, the sun being a small disc: matte light and its glint
-vec3 sunLight(vec3 p, vec3 n, vec3 rd, Surface surface, vec3 f0, float alpha, float start)
+// how squarely the sun shines on a surface, 0 in shadow; to_light is the point of its small disc this path looks at
+float sunFacing(vec3 p, vec3 n, float start, out vec3 to_light)
 {
    vec3 to_sun = skyToSun();
    float radius = SUN_RADIUS * sqrt(random());
    float angle = 2.0 * PI_PATH * random();
-   vec3 to_light = normalize(to_sun + basisAround(to_sun) * vec3(radius * cos(angle), radius * sin(angle), 0.0));
+   to_light = normalize(to_sun + basisAround(to_sun) * vec3(radius * cos(angle), radius * sin(angle), 0.0));
    float facing = dot(n, to_light);
-   if ((facing <= 0.0) || (to_light.z <= 0.0) || (pathMarch(p, to_light, start, 1.0e6) >= 0.0))
+   bool lit = (facing > 0.0) && (to_light.z > 0.0) && (pathMarch(p, to_light, start, 1.0e6) < 0.0);
+   return lit ? facing : 0.0;
+}
+
+// what a surface sends on along rd of the sunlight falling on it: matte light and the sun's glint
+vec3 sunLight(vec3 p, vec3 n, vec3 rd, Surface surface, vec3 f0, float alpha, float start)
+{
+   vec3 to_light;
+   float facing = sunFacing(p, n, start, to_light);
+   if (facing <= 0.0)
    {
       return vec3(0.0);
    }
@@ -387,6 +389,12 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
                // the light comes out spread in all directions, and what shines on the far side glows through
                vec3 far_side = -n;
                light += share * lampLight(ro, far_side, start);
+#ifdef SCENE_HAS_SKY
+               vec3 to_light;
+               light += min(share * skySunlight() * sunFacing(ro, far_side, start, to_light) / PI_PATH, vec3(brightest_sun));
+               sun_chance = 0.0;
+               brightest_sun = SCATTERED_SUN;
+#endif
 #ifdef SCENE_HAS_LAMPS
                vec3 to_lamp;
                float solid_angle;

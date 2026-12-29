@@ -1178,82 +1178,6 @@
      "space": "follow_modifiers"
     }
    ]
-  },
-  {
-   "id": 22,
-   "name": "Sky",
-   "operation": {
-    "type": "union"
-   },
-   "shape": {
-    "type": "sphere",
-    "values": {
-     "radius": 26000
-    }
-   },
-   "transform": {
-    "position": [
-     0,
-     0,
-     120
-    ],
-    "rotation_degrees": [
-     0,
-     0,
-     0
-    ]
-   },
-   "modifiers": [
-    {
-     "type": "shell",
-     "values": {
-      "thickness": 60
-     }
-    }
-   ],
-   "material": [
-    {
-     "look": {
-      "type": "day_sky",
-      "values": {
-       "clouds": 0.6,
-       "sun_turn": 138.0,
-       "sun_height": 24.0,
-       "sun_glow": 14.0,
-       "strength": 0.9
-      }
-     },
-     "space": "object"
-    }
-   ]
-  },
-  {
-   "id": 23,
-   "kind": "light",
-   "name": "Sun",
-   "transform": {
-    "position": [
-     0,
-     0,
-     900
-    ],
-    "rotation_degrees": [
-     0,
-     66.0,
-     138.0
-    ]
-   },
-   "light": {
-    "type": "directional",
-    "color": [
-     1,
-     0.89,
-     0.73
-    ],
-    "intensity": 3.9,
-    "softness": 0.25,
-    "cast_shadows": true
-   }
   }
  ],
  "animation": {
@@ -1281,6 +1205,12 @@
   ]
  },
  "picture": {
-  "exposure": 1.05
+  "exposure": 1.05,
+  "sky": {
+   "sun_turn": 138,
+   "sun_height": 24,
+   "haze": 0.15,
+   "clouds": 0.45
+  }
  }
 }
