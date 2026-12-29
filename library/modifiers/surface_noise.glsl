@@ -25,7 +25,7 @@ const vec2 SURFACE_NOISE_VALUE_LIMITS = vec2(3.75, 14.1);
 const vec2 SURFACE_NOISE_GRADIENT_LIMITS = vec2(6.5, 24.3);
 const vec2 SURFACE_NOISE_CELL_LIMITS = vec2(2.0, 0.0);
 const int SURFACE_NOISE_MAX_OCTAVES = 8;
-const int SURFACE_NOISE_DISTANCE_STEPS = 6;
+const int SURFACE_NOISE_DISTANCE_STEPS = 4;
 
 // a well mixed hash of a lattice cell and the seed (pcg3d), 0..1 per component
 vec3 surfaceNoiseHash(vec3 cell, float seed)
@@ -118,7 +118,7 @@ float adjust(float d, vec3 p)
    float reach = abs(strength);
    // too far for the noise to matter: a safe bound that skips computing it
    float beyond_reach = d - sign(d) * reach;
-   float far_end = 4.0 * reach;
+   float far_end = 3.0 * reach;
    if (abs(d) >= far_end)
    {
       return beyond_reach;
@@ -164,5 +164,5 @@ float adjust(float d, vec3 p)
       cells_per_mm *= 2.0;
    }
    float clear = toward * surfaceNoiseClearance(abs(raised), octave_limits, count);
-   return mix(clear, beyond_reach, smoothstep(0.5 * far_end, far_end, abs(d)));
+   return mix(clear, beyond_reach, smoothstep(2.0 * reach, far_end, abs(d)));
 }
