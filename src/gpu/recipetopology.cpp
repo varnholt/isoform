@@ -2,6 +2,7 @@
 #include <cstdlib>
 #include "gpu/recipetopology.h"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <list>
 #include <set>
@@ -243,8 +244,8 @@ PolygonMesh finerNear(const PolygonMesh& mesh, const PolygonMesh& other)
 class Recipe
 {
 public:
-   Recipe(const NodeLibrary& library, float quad, const RecipeSources& sources)
-       : _library(library), _quad(quad), _sources(sources)
+   Recipe(const NodeLibrary& library, float quad, float split, const RecipeSources& sources)
+       : _library(library), _quad(quad), _split(split), _sources(sources)
    {
    }
 
@@ -422,13 +423,13 @@ private:
          why = name + ": " + *problem;
          return std::nullopt;
       }
-      // The exact mesh is not split further: its round parts already have rings about a quad long, and a flat face
-      // gains nothing from more quads. Faces are cut finer only near a join that needs it (see combine), so flat
-      // plates stay light and the budget goes to the parts that are sampled.
-      auto mesh = std::move(*exact);
+      // Flat faces are split to about `split` long edges, like the round parts whose rings are about a quad long: the
+      // quads of the whole model come out even, and the caller sizes `split` so the part takes its share of the budget.
+      auto mesh = (_split > 0) ? refineToEdgeLength(*exact, _split) : std::move(*exact);
+      const auto distance = exactDistance(object, copied, *sample);
       if (!copied)
       {
-         return Parts{Solid{std::move(mesh), field}};
+         return Parts{Solid{std::move(mesh), distance ? SolidField::of(distance, &sample->grid) : field}};
       }
       const auto placements = _sources.copies ? _sources.copies(object, fine->positions) : std::nullopt;
       if (!placements || placements->empty())
@@ -439,9 +440,45 @@ private:
       Parts parts;
       for (const auto& placement : *placements)
       {
-         parts.push_back(Solid{placedMesh(mesh, placement), SolidField::of(placedGrid(sample->grid, placement))});
+         const auto& grid = placedGrid(sample->grid, placement);
+         const glm::mat4 back = glm::inverse(placement);  // a copy is placed rigidly: distances stay as they are
+         parts.push_back(Solid{
+            placedMesh(mesh, placement),
+            distance ? SolidField::of([distance, back](glm::vec3 p) { return distance(glm::vec3(back * glm::vec4(p, 1))); }, &grid)
+                     : SolidField::of(grid)
+         });
       }
       return parts;
+   }
+
+   /// \brief the exact distance of a shape (one copy when `once`), when the CPU can evaluate it and it agrees with the
+   /// shape as sampled: every sampled surface point lies within a cell of its surface. Otherwise empty, and the
+   /// sampled grid stands in.
+   std::function<float(glm::vec3)> exactDistance(const SceneObject& object, bool once, const ShapeSample& sample)
+   {
+      if (!_sources.exact_distance || std::getenv("RECIPE_GRID"))  // RECIPE_GRID: sampled grids only, to compare
+      {
+         return {};
+      }
+      auto distance = _sources.exact_distance(object, once);
+      if (!distance)
+      {
+         return {};
+      }
+      constexpr size_t most_checked = 4096;
+      const size_t step = std::max<size_t>(1, sample.surface.size() / most_checked);
+      for (size_t i = 0; i < sample.surface.size(); i += step)
+      {
+         if (std::abs(distance(sample.surface[i])) > sample.grid.cell_size)
+         {
+            if (std::getenv("RECIPE_LOG"))
+            {
+               std::fprintf(stderr, "  %s: exact distance disagrees with the samples, grid kept\n", object.name.c_str());
+            }
+            return {};
+         }
+      }
+      return distance;
    }
 
    /// \brief a group without modifiers: its visible children combined in order.
@@ -520,6 +557,7 @@ private:
          const WeldPiece b = cut ? complement(WeldPiece{0, b_mesh, part.field}) : WeldPiece{0, b_mesh, part.field};
          return (blend == Blend::Sharp) ? weldOverlap(a, b, join) : blendOverlap(a, b, join, blend, radius);
       };
+      const auto started = std::chrono::steady_clock::now();
       auto joined = weld(built.mesh, part.mesh);
       if (!joined)
       {
@@ -531,6 +569,11 @@ private:
          {
             joined = weld(finer, rows);
          }
+      }
+      if (std::getenv("RECIPE_LOG"))
+      {
+         const std::chrono::duration<double> took = std::chrono::steady_clock::now() - started;
+         std::fprintf(stderr, "  join %s: %s after %.1f s\n", object.name.c_str(), joined ? "closed" : "open", took.count());
       }
       if (joined)
       {
@@ -556,6 +599,7 @@ private:
 
    const NodeLibrary& _library;
    float _quad = 0;
+   float _split = 0;
    const RecipeSources& _sources;
    std::map<int, std::optional<ShapeSample>> _samples;  // by shape; the fields point into these grids, which stay put
    std::map<int, std::optional<ShapeSample>> _once;     // by shape, sampled with its own copies off
@@ -568,6 +612,7 @@ std::optional<PolygonMesh> recipeMesh(
    const NodeLibrary& library,
    const std::vector<int>& ordered,
    float quad,
+   float split,
    const RecipeSources& sources,
    std::string& why
 )
@@ -580,7 +625,7 @@ std::optional<PolygonMesh> recipeMesh(
          objects.push_back(object);
       }
    }
-   Recipe recipe(library, quad, sources);
+   Recipe recipe(library, quad, split, sources);
    auto built = recipe.fold(objects);
    why = recipe.why;
    if (!built)

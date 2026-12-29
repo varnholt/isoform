@@ -24,8 +24,9 @@ public:
    /// \brief the part sampled in `grid`; the grid must outlive the field.
    static SolidField of(const DistanceGrid& grid);
    /// \brief a part given by its exact signed distance (such as CpuObjectSdf::distance), defined everywhere; the
-   /// direction comes from central differences gradient_step apart.
-   static SolidField of(std::function<float(glm::vec3)> distance);
+   /// direction comes from central differences gradient_step apart. `counted`, when given, is the same part sampled
+   /// on a grid (outliving the field): listed by grids() for counting volume, and read for points beyond the grid.
+   static SolidField of(std::function<float(glm::vec3)> distance, const DistanceGrid* counted = nullptr);
    static constexpr float gradient_step = 1e-3f;  // mm
    /// \brief the two solids joined; with a blend the crease where they cross is rounded or bevelled `radius` wide.
    SolidField united(const SolidField& other, Blend blend = Blend::Sharp, float radius = 0.f) const;
@@ -37,7 +38,7 @@ public:
    /// \brief the distance at `p` and the direction away from the solid. Beyond a part's grid the distance grows by
    /// how far the point lies outside it, with the direction at the grid's edge. Nothing for an empty field.
    std::optional<GridSample> at(glm::vec3 p) const;
-   /// \brief the grids of all parts, once each.
+   /// \brief the grids of all parts, once each (an exact part's only when it was given one to count with).
    std::vector<const DistanceGrid*> grids() const;
    bool empty() const
    {
