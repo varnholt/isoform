@@ -328,6 +328,44 @@ TEST_CASE(weldingACrossOfTwoFlushBarsKeepsOneFlatTop)
 
 namespace
 {
+/// \brief a screen lens: a 20 x 16 mm plate 0.35 mm thick in 2 mm quads, with a 14 x 10 mm window cut from above
+/// down to 0.025 mm over its bottom, as the Game Boy's lens and display window. `exact` gives both their formulas
+/// as distances, else grids sampled every 0.1 mm, finer than the GPU's but still coarse across the thin plate.
+std::optional<PolygonMesh> thinFloorCut(bool exact, double& expected)
+{
+   static const glm::vec3 lens_low(-10, -8, 0), lens_high(10, 8, 0.35f), window_low(-7, -5, 0.025f), window_high(7, 5, 0.525f);
+   const auto lens = [](glm::vec3 p) { return box(p, lens_low, lens_high); };
+   const auto window = [](glm::vec3 p) { return box(p, window_low, window_high); };
+   static const auto lens_grid = sampled(lens, lens_low - 1.f, lens_high + 1.f, 0.1f);
+   static const auto window_grid = sampled(window, window_low - 1.f, window_high + 1.f, 0.1f);
+   const WeldPiece a{1, boxMesh(lens_low, lens_high, glm::ivec3(10, 8, 1)), exact ? SolidField::of(lens) : SolidField::of(lens_grid)};
+   const WeldPiece b{2, boxMesh(window_low, window_high, glm::ivec3(7, 5, 1)), exact ? SolidField::of(window) : SolidField::of(window_grid)};
+   expected = 20.0 * 16.0 * 0.35 - 14.0 * 10.0 * 0.325;
+   return weldOverlap(a, complement(b), Join::Intersect);
+}
+}  // namespace
+
+TEST_CASE(cuttingAWindowThatLeavesAThinFloorKeepsTheFloor)
+{
+   // With the exact distances the cut leaves the 0.025 mm floor under the window: closed, the right volume.
+   double expected = 0.0;
+   const auto cut = thinFloorCut(true, expected);
+   CHECK(cut.has_value());
+   if (!cut)
+   {
+      return;
+   }
+   const auto triangles = cut->triangulate();
+   CHECK(triangles.isWatertight());
+   std::printf("    thin floor: %zu faces, %zu triangles, volume %.3f of %.3f\n", cut->faces.size(), triangleCount(*cut), triangles.volume(), expected);
+   CHECK(std::abs(triangles.volume() - expected) < 0.01 * expected);
+   CHECK(triangleCount(*cut) == 0);
+   const auto floor_corners = std::ranges::count_if(cut->positions, [](glm::vec3 p) { return std::abs(p.z - 0.025f) < 1e-3f; });
+   CHECK(floor_corners >= 4);
+}
+
+namespace
+{
 /// \brief the volume enclosed where `distance` is below zero, counted on cells of `step` inside the box.
 double volumeInside(const std::function<float(glm::vec3)>& distance, glm::vec3 low, glm::vec3 high, float step)
 {
