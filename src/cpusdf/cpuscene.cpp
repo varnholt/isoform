@@ -9,11 +9,11 @@ using glslcpu::CpuNode;
 
 struct CpuObjectSdf::Object
 {
-   glm::mat4 to_local{1.0f};              // parent space to this object's space
-   float scale = 1.0f;                    // the smallest scale: local distances times this are parent distances
+   glm::mat4 to_local{1.0f};                            // parent space to this object's space
+   float scale = 1.0f;                                  // the smallest scale: local distances times this are parent distances
    std::vector<std::unique_ptr<CpuNode>> modifiers_3d;  // bottom to top, the ones that work in 3D
    std::vector<std::unique_ptr<CpuNode>> modifiers_2d;  // bottom to top, below the lift
-   std::unique_ptr<CpuNode> shape;        // primitive, or profile under lift
+   std::unique_ptr<CpuNode> shape;                      // primitive, or profile under lift
    std::unique_ptr<CpuNode> lift;
    std::vector<std::unique_ptr<Object>> children;
    std::vector<std::unique_ptr<CpuNode>> operations;  // per child; the first is unused
@@ -214,4 +214,25 @@ const std::vector<std::string>& CpuObjectSdf::errors() const
 float CpuObjectSdf::distance(const glm::vec3& world) const
 {
    return _root ? _root->distance(world) : 1e9f;
+}
+
+std::function<float(glm::vec3)> localObjectDistance(const SceneObject& object, const NodeLibrary& library)
+{
+   struct Lone
+   {
+      Scene scene;
+      std::unique_ptr<CpuObjectSdf> sdf;
+   };
+   auto lone = std::make_shared<Lone>();
+   SceneObject copy = object;
+   copy.id = lone->scene.nextId();
+   copy.transform = Transform{};
+   copy.operation = NodeInstance{};
+   lone->scene.root().children = {copy};
+   lone->sdf = std::make_unique<CpuObjectSdf>(lone->scene, library, copy.id);
+   if (!lone->sdf->valid())
+   {
+      return {};
+   }
+   return [lone](glm::vec3 p) { return lone->sdf->distance(p); };
 }
