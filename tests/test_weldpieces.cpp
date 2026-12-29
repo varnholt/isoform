@@ -237,10 +237,9 @@ float box(glm::vec3 p, glm::vec3 low, glm::vec3 high)
    return glm::length(glm::max(q, 0.f)) + std::min(std::max({q.x, q.y, q.z}), 0.f);
 }
 
-/// \brief the box from `low` to `high` (whole millimetres) as an even grid of 1 mm quads.
-PolygonMesh boxMesh(glm::ivec3 low, glm::ivec3 high)
+/// \brief the box from `low` to `high` as an even grid of `cells` quads along each side.
+PolygonMesh boxMesh(glm::vec3 low, glm::vec3 high, glm::ivec3 cells)
 {
-   const auto cells = high - low;
    PolygonMesh mesh;
    std::map<std::tuple<int, int, int>, uint32_t> corners;
    const auto corner = [&](glm::ivec3 c)
@@ -248,7 +247,7 @@ PolygonMesh boxMesh(glm::ivec3 low, glm::ivec3 high)
       const auto [it, added] = corners.try_emplace({c.x, c.y, c.z}, static_cast<uint32_t>(mesh.positions.size()));
       if (added)
       {
-         mesh.positions.emplace_back(glm::vec3(c + low));
+         mesh.positions.push_back(low + (high - low) * glm::vec3(c) / glm::vec3(cells));
       }
       return it->second;
    };
@@ -281,19 +280,22 @@ PolygonMesh boxMesh(glm::ivec3 low, glm::ivec3 high)
    }
    return mesh;
 }
-}  // namespace
 
-TEST_CASE(weldingACrossOfTwoFlushBarsKeepsOneFlatTop)
+/// \brief the box from `low` to `high` (whole millimetres) as an even grid of 1 mm quads.
+PolygonMesh boxMesh(glm::vec3 low, glm::vec3 high)
 {
-   // A D-pad: a bar along x and one along y, both 2 mm high, so their tops and bottoms lie in one plane and no
-   // crease runs across them. The weld keeps one copy of the shared top and bottom and joins the bars along the
-   // four upright edges where their sides meet: closed, quads only, the cross's volume, nothing off its surface.
-   const glm::vec3 a_low(-6, -2, 0), a_high(6, 2, 2), b_low(-2, -6, 0), b_high(2, 6, 2);
+   return boxMesh(low, high, glm::ivec3(glm::round(high - low)));
+}
+
+/// \brief welds two flush boxes and checks the result is their union: closed, the expected volume, every corner on
+/// the union's surface, and quads but for a triangle where each upright crease ends on the flush top or bottom.
+void checkFlushUnion(glm::vec3 a_low, glm::vec3 a_high, const PolygonMesh& a_mesh, glm::vec3 b_low, glm::vec3 b_high, const PolygonMesh& b_mesh, double expected)
+{
    const auto a_distance = [=](glm::vec3 p) { return box(p, a_low, a_high); };
    const auto b_distance = [=](glm::vec3 p) { return box(p, b_low, b_high); };
-   const auto a_grid = sampled(a_distance, glm::vec3(-8, -4, -2), glm::vec3(8, 4, 4), 0.25f);
-   const auto b_grid = sampled(b_distance, glm::vec3(-4, -8, -2), glm::vec3(4, 8, 4), 0.25f);
-   const WeldPiece a{1, boxMesh(a_low, a_high), SolidField::of(a_grid)}, b{2, boxMesh(b_low, b_high), SolidField::of(b_grid)};
+   const auto a_grid = sampled(a_distance, a_low - 2.f, a_high + 2.f, 0.25f);
+   const auto b_grid = sampled(b_distance, b_low - 2.f, b_high + 2.f, 0.25f);
+   const WeldPiece a{1, a_mesh, SolidField::of(a_grid)}, b{2, b_mesh, SolidField::of(b_grid)};
    const auto welded = weldOverlap(a, b);
    CHECK(welded.has_value());
    if (!welded)
@@ -302,16 +304,26 @@ TEST_CASE(weldingACrossOfTwoFlushBarsKeepsOneFlatTop)
    }
    const auto triangles = welded->triangulate();
    CHECK(triangles.isWatertight());
-   CHECK(std::abs(triangles.volume() - 160.0) < 1.6);
+   CHECK(std::abs(triangles.volume() - expected) < 0.01 * expected);
    float worst = 0.f;
    for (const auto& p : welded->positions)
    {
       worst = std::max(worst, std::abs(std::min(a_distance(p), b_distance(p))));
    }
    CHECK(worst < 0.05f);
-   std::printf("    cross: %zu faces, %zu triangles, volume %.2f of 160, worst corner %.3f mm\n", welded->faces.size(),
-               triangleCount(*welded), triangles.volume(), worst);
-   CHECK(triangleCount(*welded) == 0);
+   std::printf("    flush union: %zu faces, %zu triangles, volume %.2f of %.2f, worst corner %.3f mm\n", welded->faces.size(),
+               triangleCount(*welded), triangles.volume(), expected, worst);
+   CHECK(triangleCount(*welded) <= 8);
+}
+}  // namespace
+
+TEST_CASE(weldingACrossOfTwoFlushBarsKeepsOneFlatTop)
+{
+   // A D-pad: a bar along x and one along y, both 2 mm high, so their tops and bottoms lie in one plane and no
+   // crease runs across them. The weld keeps one copy of the shared top and bottom and joins the bars along the
+   // four upright edges where their sides meet: closed, the cross's volume, nothing off its surface.
+   const glm::vec3 a_low(-6, -2, 0), a_high(6, 2, 2), b_low(-2, -6, 0), b_high(2, 6, 2);
+   checkFlushUnion(a_low, a_high, boxMesh(a_low, a_high), b_low, b_high, boxMesh(b_low, b_high), 160.0);
 }
 
 namespace

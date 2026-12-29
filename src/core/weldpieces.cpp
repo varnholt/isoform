@@ -288,9 +288,9 @@ bool facesOutward(const std::vector<glm::vec3>& positions, const PolygonFace& fa
    return s && (glm::dot(faceNormal(positions, face), s->gradient) > 0.f);
 }
 
-/// \brief moves a point a few steps down the slope of `field` onto its surface; the point as it was if the field is
-/// too flat there.
-glm::vec3 pulledOnto(const SolidField& field, glm::vec3 p)
+/// \brief moves a point a few steps down the slope of `field` until the distance is `level`; the point as it was if
+/// the field is too flat there.
+glm::vec3 pulledOnto(const SolidField& field, glm::vec3 p, float level = 0.f)
 {
    auto target = p;
    for (int step = 0; step < 4; ++step)
@@ -301,54 +301,70 @@ glm::vec3 pulledOnto(const SolidField& field, glm::vec3 p)
       {
          return p;
       }
-      target -= sample->gradient * (sample->value / steepness);
+      target -= sample->gradient * ((sample->value - level) / steepness);
    }
    return target;
 }
 
-/// \brief the median edge length of a closed loop.
-float medianOf(const std::vector<glm::vec3>& positions, const Loop& loop)
+/// \brief a new corner mixed from existing corners (`weights` summing to one) and pulled onto `field`, to the
+/// distance the field gives the corners it comes from: a sampled field is off by a little along the edges of a
+/// solid, and a corner between two corners on such an edge stays on the edge with them.
+glm::vec3 mixedOnto(const SolidField& field, const std::vector<glm::vec3>& positions, std::initializer_list<std::pair<uint32_t, float>> weights)
 {
-   std::vector<float> lengths;
-   for (size_t i = 0; i < loop.size(); ++i)
+   glm::vec3 p(0.f);
+   float level = 0.f;
+   for (const auto [corner, weight] : weights)
    {
-      lengths.push_back(glm::distance(positions[loop[i]], positions[loop[(i + 1) % loop.size()]]));
+      p += weight * positions[corner];
+      const auto s = field.at(positions[corner]);
+      level += weight * (s ? s->value : 0.f);
    }
-   std::ranges::nth_element(lengths, lengths.begin() + lengths.size() / 2);
-   return lengths[lengths.size() / 2];
+   return pulledOnto(field, p, level);
 }
 
-/// \brief which edges of the opening `coarse` to cut in three so its corners pair up one to one with those of the
-/// opening `fine` (both running the same way round), the pairs lying as close as they can: a walk along both loops
-/// at once, each step either one edge on both or one edge of `coarse`, cut, against three of `fine`. With an odd
-/// difference one step takes two edges of `fine` against one uncut edge, which leaves a triangle. Nothing to cut
-/// if no such walk exists (`fine` has more than three corners to each of `coarse`).
-std::vector<bool> edgesToCut(const std::vector<glm::vec3>& positions, const Loop& coarse, const Loop& fine, const std::vector<bool>& cuttable)
+/// \brief how an edge of an opening is split to give it more corners.
+enum class EdgeSplit : uint8_t
+{
+   None,
+   Third,  //!< cut in three, its face cut into four quads
+   Odd     //!< left whole against two edges of the other opening: one triangle in the bridge
+};
+
+/// \brief how to split the edges of the opening through the points `coarse` so its corners pair up one to one with
+/// those of the opening through `fine` (both running the same way round), the pairs lying as close as they can: a
+/// walk along both loops at once, each step one edge of `coarse` against one edge of `fine`, or against three if
+/// the edge is `cuttable` in three. If the difference is odd one step takes two edges of `fine` against one whole
+/// edge, which leaves a triangle. Returns the summed distance of the pairs with the splits, or nothing to split and
+/// no distance if no such walk exists.
+std::pair<float, std::vector<EdgeSplit>> planSplits(const std::vector<glm::vec3>& coarse, const std::vector<glm::vec3>& fine, const std::vector<bool>& cuttable)
 {
    const size_t n = coarse.size(), m = fine.size();
-   std::vector<bool> cut(n, false);
-   if ((m <= n) || (m > 3 * n))
-   {
-      return cut;
-   }
-   const auto c = [&](size_t i, float t)
-   { return glm::mix(positions[coarse[i % n]], positions[coarse[(i + 1) % n]], t); };
-   const auto nearest = std::ranges::min_element(fine, {}, [&](uint32_t v) { return glm::distance(positions[v], positions[coarse[0]]); });
-   const auto first = static_cast<size_t>(nearest - fine.begin());
-   const float odd_step_cost = 4.f * medianOf(positions, coarse);
    constexpr float none = std::numeric_limits<float>::max();
-   enum Step : uint8_t
+   std::vector<EdgeSplit> plan(n, EdgeSplit::None);
+   if ((n < 3) || (m < n) || (m > 3 * n))
    {
-      Even,
-      Cut,
-      Odd
-   };
+      return {none, plan};
+   }
+   const auto c = [&](size_t i, float t) { return glm::mix(coarse[i % n], coarse[(i + 1) % n], t); };
+   const auto nearest = std::ranges::min_element(fine, {}, [&](glm::vec3 q) { return glm::distance(q, coarse[0]); });
+   const auto first = static_cast<size_t>(nearest - fine.begin());
+   float median = 0.f;
+   {
+      std::vector<float> lengths;
+      for (size_t i = 0; i < n; ++i)
+      {
+         lengths.push_back(glm::distance(c(i, 0.f), c(i, 1.f)));
+      }
+      std::ranges::nth_element(lengths, lengths.begin() + n / 2);
+      median = lengths[n / 2];
+   }
+   const float odd_step_cost = 4.f * median;
    float best_total = none;
    for (const int shift : {-2, -1, 0, 1, 2})
    {
-      const auto f = [&](size_t j) { return positions[fine[(first + m + static_cast<size_t>(shift + static_cast<int>(m)) + j) % m]]; };
+      const auto f = [&](size_t j) { return fine[(first + 2 * m + static_cast<size_t>(shift) + j) % m]; };
       std::vector<float> cost((n + 1) * (m + 1), none);
-      std::vector<Step> how((n + 1) * (m + 1), Even);
+      std::vector<EdgeSplit> how((n + 1) * (m + 1), EdgeSplit::None);
       const auto at = [&](size_t i, size_t j) { return i * (m + 1) + j; };
       cost[at(0, 0)] = 0.f;
       for (size_t i = 0; i < n; ++i)
@@ -360,7 +376,7 @@ std::vector<bool> edgesToCut(const std::vector<glm::vec3>& positions, const Loop
             {
                continue;
             }
-            const auto relax = [&](size_t j2, float add, Step step)
+            const auto relax = [&](size_t j2, float add, EdgeSplit step)
             {
                if ((j2 <= m) && (here + add < cost[at(i + 1, j2)]))
                {
@@ -368,45 +384,34 @@ std::vector<bool> edgesToCut(const std::vector<glm::vec3>& positions, const Loop
                   how[at(i + 1, j2)] = step;
                }
             };
-            relax(j + 1, glm::distance(c(i, 1.f), f(j + 1)), Even);
+            relax(j + 1, glm::distance(c(i, 1.f), f(j + 1)), EdgeSplit::None);
             if (cuttable[i])
             {
-               relax(j + 3, glm::distance(c(i, 1.f / 3.f), f(j + 1)) + glm::distance(c(i, 2.f / 3.f), f(j + 2)) + glm::distance(c(i, 1.f), f(j + 3)), Cut);
+               relax(j + 3, glm::distance(c(i, 1.f / 3.f), f(j + 1)) + glm::distance(c(i, 2.f / 3.f), f(j + 2)) + glm::distance(c(i, 1.f), f(j + 3)), EdgeSplit::Third);
             }
             if ((m - n) % 2 == 1)
             {
-               relax(j + 2, odd_step_cost + glm::distance(c(i, 1.f), f(j + 2)), Odd);
+               relax(j + 2, odd_step_cost + glm::distance(c(i, 1.f), f(j + 2)), EdgeSplit::Odd);
             }
          }
       }
-      // At most one odd step: each costs far more than any pairing could save.
       if (cost[at(n, m)] >= best_total)
       {
          continue;
       }
       best_total = cost[at(n, m)];
-      std::ranges::fill(cut, false);
       for (size_t i = n, j = m; i > 0; --i)
       {
-         const auto step = how[at(i, j)];
-         cut[i - 1] = (step == Cut);
-         j -= (step == Even) ? 1 : (step == Cut) ? 3 : 2;
+         plan[i - 1] = how[at(i, j)];
+         j -= (plan[i - 1] == EdgeSplit::None) ? 1 : (plan[i - 1] == EdgeSplit::Third) ? 3 : 2;
       }
    }
-   return cut;
+   return {best_total, plan};
 }
 
-/// \brief gives the opening `loop` (running the way its faces run) as many corners as the opening `other` (running
-/// the same way round) while its faces stay quads: an edge of the opening is cut in three and its quad A B C D (A B
-/// on the opening) becomes four, two side by side along the opening, one at each end reaching across to C and D,
-/// and one along C D. The edges are chosen so the corners of both openings pair up closest; at most one cut per
-/// face; the faces beyond stay as they are. New corners are pulled onto `field`.
-void addCornersToOpening(PolygonMesh& mesh, Loop& loop, const Loop& other, const SolidField& field)
+/// \brief the quads facing along each directed edge.
+std::unordered_map<uint64_t, size_t> quadsByEdge(const PolygonMesh& mesh)
 {
-   if (other.size() < loop.size() + 2)
-   {
-      return;
-   }
    std::unordered_map<uint64_t, size_t> face_of;
    for (size_t f = 0; f < mesh.faces.size(); ++f)
    {
@@ -419,17 +424,208 @@ void addCornersToOpening(PolygonMesh& mesh, Loop& loop, const Loop& other, const
          }
       }
    }
-   std::vector<bool> cuttable(loop.size());
+   return face_of;
+}
+
+/// \brief the ring of quads behind edge `i` of the opening: each entered by one edge and left by the opposite one,
+/// as (face, corner where the entry edge starts). `exit` is the edge of the opening the ring comes out at. Nothing
+/// if the ring meets a triangle, runs into itself or comes out at another opening.
+std::optional<std::vector<std::pair<size_t, int>>> ringBehind(
+   const PolygonMesh& mesh,
+   const std::unordered_map<uint64_t, size_t>& face_of,
+   const Loop& loop,
+   size_t i,
+   size_t& exit
+)
+{
+   std::vector<std::pair<size_t, int>> ring;
+   std::unordered_set<size_t> seen;
+   auto u = loop[i], v = loop[(i + 1) % loop.size()];
+   for (;;)
+   {
+      const auto found = face_of.find(edgeKey(u, v));
+      if ((found == face_of.end()) || !seen.insert(found->second).second)
+      {
+         return std::nullopt;
+      }
+      const auto& face = mesh.faces[found->second];
+      int k = 0;
+      while (face.corners[k] != u)
+      {
+         ++k;
+      }
+      ring.emplace_back(found->second, k);
+      const auto w = face.corners[(k + 2) % 4], x = face.corners[(k + 3) % 4];
+      if (!face_of.contains(edgeKey(x, w)) && !std::ranges::any_of(mesh.faces, [&](const PolygonFace& g)
+          {
+             for (int q = 0; q < g.cornerCount(); ++q)
+             {
+                if ((g.corners[q] == x) && (g.corners[(q + 1) % g.cornerCount()] == w))
+                {
+                   return true;
+                }
+             }
+             return false;
+          }))
+      {
+         for (size_t j = 0; j < loop.size(); ++j)
+         {
+            if ((loop[j] == w) && (loop[(j + 1) % loop.size()] == x) && (j != i))
+            {
+               exit = j;
+               return ring;
+            }
+         }
+         return std::nullopt;
+      }
+      u = x;
+      v = w;
+   }
+}
+
+/// \brief gives the opening `loop` (running the way its faces run) as many corners as the opening `other` (running
+/// the same way round) while its faces stay quads. An edge is cut in three and its quad A B C D (A B on the opening)
+/// becomes four: two side by side along the opening, one at each end reaching across to C and D, one along C D. Or
+/// two edges of the opening joined by a ring of quads are both cut in half, with every quad of the ring. The edges
+/// are chosen so the corners of both openings pair up closest. New corners are pulled onto `field`.
+void addCornersToOpening(PolygonMesh& mesh, Loop& loop, const Loop& other, const SolidField& field)
+{
+   if (other.size() <= loop.size())
+   {
+      return;
+   }
+   // First rings of quads from one edge of the opening to another, both edges and every quad cut in half: one
+   // corner more at each end. Greedily the ring that lets the corners pair up closest, while that gets closer.
+   auto face_of = quadsByEdge(mesh);
+   std::vector<size_t> partner(loop.size(), loop.size());
+   std::vector<std::vector<std::pair<size_t, int>>> rings(loop.size());
+   for (size_t i = 0; i < loop.size(); ++i)
+   {
+      size_t exit = loop.size();
+      if (auto ring = ringBehind(mesh, face_of, loop, i, exit))
+      {
+         partner[i] = exit;
+         rings[i] = std::move(*ring);
+      }
+   }
+   std::vector<glm::vec3> fine;
+   for (const auto v : other)
+   {
+      fine.push_back(mesh.positions[v]);
+   }
+   std::vector<bool> halved(loop.size(), false);
+   const auto costWith = [&](const std::vector<bool>& halves)
+   {
+      std::vector<glm::vec3> points;
+      std::vector<bool> cuttable;
+      for (size_t i = 0; i < loop.size(); ++i)
+      {
+         const auto p = mesh.positions[loop[i]], q = mesh.positions[loop[(i + 1) % loop.size()]];
+         const bool quad = face_of.contains(edgeKey(loop[i], loop[(i + 1) % loop.size()]));
+         points.push_back(p);
+         cuttable.push_back(quad);
+         if (halves[i])
+         {
+            points.push_back(0.5f * (p + q));
+            cuttable.push_back(true);
+         }
+      }
+      return planSplits(points, fine, cuttable).first;
+   };
+   std::unordered_set<size_t> ringed_faces;
+   float current = costWith(halved);
+   for (size_t added = loop.size(); added + 2 <= other.size(); added += 2)
+   {
+      size_t best = loop.size();
+      float best_cost = current;
+      for (size_t i = 0; i < loop.size(); ++i)
+      {
+         const auto j = partner[i];
+         if ((j >= loop.size()) || (j < i) || halved[i] || halved[j] ||
+             std::ranges::any_of(rings[i], [&](const auto& entry) { return ringed_faces.contains(entry.first); }))
+         {
+            continue;
+         }
+         halved[i] = halved[j] = true;
+         const float with = costWith(halved);
+         halved[i] = halved[j] = false;
+         if (with < best_cost)
+         {
+            best_cost = with;
+            best = i;
+         }
+      }
+      if (best == loop.size())
+      {
+         break;
+      }
+      halved[best] = halved[partner[best]] = true;
+      for (const auto& entry : rings[best])
+      {
+         ringed_faces.insert(entry.first);
+      }
+      current = best_cost;
+   }
+   std::unordered_map<uint64_t, uint32_t> middle_of;
+   const auto middle = [&](uint32_t p, uint32_t q)
+   {
+      const auto key = edgeKey(std::min(p, q), std::max(p, q));
+      const auto [it, added] = middle_of.try_emplace(key, static_cast<uint32_t>(mesh.positions.size()));
+      if (added)
+      {
+         mesh.positions.push_back(mixedOnto(field, mesh.positions, {{p, 0.5f}, {q, 0.5f}}));
+      }
+      return it->second;
+   };
+   std::vector<std::vector<uint32_t>> inserted(loop.size());
+   for (size_t i = 0; i < loop.size(); ++i)
+   {
+      const auto j = partner[i];
+      if (!halved[i] || (j < i))
+      {
+         continue;
+      }
+      for (const auto [f, k] : rings[i])
+      {
+         const auto c = mesh.faces[f].corners;
+         const auto u = c[k], v = c[(k + 1) % 4], w = c[(k + 2) % 4], x = c[(k + 3) % 4];
+         const auto m0 = middle(u, v), m1 = middle(w, x);
+         mesh.faces[f] = PolygonFace{{u, m0, m1, x}};
+         mesh.faces.push_back(PolygonFace{{m0, v, w, m1}});
+      }
+      inserted[i] = {middle(loop[i], loop[(i + 1) % loop.size()])};
+      inserted[j] = {middle(loop[j], loop[(j + 1) % loop.size()])};
+   }
+   const auto lengthen = [&]()
+   {
+      Loop longer;
+      for (size_t i = 0; i < loop.size(); ++i)
+      {
+         longer.push_back(loop[i]);
+         longer.insert(longer.end(), inserted[i].begin(), inserted[i].end());
+      }
+      loop = std::move(longer);
+   };
+   lengthen();
+
+   // Then the cuts in three, planned again on the lengthened opening.
+   face_of = quadsByEdge(mesh);
+   std::vector<bool> cuttable(loop.size(), false);
    for (size_t i = 0; i < loop.size(); ++i)
    {
       cuttable[i] = face_of.contains(edgeKey(loop[i], loop[(i + 1) % loop.size()]));
    }
-   const auto cut = edgesToCut(mesh.positions, loop, other, cuttable);
+   std::vector<glm::vec3> points;
+   for (const auto v : loop)
+   {
+      points.push_back(mesh.positions[v]);
+   }
+   const auto cut = planSplits(points, fine, cuttable).second;
+   inserted.assign(loop.size(), {});
    std::unordered_set<size_t> cut_faces;
-   std::vector<std::vector<uint32_t>> inserted(loop.size());
    for (size_t i = 0; i < loop.size(); ++i)
    {
-      if (!cut[i])
+      if (cut[i] != EdgeSplit::Third)
       {
          continue;
       }
@@ -446,15 +642,13 @@ void addCornersToOpening(PolygonMesh& mesh, Loop& loop, const Loop& other, const
          ++k;
       }
       const auto a = face.corners[k], b = face.corners[(k + 1) % 4], c = face.corners[(k + 2) % 4], d = face.corners[(k + 3) % 4];
-      const auto& p = mesh.positions;
       const auto at = [&](float along, float across)
-      { return glm::mix(glm::mix(p[a], p[b], along), glm::mix(p[d], p[c], along), across); };
+      {
+         return mixedOnto(field, mesh.positions, {{a, (1.f - along) * (1.f - across)}, {b, along * (1.f - across)}, {c, along * across}, {d, (1.f - along) * across}});
+      };
       const std::array<glm::vec3, 4> placed{at(1.f / 3.f, 0.f), at(2.f / 3.f, 0.f), at(1.f / 3.f, 0.5f), at(2.f / 3.f, 0.5f)};
       const auto m1 = static_cast<uint32_t>(mesh.positions.size());
-      for (const auto q : placed)
-      {
-         mesh.positions.push_back(pulledOnto(field, q));
-      }
+      mesh.positions.insert(mesh.positions.end(), placed.begin(), placed.end());
       const uint32_t m2 = m1 + 1, p1 = m1 + 2, p2 = m1 + 3;
       const std::array<PolygonFace, 4> split{
          PolygonFace{{a, m1, p1, d}}, PolygonFace{{m1, m2, p2, p1}}, PolygonFace{{m2, b, c, p2}}, PolygonFace{{p1, p2, c, d}}
@@ -470,13 +664,78 @@ void addCornersToOpening(PolygonMesh& mesh, Loop& loop, const Loop& other, const
       mesh.faces.insert(mesh.faces.end(), split.begin() + 1, split.end());
       inserted[i] = {m1, m2};
    }
-   Loop longer;
-   for (size_t i = 0; i < loop.size(); ++i)
+   lengthen();
+}
+
+/// \brief where a flush surface ends at a crease, the crossing line meets an opening on one of its edges: the corner
+/// placed there would fold the row beside it. Such a corner takes the place of the neighbouring corner of that
+/// opening, which moves onto it along the edge (a straight crease, so its faces stay flat), unless a face would lose
+/// its shape.
+void snapOntoOpenings(
+   PolygonMesh& mesh,
+   const Loop& a_loop,
+   const Loop& b_loop,
+   const std::vector<std::pair<size_t, size_t>>& stations,
+   const std::vector<size_t>& line_station,
+   std::vector<uint32_t>& line
+)
+{
+   std::unordered_map<uint32_t, std::vector<size_t>> faces_of;
+   for (size_t f = 0; f < mesh.faces.size(); ++f)
    {
-      longer.push_back(loop[i]);
-      longer.insert(longer.end(), inserted[i].begin(), inserted[i].end());
+      for (int k = 0; k < mesh.faces[f].cornerCount(); ++k)
+      {
+         faces_of[mesh.faces[f].corners[k]].push_back(f);
+      }
    }
-   loop = std::move(longer);
+   std::unordered_set<uint32_t> taken;
+   for (size_t l = 0; l < line_station.size(); ++l)
+   {
+      const auto [i, j] = stations[line_station[l]];
+      const auto p = mesh.positions[line[l]];
+      for (const auto* loop : {&a_loop, &b_loop})
+      {
+         const auto own_index = (loop == &a_loop) ? i : j;
+         const auto own = (*loop)[own_index % loop->size()];
+         bool snapped = false;
+         for (const size_t step : {size_t{1}, loop->size() - 1})
+         {
+            const auto other = (*loop)[(own_index + step) % loop->size()];
+            const auto from = mesh.positions[own], to = mesh.positions[other];
+            const float length = glm::distance(from, to);
+            const float t = glm::dot(p - from, to - from) / std::max(length * length, 1e-12f);
+            if ((t < 0.25f) || (t > 1.05f) || (glm::distance(from + t * (to - from), p) > 0.05f * length) || taken.contains(other))
+            {
+               continue;
+            }
+            const auto original = mesh.positions[other];
+            mesh.positions[other] = p;
+            if (!std::ranges::all_of(faces_of[other], [&](size_t f) { return isWellShaped(mesh.positions, mesh.faces[f]); }))
+            {
+               mesh.positions[other] = original;
+               continue;
+            }
+            taken.insert(other);
+            line[l] = other;
+            // The station that pairs that corner across has its corner halfway along the flat shared surface, in
+            // line with it: it collapses onto the corner too, leaving a triangle on each side.
+            for (size_t l2 = 0; l2 < line_station.size(); ++l2)
+            {
+               const auto [i2, j2] = stations[line_station[l2]];
+               if ((l2 != l) && ((*loop)[((loop == &a_loop) ? i2 : j2) % loop->size()] == other))
+               {
+                  line[l2] = other;
+               }
+            }
+            snapped = true;
+            break;
+         }
+         if (snapped)
+         {
+            break;
+         }
+      }
+   }
 }
 
 /// \brief bridges an opening of piece a with one of piece b by rows of faces running around between them.
@@ -586,6 +845,10 @@ bool bridge(PolygonMesh& mesh, const Loop& a_loop, Loop b_loop, const Rows& rows
          mesh.positions.push_back(*corner);
       }
    }
+   if (rows.lines == 1)
+   {
+      snapOntoOpenings(mesh, a_loop, b_loop, stations, line_station, lines.front());
+   }
    const auto first_new = mesh.faces.size();
    std::vector<const SolidField*> surface_of;
    const auto add = [&](PolygonFace face, const SolidField* surface)
@@ -636,6 +899,34 @@ bool bridge(PolygonMesh& mesh, const Loop& a_loop, Loop b_loop, const Rows& rows
          add({{ms2, ms, bj, bj}}, rows.b_side);
       }
    }
+   // A corner snapped onto an opening leaves a face folded onto itself (it cancels out: drop it) or a triangle.
+   std::vector<PolygonFace> kept_faces;
+   std::vector<const SolidField*> kept_surfaces;
+   for (size_t f = first_new; f < mesh.faces.size(); ++f)
+   {
+      const auto c = mesh.faces[f].corners;
+      if ((c[0] == c[2]) || (c[1] == c[3]))
+      {
+         continue;
+      }
+      std::vector<uint32_t> distinct;
+      for (int k = 0; k < 4; ++k)
+      {
+         if (c[k] != c[(k + 3) % 4])
+         {
+            distinct.push_back(c[k]);
+         }
+      }
+      if (distinct.size() < 3)
+      {
+         continue;
+      }
+      kept_faces.push_back(distinct.size() == 4 ? PolygonFace{c} : PolygonFace{{distinct[0], distinct[1], distinct[2], distinct[2]}});
+      kept_surfaces.push_back(surface_of[f - first_new]);
+   }
+   mesh.faces.resize(first_new);
+   mesh.faces.insert(mesh.faces.end(), kept_faces.begin(), kept_faces.end());
+   surface_of = std::move(kept_surfaces);
    for (size_t f = first_new; f < mesh.faces.size(); ++f)
    {
       const auto& face = mesh.faces[f];
@@ -897,6 +1188,11 @@ std::optional<PolygonMesh> joinOnce(const WeldPiece& a, const WeldPiece& b, Join
          const float apart = 0.25f * glm::distance(a_corner, b_corner);
          const auto clear = [&](glm::vec3 p)
          { return (glm::distance(p, a_corner) > apart) && (glm::distance(p, b_corner) > apart) && (glm::distance(p, start) <= 2.f * coarse); };
+         // Halfway between the openings already on the joined surface: the flat surface both pieces share.
+         if (const auto s = joined.at(start); s && (std::abs(s->value) < 0.02f * fine))
+         {
+            return start;
+         }
          const auto crossing = ontoCrossing(a, b, start, 0.25f * fine);
          if (crossing && clear(*crossing))
          {
