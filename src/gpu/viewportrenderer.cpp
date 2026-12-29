@@ -28,6 +28,7 @@
 #include "gpu/image.h"
 #include "gpu/imagetextures.h"
 #include "gpu/latestshaderbuild.h"
+#include "gpu/pathdenoiser.h"
 #include "gpu/refinementmask.h"
 #include "gpu/shaderprogram.h"
 #include "gpu/texturepixels.h"
@@ -243,7 +244,13 @@ std::pair<std::string_view, std::string_view> splitLeadingExtensions(std::string
 }
 
 // starts building the viewport program for some scene code
-void startSceneBuildWith(ProgramBuild& build, const std::string& code, const char* main_file, bool inlined = false)
+void startSceneBuildWith(
+   ProgramBuild& build,
+   const std::string& code,
+   const char* main_file,
+   bool inlined = false,
+   const char* definitions = ""
+)
 {
    const auto [extensions, scene_code] = splitLeadingExtensions(code);
    const auto baked_distance = embeddedText("shaders/bakeddistance.glsl");
@@ -256,6 +263,7 @@ void startSceneBuildWith(ProgramBuild& build, const std::string& code, const cha
       {glversion::glslHeader(),
        (glversion::isPortable() || inlined) ? "" : no_inlining,
        extensions,
+       definitions,
        scene_glsl_header,
        scene_code_line,
        scene_code,
@@ -273,6 +281,27 @@ void startSceneBuildWith(ProgramBuild& build, const std::string& code, const cha
 void startSceneBuild(ProgramBuild& build, const std::string& code)
 {
    startSceneBuildWith(build, code, "shaders/viewport.glsl");
+}
+
+// Builds a program from pathtrace.glsl. A picture takes long enough that a slower build pays off (five times faster
+// paths), but not for very large scenes, where that build takes minutes and may come out wrong (see no_inlining).
+bool buildPathProgram(ShaderProgram& program, const std::string& code, const char* definitions, std::string& error)
+{
+   constexpr std::size_t max_inlined_code = 100000;
+   ProgramBuild build;
+   startSceneBuildWith(build, code, "shaders/pathtrace.glsl", code.size() < max_inlined_code, definitions);
+   return build.finish(program, error);
+}
+
+// the camera of pathtrace.glsl
+void setPathCamera(const ShaderProgram& program, const glm::ivec2& size, const ViewportCamera& camera, const PathTraceSettings& settings)
+{
+   const auto id = program.id();
+   const auto inverse_view_projection = glm::inverse(camera.projection * camera.view);
+   glProgramUniformMatrix4fv(id, program.uniformLocation("u_inverse_view_projection"), 1, GL_FALSE, &inverse_view_projection[0][0]);
+   glProgramUniform2f(id, program.uniformLocation("u_resolution"), static_cast<float>(size.x), static_cast<float>(size.y));
+   glProgramUniform3f(id, program.uniformLocation("u_eye"), camera.position.x, camera.position.y, camera.position.z);
+   glProgramUniform2f(id, program.uniformLocation("u_lens"), settings.lens_radius_mm, settings.focus_mm);
 }
 
 struct CompositeUniforms
@@ -424,6 +453,8 @@ struct ViewportRenderer::Impl
    bool reuse(const GeneratedScene& scene);
    ShaderProgram path_program;  //!< follows light paths, kept for the next picture of the same scene code
    std::string path_code;
+   ShaderProgram feature_program;  //!< what the noise removal knows about each pixel (PATH_FEATURES in pathtrace.glsl)
+   std::string feature_code;
    SceneShader grid_shader;  //!< draws only the grid while no scene program is ready
    LatestShaderBuild background{startSceneBuild};
    LatestShaderBuild draft{startSceneBuild, 0.0f};  //!< a quicker form of the scene being built, see requestDraft
@@ -468,6 +499,14 @@ struct ViewportRenderer::Impl
    bool compileScene(SceneShader& shader, const std::string& code, std::string& log);
    void resizeTargets(const glm::ivec2& scene, const glm::ivec2& output);
    void uploadParameters(const std::vector<float>& parameters);
+   bool buildFeatureProgram(const std::string& code, std::string& error);
+   void drawFeatures(
+      const PathDenoiser& denoiser,
+      const glm::ivec2& size,
+      const ViewportCamera& camera,
+      const PathTraceSettings& settings,
+      PathTiles& tiles
+   );
    void clearShadingFailures();
    /// \brief draws the scene pass in bands from first_row on, at most max_rows (rounded up to whole bands).
    /// \return the row after the last one drawn; size.y once the image is complete
@@ -523,17 +562,18 @@ bool ViewportRenderer::tracePaths(
    auto& program = _impl->path_program;
    if (!program.isValid() || (_impl->path_code != scene.code))
    {
-      // a picture takes long enough that a slower build pays off (five times faster paths), but not for very large
-      // scenes, where that build takes minutes and may come out wrong (see no_inlining)
-      constexpr std::size_t max_inlined_code = 100000;
-      ProgramBuild build;
-      startSceneBuildWith(build, scene.code, "shaders/pathtrace.glsl", scene.code.size() < max_inlined_code);
       _impl->path_code.clear();
-      if (!build.finish(program, error))
+      if (!buildPathProgram(program, scene.code, "", error))
       {
          return false;
       }
       _impl->path_code = scene.code;
+   }
+   const auto denoise = settings.look.denoise && (settings.passes >= PathDenoiser::least_passes);
+   PathDenoiser denoiser;
+   if (denoise && (!_impl->buildFeatureProgram(scene.code, error) || !denoiser.initialize(size, error)))
+   {
+      return false;
    }
    auto light = createTexture(GL_RGBA32F, size.x, size.y, GL_NEAREST);
    auto picture = createTexture(GL_RGBA8, size.x, size.y, GL_NEAREST);
@@ -542,9 +582,7 @@ bool ViewportRenderer::tracePaths(
    glNamedFramebufferTexture(framebuffer, GL_COLOR_ATTACHMENT0, light, 0);
 
    const auto id = program.id();
-   const auto inverse_view_projection = glm::inverse(camera.projection * camera.view);
-   glProgramUniformMatrix4fv(id, program.uniformLocation("u_inverse_view_projection"), 1, GL_FALSE, &inverse_view_projection[0][0]);
-   glProgramUniform2f(id, program.uniformLocation("u_resolution"), static_cast<float>(size.x), static_cast<float>(size.y));
+   setPathCamera(program, size, camera, settings);
    glProgramUniform1i(id, program.uniformLocation("u_bounces"), settings.bounces);
    glProgramUniform1f(id, program.uniformLocation("u_exposure"), settings.look.exposure);
    glProgramUniform1f(id, program.uniformLocation("u_vignette"), settings.look.vignette);
@@ -563,8 +601,6 @@ bool ViewportRenderer::tracePaths(
    glProgramUniform1i(id, program.uniformLocation("u_resolve"), 0);
    glDisable(GL_DEPTH_TEST);
    glBlendFunci(0, GL_ONE, GL_ONE);
-   glProgramUniform3f(id, program.uniformLocation("u_eye"), camera.position.x, camera.position.y, camera.position.z);
-   glProgramUniform2f(id, program.uniformLocation("u_lens"), settings.lens_radius_mm, settings.focus_mm);
    constexpr auto max_flares = 8;  // MAX_FLARES in pathtrace.glsl
    const auto aspect = static_cast<float>(size.x) / static_cast<float>(size.y);
    auto flares = 0;
@@ -593,19 +629,36 @@ bool ViewportRenderer::tracePaths(
       {
          _impl->uploadParameters(settings.shutter_parameters[static_cast<std::size_t>(pass) % settings.shutter_parameters.size()]);
       }
-      if (pass == 1)
+      if (denoise)
+      {
+         glBindFramebuffer(GL_FRAMEBUFFER, denoiser.passFramebuffer());
+         glUseProgram(id);
+      }
+      else if (pass == 1)
       {
          glEnable(GL_BLEND);  // the first pass replaces what the new texture held, the others add to it
       }
       glProgramUniform1i(id, program.uniformLocation("u_pass"), pass);
       tiles.draw(size);
+      if (denoise)
+      {
+         denoiser.addPass(pass);
+      }
       reset = glGetGraphicsResetStatus() != GL_NO_ERROR;
    }
    glDisable(GL_BLEND);
+   auto finished_light = light;
+   if (denoise && !reset)
+   {
+      _impl->drawFeatures(denoiser, size, camera, settings, tiles);
+      finished_light = denoiser.filter(settings.look.exposure, [&] { tiles.draw(size); });
+      glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+      glUseProgram(id);
+   }
 
    glNamedFramebufferTexture(framebuffer, GL_COLOR_ATTACHMENT0, picture, 0);
    glProgramUniform1i(id, program.uniformLocation("u_resolve"), 1);
-   glBindTextureUnit(0, light);
+   glBindTextureUnit(0, finished_light);
    glDrawArrays(GL_TRIANGLES, 0, fullscreen_triangle_vertices);
    glBindTextureUnit(0, 0);
    pixels = readTextureRgba(picture, size.x, size.y);
@@ -621,6 +674,54 @@ bool ViewportRenderer::tracePaths(
       return false;
    }
    return true;
+}
+
+bool ViewportRenderer::Impl::buildFeatureProgram(const std::string& code, std::string& error)
+{
+   if (feature_program.isValid() && (feature_code == code))
+   {
+      return true;
+   }
+   feature_code.clear();
+   if (!buildPathProgram(feature_program, code, "#define PATH_FEATURES\n", error))
+   {
+      return false;
+   }
+   feature_code = code;
+   return true;
+}
+
+void ViewportRenderer::Impl::drawFeatures(
+   const PathDenoiser& denoiser,
+   const glm::ivec2& size,
+   const ViewportCamera& camera,
+   const PathTraceSettings& settings,
+   PathTiles& tiles
+)
+{
+   glBindFramebuffer(GL_FRAMEBUFFER, denoiser.featureFramebuffer());
+   glViewport(0, 0, size.x, size.y);
+   glUseProgram(feature_program.id());
+   setPathCamera(feature_program, size, camera, settings);
+   for (GLuint buffer = 0; buffer < 3; ++buffer)
+   {
+      glBlendFunci(buffer, GL_ONE, GL_ONE);
+   }
+   const auto& moments = settings.shutter_parameters;
+   for (auto pass = 0; pass < PathDenoiser::feature_passes; ++pass)
+   {
+      if (!moments.empty())
+      {
+         uploadParameters(moments[static_cast<std::size_t>(pass) * moments.size() / PathDenoiser::feature_passes]);
+      }
+      if (pass == 1)
+      {
+         glEnable(GL_BLEND);
+      }
+      glProgramUniform1i(feature_program.id(), feature_program.uniformLocation("u_pass"), pass);
+      tiles.draw(size);
+   }
+   glDisable(GL_BLEND);
 }
 
 int ViewportRenderer::Impl::drawSceneBands(const glm::ivec2& size, int first_row, int max_rows)

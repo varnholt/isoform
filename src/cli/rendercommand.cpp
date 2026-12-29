@@ -172,6 +172,7 @@ int runRender(const Arguments& arguments, const NodeLibrary& library)
    look = loaded.scene.picture;
    look.exposure = arguments.exposure.value_or(look.exposure);
    look.vignette = arguments.vignette.value_or(look.vignette);
+   look.denoise = arguments.denoise.value_or(look.denoise);
    look.shutter = arguments.shutter.value_or(look.shutter);
    if (!arguments.haze.empty())
    {

@@ -4,6 +4,9 @@
 
 ### Features
 
+- Cleaner path traced drafts: `isoform_cli render --path-trace 32 --denoise on` removes most of the grain and keeps edges,
+  texture and reflections. "Remove grain" in the Modify panel (nothing selected) stores it with the scene, and the
+  `render_scene` agent tool can now path trace, with `path_trace` and `denoise`. Off by default.
 - Sky and sun for outdoor scenes: sun direction and height, brightness, haze and clouds, in the Modify panel while
   nothing is selected. The sky lights the live view and path traced pictures, with sharp sun shadows and real glints on
   water and metal. Also `isoform_cli sky` and the `set_sky` agent tool. Off by default.

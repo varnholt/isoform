@@ -69,6 +69,11 @@ file (`animation.camera`, `picture`):
 
     isoform_cli render examples/autobahn_tunnel.isoform --out film --size 1280 --path-trace 256 --film 384,24
 
+A draft with few passes is grainy; `--denoise on` (or Remove grain in the Modify panel while nothing is selected) cleans it,
+so 16 to 64 passes are enough to judge a picture:
+
+    isoform_cli render examples/wristwatch.isoform --out draft --size 640 --path-trace 32 --views front --denoise on
+
 **Sky and sun.** Outdoor scenes switch on a sky in the Modify panel while nothing is selected (or View > Sky and sun): sun
 direction and height, brightness, haze and clouds. It lights the live view and path traced pictures, where the sun also
 glints on water and metal. From the command line:

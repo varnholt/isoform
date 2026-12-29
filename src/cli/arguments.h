@@ -104,6 +104,7 @@ struct Arguments
    int path_trace_passes = 0;      //!< 0: the viewport's quick shading
    std::optional<float> exposure;  //!< these replace what the scene file says about its pictures
    std::optional<float> vignette;
+   std::optional<bool> denoise;
    std::optional<float> shutter;
    std::vector<float> haze;                 //!< red, green, blue and thickness per metre
    std::vector<float> lens;                 //!< radius and focus, mm
