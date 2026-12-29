@@ -32,6 +32,21 @@ enum class Join
 /// opening on the other piece, and the result must be closed and well shaped with no face turned over.
 std::optional<PolygonMesh> weldOverlap(const WeldPiece& a, const WeldPiece& b, Join join = Join::Unite);
 
+/// \brief joins two closed pieces like weldOverlap, but with the crease rounded off (Blend::Smooth) or bevelled
+/// (Blend::Chamfer) `radius` wide, matching the smooth and chamfer operations. Each piece loses the faces where
+/// the blended surface leaves it, about `radius` plus a third of a quad around the crossing; the band between the
+/// two openings is filled with rows of quads running around parallel to the crossing, at least two rows and about
+/// one per quad of the finer piece across, every new corner placed on the blended surface. A bevel comes out as
+/// flat rows.
+///
+/// Take b out of a by passing complement(b) and Join::Intersect. Sharp blends, or a radius of zero, weld as
+/// weldOverlap does. Returns nothing when the join is not simple, as weldOverlap does; the volume check is left
+/// out, since a fillet or bevel adds or removes material on purpose. The joined piece's field is joinedField().
+std::optional<PolygonMesh> blendOverlap(const WeldPiece& a, const WeldPiece& b, Join join, Blend blend, float radius);
+
+/// \brief the distance field of a joined piece: united or intersected, with the same blend as the join.
+SolidField joinedField(const SolidField& a, const SolidField& b, Join join, Blend blend = Blend::Sharp, float radius = 0.f);
+
 /// \brief b turned inside out, for taking b out of a piece: its faces wound the other way and its field negated.
 WeldPiece complement(const WeldPiece& b);
 

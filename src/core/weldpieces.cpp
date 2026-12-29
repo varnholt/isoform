@@ -1,6 +1,7 @@
 #include "core/weldpieces.h"
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <glm/geometric.hpp>
 #include <limits>
 #include <unordered_map>
@@ -253,17 +254,29 @@ glm::vec3 faceCentre(const std::vector<glm::vec3>& positions, const PolygonFace&
    return sum / static_cast<float>(face.cornerCount());
 }
 
-/// \brief true if the face looks the way the surface it lies on faces.
-bool facesOutward(const std::vector<glm::vec3>& positions, const PolygonFace& face, const WeldPiece& surface)
+/// \brief where the rows bridging two openings run, and which surface each row must face along.
+struct Rows
 {
-   const auto s = surface.field.at(faceCentre(positions, face));
+   /// \brief how many lines of new corners run around between the openings; one row more than this is filled.
+   size_t lines = 1;
+   /// \brief the corner of `line` between a corner of opening a and the matching corner of opening b, or nothing
+   /// if no good corner is found there.
+   std::function<std::optional<glm::vec3>(glm::vec3 a_corner, glm::vec3 b_corner, size_t line)> place;
+   const SolidField* a_side = nullptr;  //!< the row touching opening a faces along this
+   const SolidField* middle = nullptr;  //!< the rows between two new lines
+   const SolidField* b_side = nullptr;  //!< the row touching opening b
+};
+
+/// \brief true if the face looks the way the surface it lies on faces.
+bool facesOutward(const std::vector<glm::vec3>& positions, const PolygonFace& face, const SolidField& surface)
+{
+   const auto s = surface.at(faceCentre(positions, face));
    return s && (glm::dot(faceNormal(positions, face), s->gradient) > 0.f);
 }
 
-/// \brief bridges an opening of piece a with one of piece b by two rows of faces meeting on their crossing.
+/// \brief bridges an opening of piece a with one of piece b by rows of faces running around between them.
 /// `a_loop` runs the way a's faces run along it; `b_loop` the other way round, so both go the same way around.
-/// `fine` and `coarse` are the smaller and the larger quad size of the two pieces.
-bool bridge(const WeldPiece& a, const WeldPiece& b, PolygonMesh& mesh, const Loop& a_loop, Loop b_loop, float fine, float coarse)
+bool bridge(PolygonMesh& mesh, const Loop& a_loop, Loop b_loop, const Rows& rows)
 {
    const auto n = a_loop.size(), m = b_loop.size();
    if ((n < 3) || (m < 3))
@@ -304,8 +317,8 @@ bool bridge(const WeldPiece& a, const WeldPiece& b, PolygonMesh& mesh, const Loo
    }
    stations.pop_back();  // the last station is the first
 
-   // The line where the surfaces cross gets as many corners as the shorter opening, so the row on that side is
-   // all quads; the row on the other side takes a triangle wherever its opening has a corner more.
+   // Each new line gets as many corners as the shorter opening, so the row on that side and the rows between new
+   // lines are all quads; the row on the other side takes a triangle wherever its opening has a corner more.
    const bool a_is_coarse = n <= m;
    const auto advances = [&](size_t s, bool on_a_side)
    {
@@ -313,71 +326,86 @@ bool bridge(const WeldPiece& a, const WeldPiece& b, PolygonMesh& mesh, const Loo
       return on_a_side ? (stations[next].first != stations[s].first) : (stations[next].second != stations[s].second);
    };
    std::vector<size_t> line_of(stations.size());
-   std::vector<uint32_t> line;
+   std::vector<size_t> line_station;
    for (size_t s = 0; s < stations.size(); ++s)
    {
-      if ((s > 0) && advances(s - 1, a_is_coarse))
-      {
-         line_of[s] = line.size();
-      }
-      else if (s > 0)
+      if ((s > 0) && !advances(s - 1, a_is_coarse))
       {
          line_of[s] = line_of[s - 1];
          continue;
       }
-      const auto [i, j] = stations[s];
-      const auto start = 0.5f * (mesh.positions[a_loop[i % n]] + mesh.positions[b_loop[j % m]]);
-      const auto crossing = ontoCrossing(a, b, start, 0.25f * fine);
-      if (!crossing || (glm::distance(*crossing, start) > 2.f * coarse))
+      line_of[s] = line_station.size();
+      line_station.push_back(s);
+   }
+   std::vector<std::vector<uint32_t>> lines(rows.lines);
+   for (size_t l = 0; l < rows.lines; ++l)
+   {
+      for (const auto s : line_station)
       {
-         return false;
+         const auto [i, j] = stations[s];
+         const auto corner = rows.place(mesh.positions[a_loop[i % n]], mesh.positions[b_loop[j % m]], l);
+         if (!corner)
+         {
+            return false;
+         }
+         lines[l].push_back(static_cast<uint32_t>(mesh.positions.size()));
+         mesh.positions.push_back(*corner);
       }
-      line.push_back(static_cast<uint32_t>(mesh.positions.size()));
-      mesh.positions.push_back(*crossing);
    }
    const auto first_new = mesh.faces.size();
-   std::vector<bool> on_a;
-   const auto add = [&](PolygonFace face, bool a_side)
+   std::vector<const SolidField*> surface_of;
+   const auto add = [&](PolygonFace face, const SolidField* surface)
    {
       mesh.faces.push_back(face);
-      on_a.push_back(a_side);
+      surface_of.push_back(surface);
    };
+   const auto count = line_station.size();
    for (size_t s = 0; s < stations.size(); ++s)
    {
       const auto [i, j] = stations[s];
       const auto [i2, j2] = stations[(s + 1) % stations.size()];
       const auto ai = a_loop[i % n], ai2 = a_loop[i2 % n], bj = b_loop[j % m], bj2 = b_loop[j2 % m];
-      const auto ms = line[line_of[s] % line.size()], ms2 = line[(advances(s, a_is_coarse) ? line_of[s] + 1 : line_of[s]) % line.size()];
+      const auto here = line_of[s] % count, next = (advances(s, a_is_coarse) ? line_of[s] + 1 : line_of[s]) % count;
+      auto ms = lines.front()[here], ms2 = lines.front()[next];
       const bool a_moves = ai2 != ai, b_moves = bj2 != bj, line_moves = ms2 != ms;
       if (a_moves && line_moves)
       {
-         add({{ai2, ai, ms, ms2}}, true);
+         add({{ai2, ai, ms, ms2}}, rows.a_side);
       }
       else if (a_moves)
       {
-         add({{ai2, ai, ms, ms}}, true);
+         add({{ai2, ai, ms, ms}}, rows.a_side);
       }
       else if (line_moves)
       {
-         add({{ai, ms, ms2, ms2}}, true);
+         add({{ai, ms, ms2, ms2}}, rows.a_side);
+      }
+      for (size_t l = 1; l < lines.size(); ++l)
+      {
+         if (line_moves)
+         {
+            add({{ms2, ms, lines[l][here], lines[l][next]}}, rows.middle);
+         }
+         ms = lines[l][here];
+         ms2 = lines[l][next];
       }
       if (b_moves && line_moves)
       {
-         add({{ms2, ms, bj, bj2}}, false);
+         add({{ms2, ms, bj, bj2}}, rows.b_side);
       }
       else if (b_moves)
       {
-         add({{ms, bj, bj2, bj2}}, false);
+         add({{ms, bj, bj2, bj2}}, rows.b_side);
       }
       else if (line_moves)
       {
-         add({{ms2, ms, bj, bj}}, false);
+         add({{ms2, ms, bj, bj}}, rows.b_side);
       }
    }
    for (size_t f = first_new; f < mesh.faces.size(); ++f)
    {
       const auto& face = mesh.faces[f];
-      if (!isWellShaped(mesh.positions, face) || !facesOutward(mesh.positions, face, on_a[f - first_new] ? a : b))
+      if (!isWellShaped(mesh.positions, face) || !facesOutward(mesh.positions, face, *surface_of[f - first_new]))
       {
          return false;
       }
@@ -467,11 +495,62 @@ void relaxAroundSeams(
       }
    }
 }
-}  // namespace
 
-std::optional<PolygonMesh> weldOverlap(const WeldPiece& a, const WeldPiece& b, Join join)
+/// \brief moves a point onto the surface where the distance is zero, down its slope but never along `keep`, so a
+/// point a share of the way from one opening to the other stays at that share.
+std::optional<glm::vec3> ontoSurface(const SolidField& field, glm::vec3 p, glm::vec3 keep, float tolerance, float longest_step)
 {
-   // Keep the openings about a third of a quad clear of the other piece, so the bridging rows are not slivers.
+   constexpr int steps = 40;
+   for (int k = 0; k < steps; ++k)
+   {
+      const auto s = field.at(p);
+      if (!s)
+      {
+         return std::nullopt;
+      }
+      if (std::abs(s->value) < tolerance)
+      {
+         return p;
+      }
+      const auto across = s->gradient - keep * glm::dot(s->gradient, keep);
+      const float slope = glm::dot(s->gradient, across);
+      if (slope < 0.1f * glm::dot(s->gradient, s->gradient))
+      {
+         return std::nullopt;  // the surface runs along the way between the openings here
+      }
+      auto step = across * (s->value / slope);
+      const float length = glm::length(step);
+      if (length > longest_step)
+      {
+         step *= longest_step / length;
+      }
+      p -= step;
+   }
+   return std::nullopt;
+}
+
+/// \brief the average distance from a corner of one opening to the nearest corner of the other.
+float gapBetween(const std::vector<glm::vec3>& positions, const Loop& a_loop, const Loop& b_loop)
+{
+   double sum = 0.0;
+   for (const auto u : a_loop)
+   {
+      float nearest = std::numeric_limits<float>::max();
+      for (const auto v : b_loop)
+      {
+         nearest = std::min(nearest, glm::distance(positions[u], positions[v]));
+      }
+      sum += nearest;
+   }
+   return static_cast<float>(sum / static_cast<double>(a_loop.size()));
+}
+
+/// \brief joins two pieces, sharp when `blended` is null, else with a band `band` wide on each side of the crossing
+/// rebuilt on the blended surface.
+std::optional<PolygonMesh> joinOverlap(const WeldPiece& a, const WeldPiece& b, Join join, const SolidField* blended, float band)
+{
+   // Keep the openings about a third of a quad clear of the other piece (and of the blend), so the bridging rows
+   // are not slivers.
    constexpr float clearance = 0.35f;
    const float spacing_a = medianEdgeLength(a.mesh), spacing_b = medianEdgeLength(b.mesh);
    if ((spacing_a <= 0.f) || (spacing_b <= 0.f))
@@ -506,7 +585,7 @@ std::optional<PolygonMesh> weldOverlap(const WeldPiece& a, const WeldPiece& b, J
    std::vector<PolygonFace> a_faces, b_faces;
    for (const auto& face : a.mesh.faces)
    {
-      if (keep(face, b, clearance * spacing_a))
+      if (keep(face, b, band + clearance * spacing_a))
       {
          a_faces.push_back(face);
       }
@@ -517,7 +596,7 @@ std::optional<PolygonMesh> weldOverlap(const WeldPiece& a, const WeldPiece& b, J
       {
          corner += offset;
       }
-      if (keep(face, a, clearance * spacing_b))
+      if (keep(face, a, band + clearance * spacing_b))
       {
          b_faces.push_back(face);
       }
@@ -533,6 +612,41 @@ std::optional<PolygonMesh> weldOverlap(const WeldPiece& a, const WeldPiece& b, J
    }
    mesh.faces = std::move(a_faces);
    mesh.faces.insert(mesh.faces.end(), b_faces.begin(), b_faces.end());
+   const float fine = std::min(spacing_a, spacing_b), coarse = std::max(spacing_a, spacing_b);
+   Rows rows;
+   if (!blended)
+   {
+      // One line on the crossing: the crease stays sharp.
+      rows.place = [&](glm::vec3 a_corner, glm::vec3 b_corner, size_t) -> std::optional<glm::vec3>
+      {
+         const auto start = 0.5f * (a_corner + b_corner);
+         const auto crossing = ontoCrossing(a, b, start, 0.25f * fine);
+         if (!crossing || (glm::distance(*crossing, start) > 2.f * coarse))
+         {
+            return std::nullopt;
+         }
+         return crossing;
+      };
+      rows.a_side = &a.field;
+      rows.b_side = &b.field;
+   }
+   else
+   {
+      // Lines evenly spaced from one opening to the other, each corner pulled onto the blended surface, so the rows
+      // run around the fillet or bevel like the rings of a turned part.
+      rows.place = [&](glm::vec3 a_corner, glm::vec3 b_corner, size_t line) -> std::optional<glm::vec3>
+      {
+         const float t = static_cast<float>(line + 1) / static_cast<float>(rows.lines + 1);
+         const auto start = glm::mix(a_corner, b_corner, t);
+         const auto corner = ontoSurface(*blended, start, glm::normalize(b_corner - a_corner), 0.02f * fine, 0.5f * fine);
+         if (!corner || (glm::distance(*corner, start) > coarse + band))
+         {
+            return std::nullopt;
+         }
+         return corner;
+      };
+      rows.a_side = rows.middle = rows.b_side = blended;
+   }
    std::vector<bool> paired(b_loops->size(), false);
    std::vector<uint32_t> seam_corners;
    for (const auto& a_loop : *a_loops)
@@ -551,7 +665,13 @@ std::optional<PolygonMesh> weldOverlap(const WeldPiece& a, const WeldPiece& b, J
       seam_corners.insert(seam_corners.end(), a_loop.begin(), a_loop.end());
       seam_corners.insert(seam_corners.end(), (*b_loops)[best].begin(), (*b_loops)[best].end());
       Loop b_loop((*b_loops)[best].rbegin(), (*b_loops)[best].rend());
-      if (!bridge(a, b, mesh, a_loop, std::move(b_loop), std::min(spacing_a, spacing_b), std::max(spacing_a, spacing_b)))
+      if (blended)
+      {
+         // As many rows as quads of the finer piece fit across the band, at least two.
+         const float gap = gapBetween(mesh.positions, a_loop, b_loop);
+         rows.lines = static_cast<size_t>(std::max(2.f, std::round(gap / fine))) - 1;
+      }
+      if (!bridge(mesh, a_loop, std::move(b_loop), rows))
       {
          return std::nullopt;
       }
@@ -566,9 +686,9 @@ std::optional<PolygonMesh> weldOverlap(const WeldPiece& a, const WeldPiece& b, J
    }
    // The weld must not lose what both pieces enclose together. A coarse piece can lose a whole side to the cut,
    // and the bridge then squashes it. Gaining is fine: a narrow gap between a part and its recess is bridged over.
-   if (inside)
+   if (inside || blended)
    {
-      return mesh;
+      return mesh;  // a fillet or bevel changes the volume on purpose
    }
    constexpr double loss_tolerance = 0.2;
    const double volume_a = a.mesh.triangulate().volume(), volume_b = b.mesh.triangulate().volume();
@@ -579,6 +699,29 @@ std::optional<PolygonMesh> weldOverlap(const WeldPiece& a, const WeldPiece& b, J
       return std::nullopt;
    }
    return mesh;
+}
+}  // namespace
+
+std::optional<PolygonMesh> weldOverlap(const WeldPiece& a, const WeldPiece& b, Join join)
+{
+   return joinOverlap(a, b, join, nullptr, 0.f);
+}
+
+SolidField joinedField(const SolidField& a, const SolidField& b, Join join, Blend blend, float radius)
+{
+   return (join == Join::Unite) ? a.united(b, blend, radius) : a.intersected(b, blend, radius);
+}
+
+std::optional<PolygonMesh> blendOverlap(const WeldPiece& a, const WeldPiece& b, Join join, Blend blend, float radius)
+{
+   if ((blend == Blend::Sharp) || (radius <= 0.f))
+   {
+      return weldOverlap(a, b, join);
+   }
+   // Where a piece's surface lies within `radius` of the other piece, the blended surface leaves it: for the
+   // smooth minimum the two distances differ by less than the radius there, for the bevel their sum is below it.
+   const auto blended = joinedField(a.field, b.field, join, blend, radius);
+   return joinOverlap(a, b, join, &blended, radius);
 }
 
 WeldPiece complement(const WeldPiece& b)
