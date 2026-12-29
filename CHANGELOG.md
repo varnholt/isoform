@@ -4,6 +4,8 @@
 
 ### Features
 
+- Heaped, a new Blend for added objects: sand, snow or soil rises around the object in a soft slope, with its height and
+  width in mm. The object keeps its shape and both keep their material.
 - Extrude has a Bevel that cuts both rims at 45 degrees, as on machined parts.
 - Sky and sun for outdoor scenes: sun direction and height, brightness, haze and clouds, in the Modify panel while
   nothing is selected. The sky lights the live view and path traced pictures, with sharp sun shadows and real glints on
