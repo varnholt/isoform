@@ -99,6 +99,20 @@ float metricSocket(vec3 p, float flats, float top, float depth)
    return min(d, max(0.7071068 * (side - (p.z - top + entry)), top - entry - p.z));
 }
 
+// knurled rod: count flat-topped ridges between radius and radius - depth, a quarter of each period per flank and flat.
+// twist turns them by this angle per mm along z.
+float metricKnurl(vec3 q, float radius, float depth, float count, float twist)
+{
+   float r = length(q.xy);
+   float x = count * (atan(q.y, q.x) - twist * q.z) / 6.28318530718;
+   float crest = clamp((0.375 - abs(fract(x + 0.375) - 0.5)) / 0.25, 0.0, 1.0);
+   float valley = radius - depth;
+   // the grooves fade towards the axis, which keeps the gradient bounded there
+   float surface = radius - depth * (1.0 - crest) * min(r / valley, 1.0);
+   float slope = depth * count / (1.57079632679 * valley);
+   return (r - surface) / sqrt(1.2 + slope * slope * (1.0 + twist * twist * radius * radius));
+}
+
 // radius of the hole a screw passes through: fit 0 fine, 1 medium, 2 coarse
 float metricHoleRadius(float choice, float fit)
 {
