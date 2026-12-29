@@ -23,6 +23,7 @@ add_executable(
     offscreencontext.h
     partscommand.cpp
     partscommand.h
+    placecameracommand.cpp
     plugincommands.cpp
     plugincommands.h
     pointtext.cpp
@@ -38,7 +39,6 @@ add_executable(
     shadertoycommand.cpp
     shadowboxcommand.cpp
     shadowboxcommand.h
-    placecameracommand.cpp
     skycommand.cpp
     surfacemapcommand.cpp)
 # stb_image_write ships with GLFW
