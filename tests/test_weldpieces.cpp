@@ -1,13 +1,17 @@
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <functional>
 #include <glm/glm.hpp>
+#include <limits>
 #include <map>
+#include <set>
 #include <tuple>
 #include "check.h"
 #include "core/marchingtetrahedra.h"
 #include "core/meshmetrics.h"
+#include "core/refinemesh.h"
 #include "core/weldpieces.h"
 
 namespace
@@ -796,4 +800,210 @@ TEST_CASE(aWideSmoothUnionJoinsTwoBigRoundedParts)
       "narrower block", hull, onto(boxMesh(a_low, a_high, glm::ivec3(10, 30, 6)), SolidField::of(hull)), block,
       onto(boxMesh(c_low, c_high, glm::ivec3(6, 12, 5)), SolidField::of(block)), 6.f, glm::vec3(-27, -67, -19), glm::vec3(27, 67, 27), 0.25f, 0
    );
+}
+
+namespace
+{
+/// \brief a round bar standing along z from `bottom` to `top`, `segments` corners round with only its two rims, its
+/// ends closed by fans, as an exact cylinder comes.
+PolygonMesh cylinderMesh(glm::vec2 centre, float radius, float bottom, float top, int segments)
+{
+   PolygonMesh mesh;
+   for (const float z : {bottom, top})
+   {
+      for (int i = 0; i < segments; ++i)
+      {
+         const float angle = 6.2831853f * static_cast<float>(i) / static_cast<float>(segments);
+         mesh.positions.emplace_back(centre.x + radius * std::cos(angle), centre.y + radius * std::sin(angle), z);
+      }
+   }
+   const auto at = [&](int rim, int i) { return static_cast<uint32_t>(rim * segments + (i % segments)); };
+   for (int i = 0; i < segments; ++i)
+   {
+      mesh.faces.push_back({{at(0, i), at(0, i + 1), at(1, i + 1), at(1, i)}});
+   }
+   for (const int rim : {0, 1})
+   {
+      const auto middle = static_cast<uint32_t>(mesh.positions.size());
+      mesh.positions.emplace_back(centre.x, centre.y, rim ? top : bottom);
+      for (int i = 0; i < segments; ++i)
+      {
+         mesh.faces.push_back(rim ? PolygonFace{{at(1, i), at(1, i + 1), middle, middle}} : PolygonFace{{at(0, i + 1), at(0, i), middle, middle}});
+      }
+   }
+   return mesh;
+}
+}  // namespace
+
+namespace
+{
+float medianEdge(const PolygonMesh& mesh)
+{
+   std::vector<float> lengths;
+   for (const auto& face : mesh.faces)
+   {
+      for (int k = 0; k < face.cornerCount(); ++k)
+      {
+         lengths.push_back(glm::distance(mesh.positions[face.corners[k]], mesh.positions[face.corners[(k + 1) % face.cornerCount()]]));
+      }
+   }
+   std::ranges::nth_element(lengths, lengths.begin() + lengths.size() / 2);
+   return lengths[lengths.size() / 2];
+}
+
+/// \brief what the recipe does when a join does not close: the edges of every face near the part cut to about the
+/// part's edge length (copied from the recipe's own retry, src/gpu/recipetopology.cpp).
+PolygonMesh recipeFinerNear(const PolygonMesh& mesh, const PolygonMesh& other)
+{
+   const float spacing = medianEdge(other);
+   glm::vec3 low(std::numeric_limits<float>::max()), high(-std::numeric_limits<float>::max());
+   for (const auto& p : other.positions)
+   {
+      low = glm::min(low, p);
+      high = glm::max(high, p);
+   }
+   low -= spacing;
+   high += spacing;
+   const auto& positions = mesh.positions;
+   std::set<std::pair<uint32_t, uint32_t>> near_edges;
+   for (const auto& face : mesh.faces)
+   {
+      glm::vec3 face_low(std::numeric_limits<float>::max()), face_high(-std::numeric_limits<float>::max());
+      const int count = face.cornerCount();
+      for (int k = 0; k < count; ++k)
+      {
+         face_low = glm::min(face_low, positions[face.corners[k]]);
+         face_high = glm::max(face_high, positions[face.corners[k]]);
+      }
+      if (glm::all(glm::lessThanEqual(face_low, high)) && glm::all(glm::greaterThanEqual(face_high, low)))
+      {
+         for (int k = 0; k < count; ++k)
+         {
+            const uint32_t u = face.corners[k], v = face.corners[(k + 1) % count];
+            near_edges.emplace(std::min(u, v), std::max(u, v));
+         }
+      }
+   }
+   return refineEdges(mesh,
+                      [&](uint32_t u, uint32_t v)
+                      {
+                         const bool near = near_edges.contains({std::min(u, v), std::max(u, v)});
+                         const float length = glm::distance(positions[u], positions[v]);
+                         return (!near || (length < 1.5f * spacing)) ? 1 : static_cast<int>(std::ceil(length / spacing));
+                      });
+}
+}  // namespace
+
+TEST_CASE(cuttingSixteenSmallHolesIntoABigFlatFaceStaysQuick)
+{
+   // The Game Boy's speaker: sixteen round holes 1 mm across, 4 by 4 about 4 mm apart, cut one after the other 2.5 mm
+   // deep into the flat top of a shell covered in quads of 3.6 mm, on sampled grids. Every hole closes, and none takes
+   // long however fine the faces round the holes cut before it already are.
+   const glm::vec3 low(-20.f, -20.f, 0.f), high(20.f, 20.f, 8.f);
+   const auto plate = [=](glm::vec3 p) { return box(p, low, high); };
+   const auto plate_grid = sampled(plate, low - 1.f, high + 1.f, 0.2f);
+   WeldPiece built{1, boxMesh(low, high, glm::ivec3(11, 11, 2)), SolidField::of(plate_grid)};
+   std::vector<DistanceGrid> grids;
+   grids.reserve(16);
+   double slowest = 0.0;
+   int closed = 0;
+   for (int k = 0; k < 16; ++k)
+   {
+      const glm::vec2 centre(-5.85f + 3.9f * static_cast<float>(k % 4), -6.1f + 4.07f * static_cast<float>(k / 4));
+      const auto hole = [=](glm::vec3 p)
+      {
+         const glm::vec2 d(glm::length(glm::vec2(p) - centre) - 0.5f, std::abs(p.z - 7.f) - 1.5f);
+         return std::min(std::max(d.x, d.y), 0.f) + glm::length(glm::max(d, 0.f));
+      };
+      grids.push_back(sampled(hole, glm::vec3(centre - 1.5f, 4.5f), glm::vec3(centre + 1.5f, 9.5f), 0.05f));
+      const WeldPiece part{2, cylinderMesh(centre, 0.5f, 5.5f, 8.5f, 8), SolidField::of(grids.back())};
+      const auto started = std::chrono::steady_clock::now();
+      auto cut = weldOverlap(built, complement(part), Join::Intersect);
+      if (!cut)
+      {
+         const WeldPiece finer{1, recipeFinerNear(built.mesh, part.mesh), built.field};
+         const WeldPiece rows{2, refineToEdgeLength(part.mesh, 4.8f), part.field};
+         cut = weldOverlap(finer, complement(rows), Join::Intersect);
+      }
+      const std::chrono::duration<double> took = std::chrono::steady_clock::now() - started;
+      slowest = std::max(slowest, took.count());
+      if (cut)
+      {
+         ++closed;
+         built.mesh = *cut;
+         built.field = joinedField(built.field, part.field.complement(), Join::Intersect);
+      }
+   }
+   const auto triangles = built.mesh.triangulate();
+   std::printf("    speaker: %d of 16 holes closed, slowest %.2f s, %zu faces, %zu triangles\n", closed, slowest, built.mesh.faces.size(),
+               triangleCount(built.mesh));
+   CHECK(closed == 16);
+   CHECK(slowest < 1.0);
+   CHECK(built.mesh.faces.size() < 8000);
+   CHECK(triangles.isWatertight());
+}
+
+TEST_CASE(weldingTheBatteryCoverSharpNeverCrashes)
+{
+   // The Game Boy's battery cover as the recipe joins it, its 0.45 mm blend made sharp: a plate 0.6 mm thick with
+   // edges rounded 0.35 mm, 0.33 mm inside the shell's flat bottom and 0.27 mm below it. The shell comes with big
+   // unsplit faces and rounded edges, or split to quads of 3.6 mm. The weld closes or gives up, never crashes.
+   const glm::vec3 shell_low(-41.f, -41.8f, 0.f), shell_high(41.f, 41.8f, 16.8f), cover_low(-29.5f, 4.5f, -0.27f), cover_high(29.5f, 29.5f, 0.33f);
+   const auto shell = [=](glm::vec3 p) { return roundedBox(p, shell_low, shell_high, 1.9f); };
+   const auto cover = [=](glm::vec3 p) { return roundedBox(p, cover_low, cover_high, 0.35f); };
+   const auto shell_grid = sampled(shell, shell_low - 1.f, shell_high + 1.f, 0.3f);
+   const auto cover_grid = sampled(cover, cover_low - 1.f, cover_high + 1.f, 0.1f);
+   for (const glm::ivec3 cells : {glm::ivec3(1, 1, 1), glm::ivec3(3, 3, 2), glm::ivec3(23, 23, 5)})
+   {
+      for (const bool exact : {false, true})
+      {
+         const WeldPiece a{1, onto(boxMesh(shell_low, shell_high, cells), SolidField::of(shell)), exact ? SolidField::of(shell) : SolidField::of(shell_grid)};
+         const WeldPiece b{2, onto(boxMesh(cover_low, cover_high, glm::ivec3(16, 7, 1)), SolidField::of(cover)), exact ? SolidField::of(cover) : SolidField::of(cover_grid)};
+         const auto started = std::chrono::steady_clock::now();
+         const auto welded = weldOverlap(a, b);
+         const std::chrono::duration<double> took = std::chrono::steady_clock::now() - started;
+         std::printf("    battery cover, shell %d x %d x %d %s: %s after %.2f s\n", cells.x, cells.y, cells.z, exact ? "exact" : "grids", welded ? "closed" : "open",
+                     took.count());
+         CHECK(took.count() < 1.0);
+         CHECK(!welded || welded->triangulate().isWatertight());
+      }
+   }
+}
+
+TEST_CASE(weldingRandomThinCoversOntoShellsNeverCrashesNorTakesLong)
+{
+   // Thin covers of random sizes lying flush with, sunk into or standing just off the bottom of a rounded shell, on
+   // grids or exact, welded sharp and smooth: a bridge that cannot close falls back or gives up, never crashes, and
+   // no weld takes long. The third of them crashed when a pairing of two flush openings ran back to the start.
+   uint32_t seed = 12345;
+   const auto random = [&](float low, float high)
+   {
+      seed = seed * 1664525u + 1013904223u;
+      return low + (high - low) * static_cast<float>(seed >> 8) / 16777216.f;
+   };
+   constexpr int rounds = 12;
+   for (int round = 0; round < rounds; ++round)
+   {
+      const glm::vec3 shell_low(-20.f, -20.f, 0.f), shell_high(20.f, 20.f, random(4.f, 12.f));
+      const float shell_round = random(0.f, 2.f), cover_round = random(0.f, 0.4f);
+      const float inside = random(-0.1f, 0.5f), thick = random(0.3f, 1.2f);
+      const glm::vec3 cover_low(random(-22.f, 0.f), random(-22.f, 0.f), inside - thick);
+      const glm::vec3 cover_high(cover_low.x + random(3.f, 25.f), cover_low.y + random(3.f, 25.f), inside);
+      const auto shell = [=](glm::vec3 p) { return roundedBox(p, shell_low, shell_high, shell_round); };
+      const auto cover = [=](glm::vec3 p) { return roundedBox(p, cover_low, cover_high, cover_round); };
+      const bool grids = random(0.f, 1.f) < 0.5f;
+      const auto shell_grid = grids ? sampled(shell, shell_low - 1.f, shell_high + 1.f, 0.3f) : DistanceGrid{};
+      const auto cover_grid = grids ? sampled(cover, cover_low - 1.f, cover_high + 1.f, 0.1f) : DistanceGrid{};
+      const glm::ivec3 cells(static_cast<int>(random(1.f, 14.f)), static_cast<int>(random(1.f, 14.f)), static_cast<int>(random(1.f, 4.f)));
+      const glm::ivec3 cover_cells(static_cast<int>(random(1.f, 12.f)), static_cast<int>(random(1.f, 12.f)), 1);
+      const WeldPiece a{1, onto(boxMesh(shell_low, shell_high, cells), SolidField::of(shell)), grids ? SolidField::of(shell_grid) : SolidField::of(shell)};
+      const WeldPiece b{2, onto(boxMesh(cover_low, cover_high, cover_cells), SolidField::of(cover)), grids ? SolidField::of(cover_grid) : SolidField::of(cover)};
+      const auto started = std::chrono::steady_clock::now();
+      const auto welded = weldOverlap(a, b);
+      const auto blended = blendOverlap(a, b, Join::Unite, Blend::Smooth, 0.45f);
+      const std::chrono::duration<double> took = std::chrono::steady_clock::now() - started;
+      CHECK(took.count() < 1.0);
+      CHECK(!welded || welded->triangulate().isWatertight());
+      CHECK(!blended || blended->triangulate().isWatertight());
+   }
 }

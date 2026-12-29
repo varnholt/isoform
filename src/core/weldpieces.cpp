@@ -5,6 +5,7 @@
 #include <functional>
 #include <glm/geometric.hpp>
 #include <limits>
+#include <numeric>
 #include <tuple>
 #include <unordered_map>
 #include <unordered_set>
@@ -83,8 +84,34 @@ bool overlaps(const Box& a, const Box& b, float margin)
    return glm::all(glm::lessThanEqual(a.min - margin, b.max)) && glm::all(glm::lessThanEqual(b.min - margin, a.max));
 }
 
+/// \brief the median length of the mesh's edges with a corner inside `box` grown by `margin`; the median of all its
+/// edges if none lies there.
+float medianEdgeLengthNear(const PolygonMesh& mesh, const Box& box, float margin)
+{
+   std::vector<float> lengths;
+   const auto inside = [&](glm::vec3 p) { return glm::all(glm::greaterThanEqual(p, box.min - margin)) && glm::all(glm::lessThanEqual(p, box.max + margin)); };
+   for (const auto& face : mesh.faces)
+   {
+      const int n = face.cornerCount();
+      for (int k = 0; k < n; ++k)
+      {
+         const auto p = mesh.positions[face.corners[k]], q = mesh.positions[face.corners[(k + 1) % n]];
+         if (inside(p) || inside(q))
+         {
+            lengths.push_back(glm::distance(p, q));
+         }
+      }
+   }
+   if (lengths.empty())
+   {
+      return medianEdgeLength(mesh);
+   }
+   std::ranges::nth_element(lengths, lengths.begin() + lengths.size() / 2);
+   return lengths[lengths.size() / 2];
+}
+
 /// \brief the volume inside both pieces, counted on the sample grid of `small`, or on cells a quarter of its quads
-/// wide over its bounds where its field is exact.
+/// wide (at most 64 along each side) over its bounds where its field is exact.
 double sharedVolume(const WeldPiece& small, const WeldPiece& other)
 {
    double shared = 0.0;
@@ -111,19 +138,24 @@ double sharedVolume(const WeldPiece& small, const WeldPiece& other)
       return shared;
    }
    const auto box = bounds(small.mesh);
-   const float step = 0.25f * medianEdgeLength(small.mesh);
-   if (!(step > 0.f))
+   // Cells a quarter of the quads wide, but at most 64 along each side, so the count stays quick for a piece cut
+   // into tiny quads and still sees a thin one.
+   const float wanted = 0.25f * medianEdgeLength(small.mesh);
+   if (!(wanted > 0.f))
    {
       return 0.0;
    }
-   const double cell = static_cast<double>(step) * step * step;
-   for (float z = box.min.z + 0.5f * step; z < box.max.z; z += step)
+   const glm::vec3 size = box.max - box.min;
+   const glm::ivec3 cells = glm::clamp(glm::ivec3(glm::ceil(size / wanted)), glm::ivec3(1), glm::ivec3(64));
+   const glm::vec3 step = size / glm::vec3(cells);
+   const double cell = static_cast<double>(step.x) * step.y * step.z;
+   for (int z = 0; z < cells.z; ++z)
    {
-      for (float y = box.min.y + 0.5f * step; y < box.max.y; y += step)
+      for (int y = 0; y < cells.y; ++y)
       {
-         for (float x = box.min.x + 0.5f * step; x < box.max.x; x += step)
+         for (int x = 0; x < cells.x; ++x)
          {
-            const glm::vec3 p(x, y, z);
+            const glm::vec3 p = box.min + (glm::vec3(x, y, z) + 0.5f) * step;
             if (isInsideOrNear(small.field, p, 0.f) && isInsideOrNear(other.field, p, 0.f))
             {
                shared += cell;
@@ -1162,8 +1194,8 @@ using Station = std::pair<size_t, size_t>;
 
 /// \brief pairs the corners of two openings running the same way round so the pairs lie closest: a walk along both
 /// loops at once, each step one corner on either loop or on both, the summed distance of the pairs the smallest.
-/// A corner may pair with several of the other loop, so the counts need not match. Every corner of b is tried as the
-/// partner of a's first.
+/// A corner may pair with several of the other loop, so the counts need not match. The eight corners of b nearest a's
+/// first are tried as its partner.
 std::vector<Station> closestStations(const std::vector<glm::vec3>& p, const Loop& a_loop, const Loop& b_loop)
 {
    const size_t n = a_loop.size(), m = b_loop.size();
@@ -1173,7 +1205,14 @@ std::vector<Station> closestStations(const std::vector<glm::vec3>& p, const Loop
    std::vector<uint8_t> how((n + 1) * (m + 1));
    float best_total = none;
    std::vector<Station> best;
-   for (size_t start = 0; start < m; ++start)
+   // a's first corner pairs with one of the corners of b nearest it
+   std::vector<size_t> starts(m);
+   std::iota(starts.begin(), starts.end(), size_t{0});
+   const auto most_starts = std::min<size_t>(m, 8);
+   std::ranges::partial_sort(starts, starts.begin() + static_cast<std::ptrdiff_t>(most_starts), {},
+                             [&](size_t k) { return glm::distance(p[a_loop[0]], p[b_loop[k]]); });
+   starts.resize(most_starts);
+   for (const size_t start : starts)
    {
       const auto d = [&](size_t i, size_t j) { return glm::distance(p[a_loop[i % n]], p[b_loop[(start + j) % m]]); };
       std::ranges::fill(cost, none);
@@ -1210,7 +1249,7 @@ std::vector<Station> closestStations(const std::vector<glm::vec3>& p, const Loop
          const auto step = how[at(i, j)];
          i -= step & 1;
          j -= step >> 1;
-         best.emplace_back(i, (start + j) % m);
+         best.emplace_back(i % n, (start + j) % m);  // a walk back to a's first corner pairs it again
       }
       std::ranges::reverse(best);
    }
@@ -1233,6 +1272,19 @@ bool pairIsFlush(const std::vector<glm::vec3>& p, uint32_t a_corner, uint32_t b_
 bool bridgeFlush(PolygonMesh& mesh, const Loop& a_loop, const Loop& b_loop, const std::vector<Station>& stations, const WeldPiece& a,
                  const WeldPiece& b, const SolidField& joined, float fine)
 {
+   // The corners of either opening that lie on both surfaces: where a crease may end.
+   std::unordered_set<uint32_t> on_both;
+   for (const auto* loop : {&a_loop, &b_loop})
+   {
+      for (const auto v : *loop)
+      {
+         const auto sa = a.field.at(mesh.positions[v]), sb = b.field.at(mesh.positions[v]);
+         if (sa && sb && (std::abs(sa->value) < 0.02f * fine) && (std::abs(sb->value) < 0.02f * fine))
+         {
+            on_both.insert(v);
+         }
+      }
+   }
    std::vector<uint32_t> line;
    for (const auto [i, j] : stations)
    {
@@ -1259,16 +1311,11 @@ bool bridgeFlush(PolygonMesh& mesh, const Loop& a_loop, const Loop& b_loop, cons
       // Near the end of a crease the corner found may have slid down it, so the end is looked for farther away.
       uint32_t nearest = 0;
       float nearest_distance = std::numeric_limits<float>::max();
-      const auto onBoth = [&](uint32_t v)
-      {
-         const auto sa = a.field.at(mesh.positions[v]), sb = b.field.at(mesh.positions[v]);
-         return sa && sb && (std::abs(sa->value) < 0.02f * fine) && (std::abs(sb->value) < 0.02f * fine);
-      };
       for (const auto* loop : {&a_loop, &b_loop})
       {
          for (const auto v : *loop)
          {
-            const float distance = glm::distance(mesh.positions[v], *corner) * (onBoth(v) ? 0.25f : 1.f);
+            const float distance = glm::distance(mesh.positions[v], *corner) * (on_both.contains(v) ? 0.25f : 1.f);
             if (distance < nearest_distance)
             {
                nearest_distance = distance;
@@ -1384,6 +1431,7 @@ void balanceFlushOpenings(PolygonMesh& mesh, Loop& a_opening, Loop& b_opening, s
                           const WeldPiece& b, const SolidField& joined, float fine, float coarse)
 {
    constexpr int most_cuts = 8;
+   constexpr size_t most_tries = 24;  // ring cuts tried per round, nearest the triangles first: a join stays quick
    for (int round = 0; round < most_cuts; ++round)
    {
       const auto triangles = flushTriangles(mesh, a_opening, b_opening, a, b, joined, fine);
@@ -1393,16 +1441,32 @@ void balanceFlushOpenings(PolygonMesh& mesh, Loop& a_opening, Loop& b_opening, s
       }
       size_t fewest = triangles->size();
       std::optional<std::tuple<PolygonMesh, Loop, Loop, Owner>> best;
+      std::vector<std::tuple<float, bool, size_t>> candidates;
       for (const bool on_a : {true, false})
       {
          const auto& opening = on_a ? a_opening : b_opening;
          for (size_t e = 0; e < opening.size(); ++e)
          {
             const auto middle = 0.5f * (mesh.positions[opening[e]] + mesh.positions[opening[(e + 1) % opening.size()]]);
-            if (std::ranges::none_of(*triangles, [&](glm::vec3 t) { return glm::distance(t, middle) < 1.5f * coarse; }))
+            float nearest = std::numeric_limits<float>::max();
+            for (const auto t : *triangles)
             {
-               continue;
+               nearest = std::min(nearest, glm::distance(t, middle));
             }
+            if (nearest < 1.5f * coarse)
+            {
+               candidates.emplace_back(nearest, on_a, e);
+            }
+         }
+      }
+      std::ranges::sort(candidates);
+      if (candidates.size() > most_tries)
+      {
+         candidates.resize(most_tries);
+      }
+      {
+         for (const auto& [distance, on_a, e] : candidates)
+         {
             auto trial = mesh;
             auto trial_a = a_opening, trial_b = b_opening;
             if (!cutRing(trial, on_a ? trial_a : trial_b, e, 0.5f, on_a ? a.field : b.field))
@@ -1569,8 +1633,10 @@ float gapBetween(const std::vector<glm::vec3>& positions, const Loop& a_loop, co
    return static_cast<float>(sum / static_cast<double>(a_loop.size()));
 }
 
-/// \brief one try at joining two pieces with the openings `clearance` quads clear of the other piece.
-std::optional<PolygonMesh> joinOnce(const WeldPiece& a, const WeldPiece& b, Join join, const SolidField* blended, float band, float clearance)
+/// \brief one try at joining two pieces with the openings `clearance` quads clear of the other piece. With `flush`,
+/// openings that meet on a flush surface are bridged corner to corner; `tried_flush` tells whether any were.
+std::optional<PolygonMesh> joinOnce(const WeldPiece& a, const WeldPiece& b, Join join, const SolidField* blended, float band, float clearance,
+                                    bool flush_allowed, bool& tried_flush)
 {
    const float spacing_a = medianEdgeLength(a.mesh), spacing_b = medianEdgeLength(b.mesh);
    if ((spacing_a <= 0.f) || (spacing_b <= 0.f))
@@ -1743,8 +1809,9 @@ std::optional<PolygonMesh> joinOnce(const WeldPiece& a, const WeldPiece& b, Join
       paired[best] = true;
       auto a_opening = a_loop;
       auto b_opening = (*b_loops)[best];
-      if (keeps_shared)
+      if (keeps_shared && flush_allowed)
       {
+         tried_flush = true;
          // Openings that meet on a flush surface pair up corner to corner as they are, once each has a corner where
          // an upright crease ends on the flush surface.
          addCreaseEnds(mesh, a_opening, b.field, a.field, fine);
@@ -1830,8 +1897,8 @@ std::optional<PolygonMesh> joinOnce(const WeldPiece& a, const WeldPiece& b, Join
 /// two opposite sides cut becomes a row (or a grid) of quads, a quad with one side cut becomes four quads reaching
 /// across to its uncut far side, so the cutting stops one quad out instead of running round the part along its rows
 /// of quads. A side cut alone on a quad that has another side cut too gets its opposite side cut. A triangle may have
-/// one side cut and becomes two quads and a triangle. New corners are pulled onto `field`. Nothing if no edge is
-/// wanted, or if a triangle would get two sides cut.
+/// several sides cut and becomes quads fanned from its middle, with one triangle left. New corners are pulled onto
+/// `field`. Nothing if no edge is wanted.
 std::optional<PolygonMesh> cutInThreeNear(const PolygonMesh& mesh, const SolidField& field, const std::function<bool(uint32_t, uint32_t)>& wanted)
 {
    const auto key = [](uint32_t u, uint32_t v) { return edgeKey(std::min(u, v), std::max(u, v)); };
@@ -1870,10 +1937,6 @@ std::optional<PolygonMesh> cutInThreeNear(const PolygonMesh& mesh, const SolidFi
          const auto count = std::ranges::count(sides, true);
          if (!face.quad())
          {
-            if (count >= 2)
-            {
-               return std::nullopt;
-            }
             continue;
          }
          if (count < 2)
@@ -1935,12 +1998,20 @@ std::optional<PolygonMesh> cutInThreeNear(const PolygonMesh& mesh, const SolidFi
       const auto k = static_cast<int>(std::ranges::find(sides, true) - sides.begin());
       if (!face.quad())
       {
-         const auto a = c[k], b = c[(k + 1) % 3], apex = c[(k + 2) % 3];
-         const auto e = along(a, b);
-         const auto p = inside((out.positions[e[1]] + out.positions[b] + out.positions[apex]) / 3.f);
-         out.faces.push_back(PolygonFace{{a, e[1], p, apex}});
-         out.faces.push_back(PolygonFace{{e[1], e[2], b, p}});
-         out.faces.push_back(PolygonFace{{p, b, apex, apex}});
+         // Fanned from a corner in the middle, two sides at a time: quads, and one triangle left over.
+         Loop ring;
+         for (int side = 0; side < 3; ++side)
+         {
+            const auto corners = along(c[(k + side) % 3], c[(k + side + 1) % 3]);
+            ring.insert(ring.end(), corners.begin(), corners.end() - 1);
+         }
+         const auto middle = inside((out.positions[c[0]] + out.positions[c[1]] + out.positions[c[2]]) / 3.f);
+         size_t i = 0;
+         for (; i + 2 < ring.size(); i += 2)
+         {
+            out.faces.push_back(PolygonFace{{middle, ring[i], ring[i + 1], ring[i + 2]}});
+         }
+         out.faces.push_back(PolygonFace{{middle, ring[i], ring[(i + 1) % ring.size()], ring[(i + 1) % ring.size()]}});
          continue;
       }
       if (count == 1)
@@ -1989,33 +2060,71 @@ std::optional<PolygonMesh> cutInThreeNear(const PolygonMesh& mesh, const SolidFi
    return out;
 }
 
-/// \brief the piece with its faces near `other` cut to the quad size of `other`, when `other` is clearly finer: a
-/// slot or recess smaller than the piece's quads leaves no corner inside it to cut away. Nothing when there is no
-/// finer piece near.
-std::optional<WeldPiece> finerNear(const WeldPiece& piece, const WeldPiece& other)
+/// \brief one try at joining, first bridging flush openings corner to corner and, if that does not close, as
+/// openings of any other join.
+std::optional<PolygonMesh> joinOnce(const WeldPiece& a, const WeldPiece& b, Join join, const SolidField* blended, float band, float clearance)
 {
-   const float spacing = medianEdgeLength(piece.mesh), other_spacing = medianEdgeLength(other.mesh);
-   if ((other_spacing <= 0.f) || (other_spacing > 0.75f * spacing))
+   bool tried_flush = false;
+   if (auto mesh = joinOnce(a, b, join, blended, band, clearance, true, tried_flush))
+   {
+      return mesh;
+   }
+   if (!tried_flush)
    {
       return std::nullopt;
    }
-   const auto box = bounds(other.mesh);
-   const auto near = [&](glm::vec3 p)
-   { return glm::all(glm::greaterThanEqual(p, box.min - spacing)) && glm::all(glm::lessThanEqual(p, box.max + spacing)); };
-   // Edges near the finer piece and clearly longer than its quads are cut in three, and again, until they are short.
+   giveUp("retrying without bridging flush openings corner to corner");
+   return joinOnce(a, b, join, blended, band, clearance, false, tried_flush);
+}
+
+/// \brief the piece with its faces near `other` cut until no edge there is longer than `longest` quads of `other`: a
+/// slot or recess smaller than the piece's quads leaves no corner inside it to cut away. Nothing when there is no
+/// finer piece near.
+std::optional<WeldPiece> finerNear(const WeldPiece& piece, const WeldPiece& other, float longest)
+{
+   // The other piece's quad size is read where the pieces meet: faces cut fine round earlier joins elsewhere (the
+   // holes already cut into a shell) say nothing about the quads here.
+   const auto other_box = bounds(other.mesh);
+   const float other_spacing = medianEdgeLengthNear(other.mesh, bounds(piece.mesh), 0.f);
+   if (!(other_spacing > 0.f))
+   {
+      return std::nullopt;
+   }
+   // Every face whose box meets the other piece's (a big face with a small hole in its middle among them) has its
+   // edges clearly longer than the other's quads cut in three, and again, until they are about as short. The piece
+   // grows by a bounded number of faces, so a join never takes long.
    constexpr int most_levels = 3;
+   const size_t most_faces = 4 * piece.mesh.faces.size() + 4000;
    auto refined = piece.mesh;
    bool cut = false;
    for (int level = 0; level < most_levels; ++level)
    {
       const auto& positions = refined.positions;
+      std::unordered_set<uint64_t> near;
+      for (const auto& face : refined.faces)
+      {
+         Box box;
+         for (int k = 0; k < face.cornerCount(); ++k)
+         {
+            box.min = glm::min(box.min, positions[face.corners[k]]);
+            box.max = glm::max(box.max, positions[face.corners[k]]);
+         }
+         if (overlaps(box, other_box, other_spacing))
+         {
+            for (int k = 0; k < face.cornerCount(); ++k)
+            {
+               const auto u = face.corners[k], v = face.corners[(k + 1) % face.cornerCount()];
+               near.insert(edgeKey(std::min(u, v), std::max(u, v)));
+            }
+         }
+      }
       auto finer = cutInThreeNear(refined, piece.field,
                                   [&](uint32_t u, uint32_t v)
                                   {
-                                     return (near(positions[u]) || near(positions[v])) &&
-                                            (glm::distance(positions[u], positions[v]) > 1.25f * other_spacing);
+                                     return near.contains(edgeKey(std::min(u, v), std::max(u, v))) &&
+                                            (glm::distance(positions[u], positions[v]) > longest * other_spacing);
                                   });
-      if (!finer)
+      if (!finer || (finer->faces.size() > most_faces))
       {
          break;
       }
@@ -2043,17 +2152,36 @@ std::optional<PolygonMesh> joinOverlap(const WeldPiece& a, const WeldPiece& b, J
          return mesh;
       }
    }
-   const auto fine_a = finerNear(a, b), fine_b = finerNear(b, a);
-   if (!fine_a && !fine_b)
+   // Cut to about 1.25 quads of the other piece, else to about 2.5 (a hole in a face cut fine already can leave an
+   // opening with far more corners than the hole has); both cut, else only one of them.
+   bool retried = false;
+   for (const float longest : {1.25f, 2.5f})
    {
-      return std::nullopt;
-   }
-   giveUp("retrying with faces near the finer piece cut finer");
-   for (const float clearance : clearances)
-   {
-      if (auto mesh = joinOnce(fine_a ? *fine_a : a, fine_b ? *fine_b : b, join, blended, band, clearance))
+      const auto fine_a = finerNear(a, b, longest), fine_b = finerNear(b, a, longest);
+      if (!fine_a && !fine_b)
       {
-         return mesh;
+         continue;
+      }
+      if (!retried)
+      {
+         giveUp("retrying with faces near the finer piece cut finer");
+         retried = true;
+      }
+      std::vector<std::pair<const WeldPiece*, const WeldPiece*>> tries{{fine_a ? &*fine_a : &a, fine_b ? &*fine_b : &b}};
+      if (fine_a && fine_b)
+      {
+         tries.emplace_back(&*fine_a, &b);
+         tries.emplace_back(&a, &*fine_b);
+      }
+      for (const auto [first, second] : tries)
+      {
+         for (const float clearance : clearances)
+         {
+            if (auto mesh = joinOnce(*first, *second, join, blended, band, clearance))
+            {
+               return mesh;
+            }
+         }
       }
    }
    return std::nullopt;
