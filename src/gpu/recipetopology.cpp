@@ -3,6 +3,7 @@
 #include <cmath>
 #include <map>
 #include "core/nodelibrary.h"
+#include "core/nodetype.h"
 #include "core/refinemesh.h"
 #include "core/scene.h"
 #include "core/solidfield.h"
@@ -66,10 +67,11 @@ struct Solid
    SolidField field;
 };
 
-bool inside(const SolidField& field, glm::vec3 p)
+/// \brief true when `p` lies inside the solid or less than `margin` outside it.
+bool inside(const SolidField& field, glm::vec3 p, float margin = 0.f)
 {
    const auto sample = field.at(p);
-   return sample && (sample->value < 0);
+   return sample && (sample->value < margin);
 }
 
 /// \brief true when no corner of either solid lies inside the other: they do not touch, or only meet at their skin.
@@ -163,9 +165,12 @@ private:
       {
          return true;  // nothing drawn, nothing cut
       }
+      // A blended cut reaches as far as its radius beyond its surface.
+      const auto blending = blendOf(*type, object);
+      const float reach = blending ? blending->second : 0.f;
       const auto field = SolidField::of(sample->grid);
-      return std::ranges::none_of(built.mesh.positions, [&](glm::vec3 p) { return inside(field, p); }) &&
-             std::ranges::none_of(sample->surface, [&](glm::vec3 p) { return inside(built.field, p); });
+      return std::ranges::none_of(built.mesh.positions, [&](glm::vec3 p) { return inside(field, p, reach); }) &&
+             std::ranges::none_of(sample->surface, [&](glm::vec3 p) { return inside(built.field, p, reach); });
    }
 
    /// \brief a shape's exact quad mesh, checked against the shape sampled alone, with its sampled field.
@@ -226,75 +231,69 @@ private:
       return fold(children);
    }
 
+   /// \brief the blend of an operation and its radius: none for a blend style the recipe cannot build.
+   static std::optional<std::pair<Blend, float>> blendOf(const NodeType& type, const SceneObject& object)
+   {
+      const float radius = object.operation.values.empty() ? 0.f : object.operation.values.front().x;
+      if (type.blend.empty() || (type.blend == "sharp"))
+      {
+         return std::pair{Blend::Sharp, 0.f};
+      }
+      if (type.blend == "smooth")
+      {
+         return std::pair{Blend::Smooth, radius};
+      }
+      if (type.blend == "chamfer")
+      {
+         return std::pair{Blend::Chamfer, radius};
+      }
+      return std::nullopt;
+   }
+
    /// \brief combines `part` into `built` with the operation of `object`. Blends narrower than half a quad would not
-   /// show between the quads and are made sharp; wider ones are left to the sampled path.
+   /// show between the quads and are made sharp; wider ones get a fillet or bevel band along the crossing. Reasons for
+   /// failed blends start with "blend:" so they can be told from sharp joins that do not close.
    bool combine(Solid& built, Solid part, const SceneObject& object)
    {
       const auto* type = _library.find(object.operation.type_id);
-      if (!type)
+      const auto blending = type ? blendOf(*type, object) : std::nullopt;
+      if (!blending)
       {
-         why = object.name + ": unknown operation " + object.operation.type_id;
+         why = object.name + ": operation " + object.operation.type_id + " is beyond the recipe";
          return false;
       }
-      if (!type->blend.empty() && (type->blend != "sharp"))
+      auto [blend, radius] = *blending;
+      const bool small = (blend != Blend::Sharp) && (radius < _quad / 2);
+      if (small)
       {
-         const float radius = object.operation.values.empty() ? 0.f : object.operation.values.front().x;
-         if (((type->blend != "smooth") && (type->blend != "chamfer")) || (radius >= _quad / 2))
-         {
-            why = object.name + ": " + type->blend + " blend of " + std::to_string(radius) + " (half a quad is " +
-                  std::to_string(_quad / 2) + ")";
-            return false;
-         }
+         blend = Blend::Sharp;
+         radius = 0;
       }
+      const bool cut = (type->mode == BooleanMode::Subtract);
+      const Join join = (type->mode == BooleanMode::Union) ? Join::Unite : Join::Intersect;
       const WeldPiece a{0, built.mesh, built.field};
-      switch (type->mode)
+      const WeldPiece b = cut ? complement(WeldPiece{0, part.mesh, part.field}) : WeldPiece{0, part.mesh, part.field};
+      auto joined = (blend == Blend::Sharp) ? weldOverlap(a, b, join) : blendOverlap(a, b, join, blend, radius);
+      if (joined)
       {
-         case BooleanMode::Union:
-         {
-            if (auto joined = weldOverlap(a, WeldPiece{0, part.mesh, part.field}, Join::Unite))
-            {
-               built.mesh = std::move(*joined);
-            }
-            else if (apart(built, part))
-            {
-               append(built.mesh, part.mesh);  // two solids side by side
-            }
-            else
-            {
-               why = object.name + ": union join does not close";
-               return false;
-            }
-            built.field = built.field.united(part.field);
-            return true;
-         }
-         case BooleanMode::Subtract:
-         {
-            if (auto joined = weldOverlap(a, complement(WeldPiece{0, part.mesh, part.field}), Join::Intersect))
-            {
-               built.mesh = std::move(*joined);
-            }
-            else if (!apart(built, part))
-            {
-               why = object.name + ": cut does not close";
-               return false;
-            }
-            built.field = built.field.without(part.field);  // a cut that misses changes nothing
-            return true;
-         }
-         case BooleanMode::Intersect:
-         {
-            auto joined = weldOverlap(a, WeldPiece{0, part.mesh, part.field}, Join::Intersect);
-            if (!joined)
-            {
-               why = object.name + ": intersection does not close";
-               return false;
-            }
-            built.mesh = std::move(*joined);
-            built.field = built.field.intersected(part.field);
-            return true;
-         }
+         built.mesh = std::move(*joined);
       }
-      return false;
+      else if ((type->mode == BooleanMode::Union) && apart(built, part))
+      {
+         append(built.mesh, part.mesh);  // two solids side by side
+      }
+      else if (!cut || !apart(built, part))  // a cut that misses changes nothing
+      {
+         const std::string what = cut ? "cut" : (join == Join::Unite) ? "union join" : "intersection";
+         why = (blend != Blend::Sharp) ? "blend: " + object.name + ": " + type->blend + " " + what + " of radius " +
+                                             std::to_string(radius) + " does not close"
+               : small ? object.name + ": " + what + " does not close (" + type->blend + " radius " +
+                            std::to_string(blending->second) + " made sharp)"
+                       : object.name + ": " + what + " does not close";
+         return false;
+      }
+      built.field = joinedField(built.field, b.field, join, blend, radius);
+      return true;
    }
 
    const NodeLibrary& _library;
