@@ -250,6 +250,10 @@ int main(int argc, char** argv)
    {
       return runSurfaceMap(*arguments, library);
    }
+   if (arguments->command == "wear")
+   {
+      return runWear(*arguments, library);
+   }
    if (arguments->command == "sky")
    {
       return runSky(*arguments, library);

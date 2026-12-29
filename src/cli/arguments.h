@@ -7,6 +7,7 @@
 #include "cli/repeatcommand.h"
 #include "cli/shadowboxcommand.h"
 #include "core/printcheck.h"
+#include "core/wear.h"
 #include "gpu/retopologyrun.h"
 
 #include <array>
@@ -130,6 +131,8 @@ struct Arguments
    AddPartRequest add_part;        //!< add-part only
    SurfaceMapRequest surface_map;  //!< surface-map only
    DecalRequest decal;             //!< decal only
+   std::string wear_kind;          //!< wear: a kind of wear::kinds(), or "list"
+   WearOptions wear;               //!< wear only
    SkyRequest sky;                 //!< sky and render
    ShadertoyCamera camera;
    std::optional<float> time;           //!< render: the animation time to show

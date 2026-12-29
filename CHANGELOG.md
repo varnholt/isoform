@@ -4,6 +4,9 @@
 
 ### Features
 
+- Add wear, in the material part of the Modify panel, makes any shape look used: worn edges and patches, scratches, dirt
+  in hollows, streaks, dust, sand and snow, one by one or as a ready-made set. They are normal material layers with
+  amount, size in mm, unevenness and seed. Also `isoform_cli wear` and the `add_wear` agent tool.
 - Extrude has a Bevel that cuts both rims at 45 degrees, as on machined parts.
 - Sky and sun for outdoor scenes: sun direction and height, brightness, haze and clouds, in the Modify panel while
   nothing is selected. The sky lights the live view and path traced pictures, with sharp sun shadows and real glints on
