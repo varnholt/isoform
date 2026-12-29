@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <list>
+#include <set>
 #include <map>
 #include "core/deformmesh.h"
 #include "core/nodelibrary.h"
@@ -78,11 +79,42 @@ bool inside(const SolidField& field, glm::vec3 p, float margin = 0.f)
    return sample && (sample->value < margin);
 }
 
-/// \brief true when no corner of either solid lies inside the other: they do not touch, or only meet at their skin.
+/// \brief points spread over the faces of `mesh` about `spacing` apart, corners included: a big flat face has no
+/// corner where a small part pokes into its middle, but these points find it.
+std::vector<glm::vec3> spreadOver(const PolygonMesh& mesh, float spacing)
+{
+   std::vector<glm::vec3> points = mesh.positions;
+   constexpr int most_steps = 64;
+   for (const auto& face : mesh.faces)
+   {
+      const auto& p = mesh.positions;
+      const auto& c = face.corners;
+      const float size = std::max(glm::distance(p[c[0]], p[c[2]]), glm::distance(p[c[1]], p[c[3]]));
+      const int steps = std::clamp(static_cast<int>(std::ceil(size / std::max(spacing, 1e-4f))), 1, most_steps);
+      for (int i = 0; i <= steps; ++i)
+      {
+         for (int j = 0; j <= steps; ++j)
+         {
+            const float u = static_cast<float>(i) / steps, v = static_cast<float>(j) / steps;
+            points.push_back(glm::mix(glm::mix(p[c[0]], p[c[1]], u), glm::mix(p[c[3]], p[c[2]], u), v));  // a triangle repeats corner 2
+         }
+      }
+   }
+   return points;
+}
+
+namespace
+{
+float medianEdge(const PolygonMesh& mesh);
+}
+
+/// \brief true when no point of either solid's faces lies inside the other: they do not touch, or only meet at
+/// their skin. The faces are probed at the finer solid's edge length, not only at their corners.
 bool apart(const Solid& a, const Solid& b)
 {
-   const auto anyInside = [](const PolygonMesh& mesh, const SolidField& field)
-   { return std::ranges::any_of(mesh.positions, [&](glm::vec3 p) { return inside(field, p); }); };
+   const float spacing = std::min(medianEdge(a.mesh), medianEdge(b.mesh));
+   const auto anyInside = [&](const PolygonMesh& mesh, const SolidField& field)
+   { return std::ranges::any_of(spreadOver(mesh, spacing), [&](glm::vec3 p) { return inside(field, p); }); };
    return !anyInside(a.mesh, b.field) && !anyInside(b.mesh, a.field);
 }
 
@@ -173,13 +205,32 @@ PolygonMesh finerNear(const PolygonMesh& mesh, const PolygonMesh& other)
    low -= spacing;
    high += spacing;
    const auto& positions = mesh.positions;
+   // the edges of every face whose box meets the part's: a big face with the part in its middle is cut too
+   std::set<std::pair<uint32_t, uint32_t>> near_edges;
+   for (const auto& face : mesh.faces)
+   {
+      glm::vec3 face_low(std::numeric_limits<float>::max()), face_high(-std::numeric_limits<float>::max());
+      const int count = face.cornerCount();
+      for (int k = 0; k < count; ++k)
+      {
+         face_low = glm::min(face_low, positions[face.corners[k]]);
+         face_high = glm::max(face_high, positions[face.corners[k]]);
+      }
+      if (glm::all(glm::lessThanEqual(face_low, high)) && glm::all(glm::greaterThanEqual(face_high, low)))
+      {
+         for (int k = 0; k < count; ++k)
+         {
+            const uint32_t u = face.corners[k], v = face.corners[(k + 1) % count];
+            near_edges.emplace(std::min(u, v), std::max(u, v));
+         }
+      }
+   }
    return refineEdges(
       mesh,
       [&](uint32_t u, uint32_t v)
       {
-         const glm::vec3 a = positions[u], b = positions[v];
-         const bool near = glm::all(glm::lessThanEqual(glm::min(a, b), high)) && glm::all(glm::greaterThanEqual(glm::max(a, b), low));
-         const float length = glm::distance(a, b);
+         const bool near = near_edges.contains({std::min(u, v), std::max(u, v)});
+         const float length = glm::distance(positions[u], positions[v]);
          if (!near || (length < 1.5f * spacing))
          {
             return 1;
@@ -463,17 +514,22 @@ private:
       }
       const bool cut = (type->mode == BooleanMode::Subtract);
       const Join join = (type->mode == BooleanMode::Union) ? Join::Unite : Join::Intersect;
-      const WeldPiece a{0, built.mesh, built.field};
-      const WeldPiece b = cut ? complement(WeldPiece{0, part.mesh, part.field}) : WeldPiece{0, part.mesh, part.field};
-      const auto weld = [&](const WeldPiece& with) { return (blend == Blend::Sharp) ? weldOverlap(with, b, join) : blendOverlap(with, b, join, blend, radius); };
-      auto joined = weld(a);
+      const auto weld = [&](const PolygonMesh& a_mesh, const PolygonMesh& b_mesh)
+      {
+         const WeldPiece a{0, a_mesh, built.field};
+         const WeldPiece b = cut ? complement(WeldPiece{0, b_mesh, part.field}) : WeldPiece{0, b_mesh, part.field};
+         return (blend == Blend::Sharp) ? weldOverlap(a, b, join) : blendOverlap(a, b, join, blend, radius);
+      };
+      auto joined = weld(built.mesh, part.mesh);
       if (!joined)
       {
-         // A part smaller than the faces it meets (a speaker hole in a big flat face) needs corners round it.
+         // A part smaller than the faces it meets (a speaker hole in a big flat face) needs corners round it, and
+         // a part whose faces are long (a tall cylinder) needs rows of about a quad to find where it crosses.
          auto finer = finerNear(built.mesh, part.mesh);
-         if (finer.faces.size() != built.mesh.faces.size())
+         auto rows = refineToEdgeLength(part.mesh, 4.f / 3.f * _quad);
+         if ((finer.faces.size() != built.mesh.faces.size()) || (rows.faces.size() != part.mesh.faces.size()))
          {
-            joined = weld(WeldPiece{0, std::move(finer), built.field});
+            joined = weld(finer, rows);
          }
       }
       if (joined)
@@ -494,7 +550,7 @@ private:
                        : object.name + ": " + what + " does not close";
          return false;
       }
-      built.field = joinedField(built.field, b.field, join, blend, radius);
+      built.field = joinedField(built.field, cut ? part.field.complement() : part.field, join, blend, radius);
       return true;
    }
 
