@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include "core/deformmesh.h"
 #include "core/nodelibrary.h"
 #include "core/nodetype.h"
 #include "core/refinemesh.h"
@@ -185,7 +186,7 @@ private:
       const auto& modifiers = object.modifiers;
       const bool profile_modifier = (modifiers.size() == 1) && modifiers.front().enabled &&
                                     ((modifiers.front().type_id == "extrude") || (modifiers.front().type_id == "revolve"));
-      if (!modifiers.empty() && !profile_modifier)
+      if (!modifiers.empty() && !profile_modifier && !hasDeformingModifiers(object))
       {
          why = name + ": modifiers other than one extrude or revolve";
          return std::nullopt;

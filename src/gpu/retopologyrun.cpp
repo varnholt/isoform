@@ -14,6 +14,7 @@
 #include <optional>
 #include <set>
 #include <unordered_map>
+#include "core/deformmesh.h"
 #include "core/fastenermesh.h"
 #include "core/gridsurface.h"
 #include "core/machinemesh.h"
@@ -962,8 +963,17 @@ std::optional<PolygonMesh> recipePiece(
          const double volume = (*surface)->mesh.volume();
          return ShapeSample{std::move((*surface)->grid), volume, std::move((*surface)->mesh.positions)};
       },
-      [&](const SceneObject& shape, int segments)
-      { return profileInWorld(scene, shape, segments ? segments : segmentsOf(scene, shape, quad_size, options.segments)); },
+      [&](const SceneObject& shape, int segments) -> std::optional<PolygonMesh>
+      {
+         const int count = segments ? segments : segmentsOf(scene, shape, quad_size, options.segments);
+         if (!hasDeformingModifiers(shape))
+         {
+            return profileInWorld(scene, shape, count);
+         }
+         // A stretched, tapered, twisted or bent shape: its own mesh with the modifiers' moves applied, in its space.
+         auto deformed = deformedMesh(shape, 0, count);
+         return deformed ? inWorld(scene, shape, std::move(deformed->mesh)) : std::nullopt;
+      },
    };
    auto mesh = recipeMesh(scene, library, ordered, quad_size, sources, why);
    if (mesh)
