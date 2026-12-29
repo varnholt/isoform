@@ -56,6 +56,15 @@ public:
       return _holes;
    }
 
+   /// \brief fills the holes no wider than `radius` world units: they are left out of `distanceAt` and `holes`.
+   /// Filling one moves the surface by no more than its radius, so a part whose tolerance is that radius may leave
+   /// it out (a game asset leaves out the small holes of a brake disc).
+   void fillHoles(float radius);
+
+   /// \brief true when a world point lies in the column of a filled hole, widened by `margin` world units: the drilled
+   /// wall there is no longer part of the body.
+   bool inFilledHole(glm::vec3 world, float margin) const;
+
 private:
    struct Member
    {
@@ -77,6 +86,7 @@ private:
          const SceneObject* shape = nullptr;
          glm::mat4 from_group{1.f};
          float scale = 1.f;
+         bool filled = false;  //!< too small to cut: counted as solid
       };
       std::vector<Cylinder> cylinders;
    };
@@ -94,4 +104,5 @@ private:
    std::vector<Member> _members;
    std::vector<Drill> _drills;
    std::vector<Hole> _holes;
+   std::vector<Hole> _filled;
 };

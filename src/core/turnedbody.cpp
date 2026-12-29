@@ -327,6 +327,38 @@ std::optional<TurnedBody::Drill> TurnedBody::drillOf(const Scene& scene, const S
    return drill;
 }
 
+void TurnedBody::fillHoles(float radius)
+{
+   for (auto& drill : _drills)
+   {
+      for (auto& cylinder : drill.cylinders)
+      {
+         cylinder.filled = valueOf(cylinder.shape->shape, 0) * cylinder.scale <= radius;
+      }
+   }
+   const float lead_scale = glm::length(glm::vec3(_world[0]));
+   std::vector<Hole> cut;
+   for (const auto& hole : _holes)
+   {
+      (hole.radius * lead_scale <= radius ? _filled : cut).push_back(hole);
+   }
+   _holes = std::move(cut);
+}
+
+bool TurnedBody::inFilledHole(glm::vec3 world, float margin) const
+{
+   const glm::vec3 local(_to_lead * glm::vec4(world, 1.f));
+   const float wide = margin / glm::length(glm::vec3(_world[0]));
+   return std::ranges::any_of(
+      _filled,
+      [&](const Hole& hole)
+      {
+         return (glm::distance(glm::vec2(local), hole.centre) <= hole.radius + wide) && (local.z >= hole.low - wide) &&
+                (local.z <= hole.high + wide);
+      }
+   );
+}
+
 bool TurnedBody::touches(float centre, float radius, float low, float high) const
 {
    constexpr int steps = 24;
@@ -354,6 +386,10 @@ float TurnedBody::drillDistance(const Drill& drill, glm::vec3 lead_point) const
    float distance = std::numeric_limits<float>::max();
    for (const auto& cylinder : drill.cylinders)
    {
+      if (cylinder.filled)
+      {
+         continue;
+      }
       const glm::vec3 local(cylinder.from_group * glm::vec4(p, 1.f));
       distance = std::min(distance, *turnedPrimitive(cylinder.shape->shape, {glm::length(glm::vec2(local)), local.z}) * cylinder.scale);
    }

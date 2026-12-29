@@ -618,17 +618,24 @@ std::optional<TurnedRings> turnedRings(
 )
 {
    int skipped = 0;
-   const auto body = TurnedBody::of(scene, objects, skipped);
+   auto body = TurnedBody::of(scene, objects, skipped);
    if (!body || piece.source.positions.empty())
    {
       return std::nullopt;
    }
+   // Holes no wider than the tolerance are filled (a game asset leaves out a brake disc's small holes); the sampled
+   // walls inside them are then no longer on the body's surface and are not measured.
+   body->fillHoles(piece.tolerance);
    const float limit = piece.tolerance + piece.grid.cell_size;
    const glm::mat4 to_lead = glm::inverse(body->world());
    const float scale = glm::length(glm::vec3(body->world()[0]));
    glm::vec2 low(0.f, std::numeric_limits<float>::max()), high(0.f, std::numeric_limits<float>::lowest());
    for (const auto& position : piece.source.positions)
    {
+      if (body->inFilledHole(position, piece.grid.cell_size))
+      {
+         continue;
+      }
       if (std::abs(body->distanceAt(position)) > limit)
       {
          return std::nullopt;  // a cut the rings leave out reaches deeper than the tolerance (a drilled hole)
