@@ -41,7 +41,7 @@ Also as a [sharper video](docs/images/demo.mp4). Every frame comes from the scen
 
 [![A steel wristwatch with a blue dial and a brown leather strap](docs/images/showcase_wristwatch.jpg)](examples/wristwatch.isoform)
 
-**Wristwatch** (`examples/wristwatch.isoform`): case, dial, hands and strap are parts from the library.
+**Wristwatch** (`examples/wristwatch.isoform`): case, dial, hands and strap are parts from the library. The name on the dial is a decal.
 
 These four are path traced and carry their own camera and lights:
 
