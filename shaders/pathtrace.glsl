@@ -404,7 +404,7 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
                light += share * lampLight(ro, far_side, start);
 #ifdef SCENE_HAS_SKY
                vec3 to_light;
-               light += min(share * skySunlight() * sunFacing(ro, far_side, start, to_light) / PI_PATH, vec3(brightest_sun));
+               addSun(light, share * skySunlight() * sunFacing(ro, far_side, start, to_light) / PI_PATH, brightest_sun);
                sun_chance = 0.0;
                brightest_sun = SCATTERED_SUN;
 #endif
