@@ -3,7 +3,8 @@
 // Follows the generated scene code, bakeddistance.glsl and shading.glsl. Needs a #version line in front.
 //
 // Glowing surfaces light the scene like lamps when a path meets them; the scene's own lights are asked directly at
-// every bounce. Without either, the backdrop and its soft boxes light the scene.
+// every bounce. A scene with a sky is lit by it, and its sun is asked at every bounce as well. Without any of them, the
+// backdrop and its soft boxes light the scene.
 
 layout(location = 0) out vec4 out_light;  // rgb: linear light, a: 1 for a counted path
 
@@ -33,6 +34,9 @@ const float PI_PATH = 3.14159265;
 // studio with its soft boxes, which lights scenes without lamps of their own
 vec3 surroundings(vec3 rd, bool seen_directly)
 {
+#ifdef SCENE_HAS_SKY
+   return skyLight(rd);  // sunLight() and sunMet() add the sun
+#endif
    return seen_directly ? background(rd) : (studioEnvironment(rd, 0.0) * ambientLight());
 }
 
@@ -137,6 +141,12 @@ vec3 lampLight(vec3 p, vec3 n, float start)
    vec3 light = vec3(0.0);
    for (int i = SHADING_ZERO; i < SCENE_LIGHT_COUNT; i++)
    {
+#ifdef SCENE_HAS_SKY
+      if (i == SCENE_SUN)
+      {
+         continue;  // see sunLight()
+      }
+#endif
       SceneLight lamp = sceneLight(i);
       vec3 to_light;
       float attenuation;
@@ -190,6 +200,43 @@ vec3 glowLight(vec3 p, vec3 n, float start, out vec3 to_lamp, out float solid_an
 }
 #endif
 
+#ifdef SCENE_HAS_SKY
+const float SCATTERED_SUN = 4.0;  // the brightest glint seen by way of a matte surface, or it leaves dots
+
+// the power heuristic: how much one way of finding the light counts beside the other
+float countedShare(float chance, float other)
+{
+   return chance * chance / max(chance * chance + other * other, 1.0e-20);
+}
+
+// what a surface sends on along rd of the sunlight falling on it, the sun being a small disc: matte light and its glint
+vec3 sunLight(vec3 p, vec3 n, vec3 rd, Surface surface, vec3 f0, float alpha, float start)
+{
+   vec3 to_sun = skyToSun();
+   float radius = SUN_RADIUS * sqrt(random());
+   float angle = 2.0 * PI_PATH * random();
+   vec3 to_light = normalize(to_sun + basisAround(to_sun) * vec3(radius * cos(angle), radius * sin(angle), 0.0));
+   float facing = dot(n, to_light);
+   if ((facing <= 0.0) || (to_light.z <= 0.0) || (pathMarch(p, to_light, start, 1.0e6) >= 0.0))
+   {
+      return vec3(0.0);
+   }
+   vec3 half_way = normalize(to_light - rd);
+   float seen = max(dot(-rd, half_way), 0.001);
+   float chance = facetChance(dot(n, half_way), seen, alpha);
+   vec3 whole_coat = fresnelSchlick(max(dot(-rd, n), 0.0), f0);
+   vec3 matte = (1.0 - whole_coat) * (1.0 - surface.metallic) * (1.0 - surface.transmission) * surface.color * facing / PI_PATH;
+   vec3 glint = fresnelSchlick(seen, f0) * chance * countedShare(1.0 / SUN_SOLID_ANGLE, chance);
+   return skySunlight() * (matte + glint);
+}
+
+// the sun met by chance: chance is how likely the last bounce took this direction, -1 when nothing asked for the sun yet
+vec3 sunMet(vec3 rd, float chance)
+{
+   return skyDisc(rd) * ((chance < 0.0) ? 1.0 : countedShare(chance, 1.0 / SUN_SOLID_ANGLE));
+}
+#endif
+
 vec3 followPath(vec3 ro, vec3 rd, float t_max)
 {
    vec3 light = vec3(0.0);
@@ -200,18 +247,29 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
    float brightest = 1.0e6;  // light met after a blurred reflection counts as at most this bright, or it leaves dots
    vec3 last_point = ro;
    float last_chance = -1.0;  // how likely the last bounce took this direction, per solid angle; -1 for a sharp mirror
+#ifdef SCENE_HAS_SKY
+   float sun_chance = -1.0;    // see sunMet()
+   float brightest_sun = 1.0e6;
+#endif
    for (int bounce = 0; bounce <= u_bounces; bounce++)
    {
       float t = pathMarch(ro, rd, t_min, t_max);
       if (u_haze.a > 0.0)
       {
+#ifdef SCENE_HAS_SKY
+         float clear = (t < 0.0) ? 1.0 : exp(-t * u_haze.a);  // the sky brings its own haze
+#else
          float clear = (t < 0.0) ? 0.0 : exp(-t * u_haze.a);
+#endif
          light += share * (1.0 - clear) * u_haze.rgb;
          share *= clear;
       }
       if (t < 0.0)
       {
          light += share * surroundings(rd, seen_directly);
+#ifdef SCENE_HAS_SKY
+         light += min(share * sunMet(rd, sun_chance), vec3(brightest_sun));
+#endif
          break;
       }
       vec3 p = ro + rd * t;
@@ -276,6 +334,9 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
          }
       }
 #endif
+#ifdef SCENE_HAS_SKY
+      light += min(share * sunLight(p, n, rd, surface, f0, alpha, start), vec3(brightest_sun));
+#endif
       if (random() < coat_chance)
       {
          if (dot(mirrored, n) <= 0.0)
@@ -284,6 +345,9 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
          }
          share *= coat / coat_chance;
          last_chance = sharp ? -1.0 : facetChance(dot(n, facet), max(dot(-rd, facet), 0.001), alpha);
+#ifdef SCENE_HAS_SKY
+         sun_chance = facetChance(dot(n, facet), max(dot(-rd, facet), 0.001), alpha);
+#endif
          rd = mirrored;
          brightest = 1.0e6;
       }
@@ -346,6 +410,10 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
          last_chance = 0.0;  // the lamps gave all their light to the matte surface
          rd = diffuseDirection(n);
          brightest = u_firefly_limit;
+#ifdef SCENE_HAS_SKY
+         sun_chance = 0.0;
+         brightest_sun = SCATTERED_SUN;
+#endif
       }
       ro = p;
       last_point = p;

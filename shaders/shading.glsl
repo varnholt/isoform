@@ -304,6 +304,9 @@ vec3 backdrop(vec3 rd, vec3 below, vec3 above)
 
 vec3 background(vec3 rd)
 {
+#ifdef SCENE_HAS_SKY
+   return skyLight(rd) + skyDisc(rd);
+#endif
    // Near black at the bottom, lifting to a soft grey above, so a dark model stands out from the backdrop and its
    // lit edges read.
    return backdrop(rd, vec3(0.012, 0.013, 0.016), vec3(0.16, 0.17, 0.20));
@@ -471,9 +474,15 @@ vec3 lightModel(vec3 p, vec3 n, vec3 rd, Surface s, bool draft, float hit_tolera
       }
    }
    // environment: diffuse irradiance from the dome and a blurred studio reflection for the specular part
+#ifdef SCENE_HAS_SKY
+   color += albedo * skyAmbient(n) * ao;
+   vec3 mirrored = reflect(rd, n);
+   vec3 reflection = mix(skyLight(mirrored), skyAmbient(mirrored), roughness);
+#else
    vec3 irradiance = mix(vec3(0.10, 0.11, 0.13), vec3(0.36, 0.40, 0.47), clamp(0.5 + 0.5 * n.z, 0.0, 1.0));
    color += albedo * irradiance * ao * ambientLight();
    vec3 reflection = studioEnvironment(reflect(rd, n), roughness);
+#endif
    // Grazing reflections are capped and rough surfaces reflect less of the studio, so a matte body keeps
    // the shading the lights give it instead of turning into a flat grey sheen.
    vec3 fresnel_env = f0 + (max(vec3(mix(1.0, 0.35, roughness)), f0) - f0) * pow(clamp(1.0 - ndv, 0.0, 1.0), 5.0);

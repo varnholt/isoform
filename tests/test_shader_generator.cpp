@@ -170,6 +170,29 @@ TEST_CASE(shaderGeneratorStructureChangesChangeTheCode)
    CHECK(with_cut.code != with_smooth_cut.code);
 }
 
+TEST_CASE(skyIsOnlyInTheCodeWhileItIsOnAndItsValuesStayLive)
+{
+   const auto library = embeddedLibrary();
+   Scene scene;
+   addShape(scene, library, "sphere", "union");
+   CHECK(!contains(generateSceneCode(scene, library, ParameterBinding::Live).code, "SCENE_HAS_SKY"));
+   scene.picture.sky.enabled = true;
+   const auto noon = generateSceneCode(scene, library, ParameterBinding::Live);
+   CHECK(contains(noon.code, "SCENE_HAS_SKY") && bracketsBalanced(noon.code));
+   dumpForValidation("sky_live.frag", noon.code + "\n" + embeddedText("shaders/shading.glsl"));
+   const auto baked = generateSceneCode(scene, library, ParameterBinding::Baked);
+   dumpForValidation("sky_baked.frag", baked.code + "\n" + embeddedText("shaders/shading.glsl"));
+   dumpForValidation("sky_shadertoy.glsl", exportShadertoy(scene, library, ShadertoyOptions{}));
+   scene.picture.sky.sun_height_degrees = 5.0f;
+   const auto evening = generateSceneCode(scene, library, ParameterBinding::Live);
+   CHECK((evening.code == noon.code) && (evening.parameters != noon.parameters));
+   // low sunlight is dimmer and redder
+   const auto low = sky::sunlight(scene.picture.sky);
+   scene.picture.sky.sun_height_degrees = 60.0f;
+   const auto high = sky::sunlight(scene.picture.sky);
+   CHECK((low.x < high.x) && (low.z / low.x < high.z / high.x));
+}
+
 TEST_CASE(shaderGeneratorConvertsAnglesToRadians)
 {
    const auto library = embeddedLibrary();

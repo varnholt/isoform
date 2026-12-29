@@ -82,6 +82,12 @@ file (`animation.camera`, `picture`):
 
     isoform_cli render examples/autobahn_tunnel.isoform --out film --size 1280 --path-trace 256 --film 384,24
 
+**Sky and sun.** Outdoor scenes switch on a sky in the Modify panel while nothing is selected (or View > Sky and sun): sun
+direction and height, brightness, haze and clouds. It lights the live view and path traced pictures, where the sun also
+glints on water and metal. From the command line:
+
+    isoform_cli sky scene.isoform --sun 225,30 --clouds 0.4
+
 `--turntable 60` draws one turn around the model in 60 pictures, ready for ffmpeg.
 
 ## The editor
