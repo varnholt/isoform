@@ -37,6 +37,13 @@ enum class BooleanMode
    Intersect,
 };
 
+/// \brief how a pattern moves the surface when the Library puts it on a shape (its @relief line).
+struct DefaultRelief
+{
+   float strength = 1.0f;  //!< mm outwards where the pattern is 1
+   float detail = 1.0f;    //!< mm: the shortest distance in which the pattern goes from 0 to 1
+};
+
 /// \brief one node from the library: its metadata and GLSL code.
 ///
 /// A node file starts with a header of `// @key value` lines, then plain GLSL:
@@ -44,7 +51,8 @@ enum class BooleanMode
 ///   // @name Box                  UI name (defaults to the id)
 ///   // @category Standard Primitives  grouping in the create panel
 ///   // @order 10                  place in its category (lower first); a category sits where its first node does
-///   // @tags allen, cap screw    makes a primitive a ready-made part: other words the Library finds it by
+///   // @tags allen, cap screw    makes a primitive or pattern a ready-made part: other words the Library finds it by
+///   // @cutter                    a part that is a hole: adding it subtracts it from the shapes above it
 ///   // @replaced_by hex_bolt     an old node: scenes load it, the menus leave it out (sets @hidden)
 ///   // @hidden                    part of an assembly (core/assemblies.h): scenes load it, the Create panel and menu
 ///                                 leave it out
@@ -53,6 +61,8 @@ enum class BooleanMode
 ///   // @blend smooth              operations only: blend style id, e.g. sharp | smooth | chamfer
 ///   // @bump noise_relief strength=0.8 shade=0.6   materials only: picking the material also fills the layer's bump
 ///                                 with this pattern (its default values), relief height in mm and shading 0..1
+///   // @relief strength=-1.5 detail=0.4   patterns with @tags only: the Pattern Displacement the Library puts them on a
+///                                 shape with, in mm: how far it moves the surface and the pattern's smallest detail
 ///   // @space parent              modifiers only: warp in the parent's space, before the object's own move, turn and
 ///                                 scale, on the side of the parent's axes where the object's pivot is (default: local)
 ///   // @param size vec3 length 20 20 20 min=0 max=100 label="Size"
@@ -74,7 +84,8 @@ struct NodeType
    std::string name;
    std::string category;
    std::string replaced_by;        //!< @replaced_by: the node to use instead; scenes still load this one, menus leave it out
-   std::vector<std::string> tags;  //!< @tags: other words to find a ready-made part by; a primitive with tags is a part
+   std::vector<std::string> tags;  //!< @tags: other words to find a ready-made part by; a primitive or pattern with tags is a part
+   bool cutter = false;            //!< @cutter: a hole; added as a subtraction
    int order = 1000;               //!< place in the create panel within its category
    bool hidden = false;            //!< @hidden: left out of the Create panel and menu, e.g. a part of an assembly
    std::string icon;               //!< built-in icon name from @icon; empty: the editor shows a generic one
@@ -86,6 +97,7 @@ struct NodeType
    std::string code;                    //!< GLSL after the header, unchanged
    std::string origin;                  //!< where it came from (embedded path or file path), for error messages
    DefaultBump bump;                    //!< materials only: the bump picking the material gives a layer
+   DefaultRelief relief;                //!< patterns only: how Pattern Displacement starts out when the Library applies it
 
    bool has_sdf = false;        //!< primitive entry point found
    bool has_lamp = false;       //!< primitive tells where its glowing surface is: vec3 lamp(vec3 p, vec4 random, out vec3

@@ -4,7 +4,7 @@
 // @tags acorn, dome nut, crown, blind, hexagon, DIN 1587
 // @order 2130
 // @param size float count 5 choices=M2|M2.5|M3|M4|M5|M6|M8|M10|M12 label="Size"
-// @param threaded bool scalar 1 label="Real thread (off: plain bore)"
+// @param threaded bool scalar 1 label="Real thread"
 // @param clearance float length 0 min=0 max=0.5 step=0.05 label="Print clearance"
 float sdf(vec3 p)
 {

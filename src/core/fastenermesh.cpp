@@ -4,309 +4,22 @@
 #include <array>
 #include <cmath>
 #include <glm/glm.hpp>
-#include <map>
 #include <numbers>
 #include <utility>
 #include <vector>
 
 #include "core/metricsizes.h"
+#include "core/partbuilder.h"
+#include "core/wingnutmesh.h"
 
 namespace
 {
-using Ring = std::vector<uint32_t>;
 constexpr float tau = 2.f * std::numbers::pi_v<float>;
-constexpr int rows_per_turn = 4;  // foot, crest, crest, foot of the ridge
 
 float minorOffset(float pitch)
 {
    return 0.5412659f * pitch;
 }
-
-/// \brief returns the radius of a hexagon at an angle; its corners lie at multiples of 60 degrees.
-float hexagonRadius(float flats, float angle)
-{
-   const float sixth = tau / 6.f;
-   const float within = angle - sixth * std::floor(angle / sixth);
-   return 0.5f * flats / std::cos(within - 0.5f * sixth);
-}
-
-struct Thread
-{
-   float base;
-   float ridge;
-   float pitch;
-   float start;
-   int turns;
-};
-
-/// \brief puts a part together along its profile, from ring to ring: up the outside, inwards over the top and down an
-/// inside wall. Every ring has the same number of vertices, so all faces are quads.
-class PartBuilder
-{
-public:
-   explicit PartBuilder(int segments) : _segments(segments)
-   {
-   }
-
-   /// \brief adds a ring; radius and height are functions of the angle.
-   template <typename Radius, typename Height>
-   Ring shapedRing(Radius radius, Height height)
-   {
-      Ring ring;
-      for (int i = 0; i < _segments; ++i)
-      {
-         const float angle = tau * static_cast<float>(i) / static_cast<float>(_segments);
-         ring.push_back(vertex(radius(angle), angle, height(angle)));
-      }
-      return ring;
-   }
-
-   Ring ring(float radius, float z)
-   {
-      return shapedRing([radius](float) { return radius; }, [z](float) { return z; });
-   }
-
-   Ring hexagon(float flats, float z)
-   {
-      return shapedRing([flats](float angle) { return hexagonRadius(flats, angle); }, [z](float) { return z; });
-   }
-
-   /// \brief the rim where a hexagon's sides meet a 30 degree chamfer cone that starts at `radius` on the height z;
-   /// side is +1 for a top and -1 for a bottom.
-   Ring chamferedHexagon(float flats, float radius, float z, float side)
-   {
-      const auto outline = [flats](float angle) { return hexagonRadius(flats, angle); };
-      return shapedRing(outline, [&](float angle) { return z - side * (outline(angle) - radius) * std::numbers::inv_sqrt3_v<float>; });
-   }
-
-   void start(const Ring& ring)
-   {
-      _last = ring;
-   }
-
-   void to(const Ring& ring)
-   {
-      bridge(_last, ring);
-      _last = ring;
-   }
-
-   const Ring& last() const
-   {
-      return _last;
-   }
-
-   float radius(const Ring& ring) const
-   {
-      return glm::length(glm::vec2(_mesh.positions[ring.front()]));
-   }
-
-   /// \brief closes a ring with three patches of a hexagon that meet in the middle.
-   void cap(const Ring& rim, bool bottom)
-   {
-      const int side = _segments / 6;
-      const auto count = static_cast<float>(side);
-      const float z = _mesh.positions[rim.front()].z;
-      std::map<std::pair<int, int>, uint32_t> spokes;  // vertices two patches share: (spoke, distance from the middle)
-      const auto middle = vertex(0.f, 0.f, z);
-      for (int patch = 0; patch < 3; ++patch)
-      {
-         std::vector<uint32_t> grid(static_cast<size_t>((side + 1) * (side + 1)));
-         const auto at = [&](int a, int b) -> uint32_t& { return grid[static_cast<size_t>(b * (side + 1) + a)]; };
-         const auto spoke = [&](int number, int distance)
-         {
-            const auto key = std::make_pair(number % 3, distance);
-            const auto found = spokes.find(key);
-            if (found != spokes.end())
-            {
-               return found->second;
-            }
-            const auto corner = _mesh.positions[rim[static_cast<size_t>(key.first * 2 * side)]];
-            const auto index = add(glm::mix(glm::vec3(0, 0, z), corner, static_cast<float>(distance) / count));
-            spokes.emplace(key, index);
-            return index;
-         };
-         const int first = 2 * patch * side;
-         for (int b = 0; b <= side; ++b)
-         {
-            for (int a = 0; a <= side; ++a)
-            {
-               if ((a == 0) && (b == 0))
-               {
-                  at(a, b) = middle;
-               }
-               else if (a == side)
-               {
-                  at(a, b) = rim[static_cast<size_t>((first + b) % _segments)];
-               }
-               else if (b == side)
-               {
-                  at(a, b) = rim[static_cast<size_t>((first + 2 * side - a) % _segments)];
-               }
-               else if (b == 0)
-               {
-                  at(a, b) = spoke(patch, a);
-               }
-               else if (a == 0)
-               {
-                  at(a, b) = spoke(patch + 1, b);
-               }
-               else
-               {
-                  // how far out, and where along the rim, both as on a regular hexagon
-                  const auto reach = static_cast<float>(std::max(a, b));
-                  const float along = (a >= b) ? static_cast<float>(b) / reach : 2.f - static_cast<float>(a) / reach;
-                  const float position = static_cast<float>(first) + along * count;
-                  const auto from = static_cast<size_t>(position);
-                  const auto rim_point = glm::mix(
-                     _mesh.positions[rim[from % rim.size()]], _mesh.positions[rim[(from + 1) % rim.size()]], position - std::floor(position)
-                  );
-                  at(a, b) = add(glm::mix(glm::vec3(0, 0, z), rim_point, reach / count));
-               }
-            }
-         }
-         for (int b = 0; b < side; ++b)
-         {
-            for (int a = 0; a < side; ++a)
-            {
-               face(at(a, b), at(a + 1, b), at(a + 1, b + 1), at(a, b + 1), bottom);
-            }
-         }
-      }
-   }
-
-   /// \brief closes a round rim: a ring half way between a circle and a hexagon first, so the quads at the corners of the
-   /// patches keep an open angle.
-   void roundCap(const Ring& rim, float radius, bool bottom)
-   {
-      const float z = _mesh.positions[rim.front()].z;
-      const float corner = 0.8f * radius;
-      const float flats = corner * std::numbers::sqrt3_v<float>;
-      const auto inner = shapedRing([&](float angle) { return 0.5f * (corner + hexagonRadius(flats, angle)); }, [z](float) { return z; });
-      cap(inner, bottom);
-      if (bottom)
-      {
-         bridge(inner, rim);
-      }
-      else
-      {
-         bridge(rim, inner);
-      }
-   }
-
-   /// \brief closes a ring of a ball around (0, 0, middle) with a cap that follows the ball.
-   void domeCap(const Ring& rim, float radius, float middle)
-   {
-      const auto first = _mesh.positions.size();
-      roundCap(rim, this->radius(rim), false);
-      for (auto i = first; i < _mesh.positions.size(); ++i)
-      {
-         auto& position = _mesh.positions[i];
-         position.z = middle + std::sqrt(radius * radius - glm::dot(glm::vec2(position), glm::vec2(position)));
-      }
-   }
-
-   /// \brief adds a thread. The strips wind up as a helix, so each end is a loop with a step of one turn: its four step
-   /// edges make up for the four vertices a turn of the helix has less than a ring.
-   /// \param inside true in a bore, where the profile runs from the top down
-   void thread(const Thread& thread, bool inside)
-   {
-      constexpr std::array<float, rows_per_turn> heights{0.125f, 0.4375f, 0.5625f, 0.875f};
-      const int columns = _segments - rows_per_turn;
-      const int rows = rows_per_turn * thread.turns;
-      std::vector<uint32_t> grid;
-      for (int row = 0; row < rows; ++row)
-      {
-         const auto turn = static_cast<float>(row / rows_per_turn);
-         const int part = row % rows_per_turn;
-         for (int column = 0; column < columns; ++column)
-         {
-            // half a ring step after the rings' first vertex, so no corner of the step runs straight on into a ring
-            const float around = static_cast<float>(column) / static_cast<float>(columns) + 0.5f / static_cast<float>(_segments);
-            const float along = turn + around;
-            const bool crest = (part == 1) || (part == 2);
-            const float fade =
-               crest ? glm::smoothstep(0.f, 0.4f, along) * glm::smoothstep(0.f, 0.4f, static_cast<float>(thread.turns) - along) : 0.f;
-            const float height = thread.start + thread.pitch * (along + heights[static_cast<size_t>(part)]);
-            grid.push_back(vertex(glm::mix(thread.base, thread.ridge, fade), tau * around, height));
-         }
-      }
-      const auto at = [&](int column, int row) { return grid[static_cast<size_t>(row * columns + column)]; };
-      for (int row = 0; row + 1 < rows; ++row)
-      {
-         for (int column = 0; column + 1 < columns; ++column)
-         {
-            face(at(column, row), at(column + 1, row), at(column + 1, row + 1), at(column, row + 1), inside);
-         }
-         if (row + rows_per_turn + 1 < rows)
-         {
-            face(at(columns - 1, row), at(0, row + rows_per_turn), at(0, row + rows_per_turn + 1), at(columns - 1, row + 1), inside);
-         }
-      }
-      Ring lower;
-      Ring upper;
-      for (int column = 0; column < columns; ++column)
-      {
-         lower.push_back(at(column, 0));
-         upper.push_back(at(column, rows - 1));
-      }
-      for (int step = 0; step < rows_per_turn; ++step)
-      {
-         lower.push_back(at(0, rows_per_turn - step));
-         upper.push_back(at(columns - 1, rows - 2 - step));
-      }
-      // The open side of the step is left of the seam at the lower end and right of it at the upper end, so the ring
-      // vertices that join the step edges lie on that side.
-      const Ring upper_end = turned(upper, -rows_per_turn - 1);
-      bridge(_last, inside ? upper_end : lower);
-      _last = inside ? lower : upper_end;
-   }
-
-   PolygonMesh take()
-   {
-      return std::move(_mesh);
-   }
-
-private:
-   uint32_t add(glm::vec3 position)
-   {
-      _mesh.positions.push_back(position);
-      return static_cast<uint32_t>(_mesh.positions.size() - 1);
-   }
-
-   uint32_t vertex(float radius, float angle, float z)
-   {
-      return add({radius * std::cos(angle), radius * std::sin(angle), z});
-   }
-
-   void face(uint32_t a, uint32_t b, uint32_t c, uint32_t d, bool flipped)
-   {
-      _mesh.faces.push_back(flipped ? PolygonFace{{a, d, c, b}} : PolygonFace{{a, b, c, d}});
-   }
-
-   static Ring turned(const Ring& ring, int by)
-   {
-      Ring result(ring.size());
-      const auto count = static_cast<int>(ring.size());
-      for (int i = 0; i < count; ++i)
-      {
-         result[static_cast<size_t>(i)] = ring[static_cast<size_t>((i + by + count) % count)];
-      }
-      return result;
-   }
-
-   void bridge(const Ring& from, const Ring& next)
-   {
-      for (size_t i = 0; i < from.size(); ++i)
-      {
-         const size_t j = (i + 1) % from.size();
-         face(from[i], from[j], next[j], next[i], false);
-      }
-   }
-
-   int _segments;
-   PolygonMesh _mesh;
-   Ring _last;
-};
 
 /// \brief the values of a part's parameters in the order of its node file.
 struct ScrewValues
@@ -546,11 +259,11 @@ PolygonMesh capNutMesh(const NutValues& nut, int segments)
    return builder.take();
 }
 
-PolygonMesh hexNutMesh(const NutValues& nut, int segments)
+/// \brief a hexagon nut or a standoff with a thread all the way through.
+PolygonMesh hexNutMesh(const NutValues& nut, float height, int segments)
 {
    PartBuilder builder(segments);
    const float flats = nut.size.across_flats;
-   const float height = nut.size.nut_height;
    const float major = nut.major();
    const float rim = 0.475f * flats;
    const Bore bore(nut, height);
@@ -563,6 +276,171 @@ PolygonMesh hexNutMesh(const NutValues& nut, int segments)
    builder.to(builder.ring(major + bore.margin, height));
    builder.to(builder.ring(major, height - bore.margin));
    addBore(builder, nut, bore, mouth);
+   return builder.take();
+}
+
+PolygonMesh squareNutMesh(const NutValues& nut, int segments)
+{
+   PartBuilder builder(segments);
+   const float width = nut.size.across_flats;
+   const float height = nut.size.square_height;
+   const float rim = 0.475f * width;
+   const Bore bore(nut, height);
+   const auto outline = [width](float angle) { return 0.5f * width / std::max(std::abs(std::cos(angle)), std::abs(std::sin(angle))); };
+   const auto mouth = builder.ring(nut.major() + bore.margin, 0.f);
+   builder.start(mouth);
+   builder.to(builder.shapedRing(outline, [](float) { return 0.f; }));
+   builder.to(builder.shapedRing(outline, [&](float angle) { return height - (outline(angle) - rim) * std::numbers::inv_sqrt3_v<float>; }));
+   builder.to(builder.ring(rim, height));
+   builder.to(builder.ring(nut.major() + bore.margin, height));
+   builder.to(builder.ring(nut.major(), height - bore.margin));
+   addBore(builder, nut, bore, mouth);
+   return builder.take();
+}
+
+PolygonMesh wingNutMesh(const NutValues& nut, int segments)
+{
+   PartBuilder builder(segments);
+   const float height = nut.size.wing_base;
+   const Bore bore(nut, height);
+   const auto mouth = builder.ring(nut.major() + bore.margin, 0.f);
+   builder.start(mouth);
+   addWingedHub(builder, nut.size);
+   builder.to(builder.ring(nut.major() + bore.margin, height));
+   builder.to(builder.ring(nut.major(), height - bore.margin));
+   addBore(builder, nut, bore, mouth);
+   return builder.take();
+}
+
+/// \brief the flat-topped ridges of metricKnurl() in shaders/fasteners.glsl; their edges lie on every fourth of a period.
+struct Knurl
+{
+   float radius;
+   float depth;
+   int count;
+
+   float at(float angle) const
+   {
+      const float x = static_cast<float>(count) * angle / tau + 0.375f;
+      const float crest = std::clamp((0.375f - std::abs(x - std::floor(x) - 0.5f)) / 0.25f, 0.f, 1.f);
+      return radius - depth * (1.f - crest);
+   }
+};
+
+/// \brief adds a knurled band between two heights, with a 45 degree chamfer at both ends that starts on the radius core.
+/// The ridges lean from the angle `from` at the lower end to the angle `to` at the upper end.
+void addKnurl(PartBuilder& builder, const Knurl& knurl, float core, float low, float high, float from, float to, int rows)
+{
+   const auto ring = [&](auto radius, auto height)
+   {
+      return builder.placedRing(
+         [&](int i)
+         {
+            const float angle = tau * static_cast<float>(i) / static_cast<float>(builder.segments());
+            const float z = height(angle);
+            const float turned = angle + glm::mix(from, to, (z - low) / (high - low));
+            return glm::vec3(radius(angle) * std::cos(turned), radius(angle) * std::sin(turned), z);
+         }
+      );
+   };
+   const auto ridges = [&](float angle) { return knurl.at(angle); };
+   const auto round = [core](float) { return core; };
+   builder.to(ring(round, [low](float) { return low; }));
+   for (int row = 0; row <= rows; ++row)
+   {
+      const float share = static_cast<float>(row) / static_cast<float>(rows);
+      builder.to(ring(
+         ridges,
+         [&](float angle)
+         {
+            const float chamfer = knurl.at(angle) - core;
+            return glm::mix(low + chamfer, high - chamfer, share);
+         }
+      ));
+   }
+   builder.to(ring(round, [high](float) { return high; }));
+}
+
+constexpr int insert_ridges = 24;
+constexpr int thumb_ridges = 30;
+
+/// \brief built standing on z = 0, then moved down so its opening lies there.
+PolygonMesh insertMesh(NutValues nut, int segments)
+{
+   PartBuilder builder(segments);
+   const auto& size = nut.size;
+   nut.clearance = std::min(nut.clearance, 0.04f * size.diameter);
+   const float length = size.insert_length;
+   const float radius = 0.5f * size.insert_diameter;
+   const float core = 0.88f * radius;
+   const float band = 0.34f * length;
+   const float lean = 0.45f / radius * band;
+   const Knurl knurl{radius, 0.06f * radius, insert_ridges};
+   const Bore bore(nut, length);
+   const auto mouth = builder.ring(nut.major() + bore.margin, 0.f);
+   builder.start(mouth);
+   builder.to(builder.ring(0.84f * radius, 0.f));
+   builder.to(builder.ring(core, 0.04f * radius));
+   addKnurl(builder, knurl, core, 0.16f * length, 0.16f * length + band, 0.f, lean, 3);
+   addKnurl(builder, knurl, core, 0.6f * length, 0.6f * length + band, lean, 0.f, 3);
+   builder.to(builder.ring(core, length));
+   builder.to(builder.ring(nut.major() + bore.margin, length));
+   builder.to(builder.ring(nut.major(), length - bore.margin));
+   addBore(builder, nut, bore, mouth);
+   auto mesh = builder.take();
+   for (auto& position : mesh.positions)
+   {
+      position.z -= length;
+   }
+   return mesh;
+}
+
+/// \brief one turn of a square bar. Its two ends lie in planes on both sides of the -y axis, so each vertex of a section
+/// has its own angle.
+PolygonMesh springWasherMesh(const MetricSize& size, int segments)
+{
+   PartBuilder builder(segments);
+   const float inner = 0.5f * size.spring_hole;
+   const float outer = 0.5f * size.spring_diameter;
+   const float thick = size.spring_thickness;
+   const float edge = 0.12f * thick;
+   const float slit = 0.2f * thick;
+   const std::array<glm::vec2, 8> section{
+      {{inner + edge, 0.f},
+       {outer - edge, 0.f},
+       {outer, edge},
+       {outer, thick - edge},
+       {outer - edge, thick},
+       {inner + edge, thick},
+       {inner, thick - edge},
+       {inner, edge}}
+   };
+   std::vector<Ring> sections;
+   for (int i = 0; i <= segments; ++i)
+   {
+      auto& ring = sections.emplace_back();
+      for (const auto& corner : section)
+      {
+         const float first = std::asin(slit / corner.x);
+         const float angle = glm::mix(first, tau - first, static_cast<float>(i) / static_cast<float>(segments));
+         ring.push_back(builder.add({corner.x * std::sin(angle), -corner.x * std::cos(angle), corner.y + thick * angle / tau}));
+      }
+   }
+   for (size_t i = 0; i + 1 < sections.size(); ++i)
+   {
+      for (size_t k = 0; k < section.size(); ++k)
+      {
+         const size_t next = (k + 1) % section.size();
+         builder.face(sections[i][k], sections[i + 1][k], sections[i + 1][next], sections[i][next], false);
+      }
+   }
+   for (const bool end : {false, true})
+   {
+      const auto& ring = end ? sections.back() : sections.front();
+      builder.face(ring[0], ring[1], ring[2], ring[7], end);
+      builder.face(ring[7], ring[2], ring[3], ring[6], end);
+      builder.face(ring[6], ring[3], ring[4], ring[5], end);
+   }
    return builder.take();
 }
 
@@ -587,6 +465,103 @@ PolygonMesh washerMesh(const MetricSize& size, int segments)
       builder.to(builder.ring(radius, z));
    }
    builder.to(first);
+   return builder.take();
+}
+
+/// \brief the six-lobed socket and rounded edge of library/primitives/pan_screw.glsl.
+void addPanHead(PartBuilder& builder, const MetricSize& size)
+{
+   const float radius = 0.5f * size.pan_head;
+   const float height = size.pan_height;
+   const float edge = 0.5f * height;
+   const float entry = 0.04f * size.lobe_key;
+   builder.to(builder.ring(radius, 0.f));
+   constexpr int steps = 6;
+   for (int i = 0; i <= steps; ++i)
+   {
+      const float angle = 0.25f * tau * static_cast<float>(i) / static_cast<float>(steps);
+      builder.to(builder.ring(radius - edge + edge * std::cos(angle), height - edge + edge * std::sin(angle)));
+   }
+   const auto lobes = [&](float wider, float z)
+   {
+      return builder.shapedRing(
+         [&, wider](float angle) { return size.lobe_key * (0.43f + 0.07f * std::cos(6.f * angle)) + wider; }, [z](float) { return z; }
+      );
+   };
+   builder.to(lobes(entry, height));
+   builder.to(lobes(0.f, height - entry));
+   builder.to(lobes(0.f, height - size.lobe_depth));
+   builder.cap(builder.last(), false);
+}
+
+void addThumbHead(PartBuilder& builder, const MetricSize& size)
+{
+   const float radius = 0.5f * size.thumb_head;
+   const float core = 0.92f * radius;
+   const float low = size.thumb_height - size.thumb_grip;
+   builder.to(builder.ring(0.5f * size.thumb_shoulder, 0.f));
+   builder.to(builder.ring(0.5f * size.thumb_shoulder, low));
+   addKnurl(builder, {radius, 0.045f * radius, thumb_ridges}, core, low, size.thumb_height, 0.f, 0.f, 1);
+   builder.roundCap(builder.last(), core, false);
+}
+
+PolygonMesh domeRivetMesh(const ScrewValues& rivet, int segments)
+{
+   PartBuilder builder(segments);
+   const float diameter = rivet.size.diameter;
+   const float ball = 0.9380208f * diameter;
+   const float middle = 0.6f * diameter - ball;
+   addShaft(builder, rivet, 0.f, -rivet.length);
+   const float first = std::asin(-middle / ball);
+   constexpr int steps = 5;
+   for (int i = 0; i <= steps; ++i)
+   {
+      const float angle = glm::mix(first, 0.18f * tau, static_cast<float>(i) / static_cast<float>(steps));
+      builder.to(builder.ring(ball * std::cos(angle), (i == 0) ? 0.f : middle + ball * std::sin(angle)));
+   }
+   builder.domeCap(builder.last(), ball, middle);
+   return builder.take();
+}
+
+PolygonMesh flatRivetMesh(const ScrewValues& rivet, int segments)
+{
+   PartBuilder builder(segments);
+   const float diameter = rivet.size.diameter;
+   const float radius = 0.875f * diameter;
+   const float land = 0.05f * diameter;
+   const float height = land + 0.4886971f * diameter;
+   addShaft(builder, rivet, -height, -std::max(rivet.length, height + 0.5f * diameter));
+   builder.to(builder.ring(radius, -land));
+   builder.to(builder.ring(radius, 0.f));
+   builder.roundCap(builder.last(), radius, false);
+   return builder.take();
+}
+
+/// \brief a hexagon with a stud below and a bore from the top that ends inside.
+PolygonMesh studStandoffMesh(const NutValues& nut, float height, float stud, int segments)
+{
+   PartBuilder builder(segments);
+   const auto& size = nut.size;
+   const float flats = size.across_flats;
+   const float rim = 0.475f * flats;
+   const float minor = nut.major() - minorOffset(size.pitch);
+   const float depth = std::min(height - 1.5f * size.pitch, 2.5f * size.diameter);
+   const float cut = depth - minorOffset(size.pitch);
+   const Bore bore(nut, cut);
+   addShaft(builder, {size, stud, nut.threaded, 0.f, nut.clearance}, 0.f, -stud);
+   builder.to(builder.ring(rim, 0.f));
+   builder.to(builder.chamferedHexagon(flats, rim, 0.f, -1.f));
+   builder.to(builder.chamferedHexagon(flats, rim, height, 1.f));
+   builder.to(builder.ring(rim, height));
+   builder.to(builder.ring(nut.major() + bore.margin, height));
+   builder.to(builder.ring(nut.major(), height - bore.margin));
+   if (nut.threaded)
+   {
+      builder.thread({nut.major(), minor, size.pitch, height - cut + bore.margin, bore.turns}, true);
+   }
+   builder.to(builder.ring(nut.major(), height - cut));
+   builder.to(builder.ring(minor, height - depth));
+   builder.roundCap(builder.last(), minor, false);
    return builder.take();
 }
 
@@ -636,9 +611,11 @@ PolygonMesh rodMesh(const ScrewValues& screw, int segments)
 enum class Settings
 {
    None,
-   Nut,         // threaded, clearance
-   Headless,    // length, threaded, clearance
-   HeadedScrew  // length, threaded, thread length, clearance
+   Nut,          // threaded, clearance
+   Headless,     // length, threaded, clearance
+   HeadedScrew,  // length, threaded, thread length, clearance
+   Rivet,        // length
+   Standoff      // length, stud length, threaded, clearance
 };
 
 struct FastenerKind
@@ -646,6 +623,7 @@ struct FastenerKind
    std::string_view type_id;
    Settings settings;
    float (*radius)(const MetricSize&);
+   int step = 12;  // the vertices per ring are a multiple of this
 };
 
 float hexagonCorner(float flats)
@@ -653,7 +631,7 @@ float hexagonCorner(float flats)
    return flats * std::numbers::inv_sqrt3_v<float>;
 }
 
-constexpr std::array<FastenerKind, 11> kinds{{
+constexpr std::array<FastenerKind, 20> kinds{{
    {"socket_screw", Settings::HeadedScrew, [](const MetricSize& size) { return 0.5f * size.socket_head; }},
    {"hex_bolt", Settings::HeadedScrew, [](const MetricSize& size) { return hexagonCorner(size.across_flats); }},
    {"countersunk_screw", Settings::HeadedScrew, [](const MetricSize& size) { return size.diameter; }},
@@ -665,6 +643,15 @@ constexpr std::array<FastenerKind, 11> kinds{{
    {"flange_nut", Settings::Nut, [](const MetricSize& size) { return 0.5f * size.flange_diameter; }},
    {"cap_nut", Settings::Nut, [](const MetricSize& size) { return hexagonCorner(size.across_flats); }},
    {"washer", Settings::None, [](const MetricSize& size) { return 0.5f * size.washer_diameter; }},
+   {"pan_screw", Settings::HeadedScrew, [](const MetricSize& size) { return 0.5f * size.pan_head; }, 24},
+   {"thumb_screw", Settings::HeadedScrew, [](const MetricSize& size) { return 0.5f * size.thumb_head; }, 4 * thumb_ridges},
+   {"square_nut", Settings::Nut, [](const MetricSize& size) { return 0.5f * std::numbers::sqrt2_v<float> * size.across_flats; }, 24},
+   {"wing_nut", Settings::Nut, [](const MetricSize& size) { return 0.5f * size.wing_hub; }, 24},
+   {"spring_washer", Settings::None, [](const MetricSize& size) { return 0.5f * size.spring_diameter; }},
+   {"heat_insert", Settings::Nut, [](const MetricSize& size) { return 0.5f * size.insert_diameter; }, 4 * insert_ridges},
+   {"standoff", Settings::Standoff, [](const MetricSize& size) { return hexagonCorner(size.across_flats); }},
+   {"dome_rivet", Settings::Rivet, [](const MetricSize& size) { return 0.875f * size.diameter; }},
+   {"flat_rivet", Settings::Rivet, [](const MetricSize& size) { return 0.875f * size.diameter; }},
 }};
 
 const FastenerKind* findKind(std::string_view type_id)
@@ -673,11 +660,11 @@ const FastenerKind* findKind(std::string_view type_id)
    return (found != kinds.end()) ? &*found : nullptr;
 }
 
-/// \brief returns the vertices per ring for a part: a multiple of twelve, and enough for a thread.
-int ringSegments(int wanted, bool threaded)
+/// \brief returns the vertices per ring for a part: a multiple of its step, and enough for a thread.
+int ringSegments(int wanted, bool threaded, int step)
 {
    constexpr int fewest_with_thread = 48;  // with fewer the step at the ends of the helix folds
-   const int rounded = 12 * std::max(1, (wanted + 6) / 12);
+   const int rounded = step * std::max(1, (wanted + step / 2) / step);
    return threaded ? std::max(rounded, fewest_with_thread) : rounded;
 }
 
@@ -691,7 +678,19 @@ PolygonMesh nutMesh(std::string_view type, const NutValues& nut, int segments)
    {
       return flangeNutMesh(nut, segments);
    }
-   return (type == "cap_nut") ? capNutMesh(nut, segments) : hexNutMesh(nut, segments);
+   if (type == "square_nut")
+   {
+      return squareNutMesh(nut, segments);
+   }
+   if (type == "wing_nut")
+   {
+      return wingNutMesh(nut, segments);
+   }
+   if (type == "heat_insert")
+   {
+      return insertMesh(nut, segments);
+   }
+   return (type == "cap_nut") ? capNutMesh(nut, segments) : hexNutMesh(nut, nut.size.nut_height, segments);
 }
 
 PolygonMesh screwMesh(std::string_view type, const ScrewValues& screw, int segments)
@@ -711,6 +710,14 @@ PolygonMesh screwMesh(std::string_view type, const ScrewValues& screw, int segme
    if (type == "button_screw")
    {
       return headedMesh(screw, segments, addButtonHead);
+   }
+   if (type == "pan_screw")
+   {
+      return headedMesh(screw, segments, addPanHead);
+   }
+   if (type == "thumb_screw")
+   {
+      return headedMesh(screw, segments, addThumbHead);
    }
    return headedMesh(screw, segments, (type == "socket_screw") ? addSocketHead : addHexHead);
 }
@@ -743,26 +750,47 @@ std::optional<PolygonMesh> fastenerMesh(const SceneObject& part, int segments)
    switch (kind->settings)
    {
       case Settings::None:
-         return washerMesh(size, ringSegments(segments, false));
+      {
+         const int around = ringSegments(segments, false, kind->step);
+         return (kind->type_id == "spring_washer") ? springWasherMesh(size, around) : washerMesh(size, around);
+      }
       case Settings::Nut:
          if (values.size() >= 3)
          {
             const NutValues nut{size, values[1].x != 0.f, values[2].x};
-            return nutMesh(kind->type_id, nut, ringSegments(segments, nut.threaded));
+            return nutMesh(kind->type_id, nut, ringSegments(segments, nut.threaded, kind->step));
          }
          break;
       case Settings::Headless:
          if (values.size() >= 4)
          {
             const ScrewValues screw{size, values[1].x, values[2].x != 0.f, 0.f, values[3].x};
-            return screwMesh(kind->type_id, screw, ringSegments(segments, screw.threaded));
+            return screwMesh(kind->type_id, screw, ringSegments(segments, screw.threaded, kind->step));
          }
          break;
       case Settings::HeadedScrew:
          if (values.size() >= 5)
          {
             const ScrewValues screw{size, values[1].x, values[2].x != 0.f, values[3].x, values[4].x};
-            return screwMesh(kind->type_id, screw, ringSegments(segments, screw.threaded));
+            return screwMesh(kind->type_id, screw, ringSegments(segments, screw.threaded, kind->step));
+         }
+         break;
+      case Settings::Rivet:
+         if (values.size() >= 2)
+         {
+            const ScrewValues rivet{size, values[1].x, false, 0.f, 0.f};
+            const int around = ringSegments(segments, false, kind->step);
+            return (kind->type_id == "dome_rivet") ? domeRivetMesh(rivet, around) : flatRivetMesh(rivet, around);
+         }
+         break;
+      case Settings::Standoff:
+         if (values.size() >= 5)
+         {
+            const NutValues nut{size, values[3].x != 0.f, values[4].x};
+            const float height = std::max(values[1].x, 1.2f * size.diameter);
+            const float stud = values[2].x;
+            const int around = ringSegments(segments, nut.threaded, kind->step);
+            return (stud > 0.f) ? studStandoffMesh(nut, height, stud, around) : hexNutMesh(nut, height, around);
          }
          break;
    }

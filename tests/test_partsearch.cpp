@@ -2,6 +2,7 @@
 #include <string>
 
 #include "check.h"
+#include "core/metricsizes.h"
 #include "core/partobject.h"
 #include "core/partsearch.h"
 
@@ -67,4 +68,41 @@ TEST_CASE(aPartOfTheUsersOwnBringsItsGroup)
    const auto groups = partsearch::groups(library);
    CHECK(std::ranges::find(groups, "Spaceship") != groups.end());
    CHECK(finds(library, "engine", "my_thruster", "Spaceship"));
+}
+
+TEST_CASE(holesCutAndLeaveRoomForTheirScrew)
+{
+   NodeLibrary library;
+   library.loadEmbedded();
+   const auto holes = partsearch::find(library, "", "Holes");
+   CHECK(!holes.empty());
+   CHECK(std::ranges::all_of(holes, [](const partsearch::Match& match) { return match.part->cutter; }));
+   CHECK(!library.find("socket_screw")->cutter);
+   for (const auto& size : metric_sizes)
+   {
+      CHECK((size.diameter < size.hole_fine) && (size.hole_fine < size.hole_medium) && (size.hole_medium < size.hole_coarse));
+      CHECK((size.socket_head < size.counterbore) && (size.hole_coarse < size.counterbore));
+   }
+}
+
+TEST_CASE(aPatternGoesOnAShapeAndRoundACylinder)
+{
+   NodeLibrary library;
+   library.loadEmbedded();
+   Scene scene;
+   const auto& knurl = *library.find("diamond_knurl");
+   const auto& holes = *library.find("round_holes");
+   auto handle = scene.makeShape(*library.find("cylinder"), *library.find("union"));
+   handle.shape.values.front().x = 7.0f;
+   CHECK(applyRelief(handle, holes, library));
+   CHECK(applyRelief(handle, knurl, library));
+   CHECK(handle.modifiers.size() == 1);  // the second pattern takes the place of the first
+   const auto& pattern = handle.modifiers.back().pattern.front();
+   CHECK(pattern.type_id == "diamond_knurl");
+   CHECK(pattern.values.at(static_cast<size_t>(knurl.parameterIndex("radius"))).x == 7.0f);
+   CHECK(pattern.values.at(static_cast<size_t>(knurl.parameterIndex("wrap"))).x == 3.0f);
+
+   auto group = scene.makeGroup("Group", *library.find("union"));
+   CHECK(!applyRelief(group, knurl, library));
+   CHECK(finds(library, "honeycomb", "honeycomb", "Patterns"));
 }

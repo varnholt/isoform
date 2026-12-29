@@ -71,11 +71,15 @@ add_library(
     fastenermesh.h
     metricsizes.cpp
     metricsizes.h
+    partbuilder.cpp
+    partbuilder.h
     partobject.cpp
     partobject.h
     partsearch.cpp
     partsearch.h
     extrudemesh.h
+    wingnutmesh.cpp
+    wingnutmesh.h
     revolvemesh.cpp
     revolvemesh.h
     surfacenets.cpp

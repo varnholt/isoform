@@ -29,7 +29,19 @@
 - Ready-made metric parts: socket head, countersunk and button head screws,
   hex bolt, set screw, threaded rod, hex nut, lock nut, flange nut, cap nut
   and washer, from M2 to M12 with real ISO and DIN sizes. Threads are real or
+- Ready-made metric parts: socket head, countersunk, button head, pan head and
+  thumb screws, hex bolt, set screw, threaded rod, hex, square, lock, flange, cap
+  and wing nuts, washer, spring washer, threaded insert for plastic, standoff, dome
+  and flat rivets, from M2 to M12 with ISO and DIN sizes where a standard exists. Threads are real or
   plain, with a clearance for printing. They export as clean quad meshes.
+- Matching holes: clearance, counterbore, countersunk and tapped hole, nut trap,
+  slotted hole and keyhole, sized after ISO 273 and DIN 974 so the screws of the
+  same size fit. Adding one cuts the selected object.
+- Patterns for surfaces: diamond and straight knurl, ribs, honeycomb, round holes,
+  vent slots, tread plate, rivet rows, panel lines and weave. A click in the Library
+  puts one on the selected object as real relief, round a cylinder or flat on a
+  plate; deeper than the plate, the holes go through. They also work as a
+  material's bump.
 - A Library panel shows the parts as pictures, with a search field, groups,
   favourites, recently used parts and a slider for the picture size. Click a part or drag it into the scene.
   The old Bolt and Hex Nut left the menus; scenes that use them still load.

@@ -28,9 +28,16 @@ std::string tooltipFor(const partsearch::Match& match)
    {
       text += (i > 0 ? ", " : "") + match.part->tags[i];
    }
-   text +=
-      "\n\nClick: create it at the focus point (view centre)\nDrag into the viewport: drop it there\nChange its size and length in the "
-      "Modify panel";
+   if (match.part->kind == NodeKind::Pattern)
+   {
+      return text +
+             "\n\nClick: put it on the selected object as relief; without one it comes on a new sample"
+             "\nDrag onto an object: put it there\nChange its size and depth in the Modify panel";
+   }
+   text += match.part->cutter ? "\n\nCuts the selected object and what is above it in the Scene list"
+                                "\nClick: cut at the focus point (view centre)\nDrag onto an object: cut there"
+                              : "\n\nClick: create it at the focus point (view centre)\nDrag into the viewport: drop it there";
+   text += "\nChange its size and length in the Modify panel";
    return text;
 }
 }  // namespace
@@ -111,6 +118,7 @@ void LibraryPanel::preparePictures(EditorContext& context, const std::vector<par
 void LibraryPanel::drawTile(EditorContext& context, const partsearch::Match& match, float width)
 {
    const auto& part = *match.part;
+   const auto mode = part.cutter ? BooleanMode::Subtract : BooleanMode::Union;
    auto& settings = context.settings;
    const ImVec2 min = ImGui::GetCursorScreenPos();
    const float gap = ImGui::GetStyle().ItemInnerSpacing.y;
@@ -130,13 +138,20 @@ void LibraryPanel::drawTile(EditorContext& context, const partsearch::Match& mat
    if (clicked)
    {
       context.create_values = match.preset;
-      modelingtools::createObject(context, part, BooleanMode::Union, context.focus_point());
+      if (part.kind == NodeKind::Pattern)
+      {
+         modelingtools::applyPattern(context, part, context.document.primary(), context.focus_point());
+      }
+      else
+      {
+         modelingtools::createObject(context, part, mode, context.focus_point());
+      }
       remember();
    }
    if (ImGui::BeginDragDropSource())
    {
       ImGui::SetDragDropPayload(create_payload, part.id.c_str(), part.id.size() + 1);
-      context.create_mode = BooleanMode::Union;
+      context.create_mode = mode;
       context.create_values = match.preset;
       ImGui::TextUnformatted(part.name.c_str());
       ImGui::EndDragDropSource();

@@ -75,6 +75,8 @@ std::optional<int> scoreOf(const NodeType& part, const std::string& word, std::m
 std::vector<const NodeType*> allParts(const NodeLibrary& library)
 {
    auto parts = library.ofKind(NodeKind::Primitive);
+   const auto patterns = library.ofKind(NodeKind::Pattern);
+   parts.insert(parts.end(), patterns.begin(), patterns.end());
    std::erase_if(parts, [](const NodeType* type) { return type->tags.empty() || type->hidden; });
    return parts;
 }

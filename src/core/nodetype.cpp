@@ -385,6 +385,36 @@ std::string unlocated(std::string_view origin, const std::string& message)
    return std::string(origin) + ": " + message;
 }
 
+/// \brief reads "strength=<mm> detail=<mm>" (both optional, in any order) into relief.
+bool parseDefaultRelief(std::string_view text, DefaultRelief& relief)
+{
+   std::istringstream words{std::string(text)};
+   std::string word;
+   while (words >> word)
+   {
+      const auto equals = word.find('=');
+      const auto key = word.substr(0, equals);
+      float value = 0.0f;
+      if ((equals == std::string::npos) || !parseFloat(std::string_view(word).substr(equals + 1), value))
+      {
+         return false;
+      }
+      if (key == "strength")
+      {
+         relief.strength = value;
+      }
+      else if ((key == "detail") && (value > 0.0f))
+      {
+         relief.detail = value;
+      }
+      else
+      {
+         return false;
+      }
+   }
+   return true;
+}
+
 /// \brief reads "<pattern> strength=<mm> shade=<0..1>" (the keys optional, in any order) into bump.
 bool parseDefaultBump(std::string_view text, DefaultBump& bump)
 {
@@ -561,6 +591,10 @@ std::optional<NodeType> parseNodeType(std::string_view text, NodeKind kind, std:
          type.replaced_by = value;
          type.hidden = true;
       }
+      else if (key == "cutter")
+      {
+         type.cutter = true;
+      }
       else if (key == "hidden")
       {
          type.hidden = true;
@@ -609,6 +643,14 @@ std::optional<NodeType> parseNodeType(std::string_view text, NodeKind kind, std:
             return std::nullopt;
          }
          type.parent_space = (value == "parent");
+      }
+      else if (key == "relief")
+      {
+         if (!parseDefaultRelief(value, type.relief))
+         {
+            error = located(origin, line_number, "@relief needs strength=<mm> and detail=<mm>");
+            return std::nullopt;
+         }
       }
       else if (key == "bump")
       {

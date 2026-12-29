@@ -14,7 +14,7 @@ const MetricSize& metricSize(float choice)
 
 std::string metricSizesGlsl()
 {
-   constexpr std::array<std::pair<const char*, float MetricSize::*>, 29> columns{{
+   constexpr std::array<std::pair<const char*, float MetricSize::*>, 51> columns{{
       {"metricDiameter", &MetricSize::diameter},
       {"metricPitch", &MetricSize::pitch},
       {"metricSocketHead", &MetricSize::socket_head},
@@ -44,6 +44,28 @@ std::string metricSizesGlsl()
       {"metricCapDiameter", &MetricSize::cap_diameter},
       {"metricCapHeight", &MetricSize::cap_height},
       {"metricCapDepth", &MetricSize::cap_depth},
+      {"metricHoleFine", &MetricSize::hole_fine},
+      {"metricHoleMedium", &MetricSize::hole_medium},
+      {"metricHoleCoarse", &MetricSize::hole_coarse},
+      {"metricCounterbore", &MetricSize::counterbore},
+      {"metricPanHead", &MetricSize::pan_head},
+      {"metricPanHeight", &MetricSize::pan_height},
+      {"metricLobeKey", &MetricSize::lobe_key},
+      {"metricLobeDepth", &MetricSize::lobe_depth},
+      {"metricThumbHead", &MetricSize::thumb_head},
+      {"metricThumbShoulder", &MetricSize::thumb_shoulder},
+      {"metricThumbHeight", &MetricSize::thumb_height},
+      {"metricThumbGrip", &MetricSize::thumb_grip},
+      {"metricSquareHeight", &MetricSize::square_height},
+      {"metricSpringHole", &MetricSize::spring_hole},
+      {"metricSpringDiameter", &MetricSize::spring_diameter},
+      {"metricSpringThickness", &MetricSize::spring_thickness},
+      {"metricWingHub", &MetricSize::wing_hub},
+      {"metricWingBase", &MetricSize::wing_base},
+      {"metricWingSpan", &MetricSize::wing_span},
+      {"metricWingHeight", &MetricSize::wing_height},
+      {"metricInsertDiameter", &MetricSize::insert_diameter},
+      {"metricInsertLength", &MetricSize::insert_length},
    }};
    std::ostringstream code;
    code.imbue(std::locale::classic());
