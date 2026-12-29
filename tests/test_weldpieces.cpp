@@ -726,13 +726,17 @@ TEST_CASE(aThinCoverBarelyInsideAShellJoinsWithASmoothFoot)
 
 namespace
 {
-/// \brief smoothly unites two pieces given by their exact distances and quad meshes and checks the result against the
+/// \brief smoothly unites two pieces given by their distances and quad meshes and checks the result against the
 /// blended solid itself: closed, every corner on its surface, its volume, no quad folded over, and how many triangles.
+/// `cell` samples both distances on grids that coarse (0: their exact distances).
 void checkSmoothUnion(const char* what, const std::function<float(glm::vec3)>& a_distance, const PolygonMesh& a_mesh,
                       const std::function<float(glm::vec3)>& b_distance, const PolygonMesh& b_mesh, float r, glm::vec3 low, glm::vec3 high,
-                      float volume_step, size_t most_triangles)
+                      float volume_step, size_t most_triangles, float cell = 0.f)
 {
-   const WeldPiece a{1, a_mesh, SolidField::of(a_distance)}, b{2, b_mesh, SolidField::of(b_distance)};
+   const auto a_grid = (cell > 0.f) ? sampled(a_distance, low, high, cell) : DistanceGrid{};
+   const auto b_grid = (cell > 0.f) ? sampled(b_distance, low, high, cell) : DistanceGrid{};
+   const WeldPiece a{1, a_mesh, (cell > 0.f) ? SolidField::of(a_grid) : SolidField::of(a_distance)};
+   const WeldPiece b{2, b_mesh, (cell > 0.f) ? SolidField::of(b_grid) : SolidField::of(b_distance)};
    const auto joined = blendOverlap(a, b, Join::Unite, Blend::Smooth, r);
    CHECK(joined.has_value());
    if (!joined)
@@ -766,6 +770,11 @@ TEST_CASE(aSmoothCrossOfTwoFlushBarsBulgesWhereTheTopsMeet)
    checkSmoothUnion(
       "smooth cross", [=](glm::vec3 p) { return box(p, a_low, a_high); }, boxMesh(a_low, a_high), [=](glm::vec3 p) { return box(p, b_low, b_high); },
       boxMesh(b_low, b_high), 1.f, glm::vec3(-7, -7, -1), glm::vec3(7, 7, 3), 0.05f, 0
+   );
+   // On grids sampled every quarter quad, as the exports' sampled parts.
+   checkSmoothUnion(
+      "smooth cross on grids", [=](glm::vec3 p) { return box(p, a_low, a_high); }, boxMesh(a_low, a_high),
+      [=](glm::vec3 p) { return box(p, b_low, b_high); }, boxMesh(b_low, b_high), 1.f, glm::vec3(-7, -7, -1), glm::vec3(7, 7, 3), 0.05f, 0, 0.25f
    );
 }
 

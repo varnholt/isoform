@@ -2078,9 +2078,30 @@ bool sharesFlushSurface(const WeldPiece& a, const WeldPiece& b)
 std::optional<PolygonMesh> sharpWeldOntoBlend(PolygonMesh mesh, const SolidField& blended)
 {
    const auto before = mesh.positions;
-   for (auto& p : mesh.positions)
+   // Where the slope of a sampled field is blurred (the end of a crease on a flush bottom) a corner first steps out
+   // along the way its faces look.
+   std::vector<glm::vec3> outward(mesh.positions.size(), glm::vec3(0.f));
+   for (const auto& face : mesh.faces)
    {
-      p = pulledOnto(blended, p);
+      const auto normal = faceNormal(before, face);
+      for (int k = 0; k < face.cornerCount(); ++k)
+      {
+         outward[face.corners[k]] += normal;
+      }
+   }
+   const float tolerance = 0.02f * medianEdgeLength(mesh);
+   for (size_t v = 0; v < mesh.positions.size(); ++v)
+   {
+      auto& p = mesh.positions[v];
+      const auto pulled = pulledOnto(blended, p);
+      const auto s = blended.at(pulled);
+      if ((s && (std::abs(s->value) < tolerance)) || (glm::dot(outward[v], outward[v]) <= 0.f))
+      {
+         p = pulled;
+         continue;
+      }
+      const auto here = blended.at(p);
+      p = pulledOnto(blended, p - glm::normalize(outward[v]) * (here ? here->value : 0.f));
    }
    for (const auto& face : mesh.faces)
    {
