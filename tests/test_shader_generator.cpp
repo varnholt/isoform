@@ -177,8 +177,12 @@ TEST_CASE(skyIsOnlyInTheCodeWhileItIsOnAndItsValuesStayLive)
    addShape(scene, library, "sphere", "union");
    CHECK(!contains(generateSceneCode(scene, library, ParameterBinding::Live).code, "SCENE_HAS_SKY"));
    scene.picture.sky.enabled = true;
+   scene.picture.sky.brightness = 1.25f;
    const auto noon = generateSceneCode(scene, library, ParameterBinding::Live);
    CHECK(contains(noon.code, "SCENE_HAS_SKY") && bracketsBalanced(noon.code));
+   // the shader finds the sky's nine values right behind the lights, of which the sun is the only one here
+   const auto first = static_cast<std::size_t>(noon.parameters.at(1)) + 16;
+   CHECK((noon.parameters.size() == first + 9) && (noon.parameters.at(first + 6) == 1.25f));
    dumpForValidation("sky_live.frag", noon.code + "\n" + embeddedText("shaders/shading.glsl"));
    const auto baked = generateSceneCode(scene, library, ParameterBinding::Baked);
    dumpForValidation("sky_baked.frag", baked.code + "\n" + embeddedText("shaders/shading.glsl"));
