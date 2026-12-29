@@ -58,6 +58,8 @@ float map(vec3 p);
 // set by the renderer before it asks mapSurface() for the look at a hit point
 vec3 surface_normal = vec3(0.0, 0.0, 1.0);
 vec3 surface_world = vec3(0.0);
+// the direction the surface is looked at along, for looks that change with the angle (Mother of Pearl)
+vec3 surface_ray = vec3(0.0, 0.0, -1.0);
 // A shape made of several parts sets this in sdf() to the number of the part nearest to p, from 1 on. The Part mask
 // reads it to give each part its own material.
 float surface_part = 0.0;

@@ -380,6 +380,7 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
 #else
       vec3 n = pathNormal(p);
       surface_normal = n;
+      surface_ray = rd;
       Surface surface = surfaceAt(p, n);
 #endif
       // The last bounce already asked the lamps for their light. A lamp met by chance as well counts by how much better
