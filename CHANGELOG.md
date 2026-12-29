@@ -12,9 +12,7 @@
 - Mother of Pearl, a material whose soft colours change with the angle it is
   seen from. Own materials can read that angle from `surface_ray`.
 - Beach parts: Sand Bed with shell grit, Sandstone Block, Sea Water, Dry Seaweed
-  and Driftwood, with the materials Beach Sand, Red Sandstone, Beach Water and
-  Day Sky. In path traced pictures a Directional light shines through a Day Sky
-  like the sun.
+  and Driftwood, with the materials Beach Sand, Red Sandstone and Beach Water.
 - Extrude has a Bevel that cuts both rims at 45 degrees.
 - Clockwork parts (Balance Wheel, Hairspring, Slotted Screw, Watch Jewel), the
   Nautilus Shell shape (whole or naturally broken), and the reliefs Geneva Stripes, Perlage and Nacre Waves.
