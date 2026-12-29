@@ -1,0 +1,93 @@
+// Helpers for the wear masks (library/masks: Worn Edges, Worn Patches, Grime, Settled, Scratches, Streaks). Only part of
+// a scene that uses one of them. Their names start with wear, which is how the scene code finds out (libraryCode()).
+
+// the surface's direction in the space of the layer's pattern, set before the layers of a shape that reads it
+vec3 wear_shape_normal = vec3(0.0, 0.0, 1.0);
+
+vec3 wearShapeNormal()
+{
+   return wear_shape_normal;
+}
+
+// a point laid out for a pattern of this size (mm); every seed reads another part of the noise
+vec3 wearPoint(vec3 p, float size, float seed)
+{
+   return p / size + seed * vec3(7.31, 3.17, 5.83);
+}
+
+// fbm spread out so that about a share x of all points lies below x
+float wearNoise(vec3 p)
+{
+   return smoothstep(0.22, 0.78, fbm(p));
+}
+
+vec3 wearHash(vec3 p)
+{
+   p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+   p += dot(p, p.yxz + 33.33);
+   return fract((p.xxy + p.yxx) * p.zyx);
+}
+
+// 1 where nothing is above the point, 0 under a roof, with a soft border
+float wearOpenSky(vec3 p, vec3 n, float start)
+{
+   vec3 origin = p + n * 0.1 * start;
+   float open = 1.0;
+   float t = start;
+   for (int i = SURFACE_LOOP_ZERO; i < 10; i++)
+   {
+      float d = map(origin + vec3(0.0, 0.0, t));
+      open = min(open, 4.0 * d / t);
+      if (open <= 0.0)
+      {
+         return 0.0;
+      }
+      t += max(d, 0.5 * start);
+   }
+   return smoothstep(0.0, 1.0, open);
+}
+
+// Straight scratches up to one unit long, at most one per unit cell. n is the surface's direction at p. Each scratch is
+// where a thin upright slab through a random point cuts the surface, so it runs over any shape at its true width.
+float wearScratches(vec3 p, vec3 n, float width, float share, float unevenness, float seed)
+{
+   float cover = 0.0;
+   vec3 first = floor(p - 0.5);
+   for (int i = SURFACE_LOOP_ZERO; i < 8; i++)
+   {
+      vec3 cell = first + vec3(float(i & 1), float((i >> 1) & 1), float(i >> 2));
+      vec3 pick = wearHash(cell + seed * 17.0 + 0.5);
+      if (pick.x > share)
+      {
+         continue;
+      }
+      vec3 to = p - (cell + wearHash(cell + seed * 17.0 + 71.5));
+      float reach = 0.5 * mix(1.0, 0.25 + 0.75 * pick.y, unevenness);
+      float along = length(to) / reach;
+      if (along >= 1.0)
+      {
+         continue;
+      }
+      vec3 across = wearHash(cell + seed * 17.0 + 133.5) - 0.5;
+      across = normalize(across - n * dot(across, n) + vec3(1.0e-5));
+      float half_width = 0.5 * width * (1.0 - along * along);
+      float line = 1.0 - smoothstep(0.6 * half_width, half_width + 1.0e-5, abs(dot(to, across)));
+      cover = max(cover, line * mix(1.0, 0.3 + 0.7 * pick.z, unevenness));
+   }
+   return cover;
+}
+
+// Where the water that runs over p came from: the point uphill of it at the given height. All points below it on the
+// surface give the same one, so what is read there runs down any shape without a break.
+vec3 wearSource(vec3 p, vec3 n, float height)
+{
+   float steepness = max(length(n.xy), 0.3);
+   vec2 outwards = n.xy / max(length(n.xy), 1.0e-4);
+   vec3 source = vec3(p.xy, height);
+   float reach = 2.0 * abs(height - p.z);
+   for (int i = SURFACE_LOOP_ZERO; i < 4; i++)
+   {
+      source.xy -= outwards * clamp(map(source) / steepness, -reach, reach);
+   }
+   return source;
+}

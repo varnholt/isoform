@@ -542,6 +542,11 @@ std::string SceneCodeBuilder::libraryCode() const
    {
       code += embeddedText("shaders/machineparts.glsl") + "\n";
    }
+   static const std::regex wear_helper(R"(\bwear[A-Z]\w*\()");
+   if (uses(wear_helper))
+   {
+      code += embeddedText("shaders/wear.glsl") + "\n";
+   }
    for (const auto& [id, type] : _used_types)
    {
       const auto renamed = renamedCode(*type);
