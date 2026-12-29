@@ -226,6 +226,7 @@ void Editor::frame()
       if (!settings.left_collapsed)
       {
          _create_panel.draw(_context);
+         _library_panel.draw(_context);
          _materials_panel.draw(_context);
          _outliner.draw(_context);
       }
@@ -351,7 +352,7 @@ void Editor::drawDockspace()
          _settings.left_collapsed,
          _settings.left_collapsed ? ImGuiDir_Right : ImGuiDir_Left,
          _settings.left_collapsed ? "Expand left" : "Collapse left",
-         {panel_names::create, panel_names::materials, panel_names::scene}
+         {panel_names::create, panel_names::library, panel_names::materials, panel_names::scene}
       );
       edge(
          width - strip,
@@ -412,6 +413,7 @@ void Editor::buildDefaultLayout(unsigned int dockspace_id)
       ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, std::min(right / (1.0f - left), max_panel_share), nullptr, &center);
    const ImGuiID outliner_node = ImGui::DockBuilderSplitNode(left_node, ImGuiDir_Down, 1.0f - create_share, nullptr, &left_node);
    ImGui::DockBuilderDockWindow(panel_names::create, left_node);
+   ImGui::DockBuilderDockWindow(panel_names::library, left_node);
    ImGui::DockBuilderDockWindow(panel_names::materials, left_node);
    ImGui::DockBuilderDockWindow(panel_names::scene, outliner_node);
    ImGui::DockBuilderDockWindow(panel_names::modify, right_node);

@@ -220,6 +220,20 @@ int main(int argc, char** argv)
    {
       return runSculpt(*arguments, library);
    }
+   if (arguments->command == "parts")
+   {
+      PartListRequest request = arguments->part_list;
+      request.json_output = arguments->json_output;
+      return runPartList(request, library);
+   }
+   if (arguments->command == "add-part")
+   {
+      AddPartRequest request = arguments->add_part;
+      request.scene = arguments->scene;
+      request.out = arguments->out;
+      request.json_output = arguments->json_output;
+      return runAddPart(request, library);
+   }
    if (arguments->command == "shadowbox")
    {
       ShadowBoxRequest request = arguments->shadowbox;

@@ -34,6 +34,8 @@ add_library(
     materialpreview.h
     measuredboxcache.cpp
     measuredboxcache.h
+    partpreview.cpp
+    partpreview.h
     programbinarycache.cpp
     programbuild.cpp
     programbuild.h
