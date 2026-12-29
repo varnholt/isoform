@@ -22,6 +22,7 @@ constexpr int frames_before_capture = 30;
 // a scene that never settles is captured anyway after this long, so a scripted run always ends
 constexpr float settle_timeout_seconds = 300.0f;
 constexpr int alt_held = 8;  // ISOFORM_SNAPSHOT_INPUT buttons bit that holds the Alt key
+constexpr int ctrl_held = 16;
 constexpr int rgb_channels = 3;
 }  // namespace
 
@@ -72,10 +73,19 @@ Snapshot::Snapshot()
       for (std::string step; std::getline(stream, step, ';');)
       {
          Input event{};
-         if (std::sscanf(step.c_str(), "%d,%f,%f,%d", &event.frame, &event.x, &event.y, &event.buttons) == 4)
+         if (std::sscanf(step.c_str(), "%d,%f,%f,%d,%f", &event.frame, &event.x, &event.y, &event.buttons, &event.wheel) >= 4)
          {
             _input.push_back(event);
          }
+      }
+   }
+   if (const char* typed = std::getenv("ISOFORM_SNAPSHOT_TEXT"))
+   {
+      const std::string text = typed;
+      if (const auto colon = text.find(':'); colon != std::string::npos)
+      {
+         _text_frame = std::atoi(text.c_str());
+         _text = text.substr(colon + 1);
       }
    }
    if (const char* steps = std::getenv("ISOFORM_SNAPSHOT_MOUSE"))
@@ -211,6 +221,10 @@ void Snapshot::replayInput() const
    }
    auto& io = ImGui::GetIO();
    io.ConfigInputTrickleEventQueue = false;
+   if (_frames == _text_frame)
+   {
+      io.AddInputCharactersUTF8(_text.c_str());
+   }
    for (auto it = _input.rbegin(); it != _input.rend(); ++it)
    {
       if (_frames < it->frame)
@@ -223,6 +237,11 @@ void Snapshot::replayInput() const
          io.AddMouseButtonEvent(button, (it->buttons & (1 << button)) != 0);
       }
       io.AddKeyEvent(ImGuiMod_Alt, (it->buttons & alt_held) != 0);
+      io.AddKeyEvent(ImGuiMod_Ctrl, (it->buttons & ctrl_held) != 0);
+      if (_frames == it->frame)
+      {
+         io.AddMouseWheelEvent(0.0f, it->wheel);
+      }
       return;
    }
    // without scripted input the real pointer stays out, so wherever it rests it cannot hover a control into the picture
