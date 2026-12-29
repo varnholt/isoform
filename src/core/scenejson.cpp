@@ -705,6 +705,15 @@ json driveToJson(const Drive& drive)
          {"flipped", drive.flipped},
       };
    }
+   if (drive.kind == DriveKind::Swing)
+   {
+      return {
+         {"kind", driveKindName(drive.kind)},
+         {"driver", drive.driver_id},
+         {"swing_degrees", drive.swing_degrees},
+         {"flipped", drive.flipped},
+      };
+   }
    return {
       {"kind", driveKindName(drive.kind)},
       {"driver", drive.driver_id},
@@ -729,7 +738,8 @@ bool driveFromJson(const json& data, Drive& drive)
    drive.flipped = data.value("flipped", false);
    drive.period_seconds = data.value("period_seconds", drive.period_seconds);
    drive.ticks_per_second = data.value("ticks_per_second", drive.ticks_per_second);
-   drive.placed_by_hand = hasDriver(drive) && !data.contains("angle_degrees");
+   drive.placed_by_hand = isPlacedByDriver(drive) && !data.contains("angle_degrees");
+   drive.swing_degrees = data.value("swing_degrees", drive.swing_degrees);
    return hasDriver(drive) ? (drive.driver_id > 0) : (drive.period_seconds > 0.0f);
 }
 
@@ -909,7 +919,7 @@ bool objectFromJson(const json& data, const NodeLibrary& library, SceneObject& o
    }
    if (const auto found = data.find("drive"); (found != data.end()) && !driveFromJson(*found, object.drive))
    {
-      error = "the drive of \"" + object.name + "\" needs a kind (mesh, axle or clock) and a driver, or for clock a period_seconds above 0";
+      error = "the drive of \"" + object.name + "\" needs a kind (mesh, axle, escapement, swing or clock) and a driver, or for clock a period_seconds above 0";
       return false;
    }
 

@@ -60,6 +60,8 @@ add_library(
     dualcontouring.h
     embeddedfiles.cpp
     embeddedfiles.h
+    escapement.cpp
+    escapement.h
     matcaps.cpp
     matcaps.h
     marchingtetrahedra.cpp

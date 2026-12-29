@@ -85,6 +85,7 @@ struct DriveRequest
    std::optional<float> angle_degrees;  //!< not given: from where the part stands
    std::optional<float> offset;         //!< mm along the axle; not given: from where the part stands
    bool flipped = false;
+   std::optional<float> swing_degrees;  //!< with kind Swing
    bool free = false;
 };
 

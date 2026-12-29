@@ -192,6 +192,11 @@ turn in 12 hours, an hour, a minute or any other time, evenly or in ticks. The e
 Shadertoy export the time of whoever looks at it, and pictures and films a time you set, so they can be repeated. Try it
 with `examples/wristwatch.isoform`.
 
+**Your own clock.** Dial Marks, Dial Numbers and Clock Hand are 2D shapes for any dial or gauge: extrude them. For a clock
+that ticks, put an Escape Wheel on the last axle of the train and let an Escape Anchor be turned by it. The train then runs
+in ticks. Put a rod on the anchor's axle for a pendulum, or let a Balance Wheel be turned by the anchor and set a
+Hairspring on its axle.
+
 **For agents.** Almost every feature is also an `isoform_cli` command and a tool of the MCP server in
 [tools/mcp](tools/mcp/README.md).
 

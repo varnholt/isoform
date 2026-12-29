@@ -224,7 +224,7 @@ std::string SceneCodeBuilder::animateLightsCode(const std::vector<CollectedLight
             const auto step = transformAnimated(**object)
                                  ? animatedInverse(**object)
                                  : ("inverseTransform(" + vec3Literal(transform.position) + ", " + vec3Literal(transform.rotation_degrees) +
-                                    ", " + vec3Literal(transform.scale) + ", " + floatLiteral(transform.turn_degrees) + ")");
+                                    ", " + vec3Literal(transform.scale) + ", " + floatLiteral(transform.turn_degrees + transform.tick_degrees) + ")");
             inverse += (inverse.empty() ? "" : " * ") + step;
          }
          body += "   {\n      mat4 world = inverse(" + inverse + ");\n";

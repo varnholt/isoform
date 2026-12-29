@@ -12,6 +12,11 @@
 - Clocks that show the time: the time of day can turn any object, once in 12 hours, an hour, a minute or any other time,
   evenly or in ticks, and gears driven by it follow. The Shadertoy export shows the viewer's own time, pictures and films
   a time you set. The example wristwatch does it. Also `isoform_cli drive --clock` and `--time-of-day`.
+- Clocks that tick: set an Escape Anchor on an Escape Wheel and the whole gear train runs in ticks. The anchor swings a
+  pendulum or a Balance Wheel, which winds a Hairspring. All four are new parts, also in `isoform_cli drive` (`--as
+  escapement`, `--as swing`) and the `connect_gears` agent tool.
+- For dials, gauges and scales: Dial Marks, Dial Numbers (any words round a circle or part of one) and Clock Hand in
+  seven styles, all as 2D shapes to extrude.
 - The Shadertoy export starts from the scene's saved picture camera, when it has one.
 - The Shadertoy export carries small pictures, such as decals. Before, a decal was lost but its layer still covered what
   lies below it.

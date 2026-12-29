@@ -50,6 +50,7 @@ struct Transform
    glm::vec3 rotation_degrees{0.0f};  //!< applied X, then Y, then Z
    glm::vec3 scale{1.0f};
    float turn_degrees = 0.0f;  //!< about the object's own Z axis, before the rotation: a wheel turning on its axle
+   float tick_degrees = 0.0f;  //!< added to the turn, not saved: how an escapement makes the first wheel of a train tick
 
    /// \brief returns the matrix from this object's space to its parent's space.
    glm::mat4 toParent() const;

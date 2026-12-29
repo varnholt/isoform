@@ -196,3 +196,55 @@ TEST_CASE(theBoxOfATurningPartHoldsAllItSweeps)
    CHECK(text == exportShadertoy(scene, library, {}, &along_y));
    CHECK(text != exportShadertoy(scene, library, {}));  // and it is still used to skip the part from afar
 }
+
+TEST_CASE(anEscapementMakesTheTrainTick)
+{
+   const auto library = embeddedLibrary();
+   Scene scene;
+   const auto add = [&](const char* type) { return scene.insert(scene.makeShape(*library.find(type), *library.find("union")), root_id, 0); };
+   const int minute_wheel = addGear(scene, library, 60, 1);
+   const int pinion = addGear(scene, library, 10, 1);
+   const int wheel = add("escape_wheel");  // 15 teeth: 30 ticks a turn
+   const int anchor = add("escape_anchor");
+   const int balance = add("balance_wheel");
+   const int spring = add("hairspring");
+   Drive clock{DriveKind::Clock};
+   clock.period_seconds = 360.0f;  // so the escape wheel turns once a minute and ticks every 2 seconds
+   CHECK(geartrain::connect(scene, library, minute_wheel, clock).empty());
+   CHECK(geartrain::connect(scene, library, pinion, {DriveKind::Mesh, minute_wheel}).empty());
+   CHECK(geartrain::connect(scene, library, wheel, {DriveKind::Axle, pinion}).empty());
+   CHECK(!geartrain::connect(scene, library, balance, {DriveKind::Swing, anchor}).empty());  // it does not sit on a wheel yet
+   CHECK(geartrain::connect(scene, library, anchor, {DriveKind::Escapement, wheel}).empty());
+   CHECK(geartrain::connect(scene, library, balance, {DriveKind::Swing, anchor}).empty());
+   CHECK(geartrain::connect(scene, library, spring, {DriveKind::Axle, balance}).empty());
+
+   Scene loaded;
+   std::string error;
+   CHECK(sceneFromJson(sceneToJson(scene, library), library, loaded, error));
+   const auto turn = [&](int id, double seconds)
+   {
+      geartrain::showTime(loaded, library, seconds);
+      const Transform& transform = loaded.find(id)->transform;
+      return transform.turn_degrees + transform.tick_degrees;
+   };
+   for (const int id : {minute_wheel, pinion, wheel})
+   {
+      // still for the rest of a tick, then on by half a tooth's share, and right on average over the hours
+      const float tick = turn(id, 3002.9) - turn(id, 3000.9);
+      CHECK(std::abs(turn(id, 3000.9) - turn(id, 3000.3)) < 1e-3f);
+      CHECK(std::abs(std::abs(tick) - ((id == minute_wheel) ? 2.0f : 12.0f)) < 0.01f);
+      CHECK(std::abs((turn(id, 3000.5) - turn(id, 0.5)) - 1500.0f * tick) < 0.1f);
+   }
+   CHECK(turn(anchor, 3002.0) * turn(anchor, 3004.0) < 0.0f);  // from one side to the other
+   CHECK(std::abs(turn(anchor, 3002.0) + turn(anchor, 3004.0)) < 0.01f);
+   CHECK(std::abs(std::abs(turn(balance, 3002.0)) - 200.0f) < 1.0f);
+   const float at_rest = turn(spring, 3002.0);
+   const auto wound = [&](double seconds)
+   {
+      geartrain::showTime(loaded, library, seconds);
+      const SceneObject& object = *loaded.find(spring);
+      return object.shape.values[static_cast<std::size_t>(library.find("hairspring")->parameterIndex("wind"))].x;
+   };
+   CHECK((turn(spring, 3004.0) == at_rest) && (std::abs(wound(3002.0) - wound(3004.0)) > 390.0f));  // wound, not turned
+   dumpForValidation("escapement_shadertoy.glsl", exportShadertoy(scene, library, {}));
+}

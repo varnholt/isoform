@@ -696,6 +696,7 @@ def connect_gears(
     out_path: str = "",
     clock_seconds: float = 0.0,
     ticks_per_second: float = 0.0,
+    swing: float = 200.0,
 ) -> dict:
     """Lets one part turn another: gear trains, wheels on a common axle, clock hands. The relation stays in the scene.
 
@@ -704,6 +705,10 @@ def connect_gears(
     tooth counts. angle: degrees round the driver where it sits. kind "axle": part_id (any part or group) sits on the
     axle of driven_by and turns with it; angle: how it points while the first wheel is at turn 0. offset: mm along the driver's axle. Left
     out, angle and offset come from where the part stands. flip turns it to face the other way along the axle.
+    kind "escapement": part_id is an escape_anchor, driven_by an escape_wheel. The anchor takes its place and size from the
+    wheel and rocks, and the wheel and its whole train run in ticks. kind "swing": part_id (a balance_wheel) swings with the
+    ticks of the escape_anchor driven_by, swing degrees to each side, and stays where it is; a hairspring on its axle is
+    wound by it. For a pendulum put a rod on the anchor's axle.
     clock_seconds (instead of driven_by): the time of day turns the part, one turn in this many seconds, clockwise seen
     from its +Z end: 43200 an hour hand, 3600 a minute hand, 60 a seconds hand, 86400 a globe. Model it as it stands at
     midnight. Gears and hands driven by it follow. ticks_per_second: 0 moves evenly, 1 jumps like a quartz clock. The
@@ -717,6 +722,7 @@ def connect_gears(
     if clock_seconds > 0:
         arguments += ["--clock", str(clock_seconds), "--ticks", str(ticks_per_second)]
     else:
+        arguments += ["--swing", str(swing)] if kind == "swing" else []
         arguments += ["--by", str(driven_by), "--as", kind] if driven_by > 0 else ["--free"]
     arguments += ["--angle", str(angle)] if angle is not None else []
     arguments += ["--offset", str(offset)] if offset is not None else []

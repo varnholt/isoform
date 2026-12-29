@@ -5,6 +5,8 @@
 #include <string>
 #include <vector>
 
+#include "core/escapement.h"
+
 class NodeLibrary;
 class Scene;
 struct SceneObject;
@@ -16,6 +18,8 @@ enum class DriveKind
    Mesh,   //!< a gear whose teeth run in the driver's teeth: it turns the other way, faster or slower by the tooth counts
    Axle,   //!< anything fixed to the driver's axle: it turns with the driver
    Clock,  //!< the time of day turns it, like a clock hand; it needs no driver and can drive others
+   Escapement,  //!< an anchor that rocks on an escape wheel and lets it, with its whole train, through in ticks
+   Swing,       //!< a balance wheel or anything else an anchor swings to and fro; it stays where it is
 };
 
 /// \brief the name of a drive kind in scene files, the command line and the MCP tools, and back.
@@ -33,6 +37,7 @@ struct Drive
    bool flipped = false;        //!< the object faces the other way along the axle
    float period_seconds = 3600.0f;  //!< Clock: the time of one turn; clockwise seen from the end of the axle, or flipped
    float ticks_per_second = 0.0f;   //!< Clock: how often it steps on; 0 moves evenly
+   float swing_degrees = 200.0f;    //!< Swing: how far it swings to each side
    bool placed_by_hand = false;     //!< not saved: the object was moved, so the next settle() reads the numbers above from it
 
    bool operator==(const Drive&) const = default;
@@ -40,6 +45,9 @@ struct Drive
 
 /// \brief true when another object drives this one, so its place and turn follow from it.
 bool hasDriver(const Drive& drive);
+
+/// \brief true when the driver also decides where the object stands.
+bool isPlacedByDriver(const Drive& drive);
 
 /// \brief trains of gears and axles: which object turns which, and by how much.
 ///
@@ -53,12 +61,14 @@ struct GearSize
    float module = 0.0f;  //!< millimetres in the object's own space
 };
 
-/// \brief the turn of a driven object from the turn of the first driver of its chain, in degrees.
+/// \brief the turn of an object from the turn of the first driver of its chain, in degrees.
 struct TurnLaw
 {
    int root_id = 0;
    double ratio = 1.0;  //!< degrees per degree of the first driver; negative: the other way round
    double offset_degrees = 0.0;
+   double swing_degrees = 0.0;  //!< how far the ticks of the train swing it to each side
+   bool snaps = false;          //!< it swings as the anchor does (escapement::swing)
 };
 
 /// \brief returns the teeth and module of a shape that has the parameters "teeth" and "gear_module", or nothing.
@@ -101,6 +111,15 @@ std::vector<int> turnedByOthers(const Scene& scene);
 
 /// \brief returns how a driven object turns, or nothing when nothing drives it.
 std::optional<TurnLaw> turnLaw(const Scene& scene, const NodeLibrary& library, int id);
+
+/// \brief returns how any object turns: like turnLaw, or after itself when nothing drives it.
+TurnLaw turnOf(const Scene& scene, const NodeLibrary& library, int id);
+
+/// \brief returns the ticks of the train of a first wheel, or nothing when it has no escapement and runs evenly.
+std::optional<escapement::Ticking> tickingOf(const Scene& scene, const NodeLibrary& library, int root_id);
+
+/// \brief true for a shape that is wound by its driver instead of turned, such as a hairspring.
+bool isWound(const SceneObject& object, const NodeLibrary& library);
 }  // namespace geartrain
 
 #endif  // GEARTRAIN_H

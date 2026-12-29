@@ -18,6 +18,35 @@
 
 namespace
 {
+const char* howLabel(DriveKind kind)
+{
+   switch (kind)
+   {
+      case DriveKind::Mesh:
+         return "Teeth in its teeth";
+      case DriveKind::Escapement:
+         return "Lets it on in ticks";
+      case DriveKind::Swing:
+         return "Swung by its ticks";
+      default:
+         return "On its axle";
+   }
+}
+
+/// \brief the ways an object can be driven by another one, the most likely first.
+std::vector<DriveKind> possibleKinds(const Scene& scene, const NodeLibrary& library, int id, int driver_id)
+{
+   std::vector<DriveKind> kinds;
+   for (const DriveKind kind : {DriveKind::Mesh, DriveKind::Escapement, DriveKind::Swing, DriveKind::Axle})
+   {
+      if (geartrain::check(scene, library, id, {kind, driver_id}).empty())
+      {
+         kinds.push_back(kind);
+      }
+   }
+   return kinds;
+}
+
 constexpr float angle_speed_degrees = 0.5f;
 constexpr float full_turn_degrees = 360.0f;
 constexpr auto clock_label = "The time of day";
@@ -54,11 +83,10 @@ void collectCandidates(
       {
          continue;
       }
-      const bool gears = geartrain::gearSize(object, library) && geartrain::gearSize(driven, library);
-      Drive drive{gears ? DriveKind::Mesh : DriveKind::Axle, object.id};
-      drive.placed_by_hand = true;
-      if (geartrain::check(scene, library, driven.id, drive).empty())
+      if (const auto kinds = possibleKinds(scene, library, driven.id, object.id); !kinds.empty())
       {
+         Drive drive{kinds.front(), object.id};
+         drive.placed_by_hand = isPlacedByDriver(drive);
          found.push_back({object.id, object.name, drive});
       }
       collectCandidates(scene, library, driven, object, found);
@@ -190,34 +218,46 @@ bool drawClock(EditorContext& context, SceneObject& object)
    return changed;
 }
 
-const char* howLabel(DriveKind kind)
-{
-   return (kind == DriveKind::Mesh) ? "Teeth in its teeth" : "On its axle";
-}
-
 /// \brief how and where a driven object sits; returns true when something changed.
 bool drawPlace(EditorContext& context, SceneObject& object)
 {
    bool changed = false;
    Drive& drive = object.drive;
    const Scene& scene = context.document.scene();
-   const SceneObject* driver = scene.find(drive.driver_id);
-   if ((driver != nullptr) && geartrain::gearSize(*driver, context.library) && geartrain::gearSize(object, context.library))
+   if (const auto kinds = possibleKinds(scene, context.library, object.id, drive.driver_id); kinds.size() > 1)
    {
       widgets::rowLabel("How");
       if (ImGui::BeginCombo("##how", howLabel(drive.kind)))
       {
-         for (const DriveKind kind : {DriveKind::Mesh, DriveKind::Axle})
+         for (const DriveKind kind : kinds)
          {
             if (ImGui::Selectable(howLabel(kind), kind == drive.kind) && (kind != drive.kind))
             {
                drive.kind = kind;
+               drive.placed_by_hand = isPlacedByDriver(drive);
                changed = true;
             }
          }
          ImGui::EndCombo();
       }
-      widgets::tooltip("Teeth in its teeth: beside it, turning the other way. On its axle: turning with it.");
+      widgets::tooltip(
+         "Teeth in its teeth: beside it, turning the other way. On its axle: turning with it, e.g. a pendulum on an anchor.\n"
+         "Lets it on in ticks: an anchor on an escape wheel, which makes the whole train tick. Swung by its ticks: a balance\n"
+         "wheel, which stays where you put it."
+      );
+   }
+   if (drive.kind == DriveKind::Swing)
+   {
+      widgets::NumberSpec swing;
+      swing.format = "%.0f\xc2\xb0";
+      swing.step = 5.0f;
+      swing.min_value = 0.0f;
+      swing.max_value = 330.0f;
+      widgets::rowLabel("Swings");
+      changed = widgets::numberValue("##swing", &drive.swing_degrees, 1, swing) || changed;
+      widgets::tooltip("How far it swings to each side");
+      widgets::fittedText("It " + geartrain::describe(scene, context.library, object.id) + ".");
+      return changed;
    }
    widgets::NumberSpec angle;
    angle.format = "%.1f\xc2\xb0";
@@ -226,15 +266,18 @@ bool drawPlace(EditorContext& context, SceneObject& object)
    widgets::rowLabel("Angle");
    changed = widgets::numberValue("##drive_angle", &drive.angle_degrees, 1, angle) || changed;
    widgets::tooltip(
-      (drive.kind == DriveKind::Mesh) ? "Where round the driving gear this gear sits; you can also drag it round in the viewport"
+      (drive.kind != DriveKind::Axle) ? "Where round the driving wheel it sits; you can also drag it round in the viewport"
                                       : "How this object points while the first wheel of the train is at Turn 0, e.g. to set a hand to 12"
    );
    widgets::rowLabel("Along axle");
    changed = widgets::lengthValue("##drive_offset", &drive.offset, 1, context.settings.display_unit, -FLT_MAX, FLT_MAX) || changed;
    widgets::tooltip("How far this object is moved along the driver's axle");
-   widgets::rowLabel("Turned over");
-   changed = ImGui::Checkbox("##drive_flipped", &drive.flipped) || changed;
-   widgets::tooltip("The object faces the other way along the axle");
+   if (drive.kind != DriveKind::Escapement)
+   {
+      widgets::rowLabel("Turned over");
+      changed = ImGui::Checkbox("##drive_flipped", &drive.flipped) || changed;
+      widgets::tooltip("The object faces the other way along the axle");
+   }
    widgets::fittedText("It " + geartrain::describe(scene, context.library, object.id) + ".");
    return changed;
 }

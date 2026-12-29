@@ -28,6 +28,7 @@ Tools:
 - `connect_gears` - lets one part turn another: a gear whose teeth run in the driver's teeth (right distance, module and
   ratio), or anything on the driver's axle. Animate the `turn` of the first wheel and the whole train follows.
   With `clock_seconds` the time of day turns a part, such as a clock hand or the first wheel of a clock.
+  With `kind` `escapement` and `swing` an anchor makes the train tick and swings a balance wheel.
 - `set_sky` - gives a scene a sky with a sun that lights it, for outdoor pictures: sun direction and height,
   brightness, haze and clouds.
 - `export_shadertoy` - writes the scene as a Shadertoy image tab; an animated scene plays its keys with `iTime`, and

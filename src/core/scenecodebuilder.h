@@ -291,6 +291,15 @@ private:
    /// \brief returns the code for the turn of the first wheel of a train, in degrees: its keys or the time of day.
    std::string firstTurn(int object_id);
 
+   /// \brief returns the law of an object's turn while the animated code runs it, or nothing when it stands still.
+   std::optional<geartrain::TurnLaw> runningLaw(const SceneObject& object) const;
+
+   /// \brief returns the code for the turn a law gives, in degrees.
+   std::string turnCode(const geartrain::TurnLaw& law);
+
+   /// \brief returns the animated value that winds a spring its driver winds instead of turning, or nothing.
+   std::optional<std::string> windValue(int object_id);
+
    /// \brief in animated code with pose tracks on this object: makes animateScene() pose the skeleton and write its
    /// links over the baked ones from first on, in the order skeleton::links has them.
    void animatePose(const std::vector<SkeletonBall>& balls, int object_id, std::size_t first, std::size_t stride);
@@ -519,6 +528,7 @@ private:
    std::string _animation_globals;    //!< the values animateScene() sets and the scene reads
    std::string _animate_tracks;       //!< animateScene(): the track values first
    std::string _animate_derived;      //!< then the matrices, scales and poses built from them
+   bool _ticks = false;          //!< animated code only: a train ticks through an escapement
    bool _follows_clock = false;       //!< animated code only: something turns with the time of day
    bool _animated_point_lists = false;
    bool _animated_lights = false;      //!< animated code: animateScene() calls animateLights()

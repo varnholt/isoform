@@ -20,6 +20,11 @@ namespace
 constexpr auto teeth_parameter = "teeth";
 constexpr auto module_parameter = "gear_module";
 constexpr auto thickness_parameter = "thickness";
+constexpr auto wheel_radius_parameter = "radius";        // of an escape wheel
+constexpr auto anchored_radius_parameter = "wheel_radius";  // of the wheel an anchor fits
+constexpr auto span_parameter = "span";
+constexpr auto clockwise_parameter = "clockwise";
+constexpr auto wind_parameter = "wind";
 constexpr float same_length = 1e-4f;   // millimetres; smaller corrections are rounding, not a change
 constexpr float same_degrees = 1e-3f;  // degrees
 constexpr float same_module = 1e-6f;
@@ -30,6 +35,8 @@ constexpr std::pair<DriveKind, const char*> drive_kind_names[] = {
    {DriveKind::Mesh, "mesh"},
    {DriveKind::Axle, "axle"},
    {DriveKind::Clock, "clock"},
+   {DriveKind::Escapement, "escapement"},
+   {DriveKind::Swing, "swing"},
 };
 
 /// \brief returns which value of the shape belongs to a parameter, or nothing when it has no such parameter.
@@ -50,6 +57,34 @@ std::optional<float> shapeLength(const SceneObject& object, const NodeLibrary& l
 {
    const auto index = valueIndex(object, library, name);
    return index ? std::optional(object.shape.values[*index].x) : std::nullopt;
+}
+
+/// \brief true for a shape an anchor can let through in ticks.
+bool isEscapeWheel(const SceneObject& object, const NodeLibrary& library)
+{
+   return valueIndex(object, library, teeth_parameter) && valueIndex(object, library, wheel_radius_parameter) &&
+          valueIndex(object, library, clockwise_parameter);
+}
+
+bool isAnchor(const SceneObject& object, const NodeLibrary& library)
+{
+   return valueIndex(object, library, teeth_parameter) && valueIndex(object, library, anchored_radius_parameter) &&
+          valueIndex(object, library, span_parameter) && valueIndex(object, library, clockwise_parameter);
+}
+
+int wholeValue(const SceneObject& object, const NodeLibrary& library, const char* name)
+{
+   return static_cast<int>(std::lround(shapeLength(object, library, name).value_or(0.0f)));
+}
+
+escapement::Size escapementSize(const SceneObject& wheel, const SceneObject& anchor, const NodeLibrary& library)
+{
+   constexpr int fewest_teeth = 8;
+   constexpr int smallest_span = 2;
+   const int teeth = std::max(wholeValue(wheel, library, teeth_parameter), fewest_teeth);
+   // the pallets have to stay on the wheel's upper half
+   const int span = std::clamp(wholeValue(anchor, library, span_parameter), smallest_span, std::max(teeth / 3, smallest_span));
+   return escapement::sizeOf(teeth, span);
 }
 
 /// \brief where an object stands in the world without its own turn.
@@ -75,6 +110,7 @@ Seat seatOf(const Scene& scene, const SceneObject& object)
 {
    Transform unturned = object.transform;
    unturned.turn_degrees = 0.0f;
+   unturned.tick_degrees = 0.0f;
    const glm::mat4 world = parentWorld(scene, object.id) * unturned.toParent();
    return {unitAxes(world), glm::vec3(world[3]), glm::length(glm::vec3(world[0]))};
 }
@@ -110,12 +146,14 @@ lawBehind(const geartrain::TurnLaw& driver_law, const SceneObject& driver, const
    const Drive& drive = driven.drive;
    // on an axle the angle is the one the object shows while the first wheel stands at 0, so hands can be set; where the
    // teeth of the wheels in between happened to fall in place does not turn it
-   geartrain::TurnLaw law{driver_law.root_id, driver_law.ratio, 0.0};
+   geartrain::TurnLaw law = driver_law;
+   law.offset_degrees = 0.0;
    if (const auto gears = gearPair(driver, driven, library); gears && (drive.kind == DriveKind::Mesh))
    {
       const double ratio = -static_cast<double>(gears->driver.teeth) / gears->driven.teeth;
       const double angle = drive.angle_degrees;
       law.ratio = ratio * driver_law.ratio;
+      law.swing_degrees = ratio * driver_law.swing_degrees;
       // where a tooth of the driver points at the driven gear, a gap of the driven gear has to look back at it
       law.offset_degrees = angle + half_turn - half_turn / gears->driven.teeth + ratio * (driver_law.offset_degrees - angle);
    }
@@ -123,8 +161,83 @@ lawBehind(const geartrain::TurnLaw& driver_law, const SceneObject& driver, const
    {
       law.ratio = -law.ratio;
       law.offset_degrees = -law.offset_degrees;
+      law.swing_degrees = -law.swing_degrees;
    }
    return law;
+}
+
+/// \brief which way a first wheel runs: 1 counterclockwise seen from the end of its axle, else -1.
+double directionOf(const Scene& scene, const SceneObject& first)
+{
+   if (first.drive.kind == DriveKind::Clock)
+   {
+      return first.drive.flipped ? 1.0 : -1.0;
+   }
+   const auto& tracks = scene.animation.tracks;
+   const auto track = std::ranges::find_if(
+      tracks, [&](const AnimationTrack& entry) { return (entry.object_id == first.id) && (entry.target == "turn") && !entry.keys.empty(); }
+   );
+   return ((track != tracks.end()) && (track->keys.back().value.x < track->keys.front().value.x)) ? -1.0 : 1.0;
+}
+
+/// \brief which way an escape wheel runs, seen from the end of its own axle.
+double wheelDirection(const Scene& scene, const geartrain::TurnLaw& wheel)
+{
+   return (wheel.ratio < 0.0) ? -directionOf(scene, *scene.find(wheel.root_id)) : directionOf(scene, *scene.find(wheel.root_id));
+}
+
+/// \brief returns the objects driven in one way.
+std::vector<const SceneObject*> drivenAs(const Scene& scene, DriveKind kind)
+{
+   std::vector<const SceneObject*> found;
+   const auto collect = [&](const auto& self, const SceneObject& object) -> void
+   {
+      if (object.drive.kind == kind)
+      {
+         found.push_back(&object);
+      }
+      std::ranges::for_each(object.children, [&](const SceneObject& child) { self(self, child); });
+   };
+   collect(collect, scene.root());
+   return found;
+}
+
+/// \brief the anchor on an escape wheel, or nothing.
+const SceneObject* anchorOn(const Scene& scene, const NodeLibrary& library, int wheel_id)
+{
+   const auto anchors = drivenAs(scene, DriveKind::Escapement);
+   const auto found = std::ranges::find_if(
+      anchors,
+      [&](const SceneObject* anchor)
+      { return (anchor->drive.driver_id == wheel_id) && geartrain::check(scene, library, anchor->id, anchor->drive).empty(); }
+   );
+   return (found != anchors.end()) ? *found : nullptr;
+}
+
+/// \brief how an escape wheel has to stand for its anchor to catch its teeth, or nothing for any other object.
+std::optional<double> anchoredOffset(const Scene& scene, const NodeLibrary& library, const SceneObject& wheel, const geartrain::TurnLaw& law)
+{
+   const SceneObject* anchor = anchorOn(scene, library, wheel.id);
+   if (anchor == nullptr)
+   {
+      return std::nullopt;
+   }
+   constexpr double up_degrees = 90.0;
+   const double from_anchor = escapementSize(wheel, *anchor, library).wheel_degrees - up_degrees;
+   return anchor->drive.angle_degrees + wheelDirection(scene, law) * from_anchor;
+}
+
+/// \brief the turn an object shows by its law.
+double shownTurn(const Scene& scene, const NodeLibrary& library, const geartrain::TurnLaw& law)
+{
+   const double first = scene.find(law.root_id)->transform.turn_degrees;
+   const auto ticking = geartrain::tickingOf(scene, library, law.root_id);
+   if (!ticking)
+   {
+      return law.offset_degrees + law.ratio * first;
+   }
+   return law.offset_degrees + law.ratio * (first + escapement::shiftDegrees(*ticking, first)) +
+          law.swing_degrees * escapement::swing(*ticking, first, law.snaps);
 }
 
 /// \brief puts a meshing gear back beside the driver when it was put above or below its teeth.
@@ -144,7 +257,7 @@ void readPlace(const Seat& driver, const Seat& driven, Drive& drive)
    drive.offset = glm::dot(away, driver.axes[2]);
    constexpr float facing_away = -0.5f;  // a gear that only leans is set upright, not turned over
    drive.flipped = glm::dot(driven.axes[2], driver.axes[2]) < facing_away;
-   const glm::vec3 direction = (drive.kind == DriveKind::Mesh) ? away : driven.axes[0];
+   const glm::vec3 direction = (drive.kind == DriveKind::Axle) ? driven.axes[0] : away;
    const glm::vec2 flat(glm::dot(direction, driver.axes[0]), glm::dot(direction, driver.axes[1]));
    if (glm::length(flat) > same_length)
    {
@@ -159,13 +272,16 @@ Seat drivenSeat(const Seat& driver, const Drive& drive, float centre_distance)
    Seat seat = driver;
    const float angle = glm::radians(drive.angle_degrees);
    seat.position += drive.offset * driver.axes[2];
-   if (drive.kind == DriveKind::Mesh)
+   if (drive.kind != DriveKind::Axle)
    {
       seat.position += centre_distance * (std::cos(angle) * driver.axes[0] + std::sin(angle) * driver.axes[1]);
    }
-   else
+   // an anchor looks down at its wheel, from wherever it sits
+   constexpr float up_degrees = 90.0f;
+   if (drive.kind != DriveKind::Mesh)
    {
-      seat.axes = seat.axes * rotationAbout({0.0f, 0.0f, 1.0f}, drive.angle_degrees);
+      const float turned = (drive.kind == DriveKind::Escapement) ? (drive.angle_degrees - up_degrees) : drive.angle_degrees;
+      seat.axes = seat.axes * rotationAbout({0.0f, 0.0f, 1.0f}, turned);
    }
    if (drive.flipped)
    {
@@ -193,14 +309,37 @@ bool turnWithTrain(const Scene& scene, const NodeLibrary& library, SceneObject& 
    {
       return false;
    }
-   const auto turn = static_cast<float>(law->offset_degrees + law->ratio * scene.find(law->root_id)->transform.turn_degrees);
+   auto turn = static_cast<float>(shownTurn(scene, library, *law));
+   if (geartrain::isWound(object, library))
+   {
+      object.shape.values[*valueIndex(object, library, wind_parameter)].x = turn;
+      turn = 0.0f;
+   }
    const bool changed = std::abs(object.transform.turn_degrees - turn) > same_degrees;
    object.transform.turn_degrees = turn;
    return changed;
 }
 
+/// \brief makes an anchor fit its wheel, and both run the way the train runs; returns whether anything changed.
+bool fitAnchor(const Scene& scene, const NodeLibrary& library, SceneObject& wheel, SceneObject& anchor, float wheel_radius)
+{
+   bool changed = false;
+   const auto fit = [&](SceneObject& object, const char* name, float wanted)
+   {
+      float& value = object.shape.values[*valueIndex(object, library, name)].x;
+      changed = changed || (std::abs(value - wanted) > same_length);
+      value = wanted;
+   };
+   const float clockwise = (wheelDirection(scene, geartrain::turnOf(scene, library, wheel.id)) < 0.0) ? 1.0f : 0.0f;
+   fit(wheel, clockwise_parameter, clockwise);
+   fit(anchor, clockwise_parameter, clockwise);
+   fit(anchor, teeth_parameter, *shapeLength(wheel, library, teeth_parameter));
+   fit(anchor, anchored_radius_parameter, wheel_radius);
+   return changed;
+}
+
 /// \brief moves and turns one driven object to its driver, which must be settled already.
-bool place(Scene& scene, const NodeLibrary& library, const SceneObject& driver, SceneObject& driven)
+bool place(Scene& scene, const NodeLibrary& library, SceneObject& driver, SceneObject& driven)
 {
    Drive& drive = driven.drive;
    const Seat driver_seat = seatOf(scene, driver);
@@ -211,11 +350,12 @@ bool place(Scene& scene, const NodeLibrary& library, const SceneObject& driver, 
       readPlace(driver_seat, current, drive);
       const auto driver_thickness = shapeLength(driver, library, thickness_parameter);
       const auto driven_thickness = shapeLength(driven, library, thickness_parameter);
-      if ((drive.kind == DriveKind::Mesh) && driver_thickness && driven_thickness)
+      if ((drive.kind != DriveKind::Axle) && driver_thickness && driven_thickness)
       {
          keepTeethTogether(*driver_thickness * driver_seat.scale, *driven_thickness * current.scale, drive);
       }
    }
+   drive.flipped = drive.flipped && (drive.kind != DriveKind::Escapement);  // its pallets only fit one way round
    bool changed = !(drive == before);
 
    float centre_distance = 0.0f;
@@ -226,6 +366,13 @@ bool place(Scene& scene, const NodeLibrary& library, const SceneObject& driver, 
       const float own_module = world_module / current.scale;
       changed = changed || (std::abs(gears->driven.module - own_module) > same_module * own_module);
       driven.shape.values[*valueIndex(driven, library, module_parameter)].x = own_module;
+   }
+
+   if (drive.kind == DriveKind::Escapement)
+   {
+      const float radius = *shapeLength(driver, library, wheel_radius_parameter) * driver_seat.scale;
+      changed = fitAnchor(scene, library, driver, driven, radius / current.scale) || changed;
+      centre_distance = radius * static_cast<float>(escapementSize(driver, driven, library).distance);
    }
 
    const Seat seat = drivenSeat(driver_seat, drive, centre_distance);
@@ -299,16 +446,35 @@ double clockTurn(const Drive& drive, double seconds)
    return drive.flipped ? (full_turn * turns) : (-full_turn * turns);
 }
 
+/// \brief makes the first wheels of trains with an escapement tick, and all other free objects stand as they are turned.
+void tickFirstWheels(const Scene& scene, const NodeLibrary& library, SceneObject& object)
+{
+   if (!hasDriver(object.drive))
+   {
+      const auto ticking = (object.id != 0) ? geartrain::tickingOf(scene, library, object.id) : std::nullopt;
+      const double turn = object.transform.turn_degrees;
+      object.transform.tick_degrees =
+         ticking ? static_cast<float>(geartrain::turnOf(scene, library, object.id).offset_degrees + escapement::shiftDegrees(*ticking, turn)) : 0.0f;
+   }
+   std::ranges::for_each(object.children, [&](SceneObject& child) { tickFirstWheels(scene, library, child); });
+}
+
 /// \brief turns every driven object as its driver stands now and leaves its place alone.
 void turnDriven(Scene& scene, const NodeLibrary& library)
 {
+   tickFirstWheels(scene, library, scene.root());
    inDriveOrder(scene, [&](SceneObject&, SceneObject& driven) { turnWithTrain(scene, library, driven); }, [](SceneObject&) {});
 }
 }  // namespace
 
 bool hasDriver(const Drive& drive)
 {
-   return (drive.kind == DriveKind::Mesh) || (drive.kind == DriveKind::Axle);
+   return (drive.kind != DriveKind::None) && (drive.kind != DriveKind::Clock);
+}
+
+bool isPlacedByDriver(const Drive& drive)
+{
+   return hasDriver(drive) && (drive.kind != DriveKind::Swing);
 }
 
 const char* driveKindName(DriveKind kind)
@@ -361,6 +527,14 @@ std::string check(const Scene& scene, const NodeLibrary& library, int id, const 
    if ((drive.kind == DriveKind::Mesh) && !gearPair(*driver, *driven, library))
    {
       return "teeth can only run in teeth: both objects must be gears";
+   }
+   if ((drive.kind == DriveKind::Escapement) && (!isEscapeWheel(*driver, library) || !isAnchor(*driven, library)))
+   {
+      return "an escapement needs an Escape Anchor on an Escape Wheel";
+   }
+   if ((drive.kind == DriveKind::Swing) && (driver->drive.kind != DriveKind::Escapement))
+   {
+      return "only an Escape Anchor that sits on its wheel can swing something";
    }
    std::vector<int> chain{id};
    for (int above = drive.driver_id; above != 0;)
@@ -438,6 +612,14 @@ std::string describe(const Scene& scene, const NodeLibrary& library, int id)
    {
       return "turns with " + driver.name;
    }
+   if (driven->drive.kind == DriveKind::Escapement)
+   {
+      return "lets " + driver.name + " on by half a tooth a tick";
+   }
+   if (driven->drive.kind == DriveKind::Swing)
+   {
+      return "swings with the ticks of " + driver.name;
+   }
    const auto gears = gearPair(driver, *driven, library);
    const double ratio = static_cast<double>(gears->driver.teeth) / gears->driven.teeth;
    char speed[64];
@@ -469,9 +651,15 @@ bool settle(Scene& scene, const NodeLibrary& library)
          drop(driven);
          return;
       }
-      changed = place(scene, library, driver, driven) || changed;
+      changed = (isPlacedByDriver(driven.drive) ? place(scene, library, driver, driven) : turnWithTrain(scene, library, driven)) || changed;
    };
+   tickFirstWheels(scene, library, scene.root());
    inDriveOrder(scene, settle_one, drop);
+   if (!drivenAs(scene, DriveKind::Escapement).empty())
+   {
+      // where an anchor went decides how its wheel stands, so what comes before the anchor is turned again
+      turnDriven(scene, library);
+   }
    return changed;
 }
 
@@ -532,7 +720,59 @@ std::optional<TurnLaw> turnLaw(const Scene& scene, const NodeLibrary& library, i
       return std::nullopt;
    }
    const SceneObject& driver = *scene.find(driven->drive.driver_id);
-   const TurnLaw driver_law = turnLaw(scene, library, driver.id).value_or(TurnLaw{driver.id, 1.0, 0.0});
-   return lawBehind(driver_law, driver, *driven, library);
+   const TurnLaw driver_law = turnOf(scene, library, driver.id);
+   if (driven->drive.kind == DriveKind::Escapement)
+   {
+      const double swing = escapementSize(driver, *driven, library).swing_degrees * wheelDirection(scene, driver_law);
+      const auto swung = drivenAs(scene, DriveKind::Swing);
+      const bool snaps = std::ranges::any_of(swung, [id](const SceneObject* object) { return object->drive.driver_id == id; });
+      return TurnLaw{driver_law.root_id, 0.0, 0.0, swing, snaps};
+   }
+   if (driven->drive.kind == DriveKind::Swing)
+   {
+      const double swing = driven->drive.flipped ? -driven->drive.swing_degrees : driven->drive.swing_degrees;
+      return TurnLaw{driver_law.root_id, 0.0, 0.0, swing, false};
+   }
+   TurnLaw law = lawBehind(driver_law, driver, *driven, library);
+   if (const auto anchored = anchoredOffset(scene, library, *driven, law))
+   {
+      law.offset_degrees = *anchored;
+   }
+   return law;
+}
+
+TurnLaw turnOf(const Scene& scene, const NodeLibrary& library, int id)
+{
+   TurnLaw law{id};
+   if (const auto driven = turnLaw(scene, library, id))
+   {
+      law = *driven;
+   }
+   else if (const SceneObject* object = scene.find(id); object != nullptr)
+   {
+      law.offset_degrees = anchoredOffset(scene, library, *object, law).value_or(0.0);
+   }
+   return law;
+}
+
+std::optional<escapement::Ticking> tickingOf(const Scene& scene, const NodeLibrary& library, int root_id)
+{
+   for (const SceneObject* anchor : drivenAs(scene, DriveKind::Escapement))
+   {
+      const auto law = turnLaw(scene, library, anchor->id);
+      if (!law || (law->root_id != root_id))
+      {
+         continue;
+      }
+      const TurnLaw wheel = turnOf(scene, library, anchor->drive.driver_id);
+      const double half_tooth = half_turn / wholeValue(*scene.find(anchor->drive.driver_id), library, teeth_parameter);
+      return escapement::Ticking{wheelDirection(scene, wheel) * half_tooth / wheel.ratio, law->snaps};
+   }
+   return std::nullopt;
+}
+
+bool isWound(const SceneObject& object, const NodeLibrary& library)
+{
+   return hasDriver(object.drive) && valueIndex(object, library, wind_parameter);
 }
 }  // namespace geartrain

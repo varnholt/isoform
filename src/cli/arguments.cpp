@@ -152,13 +152,15 @@ const char* const usage_text = R"(usage:
     material.<layer>.mask.<parameter>, light.color, light.intensity, light.range, light.hotspot, light.falloff (spot
     angles in degrees), light.softness, pose.<ball> (a Skeleton ball's rotation, which turns the balls hanging from it). A value is one number or x,y,z, e.g. --key 0:0,0,0 --key 2:0,0,40; a colour may be --key 1:#ff8800. --clear removes
     the part's keys first (only the target's when one is given).
-  isoform_cli drive <scene> --part <id> --by <id> [--as mesh|axle] [--angle <deg>] [--offset <mm>] [--flip] [--out <scene>]
+  isoform_cli drive <scene> --part <id> --by <id> [--as mesh|axle|escapement|swing] [--swing <deg>] [--angle <deg>] [--offset <mm>] [--flip] [--out <scene>]
       [--json]; or drive <scene> --part <id> --clock <seconds per turn> [--ticks <per second>] [--flip]; or ... --free
     Lets one object turn another. mesh puts a gear's teeth into the driver's teeth: right distance, same module, ratio by
     the tooth counts, --angle round the driver. axle fixes anything (a gear, a hand, a group) to the driver's axle;
     --angle is where it points while the first wheel is at turn 0. The
     relation stays in the scene, so changing a tooth count moves and turns the whole train. Without --angle or --offset
     the part goes to the nearest place from where it stands. Animate it with key --target turn on the first wheel.
+    escapement sets an escape_anchor on an escape_wheel: the wheel and its whole train then run in ticks. swing makes a
+    balance_wheel or anything else swing with the ticks of an anchor, --swing degrees to each side, where it stands.
     --clock lets the time of day turn the part, as it is modelled at midnight: 43200 for an hour hand, 3600 for a minute
     hand, 60 for a seconds hand. The Shadertoy export then shows the viewer's time, pictures the time set with
     key --time-of-day or render --time-of-day h:m:s (or now).
@@ -745,7 +747,7 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
             ((argument == "--angle") ? arguments.drive.angle_degrees : arguments.drive.offset) = numbers->front();
          }
       }
-      else if ((arguments.command == "drive") && has_value && ((argument == "--clock") || (argument == "--ticks")))
+      else if ((arguments.command == "drive") && has_value && ((argument == "--clock") || (argument == "--ticks") || (argument == "--swing")))
       {
          const auto numbers = numberList(argv[++i]);
          if (!numbers || (numbers->size() != 1) || (numbers->front() < 0.0f))
@@ -755,6 +757,10 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
          if (argument == "--clock")
          {
             arguments.drive.clock_seconds = numbers->front();
+         }
+         else if (argument == "--swing")
+         {
+            arguments.drive.swing_degrees = numbers->front();
          }
          else
          {

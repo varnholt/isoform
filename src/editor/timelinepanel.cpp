@@ -340,7 +340,7 @@ private:
       std::vector<std::pair<std::string, glm::vec3>> keys;
       std::vector<std::pair<std::string, glm::vec3>> starts;  // a new track starts with the value before the change
       const bool driven = (object.drive.kind != DriveKind::None);
-      const bool has_driver = hasDriver(object.drive);
+      const bool has_driver = isPlacedByDriver(object.drive);
       const auto comes_from_driver = [&](const std::string& target)
       { return (driven && (target == "turn")) || (has_driver && ((target == "position") || (target == "rotation"))); };
       for (const auto& target : animation::targetsOf(object, context.library))

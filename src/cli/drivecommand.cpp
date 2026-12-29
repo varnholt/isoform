@@ -36,7 +36,8 @@ int runDrive(const Arguments& arguments, const NodeLibrary& library)
    if (request.by > 0)
    {
       drive = {request.kind, request.by};
-      drive.placed_by_hand = true;
+      drive.placed_by_hand = isPlacedByDriver(drive);
+      drive.swing_degrees = request.swing_degrees.value_or(drive.swing_degrees);
    }
    auto problem = geartrain::connect(scene, library, part, drive);
    if (problem.empty() && (request.by > 0))

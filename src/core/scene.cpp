@@ -193,9 +193,9 @@ glm::mat4 Transform::toParent() const
    matrix = glm::rotate(matrix, glm::radians(rotation_degrees.z), z_axis);
    matrix = glm::rotate(matrix, glm::radians(rotation_degrees.y), y_axis);
    matrix = glm::rotate(matrix, glm::radians(rotation_degrees.x), x_axis);
-   if (turn_degrees != 0.0f)
+   if (const float turn = turn_degrees + tick_degrees; turn != 0.0f)
    {
-      matrix = glm::rotate(matrix, glm::radians(turn_degrees), z_axis);
+      matrix = glm::rotate(matrix, glm::radians(turn), z_axis);
    }
    return glm::scale(matrix, scale);
 }

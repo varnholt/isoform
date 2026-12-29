@@ -627,7 +627,7 @@ void ModifyPanel::drawTransform(EditorContext& context, SceneObject& object)
    rotation.step = stepSize(ParameterUnit::Angle, -FLT_MAX, FLT_MAX, 0.0f, widgets::stepSnap());
    changed = widgets::numberValue("##rotation", &transform.rotation_degrees.x, 3, rotation) || changed;
    widgets::tooltip("Rotation in degrees, applied around X, then Y, then Z");
-   const bool placed_by_driver = hasDriver(object.drive);
+   const bool placed_by_driver = isPlacedByDriver(object.drive);
    object.drive.placed_by_hand = object.drive.placed_by_hand || (changed && placed_by_driver);
    if (object.drive.kind == DriveKind::None)
    {

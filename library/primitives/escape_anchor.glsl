@@ -13,7 +13,7 @@
 // The part that lets an escape wheel through one half tooth at a time. Pick Turned by: the escape wheel, and it moves to
 // the right distance, takes the wheel's teeth and radius, and rocks while the wheel ticks. The wheel lies towards -Y. The
 // lever points up and can push a balance wheel; for a pendulum clock hang a rod on its axle instead.
-// escapementSize in src/core/geartrain.cpp has the same proportions.
+// src/core/escapement.cpp has the same proportions.
 
 // a pallet: a band round the pivot that ends in a slanted face; side 1 is right of the pivot, back is towards the arm
 float escape_anchor_pallet(vec2 p, float side, float middle, float reach, float pitch)
