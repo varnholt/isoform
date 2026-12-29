@@ -170,9 +170,9 @@ int main(int argc, char** argv)
       arguments && ((arguments->command == "render") || (arguments->command == "export") || (arguments->command == "validate") ||
                     (arguments->command == "sculpt") || (arguments->command == "auto-skeleton") || (arguments->command == "key") ||
                     (arguments->command == "surface-map") || (arguments->command == "decal") || (arguments->command == "sky") ||
-                    (arguments->command == "drive") ||
-                    (arguments->command == "shadertoy") || (arguments->command == "retopology") || (arguments->command == "export-asset") ||
-                    (arguments->command == "print-check") || (arguments->command == "repeat-along") || (arguments->command == "undo"));
+                    (arguments->command == "drive") || (arguments->command == "shadertoy") || (arguments->command == "retopology") ||
+                    (arguments->command == "export-asset") || (arguments->command == "print-check") ||
+                    (arguments->command == "repeat-along") || (arguments->command == "undo"));
    if (!arguments || (needs_scene && arguments->scene.empty()))
    {
       std::fprintf(stderr, "%s", usage_text);

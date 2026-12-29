@@ -27,7 +27,13 @@ struct Candidate
 };
 
 /// \brief collects what can drive the object: gears for a gear, and anything whose axle it can sit on.
-void collectCandidates(const Scene& scene, const NodeLibrary& library, const SceneObject& driven, const SceneObject& parent, std::vector<Candidate>& found)
+void collectCandidates(
+   const Scene& scene,
+   const NodeLibrary& library,
+   const SceneObject& driven,
+   const SceneObject& parent,
+   std::vector<Candidate>& found
+)
 {
    for (const SceneObject& object : parent.children)
    {
@@ -51,7 +57,9 @@ std::vector<Candidate> candidatesFor(const Scene& scene, const NodeLibrary& libr
 {
    std::vector<Candidate> found;
    collectCandidates(scene, library, driven, scene.root(), found);
-   std::ranges::stable_partition(found, [&](const Candidate& entry) { return geartrain::gearSize(*scene.find(entry.id), library).has_value(); });
+   std::ranges::stable_partition(
+      found, [&](const Candidate& entry) { return geartrain::gearSize(*scene.find(entry.id), library).has_value(); }
+   );
    return found;
 }
 

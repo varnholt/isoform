@@ -5,6 +5,12 @@
 ### Features
 
 - Extrude has a Bevel that cuts both rims at 45 degrees, as on machined parts.
+- Gears that run: "Turned by" in the Modify panel ties a gear to another one, teeth in teeth, or anything to a wheel's
+  axle. Distance, module, ratio and tooth position follow by themselves, also after a tooth count changes. Turn the first
+  wheel by hand or in the timeline and the whole train turns, in films and in the Shadertoy export too. Also
+  `isoform_cli drive` and the `connect_gears` agent tool.
+- Every object has a Turn about its own axis, which can be animated.
+- Spur gears have a Backlash setting, and gears with fewer than 18 teeth are undercut, so they run in big gears.
 - Sky and sun for outdoor scenes: sun direction and height, brightness, haze and clouds, in the Modify panel while
   nothing is selected. The sky lights the live view and path traced pictures, with sharp sun shadows and real glints on
   water and metal. Also `isoform_cli sky` and the `set_sky` agent tool. Off by default.

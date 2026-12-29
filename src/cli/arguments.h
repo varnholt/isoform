@@ -5,8 +5,8 @@
 #include "cli/curvetubecommand.h"
 #include "cli/partscommand.h"
 #include "cli/repeatcommand.h"
-#include "core/geartrain.h"
 #include "cli/shadowboxcommand.h"
+#include "core/geartrain.h"
 #include "core/printcheck.h"
 #include "gpu/retopologyrun.h"
 

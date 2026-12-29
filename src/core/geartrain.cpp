@@ -101,7 +101,8 @@ std::optional<GearPair> gearPair(const SceneObject& driver, const SceneObject& d
 }
 
 /// \brief how a driven object turns, from how its driver turns.
-geartrain::TurnLaw lawBehind(const geartrain::TurnLaw& driver_law, const SceneObject& driver, const SceneObject& driven, const NodeLibrary& library)
+geartrain::TurnLaw
+lawBehind(const geartrain::TurnLaw& driver_law, const SceneObject& driver, const SceneObject& driven, const NodeLibrary& library)
 {
    const Drive& drive = driven.drive;
    // on an axle the angle is the one the object shows while the first wheel stands at 0, so hands can be set; where the
@@ -260,7 +261,8 @@ void inDriveOrder(Scene& scene, const Visit& visit, const Orphan& orphan)
    collectDriven(scene.root(), waiting);
    while (!waiting.empty())
    {
-      const auto is_waiting = [&](int id) { return std::ranges::any_of(waiting, [id](const SceneObject* entry) { return entry->id == id; }); };
+      const auto is_waiting = [&](int id)
+      { return std::ranges::any_of(waiting, [id](const SceneObject* entry) { return entry->id == id; }); };
       const auto next = std::ranges::find_if(waiting, [&](const SceneObject* entry) { return !is_waiting(entry->drive.driver_id); });
       if (next == waiting.end())
       {
@@ -408,7 +410,9 @@ std::string describe(const Scene& scene, const NodeLibrary& library, int id)
    }
    else
    {
-      std::snprintf(speed, sizeof(speed), "%.4g times %s ", (ratio > 1.0) ? ratio : (1.0 / ratio), (ratio > 1.0) ? "faster than" : "slower than");
+      std::snprintf(
+         speed, sizeof(speed), "%.4g times %s ", (ratio > 1.0) ? ratio : (1.0 / ratio), (ratio > 1.0) ? "faster than" : "slower than"
+      );
    }
    return "turns " + std::string(speed) + driver.name + ", the other way";
 }
@@ -436,11 +440,7 @@ bool settle(Scene& scene, const NodeLibrary& library)
 
 void turnDriven(Scene& scene, const NodeLibrary& library)
 {
-   inDriveOrder(
-      scene,
-      [&](SceneObject&, SceneObject& driven) { turnWithTrain(scene, library, driven); },
-      [](SceneObject&) {}
-   );
+   inDriveOrder(scene, [&](SceneObject&, SceneObject& driven) { turnWithTrain(scene, library, driven); }, [](SceneObject&) {});
 }
 
 std::vector<int> turnedByOthers(const Scene& scene)

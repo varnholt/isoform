@@ -181,6 +181,12 @@ Transforms, shape and material values, lights and Skeleton poses can be keyed, a
 
 ![The exported Shadertoy at 0, 0.5 and 1 second](docs/images/animation_demo.png)
 
+**Gears and clockwork.** Select a gear and press Add gear beside it, or pick a driver under Gears and axles in the
+Modify panel: the teeth run in each other at the right distance and ratio. Anything can sit on a wheel's axle, such as a
+second gear, an arm or a clock hand. Turn once keys the first wheel, and the rest of the train follows, in films and in the
+Shadertoy export too. Change a tooth count and the train moves back into mesh. To move a running train, group it and move
+the group.
+
 **For agents.** Almost every feature is also an `isoform_cli` command and a tool of the MCP server in
 [tools/mcp](tools/mcp/README.md).
 

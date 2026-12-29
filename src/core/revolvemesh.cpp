@@ -201,8 +201,7 @@ std::expected<PolygonMesh, std::string> boredPlate(const SceneObject& group, int
    auto plain = [](const SceneObject& o)
    {
       return o.visible && o.kind == SceneObject::Kind::Shape && o.modifiers.empty() && o.transform.rotation_degrees == glm::vec3(0) &&
-             o.transform.turn_degrees == 0.0f &&
-             o.transform.scale == glm::vec3(1);
+             o.transform.turn_degrees == 0.0f && o.transform.scale == glm::vec3(1);
    };
    if (!plain(base) || !plain(cut) || cut.operation.type_id != "subtract" || base.shape.type_id != "box" ||
        cut.shape.type_id != "cylinder" || base.shape.values.size() < 3 || cut.shape.values.size() < 2)
