@@ -4,6 +4,8 @@
 
 ### Features
 
+- Rock from any shape: Broken Faces, Rock Layers, Rock Cracks and Weathered Pits are modifiers that only take material
+  away and can be stacked; one size sets each of them, from pebbles to cliffs. The Rock Bands mask colours the layers.
 - Extrude has a Bevel that cuts both rims at 45 degrees, as on machined parts.
 - Sky and sun for outdoor scenes: sun direction and height, brightness, haze and clouds, in the Modify panel while
   nothing is selected. The sky lights the live view and path traced pictures, with sharp sun shadows and real glints on

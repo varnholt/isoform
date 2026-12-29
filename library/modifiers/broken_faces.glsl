@@ -2,10 +2,10 @@
 // @name Broken Faces
 // @category Rock
 // @icon broken_faces
-// @param size float length 24 min=0.1 label="Face size"
-// @param depth float scalar 0.3 min=0 max=0.6 label="Depth"
-// @param flatten float scalar 0.35 min=0 max=1 label="Flatten curves"
-// @param chips float scalar 0.35 min=0 max=1 label="Small chips"
+// @param size float length 30 min=0.1 label="Face size"
+// @param depth float scalar 0.14 min=0 max=0.6 label="Depth"
+// @param flatten float scalar 0.2 min=0 max=1 label="Flatten curves"
+// @param chips float scalar 0.15 min=0 max=1 label="Small chips"
 // @param wear float scalar 0 min=0 max=1 label="Worn edges"
 // @param seed float count 0 min=0 max=9999 label="Seed"
 
@@ -26,7 +26,7 @@ float brokenFacesCut(vec3 p, float flatten, float wear, float seed)
    return height + flatten * 0.5 * a.y;
 }
 
-float adjust(float d, vec3 p)
+float carve(float d, vec3 p, inout float steepness)
 {
    const float chip_size = 0.33;
    const float slope = rock_facets_slope / 0.6;
@@ -37,14 +37,9 @@ float adjust(float d, vec3 p)
    {
       return d;
    }
-   if (d < -deepest)
-   {
-      return d + deepest;
-   }
    vec3 q = p / size;
    float cut = depth * brokenFacesCut(q, hollow, wear, seed);
    cut += chips * depth * chip_size * brokenFacesCut(q / chip_size, 0.0, wear, seed + 83.0);
-   float steepest = 1.0 + depth * slope * (1.0 + chips) + 1.3 * flatten;
-   // nothing is added, so the plain distance is always a safe step as well
-   return max(d, (d + size * cut) / steepest);
+   steepness += depth * slope * (1.0 + chips) + 1.3 * flatten;
+   return d + size * cut;
 }

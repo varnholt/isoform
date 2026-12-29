@@ -2,8 +2,8 @@
 // @name Weathered Pits
 // @category Rock
 // @icon weathered_pits
-// @param size float length 6 min=0.02 label="Largest pit"
-// @param amount float scalar 0.45 min=0 max=1 label="Amount"
+// @param size float length 8 min=0.02 label="Largest pit"
+// @param amount float scalar 0.6 min=0 max=1 label="Amount"
 // @param depth float scalar 0.4 min=0.02 max=1 label="Depth"
 // @param patches float scalar 0.7 min=0 max=1 label="In patches"
 // @param grain float scalar 0.4 min=0 max=1 label="Grain"
@@ -39,7 +39,7 @@ float weatheredPitsCut(vec3 p, float chance, float in_patches, float patch_scale
    return cut;
 }
 
-float adjust(float d, vec3 p)
+float carve(float d, vec3 p, inout float steepness)
 {
    const float small = 0.37;
    float cell_size = size / 0.8;
@@ -52,7 +52,7 @@ float adjust(float d, vec3 p)
    }
    if (d < -reach)
    {
-      return d + reach;
+      return d;
    }
    vec3 q = p / cell_size;
    // pits are not round: the space they lie in is bent
@@ -63,7 +63,7 @@ float adjust(float d, vec3 p)
    float ground = d + rough * grains;
    float carved = rockSmoothMax(ground, min(pits, d + deepest), 0.05 * size);
    float bent_slope = 1.0 + 0.12 * rock_noise_slope * 2.3 * 1.7;
-   float ground_slope = 1.0 + 0.5 * rough * rock_noise_slope * 16.0 / cell_size;
-   // nothing is added, so the plain distance is always a safe step as well
-   return max(d, carved / max(bent_slope, ground_slope));
+   float ground_slope = steepness + 0.5 * rough * rock_noise_slope * 16.0 / cell_size;
+   steepness = max(bent_slope, ground_slope);
+   return carved;
 }

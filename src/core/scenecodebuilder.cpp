@@ -71,7 +71,7 @@ EntryNames entryNamesFor(NodeKind kind)
          return {"prim", {"sdf", "lamp", "lampArea", "coordinates"}};
       case NodeKind::Modifier:
          // the lift is renamed per object, since each one calls its own profile
-         return {"mod", {"warp", "adjust", "warp2d", "adjust2d", "near", "coordinates"}};
+         return {"mod", {"warp", "adjust", "carve", "warp2d", "adjust2d", "near", "coordinates"}};
       case NodeKind::Operation:
          return {"op", {"combine", "weight"}};
       case NodeKind::Profile:
@@ -959,8 +959,23 @@ std::string SceneCodeBuilder::adjustChain(
 ) const
 {
    std::string statements;
-   for (auto i = 0u; i < calls.size(); ++i)
+   const auto carves = [&](std::size_t i) { return (std::string(adjust) == "adjust") && (i < calls.size()) && calls[i].type->carves; };
+   for (std::size_t i = 0; i < calls.size(); ++i)
    {
+      if (carves(i))
+      {
+         // Neighbouring cuts work on the distance as it is, so each one goes as deep as it says. It is made safe once,
+         // after the last of them; as nothing is added, the distance before the cuts stays a safe step.
+         statements += "   {\n      float uncut = " + target + ";\n      float steepness = 1.0;\n";
+         for (; carves(i); ++i)
+         {
+            statements += "      " + target + " = " + entryFunctionName(*calls[i].type, "carve") + "(" + target + ", " + levels[i + 1] +
+                          ", steepness" + calls[i].arguments + ");\n";
+         }
+         --i;
+         statements += "      " + target + " = max(uncut, " + target + " / steepness);\n   }\n";
+         continue;
+      }
       const auto adjusts = (std::string(adjust) == "adjust") ? calls[i].type->has_adjust : calls[i].type->has_adjust2d;
       if (adjusts && calls[i].type->reads_pattern)
       {

@@ -3,7 +3,7 @@
 // @category Rock
 // @icon rock_cracks
 // @param spacing float length 28 min=0.1 label="Spacing"
-// @param width float scalar 0.05 min=0 max=0.3 label="Width"
+// @param width float scalar 0.035 min=0 max=0.3 label="Width"
 // @param depth float scalar 0.35 min=0.01 max=1 label="Depth"
 // @param amount float scalar 0.55 min=0 max=1 label="Amount"
 // @param unevenness float scalar 0.6 min=0 max=1 label="Unevenness"
@@ -43,7 +43,7 @@ float rockCracksBorder(vec3 p, float seed)
    return border;
 }
 
-float adjust(float d, vec3 p)
+float carve(float d, vec3 p, inout float steepness)
 {
    float reach = depth * spacing;
    if ((d > width * spacing) || (width <= 0.0))
@@ -52,7 +52,7 @@ float adjust(float d, vec3 p)
    }
    if (d < -reach)
    {
-      return max(d, min(d + reach, 0.0));
+      return d;
    }
    vec3 q = p / spacing;
    // cracks wander and are never quite straight
@@ -65,9 +65,7 @@ float adjust(float d, vec3 p)
    float open = min(1.4 * (2.0 * amount - 1.0) + 0.6 + 1.2 * rockNoise(1.3 * q, seed + 7.0), 1.0);
    float crack = width * (open + min(d, 0.0) / reach) - border;
    float border_slope = 1.0 + 0.12 * unevenness * rock_noise_slope * 1.7 * (2.0 + 0.35 * 7.0);
-   float steepest = border_slope + width * (1.2 * 1.3 * rock_noise_slope + 1.0 / depth);
+   steepness = max(steepness, border_slope + width * (1.2 * 1.3 * rock_noise_slope + steepness / depth));
    // the lip of a crack is slightly worn
-   float carved = rockSmoothMax(d, spacing * crack, 0.5 * width * spacing);
-   // nothing is added, so the plain distance is always a safe step as well
-   return max(d, carved / steepest);
+   return rockSmoothMax(d, spacing * crack, 0.3 * width * spacing);
 }

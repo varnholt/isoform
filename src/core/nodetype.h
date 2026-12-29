@@ -107,6 +107,7 @@ struct NodeType
                                 //!< float lampArea(vec3 p, vec3 point) returns the area lamp() gives for that point
    bool has_warp = false;       //!< modifier changes the point before evaluation
    bool has_adjust = false;     //!< modifier changes the distance after evaluation
+   bool carves = false;         //!< modifier only takes material away: float carve(float d, vec3 p, inout float steepness)
    bool has_combine = false;    //!< operation entry point found
    bool has_weight = false;     //!< operation tells how much of b's material shows
    bool has_sdf2d = false;      //!< profile entry point found

@@ -147,6 +147,11 @@ where it looks wrong, the Fix surface tool lets you drag it straight on the mode
 
 ![Full shading, the red clay MatCap, and white clay tinted with the materials](docs/images/toy_plane_matcap.png)
 
+**Rock.** Four modifiers turn any shape into stone: Broken Faces splits it into flat faces with sharp edges, Rock Layers
+into tilted, uneven layers with broken blocks, Rock Cracks and Weathered Pits do what their names say. Put them on in that
+order and set each one's size; the other values are parts of that size. A material layer with the Rock Bands mask and
+the same values as Rock Layers colours the layers.
+
 **Surface noise.** The Surface Noise modifier moves a surface by up to eight octaves of 3D noise, for skin or stone.
 
 ![A sphere covered in dense, rocky gradient noise](docs/images/surface_noise.png)
