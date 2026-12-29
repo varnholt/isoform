@@ -37,6 +37,7 @@ constexpr auto standard_category = "Standard Primitives";  // the shapes every v
 // with COST_VIEW defined, map() counts its evaluations per pixel for the viewport's cost view
 constexpr auto cost_count = "#ifdef COST_VIEW\n   cost_calls[cost_stage]++;\n#endif\n";
 constexpr auto lift_entry = "lift";
+constexpr auto coordinates_entry = "coordinates";
 // names the code gives a scene's sculpt volumes, their paint and its image layers (see volumeSampler and the image layers)
 constexpr std::array<const char*, 3> per_scene_names{"volume_", "colors_", "layer_image_"};
 
@@ -320,7 +321,8 @@ bool SceneCodeBuilder::readsSurfaceCoordinates(const SceneObject& object, bool w
    const auto layer_reads = [&](const MaterialLayer& layer)
    {
       const bool decal = layer.image.bytes && (layer.image.projection == image_projection_surface);
-      return layer.look.enabled && (decal || reads(layer.look) || reads(layer.mask) || (!layer.bump.empty() && reads(layer.bump.pattern)));
+      const bool along_surface = layer.space == MaterialSpace::AlongSurface;
+      return layer.look.enabled && (decal || along_surface || reads(layer.look) || reads(layer.mask) || (!layer.bump.empty() && reads(layer.bump.pattern)));
    };
    const auto modifier_reads = [&](const NodeInstance& modifier)
    { return std::any_of(modifier.pattern.begin(), modifier.pattern.end(), reads); };
@@ -577,13 +579,17 @@ std::string SceneCodeBuilder::renamedCode(const NodeType& type) const
    }
    if (type.has_lift)
    {
-      // the lift is written per object with its profile call filled in; see liftFunction
-      if (const auto span = functionSpan(code, "float", lift_entry))
+      // entries that call the profile are written per object with that call filled in; see profileEntryFunction
+      for (const auto& [result, entry] : {std::pair("float", lift_entry), std::pair("SurfaceCoordinates", coordinates_entry)})
       {
-         code.erase(span->first, span->second - span->first);
+         if (const auto span = functionSpan(code, result, entry))
+         {
+            code.erase(span->first, span->second - span->first);
+         }
       }
    }
-   if ((type.kind == NodeKind::Modifier) && type.has_coordinates && !type.has_warp && !type.has_adjust && !_uses_coordinates)
+   if ((type.kind == NodeKind::Modifier) && type.has_coordinates && !type.has_warp && !type.has_adjust && !type.has_lift &&
+       !_uses_coordinates)
    {
       // a Surface Map in a scene that reads no coordinates changes nothing, and its code needs their helpers
       return {};
@@ -607,17 +613,23 @@ std::string SceneCodeBuilder::renamedCode(const NodeType& type) const
    return code;
 }
 
-std::string SceneCodeBuilder::liftFunction(const NodeType& type, const std::string& name, const std::string& profile_name) const
+std::string SceneCodeBuilder::profileEntryFunction(
+   const NodeType& type,
+   const char* result,
+   const char* entry,
+   const std::string& name,
+   const std::string& profile_name
+) const
 {
-   const auto span = functionSpan(type.code, "float", lift_entry);
+   const auto span = functionSpan(type.code, result, entry);
    if (!span)
    {
       return {};
    }
-   // the lift passes on b, where the object's values start (see slotIndex), to its profile
+   // the entry passes on b, where the values its profile reads start (see slotIndex)
    const auto parameters = parameterList(type);
    const auto code = renameDefinition(
-      type.code.substr(span->first, span->second - span->first), lift_entry, name, parameters.empty() ? "int b" : parameters + ", int b"
+      type.code.substr(span->first, span->second - span->first), entry, name, parameters.empty() ? "int b" : parameters + ", int b"
    );
    return std::regex_replace(code, std::regex(std::string("\\b") + profile_function + "\\s*\\("), profile_name + "(b, ") + "\n\n";
 }
@@ -975,13 +987,8 @@ std::string SceneCodeBuilder::adjustChain(
    return statements;
 }
 
-std::string SceneCodeBuilder::emitProfile(
-   const SceneObject& object,
-   const NodeType& profile,
-   const std::vector<NodeCall>& calls_2d,
-   const NodeCall& lift,
-   const std::string& point
-)
+std::string
+SceneCodeBuilder::emitProfile(const SceneObject& object, const NodeType& profile, const std::vector<NodeCall>& calls_2d)
 {
    const auto profile_call = makeCall(profile, object.shape, object.id, "shape");
    std::string body;
@@ -992,9 +999,49 @@ std::string SceneCodeBuilder::emitProfile(
    _definitions[Template::Profile].try_emplace(
       profile_name, "float " + profile_name + "(int b, vec2 p)\n{\n" + body + "   return d;\n}\n\n"
    );
-   const auto lift_name = templateName("lift_", lift.type->id + " " + profile_name);
-   _definitions[Template::Lift].try_emplace(lift_name, liftFunction(*lift.type, lift_name, profile_name));
-   return lift_name + "(" + point + lift.arguments + ", b)";
+   return profile_name;
+}
+
+std::string SceneCodeBuilder::emitProfileEntry(
+   const NodeType& lift,
+   const char* result,
+   const char* entry,
+   const std::string& profile_name
+)
+{
+   const auto name = templateName((std::string(entry) + "_").c_str(), lift.id + " " + profile_name);
+   _definitions[Template::Lift].try_emplace(name, profileEntryFunction(lift, result, entry, name, profile_name));
+   return name;
+}
+
+std::string SceneCodeBuilder::liftCoordinatesCode(const SceneObject& object, const NodeType& profile)
+{
+   const auto lift_index = liftIndex(object, _library);
+   const auto* lift = (lift_index >= 0) ? _library.find(object.modifiers[static_cast<std::size_t>(lift_index)].type_id) : nullptr;
+   if ((lift == nullptr) || !lift->has_coordinates)
+   {
+      return no_surface_coordinates;
+   }
+   // the profile's values are written once more, for the look that calls this
+   const auto values_start = slotIndex(_parameters.size());
+   const auto outer_base = std::exchange(_template_base, _parameters.size());
+   std::vector<NodeCall> calls_2d;
+   const auto target = [](int index) { return "modifier." + std::to_string(index); };
+   for (auto i = 0; i < lift_index; ++i)
+   {
+      const auto& modifier = object.modifiers[static_cast<std::size_t>(i)];
+      const auto* type = modifier.enabled ? _library.find(modifier.type_id) : nullptr;
+      if (type != nullptr)
+      {
+         calls_2d.push_back(makeCall(*type, modifier, object.id, target(i)));
+      }
+   }
+   const auto profile_name = emitProfile(object, profile, calls_2d);
+   _template_base = outer_base;
+   const auto name = emitProfileEntry(*lift, "SurfaceCoordinates", coordinates_entry, profile_name);
+   const auto& modifier = object.modifiers[static_cast<std::size_t>(lift_index)];
+   return name + "(@P@, " + no_surface_coordinates + makeCall(*lift, modifier, object.id, target(lift_index)).arguments + ", " +
+          values_start + ")";
 }
 
 std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object, const CullContext& parent_context, bool distance_only)
@@ -1158,7 +1205,9 @@ std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object
       }
       else if (is_profile)
       {
-         evaluation = emitProfile(object, *shape_type, calls_2d, *lift, levels[0]);
+         const auto profile_name = emitProfile(object, *shape_type, calls_2d);
+         evaluation =
+            emitProfileEntry(*lift->type, "float", lift_entry, profile_name) + "(" + levels[0] + lift->arguments + ", b)";
       }
       else
       {

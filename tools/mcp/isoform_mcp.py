@@ -42,7 +42,8 @@ Object (every object needs a unique positive "id" and an "operation"):
                 {"look": {...}, "mask": {"type": "edges", "values": {...}}, "amount": 1, "space": "object"}]}
   A layer's "space" places its look and mask: "object" on the shape as placed, so modifiers such as elongate,
   twist or bend do not stretch the pattern; "follow_modifiers" stretches and bends it with the shape; "world"
-  fixes it in the scene. A layer without "space" loads as "follow_modifiers" (older files keep their look), so
+  fixes it in the scene; "along_surface" runs X round the shape and Y along it, so patterns follow a Growing Spiral's
+  coil or a limb. A layer without "space" loads as "follow_modifiers" (older files keep their look), so
   write "space": "object" for patterned layers on modified shapes.
   A layer's optional "bump" is a pattern node that shades a relief onto it, like a bump map: {"type": "noise_relief",
   "values": {...}, "strength": 0.9, "shade": 0.8}; strength is the relief height in mm, shade (0..1) how much darker

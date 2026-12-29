@@ -110,7 +110,7 @@ public:
             if (const auto space = layer.find("space");
                 (space != layer.end()) && (!space->is_string() || !materialSpaceFromName(space->get<std::string>())))
             {
-               _messages.push_back(where + " material: \"space\" must be \"object\", \"follow_modifiers\" or \"world\"");
+               _messages.push_back(where + " material: \"space\" must be \"object\", \"follow_modifiers\", \"world\" or \"along_surface\"");
             }
          }
       }

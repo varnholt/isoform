@@ -263,12 +263,17 @@ std::string SceneCodeBuilder::surfaceCoordinatesCode(const SceneObject& object)
       code = entryFunctionName(*type, "coordinates") + "(@P@" +
              makeCall(*type, object.shape, object.id, "shape", BallListLayout::WithSurfaces).arguments + ")";
    }
+   else if ((type != nullptr) && (type->kind == NodeKind::Profile))
+   {
+      code = liftCoordinatesCode(object, *type);
+   }
    // Surface Map modifiers change them in stack order, whatever their place among the modifiers that change the shape
    for (std::size_t i = 0; i < object.modifiers.size(); ++i)
    {
       const NodeInstance& modifier = object.modifiers[i];
       const NodeType* modifier_type = modifier.enabled ? _library.find(modifier.type_id) : nullptr;
-      if ((modifier_type != nullptr) && (modifier_type->kind == NodeKind::Modifier) && modifier_type->has_coordinates)
+      if ((modifier_type != nullptr) && (modifier_type->kind == NodeKind::Modifier) && modifier_type->has_coordinates &&
+          !modifier_type->has_lift)
       {
          code = entryFunctionName(*modifier_type, "coordinates") + "(@P@, " + code +
                 makeCall(*modifier_type, modifier, object.id, "modifier." + std::to_string(i)).arguments + ")";
@@ -338,9 +343,18 @@ std::optional<SceneCodeBuilder::BumpCode> SceneCodeBuilder::bumpStatements(
    const auto& layer_info = surface.info;
    // a pattern that follows how the shape is built reads the coordinates at each corner too, so its slope follows them
    auto coordinates = layer_info + ".coordinates";
-   if (pattern_type->reads_coordinates && (surface.coordinates != no_surface_coordinates))
+   auto corner_point = layer_info + ".local + corner * " + bump_step_mm;
+   std::string corner_coordinates;
+   const auto along_surface = layer.space == MaterialSpace::AlongSurface;
+   if ((pattern_type->reads_coordinates || along_surface) && (surface.coordinates != no_surface_coordinates))
    {
-      coordinates = withPoint(surface.coordinates, surface.shape_point + " + corner * " + bump_step_mm);
+      corner_coordinates =
+         "      SurfaceCoordinates at = " + withPoint(surface.coordinates, surface.shape_point + " + corner * " + bump_step_mm) + ";\n";
+      coordinates = "at";
+      if (along_surface)
+      {
+         corner_point = "surfaceLayout(at, " + corner_point + ")";
+      }
    }
    BumpCode code;
    code.height = name + "_height";
@@ -351,9 +365,8 @@ std::optional<SceneCodeBuilder::BumpCode> SceneCodeBuilder::bumpStatements(
    // to the world with the object's turn and scale; Follow modifiers ignores the bends of the modifiers here.
    code.statements = "   float " + code.height + " = 0.0;\n   vec3 " + code.slope +
                      " = vec3(0.0);\n   for (int k = SURFACE_LOOP_ZERO; k < 4; k++)\n   {\n" +
-                     "      vec3 corner = 2.0 * vec3(((k + 3) >> 1) & 1, (k >> 1) & 1, k & 1) - 1.0;\n" + "      float h = clamp(" +
-                     entryFunctionName(*pattern_type, "pattern") + "(SurfaceInfo(" + layer_info + ".position, " + layer_info +
-                     ".local + corner * " + bump_step_mm + ", " + layer_info + ".normal" + coordinatesArgument(coordinates) + ")" +
+                     "      vec3 corner = 2.0 * vec3(((k + 3) >> 1) & 1, (k >> 1) & 1, k & 1) - 1.0;\n" + corner_coordinates + "      float h = clamp(" +
+                     entryFunctionName(*pattern_type, "pattern") + "(SurfaceInfo(" + layer_info + ".position, " + corner_point + ", " + layer_info + ".normal" + coordinatesArgument(coordinates) + ")" +
                      arguments + "), 0.0, 1.0);\n" + "      " + code.height + " += 0.25 * h;\n      " + code.slope +
                      " += corner * h;\n   }\n";
    std::string to_world;
@@ -437,17 +450,22 @@ std::string SceneCodeBuilder::lookStatements(
       if (declared.insert(space).second)
       {
          std::string point = warped_point;
-         if ((space == MaterialSpace::Object) && !world_to_object_code.empty())
+         const auto as_placed = (space == MaterialSpace::Object) || (space == MaterialSpace::AlongSurface);
+         if (as_placed && !world_to_object_code.empty())
          {
             point = "(" + world_to_object_code + " * vec4(surface_world, 1.0)).xyz";
          }
-         else if (space == MaterialSpace::Object)
+         else if (as_placed)
          {
             point = transformedPoint(world_to_object, "surface_world");
          }
          else if (space == MaterialSpace::World)
          {
             point = "surface_world";
+         }
+         if ((space == MaterialSpace::AlongSurface) && (coordinates_here != no_surface_coordinates))
+         {
+            point = "surfaceLayout(" + coordinates_here + ", " + point + ")";
          }
          infos += "   SurfaceInfo " + name + " = SurfaceInfo(surface_world, " + point + ", surface_normal" +
                   coordinatesArgument(coordinates_here) + ");\n";
