@@ -446,8 +446,7 @@ private:
 
    /// \brief emits a lift's entry (its lift or coordinates) for the given profile function.
    /// \return the function's name
-   std::string
-   emitProfileEntry(const NodeType& lift, const char* result, const char* entry, const std::string& profile_name);
+   std::string emitProfileEntry(const NodeType& lift, const char* result, const char* entry, const std::string& profile_name);
 
    /// \brief surfaceCoordinatesCode for a profile shape: its lift says how the solid's surface is built.
    std::string liftCoordinatesCode(const SceneObject& object, const NodeType& profile);

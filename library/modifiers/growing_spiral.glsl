@@ -95,7 +95,7 @@ CoilSection coilSection(CoilShape coil, float t)
    float opening = exp(from_drawn * coil.log_growth);
    float grown = opening * exp(from_drawn * coil.log_thickening);
    float x = coilTipShare(coil, t);
-   float point = max(x * (2.0 - x), 1.0e-3);
+   float point = max(x * (2.0 - x), 0.02);
    float y = coilFlareShare(coil, t);
    float flared = 1.0 + coil.flare * y * y;
    float steady_rate = (coil.log_growth + coil.log_thickening) * point * flared;

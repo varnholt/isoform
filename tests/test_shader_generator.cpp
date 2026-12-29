@@ -102,7 +102,9 @@ Scene sceneWithEveryNode(const NodeLibrary& library)
    scene.root().children.front().modifiers.push_back(NodeInstance::fromType(*library.find("twist")));
 
    // every material, mask and bump pattern as a layer on the warped shape, laid out in each space in turn
-   constexpr MaterialSpace spaces[] = {MaterialSpace::Object, MaterialSpace::FollowModifiers, MaterialSpace::World, MaterialSpace::AlongSurface};
+   constexpr MaterialSpace spaces[] = {
+      MaterialSpace::Object, MaterialSpace::FollowModifiers, MaterialSpace::World, MaterialSpace::AlongSurface
+   };
    const auto masks = library.ofKind(NodeKind::Mask);
    const auto patterns = library.ofKind(NodeKind::Pattern);
    const auto materials = library.ofKind(NodeKind::Material);
@@ -336,6 +338,30 @@ TEST_CASE(shaderGeneratorKeepsCodeAcrossSurfaceCoordinates)
    const auto lost = compiles("kept_loses_coordinates.frag", plain, from_knitted.kept);
    // the functions the knitted scene had still fit once the knitted part is gone
    CHECK(!contains(lost.code, ", surface_normal);"));
+}
+
+TEST_CASE(patternsFollowTheCoilOfAGrowingSpiral)
+{
+   // the profile below the spiral has a 2D modifier, and both a layer and a displacement read where the coil runs
+   const auto library = embeddedLibrary();
+   Scene scene;
+   auto& shape = *scene.find(addShape(scene, library, "rectangle", "union"));
+   auto displacement = NodeInstance::fromType(*library.find("pattern_displacement"));
+   displacement.pattern = {NodeInstance::fromType(*library.find("crochet_stitches"))};
+   shape.modifiers = {
+      NodeInstance::fromType(*library.find("offset_2d")), NodeInstance::fromType(*library.find("growing_spiral")), displacement
+   };
+   MaterialLayer layer = basicMaterial(library, glm::vec3(0.5f), 0.5f, 0.0f);
+   layer.space = MaterialSpace::AlongSurface;
+   layer.bump.pattern = NodeInstance::fromType(*library.find("ribs"));
+   shape.material = {layer};
+   const auto shading = embeddedText("shaders/shading.glsl");
+   for (const auto binding : {ParameterBinding::Live, ParameterBinding::Baked})
+   {
+      const auto coil = generateSceneCode(scene, library, binding);
+      CHECK(coil.errors.empty());
+      dumpForValidation((binding == ParameterBinding::Live) ? "spiral_live.frag" : "spiral_baked.frag", coil.code + "\n" + shading);
+   }
 }
 
 TEST_CASE(shaderGeneratorCoversTheWholeLibrary)

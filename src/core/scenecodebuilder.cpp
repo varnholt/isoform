@@ -322,7 +322,8 @@ bool SceneCodeBuilder::readsSurfaceCoordinates(const SceneObject& object, bool w
    {
       const bool decal = layer.image.bytes && (layer.image.projection == image_projection_surface);
       const bool along_surface = layer.space == MaterialSpace::AlongSurface;
-      return layer.look.enabled && (decal || along_surface || reads(layer.look) || reads(layer.mask) || (!layer.bump.empty() && reads(layer.bump.pattern)));
+      return layer.look.enabled &&
+             (decal || along_surface || reads(layer.look) || reads(layer.mask) || (!layer.bump.empty() && reads(layer.bump.pattern)));
    };
    const auto modifier_reads = [&](const NodeInstance& modifier)
    { return std::any_of(modifier.pattern.begin(), modifier.pattern.end(), reads); };
@@ -987,8 +988,7 @@ std::string SceneCodeBuilder::adjustChain(
    return statements;
 }
 
-std::string
-SceneCodeBuilder::emitProfile(const SceneObject& object, const NodeType& profile, const std::vector<NodeCall>& calls_2d)
+std::string SceneCodeBuilder::emitProfile(const SceneObject& object, const NodeType& profile, const std::vector<NodeCall>& calls_2d)
 {
    const auto profile_call = makeCall(profile, object.shape, object.id, "shape");
    std::string body;
@@ -1002,12 +1002,7 @@ SceneCodeBuilder::emitProfile(const SceneObject& object, const NodeType& profile
    return profile_name;
 }
 
-std::string SceneCodeBuilder::emitProfileEntry(
-   const NodeType& lift,
-   const char* result,
-   const char* entry,
-   const std::string& profile_name
-)
+std::string SceneCodeBuilder::emitProfileEntry(const NodeType& lift, const char* result, const char* entry, const std::string& profile_name)
 {
    const auto name = templateName((std::string(entry) + "_").c_str(), lift.id + " " + profile_name);
    _definitions[Template::Lift].try_emplace(name, profileEntryFunction(lift, result, entry, name, profile_name));
@@ -1206,8 +1201,7 @@ std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object
       else if (is_profile)
       {
          const auto profile_name = emitProfile(object, *shape_type, calls_2d);
-         evaluation =
-            emitProfileEntry(*lift->type, "float", lift_entry, profile_name) + "(" + levels[0] + lift->arguments + ", b)";
+         evaluation = emitProfileEntry(*lift->type, "float", lift_entry, profile_name) + "(" + levels[0] + lift->arguments + ", b)";
       }
       else
       {

@@ -365,10 +365,10 @@ std::optional<SceneCodeBuilder::BumpCode> SceneCodeBuilder::bumpStatements(
    // to the world with the object's turn and scale; Follow modifiers ignores the bends of the modifiers here.
    code.statements = "   float " + code.height + " = 0.0;\n   vec3 " + code.slope +
                      " = vec3(0.0);\n   for (int k = SURFACE_LOOP_ZERO; k < 4; k++)\n   {\n" +
-                     "      vec3 corner = 2.0 * vec3(((k + 3) >> 1) & 1, (k >> 1) & 1, k & 1) - 1.0;\n" + corner_coordinates + "      float h = clamp(" +
-                     entryFunctionName(*pattern_type, "pattern") + "(SurfaceInfo(" + layer_info + ".position, " + corner_point + ", " + layer_info + ".normal" + coordinatesArgument(coordinates) + ")" +
-                     arguments + "), 0.0, 1.0);\n" + "      " + code.height + " += 0.25 * h;\n      " + code.slope +
-                     " += corner * h;\n   }\n";
+                     "      vec3 corner = 2.0 * vec3(((k + 3) >> 1) & 1, (k >> 1) & 1, k & 1) - 1.0;\n" + corner_coordinates +
+                     "      float h = clamp(" + entryFunctionName(*pattern_type, "pattern") + "(SurfaceInfo(" + layer_info + ".position, " +
+                     corner_point + ", " + layer_info + ".normal" + coordinatesArgument(coordinates) + ")" + arguments + "), 0.0, 1.0);\n" +
+                     "      " + code.height + " += 0.25 * h;\n      " + code.slope + " += corner * h;\n   }\n";
    std::string to_world;
    if (layer.space != MaterialSpace::World)
    {
