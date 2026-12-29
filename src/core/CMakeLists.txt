@@ -125,6 +125,8 @@ add_library(
     turnedbody.h
     quadremesh.cpp
     quadremesh.h
+    refinemesh.cpp
+    refinemesh.h
     weldpieces.cpp
     weldpieces.h
     mesh.h
