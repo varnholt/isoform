@@ -127,6 +127,7 @@ int runPartList(const PartListRequest& request, const NodeLibrary& library)
           {"name", match.part->name},
           {"group", match.part->category},
           {"tags", match.part->tags},
+          {"cuts", match.part->cutter},
           {"parameters", parameters}}
       );
    }
@@ -174,7 +175,20 @@ int runAddPart(const AddPartRequest& request, const NodeLibrary& library)
    {
       return fail(error, exit_problems);
    }
-   auto object = scene.makeShape(*type, *library.find("union"));
+   auto* parent = &scene.root();
+   auto index = parent->children.size();
+   if (!request.after.empty())
+   {
+      const auto id = parseNumber(request.after);
+      const auto* before = id ? scene.find(static_cast<int>(*id)) : nullptr;
+      parent = (before != nullptr) ? scene.parentOf(before->id) : nullptr;
+      if (parent == nullptr)
+      {
+         return fail("--after: the scene has no object " + request.after, exit_usage);
+      }
+      index = static_cast<std::size_t>(before - parent->children.data()) + 1;
+   }
+   auto object = scene.makeShape(*type, *library.find(type->cutter ? "subtract" : "union"));
    dressPart(object, library);
    for (const auto& setting : request.settings)
    {
@@ -191,7 +205,7 @@ int runAddPart(const AddPartRequest& request, const NodeLibrary& library)
       object.name = request.name;
    }
    const auto name = object.name;
-   const int id = scene.insert(std::move(object), scene.root().id, static_cast<int>(scene.root().children.size()));
+   const int id = scene.insert(std::move(object), parent->id, static_cast<int>(index));
    if (!saveToolScene(request.out, scene, library, error))
    {
       return fail(error, exit_problems);
