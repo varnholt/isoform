@@ -93,6 +93,10 @@ add_library(
     electricsmesh.h
     coolingmesh.cpp
     coolingmesh.h
+    fittingmesh.cpp
+    fittingmesh.h
+    greeblemesh.cpp
+    greeblemesh.h
     partvalues.h
     metricsizes.cpp
     metricsizes.h

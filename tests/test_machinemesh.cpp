@@ -108,7 +108,22 @@ std::vector<Example> examples()
       {"heat_sink", {40, 40, 20, 4, 9, 1.4f, 0}},
       {"heat_sink", {40, 40, 20, 4, 9, 1.4f, 7}},
       {"heat_sink", {10, 200, 2, 50, 2, 30, 0}},
-      {"heat_sink", {4, 4, 30, 1, 60, 1, 40}}
+      {"heat_sink", {4, 4, 30, 1, 60, 1, 40}},
+      {"hose_fitting", {10, 4, 13, 10, 1}},
+      {"hose_fitting", {100, 10, 3, 1, 0}},
+      {"hose_fitting", {2, 1, 60, 100, 1}},
+      {"pressure_gauge", {50, 22, 20, -40, 0}},
+      {"pressure_gauge", {500, 2, 200, 135, 1}},
+      {"pressure_gauge", {5, 100, 2, -135, 2}},
+      {"recessed_handle", {100, 56, 20, 9, 9}},
+      {"recessed_handle", {30, 300, 1, 200, 100}},
+      {"recessed_handle", {400, 20, 100, 0.5f, 2}},
+      {"thruster_nozzle", {60, 64, 16, 3}},
+      {"thruster_nozzle", {20, 200, 100, 8}},
+      {"thruster_nozzle", {300, 30, 5, 0}},
+      {"sensor_dome", {50, 8, 40, 0}},
+      {"sensor_dome", {50, 24, 0, 1}},
+      {"sensor_dome", {300, 3, 60, 2}}
    };
    for (int i = 0; i < 6; ++i)
    {

@@ -12,6 +12,8 @@
 #include "core/beammesh.h"
 #include "core/coolingmesh.h"
 #include "core/electricsmesh.h"
+#include "core/fittingmesh.h"
+#include "core/greeblemesh.h"
 #include "core/panelmesh.h"
 #include "core/partbodies.h"
 #include "core/partbuilder.h"
@@ -824,7 +826,7 @@ float screwHole(const Values& values)
    return clearanceRadius(values[Place]);
 }
 
-constexpr std::array<MachineKind, 33> kinds{{
+constexpr std::array<MachineKind, 38> kinds{{
    {"ball_bearing", 2, [](const Values& values) { return 0.5f * chosen(bearings, values[0]).y; }, bearingMesh},
    {"flange_bushing", 5, [](const Values& values) { return 0.5f * std::max(values[1], values[3]); }, bushingMesh},
    {"v_pulley", 5, halfOfFirst, pulleyMesh},
@@ -858,6 +860,11 @@ constexpr std::array<MachineKind, 33> kinds{{
    {"cable_gland", 6, glandRadius, cableGlandMesh},
    {"heat_sink", 7, halfOfFirst, heatSinkMesh},
    {"cooling_fan", 4, fanRadius, coolingFanMesh},
+   {"hose_fitting", 5, [](const Values& values) { return 0.65f * std::max(values[0], values[2]); }, hoseFittingMesh},
+   {"pressure_gauge", 5, halfOfFirst, pressureGaugeMesh},
+   {"recessed_handle", 5, [](const Values& values) { return 0.5f * std::min(values[0], values[1]); }, recessedHandleMesh},
+   {"thruster_nozzle", 4, halfOfFirst, thrusterNozzleMesh},
+   {"sensor_dome", 4, halfOfFirst, sensorDomeMesh},
 }};
 
 const MachineKind* findKind(std::string_view type_id)

@@ -192,3 +192,24 @@ vec3 machineFan(float choice)
    if (i <= 4) return vec3(120.0, 105.0, 4.3);
    return vec3(140.0, 124.5, 4.3);
 }
+
+// a round body from z = low that narrows from `radius` at z = shoulder to `tip` at z = high
+float machineCone(vec3 p, float radius, float tip, float low, float shoulder, float high)
+{
+   vec2 q = vec2(length(p.xy), p.z);
+   vec4 s = machineFrom(q, vec2(-4.0 * radius, low));
+   s = machineTo(s, q, vec2(radius, low));
+   s = machineTo(s, q, vec2(radius, shoulder));
+   s = machineTo(s, q, vec2(tip, high));
+   s = machineTo(s, q, vec2(-4.0 * radius, high));
+   s = machineTo(s, q, vec2(-4.0 * radius, low));
+   return machineDistance(s);
+}
+
+// bolt heads on a circle, on a face at z = level
+float machineBolts(vec3 p, float count, float circle, float head, float level)
+{
+   float r = length(p.xy);
+   float angle = machineSector(atan(p.y, p.x), count);
+   return machineCone(vec3(r * cos(angle) - circle, r * sin(angle), p.z - level), head, 0.7 * head, -0.2 * head, 0.5 * head, 0.8 * head);
+}
