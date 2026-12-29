@@ -1,38 +1,65 @@
 #include "core/solidfield.h"
 #include <algorithm>
+#include <cmath>
 #include <glm/glm.hpp>
 
 SolidField SolidField::of(const DistanceGrid& grid)
 {
    SolidField field;
-   field._node = std::make_shared<const Node>(Node{Op::Part, &grid, nullptr, nullptr});
+   field._node = std::make_shared<const Node>(Node{Op::Part, Blend::Sharp, 0.f, &grid, nullptr, nullptr});
    return field;
 }
 
-SolidField SolidField::combined(Op op, const SolidField& other) const
+SolidField SolidField::combined(Op op, const SolidField& other, Blend blend, float radius) const
 {
    if (empty() || other.empty())
    {
       return empty() ? other : *this;
    }
    SolidField field;
-   field._node = std::make_shared<const Node>(Node{op, nullptr, _node, other._node});
+   field._node = std::make_shared<const Node>(Node{op, blend, radius, nullptr, _node, other._node});
    return field;
 }
 
-SolidField SolidField::united(const SolidField& other) const
+SolidField SolidField::united(const SolidField& other, Blend blend, float radius) const
 {
-   return combined(Op::Union, other);
+   return combined(Op::Union, other, blend, radius);
 }
 
-SolidField SolidField::intersected(const SolidField& other) const
+SolidField SolidField::intersected(const SolidField& other, Blend blend, float radius) const
 {
-   return combined(Op::Intersection, other);
+   return combined(Op::Intersection, other, blend, radius);
 }
 
-SolidField SolidField::without(const SolidField& other) const
+SolidField SolidField::without(const SolidField& other, Blend blend, float radius) const
 {
-   return intersected(other.complement());
+   // The GLSL subtract variants are the intersect variants with b's distance negated.
+   return intersected(other.complement(), blend, radius);
+}
+
+GridSample SolidField::blendedMin(const GridSample& a, const GridSample& b, Blend blend, float radius)
+{
+   if (blend == Blend::Smooth)
+   {
+      // union_smooth.glsl: the quadratic smooth minimum. Near the crease the surface sinks into a fillet; the
+      // direction mixes both by the same weight the GLSL uses for colours, which is the formula's slope.
+      const float k = std::max(radius, 1e-5f);
+      const float h = std::max(k - std::abs(a.value - b.value), 0.f) / k;
+      const float w = std::clamp(0.5f + 0.5f * (a.value - b.value) / k, 0.f, 1.f);
+      return {std::min(a.value, b.value) - h * h * k * 0.25f, glm::mix(a.gradient, b.gradient, w)};
+   }
+   const auto& nearer = (a.value <= b.value) ? a : b;
+   if (blend == Blend::Chamfer)
+   {
+      // union_chamfer.glsl: a flat bevel at 45 degrees to both surfaces cuts the crease.
+      constexpr float diagonal = 0.70710678f;
+      const float bevel = (a.value + b.value - radius) * diagonal;
+      if (bevel < nearer.value)
+      {
+         return {bevel, (a.gradient + b.gradient) * diagonal};
+      }
+   }
+   return nearer;
 }
 
 SolidField SolidField::complement() const
@@ -42,7 +69,7 @@ SolidField SolidField::complement() const
       return *this;
    }
    SolidField field;
-   field._node = std::make_shared<const Node>(Node{Op::Complement, nullptr, _node, nullptr});
+   field._node = std::make_shared<const Node>(Node{Op::Complement, Blend::Sharp, 0.f, nullptr, _node, nullptr});
    return field;
 }
 
@@ -80,8 +107,19 @@ std::optional<GridSample> SolidField::evaluate(const Node& node, glm::vec3 p)
       {
          return a ? a : b;
       }
-      const bool take_a = (node.op == Op::Union) ? (a->value <= b->value) : (a->value >= b->value);
-      return take_a ? a : b;
+      if (node.blend == Blend::Sharp)
+      {
+         const bool take_a = (node.op == Op::Union) ? (a->value <= b->value) : (a->value >= b->value);
+         return take_a ? a : b;
+      }
+      if (node.op == Op::Union)
+      {
+         return blendedMin(*a, *b, node.blend, node.radius);
+      }
+      // The blended maximum is the blended minimum of both turned inside out, which is exactly how the GLSL
+      // intersect variants relate to the union ones.
+      const auto flipped = blendedMin({-a->value, -a->gradient}, {-b->value, -b->gradient}, node.blend, node.radius);
+      return GridSample{-flipped.value, -flipped.gradient};
    }
    }
    return std::nullopt;
