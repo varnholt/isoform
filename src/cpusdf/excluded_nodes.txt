@@ -1,0 +1,3 @@
+primitives/skeleton  # ball lists: needs balllist.glsl ported
+profiles/outline  # point lists: needs pointlistpieces.glsl ported
+profiles/text  # point lists

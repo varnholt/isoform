@@ -162,8 +162,16 @@ int runUndo(const Arguments& arguments)
 }
 }  // namespace
 
+int runCpuSdfCompare(int argc, char** argv, const NodeLibrary& library);
+
 int main(int argc, char** argv)
 {
+   if ((argc > 1) && (std::string(argv[1]) == "cpu-sdf-compare"))
+   {
+      NodeLibrary library;
+      library.loadEmbedded();
+      return runCpuSdfCompare(argc, argv, library);
+   }
    const auto arguments = parseArguments(argc, argv);
    const auto needs_scene =
       arguments && ((arguments->command == "render") || (arguments->command == "export") || (arguments->command == "validate") ||
