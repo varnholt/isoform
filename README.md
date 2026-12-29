@@ -29,11 +29,8 @@ Also as a [sharper video](docs/images/demo.mp4). Every frame comes from the scen
 
 [![A striped nautilus shell lying on wet sand at the water's edge, with red sandstone boulders behind it](docs/images/showcase_nautilus.jpg)](examples/nautilus.isoform)
 
-**Nautilus** (`examples/nautilus.isoform`): a shell on a beach in north-western Australia. Shell, sand, rocks, sea and sky are parts from the library.
-
-[![Macro view of a mechanical watch movement with gold wheels, rubies and blue screws](docs/images/showcase_watch_movement.jpg)](examples/watch_movement.isoform)
-
-**Watch movement** (`examples/watch_movement.isoform`): bevelled bridges, wheels, jewels and screws from the library, with striped and brushed finishes.
+**Nautilus** (`examples/nautilus.isoform`): a shell on a beach in north-western Australia. It shows what the renderer can do: shell, sand, rocks, seaweed and
+sea are shapes programmed for this scene, not modelled in the editor. Sky and sun are the ones every scene can switch on.
 
 [![A steel wristwatch with a blue dial and a brown leather strap](docs/images/showcase_wristwatch.jpg)](examples/wristwatch.isoform)
 
