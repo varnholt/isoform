@@ -288,6 +288,109 @@ bool facesOutward(const std::vector<glm::vec3>& positions, const PolygonFace& fa
    return s && (glm::dot(faceNormal(positions, face), s->gradient) > 0.f);
 }
 
+/// \brief moves a point a few steps down the slope of `field` onto its surface; the point as it was if the field is
+/// too flat there.
+glm::vec3 pulledOnto(const SolidField& field, glm::vec3 p)
+{
+   auto target = p;
+   for (int step = 0; step < 4; ++step)
+   {
+      const auto sample = field.at(target);
+      const float steepness = sample ? glm::dot(sample->gradient, sample->gradient) : 0.f;
+      if (steepness < 0.0625f)
+      {
+         return p;
+      }
+      target -= sample->gradient * (sample->value / steepness);
+   }
+   return target;
+}
+
+/// \brief gives the opening `loop` (running the way its faces run) up to `target` corners while its faces stay
+/// quads: an edge of the opening is cut in three and its quad A B C D (A B on the opening) becomes four, two side by
+/// side along the opening, one at each end reaching across to C and D, and one along C D. Two corners more per cut,
+/// the longest edges first, at most one cut per face; the faces beyond stay as they are. New corners are pulled
+/// onto `field`.
+void addCornersToOpening(PolygonMesh& mesh, Loop& loop, size_t target, const SolidField& field)
+{
+   if (target < loop.size() + 2)
+   {
+      return;
+   }
+   std::unordered_map<uint64_t, size_t> face_of;
+   for (size_t f = 0; f < mesh.faces.size(); ++f)
+   {
+      const auto& face = mesh.faces[f];
+      if (face.quad())
+      {
+         for (int k = 0; k < 4; ++k)
+         {
+            face_of.emplace(edgeKey(face.corners[k], face.corners[(k + 1) % 4]), f);
+         }
+      }
+   }
+   std::vector<size_t> order(loop.size());
+   for (size_t i = 0; i < order.size(); ++i)
+   {
+      order[i] = i;
+   }
+   const auto length = [&](size_t i) { return glm::distance(mesh.positions[loop[i]], mesh.positions[loop[(i + 1) % loop.size()]]); };
+   std::ranges::sort(order, [&](size_t x, size_t y) { return length(x) > length(y); });
+   const auto cuts = std::min((target - loop.size()) / 2, order.size());
+   std::unordered_set<size_t> cut_faces;
+   std::vector<std::vector<uint32_t>> inserted(loop.size());
+   for (const auto i : order)
+   {
+      if (cut_faces.size() == cuts)
+      {
+         break;
+      }
+      const auto u = loop[i], v = loop[(i + 1) % loop.size()];
+      const auto found = face_of.find(edgeKey(u, v));
+      if ((found == face_of.end()) || !cut_faces.insert(found->second).second)
+      {
+         continue;
+      }
+      auto& face = mesh.faces[found->second];
+      int k = 0;
+      while (face.corners[k] != u)
+      {
+         ++k;
+      }
+      const auto a = face.corners[k], b = face.corners[(k + 1) % 4], c = face.corners[(k + 2) % 4], d = face.corners[(k + 3) % 4];
+      const auto& p = mesh.positions;
+      const auto at = [&](float along, float across)
+      { return glm::mix(glm::mix(p[a], p[b], along), glm::mix(p[d], p[c], along), across); };
+      const std::array<glm::vec3, 4> placed{at(1.f / 3.f, 0.f), at(2.f / 3.f, 0.f), at(1.f / 3.f, 0.5f), at(2.f / 3.f, 0.5f)};
+      const auto m1 = static_cast<uint32_t>(mesh.positions.size());
+      for (const auto q : placed)
+      {
+         mesh.positions.push_back(pulledOnto(field, q));
+      }
+      const uint32_t m2 = m1 + 1, p1 = m1 + 2, p2 = m1 + 3;
+      const std::array<PolygonFace, 4> split{
+         PolygonFace{{a, m1, p1, d}}, PolygonFace{{m1, m2, p2, p1}}, PolygonFace{{m2, b, c, p2}}, PolygonFace{{p1, p2, c, d}}
+      };
+      const auto& positions = mesh.positions;
+      if (!std::ranges::all_of(split, [&](const PolygonFace& f) { return isWellShaped(positions, f); }))
+      {
+         mesh.positions.resize(m1);
+         cut_faces.erase(found->second);
+         continue;
+      }
+      face = split[0];
+      mesh.faces.insert(mesh.faces.end(), split.begin() + 1, split.end());
+      inserted[i] = {m1, m2};
+   }
+   Loop longer;
+   for (size_t i = 0; i < loop.size(); ++i)
+   {
+      longer.push_back(loop[i]);
+      longer.insert(longer.end(), inserted[i].begin(), inserted[i].end());
+   }
+   loop = std::move(longer);
+}
+
 /// \brief bridges an opening of piece a with one of piece b by rows of faces running around between them.
 /// `a_loop` runs the way a's faces run along it; `b_loop` the other way round, so both go the same way around.
 bool bridge(PolygonMesh& mesh, const Loop& a_loop, Loop b_loop, const Rows& rows)
@@ -302,10 +405,34 @@ bool bridge(PolygonMesh& mesh, const Loop& a_loop, Loop b_loop, const Rows& rows
    const auto nearest = std::ranges::min_element(b_loop, {}, [&](uint32_t v) { return glm::distance(p[v], p[a_loop[0]]); });
    std::ranges::rotate(b_loop, nearest);
    const auto a_shares = lengthShares(p, a_loop), b_shares = lengthShares(p, b_loop);
-
-   // Walk both loops together, a step on one or both at a time, keeping their length shares level.
    std::vector<std::pair<size_t, size_t>> stations{{0, 0}};
-   for (size_t i = 0, j = 0; (i < n) || (j < m);)
+   if (n == m)
+   {
+      // As many corners on both: pair them one to one, turned so the pairs lie closest, and every row is quads.
+      size_t best_turn = 0;
+      float best = std::numeric_limits<float>::max();
+      for (size_t turn = 0; turn < m; ++turn)
+      {
+         float sum = 0.f;
+         for (size_t i = 0; i < n; ++i)
+         {
+            sum += glm::distance(p[a_loop[i]], p[b_loop[(i + turn) % m]]);
+         }
+         if (sum < best)
+         {
+            best = sum;
+            best_turn = turn;
+         }
+      }
+      std::ranges::rotate(b_loop, b_loop.begin() + static_cast<std::ptrdiff_t>(best_turn));
+      for (size_t i = 1; i < n; ++i)
+      {
+         stations.emplace_back(i, i);
+      }
+   }
+
+   // Otherwise walk both loops together, a step on one or both at a time, keeping their length shares level.
+   for (size_t i = 0, j = 0; (n != m) && ((i < n) || (j < m));)
    {
       if (i == n)
       {
@@ -329,8 +456,11 @@ bool bridge(PolygonMesh& mesh, const Loop& a_loop, Loop b_loop, const Rows& rows
          ++j;
       }
       stations.emplace_back(i, j);
+      if ((i == n) && (j == m))
+      {
+         stations.pop_back();  // the last station is the first
+      }
    }
-   stations.pop_back();  // the last station is the first
 
    // Each new line gets as many corners as the shorter opening, so the row on that side and the rows between new
    // lines are all quads; the row on the other side takes a triangle wherever its opening has a corner more.
@@ -430,17 +560,18 @@ bool bridge(PolygonMesh& mesh, const Loop& a_loop, Loop b_loop, const Rows& rows
    return true;
 }
 
+/// \brief which surface a corner of a weld lies on: a piece's own, or the line where both cross.
+enum class Owner : uint8_t
+{
+   A,
+   B,
+   Crossing
+};
+
 /// \brief evens out the corners around the seams: each moves towards the middle of its neighbours and back onto
 /// its own piece's surface, unless a face around it would turn over or lose its shape. The corners on the
 /// crossing line stay, so the crease stays sharp.
-void relaxAroundSeams(
-   PolygonMesh& mesh,
-   const std::vector<uint32_t>& seam_corners,
-   uint32_t a_count,
-   uint32_t b_count,
-   const WeldPiece& a,
-   const WeldPiece& b
-)
+void relaxAroundSeams(PolygonMesh& mesh, const std::vector<uint32_t>& seam_corners, const std::vector<Owner>& owner, const WeldPiece& a, const WeldPiece& b, const SolidField* blended)
 {
    constexpr int passes = 4;
    const auto corners = static_cast<uint32_t>(mesh.positions.size());
@@ -457,7 +588,7 @@ void relaxAroundSeams(
       }
    }
    std::vector<bool> moving(corners, false);
-   const auto onCrossing = [&](uint32_t v) { return v >= a_count + b_count; };
+   const auto onCrossing = [&](uint32_t v) { return owner[v] == Owner::Crossing; };
    for (const auto v : seam_corners)
    {
       moving[v] = true;
@@ -480,11 +611,13 @@ void relaxAroundSeams(
             centre += mesh.positions[w];
          }
          centre /= static_cast<float>(neighbours[v].size());
-         const auto& own = v < a_count ? a : b;
+         // With a blend the corner follows the blended surface: the piece's own outside the band, the fillet or
+         // bevel where relaxing pulls it into the band.
+         const auto& own = blended ? *blended : ((owner[v] == Owner::A) ? a.field : b.field);
          auto target = centre;
          for (int step = 0; step < 4; ++step)
          {
-            const auto sample = own.field.at(target);
+            const auto sample = own.at(target);
             const float steepness = sample ? glm::dot(sample->gradient, sample->gradient) : 0.f;
             if (steepness < 0.0625f)
             {
@@ -669,6 +802,8 @@ std::optional<PolygonMesh> joinOnce(const WeldPiece& a, const WeldPiece& b, Join
    }
    std::vector<bool> paired(b_loops->size(), false);
    std::vector<uint32_t> seam_corners;
+   std::vector<Owner> owner(offset, Owner::A);
+   owner.resize(mesh.positions.size(), Owner::B);
    for (const auto& a_loop : *a_loops)
    {
       const auto centre = centroid(mesh.positions, a_loop);
@@ -682,21 +817,35 @@ std::optional<PolygonMesh> joinOnce(const WeldPiece& a, const WeldPiece& b, Join
          }
       }
       paired[best] = true;
-      seam_corners.insert(seam_corners.end(), a_loop.begin(), a_loop.end());
-      seam_corners.insert(seam_corners.end(), (*b_loops)[best].begin(), (*b_loops)[best].end());
-      Loop b_loop((*b_loops)[best].rbegin(), (*b_loops)[best].rend());
+      // The opening with fewer corners gets more, so both match and the bridge rows are quads.
+      auto a_opening = a_loop;
+      auto b_opening = (*b_loops)[best];
+      if (a_opening.size() < b_opening.size())
+      {
+         addCornersToOpening(mesh, a_opening, b_opening.size(), a.field);
+         owner.resize(mesh.positions.size(), Owner::A);
+      }
+      else
+      {
+         addCornersToOpening(mesh, b_opening, a_opening.size(), b.field);
+         owner.resize(mesh.positions.size(), Owner::B);
+      }
+      seam_corners.insert(seam_corners.end(), a_opening.begin(), a_opening.end());
+      seam_corners.insert(seam_corners.end(), b_opening.begin(), b_opening.end());
+      Loop b_loop(b_opening.rbegin(), b_opening.rend());
       if (blended)
       {
          // As many rows as quads of the finer piece fit across the band, at least two.
-         const float gap = gapBetween(mesh.positions, a_loop, b_loop);
+         const float gap = gapBetween(mesh.positions, a_opening, b_loop);
          rows.lines = static_cast<size_t>(std::max(2.f, std::round(gap / fine))) - 1;
       }
-      if (!bridge(mesh, a_loop, std::move(b_loop), rows))
+      if (!bridge(mesh, a_opening, std::move(b_loop), rows))
       {
          return giveUp("bridge failed");
       }
+      owner.resize(mesh.positions.size(), Owner::Crossing);
    }
-   relaxAroundSeams(mesh, seam_corners, offset, static_cast<uint32_t>(b.mesh.positions.size()), a, b);
+   relaxAroundSeams(mesh, seam_corners, owner, a, b, blended);
    mesh.removeUnusedCorners();
    const auto triangles = mesh.triangulate();
    if (!triangles.isWatertight())

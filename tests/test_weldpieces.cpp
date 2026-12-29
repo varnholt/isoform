@@ -150,6 +150,33 @@ TEST_CASE(weldingJoinsAPegToAPlateWithClosedQuads)
    CHECK(std::abs(triangles.volume() - expected) < 0.03 * expected);
 }
 
+namespace
+{
+size_t triangleCount(const PolygonMesh& mesh)
+{
+   return static_cast<size_t>(std::ranges::count_if(mesh.faces, [](const PolygonFace& face) { return !face.quad(); }));
+}
+}  // namespace
+
+TEST_CASE(weldingBridgesThePegAndThePlateWithQuadsOnly)
+{
+   // The plate's opening around the peg has more corners than the peg's ring. The weld adds corners to the peg's
+   // ring until both match, so the seam is quads only: the only triangles left are the peg's own top cap fan.
+   const auto slab_grid = sampled(slab, glm::vec3(-14, -14, -2), glm::vec3(14, 14, 6), 0.25f);
+   const auto peg_grid = sampled(peg, glm::vec3(-5, -5, 0), glm::vec3(5, 5, 10), 0.125f);
+   const auto stick = pegMesh();
+   const WeldPiece a{1, plateMesh(), SolidField::of(slab_grid)}, b{2, stick, SolidField::of(peg_grid)};
+   const auto welded = weldOverlap(a, b);
+   CHECK(welded.has_value());
+   if (!welded)
+   {
+      return;
+   }
+   std::printf("    seam: %zu faces, %zu triangles\n", welded->faces.size(), triangleCount(*welded));
+   CHECK(triangleCount(*welded) == 16);
+   CHECK(welded->triangulate().isWatertight());
+}
+
 TEST_CASE(weldingCutsRingsIntoAPegWithoutRingsInsteadOfSquashingIt)
 {
    // An exact cylinder has corners only on its rims, so its whole side would be cut away by the plate. The weld
