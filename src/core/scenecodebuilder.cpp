@@ -531,6 +531,7 @@ std::string SceneCodeBuilder::libraryCode() const
    std::string code;
    static const std::regex metric_helper(R"(\bmetric[A-Z]\w*\()");
    static const std::regex machine_helper(R"(\bmachine[A-Z]\w*\()");
+   static const std::regex rock_helper(R"(\brock[A-Z]\w*\()");
    const auto uses = [this](const std::regex& helper)
    { return std::ranges::any_of(_used_types, [&](const auto& used) { return std::regex_search(used.second->code, helper); }); };
    const bool machine = uses(machine_helper);
@@ -541,6 +542,10 @@ std::string SceneCodeBuilder::libraryCode() const
    if (machine)
    {
       code += embeddedText("shaders/machineparts.glsl") + "\n";
+   }
+   if (uses(rock_helper))
+   {
+      code += embeddedText("shaders/rock.glsl") + "\n";
    }
    for (const auto& [id, type] : _used_types)
    {
