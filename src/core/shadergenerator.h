@@ -124,6 +124,10 @@ enum class GroupLayout
               //!< structure (one-off renders and measurements)
 };
 
+/// \brief the layout for a one-off render or measurement of a scene: Unrolled, unless it has so many objects (scattered
+/// stones) that the driver would need minutes for straight-line code.
+GroupLayout oneOffLayout(const Scene& scene);
+
 /// \brief builds the GLSL for the visible part of a scene. The group layout only matters for live code; kept (from the
 /// last build, GroupLayout::Editing only) adds the functions that build had, so removing parts keeps the code.
 GeneratedScene generateSceneCode(

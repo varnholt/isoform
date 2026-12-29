@@ -23,6 +23,8 @@ add_executable(
     offscreencontext.h
     partscommand.cpp
     partscommand.h
+    placecommand.cpp
+    placecommand.h
     plugincommands.cpp
     plugincommands.h
     pointtext.cpp

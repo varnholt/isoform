@@ -119,6 +119,13 @@ so something built from boxes or sculpted by hand can still be posed. The origin
 **Draw on the surface.** Curve tube drags a tube across the model (cables, veins, horns), like ZBrush's CurveTube.
 Repeat along curve lines up copies of a part along a stroke, such as rivets or scales.
 
+**Put things on the ground.** Drop to ground lets the selected objects fall until they touch what lies below them, on
+uneven ground too. Scatter spreads copies of them over another object: how many, how large, how far apart and how deep
+they sink in. The copies are ordinary objects, up to 500 at a time. From the command line:
+
+    isoform_cli drop scene.isoform --part 4 --sink 1
+    isoform_cli scatter scene.isoform --part 4 --part 5 --on 1 --count 80
+
 ![A tube drawn across the bear's chest with the Curve tube tool](docs/images/curve_tube_bear.png)
 
 **Paint with material layers.** Materials are stacked like layers in an image editor. The bottom layer covers the

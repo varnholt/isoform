@@ -59,6 +59,26 @@ GeneratedScene buildSceneCode(
 }
 }  // namespace
 
+namespace
+{
+constexpr int most_unrolled_objects = 160;  // building the program for 200 objects written out took a minute, for 500 three
+
+int visibleObjects(const SceneObject& object)
+{
+   int count = 1;
+   for (const auto& child : object.children)
+   {
+      count += child.visible ? visibleObjects(child) : 0;
+   }
+   return count;
+}
+}  // namespace
+
+GroupLayout oneOffLayout(const Scene& scene)
+{
+   return (visibleObjects(scene.root()) > most_unrolled_objects) ? GroupLayout::Tables : GroupLayout::Unrolled;
+}
+
 GeneratedScene generateSceneCode(
    const Scene& scene,
    const NodeLibrary& library,

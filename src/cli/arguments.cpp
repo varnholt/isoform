@@ -117,6 +117,19 @@ const char* const usage_text = R"(usage:
     --spacing mm apart, --scale their size as a share of the part, --end-scale the last one's size as a share of the
     first, --lift mm off the surface. Each copy stands on the surface and turns along the stroke (--keep-rotation keeps
     the part's own turn). The copies go into a new group; --subtract carves them out.
+  isoform_cli drop <scene> --part <id> [--part <id> ...] [--out <scene>] [--sink <mm>] [--json]
+    Lets each part fall straight down until it touches what lies below it (or lifts it out of what it sits in), with its
+    real shape, turned and modified as it is. A group falls as one; parts of a stack stay on each other. Without anything
+    below, the floor at z = 0 holds it. --sink presses the parts that far into the ground. Without --out it changes the
+    scene file.
+  isoform_cli scatter <scene> --part <id> [--part <id> ...] --on <id> [--out <scene>] [--count 30] [--density <n>]
+      [--min-size 0.7] [--max-size 1.3] [--turn 360] [--tilt 0] [--follow-slope on|off] [--max-slope 50] [--spacing 0]
+      [--sink 0] [--avoid-others on|off] [--seed 1] [--json]
+    Spreads copies of the parts over the upper side of part --on, each touching the ground: --count copies (at most 500)
+    or --density per 100 x 100 mm, sized between --min-size and --max-size times the original, turned by up to --turn
+    and leaning by up to --tilt degrees. They lie with the slope and leave ground steeper than --max-slope degrees,
+    places where other objects stand and --spacing mm between copies free. --sink presses them into the ground (mm, for
+    a full-size copy). The same --seed gives the same arrangement. The copies are ordinary parts in a new group.
   isoform_cli retopology <scene> --part <id> --out <file.obj> [--method fast|shape|adaptive|quads] [--resolution 0.5]
       [--budget 8000] [--tolerance 1] [--segments 0] [--error 0.25] [--crease 40] [--passes 2] [--merged] [--weld]
       [--combine-materials] [--json]
@@ -235,7 +248,8 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
                (arguments.command == "revolve-obj" || arguments.command == "profile-obj" || arguments.command == "sdf-obj" ||
                 arguments.command == "sculpt" || arguments.command == "auto-skeleton" || arguments.command == "key" ||
                 arguments.command == "retopology" || arguments.command == "export-asset" || arguments.command == "repeat-along" ||
-                arguments.command == "surface-map" || arguments.command == "decal") &&
+                arguments.command == "drop" || arguments.command == "scatter" || arguments.command == "surface-map" ||
+                arguments.command == "decal") &&
                has_value)
       {
          const std::string value = argv[++i];
@@ -571,6 +585,11 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
                                                           : settings.lift;
             target = std::strtof(value.c_str(), nullptr);
          }
+      }
+      else if (((arguments.command == "drop") || (arguments.command == "scatter")) && has_value &&
+               arguments.place.readOption(argument, argv[i + 1]))
+      {
+         ++i;
       }
       else if ((arguments.command == "key") && has_value && (argument == "--target"))
       {

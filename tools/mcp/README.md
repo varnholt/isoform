@@ -22,6 +22,10 @@ Tools:
 - `auto_skeleton` - fits a Skeleton shape to a part or group so it can be posed, and saves the scene.
 - `repeat_along_curve` - puts copies of a part along a stroke on the surface (rivets, studs, scales, a row of holes
   with `subtract`) into a new group, with spacing, scale, end scale, lift and smoothing, and saves the scene.
+- `drop_to_ground` - lets parts fall until they touch what lies below them, uneven ground included, with an optional
+  sink depth, and saves the scene.
+- `scatter_parts` - spreads copies of parts over another part (stones on sand), by number or density, with a size
+  range, random turn and tilt, spacing, sink depth and a seed, and saves the scene.
 - `add_curve_tube` - adds a tube (or with subtract a groove) along a stroke of world points, and saves the scene.
 - `set_keys` - animates a scene: keys on a part's position, rotation, scale, a shape, boolean or modifier parameter,
   or a Skeleton ball's pose, plus the animation's length and looping. `render_scene` takes a `time` to show a moment, and `turntable` draws one turn around the model; `yaw` and `pitch` move the three-quarter camera, and `frame` keeps one camera for every moment of an animation.
@@ -73,7 +77,8 @@ numbers the next time a tool or the editor writes the file. `validate_scene`, `l
 ## Undo
 
 Every tool that overwrites a scene file (`sculpt_part`, `set_keys`, `set_sky`, `set_surface_map`, `add_decal`, `edit_decal`,
-`add_shadowbox`, `auto_skeleton`, `add_curve_tube`, `repeat_along_curve`) first copies the old file into a
+`add_shadowbox`, `auto_skeleton`, `add_curve_tube`, `repeat_along_curve`, `drop_to_ground`,
+`scatter_parts`) first copies the old file into a
 `.isoform-history` folder next to it. The last 10 versions are kept, per scene file. `undo_scene` puts the newest one
 back (`steps` for more than one) and keeps the file it replaced there as `<name>.undone`. The editor does not use
 this folder; it has its own undo.

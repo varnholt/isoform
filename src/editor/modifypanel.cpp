@@ -7,6 +7,7 @@
 #include <cctype>
 #include <fstream>
 #include "editor/filedialog.h"
+#include "editor/groundtools.h"
 #include "gpu/image.h"
 
 #include <algorithm>
@@ -649,6 +650,23 @@ void ModifyPanel::drawTransform(EditorContext& context, SceneObject& object)
    {
       context.document.touch();
    }
+   if (object.kind != SceneObject::Kind::Light)
+   {
+      drawDropToGround(context);
+   }
+}
+
+void ModifyPanel::drawDropToGround(EditorContext& context)
+{
+   widgets::lengthField("Sink depth", &context.drop_sink_mm, 1, context.settings.display_unit, -FLT_MAX, FLT_MAX);
+   widgets::tooltip("How deep Drop to ground presses the object into what it lands on");
+   ImGui::BeginDisabled(!groundtools::canDrop(context));
+   if (ImGui::Button(ICON_FA_ARROWS_DOWN_TO_LINE "  Drop to ground"))
+   {
+      groundtools::dropSelection(context);
+   }
+   ImGui::EndDisabled();
+   widgets::tooltip("Lets the selected objects fall until they touch what lies below them, or lifts them out of what they sit in");
 }
 
 std::string ModifyPanel::layerLabel(const EditorContext& context, const MaterialLayer& layer, bool is_base) const

@@ -4,6 +4,7 @@
 #include "cli/animationcommands.h"
 #include "cli/curvetubecommand.h"
 #include "cli/partscommand.h"
+#include "cli/placecommand.h"
 #include "cli/repeatcommand.h"
 #include "cli/shadowboxcommand.h"
 #include "core/printcheck.h"
@@ -125,6 +126,7 @@ struct Arguments
    ShadowBoxRequest shadowbox;                                     //!< shadowbox only: the silhouettes and placement
    CurveTubeRequest curve_tube;                                    //!< curve-tube only
    RepeatRequest repeat;                                           //!< repeat-along only
+   PlaceRequest place;                                             //!< drop and scatter
    KeyRequest key;
    PartListRequest part_list;      //!< parts only
    AddPartRequest add_part;        //!< add-part only

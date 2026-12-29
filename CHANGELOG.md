@@ -4,6 +4,10 @@
 
 ### Features
 
+- Drop to ground: selected objects fall until they touch what lies below them, uneven ground included, with an optional
+  sink depth. Scatter: spreads copies of the selected objects over another one, by number or density, with a size range,
+  random turn, spacing and a seed. The copies stay ordinary objects. Also `isoform_cli drop` and `scatter`, and the
+  `drop_to_ground` and `scatter_parts` agent tools.
 - Sky and sun for outdoor scenes: sun direction and height, brightness, haze and clouds, in the Modify panel while
   nothing is selected. The sky lights the live view and path traced pictures, with sharp sun shadows and real glints on
   water and metal. Also `isoform_cli sky` and the `set_sky` agent tool. Off by default.

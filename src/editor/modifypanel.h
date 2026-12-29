@@ -33,6 +33,7 @@ private:
    void drawStack(EditorContext& context, SceneObject& object);
    void drawStackEntryValues(EditorContext& context, SceneObject& object);
    void drawTransform(EditorContext& context, SceneObject& object);
+   void drawDropToGround(EditorContext& context);
    void drawMaterial(EditorContext& context, SceneObject& object);
    void drawVolume(EditorContext& context, SceneObject& object);
    bool drawValues(EditorContext& context, NodeInstance& instance);

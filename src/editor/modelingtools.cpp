@@ -21,6 +21,7 @@
 #include "editor/curverepeattool.h"
 #include "editor/curvetubetool.h"
 #include "editor/editorextensions.h"
+#include "editor/groundtools.h"
 #include "editor/outlineediting.h"
 #include "editor/scenecommands.h"
 #include "editor/skeletonediting.h"
@@ -852,4 +853,5 @@ void registerModelingExtensions(EditorExtensions& extensions)
    curvetubetool::addCurveTubeTool(extensions);
    curverepeattool::addCurveRepeatTool(extensions);
    surfacefixtool::addSurfaceFixTool(extensions);
+   groundtools::addGroundTools(extensions);
 }

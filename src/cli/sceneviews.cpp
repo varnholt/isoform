@@ -556,7 +556,7 @@ std::vector<std::vector<float>> shutterParameters(
    {
       const auto time = start + shutter * (static_cast<float>(i) + 0.5f) / static_cast<float>(count);
       animation::apply(moving, library, animation::sceneTime(scene.animation, time));
-      auto generated = generateSceneCode(moving, library, ParameterBinding::Live, &bounds, GroupLayout::Unrolled);
+      auto generated = generateSceneCode(moving, library, ParameterBinding::Live, &bounds, oneOffLayout(moving));
       if (generated.code != code)
       {
          return {};
@@ -614,8 +614,8 @@ bool renderSceneViews(
       return false;
    }
    auto generated = options.surface_check
-                       ? generateSurfaceCheckCode(scene, library, &bounds.objectBounds(), GroupLayout::Unrolled)
-                       : generateSceneCode(scene, library, ParameterBinding::Live, &bounds.objectBounds(), GroupLayout::Unrolled);
+                       ? generateSurfaceCheckCode(scene, library, &bounds.objectBounds(), oneOffLayout(scene))
+                       : generateSceneCode(scene, library, ParameterBinding::Live, &bounds.objectBounds(), oneOffLayout(scene));
    const auto plain_code = generated.code;
    if (options.cost)
    {
