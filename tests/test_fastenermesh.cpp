@@ -16,7 +16,7 @@ SceneObject fastener(const std::string& type, float size, bool threaded, float c
    part.shape.type_id = type;
    part.shape.values = {glm::vec4(size)};
    const glm::vec4 real_thread(threaded ? 1.f : 0.f);
-   if (type.ends_with("_nut"))
+   if (type.ends_with("_nut") || (type == "heat_insert"))
    {
       part.shape.values.insert(part.shape.values.end(), {real_thread, glm::vec4(clearance)});
    }
@@ -25,7 +25,19 @@ SceneObject fastener(const std::string& type, float size, bool threaded, float c
       const float length = 5.f * metricSize(size).diameter;
       part.shape.values.insert(part.shape.values.end(), {glm::vec4(length), real_thread, glm::vec4(clearance)});
    }
-   else if (type != "washer")
+   else if (type.ends_with("_rivet"))
+   {
+      part.shape.values.emplace_back(5.f * metricSize(size).diameter);
+   }
+   else if (type.starts_with("standoff"))
+   {
+      const float length = 4.f * metricSize(size).diameter;
+      part.shape.type_id = "standoff";
+      part.shape.values.insert(
+         part.shape.values.end(), {glm::vec4(length), glm::vec4((type == "standoff") ? length : 0.f), real_thread, glm::vec4(clearance)}
+      );
+   }
+   else if (!type.ends_with("washer"))
    {
       const float length = 5.f * metricSize(size).diameter;
       part.shape.values.insert(part.shape.values.end(), {glm::vec4(length), real_thread, glm::vec4(0.5f * length), glm::vec4(clearance)});
@@ -75,7 +87,17 @@ TEST_CASE(fastenersAreClosedQuadMeshesInEverySize)
          "lock_nut",
          "flange_nut",
          "cap_nut",
-         "washer"})
+         "washer",
+         "pan_screw",
+         "thumb_screw",
+         "square_nut",
+         "wing_nut",
+         "spring_washer",
+         "heat_insert",
+         "standoff",
+         "standoff without a stud",
+         "dome_rivet",
+         "flat_rivet"})
    {
       for (size_t size = 0; size < metric_sizes.size(); ++size)
       {
