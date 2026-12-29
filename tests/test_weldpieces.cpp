@@ -723,3 +723,68 @@ TEST_CASE(aThinCoverBarelyInsideAShellJoinsWithASmoothFoot)
    checkThinCover(0.f);
    checkThinCover(0.3f);  // coarse grids: the middle of a face bent round the thin cover lies where they blur
 }
+
+namespace
+{
+/// \brief smoothly unites two pieces given by their exact distances and quad meshes and checks the result against the
+/// blended solid itself: closed, every corner on its surface, its volume, no quad folded over, and how many triangles.
+void checkSmoothUnion(const char* what, const std::function<float(glm::vec3)>& a_distance, const PolygonMesh& a_mesh,
+                      const std::function<float(glm::vec3)>& b_distance, const PolygonMesh& b_mesh, float r, glm::vec3 low, glm::vec3 high,
+                      float volume_step, size_t most_triangles)
+{
+   const WeldPiece a{1, a_mesh, SolidField::of(a_distance)}, b{2, b_mesh, SolidField::of(b_distance)};
+   const auto joined = blendOverlap(a, b, Join::Unite, Blend::Smooth, r);
+   CHECK(joined.has_value());
+   if (!joined)
+   {
+      return;
+   }
+   const auto triangles = joined->triangulate();
+   CHECK(triangles.isWatertight());
+   const auto exact = [&](glm::vec3 p) { return smoothMin(a_distance(p), b_distance(p), r); };
+   float worst = 0.f;
+   for (const auto& p : joined->positions)
+   {
+      worst = std::max(worst, std::abs(exact(p)));
+   }
+   const double expected = volumeInside(exact, low, high, volume_step);
+   const float fold = worstFold(*joined);
+   std::printf("    %s: %zu faces, %zu triangles, worst corner %.3f mm, volume %.1f of %.1f, worst fold %.0f deg\n", what, joined->faces.size(),
+               triangleCount(*joined), worst, triangles.volume(), expected, fold);
+   CHECK(worst < 0.05f);
+   CHECK(std::abs(triangles.volume() - expected) < 0.01 * expected);
+   CHECK(fold < 45.f);
+   CHECK(triangleCount(*joined) <= most_triangles);
+}
+}  // namespace
+
+TEST_CASE(aSmoothCrossOfTwoFlushBarsBulgesWhereTheTopsMeet)
+{
+   // The Game Boy's D-pad: two flush bars smoothly united with a 1 mm radius. Where both tops lie on one plane the
+   // smooth minimum lifts the shared top about a quarter of a millimetre, and the upright creases become fillets.
+   const glm::vec3 a_low(-6, -2, 0), a_high(6, 2, 2), b_low(-2, -6, 0), b_high(2, 6, 2);
+   checkSmoothUnion(
+      "smooth cross", [=](glm::vec3 p) { return box(p, a_low, a_high); }, boxMesh(a_low, a_high), [=](glm::vec3 p) { return box(p, b_low, b_high); },
+      boxMesh(b_low, b_high), 1.f, glm::vec3(-7, -7, -1), glm::vec3(7, 7, 3), 0.05f, 0
+   );
+}
+
+TEST_CASE(aWideSmoothUnionJoinsTwoBigRoundedParts)
+{
+   // The toy plane's hull: a long rounded body with a rounded block on its back as wide as the body, smoothly
+   // united with a 6 mm radius, both covered in quads of about 4 mm.
+   const glm::vec3 a_low(-20, -60, -12), a_high(20, 60, 12), b_low(-19.5f, -24, 2), b_high(19.5f, 24, 20);
+   const auto hull = [=](glm::vec3 p) { return roundedBox(p, a_low, a_high, 10.f); };
+   const auto shoulders = [=](glm::vec3 p) { return roundedBox(p, b_low, b_high, 5.f); };
+   checkSmoothUnion(
+      "wide smooth union", hull, onto(boxMesh(a_low, a_high, glm::ivec3(10, 30, 6)), SolidField::of(hull)), shoulders,
+      onto(boxMesh(b_low, b_high, glm::ivec3(10, 12, 5)), SolidField::of(shoulders)), 6.f, glm::vec3(-27, -67, -19), glm::vec3(27, 67, 27), 0.25f, 0
+   );
+   // A narrower block, its sides well inside the body's: the fillet runs round it on the body's back.
+   const glm::vec3 c_low(-12, -24, 2), c_high(12, 24, 20);
+   const auto block = [=](glm::vec3 p) { return roundedBox(p, c_low, c_high, 5.f); };
+   checkSmoothUnion(
+      "narrower block", hull, onto(boxMesh(a_low, a_high, glm::ivec3(10, 30, 6)), SolidField::of(hull)), block,
+      onto(boxMesh(c_low, c_high, glm::ivec3(6, 12, 5)), SolidField::of(block)), 6.f, glm::vec3(-27, -67, -19), glm::vec3(27, 67, 27), 0.25f, 0
+   );
+}

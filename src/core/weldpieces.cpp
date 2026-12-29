@@ -12,7 +12,6 @@
 #include <cstdlib>
 #include "core/gridsurface.h"
 #include "core/quadremesh.h"
-#include "core/refinemesh.h"
 
 namespace
 {
@@ -32,31 +31,6 @@ bool isInsideOrNear(const SolidField& field, glm::vec3 p, float margin)
 {
    const auto sample = field.at(p);
    return sample && (sample->value < margin);
-}
-
-/// \brief the volume inside both pieces, counted on the sample grid of `small`.
-double sharedVolume(const WeldPiece& small, const WeldPiece& other)
-{
-   double shared = 0.0;
-   for (const auto* field : small.field.grids())
-   {
-      const double cell = static_cast<double>(field->cell_size) * field->cell_size * field->cell_size;
-      for (int z = 0; z < field->size.z; ++z)
-      {
-         for (int y = 0; y < field->size.y; ++y)
-         {
-            for (int x = 0; x < field->size.x; ++x)
-            {
-               const glm::vec3 p = field->origin + glm::vec3(x, y, z) * field->cell_size;
-               if ((field->at(x, y, z) < 0.f) && isInsideOrNear(other.field, p, 0.f))
-               {
-                  shared += cell;
-               }
-            }
-         }
-      }
-   }
-   return shared;
 }
 
 uint64_t edgeKey(uint32_t from, uint32_t to)
@@ -107,6 +81,57 @@ Box bounds(const PolygonMesh& mesh)
 bool overlaps(const Box& a, const Box& b, float margin)
 {
    return glm::all(glm::lessThanEqual(a.min - margin, b.max)) && glm::all(glm::lessThanEqual(b.min - margin, a.max));
+}
+
+/// \brief the volume inside both pieces, counted on the sample grid of `small`, or on cells a quarter of its quads
+/// wide over its bounds where its field is exact.
+double sharedVolume(const WeldPiece& small, const WeldPiece& other)
+{
+   double shared = 0.0;
+   for (const auto* field : small.field.grids())
+   {
+      const double cell = static_cast<double>(field->cell_size) * field->cell_size * field->cell_size;
+      for (int z = 0; z < field->size.z; ++z)
+      {
+         for (int y = 0; y < field->size.y; ++y)
+         {
+            for (int x = 0; x < field->size.x; ++x)
+            {
+               const glm::vec3 p = field->origin + glm::vec3(x, y, z) * field->cell_size;
+               if ((field->at(x, y, z) < 0.f) && isInsideOrNear(other.field, p, 0.f))
+               {
+                  shared += cell;
+               }
+            }
+         }
+      }
+   }
+   if (!small.field.grids().empty())
+   {
+      return shared;
+   }
+   const auto box = bounds(small.mesh);
+   const float step = 0.25f * medianEdgeLength(small.mesh);
+   if (!(step > 0.f))
+   {
+      return 0.0;
+   }
+   const double cell = static_cast<double>(step) * step * step;
+   for (float z = box.min.z + 0.5f * step; z < box.max.z; z += step)
+   {
+      for (float y = box.min.y + 0.5f * step; y < box.max.y; y += step)
+      {
+         for (float x = box.min.x + 0.5f * step; x < box.max.x; x += step)
+         {
+            const glm::vec3 p(x, y, z);
+            if (isInsideOrNear(small.field, p, 0.f) && isInsideOrNear(other.field, p, 0.f))
+            {
+               shared += cell;
+            }
+         }
+      }
+   }
+   return shared;
 }
 
 /// \brief returns the openings of a mesh as loops in the direction its faces run along them, or nothing if a
@@ -2033,6 +2058,43 @@ std::optional<PolygonMesh> joinOverlap(const WeldPiece& a, const WeldPiece& b, J
    }
    return std::nullopt;
 }
+/// \brief true if some face of `a` lies on the surface of `b`, facing the same way: the two pieces share a flush
+/// surface there, as the tops of a D-pad's bars.
+bool sharesFlushSurface(const WeldPiece& a, const WeldPiece& b)
+{
+   const float spacing = medianEdgeLength(a.mesh), step = 0.25f * spacing;
+   return std::ranges::any_of(a.mesh.faces, [&](const PolygonFace& face)
+   {
+      const auto centre = faceCentre(a.mesh.positions, face);
+      const auto normal = glm::normalize(faceNormal(a.mesh.positions, face));
+      const auto s = b.field.at(centre), out = b.field.at(centre + step * normal);
+      return s && out && (std::abs(s->value) < 0.05f * spacing) && (out->value > 0.5f * step);
+   });
+}
+
+/// \brief the sharp weld of two pieces with a flush surface, its corners near the crease moved onto the blended
+/// surface: the shared surface rises where the blend lifts it and the creases round off into fillets. Nothing if a
+/// face would turn over or lose its shape.
+std::optional<PolygonMesh> sharpWeldOntoBlend(PolygonMesh mesh, const SolidField& blended)
+{
+   const auto before = mesh.positions;
+   for (auto& p : mesh.positions)
+   {
+      p = pulledOnto(blended, p);
+   }
+   for (const auto& face : mesh.faces)
+   {
+      if (!isWellShaped(mesh.positions, face) || (glm::dot(faceNormal(mesh.positions, face), faceNormal(before, face)) <= 0.f))
+      {
+         return giveUp("a face turns over on the blended surface");
+      }
+   }
+   if (!mesh.triangulate().isWatertight())
+   {
+      return giveUp("not watertight on the blended surface");
+   }
+   return mesh;
+}
 }  // namespace
 
 std::optional<PolygonMesh> weldOverlap(const WeldPiece& a, const WeldPiece& b, Join join)
@@ -2054,6 +2116,20 @@ std::optional<PolygonMesh> blendOverlap(const WeldPiece& a, const WeldPiece& b, 
    // Where a piece's surface lies within `radius` of the other piece, the blended surface leaves it: for the
    // smooth minimum the two distances differ by less than the radius there, for the bevel their sum is below it.
    const auto blended = joinedField(a.field, b.field, join, blend, radius);
+   // A blend at least about a quad wide, or between flush pieces, joins sharp first (flush pieces with one copy of
+   // their shared surface) and then takes the blend's shape: the quads already there run on over the fillet. A
+   // narrower blend gets its own rows of quads, finer than the pieces'.
+   const float fine = std::min(medianEdgeLength(a.mesh), medianEdgeLength(b.mesh));
+   if ((join == Join::Unite) && ((radius >= 0.75f * fine) || sharesFlushSurface(a, b) || sharesFlushSurface(b, a)))
+   {
+      if (const auto sharp = weldOverlap(a, b, join))
+      {
+         if (auto mesh = sharpWeldOntoBlend(*sharp, blended))
+         {
+            return mesh;
+         }
+      }
+   }
    return joinOverlap(a, b, join, &blended, radius);
 }
 
