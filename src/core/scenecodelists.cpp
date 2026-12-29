@@ -7,6 +7,7 @@
 #include "core/textoutline.h"
 
 #include <algorithm>
+#include <cmath>
 #include <regex>
 #include <string>
 #include <vector>
@@ -164,14 +165,34 @@ std::string SceneCodeBuilder::pointList(const std::vector<glm::vec3>& points)
    return live ? slotIndex(first) : std::to_string(first);
 }
 
-std::string SceneCodeBuilder::textList(const std::string& text, float spacing, int alignment)
+std::string SceneCodeBuilder::textPieces(const NodeType& type, const NodeInstance& instance)
+{
+   // the shader only reads the finished pieces, so what shapes the layout is applied here
+   const auto valueOf = [&](const char* name)
+   {
+      const auto index = type.parameterIndex(name);
+      return ((index >= 0) && (static_cast<std::size_t>(index) < instance.values.size())) ? instance.values[index].x : 0.0f;
+   };
+   const auto choice = [&](const char* name) { return std::clamp(static_cast<int>(std::lround(valueOf(name))), 0, 2); };
+   if (type.parameterIndex("ring_radius") < 0)
+   {
+      return textList(textoutline::pieces(instance.text, valueOf("spacing"), static_cast<textoutline::Alignment>(choice("align"))));
+   }
+   textoutline::Circle circle;
+   circle.radius = valueOf("ring_radius") / std::max(valueOf("size"), 1e-3f);
+   circle.start_degrees = valueOf("start_angle");
+   circle.sweep_degrees = valueOf("sweep_angle");
+   circle.facing = static_cast<textoutline::Facing>(choice("facing"));
+   return textList(textoutline::piecesRound(instance.text, valueOf("spacing"), circle));
+}
+
+std::string SceneCodeBuilder::textList(const std::vector<outlinecurve::Piece>& pieces)
 {
    constexpr std::size_t values_per_piece = 9;
    _uses_point_lists = true;
    const auto live = (_binding == ParameterBinding::Live);
    auto& target = live ? _parameters : _baked_points;
    const auto first = target.size();
-   const auto pieces = textoutline::pieces(text, spacing, static_cast<textoutline::Alignment>(std::clamp(alignment, 0, 2)));
    const auto pieces_start = first + 2;
    target.push_back(0.0f);  // no points
    target.push_back(static_cast<float>(pieces_start));

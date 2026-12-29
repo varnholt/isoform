@@ -1,6 +1,11 @@
 #include "core/textoutline.h"
 
 #include <algorithm>
+#include <glm/gtc/constants.hpp>
+#include <glm/mat2x2.hpp>
+#include <glm/trigonometric.hpp>
+#include <iterator>
+#include <sstream>
 #include <cmath>
 #include <cstddef>
 #include <glm/geometric.hpp>
@@ -200,6 +205,33 @@ std::vector<outlinecurve::Piece> pieces(const std::string& text, float spacing, 
       }
       line_start = line_end + 1;
       baseline -= line_spacing;
+   }
+   return result;
+}
+
+std::vector<outlinecurve::Piece> piecesRound(const std::string& text, float spacing, const Circle& circle)
+{
+   std::istringstream stream(text);
+   const std::vector<std::string> words{std::istream_iterator<std::string>(stream), {}};
+   constexpr float full_turn = 360.0f;
+   // on a full circle the last word stands one step before the first one, on a part of it at the end
+   const std::size_t steps = (circle.sweep_degrees >= full_turn) ? words.size() : (std::max<std::size_t>(words.size(), 2) - 1);
+   std::vector<outlinecurve::Piece> result;
+   for (std::size_t i = 0; i < words.size(); ++i)
+   {
+      const float angle = glm::radians(circle.start_degrees + circle.sweep_degrees * static_cast<float>(i) / static_cast<float>(steps));
+      const glm::vec2 middle = circle.radius * glm::vec2(std::sin(angle), std::cos(angle));
+      constexpr float level = 1e-3f;  // a word beside the centre is not in the lower half
+      const bool turned_over = (circle.facing == Facing::Readable) && (std::cos(angle) < -level);
+      const float turn = (circle.facing == Facing::Upright) ? 0.0f : (turned_over ? (glm::pi<float>() - angle) : -angle);
+      const glm::mat2 rotation(std::cos(turn), std::sin(turn), -std::sin(turn), std::cos(turn));
+      for (auto piece : pieces(words[i], spacing, Alignment::Centre))
+      {
+         piece.start = rotation * piece.start + middle;
+         piece.end = rotation * piece.end + middle;
+         piece.tangent = rotation * piece.tangent;
+         result.push_back(piece);
+      }
    }
    return result;
 }

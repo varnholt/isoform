@@ -810,13 +810,7 @@ NodeCall SceneCodeBuilder::makeCall(
       }
       if (spec.type == ParameterType::Text)
       {
-         // spacing and alignment shape the layout on the CPU, so the shader only reads the finished pieces
-         const auto valueOf = [&](const char* name)
-         {
-            const auto index = type.parameterIndex(name);
-            return ((index >= 0) && (static_cast<std::size_t>(index) < instance.values.size())) ? instance.values[index].x : 0.0f;
-         };
-         call.arguments += ", " + textList(instance.text, valueOf("spacing"), static_cast<int>(std::lround(valueOf("align"))));
+         call.arguments += ", " + textPieces(type, instance);
          continue;
       }
       if (spec.type == ParameterType::Balls)
