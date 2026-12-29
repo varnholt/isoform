@@ -1,0 +1,332 @@
+#include "gpu/recipetopology.h"
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include "core/deformmesh.h"
+#include "core/nodelibrary.h"
+#include "core/nodetype.h"
+#include "core/refinemesh.h"
+#include "core/scene.h"
+#include "core/solidfield.h"
+#include "core/weldpieces.h"
+
+namespace
+{
+// The exact mesh of a shape must enclose the volume of the shape as the scene draws it, or it is not that shape.
+// It is compared with many segments, so a round shape is not short of anything only for being cut into few facets.
+constexpr int checking_segments = 96;
+
+double area(const PolygonMesh& mesh)
+{
+   double sum = 0;
+   for (const auto& face : mesh.faces)
+   {
+      const auto& p = mesh.positions;
+      const auto& c = face.corners;
+      sum += 0.5 * glm::length(glm::cross(p[c[2]] - p[c[0]], p[c[3]] - p[c[1]]));  // a triangle repeats corner 2
+   }
+   return sum;
+}
+
+/// \brief says how the exact mesh of a shape differs from the shape as the scene draws it, or nothing when it is that
+/// shape: its corners lie on the sampled surface (to the precision of the samples) and it holds about the same volume.
+/// The volume alone is no test for small or thin shapes, which the samples make a little fatter or thinner.
+}  // namespace
+
+std::optional<std::string> differs(const PolygonMesh& exact, double sampled_volume, const SolidField& field, float cell)
+{
+   constexpr float most_off = 1.0f, mean_off = 0.3f;  // in sample cells
+   constexpr double volume_tolerance = 0.1;
+   double off = 0, sum = 0;
+   for (const auto& p : exact.positions)
+   {
+      const auto sample = field.at(p);
+      const double distance = sample ? std::abs(sample->value) : cell * 10.0;
+      off = std::max(off, distance);
+      sum += distance;
+   }
+   const double mean = exact.positions.empty() ? 0 : sum / exact.positions.size();
+   if ((off > most_off * cell) || (mean > mean_off * cell))
+   {
+      return "mesh lies up to " + std::to_string(off / cell) + " cells (on average " + std::to_string(mean / cell) +
+             ") off the drawn shape";
+   }
+   // Samples make a thin plate thinner or fatter by up to a cell, so its volume may differ by its area times a cell.
+   const double volume = exact.triangulate().volume();
+   if (std::abs(volume - sampled_volume) > (volume_tolerance * sampled_volume) + (area(exact) * cell))
+   {
+      return "mesh encloses " + std::to_string(static_cast<int>(std::lround(100 * volume / sampled_volume))) +
+             "% of the drawn shape";
+   }
+   return std::nullopt;
+}
+
+/// \brief a solid built so far: its quad mesh and the distance field it was made from.
+struct Solid
+{
+   PolygonMesh mesh;
+   SolidField field;
+};
+
+/// \brief true when `p` lies inside the solid or less than `margin` outside it.
+bool inside(const SolidField& field, glm::vec3 p, float margin = 0.f)
+{
+   const auto sample = field.at(p);
+   return sample && (sample->value < margin);
+}
+
+/// \brief true when no corner of either solid lies inside the other: they do not touch, or only meet at their skin.
+bool apart(const Solid& a, const Solid& b)
+{
+   const auto anyInside = [](const PolygonMesh& mesh, const SolidField& field)
+   { return std::ranges::any_of(mesh.positions, [&](glm::vec3 p) { return inside(field, p); }); };
+   return !anyInside(a.mesh, b.field) && !anyInside(b.mesh, a.field);
+}
+
+/// \brief puts the faces of `b` next to those of `a` in one mesh, for solids that do not touch.
+void append(PolygonMesh& a, const PolygonMesh& b)
+{
+   const auto offset = static_cast<uint32_t>(a.positions.size());
+   a.positions.insert(a.positions.end(), b.positions.begin(), b.positions.end());
+   for (auto face : b.faces)
+   {
+      for (auto& corner : face.corners)
+      {
+         corner += offset;
+      }
+      a.faces.push_back(face);
+   }
+}
+
+namespace
+{
+class Recipe
+{
+public:
+   Recipe(const NodeLibrary& library, float quad, const RecipeSources& sources)
+       : _library(library), _quad(quad), _sources(sources)
+   {
+   }
+
+   std::optional<Solid> fold(const std::vector<const SceneObject*>& objects)
+   {
+      std::optional<Solid> built;
+      for (const auto* object : objects)
+      {
+         if (built && cutMisses(*built, *object))
+         {
+            continue;
+         }
+         auto part = (object->kind == SceneObject::Kind::Group) ? group(*object) : shape(*object);
+         if (!part)
+         {
+            return std::nullopt;
+         }
+         if (!built)
+         {
+            built = std::move(part);  // the first object is the base, whatever its operation says
+         }
+         else if (!combine(*built, std::move(*part), *object))
+         {
+            return std::nullopt;
+         }
+      }
+      if (!built)
+      {
+         why = "nothing to build";
+      }
+      return built;
+   }
+
+   std::string why;
+
+private:
+   /// \brief the shape or group `id` sampled alone, sampled once however often it is asked for.
+   const ShapeSample* sampled(int id)
+   {
+      auto [at, added] = _samples.try_emplace(id);
+      if (added)
+      {
+         at->second = _sources.sample_alone(id);
+      }
+      return at->second ? &*at->second : nullptr;
+   }
+
+   /// \brief true for a cut (a shape or a whole group) that does not reach the solid built so far: no corner of the solid lies inside
+   /// the cut and no point of the cut's sampled surface inside the solid. It changes nothing and needs no mesh.
+   bool cutMisses(const Solid& built, const SceneObject& object)
+   {
+      const auto* type = _library.find(object.operation.type_id);
+      if (!type || (type->mode != BooleanMode::Subtract))
+      {
+         return false;
+      }
+      const auto* sample = sampled(object.id);
+      if (!sample)
+      {
+         return true;  // nothing drawn, nothing cut
+      }
+      // A blended cut reaches as far as its radius beyond its surface.
+      const auto blending = blendOf(*type, object);
+      const float reach = blending ? blending->second : 0.f;
+      const auto field = SolidField::of(sample->grid);
+      return std::ranges::none_of(built.mesh.positions, [&](glm::vec3 p) { return inside(field, p, reach); }) &&
+             std::ranges::none_of(sample->surface, [&](glm::vec3 p) { return inside(built.field, p, reach); });
+   }
+
+   /// \brief a shape's exact quad mesh, checked against the shape sampled alone, with its sampled field.
+   std::optional<Solid> shape(const SceneObject& object)
+   {
+      const auto& name = object.name;
+      if (object.kind != SceneObject::Kind::Shape)
+      {
+         why = name + ": not a plain shape";
+         return std::nullopt;
+      }
+      const auto& modifiers = object.modifiers;
+      const bool profile_modifier = (modifiers.size() == 1) && modifiers.front().enabled &&
+                                    ((modifiers.front().type_id == "extrude") || (modifiers.front().type_id == "revolve"));
+      if (!modifiers.empty() && !profile_modifier && !hasDeformingModifiers(object))
+      {
+         why = name + ": modifiers other than one extrude or revolve";
+         return std::nullopt;
+      }
+      auto exact = _sources.exact_in_world(object, 0);
+      const auto fine = _sources.exact_in_world(object, checking_segments);
+      if (!exact || !fine)
+      {
+         why = name + ": no exact mesh for " + object.shape.type_id;
+         return std::nullopt;
+      }
+      const auto* sample = sampled(object.id);
+      if (!sample || (sample->volume <= 0))
+      {
+         why = name + ": nothing sampled";
+         return std::nullopt;
+      }
+      const auto field = SolidField::of(sample->grid);
+      if (const auto problem = differs(*fine, sample->volume, field, sample->grid.cell_size))
+      {
+         why = name + ": " + *problem;
+         return std::nullopt;
+      }
+      return Solid{refineToEdgeLength(*exact, _quad), field};
+   }
+
+   /// \brief a group without modifiers: its visible children combined in order.
+   std::optional<Solid> group(const SceneObject& object)
+   {
+      if (std::ranges::any_of(object.modifiers, [](const auto& modifier) { return modifier.enabled; }))
+      {
+         why = object.name + ": group with modifiers";
+         return std::nullopt;
+      }
+      std::vector<const SceneObject*> children;
+      for (const auto& child : object.children)
+      {
+         if (child.visible && hasVisibleGeometry(child))
+         {
+            children.push_back(&child);
+         }
+      }
+      return fold(children);
+   }
+
+   /// \brief the blend of an operation and its radius: none for a blend style the recipe cannot build.
+   static std::optional<std::pair<Blend, float>> blendOf(const NodeType& type, const SceneObject& object)
+   {
+      const float radius = object.operation.values.empty() ? 0.f : object.operation.values.front().x;
+      if (type.blend.empty() || (type.blend == "sharp"))
+      {
+         return std::pair{Blend::Sharp, 0.f};
+      }
+      if (type.blend == "smooth")
+      {
+         return std::pair{Blend::Smooth, radius};
+      }
+      if (type.blend == "chamfer")
+      {
+         return std::pair{Blend::Chamfer, radius};
+      }
+      return std::nullopt;
+   }
+
+   /// \brief combines `part` into `built` with the operation of `object`. Blends narrower than half a quad would not
+   /// show between the quads and are made sharp; wider ones get a fillet or bevel band along the crossing. Reasons for
+   /// failed blends start with "blend:" so they can be told from sharp joins that do not close.
+   bool combine(Solid& built, Solid part, const SceneObject& object)
+   {
+      const auto* type = _library.find(object.operation.type_id);
+      const auto blending = type ? blendOf(*type, object) : std::nullopt;
+      if (!blending)
+      {
+         why = object.name + ": operation " + object.operation.type_id + " is beyond the recipe";
+         return false;
+      }
+      auto [blend, radius] = *blending;
+      const bool small = (blend != Blend::Sharp) && (radius < _quad / 2);
+      if (small)
+      {
+         blend = Blend::Sharp;
+         radius = 0;
+      }
+      const bool cut = (type->mode == BooleanMode::Subtract);
+      const Join join = (type->mode == BooleanMode::Union) ? Join::Unite : Join::Intersect;
+      const WeldPiece a{0, built.mesh, built.field};
+      const WeldPiece b = cut ? complement(WeldPiece{0, part.mesh, part.field}) : WeldPiece{0, part.mesh, part.field};
+      auto joined = (blend == Blend::Sharp) ? weldOverlap(a, b, join) : blendOverlap(a, b, join, blend, radius);
+      if (joined)
+      {
+         built.mesh = std::move(*joined);
+      }
+      else if ((type->mode == BooleanMode::Union) && apart(built, part))
+      {
+         append(built.mesh, part.mesh);  // two solids side by side
+      }
+      else if (!cut || !apart(built, part))  // a cut that misses changes nothing
+      {
+         const std::string what = cut ? "cut" : (join == Join::Unite) ? "union join" : "intersection";
+         why = (blend != Blend::Sharp) ? "blend: " + object.name + ": " + type->blend + " " + what + " of radius " +
+                                             std::to_string(radius) + " does not close"
+               : small ? object.name + ": " + what + " does not close (" + type->blend + " radius " +
+                            std::to_string(blending->second) + " made sharp)"
+                       : object.name + ": " + what + " does not close";
+         return false;
+      }
+      built.field = joinedField(built.field, b.field, join, blend, radius);
+      return true;
+   }
+
+   const NodeLibrary& _library;
+   float _quad = 0;
+   const RecipeSources& _sources;
+   std::map<int, std::optional<ShapeSample>> _samples;  // by shape; the fields point into these grids, which stay put
+};
+}  // namespace
+
+std::optional<PolygonMesh> recipeMesh(
+   const Scene& scene,
+   const NodeLibrary& library,
+   const std::vector<int>& ordered,
+   float quad,
+   const RecipeSources& sources,
+   std::string& why
+)
+{
+   std::vector<const SceneObject*> objects;
+   for (const int id : ordered)
+   {
+      if (const auto* object = scene.find(id))
+      {
+         objects.push_back(object);
+      }
+   }
+   Recipe recipe(library, quad, sources);
+   auto built = recipe.fold(objects);
+   why = recipe.why;
+   if (!built)
+   {
+      return std::nullopt;
+   }
+   return std::move(built->mesh);
+}

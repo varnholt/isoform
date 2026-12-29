@@ -39,6 +39,7 @@ struct RetopologyOptions
    bool separate_pieces = true;     //!< quad remesh only: one mesh per object of a group; false: one merged skin
    bool weld_pieces = false;        //!< with separate pieces: join overlapping pieces into one mesh along their seams
    bool combine_materials = false;  //!< with separate pieces: join the objects that share a material into one mesh
+   bool recipe = false;  //!< with a budget: build each piece from its shapes' exact meshes where the scene allows it
 };
 
 /// \brief a retopologized group: the sampled surface followed by the procedural profile parts.
@@ -53,6 +54,8 @@ struct RetopologyResult
    bool constrained = false;
    int segments = 0;
    std::string note;  //!< why the result differs from what the method promises, empty if it does not
+   double recipe_share = 0;  //!< with the recipe switch: the share of the sampled surface area built from recipes
+   std::vector<std::pair<std::string, std::string>> recipe_fallbacks;  //!< object name and why it kept the sampled path
    void combine(PolygonMesh sampled);
 
    /// \brief returns the parts for an export: the sampled surface (if any) as the retopologized object `id`, then the

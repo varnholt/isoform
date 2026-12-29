@@ -1,6 +1,8 @@
 #include "gpu/retopologyrun.h"
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <deque>
 #include <functional>
 #include <glm/glm.hpp>
@@ -12,6 +14,7 @@
 #include <optional>
 #include <set>
 #include <unordered_map>
+#include "core/deformmesh.h"
 #include "core/fastenermesh.h"
 #include "core/gridsurface.h"
 #include "core/machinemesh.h"
@@ -22,6 +25,7 @@
 #include "core/shadergenerator.h"
 #include "core/turnedbody.h"
 #include "core/weldpieces.h"
+#include "gpu/recipetopology.h"
 #include "gpu/volumesampler.h"
 
 namespace
@@ -930,6 +934,63 @@ std::optional<TurnedRings> turnedRings(
    return TurnedRings{std::move(*mesh), segments};
 }
 
+/// \brief builds a piece from its recipe (see recipeMesh): each shape sampled alone for its field and checked against
+/// its exact mesh. The result must lie on the piece as sampled with all its cuts (`sampled`, `grid`), or the sampled path
+/// keeps the piece and `why` says why. With RECIPE_LOG set, every piece's outcome goes to stderr.
+std::optional<PolygonMesh> recipePiece(
+   const Scene& scene,
+   const NodeLibrary& library,
+   int id,
+   const Piece& piece,
+   const Mesh& sampled,
+   const DistanceGrid& grid,
+   float quad_size,
+   const RetopologyOptions& options,
+   VolumeSampler& sampler,
+   std::string& why
+)
+{
+   std::vector<int> ordered;
+   keptInOrder(*scene.find(id), piece.keep, ordered);
+   const RecipeSources sources{
+      [&](int shape) -> std::optional<ShapeSample>
+      {
+         auto surface = sampleShown(scene, library, id, {shape}, options.cell_size, sampler);
+         if (!surface || !*surface)
+         {
+            return std::nullopt;
+         }
+         const double volume = (*surface)->mesh.volume();
+         return ShapeSample{std::move((*surface)->grid), volume, std::move((*surface)->mesh.positions)};
+      },
+      [&](const SceneObject& shape, int segments) -> std::optional<PolygonMesh>
+      {
+         const int count = segments ? segments : segmentsOf(scene, shape, quad_size, options.segments);
+         if (!hasDeformingModifiers(shape))
+         {
+            return profileInWorld(scene, shape, count);
+         }
+         // A stretched, tapered, twisted or bent shape: its own mesh with the modifiers' moves applied, in its space.
+         auto deformed = deformedMesh(shape, 0, count);
+         return deformed ? inWorld(scene, shape, std::move(deformed->mesh)) : std::nullopt;
+      },
+   };
+   auto mesh = recipeMesh(scene, library, ordered, quad_size, sources, why);
+   if (mesh)
+   {
+      if (const auto problem = differs(*mesh, sampled.volume(), SolidField::of(grid), grid.cell_size))
+      {
+         why = "the built piece's " + *problem + " of the sampled piece";
+         mesh.reset();
+      }
+   }
+   if (std::getenv("RECIPE_LOG"))
+   {
+      std::fprintf(stderr, "recipe %s: %s\n", scene.find(piece.lead)->name.c_str(), mesh ? "built" : why.c_str());
+   }
+   return mesh;
+}
+
 /// \brief samples each piece on its own for a model that must fit `options.budget`: the pieces share the budget by
 /// area later. Turned profile parts take their exact rings, about as long as the quads of the whole group, unless
 /// they would take more than half of the budget; other profile parts keep theirs for when remeshing fails.
@@ -948,6 +1009,7 @@ std::expected<RetopologyJob, std::string> piecesForBudget(
    job.weld = options.weld_pieces;
    job.combine_materials = options.combine_materials;
    std::vector<bool> untouched;
+   std::vector<const Piece*> sources;  // the piece each sampled piece came from
    for (const auto& piece : pieces)
    {
       auto surface = sampleShown(scene, library, id, piece.keep, options.cell_size, sampler);
@@ -960,6 +1022,7 @@ std::expected<RetopologyJob, std::string> piecesForBudget(
          continue;  // cut away completely
       }
       untouched.push_back(isUntouchedProfile(scene, library, id, piece, **surface, options, sampler));
+      sources.push_back(&piece);
       job.pieces.push_back({
          .id = piece.lead,
          .name = scene.find(piece.lead)->name,
@@ -976,8 +1039,22 @@ std::expected<RetopologyJob, std::string> piecesForBudget(
    const float quad_size = quadSize(area, options.budget);
    size_t used = 0;
    int most = 0;
+   std::vector<bool> from_recipe(job.pieces.size(), false);
+   double recipe_area = 0;
    for (size_t i = 0; i < job.pieces.size(); ++i)
    {
+      if (options.recipe)
+      {
+         std::string why;
+         if (auto built = recipePiece(scene, library, id, *sources[i], job.pieces[i].source, job.pieces[i].grid, quad_size, options, sampler, why))
+         {
+            recipe_area += surfaceArea(job.pieces[i].source);
+            job.pieces[i].exact = std::move(built);
+            from_recipe[i] = true;
+            continue;
+         }
+         job.result.recipe_fallbacks.emplace_back(job.pieces[i].name, why);
+      }
       const auto& lead = *scene.find(job.pieces[i].id);
       const int segments = segmentsOf(scene, lead, quad_size, options.segments);
       auto exact = untouched[i] ? profileInWorld(scene, lead, segments) : std::nullopt;
@@ -993,11 +1070,13 @@ std::expected<RetopologyJob, std::string> piecesForBudget(
       }
    }
    job.result.segments = most;
+   job.result.recipe_share = (area > 0) ? recipe_area / area : 0;
    if (used > options.budget / 2)
    {
-      for (auto& piece : job.pieces)
+      for (size_t i = 0; i < job.pieces.size(); ++i)
       {
-         if (piece.exact)
+         auto& piece = job.pieces[i];
+         if (piece.exact && !from_recipe[i])  // a piece built from its recipe is the piece itself, not a stand-in
          {
             piece.fallback = std::move(piece.exact);
             piece.exact.reset();
