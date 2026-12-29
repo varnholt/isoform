@@ -1,5 +1,6 @@
 #pragma once
 #include <functional>
+#include <glm/glm.hpp>
 #include <optional>
 #include <string>
 #include <vector>
@@ -25,7 +26,14 @@ struct RecipeSources
 {
    std::function<std::optional<ShapeSample>(int id)> sample_alone;
    std::function<std::optional<PolygonMesh>(const SceneObject& shape, int segments)> exact_in_world;  //!< 0 segments: as many as the quad size asks for
+   std::function<std::optional<ShapeSample>(int id)> sample_once;  //!< the shape sampled alone with its own copies (arrays, mirror) switched off
+   /// \brief where the shape's own copy modifiers place whole copies of it, given the world corners of one copy: world
+   /// placements, one per copy; nothing when a copy would be clipped or the copies cannot be placed.
+   std::function<std::optional<std::vector<glm::mat4>>(const SceneObject& shape, const std::vector<glm::vec3>& positions)> copies;
 };
+
+/// \brief true for a modifier that places copies of its object (mirror, radial symmetry, arrays).
+bool placesCopies(const std::string& type_id);
 
 /// \brief builds a piece's quad mesh from how the scene makes it instead of remeshing its sampled surface. Every shape
 /// in `ordered` (scene order; groups stand for their visible children) gets its exact quad mesh refined to about

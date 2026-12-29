@@ -935,6 +935,55 @@ std::optional<TurnedRings> turnedRings(
    return TurnedRings{std::move(*mesh), segments};
 }
 
+/// \brief returns where the copy modifiers of a shape itself place whole copies of it, given the world corners of one
+/// copy: one placement per copy. Nothing when a copy would be clipped at the
+/// edge of its cell or sector or at a mirror, or the shape has more than one copy modifier.
+std::optional<std::vector<glm::mat4>> ownCopies(const Scene& scene, const SceneObject& shape, const std::vector<glm::vec3>& positions)
+{
+   std::vector<const NodeInstance*> copiers;
+   for (const auto& modifier : shape.modifiers)
+   {
+      if (modifier.enabled && placesCopies(modifier.type_id))
+      {
+         copiers.push_back(&modifier);
+      }
+   }
+   if ((copiers.size() != 1) || positions.empty())
+   {
+      return std::nullopt;
+   }
+   const auto& modifier = *copiers.front();
+   glm::vec3 low(std::numeric_limits<float>::max()), high(-std::numeric_limits<float>::max());
+   for (const auto& p : positions)
+   {
+      low = glm::min(low, p);
+      high = glm::max(high, p);
+   }
+   const float margin = 1e-3f * glm::length(high - low);
+   if (modifier.type_id == "mirror")
+   {
+      // a mirror works in the parent's space
+      Scene tree(scene);
+      const auto* parent = tree.parentOf(shape.id);
+      const glm::mat4 frame = parent ? scene.worldMatrix(parent->id) : glm::mat4(1);
+      std::vector<MirrorCopy> mirrors;
+      for (int axis = 0; (axis < 3) && (axis < static_cast<int>(modifier.values.size())); ++axis)
+      {
+         if (modifier.values[axis].x != 0)
+         {
+            mirrors.push_back({frame, axis});
+         }
+      }
+      std::vector<glm::mat4> placements{glm::mat4(1)};
+      return onKeptSide(positions, mirrors, placements) ? std::optional(placements) : std::nullopt;
+   }
+   if (modifier.values.size() < 2)
+   {
+      return std::nullopt;
+   }
+   return repeatPlacements({shape.id, modifier, scene.worldMatrix(shape.id)}, positions, [](glm::vec3) { return false; }, margin);
+}
+
 /// \brief builds a piece from its recipe (see recipeMesh): each shape sampled alone for its field and checked against
 /// its exact mesh. The result must lie on the piece as sampled with all its cuts (`sampled`, `grid`), or the sampled path
 /// keeps the piece and `why` says why. With RECIPE_LOG set, every piece's outcome goes to stderr.
@@ -974,6 +1023,25 @@ std::optional<PolygonMesh> recipePiece(
          // A stretched, tapered, twisted or bent shape: its own mesh with the modifiers' moves applied, in its space.
          auto deformed = deformedMesh(shape, 0, count, true, [&](const SceneObject& o) { return localObjectDistance(o, library); });
          return deformed ? inWorld(scene, shape, std::move(deformed->mesh)) : std::nullopt;
+      },
+      [&](int shape) -> std::optional<ShapeSample>
+      {
+         Scene single(scene);
+         for (auto& modifier : single.find(shape)->modifiers)
+         {
+            modifier.enabled = modifier.enabled && !placesCopies(modifier.type_id);
+         }
+         auto surface = sampleShown(single, library, id, {shape}, options.cell_size, sampler);
+         if (!surface || !*surface)
+         {
+            return std::nullopt;
+         }
+         const double volume = (*surface)->mesh.volume();
+         return ShapeSample{std::move((*surface)->grid), volume, std::move((*surface)->mesh.positions)};
+      },
+      [&](const SceneObject& shape, const std::vector<glm::vec3>& positions) -> std::optional<std::vector<glm::mat4>>
+      {
+         return ownCopies(scene, shape, positions);
       },
    };
    auto mesh = recipeMesh(scene, library, ordered, quad_size, sources, why);
