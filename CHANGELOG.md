@@ -4,8 +4,8 @@
 
 ### Features
 
-- A showcase scene for path tracing: a nautilus shell on a beach, from shapes
-  programmed for it, with its own camera, sky and exposure.
+- Two showcase scenes: a nautilus shell on a beach and a watch movement. Each
+  has its own camera, lights and exposure for path tracing.
 - Path traced pictures let light glow through thin, rough see-through surfaces
   such as shell, paper, leaves or milk glass (new Thin Shell material). Clear
   glass with a roughness up to 0.35 looks as before.
@@ -14,7 +14,8 @@
 - Beach parts: Sand Bed with shell grit, Sandstone Block, Sea Water, Dry Seaweed
   and Driftwood, with the materials Beach Sand, Red Sandstone and Beach Water.
 - Extrude has a Bevel that cuts both rims at 45 degrees.
-- Nautilus Shell, a shape (whole or naturally broken), and the relief Nacre Waves.
+- Clockwork parts (Balance Wheel, Hairspring, Slotted Screw, Watch Jewel), the
+  Nautilus Shell shape (whole or naturally broken), and the reliefs Geneva Stripes, Perlage and Nacre Waves.
 - Sky and sun for outdoor scenes: sun direction and height, brightness, haze and clouds, in the Modify panel while
   nothing is selected. The sky lights the live view and path traced pictures, with sharp sun shadows and real glints on
   water and metal. Also `isoform_cli sky` and the `set_sky` agent tool. Off by default.

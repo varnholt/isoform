@@ -1,0 +1,3511 @@
+{
+ "format": "isoform-scene",
+ "version": 1,
+ "next_id": 62,
+ "objects": [
+  {
+   "id": 23,
+   "kind": "group",
+   "name": "Main plate",
+   "operation": {
+    "type": "union"
+   },
+   "children": [
+    {
+     "id": 21,
+     "name": "Plate",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "chamfer_cyl",
+      "values": {
+       "radius": 150,
+       "height": 24,
+       "fillet": 2
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       -24
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ]
+     },
+     "modifiers": [],
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.52,
+          0.51,
+          0.5
+         ],
+         "roughness": 0.12,
+         "metallic": 1
+        }
+       },
+       "space": "object"
+      },
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.52,
+          0.51,
+          0.5
+         ],
+         "roughness": 0.22,
+         "metallic": 1
+        }
+       },
+       "space": "object",
+       "mask": {
+        "type": "facing_up",
+        "values": {
+         "angle": 20,
+         "softness": 10
+        }
+       },
+       "bump": {
+        "type": "perlage",
+        "values": {
+         "spot": 11,
+         "grain": 0.5
+        },
+        "strength": 0.1,
+        "shade": 0
+       }
+      }
+     ]
+    },
+    {
+     "id": 22,
+     "name": "Balance well",
+     "operation": {
+      "type": "subtract_chamfer",
+      "values": {
+       "radius": 1.5
+      }
+     },
+     "shape": {
+      "type": "cylinder",
+      "values": {
+       "radius": 54,
+       "height": 60
+      }
+     },
+     "transform": {
+      "position": [
+       -58,
+       -66,
+       -9
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ]
+     },
+     "modifiers": [],
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.52,
+          0.51,
+          0.5
+         ],
+         "roughness": 0.12,
+         "metallic": 1
+        }
+       },
+       "space": "object"
+      },
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.52,
+          0.51,
+          0.5
+         ],
+         "roughness": 0.22,
+         "metallic": 1
+        }
+       },
+       "space": "object",
+       "mask": {
+        "type": "facing_up",
+        "values": {
+         "angle": 20,
+         "softness": 10
+        }
+       },
+       "bump": {
+        "type": "perlage",
+        "values": {
+         "spot": 11,
+         "grain": 0.5
+        },
+        "strength": 0.1,
+        "shade": 0
+       }
+      }
+     ]
+    }
+   ],
+   "modifiers": [],
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "id": 24,
+   "kind": "group",
+   "name": "Three-quarter bridge",
+   "operation": {
+    "type": "union"
+   },
+   "children": [
+    {
+     "id": 1,
+     "name": "Bridge plate",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "outline",
+      "values": {
+       "points": [
+        [
+         124.49561059310871,
+         66.19549035281061,
+         4
+        ],
+        [
+         97.94683023471862,
+         101.42691184774982,
+         -1
+        ],
+        [
+         61.81033169725992,
+         126.72996052818256,
+         -1
+        ],
+        [
+         19.623407235369232,
+         139.62779769256142,
+         -1
+        ],
+        [
+         -24.484393051037173,
+         138.85789317472134,
+         -1
+        ],
+        [
+         -66.19549035281062,
+         124.4956105931087,
+         -1
+        ],
+        [
+         -101.42691184774984,
+         97.9468302347186,
+         -1
+        ],
+        [
+         -126.72996052818256,
+         61.8103316972599,
+         -1
+        ],
+        [
+         -139.62779769256142,
+         19.62340723536921,
+         4
+        ],
+        [
+         -96,
+         -14,
+         6
+        ],
+        [
+         -60,
+         -4,
+         -1
+        ],
+        [
+         -30,
+         -14,
+         -1
+        ],
+        [
+         -8,
+         -32,
+         8
+        ],
+        [
+         18,
+         -14,
+         -1
+        ],
+        [
+         34,
+         8,
+         -1
+        ],
+        [
+         62,
+         20,
+         -1
+        ],
+        [
+         96,
+         34,
+         6
+        ]
+       ]
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       14
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ]
+     },
+     "modifiers": [
+      {
+       "type": "extrude",
+       "values": {
+        "height": 20,
+        "bevel": 1.8
+       }
+      }
+     ],
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.6,
+          0.595,
+          0.59
+         ],
+         "roughness": 0.09,
+         "metallic": 1
+        }
+       },
+       "space": "object"
+      },
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.6,
+          0.595,
+          0.59
+         ],
+         "roughness": 0.2,
+         "metallic": 1
+        }
+       },
+       "space": "object",
+       "mask": {
+        "type": "facing_up",
+        "values": {
+         "angle": 20,
+         "softness": 10
+        }
+       },
+       "bump": {
+        "type": "geneva_stripes",
+        "values": {
+         "width": 15,
+         "angle": 0,
+         "grain": 0.45
+        },
+        "strength": 1.25,
+        "shade": 0
+       }
+      }
+     ]
+    },
+    {
+     "id": 2,
+     "name": "Screw seat",
+     "operation": {
+      "type": "subtract_chamfer",
+      "values": {
+       "radius": 1.2
+      }
+     },
+     "shape": {
+      "type": "cylinder",
+      "values": {
+       "radius": 8.2,
+       "height": 60
+      }
+     },
+     "transform": {
+      "position": [
+       -104,
+       62,
+       27
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ]
+     },
+     "modifiers": [],
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.6,
+          0.595,
+          0.59
+         ],
+         "roughness": 0.1,
+         "metallic": 1
+        }
+       },
+       "space": "object"
+      }
+     ]
+    },
+    {
+     "id": 3,
+     "name": "Screw seat",
+     "operation": {
+      "type": "subtract_chamfer",
+      "values": {
+       "radius": 1.2
+      }
+     },
+     "shape": {
+      "type": "cylinder",
+      "values": {
+       "radius": 8.2,
+       "height": 60
+      }
+     },
+     "transform": {
+      "position": [
+       -14,
+       125,
+       27
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ]
+     },
+     "modifiers": [],
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.6,
+          0.595,
+          0.59
+         ],
+         "roughness": 0.1,
+         "metallic": 1
+        }
+       },
+       "space": "object"
+      }
+     ]
+    },
+    {
+     "id": 4,
+     "name": "Screw seat",
+     "operation": {
+      "type": "subtract_chamfer",
+      "values": {
+       "radius": 1.2
+      }
+     },
+     "shape": {
+      "type": "cylinder",
+      "values": {
+       "radius": 8.2,
+       "height": 60
+      }
+     },
+     "transform": {
+      "position": [
+       104,
+       66,
+       27
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ]
+     },
+     "modifiers": [],
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.6,
+          0.595,
+          0.59
+         ],
+         "roughness": 0.1,
+         "metallic": 1
+        }
+       },
+       "space": "object"
+      }
+     ]
+    },
+    {
+     "id": 5,
+     "name": "Screw seat",
+     "operation": {
+      "type": "subtract_chamfer",
+      "values": {
+       "radius": 1.2
+      }
+     },
+     "shape": {
+      "type": "cylinder",
+      "values": {
+       "radius": 8.2,
+       "height": 60
+      }
+     },
+     "transform": {
+      "position": [
+       -112,
+       20,
+       27
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ]
+     },
+     "modifiers": [],
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.6,
+          0.595,
+          0.59
+         ],
+         "roughness": 0.1,
+         "metallic": 1
+        }
+       },
+       "space": "object"
+      }
+     ]
+    },
+    {
+     "id": 6,
+     "name": "Screw seat",
+     "operation": {
+      "type": "subtract_chamfer",
+      "values": {
+       "radius": 1.2
+      }
+     },
+     "shape": {
+      "type": "cylinder",
+      "values": {
+       "radius": 8.2,
+       "height": 60
+      }
+     },
+     "transform": {
+      "position": [
+       12,
+       2,
+       27
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ]
+     },
+     "modifiers": [],
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.6,
+          0.595,
+          0.59
+         ],
+         "roughness": 0.1,
+         "metallic": 1
+        }
+       },
+       "space": "object"
+      }
+     ]
+    },
+    {
+     "id": 7,
+     "name": "Jewel seat",
+     "operation": {
+      "type": "subtract_chamfer",
+      "values": {
+       "radius": 1.2
+      }
+     },
+     "shape": {
+      "type": "cylinder",
+      "values": {
+       "radius": 8.4,
+       "height": 60
+      }
+     },
+     "transform": {
+      "position": [
+       -14,
+       -10,
+       30.8
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ]
+     },
+     "modifiers": [],
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.6,
+          0.595,
+          0.59
+         ],
+         "roughness": 0.1,
+         "metallic": 1
+        }
+       },
+       "space": "object"
+      }
+     ]
+    },
+    {
+     "id": 8,
+     "name": "Jewel seat",
+     "operation": {
+      "type": "subtract_chamfer",
+      "values": {
+       "radius": 1.2
+      }
+     },
+     "shape": {
+      "type": "cylinder",
+      "values": {
+       "radius": 8.4,
+       "height": 60
+      }
+     },
+     "transform": {
+      "position": [
+       78,
+       42,
+       30.8
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ]
+     },
+     "modifiers": [],
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.6,
+          0.595,
+          0.59
+         ],
+         "roughness": 0.1,
+         "metallic": 1
+        }
+       },
+       "space": "object"
+      }
+     ]
+    },
+    {
+     "id": 9,
+     "name": "Ratchet recess",
+     "operation": {
+      "type": "subtract_chamfer",
+      "values": {
+       "radius": 0.8
+      }
+     },
+     "shape": {
+      "type": "cylinder",
+      "values": {
+       "radius": 44,
+       "height": 60
+      }
+     },
+     "transform": {
+      "position": [
+       40,
+       78,
+       32
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ]
+     },
+     "modifiers": [],
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.6,
+          0.595,
+          0.59
+         ],
+         "roughness": 0.1,
+         "metallic": 1
+        }
+       },
+       "space": "object"
+      }
+     ]
+    },
+    {
+     "id": 10,
+     "name": "Crown recess",
+     "operation": {
+      "type": "subtract_chamfer",
+      "values": {
+       "radius": 0.8
+      }
+     },
+     "shape": {
+      "type": "cylinder",
+      "values": {
+       "radius": 28.5,
+       "height": 60
+      }
+     },
+     "transform": {
+      "position": [
+       -29,
+       86,
+       32
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ]
+     },
+     "modifiers": [],
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.6,
+          0.595,
+          0.59
+         ],
+         "roughness": 0.1,
+         "metallic": 1
+        }
+       },
+       "space": "object"
+      }
+     ]
+    }
+   ],
+   "modifiers": [],
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "id": 25,
+   "kind": "group",
+   "name": "Third bridge",
+   "operation": {
+    "type": "union"
+   },
+   "children": [
+    {
+     "id": 11,
+     "name": "Finger bridge",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "outline",
+      "values": {
+       "points": [
+        [
+         140.6565310866352,
+         -9.835662797921668,
+         4
+        ],
+        [
+         136.8116974049155,
+         -34.11098727955315,
+         4
+        ],
+        [
+         128.80990952760672,
+         -57.34986667368783,
+         4
+        ],
+        [
+         98,
+         -62,
+         20
+        ],
+        [
+         70,
+         -74,
+         -1
+        ],
+        [
+         56,
+         -64,
+         -1
+        ],
+        [
+         60,
+         -49,
+         -1
+        ],
+        [
+         74,
+         -46,
+         -1
+        ],
+        [
+         100,
+         -30,
+         20
+        ]
+       ]
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       14
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ]
+     },
+     "modifiers": [
+      {
+       "type": "extrude",
+       "values": {
+        "height": 20,
+        "bevel": 1.8
+       }
+      }
+     ],
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.6,
+          0.595,
+          0.59
+         ],
+         "roughness": 0.09,
+         "metallic": 1
+        }
+       },
+       "space": "object"
+      },
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.6,
+          0.595,
+          0.59
+         ],
+         "roughness": 0.2,
+         "metallic": 1
+        }
+       },
+       "space": "object",
+       "mask": {
+        "type": "facing_up",
+        "values": {
+         "angle": 20,
+         "softness": 10
+        }
+       },
+       "bump": {
+        "type": "geneva_stripes",
+        "values": {
+         "width": 15,
+         "angle": 0.5,
+         "grain": 0.45
+        },
+        "strength": 1.25,
+        "shade": 0
+       }
+      }
+     ]
+    },
+    {
+     "id": 12,
+     "name": "Screw seat",
+     "operation": {
+      "type": "subtract_chamfer",
+      "values": {
+       "radius": 1.2
+      }
+     },
+     "shape": {
+      "type": "cylinder",
+      "values": {
+       "radius": 8.2,
+       "height": 60
+      }
+     },
+     "transform": {
+      "position": [
+       118,
+       -34,
+       27
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ]
+     },
+     "modifiers": [],
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.6,
+          0.595,
+          0.59
+         ],
+         "roughness": 0.1,
+         "metallic": 1
+        }
+       },
+       "space": "object"
+      }
+     ]
+    },
+    {
+     "id": 13,
+     "name": "Jewel seat",
+     "operation": {
+      "type": "subtract_chamfer",
+      "values": {
+       "radius": 1.2
+      }
+     },
+     "shape": {
+      "type": "cylinder",
+      "values": {
+       "radius": 8.4,
+       "height": 60
+      }
+     },
+     "transform": {
+      "position": [
+       67,
+       -60,
+       30.8
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ]
+     },
+     "modifiers": [],
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.6,
+          0.595,
+          0.59
+         ],
+         "roughness": 0.1,
+         "metallic": 1
+        }
+       },
+       "space": "object"
+      }
+     ]
+    }
+   ],
+   "modifiers": [],
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "id": 26,
+   "kind": "group",
+   "name": "Escape bridge",
+   "operation": {
+    "type": "union"
+   },
+   "children": [
+    {
+     "id": 14,
+     "name": "Escape bridge",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "outline",
+      "values": {
+       "points": [
+        [
+         86.80826802091782,
+         -111.1095162585478,
+         4
+        ],
+        [
+         66.19549035281061,
+         -124.4956105931087,
+         4
+        ],
+        [
+         41.22441036590588,
+         -134.838970590788,
+         4
+        ],
+        [
+         34,
+         -118,
+         16
+        ],
+        [
+         16,
+         -101,
+         -1
+        ],
+        [
+         7,
+         -93,
+         -1
+        ],
+        [
+         12,
+         -80,
+         -1
+        ],
+        [
+         26,
+         -82,
+         -1
+        ],
+        [
+         56,
+         -96,
+         16
+        ]
+       ]
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       14
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ]
+     },
+     "modifiers": [
+      {
+       "type": "extrude",
+       "values": {
+        "height": 18,
+        "bevel": 1.8
+       }
+      }
+     ],
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.6,
+          0.595,
+          0.59
+         ],
+         "roughness": 0.09,
+         "metallic": 1
+        }
+       },
+       "space": "object"
+      },
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.6,
+          0.595,
+          0.59
+         ],
+         "roughness": 0.2,
+         "metallic": 1
+        }
+       },
+       "space": "object",
+       "mask": {
+        "type": "facing_up",
+        "values": {
+         "angle": 20,
+         "softness": 10
+        }
+       },
+       "bump": {
+        "type": "geneva_stripes",
+        "values": {
+         "width": 15,
+         "angle": -0.6,
+         "grain": 0.45
+        },
+        "strength": 1.25,
+        "shade": 0
+       }
+      }
+     ]
+    },
+    {
+     "id": 15,
+     "name": "Screw seat",
+     "operation": {
+      "type": "subtract_chamfer",
+      "values": {
+       "radius": 1.2
+      }
+     },
+     "shape": {
+      "type": "cylinder",
+      "values": {
+       "radius": 7.2,
+       "height": 60
+      }
+     },
+     "transform": {
+      "position": [
+       58,
+       -114,
+       25
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ]
+     },
+     "modifiers": [],
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.6,
+          0.595,
+          0.59
+         ],
+         "roughness": 0.1,
+         "metallic": 1
+        }
+       },
+       "space": "object"
+      }
+     ]
+    },
+    {
+     "id": 16,
+     "name": "Jewel seat",
+     "operation": {
+      "type": "subtract_chamfer",
+      "values": {
+       "radius": 1.2
+      }
+     },
+     "shape": {
+      "type": "cylinder",
+      "values": {
+       "radius": 7.0,
+       "height": 60
+      }
+     },
+     "transform": {
+      "position": [
+       18,
+       -90,
+       28.8
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ]
+     },
+     "modifiers": [],
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.6,
+          0.595,
+          0.59
+         ],
+         "roughness": 0.1,
+         "metallic": 1
+        }
+       },
+       "space": "object"
+      }
+     ]
+    }
+   ],
+   "modifiers": [],
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "id": 27,
+   "kind": "group",
+   "name": "Balance cock",
+   "operation": {
+    "type": "union"
+   },
+   "children": [
+    {
+     "id": 17,
+     "name": "Balance cock",
+     "operation": {
+      "type": "union"
+     },
+     "shape": {
+      "type": "outline",
+      "values": {
+       "points": [
+        [
+         -135.53789912730298,
+         -38.86486717019686,
+         4
+        ],
+        [
+         -126.72996052818253,
+         -61.81033169725992,
+         4
+        ],
+        [
+         -114.07139620686759,
+         -82.87772057323869,
+         4
+        ],
+        [
+         -101.4269118477498,
+         -97.94683023471862,
+         4
+        ],
+        [
+         -86,
+         -86,
+         24
+        ],
+        [
+         -62,
+         -79,
+         -1
+        ],
+        [
+         -46,
+         -72,
+         -1
+        ],
+        [
+         -46,
+         -60,
+         -1
+        ],
+        [
+         -58,
+         -53,
+         -1
+        ],
+        [
+         -74,
+         -55,
+         -1
+        ],
+        [
+         -100,
+         -44,
+         24
+        ]
+       ]
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       40
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ]
+     },
+     "modifiers": [
+      {
+       "type": "extrude",
+       "values": {
+        "height": 14,
+        "bevel": 1.8
+       }
+      }
+     ],
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.6,
+          0.595,
+          0.59
+         ],
+         "roughness": 0.09,
+         "metallic": 1
+        }
+       },
+       "space": "object"
+      },
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.6,
+          0.595,
+          0.59
+         ],
+         "roughness": 0.2,
+         "metallic": 1
+        }
+       },
+       "space": "object",
+       "mask": {
+        "type": "facing_up",
+        "values": {
+         "angle": 20,
+         "softness": 10
+        }
+       },
+       "bump": {
+        "type": "geneva_stripes",
+        "values": {
+         "width": 15,
+         "angle": 0.75,
+         "grain": 0.45
+        },
+        "strength": 1.25,
+        "shade": 0
+       }
+      }
+     ]
+    },
+    {
+     "id": 18,
+     "name": "Screw seat",
+     "operation": {
+      "type": "subtract_chamfer",
+      "values": {
+       "radius": 1.2
+      }
+     },
+     "shape": {
+      "type": "cylinder",
+      "values": {
+       "radius": 8.2,
+       "height": 60
+      }
+     },
+     "transform": {
+      "position": [
+       -107,
+       -61,
+       47
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ]
+     },
+     "modifiers": [],
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.6,
+          0.595,
+          0.59
+         ],
+         "roughness": 0.1,
+         "metallic": 1
+        }
+       },
+       "space": "object"
+      }
+     ]
+    },
+    {
+     "id": 19,
+     "name": "Jewel seat",
+     "operation": {
+      "type": "subtract_chamfer",
+      "values": {
+       "radius": 1.2
+      }
+     },
+     "shape": {
+      "type": "cylinder",
+      "values": {
+       "radius": 8.6,
+       "height": 60
+      }
+     },
+     "transform": {
+      "position": [
+       -58,
+       -66,
+       50.4
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ]
+     },
+     "modifiers": [],
+     "material": [
+      {
+       "look": {
+        "type": "basic",
+        "values": {
+         "color": [
+          0.6,
+          0.595,
+          0.59
+         ],
+         "roughness": 0.1,
+         "metallic": 1
+        }
+       },
+       "space": "object"
+      }
+     ]
+    }
+   ],
+   "modifiers": [],
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "id": 20,
+   "name": "Cock foot",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "cylinder",
+    "values": {
+     "radius": 17,
+     "height": 42
+    }
+   },
+   "transform": {
+    "position": [
+     -107,
+     -61,
+     0
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.6,
+        0.595,
+        0.59
+       ],
+       "roughness": 0.2,
+       "metallic": 1
+      }
+     },
+     "space": "object"
+    }
+   ]
+  },
+  {
+   "id": 28,
+   "name": "Ratchet wheel",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "watch_wheel",
+    "values": {
+     "radius": 42,
+     "teeth": 64,
+     "tooth_depth": 4,
+     "rim": 4.5,
+     "spokes": 0,
+     "spoke_width": 3,
+     "hub": 6,
+     "thickness": 6,
+     "bevel": 0.9
+    }
+   },
+   "transform": {
+    "position": [
+     40,
+     78,
+     32.5
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.56,
+        0.56,
+        0.58
+       ],
+       "roughness": 0.1,
+       "metallic": 1
+      }
+     },
+     "space": "object"
+    },
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.56,
+        0.56,
+        0.58
+       ],
+       "roughness": 0.2,
+       "metallic": 1
+      }
+     },
+     "space": "object",
+     "mask": {
+      "type": "facing_up",
+      "values": {
+       "angle": 20,
+       "softness": 10
+      }
+     },
+     "bump": {
+      "type": "sunburst",
+      "values": {
+       "grain": 0.7,
+       "swirl": 0.9
+      },
+      "strength": 0.045,
+      "shade": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": 29,
+   "name": "Crown wheel",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "watch_wheel",
+    "values": {
+     "radius": 27.5,
+     "teeth": 42,
+     "tooth_depth": 4,
+     "rim": 4.5,
+     "spokes": 0,
+     "spoke_width": 3,
+     "hub": 6,
+     "thickness": 6,
+     "bevel": 0.9
+    }
+   },
+   "transform": {
+    "position": [
+     -29,
+     86,
+     32.5
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     4
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.56,
+        0.56,
+        0.58
+       ],
+       "roughness": 0.1,
+       "metallic": 1
+      }
+     },
+     "space": "object"
+    },
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.56,
+        0.56,
+        0.58
+       ],
+       "roughness": 0.2,
+       "metallic": 1
+      }
+     },
+     "space": "object",
+     "mask": {
+      "type": "facing_up",
+      "values": {
+       "angle": 20,
+       "softness": 10
+      }
+     },
+     "bump": {
+      "type": "sunburst",
+      "values": {
+       "grain": 0.7,
+       "circles": 1
+      },
+      "strength": 0.045,
+      "shade": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": 30,
+   "name": "Blued screw",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "slotted_screw",
+    "values": {
+     "radius": 12,
+     "height": 9.600000000000001,
+     "slot": 2.88,
+     "bevel": 1.56
+    }
+   },
+   "transform": {
+    "position": [
+     40,
+     78,
+     38.5
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     25
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.035,
+        0.09,
+        0.5
+       ],
+       "roughness": 0.12,
+       "metallic": 1
+      }
+     },
+     "space": "object"
+    }
+   ]
+  },
+  {
+   "id": 31,
+   "name": "Blued screw",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "slotted_screw",
+    "values": {
+     "radius": 9,
+     "height": 7.2,
+     "slot": 2.16,
+     "bevel": 1.17
+    }
+   },
+   "transform": {
+    "position": [
+     -29,
+     86,
+     38.5
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     -40
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.035,
+        0.09,
+        0.5
+       ],
+       "roughness": 0.12,
+       "metallic": 1
+      }
+     },
+     "space": "object"
+    }
+   ]
+  },
+  {
+   "id": 32,
+   "name": "Centre wheel",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "watch_wheel",
+    "values": {
+     "radius": 48,
+     "teeth": 84,
+     "tooth_depth": 2.6,
+     "rim": 5.5,
+     "spokes": 5,
+     "spoke_width": 3.6,
+     "hub": 6,
+     "thickness": 3,
+     "bevel": 0.45
+    }
+   },
+   "transform": {
+    "position": [
+     14,
+     -34,
+     3
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     10
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.83,
+        0.6,
+        0.28
+       ],
+       "roughness": 0.1,
+       "metallic": 1
+      }
+     },
+     "space": "object"
+    },
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.83,
+        0.6,
+        0.28
+       ],
+       "roughness": 0.2,
+       "metallic": 1
+      }
+     },
+     "space": "object",
+     "mask": {
+      "type": "facing_up",
+      "values": {
+       "angle": 20,
+       "softness": 10
+      }
+     },
+     "bump": {
+      "type": "sunburst",
+      "values": {
+       "grain": 0.6,
+       "circles": 1
+      },
+      "strength": 0.045,
+      "shade": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": 33,
+   "name": "Fourth wheel",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "watch_wheel",
+    "values": {
+     "radius": 38,
+     "teeth": 72,
+     "tooth_depth": 2.6,
+     "rim": 4.5,
+     "spokes": 5,
+     "spoke_width": 3,
+     "hub": 6,
+     "thickness": 3,
+     "bevel": 0.45
+    }
+   },
+   "transform": {
+    "position": [
+     67,
+     -60,
+     8
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     30
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.83,
+        0.6,
+        0.28
+       ],
+       "roughness": 0.1,
+       "metallic": 1
+      }
+     },
+     "space": "object"
+    },
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.83,
+        0.6,
+        0.28
+       ],
+       "roughness": 0.2,
+       "metallic": 1
+      }
+     },
+     "space": "object",
+     "mask": {
+      "type": "facing_up",
+      "values": {
+       "angle": 20,
+       "softness": 10
+      }
+     },
+     "bump": {
+      "type": "sunburst",
+      "values": {
+       "grain": 0.6,
+       "circles": 1
+      },
+      "strength": 0.045,
+      "shade": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": 34,
+   "name": "Third wheel",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "watch_wheel",
+    "values": {
+     "radius": 33,
+     "teeth": 60,
+     "tooth_depth": 2.6,
+     "rim": 4.5,
+     "spokes": 5,
+     "spoke_width": 3,
+     "hub": 6,
+     "thickness": 3,
+     "bevel": 0.45
+    }
+   },
+   "transform": {
+    "position": [
+     100,
+     2,
+     3.5
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     5
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.83,
+        0.6,
+        0.28
+       ],
+       "roughness": 0.1,
+       "metallic": 1
+      }
+     },
+     "space": "object"
+    },
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.83,
+        0.6,
+        0.28
+       ],
+       "roughness": 0.2,
+       "metallic": 1
+      }
+     },
+     "space": "object",
+     "mask": {
+      "type": "facing_up",
+      "values": {
+       "angle": 20,
+       "softness": 10
+      }
+     },
+     "bump": {
+      "type": "sunburst",
+      "values": {
+       "grain": 0.6,
+       "circles": 1
+      },
+      "strength": 0.045,
+      "shade": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": 35,
+   "name": "Fourth pinion",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "spur_gear",
+    "values": {
+     "teeth": 12,
+     "gear_module": 1.4,
+     "thickness": 12,
+     "bore_diameter": 0
+    }
+   },
+   "transform": {
+    "position": [
+     67,
+     -60,
+     1
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.56,
+        0.56,
+        0.58
+       ],
+       "roughness": 0.1,
+       "metallic": 1
+      }
+     },
+     "space": "object"
+    }
+   ]
+  },
+  {
+   "id": 36,
+   "name": "Centre pinion",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "spur_gear",
+    "values": {
+     "teeth": 12,
+     "gear_module": 1.1,
+     "thickness": 9,
+     "bore_diameter": 0
+    }
+   },
+   "transform": {
+    "position": [
+     14,
+     -34,
+     3
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.56,
+        0.56,
+        0.58
+       ],
+       "roughness": 0.1,
+       "metallic": 1
+      }
+     },
+     "space": "object"
+    }
+   ]
+  },
+  {
+   "id": 37,
+   "name": "Centre arbor",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "chamfer_cyl",
+    "values": {
+     "radius": 3.6,
+     "height": 17,
+     "fillet": 1
+    }
+   },
+   "transform": {
+    "position": [
+     14,
+     -34,
+     3
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.56,
+        0.56,
+        0.58
+       ],
+       "roughness": 0.1,
+       "metallic": 1
+      }
+     },
+     "space": "object"
+    }
+   ]
+  },
+  {
+   "id": 38,
+   "name": "Third arbor",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "chamfer_cyl",
+    "values": {
+     "radius": 3.2,
+     "height": 12,
+     "fillet": 1
+    }
+   },
+   "transform": {
+    "position": [
+     100,
+     2,
+     3
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.56,
+        0.56,
+        0.58
+       ],
+       "roughness": 0.1,
+       "metallic": 1
+      }
+     },
+     "space": "object"
+    }
+   ]
+  },
+  {
+   "id": 39,
+   "name": "Escape wheel",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "watch_wheel",
+    "values": {
+     "radius": 21,
+     "teeth": 18,
+     "tooth_depth": 6,
+     "rim": 2.2,
+     "spokes": 4,
+     "spoke_width": 1.8,
+     "hub": 4,
+     "thickness": 2,
+     "bevel": 0.45,
+     "lean": 0.55
+    }
+   },
+   "transform": {
+    "position": [
+     18,
+     -90,
+     9
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     8
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.56,
+        0.56,
+        0.58
+       ],
+       "roughness": 0.08,
+       "metallic": 1
+      }
+     },
+     "space": "object"
+    }
+   ]
+  },
+  {
+   "id": 40,
+   "name": "Balance wheel",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "balance_wheel",
+    "values": {
+     "radius": 46,
+     "rim": 4.4,
+     "thickness": 5.5
+    }
+   },
+   "transform": {
+    "position": [
+     -58,
+     -66,
+     22
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     20
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.93,
+        0.66,
+        0.32
+       ],
+       "roughness": 0.09,
+       "metallic": 1
+      }
+     },
+     "space": "object"
+    },
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.93,
+        0.66,
+        0.32
+       ],
+       "roughness": 0.14,
+       "metallic": 1
+      }
+     },
+     "space": "object",
+     "mask": {
+      "type": "part",
+      "values": {
+       "number": 2
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": 41,
+   "name": "Hairspring",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "hairspring",
+    "values": {
+     "radius": 27,
+     "inner_radius": 5,
+     "turns": 11,
+     "strip": 0.45,
+     "height": 2.6
+    }
+   },
+   "transform": {
+    "position": [
+     -58,
+     -66,
+     31
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.05,
+        0.11,
+        0.45
+       ],
+       "roughness": 0.18,
+       "metallic": 1
+      }
+     },
+     "space": "object"
+    }
+   ]
+  },
+  {
+   "id": 42,
+   "name": "Balance staff",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "cylinder",
+    "values": {
+     "radius": 3,
+     "height": 52
+    }
+   },
+   "transform": {
+    "position": [
+     -58,
+     -66,
+     -2
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.56,
+        0.56,
+        0.58
+       ],
+       "roughness": 0.1,
+       "metallic": 1
+      }
+     },
+     "space": "object"
+    }
+   ]
+  },
+  {
+   "id": 44,
+   "name": "Ruby",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "watch_jewel",
+    "values": {
+     "radius": 6.2,
+     "setting": 2.4,
+     "height": 3.2,
+     "pivot": 1.054
+    }
+   },
+   "transform": {
+    "position": [
+     -58,
+     -66,
+     50.4
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "glass",
+      "values": {
+       "color": [
+        0.62,
+        0.004,
+        0.035
+       ],
+       "roughness": 0.04,
+       "clarity": 0.6
+      }
+     },
+     "space": "object"
+    },
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.93,
+        0.66,
+        0.32
+       ],
+       "roughness": 0.1,
+       "metallic": 1
+      }
+     },
+     "space": "object",
+     "mask": {
+      "type": "part",
+      "values": {
+       "number": 2
+      }
+     }
+    },
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.56,
+        0.56,
+        0.58
+       ],
+       "roughness": 0.08,
+       "metallic": 1
+      }
+     },
+     "space": "object",
+     "mask": {
+      "type": "part",
+      "values": {
+       "number": 3
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": 45,
+   "name": "Ruby",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "watch_jewel",
+    "values": {
+     "radius": 6,
+     "setting": 2.4,
+     "height": 3.2,
+     "pivot": 1.02
+    }
+   },
+   "transform": {
+    "position": [
+     -14,
+     -10,
+     30.8
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "glass",
+      "values": {
+       "color": [
+        0.62,
+        0.004,
+        0.035
+       ],
+       "roughness": 0.04,
+       "clarity": 0.6
+      }
+     },
+     "space": "object"
+    },
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.93,
+        0.66,
+        0.32
+       ],
+       "roughness": 0.1,
+       "metallic": 1
+      }
+     },
+     "space": "object",
+     "mask": {
+      "type": "part",
+      "values": {
+       "number": 2
+      }
+     }
+    },
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.56,
+        0.56,
+        0.58
+       ],
+       "roughness": 0.08,
+       "metallic": 1
+      }
+     },
+     "space": "object",
+     "mask": {
+      "type": "part",
+      "values": {
+       "number": 3
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": 46,
+   "name": "Ruby",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "watch_jewel",
+    "values": {
+     "radius": 6,
+     "setting": 2.4,
+     "height": 3.2,
+     "pivot": 1.02
+    }
+   },
+   "transform": {
+    "position": [
+     78,
+     42,
+     30.8
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "glass",
+      "values": {
+       "color": [
+        0.62,
+        0.004,
+        0.035
+       ],
+       "roughness": 0.04,
+       "clarity": 0.6
+      }
+     },
+     "space": "object"
+    },
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.93,
+        0.66,
+        0.32
+       ],
+       "roughness": 0.1,
+       "metallic": 1
+      }
+     },
+     "space": "object",
+     "mask": {
+      "type": "part",
+      "values": {
+       "number": 2
+      }
+     }
+    },
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.56,
+        0.56,
+        0.58
+       ],
+       "roughness": 0.08,
+       "metallic": 1
+      }
+     },
+     "space": "object",
+     "mask": {
+      "type": "part",
+      "values": {
+       "number": 3
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": 47,
+   "name": "Ruby",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "watch_jewel",
+    "values": {
+     "radius": 6,
+     "setting": 2.4,
+     "height": 3.2,
+     "pivot": 1.02
+    }
+   },
+   "transform": {
+    "position": [
+     67,
+     -60,
+     30.8
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "glass",
+      "values": {
+       "color": [
+        0.62,
+        0.004,
+        0.035
+       ],
+       "roughness": 0.04,
+       "clarity": 0.6
+      }
+     },
+     "space": "object"
+    },
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.93,
+        0.66,
+        0.32
+       ],
+       "roughness": 0.1,
+       "metallic": 1
+      }
+     },
+     "space": "object",
+     "mask": {
+      "type": "part",
+      "values": {
+       "number": 2
+      }
+     }
+    },
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.56,
+        0.56,
+        0.58
+       ],
+       "roughness": 0.08,
+       "metallic": 1
+      }
+     },
+     "space": "object",
+     "mask": {
+      "type": "part",
+      "values": {
+       "number": 3
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": 48,
+   "name": "Ruby",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "watch_jewel",
+    "values": {
+     "radius": 5,
+     "setting": 2,
+     "height": 3.2,
+     "pivot": 0.8500000000000001
+    }
+   },
+   "transform": {
+    "position": [
+     18,
+     -90,
+     28.8
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "glass",
+      "values": {
+       "color": [
+        0.62,
+        0.004,
+        0.035
+       ],
+       "roughness": 0.04,
+       "clarity": 0.6
+      }
+     },
+     "space": "object"
+    },
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.93,
+        0.66,
+        0.32
+       ],
+       "roughness": 0.1,
+       "metallic": 1
+      }
+     },
+     "space": "object",
+     "mask": {
+      "type": "part",
+      "values": {
+       "number": 2
+      }
+     }
+    },
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.56,
+        0.56,
+        0.58
+       ],
+       "roughness": 0.08,
+       "metallic": 1
+      }
+     },
+     "space": "object",
+     "mask": {
+      "type": "part",
+      "values": {
+       "number": 3
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": 49,
+   "name": "Blued screw",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "slotted_screw",
+    "values": {
+     "radius": 7,
+     "height": 5.6000000000000005,
+     "slot": 1.68,
+     "bevel": 0.91
+    }
+   },
+   "transform": {
+    "position": [
+     -104,
+     62,
+     27
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     20
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.035,
+        0.09,
+        0.5
+       ],
+       "roughness": 0.12,
+       "metallic": 1
+      }
+     },
+     "space": "object"
+    }
+   ]
+  },
+  {
+   "id": 50,
+   "name": "Blued screw",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "slotted_screw",
+    "values": {
+     "radius": 7,
+     "height": 5.6000000000000005,
+     "slot": 1.68,
+     "bevel": 0.91
+    }
+   },
+   "transform": {
+    "position": [
+     -14,
+     125,
+     27
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     75
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.035,
+        0.09,
+        0.5
+       ],
+       "roughness": 0.12,
+       "metallic": 1
+      }
+     },
+     "space": "object"
+    }
+   ]
+  },
+  {
+   "id": 51,
+   "name": "Blued screw",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "slotted_screw",
+    "values": {
+     "radius": 7,
+     "height": 5.6000000000000005,
+     "slot": 1.68,
+     "bevel": 0.91
+    }
+   },
+   "transform": {
+    "position": [
+     104,
+     66,
+     27
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     -35
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.035,
+        0.09,
+        0.5
+       ],
+       "roughness": 0.12,
+       "metallic": 1
+      }
+     },
+     "space": "object"
+    }
+   ]
+  },
+  {
+   "id": 52,
+   "name": "Blued screw",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "slotted_screw",
+    "values": {
+     "radius": 7,
+     "height": 5.6000000000000005,
+     "slot": 1.68,
+     "bevel": 0.91
+    }
+   },
+   "transform": {
+    "position": [
+     -112,
+     20,
+     27
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     50
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.035,
+        0.09,
+        0.5
+       ],
+       "roughness": 0.12,
+       "metallic": 1
+      }
+     },
+     "space": "object"
+    }
+   ]
+  },
+  {
+   "id": 53,
+   "name": "Blued screw",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "slotted_screw",
+    "values": {
+     "radius": 7,
+     "height": 5.6000000000000005,
+     "slot": 1.68,
+     "bevel": 0.91
+    }
+   },
+   "transform": {
+    "position": [
+     12,
+     2,
+     27
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     110
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.035,
+        0.09,
+        0.5
+       ],
+       "roughness": 0.12,
+       "metallic": 1
+      }
+     },
+     "space": "object"
+    }
+   ]
+  },
+  {
+   "id": 54,
+   "name": "Blued screw",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "slotted_screw",
+    "values": {
+     "radius": 7,
+     "height": 5.6000000000000005,
+     "slot": 1.68,
+     "bevel": 0.91
+    }
+   },
+   "transform": {
+    "position": [
+     118,
+     -34,
+     27
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     15
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.035,
+        0.09,
+        0.5
+       ],
+       "roughness": 0.12,
+       "metallic": 1
+      }
+     },
+     "space": "object"
+    }
+   ]
+  },
+  {
+   "id": 55,
+   "name": "Blued screw",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "slotted_screw",
+    "values": {
+     "radius": 6.2,
+     "height": 4.960000000000001,
+     "slot": 1.488,
+     "bevel": 0.806
+    }
+   },
+   "transform": {
+    "position": [
+     58,
+     -114,
+     25
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     -20
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.035,
+        0.09,
+        0.5
+       ],
+       "roughness": 0.12,
+       "metallic": 1
+      }
+     },
+     "space": "object"
+    }
+   ]
+  },
+  {
+   "id": 56,
+   "name": "Blued screw",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "slotted_screw",
+    "values": {
+     "radius": 7,
+     "height": 5.6000000000000005,
+     "slot": 1.68,
+     "bevel": 0.91
+    }
+   },
+   "transform": {
+    "position": [
+     -107,
+     -61,
+     47
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     62
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.035,
+        0.09,
+        0.5
+       ],
+       "roughness": 0.12,
+       "metallic": 1
+      }
+     },
+     "space": "object"
+    }
+   ]
+  },
+  {
+   "id": 57,
+   "name": "Table",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "box",
+    "values": {
+     "box_length": 3000,
+     "width": 3000,
+     "height": 10
+    }
+   },
+   "transform": {
+    "position": [
+     0,
+     0,
+     -34
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "basic",
+      "values": {
+       "color": [
+        0.012,
+        0.013,
+        0.016
+       ],
+       "roughness": 0.3
+      }
+     },
+     "space": "object"
+    }
+   ]
+  },
+  {
+   "id": 58,
+   "name": "Key soft box",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "light_panel",
+    "values": {
+     "width": 520,
+     "depth": 250
+    }
+   },
+   "transform": {
+    "position": [
+     190,
+     470,
+     330
+    ],
+    "rotation_degrees": [
+     0,
+     58.554292165404796,
+     67.98871680208065
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "glow",
+      "values": {
+       "color": [
+        1,
+        0.95,
+        0.88
+       ],
+       "strength": 1.9
+      }
+     },
+     "space": "follow_modifiers"
+    }
+   ]
+  },
+  {
+   "id": 59,
+   "name": "Cool strip",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "light_panel",
+    "values": {
+     "width": 160,
+     "depth": 520
+    }
+   },
+   "transform": {
+    "position": [
+     520,
+     160,
+     260
+    ],
+    "rotation_degrees": [
+     0,
+     66.19634412598012,
+     17.10272896905237
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "glow",
+      "values": {
+       "color": [
+        0.55,
+        0.74,
+        1
+       ],
+       "strength": 3.2
+      }
+     },
+     "space": "follow_modifiers"
+    }
+   ]
+  },
+  {
+   "id": 60,
+   "name": "Overhead",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "light_panel",
+    "values": {
+     "width": 300,
+     "depth": 140
+    }
+   },
+   "transform": {
+    "position": [
+     80,
+     120,
+     700
+    ],
+    "rotation_degrees": [
+     0,
+     11.641831841127903,
+     56.309932474020215
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "glow",
+      "values": {
+       "color": [
+        1,
+        1,
+        1
+       ],
+       "strength": 3
+      }
+     },
+     "space": "follow_modifiers"
+    }
+   ]
+  },
+  {
+   "id": 61,
+   "name": "Front fill",
+   "operation": {
+    "type": "union"
+   },
+   "shape": {
+    "type": "light_panel",
+    "values": {
+     "width": 700,
+     "depth": 160
+    }
+   },
+   "transform": {
+    "position": [
+     -160,
+     -700,
+     420
+    ],
+    "rotation_degrees": [
+     0,
+     59.67598998691269,
+     -102.87500155961249
+    ]
+   },
+   "modifiers": [],
+   "material": [
+    {
+     "look": {
+      "type": "glow",
+      "values": {
+       "color": [
+        1,
+        0.8,
+        0.58
+       ],
+       "strength": 0.7
+      }
+     },
+     "space": "follow_modifiers"
+    }
+   ]
+  }
+ ],
+ "animation": {
+  "duration": 1.0,
+  "loop": false,
+  "tracks": [],
+  "camera": [
+   {
+    "time": 0.0,
+    "eye": [
+     -165,
+     -285,
+     190
+    ],
+    "target": [
+     -14,
+     -40,
+     26
+    ],
+    "angle": 34,
+    "roll": 0.0,
+    "lens_radius": 3,
+    "focus": 345
+   }
+  ]
+ },
+ "picture": {
+  "exposure": 0.52,
+  "vignette": 0.15
+ }
+}
