@@ -601,6 +601,10 @@ std::optional<NodeType> parseNodeType(std::string_view text, NodeKind kind, std:
       {
          type.cutter = true;
       }
+      else if (key == "follows_distance")
+      {
+         type.follows_distance = true;
+      }
       else if (key == "hidden")
       {
          type.hidden = true;

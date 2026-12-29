@@ -382,7 +382,7 @@ private:
    ) const;
 
    /// \brief collects the visible children of a group that are not left out, emitting their functions on the way.
-   std::vector<GroupMember> emitMembers(const SceneObject& group, const CullContext& context);
+   std::vector<GroupMember> emitMembers(const SceneObject& group, const CullContext& group_context);
 
    /// \brief returns the statements that fold a group's members into d; while surface_tracking is set they also fold
    /// the members' shape records (see surface_tracking_code) and leave the group's pick id in surface_id.

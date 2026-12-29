@@ -60,6 +60,8 @@ struct DefaultRelief
 ///   // @icon twist                modifiers: a built-in icon for the editor's lists (unknown or none: a generic one)
 ///   // @mode union                operations only: union | subtract | intersect
 ///   // @blend smooth              operations only: blend style id, e.g. sharp | smooth | chamfer
+///   // @follows_distance          operations only: the surface follows the distances well away from both shapes, so no
+///                                 box distance may stand in for them
 ///   // @bump noise_relief strength=0.8 shade=0.6   materials only: picking the material also fills the layer's bump
 ///                                 with this pattern (its default values), relief height in mm and shading 0..1
 ///   // @relief strength=-1.5 detail=0.4   patterns with @tags only: the Pattern Displacement the Library puts them on a
@@ -94,6 +96,7 @@ struct NodeType
    NodeKind kind = NodeKind::Primitive;
    BooleanMode mode = BooleanMode::Union;  //!< operations only
    std::string blend;                      //!< operations only
+   bool follows_distance = false;          //!< operation: no box distance may stand in for its shapes
    std::vector<ParameterSpec> parameters;
    std::vector<CreationStep> creation;  //!< drag creation steps; empty: the shape is placed by a click
    std::string code;                    //!< GLSL after the header, unchanged

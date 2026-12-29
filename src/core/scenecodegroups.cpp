@@ -94,11 +94,22 @@ std::map<std::string, int> SceneCodeBuilder::templateNumbers() const
    return numbers;
 }
 
-std::vector<GroupMember> SceneCodeBuilder::emitMembers(const SceneObject& group, const CullContext& context)
+std::vector<GroupMember> SceneCodeBuilder::emitMembers(const SceneObject& group, const CullContext& group_context)
 {
-   std::vector<GroupMember> members;
-   for (const auto& child : group.children)
+   // Some operations shape the surface by distances well away from it. Where a box distance takes over from a shape's own
+   // distance, that surface would get a step or a crease, so everything up to the last such operation goes without boxes.
+   const auto follows_distance = [this](const SceneObject& child)
    {
+      const auto* operation = _library.find(child.operation.type_id);
+      return child.visible && (operation != nullptr) && operation->follows_distance;
+   };
+   const auto last_following = std::ranges::find_if(group.children.rbegin(), group.children.rend(), follows_distance).base();
+   std::vector<GroupMember> members;
+   for (auto child_position = group.children.begin(); child_position != group.children.end(); ++child_position)
+   {
+      const auto& child = *child_position;
+      auto context = group_context;
+      context.allowed = context.allowed && (child_position >= last_following);
       // lights only shine: they do not take part in the combination
       if (!child.visible || (child.kind == SceneObject::Kind::Light))
       {

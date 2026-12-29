@@ -37,6 +37,8 @@ float sdf(vec3 p)
   (Mirror does this, so it mirrors across the parent's axes like 3ds Max's Symmetry at the world origin).
 - Operations define `float combine(float a, float b)` and optionally `float weight(float a, float b)`
   (how much of b's material shows), plus `@mode union|subtract|intersect` and `@blend <style>`.
+  Add `@follows_distance` when the surface depends on distances well away from both shapes (Heaped does), so that no
+  faster box distance stands in for them.
 - `@create` lists the drag creation steps, as in 3ds Max: the first is a press and drag (`base(x, y)`
   corner to corner, `radius(...)` or `diameter(...)` from the pivot), each later one follows the mouse
   and a click sets it (`radius`, `ring`, `height`, `length`). Join parameters with `/` to give them the

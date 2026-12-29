@@ -2,6 +2,7 @@
 // @name Add, heaped ground
 // @mode union
 // @blend heaped
+// @follows_distance
 // @param heap_height float length 3 min=0 label="Heap height"
 // @param heap_width float length 9 min=0 label="Heap width"
 
