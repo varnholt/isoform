@@ -92,7 +92,20 @@ private:
 
 PolygonMesh refineToEdgeLength(const PolygonMesh& mesh, float edge)
 {
-   if (!(edge > 0.f) || mesh.faces.empty())
+   if (!(edge > 0.f))
+   {
+      return mesh;
+   }
+   return refineEdges(
+      mesh,
+      [&](uint32_t a, uint32_t b)
+      { return std::max(1, static_cast<int>(std::ceil(glm::distance(mesh.positions[a], mesh.positions[b]) / edge - 0.25f))); }
+   );
+}
+
+PolygonMesh refineEdges(const PolygonMesh& mesh, const std::function<int(uint32_t, uint32_t)>& pieces)
+{
+   if (mesh.faces.empty())
    {
       return mesh;
    }
@@ -102,8 +115,7 @@ PolygonMesh refineToEdgeLength(const PolygonMesh& mesh, float edge)
    for (size_t e = 0; e < rings.count(); ++e)
    {
       const auto [a, b] = rings.ends(e);
-      const float length = glm::distance(mesh.positions[a], mesh.positions[b]);
-      const int needed = std::max(1, static_cast<int>(std::ceil(length / edge - 0.25f)));
+      const int needed = std::max(1, pieces(a, b));
       auto& most = splits[rings.ring(e)];
       most = std::max(most, needed);
    }

@@ -703,6 +703,48 @@ std::expected<DeformedMesh, std::string> deformedMesh(const SceneObject& object,
          }
       }
    }
+   if (snap && shape)
+   {
+      // Even quads sag where the deformed surface curves tightly (the tip of a long ellipsoid): cut every edge whose
+      // middle lies more than a small part of its length off the surface in two, whole edge rings at a time so
+      // quads stay quads, and put the new corners on the surface. A few rounds reach the tightest curves.
+      const Field field = [&](glm::vec3 p) { return stackField(*shape, stack->deformers, p); };
+      constexpr float allowed_sag = 0.02f;
+      for (int round = 0; round < 4; ++round)
+      {
+         bool any = false;
+         const auto& positions = mesh->positions;
+         auto refined = refineEdges(
+            *mesh,
+            [&](uint32_t a, uint32_t b)
+            {
+               const float length = glm::distance(positions[a], positions[b]);
+               const bool sags = std::abs(field(0.5f * (positions[a] + positions[b]))) > allowed_sag * length;
+               any = any || sags;
+               return sags ? 2 : 1;
+            }
+         );
+         if (!any)
+         {
+            break;
+         }
+         const size_t old_count = mesh->positions.size();
+         *mesh = std::move(refined);
+         const auto normals = vertexNormals(*mesh);
+         float reach = 0.5f * (edge > 0 ? edge : 1.f);
+         if (thinnest_wall > 0)
+         {
+            reach = std::min(reach, 0.75f * thinnest_wall);
+         }
+         for (size_t i = old_count; i < mesh->positions.size(); ++i)
+         {
+            if (const auto snapped = snapToZero(field, mesh->positions[i], normals[i], reach))
+            {
+               mesh->positions[i] = *snapped;
+            }
+         }
+      }
+   }
    result.mesh = std::move(*mesh);
    return result;
 }

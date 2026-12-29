@@ -226,9 +226,10 @@ TEST_CASE(toyPlaneHullStretchedAndTaperedLiesOnItsSurface)
       const glm::vec3 tapered(glm::vec2(p) / taperScale(p.z, 0.05f, 298), p.z);
       return taperAdjust(ellipsoidSdf(elongateWarp(tapered, amount), radii), p, 0.05f, 298);
    };
-   // the tips of this long ellipsoid curve tightly (radius 22.7^2 / 149 across), so even quads sag there by up to
-   // edge^2 / (4 radius); refining by curvature would remove that
-   CHECK(good(measure(result->mesh, field), 1e-3f, edge * edge / (4 * 22.7f * 22.7f / 149)));
+   // the tips of this long ellipsoid curve tightly (radius 22.7^2 / 149 across): the edges there are cut finer
+   // until their middles stay on the surface, so no face sags much even at 6 mm quads
+   const auto m = measure(result->mesh, field);
+   CHECK(good(m, 1e-3f, 0.05f * edge));
 }
 
 TEST_CASE(toyPlaneCanopyShellHasBothWallsOnTheSurface)
