@@ -30,9 +30,9 @@ float weatheredPitsCut(vec3 p, float chance, float in_patches, float patch_scale
       if (rank < chance * (1.0 - in_patches * bare))
       {
          float shrink = rockHash(at, seed + 2.0).x;
-         float radius = mix(0.1, 0.4, shrink * shrink);
-         // a pit stays within half a cell of its own, so these eight cells hold every one that can reach p
-         vec3 centre = at + 0.5 + (0.5 - radius) * (2.0 * rockHash(at, seed + 3.0) - 1.0);
+         float radius = mix(0.1, 0.38, shrink * shrink);
+         // a pit and its worn rim stay within its own cell, so these eight cells hold every one that can reach p
+         vec3 centre = at + 0.5 + (0.435 - radius) * (2.0 * rockHash(at, seed + 3.0) - 1.0);
          cut = max(cut, radius - length(p - centre));
       }
    }
@@ -50,10 +50,6 @@ float carve(float d, vec3 p, inout float steepness)
    {
       return d;
    }
-   if (d < -reach)
-   {
-      return d;
-   }
    vec3 q = p / cell_size;
    // pits are not round: the space they lie in is bent
    vec3 bent = q + 0.12 * vec3(rockNoise(2.3 * q, seed + 4.0), rockNoise(2.3 * q, seed + 5.0), rockNoise(2.3 * q, seed + 6.0));
@@ -61,7 +57,7 @@ float carve(float d, vec3 p, inout float steepness)
    pits = max(pits, cell_size * small * weatheredPitsCut(bent / small + 5.1, amount, patches, small, seed + 9.0));
    float grains = 0.5 * (1.0 + rockNoise(5.0 * q, seed + 10.0)) + 0.5 * (1.0 + rockNoise(11.0 * q, seed + 11.0));
    float ground = d + rough * grains;
-   float carved = rockSmoothMax(ground, min(pits, d + deepest), 0.05 * size);
+   float carved = rockSmoothMax(ground, min(pits, d + deepest), 0.03 * size);
    float bent_slope = 1.0 + 0.12 * rock_noise_slope * 2.3 * 1.7;
    float ground_slope = steepness + 0.5 * rough * rock_noise_slope * 16.0 / cell_size;
    steepness = max(bent_slope, ground_slope);

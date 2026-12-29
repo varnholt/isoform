@@ -22,7 +22,10 @@
 // blocks, block the size of one, outside the distance to the layer's surface before it broke.
 float rockLayersBlocks(vec2 q, float block, float outside, float deepest, float layer, float seed)
 {
+   // blocks keep this far from their cell's edge, so the nine cells around p always hold the nearest block
+   const float margin = 0.2;
    vec2 cell = floor(q);
+   vec2 f = q - cell;
    vec3 blocks[9];
    vec3 nearest = vec3(9.0);
    for (int i = 0; i < 9; i++)
@@ -30,14 +33,15 @@ float rockLayersBlocks(vec2 q, float block, float outside, float deepest, float 
       vec2 offset = vec2(float(i % 3), float(i / 3)) - 1.0;
       vec3 random = rockHash(vec3(cell + offset, layer), seed + 5.0);
       // a few blocks have broken off deeply, most only a little
-      blocks[i] = vec3(offset + random.xy - (q - cell), deepest * random.z * random.z * random.z);
+      blocks[i] = vec3(offset + mix(vec2(margin), vec2(1.0 - margin), random.xy) - f, deepest * random.z * random.z * random.z);
       if (dot(blocks[i].xy, blocks[i].xy) < dot(nearest.xy, nearest.xy))
       {
          nearest = blocks[i];
       }
    }
-   // the block p lies in, and for every other one at least the way to its border
-   float solid = outside + nearest.z;
+   // the block p lies in, which ends where its neighbour has broken off deeper, and the way to the other blocks
+   float own = outside + nearest.z;
+   float others = 1000.0;
    for (int i = 0; i < 9; i++)
    {
       vec2 between = blocks[i].xy - nearest.xy;
@@ -45,10 +49,15 @@ float rockLayersBlocks(vec2 q, float block, float outside, float deepest, float 
       if (gap > 0.0001)
       {
          float border = block * dot(0.5 * (blocks[i].xy + nearest.xy), between) / gap;
-         solid = min(solid, max(border, outside + blocks[i].z));
+         float other = outside + blocks[i].z;
+         own = max(own, min(-border, other));
+         others = min(others, max(border, other));
       }
    }
-   return solid;
+   // the way to a block outside the nine cells is at least half of how much further away it is than the nearest one
+   vec2 edge = min(f, 1.0 - f);
+   float beyond = 1.0 + min(edge.x, edge.y) + margin;
+   return min(min(own, others), 0.5 * block * (beyond - length(nearest.xy)));
 }
 
 float carve(float d, vec3 p, inout float steepness)

@@ -50,10 +50,6 @@ float carve(float d, vec3 p, inout float steepness)
    {
       return d;
    }
-   if (d < -reach)
-   {
-      return d;
-   }
    vec3 q = p / spacing;
    // cracks wander and are never quite straight
    vec3 wander = vec3(rockNoise(2.0 * q, seed + 1.0), rockNoise(2.0 * q, seed + 2.0), rockNoise(2.0 * q, seed + 3.0));
