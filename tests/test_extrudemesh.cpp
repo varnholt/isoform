@@ -71,6 +71,12 @@ TEST_CASE(extrudedOutlineHasRoundedCapLoops)
    CHECK(std::ranges::any_of(m->positions, [](auto p) { return glm::length(p - glm::vec3(9, 4, 1.6f)) < 1e-4f; }));
    o.modifiers[0].values[2].x = 0.2f;
    CHECK(!extrudeMesh(o));
+   // the polygon builder knows no bevel: such a part is meshed from its field instead of losing the bevel
+   o.modifiers[0].values[2].x = 0.0f;
+   o.modifiers[0].values.resize(5);
+   CHECK(extrudeMesh(o));
+   o.modifiers[0].values[4].x = 0.5f;
+   CHECK(!extrudeMesh(o));
 }
 
 TEST_CASE(rectangleGridFollowsDimensions)
