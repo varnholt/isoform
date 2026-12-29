@@ -127,6 +127,8 @@ add_library(
     turnedbody.h
     quadremesh.cpp
     quadremesh.h
+    deformmesh.cpp
+    deformmesh.h
     refinemesh.cpp
     refinemesh.h
     solidfield.cpp
