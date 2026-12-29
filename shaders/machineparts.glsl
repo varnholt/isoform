@@ -119,3 +119,31 @@ float machineRow(float x, float count, float pitch)
    float i = clamp(floor(x / pitch + 0.5 * count), 0.0, count - 1.0);
    return x - pitch * (i - 0.5 * (count - 1.0));
 }
+
+// the thicker end of a pipe: q is (distance from the axis, distance from the end's rim)
+float machinePipeEnd(vec2 q, float inner, float collar, float len, float edge)
+{
+   vec4 s = machineFrom(q, vec2(inner, 0.0));
+   s = machineTo(s, q, vec2(collar - edge, 0.0));
+   s = machineTo(s, q, vec2(collar, edge));
+   s = machineTo(s, q, vec2(collar, len - edge));
+   s = machineTo(s, q, vec2(collar - edge, len));
+   s = machineTo(s, q, vec2(inner, len));
+   s = machineTo(s, q, vec2(inner, 0.0));
+   return machineDistance(s);
+}
+
+// angle to the nearest of evenly spaced places round the axis, the first one at x
+float machineSector(float angle, float count)
+{
+   float sector = 6.28318530718 / count;
+   return angle - sector * floor(angle / sector + 0.5);
+}
+
+// a round body that stands on z = low, with a chamfer at its top
+float machineStud(vec3 p, float radius, float low, float high, float edge)
+{
+   float r = length(p.xy) - radius;
+   float level = abs(p.z - 0.5 * (low + high)) - 0.5 * (high - low);
+   return max(metricIntersect(r, level), 0.7071068 * (r + p.z - high + edge));
+}
