@@ -337,6 +337,10 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       {
          arguments.retopology.weld_pieces = true;
       }
+      else if (((arguments.command == "retopology") || (arguments.command == "export-asset")) && (argument == "--recipe"))
+      {
+         arguments.retopology.recipe = true;
+      }
       else if ((arguments.command == "sculpt") && ((argument == "--invert") || (argument == "--merge-layer")))
       {
          arguments.sculpt_steps.emplace_back(argument, "");
