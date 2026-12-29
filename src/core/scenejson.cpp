@@ -223,7 +223,7 @@ json pictureToJson(const PictureLook& look)
           {"direction", vectorToJson(flare.direction)}}
       );
    }
-   return {
+   json result{
       {"exposure", look.exposure},
       {"vignette", look.vignette},
       {"haze_color", vectorToJson(look.haze_color)},
@@ -231,6 +231,18 @@ json pictureToJson(const PictureLook& look)
       {"shutter", look.shutter},
       {"flares", flares}
    };
+   if (look.sky != Sky{})
+   {
+      result["sky"] = {
+         {"enabled", look.sky.enabled},
+         {"sun_turn", look.sky.sun_turn_degrees},
+         {"sun_height", look.sky.sun_height_degrees},
+         {"brightness", look.sky.brightness},
+         {"haze", look.sky.haze},
+         {"clouds", look.sky.clouds}
+      };
+   }
+   return result;
 }
 
 PictureLook pictureFromJson(const json& value)
@@ -249,6 +261,16 @@ PictureLook pictureFromJson(const json& value)
       flare.strength = item.value("strength", flare.strength);
       flare.direction = vectorFromJson(item.value("direction", json::array()), flare.direction);
       look.flares.push_back(flare);
+   }
+   if (const auto found = value.find("sky"); (found != value.end()) && found->is_object())
+   {
+      look.sky.enabled = found->value("enabled", true);
+      look.sky.sun_turn_degrees = found->value("sun_turn", look.sky.sun_turn_degrees);
+      look.sky.sun_height_degrees = found->value("sun_height", look.sky.sun_height_degrees);
+      look.sky.brightness = found->value("brightness", look.sky.brightness);
+      look.sky.haze = found->value("haze", look.sky.haze);
+      look.sky.clouds = found->value("clouds", look.sky.clouds);
+      sky::clamp(look.sky);
    }
    return look;
 }

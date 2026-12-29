@@ -38,6 +38,7 @@ add_executable(
     shadertoycommand.cpp
     shadowboxcommand.cpp
     shadowboxcommand.h
+    skycommand.cpp
     surfacemapcommand.cpp)
 # stb_image_write ships with GLFW
 target_include_directories(isoform_cli PRIVATE ${glfw_SOURCE_DIR}/deps)

@@ -26,6 +26,8 @@ private:
    void drawStackProblem(EditorContext& context, const SceneObject& object);
    void drawName(EditorContext& context, SceneObject& object);
    void drawLight(EditorContext& context, SceneObject& object);
+   /// \brief the scene's sky, shown while nothing is selected.
+   void drawSky(EditorContext& context);
    void drawOperation(EditorContext& context, SceneObject& object);
    void drawModifierList(EditorContext& context, SceneObject& object);
    void drawStack(EditorContext& context, SceneObject& object);

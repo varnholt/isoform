@@ -74,6 +74,19 @@ struct AutoUnwrapRequest
    std::string layout_image;  //!< where to write the charts coloured by stretch; empty for nowhere
 };
 
+/// \brief changes to a scene's sky (isoform_cli sky and render); values not given stay as they are.
+struct SkyRequest
+{
+   std::optional<bool> enabled;
+   std::vector<float> sun;  //!< turn and height, degrees
+   std::optional<float> brightness;
+   std::optional<float> haze;
+   std::optional<float> clouds;
+
+   /// \brief applies the request; any value given turns the sky on unless the request turns it off.
+   void applyTo(Sky& sky) const;
+};
+
 struct Arguments
 {
    std::string command;
@@ -117,6 +130,7 @@ struct Arguments
    AddPartRequest add_part;        //!< add-part only
    SurfaceMapRequest surface_map;  //!< surface-map only
    DecalRequest decal;             //!< decal only
+   SkyRequest sky;                 //!< sky and render
    ShadertoyCamera camera;
    std::optional<float> time;           //!< render: the animation time to show
    int turntable_frames = 0;            //!< render: frames of one turn around the model instead of the views
