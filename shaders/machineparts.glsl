@@ -1,0 +1,87 @@
+// Shared shapes of the turning parts and controls in library/primitives. Added to a scene, after shaders/fasteners.glsl,
+// only when one of its nodes uses a machine helper. src/core/machinemesh.cpp builds the same shapes out of quads:
+// change both together.
+
+// Turned shapes: walk along the outline in the (distance from the axis, height) plane, counter-clockwise or clockwise,
+// from machineFrom over machineTo back to the first point, then read the exact distance with machineDistance.
+// The state holds the last point, the squared distance and the sign.
+vec4 machineFrom(vec2 q, vec2 a)
+{
+   vec2 w = q - a;
+   return vec4(a.x, a.y, dot(w, w), 1.0);
+}
+
+vec4 machineTo(vec4 state, vec2 q, vec2 b)
+{
+   vec2 a = vec2(state.x, state.y);
+   vec2 e = b - a;
+   vec2 w = q - a;
+   vec2 c = w - e * clamp(dot(w, e) / max(dot(e, e), 1e-12), 0.0, 1.0);
+   bool above = q.y >= a.y;
+   bool below = q.y < b.y;
+   bool left = e.x * w.y > e.y * w.x;
+   float turn = (above && below && left) || (!above && !below && !left) ? -1.0 : 1.0;
+   return vec4(b.x, b.y, min(state.z, dot(c, c)), state.w * turn);
+}
+
+float machineDistance(vec4 state)
+{
+   return state.w * sqrt(state.z);
+}
+
+// ball bearings 623, 624, 625, 626, 608, 6000, 6001, 6002, 6200, 6202 (ISO 15): bore, outside diameter, width
+vec3 machineBearing(float choice)
+{
+   int i = int(choice + 0.5);
+   if (i <= 0) return vec3(3.0, 10.0, 4.0);
+   if (i <= 1) return vec3(4.0, 13.0, 5.0);
+   if (i <= 2) return vec3(5.0, 16.0, 5.0);
+   if (i <= 3) return vec3(6.0, 19.0, 6.0);
+   if (i <= 4) return vec3(8.0, 22.0, 7.0);
+   if (i <= 5) return vec3(10.0, 26.0, 8.0);
+   if (i <= 6) return vec3(12.0, 28.0, 8.0);
+   if (i <= 7) return vec3(15.0, 32.0, 9.0);
+   if (i <= 8) return vec3(10.0, 30.0, 9.0);
+   return vec3(15.0, 35.0, 11.0);
+}
+
+// shaft collars for 5, 6, 8, 10 and 12 mm shafts (DIN 705 A): outside diameter, width, diameter of the set screw
+vec3 machineCollar(float choice)
+{
+   int i = int(choice + 0.5);
+   if (i <= 0) return vec3(10.0, 6.0, 3.0);
+   if (i <= 1) return vec3(12.0, 8.0, 4.0);
+   if (i <= 2) return vec3(16.0, 8.0, 4.0);
+   if (i <= 3) return vec3(20.0, 10.0, 5.0);
+   return vec3(22.0, 12.0, 6.0);
+}
+
+float machineCollarBore(float choice)
+{
+   int i = int(choice + 0.5);
+   return i <= 1 ? 5.0 + float(i) : 4.0 + 2.0 * float(min(i, 4));
+}
+
+// a ball of radius r1 at the origin joined to one of radius r2 at height h (iq)
+float machineRoundCone(vec3 p, float r1, float r2, float h)
+{
+   float b = (r1 - r2) / h;
+   float a = sqrt(1.0 - b * b);
+   vec2 q = vec2(length(p.xy), p.z);
+   float k = dot(q, vec2(-b, a));
+   if (k < 0.0) return length(q) - r1;
+   if (k > a * h) return length(q - vec2(0.0, h)) - r2;
+   return dot(q, vec2(a, b)) - r1;
+}
+
+// circle of radius r1 at the origin joined to one of radius r2 at (h, 0)
+float machineDrop(vec2 q, float r1, float r2, float h)
+{
+   return machineRoundCone(vec3(q.y, 0.0, q.x), r1, r2, h);
+}
+
+float machineRectangle(vec2 q, vec2 half_size, float radius)
+{
+   vec2 d = abs(q) - half_size + radius;
+   return min(max(d.x, d.y), 0.0) + length(max(d, 0.0)) - radius;
+}

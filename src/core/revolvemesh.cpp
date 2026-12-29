@@ -11,6 +11,7 @@
 #include <sstream>
 #include "core/extrudemesh.h"
 #include "core/fastenermesh.h"
+#include "core/machinemesh.h"
 #include "core/outlinecurve.h"
 
 namespace
@@ -505,6 +506,10 @@ std::optional<float> profileRadius(const SceneObject& part)
       {
          return radius;
       }
+      if (const auto radius = machinePartRadius(part))
+      {
+         return radius;
+      }
       // The corner radii of the rounded panels in profileMesh.
       static const std::map<std::string, float, std::less<>> panels{
          {"steam_deck_led", 0.55f},
@@ -632,6 +637,10 @@ std::expected<PolygonMesh, std::string> profileMesh(const SceneObject& part, int
    if (auto fastener = fastenerMesh(part, segments))
    {
       return std::move(*fastener);
+   }
+   if (auto machine_part = machinePartMesh(part, segments))
+   {
+      return std::move(*machine_part);
    }
    const auto& values = part.shape.values;
    const auto& type = part.shape.type_id;

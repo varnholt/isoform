@@ -9,6 +9,12 @@
   and wing nuts, washer, spring washer, threaded insert for plastic, standoff, dome
   and flat rivets, from M2 to M12 with ISO and DIN sizes where a standard exists. Threads are real or
   plain, with a clearance for printing. They export as clean quad meshes.
+- Turning parts: ball bearings (623 to 6202, open or shielded), flanged bushing,
+  V-belt pulley, shaft collar and compression spring; the spur gear joins them and
+  exports as clean quads.
+- Controls: knurled knob, pointer knob, push button with flat, domed or mushroom
+  cap for 12 to 22 mm holes, and toggle switch. A button's housing and cap can be
+  shown as two objects, to colour or light the cap.
 - Matching holes: clearance, counterbore, countersunk and tapped hole, nut trap,
   slotted hole and keyhole, sized after ISO 273 and DIN 974 so the screws of the
   same size fit. Adding one cuts the selected object.

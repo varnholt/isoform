@@ -1,5 +1,6 @@
 #include <chrono>
 #include <cstdio>
+#include <string>
 
 #include "check.h"
 
@@ -15,12 +16,18 @@ int& failedCheckCount()
    return count;
 }
 
-int main()
+/// \brief runs all tests, or with an argument only those whose name contains it.
+int main(int argc, char** argv)
 {
+   const std::string wanted = (argc > 1) ? argv[1] : "";
    using Clock = std::chrono::steady_clock;
    const auto start = Clock::now();
    for (const auto& test : testCases())
    {
+      if (std::string(test.name).find(wanted) == std::string::npos)
+      {
+         continue;
+      }
       const auto failed_before = failedCheckCount();
       const auto test_start = Clock::now();
       test.run();
