@@ -87,6 +87,8 @@
 
 ### Fixes
 
+- Surface Noise gives distances closer to the real ones, so blends and offsets on a noisy surface come out nearer to
+  their size in mm and strong noise draws with fewer steps. The shape itself is unchanged.
 - High quality pictures are drawn in small tiles sized by how long they take,
   with short rests, so a long render no longer keeps the graphics card so busy
   that Windows may reset its driver.
