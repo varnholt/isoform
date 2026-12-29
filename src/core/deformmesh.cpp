@@ -596,7 +596,8 @@ bool hasDeformingModifiers(const SceneObject& object)
    return object.kind == SceneObject::Kind::Shape && stack && !stack->deformers.empty();
 }
 
-std::expected<DeformedMesh, std::string> deformedMesh(const SceneObject& object, float edge, int segments, bool snap)
+std::expected<DeformedMesh, std::string>
+deformedMesh(const SceneObject& object, float edge, int segments, bool snap, const DistanceOf& field_of)
 {
    if (object.kind != SceneObject::Kind::Shape)
    {
@@ -619,7 +620,23 @@ std::expected<DeformedMesh, std::string> deformedMesh(const SceneObject& object,
       // even quads first, so the curving modifiers bend rows of short edges instead of long chords
       *mesh = refineToEdgeLength(*mesh, edge);
    }
-   const auto shape = base.modifiers.empty() ? shapeField(base) : std::nullopt;
+   // the undeformed shape's distance, and the distance with the deformers on top, the surface the mesh must follow
+   std::optional<Field> shape = base.modifiers.empty() ? shapeField(base) : std::nullopt;
+   std::optional<Field> surface;
+   if (shape)
+   {
+      surface = [shape, &stack](glm::vec3 p) { return stackField(*shape, stack->deformers, p); };
+   }
+   if (field_of)
+   {
+      SceneObject deformed = base;
+      deformed.modifiers.insert(deformed.modifiers.end(), stack->deformers.begin(), stack->deformers.end());
+      if (auto below = field_of(base), above = field_of(deformed); below && above)
+      {
+         shape = std::move(below);
+         surface = std::move(above);
+      }
+   }
    if (snap && shape)
    {
       // the refined corners lie on the coarse mesh's flat faces: put them back on the undeformed surface, which has
@@ -681,7 +698,7 @@ std::expected<DeformedMesh, std::string> deformedMesh(const SceneObject& object,
    DeformedMesh result;
    if (snap && shape)
    {
-      const Field field = [&](glm::vec3 p) { return stackField(*shape, stack->deformers, p); };
+      const Field& field = *surface;
       // a wall's two sides are at least its thickness apart: look no farther than most of it, so a corner never
       // jumps to the other side
       float reach = (edge > 0) ? 0.5f * edge : 1.f;
@@ -708,7 +725,7 @@ std::expected<DeformedMesh, std::string> deformedMesh(const SceneObject& object,
       // Even quads sag where the deformed surface curves tightly (the tip of a long ellipsoid): cut every edge whose
       // middle lies more than a small part of its length off the surface in two, whole edge rings at a time so
       // quads stay quads, and put the new corners on the surface. A few rounds reach the tightest curves.
-      const Field field = [&](glm::vec3 p) { return stackField(*shape, stack->deformers, p); };
+      const Field& field = *surface;
       constexpr float allowed_sag = 0.02f;
       for (int round = 0; round < 4; ++round)
       {

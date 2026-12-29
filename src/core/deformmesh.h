@@ -1,6 +1,7 @@
 #pragma once
 
 #include <expected>
+#include <functional>
 #include <string>
 
 #include "core/retopology.h"
@@ -27,4 +28,10 @@ bool hasDeformingModifiers(const SceneObject& object);
 /// is one whose distance is known here (sphere, box, ellipsoid), every corner is finally moved along its normal onto
 /// the zero set of the shader's field, which removes the small sag of straight edges on curved surfaces.
 /// Fails when the shape has no exact mesh or a modifier cannot be mapped.
-std::expected<DeformedMesh, std::string> deformedMesh(const SceneObject& object, float edge, int segments = 32, bool snap = true);
+/// `field_of`, when given, returns the signed distance of a lone shape with the modifiers it carries, in its local
+/// space (empty when it cannot), such as localObjectDistance in src/cpusdf/cpuscene.h: then snapping works for every
+/// shape it can evaluate. Without it only sphere, box and ellipsoid are known.
+using LocalDistance = std::function<float(glm::vec3)>;
+using DistanceOf = std::function<LocalDistance(const SceneObject&)>;
+std::expected<DeformedMesh, std::string>
+deformedMesh(const SceneObject& object, float edge, int segments = 32, bool snap = true, const DistanceOf& field_of = {});
