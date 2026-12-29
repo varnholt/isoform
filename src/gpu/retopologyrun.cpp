@@ -654,8 +654,10 @@ std::optional<TurnedRings> turnedRings(
          }
       }
    }
+   // A turned part shows its rings on its outline (a tyre's facets read at once), so they stray from the true circle
+   // by a quarter of what its surface may: about 32 sides for a car tyre at a 1 % tolerance.
    const float radius = widest * scale;
-   const float rim = std::max(share * 2 * radius, least_rim);
+   const float rim = std::max(share / 4 * 2 * radius, least_rim);
    const int segments = (fixed_segments > 0) ? fixed_segments : segmentsForSize(radius, chordFor(radius, rim));
    auto mesh = inWorld(scene, *scene.find(objects.front()), revolveOutline(outline.chains, outline.loops, segments));
    if (!mesh)
@@ -789,7 +791,7 @@ std::expected<RetopologyJob, std::string> preparePieces(
       // Parts that turn about one axis but are cut (a tyre), or are not a plain profile part (a tube), take rings too.
       if (!piece.exact && !other_copies[i] && !windows[i])
       {
-         const float least_rim = std::max(share / 5 * meshSize(all), options.cell_size / 4);
+         const float least_rim = options.cell_size / 4;
          if (auto rings = turnedRings(scene, members[i], piece, share, least_rim, options.segments))
          {
             piece.exact = std::move(rings->mesh);
