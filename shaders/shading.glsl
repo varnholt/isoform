@@ -660,7 +660,12 @@ vec3 shadeWater(vec3 ro, vec3 rd, float t_water, float t_max, bool below)
       float glitter = ggxDistribution(max(dot(n, half_way), 0.0), 0.012) * waterMirror(max(dot(-rd, half_way), 0.01), false) / (4.0 * facing);
       color += min(skySunlight() * glitter * step(0.0, dot(n, skyToSun())), vec3(20.0));
 #endif
-      color = mix(color, 0.88 * waterDaylight(), waterFoam(p));
+      float foam = waterFoam(p);
+      if (foam > 0.0)
+      {
+         Surface white = Surface(0.0, vec3(0.88), 0.9, 0.0, vec3(0.0), 0.0, -1.0);
+         color = mix(color, lightModel(p, vec3(0.0, 0.0, 1.0), rd, white, true, 0.0), foam);
+      }
    }
    return color;
 }
