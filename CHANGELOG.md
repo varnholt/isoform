@@ -87,6 +87,10 @@
 
 ### Fixes
 
+- Groups with many detailed parts export as a textured game asset again: the
+  program that bakes the maps could grow past the graphics driver's size limit
+  ("too many instructions"). Scenes with many separate objects reach the same
+  limit much later when they are rendered.
 - High quality pictures are drawn in small tiles sized by how long they take,
   with short rests, so a long render no longer keeps the graphics card so busy
   that Windows may reset its driver.
