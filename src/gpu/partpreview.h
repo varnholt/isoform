@@ -2,17 +2,22 @@
 #define PARTPREVIEW_H
 
 #include <filesystem>
+#include <glm/vec3.hpp>
 #include <map>
 #include <optional>
 #include <string>
 #include <vector>
 
 #include "core/nodelibrary.h"
+#include "core/scene.h"
+#include "gpu/boundsmeasurement.h"
+#include "gpu/cellsamplercache.h"
 #include "gpu/viewportrenderer.h"
 
 /// \brief a small picture of every ready-made part, drawn once by the viewport's renderer and kept on disk.
 ///
-/// A picture is found again by a key made of everything it depends on: the part's code and values, the look, the camera
+/// The camera is placed by measuring the part's distance field, so any part fills its picture, also the user's own.
+/// A picture is found again by a key made of everything it depends on: the part's code and values, the look, the view
 /// and the drawing code. So the next start draws nothing, and a change draws only the parts it concerns.
 class PartPreview
 {
@@ -46,6 +51,14 @@ public:
    void clear();
 
 private:
+   enum class Step
+   {
+      MeasureUpright,  //!< tells whether the part is long and leans
+      MeasureInView,   //!< the part turned to the camera's axes, so its box is what the picture must hold
+      Draw,
+   };
+
+   void measure(const NodeLibrary& library, Step step);
    unsigned int keep(const std::string& part_id, const std::vector<unsigned char>& rgba);
 
    ViewportRenderer _renderer;
@@ -54,6 +67,12 @@ private:
    std::string _pending;
    std::filesystem::path _pending_file;
    ViewportCamera _camera;
+   Step _step = Step::Draw;
+   Scene _scene;
+   int _object_id = 0;
+   glm::vec3 _lean{0.0f};
+   CellSamplerCache _programs;
+   std::optional<BoundsMeasurement> _measurement;
    int _drawn = 0;
    bool _ready = false;
 };

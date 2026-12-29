@@ -6,11 +6,10 @@
 #include <fstream>
 #include <glm/gtc/matrix_transform.hpp>
 #include <iterator>
-#include <limits>
+#include <utility>
 
 #include "core/embeddedfiles.h"
 #include "core/partobject.h"
-#include "core/revolvemesh.h"
 #include "core/shadergenerator.h"
 #include "gpu/gl.h"
 #include "gpu/programbinarycache.h"
@@ -19,30 +18,22 @@
 namespace
 {
 constexpr float field_of_view_degrees = 24.0f;
-constexpr float margin = 1.06f;
+constexpr float margin = 1.04f;
 constexpr float lean_degrees = 38.0f;  // a long part leans, so it fills the square picture
 const glm::vec3 view_direction{0.45f, -1.0f, 0.75f};
 
-struct Staged
+/// \brief the turn from the scene to the camera's axes: right, up and towards the camera.
+glm::mat3 viewTurn()
 {
-   Scene scene;
-   ViewportCamera camera;
-};
+   return glm::mat3(glm::lookAt(glm::normalize(view_direction), glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, 1.0f)));
+}
 
-/// \brief a camera that looks from the usual side and just holds all points.
-ViewportCamera frame(const std::vector<glm::vec3>& points)
+/// \brief a camera that looks from the usual side and just holds a box given along the camera's axes.
+ViewportCamera frame(const Bounds& box)
 {
    const auto toward = glm::normalize(view_direction);
-   const auto turn = glm::mat3(glm::lookAt(toward, glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, 1.0f)));
-   glm::vec3 low(std::numeric_limits<float>::max());
-   glm::vec3 high(std::numeric_limits<float>::lowest());
-   for (const auto& point : points)
-   {
-      low = glm::min(low, turn * point);
-      high = glm::max(high, turn * point);
-   }
-   const auto centre = glm::transpose(turn) * (0.5f * (low + high));
-   const auto size = high - low;
+   const auto centre = glm::transpose(viewTurn()) * (0.5f * (box.min + box.max));
+   const auto size = box.max - box.min;
    const float half = 0.5f * margin * std::max(size.x, size.y);
    const float distance = half / std::tan(glm::radians(0.5f * field_of_view_degrees)) + 0.5f * size.z;
    ViewportCamera camera;
@@ -52,46 +43,10 @@ ViewportCamera frame(const std::vector<glm::vec3>& points)
    return camera;
 }
 
-std::optional<Staged> stage(const NodeLibrary& library, const NodeType& part)
+bool isLong(const Bounds& box)
 {
-   const auto* operation = library.find("union");
-   if (operation == nullptr)
-   {
-      return std::nullopt;
-   }
-   Staged staged;
-   auto object = staged.scene.makeShape(part, *operation);
-   dressPart(object, library);
-   std::vector<glm::vec3> points;
-   if (const auto mesh = profileMesh(object, 48))
-   {
-      points = mesh->positions;
-   }
-   else
-   {
-      // a part without a planned mesh, such as one of the user's own: assume the size of a default primitive
-      constexpr float reach = 14.0f;
-      points = {glm::vec3(-reach, -reach, 0.0f), glm::vec3(reach, reach, 1.5f * reach)};
-   }
-   glm::vec3 low = points.front();
-   glm::vec3 high = points.front();
-   for (const auto& point : points)
-   {
-      low = glm::min(low, point);
-      high = glm::max(high, point);
-   }
-   if ((high.z - low.z) > 1.3f * std::max(high.x - low.x, high.y - low.y))
-   {
-      object.transform.rotation_degrees = {0.0f, lean_degrees, 0.0f};
-   }
-   const auto place = object.transform.toParent();
-   for (auto& point : points)
-   {
-      point = glm::vec3(place * glm::vec4(point, 1.0f));
-   }
-   staged.camera = frame(points);
-   staged.scene.insert(std::move(object), 0, 0);
-   return staged;
+   const auto size = box.max - box.min;
+   return size.z > 1.3f * std::max(size.x, size.y);
 }
 
 /// \brief FNV-1a, 64 bit: the same on every start and every system.
@@ -109,7 +64,7 @@ struct Hash
    }
 };
 
-std::string keyOf(const GeneratedScene& scene, const ViewportCamera& camera)
+std::string keyOf(const GeneratedScene& scene)
 {
    Hash hash;
    hash.add(scene.code.data(), scene.code.size());
@@ -119,8 +74,11 @@ std::string keyOf(const GeneratedScene& scene, const ViewportCamera& camera)
       const auto text = embeddedText(file);
       hash.add(text.data(), text.size());
    }
-   hash.add(&camera.view, sizeof(camera.view));
-   hash.add(&camera.projection, sizeof(camera.projection));
+   // the camera follows from the shape and these
+   for (const float value : {field_of_view_degrees, margin, lean_degrees, view_direction.x, view_direction.y, view_direction.z})
+   {
+      hash.add(&value, sizeof(value));
+   }
    char text[17];
    std::snprintf(text, sizeof(text), "%016llx", static_cast<unsigned long long>(hash.value));
    return text;
@@ -205,13 +163,19 @@ std::optional<unsigned int> PartPreview::poll(const NodeLibrary& library, const 
    }
    if (_pending != part.id)
    {
-      const auto staged = stage(library, part);
-      if (!staged)
+      _pending.clear();
+      const auto* operation = library.find("union");
+      if (operation == nullptr)
       {
          return 0;
       }
-      const auto scene = generateSceneCode(staged->scene, library, ParameterBinding::Live);
-      _pending_file = _folder.empty() ? _folder : (_folder / (part.id + "_" + keyOf(scene, staged->camera) + ".rgba"));
+      _scene = Scene();
+      auto object = _scene.makeShape(part, *operation);
+      dressPart(object, library);
+      _object_id = object.id;
+      _scene.insert(std::move(object), 0, 0);
+      const auto code = generateSceneCode(_scene, library, ParameterBinding::Live);
+      _pending_file = _folder.empty() ? _folder : (_folder / (part.id + "_" + keyOf(code) + ".rgba"));
       if (!_pending_file.empty())
       {
          if (const auto kept = readPicture(_pending_file); !kept.empty())
@@ -219,12 +183,43 @@ std::optional<unsigned int> PartPreview::poll(const NodeLibrary& library, const 
             return keep(part.id, kept);
          }
       }
-      if (!scene.errors.empty() || !_renderer.requestScene(scene, true))
+      if (!code.errors.empty())
       {
          return 0;
       }
-      _camera = staged->camera;
       _pending = part.id;
+      measure(library, Step::MeasureUpright);
+   }
+   if (_step != Step::Draw)
+   {
+      if (!_measurement->step(_programs, false))
+      {
+         return std::nullopt;
+      }
+      const auto box = _measurement->result();
+      if (!box)
+      {
+         _pending.clear();
+         return 0;
+      }
+      auto& transform = _scene.find(_object_id)->transform;
+      if (_step == Step::MeasureUpright)
+      {
+         _lean = {0.0f, isLong(*box) ? lean_degrees : 0.0f, 0.0f};
+         transform.rotation_degrees = _lean;
+         transform = Transform::fromMatrix(glm::mat4(viewTurn()) * transform.toParent());
+         measure(library, Step::MeasureInView);
+         return std::nullopt;
+      }
+      transform = Transform();
+      transform.rotation_degrees = _lean;
+      _camera = frame(*box);
+      _step = Step::Draw;
+      if (!_renderer.requestScene(generateSceneCode(_scene, library, ParameterBinding::Live), true))
+      {
+         _pending.clear();
+         return 0;
+      }
    }
    const auto result = _renderer.pollScene();
    if (_renderer.sceneBuildProgress().building)
@@ -247,6 +242,13 @@ std::optional<unsigned int> PartPreview::poll(const NodeLibrary& library, const 
       removeOlder(_pending_file, part.id);
    }
    return keep(part.id, rgba);
+}
+
+void PartPreview::measure(const NodeLibrary& library, Step step)
+{
+   auto buffers = _measurement ? _measurement->takeBuffers() : CellBuffers();
+   _measurement.emplace(generateObjectCode(_scene, library, _object_id), std::move(buffers));
+   _step = step;
 }
 
 unsigned int PartPreview::keep(const std::string& part_id, const std::vector<unsigned char>& rgba)
@@ -281,5 +283,6 @@ void PartPreview::clear()
       glDeleteTextures(1, &texture);
    }
    _textures.clear();
+   _programs.clear();
    _pending.clear();
 }
