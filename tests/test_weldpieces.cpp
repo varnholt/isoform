@@ -178,3 +178,130 @@ TEST_CASE(takingAPegOutOfAPlateLeavesAClosedPocket)
    const double expected = plate.triangulate().volume() - stick.triangulate().volume() * 2.0 / 6.0;
    CHECK(std::abs(triangles.volume() - expected) < 0.03 * expected);
 }
+
+namespace
+{
+/// \brief the volume enclosed where `distance` is below zero, counted on cells of `step` inside the box.
+double volumeInside(const std::function<float(glm::vec3)>& distance, glm::vec3 low, glm::vec3 high, float step)
+{
+   double volume = 0.0;
+   for (float z = low.z + 0.5f * step; z < high.z; z += step)
+   {
+      for (float y = low.y + 0.5f * step; y < high.y; y += step)
+      {
+         for (float x = low.x + 0.5f * step; x < high.x; x += step)
+         {
+            volume += (distance(glm::vec3(x, y, z)) < 0.f) ? 1.0 : 0.0;
+         }
+      }
+   }
+   return volume * step * step * step;
+}
+
+struct BlendCase
+{
+   Join join;
+   Blend blend;
+   float radius;
+   std::function<float(glm::vec3)> exact;  //!< the blended solid written out as in the GLSL
+};
+
+/// \brief joins the plate and the peg with a blend and checks the result against the blended solid itself:
+/// closed, mostly quads, every new corner on the blended surface and the same volume.
+void checkBlendedJoin(const BlendCase& c)
+{
+   const auto slab_grid = sampled(slab, glm::vec3(-14, -14, -2), glm::vec3(14, 14, 6), 0.25f);
+   const auto peg_grid = sampled(peg, glm::vec3(-5, -5, 0), glm::vec3(5, 5, 10), 0.125f);
+   const auto plate = plateMesh();
+   const WeldPiece a{1, plate, SolidField::of(slab_grid)}, b0{2, pegMesh(), SolidField::of(peg_grid)};
+   const auto b = (c.join == Join::Unite) ? b0 : complement(b0);
+   const auto joined = blendOverlap(a, b, c.join, c.blend, c.radius);
+   CHECK(joined.has_value());
+   if (!joined)
+   {
+      return;
+   }
+   const auto triangles = joined->triangulate();
+   CHECK(triangles.isWatertight());
+   const auto quads = std::ranges::count_if(joined->faces, [](const PolygonFace& face) { return face.quad(); });
+   CHECK(quads * 10 >= static_cast<long long>(joined->faces.size()) * 9);
+
+   // The corners the join made or moved are the ones neither piece had. Each lies on the true blended surface,
+   // within a fiftieth of a quad, although the sampled grids are an eighth to a quarter of a quad apart.
+   const auto field = joinedField(a.field, b.field, c.join, c.blend, c.radius);
+   size_t band_corners = 0;
+   float worst = 0.f;
+   for (const auto& p : joined->positions)
+   {
+      const bool from_a = std::ranges::find(plate.positions, p) != plate.positions.end();
+      const bool from_b = std::ranges::find(b.mesh.positions, p) != b.mesh.positions.end();
+      if (!from_a && !from_b)
+      {
+         ++band_corners;
+         worst = std::max(worst, std::abs(c.exact(p)));
+         CHECK(field.at(p).has_value());
+      }
+   }
+   CHECK(band_corners >= 32);  // at least two rings of new corners around the peg
+   CHECK(worst < 0.02f);
+
+   const double expected = volumeInside(c.exact, glm::vec3(-13, -13, -1), glm::vec3(13, 13, 9), 0.1f);
+   CHECK(std::abs(triangles.volume() - expected) < 0.01 * expected);
+}
+
+float smoothMin(float a, float b, float k)
+{
+   const float h = std::max(k - std::abs(a - b), 0.f) / k;
+   return std::min(a, b) - h * h * k * 0.25f;
+}
+}  // namespace
+
+TEST_CASE(aSmoothUnionGivesThePegARoundedFootOfQuads)
+{
+   constexpr float r = 1.5f;
+   checkBlendedJoin({Join::Unite, Blend::Smooth, r, [](glm::vec3 p) { return smoothMin(slab(p), peg(p), r); }});
+}
+
+TEST_CASE(aSmoothSubtractGivesThePocketARoundedRim)
+{
+   constexpr float r = 1.f;
+   checkBlendedJoin({Join::Intersect, Blend::Smooth, r, [](glm::vec3 p) { return -smoothMin(-slab(p), peg(p), r); }});
+}
+
+TEST_CASE(aChamferUnionGivesThePegAFlatBevelledFoot)
+{
+   constexpr float r = 1.5f;
+   checkBlendedJoin(
+      {Join::Unite, Blend::Chamfer, r, [](glm::vec3 p)
+       {
+          const float a = slab(p), b = peg(p);
+          return std::min(std::min(a, b), (a + b - r) * 0.70710678f);
+       }}
+   );
+}
+
+TEST_CASE(solidFieldBlendsMatchTheOperationFormulas)
+{
+   // Two half spaces crossing at a right angle along the z axis: x < 0 and y < 0. Sampled exactly by the grid.
+   const auto x_grid = sampled([](glm::vec3 p) { return p.x; }, glm::vec3(-3), glm::vec3(3), 0.25f);
+   const auto y_grid = sampled([](glm::vec3 p) { return p.y; }, glm::vec3(-3), glm::vec3(3), 0.25f);
+   const auto x = SolidField::of(x_grid), y = SolidField::of(y_grid);
+   constexpr float r = 1.f;
+   const glm::vec3 p(0.3f, 0.2f, 0.1f);
+   const float a = p.x, b = p.y, c = 0.70710678f;
+   const auto value = [&](const SolidField& f) { return f.at(p)->value; };
+   CHECK(std::abs(value(x.united(y, Blend::Smooth, r)) - smoothMin(a, b, r)) < 1e-4f);
+   CHECK(std::abs(value(x.intersected(y, Blend::Smooth, r)) + smoothMin(-a, -b, r)) < 1e-4f);
+   CHECK(std::abs(value(x.without(y, Blend::Smooth, r)) + smoothMin(-a, b, r)) < 1e-4f);
+   CHECK(std::abs(value(x.united(y, Blend::Chamfer, r)) - std::min(std::min(a, b), (a + b - r) * c)) < 1e-4f);
+   CHECK(std::abs(value(x.intersected(y, Blend::Chamfer, r)) - std::max(std::max(a, b), (a + b + r) * c)) < 1e-4f);
+   CHECK(std::abs(value(x.without(y, Blend::Chamfer, r)) - std::max(std::max(a, -b), (a - b + r) * c)) < 1e-4f);
+   // The direction is the slope of the formula: a small step along each axis changes the distance accordingly.
+   const auto smooth = x.united(y, Blend::Smooth, r);
+   const auto g = smooth.at(p)->gradient;
+   constexpr float e = 1e-3f;
+   const float dx = (smoothMin(a + e, b, r) - smoothMin(a - e, b, r)) / (2.f * e);
+   const float dy = (smoothMin(a, b + e, r) - smoothMin(a, b - e, r)) / (2.f * e);
+   CHECK(std::abs(g.x - dx) < 1e-2f);
+   CHECK(std::abs(g.y - dy) < 1e-2f);
+}
