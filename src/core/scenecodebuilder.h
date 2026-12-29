@@ -199,17 +199,6 @@ private:
    /// for pieces and grid entries up, so most edits of the text and its spacing only change values.
    std::string textList(const std::string& text, float spacing, int alignment);
 
-   /// \brief appends a point list's grid of pieces (outlinecurve::pieceGrid): origin, cells per mm, columns and rows,
-   /// per cell where its piece indices start, how many (-1: every piece) and its anchor (x, y, 1 inside or -1 outside),
-   /// then the indices. Live mode keeps room for grid_cells squared cells and entry_capacity indices; a grid that does
-   /// not fit is left out, as in Baked mode, where exports stay small: then every evaluation reads every piece.
-   static void pieceGrid(
-      std::vector<float>& target,
-      const outlinecurve::PieceGrid& grid,
-      bool live,
-      std::size_t entry_capacity,
-      int max_cells = grid_cells
-   );
 
    /// \brief returns the number that starts a ball list: its link count, then per link (skeleton::links) the first
    /// end and its radius, the second end and its radius, the bounding sphere, and the first and number of the links

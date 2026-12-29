@@ -305,3 +305,22 @@ TEST_CASE(solidFieldBlendsMatchTheOperationFormulas)
    CHECK(std::abs(g.x - dx) < 1e-2f);
    CHECK(std::abs(g.y - dy) < 1e-2f);
 }
+
+TEST_CASE(anExactSolidFieldGivesTheDistanceAndItsDirectionEverywhere)
+{
+   // A sphere of radius 2 given by its formula: exact far beyond any grid, with the unit normal as direction.
+   const auto sphere = SolidField::of([](glm::vec3 p) { return glm::length(p) - 2.f; });
+   CHECK(std::abs(sphere.at(glm::vec3(30.f, -40.f, 0.f))->value - 48.f) < 1e-4f);
+   const glm::vec3 near_point(1.2f, -1.6f, 0.4f);
+   const auto sample = sphere.at(near_point);
+   CHECK(sample.has_value());
+   CHECK(std::abs(sample->value - (glm::length(near_point) - 2.f)) < 1e-6f);
+   CHECK(glm::length(sample->gradient - glm::normalize(near_point)) < 1e-3f);
+   CHECK(sphere.grids().empty());
+   // It joins sampled parts like any other: united with a half space x > 1 the far side of the sphere is unchanged.
+   const auto plane = sampled([](glm::vec3 p) { return 1.f - p.x; }, glm::vec3(-3), glm::vec3(3), 0.25f);
+   const auto joined = sphere.united(SolidField::of(plane));
+   CHECK(std::abs(joined.at(glm::vec3(-2.5f, 0.f, 0.f))->value - 0.5f) < 1e-4f);
+   CHECK(joined.grids().size() == 1);
+   CHECK(SolidField::of(std::function<float(glm::vec3)>{}).empty());
+}

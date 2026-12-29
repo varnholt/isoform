@@ -14,6 +14,20 @@ import sys
 
 KINDS = ["primitives", "modifiers", "operations", "profiles"]
 HELPERS = ["shaders/sdf.glsl", "shaders/machineparts.glsl", "shaders/fasteners.glsl"]
+# the readers of point, text and ball lists (SceneCodeBuilder::pointListCode): members of the nodes that take a list,
+# reading SOURCE, the node's own packed values (CpuNode::SOURCE)
+POINT_LIST_READERS = """int pointListCount(int list)
+{
+   return int(SOURCE[list] + 0.5);
+}
+
+vec3 pointListPoint(int list, int i)
+{
+   int k = list + 2 + 3 * i;
+   return vec3(SOURCE[k], SOURCE[k + 1], SOURCE[k + 2]);
+}
+"""
+LIST_HELPERS = ["shaders/pointlistpieces.glsl", "shaders/balllist.glsl", "shaders/balllist_surface.glsl"]
 
 # C++ words that GLSL code may use as names
 CPP_ONLY_WORDS = {
@@ -207,10 +221,17 @@ def parse_header(text):
     return node_id, params
 
 
-def node_source(kind, path):
+def list_reader_items(root):
+    code = POINT_LIST_READERS + "\n".join((root / helper).read_text(encoding="utf-8") for helper in LIST_HELPERS)
+    return top_level_items(convert_code(code))
+
+
+def node_source(kind, path, root):
     text = path.read_text(encoding="utf-8")
     node_id, params = parse_header(text)
-    body_items = [item for item in top_level_items(convert_code(text)) if not LOOK_TYPES.search(item)]
+    reads_list = any(ptype in ("points", "balls", "text") for _, ptype in params)
+    items = (list_reader_items(root) if reads_list else []) + top_level_items(convert_code(text))
+    body_items = [item for item in items if not LOOK_TYPES.search(item)]
     names = [name + "_" if name in CPP_ONLY_WORDS else name for name, _ in params]
     members = []
     setters = []
@@ -224,7 +245,7 @@ def node_source(kind, path):
         elif ctype == "bool":
             setters.append(f"      if (count_ > {index}) {name} = values_[{index}].x > 0.5f;")
         elif ctype == "int":
-            setters.append(f"      {name} = {index};  // list parameter: lists are not ported yet")
+            setters.append(f"      if (count_ > {index}) {name} = int(values_[{index}].x + 0.5f);  // where the list starts in SOURCE")
         else:
             setters.append(f"      if (count_ > {index}) {name} = values_[{index}].x;")
     symbol = f"make_{kind}_{node_id}"
@@ -304,7 +325,7 @@ def main():
     registered = []
     for kind in KINDS:
         for path in sorted((root / "library" / kind).glob("*.glsl")):
-            node_id, symbol, source = node_source(kind, path)
+            node_id, symbol, source = node_source(kind, path, root)
             key = f"{kind}/{node_id}"
             if (only is not None) and (node_id not in only):
                 continue

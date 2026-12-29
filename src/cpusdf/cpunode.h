@@ -7,6 +7,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace glslcpu
 {
@@ -28,6 +29,10 @@ struct CpuNode
    virtual vec2 warp2d(vec2 p) { return p; }
    virtual float adjust2d(float d, vec2) { return d; }
    virtual float lift(vec3) { return 1e9f; }
+
+   /// \brief the packed values of the node's point, text or ball list, laid out as the shader's list readers read them
+   /// (core/scenecodelists.h); its list parameter holds where the list starts.
+   std::vector<float> SOURCE;
 
    /// \brief lifts call profile(q): the 2D shape below them on the stack.
    std::function<float(vec2)> profile_function;
