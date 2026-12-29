@@ -2,6 +2,7 @@
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
+#include <imgui_internal.h>
 
 #include <algorithm>
 #include <cmath>
@@ -18,8 +19,6 @@
 
 namespace
 {
-constexpr float margin = 8.0f;
-constexpr float panel_width = 250.0f;
 constexpr float line_width = 1.5f;
 constexpr float rim_width = 3.5f;
 constexpr ImU32 line_color = IM_COL32(255, 255, 255, 215);
@@ -252,40 +251,20 @@ void draw(EditorContext& context, OrbitCamera& camera, const glm::vec2& origin, 
    }
    drawFrame(context, camera, origin, size);
 
-   const float gap = theme::px(margin);
-   const float below_view_name = ImGui::GetFrameHeight() + 2.0f * gap;
-   ImGui::SetNextWindowPos({origin.x + gap, origin.y + below_view_name});
-   ImGui::SetNextWindowSize({theme::px(panel_width), 0.0f});
-   ImGui::SetNextWindowBgAlpha(0.85f);
-   const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-                                  ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoFocusOnAppearing;
-   if (ImGui::Begin("##camera_guides", nullptr, flags))
+   const ImGuiWindow* modify = ImGui::FindWindowByName(panel_names::modify);
+   if ((modify == nullptr) || !modify->WasActive)
    {
-      if (ImGui::SmallButton(settings.camera_guides_unfolded ? ICON_FA_CHEVRON_UP : ICON_FA_CHEVRON_DOWN))
-      {
-         settings.camera_guides_unfolded = !settings.camera_guides_unfolded;
-      }
-      widgets::tooltip(settings.camera_guides_unfolded ? "Fold the panel up to see the whole picture" : "Show the settings");
-      ImGui::SameLine();
-      ImGui::TextUnformatted(ICON_FA_CAMERA "  Camera guides");
-      ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::GetFrameHeight());
-      if (ImGui::SmallButton(ICON_FA_XMARK))
-      {
-         settings.show_camera_guides = false;
-      }
-      widgets::tooltip("Turn the camera guides off (also View > Camera guides)");
-      if (settings.camera_guides_unfolded)
-      {
-         // the fields' usual colour vanishes on the see-through panel
-         ImGui::PushStyleColor(ImGuiCol_FrameBg, ImGui::GetStyleColorVec4(ImGuiCol_FrameBgHovered));
-         ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonHovered));
-         const float viewport_aspect = size.x / size.y;
-         linesSection(settings.camera_guides);
-         sizeSection(settings.camera_guides);
-         placementSection(context, camera, viewport_aspect);
-         pictureCameraSection(context, camera, viewport_aspect);
-         ImGui::PopStyleColor(2);
-      }
+      return;  // the viewport is maximized: no other panels are shown, only the lines stay
+   }
+   // a tab beside Modify, so that nothing covers the picture
+   ImGui::SetNextWindowDockID(modify->DockId, ImGuiCond_FirstUseEver);
+   if (ImGui::Begin(panel_names::camera_guides, &settings.show_camera_guides))
+   {
+      const float viewport_aspect = size.x / size.y;
+      linesSection(settings.camera_guides);
+      sizeSection(settings.camera_guides);
+      placementSection(context, camera, viewport_aspect);
+      pictureCameraSection(context, camera, viewport_aspect);
    }
    ImGui::End();
 }

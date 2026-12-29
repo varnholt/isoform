@@ -31,8 +31,7 @@ struct Settings
    bool left_collapsed = false;
    bool right_collapsed = false;
    bool show_grid = true;
-   bool show_camera_guides = false;     //!< composition lines and a size reference over the view
-   bool camera_guides_unfolded = true;  //!< their panel shows its settings, not only its title
+   bool show_camera_guides = false;  //!< composition lines and a size reference over the view
    CameraGuides camera_guides{.golden_ratio = true};
    PictureCorner placement_corner = PictureCorner::LowerLeft;  //!< where "Place on golden ratio" puts the object
    HorizonLine placement_horizon = HorizonLine::Upper;
