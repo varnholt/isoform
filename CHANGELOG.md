@@ -13,6 +13,8 @@
   evenly or in ticks, and gears driven by it follow. The Shadertoy export shows the viewer's own time, pictures and films
   a time you set. The example wristwatch does it. Also `isoform_cli drive --clock` and `--time-of-day`.
 - The Shadertoy export starts from the scene's saved picture camera, when it has one.
+- The Shadertoy export carries small pictures, such as decals. Before, a decal was lost but its layer still covered what
+  lies below it.
 - Every object has a Turn about its own axis, which can be animated.
 - Spur gears have a Backlash setting, and gears with fewer than 18 teeth are undercut, so they run in big gears.
 - Sky and sun for outdoor scenes: sun direction and height, brightness, haze and clouds, in the Modify panel while
