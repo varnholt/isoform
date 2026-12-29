@@ -509,3 +509,102 @@ TEST_CASE(anExactSolidFieldGivesTheDistanceAndItsDirectionEverywhere)
    CHECK(joined.grids().size() == 1);
    CHECK(SolidField::of(std::function<float(glm::vec3)>{}).empty());
 }
+
+namespace
+{
+/// \brief a round bar along x, `segments` corners round with a corner at its bottom (turned on by `turn` of a
+/// segment) and `rings` rings along,
+/// its ends closed by fans, as the quad remesher covers a hinge barrel.
+PolygonMesh barrelMesh(float radius, float length, int segments, int rings, float turn = 0.f)
+{
+   PolygonMesh mesh;
+   const auto at = [&](int ring, int i) { return static_cast<uint32_t>(ring * segments + (i % segments)); };
+   for (int ring = 0; ring <= rings; ++ring)
+   {
+      for (int i = 0; i < segments; ++i)
+      {
+         const float angle = -1.5707963f + 6.2831853f * (static_cast<float>(i) + turn) / segments;
+         mesh.positions.emplace_back(-0.5f * length + length * ring / rings, radius * std::cos(angle), radius * std::sin(angle));
+      }
+   }
+   for (int ring = 0; ring < rings; ++ring)
+   {
+      for (int i = 0; i < segments; ++i)
+      {
+         mesh.faces.push_back({{at(ring, i), at(ring, i + 1), at(ring + 1, i + 1), at(ring + 1, i)}});
+      }
+   }
+   for (const int ring : {0, rings})
+   {
+      const auto centre = static_cast<uint32_t>(mesh.positions.size());
+      mesh.positions.emplace_back(-0.5f * length + length * ring / rings, 0.f, 0.f);
+      for (int i = 0; i < segments; ++i)
+      {
+         mesh.faces.push_back(ring ? PolygonFace{{at(ring, i), at(ring, i + 1), centre, centre}} : PolygonFace{{at(ring, i + 1), at(ring, i), centre, centre}});
+      }
+   }
+   return mesh;
+}
+
+/// \brief the Game Boy's hinge barrel (radius 5.13 mm, quads about 3.5 mm) with an accessory slot 0.95 mm wide and
+/// 5.8 mm long cut 0.68 mm deep into its underside along its axis: the slot is narrower than the barrel's quads.
+/// Checks the cut closes, reaches the slot's floor, and leaves no face across the slot.
+void checkSlotInBarrel(Blend blend, float radius, float turn)
+{
+   const float r = 5.13f;
+   const glm::vec3 slot_low(-2.9f, -0.475f, -5.95f), slot_high(2.9f, 0.475f, -4.45f);
+   const auto barrel = [=](glm::vec3 p)
+   {
+      const glm::vec2 d(glm::length(glm::vec2(p.y, p.z)) - r, std::abs(p.x) - 10.f);
+      return std::min(std::max(d.x, d.y), 0.f) + glm::length(glm::max(d, 0.f));
+   };
+   const auto slot = [=](glm::vec3 p) { return box(p, slot_low, slot_high); };
+   const auto bar = barrelMesh(r, 20.f, 9, 6, turn);
+   const WeldPiece a{1, bar, SolidField::of(barrel)};
+   const WeldPiece b{2, boxMesh(slot_low, slot_high, glm::ivec3(6, 1, 2)), SolidField::of(slot)};
+   const auto cut = blendOverlap(a, complement(b), Join::Intersect, blend, radius);
+   CHECK(cut.has_value());
+   if (!cut)
+   {
+      return;
+   }
+   const auto triangles = cut->triangulate();
+   CHECK(triangles.isWatertight());
+   // Every corner on the cut surface, the slot's floor among them, and no face spanning across the slot.
+   const auto cut_surface = [&](glm::vec3 p) { return std::max(barrel(p), -slot(p)); };
+   float worst = 0.f;
+   for (const auto& p : cut->positions)
+   {
+      worst = std::max(worst, std::abs(cut_surface(p)));
+   }
+   const auto floor_corners = std::ranges::count_if(cut->positions, [&](glm::vec3 p) { return (std::abs(p.y) < 0.5f) && (std::abs(p.z - slot_high.z) < 0.05f); });
+   const auto across = std::ranges::count_if(cut->faces, [&](const PolygonFace& face)
+   {
+      glm::vec3 centre(0.f);
+      for (int k = 0; k < face.cornerCount(); ++k)
+      {
+         centre += cut->positions[face.corners[k]] / static_cast<float>(face.cornerCount());
+      }
+      // deeper inside the slot than a quarter of its width: the face lies across it
+      const bool bad = (slot(centre) < -0.25f * (slot_high.y - slot_low.y)) && (barrel(centre) < 0.f);
+      return bad;
+   });
+   std::printf("    slot: %zu faces, %zu triangles, worst corner %.3f mm, %lld floor corners, %lld faces across the slot\n", cut->faces.size(),
+               triangleCount(*cut), worst, static_cast<long long>(floor_corners), static_cast<long long>(across));
+   CHECK(worst < 0.05f + radius);
+   CHECK(across == 0);
+   CHECK(floor_corners >= 2);
+}
+}  // namespace
+
+TEST_CASE(cuttingASlotNarrowerThanTheQuadsIntoABarrelCloses)
+{
+   checkSlotInBarrel(Blend::Sharp, 0.f, 0.f);
+   checkSlotInBarrel(Blend::Sharp, 0.f, 0.5f);  // no corner of the barrel inside the slot
+}
+
+TEST_CASE(cuttingASmoothSlotNarrowerThanTheQuadsIntoABarrelCloses)
+{
+   checkSlotInBarrel(Blend::Smooth, 0.22f, 0.f);
+   checkSlotInBarrel(Blend::Smooth, 0.22f, 0.5f);
+}

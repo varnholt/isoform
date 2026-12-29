@@ -330,14 +330,35 @@ enum class EdgeSplit : uint8_t
    Odd     //!< left whole against two edges of the other opening: one triangle in the bridge
 };
 
+/// \brief the points of a loop moved and stretched along each axis to fill the box from -1 to 1, so two openings of
+/// different size and shape compare by where around their loops their corners lie. An axis the loop hardly spans
+/// is stretched only as much as a tenth of its longest.
+std::vector<glm::vec3> normalized(std::vector<glm::vec3> points)
+{
+   glm::vec3 low(std::numeric_limits<float>::max()), high(std::numeric_limits<float>::lowest());
+   for (const auto& q : points)
+   {
+      low = glm::min(low, q);
+      high = glm::max(high, q);
+   }
+   const auto half = 0.5f * (high - low);
+   const auto extent = glm::max(half, glm::vec3(0.1f * std::max({half.x, half.y, half.z, 1e-6f})));
+   for (auto& q : points)
+   {
+      q = (q - 0.5f * (low + high)) / extent;
+   }
+   return points;
+}
+
 /// \brief how to split the edges of the opening through the points `coarse` so its corners pair up one to one with
 /// those of the opening through `fine` (both running the same way round), the pairs lying as close as they can: a
 /// walk along both loops at once, each step one edge of `coarse` against one edge of `fine`, or against three if
 /// the edge is `cuttable` in three. If the difference is odd one step takes two edges of `fine` against one whole
 /// edge, which leaves a triangle. Returns the summed distance of the pairs with the splits, or nothing to split and
 /// no distance if no such walk exists.
-std::pair<float, std::vector<EdgeSplit>> planSplits(const std::vector<glm::vec3>& coarse, const std::vector<glm::vec3>& fine, const std::vector<bool>& cuttable)
+std::pair<float, std::vector<EdgeSplit>> planSplits(const std::vector<glm::vec3>& coarse_points, const std::vector<glm::vec3>& fine_points, const std::vector<bool>& cuttable)
 {
+   const auto coarse = normalized(coarse_points), fine = normalized(fine_points);
    const size_t n = coarse.size(), m = fine.size();
    constexpr float none = std::numeric_limits<float>::max();
    std::vector<EdgeSplit> plan(n, EdgeSplit::None);
@@ -758,12 +779,22 @@ bool bridge(PolygonMesh& mesh, const Loop& a_loop, Loop b_loop, const Rows& rows
       // As many corners on both: pair them one to one, turned so the pairs lie closest, and every row is quads.
       size_t best_turn = 0;
       float best = std::numeric_limits<float>::max();
+      const auto points = [&](const Loop& loop)
+      {
+         std::vector<glm::vec3> points;
+         for (const auto v : loop)
+         {
+            points.push_back(p[v]);
+         }
+         return normalized(std::move(points));
+      };
+      const auto a_points = points(a_loop), b_points = points(b_loop);
       for (size_t turn = 0; turn < m; ++turn)
       {
          float sum = 0.f;
          for (size_t i = 0; i < n; ++i)
          {
-            sum += glm::distance(p[a_loop[i]], p[b_loop[(i + turn) % m]]);
+            sum += glm::distance(a_points[i], b_points[(i + turn) % m]);
          }
          if (sum < best)
          {
@@ -1213,12 +1244,30 @@ std::optional<PolygonMesh> joinOnce(const WeldPiece& a, const WeldPiece& b, Join
    else
    {
       // Lines evenly spaced from one opening to the other, each corner pulled onto the blended surface, so the rows
-      // run around the fillet or bevel like the rings of a turned part.
+      // run around the fillet or bevel like the rings of a turned part. A corner is pulled from straight between the
+      // openings, or from the way over the sharp crease (down one surface and up the other), whichever lies nearer
+      // the surface: from straight across a narrow slot it could reach the far wall, from the crease of a fillet the
+      // two ends would swap.
       rows.place = [&](glm::vec3 a_corner, glm::vec3 b_corner, size_t line) -> std::optional<glm::vec3>
       {
          const float t = static_cast<float>(line + 1) / static_cast<float>(rows.lines + 1);
-         const auto start = glm::mix(a_corner, b_corner, t);
-         const auto corner = ontoSurface(*blended, start, glm::normalize(b_corner - a_corner), 0.02f * fine, 0.5f * fine);
+         auto start = glm::mix(a_corner, b_corner, t);
+         auto corner = ontoSurface(*blended, start, glm::normalize(b_corner - a_corner), 0.02f * fine, 0.5f * fine);
+         const auto crease = ontoCrossing(a, b, 0.5f * (a_corner + b_corner), 0.25f * fine);
+         if (crease && (glm::distance(*crease, a_corner) + glm::distance(*crease, b_corner) < 2.f * glm::distance(a_corner, b_corner)))
+         {
+            const float first = glm::distance(a_corner, *crease), second = glm::distance(*crease, b_corner);
+            const float way = t * (first + second);
+            const bool on_a = (way < first) && (first > 0.f);
+            const auto from = on_a ? a_corner : *crease, to = on_a ? *crease : b_corner;
+            const auto over = glm::mix(from, to, on_a ? (way / first) : ((way - first) / std::max(second, 1e-12f)));
+            const auto other = ontoSurface(*blended, over, glm::normalize(to - from), 0.02f * fine, 0.5f * fine);
+            if (other && (!corner || (glm::distance(*other, over) < glm::distance(*corner, start))))
+            {
+               corner = other;
+               start = over;
+            }
+         }
          if (!corner || (glm::distance(*corner, start) > coarse + band))
          {
             return std::nullopt;
@@ -1332,6 +1381,11 @@ std::optional<WeldPiece> finerNear(const WeldPiece& piece, const WeldPiece& othe
    if (refined.faces.size() == piece.mesh.faces.size())
    {
       return std::nullopt;
+   }
+   // The new corners lie on the old faces; on a curved part those are chords, inside its surface.
+   for (size_t v = positions.size(); v < refined.positions.size(); ++v)
+   {
+      refined.positions[v] = pulledOnto(piece.field, refined.positions[v]);
    }
    return WeldPiece{piece.id, std::move(refined), piece.field};
 }
