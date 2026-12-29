@@ -3,6 +3,8 @@
 #include "gpu/recipetopology.h"
 #include <algorithm>
 #include <cmath>
+#include <list>
+#include <set>
 #include <map>
 #include "core/deformmesh.h"
 #include "core/nodelibrary.h"
@@ -77,11 +79,42 @@ bool inside(const SolidField& field, glm::vec3 p, float margin = 0.f)
    return sample && (sample->value < margin);
 }
 
-/// \brief true when no corner of either solid lies inside the other: they do not touch, or only meet at their skin.
+/// \brief points spread over the faces of `mesh` about `spacing` apart, corners included: a big flat face has no
+/// corner where a small part pokes into its middle, but these points find it.
+std::vector<glm::vec3> spreadOver(const PolygonMesh& mesh, float spacing)
+{
+   std::vector<glm::vec3> points = mesh.positions;
+   constexpr int most_steps = 64;
+   for (const auto& face : mesh.faces)
+   {
+      const auto& p = mesh.positions;
+      const auto& c = face.corners;
+      const float size = std::max(glm::distance(p[c[0]], p[c[2]]), glm::distance(p[c[1]], p[c[3]]));
+      const int steps = std::clamp(static_cast<int>(std::ceil(size / std::max(spacing, 1e-4f))), 1, most_steps);
+      for (int i = 0; i <= steps; ++i)
+      {
+         for (int j = 0; j <= steps; ++j)
+         {
+            const float u = static_cast<float>(i) / steps, v = static_cast<float>(j) / steps;
+            points.push_back(glm::mix(glm::mix(p[c[0]], p[c[1]], u), glm::mix(p[c[3]], p[c[2]], u), v));  // a triangle repeats corner 2
+         }
+      }
+   }
+   return points;
+}
+
+namespace
+{
+float medianEdge(const PolygonMesh& mesh);
+}
+
+/// \brief true when no point of either solid's faces lies inside the other: they do not touch, or only meet at
+/// their skin. The faces are probed at the finer solid's edge length, not only at their corners.
 bool apart(const Solid& a, const Solid& b)
 {
-   const auto anyInside = [](const PolygonMesh& mesh, const SolidField& field)
-   { return std::ranges::any_of(mesh.positions, [&](glm::vec3 p) { return inside(field, p); }); };
+   const float spacing = std::min(medianEdge(a.mesh), medianEdge(b.mesh));
+   const auto anyInside = [&](const PolygonMesh& mesh, const SolidField& field)
+   { return std::ranges::any_of(spreadOver(mesh, spacing), [&](glm::vec3 p) { return inside(field, p); }); };
    return !anyInside(a.mesh, b.field) && !anyInside(b.mesh, a.field);
 }
 
@@ -100,8 +133,113 @@ void append(PolygonMesh& a, const PolygonMesh& b)
    }
 }
 
+bool placesCopies(const std::string& type_id)
+{
+   return (type_id == "mirror") || (type_id == "radial_symmetry") || (type_id == "array_grid") || (type_id == "array_circular");
+}
+
 namespace
 {
+/// \brief the mesh placed by `placement`; a mirrored copy gets its winding turned so it still faces out.
+PolygonMesh placedMesh(PolygonMesh mesh, const glm::mat4& placement)
+{
+   for (auto& p : mesh.positions)
+   {
+      p = glm::vec3(placement * glm::vec4(p, 1));
+   }
+   if (glm::determinant(glm::mat3(placement)) < 0)
+   {
+      for (auto& face : mesh.faces)
+      {
+         auto& c = face.corners;
+         if (face.quad())
+         {
+            std::swap(c[1], c[3]);
+         }
+         else
+         {
+            c = {c[0], c[2], c[1], c[1]};  // a triangle repeats its last corner
+         }
+      }
+   }
+   return mesh;
+}
+
+using Parts = std::vector<Solid>;
+
+float medianEdge(const PolygonMesh& mesh)
+{
+   std::vector<float> lengths;
+   for (const auto& face : mesh.faces)
+   {
+      const int count = face.cornerCount();
+      for (int k = 0; k < count; ++k)
+      {
+         lengths.push_back(glm::distance(mesh.positions[face.corners[k]], mesh.positions[face.corners[(k + 1) % count]]));
+      }
+   }
+   if (lengths.empty())
+   {
+      return 0.f;
+   }
+   std::nth_element(lengths.begin(), lengths.begin() + lengths.size() / 2, lengths.end());
+   return lengths[lengths.size() / 2];
+}
+
+/// \brief `mesh` with the edges that pass near `other` cut to about the edge length of `other`, when those are
+/// clearly longer: a hole or a slot smaller than the faces it goes into then finds corners round it to join to, and
+/// faces elsewhere keep their size (a flat face away from every join stays as coarse as it is).
+PolygonMesh finerNear(const PolygonMesh& mesh, const PolygonMesh& other)
+{
+   const float spacing = medianEdge(other);
+   if ((spacing <= 0.f) || other.positions.empty())
+   {
+      return mesh;
+   }
+   glm::vec3 low(std::numeric_limits<float>::max()), high(-std::numeric_limits<float>::max());
+   for (const auto& p : other.positions)
+   {
+      low = glm::min(low, p);
+      high = glm::max(high, p);
+   }
+   low -= spacing;
+   high += spacing;
+   const auto& positions = mesh.positions;
+   // the edges of every face whose box meets the part's: a big face with the part in its middle is cut too
+   std::set<std::pair<uint32_t, uint32_t>> near_edges;
+   for (const auto& face : mesh.faces)
+   {
+      glm::vec3 face_low(std::numeric_limits<float>::max()), face_high(-std::numeric_limits<float>::max());
+      const int count = face.cornerCount();
+      for (int k = 0; k < count; ++k)
+      {
+         face_low = glm::min(face_low, positions[face.corners[k]]);
+         face_high = glm::max(face_high, positions[face.corners[k]]);
+      }
+      if (glm::all(glm::lessThanEqual(face_low, high)) && glm::all(glm::greaterThanEqual(face_high, low)))
+      {
+         for (int k = 0; k < count; ++k)
+         {
+            const uint32_t u = face.corners[k], v = face.corners[(k + 1) % count];
+            near_edges.emplace(std::min(u, v), std::max(u, v));
+         }
+      }
+   }
+   return refineEdges(
+      mesh,
+      [&](uint32_t u, uint32_t v)
+      {
+         const bool near = near_edges.contains({std::min(u, v), std::max(u, v)});
+         const float length = glm::distance(positions[u], positions[v]);
+         if (!near || (length < 1.5f * spacing))
+         {
+            return 1;
+         }
+         return static_cast<int>(std::ceil(length / spacing));
+      }
+   );
+}
+
 class Recipe
 {
 public:
@@ -119,18 +257,21 @@ public:
          {
             continue;
          }
-         auto part = (object->kind == SceneObject::Kind::Group) ? group(*object) : shape(*object);
-         if (!part)
+         auto parts = (object->kind == SceneObject::Kind::Group) ? group(*object) : shape(*object);
+         if (!parts)
          {
             return std::nullopt;
          }
-         if (!built)
+         for (auto& part : *parts)  // a shape with copy modifiers gives each copy as a part of its own
          {
-            built = std::move(part);  // the first object is the base, whatever its operation says
-         }
-         else if (!combine(*built, std::move(*part), *object))
-         {
-            return std::nullopt;
+            if (!built)
+            {
+               built = std::move(part);  // the first object is the base, whatever its operation says
+            }
+            else if (!combine(*built, std::move(part), *object))
+            {
+               return std::nullopt;
+            }
          }
       }
       if (!built)
@@ -152,6 +293,71 @@ private:
          at->second = _sources.sample_alone(id);
       }
       return at->second ? &*at->second : nullptr;
+   }
+
+   /// \brief the shape `id` sampled alone with its own copies switched off: one copy.
+   const ShapeSample* sampledOnce(int id)
+   {
+      auto [at, added] = _once.try_emplace(id);
+      if (added)
+      {
+         at->second = _sources.sample_once ? _sources.sample_once(id) : std::nullopt;
+      }
+      return at->second ? &*at->second : nullptr;
+   }
+
+   /// \brief the grid of one copy moved by `placement` (a rigid move): the grid itself shifted for a plain move,
+   /// otherwise resampled from it on a grid round the moved copy.
+   const DistanceGrid& placedGrid(const DistanceGrid& once, const glm::mat4& placement)
+   {
+      DistanceGrid grid;
+      const glm::mat3 linear(placement);
+      float off_identity = 0;
+      for (int i = 0; i < 3; ++i)
+      {
+         for (int j = 0; j < 3; ++j)
+         {
+            off_identity = std::max(off_identity, std::abs(linear[i][j] - ((i == j) ? 1.f : 0.f)));
+         }
+      }
+      if (off_identity < 1e-5f)
+      {
+         grid = once;
+         grid.origin = glm::vec3(placement * glm::vec4(once.origin, 1));
+      }
+      else
+      {
+         const glm::vec3 far = once.origin + glm::vec3(once.size - 1) * once.cell_size;
+         glm::vec3 low(std::numeric_limits<float>::max()), high(-std::numeric_limits<float>::max());
+         for (int k = 0; k < 8; ++k)
+         {
+            const glm::vec3 corner((k & 1) ? far.x : once.origin.x, (k & 2) ? far.y : once.origin.y, (k & 4) ? far.z : once.origin.z);
+            const glm::vec3 moved(placement * glm::vec4(corner, 1));
+            low = glm::min(low, moved);
+            high = glm::max(high, moved);
+         }
+         grid.cell_size = once.cell_size;
+         grid.origin = low;
+         grid.size = glm::ivec3(glm::ceil((high - low) / once.cell_size)) + 1;
+         grid.values.resize(static_cast<size_t>(grid.size.x) * grid.size.y * grid.size.z);
+         const auto field = SolidField::of(once);
+         const glm::mat4 back = glm::inverse(placement);
+         size_t index = 0;
+         for (int z = 0; z < grid.size.z; ++z)
+         {
+            for (int y = 0; y < grid.size.y; ++y)
+            {
+               for (int x = 0; x < grid.size.x; ++x)
+               {
+                  const glm::vec3 p = grid.origin + glm::vec3(x, y, z) * grid.cell_size;
+                  const auto sample = field.at(glm::vec3(back * glm::vec4(p, 1)));
+                  grid.values[index++] = sample ? sample->value : grid.cell_size * 10.f;
+               }
+            }
+         }
+      }
+      _placed.push_back(std::move(grid));
+      return _placed.back();
    }
 
    /// \brief true for a cut (a shape or a whole group) that does not reach the solid built so far: no corner of the solid lies inside
@@ -176,8 +382,9 @@ private:
              std::ranges::none_of(sample->surface, [&](glm::vec3 p) { return inside(built.field, p, reach); });
    }
 
-   /// \brief a shape's exact quad mesh, checked against the shape sampled alone, with its sampled field.
-   std::optional<Solid> shape(const SceneObject& object)
+   /// \brief a shape's exact quad mesh, checked against the shape sampled alone, with its sampled field; a shape
+   /// whose modifiers place copies of it (arrays, mirror) gives each whole copy, placed, with a field of its own.
+   std::optional<Parts> shape(const SceneObject& object)
    {
       const auto& name = object.name;
       if (object.kind != SceneObject::Kind::Shape)
@@ -185,22 +392,25 @@ private:
          why = name + ": not a plain shape";
          return std::nullopt;
       }
-      const auto& modifiers = object.modifiers;
+      SceneObject single = object;
+      std::erase_if(single.modifiers, [](const NodeInstance& modifier) { return modifier.enabled && placesCopies(modifier.type_id); });
+      const bool copied = single.modifiers.size() != object.modifiers.size();
+      const auto& modifiers = single.modifiers;
       const bool profile_modifier = (modifiers.size() == 1) && modifiers.front().enabled &&
                                     ((modifiers.front().type_id == "extrude") || (modifiers.front().type_id == "revolve"));
-      if (!modifiers.empty() && !profile_modifier && !hasDeformingModifiers(object))
+      if (!modifiers.empty() && !profile_modifier && !hasDeformingModifiers(single))
       {
          why = name + ": modifiers other than one extrude or revolve";
          return std::nullopt;
       }
-      auto exact = _sources.exact_in_world(object, 0);
-      const auto fine = _sources.exact_in_world(object, checking_segments);
+      auto exact = _sources.exact_in_world(single, 0);
+      const auto fine = _sources.exact_in_world(single, checking_segments);
       if (!exact || !fine)
       {
          why = name + ": no exact mesh for " + object.shape.type_id;
          return std::nullopt;
       }
-      const auto* sample = sampled(object.id);
+      const auto* sample = copied ? sampledOnce(object.id) : sampled(object.id);
       if (!sample || (sample->volume <= 0))
       {
          why = name + ": nothing sampled";
@@ -212,14 +422,30 @@ private:
          why = name + ": " + *problem;
          return std::nullopt;
       }
-      // Split only edges clearly longer than a quad, so the edges come out about a quad long on average and the
-      // piece takes no more of the budget than its area's share.
-      constexpr float split_limit = 4.f / 3.f;
-      return Solid{refineToEdgeLength(*exact, split_limit * _quad), field};
+      // The exact mesh is not split further: its round parts already have rings about a quad long, and a flat face
+      // gains nothing from more quads. Faces are cut finer only near a join that needs it (see combine), so flat
+      // plates stay light and the budget goes to the parts that are sampled.
+      auto mesh = std::move(*exact);
+      if (!copied)
+      {
+         return Parts{Solid{std::move(mesh), field}};
+      }
+      const auto placements = _sources.copies ? _sources.copies(object, fine->positions) : std::nullopt;
+      if (!placements || placements->empty())
+      {
+         why = name + ": copies that would be clipped or cannot be placed whole";
+         return std::nullopt;
+      }
+      Parts parts;
+      for (const auto& placement : *placements)
+      {
+         parts.push_back(Solid{placedMesh(mesh, placement), SolidField::of(placedGrid(sample->grid, placement))});
+      }
+      return parts;
    }
 
    /// \brief a group without modifiers: its visible children combined in order.
-   std::optional<Solid> group(const SceneObject& object)
+   std::optional<Parts> group(const SceneObject& object)
    {
       if (std::ranges::any_of(object.modifiers, [](const auto& modifier) { return modifier.enabled; }))
       {
@@ -234,7 +460,14 @@ private:
             children.push_back(&child);
          }
       }
-      return fold(children);
+      auto built = fold(children);
+      if (!built)
+      {
+         return std::nullopt;
+      }
+      Parts parts;
+      parts.push_back(std::move(*built));
+      return parts;
    }
 
    /// \brief the blend of an operation and its radius: none for a blend style the recipe cannot build.
@@ -281,9 +514,24 @@ private:
       }
       const bool cut = (type->mode == BooleanMode::Subtract);
       const Join join = (type->mode == BooleanMode::Union) ? Join::Unite : Join::Intersect;
-      const WeldPiece a{0, built.mesh, built.field};
-      const WeldPiece b = cut ? complement(WeldPiece{0, part.mesh, part.field}) : WeldPiece{0, part.mesh, part.field};
-      auto joined = (blend == Blend::Sharp) ? weldOverlap(a, b, join) : blendOverlap(a, b, join, blend, radius);
+      const auto weld = [&](const PolygonMesh& a_mesh, const PolygonMesh& b_mesh)
+      {
+         const WeldPiece a{0, a_mesh, built.field};
+         const WeldPiece b = cut ? complement(WeldPiece{0, b_mesh, part.field}) : WeldPiece{0, b_mesh, part.field};
+         return (blend == Blend::Sharp) ? weldOverlap(a, b, join) : blendOverlap(a, b, join, blend, radius);
+      };
+      auto joined = weld(built.mesh, part.mesh);
+      if (!joined)
+      {
+         // A part smaller than the faces it meets (a speaker hole in a big flat face) needs corners round it, and
+         // a part whose faces are long (a tall cylinder) needs rows of about a quad to find where it crosses.
+         auto finer = finerNear(built.mesh, part.mesh);
+         auto rows = refineToEdgeLength(part.mesh, 4.f / 3.f * _quad);
+         if ((finer.faces.size() != built.mesh.faces.size()) || (rows.faces.size() != part.mesh.faces.size()))
+         {
+            joined = weld(finer, rows);
+         }
+      }
       if (joined)
       {
          built.mesh = std::move(*joined);
@@ -302,7 +550,7 @@ private:
                        : object.name + ": " + what + " does not close";
          return false;
       }
-      built.field = joinedField(built.field, b.field, join, blend, radius);
+      built.field = joinedField(built.field, cut ? part.field.complement() : part.field, join, blend, radius);
       return true;
    }
 
@@ -310,6 +558,8 @@ private:
    float _quad = 0;
    const RecipeSources& _sources;
    std::map<int, std::optional<ShapeSample>> _samples;  // by shape; the fields point into these grids, which stay put
+   std::map<int, std::optional<ShapeSample>> _once;     // by shape, sampled with its own copies off
+   std::list<DistanceGrid> _placed;                     // the grids of placed copies, which stay put too
 };
 }  // namespace
 
