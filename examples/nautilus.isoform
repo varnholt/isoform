@@ -1207,9 +1207,9 @@
  "picture": {
   "exposure": 1.05,
   "sky": {
-   "brightness": 1.5, "sun_turn": 138,
+   "brightness": 1.15, "sun_turn": 138,
    "sun_height": 24,
-   "haze": 0.15,
+   "haze": 0.05,
    "clouds": 0.45
   }
  }
