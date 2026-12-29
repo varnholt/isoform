@@ -362,6 +362,14 @@ void stretch(PolygonMesh& mesh, int axis, float length, float edge)
       }
    }
 
+   // the side of every corner, taken now: making a column moves its corner off the plane
+   std::vector<int> sides(mesh.positions.size());
+   for (uint32_t v = 0; v < sides.size(); ++v)
+   {
+      sides[v] = side(v);
+   }
+   const auto fixedSide = [&](uint32_t v) { return sides[v]; };
+
    // corners on the cut get one copy per side and a column of corners across the gap between them
    const int rows = (edge > 0) ? std::max(1, static_cast<int>(std::ceil(length / edge - 1e-4f))) : 1;
    std::map<uint32_t, std::vector<uint32_t>> columns;
@@ -389,7 +397,7 @@ void stretch(PolygonMesh& mesh, int axis, float length, float edge)
       for (size_t i = 0; s < 0 && i < corners.size(); ++i)
       {
          const uint32_t v = corners[i], w = corners[(i + 1) % corners.size()];
-         if (side(v) == 0 && side(w) == 0)
+         if (fixedSide(v) == 0 && fixedSide(w) == 0)
          {
             lower_cut_edges.insert({v, w});
          }
@@ -403,7 +411,7 @@ void stretch(PolygonMesh& mesh, int axis, float length, float edge)
       for (size_t i = 0; i < corners.size(); ++i)
       {
          const uint32_t v = corners[i];
-         if (side(v) == 0)
+         if (fixedSide(v) == 0)
          {
             placed[i] = (s < 0) ? column(v).front() : column(v).back();
          }
@@ -416,7 +424,7 @@ void stretch(PolygonMesh& mesh, int axis, float length, float edge)
       for (size_t i = 0; i < corners.size(); ++i)
       {
          const uint32_t a = corners[i], b = corners[(i + 1) % corners.size()];
-         if (side(a) == 0 && side(b) == 0 && lower_cut_edges.contains({b, a}))
+         if (fixedSide(a) == 0 && fixedSide(b) == 0 && lower_cut_edges.contains({b, a}))
          {
             const auto& ca = column(a);
             const auto& cb = column(b);
@@ -429,9 +437,9 @@ void stretch(PolygonMesh& mesh, int axis, float length, float edge)
    }
    for (uint32_t v = 0; v < first_new; ++v)
    {
-      if (side(v) != 0 && !columns.contains(v))
+      if (fixedSide(v) != 0 && !columns.contains(v))
       {
-         mesh.positions[v][axis] += static_cast<float>(side(v)) * half;
+         mesh.positions[v][axis] += static_cast<float>(fixedSide(v)) * half;
       }
    }
    result.positions = std::move(mesh.positions);

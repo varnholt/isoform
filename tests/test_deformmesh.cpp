@@ -250,7 +250,7 @@ TEST_CASE(toyPlaneCanopyShellHasBothWallsOnTheSurface)
       return shellAdjust(taperAdjust(d, p, 0.7f, 125, 2), thickness);
    };
    const auto m = measure(result->mesh, field);
-   CHECK(m.closed && m.volume > 0 && m.quads > 0.9f && m.worst_corner < 1e-3f);
+   CHECK(good(m, 1e-3f, 0.05f * edge));
    // The inner wall sits where the shader's tapered field puts it: under the narrow top the taper's distance
    // estimate is short, so the shader draws a wall up to 1 / scale times the thickness there.
    CHECK(result->largest_snap < 3 * thickness);
