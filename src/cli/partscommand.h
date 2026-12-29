@@ -23,6 +23,7 @@ struct AddPartRequest
    std::string name;   //!< name in the scene; empty for the part's own name
    std::string position;
    std::string rotation;
+   std::string after;                  //!< id of the object to put it after; empty puts it last
    std::vector<std::string> settings;  //!< "parameter=value", the value a number, on, off or the name of a choice
    bool json_output = false;
 };

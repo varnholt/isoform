@@ -32,3 +32,14 @@ execute_process(COMMAND ${CLI} add-part --type ${id} --out ${OUT}/bad.isoform --
 if(result EQUAL 0 OR EXISTS ${OUT}/bad.isoform)
     message(FATAL_ERROR "a size that does not exist was accepted")
 endif()
+
+# a hole is subtracted, right after the object it is asked to drill
+execute_process(COMMAND ${CLI} add-part ${scene} --type washer --out ${scene} RESULT_VARIABLE result ERROR_VARIABLE errors)
+execute_process(COMMAND ${CLI} add-part ${scene} --type clearance_hole --after 1 --out ${scene} RESULT_VARIABLE result
+                ERROR_VARIABLE errors)
+file(READ ${scene} text)
+string(JSON kind GET "${text}" objects 1 shape type)
+string(JSON operation GET "${text}" objects 1 operation type)
+if(NOT kind STREQUAL "clearance_hole" OR NOT operation STREQUAL "subtract")
+    message(FATAL_ERROR "the hole does not cut the first object: ${errors} ${text}")
+endif()

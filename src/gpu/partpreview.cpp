@@ -19,28 +19,65 @@ namespace
 {
 constexpr float field_of_view_degrees = 24.0f;
 constexpr float margin = 1.04f;
-constexpr float lean_degrees = 38.0f;  // a long part leans, so it fills the square picture
+constexpr float cutaway_margin = 0.98f;  // closer: the block's near corner is in the middle of the picture
+constexpr float cutaway_wall = 0.35f;    // steel around a hole, as a share of its width
+constexpr float lean_degrees = 38.0f;    // a long part leans, so it fills the square picture
 const glm::vec3 view_direction{0.45f, -1.0f, 0.75f};
+const glm::vec3 cutaway_view_direction{0.8f, -0.8f, 0.75f};  // straight into the corner that is cut away
 
 /// \brief the turn from the scene to the camera's axes: right, up and towards the camera.
-glm::mat3 viewTurn()
+glm::mat3 viewTurn(const glm::vec3& direction)
 {
-   return glm::mat3(glm::lookAt(glm::normalize(view_direction), glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, 1.0f)));
+   return glm::mat3(glm::lookAt(glm::normalize(direction), glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, 1.0f)));
 }
 
-/// \brief a camera that looks from the usual side and just holds a box given along the camera's axes.
-ViewportCamera frame(const Bounds& box)
+/// \brief a camera that looks from a side and just holds a box given along the camera's axes.
+ViewportCamera frame(const Bounds& box, const glm::vec3& direction, float room)
 {
-   const auto toward = glm::normalize(view_direction);
-   const auto centre = glm::transpose(viewTurn()) * (0.5f * (box.min + box.max));
+   const auto toward = glm::normalize(direction);
+   const auto centre = glm::transpose(viewTurn(direction)) * (0.5f * (box.min + box.max));
    const auto size = box.max - box.min;
-   const float half = 0.5f * margin * std::max(size.x, size.y);
+   const float half = 0.5f * room * std::max(size.x, size.y);
    const float distance = half / std::tan(glm::radians(0.5f * field_of_view_degrees)) + 0.5f * size.z;
    ViewportCamera camera;
    camera.position = centre + distance * toward;
    camera.view = glm::lookAt(camera.position, centre, glm::vec3(0.0f, 0.0f, 1.0f));
    camera.projection = glm::perspective(glm::radians(field_of_view_degrees), 1.0f, 0.05f * distance, 10.0f * distance);
    return camera;
+}
+
+/// \brief the box around a box turned to the camera's axes.
+Bounds inView(const Bounds& box, const glm::vec3& direction)
+{
+   const auto turn = viewTurn(direction);
+   const auto centre = turn * (0.5f * (box.min + box.max));
+   const auto reach = glm::mat3(glm::abs(turn[0]), glm::abs(turn[1]), glm::abs(turn[2])) * (0.5f * (box.max - box.min));
+   return {centre - reach, centre + reach};
+}
+
+/// \brief shows a hole in a steel block whose front corner is cut away. The hole stays as it is, between the two.
+/// \param hole the box around the hole; its surface is at z = 0
+/// \return the box around the block
+Bounds addCutaway(Scene& scene, const NodeLibrary& library, const Bounds& hole)
+{
+   const auto size = hole.max - hole.min;
+   const float wall = cutaway_wall * std::min(size.x, size.y);
+   const Bounds block{{hole.min.x - wall, hole.min.y - wall, hole.min.z - wall}, {hole.max.x + wall, hole.max.y + wall, 0.0f}};
+   const auto add = [&](const Bounds& box, const char* operation, int index)
+   {
+      auto object = scene.makeShape(*library.find("box"), *library.find(operation));
+      dressPart(object, library);
+      const auto extent = box.max - box.min;
+      object.shape.values[0].x = extent.y;  // a box's length runs along y
+      object.shape.values[1].x = extent.x;
+      object.shape.values[2].x = extent.z;
+      object.transform.position = {0.5f * (box.min.x + box.max.x), 0.5f * (box.min.y + box.max.y), box.min.z};
+      scene.insert(std::move(object), scene.root().id, index);
+   };
+   add(block, "union", 0);
+   // from the hole's axis towards the camera
+   add({{0.0f, block.min.y - 1.0f, block.min.z - 1.0f}, {block.max.x + 1.0f, 0.0f, hole.max.z + 1.0f}}, "subtract", 2);
+   return block;
 }
 
 bool isLong(const Bounds& box)
@@ -64,7 +101,7 @@ struct Hash
    }
 };
 
-std::string keyOf(const GeneratedScene& scene)
+std::string keyOf(const GeneratedScene& scene, bool cutter)
 {
    Hash hash;
    hash.add(scene.code.data(), scene.code.size());
@@ -74,8 +111,10 @@ std::string keyOf(const GeneratedScene& scene)
       const auto text = embeddedText(file);
       hash.add(text.data(), text.size());
    }
-   // the camera follows from the shape and these
-   for (const float value : {field_of_view_degrees, margin, lean_degrees, view_direction.x, view_direction.y, view_direction.z})
+   // the camera and the block around a hole follow from the shape and these
+   const auto& view = cutter ? cutaway_view_direction : view_direction;
+   for (const float value :
+        {cutter ? cutaway_wall : 0.0f, field_of_view_degrees, cutter ? cutaway_margin : margin, lean_degrees, view.x, view.y, view.z})
    {
       hash.add(&value, sizeof(value));
    }
@@ -175,7 +214,7 @@ std::optional<unsigned int> PartPreview::poll(const NodeLibrary& library, const 
       _object_id = object.id;
       _scene.insert(std::move(object), 0, 0);
       const auto code = generateSceneCode(_scene, library, ParameterBinding::Live);
-      _pending_file = _folder.empty() ? _folder : (_folder / (part.id + "_" + keyOf(code) + ".rgba"));
+      _pending_file = _folder.empty() ? _folder : (_folder / (part.id + "_" + keyOf(code, part.cutter) + ".rgba"));
       if (!_pending_file.empty())
       {
          if (const auto kept = readPicture(_pending_file); !kept.empty())
@@ -202,18 +241,27 @@ std::optional<unsigned int> PartPreview::poll(const NodeLibrary& library, const 
          _pending.clear();
          return 0;
       }
-      auto& transform = _scene.find(_object_id)->transform;
-      if (_step == Step::MeasureUpright)
+      auto& object = *_scene.find(_object_id);
+      auto& transform = object.transform;
+      if (part.cutter)
+      {
+         object.operation = NodeInstance::fromType(*library.find("subtract"));
+         _camera = frame(inView(addCutaway(_scene, library, *box), cutaway_view_direction), cutaway_view_direction, cutaway_margin);
+      }
+      else if (_step == Step::MeasureUpright)
       {
          _lean = {0.0f, isLong(*box) ? lean_degrees : 0.0f, 0.0f};
          transform.rotation_degrees = _lean;
-         transform = Transform::fromMatrix(glm::mat4(viewTurn()) * transform.toParent());
+         transform = Transform::fromMatrix(glm::mat4(viewTurn(view_direction)) * transform.toParent());
          measure(library, Step::MeasureInView);
          return std::nullopt;
       }
-      transform = Transform();
-      transform.rotation_degrees = _lean;
-      _camera = frame(*box);
+      else
+      {
+         transform = Transform();
+         transform.rotation_degrees = _lean;
+         _camera = frame(*box, view_direction, margin);
+      }
       _step = Step::Draw;
       if (!_renderer.requestScene(generateSceneCode(_scene, library, ParameterBinding::Live), true))
       {

@@ -14,7 +14,7 @@ const MetricSize& metricSize(float choice)
 
 std::string metricSizesGlsl()
 {
-   constexpr std::array<std::pair<const char*, float MetricSize::*>, 29> columns{{
+   constexpr std::array<std::pair<const char*, float MetricSize::*>, 33> columns{{
       {"metricDiameter", &MetricSize::diameter},
       {"metricPitch", &MetricSize::pitch},
       {"metricSocketHead", &MetricSize::socket_head},
@@ -44,6 +44,10 @@ std::string metricSizesGlsl()
       {"metricCapDiameter", &MetricSize::cap_diameter},
       {"metricCapHeight", &MetricSize::cap_height},
       {"metricCapDepth", &MetricSize::cap_depth},
+      {"metricHoleFine", &MetricSize::hole_fine},
+      {"metricHoleMedium", &MetricSize::hole_medium},
+      {"metricHoleCoarse", &MetricSize::hole_coarse},
+      {"metricCounterbore", &MetricSize::counterbore},
    }};
    std::ostringstream code;
    code.imbue(std::locale::classic());

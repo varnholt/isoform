@@ -99,6 +99,12 @@ float metricSocket(vec3 p, float flats, float top, float depth)
    return min(d, max(0.7071068 * (side - (p.z - top + entry)), top - entry - p.z));
 }
 
+// radius of the hole a screw passes through: fit 0 fine, 1 medium, 2 coarse
+float metricHoleRadius(float choice, float fit)
+{
+   return 0.5 * (fit < 0.5 ? metricHoleFine(choice) : (fit < 1.5 ? metricHoleMedium(choice) : metricHoleCoarse(choice)));
+}
+
 // free room above and below a thread that is centred in a nut of this height
 float metricBoreMargin(float height, float pitch)
 {

@@ -2,6 +2,7 @@
 #include <string>
 
 #include "check.h"
+#include "core/metricsizes.h"
 #include "core/partobject.h"
 #include "core/partsearch.h"
 
@@ -67,4 +68,19 @@ TEST_CASE(aPartOfTheUsersOwnBringsItsGroup)
    const auto groups = partsearch::groups(library);
    CHECK(std::ranges::find(groups, "Spaceship") != groups.end());
    CHECK(finds(library, "engine", "my_thruster", "Spaceship"));
+}
+
+TEST_CASE(holesCutAndLeaveRoomForTheirScrew)
+{
+   NodeLibrary library;
+   library.loadEmbedded();
+   const auto holes = partsearch::find(library, "", "Holes");
+   CHECK(!holes.empty());
+   CHECK(std::ranges::all_of(holes, [](const partsearch::Match& match) { return match.part->cutter; }));
+   CHECK(!library.find("socket_screw")->cutter);
+   for (const auto& size : metric_sizes)
+   {
+      CHECK((size.diameter < size.hole_fine) && (size.hole_fine < size.hole_medium) && (size.hole_medium < size.hole_coarse));
+      CHECK((size.socket_head < size.counterbore) && (size.hole_coarse < size.counterbore));
+   }
 }
