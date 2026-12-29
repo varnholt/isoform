@@ -287,8 +287,35 @@ PolygonMesh boxMesh(glm::vec3 low, glm::vec3 high)
    return boxMesh(low, high, glm::ivec3(glm::round(high - low)));
 }
 
+/// \brief the sharpest fold inside any quad, in degrees: the angle between the halves either diagonal cuts it into.
+/// A quad bent over a sharp edge of the solid folds by about the edge's angle.
+float worstFold(const PolygonMesh& mesh)
+{
+   float worst = 0.f;
+   for (const auto& face : mesh.faces)
+   {
+      if (!face.quad())
+      {
+         continue;
+      }
+      const auto& c = face.corners;
+      const auto& p = mesh.positions;
+      for (int k = 0; k < 2; ++k)
+      {
+         const auto n1 = glm::cross(p[c[k + 1]] - p[c[k]], p[c[k + 2]] - p[c[k]]);
+         const auto n2 = glm::cross(p[c[(k + 2) % 4]] - p[c[k]], p[c[(k + 3) % 4]] - p[c[k]]);
+         const float lengths = glm::length(n1) * glm::length(n2);
+         if (lengths > 0.f)
+         {
+            worst = std::max(worst, glm::degrees(std::acos(std::clamp(glm::dot(n1, n2) / lengths, -1.f, 1.f))));
+         }
+      }
+   }
+   return worst;
+}
+
 /// \brief welds two flush boxes and checks the result is their union: closed, the expected volume, every corner on
-/// the union's surface, and quads but for a triangle where each upright crease ends on the flush top or bottom.
+/// the union's surface, quads only and none folded over an edge.
 void checkFlushUnion(glm::vec3 a_low, glm::vec3 a_high, const PolygonMesh& a_mesh, glm::vec3 b_low, glm::vec3 b_high, const PolygonMesh& b_mesh, double expected)
 {
    const auto a_distance = [=](glm::vec3 p) { return box(p, a_low, a_high); };
@@ -311,9 +338,11 @@ void checkFlushUnion(glm::vec3 a_low, glm::vec3 a_high, const PolygonMesh& a_mes
       worst = std::max(worst, std::abs(std::min(a_distance(p), b_distance(p))));
    }
    CHECK(worst < 0.05f);
-   std::printf("    flush union: %zu faces, %zu triangles, volume %.2f of %.2f, worst corner %.3f mm\n", welded->faces.size(),
-               triangleCount(*welded), triangles.volume(), expected, worst);
-   CHECK(triangleCount(*welded) <= 8);
+   const float fold = worstFold(*welded);
+   std::printf("    flush union: %zu faces, %zu triangles, volume %.2f of %.2f, worst corner %.3f mm, worst fold %.0f deg\n",
+               welded->faces.size(), triangleCount(*welded), triangles.volume(), expected, worst, fold);
+   CHECK(triangleCount(*welded) == 0);
+   CHECK(fold < 30.f);
 }
 }  // namespace
 
@@ -324,6 +353,15 @@ TEST_CASE(weldingACrossOfTwoFlushBarsKeepsOneFlatTop)
    // four upright edges where their sides meet: closed, the cross's volume, nothing off its surface.
    const glm::vec3 a_low(-6, -2, 0), a_high(6, 2, 2), b_low(-2, -6, 0), b_high(2, 6, 2);
    checkFlushUnion(a_low, a_high, boxMesh(a_low, a_high), b_low, b_high, boxMesh(b_low, b_high), 160.0);
+}
+
+TEST_CASE(weldingFlushBarsWhoseQuadsDoNotLineUpEndsTheCreasesOnCorners)
+{
+   // A T: a bar along y in quads of about 0.8 mm ends inside a bar along x in 1 mm quads, both 2 mm high. The
+   // upright creases where the bars' sides meet end on the flush top and bottom between the corners of either bar;
+   // the weld gives the openings corners there, and evens out their corner counts along the flush stretches.
+   const glm::vec3 a_low(-6, -2, 0), a_high(6, 2, 2), b_low(-1.25f, -7.f, 0.f), b_high(1.25f, 0.4f, 2.f);
+   checkFlushUnion(a_low, a_high, boxMesh(a_low, a_high), b_low, b_high, boxMesh(b_low, b_high, glm::ivec3(3, 9, 3)), 96.0 + 2.5 * 5.0 * 2.0);
 }
 
 namespace
@@ -430,6 +468,8 @@ void checkBlendedJoin(const BlendCase& c)
    CHECK(band_corners >= 32);  // at least two rings of new corners around the peg
    CHECK(worst < 0.02f);
 
+   std::printf("    blended: %zu faces, %zu triangles, worst corner %.3f mm, worst fold %.0f deg\n", joined->faces.size(),
+               triangleCount(*joined), worst, worstFold(*joined));
    const double expected = volumeInside(c.exact, glm::vec3(-13, -13, -1), glm::vec3(13, 13, 9), 0.1f);
    CHECK(std::abs(triangles.volume() - expected) < 0.01 * expected);
 }
@@ -548,7 +588,7 @@ PolygonMesh barrelMesh(float radius, float length, int segments, int rings, floa
 
 /// \brief the Game Boy's hinge barrel (radius 5.13 mm, quads about 3.5 mm) with an accessory slot 0.95 mm wide and
 /// 5.8 mm long cut 0.68 mm deep into its underside along its axis: the slot is narrower than the barrel's quads.
-/// Checks the cut closes, reaches the slot's floor, and leaves no face across the slot.
+/// Checks the cut closes, reaches the slot's floor, leaves no face across the slot and no new triangle.
 void checkSlotInBarrel(Blend blend, float radius, float turn)
 {
    const float r = 5.13f;
@@ -593,6 +633,8 @@ void checkSlotInBarrel(Blend blend, float radius, float turn)
                triangleCount(*cut), worst, static_cast<long long>(floor_corners), static_cast<long long>(across));
    CHECK(worst < 0.05f + radius);
    CHECK(across == 0);
+   // Only the barrel's own end caps are triangles: faces near the slot are cut finer, the caps far off stay.
+   CHECK(triangleCount(*cut) <= 18);
    CHECK(floor_corners >= 2);
 }
 }  // namespace
@@ -680,4 +722,78 @@ TEST_CASE(aThinCoverBarelyInsideAShellJoinsWithASmoothFoot)
 {
    checkThinCover(0.f);
    checkThinCover(0.3f);  // coarse grids: the middle of a face bent round the thin cover lies where they blur
+}
+
+namespace
+{
+/// \brief smoothly unites two pieces given by their distances and quad meshes and checks the result against the
+/// blended solid itself: closed, every corner on its surface, its volume, no quad folded over, and how many triangles.
+/// `cell` samples both distances on grids that coarse (0: their exact distances).
+void checkSmoothUnion(const char* what, const std::function<float(glm::vec3)>& a_distance, const PolygonMesh& a_mesh,
+                      const std::function<float(glm::vec3)>& b_distance, const PolygonMesh& b_mesh, float r, glm::vec3 low, glm::vec3 high,
+                      float volume_step, size_t most_triangles, float cell = 0.f)
+{
+   const auto a_grid = (cell > 0.f) ? sampled(a_distance, low, high, cell) : DistanceGrid{};
+   const auto b_grid = (cell > 0.f) ? sampled(b_distance, low, high, cell) : DistanceGrid{};
+   const WeldPiece a{1, a_mesh, (cell > 0.f) ? SolidField::of(a_grid) : SolidField::of(a_distance)};
+   const WeldPiece b{2, b_mesh, (cell > 0.f) ? SolidField::of(b_grid) : SolidField::of(b_distance)};
+   const auto joined = blendOverlap(a, b, Join::Unite, Blend::Smooth, r);
+   CHECK(joined.has_value());
+   if (!joined)
+   {
+      return;
+   }
+   const auto triangles = joined->triangulate();
+   CHECK(triangles.isWatertight());
+   const auto exact = [&](glm::vec3 p) { return smoothMin(a_distance(p), b_distance(p), r); };
+   float worst = 0.f;
+   for (const auto& p : joined->positions)
+   {
+      worst = std::max(worst, std::abs(exact(p)));
+   }
+   const double expected = volumeInside(exact, low, high, volume_step);
+   const float fold = worstFold(*joined);
+   std::printf("    %s: %zu faces, %zu triangles, worst corner %.3f mm, volume %.1f of %.1f, worst fold %.0f deg\n", what, joined->faces.size(),
+               triangleCount(*joined), worst, triangles.volume(), expected, fold);
+   CHECK(worst < 0.05f);
+   CHECK(std::abs(triangles.volume() - expected) < 0.01 * expected);
+   CHECK(fold < 45.f);
+   CHECK(triangleCount(*joined) <= most_triangles);
+}
+}  // namespace
+
+TEST_CASE(aSmoothCrossOfTwoFlushBarsBulgesWhereTheTopsMeet)
+{
+   // The Game Boy's D-pad: two flush bars smoothly united with a 1 mm radius. Where both tops lie on one plane the
+   // smooth minimum lifts the shared top about a quarter of a millimetre, and the upright creases become fillets.
+   const glm::vec3 a_low(-6, -2, 0), a_high(6, 2, 2), b_low(-2, -6, 0), b_high(2, 6, 2);
+   checkSmoothUnion(
+      "smooth cross", [=](glm::vec3 p) { return box(p, a_low, a_high); }, boxMesh(a_low, a_high), [=](glm::vec3 p) { return box(p, b_low, b_high); },
+      boxMesh(b_low, b_high), 1.f, glm::vec3(-7, -7, -1), glm::vec3(7, 7, 3), 0.05f, 0
+   );
+   // On grids sampled every quarter quad, as the exports' sampled parts.
+   checkSmoothUnion(
+      "smooth cross on grids", [=](glm::vec3 p) { return box(p, a_low, a_high); }, boxMesh(a_low, a_high),
+      [=](glm::vec3 p) { return box(p, b_low, b_high); }, boxMesh(b_low, b_high), 1.f, glm::vec3(-7, -7, -1), glm::vec3(7, 7, 3), 0.05f, 0, 0.25f
+   );
+}
+
+TEST_CASE(aWideSmoothUnionJoinsTwoBigRoundedParts)
+{
+   // The toy plane's hull: a long rounded body with a rounded block on its back as wide as the body, smoothly
+   // united with a 6 mm radius, both covered in quads of about 4 mm.
+   const glm::vec3 a_low(-20, -60, -12), a_high(20, 60, 12), b_low(-19.5f, -24, 2), b_high(19.5f, 24, 20);
+   const auto hull = [=](glm::vec3 p) { return roundedBox(p, a_low, a_high, 10.f); };
+   const auto shoulders = [=](glm::vec3 p) { return roundedBox(p, b_low, b_high, 5.f); };
+   checkSmoothUnion(
+      "wide smooth union", hull, onto(boxMesh(a_low, a_high, glm::ivec3(10, 30, 6)), SolidField::of(hull)), shoulders,
+      onto(boxMesh(b_low, b_high, glm::ivec3(10, 12, 5)), SolidField::of(shoulders)), 6.f, glm::vec3(-27, -67, -19), glm::vec3(27, 67, 27), 0.25f, 0
+   );
+   // A narrower block, its sides well inside the body's: the fillet runs round it on the body's back.
+   const glm::vec3 c_low(-12, -24, 2), c_high(12, 24, 20);
+   const auto block = [=](glm::vec3 p) { return roundedBox(p, c_low, c_high, 5.f); };
+   checkSmoothUnion(
+      "narrower block", hull, onto(boxMesh(a_low, a_high, glm::ivec3(10, 30, 6)), SolidField::of(hull)), block,
+      onto(boxMesh(c_low, c_high, glm::ivec3(6, 12, 5)), SolidField::of(block)), 6.f, glm::vec3(-27, -67, -19), glm::vec3(27, 67, 27), 0.25f, 0
+   );
 }

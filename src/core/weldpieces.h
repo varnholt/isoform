@@ -39,6 +39,11 @@ std::optional<PolygonMesh> weldOverlap(const WeldPiece& a, const WeldPiece& b, J
 /// one per quad of the finer piece across, every new corner placed on the blended surface. A bevel comes out as
 /// flat rows.
 ///
+/// A union whose blend is at least about a quad of the finer piece wide, or whose pieces share a flush surface (the
+/// tops of a D-pad), is first welded sharp and then has every corner moved onto the blended surface, so the quads
+/// already there run on over the fillet and the shared surface lifts where the blend lifts it; if that fails, it is
+/// joined with a band as above.
+///
 /// Take b out of a by passing complement(b) and Join::Intersect. Sharp blends, or a radius of zero, weld as
 /// weldOverlap does. Returns nothing when the join is not simple, as weldOverlap does; the volume check is left
 /// out, since a fillet or bevel adds or removes material on purpose. The joined piece's field is joinedField().
