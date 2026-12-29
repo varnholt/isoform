@@ -1,7 +1,10 @@
 #include "gpu/retopologyrun.h"
 #include <algorithm>
 #include <cstdio>
+#include <deque>
+#include <functional>
 #include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
 #include <limits>
 #include <map>
 #include <numbers>
@@ -430,49 +433,82 @@ struct MirrorCopy
    int axis = 0;
 };
 
-/// \brief returns the mirrors in the groups between `part` and the retopologized group `top`, innermost first;
-/// `others`: whether those groups also place copies in another way (radial symmetry, arrays).
-std::vector<MirrorCopy> mirrorsAbove(const Scene& scene, int part, int top, bool& others)
+/// \brief a modifier above a part that repeats it round an axis or along a grid (radial symmetry, circular or linear
+/// array): it places the copies in the space of its group.
+struct RepeatCopy
 {
+   int group = 0;
+   NodeInstance modifier;
+   glm::mat4 frame;  //!< the group's world matrix
+};
+
+/// \brief the copies that the groups between a part and the retopologized group place of it, innermost first.
+struct CopiesAbove
+{
+   std::vector<RepeatCopy> repeats;
    std::vector<MirrorCopy> mirrors;
-   others = false;
+   bool others = false;  //!< copies placed in a way a finished mesh cannot be copied with (a repeat outside a mirror)
+
+   bool empty() const
+   {
+      return repeats.empty() && mirrors.empty();
+   }
+};
+
+/// \brief returns the copies placed by the groups between `part` and the retopologized group `top`. A group's own
+/// modifiers copy its content in their order, and its mirror (which works in its parent's space) after them.
+CopiesAbove copiesAbove(const Scene& scene, int part, int top)
+{
+   CopiesAbove copies;
    Scene tree(scene);  // the parent lookup needs a scene it may change
    for (const auto* group = tree.parentOf(part); group && (group->id != top); group = tree.parentOf(group->id))
    {
       const auto* outer = tree.parentOf(group->id);
+      std::vector<MirrorCopy> mirrors;
       for (const auto& modifier : group->modifiers)
       {
          if (!modifier.enabled)
          {
             continue;
          }
-         if ((modifier.type_id != "mirror") || (modifier.values.size() < 3))
+         const auto& type = modifier.type_id;
+         if ((type == "mirror") && (modifier.values.size() >= 3))
          {
-            others = true;
-            continue;
-         }
-         for (int axis = 0; axis < 3; ++axis)
-         {
-            if (modifier.values[axis].x != 0)
+            for (int axis = 0; axis < 3; ++axis)
             {
-               mirrors.push_back({outer ? scene.worldMatrix(outer->id) : glm::mat4(1), axis});
+               if (modifier.values[axis].x != 0)
+               {
+                  mirrors.push_back({outer ? scene.worldMatrix(outer->id) : glm::mat4(1), axis});
+               }
             }
          }
+         else if (((type == "radial_symmetry") || (type == "array_circular") || (type == "array_grid")) && (modifier.values.size() >= 2))
+         {
+            // a mesh copied by the mirrors can no longer be repeated by a group round them
+            copies.others |= !copies.mirrors.empty();
+            copies.repeats.push_back({group->id, modifier, scene.worldMatrix(group->id)});
+         }
+         else
+         {
+            copies.others = true;
+         }
       }
+      copies.mirrors.insert(copies.mirrors.end(), mirrors.begin(), mirrors.end());
    }
-   return mirrors;
+   return copies;
 }
 
-/// \brief returns the scene with the mirrors in the groups between `part` and `top` switched off: sampled, it gives
-/// the part once.
-Scene withoutMirrors(const Scene& scene, int part, int top)
+/// \brief returns the scene with the copies in the groups between `part` and `top` switched off (with `mirrors_only`
+/// only the mirrors): sampled, it gives the part once.
+Scene withoutCopies(const Scene& scene, int part, int top, bool mirrors_only)
 {
    Scene single(scene);
    for (auto* group = single.parentOf(part); group && (group->id != top); group = single.parentOf(group->id))
    {
       for (auto& modifier : group->modifiers)
       {
-         if (modifier.type_id == "mirror")
+         const auto& type = modifier.type_id;
+         if ((type == "mirror") || (!mirrors_only && ((type == "radial_symmetry") || (type == "array_circular") || (type == "array_grid"))))
          {
             modifier.enabled = false;
          }
@@ -489,9 +525,25 @@ glm::mat4 across(const MirrorCopy& mirror)
    return mirror.frame * flip * glm::inverse(mirror.frame);
 }
 
+/// \brief returns the positions placed by every one of the placements.
+std::vector<glm::vec3> placed(const std::vector<glm::vec3>& positions, const std::vector<glm::mat4>& placements)
+{
+   std::vector<glm::vec3> all;
+   all.reserve(positions.size() * placements.size());
+   for (const auto& placement : placements)
+   {
+      for (const auto& p : positions)
+      {
+         all.push_back(glm::vec3(placement * glm::vec4(p, 1)));
+      }
+   }
+   return all;
+}
+
 /// \brief returns true when the positions, with the copies of the mirrors before each, lie on the kept side of every
-/// mirror: there a mirror copies them whole, and copying the finished mesh gives the same.
-bool onKeptSide(std::vector<glm::vec3> positions, const std::vector<MirrorCopy>& mirrors)
+/// mirror: there a mirror copies them whole, and copying the finished mesh gives the same. `placements` gets the
+/// placements of all copies, the first being the part where it is.
+bool onKeptSide(std::vector<glm::vec3> positions, const std::vector<MirrorCopy>& mirrors, std::vector<glm::mat4>& placements)
 {
    glm::vec3 low(std::numeric_limits<float>::max()), high(-std::numeric_limits<float>::max());
    for (const auto& p : positions)
@@ -513,33 +565,203 @@ bool onKeptSide(std::vector<glm::vec3> positions, const std::vector<MirrorCopy>&
       {
          positions.push_back(glm::vec3(reflect * glm::vec4(positions[c], 1)));
       }
+      const size_t kept = placements.size();
+      for (size_t c = 0; c < kept; ++c)
+      {
+         placements.push_back(reflect * placements[c]);
+      }
    }
    return true;
 }
 
-/// \brief adds the mirrored copies of a finished mesh, the mirrored ones with their winding turned.
+/// \brief returns where a repeat places copies of content at world `positions` (the placements in world space, one
+/// per copy); nothing when the content reaches across the edge of the sector or cell the repeat copies, where the
+/// repeat would clip it. Points that `hidden` names are not checked. Content on the edge of a radial symmetry's half
+/// sector (a bolt at angle 0) is taken to be mirrored onto itself and is only turned round; the caller checks that.
+std::optional<std::vector<glm::mat4>> repeatPlacements(
+   const RepeatCopy& repeat,
+   const std::vector<glm::vec3>& positions,
+   const std::function<bool(glm::vec3)>& hidden,
+   float margin
+)
+{
+   const auto& modifier = repeat.modifier;
+   const glm::mat4 to_group = glm::inverse(repeat.frame);
+   std::vector<glm::vec3> points;
+   for (const auto& p : positions)
+   {
+      if (!hidden(p))
+      {
+         points.push_back(glm::vec3(to_group * glm::vec4(p, 1)));
+      }
+   }
+   std::vector<glm::mat4> local;
+   const auto turn = [](float angle) { return glm::rotate(glm::mat4(1), angle, glm::vec3(0, 0, 1)); };
+   if (modifier.type_id == "array_grid")
+   {
+      const glm::vec3 counts = glm::max(glm::floor(modifier.values[0] + 0.5f), glm::vec3(1));
+      const glm::vec3 spacing = modifier.values[1];
+      for (const auto& q : points)
+      {
+         for (int axis = 0; axis < 3; ++axis)
+         {
+            if ((counts[axis] > 1) && (std::abs(q[axis]) > 0.5f * spacing[axis] + margin))
+            {
+               return std::nullopt;
+            }
+         }
+      }
+      const glm::vec3 first = 0.5f * (counts - 1.f);
+      for (int i = 0; i < static_cast<int>(counts.x); ++i)
+      {
+         for (int j = 0; j < static_cast<int>(counts.y); ++j)
+         {
+            for (int k = 0; k < static_cast<int>(counts.z); ++k)
+            {
+               local.push_back(glm::translate(glm::mat4(1), spacing * (glm::vec3(i, j, k) - first)));
+            }
+         }
+      }
+   }
+   else
+   {
+      const int count = std::max(static_cast<int>(std::floor(modifier.values[0].x + 0.5f)), 1);
+      const float sector = 2 * std::numbers::pi_v<float> / static_cast<float>(count);
+      // distance of every point from the line at `angle`, on the side the angle grows to
+      const auto clear = [&](glm::vec3 shift, float angle, float sign)
+      {
+         return std::ranges::all_of(
+            points,
+            [&](glm::vec3 q)
+            {
+               const glm::vec2 p = glm::vec2(q + shift);
+               return sign * (std::cos(angle) * p.y - std::sin(angle) * p.x) >= -margin;
+            }
+         );
+      };
+      if (modifier.type_id == "radial_symmetry")
+      {
+         // the content lives in the half sector from angle 0 to half a sector, the other half sector is its mirror
+         // image, and the rotation turns all copies round
+         const float rotation = glm::radians(modifier.values[1].x);
+         glm::mat4 flip(1);
+         flip[1][1] = -1;
+         if (clear({}, 0, 1) && clear({}, 0.5f * sector, -1))
+         {
+            for (int k = 0; k < count; ++k)
+            {
+               local.push_back(turn(rotation + k * sector));
+               local.push_back(turn(rotation + k * sector) * flip);
+            }
+         }
+         else if ((count > 1) &&
+                  ((clear({}, -0.5f * sector, 1) && clear({}, 0.5f * sector, -1)) || (clear({}, 0, 1) && clear({}, sector, -1))))
+         {
+            for (int k = 0; k < count; ++k)
+            {
+               local.push_back(turn(rotation + k * sector));
+            }
+         }
+         else
+         {
+            return std::nullopt;
+         }
+      }
+      else
+      {
+         // a circular array moves its content out by its radius into the sector round angle 0
+         const glm::vec3 out(modifier.values[1].x, 0, 0);
+         if ((count > 1) && !(clear(out, -0.5f * sector, 1) && clear(out, 0.5f * sector, -1)))
+         {
+            return std::nullopt;
+         }
+         for (int k = 0; k < count; ++k)
+         {
+            local.push_back(turn(k * sector) * glm::translate(glm::mat4(1), out));
+         }
+      }
+   }
+   std::vector<glm::mat4> placements;
+   for (const auto& copy : local)
+   {
+      placements.push_back(repeat.frame * copy * to_group);
+   }
+   return placements;
+}
+
+/// \brief returns true when the content sampled once (`single`), placed at `placements`, gives the surface sampled
+/// with the copies (`copied`) within `limit`, apart from points that `hidden` names (inside other pieces): every
+/// point of the copied surface lies on a placed copy, and no placed copy stands out of the copied solid. Copies may
+/// sink into each other (two spoke pairs whose ends meet), as they then stay out of sight.
+bool placedAlike(
+   const DistanceGrid& single,
+   const Mesh& single_mesh,
+   const DistanceGrid& copied,
+   const Mesh& copied_mesh,
+   const std::vector<glm::mat4>& placements,
+   const std::function<bool(glm::vec3)>& hidden,
+   float limit
+)
+{
+   const auto near = [&](const DistanceGrid& grid, glm::vec3 p)
+   {
+      const auto sample = sampleGrid(grid, p);
+      return sample && (std::abs(sample->value) <= limit);
+   };
+   for (const auto& p : placed(single_mesh.positions, placements))
+   {
+      const auto sample = sampleGrid(copied, p);
+      if (!hidden(p) && !(sample && (sample->value <= limit)))
+      {
+         return false;
+      }
+   }
+   std::vector<glm::mat4> back;
+   for (const auto& placement : placements)
+   {
+      back.push_back(glm::inverse(placement));
+   }
+   return std::ranges::all_of(
+      copied_mesh.positions,
+      [&](glm::vec3 q)
+      {
+         return hidden(q) ||
+                std::ranges::any_of(back, [&](const glm::mat4& to_single) { return near(single, glm::vec3(to_single * glm::vec4(q, 1))); });
+      }
+   );
+}
+
+/// \brief replaces a finished mesh with its copies at the placements (none: it stays as it is); mirrored ones get
+/// their winding turned.
 void addCopies(PolygonMesh& mesh, const std::vector<glm::mat4>& copies)
 {
-   for (const auto& reflect : copies)
+   if (copies.empty())
+   {
+      return;
+   }
+   const PolygonMesh once = std::move(mesh);
+   mesh = {};
+   const size_t corners = once.positions.size(), faces = once.faces.size();
+   for (const auto& placement : copies)
    {
       const auto offset = static_cast<uint32_t>(mesh.positions.size());
-      const size_t corners = mesh.positions.size(), faces = mesh.faces.size();
       for (size_t c = 0; c < corners; ++c)
       {
-         mesh.positions.push_back(glm::vec3(reflect * glm::vec4(mesh.positions[c], 1)));
+         mesh.positions.push_back(glm::vec3(placement * glm::vec4(once.positions[c], 1)));
       }
+      const bool mirrored = glm::determinant(glm::mat3(placement)) < 0;
       for (size_t f = 0; f < faces; ++f)
       {
-         auto face = mesh.faces[f];
+         auto face = once.faces[f];
          for (auto& corner : face.corners)
          {
             corner += offset;
          }
-         if (face.quad())
+         if (mirrored && face.quad())
          {
             std::swap(face.corners[1], face.corners[3]);
          }
-         else
+         else if (mirrored)
          {
             face.corners = {face.corners[0], face.corners[2], face.corners[1], face.corners[1]};
          }
@@ -548,22 +770,14 @@ void addCopies(PolygonMesh& mesh, const std::vector<glm::mat4>& copies)
    }
 }
 
-/// \brief returns the surface points of all pieces with their mirrored copies, for the size of the whole model.
+/// \brief returns the surface points of all pieces with their copies, for the size of the whole model.
 Mesh wholeModel(const std::vector<SampledPiece>& pieces)
 {
    Mesh all;
    for (const auto& piece : pieces)
    {
-      const auto first = all.positions.size();
-      all.positions.insert(all.positions.end(), piece.source.positions.begin(), piece.source.positions.end());
-      for (const auto& reflect : piece.copies)
-      {
-         const auto last = all.positions.size();
-         for (auto c = first; c < last; ++c)
-         {
-            all.positions.push_back(glm::vec3(reflect * glm::vec4(all.positions[c], 1)));
-         }
-      }
+      const auto copies = piece.copies.empty() ? piece.source.positions : placed(piece.source.positions, piece.copies);
+      all.positions.insert(all.positions.end(), copies.begin(), copies.end());
    }
    return all;
 }
@@ -682,7 +896,10 @@ std::optional<TurnedRings> turnedRings(
       segments = *fitting;
    }
    auto turned = revolveOutline(outline.chains, outline.loops, segments, holes);
-   if (std::getenv("ISOFORM_ADAPTIVE_LOG") && !turned) std::fprintf(stderr, "TURNED %s holes %zu: %s\n", piece.name.c_str(), holes.size(), turned.error().c_str());
+   if (std::getenv("ISOFORM_ADAPTIVE_LOG") && !turned)
+   {
+      std::fprintf(stderr, "TURNED %s holes %zu: %s\n", piece.name.c_str(), holes.size(), turned.error().c_str());
+   }
    auto mesh = inWorld(scene, *scene.find(objects.front()), std::move(turned));
    if (!mesh)
    {
@@ -702,14 +919,32 @@ std::optional<TurnedRings> turnedRings(
    if (std::getenv("ISOFORM_ADAPTIVE_LOG") && !close)
    {
       for (const auto* points : {&mesh->positions, &middles})
+      {
          for (const auto p : *points)
+         {
             if (const auto sample = sampleGrid(piece.grid, p); !sample || (std::abs(sample->value) > limit))
             {
                std::fprintf(stderr, "FAR (%g %g %g) %g limit %g\n", p.x, p.y, p.z, sample ? sample->value : -1.f, limit);
                break;
             }
+         }
+      }
    }
-   if (std::getenv("ISOFORM_ADAPTIVE_LOG")) std::fprintf(stderr, "TURNED %s holes %zu skipped %d chains %zu loops %zu segments %d faces %zu close %d\n", piece.name.c_str(), holes.size(), skipped, outline.chains.size(), outline.loops.size(), segments, mesh->faces.size(), close ? 1 : 0);
+   if (std::getenv("ISOFORM_ADAPTIVE_LOG"))
+   {
+      std::fprintf(
+         stderr,
+         "TURNED %s holes %zu skipped %d chains %zu loops %zu segments %d faces %zu close %d\n",
+         piece.name.c_str(),
+         holes.size(),
+         skipped,
+         outline.chains.size(),
+         outline.loops.size(),
+         segments,
+         mesh->faces.size(),
+         close ? 1 : 0
+      );
+   }
    if (!close)
    {
       return std::nullopt;
@@ -737,44 +972,235 @@ std::expected<RetopologyJob, std::string> preparePieces(
    std::vector<const SceneObject*> windows;
    std::vector<bool> other_copies;
    std::vector<std::vector<int>> members;
-   for (const auto& piece : pieces)
+   // A part under mirrors or repeats (a car's four wheels from one, a rim's spokes from one) is sampled and meshed
+   // once and its mesh copied: finer cells for one copy than for the box round all, and the same quads on every copy.
+   struct Sampled
    {
-      // A part under mirrors (a car's four wheels from one) is sampled and meshed once and its mesh mirrored: finer
-      // cells for one copy than for the box round all, and the same quads on every copy.
-      bool others = false;
-      auto mirrors = mirrorsAbove(scene, piece.lead, id, others);
-      const Scene single = mirrors.empty() ? scene : withoutMirrors(scene, piece.lead, id);
-      auto surface = sampleShown(single, library, id, piece.keep, options.cell_size, sampler);
-      if (surface && *surface && !mirrors.empty() && !onKeptSide((*surface)->mesh.positions, mirrors))
+      std::optional<SampledSurface> surface;
+      CopiesAbove copies;
+      enum class Variant
       {
-         mirrors.clear();  // a mirror cuts the part: sample it with its copies
-         surface = sampleShown(scene, library, id, piece.keep, options.cell_size, sampler);
+         Whole,
+         WithoutMirrors,
+         WithoutCopies,
+         Pair
+      } scene = Variant::Whole;           //!< which copies the sampled scene had
+      std::vector<glm::mat4> placements;  //!< where the copies go, the part as sampled first; none: sampled with them
+      bool others = false;                //!< copies remain in the sampled surface
+      bool anchored = true;               //!< the surface lies where the part shows (a circular array moves it)
+      std::optional<Scene> pair;          //!< the scene that gives a part with its mirror image in a radial symmetry
+   };
+   const auto sceneOf = [&](const Piece& piece, Sampled::Variant variant) -> Scene
+   {
+      return (variant == Sampled::Variant::Whole) ? scene
+                                                  : withoutCopies(scene, piece.lead, id, variant == Sampled::Variant::WithoutMirrors);
+   };
+   // samples a piece with its repeats; its mirrors copy the mesh when it lies on their kept side
+   const auto sampleMirrored = [&](const Piece& piece, Sampled& sampled) -> std::expected<void, std::string>
+   {
+      const auto& mirrors = sampled.copies.mirrors;
+      sampled.others = sampled.copies.others || !sampled.copies.repeats.empty();
+      sampled.anchored = true;
+      sampled.placements.clear();
+      sampled.scene = mirrors.empty() ? Sampled::Variant::Whole : Sampled::Variant::WithoutMirrors;
+      auto surface = sampleShown(sceneOf(piece, sampled.scene), library, id, piece.keep, options.cell_size, sampler);
+      if (surface && *surface && !mirrors.empty())
+      {
+         sampled.placements = {glm::mat4(1)};
+         if (!onKeptSide((*surface)->mesh.positions, mirrors, sampled.placements))
+         {
+            // a mirror cuts the part: sample it with its copies
+            sampled.placements.clear();
+            sampled.scene = Sampled::Variant::Whole;
+            surface = sampleShown(scene, library, id, piece.keep, options.cell_size, sampler);
+         }
       }
       if (!surface)
       {
          return std::unexpected(surface.error());
       }
-      if (!*surface)
+      sampled.surface = std::move(*surface);
+      return {};
+   };
+   std::vector<Sampled> sampled_all(pieces.size());
+   for (size_t i = 0; i < pieces.size(); ++i)
+   {
+      auto& sampled = sampled_all[i];
+      sampled.copies = copiesAbove(scene, pieces[i].lead, id);
+      if (sampled.copies.repeats.empty() || sampled.copies.others)
+      {
+         if (auto done = sampleMirrored(pieces[i], sampled); !done)
+         {
+            return std::unexpected(done.error());
+         }
+         continue;
+      }
+      auto surface =
+         sampleShown(sceneOf(pieces[i], Sampled::Variant::WithoutCopies), library, id, pieces[i].keep, options.cell_size, sampler);
+      if (!surface)
+      {
+         return std::unexpected(surface.error());
+      }
+      sampled.surface = std::move(*surface);
+      sampled.scene = Sampled::Variant::WithoutCopies;
+      sampled.anchored = std::ranges::all_of(sampled.copies.repeats, [](const auto& r) { return r.modifier.type_id == "radial_symmetry"; });
+   }
+   // A repeated part is copied where the repeat would not clip it and the copies give what sampling with the repeat
+   // gives. What lies inside other parts is not looked at: a spoke's end buried in the hub may cross into the next
+   // sector. A part that reaches across the edge of a radial symmetry's half sector meets its mirror image there (two
+   // spokes joined in a V): the part and its mirror image across the first edge are sampled as one pair and turned
+   // round; where the pair reaches across the other edge it must sink into the next pair.
+   for (size_t i = 0; i < pieces.size(); ++i)
+   {
+      auto& sampled = sampled_all[i];
+      if ((sampled.scene != Sampled::Variant::WithoutCopies) || !sampled.surface)
+      {
+         continue;
+      }
+      const auto hidden = [&](glm::vec3 p)
+      {
+         for (size_t j = 0; j < sampled_all.size(); ++j)
+         {
+            if ((j != i) && sampled_all[j].anchored && sampled_all[j].surface)
+            {
+               const auto& grid = sampled_all[j].surface->grid;
+               const auto sample = sampleGrid(grid, p);
+               if (sample && (sample->value < -2 * grid.cell_size))
+               {
+                  return true;
+               }
+            }
+         }
+         return false;
+      };
+      auto copied =
+         sampleShown(sceneOf(pieces[i], Sampled::Variant::WithoutMirrors), library, id, pieces[i].keep, options.cell_size, sampler);
+      if (!copied)
+      {
+         return std::unexpected(copied.error());
+      }
+      // true when the surface placed at `placements` gives the copied one; the mirrors then add theirs
+      const auto copiesFit = [&](const SampledSurface& once, std::vector<glm::mat4>& placements)
+      {
+         const float limit = 2 * std::max(once.grid.cell_size, *copied ? (*copied)->grid.cell_size : 0.f);
+         return *copied && placedAlike(once.grid, once.mesh, (*copied)->grid, (*copied)->mesh, placements, hidden, limit) &&
+                onKeptSide(placed(once.mesh.positions, placements), sampled.copies.mirrors, placements);
+      };
+      const auto& once = *sampled.surface;
+      std::vector<glm::mat4> placements{glm::mat4(1)};
+      bool fits = true;
+      for (const auto& repeat : sampled.copies.repeats)
+      {
+         const auto copies = repeatPlacements(repeat, placed(once.mesh.positions, placements), hidden, 2 * once.grid.cell_size);
+         if (!copies)
+         {
+            fits = false;
+            break;
+         }
+         std::vector<glm::mat4> next;
+         for (const auto& copy : *copies)
+         {
+            for (const auto& placement : placements)
+            {
+               next.push_back(copy * placement);
+            }
+         }
+         placements = std::move(next);
+      }
+      fits = fits && copiesFit(once, placements);
+      const auto& repeats = sampled.copies.repeats;
+      const int folds = static_cast<int>(std::floor(repeats.front().modifier.values[0].x + 0.5f));
+      if (!fits && (repeats.size() == 1) && (repeats.front().modifier.type_id == "radial_symmetry") && (folds > 1))
+      {
+         const auto& repeat = repeats.front();
+         const float sector = 360.f / static_cast<float>(folds);
+         const float rotation = repeat.modifier.values[1].x;
+         // a radial symmetry of one copy without rotation mirrors the content across the line at angle 0, in place
+         {
+            Scene pair = sceneOf(pieces[i], Sampled::Variant::WithoutCopies);
+            for (auto& modifier : pair.find(repeat.group)->modifiers)
+            {
+               if (modifier.type_id == "radial_symmetry")
+               {
+                  modifier.enabled = true;
+                  modifier.values[0].x = 1;
+                  modifier.values[1].x = 0;
+               }
+            }
+            auto surface = sampleShown(pair, library, id, pieces[i].keep, options.cell_size, sampler);
+            if (!surface)
+            {
+               return std::unexpected(surface.error());
+            }
+            placements.clear();
+            for (int k = 0; k < folds; ++k)
+            {
+               placements.push_back(
+                  repeat.frame * glm::rotate(glm::mat4(1), glm::radians(rotation + k * sector), glm::vec3(0, 0, 1)) *
+                  glm::inverse(repeat.frame)
+               );
+            }
+            if (*surface && copiesFit(**surface, placements))
+            {
+               fits = true;
+               sampled.surface = std::move(*surface);
+               sampled.pair = std::move(pair);
+               sampled.scene = Sampled::Variant::Pair;
+               sampled.others = true;  // the pair holds a mirror image: no exact mesh of the part once fits it
+            }
+         }
+      }
+      if (std::getenv("ISOFORM_ADAPTIVE_LOG"))
+      {
+         std::fprintf(
+            stderr,
+            "COPIES %s %zu placements %d pair %d\n",
+            scene.find(pieces[i].lead)->name.c_str(),
+            placements.size(),
+            fits ? 1 : 0,
+            sampled.pair ? 1 : 0
+         );
+      }
+      if (fits)
+      {
+         sampled.placements = std::move(placements);
+      }
+      else if (auto done = sampleMirrored(pieces[i], sampled); !done)
+      {
+         return std::unexpected(done.error());
+      }
+   }
+   // the window found for a piece points into the scene it was sampled from, so those scenes stay
+   std::deque<Scene> sampled_scenes;
+   for (size_t i = 0; i < pieces.size(); ++i)
+   {
+      const auto& piece = pieces[i];
+      auto& sampled_piece = sampled_all[i];
+      if (!sampled_piece.surface)
       {
          continue;  // cut away completely
       }
-      const Scene& sampled = mirrors.empty() ? scene : single;
-      untouched.push_back(isUntouchedProfile(sampled, library, id, piece, **surface, options, sampler));
-      windows.push_back(untouched.back() ? nullptr : windowOf(sampled, library, id, piece, **surface, options, sampler));
-      other_copies.push_back(others);
-      keptInOrder(*scene.find(id), piece.keep, members.emplace_back());
-      std::vector<glm::mat4> copies;
-      for (const auto& mirror : mirrors)
+      if (sampled_piece.pair)
       {
-         copies.push_back(across(mirror));
+         sampled_scenes.push_back(std::move(*sampled_piece.pair));
       }
+      else if (sampled_piece.scene != Sampled::Variant::Whole)
+      {
+         sampled_scenes.push_back(sceneOf(piece, sampled_piece.scene));
+      }
+      const Scene& sampled = (sampled_piece.pair || (sampled_piece.scene != Sampled::Variant::Whole)) ? sampled_scenes.back() : scene;
+      auto& surface = *sampled_piece.surface;
+      untouched.push_back(isUntouchedProfile(sampled, library, id, piece, surface, options, sampler));
+      windows.push_back(untouched.back() ? nullptr : windowOf(sampled, library, id, piece, surface, options, sampler));
+      other_copies.push_back(sampled_piece.others);
+      keptInOrder(*scene.find(id), piece.keep, members.emplace_back());
       job.pieces.push_back({
          .id = piece.lead,
          .name = scene.find(piece.lead)->name,
          .material = options.combine_materials ? partMaterialDescription(scene, library, piece.lead) : std::string(),
-         .grid = std::move((*surface)->grid),
-         .source = std::move((*surface)->mesh),
-         .copies = std::move(copies),
+         .grid = std::move(surface.grid),
+         .source = std::move(surface.mesh),
+         .copies = std::move(sampled_piece.placements),
       });
    }
    // Turned parts (buttons, feet, hinges, sticks) take their exact rings: what an artist would model, with a quad grid on
@@ -1275,8 +1701,19 @@ float deviation(const PolygonMesh& mesh, const DistanceGrid& grid)
       auto copy = distances;
       std::ranges::sort(copy);
       double sum = 0;
-      for (auto d : copy) sum += d;
-      std::fprintf(stderr, "   mean %.3f p50 %.3f p90 %.3f p98 %.3f max %.3f\n", sum / copy.size(), copy[copy.size() / 2], copy[copy.size() * 9 / 10], copy[copy.size() * 98 / 100], copy.back());
+      for (auto d : copy)
+      {
+         sum += d;
+      }
+      std::fprintf(
+         stderr,
+         "   mean %.3f p50 %.3f p90 %.3f p98 %.3f max %.3f\n",
+         sum / copy.size(),
+         copy[copy.size() / 2],
+         copy[copy.size() * 9 / 10],
+         copy[copy.size() * 98 / 100],
+         copy.back()
+      );
    }
    const auto at = distances.begin() + static_cast<std::ptrdiff_t>((distances.size() - 1) * 9 / 10);
    std::nth_element(distances.begin(), at, distances.end());
@@ -1333,7 +1770,10 @@ double thinPartQuad(const Mesh& surface, const DistanceGrid& grid)
          sizes.push_back(2 * std::numbers::pi * radius / around);
       }
    }
-   if (std::getenv("ISOFORM_ADAPTIVE_LOG")) std::fprintf(stderr, "THINCOUNT %zu of %zu\n", sizes.size(), seen);
+   if (std::getenv("ISOFORM_ADAPTIVE_LOG"))
+   {
+      std::fprintf(stderr, "THINCOUNT %zu of %zu\n", sizes.size(), seen);
+   }
    if (sizes.size() < static_cast<size_t>(share * static_cast<double>(seen)) || sizes.empty())
    {
       return 0;
@@ -1389,7 +1829,10 @@ PolygonMesh quadsOnly(const RetopologyJob& job, const SampledPiece& piece, Polyg
       return direct;
    }
    const float before = deviation(direct, piece.grid), after = deviation(*split, piece.grid);
-   if (std::getenv("ISOFORM_ADAPTIVE_LOG")) std::fprintf(stderr, "SPLIT %s direct %.3f split %.3f tol %.3f\n", piece.name.c_str(), before, after, piece.tolerance);
+   if (std::getenv("ISOFORM_ADAPTIVE_LOG"))
+   {
+      std::fprintf(stderr, "SPLIT %s direct %.3f split %.3f tol %.3f\n", piece.name.c_str(), before, after, piece.tolerance);
+   }
    // nearly as close as the direct quads, and no closer to the tolerance than a quarter of a cell: a fold that
    // stays within the tolerance would still show
    return (after <= before * 1.25f + piece.grid.cell_size / 4) ? std::move(*split) : direct;
@@ -1443,7 +1886,19 @@ quadsWithin(const RetopologyJob& job, const SampledPiece& piece, double coarsest
       constexpr double kept_area = 0.65;
       const double ratio = surfaceArea(quads->triangulate()) / std::max(area, 1e-9);
       const float off = ratio < kept_area ? std::numeric_limits<float>::max() : deviation(*quads, piece.grid);
-      if (std::getenv("ISOFORM_ADAPTIVE_LOG")) std::fprintf(stderr, "ADAPT %s quad %.2f tris %zu strayed %.3f tol %.3f area %.2f\n", piece.name.c_str(), quad, quads->runtimeTriangles(), off, piece.tolerance, ratio);
+      if (std::getenv("ISOFORM_ADAPTIVE_LOG"))
+      {
+         std::fprintf(
+            stderr,
+            "ADAPT %s quad %.2f tris %zu strayed %.3f tol %.3f area %.2f\n",
+            piece.name.c_str(),
+            quad,
+            quads->runtimeTriangles(),
+            off,
+            piece.tolerance,
+            ratio
+         );
+      }
       if (off <= piece.tolerance)
       {
          fits = SizedQuads{std::move(*quads), quad};
@@ -1481,7 +1936,9 @@ quadsWithin(const RetopologyJob& job, const SampledPiece& piece, double coarsest
    }
    else
    {
-      std::snprintf(note, sizeof(note), "%s stays within %.2f mm of its surface, not %.2f mm.", piece.name.c_str(), strayed, piece.tolerance);
+      std::snprintf(
+         note, sizeof(note), "%s stays within %.2f mm of its surface, not %.2f mm.", piece.name.c_str(), strayed, piece.tolerance
+      );
    }
    addNote(result, note);
    return std::move(*best);
@@ -1531,7 +1988,10 @@ std::expected<RetopologyResult, std::string> runRetopology(RetopologyJob job, St
          }
          result.source += piece.source.triangleCount();
          piece.plate = plateThickness(piece.source, piece.grid);
-         if (std::getenv("ISOFORM_ADAPTIVE_LOG")) std::fprintf(stderr, "PLATE %s %.2f cell %.2f\n", piece.name.c_str(), piece.plate, piece.grid.cell_size);
+         if (std::getenv("ISOFORM_ADAPTIVE_LOG"))
+         {
+            std::fprintf(stderr, "PLATE %s %.2f cell %.2f\n", piece.name.c_str(), piece.plate, piece.grid.cell_size);
+         }
          auto sized = quadsWithin(job, piece, coarsest, largest_piece, result, stop);
          if (!sized)
          {
