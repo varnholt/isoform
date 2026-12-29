@@ -17,6 +17,10 @@
 - Cleaner path traced drafts: `isoform_cli render --path-trace 32 --denoise on` removes most of the grain and keeps edges,
   texture and reflections. "Remove grain" in the Modify panel (nothing selected) stores it with the scene, and the
   `render_scene` agent tool can now path trace, with `path_trace` and `denoise`. Off by default.
+- Drop to ground: selected objects fall until they touch what lies below them, uneven ground included, with an optional
+  sink depth. Scatter: spreads copies of the selected objects over another one, by number or density, with a size range,
+  random turn, spacing and a seed. The copies stay ordinary objects. Also `isoform_cli drop` and `scatter`, and the
+  `drop_to_ground` and `scatter_parts` agent tools.
 - Extrude has a Bevel that cuts both rims at 45 degrees, as on machined parts.
 - Sky and sun for outdoor scenes: sun direction and height, brightness, haze and clouds, in the Modify panel while
   nothing is selected. The sky lights the live view and path traced pictures, with sharp sun shadows and real glints on

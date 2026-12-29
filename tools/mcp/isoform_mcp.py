@@ -639,6 +639,64 @@ def repeat_along_curve(
 
 
 @server.tool()
+def drop_to_ground(scene_path: str, part_ids: list[int], out_path: str = "", sink: float = 0.0) -> dict:
+    """Puts parts on the ground without working out heights: each falls straight down until it touches what lies below it
+    (uneven surfaces, other parts), or is lifted out of what it sits in.
+
+    It uses the real shapes, turned and modified as they are. A group falls as one; parts of a stack stay on each other.
+    Without anything below, the floor at z = 0 holds a part. sink: mm the parts are pressed into the ground, which hides
+    the gap a stiff shape leaves on uneven ground. Without out_path it changes the scene file. Returns how far each part
+    moved along Z and whether it rests on other objects or on the floor.
+    """
+    arguments = ["drop", scene_path, "--sink", str(sink)]
+    for part_id in part_ids:
+        arguments += ["--part", str(part_id)]
+    arguments += ["--out", out_path] if out_path else []
+    _, result = run_cli(*arguments)
+    return result
+
+
+@server.tool()
+def scatter_parts(
+    scene_path: str,
+    part_ids: list[int],
+    ground_id: int,
+    out_path: str = "",
+    count: int = 30,
+    density: float = 0.0,
+    min_size: float = 0.7,
+    max_size: float = 1.3,
+    turn: float = 360.0,
+    tilt: float = 0.0,
+    follow_slope: bool = True,
+    max_slope: float = 50.0,
+    spacing: float = 0.0,
+    sink: float = 0.0,
+    avoid_others: bool = True,
+    seed: int = 1,
+) -> dict:
+    """Spreads copies of parts over the upper side of another part, each touching it: stones on sand, plants on a hill.
+
+    count copies (at most 500), or with density above 0 that many per 100 x 100 mm of ground. min_size and max_size: the
+    range of sizes as shares of the original. turn: random turn about the vertical, up to this many degrees; tilt: random
+    lean. follow_slope lays copies along the slope (False keeps them upright). Ground steeper than max_slope degrees,
+    places where other parts stand (avoid_others) and spacing mm between copies stay free. sink: mm a full-size copy
+    is pressed into the ground. The same seed gives the same arrangement. The copies are ordinary parts in a new group
+    of patches. Without out_path it changes the scene file. Returns the group id and how many copies fitted.
+    """
+    arguments = ["scatter", scene_path, "--on", str(ground_id), "--count", str(count), "--density", str(density)]
+    for part_id in part_ids:
+        arguments += ["--part", str(part_id)]
+    arguments += ["--out", out_path] if out_path else []
+    arguments += ["--min-size", str(min_size), "--max-size", str(max_size), "--turn", str(turn), "--tilt", str(tilt)]
+    arguments += ["--follow-slope", "on" if follow_slope else "off", "--max-slope", str(max_slope)]
+    arguments += ["--spacing", str(spacing), "--sink", str(sink), "--seed", str(seed)]
+    arguments += ["--avoid-others", "on" if avoid_others else "off"]
+    _, result = run_cli(*arguments)
+    return result
+
+
+@server.tool()
 def set_keys(
     scene_path: str,
     out_path: str,
@@ -760,8 +818,8 @@ def set_water(
 @server.tool()
 def undo_scene(scene_path: str, steps: int = 1, list_only: bool = False) -> dict:
     """Takes back changes the tools made to a scene file. Every tool that overwrites a scene (sculpt_part, set_keys,
-    set_surface_map, add_decal, edit_decal, add_shadowbox, auto_skeleton, add_curve_tube, repeat_along_curve) first
-    keeps the old file in a .isoform-history folder next to it, the last 10 versions.
+    set_surface_map, add_decal, edit_decal, add_shadowbox, auto_skeleton, add_curve_tube, repeat_along_curve,
+    drop_to_ground, scatter_parts) first keeps the old file in a .isoform-history folder next to it, the last 10 versions.
 
     steps: how many changes to take back (1: the last one). The replaced file is kept as <name>.undone in that folder,
     so an undo can be taken back by hand. list_only: change nothing, only list the earlier versions.

@@ -38,9 +38,13 @@ add_library(
     partpreview.h
     pathdenoiser.cpp
     pathdenoiser.h
+    placement.cpp
+    placement.h
     programbinarycache.cpp
     programbuild.cpp
     programbuild.h
+    raycaster.cpp
+    raycaster.h
     refinementmask.cpp
     refinementmask.h
     rendercost.cpp

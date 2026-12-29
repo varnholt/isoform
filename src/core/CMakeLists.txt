@@ -158,6 +158,8 @@ add_library(
     printlayout.h
     samplingregion.cpp
     samplingregion.h
+    scatter.cpp
+    scatter.h
     scene.cpp
     shadowbox.cpp
     shadowbox.h

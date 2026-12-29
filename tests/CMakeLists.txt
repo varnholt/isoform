@@ -111,6 +111,15 @@ add_test(
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cli_export_size -P
         ${CMAKE_CURRENT_SOURCE_DIR}/cli_export_size.cmake)
 
+# Drops a part onto a ball and scatters copies over a floor; fails when the part does not touch or
+# the same seed gives another arrangement.
+add_test(
+    NAME cli_place_on_ground
+    COMMAND
+        ${CMAKE_COMMAND} -DCLI=$<TARGET_FILE:isoform_cli>
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cli_place_on_ground -P
+        ${CMAKE_CURRENT_SOURCE_DIR}/cli_place_on_ground.cmake)
+
 # Exports examples for printing at a coarse resolution; fails when a file is not one closed solid
 # without crossing faces and loose bits (#332).
 add_test(
