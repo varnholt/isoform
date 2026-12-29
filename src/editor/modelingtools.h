@@ -17,6 +17,11 @@ constexpr const char* place_tool_id = "place";
 /// \brief id of the viewport tool that measures between two surface points.
 constexpr const char* measure_tool_id = "measure";
 
+/// \brief puts a pattern of the Library on an object as relief and selects it. Without a shape under that id it adds a
+/// sample that carries the pattern.
+/// \return the id of the object with the pattern
+int applyPattern(EditorContext& context, const NodeType& pattern, int object_id, const glm::vec3& world_position);
+
 /// \brief creates a primitive, or a 2D profile together with an Extrude modifier so it is a solid right away.
 /// \return the new object id, or 0 when it could not be created
 int createObject(EditorContext& context, const NodeType& type, BooleanMode mode, const glm::vec3& world_position);

@@ -45,7 +45,7 @@ Also as a [sharper video](docs/images/demo.mp4). Every frame comes from the scen
 
 These four are path traced and carry their own camera and lights:
 
-    isoform_cli render examples/nautilus.isoform --out pictures --size 1600 --path-trace 500 --views front
+    isoform_cli render examples/wristwatch.isoform --out pictures --size 1600 --path-trace 500 --views front
 
 Every picture below is an example scene you can open and change.
 

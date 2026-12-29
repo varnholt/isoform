@@ -5,6 +5,7 @@
 //   struct Look          what a material returns: colour, roughness, metallic, emission, transmission
 //                        (0 opaque .. 1 clear; light passing through is tinted by the colour)
 //   float noise(vec3 p)                                   smooth value noise, 0..1, features about 1 unit apart
+//   vec3 reliefLayout(vec3 p, float wrap, float radius, float period)   lays a repeating pattern out flat or round
 //   float fbm(vec3 p)                                     four octaves of noise, 0..1
 //   float surfaceCurvature(vec3 p, vec3 n, float width)   about +1 on a sharp outer edge, -1 in an inner corner,
 //                                                         0 on flat faces; width in mm is how far an edge reaches
@@ -130,6 +131,20 @@ float surfaceHash(vec3 p)
    p = fract(p * 0.3183099 + 0.1);
    p *= 17.0;
    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+
+// Lays a repeating pattern out for a pattern node. wrap 0: seen from the top, 1: from the front, 2: from the side,
+// 3: round the z axis, where a whole number of repeats (period mm wide) goes round a shape of this radius.
+// Returns mm across, mm up and how much of the pattern shows: round, it ends before it closes in on the axis.
+vec3 reliefLayout(vec3 p, float wrap, float radius, float period)
+{
+   if (wrap < 2.5)
+   {
+      return vec3(wrap < 0.5 ? p.xy : (wrap < 1.5 ? p.xz : p.yz), 1.0);
+   }
+   float repeats = max(floor(6.28318530718 * radius / period + 0.5), 1.0);
+   float shown = clamp((length(p.xy) - 0.8 * radius) / (0.1 * radius), 0.0, 1.0);
+   return vec3(atan(p.y, p.x) / 6.28318530718 * repeats * period, p.z, shown);
 }
 
 float noise(vec3 p)

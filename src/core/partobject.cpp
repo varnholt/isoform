@@ -1,6 +1,29 @@
 #include "core/partobject.h"
 
+#include <algorithm>
+#include <array>
 #include <glm/vec3.hpp>
+#include <string_view>
+#include <utility>
+
+namespace
+{
+constexpr float wrap_round = 3.0f;  // the last choice of a pattern's wrap parameter
+
+void setValue(NodeInstance& node, const NodeType& type, std::string_view name, float value)
+{
+   if (const int index = type.parameterIndex(std::string(name)); index >= 0)
+   {
+      node.values[static_cast<std::size_t>(index)] = glm::vec3(value, 0.0f, 0.0f);
+   }
+}
+
+float defaultValue(const NodeType& type, std::string_view name, float otherwise)
+{
+   const int index = type.parameterIndex(std::string(name));
+   return (index >= 0) ? type.parameters[static_cast<std::size_t>(index)].default_value.x : otherwise;
+}
+}  // namespace
 
 void dressPart(SceneObject& object, const NodeLibrary& library, const std::map<std::string, float>& values)
 {
@@ -33,4 +56,50 @@ void dressPart(SceneObject& object, const NodeLibrary& library, const std::map<s
    set("color", {0.42f, 0.43f, 0.45f});
    set("roughness", glm::vec3(0.32f, 0.0f, 0.0f));
    set("metallic", glm::vec3(0.9f, 0.0f, 0.0f));
+}
+
+bool applyRelief(SceneObject& object, const NodeType& pattern, const NodeLibrary& library)
+{
+   const auto* displacement = library.find("pattern_displacement");
+   if ((displacement == nullptr) || (object.kind != SceneObject::Kind::Shape))
+   {
+      return false;
+   }
+   auto relief = NodeInstance::fromType(*displacement);
+   setValue(relief, *displacement, "strength", pattern.relief.strength);
+   setValue(relief, *displacement, "detail", pattern.relief.detail);
+   auto& node = relief.pattern.emplace_back(NodeInstance::fromType(pattern));
+   constexpr std::array<std::string_view, 3> round_shapes{"cylinder", "chamfer_cyl", "tube"};
+   if (std::ranges::find(round_shapes, object.shape.type_id) != round_shapes.end())
+   {
+      setValue(node, pattern, "wrap", wrap_round);
+      setValue(node, pattern, "radius", object.shape.values.front().x);  // the outer radius comes first in all three
+   }
+   else
+   {
+      setValue(node, pattern, "wrap", 0.0f);
+   }
+   if (!object.modifiers.empty() && (object.modifiers.back().type_id == displacement->id))
+   {
+      object.modifiers.pop_back();
+   }
+   object.modifiers.push_back(std::move(relief));
+   return true;
+}
+
+SceneObject reliefSample(Scene& scene, const NodeType& pattern, const NodeLibrary& library)
+{
+   const bool round = defaultValue(pattern, "wrap", 0.0f) == wrap_round;
+   auto object = scene.makeShape(*library.find(round ? "chamfer_cyl" : "chamfer_box"), *library.find("union"));
+   object.name = pattern.name;
+   if (round)
+   {
+      dressPart(object, library, {{"radius", defaultValue(pattern, "radius", 10.0f)}, {"height", 24.0f}, {"fillet", 1.5f}});
+   }
+   else
+   {
+      dressPart(object, library, {{"box_length", 40.0f}, {"width", 40.0f}, {"height", 6.0f}, {"fillet", 1.0f}});
+   }
+   applyRelief(object, pattern, library);
+   return object;
 }

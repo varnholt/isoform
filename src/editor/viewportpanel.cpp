@@ -938,7 +938,11 @@ void ViewportPanel::acceptDrop(EditorContext& context)
          const float t = (std::abs(direction.z) > 0.0f) ? (-origin.z / direction.z) : -1.0f;
          point = (t > 0.0f) ? (origin + direction * t) : focusPoint();
       }
-      if (type != nullptr)
+      if ((type != nullptr) && (type->kind == NodeKind::Pattern))
+      {
+         modelingtools::applyPattern(context, *type, object_id, *point);
+      }
+      else if (type != nullptr)
       {
          modelingtools::createObject(context, *type, context.create_mode, *point);
       }
