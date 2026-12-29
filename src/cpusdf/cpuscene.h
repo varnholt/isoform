@@ -16,10 +16,11 @@
 /// evaluated on the CPU with the library nodes compiled as C++ (src/cpusdf/cpunode.h), so it matches map() of
 /// generateObjectCode without sampling.
 ///
-/// Spike scope: shapes (primitives, profiles with a lift and 2D modifiers), local-space 3D modifiers, groups with
-/// their operations, transforms with the shader's distance scaling. Not yet: parent-space modifiers, pattern reliefs,
-/// sculpted volumes, the box floor of distance-shrinking modifiers. Unsupported parts make
-/// valid() false and are named in errors().
+/// Covers shapes (primitives, profiles with a lift and 2D modifiers), 3D and parent-space modifiers (mirror), reliefs
+/// whose pattern does not read surface coordinates, sculpted volumes, groups with their operations, ancestors with
+/// their transforms and modifiers, and the shader's distance scaling, at the scene's shown (rest) pose, and point, text and ball
+/// lists. Not yet: patterns that read surface coordinates. Unsupported parts make valid() false and are named in
+/// errors(). Like generateObjectCode it has no box floor and skips no far members.
 class CpuObjectSdf
 {
 public:
@@ -32,11 +33,16 @@ public:
    /// \brief signed distance in millimetres at a world point. Safe to call from several threads at once.
    float distance(const glm::vec3& world) const;
 
+   /// \brief how far the GPU may differ through its texture filtering alone: sculpt volumes are blended with 8-bit
+   /// weights by the texture unit, which the CPU follows only approximately. 0 without sculpt volumes.
+   float filterTolerance() const;
+
    struct Object;
 
 private:
    std::unique_ptr<Object> _root;
    std::vector<std::string> _errors;
+   float _filter_tolerance = 0.0f;
 };
 
 /// \brief the signed distance of a lone shape with its own modifiers, in its local space (its transform and any
