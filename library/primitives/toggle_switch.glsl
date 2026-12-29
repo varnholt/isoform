@@ -32,7 +32,7 @@ float sdf(vec3 p)
    t.y = min(t.y, abs(t.y - 1.35 * hole));
    vec3 tag = abs(vec3(t.x, t.y, t.z + 0.5 * hole)) - vec3(0.4 * hole, 0.12 * hole, 0.8 * hole);
    d = min(d, min(max(tag.x, max(tag.y, tag.z)), 0.0) + length(max(tag, 0.0)));
-   float angle = radians(tilt);
+   float angle = tilt;
    vec3 l = vec3(p.x, p.y * cos(angle) + (p.z - top + 0.5 * hole) * sin(angle), (p.z - top + 0.5 * hole) * cos(angle) - p.y * sin(angle));
    return min(d, max(machineRoundCone(l, 0.34 * hole, 0.52 * hole, 3.6 * hole), top - 0.5 * hole - p.z));
 }
