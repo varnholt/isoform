@@ -68,7 +68,7 @@ add_library(
     volumetextures.cpp
     volumetextures.h)
 target_include_directories(gpu SYSTEM PRIVATE ${stb_SOURCE_DIR})
-target_link_libraries(gpu PUBLIC core glfw OpenGL::GL)
+target_link_libraries(gpu PUBLIC core cpusdf glfw OpenGL::GL)
 
 # Asks laptops with two graphics chips for the faster one. Its source is compiled into every program
 # linking it.

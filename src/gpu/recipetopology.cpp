@@ -212,7 +212,10 @@ private:
          why = name + ": " + *problem;
          return std::nullopt;
       }
-      return Solid{refineToEdgeLength(*exact, _quad), field};
+      // Split only edges clearly longer than a quad, so the edges come out about a quad long on average and the
+      // piece takes no more of the budget than its area's share.
+      constexpr float split_limit = 4.f / 3.f;
+      return Solid{refineToEdgeLength(*exact, split_limit * _quad), field};
    }
 
    /// \brief a group without modifiers: its visible children combined in order.

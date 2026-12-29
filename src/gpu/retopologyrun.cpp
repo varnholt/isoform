@@ -25,6 +25,7 @@
 #include "core/shadergenerator.h"
 #include "core/turnedbody.h"
 #include "core/weldpieces.h"
+#include "cpusdf/cpuscene.h"
 #include "gpu/recipetopology.h"
 #include "gpu/volumesampler.h"
 
@@ -971,7 +972,7 @@ std::optional<PolygonMesh> recipePiece(
             return profileInWorld(scene, shape, count);
          }
          // A stretched, tapered, twisted or bent shape: its own mesh with the modifiers' moves applied, in its space.
-         auto deformed = deformedMesh(shape, 0, count);
+         auto deformed = deformedMesh(shape, 0, count, true, [&](const SceneObject& o) { return localObjectDistance(o, library); });
          return deformed ? inWorld(scene, shape, std::move(deformed->mesh)) : std::nullopt;
       },
    };

@@ -766,7 +766,7 @@ std::optional<WeldPiece> finerNear(const WeldPiece& piece, const WeldPiece& othe
 /// finer than the other piece's quads gets that piece's faces near it cut finer first.
 std::optional<PolygonMesh> joinOverlap(const WeldPiece& a, const WeldPiece& b, Join join, const SolidField* blended, float band)
 {
-   constexpr std::array clearances{0.35f, 0.15f, 0.05f};
+   constexpr std::array clearances{0.35f, 0.15f, 0.05f, 0.f};
    for (const float clearance : clearances)
    {
       if (auto mesh = joinOnce(a, b, join, blended, band, clearance))
