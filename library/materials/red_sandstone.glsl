@@ -17,8 +17,12 @@ Look material(SurfaceInfo info)
    float bed = q.z + 0.13 * q.x - 0.06 * q.y + 0.5 * noise(q * 0.2);
    float band = noise(vec3(bed * 1.1, 2.5, 0.5));
    float fine = noise(vec3(bed * 7.0, q.xy * 0.15));
-   vec3 c = mix(color, pale, 0.75 * smoothstep(0.50, 0.80, band));
-   c *= mix(0.68, 1.22, fine) * mix(0.65, 1.30, fbm(q * 0.7 + 5.0));
+   vec3 c = mix(color, pale, 0.40 * smoothstep(0.55, 0.80, band));
+   c *= mix(0.90, 1.07, fine) * mix(0.72, 1.28, fbm(q * 0.35 + 5.0)) * mix(0.90, 1.08, fbm(q * 2.5));
+   // ochre stains, and dark streaks where water runs down
+   c = mix(c, vec3(0.30, 0.135, 0.062), 0.55 * smoothstep(0.50, 0.72, fbm(q * 0.28 + 21.0)));
+   float streak = smoothstep(0.52, 0.72, fbm(vec3(q.xy * 1.1, q.z * 0.10) + 60.0)) * (1.0 - smoothstep(0.3, 0.7, abs(info.normal.z)));
+   c = mix(c, crust, 0.60 * streak);
    // rain and salt bleach what faces up; the crust grows in patches on old faces
    float up = smoothstep(0.25, 0.85, info.normal.z + 0.5 * (fbm(q * 0.5 + 40.0) - 0.5));
    c = mix(c, weathered * mix(0.75, 1.15, fbm(q * 1.7)), 0.85 * up);

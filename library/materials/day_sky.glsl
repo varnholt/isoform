@@ -20,5 +20,10 @@ Look material(SurfaceInfo info)
    float veil = fbm(vec3(sheet * vec2(0.9, 2.4), 2.0) + 1.5 * fbm(vec3(sheet * 0.7, 7.0)));
    float puff = smoothstep(0.50, 0.80, veil) * smoothstep(0.01, 0.10, up);
    c = mix(c, vec3(0.92, 0.95, 1.0), clouds * puff);
+   // heaped clouds far out over the horizon
+   float around = atan(dir.y, dir.x) * 9.0;
+   float bank = fbm(vec3(around, up * 34.0, 5.0)) + 0.35 * fbm(vec3(around * 3.7, up * 90.0, 8.0));
+   float heap = smoothstep(0.66, 0.86, bank) * smoothstep(0.0, 0.012, up) * (1.0 - smoothstep(0.05, 0.16, up));
+   c = mix(c, mix(vec3(0.50, 0.57, 0.66), vec3(0.95, 0.94, 0.92), smoothstep(0.7, 1.0, bank)), clouds * 1.6 * min(heap, 0.6));
    return Look(vec3(0.0), 1.0, 0.0, strength * c, 1.0);  // see-through: a sun outside shines in
 }

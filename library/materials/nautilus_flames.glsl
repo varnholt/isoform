@@ -7,9 +7,11 @@
 // @param base vec3 color 0.88 0.80 0.68 min=0 max=1 label="Shell"
 // @param flame vec3 color 0.33 0.060 0.014 min=0 max=1 label="Flames"
 // @param roughness float scalar 0.09 min=0.02 max=1
+// @param worn float scalar 0 min=0 max=1 label="Worn"
 // @param glow float scalar 0 min=0 max=1 label="Lets light through"
 // The outside of a Nautilus Shell: red-brown flames that run from the navel to the rim and fade out towards the lip, over
-// fine growth lines. Use the same size and growth as the shape, with the layer's space on Follow modifiers.
+// fine growth lines. Worn: the surf has rubbed the colour off in chalky patches, scratched it and left dirt in the pits.
+// Use the same size and growth as the shape, with the layer's space on Follow modifiers.
 Look material(SurfaceInfo info)
 {
    vec3 p = info.local;
@@ -45,5 +47,17 @@ Look material(SurfaceInfo info)
    vec3 color = base * mix(0.90, 1.05, lines);
    color = mix(color, base * vec3(0.95, 0.62, 0.36), 0.7 * navel);
    color = mix(color, flame * mix(0.75, 1.35, lines) * mix(1.0, 1.5, wobble * 0.5), stripes);
-   return Look(color, roughness + 0.04 * lines, 0.0, vec3(0.0), glow * (1.0 - 0.6 * stripes));
+   if (worn > 0.0)
+   {
+      vec3 w = p * 100.0 / size;
+      float rubbed = smoothstep(0.62 - 0.22 * worn, 0.74 - 0.18 * worn, fbm(w / 21.0 + 3.0) + 0.16 * (noise(w * 1.1) - 0.5));
+      color = mix(color, vec3(0.62, 0.58, 0.51) * mix(0.8, 1.05, noise(w * 0.9)), worn * rubbed * 0.85);
+      float scratch = smoothstep(0.90, 0.97, noise(vec3(dot(w, vec3(0.5, 0.8, 0.3)) * 2.2, dot(w, vec3(0.8, -0.5, 0.2)) * 0.09, 4.0)));
+      color = mix(color, vec3(0.66, 0.62, 0.55), 0.6 * worn * scratch);
+      float dirt = smoothstep(0.50, 0.75, fbm(w / 13.0 + 50.0)) * mix(0.3, 1.0, noise(w * 0.7)) + 0.9 * smoothstep(0.30, 0.0, across);
+      float pits = smoothstep(0.80, 0.86, noise(w * 0.85 + 11.0)) * smoothstep(0.45, 0.6, fbm(w / 17.0 + 80.0));
+      color *= mix(vec3(1.0), vec3(0.62, 0.52, 0.39), clamp(worn * (0.65 * dirt + 0.9 * pits), 0.0, 1.0));
+      lines += 6.0 * worn * rubbed;
+   }
+   return Look(color, min(roughness + 0.04 * lines, 0.95), 0.0, vec3(0.0), glow * (1.0 - 0.6 * stripes));
 }
