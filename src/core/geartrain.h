@@ -1,0 +1,91 @@
+#ifndef GEARTRAIN_H
+#define GEARTRAIN_H
+
+#include <optional>
+#include <string>
+#include <vector>
+
+class NodeLibrary;
+class Scene;
+struct SceneObject;
+
+/// \brief how one object is turned by another.
+enum class DriveKind
+{
+   None,
+   Mesh,  //!< a gear whose teeth run in the driver's teeth: it turns the other way, faster or slower by the tooth counts
+   Axle,  //!< anything fixed to the driver's axle: it turns with the driver
+};
+
+/// \brief the name of a drive kind in scene files, the command line and the MCP tools, and back.
+const char* driveKindName(DriveKind kind);
+std::optional<DriveKind> driveKindFromName(const std::string& name);
+
+/// \brief the relation of a driven object to its driver. Place and turn of the driven object follow from it, so a train
+/// stays right when a tooth count, a size or a place in it changes.
+struct Drive
+{
+   DriveKind kind = DriveKind::None;
+   int driver_id = 0;
+   float angle_degrees = 0.0f;   //!< Mesh: where round the driver the gear sits; Axle: how far it is turned on the axle
+   float offset = 0.0f;          //!< millimetres along the driver's axle
+   bool flipped = false;         //!< the object faces the other way along the axle
+   bool placed_by_hand = false;  //!< not saved: the object was moved, so the next settle() reads the numbers above from it
+
+   bool operator==(const Drive&) const = default;
+};
+
+/// \brief trains of gears and axles: which object turns which, and by how much.
+///
+/// Every object turns about its own Z axis by its transform's turn. A driven object takes its turn from its driver, and
+/// the driver may be driven itself; the first object of the chain is the one to turn or to animate.
+namespace geartrain
+{
+struct GearSize
+{
+   int teeth = 0;
+   float module = 0.0f;  //!< millimetres in the object's own space
+};
+
+/// \brief the turn of a driven object from the turn of the first driver of its chain, in degrees.
+struct TurnLaw
+{
+   int root_id = 0;
+   double ratio = 1.0;  //!< degrees per degree of the first driver; negative: the other way round
+   double offset_degrees = 0.0;
+};
+
+/// \brief returns the teeth and module of a shape that has the parameters "teeth" and "gear_module", or nothing.
+std::optional<GearSize> gearSize(const SceneObject& object, const NodeLibrary& library);
+
+/// \brief returns an empty text when the object can be driven this way, else what is wrong.
+std::string check(const Scene& scene, const NodeLibrary& library, int id, const Drive& drive);
+
+/// \brief lets one object drive another and settles the train; drive.placed_by_hand puts it at the driver from where it
+/// stands now. A drive of kind None sets the object free where it is.
+/// \return an empty text, or what is wrong (the scene stays as it is then)
+std::string connect(Scene& scene, const NodeLibrary& library, int id, const Drive& drive);
+
+/// \brief copies an object next to its original and lets the original drive the copy.
+/// \return the id of the copy, or 0 when that makes no sense for the object
+int addDrivenCopy(Scene& scene, const NodeLibrary& library, int id, DriveKind kind);
+
+/// \brief says in words how a driven object turns against its driver, e.g. "turns 3 times faster than Gear 1, the other way".
+std::string describe(const Scene& scene, const NodeLibrary& library, int id);
+
+/// \brief places every driven object at its driver and turns it; a meshing gear also takes the driver's module.
+/// Relations that make no sense any more, e.g. because the driver is gone, are dropped.
+/// \return true when anything changed
+bool settle(Scene& scene, const NodeLibrary& library);
+
+/// \brief turns every driven object as its driver stands now and leaves its place alone; for playing an animation.
+void turnDriven(Scene& scene, const NodeLibrary& library);
+
+/// \brief returns the ids of all driven objects.
+std::vector<int> turnedByOthers(const Scene& scene);
+
+/// \brief returns how a driven object turns, or nothing when nothing drives it.
+std::optional<TurnLaw> turnLaw(const Scene& scene, const NodeLibrary& library, int id);
+}  // namespace geartrain
+
+#endif  // GEARTRAIN_H

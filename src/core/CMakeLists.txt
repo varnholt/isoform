@@ -111,6 +111,8 @@ add_library(
     textoutline.cpp
     textoutline.h
     surfacenets.h
+    geartrain.cpp
+    geartrain.h
     gridsurface.cpp
     gridsurface.h
     remesh.cpp

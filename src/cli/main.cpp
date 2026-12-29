@@ -19,6 +19,7 @@
 //   isoform_cli plugins [--plugins <folder>] [--json]
 //   isoform_cli validate <scene> [--json]
 //   isoform_cli key <scene> --out <scene> [--part <id> --target <value> --key <time>:<value> ...] [animation options]
+//   isoform_cli drive <scene> --part <id> --by <id> [--as mesh|axle] [--angle <deg>] [--offset <mm>] [--flip] [--out <scene>]
 //   isoform_cli shadertoy <scene> --out <file.glsl> [camera options]
 //   isoform_cli undo <scene> [--steps 1] [--list] [--json]
 // Scenes are the editor's files (JSON). Rendering uses the viewport's renderer and generated code on a hidden window.
@@ -169,6 +170,7 @@ int main(int argc, char** argv)
       arguments && ((arguments->command == "render") || (arguments->command == "export") || (arguments->command == "validate") ||
                     (arguments->command == "sculpt") || (arguments->command == "auto-skeleton") || (arguments->command == "key") ||
                     (arguments->command == "surface-map") || (arguments->command == "decal") || (arguments->command == "sky") ||
+                    (arguments->command == "drive") ||
                     (arguments->command == "shadertoy") || (arguments->command == "retopology") || (arguments->command == "export-asset") ||
                     (arguments->command == "print-check") || (arguments->command == "repeat-along") || (arguments->command == "undo"));
    if (!arguments || (needs_scene && arguments->scene.empty()))
@@ -249,6 +251,10 @@ int main(int argc, char** argv)
    if (arguments->command == "surface-map")
    {
       return runSurfaceMap(*arguments, library);
+   }
+   if (arguments->command == "drive")
+   {
+      return runDrive(*arguments, library);
    }
    if (arguments->command == "sky")
    {

@@ -689,6 +689,34 @@ bool layersFromJson(const json& data, SceneObject& object)
    return true;
 }
 
+json driveToJson(const Drive& drive)
+{
+   return {
+      {"kind", driveKindName(drive.kind)},
+      {"driver", drive.driver_id},
+      {"angle_degrees", drive.angle_degrees},
+      {"offset", drive.offset},
+      {"flipped", drive.flipped},
+   };
+}
+
+/// \brief reads a drive; without an angle the object is put at its driver from where it stands.
+bool driveFromJson(const json& data, Drive& drive)
+{
+   const auto kind = data.is_object() ? driveKindFromName(data.value("kind", std::string())) : std::nullopt;
+   if (!kind)
+   {
+      return false;
+   }
+   drive.kind = *kind;
+   drive.driver_id = data.value("driver", 0);
+   drive.angle_degrees = data.value("angle_degrees", 0.0f);
+   drive.offset = data.value("offset", 0.0f);
+   drive.flipped = data.value("flipped", false);
+   drive.placed_by_hand = !data.contains("angle_degrees");
+   return drive.driver_id > 0;
+}
+
 json objectToJson(const SceneObject& object, const NodeLibrary& library)
 {
    json result;
@@ -714,6 +742,14 @@ json objectToJson(const SceneObject& object, const NodeLibrary& library)
       {"rotation_degrees", vectorToJson(object.transform.rotation_degrees)},
       {"scale", vectorToJson(object.transform.scale)},
    };
+   if (object.transform.turn_degrees != 0.0f)
+   {
+      result["transform"]["turn_degrees"] = object.transform.turn_degrees;
+   }
+   if (object.drive.kind != DriveKind::None)
+   {
+      result["drive"] = driveToJson(object.drive);
+   }
 
    if (object.kind == SceneObject::Kind::Light)
    {
@@ -852,6 +888,12 @@ bool objectFromJson(const json& data, const NodeLibrary& library, SceneObject& o
       object.transform.position = vectorFromJson(found->value("position", json()), identity.position);
       object.transform.rotation_degrees = vectorFromJson(found->value("rotation_degrees", json()), identity.rotation_degrees);
       object.transform.scale = vectorFromJson(found->value("scale", json()), identity.scale);
+      object.transform.turn_degrees = found->value("turn_degrees", identity.turn_degrees);
+   }
+   if (const auto found = data.find("drive"); (found != data.end()) && !driveFromJson(*found, object.drive))
+   {
+      error = "the drive of \"" + object.name + "\" needs a kind (mesh or axle) and a driver";
+      return false;
    }
 
    if (object.kind == SceneObject::Kind::Light)
@@ -1149,6 +1191,7 @@ bool sceneFromJson(const nlohmann::json& json_data, const NodeLibrary& library, 
       }
       const auto highest_id = ids.empty() ? 0 : ids.back();
       loaded.setNextId(std::max(json_data.value("next_id", 1), highest_id + 1));
+      geartrain::settle(loaded, library);
 
       scene = std::move(loaded);
       return true;

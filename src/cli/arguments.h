@@ -5,6 +5,7 @@
 #include "cli/curvetubecommand.h"
 #include "cli/partscommand.h"
 #include "cli/repeatcommand.h"
+#include "core/geartrain.h"
 #include "cli/shadowboxcommand.h"
 #include "core/printcheck.h"
 #include "gpu/retopologyrun.h"
@@ -74,6 +75,17 @@ struct AutoUnwrapRequest
    std::string layout_image;  //!< where to write the charts coloured by stretch; empty for nowhere
 };
 
+/// \brief what isoform_cli drive was given: the object of --part is turned by another one.
+struct DriveRequest
+{
+   int by = 0;  //!< the driver; 0 sets the part free
+   DriveKind kind = DriveKind::Mesh;
+   std::optional<float> angle_degrees;  //!< not given: from where the part stands
+   std::optional<float> offset;         //!< mm along the axle; not given: from where the part stands
+   bool flipped = false;
+   bool free = false;
+};
+
 /// \brief changes to a scene's sky (isoform_cli sky and render); values not given stay as they are.
 struct SkyRequest
 {
@@ -130,6 +142,7 @@ struct Arguments
    AddPartRequest add_part;        //!< add-part only
    SurfaceMapRequest surface_map;  //!< surface-map only
    DecalRequest decal;             //!< decal only
+   DriveRequest drive;             //!< drive only
    SkyRequest sky;                 //!< sky and render
    ShadertoyCamera camera;
    std::optional<float> time;           //!< render: the animation time to show

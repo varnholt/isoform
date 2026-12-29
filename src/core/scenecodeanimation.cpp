@@ -94,7 +94,13 @@ bool SceneCodeBuilder::transformAnimated(const SceneObject& object) const
          return true;
       }
    }
-   return false;
+   return animatedTurn(object).has_value();
+}
+
+std::optional<geartrain::TurnLaw> SceneCodeBuilder::animatedTurn(const SceneObject& object) const
+{
+   const auto law = geartrain::turnLaw(*_scene, _library, object.id).value_or(geartrain::TurnLaw{object.id, 1.0, 0.0});
+   return _track_of.contains({law.root_id, "turn"}) ? std::optional(law) : std::nullopt;
 }
 
 std::string SceneCodeBuilder::animatedInverse(const SceneObject& object)
@@ -106,8 +112,14 @@ std::string SceneCodeBuilder::animatedInverse(const SceneObject& object)
       const auto position = trackValue(object.id, "position").value_or(vec3Literal(transform.position));
       const auto rotation = trackValue(object.id, "rotation").value_or(vec3Literal(transform.rotation_degrees));
       const auto scale = trackValue(object.id, "scale").value_or(vec3Literal(transform.scale));
+      auto turn = floatLiteral(transform.turn_degrees);
+      if (const auto law = animatedTurn(object))
+      {
+         turn = floatLiteral(static_cast<float>(law->offset_degrees)) + " + " + floatLiteral(static_cast<float>(law->ratio)) + " * " +
+                *trackValue(law->root_id, "turn") + ".x";
+      }
       _animation_globals += "mat4 " + name + ";\n";
-      _animate_derived += "   " + name + " = inverseTransform(" + position + ", " + rotation + ", " + scale + ");\n";
+      _animate_derived += "   " + name + " = inverseTransform(" + position + ", " + rotation + ", " + scale + ", " + turn + ");\n";
    }
    return name;
 }

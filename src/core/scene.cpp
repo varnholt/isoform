@@ -5,6 +5,7 @@
 #include <glm/common.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtx/euler_angles.hpp>
+#include <map>
 
 namespace
 {
@@ -118,6 +119,31 @@ std::string baseName(const std::string& name)
    }
    return name.substr(0, space);
 }
+
+/// \brief gives an object and everything below it new ids and remembers which became which.
+void numberAnew(SceneObject& object, int& next_id, std::map<int, int>& fresh_id_of)
+{
+   const int old_id = object.id;
+   object.id = next_id++;
+   fresh_id_of[old_id] = object.id;
+   for (SceneObject& child : object.children)
+   {
+      numberAnew(child, next_id, fresh_id_of);
+   }
+}
+
+/// \brief lets a copied gear train run by itself: whatever was driven from inside it is driven by the copy.
+void followCopiedDrivers(SceneObject& object, const std::map<int, int>& fresh_id_of)
+{
+   if (const auto found = fresh_id_of.find(object.drive.driver_id); found != fresh_id_of.end())
+   {
+      object.drive.driver_id = found->second;
+   }
+   for (SceneObject& child : object.children)
+   {
+      followCopiedDrivers(child, fresh_id_of);
+   }
+}
 }  // namespace
 
 void MaterialLayer::setLook(const NodeType& material, const NodeLibrary& library)
@@ -167,10 +193,14 @@ glm::mat4 Transform::toParent() const
    matrix = glm::rotate(matrix, glm::radians(rotation_degrees.z), z_axis);
    matrix = glm::rotate(matrix, glm::radians(rotation_degrees.y), y_axis);
    matrix = glm::rotate(matrix, glm::radians(rotation_degrees.x), x_axis);
+   if (turn_degrees != 0.0f)
+   {
+      matrix = glm::rotate(matrix, glm::radians(turn_degrees), z_axis);
+   }
    return glm::scale(matrix, scale);
 }
 
-Transform Transform::fromMatrix(const glm::mat4& matrix)
+Transform Transform::fromMatrix(const glm::mat4& matrix, float turn_degrees)
 {
    Transform transform;
    transform.position = glm::vec3(matrix[3]);
@@ -182,6 +212,11 @@ Transform Transform::fromMatrix(const glm::mat4& matrix)
       {
          rotation[axis] /= transform.scale[axis];
       }
+   }
+   if (turn_degrees != 0.0f)
+   {
+      transform.turn_degrees = turn_degrees;
+      rotation = rotation * glm::mat3(glm::rotate(glm::mat4(1.0f), glm::radians(-turn_degrees), z_axis));
    }
    // toParent applies X, then Y, then Z, so the rotation is Rz * Ry * Rx.
    float z = 0.0f;
@@ -411,11 +446,9 @@ void Scene::setNextId(int next_id)
 
 void Scene::assignFreshIds(SceneObject& object)
 {
-   object.id = _next_id++;
-   for (auto& child : object.children)
-   {
-      assignFreshIds(child);
-   }
+   std::map<int, int> fresh_id_of;
+   numberAnew(object, _next_id, fresh_id_of);
+   followCopiedDrivers(object, fresh_id_of);
 }
 
 namespace

@@ -644,7 +644,8 @@ def set_keys(
 ) -> dict:
     """Animates a scene: sets keys on one value of one part and saves the result to out_path.
 
-    target: position, rotation, scale (the part's transform), shape.<parameter>, operation.<parameter>,
+    target: position, rotation, scale (the part's transform), turn (degrees about the part's own Z axis, which also turns
+    what connect_gears tied to it), shape.<parameter>, operation.<parameter>,
     modifier.<index>.<parameter> (index 0 is the bottom of the stack), material.<layer>.<parameter> (layer 0 is the
     base), material.<layer>.amount (how strongly a layer above the base covers the ones below, 0 to 1),
     material.<layer>.mask.<parameter> (a parameter of that layer's mask), light.color (a light's colour; 0 switches it
@@ -672,6 +673,39 @@ def set_keys(
         arguments += ["--duration", str(duration)]
     if loop:
         arguments += ["--loop", loop]
+    _, result = run_cli(*arguments)
+    return result
+
+
+@server.tool()
+def connect_gears(
+    scene_path: str,
+    part_id: int,
+    driven_by: int = 0,
+    kind: str = "mesh",
+    angle: float | None = None,
+    offset: float | None = None,
+    flip: bool = False,
+    out_path: str = "",
+) -> dict:
+    """Lets one part turn another: gear trains, wheels on a common axle, clock hands. The relation stays in the scene.
+
+    kind "mesh": part_id is a gear (a shape with teeth and gear_module, e.g. spur_gear) whose teeth run in those of the
+    gear driven_by. It moves to the right distance, takes the driver's module and turns the other way by the ratio of the
+    tooth counts. angle: degrees round the driver where it sits. kind "axle": part_id (any part or group) sits on the
+    axle of driven_by and turns with it; angle: how far it is turned on the axle. offset: mm along the driver's axle. Left
+    out, angle and offset come from where the part stands. flip turns it to face the other way along the axle.
+    driven_by 0 sets the part free. Change tooth counts, modules or places later and the train follows by itself.
+    To run it, animate only the first wheel: set_keys(part_id=<first wheel>, target="turn", keys=[[0, 0], [4, 360]],
+    interpolation="linear"); films and the Shadertoy export turn the rest. Without out_path it changes the scene file.
+    Returns how the part turns and "turns_per_turn_of_first_wheel" (negative: the other way round).
+    """
+    arguments = ["drive", scene_path, "--part", str(part_id)]
+    arguments += ["--by", str(driven_by), "--as", kind] if driven_by > 0 else ["--free"]
+    arguments += ["--angle", str(angle)] if angle is not None else []
+    arguments += ["--offset", str(offset)] if offset is not None else []
+    arguments += ["--flip"] if flip else []
+    arguments += ["--out", out_path] if out_path else []
     _, result = run_cli(*arguments)
     return result
 
@@ -712,7 +746,7 @@ def set_sky(
 @server.tool()
 def undo_scene(scene_path: str, steps: int = 1, list_only: bool = False) -> dict:
     """Takes back changes the tools made to a scene file. Every tool that overwrites a scene (sculpt_part, set_keys,
-    set_surface_map, add_decal, edit_decal, add_shadowbox, auto_skeleton, add_curve_tube, repeat_along_curve) first
+    connect_gears, set_surface_map, add_decal, edit_decal, add_shadowbox, auto_skeleton, add_curve_tube, repeat_along_curve) first
     keeps the old file in a .isoform-history folder next to it, the last 10 versions.
 
     steps: how many changes to take back (1: the last one). The replaced file is kept as <name>.undone in that folder,

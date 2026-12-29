@@ -182,6 +182,10 @@ std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, cons
       {
          driven.insert(track.object_id);
       }
+      for (const int id : geartrain::turnedByOthers(scene))
+      {
+         driven.insert(id);
+      }
       dropMovingBoxes(scene.root(), driven, false, still_bounds);
    }
    auto generated = animated ? generateAnimatedSceneCode(shown, library, (bounds != nullptr) ? &still_bounds : nullptr)

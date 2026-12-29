@@ -338,6 +338,7 @@ bool SceneCodeBuilder::sceneReadsSurfaceCoordinates(const SceneObject& object) c
 
 GeneratedScene SceneCodeBuilder::build(const Scene& scene)
 {
+   _scene = &scene;
    const auto& root = scene.root();
    // The surface checker reads every shape's coordinates. Kept functions that pass them need SurfaceInfo to carry them
    // still, so removing the last part that reads them needs no new program.

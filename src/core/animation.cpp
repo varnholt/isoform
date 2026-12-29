@@ -12,6 +12,7 @@ namespace
 constexpr auto position_target = "position";
 constexpr auto rotation_target = "rotation";
 constexpr auto scale_target = "scale";
+constexpr auto turn_target = "turn";
 constexpr auto shape_prefix = "shape.";
 constexpr auto operation_prefix = "operation.";
 constexpr auto modifier_prefix = "modifier.";
@@ -182,6 +183,10 @@ std::optional<ValueSlot> slotOf(SceneObject& object, const std::string& target, 
    {
       return ValueSlot{&object.transform.scale.x};
    }
+   if (target == turn_target)
+   {
+      return ValueSlot{&object.transform.turn_degrees, 1};
+   }
    if (object.kind == SceneObject::Kind::Light)
    {
       if (target == light_color_target)
@@ -321,7 +326,7 @@ std::optional<glm::vec3> targetValue(SceneObject& object, const std::string& tar
 
 std::vector<std::string> targetsOf(const SceneObject& object, const NodeLibrary& library)
 {
-   std::vector<std::string> targets{position_target, rotation_target, scale_target};
+   std::vector<std::string> targets{position_target, rotation_target, scale_target, turn_target};
    if (object.kind == SceneObject::Kind::Light)
    {
       targets.push_back(light_color_target);
@@ -416,6 +421,7 @@ void apply(Scene& scene, const NodeLibrary& library, float time)
          layer->first->amount = std::clamp(layer->first->amount, 0.0f, 1.0f);
       }
    }
+   geartrain::turnDriven(scene, library);
 }
 
 void setKey(Animation& animation, int object_id, const std::string& target, float time, const glm::vec3& value, Interpolation interpolation)
@@ -484,12 +490,17 @@ std::string checkTarget(const Scene& scene, const NodeLibrary& library, int obje
    {
       return "there is no object with id " + std::to_string(object_id);
    }
+   if ((target == turn_target) && (object->drive.kind != DriveKind::None))
+   {
+      return "object " + std::to_string(object_id) + " is turned by object " + std::to_string(object->drive.driver_id) +
+             "; animate the turn of the first wheel of the train";
+   }
    SceneObject copy = *object;
    copy.children.clear();
    if (!slotOf(copy, target, library))
    {
       return "object " + std::to_string(object_id) + " has no animatable value \"" + target +
-             "\" (position, rotation, scale, shape.<parameter>, operation.<parameter>, modifier.<index>.<parameter>, "
+             "\" (position, rotation, scale, turn, shape.<parameter>, operation.<parameter>, modifier.<index>.<parameter>, "
              "material.<layer>.<parameter>, material.<layer>.amount, material.<layer>.mask.<parameter>, light.color, "
              "light.intensity, light.range, light.hotspot, light.falloff, light.softness, pose.<ball>)";
    }

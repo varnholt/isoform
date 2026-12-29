@@ -277,6 +277,10 @@ private:
    /// \brief in animated code: the global matrix from the object's parent space to its own space.
    std::string animatedInverse(const SceneObject& object);
 
+   /// \brief returns how an object's turn follows a keyed turn: its own, or that of the first driver of its gear train;
+   /// nothing when its turn stands still.
+   std::optional<geartrain::TurnLaw> animatedTurn(const SceneObject& object) const;
+
    /// \brief in animated code with pose tracks on this object: makes animateScene() pose the skeleton and write its
    /// links over the baked ones from first on, in the order skeleton::links has them.
    void animatePose(const std::vector<SkeletonBall>& balls, int object_id, std::size_t first, std::size_t stride);
@@ -495,6 +499,7 @@ private:
    const KeptCode* _kept = nullptr;  //!< functions of an earlier build to keep, see keep()
    bool _surface_check = false;      //!< looks return surface coordinates for the surface checker, see showSurfaceCheck()
    const ObjectBoundsMap* _bounds = nullptr;
+   const Scene* _scene = nullptr;                                 //!< the scene being built
    const Animation* _animation = nullptr;                         //!< animated code only: the tracks that drive it
    std::map<std::pair<int, std::string>, std::size_t> _track_of;  //!< (object id, target) -> track index
    std::set<std::size_t> _declared_tracks;

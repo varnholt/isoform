@@ -36,6 +36,7 @@ struct AnimationKey
 ///
 /// A target names the value:
 ///   - "position", "rotation", "scale": the object's transform (millimetres, degrees, factors)
+///   - "turn": the object's turn about its own Z axis, degrees; the gears and hands it drives turn along (geartrain)
 ///   - "shape.<parameter>", "operation.<parameter>": a parameter of the object's shape or boolean, by its name
 ///   - "modifier.<index>.<parameter>": a parameter of a modifier, index 0 at the bottom of the stack
 ///   - "material.<layer>.<parameter>": a parameter of a material layer's look, layer 0 at the bottom

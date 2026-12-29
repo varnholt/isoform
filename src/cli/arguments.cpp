@@ -147,11 +147,17 @@ const char* const usage_text = R"(usage:
   isoform_cli validate <scene> [--json]
   isoform_cli key <scene> --out <scene> [--part <id> --target <value> --key <time>:<value> [--key ...]]
       [--interpolation linear|smooth|step] [--clear] [--duration <s>] [--loop on|off] [--json]
-    Sets animation keys. Targets: position, rotation, scale, shape.<parameter>, operation.<parameter>,
+    Sets animation keys. Targets: position, rotation, scale, turn (degrees about the part's own axis), shape.<parameter>, operation.<parameter>,
     modifier.<index>.<parameter> (0 is the bottom of the stack), material.<layer>.<parameter>, material.<layer>.amount,
     material.<layer>.mask.<parameter>, light.color, light.intensity, light.range, light.hotspot, light.falloff (spot
     angles in degrees), light.softness, pose.<ball> (a Skeleton ball's rotation, which turns the balls hanging from it). A value is one number or x,y,z, e.g. --key 0:0,0,0 --key 2:0,0,40; a colour may be --key 1:#ff8800. --clear removes
     the part's keys first (only the target's when one is given).
+  isoform_cli drive <scene> --part <id> --by <id> [--as mesh|axle] [--angle <deg>] [--offset <mm>] [--flip] [--out <scene>]
+      [--json]; or drive <scene> --part <id> --free
+    Lets one object turn another. mesh puts a gear's teeth into the driver's teeth: right distance, same module, ratio by
+    the tooth counts, --angle round the driver. axle fixes anything (a gear, a hand, a group) to the driver's axle. The
+    relation stays in the scene, so changing a tooth count moves and turns the whole train. Without --angle or --offset
+    the part goes to the nearest place from where it stands. Animate it with key --target turn on the first wheel.
   isoform_cli sky <scene> [--out <scene>] [--sky on|off] [--sun turn,height] [--sky-brightness <n>] [--sky-haze <0..1>]
       [--clouds <0..1>] [--json]
     Gives the scene a sky with a sun that lights it, in the live view and in path traced pictures, or changes the one it
@@ -235,7 +241,7 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
                (arguments.command == "revolve-obj" || arguments.command == "profile-obj" || arguments.command == "sdf-obj" ||
                 arguments.command == "sculpt" || arguments.command == "auto-skeleton" || arguments.command == "key" ||
                 arguments.command == "retopology" || arguments.command == "export-asset" || arguments.command == "repeat-along" ||
-                arguments.command == "surface-map" || arguments.command == "decal") &&
+                arguments.command == "surface-map" || arguments.command == "decal" || arguments.command == "drive") &&
                has_value)
       {
          const std::string value = argv[++i];
@@ -717,6 +723,35 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
          }
          arguments.film_frames = static_cast<int>((*numbers)[0]);
          arguments.film_fps = (*numbers)[1];
+      }
+      else if ((arguments.command == "drive") && has_value && ((argument == "--by") || (argument == "--angle") || (argument == "--offset")))
+      {
+         const auto numbers = numberList(argv[++i]);
+         if (!numbers || (numbers->size() != 1))
+         {
+            return std::nullopt;
+         }
+         if (argument == "--by")
+         {
+            arguments.drive.by = static_cast<int>(numbers->front());
+         }
+         else
+         {
+            ((argument == "--angle") ? arguments.drive.angle_degrees : arguments.drive.offset) = numbers->front();
+         }
+      }
+      else if ((arguments.command == "drive") && has_value && (argument == "--as"))
+      {
+         const auto kind = driveKindFromName(argv[++i]);
+         if (!kind)
+         {
+            return std::nullopt;
+         }
+         arguments.drive.kind = *kind;
+      }
+      else if ((arguments.command == "drive") && ((argument == "--flip") || (argument == "--free")))
+      {
+         ((argument == "--flip") ? arguments.drive.flipped : arguments.drive.free) = true;
       }
       else if (sky_options && (argument == "--sky") && has_value)
       {

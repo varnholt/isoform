@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "core/animation.h"
+#include "core/geartrain.h"
 #include "core/nodelibrary.h"
 #include "core/sculptlayers.h"
 #include "core/skeleton.h"
@@ -48,12 +49,14 @@ struct Transform
    glm::vec3 position{0.0f};
    glm::vec3 rotation_degrees{0.0f};  //!< applied X, then Y, then Z
    glm::vec3 scale{1.0f};
+   float turn_degrees = 0.0f;  //!< about the object's own Z axis, before the rotation: a wheel turning on its axle
 
    /// \brief returns the matrix from this object's space to its parent's space.
    glm::mat4 toParent() const;
 
    /// \brief the position, rotation and scale of a matrix without shear; the inverse of toParent().
-   static Transform fromMatrix(const glm::mat4& matrix);
+   /// \param turn_degrees how much of the rotation is the object's own turn; the rest becomes rotation_degrees
+   static Transform fromMatrix(const glm::mat4& matrix, float turn_degrees = 0.0f);
 };
 
 /// \brief one layer of a shape's material stack: a look from library/materials, shown where its mask says.
@@ -179,6 +182,7 @@ struct SceneObject
    NodeInstance operation;               //!< how this object combines with the siblings before it
    std::vector<NodeInstance> modifiers;  //!< bottom (index 0) to top
    Transform transform;
+   Drive drive;                                //!< what turns this object, if anything does; see geartrain
    std::vector<MaterialLayer> material;        //!< shapes only, bottom (base) to top; empty: the default grey look
    std::vector<SceneObject> children;          //!< groups only
    std::shared_ptr<const VoxelVolume> volume;  //!< voxel objects only; an edit makes a new volume with a higher revision
