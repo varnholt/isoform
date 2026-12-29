@@ -1,6 +1,7 @@
 #include "core/scenecodebuilder.h"
 
 #include "core/embeddedfiles.h"
+#include "core/metricsizes.h"
 #include "core/stackrules.h"
 
 #include <glm/mat3x3.hpp>
@@ -520,6 +521,12 @@ std::string SceneCodeBuilder::preludeCode() const
 std::string SceneCodeBuilder::libraryCode() const
 {
    std::string code;
+   static const std::regex metric_helper(R"(\bmetric[A-Z]\w*\()");
+   const auto uses_metric_sizes = [](const auto& used) { return std::regex_search(used.second->code, metric_helper); };
+   if (std::ranges::any_of(_used_types, uses_metric_sizes))
+   {
+      code += metricSizesGlsl() + embeddedText("shaders/fasteners.glsl") + "\n";
+   }
    for (const auto& [id, type] : _used_types)
    {
       const auto renamed = renamedCode(*type);

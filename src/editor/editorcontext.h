@@ -5,6 +5,7 @@
 
 #include <functional>
 #include <glm/vec3.hpp>
+#include <map>
 #include <string>
 
 #include "core/nodelibrary.h"
@@ -23,6 +24,7 @@ class VolumeSampler;
 namespace panel_names
 {
 constexpr const char* create = ICON_FA_SHAPES "  Create###create";
+constexpr const char* library = ICON_FA_GEARS "  Library###library";
 constexpr const char* materials = ICON_FA_PALETTE "  Materials###materials";
 constexpr const char* scene = ICON_FA_LIST "  Scene###scene";
 constexpr const char* modify = ICON_FA_SLIDERS "  Modify###modify";
@@ -53,6 +55,7 @@ struct EditorContext
    std::string active_tool;                 //!< id of the viewport tool that owns the left mouse button, empty for none
    std::string create_type_id;              //!< primitive or profile the drag-creation tool places
    BooleanMode create_mode = BooleanMode::Union;
+   std::map<std::string, float> create_values;  //!< parameter values the next created part gets, e.g. the size searched for
    bool show_retopology = false;
    WireOverlay wire;
    bool show_references = false;

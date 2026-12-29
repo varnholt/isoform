@@ -11,6 +11,7 @@
 #include "editor/document.h"
 #include "editor/editorcontext.h"
 #include "editor/editorextensions.h"
+#include "editor/librarypanel.h"
 #include "editor/logwindow.h"
 #include "editor/mainmenu.h"
 #include "editor/materialspanel.h"
@@ -126,6 +127,7 @@ private:
    Toolbar _toolbar;
    StatusBar _status_bar;
    CreatePanel _create_panel;
+   LibraryPanel _library_panel;
    MaterialsPanel _materials_panel;
    OutlinerPanel _outliner;
    ModifyPanel _modify_panel{_materials_panel};
