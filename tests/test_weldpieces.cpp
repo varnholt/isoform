@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <functional>
 #include <glm/glm.hpp>
 #include <map>
@@ -149,14 +150,35 @@ TEST_CASE(weldingJoinsAPegToAPlateWithClosedQuads)
    CHECK(std::abs(triangles.volume() - expected) < 0.03 * expected);
 }
 
-TEST_CASE(weldingRefusesToSquashAPegWithoutRings)
+TEST_CASE(weldingCutsRingsIntoAPegWithoutRingsInsteadOfSquashingIt)
 {
-   // An exact cylinder has corners only on its rims. Its whole side lies partly inside the plate and would be
-   // cut away; the weld must leave the two pieces as they are instead of bridging the plate to the peg's top.
+   // An exact cylinder has corners only on its rims, so its whole side would be cut away by the plate. The weld
+   // first cuts the peg near the plate as fine as the plate's quads and then joins it like a ringed peg: closed,
+   // the union's volume, and no corner off both surfaces (a squashed side would bridge the plate to the peg's top).
    const auto slab_grid = sampled(slab, glm::vec3(-14, -14, -2), glm::vec3(14, 14, 6), 0.25f);
    const auto peg_grid = sampled(peg, glm::vec3(-5, -5, 0), glm::vec3(5, 5, 10), 0.125f);
-   const WeldPiece a{1, plateMesh(), SolidField::of(slab_grid)}, b{2, pegMesh(false), SolidField::of(peg_grid)};
-   CHECK(!weldOverlap(a, b).has_value());
+   const auto plate = plateMesh();
+   const auto stick = pegMesh(false);
+   const WeldPiece a{1, plate, SolidField::of(slab_grid)}, b{2, stick, SolidField::of(peg_grid)};
+   const auto welded = weldOverlap(a, b);
+   CHECK(welded.has_value());
+   if (!welded)
+   {
+      return;
+   }
+   const auto triangles = welded->triangulate();
+   CHECK(triangles.isWatertight());
+   const double expected = plate.triangulate().volume() + stick.triangulate().volume() * 4.0 / 6.0;
+   CHECK(std::abs(triangles.volume() - expected) < 0.03 * expected);
+   float worst = 0.f;
+   for (const auto& p : welded->positions)
+   {
+      worst = std::max(worst, std::abs(std::min(slab(p), peg(p))));
+   }
+   CHECK(worst < 0.1f);
+   const auto quads = std::ranges::count_if(welded->faces, [](const PolygonFace& face) { return face.quad(); });
+   std::printf("    ringless peg: %zu faces, %lld quads, volume %.2f of %.2f, worst corner %.3f mm\n", welded->faces.size(),
+               static_cast<long long>(quads), triangles.volume(), expected, worst);
 }
 
 TEST_CASE(takingAPegOutOfAPlateLeavesAClosedPocket)
