@@ -734,6 +734,7 @@ def export_asset(
     uv_layout_path: str = "",
     method: str = "",
     budget: int | None = None,
+    tolerance: float | None = None,
     local_error: float | None = None,
     profile_segments: int | None = None,
     crease_angle: float | None = None,
@@ -762,7 +763,7 @@ def export_asset(
     show mirrored or smeared in the bake (those, or a chart stretched more than 3 times); the file is still written.
 
     The mesh is made like retopologize_part, whose options it takes (left out: the command line's defaults): method
-    (quads, fast, shape, adaptive), budget, local_error, profile_segments, crease_angle, relaxation_passes,
+    (quads, fast, shape, adaptive), budget, tolerance, local_error, profile_segments, crease_angle, relaxation_passes,
     merged, combine_materials and weld_pieces, as the editor exports the mesh its Retopology panel made.
     """
     scene = scene_file(scene_path, scene_json)
@@ -778,6 +779,7 @@ def export_asset(
             arguments += ["--uv-layout", uv_layout_path]
     arguments += ["--method", method] if method else []
     arguments += ["--budget", str(budget)] if budget is not None else []
+    arguments += ["--tolerance", str(tolerance)] if tolerance is not None else []
     arguments += ["--error", str(local_error)] if local_error is not None else []
     arguments += ["--segments", str(profile_segments)] if profile_segments is not None else []
     arguments += ["--crease", str(crease_angle)] if crease_angle is not None else []
@@ -797,6 +799,7 @@ def retopologize_part(
     method: str = "quads",
     cell_size: float = 0.5,
     budget: int = 8000,
+    tolerance: float = 1.0,
     local_error: float = 0.25,
     profile_segments: int = 0,
     crease_angle: float = 40.0,
@@ -813,7 +816,9 @@ def retopologize_part(
     shapes blended into each other stay one mesh. merged: one merged skin instead. combine_materials: join objects
     that share a material into one mesh (fewer draw calls). weld_pieces: join overlapping objects into one mesh with
     a strip of quads per seam.
-    cell_size: mm between distance samples. budget: most runtime triangles (a quad counts as two).
+    cell_size: mm between distance samples. budget: runtime triangles the objects share (a quad counts as two).
+    budget 0 sizes each object by tolerance instead: as many quads as keep it within tolerance percent of its size
+    of its surface; turned parts become rings and repeated parts identical copies.
     local_error: mm the reduced surface may move.
     profile_segments: segments around round profile parts; 0 picks them from each part's size and the quad size.
     Returns the objects (name, quads, runtime triangles) and the quad, triangle and runtime triangle counts. Render
@@ -821,6 +826,7 @@ def retopologize_part(
     """
     arguments = ["retopology", scene_path, "--part", str(part_id), "--out", out_path, "--method", method]
     arguments += ["--resolution", str(cell_size), "--budget", str(budget), "--error", str(local_error)]
+    arguments += ["--tolerance", str(tolerance)]
     arguments += ["--segments", str(profile_segments), "--crease", str(crease_angle), "--passes", str(relaxation_passes)]
     arguments += ["--merged"] if merged else []
     arguments += ["--combine-materials"] if combine_materials else []
