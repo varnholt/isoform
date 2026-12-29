@@ -242,6 +242,20 @@ json pictureToJson(const PictureLook& look)
          {"clouds", look.sky.clouds}
       };
    }
+   if (look.water != Water{})
+   {
+      result["water"] = {
+         {"enabled", look.water.enabled},
+         {"level", look.water.level},
+         {"wave_height", look.water.wave_height},
+         {"wave_length", look.water.wave_length},
+         {"wave_turn", look.water.wave_turn_degrees},
+         {"color", vectorToJson(look.water.color)},
+         {"clear_depth", look.water.clear_depth},
+         {"foam", look.water.foam},
+         {"splash", look.water.splash}
+      };
+   }
    return result;
 }
 
@@ -271,6 +285,19 @@ PictureLook pictureFromJson(const json& value)
       look.sky.haze = found->value("haze", look.sky.haze);
       look.sky.clouds = found->value("clouds", look.sky.clouds);
       sky::clamp(look.sky);
+   }
+   if (const auto found = value.find("water"); (found != value.end()) && found->is_object())
+   {
+      look.water.enabled = found->value("enabled", true);
+      look.water.level = found->value("level", look.water.level);
+      look.water.wave_height = found->value("wave_height", look.water.wave_height);
+      look.water.wave_length = found->value("wave_length", look.water.wave_length);
+      look.water.wave_turn_degrees = found->value("wave_turn", look.water.wave_turn_degrees);
+      look.water.color = vectorFromJson(found->value("color", json::array()), look.water.color);
+      look.water.clear_depth = found->value("clear_depth", look.water.clear_depth);
+      look.water.foam = found->value("foam", look.water.foam);
+      look.water.splash = found->value("splash", look.water.splash);
+      water::clamp(look.water);
    }
    return look;
 }

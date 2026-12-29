@@ -36,6 +36,7 @@ enum class Command
    MaximizeViewport,
    ToggleGrid,
    ToggleSky,
+   ToggleWater,
    ToggleDraftShading,
    ToggleDraftWhileDragging,
    ToggleMatcap,

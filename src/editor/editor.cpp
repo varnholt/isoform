@@ -625,6 +625,14 @@ void Editor::run(Command command)
          _document.select(-1);  // the Modify panel shows the sky's settings while nothing is selected
          break;
       }
+      case Command::ToggleWater:
+      {
+         Water& water = _document.scene().picture.water;
+         water.enabled = !water.enabled;
+         _document.touch();
+         _document.select(-1);  // as for the sky
+         break;
+      }
       case Command::ToggleDraftShading:
          _settings.draft_shading = !_settings.draft_shading;
          break;

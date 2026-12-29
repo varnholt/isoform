@@ -95,6 +95,7 @@ void ModifyPanel::draw(EditorContext& context)
       ImGui::TextDisabled("Nothing selected.");
       ImGui::TextWrapped("Select an object in the viewport or in the Scene list, or create one in the Create panel.");
       drawSky(context);
+      drawWater(context);
       ImGui::End();
       return;
    }
@@ -191,6 +192,51 @@ void ModifyPanel::drawSky(EditorContext& context)
    ImGui::EndDisabled();
    if (changed)
    {
+      context.document.touch();
+   }
+}
+
+void ModifyPanel::drawWater(EditorContext& context)
+{
+   widgets::sectionHeading("Water");
+   Water& water = context.document.scene().picture.water;
+   widgets::rowLabel("On");
+   bool changed = ImGui::Checkbox("##water_on", &water.enabled);
+   widgets::tooltip("Fills the scene with water up to a level: a sea, a lake or puddles.\nWhat lies in it shows through.");
+   ImGui::BeginDisabled(!water.enabled);
+   const auto length = [&](const char* label, const char* id, float& number, float least, float speed, const char* tip)
+   {
+      widgets::rowLabel(label);
+      widgets::NumberSpec spec;
+      spec.format = "%.1f";
+      spec.speed = speed;
+      spec.step = 10.0f * speed;
+      spec.min_value = least;
+      spec.max_value = 1.0e6f;
+      changed = widgets::numberValue(id, &number, 1, spec) || changed;
+      widgets::tooltip(tip);
+   };
+   length("Level", "##water_level", water.level, -1.0e6f, 1.0f, "Height of the calm surface, mm");
+   length("Wave height", "##water_wave_height", water.wave_height, 0.0f, 0.2f, "Of the crests above the level, mm");
+   length("Wave length", "##water_wave_length", water.wave_length, 1.0f, 10.0f, "From crest to crest of the longest waves, mm");
+   length(
+      "Wave direction",
+      "##water_wave_turn",
+      water.wave_turn_degrees,
+      0.0f,
+      1.0f,
+      "Where the waves run, degrees: 0 is towards X, 90 towards Y"
+   );
+   widgets::rowLabel("Colour");
+   changed = ImGui::ColorEdit3("##water_color", &water.color.x, ImGuiColorEditFlags_Float) || changed;
+   widgets::tooltip("What something white looks like through Clear depth of water");
+   length("Clear depth", "##water_clear", water.clear_depth, 1.0f, 10.0f, "How much water gives things its colour, mm: more is clearer");
+   length("Foam", "##water_foam", water.foam, 0.0f, 1.0f, "How far foam reaches from whatever the water touches, mm");
+   length("Splash", "##water_splash", water.splash, 0.0f, 1.0f, "How far things are wet above the waves, mm");
+   ImGui::EndDisabled();
+   if (changed)
+   {
+      water::clamp(water);
       context.document.touch();
    }
 }

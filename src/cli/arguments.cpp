@@ -2,6 +2,7 @@
 
 #include "cli/animationcommands.h"
 #include "cli/pointtext.h"
+#include "core/colortext.h"
 #include "core/marchingtetrahedra.h"
 #include "core/nodelibrary.h"
 #include "core/printcheck.h"
@@ -157,6 +158,12 @@ const char* const usage_text = R"(usage:
     Gives the scene a sky with a sun that lights it, in the live view and in path traced pictures, or changes the one it
     has. turn is where the sun stands (0 towards +X, 90 towards +Y), height is above the horizon, both in degrees: 5 is a
     sunset, 60 noon. Without --out it changes the scene file. render takes the same options for one picture.
+  isoform_cli water <scene> [--out <scene>] [--water on|off] [--water-level <mm>] [--waves height,length[,direction]]
+      [--water-color <colour>] [--clear-depth <mm>] [--foam <mm>] [--splash <mm>] [--json]
+    Fills the scene with water up to a level, or changes the water it has. The ground and everything else below the level
+    show through it. Something white takes on the water's colour after --clear-depth mm. Foam reaches --foam mm from
+    whatever the water touches; things are wet up to --splash mm above the waves. The direction is where the waves run
+    (0 towards +X, 90 towards +Y). Without --out it changes the scene file. render takes the same options.
   isoform_cli undo <scene> [--steps 1] [--list] [--json]
     Takes back the last change (or the last --steps changes) a command made to the scene file. Every command that
     overwrites a scene first keeps the old file in the .isoform-history folder next to it (the last 10 versions); undo
@@ -205,6 +212,24 @@ void SkyRequest::applyTo(Sky& sky) const
    sky::clamp(sky);
 }
 
+void WaterRequest::applyTo(Water& water) const
+{
+   const bool changed = level || !waves.empty() || color || clear_depth || foam || splash;
+   water.enabled = enabled.value_or(water.enabled || changed);
+   water.level = level.value_or(water.level);
+   if (!waves.empty())
+   {
+      water.wave_height = waves[0];
+      water.wave_length = waves[1];
+      water.wave_turn_degrees = (waves.size() > 2) ? waves[2] : water.wave_turn_degrees;
+   }
+   water.color = color.value_or(water.color);
+   water.clear_depth = clear_depth.value_or(water.clear_depth);
+   water.foam = foam.value_or(water.foam);
+   water.splash = splash.value_or(water.splash);
+   water::clamp(water);
+}
+
 std::optional<Arguments> parseArguments(int argc, char** argv)
 {
    if (argc < 2)
@@ -215,6 +240,7 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
    arguments.command = argv[1];
    bool budget_given = false, tolerance_given = false;
    const bool sky_options = (arguments.command == "sky") || (arguments.command == "render");
+   const bool water_options = (arguments.command == "water") || (arguments.command == "render");
    for (auto i = 2; i < argc; ++i)
    {
       const std::string argument = argv[i];
@@ -745,6 +771,46 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
          }
          auto& target =
             (argument == "--clouds") ? arguments.sky.clouds : ((argument == "--sky-haze") ? arguments.sky.haze : arguments.sky.brightness);
+         target = numbers->front();
+      }
+      else if (water_options && (argument == "--water") && has_value)
+      {
+         const std::string_view value = argv[++i];
+         if ((value != "on") && (value != "off"))
+         {
+            return std::nullopt;
+         }
+         arguments.water.enabled = (value == "on");
+      }
+      else if (water_options && (argument == "--waves") && has_value)
+      {
+         const auto numbers = numberList(argv[++i]);
+         if (!numbers || (numbers->size() < 2) || (numbers->size() > 3))
+         {
+            return std::nullopt;
+         }
+         arguments.water.waves = *numbers;
+      }
+      else if (water_options && (argument == "--water-color") && has_value)
+      {
+         arguments.water.color = colortext::parseColor(argv[++i]);
+         if (!arguments.water.color)
+         {
+            return std::nullopt;
+         }
+      }
+      else if (water_options && has_value &&
+               ((argument == "--water-level") || (argument == "--clear-depth") || (argument == "--foam") || (argument == "--splash")))
+      {
+         const auto numbers = numberList(argv[++i]);
+         if (!numbers || (numbers->size() != 1))
+         {
+            return std::nullopt;
+         }
+         auto& target = (argument == "--water-level")   ? arguments.water.level
+                        : (argument == "--clear-depth") ? arguments.water.clear_depth
+                        : (argument == "--foam")        ? arguments.water.foam
+                                                        : arguments.water.splash;
          target = numbers->front();
       }
       else if ((argument == "--shutter") && has_value)

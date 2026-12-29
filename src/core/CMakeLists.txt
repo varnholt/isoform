@@ -36,6 +36,8 @@ add_library(
     camerashot.h
     sky.cpp
     sky.h
+    water.cpp
+    water.h
     colortext.cpp
     colortext.h
     animation.h

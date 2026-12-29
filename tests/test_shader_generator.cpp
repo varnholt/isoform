@@ -197,6 +197,26 @@ TEST_CASE(skyIsOnlyInTheCodeWhileItIsOnAndItsValuesStayLive)
    CHECK((low.x < high.x) && (low.z / low.x < high.z / high.x));
 }
 
+TEST_CASE(waterIsOnlyInTheCodeWhileItIsOnAndItsValuesStayLive)
+{
+   const auto library = embeddedLibrary();
+   Scene scene;
+   addShape(scene, library, "sphere", "union");
+   const auto dry = generateSceneCode(scene, library, ParameterBinding::Live);
+   CHECK(!contains(dry.code, "SCENE_HAS_WATER"));
+   scene.picture.water.enabled = true;
+   const auto renderer = "\n" + embeddedText("shaders/shading.glsl");
+   const auto low = generateSceneCode(scene, library, ParameterBinding::Live);
+   dumpForValidation("water_live.frag", low.code + renderer);
+   scene.picture.water.level = 7.0f;
+   const auto high = generateSceneCode(scene, library, ParameterBinding::Live);
+   CHECK((high.code == low.code) && (high.parameters != low.parameters));
+   scene.picture.sky.enabled = true;
+   dumpForValidation("water_sky_live.frag", generateSceneCode(scene, library, ParameterBinding::Live).code + renderer);
+   dumpForValidation("water_sky_baked.frag", generateSceneCode(scene, library, ParameterBinding::Baked).code + renderer);
+   dumpForValidation("water_shadertoy.glsl", exportShadertoy(scene, library, ShadertoyOptions{}));
+}
+
 TEST_CASE(shaderGeneratorConvertsAnglesToRadians)
 {
    const auto library = embeddedLibrary();

@@ -145,6 +145,7 @@ int runRender(const Arguments& arguments, const NodeLibrary& library)
    }
 
    arguments.sky.applyTo(loaded.scene.picture.sky);
+   arguments.water.applyTo(loaded.scene.picture.water);
 
    std::string error;
    OffscreenContext context;

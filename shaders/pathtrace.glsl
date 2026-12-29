@@ -23,6 +23,9 @@ uniform vec3 u_eye;
 uniform vec2 u_lens;  // x: radius of the opening, y: distance that is in focus, millimetres; radius 0 keeps all sharp
 
 const int MAX_PANES = 4;  // glass does not count as a bounce until this many
+#ifdef SCENE_HAS_WATER
+const float WATER_ROUGHNESS = 0.05;  // ripples too small to be drawn
+#endif
 const float SHARP = 0.25;  // below this roughness only chance finds the lamps' small reflections
 const int MAX_FLARES = 8;
 uniform int u_flare_count;
@@ -114,8 +117,26 @@ void seedRandom(uvec2 pixel, uint pass)
 // scenecodelooks.cpp), so the look is taken from the surface itself.
 Surface surfaceAt(vec3 p, vec3 n)
 {
+#ifdef SCENE_HAS_WATER
+   p -= n * map(p);
+   Surface surface = mapSurface(p);
+   wetten(surface, p);
+   return surface;
+#else
    return mapSurface(p - n * map(p));
+#endif
 }
+
+#ifdef SCENE_HAS_WATER
+// the water's own surface: foam, or clear water, which bends the light that goes through
+Surface waterSurface(vec3 p, out bool clear)
+{
+   surface_bump = vec3(0.0);
+   clear = random() >= waterFoam(p);
+   return clear ? Surface(0.0, vec3(1.0), WATER_ROUGHNESS, 0.0, vec3(0.0), 1.0, -1.0)
+                : Surface(0.0, vec3(0.88), 0.9, 0.0, vec3(0.0), 0.0, -1.0);
+}
+#endif
 
 mat3 basisAround(vec3 n)
 {
@@ -173,7 +194,11 @@ vec3 lampLight(vec3 p, vec3 n, float start)
       float reach = (lamp.type == 0) ? 1.0e6 : length(lamp.position - p);
       if (!lamp.cast_shadows || (pathMarch(p, to_light, start, reach) < 0.0))
       {
-         light += lamp.color * lamp.intensity * attenuation * facing;
+         vec3 found = lamp.color * lamp.intensity * attenuation * facing;
+#ifdef SCENE_HAS_WATER
+         found *= underWater(p) ? waterDimming(p, to_light, reach) : vec3(1.0);
+#endif
+         light += found;
       }
    }
    return light;
@@ -227,6 +252,8 @@ float countedShare(float chance, float other)
    return chance * chance / max(chance * chance + other * other, 1.0e-20);
 }
 
+vec3 sun_through = vec3(1.0);  // what is left of the sun's light where sunFacing() was asked last: less under water
+
 // how squarely the sun shines on a surface, 0 in shadow; to_light is the point of its small disc this path looks at
 float sunFacing(vec3 p, vec3 n, float start, out vec3 to_light)
 {
@@ -234,6 +261,22 @@ float sunFacing(vec3 p, vec3 n, float start, out vec3 to_light)
    float radius = SUN_RADIUS * sqrt(random());
    float angle = 2.0 * PI_PATH * random();
    to_light = normalize(to_sun + basisAround(to_sun) * vec3(radius * cos(angle), radius * sin(angle), 0.0));
+   sun_through = vec3(1.0);
+#ifdef SCENE_HAS_WATER
+   if (underWater(p))
+   {
+      vec3 in_air = to_light;
+      sun_through = waterSun(p, in_air, to_light);
+      float bent = dot(n, to_light);
+      if (bent <= 0.0)
+      {
+         return 0.0;
+      }
+      float way = max(waterHit(p, to_light, start, 1.0e6, true), 0.0);
+      bool open = (pathMarch(p, to_light, start, max(way, start)) < 0.0) && (pathMarch(p + to_light * way, in_air, start, 1.0e6) < 0.0);
+      return open ? bent : 0.0;
+   }
+#endif
    float facing = dot(n, to_light);
    bool lit = (facing > 0.0) && (to_light.z > 0.0) && (pathMarch(p, to_light, start, 1.0e6) < 0.0);
    return lit ? facing : 0.0;
@@ -254,7 +297,7 @@ vec3 sunLight(vec3 p, vec3 n, vec3 rd, Surface surface, vec3 f0, float alpha, fl
    vec3 whole_coat = fresnelSchlick(max(dot(-rd, n), 0.0), f0);
    vec3 matte = (1.0 - whole_coat) * (1.0 - surface.metallic) * (1.0 - surface.transmission) * surface.color * facing / PI_PATH;
    vec3 glint = fresnelSchlick(seen, f0) * chance * countedShare(1.0 / SUN_SOLID_ANGLE, chance);
-   return skySunlight() * (matte + glint);
+   return skySunlight() * sun_through * (matte + glint);
 }
 
 // the sun met by chance: chance is how likely the last bounce took this direction, -1 when nothing asked for the sun yet
@@ -278,10 +321,26 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
    float sun_chance = -1.0;    // see sunMet()
    float brightest_sun = 0.0;  // see addSun()
 #endif
+#ifdef SCENE_HAS_WATER
+   bool below = underWater(ro);
+#endif
    for (int bounce = 0; bounce <= u_bounces; bounce++)
    {
       float t = pathMarch(ro, rd, t_min, t_max);
-      if (u_haze.a > 0.0)
+      bool in_air = true;
+#ifdef SCENE_HAS_WATER
+      float t_water = waterHit(ro, rd, t_min, (t < 0.0) ? 1.0e6 : t, below);
+      bool on_water = t_water >= 0.0;
+      t = on_water ? t_water : t;
+      if (below)
+      {
+         float way = (t < 0.0) ? 1.0e6 : t;
+         light += share * waterGlow(ro, rd, way);
+         share *= exp(-waterLoss() * way);
+         in_air = false;
+      }
+#endif
+      if (in_air && (u_haze.a > 0.0))
       {
 #ifdef SCENE_HAS_SKY
          float clear = (t < 0.0) ? 1.0 : exp(-t * u_haze.a);  // the sky brings its own haze
@@ -304,9 +363,25 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
       {
          path_detail = max(PATH_DETAIL_FRACTION * t, 0.0001);
       }
+#ifdef SCENE_HAS_WATER
+      bool bends = false;
+      vec3 n = on_water ? waterNormal(p.xy) : pathNormal(p);
+      surface_normal = n;
+      Surface surface;
+      if (on_water)
+      {
+         surface = waterSurface(p, bends);
+      }
+      else
+      {
+         surface = surfaceAt(p, n);
+         below = underWater(p + n * 6.0 * path_detail);
+      }
+#else
       vec3 n = pathNormal(p);
       surface_normal = n;
       Surface surface = surfaceAt(p, n);
+#endif
       // The last bounce already asked the lamps for their light. A lamp met by chance as well counts by how much better
       // chance finds it than asking (the power heuristic).
       float counted = 1.0;
@@ -332,6 +407,13 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
       vec3 mirrored = reflect(rd, facet);
       vec3 f0 = mix(vec3(0.04), surface.color, surface.metallic);
       vec3 coat = fresnelSchlick(max(dot(-rd, facet), 0.0), f0);
+#ifdef SCENE_HAS_WATER
+      if (bends)
+      {
+         f0 = vec3(0.02);
+         coat = vec3(waterMirror(max(dot(-rd, facet), 0.001), below));
+      }
+#endif
       float coat_chance = clamp(max(coat.r, max(coat.g, coat.b)), 0.05, 1.0);
       if (surface.metallic >= 0.999)
       {
@@ -381,6 +463,23 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
       {
          share *= (1.0 - coat) * (1.0 - surface.metallic) / (1.0 - coat_chance);
          share *= surface.color;
+#ifdef SCENE_HAS_WATER
+         if (bends)
+         {
+            rd = refract(rd, facet, below ? WATER_INDEX : (1.0 / WATER_INDEX));
+            if (rd == vec3(0.0))
+            {
+               break;
+            }
+            below = !below;
+            ro = p;
+            t_min = start;
+            t_max = 1.0e6;
+            bounce -= (panes < MAX_PANES) ? 1 : 0;
+            panes++;
+            continue;
+         }
+#endif
          if (random() < surface.transmission)
          {
             // thin glass: straight on through, tinted once for the whole pane, so walk to its far side
@@ -415,7 +514,8 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
                light += share * lampLight(ro, far_side, start);
 #ifdef SCENE_HAS_SKY
                vec3 to_light;
-               addSun(light, share * skySunlight() * sunFacing(ro, far_side, start, to_light) / PI_PATH, brightest_sun);
+               float squarely = sunFacing(ro, far_side, start, to_light);
+               addSun(light, share * skySunlight() * sun_through * squarely / PI_PATH, brightest_sun);
                sun_chance = 0.0;
                brightest_sun = SCATTERED_SUN;
 #endif

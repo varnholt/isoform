@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "core/sky.h"
+#include "core/water.h"
 
 /// \brief where a picture is taken from and through which lens.
 struct ShotCamera
@@ -51,7 +52,8 @@ struct PictureLook
    float haze_per_meter = 0.0f;  //!< how thick the air is; 0 for clear
    float shutter = 0.0f;         //!< seconds the shutter stays open, which blurs what the animation moves
    std::vector<LensFlare> flares;
-   Sky sky;  //!< also shown by the live view
+   Sky sky;      //!< also shown by the live view
+   Water water;  //!< also shown by the live view
 
    bool operator==(const PictureLook&) const = default;
 };

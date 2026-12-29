@@ -28,6 +28,8 @@ private:
    void drawLight(EditorContext& context, SceneObject& object);
    /// \brief the scene's sky, shown while nothing is selected.
    void drawSky(EditorContext& context);
+   /// \brief the scene's water, shown while nothing is selected.
+   void drawWater(EditorContext& context);
    void drawOperation(EditorContext& context, SceneObject& object);
    void drawModifierList(EditorContext& context, SceneObject& object);
    void drawStack(EditorContext& context, SceneObject& object);

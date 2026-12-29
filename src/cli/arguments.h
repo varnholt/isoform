@@ -87,6 +87,21 @@ struct SkyRequest
    void applyTo(Sky& sky) const;
 };
 
+/// \brief changes to a scene's water (isoform_cli water and render); values not given stay as they are.
+struct WaterRequest
+{
+   std::optional<bool> enabled;
+   std::optional<float> level;
+   std::vector<float> waves;  //!< height, length and, when given, direction in degrees
+   std::optional<glm::vec3> color;
+   std::optional<float> clear_depth;
+   std::optional<float> foam;
+   std::optional<float> splash;
+
+   /// \brief applies the request; any value given turns the water on unless the request turns it off.
+   void applyTo(Water& water) const;
+};
+
 struct Arguments
 {
    std::string command;
@@ -131,6 +146,7 @@ struct Arguments
    SurfaceMapRequest surface_map;  //!< surface-map only
    DecalRequest decal;             //!< decal only
    SkyRequest sky;                 //!< sky and render
+   WaterRequest water;             //!< water and render
    ShadertoyCamera camera;
    std::optional<float> time;           //!< render: the animation time to show
    int turntable_frames = 0;            //!< render: frames of one turn around the model instead of the views

@@ -66,6 +66,16 @@ vec3 renderRay(vec3 ro, vec3 rd, float pixel_angle)
    }
    float t_far = (t_floor > 0.0) ? min(t_floor, RAY_LENGTH) : RAY_LENGTH;
    float t = raymarch(ro, rd, 0.0, t_far);
+#ifdef SCENE_HAS_WATER
+   // the camera is taken to be above the water, which covers the floor
+   t_floor = -1.0;
+   float t_water = waterHit(ro, rd, 0.0, (t > 0.0) ? t : 1.0e6, false);
+   if (t_water > 0.0)
+   {
+      water_detail = t_water * pixel_angle / sqrt(max(abs(rd.z), 0.01));
+      return shadeWater(ro, rd, t_water, RAY_LENGTH, false);
+   }
+#endif
    if (t > 0.0)
    {
       vec3 p = ro + rd * t;

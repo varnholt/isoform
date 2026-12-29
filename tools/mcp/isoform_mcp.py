@@ -710,6 +710,46 @@ def set_sky(
 
 
 @server.tool()
+def set_water(
+    scene_path: str,
+    out_path: str = "",
+    enabled: bool = True,
+    level: float | None = None,
+    wave_height: float | None = None,
+    wave_length: float | None = None,
+    wave_turn: float | None = None,
+    color: str = "",
+    clear_depth: float | None = None,
+    foam: float | None = None,
+    splash: float | None = None,
+) -> dict:
+    """Fills a scene with water up to a level (sea, lake, puddles), changes the water it has, or turns it off.
+
+    The ground and whatever else lies below the level show through; the water is no object, so nothing is hidden or cut.
+    Values left out stay as they are; lengths are mm. level: height of the calm surface. wave_height: crests above the
+    level, at most 0.08 of wave_length. wave_turn: where the waves run in degrees, 0 towards +X, 90 towards +Y. color:
+    what something white looks like through clear_depth of water, as "#ff8800"; more clear_depth is clearer water. foam:
+    how far foam reaches from whatever the water touches. splash: how far things are wet above the waves. It looks best
+    with a sky (set_sky). Without out_path it changes the scene file. Returns the water's values.
+    """
+    arguments = ["water", scene_path, "--water", "on" if enabled else "off"]
+    arguments += ["--out", out_path] if out_path else []
+    if wave_height is not None or wave_length is not None or wave_turn is not None:
+        current = json.loads(Path(scene_path).read_text(encoding="utf-8")).get("picture", {}).get("water", {})
+        height = wave_height if wave_height is not None else current.get("wave_height", 20.0)
+        length = wave_length if wave_length is not None else current.get("wave_length", 1500.0)
+        turn = wave_turn if wave_turn is not None else current.get("wave_turn", 90.0)
+        arguments += ["--waves", f"{height},{length},{turn}"]
+    arguments += ["--water-level", str(level)] if level is not None else []
+    arguments += ["--water-color", color] if color else []
+    arguments += ["--clear-depth", str(clear_depth)] if clear_depth is not None else []
+    arguments += ["--foam", str(foam)] if foam is not None else []
+    arguments += ["--splash", str(splash)] if splash is not None else []
+    _, result = run_cli(*arguments)
+    return result
+
+
+@server.tool()
 def undo_scene(scene_path: str, steps: int = 1, list_only: bool = False) -> dict:
     """Takes back changes the tools made to a scene file. Every tool that overwrites a scene (sculpt_part, set_keys,
     set_surface_map, add_decal, edit_decal, add_shadowbox, auto_skeleton, add_curve_tube, repeat_along_curve) first

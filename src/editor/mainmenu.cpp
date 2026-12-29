@@ -320,6 +320,7 @@ std::optional<std::filesystem::path> MainMenu::draw(EditorContext& context, bool
       commandMenuItem(context, Command::MaximizeViewport, viewport_maximized);
       commandMenuItem(context, Command::ToggleGrid, context.settings.show_grid);
       commandMenuItem(context, Command::ToggleSky, document.scene().picture.sky.enabled);
+      commandMenuItem(context, Command::ToggleWater, document.scene().picture.water.enabled);
       commandMenuItem(context, Command::ToggleDraftShading, context.settings.draft_shading);
       commandMenuItem(context, Command::ToggleDraftWhileDragging, context.settings.draft_while_dragging);
       commandMenuItem(context, Command::ToggleMatcap, context.settings.matcap_display);

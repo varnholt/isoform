@@ -160,26 +160,30 @@ std::string SceneCodeBuilder::lightCode(const std::vector<CollectedLight>& light
    return code;
 }
 
+std::vector<std::string> SceneCodeBuilder::sceneVectors(const std::vector<glm::vec3>& values)
+{
+   std::vector<std::string> code;
+   for (const auto& value : values)
+   {
+      if (_binding != ParameterBinding::Live)
+      {
+         code.push_back(vec3Literal(value));
+         continue;
+      }
+      // counted from the first light, whose place P[1] holds
+      const auto first = "int(P[1]) + " + std::to_string(_parameters.size() - static_cast<std::size_t>(_parameters[1]));
+      code.push_back("vec3(P[" + first + "], P[" + first + " + 1], P[" + first + " + 2])");
+      _parameters.insert(_parameters.end(), {value.x, value.y, value.z});
+   }
+   return code;
+}
+
 std::string SceneCodeBuilder::skyCode(const Sky& sky)
 {
    const auto to_sun = sky::toSun(sky);
    const auto sunlight = sky::sunlight(sky);
    const glm::vec3 weather{sky.brightness, sky.haze, sky.clouds};
-   std::array<std::string, 3> values{vec3Literal(to_sun), vec3Literal(sunlight), vec3Literal(weather)};
-   if (_binding == ParameterBinding::Live)
-   {
-      // right behind the lights, which start at P[1]
-      const auto at = "int(P[1]) + SCENE_LIGHT_COUNT * " + std::to_string(light_float_stride);
-      for (std::size_t i = 0; i < values.size(); ++i)
-      {
-         const auto first = at + " + " + std::to_string(3 * i);
-         values[i] = "vec3(P[" + first + "], P[" + first + " + 1], P[" + first + " + 2])";
-      }
-      for (const auto& value : {to_sun, sunlight, weather})
-      {
-         _parameters.insert(_parameters.end(), {value.x, value.y, value.z});
-      }
-   }
+   const auto values = sceneVectors({to_sun, sunlight, weather});
    return "#define SCENE_HAS_SKY\n"
           "const int SCENE_SUN = 0;  // the sky's sun among the lights\n\n"
           "// the direction towards the sun\n"
@@ -193,6 +197,31 @@ std::string SceneCodeBuilder::skyCode(const Sky& sky)
           "// brightness, haze, clouds\n"
           "vec3 skyWeather()\n{\n   return " +
           values[2] + ";\n}\n\n" + embeddedText("shaders/sky.glsl") + "\n";
+}
+
+std::string SceneCodeBuilder::waterCode(const Water& water)
+{
+   const auto values = sceneVectors(
+      {{water.level, 0.0f, 0.0f},
+       {water.wave_height, water.wave_length, glm::radians(water.wave_turn_degrees)},
+       water.color,
+       {water.clear_depth, water.foam, water.splash}}
+   );
+   return "#define SCENE_HAS_WATER\n\n"
+          "// height of the calm surface, mm\n"
+          "float waterLevel()\n{\n   return " +
+          values[0] +
+          ".x;\n}\n\n"
+          "// height and length of the waves in mm, and where they run\n"
+          "vec3 waterWaves()\n{\n   return " +
+          values[1] +
+          ";\n}\n\n"
+          "vec3 waterColor()\n{\n   return " +
+          values[2] +
+          ";\n}\n\n"
+          "// how clear it is, how far foam reaches and how far things are wet above the waves, mm\n"
+          "vec3 waterReach()\n{\n   return " +
+          values[3] + ";\n}\n\n" + embeddedText("shaders/water.glsl") + "\n";
 }
 
 std::string SceneCodeBuilder::animateLightsCode(const std::vector<CollectedLight>& lights)

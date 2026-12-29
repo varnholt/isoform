@@ -143,6 +143,7 @@ Snapshot::Snapshot()
       {"matcap", Command::ToggleMatcap},
       {"cost", Command::ToggleCostView},
       {"sky", Command::ToggleSky},
+      {"water", Command::ToggleWater},
       {"checker", Command::ToggleSurfaceCheck},
       {"print_checks", Command::TogglePrintChecks},
    };

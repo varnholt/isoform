@@ -75,6 +75,12 @@ glints on water and metal. From the command line:
 
     isoform_cli sky scene.isoform --sun 225,30 --clouds 0.4
 
+**Water.** Below the sky's settings (or View > Water), a scene can be filled with water up to a level. The ground shows
+through and sinks into the water's colour with depth, foam gathers where the water meets things, and whatever stands near
+the waterline is wet:
+
+    isoform_cli water scene.isoform --water-level 0 --waves 20,1500 --clear-depth 3000
+
 `--turntable 60` draws one turn around the model in 60 pictures, ready for ffmpeg.
 
 ## The editor

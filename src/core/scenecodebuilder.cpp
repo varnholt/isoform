@@ -387,6 +387,10 @@ GeneratedScene SceneCodeBuilder::build(const Scene& scene)
    {
       light_code += skyCode(scene.picture.sky);  // its values go right behind those of the lights
    }
+   if (scene.picture.water.enabled)
+   {
+      light_code += waterCode(scene.picture.water);  // and these behind the sky's
+   }
    std::string code;
    if (_binding == ParameterBinding::Live)
    {

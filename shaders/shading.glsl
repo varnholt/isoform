@@ -426,6 +426,9 @@ vec3 lightModel(vec3 p, vec3 n, vec3 rd, Surface s, bool draft, float hit_tolera
    vec3 f0 = mix(vec3(0.04), s.color, s.metallic);
    vec3 albedo = s.color * (1.0 - s.metallic) * (1.0 - s.transmission);
    float ao = draft ? 1.0 : ambientOcclusion(p, geometricNormal(n));
+#ifdef SCENE_HAS_WATER
+   bool submerged = !draft && underWater(p);
+#endif
 
    vec3 color = vec3(0.0);
    if (SCENE_LIGHT_COUNT == 0)
@@ -456,6 +459,18 @@ vec3 lightModel(vec3 p, vec3 n, vec3 rd, Surface s, bool draft, float hit_tolera
          {
             continue;
          }
+         vec3 through = vec3(1.0);
+#ifdef SCENE_HAS_WATER
+         if (submerged)
+         {
+            vec3 in_air = to_light;
+#ifdef SCENE_HAS_SKY
+            through = (i == SCENE_SUN) ? waterSun(p, in_air, to_light) : waterDimming(p, in_air, light.range);
+#else
+            through = waterDimming(p, in_air, light.range);
+#endif
+         }
+#endif
          float ndl = dot(n, to_light);
          if (ndl <= 0.0)
          {
@@ -470,9 +485,16 @@ vec3 lightModel(vec3 p, vec3 n, vec3 rd, Surface s, bool draft, float hit_tolera
             shadow = softShadow(p + geometricNormal(n) * 0.01, to_light, shadowStart(hit_tolerance), far, shadowSharpness(light, distance));
          }
          shadow *= reliefTerminator(to_light);
-         color += brdfLight(n, v, to_light, f0, albedo, roughness, ndv, ndl) * light.color * light.intensity * attenuation * shadow;
+         color += brdfLight(n, v, to_light, f0, albedo, roughness, ndv, ndl) * light.color * light.intensity * attenuation * shadow * through;
       }
    }
+#ifdef SCENE_HAS_WATER
+   if (submerged)
+   {
+      // no glossy film under water; daylight fades on its way down
+      return color + albedo * waterSkylight() * ao * exp(-waterLoss() * max(waterLevel() - p.z, 0.0)) + s.emission;
+   }
+#endif
    // environment: diffuse irradiance from the dome and a blurred studio reflection for the specular part
 #ifdef SCENE_HAS_SKY
    color += albedo * skyAmbient(n) * ao;
@@ -492,6 +514,9 @@ vec3 lightModel(vec3 p, vec3 n, vec3 rd, Surface s, bool draft, float hit_tolera
 
 vec3 shadeSurface(vec3 p, vec3 n, vec3 rd, Surface s, float hit_tolerance)
 {
+#ifdef SCENE_HAS_WATER
+   wetten(s, p);
+#endif
    return lightModel(p, n, rd, s, false, hit_tolerance);
 }
 
@@ -559,6 +584,87 @@ vec3 shadeHit(vec3 ro, vec3 rd, float t, float t_max, vec3 n, Surface s, out vec
    }
    return color;
 }
+
+#ifdef SCENE_HAS_WATER
+// what comes from outside the scene along rd
+vec3 lightFromOutside(vec3 rd)
+{
+#ifdef SCENE_HAS_SKY
+   return skyLight(rd);
+#else
+   return studioEnvironment(rd, 0.0) * ambientLight();
+#endif
+}
+
+// quick look at the water in front of a colour the straight ray found behind it, dist mm further on
+vec3 tintByWater(vec3 color, vec3 ro, vec3 rd, float t_water, float dist)
+{
+   vec3 p = ro + rd * t_water;
+   vec3 n = waterNormal(p.xy);
+   vec3 mirrored = reflect(rd, n);
+   mirrored.z = abs(mirrored.z);
+   vec3 seen = color * exp(-waterLoss() * dist) + waterGlow(p, rd, dist);
+   return mix(seen, lightFromOutside(mirrored), waterMirror(max(dot(-rd, n), 0.01), false));
+}
+
+// the water's surface at t_water: the scene or the sky in its mirror, what lies behind it, the sun's glitter and foam
+vec3 shadeWater(vec3 ro, vec3 rd, float t_water, float t_max, bool below)
+{
+   vec3 p = ro + rd * t_water;
+   vec3 n = waterNormal(p.xy) * (below ? -1.0 : 1.0);
+   float facing = dot(-rd, n);
+   if (facing < 0.02)
+   {
+      n = normalize(n - rd * (0.02 - facing));
+      facing = 0.02;
+   }
+   float mirror = waterMirror(facing, below);
+   vec3 color = vec3(0.0);
+   // one loop for both ways, so the compiler puts the scene in only once
+   for (int way = SHADING_ZERO; way < 2; way++)
+   {
+      bool reflected = way == 0;
+      vec3 dir = reflected ? reflect(rd, n) : refract(rd, n, below ? WATER_INDEX : (1.0 / WATER_INDEX));
+      float share = reflected ? mirror : (1.0 - mirror);
+      if ((share <= 0.004) || (dir == vec3(0.0)))
+      {
+         continue;
+      }
+      bool in_water = reflected == below;
+      if (in_water == (dir.z > 0.0))
+      {
+         dir = normalize(vec3(dir.xy, in_water ? -0.004 : 0.004));  // steep waves: not back through the surface
+      }
+      float t = raymarch(p, dir, 0.05, t_max);
+      vec3 seen = in_water ? vec3(0.0) : lightFromOutside(dir);
+      if (t > 0.0)
+      {
+         vec3 q = p + dir * t;
+         vec3 normal = sceneNormal(q, t + t_water);
+         surface_normal = normal;
+         Surface s = mapSurface(q);
+         s.transmission = 0.0;
+         seen = shadeSurface(q, bumpedNormal(normal, dir), dir, s, hitTolerance(t + t_water));
+      }
+      if (in_water)
+      {
+         float dist = (t > 0.0) ? t : 1.0e6;
+         seen = seen * exp(-waterLoss() * dist) + waterGlow(p, dir, dist);
+      }
+      color += share * seen;
+   }
+   if (!below)
+   {
+#ifdef SCENE_HAS_SKY
+      vec3 half_way = normalize(skyToSun() - rd);
+      float glitter = ggxDistribution(max(dot(n, half_way), 0.0), 0.012) * waterMirror(max(dot(-rd, half_way), 0.01), false) / (4.0 * facing);
+      color += min(skySunlight() * glitter * step(0.0, dot(n, skyToSun())), vec3(20.0));
+#endif
+      color = mix(color, 0.88 * waterDaylight(), waterFoam(p));
+   }
+   return color;
+}
+#endif
 
 vec3 toDisplay(vec3 linear)
 {

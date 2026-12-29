@@ -180,6 +180,11 @@ private:
    std::string lightCode(const std::vector<CollectedLight>& lights);
    /// \brief GLSL for the scene's sky: its values and shaders/sky.glsl; in Live mode the values sit in the parameters.
    std::string skyCode(const Sky& sky);
+   /// \brief GLSL for the scene's water: its values and shaders/water.glsl; in Live mode the values sit in the parameters.
+   std::string waterCode(const Water& water);
+   /// \brief returns GLSL for vectors that belong to the scene as a whole: literals, or in Live mode their place in the
+   /// parameters, right behind the lights and what was asked for before.
+   std::vector<std::string> sceneVectors(const std::vector<glm::vec3>& values);
    /// \brief the functions that find points on glowing shapes (see NodeType::has_lamp); empty without such shapes.
    std::string lampCode(const SceneObject& root);
 

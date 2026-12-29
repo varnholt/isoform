@@ -4,6 +4,10 @@
 
 ### Features
 
+- Water for outdoor scenes: fills the scene up to a level, with waves, a colour
+  that deepens with distance, bent light, foam round whatever it touches and wet
+  surfaces near the waterline. In the Modify panel while nothing is selected,
+  `isoform_cli water` and the `set_water` agent tool. Off by default.
 - Path traced pictures let light glow through thin, rough see-through surfaces
   such as shell, paper, leaves or milk glass (new Thin Shell material). Clear
   glass with a roughness up to 0.35 looks as before.
