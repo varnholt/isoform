@@ -216,17 +216,19 @@
      },
      "shape": {
       "enabled": true,
-      "type": "cylinder",
+      "type": "insert_hole",
       "values": {
-       "radius": 2.15,
-       "height": 12
+       "above": 2,
+       "extra": 2,
+       "size": 2,
+       "wider": 0.0
       }
      },
      "transform": {
       "position": [
        0,
        0,
-       34
+       42
       ],
       "rotation_degrees": [
        0,
