@@ -19,8 +19,28 @@ std::expected<PolygonMesh, std::string> revolveMesh(const SceneObject& object, i
 // Spins outlines given in (distance from the z axis, height) round the z axis, `segments` quads round (a multiple of
 // eight): chains run from the axis out and back to it and close their ends with a quad grid; loops stay clear of the
 // axis and close on themselves. Points closer to their neighbours' line than the rings' own chord error add no ring.
-std::expected<PolygonMesh, std::string>
-revolveOutline(const std::vector<std::vector<glm::vec2>>& chains, const std::vector<std::vector<glm::vec2>>& loops, int segments);
+// A round hole drilled parallel to the z axis through a flat face of a turned outline (a bolt hole through a flange) or
+// into it (a pocket): its middle, radius and the heights it spans.
+struct DrilledHole
+{
+   glm::vec2 centre{0.f};
+   float radius = 0;
+   float low = 0, high = 0;
+};
+
+// The smallest multiple of eight from `segments` to 512 that puts a ring corner at the angle of every hole, so each
+// hole can sit in the middle of a block of quads; nothing when there is none.
+std::optional<int> segmentsForHoles(const std::vector<DrilledHole>& holes, int segments);
+
+// `holes` are cut into the flat faces they pass: each gets rings round its middle and a block of quads around it whose
+// inner corners are replaced by a ring of quads round the hole, joined by a quad wall to the other face or to the
+// pocket's floor. Fails when a hole does not sit cleanly inside a flat face, so the caller can mesh the part otherwise.
+std::expected<PolygonMesh, std::string> revolveOutline(
+   const std::vector<std::vector<glm::vec2>>& chains,
+   const std::vector<std::vector<glm::vec2>>& loops,
+   int segments,
+   const std::vector<DrilledHole>& holes = {}
+);
 
 // Local-space geometry shared by profile export and the viewport.
 std::expected<PolygonMesh, std::string> profileMesh(const SceneObject& part, int segments = 32);

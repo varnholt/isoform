@@ -42,6 +42,20 @@ public:
    };
    Outline outline(glm::vec2 low, glm::vec2 high, float cell) const;
 
+   /// \brief A round hole drilled parallel to the axis (a bolt hole through a flange, a pocket in a hub), in the
+   /// lead's space: its middle, radius and the heights it spans. Such holes are part of `distanceAt` but not of the
+   /// outline, so the rings can have them cut in afterwards.
+   struct Hole
+   {
+      glm::vec2 centre{0.f};
+      float radius = 0;
+      float low = 0, high = 0;
+   };
+   const std::vector<Hole>& holes() const
+   {
+      return _holes;
+   }
+
 private:
    struct Member
    {
@@ -51,10 +65,33 @@ private:
       std::vector<Member> children;         //!< a group's members, combined in order
    };
 
+   /// \brief Cylinders cut parallel to the axis, possibly repeated round it by the group's radial symmetry or
+   /// circular array: they are measured in 3D.
+   struct Drill
+   {
+      const SceneObject* group = nullptr;  //!< the cut object: a group, or the cylinder itself
+      glm::mat4 from_lead{1.f};            //!< the lead's space to the group's space
+      const NodeInstance* repeat = nullptr;  //!< the group's radial symmetry or circular array, if any
+      struct Cylinder
+      {
+         const SceneObject* shape = nullptr;
+         glm::mat4 from_group{1.f};
+         float scale = 1.f;
+      };
+      std::vector<Cylinder> cylinders;
+   };
+   static std::optional<Drill> drillOf(const Scene& scene, const SceneObject& object, const glm::mat4& lead_world, float size);
+   float drillDistance(const Drill& drill, glm::vec3 lead_point) const;
+   /// \brief true when the body (without its holes) reaches into the round column of a hole: a hole that misses
+   /// the body leaves nothing to cut.
+   bool touches(float centre, float radius, float low, float high) const;
+
    float memberDistance(const Member& member, glm::vec2 radius_height) const;
    float combined(const std::vector<Member>& members, glm::vec2 radius_height) const;
 
    glm::mat4 _world{1.f};
    glm::mat4 _to_lead{1.f};
    std::vector<Member> _members;
+   std::vector<Drill> _drills;
+   std::vector<Hole> _holes;
 };

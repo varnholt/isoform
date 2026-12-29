@@ -658,8 +658,25 @@ std::optional<TurnedRings> turnedRings(
    // by a quarter of what its surface may: about 32 sides for a car tyre at a 1 % tolerance.
    const float radius = widest * scale;
    const float rim = std::max(share / 4 * 2 * radius, least_rim);
-   const int segments = (fixed_segments > 0) ? fixed_segments : segmentsForSize(radius, chordFor(radius, rim));
-   auto mesh = inWorld(scene, *scene.find(objects.front()), revolveOutline(outline.chains, outline.loops, segments));
+   int segments = (fixed_segments > 0) ? fixed_segments : segmentsForSize(radius, chordFor(radius, rim));
+   // Holes drilled along the axis (bolt holes) are cut into the flat faces; the rings need a corner at each hole.
+   std::vector<DrilledHole> holes;
+   for (const auto& hole : body->holes())
+   {
+      holes.push_back({hole.centre, hole.radius, hole.low, hole.high});
+   }
+   if (!holes.empty())
+   {
+      const auto fitting = segmentsForHoles(holes, segments);
+      if (!fitting || ((fixed_segments > 0) && (*fitting != fixed_segments)))
+      {
+         return std::nullopt;
+      }
+      segments = *fitting;
+   }
+   auto turned = revolveOutline(outline.chains, outline.loops, segments, holes);
+   if (std::getenv("ISOFORM_ADAPTIVE_LOG") && !turned) std::fprintf(stderr, "TURNED %s holes %zu: %s\n", piece.name.c_str(), holes.size(), turned.error().c_str());
+   auto mesh = inWorld(scene, *scene.find(objects.front()), std::move(turned));
    if (!mesh)
    {
       return std::nullopt;
@@ -675,7 +692,17 @@ std::optional<TurnedRings> turnedRings(
       middles.push_back(sum / static_cast<float>(face.cornerCount()));
    }
    const bool close = nearSampledSurface(piece.grid, mesh->positions, limit) && nearSampledSurface(piece.grid, middles, limit);
-   if (std::getenv("ISOFORM_ADAPTIVE_LOG")) std::fprintf(stderr, "TURNED %s skipped %d chains %zu loops %zu segments %d faces %zu close %d\n", piece.name.c_str(), skipped, outline.chains.size(), outline.loops.size(), segments, mesh->faces.size(), close ? 1 : 0);
+   if (std::getenv("ISOFORM_ADAPTIVE_LOG") && !close)
+   {
+      for (const auto* points : {&mesh->positions, &middles})
+         for (const auto p : *points)
+            if (const auto sample = sampleGrid(piece.grid, p); !sample || (std::abs(sample->value) > limit))
+            {
+               std::fprintf(stderr, "FAR (%g %g %g) %g limit %g\n", p.x, p.y, p.z, sample ? sample->value : -1.f, limit);
+               break;
+            }
+   }
+   if (std::getenv("ISOFORM_ADAPTIVE_LOG")) std::fprintf(stderr, "TURNED %s holes %zu skipped %d chains %zu loops %zu segments %d faces %zu close %d\n", piece.name.c_str(), holes.size(), skipped, outline.chains.size(), outline.loops.size(), segments, mesh->faces.size(), close ? 1 : 0);
    if (!close)
    {
       return std::nullopt;

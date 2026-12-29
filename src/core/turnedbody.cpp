@@ -5,7 +5,10 @@
 #include <glm/geometric.hpp>
 #include <glm/mat2x2.hpp>
 #include <glm/matrix.hpp>
+#include <glm/trigonometric.hpp>
+#include <limits>
 #include <map>
+#include <numbers>
 #include <set>
 #include <string_view>
 
@@ -165,7 +168,197 @@ bool knownOperation(const NodeInstance& operation)
 {
    return combine(operation, 0.f, 0.f).has_value();
 }
+
+/// \brief the one enabled modifier of a group that repeats its shapes round its z axis (radial symmetry, circular
+/// array); nothing when it has none. `other` is set when it has any other enabled modifier.
+const NodeInstance* repeatOf(const SceneObject& object, bool& other)
+{
+   const NodeInstance* repeat = nullptr;
+   other = false;
+   for (const auto& modifier : object.modifiers)
+   {
+      if (!modifier.enabled)
+      {
+         continue;
+      }
+      if (!repeat && ((modifier.type_id == "radial_symmetry") || (modifier.type_id == "array_circular")))
+      {
+         repeat = &modifier;
+         continue;
+      }
+      other = true;
+   }
+   return repeat;
+}
+
+/// \brief folds a point of the group's space into the space of the shapes it repeats, as the modifier's shader does.
+glm::vec3 unrepeated(const NodeInstance& repeat, glm::vec3 p)
+{
+   const float sector = 2 * std::numbers::pi_v<float> / std::max(std::floor(valueOf(repeat, 0) + 0.5f), 1.f);
+   const float r = glm::length(glm::vec2(p));
+   float a = std::atan2(p.y, p.x);
+   if (repeat.type_id == "radial_symmetry")
+   {
+      a -= glm::radians(valueOf(repeat, 1));
+      const float shifted = a + 0.5f * sector;
+      a = std::abs(shifted - sector * std::floor(shifted / sector) - 0.5f * sector);
+      return {r * std::cos(a), r * std::sin(a), p.z};
+   }
+   a -= sector * std::floor(a / sector + 0.5f);
+   return {r * std::cos(a) - valueOf(repeat, 1), r * std::sin(a), p.z};
+}
+
+/// \brief the middles, in the group's space, of the copies a repeat makes of a round shape of radius `radius` whose
+/// middle is at `centre` in the shapes' space; nothing when a copy would be clipped by the repeat's sector.
+std::optional<std::vector<glm::vec2>> repeatedCentres(const NodeInstance* repeat, glm::vec2 centre, float radius)
+{
+   if (!repeat)
+   {
+      return std::vector<glm::vec2>{centre};
+   }
+   const int count = std::max(static_cast<int>(std::floor(valueOf(*repeat, 0) + 0.5f)), 1);
+   const float sector = 2 * std::numbers::pi_v<float> / static_cast<float>(count);
+   std::vector<float> angles;
+   float distance = 0;
+   if (repeat->type_id == "radial_symmetry")
+   {
+      // the shapes' space is the half sector from angle 0 to sector / 2; a shape on either edge is mirrored onto itself
+      distance = glm::length(centre);
+      const float angle = std::atan2(centre.y, centre.x);
+      const float slack = 1e-4f;
+      const bool on_first = std::abs(angle) < slack, on_last = std::abs(angle - 0.5f * sector) < slack;
+      const float clearance = distance * std::sin(on_first || on_last ? 0.5f * sector : std::min(angle, 0.5f * sector - angle));
+      if ((angle < -slack) || (angle > 0.5f * sector + slack) || (clearance < radius))
+      {
+         return std::nullopt;
+      }
+      const float rotation = glm::radians(valueOf(*repeat, 1));
+      for (int j = 0; j < count; ++j)
+      {
+         angles.push_back(rotation + j * sector + angle);
+         if (!on_first && !on_last)
+         {
+            angles.push_back(rotation + j * sector - angle);
+         }
+      }
+   }
+   else
+   {
+      const glm::vec2 shifted = centre + glm::vec2(valueOf(*repeat, 1), 0.f);
+      distance = glm::length(shifted);
+      const float angle = std::atan2(shifted.y, shifted.x);
+      if (distance * std::sin(0.5f * sector - std::abs(angle)) < radius)
+      {
+         return std::nullopt;
+      }
+      for (int j = 0; j < count; ++j)
+      {
+         angles.push_back(angle + j * sector);
+      }
+   }
+   std::vector<glm::vec2> centres;
+   for (const float angle : angles)
+   {
+      centres.emplace_back(distance * std::cos(angle), distance * std::sin(angle));
+   }
+   return centres;
+}
 }  // namespace
+
+std::optional<TurnedBody::Drill> TurnedBody::drillOf(const Scene& scene, const SceneObject& object, const glm::mat4& lead_world, float size)
+{
+   if (object.operation.type_id != "subtract")
+   {
+      return std::nullopt;
+   }
+   // A cylinder whose axis runs along the lead's axis, in the space `from` maps the lead's space to.
+   const auto cylinder = [&](const SceneObject& shape, const glm::mat4& group_world) -> std::optional<Drill::Cylinder>
+   {
+      if ((shape.kind != SceneObject::Kind::Shape) || hasEnabledModifier(shape) || (shape.shape.type_id != "cylinder"))
+      {
+         return std::nullopt;
+      }
+      const glm::mat4 world = scene.worldMatrix(shape.id);
+      const auto scale = uniformScale(world);
+      const glm::mat4 from_group = glm::inverse(world) * group_world;
+      const glm::vec3 axis = glm::normalize(glm::vec3(from_group[2]));
+      if (!scale || (std::abs(axis.x) > 1e-4f) || (std::abs(axis.y) > 1e-4f))
+      {
+         return std::nullopt;
+      }
+      return Drill::Cylinder{&shape, from_group, *scale};
+   };
+   Drill drill{&object};
+   if (object.kind == SceneObject::Kind::Shape)
+   {
+      auto found = cylinder(object, lead_world);
+      if (!found)
+      {
+         return std::nullopt;
+      }
+      drill.cylinders.push_back(*found);
+      return drill;
+   }
+   bool other = false;
+   drill.repeat = repeatOf(object, other);
+   const glm::mat4 group_world = scene.worldMatrix(object.id);
+   drill.from_lead = glm::inverse(group_world) * lead_world;
+   if (other || (object.kind != SceneObject::Kind::Group) || (drill.repeat && !sameAxis(drill.from_lead, size)))
+   {
+      return std::nullopt;
+   }
+   for (const auto& child : object.children)
+   {
+      if (!child.visible || !hasVisibleGeometry(child))
+      {
+         continue;
+      }
+      auto found = (child.operation.type_id == "union") ? cylinder(child, group_world) : std::nullopt;
+      if (!found)
+      {
+         return std::nullopt;
+      }
+      drill.cylinders.push_back(*found);
+   }
+   if (drill.cylinders.empty())
+   {
+      return std::nullopt;
+   }
+   return drill;
+}
+
+bool TurnedBody::touches(float centre, float radius, float low, float high) const
+{
+   constexpr int steps = 24;
+   for (int i = 0; i <= steps; ++i)
+   {
+      const float x = std::max(centre - radius + 2 * radius * static_cast<float>(i) / steps, 0.f);
+      for (int j = 0; j <= steps; ++j)
+      {
+         if (distance({x, std::lerp(low, high, static_cast<float>(j) / steps)}) < 0)
+         {
+            return true;
+         }
+      }
+   }
+   return false;
+}
+
+float TurnedBody::drillDistance(const Drill& drill, glm::vec3 lead_point) const
+{
+   glm::vec3 p(drill.from_lead * glm::vec4(lead_point, 1.f));
+   if (drill.repeat)
+   {
+      p = unrepeated(*drill.repeat, p);
+   }
+   float distance = std::numeric_limits<float>::max();
+   for (const auto& cylinder : drill.cylinders)
+   {
+      const glm::vec3 local(cylinder.from_group * glm::vec4(p, 1.f));
+      distance = std::min(distance, *turnedPrimitive(cylinder.shape->shape, {glm::length(glm::vec2(local)), local.z}) * cylinder.scale);
+   }
+   return distance;
+}
 
 std::optional<TurnedBody> TurnedBody::of(const Scene& scene, const std::vector<int>& objects, int& skipped)
 {
@@ -242,10 +435,58 @@ std::optional<TurnedBody> TurnedBody::of(const Scene& scene, const std::vector<i
          {
             return std::nullopt;
          }
-         ++skipped;
+         if (auto drill = drillOf(scene, *object, body._world, size))
+         {
+            body._drills.push_back(std::move(*drill));
+         }
+         else
+         {
+            ++skipped;
+         }
          continue;
       }
+      if (!body._drills.empty())
+      {
+         // a shape combined after a hole changes what the hole cuts: leave the holes out
+         skipped += static_cast<int>(body._drills.size());
+         body._drills.clear();
+      }
       body._members.push_back(std::move(*found));
+   }
+
+   // The holes in the lead's space, every copy on its own.
+   const float lead_scale = *uniformScale(body._world);
+   for (const auto& drill : body._drills)
+   {
+      const glm::mat4 to_lead = glm::inverse(drill.from_lead);
+      for (const auto& cylinder : drill.cylinders)
+      {
+         const glm::mat4 to_group = glm::inverse(cylinder.from_group);
+         const float height = valueOf(cylinder.shape->shape, 1);
+         const glm::vec3 bottom(to_group * glm::vec4(0.f, 0.f, 0.f, 1.f)), top(to_group * glm::vec4(0.f, 0.f, height, 1.f));
+         const float group_radius = valueOf(cylinder.shape->shape, 0) * glm::length(glm::vec3(to_group[0]));
+         const auto centres = repeatedCentres(drill.repeat, glm::vec2(bottom), group_radius);
+         if (!centres)
+         {
+            // a copy clipped by its sector: leave the holes out
+            skipped += static_cast<int>(body._drills.size());
+            body._holes.clear();
+            body._drills.clear();
+            return body;
+         }
+         for (const auto centre : *centres)
+         {
+            const glm::vec3 low(to_lead * glm::vec4(centre, bottom.z, 1.f)), high(to_lead * glm::vec4(centre, top.z, 1.f));
+            const float radius = valueOf(cylinder.shape->shape, 0) * cylinder.scale / lead_scale;
+            if (!body.touches(glm::length(glm::vec2(low)), radius, std::min(low.z, high.z), std::max(low.z, high.z)))
+            {
+               continue;  // a hole beside the part (bolt pockets of the hub next to the rim) cuts nothing of it
+            }
+            body._holes.push_back(
+               {glm::vec2(low), valueOf(cylinder.shape->shape, 0) * cylinder.scale / lead_scale, std::min(low.z, high.z), std::max(low.z, high.z)}
+            );
+         }
+      }
    }
    return body;
 }
@@ -278,7 +519,12 @@ float TurnedBody::distance(glm::vec2 radius_height) const
 float TurnedBody::distanceAt(glm::vec3 world) const
 {
    const glm::vec3 local(_to_lead * glm::vec4(world, 1.f));
-   return distance({glm::length(glm::vec2(local)), local.z});
+   float result = distance({glm::length(glm::vec2(local)), local.z});
+   for (const auto& drill : _drills)
+   {
+      result = std::max(result, -drillDistance(drill, local));
+   }
+   return result;
 }
 
 TurnedBody::Outline TurnedBody::outline(glm::vec2 low, glm::vec2 high, float cell) const

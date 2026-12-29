@@ -4,6 +4,7 @@
 #include <fstream>
 #include <glm/glm.hpp>
 #include <iomanip>
+#include <limits>
 #include <map>
 #include <numbers>
 #include <optional>
@@ -679,8 +680,401 @@ std::vector<Point> keptLoopPoints(const std::vector<Point>& loop, float toleranc
 }
 }  // namespace
 
-std::expected<PolygonMesh, std::string>
-revolveOutline(const std::vector<std::vector<glm::vec2>>& chains, const std::vector<std::vector<glm::vec2>>& loops, int segments)
+namespace
+{
+/// \brief the angle from `from` to `to`, between minus and plus half a turn.
+float angleBetween(float from, float to)
+{
+   return std::remainder(to - from, tau);
+}
+
+/// \brief true when every edge of the mesh is used once each way: closed, and all faces wound alike.
+bool woundAlike(const PolygonMesh& mesh)
+{
+   std::map<std::pair<uint32_t, uint32_t>, int> edges;
+   for (const auto& face : mesh.faces)
+   {
+      const int n = face.cornerCount();
+      for (int k = 0; k < n; ++k)
+      {
+         if (++edges[{face.corners[k], face.corners[(k + 1) % n]}] > 1)
+         {
+            return false;
+         }
+      }
+   }
+   return std::ranges::all_of(edges, [&](const auto& edge) { return edges.contains({edge.first.second, edge.first.first}); });
+}
+
+/// \brief drops the points no face uses.
+void dropUnused(PolygonMesh& mesh)
+{
+   std::vector<uint32_t> renumbered(mesh.positions.size(), std::numeric_limits<uint32_t>::max());
+   std::vector<glm::vec3> kept;
+   for (auto& face : mesh.faces)
+   {
+      const int count = face.cornerCount();  // before renumbering, which may make corners look repeated
+      for (int k = 0; k < count; ++k)
+      {
+         auto& corner = face.corners[k];
+         if (renumbered[corner] == std::numeric_limits<uint32_t>::max())
+         {
+            renumbered[corner] = static_cast<uint32_t>(kept.size());
+            kept.push_back(mesh.positions[corner]);
+         }
+         corner = renumbered[corner];
+      }
+      for (int k = count; k < static_cast<int>(face.corners.size()); ++k)
+      {
+         face.corners[k] = face.corners[count - 1];
+      }
+   }
+   mesh.positions = std::move(kept);
+}
+
+/// \brief how far, as a share of the part's size, the ends of a stretch of the traced outline may lie apart in height
+/// for the stretch to count as a flat face: about the step the outline was traced at.
+constexpr float flatness = 2.5e-3f;
+
+/// \brief Where a hole meets the turned outline: the rings it needs on each flat face it passes.
+struct HolePlan
+{
+   DrilledHole hole;
+   float distance = 0;    //!< of the middle from the axis
+   float angle = 0;       //!< of the middle round the axis
+   int steps = 1;         //!< segments from the middle to each side of its block
+   float half_width = 0;  //!< of its block from the axis outwards
+   std::vector<float> heights;  //!< of the flat faces it passes
+};
+
+/// \brief plans the holes on the flat stretches of the outlines (each a path of points, closed when `closed`); fails
+/// when a hole cannot sit in a block of quads clearly larger than itself inside one flat face.
+std::expected<std::vector<HolePlan>, std::string>
+planHoles(const std::vector<DrilledHole>& holes, const std::vector<std::vector<Point>*>& paths, int segments, float size)
+{
+   const float slack = 1e-4f * size;
+   const float flat = flatness * size;
+   const float step = tau / static_cast<float>(segments);
+   std::vector<HolePlan> plans;
+   for (const auto& hole : holes)
+   {
+      HolePlan plan{hole, glm::length(hole.centre), std::atan2(hole.centre.y, hole.centre.x)};
+      while (plan.distance * std::sin(plan.steps * step) < 1.5f * hole.radius)
+      {
+         if (4 * ++plan.steps > segments)
+         {
+            return std::unexpected("A hole is too wide for the rings");
+         }
+      }
+      // as wide out from the axis as round it, so the quads round the hole are square, but clear of the face's edges
+      plan.half_width = plan.distance * std::sin(plan.steps * step);
+      for (const auto* path : paths)
+      {
+         for (size_t i = 0; i + 1 < path->size(); ++i)
+         {
+            const Point a = (*path)[i], b = (*path)[i + 1];
+            if ((std::abs(a.y - b.y) > flat) || (a.y < hole.low - flat) || (a.y > hole.high + flat) ||
+                (plan.distance <= std::min(a.x, b.x)) || (plan.distance >= std::max(a.x, b.x)))
+            {
+               continue;
+            }
+            plan.heights.push_back(a.y);
+            plan.half_width = std::min(plan.half_width, 0.8f * std::min(plan.distance - std::min(a.x, b.x), std::max(a.x, b.x) - plan.distance));
+         }
+      }
+      if ((plan.heights.empty()) || (plan.heights.size() > 2))
+      {
+         return std::unexpected("A hole does not pass through flat faces of the outline");
+      }
+      plans.push_back(plan);
+   }
+   // holes at other distances from the axis keep their blocks apart; the ring halfway between them is shared
+   for (auto& plan : plans)
+   {
+      for (const auto& other : plans)
+      {
+         const float gap = std::abs(other.distance - plan.distance);
+         if (gap > slack)
+         {
+            plan.half_width = std::min(plan.half_width, 0.5f * gap);
+         }
+      }
+      if (plan.half_width < 1.5f * plan.hole.radius)
+      {
+         return std::unexpected("A hole is too close to an edge or another hole");
+      }
+   }
+   return plans;
+}
+
+/// \brief adds the rings of the hole blocks to the flat stretches of a path they cross.
+void addHoleRings(std::vector<Point>& path, const std::vector<HolePlan>& plans, bool closed, float size)
+{
+   const float slack = 1e-4f * size;
+   const float flat = flatness * size;
+   std::vector<Point> result;
+   const size_t n = path.size();
+   for (size_t i = 0; i < n; ++i)
+   {
+      result.push_back(path[i]);
+      if (!closed && (i + 1 == n))
+      {
+         break;
+      }
+      const Point a = path[i], b = path[(i + 1) % n];
+      if (std::abs(a.y - b.y) > flat)
+      {
+         continue;
+      }
+      std::vector<float> radii;
+      for (const auto& plan : plans)
+      {
+         if (std::ranges::none_of(plan.heights, [&](float height) { return std::abs(height - a.y) <= slack; }) ||
+             (plan.distance <= std::min(a.x, b.x)) || (plan.distance >= std::max(a.x, b.x)))
+         {
+            continue;
+         }
+         for (int k = -plan.steps; k <= plan.steps; ++k)
+         {
+            radii.push_back(plan.distance + plan.half_width * static_cast<float>(k) / static_cast<float>(plan.steps));
+         }
+      }
+      std::ranges::sort(radii);
+      if (b.x < a.x)
+      {
+         std::ranges::reverse(radii);
+      }
+      for (const float radius : radii)
+      {
+         if ((std::abs(radius - result.back().x) > slack) && (std::abs(radius - b.x) > slack))
+         {
+            result.emplace_back(radius, a.y);
+         }
+      }
+   }
+   path = std::move(result);
+}
+
+/// \brief cuts the planned holes into the ring mesh: the block of quads round each hole's middle on each face it
+/// passes is replaced by quads from the block's edge to a circle round the hole, and the circles are joined by a wall,
+/// to the other face or to the pocket's floor (a small quad grid).
+std::expected<void, std::string> cutHoles(PolygonMesh& mesh, const std::vector<HolePlan>& plans, int segments, float size)
+{
+   const float slack = 1e-4f * size;
+   const float step = tau / static_cast<float>(segments);
+   std::vector<bool> removed(mesh.faces.size(), false);
+   std::vector<PolygonFace> added;
+   for (const auto& plan : plans)
+   {
+      const glm::vec2 centre = plan.hole.centre;
+      const auto inBlock = [&](glm::vec3 p, float height)
+      {
+         const float distance = glm::length(glm::vec2(p));
+         return (std::abs(p.z - height) <= slack) && (std::abs(distance - plan.distance) <= plan.half_width + slack) &&
+                (std::abs(angleBetween(plan.angle, std::atan2(p.y, p.x))) <= plan.steps * step + 1e-4f);
+      };
+      std::vector<std::vector<uint32_t>> circles;
+      float turn = 0;
+      for (const float height : plan.heights)
+      {
+         std::map<std::pair<uint32_t, uint32_t>, bool> edges;
+         int count = 0;
+         for (size_t f = 0; f < mesh.faces.size(); ++f)
+         {
+            const auto& face = mesh.faces[f];
+            bool inside = !removed[f];
+            for (int k = 0; inside && (k < face.cornerCount()); ++k)
+            {
+               inside = inBlock(mesh.positions[face.corners[k]], height);
+            }
+            if (!inside)
+            {
+               continue;
+            }
+            removed[f] = true;
+            ++count;
+            for (int k = 0; k < face.cornerCount(); ++k)
+            {
+               edges[{face.corners[k], face.corners[(k + 1) % face.cornerCount()]}] = true;
+            }
+         }
+         const int corners = 8 * plan.steps;
+         if (count != 4 * plan.steps * plan.steps)
+         {
+            return std::unexpected("A hole's block of quads is not whole");
+         }
+         std::map<uint32_t, uint32_t> next;
+         for (const auto& [edge, used] : edges)
+         {
+            if (!edges.contains({edge.second, edge.first}))
+            {
+               next[edge.first] = edge.second;
+            }
+         }
+         if (static_cast<int>(next.size()) != corners)
+         {
+            return std::unexpected("A hole's block of quads has no single edge");
+         }
+         std::vector<uint32_t> edge{next.begin()->first};
+         while (static_cast<int>(edge.size()) < corners)
+         {
+            edge.push_back(next.at(edge.back()));
+         }
+         if (next.at(edge.back()) != edge.front())
+         {
+            return std::unexpected("A hole's block of quads has no single edge");
+         }
+         // circle corners evenly round the hole, each facing its corner of the block
+         const auto angleOf = [&](uint32_t id) { return std::atan2(mesh.positions[id].y - centre.y, mesh.positions[id].x - centre.x); };
+         const float way = (angleBetween(angleOf(edge[0]), angleOf(edge[1])) > 0) ? 1.f : -1.f;
+         const float share = tau / static_cast<float>(corners);
+         glm::vec2 mean(0.f);
+         for (int k = 0; k < corners; ++k)
+         {
+            const float offset = angleOf(edge[k]) - way * share * static_cast<float>(k);
+            mean += glm::vec2(std::cos(offset), std::sin(offset));
+         }
+         const float own_turn = std::atan2(mean.y, mean.x);
+         if (circles.empty())
+         {
+            turn = own_turn;
+         }
+         std::vector<uint32_t> circle;
+         for (int k = 0; k < corners; ++k)
+         {
+            const float angle = own_turn + way * share * static_cast<float>(k);
+            circle.push_back(static_cast<uint32_t>(mesh.positions.size()));
+            mesh.positions.emplace_back(centre + plan.hole.radius * glm::vec2(std::cos(angle), std::sin(angle)), height);
+         }
+         // Loops between the circle and the block's edge, each as much wider than the last as the circle's sides
+         // are long, so the quads round a small hole in a big block stay about square instead of long slivers.
+         float nearest = std::numeric_limits<float>::max();
+         for (const auto id : edge)
+         {
+            nearest = std::min(nearest, glm::distance(glm::vec2(mesh.positions[id]), centre));
+         }
+         const float growth = 1 + share;
+         std::vector<std::vector<uint32_t>> loops{edge};
+         std::vector<float> widths;
+         for (float width = plan.hole.radius * growth; width < 0.7f * nearest; width *= growth)
+         {
+            widths.push_back(width);
+         }
+         for (auto width = widths.rbegin(); width != widths.rend(); ++width)
+         {
+            std::vector<uint32_t> loop;
+            for (int k = 0; k < corners; ++k)
+            {
+               const glm::vec2 inner(mesh.positions[circle[k]]), outer(mesh.positions[edge[k]]);
+               const float along = (*width - plan.hole.radius) / std::max(glm::distance(outer, centre) - plan.hole.radius, 1e-6f);
+               loop.push_back(static_cast<uint32_t>(mesh.positions.size()));
+               mesh.positions.emplace_back(glm::mix(inner, outer, along), height);
+            }
+            loops.push_back(std::move(loop));
+         }
+         loops.push_back(circle);
+         for (size_t l = 0; l + 1 < loops.size(); ++l)
+         {
+            const auto& outer = loops[l];
+            const auto& inner = loops[l + 1];
+            for (int k = 0; k < corners; ++k)
+            {
+               added.push_back({{outer[k], outer[(k + 1) % corners], inner[(k + 1) % corners], inner[k]}});
+            }
+         }
+         circles.push_back(std::move(circle));
+      }
+      const int corners = 8 * plan.steps;
+      const auto& top = circles.front();
+      std::vector<uint32_t> other;
+      if (circles.size() == 2)
+      {
+         other = circles.back();
+      }
+      else
+      {
+         // a pocket: its floor is at the end of the hole away from the face
+         const float floor = (std::abs(plan.heights.front() - plan.hole.high) < std::abs(plan.heights.front() - plan.hole.low)) ? plan.hole.low
+                                                                                                                         : plan.hole.high;
+         Builder cap{corners, {}};
+         const auto rim = cap.ring({plan.hole.radius, floor});
+         cap.cap(rim, {plan.hole.radius, floor}, floor, false);
+         const float rotate = turn + 0.75f * std::numbers::pi_v<float>;
+         const auto offset = static_cast<uint32_t>(mesh.positions.size());
+         for (const auto p : cap.mesh.positions)
+         {
+            mesh.positions.emplace_back(centre + glm::vec2(p.x * std::cos(rotate) - p.y * std::sin(rotate), p.x * std::sin(rotate) + p.y * std::cos(rotate)), p.z);
+         }
+         for (const auto id : rim)
+         {
+            other.push_back(id + offset);
+         }
+         // the floor faces the face the pocket opens on: up when it opens on a top face
+         const bool flip = floor > plan.heights.front();
+         for (auto face : cap.mesh.faces)
+         {
+            for (auto& corner : face.corners)
+            {
+               corner += offset;
+            }
+            if (flip)
+            {
+               std::swap(face.corners[1], face.corners[3]);
+            }
+            added.push_back(face);
+         }
+      }
+      // the wall joins each circle corner to the one straight below or above it
+      const auto below = [&](uint32_t id)
+      {
+         const glm::vec2 p(mesh.positions[id]);
+         return *std::ranges::min_element(other, {}, [&](uint32_t o) { return glm::distance(glm::vec2(mesh.positions[o]), p); });
+      };
+      for (int k = 0; k < corners; ++k)
+      {
+         const uint32_t a = top[k], b = top[(k + 1) % corners];
+         added.push_back({{a, b, below(b), below(a)}});
+      }
+   }
+   std::vector<PolygonFace> kept;
+   for (size_t f = 0; f < mesh.faces.size(); ++f)
+   {
+      if (!removed[f])
+      {
+         kept.push_back(mesh.faces[f]);
+      }
+   }
+   kept.insert(kept.end(), added.begin(), added.end());
+   mesh.faces = std::move(kept);
+   dropUnused(mesh);
+   return {};
+}
+}  // namespace
+
+std::optional<int> segmentsForHoles(const std::vector<DrilledHole>& holes, int segments)
+{
+   for (int count = std::max(8, (segments + 7) / 8 * 8); count <= 512; count += 8)
+   {
+      const float step = tau / static_cast<float>(count);
+      const auto onCorner = [&](const DrilledHole& hole)
+      {
+         const float turns = angleBetween(std::atan2(holes.front().centre.y, holes.front().centre.x), std::atan2(hole.centre.y, hole.centre.x)) / step;
+         return std::abs(turns - std::round(turns)) < 1e-3f;
+      };
+      if (std::ranges::all_of(holes, onCorner))
+      {
+         return count;
+      }
+   }
+   return std::nullopt;
+}
+
+std::expected<PolygonMesh, std::string> revolveOutline(
+   const std::vector<std::vector<glm::vec2>>& chains,
+   const std::vector<std::vector<glm::vec2>>& loops,
+   int segments,
+   const std::vector<DrilledHole>& holes
+)
 {
    if (segments < 8 || segments > 512 || segments % 8)
    {
@@ -695,6 +1089,56 @@ revolveOutline(const std::vector<std::vector<glm::vec2>>& chains, const std::vec
       }
    }
    const float tolerance = widest_ring * (1 - std::cos(std::numbers::pi_v<float> / static_cast<float>(segments)));
+   std::vector<std::vector<Point>> kept_chains, kept_loops;
+   for (const auto& chain : chains)
+   {
+      kept_chains.push_back(keptPoints(chain, tolerance));
+      if (kept_chains.back().size() < 3)
+      {
+         return std::unexpected("Outline too short to turn");
+      }
+   }
+   for (const auto& loop : loops)
+   {
+      kept_loops.push_back(keptLoopPoints(loop, tolerance));
+      if (kept_loops.back().size() < 3)
+      {
+         return std::unexpected("Outline too short to turn");
+      }
+   }
+   std::vector<HolePlan> plans;
+   if (!holes.empty())
+   {
+      std::vector<std::vector<Point>*> paths;
+      for (auto& chain : kept_chains)
+      {
+         paths.push_back(&chain);
+      }
+      std::vector<std::vector<Point>> closed;
+      for (const auto& loop : kept_loops)
+      {
+         closed.push_back(loop);
+         closed.back().push_back(loop.front());
+      }
+      for (auto& loop : closed)
+      {
+         paths.push_back(&loop);
+      }
+      auto planned = planHoles(holes, paths, segments, widest_ring);
+      if (!planned)
+      {
+         return std::unexpected(planned.error());
+      }
+      plans = std::move(*planned);
+      for (auto& chain : kept_chains)
+      {
+         addHoleRings(chain, plans, false, widest_ring);
+      }
+      for (auto& loop : kept_loops)
+      {
+         addHoleRings(loop, plans, true, widest_ring);
+      }
+   }
    PolygonMesh all;
    const auto append = [&](const PolygonMesh& part)
    {
@@ -709,13 +1153,8 @@ revolveOutline(const std::vector<std::vector<glm::vec2>>& chains, const std::vec
          all.faces.push_back(face);
       }
    };
-   for (const auto& chain : chains)
+   for (const auto& p : kept_chains)
    {
-      const auto p = keptPoints(chain, tolerance);
-      if (p.size() < 3)
-      {
-         return std::unexpected("Outline too short to turn");
-      }
       Builder b{segments, {}};
       auto last = b.ring(p[1]);
       b.cap(last, p[1], p.front().y, true);
@@ -728,13 +1167,8 @@ revolveOutline(const std::vector<std::vector<glm::vec2>>& chains, const std::vec
       b.cap(last, p[p.size() - 2], p.back().y, false);
       append(b.mesh);
    }
-   for (const auto& loop : loops)
+   for (const auto& p : kept_loops)
    {
-      const auto p = keptLoopPoints(loop, tolerance);
-      if (p.size() < 3)
-      {
-         return std::unexpected("Outline too short to turn");
-      }
       Builder b{segments, {}};
       const auto first = b.ring(p[0]);
       auto last = first;
@@ -746,6 +1180,23 @@ revolveOutline(const std::vector<std::vector<glm::vec2>>& chains, const std::vec
       }
       b.bridge(last, first);
       append(b.mesh);
+   }
+   if (!plans.empty())
+   {
+      // turn the rings so a corner sits at each hole's middle, then cut the holes
+      const float turn = plans.front().angle + 0.75f * std::numbers::pi_v<float>;
+      for (auto& p : all.positions)
+      {
+         p = glm::vec3(p.x * std::cos(turn) - p.y * std::sin(turn), p.x * std::sin(turn) + p.y * std::cos(turn), p.z);
+      }
+      if (auto cut = cutHoles(all, plans, segments, widest_ring); !cut)
+      {
+         return std::unexpected(cut.error());
+      }
+      if (!woundAlike(all))
+      {
+         return std::unexpected("Holes left the turned solid open");
+      }
    }
    const auto triangles = all.triangulate();
    if (all.faces.empty() || !triangles.isWatertight() || !(triangles.volume() > 0))
