@@ -403,7 +403,11 @@ onePlate(const DistanceGrid& grid, double thickness, double quad, const QuadReme
    {
       return std::unexpected("The thickened plate has no surface.");
    }
-   auto mesh = quadRemesh(surface, thick, settings, stop);
+   // The thickened plate's two sides would look like hard edges along its rim; its corners are moved back onto the
+   // plate below instead.
+   auto plate_settings = settings;
+   plate_settings.settle = false;
+   auto mesh = quadRemesh(surface, thick, plate_settings, stop);
    if (!mesh)
    {
       if (std::getenv("ISOFORM_ADAPTIVE_LOG")) std::fprintf(stderr, "PLATEFAIL %s\n", mesh.error().c_str());

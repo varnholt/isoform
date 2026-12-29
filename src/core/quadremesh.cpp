@@ -1106,7 +1106,7 @@ remeshOnce(const Mesh& surface, const DistanceGrid& grid, const QuadRemeshSettin
    for (int repair = 0;; ++repair)
    {
       projectOntoSurface(mesh, grid);
-      if (!std::getenv("ISOFORM_NO_SETTLE"))
+      if (settings.settle && !std::getenv("ISOFORM_NO_SETTLE"))
       {
          settleOnFeatures(mesh, grid);
       }

@@ -11,6 +11,7 @@ struct QuadRemeshSettings
    size_t budget = 8000;  //!< runtime triangles the result may use: two per quad, one per triangle
    float crease = 40.f;   //!< dihedral angle in degrees above which an edge is a hard edge the quads follow
    int smoothing = 2;     //!< passes that even out the quads along the surface after extraction
+   bool settle = true;    //!< move corners onto the hard edges and average heights the surface around them shows
 };
 
 /// \brief rebuilds a closed triangle surface as evenly sized quads that follow its form, after Jakob et al.,
