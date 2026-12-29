@@ -2,6 +2,10 @@
 #include "core/retopology.h"
 #include "core/scene.h"
 
+/// \brief whether an Extrude modifier cuts its rims at 45 degrees, which the exact mesh builders do not draw. Files saved
+/// before the bevel existed have no such value.
+bool hasBevel(const NodeInstance& extrude);
+
 std::expected<PolygonMesh, std::string> extrudeMesh(const SceneObject& object);
 
 std::expected<PolygonMesh, std::string>

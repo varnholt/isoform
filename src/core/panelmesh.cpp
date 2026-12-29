@@ -3,9 +3,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <functional>
 #include <numbers>
 
+#include "core/partbodies.h"
 #include "core/partbuilder.h"
 #include "core/roundedbox.h"
 #include "core/sectionmesh.h"
@@ -19,21 +19,6 @@ int quadsAlong(float length, float spacing)
    return std::max(1, static_cast<int>(std::lround(length / spacing)));
 }
 
-/// \brief a closed round body from an outline of (radius, height) points that starts and ends on a flat face.
-PolygonMesh roundBody(const std::vector<glm::vec2>& outline, int segments, const std::function<glm::vec3(const glm::vec3&)>& place)
-{
-   PartBuilder builder(segments);
-   const auto first = builder.ring(outline.front().x, outline.front().y);
-   builder.roundCap(first, outline.front().x, true);
-   builder.start(first);
-   builder.along(outline);
-   builder.roundCap(builder.last(), outline.back().x, false);
-   for (auto& point : builder.positions())
-   {
-      point = place(point);
-   }
-   return builder.take();
-}
 }  // namespace
 
 std::optional<PolygonMesh> ventPlateMesh(const PartValues& values, int wanted)
