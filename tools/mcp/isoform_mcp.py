@@ -45,6 +45,8 @@ Object (every object needs a unique positive "id" and an "operation"):
   fixes it in the scene; "along_surface" runs X round the shape and Y along it, so patterns follow a Growing Spiral's
   coil or a limb. A layer without "space" loads as "follow_modifiers" (older files keep their look), so
   write "space": "object" for patterned layers on modified shapes.
+  The mask "stripes" lays irregular stripes round or along the shape's surface (shell flames, tiger, zebra, agate); a
+  shape without surface coordinates needs a surface_map modifier for it to follow its form.
   A layer's optional "bump" is a pattern node that shades a relief onto it, like a bump map: {"type": "noise_relief",
   "values": {...}, "strength": 0.9, "shade": 0.8}; strength is the relief height in mm, shade (0..1) how much darker
   its low parts are. Patterns: noise_relief (soft value noise, "scale" in mm), crochet_stitches (V stitches in rings, "axis" 0/1/2 picks

@@ -7,6 +7,8 @@
 - Growing Spiral, a modifier for 2D profiles: winds the profile into a coil that grows with each turn, for sea shells,
   snails, horns and fern tips. Turns, growth, climb, pointed start, wall thickness, a rounded lip and a flared opening.
 - Material layers have a new Space, Along the surface: any pattern then follows a coil, a ball or a limb.
+- Stripes, a mask for irregular stripes that follow a shape's own surface: flames on a shell, tiger and zebra stripes,
+  bands in agate or wood. Count, width, waviness, tapering ends, branching, breaking up and where they begin and end.
 - Extrude has a Bevel that cuts both rims at 45 degrees, as on machined parts.
 - Sky and sun for outdoor scenes: sun direction and height, brightness, haze and clouds, in the Modify panel while
   nothing is selected. The sky lights the live view and path traced pictures, with sharp sun shadows and real glints on
