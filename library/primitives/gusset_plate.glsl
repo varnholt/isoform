@@ -2,6 +2,7 @@
 // @name Gusset Plate
 // @category Structure
 // @tags stiffener, corner plate, triangle, rib, weld, brace, reinforcement
+// @retired
 // @order 2725
 // @param leg_a float length 50 min=4 max=1000 label="Leg A"
 // @param leg_b float length 50 min=4 max=1000 label="Leg B"

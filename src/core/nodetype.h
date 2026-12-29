@@ -54,6 +54,7 @@ struct DefaultRelief
 ///   // @tags allen, cap screw    makes a primitive or pattern a ready-made part: other words the Library finds it by
 ///   // @cutter                    a part that is a hole: adding it subtracts it from the shapes above it
 ///   // @replaced_by hex_bolt     an old node: scenes load it, the menus leave it out (sets @hidden)
+///   // @retired                   the same for a node that nothing replaces
 ///   // @hidden                    part of an assembly (core/assemblies.h): scenes load it, the Create panel and menu
 ///                                 leave it out
 ///   // @icon twist                modifiers: a built-in icon for the editor's lists (unknown or none: a generic one)
@@ -84,6 +85,7 @@ struct NodeType
    std::string name;
    std::string category;
    std::string replaced_by;        //!< @replaced_by: the node to use instead; scenes still load this one, menus leave it out
+   bool retired = false;           //!< @retired or @replaced_by: scenes still load this node, menus leave it out
    std::vector<std::string> tags;  //!< @tags: other words to find a ready-made part by; a primitive or pattern with tags is a part
    bool cutter = false;            //!< @cutter: a hole; added as a subtraction
    int order = 1000;               //!< place in the create panel within its category

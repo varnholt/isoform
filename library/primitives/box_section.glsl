@@ -2,6 +2,7 @@
 // @name Box Section
 // @category Structure
 // @tags square tube, rectangular tube, hollow section, steel, frame, chassis
+// @retired
 // @order 2790
 // @param width float length 40 min=2 max=1000 label="Width"
 // @param depth float length 40 min=2 max=1000 label="Depth"
