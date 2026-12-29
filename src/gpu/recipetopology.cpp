@@ -463,9 +463,19 @@ private:
       }
       const bool cut = (type->mode == BooleanMode::Subtract);
       const Join join = (type->mode == BooleanMode::Union) ? Join::Unite : Join::Intersect;
-      const WeldPiece a{0, finerNear(built.mesh, part.mesh), built.field};
+      const WeldPiece a{0, built.mesh, built.field};
       const WeldPiece b = cut ? complement(WeldPiece{0, part.mesh, part.field}) : WeldPiece{0, part.mesh, part.field};
-      auto joined = (blend == Blend::Sharp) ? weldOverlap(a, b, join) : blendOverlap(a, b, join, blend, radius);
+      const auto weld = [&](const WeldPiece& with) { return (blend == Blend::Sharp) ? weldOverlap(with, b, join) : blendOverlap(with, b, join, blend, radius); };
+      auto joined = weld(a);
+      if (!joined)
+      {
+         // A part smaller than the faces it meets (a speaker hole in a big flat face) needs corners round it.
+         auto finer = finerNear(built.mesh, part.mesh);
+         if (finer.faces.size() != built.mesh.faces.size())
+         {
+            joined = weld(WeldPiece{0, std::move(finer), built.field});
+         }
+      }
       if (joined)
       {
          built.mesh = std::move(*joined);
