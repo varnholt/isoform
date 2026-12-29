@@ -371,10 +371,10 @@ private:
          why = name + ": " + *problem;
          return std::nullopt;
       }
-      // Split only edges clearly longer than a quad, so the edges come out about a quad long on average and the
-      // piece takes no more of the budget than its area's share.
-      constexpr float split_limit = 4.f / 3.f;
-      auto mesh = refineToEdgeLength(*exact, split_limit * _quad);
+      // The exact mesh is not split further: its round parts already have rings about a quad long, and a flat face
+      // gains nothing from more quads. Faces are cut finer only near a join that needs it (see combine), so flat
+      // plates stay light and the budget goes to the parts that are sampled.
+      auto mesh = std::move(*exact);
       if (!copied)
       {
          return Parts{Solid{std::move(mesh), field}};
