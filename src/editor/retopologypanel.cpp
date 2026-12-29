@@ -393,7 +393,12 @@ void RetopologyPanel::draw(EditorContext& context, VolumeSampler& sampler)
          const bool per_object = quad_remesh && _pieces;
          // With one mesh per object the budget is optional: without one, the tolerance sizes each object.
          changed |= ImGui::DragInt(
-            "Triangle budget", &_budget, 100, per_object ? 0 : 4, 500000, _budget ? "%d" : (per_object ? "None: by tolerance" : "8000"),
+            "Triangle budget",
+            &_budget,
+            100,
+            per_object ? 0 : 4,
+            500000,
+            _budget ? "%d" : (per_object ? "None: by tolerance" : "8000"),
             ImGuiSliderFlags_AlwaysClamp
          );
          if (per_object && ImGui::IsItemHovered())
