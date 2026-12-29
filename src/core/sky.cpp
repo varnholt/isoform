@@ -9,7 +9,7 @@
 namespace
 {
 // the same numbers as in shaders/sky.glsl
-constexpr float sun_above_air = 12.0f;
+constexpr float sun_above_air = 8.0f;
 constexpr glm::vec3 air{0.046f, 0.108f, 0.265f};
 constexpr glm::vec3 ozone{0.020f, 0.050f, 0.002f};
 
