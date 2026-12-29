@@ -1135,21 +1135,21 @@ std::expected<RetopologyJob, std::string> piecesForBudget(
    {
       // Pieces built from their recipe have their faces split to about the quad size, but joins cut finer rows, edges
       // round up and thin plates have rows along their edges, so a piece may take more than its area's share of the
-      // budget. Then its faces are split coarser until it fits that share (its rings and joins keep the quad size),
-      // so the sampled pieces are not starved. A piece that no longer closes when split coarser keeps the last mesh
-      // that did; small round parts cannot go below their rings, however coarse their faces.
+      // budget. Then its faces are split coarser until it fits (its rings and joins keep the quad size). Pieces that
+      // cannot shrink (round rings of small parts, joins that cut finer) take more than their share; the others then
+      // aim below theirs, down to half, so the recipe as a whole takes about its area's share and the sampled pieces
+      // get theirs. A piece that no longer closes when split coarser keeps the last mesh that did.
       constexpr int most_tries = 4;
-      constexpr double slack = 1.1;
+      constexpr double slack = 1.03, least_scale = 0.5;
       constexpr float coarsest_split = 3.f;  // quad sizes
       std::vector<std::optional<PolygonMesh>> built(job.pieces.size());
       std::vector<std::string> whys(job.pieces.size());
       std::vector<float> splits(job.pieces.size(), quad_size);
-      std::vector<bool> settled(job.pieces.size(), false);
+      std::vector<bool> settled(job.pieces.size(), false);  // failed, or cannot shrink any more
       const auto shareOf = [&](size_t i) { return static_cast<double>(options.budget) * surfaceArea(job.pieces[i].source) / std::max(area, 1e-9); };
+      const auto trianglesOf = [&](size_t i) { return static_cast<double>(built[i]->runtimeTriangles()); };
       for (int attempt = 0; attempt < most_tries; ++attempt)
       {
-         // Pieces that cannot shrink (round rings of small parts) take more than their share; the others then aim
-         // below theirs, so the recipe as a whole takes no more than its area's share and the sampled pieces get theirs.
          double scale = 1;
          if (attempt > 0)
          {
@@ -1161,7 +1161,7 @@ std::expected<RetopologyJob, std::string> piecesForBudget(
                   fair += shareOf(i);
                   if (settled[i])
                   {
-                     fixed += static_cast<double>(built[i]->runtimeTriangles());
+                     fixed += trianglesOf(i);
                   }
                   else
                   {
@@ -1169,47 +1169,54 @@ std::expected<RetopologyJob, std::string> piecesForBudget(
                   }
                }
             }
-            scale = (open > 0) ? std::clamp((fair - fixed) / open, 0.5, 1.0) : 1.0;
+            scale = (open > 0) ? std::clamp((fair - fixed) / open, least_scale, 1.0) : 1.0;
          }
+         bool changed = false;
          for (size_t i = 0; i < job.pieces.size(); ++i)
          {
             if (settled[i])
             {
                continue;
             }
+            const double target = scale * shareOf(i);
+            if (built[i])
+            {
+               if (trianglesOf(i) <= slack * target)
+               {
+                  continue;  // fits
+               }
+               const float coarser = std::min(splits[i] * static_cast<float>(std::sqrt(trianglesOf(i) / std::max(target, 1.0))), coarsest_split * quad_size);
+               if (coarser <= splits[i] * 1.005f)
+               {
+                  settled[i] = true;
+                  continue;
+               }
+               splits[i] = coarser;
+            }
             auto& piece = job.pieces[i];
             std::string why;
             auto mesh = recipePiece(scene, library, id, *sources[i], piece.source, piece.grid, quad_size, splits[i], options, sampler, why);
             if (!mesh)
             {
-               if (attempt == 0)
-               {
-                  whys[i] = why;
-               }
+               whys[i] = built[i] ? whys[i] : why;
                settled[i] = true;  // the first try failed, or the last closed mesh stays
                continue;
             }
             if (built[i] && (mesh->runtimeTriangles() >= built[i]->runtimeTriangles()))
             {
-               settled[i] = true;  // coarser faces saved nothing (round rings, or a join that cut finer): keep the last
+               settled[i] = true;  // coarser faces saved nothing: keep the last
                continue;
             }
             built[i] = std::move(mesh);
-            const double share = scale * shareOf(i);
-            const double triangles = static_cast<double>(built[i]->runtimeTriangles());
+            changed = true;
             if (std::getenv("RECIPE_LOG"))
             {
-               std::fprintf(stderr, "  %s: faces split to %.3f, %.0f runtime triangles, area share %.0f\n", piece.name.c_str(), splits[i], triangles, share);
+               std::fprintf(stderr, "  %s: faces split to %.3f, %.0f runtime triangles, aim %.0f\n", piece.name.c_str(), splits[i], trianglesOf(i), target);
             }
-            const float coarser = std::min(splits[i] * static_cast<float>(std::sqrt(triangles / std::max(share, 1.0))), coarsest_split * quad_size);
-            if ((triangles <= slack * share) || (coarser <= splits[i] * 1.05f))
-            {
-               settled[i] = true;
-            }
-            else
-            {
-               splits[i] = coarser;
-            }
+         }
+         if ((attempt > 0) && !changed)
+         {
+            break;
          }
       }
       for (size_t i = 0; i < job.pieces.size(); ++i)
