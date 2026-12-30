@@ -436,6 +436,58 @@ glm::vec3 parameterFromJson(const json& value, const glm::vec3& fallback)
    return vectorFromJson(value, fallback);
 }
 
+// heights to a hundredth of a millimetre; null where there is no ground
+json groundToJson(const HeightGrid& ground)
+{
+   constexpr double steps_per_mm = 100.0;
+   json heights = json::array();
+   for (int row = 0; row < ground.rows; ++row)
+   {
+      for (int column = 0; column < ground.columns; ++column)
+      {
+         const double height = std::round(static_cast<double>(ground.at(column, row)) * steps_per_mm) / steps_per_mm;
+         heights.push_back(ground.isGround(column, row) ? json(height) : json());
+      }
+   }
+   return {
+      {"columns", ground.columns},
+      {"rows", ground.rows},
+      {"origin", {ground.origin.x, ground.origin.y}},
+      {"spacing", {ground.spacing.x, ground.spacing.y}},
+      {"heights", heights}
+   };
+}
+
+// a ground whose numbers do not fit together is left out
+HeightGrid groundFromJson(const json& value)
+{
+   const auto pair = [&](const char* name, glm::vec2 standard)
+   {
+      const auto found = value.find(name);
+      const bool usable =
+         (found != value.end()) && found->is_array() && (found->size() == 2) && (*found)[0].is_number() && (*found)[1].is_number();
+      return usable ? glm::vec2((*found)[0].get<float>(), (*found)[1].get<float>()) : standard;
+   };
+   const auto count = [&](const char* name)
+   {
+      const auto found = value.find(name);
+      return ((found != value.end()) && found->is_number_integer()) ? found->get<int>() : 0;
+   };
+   HeightGrid ground;
+   ground.columns = count("columns");
+   ground.rows = count("rows");
+   ground.origin = pair("origin", ground.origin);
+   ground.spacing = pair("spacing", ground.spacing);
+   if (const auto heights = value.find("heights"); (heights != value.end()) && heights->is_array())
+   {
+      for (const auto& height : *heights)
+      {
+         ground.heights.push_back(height.is_number() ? height.get<float>() : HeightGrid::no_ground);
+      }
+   }
+   return ground.isValid() ? ground : HeightGrid{};
+}
+
 std::vector<SurfacePartFix> partFixesFromJson(const json& value)
 {
    std::vector<SurfacePartFix> fixes;
@@ -505,6 +557,10 @@ json nodeToJson(const NodeInstance& node, const NodeLibrary& library)
    if (!node.part_fixes.empty())
    {
       result["part_fixes"] = partFixesToJson(node.part_fixes);
+   }
+   if (node.ground.columns > 0)
+   {
+      result["ground"] = groundToJson(node.ground);
    }
    if (!node.pattern.empty())
    {
@@ -595,6 +651,10 @@ NodeInstance nodeFromJson(const json& data, const NodeLibrary& library)
    if (const auto found = data.find("pattern"); (found != data.end()) && found->is_object())
    {
       node.pattern.push_back(nodeFromJson(*found, library));
+   }
+   if (const auto found = data.find("ground"); (found != data.end()) && found->is_object())
+   {
+      node.ground = groundFromJson(*found);
    }
    if (const auto found = data.find("part_fixes"); found != data.end())
    {

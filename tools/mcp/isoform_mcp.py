@@ -700,6 +700,15 @@ def scatter_parts(
     sink: float = 0.0,
     avoid_others: bool = True,
     seed: int = 1,
+    as_field: bool = False,
+    area: str = "whole",
+    area_center: list[float] | None = None,
+    area_size: list[float] | None = None,
+    soft_edge: float = 0.0,
+    brightness_variation: float = 0.0,
+    hue_variation: float = 0.0,
+    disorder: float = 0.85,
+    ground_points: int = 33,
 ) -> dict:
     """Spreads copies of parts over the upper side of another part, each touching it: stones on sand, plants on a hill.
 
@@ -709,6 +718,15 @@ def scatter_parts(
     places where other parts stand (avoid_others) and spacing mm between copies stay free. sink: mm a full-size copy
     is pressed into the ground. The same seed gives the same arrangement. The copies are ordinary parts in a new group
     of patches. Without out_path it changes the scene file. Returns the group id and how many copies fitted.
+
+    as_field makes one field by formula instead (the Scatter Field modifier): thousands of copies draw fast and export
+    small, but none can be moved on its own and spacing does not apply. Use it above a few hundred copies and for
+    Shadertoy. disorder: 0 in rows, 1 anywhere. A field lies on the ground as measured at ground_points places along each
+    side of the area, so make it again after changing the ground. The returned number of copies is an estimate then.
+
+    area: whole, rectangle or circle, with area_center [x, y] and area_size [width, depth] in world mm; over the last
+    soft_edge mm the copies thin out. brightness_variation 0.2 makes each copy up to 20 percent brighter or darker,
+    hue_variation turns its colours by up to that many degrees.
     """
     arguments = ["scatter", scene_path, "--on", str(ground_id), "--count", str(count), "--density", str(density)]
     for part_id in part_ids:
@@ -718,6 +736,11 @@ def scatter_parts(
     arguments += ["--follow-slope", "on" if follow_slope else "off", "--max-slope", str(max_slope)]
     arguments += ["--spacing", str(spacing), "--sink", str(sink), "--seed", str(seed)]
     arguments += ["--avoid-others", "on" if avoid_others else "off"]
+    arguments += ["--field", "on" if as_field else "off", "--area", area, "--soft-edge", str(soft_edge)]
+    arguments += ["--area-center", ",".join(str(value) for value in area_center)] if area_center else []
+    arguments += ["--area-size", ",".join(str(value) for value in area_size)] if area_size else []
+    arguments += ["--brightness-variation", str(brightness_variation), "--hue-variation", str(hue_variation)]
+    arguments += ["--disorder", str(disorder), "--ground-points", str(ground_points)]
     _, result = run_cli(*arguments)
     return result
 

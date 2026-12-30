@@ -106,6 +106,9 @@ struct NodeType
                                  //!< normal, out float area) returns a random point of it, for light paths to aim at;
                                  //!< float lampArea(vec3 p, vec3 point) returns the area lamp() gives for that point
    bool has_warp = false;        //!< modifier changes the point before evaluation
+   bool has_copies = false;      //!< modifier repeats a shape or a group's members at places of its own: int copyCount(vec3 p),
+                                 //!< CopyPlace copyPlace(vec3 p, int index, float nearest), float copiesBeyond(vec3 p); they
+                                 //!< also get the node's measured ground (shaders/copies.glsl) as int ground
    bool has_adjust = false;      //!< modifier changes the distance after evaluation
    bool carves = false;          //!< modifier only takes material away: float carve(float d, vec3 p, inout float steepness)
    bool has_combine = false;     //!< operation entry point found

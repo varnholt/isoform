@@ -62,7 +62,7 @@ std::string readThrough(const std::string& code, std::string_view source, const 
 
 std::string SceneCodeBuilder::pointListCode() const
 {
-   if (!_uses_point_lists && !_uses_ball_lists)
+   if (!_uses_point_lists && !_uses_ball_lists && !usesCopies())
    {
       return {};
    }
@@ -126,6 +126,11 @@ std::string SceneCodeBuilder::pointListCode() const
    else if (!_baked_texts.empty())
    {
       code += bakedTextCode();
+   }
+   if (usesCopies())
+   {
+      const auto copies = embeddedText("shaders/copies.glsl");
+      code += chunked ? readThrough(copies, "pointListValue") : std::regex_replace(copies, std::regex("SOURCE"), source);
    }
    if (_uses_ball_lists)
    {
@@ -314,6 +319,16 @@ void SceneCodeBuilder::pieceGrid(
    {
       target.resize(entries_start + entry_capacity, 0.0f);
    }
+}
+
+std::string SceneCodeBuilder::groundList(const HeightGrid& ground)
+{
+   const auto live = (_binding == ParameterBinding::Live);
+   auto& target = live ? _parameters : _baked_points;
+   const auto first = target.size();
+   const auto values = ground.shaderValues();
+   target.insert(target.end(), values.begin(), values.end());
+   return live ? slotIndex(first) : std::to_string(first);
 }
 
 std::string SceneCodeBuilder::ballList(const std::vector<SkeletonBall>& balls, int object_id, BallListLayout layout)

@@ -167,6 +167,7 @@ add_library(
     printlayout.h
     samplingregion.cpp
     samplingregion.h
+    heightgrid.cpp
     scatter.cpp
     scatter.h
     scene.cpp

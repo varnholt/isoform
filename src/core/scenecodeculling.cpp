@@ -124,7 +124,7 @@ CullContext SceneCodeBuilder::memberContext(
    context.pull = parent.pull / smallest;
    for (const auto& [type, instance] : modifiers)
    {
-      context.allowed = context.allowed && !type->has_warp;
+      context.allowed = context.allowed && !type->has_warp && !type->has_copies;
       if (type->has_adjust)
       {
          context.pull += largestLength(*type, *instance);

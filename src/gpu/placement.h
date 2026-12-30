@@ -51,6 +51,22 @@ int scatterOver(
    int& placed,
    std::string& error
 );
+/// \brief like scatterOver, but makes one field (scatter::insertField) that repeats the sources by formula, without a limit
+/// on their number. The ground is measured once, at evenly spaced points: the field lies on these heights and does not
+/// follow the target when that changes later.
+/// \param copies about how many copies the field shows
+/// \param notes what the field could not do as asked; empty when all is well
+int scatterField(
+   Scene& scene,
+   const NodeLibrary& library,
+   const std::vector<int>& source_ids,
+   int target_id,
+   scatter::Settings settings,
+   const ObjectBoundsMap* bounds,
+   int& copies,
+   std::string& notes,
+   std::string& error
+);
 }  // namespace placement
 
 #endif  // PLACEMENT_H

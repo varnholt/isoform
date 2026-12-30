@@ -40,6 +40,11 @@ float sdf(vec3 p)
   `adjust`: it returns the new distance without shortening it and raises `steepness`, the most the distance can change per
   millimetre (it comes in as what the cuts below it need). Isoform divides once after neighbouring cuts, so stacked cuts
   each go as deep as they say (see `library/modifiers/rock_cracks.glsl`; `shaders/rock.glsl` has shared `rock...` helpers).
+- A modifier that repeats a shape at places of its own (Scatter Field) defines `int copyCount(vec3 p)` (how many copies may
+  matter near a point), `CopyPlace copyPlace(vec3 p, int index, float nearest)` (one of them: the point in the original's
+  space, its size, which member of a group it shows and its tint; size 0 when it is further away than `nearest`) and
+  `float copiesBeyond(vec3 p)` (a distance no other copy is closer than). On a group each copy shows one member. The
+  functions also get `int ground`, for the measured heights read with `groundHeight()` in `shaders/copies.glsl`.
 - Operations define `float combine(float a, float b)` and optionally `float weight(float a, float b)`
   (how much of b's material shows), plus `@mode union|subtract|intersect` and `@blend <style>`.
 - `@create` lists the drag creation steps, as in 3ds Max: the first is a press and drag (`base(x, y)`

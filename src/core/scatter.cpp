@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <glm/common.hpp>
+#include <glm/geometric.hpp>
 #include <map>
 #include <string>
 #include <utility>
@@ -9,6 +11,7 @@
 namespace
 {
 constexpr float smallest_size = 0.01f;
+constexpr float smallest_area = 0.001f;
 constexpr std::size_t smallest_patch = 8;
 
 /// \brief splits copies into patches of neighbours: halves them across their longer side until they are few enough.
@@ -32,10 +35,65 @@ void splitIntoPatches(std::vector<scatter::Copy> copies, std::size_t patch_size,
    splitIntoPatches({copies.begin(), middle}, patch_size, patches);
    splitIntoPatches({middle, copies.end()}, patch_size, patches);
 }
+// the same change of colour as tintedColor() in shaders/copies.glsl
+glm::vec3 tinted(const glm::vec3& color, const scatter::Copy& copy)
+{
+   const glm::vec3 grey(1.0f / std::sqrt(3.0f));
+   const float c = std::cos(copy.hue_turn);
+   const glm::vec3 turned = color * c + glm::cross(grey, color) * std::sin(copy.hue_turn) + grey * glm::dot(grey, color) * (1.0f - c);
+   return glm::clamp(turned * (1.0f + copy.brighter), 0.0f, 1.0f);
+}
+
+void tintMaterials(SceneObject& object, const scatter::Copy& copy, const NodeLibrary& library)
+{
+   for (auto& layer : object.material)
+   {
+      const NodeType* type = library.find(layer.look.type_id);
+      const auto count = (type != nullptr) ? std::min(type->parameters.size(), layer.look.values.size()) : 0;
+      for (std::size_t i = 0; i < count; ++i)
+      {
+         if (type->parameters[i].unit == ParameterUnit::Color)
+         {
+            layer.look.values[i] = tinted(layer.look.values[i], copy);
+         }
+      }
+   }
+   for (auto& child : object.children)
+   {
+      tintMaterials(child, copy, library);
+   }
+}
+
+bool canBeCopied(const Scene& scene, const std::vector<scatter::Copy>& copies)
+{
+   return !copies.empty() && std::ranges::all_of(
+                                copies,
+                                [&](const scatter::Copy& copy)
+                                {
+                                   const SceneObject* source = scene.find(copy.source_id);
+                                   return (source != nullptr) && (source->kind != SceneObject::Kind::Light);
+                                }
+                             );
+}
 }  // namespace
 
 namespace scatter
 {
+float Area::share(const glm::vec2& at) const
+{
+   const glm::vec2 inside = 0.5f * size - glm::abs(at - center);
+   float inwards = std::min(inside.x, inside.y);
+   if (shape == AreaShape::Circle)
+   {
+      inwards = (1.0f - glm::length(2.0f * (at - center) / size)) * 0.5f * std::min(size.x, size.y);
+   }
+   if (inwards <= 0.0f)
+   {
+      return 0.0f;
+   }
+   return (soft_edge_mm > 0.0f) ? glm::smoothstep(0.0f, soft_edge_mm, inwards) : 1.0f;
+}
+
 void clamp(Settings& settings)
 {
    settings.count = std::clamp(settings.count, 1, max_copies);
@@ -46,6 +104,12 @@ void clamp(Settings& settings)
    settings.tilt_degrees = std::clamp(settings.tilt_degrees, 0.0f, 180.0f);
    settings.max_slope_degrees = std::clamp(settings.max_slope_degrees, 0.0f, 90.0f);
    settings.spacing = std::max(settings.spacing, 0.0f);
+   settings.area.size = glm::max(settings.area.size, glm::vec2(smallest_area));
+   settings.area.soft_edge_mm = std::max(settings.area.soft_edge_mm, 0.0f);
+   settings.brightness_variation = std::clamp(settings.brightness_variation, 0.0f, 1.0f);
+   settings.hue_variation_degrees = std::clamp(settings.hue_variation_degrees, 0.0f, 180.0f);
+   settings.disorder = std::clamp(settings.disorder, 0.0f, 1.0f);
+   settings.ground_points = std::clamp(settings.ground_points, 2, HeightGrid::max_points);
 }
 
 Random::Random(int seed) : _numbers(static_cast<std::uint32_t>(seed))
@@ -59,22 +123,13 @@ float Random::between(float low, float high)
    return low + (high - low) * static_cast<float>(static_cast<double>(_numbers()) / range);
 }
 
-int insertCopies(Scene& scene, const std::vector<Copy>& copies, const NodeType& operation)
+int insertCopies(Scene& scene, const std::vector<Copy>& copies, const NodeType& operation, const NodeLibrary& library)
 {
-   if (copies.empty())
+   if (!canBeCopied(scene, copies))
    {
       return 0;
    }
-   std::string name;
-   for (const auto& copy : copies)
-   {
-      const SceneObject* source = scene.find(copy.source_id);
-      if ((source == nullptr) || (source->kind == SceneObject::Kind::Light))
-      {
-         return 0;
-      }
-      name = name.empty() ? source->name : name;
-   }
+   const std::string name = scene.find(copies.front().source_id)->name;
    // as many patches as copies in each, which keeps the number of boxes to look at lowest
    const auto patch_size = std::max(smallest_patch, static_cast<std::size_t>(std::ceil(std::sqrt(static_cast<float>(copies.size())))));
    std::vector<std::vector<Copy>> patches;
@@ -92,10 +147,60 @@ int insertCopies(Scene& scene, const std::vector<Copy>& copies, const NodeType& 
          object.visible = true;
          object.operation = NodeInstance::fromType(operation);
          object.transform = Transform::fromMatrix(copy.world);
+         if ((copy.brighter != 0.0f) || (copy.hue_turn != 0.0f))
+         {
+            tintMaterials(object, copy, library);
+         }
          patch_group.children.push_back(std::move(object));
       }
       group.children.push_back(std::move(patch_group));
    }
+   return scene.insert(std::move(group), 0, static_cast<int>(scene.root().children.size()));
+}
+
+int insertField(Scene& scene, const Field& field, const Settings& settings, const NodeType& operation, const NodeLibrary& library)
+{
+   const NodeType* type = library.find(field_type);
+   if ((type == nullptr) || !canBeCopied(scene, field.originals))
+   {
+      return 0;
+   }
+   SceneObject group = scene.makeGroup(scene.find(field.originals.front().source_id)->name + " field", operation);
+   for (const auto& original : field.originals)
+   {
+      SceneObject object = scene.duplicate(original.source_id);
+      object.name = scene.find(original.source_id)->name + " original";
+      object.visible = true;
+      object.operation = NodeInstance::fromType(operation);
+      object.transform = Transform::fromMatrix(original.world);
+      group.children.push_back(std::move(object));
+   }
+   auto modifier = NodeInstance::fromType(*type);
+   const auto set = [&](const char* name, const glm::vec3& value)
+   {
+      if (const int index = type->parameterIndex(name); index >= 0)
+      {
+         modifier.values[static_cast<std::size_t>(index)] = value;
+      }
+   };
+   const auto number = [&](const char* name, float value) { set(name, glm::vec3(value, 0.0f, 0.0f)); };
+   number("density", field.density);
+   number("area", (settings.area.shape == AreaShape::Circle) ? 1.0f : 0.0f);
+   set("area_size", glm::vec3(settings.area.size, 0.0f));
+   number("edge", settings.area.soft_edge_mm);
+   set("size_range", glm::vec3(settings.min_size, settings.max_size, 0.0f));
+   number("turn", settings.turn_degrees);
+   number("tilt", settings.tilt_degrees);
+   number("sink", settings.sink);
+   number("disorder", settings.disorder);
+   number("brightness", settings.brightness_variation);
+   number("hue", settings.hue_variation_degrees);
+   number("seed", static_cast<float>(settings.seed));
+   number("follow_slope", settings.follow_slope ? 1.0f : 0.0f);
+   set("room", glm::vec3(field.room, 0.0f));
+   modifier.ground = field.ground;
+   group.modifiers.push_back(std::move(modifier));
+   group.transform.position = field.position;
    return scene.insert(std::move(group), 0, static_cast<int>(scene.root().children.size()));
 }
 }  // namespace scatter

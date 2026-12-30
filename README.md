@@ -140,10 +140,15 @@ Repeat along curve lines up copies of a part along a stroke, such as rivets or s
 
 **Put things on the ground.** Drop to ground lets the selected objects fall until they touch what lies below them, on
 uneven ground too. Scatter spreads copies of them over another object: how many, how large, how far apart and how deep
-they sink in. The copies are ordinary objects, up to 500 at a time. From the command line:
+they sink in, all over it or in a rectangle or circle with a soft edge, each copy with a slightly different colour if
+you like. The copies are ordinary objects, up to 500 at a time. With **As one field** they are made by formula instead:
+thousands of pebbles or tufts of grass draw fast and stay small in a Shadertoy export, but no copy can be moved on its
+own, a large bump between two measured points of the ground is missed, and the field has to be made again after the
+ground changed. From the command line:
 
     isoform_cli drop scene.isoform --part 4 --sink 1
     isoform_cli scatter scene.isoform --part 4 --part 5 --on 1 --count 80
+    isoform_cli scatter scene.isoform --part 4 --part 5 --on 1 --field on --count 5000 --brightness-variation 0.2
 
 ![A tube drawn across the bear's chest with the Curve tube tool](docs/images/curve_tube_bear.png)
 

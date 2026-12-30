@@ -10,6 +10,7 @@
 
 #include "core/animation.h"
 #include "core/geartrain.h"
+#include "core/heightgrid.h"
 #include "core/nodelibrary.h"
 #include "core/sculptlayers.h"
 #include "core/skeleton.h"
@@ -37,6 +38,7 @@ struct NodeInstance
    std::vector<SkeletonBall> balls;         //!< the balls parameter's tree, if the type has one (a Skeleton shape)
    std::string text;                        //!< the text parameter's text, if the type has one (UTF-8, \n starts a new line)
    std::vector<NodeInstance> pattern;       //!< modifiers that read a pattern (Pattern Displacement): the pattern node, or empty
+   HeightGrid ground;                       //!< modifiers that repeat copies over a ground (Scatter Field): the measured ground
    std::vector<SurfacePartFix> part_fixes;  //!< a Surface Map's fixes per part, at most one per part; empty: none
 
    /// \brief creates an instance with the type's default values.

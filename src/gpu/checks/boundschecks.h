@@ -17,6 +17,7 @@ bool checkMeasuringProgress(const CheckContext& context);
 bool checkCulling(const CheckContext& context);
 // a pattern from the Library makes a plate, alone or in a group, thicker on top but not wider
 bool checkReliefSides(const CheckContext& context);
+bool checkFieldDistances(const CheckContext& context);
 }  // namespace gpucheck
 
 #endif  // GPU_CHECKS_BOUNDSCHECKS_H

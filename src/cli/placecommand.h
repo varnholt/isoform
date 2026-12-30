@@ -14,6 +14,7 @@ struct PlaceRequest
    std::string out;             //!< scene file to write; empty: the scene itself
    std::vector<int> parts;      //!< the objects to drop or to scatter copies of
    int target = 0;              //!< scatter: the object the copies go on
+   bool as_field = false;       //!< scatter: one field made by formula instead of separate copies
    scatter::Settings settings;  //!< drop only uses sink
    bool json_output = false;
 

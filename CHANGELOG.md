@@ -37,6 +37,9 @@
   horizon on a line; no object moves. "Use this view" stores the view as the camera of path traced pictures. Also
   `isoform_cli place-camera`, `render --guides` and `--size-reference` (drawn on a copy of the picture), and the
   `place_on_golden_ratio` agent tool.
+- Scatter as one field: thousands of copies made by formula (the new Scatter Field modifier) that draw fast and stay
+  small in a Shadertoy export. They lie on uneven ground as measured when the field is made. Both ways of scattering can
+  keep the copies in a rectangle or circle with a soft edge, and vary the colour of each copy a little.
 - Extrude has a Bevel that cuts both rims at 45 degrees, as on machined parts.
 - Gears that run: "Turned by" in the Modify panel ties a gear to another one, teeth in teeth, or anything to a wheel's
   axle. Distance, module, ratio and tooth position follow by themselves, also after a tooth count changes. Turn the first

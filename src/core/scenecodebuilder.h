@@ -9,6 +9,7 @@
 #include <glm/mat4x4.hpp>
 
 #include <array>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -230,6 +231,26 @@ private:
       std::size_t entry_capacity,
       int max_cells = grid_cells
    );
+
+   /// \brief returns the number that starts a measured ground (HeightGrid::shaderValues).
+   std::string groundList(const HeightGrid& ground);
+
+   /// \brief true when a modifier with copies is used, which shaders/copies.glsl and the records' tints are for.
+   bool usesCopies() const;
+
+   /// \brief the statements that evaluate an object repeated by calls[at], with @P@ for the point below the modifiers
+   /// above it: d over all copies near the point.
+   /// \param evaluation a shape's distance with @P@ for the point; empty for a group, whose copies show its members
+   std::string copiesLoop(
+      const std::vector<NodeCall>& calls,
+      std::size_t at,
+      const std::string& evaluation,
+      const std::vector<GroupMember>& members,
+      bool distance_only
+   ) const;
+
+   /// \brief the statements that set c to the distance of the one member a copy shows (place.pick).
+   std::string pickedMember(const std::vector<GroupMember>& members, const std::string& point) const;
 
    /// \brief returns the number that starts a ball list: its link count, then per link (skeleton::links) the first
    /// end and its radius, the second end and its radius, the bounding sphere, and the first and number of the links
@@ -601,6 +622,7 @@ private:
    std::vector<std::string> _image_names;
    bool _uses_coordinates = false;  //!< a material, mask or pattern reads info.coordinates: SurfaceInfo carries them
    bool _uses_part_fixes = false;   //!< a Surface Map fixes parts by hand: surfaceFixPart() is written
+   bool _below_copies = false;      //!< while members are emitted: a group above repeats them at places of their own
    bool _uses_bump = false;         //!< a material layer has a bump: the code defines SCENE_HAS_BUMP
    bool _uses_decals = false;       //!< an image layer is laid out by surface coordinates: decalImage() is written
    bool _images_left_out = false;   //!< an image layer was dropped, so the code still needs imageLook

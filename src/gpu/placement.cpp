@@ -28,8 +28,11 @@ constexpr int candidates_per_round = 256;
 constexpr int max_rounds = 24;
 constexpr float covered_share = 0.02f;       // touching something else this share of its size before the ground: covered
 constexpr float least_ground_share = 0.75f;  // of the ground a copy covers has to be there: none hangs over an edge
-constexpr float density_side_mm = 100.0f;
 const glm::vec3 up(0.0f, 0.0f, 1.0f);
+constexpr float room_reserve = 1.02f;        // the originals' measured sizes are a little uncertain
+constexpr float cover_tolerance_mm = 0.05f;  // something this much above the ground covers it
+constexpr float ground_tolerance = 0.02f;    // a field may lie this share of a copy's height off the measured ground
+constexpr float most_cells_per_copy = 2.7f;  // see fieldCells() in library/modifiers/scatter_field.glsl
 
 /// an object to put down: its shape around the centre of its box
 struct Body
@@ -340,7 +343,7 @@ class Scatterer
 {
 public:
    Scatterer(const std::vector<Body>& bodies, const scatter::Settings& settings, const Bounds& target_box)
-       : _bodies(bodies), _settings(settings), _box(target_box), _random(settings.seed)
+       : _bodies(bodies), _settings(settings), _random(settings.seed), _edge_random(settings.seed + 1)
    {
       for (const auto& body : bodies)
       {
@@ -357,16 +360,20 @@ public:
       {
          return true;
       }
-      const glm::vec2 size(_box.max - _box.min);
-      const Window window{glm::vec2(_box.min + _box.max) * 0.5f, 0.5f * std::max(size.x, size.y), area_columns};
+      const glm::vec2 size = _settings.area.size;
+      const Window window{_settings.area.center, 0.5f * std::max(size.x, size.y), area_columns};
       std::vector<Heights> heights;
       if (!_surveyor.ground(&target, {window}, _start_z, heights, error))
       {
          return false;
       }
-      const auto hits = std::ranges::count_if(heights.front(), [](const auto& height) { return height.has_value(); });
-      const float area = static_cast<float>(hits) * window.step() * window.step();
-      const float wanted = _settings.density * area / (density_side_mm * density_side_mm);
+      float hits = 0.0f;
+      for (std::size_t i = 0; i < heights.front().size(); ++i)
+      {
+         hits += heights.front()[i] ? _settings.area.share(window.column(static_cast<int>(i))) : 0.0f;
+      }
+      const float area = hits * window.step() * window.step();
+      const float wanted = _settings.density * area / (scatter::density_side_mm * scatter::density_side_mm);
       count = static_cast<int>(std::clamp(std::round(wanted), 1.0f, static_cast<float>(scatter::max_copies)));
       return true;
    }
@@ -433,8 +440,10 @@ private:
       {
          Candidate candidate;
          // every candidate takes the same numbers in the same order, so a setting changes only what it is about
-         const float x = _random.between(_box.min.x, _box.max.x);
-         const float y = _random.between(_box.min.y, _box.max.y);
+         const glm::vec2 low = _settings.area.center - 0.5f * _settings.area.size;
+         const glm::vec2 high = _settings.area.center + 0.5f * _settings.area.size;
+         const float x = _random.between(low.x, high.x);
+         const float y = _random.between(low.y, high.y);
          const float choice = _random.between(0.0f, static_cast<float>(_bodies.size()));
          candidate.body = std::min(static_cast<std::size_t>(choice), _bodies.size() - 1);
          candidate.pose.scale = _random.between(_settings.min_size, _settings.max_size);
@@ -446,7 +455,11 @@ private:
             glm::mat3(glm::rotate(glm::mat4(1.0f), tilt, glm::vec3(std::cos(tilt_towards), std::sin(tilt_towards), 0.0f)) * turned);
          candidate.pose.position = glm::vec3(x, y, 0.0f);
          candidate.window = {glm::vec2(x, y), _bodies[candidate.body].radius * candidate.pose.scale, scatter_columns};
-         candidates.push_back(std::move(candidate));
+         const float share = _settings.area.share(glm::vec2(x, y));
+         if ((share >= 1.0f) || (_edge_random.between(0.0f, 1.0f) < share))
+         {
+            candidates.push_back(std::move(candidate));
+         }
       }
       return candidates;
    }
@@ -547,8 +560,8 @@ private:
 
    const std::vector<Body>& _bodies;
    scatter::Settings _settings;
-   Bounds _box;
    scatter::Random _random;
+   scatter::Random _edge_random;  //!< of its own, so a soft edge does not move the copies further in
    float _start_z = 0.0f;
    Surveyor _surveyor;
    std::vector<Candidate> _placed;
@@ -571,6 +584,153 @@ bool measureFootprint(Body& body, std::string& error)
          body.footprint = std::max(body.footprint, glm::distance(window.column(static_cast<int>(i)), window.center) + window.step());
       }
    }
+   return true;
+}
+/// what copies are spread over
+struct Ground
+{
+   GeneratedScene code;
+   Bounds box;
+   std::string name;
+   const NodeType* operation = nullptr;  //!< joins the copies
+};
+
+/// \brief measures the sources and the target, and turns "the whole ground" into the rectangle round it.
+bool prepare(
+   const Scene& scene,
+   const NodeLibrary& library,
+   const std::vector<int>& source_ids,
+   int target_id,
+   scatter::Settings& settings,
+   std::vector<Body>& bodies,
+   Ground& ground,
+   std::string& error
+)
+{
+   const SceneObject* target = scene.find(target_id);
+   if ((target == nullptr) || (target_id == 0) || !hasVisibleGeometry(*target))
+   {
+      error = "Choose a visible shape or group to scatter over.";
+      return false;
+   }
+   for (const int id : source_ids)
+   {
+      const SceneObject* source = scene.find(id);
+      const auto target_path = scene.pathTo(target_id);
+      if ((source == nullptr) || (source->kind == SceneObject::Kind::Light) || std::ranges::count(target_path, source))
+      {
+         error = "Choose shapes or groups to scatter that are not part of the ground.";
+         return false;
+      }
+      Body body;
+      const Scene own = alone(scene, id);
+      if (!makeBody(generateSceneCode(own, library, ParameterBinding::Live), source->name, body, error) || !measureFootprint(body, error))
+      {
+         return false;
+      }
+      bodies.push_back(std::move(body));
+   }
+   ground.operation = library.findOperation(BooleanMode::Union, "sharp");
+   if (bodies.empty() || (ground.operation == nullptr))
+   {
+      error = "Choose the objects to scatter.";
+      return false;
+   }
+   ground.code = generateObjectCode(scene, library, target_id);
+   const auto target_box = measuredBox(ground.code, error);
+   if (!target_box)
+   {
+      error = "\"" + target->name + "\" goes on forever or cannot be measured, so there is no area to scatter over.";
+      return false;
+   }
+   ground.box = *target_box;
+   ground.name = target->name;
+   if (settings.area.shape == scatter::AreaShape::WholeGround)
+   {
+      settings.area.center = 0.5f * glm::vec2(target_box->min + target_box->max);
+      settings.area.size = glm::max(glm::vec2(target_box->max - target_box->min), glm::vec2(1.0e-3f));
+   }
+   return true;
+}
+
+/// \brief gives every copy its change of colour. They have random numbers of their own, so the places stay the same.
+void tintCopies(std::vector<scatter::Copy>& copies, const scatter::Settings& settings)
+{
+   scatter::Random random(settings.seed);
+   for (auto& copy : copies)
+   {
+      copy.brighter = random.between(-settings.brightness_variation, settings.brightness_variation);
+      copy.hue_turn = glm::radians(random.between(-settings.hue_variation_degrees, settings.hue_variation_degrees));
+   }
+}
+
+/// \brief measures the ground of a field over its area; steep and covered ground counts as none. low_z is the world height
+/// the grid counts from. free_share is how much of the area gets copies, soft edge included.
+bool measureGround(
+   const Ground& ground,
+   const GeneratedScene* others,
+   const scatter::Settings& settings,
+   float start_z,
+   HeightGrid& grid,
+   float& low_z,
+   float& free_share,
+   std::string& error
+)
+{
+   const int side = settings.ground_points;
+   // a hair inside the area, where a ray along the ground's border still meets it
+   const glm::vec2 size = settings.area.size * 0.9999f;
+   grid.columns = grid.rows = side;
+   grid.origin = -0.5f * size;
+   grid.spacing = size / static_cast<float>(side - 1);
+   std::vector<Window> points;
+   for (int row = 0; row < side; ++row)
+   {
+      for (int column = 0; column < side; ++column)
+      {
+         points.push_back({settings.area.center + grid.origin + grid.spacing * glm::vec2(column, row), 0.0f, 1});
+      }
+   }
+   Surveyor surveyor;
+   std::vector<Heights> heights;
+   std::vector<Heights> covered(points.size());
+   if (!surveyor.ground(&ground.code, points, start_z, heights, error) ||
+       ((others != nullptr) && !surveyor.ground(others, points, start_z, covered, error)))
+   {
+      return false;
+   }
+   low_z = std::numeric_limits<float>::max();
+   for (const auto& height : heights)
+   {
+      low_z = std::min(low_z, height.front().value_or(low_z));
+   }
+   const float steepest = std::tan(glm::radians(std::min(settings.max_slope_degrees, 89.9f)));
+   const auto heightAt = [&](int column, int row)
+   { return heights[static_cast<std::size_t>(std::clamp(row, 0, side - 1) * side + std::clamp(column, 0, side - 1))].front(); };
+   free_share = 0.0f;
+   for (int row = 0; row < side; ++row)
+   {
+      for (int column = 0; column < side; ++column)
+      {
+         const auto index = static_cast<std::size_t>(row * side + column);
+         const auto height = heightAt(column, row);
+         bool usable = height.has_value();
+         if (usable)
+         {
+            const auto slope = [&](std::optional<float> before, std::optional<float> after, float spacing)
+            { return 0.5f * (after.value_or(*height) - before.value_or(*height)) / spacing; };
+            const glm::vec2 rise(
+               slope(heightAt(column - 1, row), heightAt(column + 1, row), grid.spacing.x),
+               slope(heightAt(column, row - 1), heightAt(column, row + 1), grid.spacing.y)
+            );
+            usable = (glm::length(rise) <= steepest) &&
+                     (covered[index].empty() || !covered[index].front() || (*covered[index].front() <= *height + cover_tolerance_mm));
+         }
+         grid.heights.push_back(usable ? (*height - low_z) : HeightGrid::no_ground);
+         free_share += usable ? settings.area.share(points[index].center) : 0.0f;
+      }
+   }
+   free_share /= static_cast<float>(side * side);
    return true;
 }
 }  // namespace
@@ -671,54 +831,23 @@ int scatterOver(
 {
    placed = 0;
    scatter::clamp(settings);
-   const SceneObject* target = scene.find(target_id);
-   if ((target == nullptr) || (target_id == 0) || !hasVisibleGeometry(*target))
-   {
-      error = "Choose a visible shape or group to scatter over.";
-      return 0;
-   }
    std::vector<Body> bodies;
-   for (const int id : source_ids)
+   Ground ground;
+   if (!prepare(scene, library, source_ids, target_id, settings, bodies, ground, error))
    {
-      const SceneObject* source = scene.find(id);
-      const auto target_path = scene.pathTo(target_id);
-      if ((source == nullptr) || (source->kind == SceneObject::Kind::Light) || std::ranges::count(target_path, source))
-      {
-         error = "Choose shapes or groups to scatter that are not part of the ground.";
-         return 0;
-      }
-      Body body;
-      const Scene own = alone(scene, id);
-      if (!makeBody(generateSceneCode(own, library, ParameterBinding::Live), source->name, body, error) || !measureFootprint(body, error))
-      {
-         return 0;
-      }
-      bodies.push_back(std::move(body));
-   }
-   const NodeType* operation = library.findOperation(BooleanMode::Union, "sharp");
-   if (bodies.empty() || (operation == nullptr))
-   {
-      error = "Choose the objects to scatter.";
-      return 0;
-   }
-   const GeneratedScene target_code = generateObjectCode(scene, library, target_id);
-   const auto target_box = measuredBox(target_code, error);
-   if (!target_box)
-   {
-      error = "\"" + target->name + "\" goes on forever or cannot be measured, so there is no area to scatter over.";
       return 0;
    }
    const GeneratedScene everything = generateSceneCode(scene, library, ParameterBinding::Live, bounds);
 
-   Scatterer scatterer(bodies, settings, *target_box);
+   Scatterer scatterer(bodies, settings, ground.box);
    int count = 0;
-   if (!scatterer.countCopies(target_code, count, error))
+   if (!scatterer.countCopies(ground.code, count, error))
    {
       return 0;
    }
    for (int round = 0; (round < max_rounds) && (static_cast<int>(scatterer.placed().size()) < count); ++round)
    {
-      if (!scatterer.round(target_code, settings.avoid_others ? &everything : nullptr, static_cast<std::size_t>(count), error))
+      if (!scatterer.round(ground.code, settings.avoid_others ? &everything : nullptr, static_cast<std::size_t>(count), error))
       {
          return 0;
       }
@@ -734,11 +863,71 @@ int scatterOver(
       copies.push_back({source_ids[candidate.body], world});
    }
    placed = static_cast<int>(copies.size());
-   const int group = scatter::insertCopies(scene, copies, *operation);
+   tintCopies(copies, settings);
+   const int group = scatter::insertCopies(scene, copies, *ground.operation, library);
    if (group == 0)
    {
-      error = "No place on \"" + target->name + "\" is free, flat and large enough.";
+      error = "No place on \"" + ground.name + "\" is free, flat and large enough.";
    }
    return group;
+}
+
+int scatterField(
+   Scene& scene,
+   const NodeLibrary& library,
+   const std::vector<int>& source_ids,
+   int target_id,
+   scatter::Settings settings,
+   const ObjectBoundsMap* bounds,
+   int& copies,
+   std::string& notes,
+   std::string& error
+)
+{
+   copies = 0;
+   const int wanted = std::max(settings.count, 1);  // fields have no limit
+   scatter::clamp(settings);
+   std::vector<Body> bodies;
+   Ground ground;
+   if (!prepare(scene, library, source_ids, target_id, settings, bodies, ground, error))
+   {
+      return 0;
+   }
+   scatter::Field field;
+   field.room = glm::vec2(0.0f);
+   float start_z = ground.box.max.z;
+   for (std::size_t i = 0; i < bodies.size(); ++i)
+   {
+      const Body& body = bodies[i];
+      const float height = body.top - body.bottom;
+      field.room = glm::max(field.room, room_reserve * glm::vec2(body.footprint, height));
+      start_z = std::max(start_z, ground.box.max.z + 2.0f * body.radius * settings.max_size);
+      glm::mat4 own = scene.worldMatrix(source_ids[i]);
+      own[3] = glm::vec4(-body.center + glm::vec3(0.0f, 0.0f, 0.5f * height), 1.0f);
+      field.originals.push_back({source_ids[i], own});
+   }
+   const GeneratedScene everything = generateSceneCode(scene, library, ParameterBinding::Live, bounds);
+   float low_z = 0.0f;
+   float free_share = 0.0f;
+   if (!measureGround(ground, settings.avoid_others ? &everything : nullptr, settings, start_z, field.ground, low_z, free_share, error))
+   {
+      return 0;
+   }
+   const float free_area = free_share * settings.area.size.x * settings.area.size.y / (scatter::density_side_mm * scatter::density_side_mm);
+   if (free_area <= 0.0f)
+   {
+      error = "No place on \"" + ground.name + "\" is free and flat enough.";
+      return 0;
+   }
+   field.ground.simplify(ground_tolerance * field.room.y * settings.min_size);
+   field.position = glm::vec3(settings.area.center, low_z);
+   field.density = (settings.density > 0.0f) ? settings.density : (static_cast<float>(wanted) / free_area);
+   copies = static_cast<int>(std::lround(field.density * free_area));
+   const float cell = scatter::density_side_mm / std::sqrt(field.density);
+   if (settings.max_size * glm::length(glm::vec2(field.room.x, 0.5f * field.room.y)) > most_cells_per_copy * cell)
+   {
+      notes = "The copies are too large for so many of them, so the largest are drawn smaller. Ask for fewer or smaller copies.";
+   }
+   return scatter::insertField(scene, field, settings, *ground.operation, library);
 }
 }  // namespace placement
