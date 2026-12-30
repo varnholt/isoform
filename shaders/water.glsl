@@ -185,7 +185,7 @@ float waterBreakerRise(vec2 at, out float foam)
    vec2 foot = (at - shore_away * away) / first;
    float wander = 0.09 * (noise(vec3(foot / 0.28, 2.0 + 7.0 * line)) - 0.5) + 0.02 * (noise(vec3(foot / 0.05, 6.0 + 7.0 * line)) - 0.5);
    float off = away - first * (1.0 + BREAKER_GAP * line + wander);
-   float whole = noise(vec3(foot / 0.4, 12.0 + 5.0 * line)) + 0.25 * (noise(vec3(foot / 0.07, 3.0 + 5.0 * line)) - 0.5);
+   float whole = noise(vec3(foot / 0.4, 12.0 + 5.0 * line)) + 0.45 * (noise(vec3(foot / 0.07, 3.0 + 5.0 * line)) - 0.5);
    strength *= smoothstep(0.0, 0.25, whole - mix(-0.4, 0.85, waterStretch().z));
    if (strength <= 0.0)
    {
@@ -195,14 +195,15 @@ float waterBreakerRise(vec2 at, out float foam)
    float x = off / height;
    float wide = (x < 0.0) ? 1.8 : 5.0;
    float rise = strength * exp(-x * x / (wide * wide));
-   // it tumbles down its front in lumps, and leaves torn lace behind
+   // it tumbles down its front in lumps, further in some places than in others, and leaves torn lace behind
    float lumps = fbm(vec3(at / (1.3 * height), 3.0));
-   float front = 1.0 - smoothstep(0.0, 1.0, max(-1.8 - x, x - 0.5) + 4.0 * (lumps - 0.45));
+   float spill = 3.0 * noise(vec3(foot * first / (7.0 * height), 9.0));
+   float front = 1.0 - smoothstep(0.0, 1.0, max(-0.6 - spill - x, x - 0.5) + 4.0 * (lumps - 0.45));
    float torn = fbm(vec3(foot * first / (9.0 * height), x / 6.0));
    float lace = 1.0 - smoothstep(0.10, 0.24, foamCell(at / (2.2 * height) + 1.5 * lumps));
    lace *= smoothstep(0.42, 0.62, torn) * (1.0 - smoothstep((x < 0.0) ? 2.5 : 5.0, (x < 0.0) ? 6.0 : 13.0, abs(x)));
    foam = clamp(max(front, 0.75 * lace), 0.0, 1.0) * smoothstep(0.1, 0.45, strength);
-   return height * (rise + 0.12 * front * strength * (lumps - 0.5));
+   return height * (rise + 0.2 * front * strength * (lumps - 0.5));
 }
 #endif
 
