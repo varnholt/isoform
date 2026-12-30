@@ -8,6 +8,9 @@
   sink depth. Scatter: spreads copies of the selected objects over another one, by number or density, with a size range,
   random turn, spacing and a seed. The copies stay ordinary objects. Also `isoform_cli drop` and `scatter`, and the
   `drop_to_ground` and `scatter_parts` agent tools.
+- Scatter as one field: thousands of copies made by formula (the new Scatter Field modifier) that draw fast and stay
+  small in a Shadertoy export. They lie on uneven ground as measured when the field is made. Both ways of scattering can
+  keep the copies in a rectangle or circle with a soft edge, and vary the colour of each copy a little.
 - Extrude has a Bevel that cuts both rims at 45 degrees, as on machined parts.
 - Sky and sun for outdoor scenes: sun direction and height, brightness, haze and clouds, in the Modify panel while
   nothing is selected. The sky lights the live view and path traced pictures, with sharp sun shadows and real glints on

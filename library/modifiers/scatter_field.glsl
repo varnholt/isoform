@@ -14,7 +14,7 @@
 // @param brightness float scalar 0 min=0 max=1 label="Brightness variation"
 // @param hue float angle 0 min=0 max=180 label="Hue variation"
 // @param seed float count 1 min=0 label="Seed"
-// @param follow_slope bool 1 label="Lie with the slope"
+// @param follow_slope bool scalar 1 label="Lie with the slope"
 // @param room vec2 length 10 20 min=0.001 label="Original radius / height"
 
 // Thousands of copies for the price of a few: the ground is divided into square cells, each cell holds one copy with a

@@ -35,6 +35,11 @@ float sdf(vec3 p)
   `float adjust(float d, vec3 p)` (change the distance afterwards). They work in the object's own space;
   `@space parent` makes one work in the parent's space instead, before the object is moved and turned
   (Mirror does this, so it mirrors across the parent's axes like 3ds Max's Symmetry at the world origin).
+- A modifier that repeats a shape at places of its own (Scatter Field) defines `int copyCount(vec3 p)` (how many copies may
+  matter near a point), `CopyPlace copyPlace(vec3 p, int index, float nearest)` (one of them: the point in the original's
+  space, its size, which member of a group it shows and its tint; size 0 when it is further away than `nearest`) and
+  `float copiesBeyond(vec3 p)` (a distance no other copy is closer than). On a group each copy shows one member. The
+  functions also get `int ground`, for the measured heights read with `groundHeight()` in `shaders/copies.glsl`.
 - Operations define `float combine(float a, float b)` and optionally `float weight(float a, float b)`
   (how much of b's material shows), plus `@mode union|subtract|intersect` and `@blend <style>`.
 - `@create` lists the drag creation steps, as in 3ds Max: the first is a press and drag (`base(x, y)`
