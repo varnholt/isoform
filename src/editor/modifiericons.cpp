@@ -48,6 +48,7 @@ const char* modifiericons::glyph(const std::string& icon_name)
       {"rock_layers", ICON_FA_LAYER_GROUP},
       {"rock_cracks", ICON_FA_BOLT},
       {"weathered_pits", ICON_FA_COOKIE},
+      {"limit_area", ICON_FA_CROP},
       {"shell", ICON_FA_BULLSEYE},
       {"slice", ICON_FA_SCISSORS},
       {"offset", ICON_FA_EXPAND},

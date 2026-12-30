@@ -49,6 +49,7 @@ bool isEntryFunction(const std::string& name)
       "warp",
       "adjust",
       "carve",
+      "cutShare",
       "combine",
       "weight",
       "sdf2d",

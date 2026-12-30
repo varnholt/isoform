@@ -121,6 +121,8 @@ struct NodeType
                                  //!< also get the node's measured ground (shaders/copies.glsl) as int ground
    bool has_adjust = false;      //!< modifier changes the distance after evaluation
    bool carves = false;          //!< modifier only takes material away: float carve(float d, vec3 p, inout float steepness)
+   bool limits_cuts = false;     //!< modifier keeps the carving ones after it to a part of the shape:
+                                 //!< float cutShare(vec3 p, inout float steepness)
    bool has_combine = false;     //!< operation entry point found
    bool has_weight = false;      //!< operation tells how much of b's material shows
    bool has_surround = false;    //!< operation raises the ground around b (see shaders/heapedground.glsl)

@@ -80,6 +80,7 @@ EntryNames entryNamesFor(NodeKind kind)
             {"warp",
              "adjust",
              "carve",
+             "cutShare",
              "warp2d",
              "adjust2d",
              "near",
@@ -1182,17 +1183,44 @@ std::string SceneCodeBuilder::adjustChain(
 {
    std::string statements;
    const auto carves = [&](std::size_t i) { return (std::string(adjust) == "adjust") && (i < calls.size()) && calls[i].type->carves; };
+   const auto limits = [&](std::size_t i) { return (std::string(adjust) == "adjust") && (i < calls.size()) && calls[i].type->limits_cuts; };
    for (std::size_t i = 0; i < calls.size(); ++i)
    {
-      if (carves(i))
+      if (carves(i) || limits(i))
       {
          // Neighbouring cuts work on the distance as it is, so each one goes as deep as it says. It is made safe once,
          // after the last of them; as nothing is added, the distance before the cuts stays a safe step.
          statements += "   {\n      float uncut = " + target + ";\n      float steepness = 1.0;\n";
-         for (; carves(i); ++i)
+         auto limited = false;
+         for (; carves(i) || limits(i); ++i)
          {
-            statements += "      " + target + " = " + entryFunctionName(*calls[i].type, "carve") + "(" + target + ", " + levels[i + 1] +
-                          ", steepness" + calls[i].arguments + ");\n";
+            if (limits(i))
+            {
+               const auto share =
+                  entryFunctionName(*calls[i].type, "cutShare") + "(" + levels[i + 1] + ", share_steepness" + calls[i].arguments + ")";
+               const auto joins_previous = limited && limits(i - 1);
+               statements += limited ? "" : "      float share;\n      float share_steepness;\n";
+               statements += joins_previous ? "" : "      share = 1.0;\n      share_steepness = 0.0;\n";
+               statements += "      share *= " + share + ";\n";
+               limited = true;
+               continue;
+            }
+            const auto carve = [&](const std::string& steepness)
+            {
+               return target + " = " + entryFunctionName(*calls[i].type, "carve") + "(" + target + ", " + levels[i + 1] + ", " + steepness +
+                      calls[i].arguments + ");\n";
+            };
+            if (!limited)
+            {
+               statements += "      " + carve("steepness");
+               continue;
+            }
+            // the cut fades out with its share, and that fading is a slope of its own
+            statements +=
+               "      if (share > 0.0)\n      {\n         float before = " + target + ";\n         float cut_steepness = steepness;\n";
+            statements += "         " + carve("cut_steepness");
+            statements += "         float cut = " + target + " - before;\n         " + target + " = before + share * cut;\n";
+            statements += "         steepness = mix(steepness, cut_steepness, share) + abs(cut) * share_steepness;\n      }\n";
          }
          --i;
          statements += "      " + target + " = max(uncut, " + target + " / steepness);\n   }\n";

@@ -53,6 +53,8 @@
   with its height and width in mm. The object keeps its shape and both keep their material. In a heaped group every
   object gets a heap that suits its size, never higher than a quarter of how far it sticks out, and heaps that meet flow
   into each other.
+  Limit to Area keeps the ones after it to a part of the shape, with a soft edge and in patches if wanted.
+  Even sizes packs the pits of Weathered Pits like a honeycomb.
 - Insert Hole in the parts library: the hole for a threaded insert, sized to match it.
 - Extrude has a Bevel that cuts both rims at 45 degrees, as on machined parts.
 - Gears that run: "Turned by" in the Modify panel ties a gear to another one, teeth in teeth, or anything to a wheel's
