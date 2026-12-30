@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "core/embeddedfiles.h"
+#include "core/workpieces.h"
 #include "gpu/gl.h"
 #include "gpu/programbuild.h"
 #include "gpu/shaderprogram.h"
@@ -56,6 +57,8 @@ constexpr int margin_cells = 2;  // empty coarse cells around the box, so the lo
 // limits on one dispatch, so no single submission trips the driver's timeout
 constexpr std::size_t max_coarse_samples_per_dispatch = std::size_t{1} << 20;
 constexpr std::size_t max_bricks_per_dispatch = 1024;
+constexpr std::size_t first_coarse_samples_per_dispatch = std::size_t{1} << 15;
+constexpr std::size_t first_bricks_per_dispatch = 32;
 
 struct Uniforms
 {
@@ -184,8 +187,11 @@ const ShaderProgram* DistanceBake::Impl::prepare(const GeneratedScene& scene, bo
 void DistanceBake::Impl::sampleCoarse(GLuint program, CoarseGrid& grid)
 {
    const auto layer = static_cast<std::size_t>(grid.cells.x) * static_cast<std::size_t>(grid.cells.y);
-   const auto slab_layers = static_cast<int>(std::clamp<std::size_t>(max_coarse_samples_per_dispatch / layer, 1, grid.cells.z));
-   const auto slab_capacity = layer * static_cast<std::size_t>(slab_layers);
+   const auto slab_layers = std::clamp<std::size_t>(max_coarse_samples_per_dispatch / layer, 1, grid.cells.z);
+   const auto slab_capacity = layer * slab_layers;
+   WorkPieces slabs(
+      {.least = 1, .first = std::max<std::size_t>(first_coarse_samples_per_dispatch / layer, 1), .most = slab_layers, .growth = 4}
+   );
    if (slab_capacity > coarse_capacity)
    {
       glNamedBufferData(coarse_buffer, static_cast<GLsizeiptr>(slab_capacity * sizeof(float)), nullptr, GL_DYNAMIC_READ);
@@ -197,9 +203,10 @@ void DistanceBake::Impl::sampleCoarse(GLuint program, CoarseGrid& grid)
    glProgramUniform3f(program, uniforms.origin, grid.origin.x, grid.origin.y, grid.origin.z);
    glProgramUniform1f(program, uniforms.cell_size, grid.cell_size);
    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, coarse_distance_binding, coarse_buffer);
-   for (int z = 0; z < grid.cells.z; z += slab_layers)
+   for (int z = 0, layers = 0; z < grid.cells.z; z += layers)
    {
-      const auto layers = std::min(slab_layers, grid.cells.z - z);
+      layers = std::min(static_cast<int>(slabs.size()), grid.cells.z - z);
+      const auto started = std::chrono::steady_clock::now();
       glProgramUniform3i(program, uniforms.slab_offset, 0, 0, z);
       glProgramUniform3i(program, uniforms.slab_size, grid.cells.x, grid.cells.y, layers);
       glUseProgram(program);
@@ -212,6 +219,7 @@ void DistanceBake::Impl::sampleCoarse(GLuint program, CoarseGrid& grid)
          static_cast<GLsizeiptr>(layer * static_cast<std::size_t>(layers) * sizeof(float)),
          grid.distances.data() + layer * static_cast<std::size_t>(z)
       );
+      slabs.finished(static_cast<std::size_t>(layers), started);
    }
 }
 
@@ -359,12 +367,15 @@ bool DistanceBake::bake(const GeneratedScene& scene, const Bounds& box, bool wai
       glProgramUniform1i(program_id, _impl->uniforms.pass, 1);
       glProgramUniform3i(program_id, _impl->uniforms.atlas_bricks, slots_per_axis.x, slots_per_axis.y, slots_per_axis.z);
       glUseProgram(program_id);
-      for (std::size_t first = 0; first < bricks.size(); first += max_bricks_per_dispatch)
+      WorkPieces pieces({.least = 1, .first = first_bricks_per_dispatch, .most = max_bricks_per_dispatch, .growth = 4});
+      for (std::size_t first = 0, count = 0; first < bricks.size(); first += count)
       {
-         const auto count = std::min(max_bricks_per_dispatch, bricks.size() - first);
+         count = std::min(pieces.size(), bricks.size() - first);
+         const auto started = std::chrono::steady_clock::now();
          glProgramUniform1i(program_id, _impl->uniforms.first_brick, static_cast<GLint>(first));
          glDispatchCompute(static_cast<GLuint>(count), 1, 1);
-         glFlush();
+         glFinish();
+         pieces.finished(count, started);
       }
       glUseProgram(0);
       glMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT | GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);

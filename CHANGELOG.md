@@ -186,6 +186,9 @@
   of the box towards the camera.
 - Shadows of thin walls no longer have holes in the live view when the shape is small beside the whole scene, such as a
   shell on a large sand plane, or seen from close up.
+- Heavy scenes no longer make Windows reset the graphics driver: live
+  pictures, stored distances and exports split their work into short
+  pieces, start with a small one and size the next by the time it took.
 - Exporting a group in which every object has a planned mesh, such as two Raised Panels, no longer crashes.
 - Screw holes and recesses from the parts library no longer show dark bands on their floors. New ones reach 5 mm above
   the surface instead of 1 mm (Above surface); in saved scenes, raise that setting to get the same.
