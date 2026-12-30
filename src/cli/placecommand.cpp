@@ -53,7 +53,9 @@ bool PlaceRequest::readOption(const std::string& option, const std::string& valu
       {"--tilt", &settings.tilt_degrees},
       {"--max-slope", &settings.max_slope_degrees},
       {"--spacing", &settings.spacing},
-      {"--sink", &settings.sink}
+      {"--sink", &settings.sink},
+      {"--patches", &settings.patches},
+      {"--patch-size", &settings.patch_size}
    };
    if (const auto found = whole_numbers.find(option); found != whole_numbers.end())
    {

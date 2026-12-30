@@ -340,7 +340,7 @@ class Scatterer
 {
 public:
    Scatterer(const std::vector<Body>& bodies, const scatter::Settings& settings, const Bounds& target_box)
-       : _bodies(bodies), _settings(settings), _box(target_box), _random(settings.seed)
+       : _bodies(bodies), _settings(settings), _box(target_box), _random(settings.seed), _patch_random(settings.seed + 1)
    {
       for (const auto& body : bodies)
       {
@@ -446,7 +446,11 @@ private:
             glm::mat3(glm::rotate(glm::mat4(1.0f), tilt, glm::vec3(std::cos(tilt_towards), std::sin(tilt_towards), 0.0f)) * turned);
          candidate.pose.position = glm::vec3(x, y, 0.0f);
          candidate.window = {glm::vec2(x, y), _bodies[candidate.body].radius * candidate.pose.scale, scatter_columns};
-         candidates.push_back(std::move(candidate));
+         const float share = scatter::patchShare(glm::vec2(x, y) - 0.5f * glm::vec2(_box.min + _box.max), _settings);
+         if ((share >= 1.0f) || (_patch_random.between(0.0f, 1.0f) < share))
+         {
+            candidates.push_back(std::move(candidate));
+         }
       }
       return candidates;
    }
@@ -549,6 +553,7 @@ private:
    scatter::Settings _settings;
    Bounds _box;
    scatter::Random _random;
+   scatter::Random _patch_random;  //!< of its own, so patches do not change the copies that stay
    float _start_z = 0.0f;
    Surveyor _surveyor;
    std::vector<Candidate> _placed;

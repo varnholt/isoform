@@ -6,8 +6,8 @@
 
 - Drop to ground: selected objects fall until they touch what lies below them, uneven ground included, with an optional
   sink depth. Scatter: spreads copies of the selected objects over another one, by number or density, with a size range,
-  random turn, spacing and a seed. The copies stay ordinary objects. Also `isoform_cli drop` and `scatter`, and the
-  `drop_to_ground` and `scatter_parts` agent tools.
+  random turn, spacing and a seed, evenly or in loose patches. The copies stay ordinary objects.
+  Also `isoform_cli drop` and `scatter`, and the `drop_to_ground` and `scatter_parts` agent tools.
 - Insert Hole in the parts library: the hole for a threaded insert, sized to match it.
 - Extrude has a Bevel that cuts both rims at 45 degrees, as on machined parts.
 - Sky and sun for outdoor scenes: sun direction and height, brightness, haze and clouds, in the Modify panel while

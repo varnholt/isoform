@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <glm/mat4x4.hpp>
+#include <glm/vec2.hpp>
 #include <random>
 #include <vector>
 
@@ -30,6 +31,8 @@ struct Settings
    float spacing = 0.0f;             //!< millimetres left free between two copies at least
    float sink = 0.0f;                //!< millimetres a full-size copy sinks into the ground; smaller copies sink less
    bool avoid_others = true;         //!< leave ground free that other objects stand on
+   float patches = 0.0f;             //!< 0 spreads the copies evenly, 1 keeps the ground bare between loose patches of them
+   float patch_size = 100.0f;        //!< millimetres a patch measures across, about
    int seed = 1;                     //!< another seed gives another arrangement, the same seed the same one
 };
 
@@ -48,6 +51,11 @@ public:
 private:
    std::mt19937 _numbers;
 };
+
+/// \brief the share of the copies that stay at a place, by the patches they lie in. The Scatter Field modifier
+/// (library/modifiers/scatter_field.glsl) computes the same patches.
+/// \param from_middle the place, seen from the middle of the ground
+float patchShare(const glm::vec2& from_middle, const Settings& settings);
 
 /// \brief one copy to make.
 struct Copy

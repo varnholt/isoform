@@ -668,6 +668,8 @@ def scatter_parts(
     sink: float = 0.0,
     avoid_others: bool = True,
     seed: int = 1,
+    patches: float = 0.0,
+    patch_size: float = 100.0,
 ) -> dict:
     """Spreads copies of parts over the upper side of another part, each touching it: stones on sand, plants on a hill.
 
@@ -675,7 +677,8 @@ def scatter_parts(
     range of sizes as shares of the original. turn: random turn about the vertical, up to this many degrees; tilt: random
     lean. follow_slope lays copies along the slope (False keeps them upright). Ground steeper than max_slope degrees,
     places where other parts stand (avoid_others) and spacing mm between copies stay free. sink: mm a full-size copy
-    is pressed into the ground. The same seed gives the same arrangement. The copies are ordinary parts in a new group
+    is pressed into the ground. patches (0 to 1) gathers the copies in loose patches about patch_size mm wide: 0 spreads
+    them evenly, 1 leaves the ground bare between the patches, as pebbles on a beach lie. The same seed gives the same arrangement. The copies are ordinary parts in a new group
     of patches. Without out_path it changes the scene file. Returns the group id and how many copies fitted.
     """
     arguments = ["scatter", scene_path, "--on", str(ground_id), "--count", str(count), "--density", str(density)]
@@ -686,6 +689,7 @@ def scatter_parts(
     arguments += ["--follow-slope", "on" if follow_slope else "off", "--max-slope", str(max_slope)]
     arguments += ["--spacing", str(spacing), "--sink", str(sink), "--seed", str(seed)]
     arguments += ["--avoid-others", "on" if avoid_others else "off"]
+    arguments += ["--patches", str(patches), "--patch-size", str(patch_size)]
     _, result = run_cli(*arguments)
     return result
 
