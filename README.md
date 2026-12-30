@@ -36,6 +36,14 @@ It is path traced and carries its own camera and lights:
 
     isoform_cli render examples/wristwatch.isoform --out pictures --size 1600 --path-trace 500 --views front
 
+[![A nautilus shell on a pale sand beach, with red rocks, seaweed and shallow water under a cloudy sky](docs/images/showcase_australian_beach.jpg)](examples/australian_beach.isoform)
+
+**Australian beach** (`examples/australian_beach.isoform`): sand, pebbles, rocks, seaweed, a nautilus shell, water and
+sky, all made with the ordinary tools and named, so you can take it apart or build your own beach from it. It is a
+heavy scene: drawing it takes a while. It carries its own camera, sun and sky:
+
+    isoform_cli render examples/australian_beach.isoform --out pictures --size 480 --path-trace 8 --views front
+
 Every picture below is an example scene you can open and change.
 
 <table>

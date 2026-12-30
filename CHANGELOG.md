@@ -71,6 +71,8 @@
   bracelet, one long bent copy a belt or a strap. The loop runs round two wheels, straight or as an oval; it can leave a
   gap, get narrower and run in an animation.
 - Spur gears can have spokes, with settings for rim, hub and spoke width, and bevelled edges.
+- A new example scene, `examples/australian_beach.isoform`: a shell on a beach with rocks, water and sky, made with
+  the ordinary tools only.
 - The example wristwatch is new: made of ordinary parts only, with a running gear train behind the dial and a steel
   bracelet.
 - Spur gears can be as fine as in a watch: the module now goes down to 0.02 mm.
