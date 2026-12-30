@@ -157,7 +157,7 @@ add_library(
     samplingregion.cpp
     samplingregion.h
     heightgrid.cpp
-   scatter.cpp
+    scatter.cpp
     scatter.h
     scene.cpp
     shadowbox.cpp
