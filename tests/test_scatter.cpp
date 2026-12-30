@@ -101,6 +101,8 @@ TEST_CASE(aFieldSurvivesSavingAndLoadingWithItsGround)
    std::string error;
    CHECK(sceneFromJson(sceneToJson(scene, library), library, loaded, error));
    CHECK(loaded.find(id)->modifiers.front().ground == field.ground);
+   // the modifier repeats one shape as well as a group
+   loaded.find(stone)->modifiers.push_back(NodeInstance::fromType(*library.find("scatter_field")));
    // tools/check_glsl.py compiles the export
    dumpForValidation("field_shadertoy.glsl", exportShadertoy(loaded, library, ShadertoyOptions{}));
 }

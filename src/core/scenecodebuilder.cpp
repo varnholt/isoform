@@ -1098,7 +1098,7 @@ std::string SceneCodeBuilder::copiesLoop(
    return "   float d = " + entryFunctionName(*copies.type, "copiesBeyond") + "(" + point + copies.arguments +
           ");\n"
           "   int first = surface_slot_count;\n"
-          "   float id = -1.0;\n"
+          "   float nearest_id = -1.0;\n"
           "   vec2 tint = copy_tint;\n"
           "   int copies = " +
           entryFunctionName(*copies.type, "copyCount") + "(" + point + copies.arguments +
@@ -1118,16 +1118,16 @@ std::string SceneCodeBuilder::copiesLoop(
           "   c *= place.size;\n"
           "   if (surface_tracking)\n"
           "   {\n"
-          "      trackMember(first, start, d, c, (c < d) ? 1.0 : 0.0, id);\n"
+          "      trackMember(first, start, d, c, (c < d) ? 1.0 : 0.0, nearest_id);\n"
           "   }\n"
           "   if (c < d)\n"
           "   {\n"
           "      d = c;\n"
-          "      id = surface_id;\n"
+          "      nearest_id = surface_id;\n"
           "   }\n"
           "   }\n"
           "   copy_tint = tint;\n"
-          "   surface_id = id;\n";
+          "   surface_id = nearest_id;\n";
 }
 
 std::string SceneCodeBuilder::adjustChain(
