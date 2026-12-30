@@ -1,0 +1,2412 @@
+{
+ "format": "isoform-scene",
+ "next_id": 139,
+ "objects": [
+  {
+   "id": 35,
+   "name": "Body",
+   "kind": "group",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "visible": true,
+   "children": [
+    {
+     "id": 1,
+     "kind": "shape",
+     "material": [
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.42,
+          0.43,
+          0.42
+         ],
+         "metallic": 0,
+         "roughness": 0.5
+        }
+       },
+       "space": "object"
+      }
+     ],
+     "modifiers": [],
+     "name": "Case",
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "shape": {
+      "enabled": true,
+      "type": "enclosure",
+      "values": {
+       "outer_size": [
+        130,
+        90,
+        45
+       ],
+       "wall": 2.5,
+       "corner_radius": 6,
+       "lip_height": 3
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1.0,
+       1.0,
+       1.0
+      ]
+     },
+     "visible": true
+    },
+    {
+     "id": 2,
+     "kind": "shape",
+     "material": [
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.42,
+          0.43,
+          0.42
+         ],
+         "metallic": 0,
+         "roughness": 0.5
+        }
+       },
+       "space": "object"
+      }
+     ],
+     "modifiers": [
+      {
+       "enabled": true,
+       "type": "array_grid",
+       "values": {
+        "count": [
+         2,
+         2,
+         1
+        ],
+        "spacing": [
+         116.2,
+         76.2,
+         25
+        ]
+       }
+      }
+     ],
+     "name": "Post",
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "shape": {
+      "enabled": true,
+      "type": "cylinder",
+      "values": {
+       "radius": 5,
+       "height": 41
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       1
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1.0,
+       1.0,
+       1.0
+      ]
+     },
+     "visible": true
+    },
+    {
+     "id": 3,
+     "kind": "shape",
+     "material": [
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.42,
+          0.43,
+          0.42
+         ],
+         "metallic": 0,
+         "roughness": 0.5
+        }
+       },
+       "space": "object"
+      }
+     ],
+     "modifiers": [
+      {
+       "enabled": true,
+       "type": "array_grid",
+       "values": {
+        "count": [
+         2,
+         2,
+         1
+        ],
+        "spacing": [
+         116.2,
+         76.2,
+         25
+        ]
+       }
+      }
+     ],
+     "name": "Insert hole",
+     "operation": {
+      "enabled": true,
+      "type": "subtract",
+      "values": {}
+     },
+     "shape": {
+      "enabled": true,
+      "type": "insert_hole",
+      "values": {
+       "above": 2,
+       "extra": 2,
+       "size": 2,
+       "wider": 0.0
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       42
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1.0,
+       1.0,
+       1.0
+      ]
+     },
+     "visible": true
+    },
+    {
+     "id": 4,
+     "kind": "shape",
+     "material": [
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.42,
+          0.43,
+          0.42
+         ],
+         "metallic": 0,
+         "roughness": 0.5
+        }
+       },
+       "space": "object"
+      }
+     ],
+     "modifiers": [
+      {
+       "enabled": true,
+       "type": "array_grid",
+       "values": {
+        "count": [
+         2,
+         2,
+         1
+        ],
+        "spacing": [
+         90,
+         62,
+         25
+        ]
+       }
+      }
+     ],
+     "name": "Board screw hole",
+     "operation": {
+      "enabled": true,
+      "type": "subtract",
+      "values": {}
+     },
+     "shape": {
+      "enabled": true,
+      "type": "countersunk_hole",
+      "values": {
+       "above": 1.0,
+       "depth": 6,
+       "fit": 1.0,
+       "gap": 0.10000000149011612,
+       "size": 2
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       -6.1,
+       0
+      ],
+      "rotation_degrees": [
+       180,
+       0,
+       0
+      ],
+      "scale": [
+       1.0,
+       1.0,
+       1.0
+      ]
+     },
+     "visible": true
+    },
+    {
+     "id": 5,
+     "kind": "shape",
+     "material": [
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.42,
+          0.43,
+          0.42
+         ],
+         "metallic": 0,
+         "roughness": 0.5
+        }
+       },
+       "space": "object"
+      }
+     ],
+     "modifiers": [],
+     "name": "USB opening",
+     "operation": {
+      "enabled": true,
+      "type": "subtract",
+      "values": {}
+     },
+     "shape": {
+      "enabled": true,
+      "type": "chamfer_box",
+      "values": {
+       "box_length": 3.6,
+       "width": 9.4,
+       "height": 8,
+       "fillet": 1.7
+      }
+     },
+     "transform": {
+      "position": [
+       -30,
+       -41,
+       11.7
+      ],
+      "rotation_degrees": [
+       90,
+       0,
+       0
+      ],
+      "scale": [
+       1.0,
+       1.0,
+       1.0
+      ]
+     },
+     "visible": true
+    },
+    {
+     "id": 6,
+     "kind": "shape",
+     "material": [
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.42,
+          0.43,
+          0.42
+         ],
+         "metallic": 0,
+         "roughness": 0.5
+        }
+       },
+       "space": "object"
+      }
+     ],
+     "modifiers": [],
+     "name": "Lamp hole",
+     "operation": {
+      "enabled": true,
+      "type": "subtract",
+      "values": {}
+     },
+     "shape": {
+      "enabled": true,
+      "type": "cylinder",
+      "values": {
+       "radius": 4.1,
+       "height": 8
+      }
+     },
+     "transform": {
+      "position": [
+       14,
+       -41,
+       25
+      ],
+      "rotation_degrees": [
+       90,
+       0,
+       0
+      ],
+      "scale": [
+       1.0,
+       1.0,
+       1.0
+      ]
+     },
+     "visible": true
+    },
+    {
+     "id": 7,
+     "kind": "shape",
+     "material": [
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.42,
+          0.43,
+          0.42
+         ],
+         "metallic": 0,
+         "roughness": 0.5
+        }
+       },
+       "space": "object"
+      }
+     ],
+     "modifiers": [],
+     "name": "Switch opening",
+     "operation": {
+      "enabled": true,
+      "type": "subtract",
+      "values": {}
+     },
+     "shape": {
+      "enabled": true,
+      "type": "chamfer_box",
+      "values": {
+       "box_length": 19.3,
+       "width": 13.3,
+       "height": 14,
+       "fillet": 0.8
+      }
+     },
+     "transform": {
+      "position": [
+       36,
+       -38,
+       25
+      ],
+      "rotation_degrees": [
+       90,
+       0,
+       0
+      ],
+      "scale": [
+       1.0,
+       1.0,
+       1.0
+      ]
+     },
+     "visible": true
+    },
+    {
+     "id": 8,
+     "kind": "shape",
+     "material": [
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.42,
+          0.43,
+          0.42
+         ],
+         "metallic": 0,
+         "roughness": 0.5
+        }
+       },
+       "space": "object"
+      }
+     ],
+     "modifiers": [],
+     "name": "Gland hole",
+     "operation": {
+      "enabled": true,
+      "type": "subtract",
+      "values": {}
+     },
+     "shape": {
+      "enabled": true,
+      "type": "cylinder",
+      "values": {
+       "radius": 6.15,
+       "height": 8
+      }
+     },
+     "transform": {
+      "position": [
+       -38,
+       41,
+       24
+      ],
+      "rotation_degrees": [
+       -90,
+       0,
+       0
+      ],
+      "scale": [
+       1.0,
+       1.0,
+       1.0
+      ]
+     },
+     "visible": true
+    },
+    {
+     "id": 9,
+     "kind": "shape",
+     "material": [
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.42,
+          0.43,
+          0.42
+         ],
+         "metallic": 0,
+         "roughness": 0.5
+        }
+       },
+       "space": "object"
+      }
+     ],
+     "modifiers": [
+      {
+       "enabled": true,
+       "type": "array_grid",
+       "values": {
+        "count": [
+         2,
+         7,
+         1
+        ],
+        "spacing": [
+         128,
+         7,
+         25
+        ]
+       }
+      }
+     ],
+     "name": "Side vents",
+     "operation": {
+      "enabled": true,
+      "type": "subtract",
+      "values": {}
+     },
+     "shape": {
+      "enabled": true,
+      "type": "chamfer_box",
+      "values": {
+       "box_length": 3,
+       "width": 9,
+       "height": 22,
+       "fillet": 1.4
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       12
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1.0,
+       1.0,
+       1.0
+      ]
+     },
+     "visible": true
+    }
+   ]
+  },
+  {
+   "id": 36,
+   "name": "Board",
+   "kind": "group",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "visible": true,
+   "children": [
+    {
+     "id": 18,
+     "kind": "shape",
+     "material": [
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.01,
+          0.1,
+          0.045
+         ],
+         "metallic": 0,
+         "roughness": 0.35
+        }
+       },
+       "space": "object"
+      }
+     ],
+     "modifiers": [],
+     "name": "Board",
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "shape": {
+      "enabled": true,
+      "type": "chamfer_box",
+      "values": {
+       "box_length": 72.2,
+       "width": 100,
+       "height": 1.6,
+       "fillet": 0.3
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       -6.1,
+       8.5
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1.0,
+       1.0,
+       1.0
+      ]
+     },
+     "visible": true
+    },
+    {
+     "id": 19,
+     "kind": "shape",
+     "material": [
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.01,
+          0.1,
+          0.045
+         ],
+         "metallic": 0,
+         "roughness": 0.35
+        }
+       },
+       "space": "object"
+      }
+     ],
+     "modifiers": [
+      {
+       "enabled": true,
+       "type": "array_grid",
+       "values": {
+        "count": [
+         2,
+         2,
+         1
+        ],
+        "spacing": [
+         90,
+         62,
+         25
+        ]
+       }
+      }
+     ],
+     "name": "Board hole",
+     "operation": {
+      "enabled": true,
+      "type": "subtract",
+      "values": {}
+     },
+     "shape": {
+      "enabled": true,
+      "type": "clearance_hole",
+      "values": {
+       "above": 1.0,
+       "depth": 4,
+       "fit": 1.0,
+       "size": 2
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       -6.1,
+       10.1
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1.0,
+       1.0,
+       1.0
+      ]
+     },
+     "visible": true
+    }
+   ]
+  },
+  {
+   "id": 37,
+   "name": "Inside",
+   "kind": "group",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "visible": true,
+   "children": [
+    {
+     "id": 13,
+     "kind": "shape",
+     "material": [
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.012,
+          0.012,
+          0.014
+         ],
+         "metallic": 0,
+         "roughness": 0.4
+        }
+       },
+       "space": "object"
+      }
+     ],
+     "modifiers": [
+      {
+       "enabled": true,
+       "type": "array_grid",
+       "values": {
+        "count": [
+         2,
+         2,
+         1
+        ],
+        "spacing": [
+         104,
+         68,
+         25
+        ]
+       }
+      }
+     ],
+     "name": "Foot",
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "shape": {
+      "enabled": true,
+      "type": "chamfer_cyl",
+      "values": {
+       "radius": 6,
+       "height": 4,
+       "fillet": 0.8
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       -4
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1.0,
+       1.0,
+       1.0
+      ]
+     },
+     "visible": true
+    },
+    {
+     "id": 14,
+     "kind": "shape",
+     "material": [
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.8,
+          0.42,
+          0.1
+         ],
+         "metallic": 0.95,
+         "roughness": 0.28
+        }
+       },
+       "space": "object"
+      }
+     ],
+     "modifiers": [
+      {
+       "enabled": true,
+       "type": "array_grid",
+       "values": {
+        "count": [
+         2,
+         2,
+         1
+        ],
+        "spacing": [
+         116.2,
+         76.2,
+         25
+        ]
+       }
+      }
+     ],
+     "name": "Insert",
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "shape": {
+      "enabled": true,
+      "type": "heat_insert",
+      "values": {
+       "clearance": 0.0,
+       "size": 2,
+       "threaded": true
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       42
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1.0,
+       1.0,
+       1.0
+      ]
+     },
+     "visible": true
+    },
+    {
+     "id": 15,
+     "kind": "shape",
+     "material": [
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.8,
+          0.42,
+          0.1
+         ],
+         "metallic": 0.95,
+         "roughness": 0.28
+        }
+       },
+       "space": "object"
+      }
+     ],
+     "modifiers": [
+      {
+       "enabled": true,
+       "type": "array_grid",
+       "values": {
+        "count": [
+         2,
+         2,
+         1
+        ],
+        "spacing": [
+         90,
+         62,
+         25
+        ]
+       }
+      }
+     ],
+     "name": "Standoff",
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "shape": {
+      "enabled": true,
+      "type": "standoff",
+      "values": {
+       "clearance": 0.0,
+       "shaft_length": 6,
+       "size": 2,
+       "stud_length": 0,
+       "threaded": true
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       -6.1,
+       2.5
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1.0,
+       1.0,
+       1.0
+      ]
+     },
+     "visible": true
+    },
+    {
+     "id": 16,
+     "kind": "shape",
+     "material": [
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.42,
+          0.43,
+          0.45
+         ],
+         "metallic": 0.9,
+         "roughness": 0.32
+        }
+       },
+       "space": "object"
+      }
+     ],
+     "modifiers": [
+      {
+       "enabled": true,
+       "type": "array_grid",
+       "values": {
+        "count": [
+         2,
+         2,
+         1
+        ],
+        "spacing": [
+         90,
+         62,
+         25
+        ]
+       }
+      }
+     ],
+     "name": "Standoff screw",
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "shape": {
+      "enabled": true,
+      "type": "countersunk_screw",
+      "values": {
+       "clearance": 0.0,
+       "shaft_length": 5,
+       "size": 2,
+       "thread_length": 0.0,
+       "threaded": false
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       -6.1,
+       0
+      ],
+      "rotation_degrees": [
+       180,
+       0,
+       0
+      ],
+      "scale": [
+       1.0,
+       1.0,
+       1.0
+      ]
+     },
+     "visible": true
+    },
+    {
+     "id": 17,
+     "kind": "shape",
+     "material": [
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.42,
+          0.43,
+          0.45
+         ],
+         "metallic": 0.9,
+         "roughness": 0.32
+        }
+       },
+       "space": "object"
+      }
+     ],
+     "modifiers": [
+      {
+       "enabled": true,
+       "type": "array_grid",
+       "values": {
+        "count": [
+         2,
+         2,
+         1
+        ],
+        "spacing": [
+         90,
+         62,
+         25
+        ]
+       }
+      }
+     ],
+     "name": "Board screw",
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "shape": {
+      "enabled": true,
+      "type": "button_screw",
+      "values": {
+       "clearance": 0.0,
+       "shaft_length": 5,
+       "size": 2,
+       "thread_length": 0.0,
+       "threaded": true
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       -6.1,
+       10.1
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1.0,
+       1.0,
+       1.0
+      ]
+     },
+     "visible": true
+    },
+    {
+     "id": 20,
+     "kind": "shape",
+     "material": [
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.42,
+          0.43,
+          0.45
+         ],
+         "metallic": 0.9,
+         "roughness": 0.32
+        }
+       },
+       "space": "object"
+      }
+     ],
+     "modifiers": [],
+     "name": "USB shell",
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "shape": {
+      "enabled": true,
+      "type": "usb_c_port",
+      "values": {
+       "depth": 7.349999904632568,
+       "legs": true,
+       "piece": 1
+      }
+     },
+     "transform": {
+      "position": [
+       -30,
+       -43.4,
+       11.7
+      ],
+      "rotation_degrees": [
+       90,
+       0,
+       0
+      ],
+      "scale": [
+       1.0,
+       1.0,
+       1.0
+      ]
+     },
+     "visible": true
+    },
+    {
+     "id": 21,
+     "kind": "shape",
+     "material": [
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.012,
+          0.012,
+          0.014
+         ],
+         "metallic": 0,
+         "roughness": 0.4
+        }
+       },
+       "space": "object"
+      }
+     ],
+     "modifiers": [],
+     "name": "USB tongue",
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "shape": {
+      "enabled": true,
+      "type": "usb_c_port",
+      "values": {
+       "depth": 7.349999904632568,
+       "legs": true,
+       "piece": 2
+      }
+     },
+     "transform": {
+      "position": [
+       -30,
+       -43.4,
+       11.7
+      ],
+      "rotation_degrees": [
+       90,
+       0,
+       0
+      ],
+      "scale": [
+       1.0,
+       1.0,
+       1.0
+      ]
+     },
+     "visible": true
+    },
+    {
+     "id": 22,
+     "kind": "shape",
+     "material": [
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.42,
+          0.43,
+          0.45
+         ],
+         "metallic": 0.9,
+         "roughness": 0.32
+        }
+       },
+       "space": "object"
+      }
+     ],
+     "modifiers": [],
+     "name": "Lamp housing",
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "shape": {
+      "enabled": true,
+      "type": "indicator_lamp",
+      "values": {
+       "lens": 0.0,
+       "panel": 2.5,
+       "piece": 1,
+       "size": 1
+      }
+     },
+     "transform": {
+      "position": [
+       14,
+       -45,
+       25
+      ],
+      "rotation_degrees": [
+       90,
+       0,
+       0
+      ],
+      "scale": [
+       1.0,
+       1.0,
+       1.0
+      ]
+     },
+     "visible": true
+    },
+    {
+     "id": 23,
+     "kind": "shape",
+     "material": [
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.05,
+          0.62,
+          0.16
+         ],
+         "metallic": 0,
+         "roughness": 0.15
+        }
+       },
+       "space": "object"
+      }
+     ],
+     "modifiers": [],
+     "name": "Lamp lens",
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "shape": {
+      "enabled": true,
+      "type": "indicator_lamp",
+      "values": {
+       "lens": 0.0,
+       "panel": 2.5,
+       "piece": 2,
+       "size": 1
+      }
+     },
+     "transform": {
+      "position": [
+       14,
+       -45,
+       25
+      ],
+      "rotation_degrees": [
+       90,
+       0,
+       0
+      ],
+      "scale": [
+       1.0,
+       1.0,
+       1.0
+      ]
+     },
+     "visible": true
+    },
+    {
+     "id": 24,
+     "kind": "shape",
+     "material": [
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.012,
+          0.012,
+          0.014
+         ],
+         "metallic": 0,
+         "roughness": 0.4
+        }
+       },
+       "space": "object"
+      }
+     ],
+     "modifiers": [],
+     "name": "Switch housing",
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "shape": {
+      "enabled": true,
+      "type": "rocker_switch",
+      "values": {
+       "depth": 19.0,
+       "piece": 1,
+       "tilt": 12.0,
+       "width": 13.0
+      }
+     },
+     "transform": {
+      "position": [
+       36,
+       -45,
+       25
+      ],
+      "rotation_degrees": [
+       90,
+       0,
+       0
+      ],
+      "scale": [
+       1.0,
+       1.0,
+       1.0
+      ]
+     },
+     "visible": true
+    },
+    {
+     "id": 25,
+     "kind": "shape",
+     "material": [
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.8,
+          0.17,
+          0.02
+         ],
+         "metallic": 0,
+         "roughness": 0.4
+        }
+       },
+       "space": "object"
+      }
+     ],
+     "modifiers": [],
+     "name": "Rocker",
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "shape": {
+      "enabled": true,
+      "type": "rocker_switch",
+      "values": {
+       "depth": 19.0,
+       "piece": 2,
+       "tilt": 12.0,
+       "width": 13.0
+      }
+     },
+     "transform": {
+      "position": [
+       36,
+       -45,
+       25
+      ],
+      "rotation_degrees": [
+       90,
+       0,
+       0
+      ],
+      "scale": [
+       1.0,
+       1.0,
+       1.0
+      ]
+     },
+     "visible": true
+    },
+    {
+     "id": 26,
+     "kind": "shape",
+     "material": [
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.012,
+          0.012,
+          0.014
+         ],
+         "metallic": 0,
+         "roughness": 0.4
+        }
+       },
+       "space": "object"
+      }
+     ],
+     "modifiers": [],
+     "name": "Cable gland",
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "shape": {
+      "enabled": true,
+      "type": "cable_gland",
+      "values": {
+       "cable": 7.0,
+       "clearance": 0.0,
+       "locknut": true,
+       "panel": 2.5,
+       "size": 0,
+       "threaded": true
+      }
+     },
+     "transform": {
+      "position": [
+       -38,
+       45,
+       24
+      ],
+      "rotation_degrees": [
+       -90,
+       0,
+       0
+      ],
+      "scale": [
+       1.0,
+       1.0,
+       1.0
+      ]
+     },
+     "visible": true
+    },
+    {
+     "id": 27,
+     "kind": "shape",
+     "material": [
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.012,
+          0.012,
+          0.014
+         ],
+         "metallic": 0,
+         "roughness": 0.4
+        }
+       },
+       "space": "object"
+      }
+     ],
+     "modifiers": [],
+     "name": "Chip",
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "shape": {
+      "enabled": true,
+      "type": "chamfer_box",
+      "values": {
+       "box_length": 22,
+       "width": 22,
+       "height": 1.5,
+       "fillet": 0.2
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       10.1
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1.0,
+       1.0,
+       1.0
+      ]
+     },
+     "visible": true
+    },
+    {
+     "id": 28,
+     "kind": "shape",
+     "material": [
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.42,
+          0.43,
+          0.45
+         ],
+         "metallic": 0.9,
+         "roughness": 0.32
+        }
+       },
+       "space": "object"
+      }
+     ],
+     "modifiers": [],
+     "name": "Heat sink",
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "shape": {
+      "enabled": true,
+      "type": "heat_sink",
+      "values": {
+       "base": 2.5,
+       "cuts": 0.0,
+       "depth": 38,
+       "fin_width": 1.399999976158142,
+       "fins": 9,
+       "height": 10,
+       "width": 38
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       11.6
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1.0,
+       1.0,
+       1.0
+      ]
+     },
+     "visible": true
+    }
+   ]
+  },
+  {
+   "id": 39,
+   "name": "Lid",
+   "kind": "group",
+   "operation": {
+    "enabled": true,
+    "type": "union",
+    "values": {}
+   },
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "visible": true,
+   "children": [
+    {
+     "id": 38,
+     "name": "Lid plate",
+     "kind": "group",
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     },
+     "visible": true,
+     "children": [
+      {
+       "id": 10,
+       "kind": "shape",
+       "material": [
+        {
+         "amount": 1.0,
+         "invert_mask": false,
+         "look": {
+          "enabled": true,
+          "type": "basic",
+          "values": {
+           "color": [
+            0.06,
+            0.075,
+            0.09
+           ],
+           "metallic": 0,
+           "roughness": 0.45
+          }
+         },
+         "space": "object"
+        }
+       ],
+       "modifiers": [],
+       "name": "Lid",
+       "operation": {
+        "enabled": true,
+        "type": "union",
+        "values": {}
+       },
+       "shape": {
+        "enabled": true,
+        "type": "mounting_plate",
+        "values": {
+         "columns": 2,
+         "corner": 4.55,
+         "countersunk": 1,
+         "margin": 5.449999999999996,
+         "plate_length": 127.1,
+         "rows": 2,
+         "size": 2,
+         "thickness": 3,
+         "width": 87.1
+        }
+       },
+       "transform": {
+        "position": [
+         0,
+         0,
+         42
+        ],
+        "rotation_degrees": [
+         0,
+         0,
+         0
+        ],
+        "scale": [
+         1.0,
+         1.0,
+         1.0
+        ]
+       },
+       "visible": true
+      },
+      {
+       "id": 11,
+       "kind": "shape",
+       "material": [
+        {
+         "amount": 1.0,
+         "invert_mask": false,
+         "look": {
+          "enabled": true,
+          "type": "basic",
+          "values": {
+           "color": [
+            0.06,
+            0.075,
+            0.09
+           ],
+           "metallic": 0,
+           "roughness": 0.45
+          }
+         },
+         "space": "object"
+        }
+       ],
+       "modifiers": [],
+       "name": "Fan opening",
+       "operation": {
+        "enabled": true,
+        "type": "subtract",
+        "values": {}
+       },
+       "shape": {
+        "enabled": true,
+        "type": "cylinder",
+        "values": {
+         "radius": 28,
+         "height": 6
+        }
+       },
+       "transform": {
+        "position": [
+         0,
+         0,
+         41
+        ],
+        "rotation_degrees": [
+         0,
+         0,
+         0
+        ],
+        "scale": [
+         1.0,
+         1.0,
+         1.0
+        ]
+       },
+       "visible": true
+      },
+      {
+       "id": 12,
+       "kind": "shape",
+       "material": [
+        {
+         "amount": 1.0,
+         "invert_mask": false,
+         "look": {
+          "enabled": true,
+          "type": "basic",
+          "values": {
+           "color": [
+            0.06,
+            0.075,
+            0.09
+           ],
+           "metallic": 0,
+           "roughness": 0.45
+          }
+         },
+         "space": "object"
+        }
+       ],
+       "modifiers": [
+        {
+         "enabled": true,
+         "type": "array_grid",
+         "values": {
+          "count": [
+           2,
+           2,
+           1
+          ],
+          "spacing": [
+           50,
+           50,
+           25
+          ]
+         }
+        }
+       ],
+       "name": "Fan screw hole",
+       "operation": {
+        "enabled": true,
+        "type": "subtract",
+        "values": {}
+       },
+       "shape": {
+        "enabled": true,
+        "type": "clearance_hole",
+        "values": {
+         "above": 1.0,
+         "depth": 5,
+         "fit": 1.0,
+         "size": 3
+        }
+       },
+       "transform": {
+        "position": [
+         0,
+         0,
+         45
+        ],
+        "rotation_degrees": [
+         0,
+         0,
+         0
+        ],
+        "scale": [
+         1.0,
+         1.0,
+         1.0
+        ]
+       },
+       "visible": true
+      }
+     ]
+    },
+    {
+     "id": 29,
+     "kind": "shape",
+     "material": [
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.012,
+          0.012,
+          0.014
+         ],
+         "metallic": 0,
+         "roughness": 0.4
+        }
+       },
+       "space": "object"
+      }
+     ],
+     "modifiers": [],
+     "name": "Fan frame",
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "shape": {
+      "enabled": true,
+      "type": "cooling_fan",
+      "values": {
+       "blades": 7.0,
+       "piece": 1,
+       "size": 1,
+       "thickness": 15
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       27
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1.0,
+       1.0,
+       1.0
+      ]
+     },
+     "visible": true
+    },
+    {
+     "id": 30,
+     "kind": "shape",
+     "material": [
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.8,
+          0.17,
+          0.02
+         ],
+         "metallic": 0,
+         "roughness": 0.4
+        }
+       },
+       "space": "object"
+      }
+     ],
+     "modifiers": [],
+     "name": "Fan rotor",
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "shape": {
+      "enabled": true,
+      "type": "cooling_fan",
+      "values": {
+       "blades": 7.0,
+       "piece": 2,
+       "size": 1,
+       "thickness": 15
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       27
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1.0,
+       1.0,
+       1.0
+      ]
+     },
+     "visible": true
+    },
+    {
+     "id": 31,
+     "kind": "shape",
+     "material": [
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.42,
+          0.43,
+          0.45
+         ],
+         "metallic": 0.9,
+         "roughness": 0.32
+        }
+       },
+       "space": "object"
+      }
+     ],
+     "modifiers": [],
+     "name": "Fan guard",
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "shape": {
+      "enabled": true,
+      "type": "vent_plate",
+      "values": {
+       "border": 10,
+       "corner": 5,
+       "depth": 60,
+       "size": 3,
+       "slot_width": 4.2,
+       "slots": 6,
+       "thickness": 2,
+       "width": 60
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       45
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1.0,
+       1.0,
+       1.0
+      ]
+     },
+     "visible": true
+    },
+    {
+     "id": 32,
+     "kind": "shape",
+     "material": [
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.42,
+          0.43,
+          0.45
+         ],
+         "metallic": 0.9,
+         "roughness": 0.32
+        }
+       },
+       "space": "object"
+      }
+     ],
+     "modifiers": [
+      {
+       "enabled": true,
+       "type": "array_grid",
+       "values": {
+        "count": [
+         2,
+         2,
+         1
+        ],
+        "spacing": [
+         50,
+         50,
+         25
+        ]
+       }
+      }
+     ],
+     "name": "Fan screw",
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "shape": {
+      "enabled": true,
+      "type": "button_screw",
+      "values": {
+       "clearance": 0.0,
+       "shaft_length": 25,
+       "size": 3,
+       "thread_length": 0.0,
+       "threaded": false
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       47
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1.0,
+       1.0,
+       1.0
+      ]
+     },
+     "visible": true
+    },
+    {
+     "id": 33,
+     "kind": "shape",
+     "material": [
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.42,
+          0.43,
+          0.45
+         ],
+         "metallic": 0.9,
+         "roughness": 0.32
+        }
+       },
+       "space": "object"
+      }
+     ],
+     "modifiers": [
+      {
+       "enabled": true,
+       "type": "array_grid",
+       "values": {
+        "count": [
+         2,
+         2,
+         1
+        ],
+        "spacing": [
+         50,
+         50,
+         25
+        ]
+       }
+      }
+     ],
+     "name": "Fan nut",
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "shape": {
+      "enabled": true,
+      "type": "metric_nut",
+      "values": {
+       "clearance": 0.0,
+       "size": 3,
+       "threaded": false
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       23.8
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1.0,
+       1.0,
+       1.0
+      ]
+     },
+     "visible": true
+    },
+    {
+     "id": 34,
+     "kind": "shape",
+     "material": [
+      {
+       "amount": 1.0,
+       "invert_mask": false,
+       "look": {
+        "enabled": true,
+        "type": "basic",
+        "values": {
+         "color": [
+          0.42,
+          0.43,
+          0.45
+         ],
+         "metallic": 0.9,
+         "roughness": 0.32
+        }
+       },
+       "space": "object"
+      }
+     ],
+     "modifiers": [
+      {
+       "enabled": true,
+       "type": "array_grid",
+       "values": {
+        "count": [
+         2,
+         2,
+         1
+        ],
+        "spacing": [
+         116.2,
+         76.2,
+         25
+        ]
+       }
+      }
+     ],
+     "name": "Lid screw",
+     "operation": {
+      "enabled": true,
+      "type": "union",
+      "values": {}
+     },
+     "shape": {
+      "enabled": true,
+      "type": "countersunk_screw",
+      "values": {
+       "clearance": 0.0,
+       "shaft_length": 8,
+       "size": 2,
+       "thread_length": 0.0,
+       "threaded": true
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       45
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1.0,
+       1.0,
+       1.0
+      ]
+     },
+     "visible": true
+    }
+   ]
+  }
+ ],
+ "version": 1
+}
