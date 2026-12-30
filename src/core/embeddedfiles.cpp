@@ -24,13 +24,13 @@ const std::vector<EmbeddedFile>& embeddedFiles()
    return files;
 }
 
-std::string embeddedText(std::string_view path)
+std::string embeddedText(std::string_view path, ShaderForm form)
 {
    for (const auto& file : embeddedFiles())
    {
       if (file.path == path)
       {
-         return std::string(file.text);
+         return shaderForm(file.text, form);
       }
    }
    return {};

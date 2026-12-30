@@ -11,7 +11,6 @@
 #include <limits>
 #include <regex>
 #include <set>
-#include <sstream>
 #include <string>
 #include <vector>
 
@@ -42,37 +41,6 @@ std::string floatText(float value)
 std::string boolText(bool value)
 {
    return value ? "true" : "false";
-}
-
-/// \brief keeps the lines that are written for the export (#ifdef SHADERTOY_EXPORT) and leaves out their other form.
-std::string withExportForms(const std::string& text)
-{
-   std::istringstream lines(text);
-   std::string kept;
-   std::string line;
-   auto in_choice = false;
-   auto skips = false;
-   while (std::getline(lines, line))
-   {
-      if (line == "#ifdef SHADERTOY_EXPORT")
-      {
-         in_choice = true;
-      }
-      else if (in_choice && (line == "#else"))
-      {
-         skips = true;
-      }
-      else if (in_choice && (line == "#endif"))
-      {
-         in_choice = false;
-         skips = false;
-      }
-      else if (!skips)
-      {
-         kept += line + "\n";
-      }
-   }
-   return kept;
 }
 
 /// \brief adds ZERO to the first number of every loop, so no compiler writes it out turn by turn.
@@ -221,8 +189,7 @@ std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, cons
       still_bounds = *bounds;
       keepBoxesTrue(scene, scene.root(), moversOf(scene), false, false, still_bounds);
    }
-   auto generated = animated ? generateAnimatedSceneCode(shown, library, (bounds != nullptr) ? &still_bounds : nullptr)
-                             : generateSceneCode(shown, library, ParameterBinding::Baked, bounds);
+   auto generated = generateShadertoyCode(shown, library, (animated && (bounds != nullptr)) ? &still_bounds : bounds);
    for (const auto& name : sculpts)
    {
       generated.errors.push_back(
@@ -280,7 +247,7 @@ std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, cons
    }
    text += generated.code;
    text += "\n";
-   text += embeddedText("shaders/lighting.glsl");
+   text += embeddedText("shaders/shading.glsl", ShaderForm::Shadertoy);
    text += "\n";
 
    const auto ray_length = std::max(min_ray_length, ray_length_per_distance * options.camera_distance);
@@ -312,5 +279,5 @@ std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, cons
       );
    }
    text += main_image;
-   return withLoopsKept(withExportForms(text));
+   return withLoopsKept(text);
 }

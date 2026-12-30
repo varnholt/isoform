@@ -106,7 +106,7 @@ std::string keyOf(const GeneratedScene& scene, bool cutter)
    Hash hash;
    hash.add(scene.code.data(), scene.code.size());
    hash.add(scene.parameters.data(), scene.parameters.size() * sizeof(float));
-   for (const char* file : {"shaders/lighting.glsl", "shaders/shading.glsl", "shaders/viewport.glsl"})
+   for (const char* file : {"shaders/shading.glsl", "shaders/viewport.glsl"})
    {
       const auto text = embeddedText(file);
       hash.add(text.data(), text.size());

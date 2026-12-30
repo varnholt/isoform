@@ -19,6 +19,7 @@
 #include <glm/vec3.hpp>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -101,6 +102,15 @@ struct SkyRequest
    std::optional<float> brightness;
    std::optional<float> haze;
    std::optional<float> clouds;
+   std::optional<float> cloud_variation;
+   std::optional<float> cloud_direction;
+   std::optional<float> cloud_stretch;
+   std::optional<float> horizon_clouds;
+   std::optional<float> blue;
+   std::optional<float> horizon_blue;
+
+   /// \brief returns where the value of a command line option goes, or nullptr when the option is not one of a single number.
+   std::optional<float>* number(std::string_view option);
 
    /// \brief applies the request; any value given turns the sky on unless the request turns it off.
    void applyTo(Sky& sky) const;
@@ -116,6 +126,10 @@ struct WaterRequest
    std::optional<float> clear_depth;
    std::optional<float> foam;
    std::optional<float> splash;
+   std::vector<float> stretch;  //!< amount and, when given, direction in degrees
+   std::vector<float> breaker;  //!< distance from the shore, height and, when given, gaps and number of lines
+   std::optional<glm::vec3> deep_color;
+   std::optional<float> deep_depth;
 
    /// \brief applies the request; any value given turns the water on unless the request turns it off.
    void applyTo(Water& water) const;

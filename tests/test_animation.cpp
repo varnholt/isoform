@@ -83,8 +83,17 @@ TEST_CASE(cameraShotsAndPictureSettingsAreSaved)
    scene.animation.camera = {{0.0f, first, false, true}, {2.0f, ShotCamera{}, true, false}};
    scene.picture = {1.5f, 0.25f, {0.1f, 0.2f, 0.3f}, 0.01f, 0.02f, {{{7, 8, 9}, {1, 0, 0}, 0.5f, {0, -1, 0}}}};
    scene.picture.denoise = true;
-   scene.picture.sky = {true, 120.0f, 25.0f, 1.5f, 0.4f, 0.6f};
+   scene.picture.sky = {true, 120.0f, 25.0f, 1.5f, 0.4f, 0.6f, 3.5f, 200.0f, 0.7f, 0.8f, 0.3f, 0.9f};
    scene.picture.water = {true, -5.0f, 12.0f, 800.0f, 45.0f, {0.1f, 0.5f, 0.6f}, 900.0f, 30.0f, 15.0f};
+   auto& water = scene.picture.water;
+   water.wave_stretch = 3.0f;
+   water.stretch_turn_degrees = 20.0f;
+   water.breaker_height = 9.0f;
+   water.breaker_distance = 700.0f;
+   water.breaker_gaps = 0.3f;
+   water.breaker_lines = 2;
+   water.deep_color = {0.0f, 0.1f, 0.3f};
+   water.deep_depth = 400.0f;
    Scene loaded;
    std::string error;
    CHECK(sceneFromJson(sceneToJson(scene, library), library, loaded, error));

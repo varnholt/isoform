@@ -60,7 +60,8 @@ Children combine top to bottom: the first is the base, later ones are added, sub
 Rotation applies X, then Y, then Z. Primitives have their pivot at the centre of their base.
 2D profiles (circle, rectangle, outline, ...) need one lift modifier (extrude, revolve, helix_sweep or
 growing_spiral) to become a solid. growing_spiral makes shells and horns: "turns", "growth" (nautilus 3, snail 2, turret
-shell 1.25), "climb", "axis_offset" (distance from the Z axis), "wall" (0 = solid), "tip" (turns that taper to a point).
+shell 1.25), "climb", "axis_offset" (distance from the Z axis), "wall" (0 = solid), "tip" (turns that taper to a point),
+"opening_curve" (degrees the sides of the opening reach further round than its outer edge; nautilus 14, 0 = straight).
 The mask "inside" keeps a material layer to the inside of a hollow growing_spiral, e.g. the pearl lining of a shell.
 The outline profile is a closed loop of 3 to 32 points, each [x, y, rounding]. Rounding -1 is smooth: the outline
   passes through the point without a corner, so smooth points trace curves (wing edges, blades). 0 (or [x, y]) is a
@@ -710,6 +711,8 @@ def scatter_parts(
     hue_variation: float = 0.0,
     disorder: float = 0.85,
     ground_points: int = 33,
+    patches: float = 0.0,
+    patch_size: float = 100.0,
 ) -> dict:
     """Spreads copies of parts over the upper side of another part, each touching it: stones on sand, plants on a hill.
 
@@ -717,8 +720,9 @@ def scatter_parts(
     range of sizes as shares of the original. turn: random turn about the vertical, up to this many degrees; tilt: random
     lean. follow_slope lays copies along the slope (False keeps them upright). Ground steeper than max_slope degrees,
     places where other parts stand (avoid_others) and spacing mm between copies stay free. sink: mm a full-size copy
-    is pressed into the ground. The same seed gives the same arrangement. The copies are ordinary parts in a new group
-    of patches. Without out_path it changes the scene file. Returns the group id and how many copies fitted.
+    is pressed into the ground. patches (0 to 1) gathers the copies in loose patches about patch_size mm wide: 0 spreads
+    them evenly, 1 leaves the ground bare between the patches, as pebbles on a beach lie. The same seed gives the
+    same arrangement. The copies are ordinary parts in a new group of patches. Without out_path it changes the scene file. Returns the group id and how many copies fitted.
 
     as_field makes one field by formula instead (the Scatter Field modifier): thousands of copies draw fast and export
     small, but none can be moved on its own and spacing does not apply. Use it above a few hundred copies and for
@@ -742,6 +746,7 @@ def scatter_parts(
     arguments += ["--area-size", ",".join(str(value) for value in area_size)] if area_size else []
     arguments += ["--brightness-variation", str(brightness_variation), "--hue-variation", str(hue_variation)]
     arguments += ["--disorder", str(disorder), "--ground-points", str(ground_points)]
+    arguments += ["--patches", str(patches), "--patch-size", str(patch_size)]
     _, result = run_cli(*arguments)
     return result
 
@@ -886,14 +891,23 @@ def set_sky(
     brightness: float | None = None,
     haze: float | None = None,
     clouds: float | None = None,
+    cloud_variation: float | None = None,
+    cloud_direction: float | None = None,
+    cloud_stretch: float | None = None,
+    horizon_clouds: float | None = None,
+    blue: float | None = None,
+    horizon_blue: float | None = None,
 ) -> dict:
     """Gives a scene a sky with a sun that lights it (outdoor pictures), changes the one it has, or turns it off.
 
     It shows in render_scene, the editor and path traced pictures, and replaces the studio backdrop. Values left out stay
     as they are. sun_turn: where the sun stands in degrees, 0 towards +X, 90 towards +Y (270 is behind the front view's
     camera). sun_height: degrees above the horizon; 5 is a sunset, 25 a late afternoon, 60 noon. brightness: 1 is normal.
-    haze: 0 clear air to 1 a milky day. clouds: 0 none to 1 overcast. Without out_path it changes the scene file.
-    Returns the sky's values.
+    haze: 0 clear air to 1 a milky day. clouds: 0 none to 1 overcast. cloud_variation: every number (0 to 20) gives other
+    clouds. cloud_stretch: 0 heaped to 1 long flat bands. cloud_direction: the way the bands run in degrees, 0 along X, 90
+    along Y; it turns all clouds. horizon_clouds: a separate bank of clouds low over the horizon, 0 none to 1 closed.
+    blue: 0 natural to 1 the deepest blue. horizon_blue: 0 a pale horizon to 1 blue all the way down.
+    Without out_path it changes the scene file. Returns the sky's values.
     """
     arguments = ["sky", scene_path, "--sky", "on" if enabled else "off"]
     arguments += ["--out", out_path] if out_path else []
@@ -905,6 +919,12 @@ def set_sky(
     arguments += ["--sky-brightness", str(brightness)] if brightness is not None else []
     arguments += ["--sky-haze", str(haze)] if haze is not None else []
     arguments += ["--clouds", str(clouds)] if clouds is not None else []
+    arguments += ["--cloud-variation", str(cloud_variation)] if cloud_variation is not None else []
+    arguments += ["--cloud-direction", str(cloud_direction)] if cloud_direction is not None else []
+    arguments += ["--cloud-stretch", str(cloud_stretch)] if cloud_stretch is not None else []
+    arguments += ["--horizon-clouds", str(horizon_clouds)] if horizon_clouds is not None else []
+    arguments += ["--sky-blue", str(blue)] if blue is not None else []
+    arguments += ["--horizon-blue", str(horizon_blue)] if horizon_blue is not None else []
     _, result = run_cli(*arguments)
     return result
 
@@ -922,6 +942,14 @@ def set_water(
     clear_depth: float | None = None,
     foam: float | None = None,
     splash: float | None = None,
+    wave_stretch: float | None = None,
+    stretch_turn: float | None = None,
+    breaker_height: float | None = None,
+    breaker_distance: float | None = None,
+    breaker_gaps: float | None = None,
+    breaker_lines: int | None = None,
+    deep_color: str = "",
+    deep_depth: float | None = None,
 ) -> dict:
     """Fills a scene with water up to a level (sea, lake, puddles), changes the water it has, or turns it off.
 
@@ -929,17 +957,35 @@ def set_water(
     Values left out stay as they are; lengths are mm. level: height of the calm surface. wave_height: crests above the
     level, at most 0.08 of wave_length. wave_turn: where the waves run in degrees, 0 towards +X, 90 towards +Y. color:
     what something white looks like through clear_depth of water, as "#ff8800"; more clear_depth is clearer water. foam:
-    how far foam reaches from whatever the water touches. splash: how far things are wet above the waves. It looks best
-    with a sky (set_sky). Without out_path it changes the scene file. Returns the water's values.
+    how far foam reaches from whatever the water touches. splash: how far things are wet above the waves.
+    wave_stretch: how many times longer the waves are along stretch_turn degrees (0 along X), 1 to 20; 4 is long flat
+    swell. breaker_height: waves that break in a white line following the shore, 0 for none; breaker_distance is from
+    the shore to the first of breaker_lines (1 to 4) lines, breaker_gaps how much of them is missing (0 to 1).
+    deep_color takes over with depth, fully from deep_depth on; deep_depth 0 keeps one colour. It looks best with a sky (set_sky). Without out_path it changes the scene file. Returns the water's values.
     """
     arguments = ["water", scene_path, "--water", "on" if enabled else "off"]
     arguments += ["--out", out_path] if out_path else []
-    if wave_height is not None or wave_length is not None or wave_turn is not None:
-        current = json.loads(Path(scene_path).read_text(encoding="utf-8")).get("picture", {}).get("water", {})
-        height = wave_height if wave_height is not None else current.get("wave_height", 20.0)
-        length = wave_length if wave_length is not None else current.get("wave_length", 1500.0)
-        turn = wave_turn if wave_turn is not None else current.get("wave_turn", 90.0)
-        arguments += ["--waves", f"{height},{length},{turn}"]
+    current = json.loads(Path(scene_path).read_text(encoding="utf-8")).get("picture", {}).get("water", {})
+
+    def number_list(option: str, *values: tuple[str, float | None, float]) -> list[str]:
+        """One option made of several values; those left out keep the scene's value, or the default without one."""
+        if all(value is None for _, value, _ in values):
+            return []
+        return [option, ",".join(str(current.get(name, default) if value is None else value) for name, value, default in values)]
+
+    arguments += number_list(
+        "--waves", ("wave_height", wave_height, 20.0), ("wave_length", wave_length, 1500.0), ("wave_turn", wave_turn, 90.0)
+    )
+    arguments += number_list("--wave-stretch", ("wave_stretch", wave_stretch, 1.0), ("stretch_turn", stretch_turn, 0.0))
+    arguments += number_list(
+        "--breaker",
+        ("breaker_distance", breaker_distance, 1500.0),
+        ("breaker_height", breaker_height, 0.0),
+        ("breaker_gaps", breaker_gaps, 0.4),
+        ("breaker_lines", breaker_lines, 1),
+    )
+    arguments += ["--deep-color", deep_color] if deep_color else []
+    arguments += ["--deep-depth", str(deep_depth)] if deep_depth is not None else []
     arguments += ["--water-level", str(level)] if level is not None else []
     arguments += ["--water-color", color] if color else []
     arguments += ["--clear-depth", str(clear_depth)] if clear_depth is not None else []

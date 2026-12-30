@@ -92,7 +92,7 @@ struct GeneratedScene
    std::vector<std::shared_ptr<const std::string>> images;
    std::vector<int> volume_object_ids;                       //!< voxel objects in texture-unit order (Live mode)
    std::vector<std::shared_ptr<const VoxelVolume>> volumes;  //!< their volumes, in the same order
-   bool animated = false;                            //!< generateAnimatedSceneCode: call animateScene(t) with the scene time before map()
+   bool animated = false;                            //!< generateShadertoyCode: call animateScene(t) with the scene time before map()
    std::vector<std::string> shape_sizes;             //!< Baked mode: all sizes that looks measure the shape with (shapeAround()), if known
    bool see_through = false;                         //!< some surface may let light through, see mapTransmission()
    std::vector<SculptSurfaceColors> surface_colors;  //!< painted or masked voxel objects, see surfaceColorTextureUnit
@@ -153,13 +153,14 @@ GeneratedScene generateSurfaceCheckCode(
    const KeptCode* kept = nullptr
 );
 
-/// \brief builds Baked code whose animated values (Scene::animation) follow the scene time: the code defines
+/// \brief builds the Baked code of the Shadertoy export, in the form that drivers build fast (ShaderForm::Shadertoy). In a
+/// scene that moves, the animated values (Scene::animation) follow the scene time: the code defines
 /// `void animateScene(float t)`, which must be called with the scene time in seconds (animation::sceneTime) before
 /// map() or mapSurface(), once per pixel. Values without a track stay literals, so a still scene costs nothing more.
 /// Lights move too: their transform, the groups around them and their colour follow the tracks.
 /// Objects with an entry in the bounds map are skipped far from their box, as in generateSceneCode; leave out the boxes
 /// of whatever moves.
-GeneratedScene generateAnimatedSceneCode(const Scene& scene, const NodeLibrary& library, const ObjectBoundsMap* bounds = nullptr);
+GeneratedScene generateShadertoyCode(const Scene& scene, const NodeLibrary& library, const ObjectBoundsMap* bounds = nullptr);
 
 /// \brief builds code whose map() is only the given object (in world space), e.g. to measure its bounds.
 GeneratedScene generateObjectCode(const Scene& scene, const NodeLibrary& library, int object_id);

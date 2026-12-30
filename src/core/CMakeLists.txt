@@ -203,6 +203,10 @@ add_library(
     scenecodelights.cpp
     scenecodelists.cpp
     scenecodelooks.cpp
+    scenepieces.cpp
+    scenepieces.h
+    shaderform.cpp
+    shaderform.h
     shadergenerator.cpp
     shadergenerator.h
     shadertoyexport.cpp

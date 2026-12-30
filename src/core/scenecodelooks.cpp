@@ -123,7 +123,7 @@ std::vector<std::string> SceneCodeBuilder::shapeSizes() const
 {
    const auto measures_elsewhere = [](const auto& used)
    { return (used.second->kind != NodeKind::Mask) && std::regex_search(used.second->code, shape_measure); };
-   const auto known = (_binding == ParameterBinding::Baked) && _shape_sizes_known && std::ranges::none_of(_used_types, measures_elsewhere);
+   const auto known = forShadertoy() && _shape_sizes_known && std::ranges::none_of(_used_types, measures_elsewhere);
    return known ? _shape_sizes : std::vector<std::string>();
 }
 
@@ -212,9 +212,9 @@ std::string SceneCodeBuilder::surfaceCode(
            "{\n"
            "   return trackedSurface(trackSurfaces(p));\n"
            "}\n\n";
+   code += forShadertoy() ? std::string("float trackedTransmission()\n{\n")
+                          : std::string("float mapTransmission(vec3 p)\n{\n   trackSurfaces(p);\n");
    code +=
-      "float trackedTransmission()\n"
-      "{\n"
       "   float transmission = 0.0;\n"
       "   float total = 0.0;\n"
       "   for (int i = 0; i < surface_slot_count; i++)\n"
@@ -226,11 +226,6 @@ std::string SceneCodeBuilder::surfaceCode(
       "      total += w;\n"
       "   }\n"
       "   return (total > 0.0) ? transmission / total : 0.0;\n"
-      "}\n\n"
-      "float mapTransmission(vec3 p)\n"
-      "{\n"
-      "   trackSurfaces(p);\n"
-      "   return trackedTransmission();\n"
       "}\n";
    return code;
 }
@@ -259,7 +254,7 @@ std::pair<std::string, std::size_t> SceneCodeBuilder::emitLook(
    }
    _definitions[Template::Look].try_emplace(name, "Look " + name + "(vec3 q, float shape_d, int b)\n{\n" + body + "   return look;\n}\n\n");
    // shadow rays ask see-through looks for their transmission alone; opaque ones are left out of that
-   const auto fixed = (_binding == ParameterBinding::Baked) && (_animation == nullptr);
+   const auto fixed = forShadertoy() && (_animation == nullptr);
    const auto see_through =
       !_surface_check && std::any_of(
                             object.material.begin(),
@@ -446,9 +441,8 @@ std::optional<SceneCodeBuilder::BumpCode> SceneCodeBuilder::bumpStatements(
    if ((pattern_type->reads_coordinates || along_surface) && (surface.coordinates != no_surface_coordinates))
    {
       reads_corners = true;
-      const auto at = (_binding == ParameterBinding::Baked)
-                         ? std::string("coordinates_around[k]")
-                         : withPoint(surface.coordinates, surface.shape_point + " + corner * " + bump_step_mm);
+      const auto at = forShadertoy() ? std::string("coordinates_around[k]")
+                                     : withPoint(surface.coordinates, surface.shape_point + " + corner * " + bump_step_mm);
       corner_coordinates = "      SurfaceCoordinates at = " + at + ";\n";
       coordinates = "at";
       if (along_surface)
@@ -530,7 +524,7 @@ std::string SceneCodeBuilder::lookStatements(
 )
 {
    std::string infos;
-   std::map<std::string, BumpCode> reliefs;  // by their statements without the layer's number
+   std::map<std::string, BumpCode> reliefs;  // by their statements, see below
    // the coordinates are worked out once, at the point the shape itself is measured at, whichever space a layer uses
    LayerSurface surface{.coordinates = no_surface_coordinates, .shape_point = warped_point};
    std::string coordinates_here = no_surface_coordinates;
@@ -663,9 +657,10 @@ std::string SceneCodeBuilder::lookStatements(
       surface.info = layer_info;
       if (auto relief = bumpStatements(object, layer, i, surface, world_to_object))
       {
-         // layers with the same relief share its height and slope, so its pattern is in the code only once
+         // for Shadertoy, layers with the same relief share its height and slope, so its pattern is in the code only once
          static const std::regex layer_number(R"(\bbump_\d+)");
-         const auto [first, is_new] = reliefs.try_emplace(std::regex_replace(relief->statements, layer_number, "bump"), *relief);
+         const auto kind = forShadertoy() ? std::regex_replace(relief->statements, layer_number, "bump") : relief->statements;
+         const auto [first, is_new] = reliefs.try_emplace(kind, *relief);
          infos += is_new ? relief->statements : std::string();
          reads_corners = reads_corners || relief->reads_corners;
          relief->height = first->second.height;
@@ -720,7 +715,7 @@ std::string SceneCodeBuilder::lookStatements(
    if (coordinates_here != no_surface_coordinates)
    {
       const auto here = "   SurfaceCoordinates coordinates = " + withPoint(surface.coordinates, warped_point) + ";\n";
-      const auto in_loop = reads_corners && (_binding == ParameterBinding::Baked);
+      const auto in_loop = reads_corners && forShadertoy();
       infos.insert(coordinates_position, in_loop ? coordinatesAround(surface) : here);
    }
    std::string code = infos;

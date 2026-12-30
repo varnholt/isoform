@@ -10,7 +10,11 @@
 float mask(SurfaceInfo info)
 {
    // paint knocked off outer edges: more on some stretches than on others, with a ragged border
+#ifdef SHADERTOY_EXPORT
    float edge = wearCurvature(shapeAround(info.position, info.normal, size, false));
+#else
+   float edge = wearCurvature(info.position, info.normal, size, wearSlope(info.position, info.normal, size));
+#endif
    if (edge < 0.03)
    {
       return 0.0;

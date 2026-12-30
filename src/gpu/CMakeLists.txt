@@ -25,6 +25,8 @@ add_library(
     gpureadback.h
     gputimer.cpp
     gputimer.h
+    groundprobe.cpp
+    groundprobe.h
     image.cpp
     imagetextures.cpp
     imagetextures.h

@@ -4,6 +4,7 @@
 #include "core/shadergenerator.h"
 
 #include "core/outlinecurve.h"
+#include "core/shaderform.h"
 #include "core/skeleton.h"
 
 #include <glm/mat4x4.hpp>
@@ -77,7 +78,7 @@ struct ObjectCall
    std::size_t base = 0;   //!< live code: where the object's values start in P[]
    std::string look;       //!< the shape's look template, empty without a look
    std::size_t look_base = 0;
-   bool one_record = false;  //!< it always leaves exactly one record of the look at a point (shaders/surfacetracking.glsl)
+   bool one_record = false;  //!< for Shadertoy: it always leaves exactly one record of the look at a point (shaders/surfacetracking.glsl)
 
    std::string at(const std::string& point) const
    {
@@ -150,10 +151,15 @@ public:
    /// returns its shape's surface coordinates instead of its colours; call before build().
    void showSurfaceCheck();
 
+   /// \brief writes the code for the Shadertoy export (see ShaderForm); call before build().
+   void writeForShadertoy();
+
 private:
    /// \brief true when the code may be built for the viewport's cost view (COST_VIEW): only the viewport's live code
    /// carries the counters, so exports and the samplers stay as they were.
    bool costLive() const;
+
+   bool forShadertoy() const;
 
    std::string preludeCode() const;
 
@@ -392,7 +398,7 @@ private:
                                 //!< surfaceCoordinatesCode), or no_surface_coordinates
       std::string shape_point;  //!< the point in the shape's space after its modifiers
    };
-   /// \brief Baked mode: the statements that work out the surface coordinates at the point and at the corners around it.
+   /// \brief for Shadertoy: the statements that work out the surface coordinates at the point and at the corners around it.
    static std::string coordinatesAround(const LayerSurface& surface);
 
    std::optional<BumpCode> bumpStatements(
@@ -465,6 +471,11 @@ private:
       const std::vector<std::pair<const NodeType*, const NodeInstance*>>& modifiers,
       const CullContext& parent
    ) const;
+
+   /// \brief returns a group's children in the order they are combined: scatter fields that are only added come after
+   /// objects with heaped ground. A heap needs the true height above the ground, and beside a field only a bound is
+   /// known; so the heap rises from the ground below and may bury the field's copies.
+   std::vector<const SceneObject*> membersInOrder(const SceneObject& group) const;
 
    /// \brief collects the visible children of a group that are not left out, emitting their functions on the way.
    std::vector<GroupMember> emitMembers(const SceneObject& group, const CullContext& context);
@@ -630,13 +641,14 @@ private:
 
    const NodeLibrary& _library;
    ParameterBinding _binding;
+   ShaderForm _form = ShaderForm::Isoform;
    bool _tables = false;             //!< live code whose groups read their members from tables (GroupLayout::Tables)
    bool _standard_shapes = false;    //!< the code also holds the standard shapes (GroupLayout::Editing)
    const KeptCode* _kept = nullptr;  //!< functions of an earlier build to keep, see keep()
    bool _surface_check = false;      //!< looks return surface coordinates for the surface checker, see showSurfaceCheck()
    const ObjectBoundsMap* _bounds = nullptr;
    const Scene* _scene = nullptr;                             //!< the scene being built
-   std::vector<std::string> _shape_sizes;                     //!< Baked mode: literals, see noteShapeSizes()
+   std::vector<std::string> _shape_sizes;                     //!< for Shadertoy: literals, see noteShapeSizes()
    std::set<std::size_t> _noted_sizes;                        //!< of the look that is being written
    std::map<std::string, std::set<std::size_t>> _look_sizes;  //!< by look function: indices into _shape_sizes
    bool _shape_sizes_known = true;

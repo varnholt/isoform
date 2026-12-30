@@ -35,9 +35,7 @@ TEST_CASE(surfaceCheckLooksReturnTheShapesCoordinates)
    // the sphere's look packs where its rows go; the box says nothing, which the checker draws grey
    CHECK(contains(check.code, "SurfaceCoordinates coordinates = prim_sphere_coordinates(q"));
    CHECK(contains(check.code, "SurfaceCoordinates coordinates = noSurfaceCoordinates()"));
-   dumpForValidation(
-      "surface_check_live.frag", check.code + "\n" + embeddedText("shaders/lighting.glsl") + "\n" + embeddedText("shaders/shading.glsl")
-   );
+   dumpForValidation("surface_check_live.frag", check.code + "\n" + embeddedText("shaders/shading.glsl"));
 
    // the shaded code stays as it was
    const auto shaded = generateSceneCode(scene, library, ParameterBinding::Live);
@@ -65,9 +63,7 @@ TEST_CASE(surfaceMapLaysOutCoordinatesOnlyWhereTheyAreRead)
    const auto check = generateSurfaceCheckCode(scene, library);
    CHECK(check.errors.empty());
    CHECK(contains(check.code, "mod_surface_map_coordinates(q, noSurfaceCoordinates()"));
-   dumpForValidation(
-      "surface_map_check.frag", check.code + "\n" + embeddedText("shaders/lighting.glsl") + "\n" + embeddedText("shaders/shading.glsl")
-   );
+   dumpForValidation("surface_map_check.frag", check.code + "\n" + embeddedText("shaders/shading.glsl"));
 
    // nothing reads them in the shaded code, so the map leaves it as it was without one
    Scene plain;
@@ -104,9 +100,7 @@ TEST_CASE(surfacePartFixesRoundTripAndOnlyAddCodeWhenSet)
    CHECK(contains(with_fix.code, "surfaceFixPart(mod_surface_map_coordinates("));
    fix.seam_turn_degrees = 90.0f;
    CHECK(generateSurfaceCheckCode(scene, library).code == with_fix.code);
-   dumpForValidation(
-      "surface_part_fixes.frag", with_fix.code + "\n" + embeddedText("shaders/lighting.glsl") + "\n" + embeddedText("shaders/shading.glsl")
-   );
+   dumpForValidation("surface_part_fixes.frag", with_fix.code + "\n" + embeddedText("shaders/shading.glsl"));
 
    // a scene file from before part fixes loads without any
    auto old_file = sceneToJson(scene, library);

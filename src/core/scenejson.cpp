@@ -243,7 +243,13 @@ json pictureToJson(const PictureLook& look)
          {"sun_height", look.sky.sun_height_degrees},
          {"brightness", look.sky.brightness},
          {"haze", look.sky.haze},
-         {"clouds", look.sky.clouds}
+         {"clouds", look.sky.clouds},
+         {"cloud_variation", look.sky.cloud_variation},
+         {"cloud_direction", look.sky.cloud_direction_degrees},
+         {"cloud_stretch", look.sky.cloud_stretch},
+         {"horizon_clouds", look.sky.horizon_clouds},
+         {"blue", look.sky.blue},
+         {"horizon_blue", look.sky.horizon_blue}
       };
    }
    if (look.water != Water{})
@@ -257,7 +263,15 @@ json pictureToJson(const PictureLook& look)
          {"color", vectorToJson(look.water.color)},
          {"clear_depth", look.water.clear_depth},
          {"foam", look.water.foam},
-         {"splash", look.water.splash}
+         {"splash", look.water.splash},
+         {"wave_stretch", look.water.wave_stretch},
+         {"stretch_turn", look.water.stretch_turn_degrees},
+         {"breaker_height", look.water.breaker_height},
+         {"breaker_distance", look.water.breaker_distance},
+         {"breaker_gaps", look.water.breaker_gaps},
+         {"breaker_lines", look.water.breaker_lines},
+         {"deep_color", vectorToJson(look.water.deep_color)},
+         {"deep_depth", look.water.deep_depth}
       };
    }
    return result;
@@ -289,6 +303,12 @@ PictureLook pictureFromJson(const json& value)
       look.sky.brightness = found->value("brightness", look.sky.brightness);
       look.sky.haze = found->value("haze", look.sky.haze);
       look.sky.clouds = found->value("clouds", look.sky.clouds);
+      look.sky.cloud_variation = found->value("cloud_variation", look.sky.cloud_variation);
+      look.sky.cloud_direction_degrees = found->value("cloud_direction", look.sky.cloud_direction_degrees);
+      look.sky.cloud_stretch = found->value("cloud_stretch", look.sky.cloud_stretch);
+      look.sky.horizon_clouds = found->value("horizon_clouds", look.sky.horizon_clouds);
+      look.sky.blue = found->value("blue", look.sky.blue);
+      look.sky.horizon_blue = found->value("horizon_blue", look.sky.horizon_blue);
       sky::clamp(look.sky);
    }
    if (const auto found = value.find("water"); (found != value.end()) && found->is_object())
@@ -302,6 +322,14 @@ PictureLook pictureFromJson(const json& value)
       look.water.clear_depth = found->value("clear_depth", look.water.clear_depth);
       look.water.foam = found->value("foam", look.water.foam);
       look.water.splash = found->value("splash", look.water.splash);
+      look.water.wave_stretch = found->value("wave_stretch", look.water.wave_stretch);
+      look.water.stretch_turn_degrees = found->value("stretch_turn", look.water.stretch_turn_degrees);
+      look.water.breaker_height = found->value("breaker_height", look.water.breaker_height);
+      look.water.breaker_distance = found->value("breaker_distance", look.water.breaker_distance);
+      look.water.breaker_gaps = found->value("breaker_gaps", look.water.breaker_gaps);
+      look.water.breaker_lines = found->value("breaker_lines", look.water.breaker_lines);
+      look.water.deep_color = vectorFromJson(found->value("deep_color", json::array()), look.water.deep_color);
+      look.water.deep_depth = found->value("deep_depth", look.water.deep_depth);
       water::clamp(look.water);
    }
    return look;

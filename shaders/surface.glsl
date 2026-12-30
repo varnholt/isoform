@@ -53,7 +53,7 @@ float frosted(float roughness, float metallic)
 float map(vec3 p);
 
 // surface_slot_count (shaders/surfacetracking.glsl) is never negative, but changes while the scene runs
-#define SURFACE_LOOP_ZERO int(min(abs(surface_world.x), 0.0))
+#define SURFACE_LOOP_ZERO min(surface_slot_count, 0)
 
 // set by the renderer before it asks mapSurface() for the look at a hit point
 vec3 surface_normal = vec3(0.0, 0.0, 1.0);
@@ -178,6 +178,7 @@ float fbm(vec3 p)
    return sum / 0.9375;
 }
 
+#ifdef SHADERTOY_EXPORT
 // eight directions, the corners of a tetrahedron each followed by its opposite, for i below 8
 vec3 surroundingDirection(int i)
 {
@@ -301,6 +302,29 @@ float surfaceOcclusion(vec3 p, vec3 n, float reach)
    for (int i = SURFACE_LOOP_ZERO; i < 5; i++)
    {
       float h = reach * float(i + 1) / 5.0;
+      occlusion += clamp((h - map(p + n * h)) / h, 0.0, 1.0);
+   }
+   return occlusion / 5.0;
+}
+#endif
+#else
+float surfaceCurvature(vec3 p, vec3 n, float width)
+{
+   // A flat face's distance is linear, so samples around p average to the distance at p. Near an outer edge
+   // the samples beyond it read larger, near an inner corner smaller. Eight tetrahedron directions, both signs.
+   vec2 k = vec2(1.0, -1.0) * 0.5773503;
+   float d0 = map(p);
+   float sum = map(p + k.xyy * width) + map(p - k.xyy * width) + map(p + k.yyx * width) + map(p - k.yyx * width) +
+               map(p + k.yxy * width) + map(p - k.yxy * width) + map(p + k.xxx * width) + map(p - k.xxx * width);
+   return clamp(4.0 * (sum / 8.0 - d0) / width, -1.0, 1.0);
+}
+
+float surfaceOcclusion(vec3 p, vec3 n, float reach)
+{
+   float occlusion = 0.0;
+   for (int i = 1; i <= 5; i++)
+   {
+      float h = reach * float(i) / 5.0;
       occlusion += clamp((h - map(p + n * h)) / h, 0.0, 1.0);
    }
    return occlusion / 5.0;

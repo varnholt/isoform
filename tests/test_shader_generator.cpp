@@ -182,17 +182,15 @@ TEST_CASE(skyIsOnlyInTheCodeWhileItIsOnAndItsValuesStayLive)
    scene.picture.sky.brightness = 1.25f;
    const auto noon = generateSceneCode(scene, library, ParameterBinding::Live);
    CHECK(contains(noon.code, "SCENE_HAS_SKY") && bracketsBalanced(noon.code));
-   // the shader finds the sky's nine values right behind the lights, of which the sun is the only one here
+   // the shader finds the sky's fifteen values right behind the lights, of which the sun is the only one here
    const auto first = static_cast<std::size_t>(noon.parameters.at(1)) + 16;
-   CHECK((noon.parameters.size() == first + 9) && (noon.parameters.at(first + 6) == 1.25f));
-   dumpForValidation(
-      "sky_live.frag", noon.code + "\n" + embeddedText("shaders/lighting.glsl") + "\n" + embeddedText("shaders/shading.glsl")
-   );
+   CHECK((noon.parameters.size() == first + 15) && (noon.parameters.at(first + 6) == 1.25f));
+   dumpForValidation("sky_live.frag", noon.code + "\n" + embeddedText("shaders/shading.glsl"));
    const auto baked = generateSceneCode(scene, library, ParameterBinding::Baked);
-   dumpForValidation(
-      "sky_baked.frag", baked.code + "\n" + embeddedText("shaders/lighting.glsl") + "\n" + embeddedText("shaders/shading.glsl")
-   );
+   dumpForValidation("sky_baked.frag", baked.code + "\n" + embeddedText("shaders/shading.glsl"));
    dumpForValidation("sky_shadertoy.glsl", exportShadertoy(scene, library, ShadertoyOptions{}));
+   scene.picture.sky.horizon_clouds = 0.5f;
+   dumpForValidation("sky_horizon_clouds_shadertoy.glsl", exportShadertoy(scene, library, ShadertoyOptions{}));
    scene.picture.sky.sun_height_degrees = 5.0f;
    const auto evening = generateSceneCode(scene, library, ParameterBinding::Live);
    CHECK((evening.code == noon.code) && (evening.parameters != noon.parameters));
@@ -211,7 +209,7 @@ TEST_CASE(waterIsOnlyInTheCodeWhileItIsOnAndItsValuesStayLive)
    const auto dry = generateSceneCode(scene, library, ParameterBinding::Live);
    CHECK(!contains(dry.code, "SCENE_HAS_WATER"));
    scene.picture.water.enabled = true;
-   const auto renderer = "\n" + embeddedText("shaders/lighting.glsl") + "\n" + embeddedText("shaders/shading.glsl");
+   const auto renderer = "\n" + embeddedText("shaders/shading.glsl");
    const auto low = generateSceneCode(scene, library, ParameterBinding::Live);
    dumpForValidation("water_live.frag", low.code + renderer);
    scene.picture.water.level = 7.0f;
@@ -221,6 +219,15 @@ TEST_CASE(waterIsOnlyInTheCodeWhileItIsOnAndItsValuesStayLive)
    dumpForValidation("water_sky_live.frag", generateSceneCode(scene, library, ParameterBinding::Live).code + renderer);
    dumpForValidation("water_sky_baked.frag", generateSceneCode(scene, library, ParameterBinding::Baked).code + renderer);
    dumpForValidation("water_shadertoy.glsl", exportShadertoy(scene, library, ShadertoyOptions{}));
+   scene.picture.water.wave_stretch = 4.0f;
+   scene.picture.water.breaker_height = 30.0f;
+   scene.picture.water.deep_depth = 900.0f;
+   const auto surf = generateSceneCode(scene, library, ParameterBinding::Live);
+   dumpForValidation("surf_live.frag", surf.code + renderer);
+   dumpForValidation("surf_shadertoy.glsl", exportShadertoy(scene, library, ShadertoyOptions{}));
+   scene.picture.water.breaker_distance = 800.0f;
+   const auto nearer = generateSceneCode(scene, library, ParameterBinding::Live);
+   CHECK((nearer.code == surf.code) && (nearer.parameters != surf.parameters));
 }
 
 TEST_CASE(shaderGeneratorConvertsAnglesToRadians)
@@ -278,7 +285,7 @@ TEST_CASE(shaderGeneratorHandlesEmptyScenesAndGroups)
    const auto group = generateSceneCode(scene, library, ParameterBinding::Live);
    CHECK(group.errors.empty());
    CHECK(bracketsBalanced(group.code));
-   const auto shading = embeddedText("shaders/lighting.glsl") + "\n" + embeddedText("shaders/shading.glsl");
+   const auto shading = embeddedText("shaders/shading.glsl");
    dumpForValidation("empty_baked.frag", empty.code + "\n" + shading);
    dumpForValidation("empty_group_live.frag", group.code + "\n" + shading);
 }
@@ -350,7 +357,7 @@ TEST_CASE(shaderGeneratorKeepsCodeAcrossSurfaceCoordinates)
    {
       const auto code = generateSceneCode(scene, library, ParameterBinding::Live, nullptr, GroupLayout::Editing, &kept);
       CHECK(code.errors.empty());
-      dumpForValidation(name, code.code + "\n" + embeddedText("shaders/lighting.glsl") + "\n" + embeddedText("shaders/shading.glsl"));
+      dumpForValidation(name, code.code + "\n" + embeddedText("shaders/shading.glsl"));
       return code;
    };
    const auto from_plain = generateSceneCode(plain, library, ParameterBinding::Live, nullptr, GroupLayout::Editing);
@@ -379,7 +386,7 @@ TEST_CASE(patternsFollowTheCoilOfAGrowingSpiral)
    layer.space = MaterialSpace::AlongSurface;
    layer.bump.pattern = NodeInstance::fromType(*library.find("ribs"));
    shape.material = {layer};
-   const auto shading = embeddedText("shaders/lighting.glsl") + "\n" + embeddedText("shaders/shading.glsl");
+   const auto shading = embeddedText("shaders/shading.glsl");
    for (const auto binding : {ParameterBinding::Live, ParameterBinding::Baked})
    {
       const auto coil = generateSceneCode(scene, library, binding);
@@ -403,7 +410,7 @@ TEST_CASE(shaderGeneratorCoversTheWholeLibrary)
    CHECK(!contains(baked.code, "buffer"));
    CHECK(baked.parameters.empty());
 
-   const auto shading = embeddedText("shaders/lighting.glsl") + "\n" + embeddedText("shaders/shading.glsl");
+   const auto shading = embeddedText("shaders/shading.glsl");
    dumpForValidation("viewport_live.frag", live.code + "\n" + shading);
    dumpForValidation("viewport_baked.frag", baked.code + "\n" + shading);
 }
@@ -433,7 +440,7 @@ TEST_CASE(shaderGeneratorReadsTheShapeAgainForReliefOnOneSide)
    const auto group_id = scene.insert(std::move(group), root_id, 2);
    scene.insert(scene.makeShape(*library.find("sphere"), *library.find("union")), group_id, 0);
 
-   const auto shading = embeddedText("shaders/lighting.glsl") + "\n" + embeddedText("shaders/shading.glsl");
+   const auto shading = embeddedText("shaders/shading.glsl");
    for (const auto binding : {ParameterBinding::Live, ParameterBinding::Baked})
    {
       const auto code = generateSceneCode(scene, library, binding);
@@ -475,10 +482,7 @@ TEST_CASE(shaderGeneratorGivesRowPatternsHowTheShapeIsBuilt)
    };
    CHECK(sphere_coordinates(code.code) == 3);
    CHECK(contains(code.code, "noSurfaceCoordinates()"));
-   dumpForValidation(
-      "surface_coordinates_live.frag",
-      code.code + "\n" + embeddedText("shaders/lighting.glsl") + "\n" + embeddedText("shaders/shading.glsl")
-   );
+   dumpForValidation("surface_coordinates_live.frag", code.code + "\n" + embeddedText("shaders/shading.glsl"));
 
    // a scene where nothing reads them gets the code it had before the coordinates existed: none of it is written
    Scene plain;
@@ -497,7 +501,7 @@ TEST_CASE(shaderGeneratorGivesRowPatternsHowTheShapeIsBuilt)
       CHECK(posed.errors.empty());
       CHECK(contains(posed.code, "prim_skeleton_coordinates(q"));
       const auto name = (binding == ParameterBinding::Live) ? "skeleton_coordinates_live.frag" : "skeleton_coordinates_baked.frag";
-      dumpForValidation(name, posed.code + "\n" + embeddedText("shaders/lighting.glsl") + "\n" + embeddedText("shaders/shading.glsl"));
+      dumpForValidation(name, posed.code + "\n" + embeddedText("shaders/shading.glsl"));
    }
 }
 

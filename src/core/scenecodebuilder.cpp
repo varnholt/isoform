@@ -322,7 +322,7 @@ SceneCodeBuilder::SceneCodeBuilder(
 
 std::string SceneCodeBuilder::surfaceCode() const
 {
-   auto code = embeddedText("shaders/surface.glsl");
+   auto code = embeddedText("shaders/surface.glsl", _form);
    if (_uses_coordinates)
    {
       // the SurfaceInfo with coordinates replaces the plain one
@@ -515,6 +515,16 @@ void SceneCodeBuilder::showSurfaceCheck()
    _surface_check = true;
 }
 
+void SceneCodeBuilder::writeForShadertoy()
+{
+   _form = ShaderForm::Shadertoy;
+}
+
+bool SceneCodeBuilder::forShadertoy() const
+{
+   return _form == ShaderForm::Shadertoy;
+}
+
 bool SceneCodeBuilder::costLive() const
 {
    return _binding == ParameterBinding::Live;
@@ -570,7 +580,7 @@ std::string SceneCodeBuilder::preludeCode() const
    // viewport program of a big scene several times larger and slower to build.
    // A shape's record: its object id, its look function and where that reads its values, its weight, the point its look
    // sees and its own distance (material layers use it).
-   auto tracking = embeddedText("shaders/surfacetracking.glsl");
+   auto tracking = embeddedText("shaders/surfacetracking.glsl", _form);
    if (usesCopies())
    {
       // each record also remembers the tint of the copy it was seen on
@@ -584,8 +594,8 @@ std::string SceneCodeBuilder::preludeCode() const
       );
       tracking = std::regex_replace(
          tracking,
-         std::regex("(   surface_slot_part\\[to\\] = surface_slot_part\\[from\\];\n)"),
-         "$1   surface_slot_tint[to] = surface_slot_tint[from];\n"
+         std::regex("(         surface_slot_part\\[n\\] = surface_slot_part\\[i\\];\n)"),
+         "$1         surface_slot_tint[n] = surface_slot_tint[i];\n"
       );
    }
    code += tracking;
@@ -662,7 +672,7 @@ std::string SceneCodeBuilder::libraryCode() const
    }
    if (std::ranges::any_of(_used_types, [](const auto& used) { return used.second->uses_wear_helpers; }))
    {
-      code += embeddedText("shaders/wear.glsl") + "\n";
+      code += embeddedText("shaders/wear.glsl", _form) + "\n";
    }
    if (std::ranges::any_of(_used_types, [](const auto& used) { return used.second->has_surround; }))
    {
@@ -695,7 +705,7 @@ std::string SceneCodeBuilder::entryFunctionName(const NodeType& type, const char
 
 std::string SceneCodeBuilder::renamedCode(const NodeType& type) const
 {
-   auto code = type.code;
+   auto code = shaderForm(type.code, _form);
    if (type.kind == NodeKind::Material)
    {
       static const std::regex constructor(R"(\bLook\s*\()");
@@ -745,7 +755,8 @@ std::string SceneCodeBuilder::profileEntryFunction(
    const std::string& profile_name
 ) const
 {
-   const auto span = functionSpan(type.code, result, entry);
+   const auto node_code = shaderForm(type.code, _form);
+   const auto span = functionSpan(node_code, result, entry);
    if (!span)
    {
       return {};
@@ -753,7 +764,7 @@ std::string SceneCodeBuilder::profileEntryFunction(
    // the entry passes on b, where the values its profile reads start (see slotIndex)
    const auto parameters = parameterList(type);
    const auto code = renameDefinition(
-      type.code.substr(span->first, span->second - span->first), entry, name, parameters.empty() ? "int b" : parameters + ", int b"
+      node_code.substr(span->first, span->second - span->first), entry, name, parameters.empty() ? "int b" : parameters + ", int b"
    );
    return std::regex_replace(code, std::regex(std::string("\\b") + profile_function + "\\s*\\("), profile_name + "(b, ") + "\n\n";
 }
@@ -1101,8 +1112,9 @@ std::string SceneCodeBuilder::copiesLoop(
    const auto is_shape = !evaluation.empty();
    const auto original = is_shape ? ("   c = " + evaluation + ";\n") : pickedMember(members, "@P@");
    const auto tracking = (is_shape && !distance_only) ? trackShapeStatement("c") : std::string();
-   const std::string keep_nearer = (is_shape && !distance_only) ? "trackNearer(first, start, d, c, nearest_id)"
-                                                                : "trackMember(first, start, d, c, (c < d) ? 1.0 : 0.0, nearest_id)";
+   const std::string keep_nearer = (is_shape && !distance_only && forShadertoy())
+                                      ? "trackNearer(first, start, d, c, nearest_id)"
+                                      : "trackMember(first, start, d, c, (c < d) ? 1.0 : 0.0, nearest_id)";
    const auto unmoved = "   float d = 0.0;\n   {\n   float c = 0.0;\n" + original + "   d = c;\n   }\n";
    body += "   float c = 0.0;\n" + withPoint(original + tracking, levels[0]) + adjustChain(below, "adjust", levels, "c", unmoved);
    // a heap that lies on the copies needs what the nearest one found, not the last one looked at
@@ -1505,7 +1517,7 @@ std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object
    {
       _objects_code += "float obj_" + name + "(vec3 p)\n{\n" + points + body + "   return d;\n}\n\n";
       ObjectCall call{"obj_" + name, ""};
-      call.one_record = !has_copies && leavesOneRecord(members);
+      call.one_record = forShadertoy() && !has_copies && leavesOneRecord(members);
       return call;
    }
    if (is_shape && costLive())
@@ -1528,7 +1540,7 @@ std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object
       shape_name, "float " + shape_name + "(vec3 p, int b, int id, int look, int look_base)\n{\n" + points + body + "   return d;\n}\n\n"
    );
    ObjectCall call{shape_name, "", shape_name, live ? first : 0};
-   call.one_record = !has_copies && !distance_only;
+   call.one_record = forShadertoy() && !has_copies && !distance_only;
    if (!distance_only)
    {
       const auto below_copies = _below_copies;

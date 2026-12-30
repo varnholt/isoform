@@ -1,5 +1,5 @@
-// How the Shadertoy export turns pixels into pictures. Comes after the generated scene code, lighting.glsl and the camera
-// constants. It draws what shading.glsl draws in the live view.
+// How the Shadertoy export turns pixels into pictures. Comes after the generated scene code, shading.glsl and the camera
+// constants. It draws what the live view draws.
 //
 // A graphics driver writes map(), the whole scene, out in full at every place that calls it, and the time it needs to
 // build the shader grows much faster than their number. Hence there is one such place, in carryOut(): a loop that asks for
@@ -7,10 +7,14 @@
 //   WALK      follow a ray: from the camera, off the water, on behind glass, or from a surface to a light
 //   MEASURE   the points round a surface that a ray met, which give its normal, how open the place is and its look
 //   FOAM      how near the ground is below a point on the water, which makes the foam
+//   SHORE     where the shore is that waves break along
+//   DEPTH     how deep the water is, which gives its colour
 // renderRay() then decides on the next task.
 const int WALK = 0;
 const int MEASURE = 1;
 const int FOAM = 2;
+const int SHORE = 3;
+const int DEPTH = 4;
 
 const float GRID_SPACING = 10.0;  // millimetres, like the lines of a print bed
 const vec3 FLOOR_NORMAL = vec3(0.0, 0.0, 1.0);
@@ -44,7 +48,8 @@ const int MAX_GLASS_STEPS = (SEE_THROUGH_SHADOW_LAYERS + 1) * (GLASS_MAX_STEPS +
 const int MAX_GLASS_STEPS = 0;
 #endif
 const int MAX_POINTS = RAYMARCH_MAX_STEPS + MAX_GLASS_STEPS + MEASURE_POINTS;  // more than any task needs
-const int MAX_TASKS = VIEW_RAYS * (4 + 2 * LIGHT_COUNT);                       // a ray, its surface, the floor, foam, and the lights
+const int MAX_TASKS = VIEW_RAYS * (4 + 2 * LIGHT_COUNT) + 2;                   // a ray, its surface, the floor, foam and the lights; shore and depth once
+const int DEPTH_POINTS = 10;
 
 struct Ray
 {
@@ -295,8 +300,8 @@ vec3 floorColor(vec3 p, float t, float pixel_angle)
 }
 
 #ifdef SCENE_HAS_WATER
-// the water's surface where a ray from above meets it, t from the camera and with this much foam: returns the sun's glitter and the foam, and
-// sends the ray on as its mirror image and a second one into the water
+// the water's surface where a ray from above meets it, t from the camera and with this much foam: returns the sun's
+// glitter and the foam, and sends the ray on as its mirror image and a second one into the water
 vec3 meetWater(float t, float foam, inout Ray ray, out Ray into_water)
 {
    vec3 rd = ray.direction;
@@ -318,8 +323,13 @@ vec3 meetWater(float t, float foam, inout Ray ray, out Ray into_water)
    if (foam > 0.0)
    {
       Surface white = Surface(0.0, vec3(0.88), 0.9, 0.0, vec3(0.0), 0.0, -1.0);
-      Hit hit = Hit(p, FLOOR_NORMAL, FLOOR_NORMAL, rd, vec3(1.0), t, 0.0, 1.0, false, white);
-      vec3 lit = surroundingLight(p, FLOOR_NORMAL, rd, white, 1.0, true);
+#ifdef WATER_BREAKS
+      vec3 up = waterFoamNormal(n);
+#else
+      vec3 up = vec3(0.0, 0.0, 1.0);
+#endif
+      Hit hit = Hit(p, up, up, rd, vec3(1.0), t, 0.0, 1.0, false, white);
+      vec3 lit = surroundingLight(p, up, rd, white, 1.0, true);
       for (int i = ZERO; i < SCENE_LIGHT_COUNT; i++)
       {
          SceneLight light = sceneLight(i);
@@ -353,15 +363,30 @@ Ray throughGlass(Ray ray, float t, vec3 n, Surface s, bool last)
 }
 #endif
 
-// Carries out one task, with the only call of map() in the renderer; returns the last distance.
-float carryOut(int task, inout Walk walk, inout Hit hit, vec3 foam_at)
+// Carries out one task, with the only call of map() in the renderer; returns the last distance. place is a point on the
+// water for the tasks that are about it.
+float carryOut(int task, inout Walk walk, inout Hit hit, vec3 place)
 {
    float d = 0.0;
+#ifdef WATER_BREAKS
+   ShoreSearch shore;
+   if (task == SHORE)
+   {
+      shore = startShoreSearch(place.xy);
+   }
+#endif
+   float depth = 0.0;
    vec3 slope = vec3(0.0);
    int point = hit.is_floor ? CORNERS : 0;  // of a MEASURE; the floor's normal is known
    for (int i = ZERO; i < MAX_POINTS; i++)
    {
-      vec3 p = (task == WALK) ? walkPoint(walk) : ((task == MEASURE) ? measurePoint(hit, point) : foam_at);
+      vec3 p = (task == WALK) ? walkPoint(walk) : ((task == MEASURE) ? measurePoint(hit, point) : place);
+#ifdef WATER_BREAKS
+      p = (task == SHORE) ? shorePoint(shore, i) : p;
+#endif
+#ifdef WATER_DEEPENS
+      p = (task == DEPTH) ? vec3(place.xy, waterLevel() - depth) : p;
+#endif
       surface_tracking = (task == MEASURE) ? (point == FIRST_POINTS - 1) : walk.asks_glass;
       surface_slot_count = surface_tracking ? 0 : surface_slot_count;
       d = map(p);
@@ -378,6 +403,18 @@ float carryOut(int task, inout Walk walk, inout Hit hit, vec3 foam_at)
          point = nextMeasurePoint(hit, point);
          goes_on = point < MEASURE_POINTS;
       }
+#ifdef WATER_BREAKS
+      else if (task == SHORE)
+      {
+         goes_on = findShoreFrom(shore, i, d);
+      }
+#endif
+#ifdef WATER_DEEPENS
+      else if (task == DEPTH)
+      {
+         goes_on = deepen(depth, d) && (i < DEPTH_POINTS - 1);
+      }
+#endif
       if (!goes_on)
       {
          break;
@@ -424,7 +461,7 @@ vec3 renderRay(vec3 ro, vec3 rd, float pixel_angle)
          // a shadow ray has arrived, or the foam its light came through is known
          light_color *= (task == WALK) ? (walk.light * clamp(walk.penumbra, 0.0, 1.0)) : 1.0;
 #ifdef SCENE_HAS_WATER
-         light_color *= (task == FOAM) ? waterFoamShade(foamOver(foam_at, d)) : 1.0;
+         light_color *= (task == FOAM) ? waterFoamShade(waterFoam(foam_at, d)) : 1.0;
          if ((task == WALK) && (foam_at.x != NO_FOAM) && (light_color != vec3(0.0)))
          {
             task = FOAM;
@@ -434,9 +471,24 @@ vec3 renderRay(vec3 ro, vec3 rd, float pixel_angle)
          color += light_color;
          light++;
       }
-      else if (task == WALK)
+#ifdef WATER_DEEPENS
+      else if (task == DEPTH)
+      {
+         task = FOAM;
+         continue;
+      }
+#endif
+      else if ((task == WALK) || (task == SHORE))
       {
          ray = walk.ray;
+#ifdef WATER_BREAKS
+         if (is_first && (task == WALK))
+         {
+            foam_at = vec3(shoreSearchStart(ro, rd, walk.found ? walk.t : 1.0e6), waterLevel());
+            task = SHORE;
+            continue;
+         }
+#endif
 #ifdef SCENE_HAS_WATER
          if (is_first)
          {
@@ -447,7 +499,11 @@ vec3 renderRay(vec3 ro, vec3 rd, float pixel_angle)
             {
                water_detail = hit.t * pixel_angle / sqrt(max(abs(rd.z), 0.01));
                foam_at = ro + rd * hit.t;
+#ifdef WATER_DEEPENS
+               task = DEPTH;
+#else
                task = FOAM;
+#endif
                continue;
             }
          }
@@ -477,7 +533,7 @@ vec3 renderRay(vec3 ro, vec3 rd, float pixel_angle)
 #ifdef SCENE_HAS_WATER
       else if (task == FOAM)
       {
-         color += meetWater(hit.t, foamOver(foam_at, d), ray, next);
+         color += meetWater(hit.t, waterFoam(foam_at, d), ray, next);
          has_next = true;
          walk = startWalk(ray, t_far, 0.0);
          task = WALK;

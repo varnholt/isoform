@@ -183,8 +183,12 @@ std::string SceneCodeBuilder::skyCode(const Sky& sky)
    const auto to_sun = sky::toSun(sky);
    const auto sunlight = sky::sunlight(sky);
    const glm::vec3 weather{sky.brightness, sky.haze, sky.clouds};
-   const auto values = sceneVectors({to_sun, sunlight, weather});
-   return "#define SCENE_HAS_SKY\n"
+   const glm::vec3 cloud_shape{sky.cloud_variation, glm::radians(sky.cloud_direction_degrees), sky.cloud_stretch};
+   const glm::vec3 tone{sky.blue, sky.horizon_blue, sky.horizon_clouds};
+   const auto values = sceneVectors({to_sun, sunlight, weather, cloud_shape, tone});
+   // written code leaves out what the scene does not use, so a Shadertoy builds quickly
+   const bool has_horizon_clouds = (_binding == ParameterBinding::Live) || (sky.horizon_clouds > 0.0f);
+   return "#define SCENE_HAS_SKY\n" + std::string(has_horizon_clouds ? "#define SKY_HORIZON_CLOUDS\n" : "") +
           "const int SCENE_SUN = 0;  // the sky's sun among the lights\n\n"
           "// the direction towards the sun\n"
           "vec3 skyToSun()\n{\n   return " +
@@ -196,7 +200,15 @@ std::string SceneCodeBuilder::skyCode(const Sky& sky)
           ";\n}\n\n"
           "// brightness, haze, clouds\n"
           "vec3 skyWeather()\n{\n   return " +
-          values[2] + ";\n}\n\n" + embeddedText("shaders/sky.glsl") + "\n";
+          values[2] +
+          ";\n}\n\n"
+          "// cloud variation, direction (radians) and stretch\n"
+          "vec3 skyCloudShape()\n{\n   return " +
+          values[3] +
+          ";\n}\n\n"
+          "// blue, blue at the horizon, clouds at the horizon\n"
+          "vec3 skyTone()\n{\n   return " +
+          values[4] + ";\n}\n\n" + embeddedText("shaders/sky.glsl") + "\n";
 }
 
 std::string SceneCodeBuilder::waterCode(const Water& water)
@@ -207,6 +219,38 @@ std::string SceneCodeBuilder::waterCode(const Water& water)
        water.color,
        {water.clear_depth, water.foam, water.splash}}
    );
+   std::string options;
+   const bool stretched = water.wave_stretch != 1.0f;
+   const bool breaks = water.breaker_height > 0.0f;
+   if (stretched || breaks)
+   {
+      const auto stretch = sceneVectors({{water.wave_stretch, glm::radians(water.stretch_turn_degrees), water.breaker_gaps}});
+      options += std::string{stretched ? "#define WATER_IS_STRETCHED\n" : ""} +
+                 "// how much longer the waves are along which direction, and how much of a breaking line is missing\n"
+                 "vec3 waterStretch()\n{\n   return " +
+                 stretch[0] + ";\n}\n\n";
+   }
+   if (breaks)
+   {
+      const auto breaker = sceneVectors({{water.breaker_distance, water.breaker_height, static_cast<float>(water.breaker_lines)}});
+      options +=
+         "#define WATER_BREAKS\n"
+         "// distance of the first breaking line from the shore and its height in mm, and how many lines there are\n"
+         "vec3 waterBreaker()\n{\n   return " +
+         breaker[0] + ";\n}\n\n";
+   }
+   if (water.deep_depth > 0.0f)
+   {
+      const auto deep = sceneVectors({water.deep_color, {water.deep_depth, 0.0f, 0.0f}});
+      options +=
+         "#define WATER_DEEPENS\n"
+         "vec3 waterDeepColor()\n{\n   return " +
+         deep[0] +
+         ";\n}\n\n"
+         "// from this depth in mm on only the deep colour is left\n"
+         "float waterDeepDepth()\n{\n   return " +
+         deep[1] + ".x;\n}\n\n";
+   }
    return "#define SCENE_HAS_WATER\n\n"
           "// height of the calm surface, mm\n"
           "float waterLevel()\n{\n   return " +
@@ -221,7 +265,7 @@ std::string SceneCodeBuilder::waterCode(const Water& water)
           ";\n}\n\n"
           "// how clear it is, how far foam reaches and how far things are wet above the waves, mm\n"
           "vec3 waterReach()\n{\n   return " +
-          values[3] + ";\n}\n\n" + embeddedText("shaders/water.glsl") + "\n";
+          values[3] + ";\n}\n\n" + options + embeddedText("shaders/water.glsl", _form) + "\n";
 }
 
 std::string SceneCodeBuilder::animateLightsCode(const std::vector<CollectedLight>& lights)

@@ -85,7 +85,9 @@ bool PlaceRequest::readOption(const std::string& option, const std::string& valu
       {"--soft-edge", &settings.area.soft_edge_mm},
       {"--disorder", &settings.disorder},
       {"--brightness-variation", &settings.brightness_variation},
-      {"--hue-variation", &settings.hue_variation_degrees}
+      {"--hue-variation", &settings.hue_variation_degrees},
+      {"--patches", &settings.patches},
+      {"--patch-size", &settings.patch_size}
    };
    if (const auto found = whole_numbers.find(option); found != whole_numbers.end())
    {
@@ -111,8 +113,13 @@ int runDrop(const PlaceRequest& request, const NodeLibrary& library)
    std::string error;
    OffscreenContext context;
    std::vector<placement::Drop> drops;
-   if (!context.create(error) ||
-       !placement::dropToGround(loaded.scene, library, request.parts, request.settings.sink, nullptr, drops, error) ||
+   if (!context.create(error))
+   {
+      return fail(error);
+   }
+   SceneBounds boxes;
+   boxes.measureAll(loaded.scene, library);
+   if (!placement::dropToGround(loaded.scene, library, request.parts, request.settings.sink, &boxes.objectBounds(), drops, error) ||
        !save(request, loaded.scene, library, error))
    {
       return fail(error);
@@ -149,12 +156,18 @@ int runScatter(const PlaceRequest& request, const NodeLibrary& library)
    {
       return fail(error);
    }
+   SceneBounds boxes;
+   boxes.measureAll(loaded.scene, library);
    int placed = 0;
    std::string notes;
    const int group =
       request.as_field
-         ? placement::scatterField(loaded.scene, library, request.parts, request.target, request.settings, nullptr, placed, notes, error)
-         : placement::scatterOver(loaded.scene, library, request.parts, request.target, request.settings, nullptr, placed, error);
+         ? placement::scatterField(
+              loaded.scene, library, request.parts, request.target, request.settings, &boxes.objectBounds(), placed, notes, error
+           )
+         : placement::scatterOver(
+              loaded.scene, library, request.parts, request.target, request.settings, &boxes.objectBounds(), placed, error
+           );
    if ((group == 0) || !save(request, loaded.scene, library, error))
    {
       return fail(error);

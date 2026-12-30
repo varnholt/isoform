@@ -8,7 +8,9 @@
   The picture stays the same.
 - Water for outdoor scenes: fills the scene up to a level, with waves, a colour
   that deepens with distance, bent light, foam round whatever it touches and wet
-  surfaces near the waterline. In the Modify panel while nothing is selected,
+  surfaces near the waterline. The waves can be stretched into long flat swell,
+  break in white lines along the shore, and deep water can have a colour of its
+  own. In the Modify panel while nothing is selected,
   `isoform_cli water` and the `set_water` agent tool. Off by default.
 - Mother of Pearl, a material whose soft colours change with the angle it is
   seen from, with the relief Nacre Waves. Own materials can read that angle from
@@ -24,7 +26,8 @@
   random turn, spacing and a seed. The copies stay ordinary objects. Also `isoform_cli drop` and `scatter`, and the
   `drop_to_ground` and `scatter_parts` agent tools.
 - Growing Spiral, a modifier for 2D profiles: winds the profile into a coil that grows with each turn, for sea shells,
-  snails, horns and fern tips. Turns, growth, climb, pointed start, wall thickness, a rounded lip and a flared opening.
+  snails, horns and fern tips. Turns, growth, climb, pointed start, wall thickness, a rounded lip,
+  a flared opening and a curved one, whose sides reach further round than its outer edge.
   Line the inside, in the material part of the Modify panel, gives a hollow coil another material inside, such as pearl
   (the mask Inside).
 - Material layers have a new Space, Along the surface: any pattern then follows a coil, a ball or a limb.
@@ -41,6 +44,8 @@
   horizon on a line; no object moves. "Use this view" stores the view as the camera of path traced pictures. Also
   `isoform_cli place-camera`, `render --guides` and `--size-reference` (drawn on a copy of the picture), and the
   `place_on_golden_ratio` agent tool.
+  random turn, spacing and a seed, evenly or in loose patches. The copies stay ordinary objects.
+  Also `isoform_cli drop` and `scatter`, and the `drop_to_ground` and `scatter_parts` agent tools.
 - Scatter as one field: thousands of copies made by formula (the new Scatter Field modifier) that draw fast and stay
   small in a Shadertoy export. They lie on uneven ground as measured when the field is made. Both ways of scattering can
   keep the copies in a rectangle or circle with a soft edge, and vary the colour of each copy a little.
@@ -71,6 +76,8 @@
 - Sky and sun for outdoor scenes: sun direction and height, brightness, haze and clouds, in the Modify panel while
   nothing is selected. The sky lights the live view and path traced pictures, with sharp sun shadows and real glints on
   water and metal. Also `isoform_cli sky` and the `set_sky` agent tool. Off by default.
+- The sky has other clouds for every cloud variation, heaped or stretched to long bands in any direction, a separate bank
+  of clouds low over the horizon, and settings for how deep the blue is and whether it stays blue down to the horizon.
 - Retopology and game asset exports now write one mesh per object, named
   like the scene object (an OBJ object, a glTF node), instead of one merged
   skin. Shapes blended into each other stay one mesh. One merged mesh is still a choice in the

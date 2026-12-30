@@ -22,6 +22,7 @@
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 
 namespace
@@ -125,14 +126,16 @@ const char* const usage_text = R"(usage:
     scene file.
   isoform_cli scatter <scene> --part <id> [--part <id> ...] --on <id> [--out <scene>] [--count 30] [--density <n>]
       [--min-size 0.7] [--max-size 1.3] [--turn 360] [--tilt 0] [--follow-slope on|off] [--max-slope 50] [--spacing 0]
-      [--sink 0] [--avoid-others on|off] [--seed 1] [--field on|off] [--area whole|rectangle|circle]
-      [--area-center x,y] [--area-size width,depth] [--soft-edge 0] [--brightness-variation 0] [--hue-variation 0]
-      [--disorder 0.85] [--ground-points 33] [--json]
+      [--sink 0] [--avoid-others on|off] [--patches 0] [--patch-size 100] [--seed 1] [--field on|off]
+      [--area whole|rectangle|circle] [--area-center x,y] [--area-size width,depth] [--soft-edge 0]
+      [--brightness-variation 0] [--hue-variation 0] [--disorder 0.85] [--ground-points 33] [--json]
     Spreads copies of the parts over the upper side of part --on, each touching the ground: --count copies (at most 500)
     or --density per 100 x 100 mm, sized between --min-size and --max-size times the original, turned by up to --turn
     and leaning by up to --tilt degrees. They lie with the slope and leave ground steeper than --max-slope degrees,
     places where other objects stand and --spacing mm between copies free. --sink presses them into the ground (mm, for
-    a full-size copy). The same --seed gives the same arrangement. The copies are ordinary parts in a new group.
+    a full-size copy). --patches 0 to 1 gathers them in loose patches about --patch-size mm wide: 0 spreads them evenly,
+    1 leaves the ground bare between the patches. The same --seed gives the same arrangement.
+    The copies are ordinary parts in a new group.
     --area keeps them in a rectangle or circle, thinning out over the last --soft-edge mm. --brightness-variation 0.2
     makes each copy up to 20 percent brighter or darker, --hue-variation 10 turns its colours by up to 10 degrees.
     --field on makes one field by formula instead: any number of copies, cheap to draw and small when exported, but none
@@ -191,16 +194,27 @@ const char* const usage_text = R"(usage:
     hollows, streaks, dust, sand, snow, or a ready-made set of them. wear --kind list names the kinds. Values left out suit
     the part's size.
   isoform_cli sky <scene> [--out <scene>] [--sky on|off] [--sun turn,height] [--sky-brightness <n>] [--sky-haze <0..1>]
-      [--clouds <0..1>] [--json]
+      [--clouds <0..1>] [--cloud-variation <0..20>] [--cloud-direction <deg>] [--cloud-stretch <0..1>]
+      [--horizon-clouds <0..1>] [--sky-blue <0..1>] [--horizon-blue <0..1>] [--json]
     Gives the scene a sky with a sun that lights it, in the live view and in path traced pictures, or changes the one it
     has. turn is where the sun stands (0 towards +X, 90 towards +Y), height is above the horizon, both in degrees: 5 is a
-    sunset, 60 noon. Without --out it changes the scene file. render takes the same options for one picture.
+    sunset, 60 noon. Every cloud variation gives other clouds. Stretch 0 is heaped clouds, 1 long flat bands, which run in
+    the cloud direction (0 along X, 90 along Y); the direction turns all clouds. Horizon clouds are a bank low over the
+    horizon, apart from the clouds above. Sky blue makes the blue deeper; horizon blue keeps the sky blue down to the
+    horizon, where it is pale otherwise. Without --out it changes the scene file. render takes the same options for one
+    picture.
   isoform_cli water <scene> [--out <scene>] [--water on|off] [--water-level <mm>] [--waves height,length[,direction]]
-      [--water-color <colour>] [--clear-depth <mm>] [--foam <mm>] [--splash <mm>] [--json]
+      [--water-color <colour>] [--clear-depth <mm>] [--foam <mm>] [--splash <mm>]
+      [--wave-stretch <amount>[,direction]] [--breaker distance,height[,gaps[,lines]]] [--deep-color <colour>]
+      [--deep-depth <mm>] [--json]
     Fills the scene with water up to a level, or changes the water it has. The ground and everything else below the level
     show through it. Something white takes on the water's colour after --clear-depth mm. Foam reaches --foam mm from
     whatever the water touches; things are wet up to --splash mm above the waves. The direction is where the waves run
-    (0 towards +X, 90 towards +Y). Without --out it changes the scene file. render takes the same options.
+    (0 towards +X, 90 towards +Y). --wave-stretch 4,0 makes the waves four times longer along X, for flat swell.
+    --breaker 1500,40,0.4,2 lets waves 40 mm high break in 2 white lines that follow the shore, the first 1500 mm out,
+    with gaps from 0 (none) to 1 (hardly any wave left); height 0 takes them away. --deep-color takes over with depth,
+    fully from --deep-depth mm on; 0 keeps one colour. Without --out it changes the scene file. render takes the same
+    options.
   isoform_cli place-camera <scene> --part <id> [--out <scene>] [--crossing lower-left|lower-right|upper-left|upper-right]
       [--horizon upper|lower|keep] [--camera <eight numbers>] [--json]
     Turns and moves the scene's camera so the part's middle sits on that crossing of the golden ratio lines and the
@@ -249,9 +263,27 @@ hand there, as large as it would look beside the part given with --part, or else
 --gl 41 (any command) renders with OpenGL 4.1 core, as on macOS, to check the portable shader path.
 )";
 
+std::optional<float>* SkyRequest::number(std::string_view option)
+{
+   const std::pair<std::string_view, std::optional<float>*> options[] = {
+      {"--sky-brightness", &brightness},
+      {"--sky-haze", &haze},
+      {"--clouds", &clouds},
+      {"--cloud-variation", &cloud_variation},
+      {"--cloud-direction", &cloud_direction},
+      {"--cloud-stretch", &cloud_stretch},
+      {"--horizon-clouds", &horizon_clouds},
+      {"--sky-blue", &blue},
+      {"--horizon-blue", &horizon_blue}
+   };
+   const auto* const found = std::ranges::find(options, option, [](const auto& entry) { return entry.first; });
+   return (found != std::end(options)) ? found->second : nullptr;
+}
+
 void SkyRequest::applyTo(Sky& sky) const
 {
-   const bool changed = !sun.empty() || brightness || haze || clouds;
+   const bool changed = !sun.empty() || brightness || haze || clouds || cloud_variation || cloud_direction || cloud_stretch ||
+                        horizon_clouds || blue || horizon_blue;
    sky.enabled = enabled.value_or(sky.enabled || changed);
    if (!sun.empty())
    {
@@ -261,12 +293,19 @@ void SkyRequest::applyTo(Sky& sky) const
    sky.brightness = brightness.value_or(sky.brightness);
    sky.haze = haze.value_or(sky.haze);
    sky.clouds = clouds.value_or(sky.clouds);
+   sky.cloud_variation = cloud_variation.value_or(sky.cloud_variation);
+   sky.cloud_direction_degrees = cloud_direction.value_or(sky.cloud_direction_degrees);
+   sky.cloud_stretch = cloud_stretch.value_or(sky.cloud_stretch);
+   sky.horizon_clouds = horizon_clouds.value_or(sky.horizon_clouds);
+   sky.blue = blue.value_or(sky.blue);
+   sky.horizon_blue = horizon_blue.value_or(sky.horizon_blue);
    sky::clamp(sky);
 }
 
 void WaterRequest::applyTo(Water& water) const
 {
-   const bool changed = level || !waves.empty() || color || clear_depth || foam || splash;
+   const bool changed =
+      level || !waves.empty() || color || clear_depth || foam || splash || !stretch.empty() || !breaker.empty() || deep_color || deep_depth;
    water.enabled = enabled.value_or(water.enabled || changed);
    water.level = level.value_or(water.level);
    if (!waves.empty())
@@ -279,6 +318,20 @@ void WaterRequest::applyTo(Water& water) const
    water.clear_depth = clear_depth.value_or(water.clear_depth);
    water.foam = foam.value_or(water.foam);
    water.splash = splash.value_or(water.splash);
+   if (!stretch.empty())
+   {
+      water.wave_stretch = stretch[0];
+      water.stretch_turn_degrees = (stretch.size() > 1) ? stretch[1] : water.stretch_turn_degrees;
+   }
+   if (!breaker.empty())
+   {
+      water.breaker_distance = breaker[0];
+      water.breaker_height = breaker[1];
+      water.breaker_gaps = (breaker.size() > 2) ? breaker[2] : water.breaker_gaps;
+      water.breaker_lines = (breaker.size() > 3) ? static_cast<int>(std::lround(breaker[3])) : water.breaker_lines;
+   }
+   water.deep_color = deep_color.value_or(water.deep_color);
+   water.deep_depth = deep_depth.value_or(water.deep_depth);
    water::clamp(water);
 }
 
@@ -904,16 +957,14 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
          }
          arguments.sky.sun = *numbers;
       }
-      else if (sky_options && has_value && ((argument == "--sky-brightness") || (argument == "--sky-haze") || (argument == "--clouds")))
+      else if (sky_options && has_value && (arguments.sky.number(argument) != nullptr))
       {
          const auto numbers = numberList(argv[++i]);
          if (!numbers || (numbers->size() != 1))
          {
             return std::nullopt;
          }
-         auto& target =
-            (argument == "--clouds") ? arguments.sky.clouds : ((argument == "--sky-haze") ? arguments.sky.haze : arguments.sky.brightness);
-         target = numbers->front();
+         *arguments.sky.number(argument) = numbers->front();
       }
       else if (water_options && (argument == "--water") && has_value)
       {
@@ -933,16 +984,36 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
          }
          arguments.water.waves = *numbers;
       }
-      else if (water_options && (argument == "--water-color") && has_value)
+      else if (water_options && (argument == "--wave-stretch") && has_value)
       {
-         arguments.water.color = colortext::parseColor(argv[++i]);
-         if (!arguments.water.color)
+         const auto numbers = numberList(argv[++i]);
+         if (!numbers || numbers->empty() || (numbers->size() > 2))
+         {
+            return std::nullopt;
+         }
+         arguments.water.stretch = *numbers;
+      }
+      else if (water_options && (argument == "--breaker") && has_value)
+      {
+         const auto numbers = numberList(argv[++i]);
+         if (!numbers || (numbers->size() < 2) || (numbers->size() > 4))
+         {
+            return std::nullopt;
+         }
+         arguments.water.breaker = *numbers;
+      }
+      else if (water_options && ((argument == "--water-color") || (argument == "--deep-color")) && has_value)
+      {
+         auto& target = (argument == "--deep-color") ? arguments.water.deep_color : arguments.water.color;
+         target = colortext::parseColor(argv[++i]);
+         if (!target)
          {
             return std::nullopt;
          }
       }
       else if (water_options && has_value &&
-               ((argument == "--water-level") || (argument == "--clear-depth") || (argument == "--foam") || (argument == "--splash")))
+               ((argument == "--water-level") || (argument == "--clear-depth") || (argument == "--deep-depth") || (argument == "--foam") ||
+                (argument == "--splash")))
       {
          const auto numbers = numberList(argv[++i]);
          if (!numbers || (numbers->size() != 1))
@@ -951,6 +1022,7 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
          }
          auto& target = (argument == "--water-level")   ? arguments.water.level
                         : (argument == "--clear-depth") ? arguments.water.clear_depth
+                        : (argument == "--deep-depth")  ? arguments.water.deep_depth
                         : (argument == "--foam")        ? arguments.water.foam
                                                         : arguments.water.splash;
          target = numbers->front();

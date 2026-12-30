@@ -42,17 +42,6 @@ void trackMovedSurface(int first, float d)
    }
 }
 
-void moveSlot(int from, int to)
-{
-   surface_slot_id[to] = surface_slot_id[from];
-   surface_slot_look[to] = surface_slot_look[from];
-   surface_slot_look_base[to] = surface_slot_look_base[from];
-   surface_slot_weight[to] = surface_slot_weight[from];
-   surface_slot_point[to] = surface_slot_point[from];
-   surface_slot_shape[to] = surface_slot_shape[from];
-   surface_slot_part[to] = surface_slot_part[from];
-}
-
 // folds a member (records from start on, distance b) into what came before it (records from first on, distance a):
 // the member's look shows by weight w; the id follows the closer surface, so clicking a cut face selects the cutter
 float trackMember(int first, int start, float a, float b, float w, float id_a)
@@ -64,13 +53,30 @@ float trackMember(int first, int start, float a, float b, float w, float id_a)
       float weight = surface_slot_weight[i] * ((i < start) ? (1.0 - w) : w);
       if (weight > 0.0)
       {
-         moveSlot(i, n);
+         surface_slot_id[n] = surface_slot_id[i];
+         surface_slot_look[n] = surface_slot_look[i];
+         surface_slot_look_base[n] = surface_slot_look_base[i];
          surface_slot_weight[n] = weight;
+         surface_slot_point[n] = surface_slot_point[i];
+         surface_slot_shape[n] = surface_slot_shape[i];
+         surface_slot_part[n] = surface_slot_part[i];
          n++;
       }
    }
    surface_slot_count = n;
    return id;
+}
+
+#ifdef SHADERTOY_EXPORT
+void moveSlot(int from, int to)
+{
+   surface_slot_id[to] = surface_slot_id[from];
+   surface_slot_look[to] = surface_slot_look[from];
+   surface_slot_look_base[to] = surface_slot_look_base[from];
+   surface_slot_weight[to] = surface_slot_weight[from];
+   surface_slot_point[to] = surface_slot_point[from];
+   surface_slot_shape[to] = surface_slot_shape[from];
+   surface_slot_part[to] = surface_slot_part[from];
 }
 
 // the same for a sharply added member with one record: only the nearer of the two shows. It needs no loop, which makes
@@ -85,3 +91,4 @@ float trackNearer(int first, int start, float a, float b, float id_a)
    surface_slot_count = nearer ? (first + 1) : start;
    return (abs(b) < abs(a)) ? surface_id : id_a;
 }
+#endif
