@@ -68,15 +68,17 @@ vec3 shadeFloor(vec3 p, vec3 rd, float t, float pixel_angle)
 vec3 renderRay(vec3 ro, vec3 rd, float pixel_angle)
 {
    float t_floor = -1.0;
+#ifndef SCENE_HAS_WATER
+   // water covers the floor, and what lies under its level must be found
    if (GROUND_SHADOW && (ro.z > 0.0) && (rd.z < 0.0))
    {
       t_floor = -ro.z / rd.z;
    }
+#endif
    float t_far = (t_floor > 0.0) ? min(t_floor, RAY_LENGTH) : RAY_LENGTH;
    float t = raymarch(ro, rd, 0.0, t_far);
 #ifdef SCENE_HAS_WATER
-   // the camera is taken to be above the water, which covers the floor
-   t_floor = -1.0;
+   // the camera is taken to be above the water
    float t_water = waterHit(ro, rd, 0.0, (t > 0.0) ? t : 1.0e6, false);
    if (t_water > 0.0)
    {
