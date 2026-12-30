@@ -27,6 +27,8 @@ const int WATER_STEPS = 96;
 
 // the live view leaves out waves shorter than about twice this (mm), which would only flicker far away
 float water_detail = 0.0;
+// how steep the waves it left out are on average
+float water_hidden_slope = 0.0;
 
 // The surface in units of the wave height, about -1..1, and its slope per mm. Each layer of waves is shorter and lower
 // than the one before and gets pushed along by it, which gives sharp crests and wide troughs.
@@ -43,6 +45,7 @@ float waterWaveSum(vec2 at, out vec2 slope)
    float weight = 1.0;
    float total = 0.0;
    float sum = 0.0;
+   float hidden_sum = 0.0;
    slope = vec2(0.0);
    for (int i = 0; i < WATER_WAVE_LAYERS; i++)
    {
@@ -58,6 +61,10 @@ float waterWaveSum(vec2 at, out vec2 slope)
       float wave = exp(sin(x) - 1.0);
       float rise = wave * cos(x);
       float shown = 1.0 - smoothstep(0.25, 0.5, water_detail * along / WATER_TURN);
+#ifdef WATER_DEEPENS
+      float hidden = (1.0 - shown) * weight * along * 0.33;  // 0.33 is the mean slope of one wave
+      hidden_sum += hidden * hidden;
+#endif
       sum += weight * mix(0.466, wave, shown);
       slope += weight * shown * rise * climb;
       total += weight;
@@ -66,6 +73,7 @@ float waterWaveSum(vec2 at, out vec2 slope)
       along *= 1.72;
    }
    slope *= 2.0 / total;
+   water_hidden_slope = waterWaves().x * 2.0 / total * sqrt(hidden_sum);
 #ifdef WATER_IS_STRETCHED
    slope -= stretch_way * dot(slope, stretch_way) * squeeze;
 #endif
@@ -91,7 +99,8 @@ float foamCell(vec2 q)
 
 #ifdef WATER_BREAKS
 const float BREAKER_GAP = 0.6;       // between two lines of breaking waves, in distances of the first from the shore
-const float BREAKER_STEEPNESS = 0.8; // no part of a breaking wave is steeper
+const int SHORE_ROUNDS = 7;           // to find the shore, of three looks at the ground each
+const float BREAKER_STEEPNESS = 0.8;  // no part of a breaking wave is steeper
 
 // The shore as seen from shore_from, from where it is taken to run straight. findShore() fills these in.
 vec2 shore_from = vec2(0.0);
@@ -100,14 +109,17 @@ float shore_distance = 1.0e6;   // of shore_from, mm
 float shore_gentleness = 0.0;   // 1 for a beach, 0 for a wall or a rock, where no wave breaks in a line
 
 // Follows the ground's slope to where it comes out of the water. Each round looks at three points around the place it got
-// to, close together at last: that skips over stones and ripples, and finds the bank beyond a flat bottom.
+// to, closer together near the shore: that skips over stones and ripples, and finds the bank beyond a flat bottom.
 #ifdef SHADERTOY_EXPORT
-// The renderer asks for the distances: at shorePoint(), until findShoreFrom() is content.
+// The renderer asks for the distances: at shorePoint(), as long as findShoreFrom() wants to go on.
 struct ShoreSearch
 {
-   vec2 q;       // where it got to
-   float wide;
+   vec2 q;               // where it got to
+   vec2 afloat;          // the last place on the water, and how high it stands above the ground
+   float afloat_height;
+   vec2 uphill;
    float steady;
+   float wide;
    float mean;
    vec2 climb;
 };
@@ -118,7 +130,7 @@ ShoreSearch startShoreSearch(vec2 at)
    shore_away = vec2(0.0);
    shore_distance = 1.0e6;
    shore_gentleness = 0.0;
-   return ShoreSearch(at, 0.3 * waterBreaker().x, 1.0, 0.0, vec2(0.0));
+   return ShoreSearch(at, at, -1.0, vec2(0.0), 1.0, 0.3 * waterBreaker().x, 0.0, vec2(0.0));
 }
 
 vec2 shoreSide(int i)
@@ -135,33 +147,49 @@ vec3 shorePoint(ShoreSearch search, int i)
 // takes in the distance at point i and returns whether to go on
 bool findShoreFrom(inout ShoreSearch search, int i, float gap)
 {
-   float farthest = waterBreaker().x * (1.0 + BREAKER_GAP * waterBreaker().z);
+   float first = waterBreaker().x;
+   float farthest = first * (1.0 + BREAKER_GAP * waterBreaker().z);
    search.mean += gap / 3.0;
-   search.climb += shoreSide(i) * gap * 2.0 / (3.0 * search.wide);
+   search.climb -= shoreSide(i) * gap * 2.0 / (3.0 * search.wide);
    if (i % 3 < 2)
    {
       return true;
    }
+   float mean = search.mean;
    float steep = length(search.climb);
-   if ((search.mean - search.wide > 1.5 * farthest) || (steep < 0.005))
+   if ((mean - search.wide > 1.5 * farthest) || (steep < 0.005))
    {
       return false;
    }
-   vec2 away = search.climb / steep;
-   float step_left = clamp(search.mean / steep, -2.0 * farthest, 2.0 * farthest);
-   search.q -= away * step_left;
-   shore_gentleness = 1.0 - smoothstep(0.45, 0.8, steep);
-   // between a beach and a rock, which both draw it, it turns or is still far off after the last round
-   search.steady = (i > 2) ? min(search.steady, dot(away, shore_away)) : search.steady;
-   shore_gentleness *= smoothstep(0.75, 0.95, search.steady) * (1.0 - smoothstep(0.04, 0.12, abs(step_left) / waterBreaker().x));
-   shore_away = away;
-   search.mean = 0.0;
-   search.climb = vec2(0.0);
-   search.wide *= 0.6;
-   if (i < 8)
+   vec2 way = search.climb / steep;
+   search.steady = (i > 2) ? min(search.steady, dot(way, search.uphill)) : search.steady;
+   search.uphill = way;
+   float step_left = mean / steep;
+   if ((mean < 0.0) && (search.afloat_height > 0.0))
    {
+      // went too far where the ground rises faster near the shore: back to between the two places
+      vec2 back = (search.afloat - search.q) * mean / (mean - search.afloat_height);
+      step_left = min(step_left, 0.0);
+      search.q += (dot(back, back) < step_left * step_left) ? back : (way * step_left);
+   }
+   else
+   {
+      search.afloat = search.q;
+      search.afloat_height = mean;
+      search.q += way * clamp(step_left, -0.8 * first, 0.8 * first);
+   }
+   // between a beach and a rock, which both draw it, it turns or is still far off after the last round
+   float left = abs(step_left) / first;
+   shore_gentleness = (1.0 - smoothstep(0.45, 0.8, steep)) * smoothstep(0.75, 0.95, search.steady) * (1.0 - smoothstep(0.04, 0.12, left));
+   bool found = ((left < 0.02) && (i > 3)) || (i == 3 * SHORE_ROUNDS - 1);
+   if (!found)
+   {
+      search.mean = 0.0;
+      search.climb = vec2(0.0);
+      search.wide = first * clamp(0.4 * left, 0.1, 0.3);
       return true;
    }
+   shore_away = -way;
    shore_distance = dot(shore_from - search.q, shore_away);
    if (shore_distance > 1.0)
    {
@@ -173,23 +201,27 @@ bool findShoreFrom(inout ShoreSearch search, int i, float gap)
 #else
 void findShore(vec2 at)
 {
-   float farthest = waterBreaker().x * (1.0 + BREAKER_GAP * waterBreaker().z);
+   float first = waterBreaker().x;
+   float farthest = first * (1.0 + BREAKER_GAP * waterBreaker().z);
    shore_from = at;
    shore_away = vec2(0.0);
    shore_distance = 1.0e6;
    shore_gentleness = 0.0;
    vec2 q = at;
-   float wide = 0.3 * waterBreaker().x;
+   vec2 afloat = at;           // the last place on the water, and how high it stands above the ground
+   float afloat_height = -1.0;
+   vec2 uphill = vec2(0.0);
    float steady = 1.0;
+   float wide = 0.3 * first;
    float mean = 0.0;
    vec2 climb = vec2(0.0);
-   for (int i = SURFACE_LOOP_ZERO; i < 9; i++)
+   for (int i = SURFACE_LOOP_ZERO; i < 3 * SHORE_ROUNDS; i++)
    {
       float turn = WATER_TURN * float(i % 3) / 3.0;
       vec2 side = vec2(cos(turn), sin(turn));
       float gap = map(vec3(q + wide * side, waterLevel()));
       mean += gap / 3.0;
-      climb += side * gap * 2.0 / (3.0 * wide);
+      climb -= side * gap * 2.0 / (3.0 * wide);
       if (i % 3 < 2)
       {
          continue;
@@ -199,17 +231,35 @@ void findShore(vec2 at)
       {
          return;
       }
-      float step_left = clamp(mean / steep, -2.0 * farthest, 2.0 * farthest);
-      q -= climb / steep * step_left;
-      shore_gentleness = 1.0 - smoothstep(0.45, 0.8, steep);
+      vec2 way = climb / steep;
+      steady = (i > 2) ? min(steady, dot(way, uphill)) : steady;
+      uphill = way;
+      float step_left = mean / steep;
+      if ((mean < 0.0) && (afloat_height > 0.0))
+      {
+         // went too far where the ground rises faster near the shore: back to between the two places
+         vec2 back = (afloat - q) * mean / (mean - afloat_height);
+         step_left = min(step_left, 0.0);
+         q += (dot(back, back) < step_left * step_left) ? back : (way * step_left);
+      }
+      else
+      {
+         afloat = q;
+         afloat_height = mean;
+         q += way * clamp(step_left, -0.8 * first, 0.8 * first);
+      }
       // between a beach and a rock, which both draw it, it turns or is still far off after the last round
-      steady = (i > 2) ? min(steady, dot(climb / steep, shore_away)) : steady;
-      shore_gentleness *= smoothstep(0.75, 0.95, steady) * (1.0 - smoothstep(0.04, 0.12, abs(step_left) / waterBreaker().x));
-      shore_away = climb / steep;
+      float left = abs(step_left) / first;
+      shore_gentleness = (1.0 - smoothstep(0.45, 0.8, steep)) * smoothstep(0.75, 0.95, steady) * (1.0 - smoothstep(0.04, 0.12, left));
+      if ((left < 0.02) && (i > 3))
+      {
+         break;
+      }
       mean = 0.0;
       climb = vec2(0.0);
-      wide *= 0.6;
+      wide = first * clamp(0.4 * left, 0.1, 0.3);
    }
+   shore_away = -uphill;
    shore_distance = dot(at - q, shore_away);
    if (shore_distance > 1.0)
    {
@@ -256,8 +306,8 @@ float waterBreakerRise(vec2 at, out float foam)
    vec2 foot = (at - shore_away * away) / first;
    float wander = 0.09 * (noise(vec3(foot / 0.28, 2.0 + 7.0 * line)) - 0.5) + 0.02 * (noise(vec3(foot / 0.05, 6.0 + 7.0 * line)) - 0.5);
    float off = away - first * (1.0 + BREAKER_GAP * line + wander);
-   float whole = noise(vec3(foot / 0.4, 12.0 + 5.0 * line)) + 0.45 * (noise(vec3(foot / 0.07, 3.0 + 5.0 * line)) - 0.5);
-   strength *= smoothstep(0.0, 0.25, whole - mix(-0.4, 0.85, waterStretch().z));
+   float whole = noise(vec3(foot / 0.33, 12.0 + 5.0 * line)) + 1.0 * (noise(vec3(foot / 0.09, 3.0 + 5.0 * line)) - 0.5);
+   strength *= smoothstep(0.0, 0.4, whole - mix(-0.4, 0.85, waterStretch().z));
    if (strength <= 0.0)
    {
       return 0.0;
@@ -273,7 +323,9 @@ float waterBreakerRise(vec2 at, out float foam)
    float torn = fbm(vec3(foot * first / (9.0 * height), x / 6.0));
    float lace = 1.0 - smoothstep(0.10, 0.24, foamCell(at / (2.2 * height) + 1.5 * lumps));
    lace *= smoothstep(0.42, 0.62, torn) * (1.0 - smoothstep((x < 0.0) ? 2.5 : 5.0, (x < 0.0) ? 6.0 : 13.0, abs(x)));
-   foam = clamp(max(front, 0.75 * lace), 0.0, 1.0) * smoothstep(0.1, 0.45, strength);
+   // thin and see-through where the wave is low
+   float cover = mix(0.35, 1.0, smoothstep(0.25, 0.9, strength)) * mix(0.6, 1.0, smoothstep(0.35, 0.6, lumps));
+   foam = clamp(max(front * cover, 0.75 * lace), 0.0, 1.0) * smoothstep(0.05, 0.4, strength);
    return height * (rise + 0.2 * front * strength * (lumps - 0.5));
 }
 #endif
@@ -337,6 +389,18 @@ vec2 waterSlope(vec2 at)
 vec3 waterNormal(vec2 at)
 {
    return normalize(vec3(-waterSlope(at), 1.0));
+}
+
+// Seen flat, waves show the sides that face the eye. Without this, far waves too small to draw would leave a pale mirror
+// where the deep colour belongs.
+vec3 waterFacingNormal(vec3 n, vec3 rd)
+{
+#ifdef WATER_DEEPENS
+   vec2 away = rd.xy / max(length(rd.xy), 1.0e-4);
+   return normalize(vec3(n.xy - away * water_hidden_slope * n.z, n.z));
+#else
+   return n;
+#endif
 }
 
 bool underWater(vec3 p)

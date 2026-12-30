@@ -306,7 +306,7 @@ vec3 meetWater(float t, float foam, inout Ray ray, out Ray into_water)
 {
    vec3 rd = ray.direction;
    vec3 p = ray.origin + rd * t;
-   vec3 n = waterNormal(p.xy);
+   vec3 n = waterFacingNormal(waterNormal(p.xy), rd);
    float facing = dot(-rd, n);
    if (facing < 0.02)
    {
