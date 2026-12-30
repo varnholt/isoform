@@ -18,6 +18,7 @@
 #include "core/fastenermesh.h"
 #include "core/gridsurface.h"
 #include "core/machinemesh.h"
+#include "core/parallelfor.h"
 #include "core/plateremesh.h"
 #include "core/quadremesh.h"
 #include "core/revolvemesh.h"
@@ -2057,6 +2058,7 @@ struct SizedQuads
    PolygonMesh mesh;
    double quad = 0;
    bool thin = false;  //!< bigger quads did not close it or lost its surface: its size comes from being thin
+   std::string note;   //!< what the piece stays off by, when it stays farther off than its tolerance
 };
 
 /// \brief remeshes a piece with quads about `quad` long; `split`: with half as many across, each face then split
@@ -2141,7 +2143,7 @@ quadsOnly(const RetopologyJob& job, const SampledPiece& piece, PolygonMesh direc
 /// small enough, so the piece gets no more than it needs. Never coarser than `coarsest` or eight quads round its limbs. Notes a
 /// piece that stays farther off within `ceiling` runtime triangles, and fails one that never closes.
 std::expected<SizedQuads, std::string>
-quadsWithin(const RetopologyJob& job, const SampledPiece& piece, double coarsest, size_t ceiling, RetopologyResult& result, StopToken stop)
+quadsWithin(const RetopologyJob& job, const SampledPiece& piece, double coarsest, size_t ceiling, StopToken stop)
 {
    constexpr int attempts = 10;
    const double area = surfaceArea(piece.source);
@@ -2232,7 +2234,7 @@ quadsWithin(const RetopologyJob& job, const SampledPiece& piece, double coarsest
          note, sizeof(note), "%s stays within %.2f mm of its surface, not %.2f mm.", piece.name.c_str(), strayed, piece.tolerance
       );
    }
-   addNote(result, note);
+   best->note = note;
    return std::move(*best);
 }
 
@@ -2345,25 +2347,56 @@ std::expected<std::vector<std::optional<PolygonMesh>>, std::string> piecesWithin
    constexpr double across = 48;
    const Mesh all = wholeModel(job.pieces);
    const double coarsest = meshSize(all) / across;
-   for (size_t i = 0; i < job.pieces.size(); ++i)
+   for (auto& piece : job.pieces)
    {
-      auto& piece = job.pieces[i];
       if (piece.exact)
       {
-         meshes[i] = std::move(piece.exact);
          continue;
       }
       result.source += piece.source.triangleCount();
-      piece.plate = plateThickness(piece.source, piece.grid);
-      auto sized = quadsWithin(job, piece, coarsest, largest_piece, result, stop);
-      if (!sized)
+   }
+   for (size_t i = 0; i < job.pieces.size(); ++i)
+   {
+      if (job.pieces[i].exact)
+      {
+         meshes[i] = std::move(job.pieces[i].exact);
+      }
+   }
+   // The pieces are independent: each one is sized on its own thread, and the results are taken in piece order below,
+   // so the same pieces, notes and errors come out as one after another.
+   std::vector<std::expected<SizedQuads, std::string>> sized(job.pieces.size(), std::unexpected(std::string()));
+   parallelFor(
+      job.pieces.size(),
+      [&](size_t i)
+      {
+         auto& piece = job.pieces[i];
+         if (meshes[i])
+         {
+            return;  // an exact profile part
+         }
+         piece.plate = plateThickness(piece.source, piece.grid);
+         sized[i] = quadsWithin(job, piece, coarsest, largest_piece, stop);
+      }
+   );
+   for (size_t i = 0; i < job.pieces.size(); ++i)
+   {
+      if (meshes[i])
+      {
+         continue;
+      }
+      auto& piece = job.pieces[i];
+      if (!sized[i])
       {
          // name the object, so the artist knows which one to fix
-         return std::unexpected(stop.stopRequested() ? sized.error() : piece.name + ": " + sized.error());
+         return std::unexpected(stop.stopRequested() ? sized[i].error() : piece.name + ": " + sized[i].error());
       }
-      meshes[i] = std::move(sized->mesh);
-      quads[i] = sized->quad;
-      thin[i] = sized->thin;
+      if (!sized[i]->note.empty())
+      {
+         addNote(result, sized[i]->note);
+      }
+      meshes[i] = std::move(sized[i]->mesh);
+      quads[i] = sized[i]->quad;
+      thin[i] = sized[i]->thin;
    }
    // The big pieces of a model (a bear's body and head, a case and its lid: a quarter of the largest one's surface
    // or more) share one quad size, the finest any of them needs, and no piece is coarser than that: next to each
@@ -2383,31 +2416,47 @@ std::expected<std::vector<std::optional<PolygonMesh>>, std::string> piecesWithin
          shared = shared > 0 ? std::min(shared, quads[i]) : quads[i];
       }
    }
-   for (size_t i = 0; (i < job.pieces.size()) && (shared > 0); ++i)
+   std::vector<std::optional<PolygonMesh>> finer(job.pieces.size());
+   if (shared > 0)
    {
-      if (quads[i] > shared * 1.15)
-      {
-         auto finer = quadsOfSize(job, job.pieces[i], shared, false, stop);
-         if (finer)
+      parallelFor(
+         job.pieces.size(),
+         [&](size_t i)
          {
-            meshes[i] = std::move(*finer);
+            if (quads[i] > shared * 1.15)
+            {
+               if (auto quads_at_shared = quadsOfSize(job, job.pieces[i], shared, false, stop))
+               {
+                  finer[i] = std::move(*quads_at_shared);
+               }
+            }
+         }
+      );
+      for (size_t i = 0; i < job.pieces.size(); ++i)
+      {
+         if (finer[i])
+         {
+            meshes[i] = std::move(finer[i]);
             quads[i] = shared;
          }
-         else if (stop.stopRequested())
+      }
+   }
+   if (stop.stopRequested())
+   {
+      return std::unexpected("Cancelled");
+   }
+   parallelFor(
+      job.pieces.size(),
+      [&](size_t i)
+      {
+         if (quads[i] > 0)
          {
-            return std::unexpected("Cancelled");
+            float crease = 0;
+            meshes[i] = followGentlerEdges(job, job.pieces[i], std::move(*meshes[i]), quads[i], stop, crease);
+            meshes[i] = quadsOnly(job, job.pieces[i], std::move(*meshes[i]), quads[i], stop, crease);
          }
       }
-   }
-   for (size_t i = 0; i < job.pieces.size(); ++i)
-   {
-      if (quads[i] > 0)
-      {
-         float crease = 0;
-         meshes[i] = followGentlerEdges(job, job.pieces[i], std::move(*meshes[i]), quads[i], stop, crease);
-         meshes[i] = quadsOnly(job, job.pieces[i], std::move(*meshes[i]), quads[i], stop, crease);
-      }
-   }
+   );
    if (stop.stopRequested())
    {
       return std::unexpected("Cancelled");
