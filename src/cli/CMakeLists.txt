@@ -39,8 +39,8 @@ add_executable(
     shadowboxcommand.cpp
     shadowboxcommand.h
     skycommand.cpp
-    wearcommand.cpp
-    surfacemapcommand.cpp)
+    surfacemapcommand.cpp
+    wearcommand.cpp)
 # stb_image_write ships with GLFW
 target_include_directories(isoform_cli PRIVATE ${glfw_SOURCE_DIR}/deps)
 # asset: the UV unwrap of export-asset
