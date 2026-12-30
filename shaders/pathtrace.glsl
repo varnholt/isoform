@@ -375,6 +375,7 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
       if (on_water)
       {
          surface = waterSurface(p, bends);
+         n = bends ? n : waterFoamNormal(n);
          enterWater(p.xy);
       }
       else

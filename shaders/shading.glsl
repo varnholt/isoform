@@ -665,7 +665,7 @@ vec3 shadeWater(vec3 ro, vec3 rd, float t_water, float t_max, bool below)
       {
          Surface white = Surface(0.0, vec3(0.88), 0.9, 0.0, vec3(0.0), 0.0, -1.0);
 #ifdef WATER_BREAKS
-         vec3 up = n;  // the front of a breaking wave catches the light or lies in shade
+         vec3 up = waterFoamNormal(n);
 #else
          vec3 up = vec3(0.0, 0.0, 1.0);
 #endif

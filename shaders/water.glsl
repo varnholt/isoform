@@ -104,6 +104,7 @@ void findShore(vec2 at)
    shore_gentleness = 0.0;
    vec2 q = at;
    float wide = 0.3 * waterBreaker().x;
+   float steady = 1.0;
    float mean = 0.0;
    vec2 climb = vec2(0.0);
    for (int i = SURFACE_LOOP_ZERO; i < 9; i++)
@@ -122,9 +123,13 @@ void findShore(vec2 at)
       {
          return;
       }
-      q -= climb / steep * clamp(mean / steep, -2.0 * farthest, 2.0 * farthest);
-      shore_away = climb / steep;
+      float step_left = clamp(mean / steep, -2.0 * farthest, 2.0 * farthest);
+      q -= climb / steep * step_left;
       shore_gentleness = 1.0 - smoothstep(0.45, 0.8, steep);
+      // between a beach and a rock, which both draw it, it turns or is still far off after the last round
+      steady = (i > 2) ? min(steady, dot(climb / steep, shore_away)) : steady;
+      shore_gentleness *= smoothstep(0.75, 0.95, steady) * (1.0 - smoothstep(0.04, 0.12, abs(step_left) / waterBreaker().x));
+      shore_away = climb / steep;
       mean = 0.0;
       climb = vec2(0.0);
       wide *= 0.6;
@@ -174,6 +179,16 @@ float waterBreakerRise(vec2 at, out float foam)
    return height * (rise + 0.12 * front * strength * (lumps - 0.5));
 }
 #endif
+
+// Foam lets light through from all sides, so a breaking wave's front is never as dark as something solid would be.
+vec3 waterFoamNormal(vec3 n)
+{
+#ifdef WATER_BREAKS
+   return normalize(n + vec3(0.0, 0.0, 1.0));
+#else
+   return n;
+#endif
+}
 
 // how far the surface can stand above its level, mm
 float waterTop()
