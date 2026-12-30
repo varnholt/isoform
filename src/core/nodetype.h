@@ -1,6 +1,7 @@
 #ifndef NODETYPE_H
 #define NODETYPE_H
 
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -37,6 +38,13 @@ enum class BooleanMode
    Intersect,
 };
 
+/// \brief the material a ready-made part comes with (its @dress line).
+struct DefaultLook
+{
+   std::string material;                     //!< library/materials id; empty: steel
+   std::map<std::string, glm::vec3> values;  //!< by parameter name; the others keep their defaults
+};
+
 /// \brief how a pattern moves the surface when the Library puts it on a shape (its @relief line).
 struct DefaultRelief
 {
@@ -52,6 +60,7 @@ struct DefaultRelief
 ///   // @category Standard Primitives  grouping in the create panel
 ///   // @order 10                  place in its category (lower first); a category sits where its first node does
 ///   // @tags allen, cap screw    makes a primitive or pattern a ready-made part: other words the Library finds it by
+///   // @dress basic color=0.4,0.3,0.1 roughness=0.9   parts only: the material a new part gets (default: steel)
 ///   // @cutter                    a part that is a hole: adding it subtracts it from the shapes above it
 ///   // @replaced_by hex_bolt     an old node: scenes load it, the menus leave it out (sets @hidden)
 ///   // @retired                   the same for a node that nothing replaces
@@ -99,6 +108,7 @@ struct NodeType
    std::string code;                    //!< GLSL after the header, unchanged
    std::string origin;                  //!< where it came from (embedded path or file path), for error messages
    DefaultBump bump;                    //!< materials only: the bump picking the material gives a layer
+   DefaultLook dress;                   //!< parts only: the material the part comes with
    DefaultRelief relief;                //!< patterns only: how Pattern Displacement starts out when the Library applies it
 
    bool has_sdf = false;         //!< primitive entry point found

@@ -192,3 +192,36 @@ vec3 machineFan(float choice)
    if (i <= 4) return vec3(120.0, 105.0, 4.3);
    return vec3(140.0, 124.5, 4.3);
 }
+
+// Props: boards, staves, hoops, straps, chain and rope.
+
+// a number from 0 to 1 that differs from piece to piece; which tells the uses in one piece apart
+float machineVary(float piece, float seed, float which)
+{
+   return fract(0.6180340 * (piece + 1.0) + 0.7548777 * seed + 0.3819660 * which * (piece + 2.0));
+}
+
+// a low domed rivet head of radius a on z = 0 that reaches depth into the sheet
+float machineRivet(vec3 p, float a, float depth)
+{
+   return max(length(vec3(p.x, p.y, p.z + 0.5333333 * a)) - 1.1333333 * a, -p.z - depth);
+}
+
+// radius of a barrel at height z: a parabola from the ends to the belly
+float machineBelly(float z, float radius, float belly, float height)
+{
+   float u = 2.0 * clamp(z / height, 0.0, 1.0) - 1.0;
+   return belly - (belly - radius) * u * u;
+}
+
+// how much a barrel's radius changes per height at most
+float machineBellySlope(float radius, float belly, float height)
+{
+   return 4.0 * abs(belly - radius) / height;
+}
+
+// distance past the end of a sector, whose half angle is less by b than the point's; negative inside
+float machineSectorEnd(float r, float b)
+{
+   return b > 1.5707963 ? r : r * sin(max(b, -1.5707963));
+}
