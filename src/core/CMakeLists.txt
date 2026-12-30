@@ -1,32 +1,51 @@
 # The node library (library/), the renderer shaders (shaders/), the MatCap images
 # (resources/matcaps/) and the assembly scenes are compiled into the program, so it runs without
 # them. Users can add their own nodes from a folder at run time.
-file(GLOB_RECURSE EMBEDDED_TEXT_FILES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/library/*.glsl
-     ${PROJECT_SOURCE_DIR}/shaders/*.glsl ${PROJECT_SOURCE_DIR}/resources/matcaps/*.png)
+file(
+    GLOB_RECURSE EMBEDDED_TEXT_FILES
+    CONFIGURE_DEPENDS
+    ${PROJECT_SOURCE_DIR}/library/*.glsl
+    ${PROJECT_SOURCE_DIR}/shaders/*.glsl
+    ${PROJECT_SOURCE_DIR}/resources/matcaps/*.png
+)
 # Scenes that hold the ready-made groups of core/assemblies.cpp.
-list(APPEND EMBEDDED_TEXT_FILES ${PROJECT_SOURCE_DIR}/examples/steam_deck.isoform)
+list(
+    APPEND EMBEDDED_TEXT_FILES
+    ${PROJECT_SOURCE_DIR}/examples/steam_deck.isoform
+)
 set(EMBEDDED_TEXT_SOURCE ${PROJECT_BINARY_DIR}/embedded/embedded_text_files.cpp)
 add_custom_command(
     OUTPUT ${EMBEDDED_TEXT_SOURCE}
-    COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR} -DOUTPUT=${EMBEDDED_TEXT_SOURCE}
-            "-DFILES=${EMBEDDED_TEXT_FILES}" -P ${PROJECT_SOURCE_DIR}/cmake/embed_text_files.cmake
-    DEPENDS ${EMBEDDED_TEXT_FILES} ${PROJECT_SOURCE_DIR}/cmake/embed_text_files.cmake
+    COMMAND
+        ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR}
+        -DOUTPUT=${EMBEDDED_TEXT_SOURCE} "-DFILES=${EMBEDDED_TEXT_FILES}" -P
+        ${PROJECT_SOURCE_DIR}/cmake/embed_text_files.cmake
+    DEPENDS
+        ${EMBEDDED_TEXT_FILES}
+        ${PROJECT_SOURCE_DIR}/cmake/embed_text_files.cmake
     COMMENT "Embedding node library and shaders"
-    VERBATIM)
+    VERBATIM
+)
 
 # The font of Text profiles: Inter Bold (SIL OFL 1.1), as the bytes of the array textFont.
 set(TEXT_FONT_SOURCE ${PROJECT_BINARY_DIR}/embedded/textFont.cpp)
 add_custom_command(
     OUTPUT ${TEXT_FONT_SOURCE}
-    COMMAND ${CMAKE_COMMAND} -DINPUT=${INTER_FONT_DIR}/Inter-Bold.ttf -DOUTPUT=${TEXT_FONT_SOURCE}
-            -DSYMBOL=textFont -P ${PROJECT_SOURCE_DIR}/cmake/embed_file.cmake
-    DEPENDS ${INTER_FONT_DIR}/Inter-Bold.ttf ${PROJECT_SOURCE_DIR}/cmake/embed_file.cmake
-    COMMENT "Embedding the text font")
+    COMMAND
+        ${CMAKE_COMMAND} -DINPUT=${INTER_FONT_DIR}/Inter-Bold.ttf
+        -DOUTPUT=${TEXT_FONT_SOURCE} -DSYMBOL=textFont -P
+        ${PROJECT_SOURCE_DIR}/cmake/embed_file.cmake
+    DEPENDS
+        ${INTER_FONT_DIR}/Inter-Bold.ttf
+        ${PROJECT_SOURCE_DIR}/cmake/embed_file.cmake
+    COMMENT "Embedding the text font"
+)
 
 # Core: scene, node library, shader generation, meshing and exporters. No window or GPU, so tests
 # and command line tools can use it.
 add_library(
-    core STATIC
+    core
+    STATIC
     ${EMBEDDED_TEXT_SOURCE}
     ${TEXT_FONT_SOURCE}
     animation.cpp
@@ -207,12 +226,16 @@ add_library(
     voxelcodec.cpp
     voxelcodec.h
     voxelvolume.cpp
-    voxelvolume.h)
+    voxelvolume.h
+)
 target_include_directories(core PUBLIC ${PROJECT_SOURCE_DIR}/src)
 target_include_directories(core SYSTEM PRIVATE ${stb_SOURCE_DIR})
 target_link_libraries(core PUBLIC nlohmann_json::nlohmann_json glm::glm)
 target_link_libraries(core PRIVATE instant_meshes)
-target_compile_definitions(core PUBLIC APP_VERSION="${PROJECT_VERSION}" GLM_ENABLE_EXPERIMENTAL)
+target_compile_definitions(
+    core
+    PUBLIC APP_VERSION="${PROJECT_VERSION}" GLM_ENABLE_EXPERIMENTAL
+)
 if(MSVC)
     target_compile_options(core PUBLIC /W4 /permissive- /utf-8 /wd4100)
     target_compile_definitions(core PUBLIC _CRT_SECURE_NO_WARNINGS NOMINMAX)
