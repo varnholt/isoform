@@ -465,16 +465,16 @@ vec3 matteColor(Surface s)
 const float NO_FOAM = 1.0e30;
 
 // How much of light i is left at a point under water, where it also comes from another direction; all of it above.
-// foam_at is where the foam on the water still shades it, or NO_FOAM.
-vec3 lightThroughWater(int i, SceneLight light, vec3 p, inout vec3 to_light, out vec3 foam_at)
+// depth is how far under the water it is; foam_at is where the foam on the water still shades it, or NO_FOAM.
+vec3 lightThroughWater(int i, SceneLight light, vec3 p, float depth, inout vec3 to_light, out vec3 foam_at)
 {
    foam_at = vec3(NO_FOAM);
 #ifdef SCENE_HAS_WATER
-   if (underWater(p))
+   if (depth > 0.0)
    {
       vec3 in_air = to_light;
 #ifdef SCENE_HAS_SKY
-      return (i == SCENE_SUN) ? waterSunUnderFoam(p, in_air, to_light, foam_at) : waterDimming(p, in_air, light.range);
+      return (i == SCENE_SUN) ? waterSunUnderFoam(p, depth, in_air, to_light, foam_at) : waterDimming(p, in_air, light.range);
 #else
       return waterDimming(p, in_air, light.range);
 #endif
@@ -483,14 +483,17 @@ vec3 lightThroughWater(int i, SceneLight light, vec3 p, inout vec3 to_light, out
    return vec3(1.0);
 }
 
-// the light from all around (sky or studio) that a surface returns, and its own glow; ao is how open the place is
-vec3 surroundingLight(vec3 p, vec3 n, vec3 rd, Surface s, float ao, bool draft)
+// The light from all around (sky or studio) that a surface returns, and its own glow; ao is how open the place is and
+// depth how far under water. What it mirrors is left to the caller: this much of what is seen from it in that direction.
+vec3 surroundingLight(vec3 p, vec3 n, vec3 rd, Surface s, float ao, float depth, out vec3 mirrored, out vec3 mirror_share)
 {
+   mirrored = reflect(rd, n);
+   mirror_share = vec3(0.0);
    float roughness = shadingRoughness(s);
    vec3 f0 = mirrorColor(s);
    vec3 albedo = matteColor(s);
 #ifdef SCENE_HAS_WATER
-   if (!draft && underWater(p))
+   if (depth > 0.0)
    {
       // no glossy film under water; daylight fades on its way down
       return albedo * waterSkylight() * ao * exp(-waterLoss() * max(waterLevel() - p.z, 0.0)) + s.emission;
@@ -499,17 +502,14 @@ vec3 surroundingLight(vec3 p, vec3 n, vec3 rd, Surface s, float ao, bool draft)
    // environment: diffuse irradiance from the dome and a blurred studio reflection for the specular part
 #ifdef SCENE_HAS_SKY
    vec3 color = albedo * skyAmbient(n) * ao;
-   vec3 mirrored = reflect(rd, n);
-   vec3 reflection = mix(skyLight(mirrored), skyAmbient(mirrored), roughness);
 #else
    vec3 irradiance = mix(vec3(0.10, 0.11, 0.13), vec3(0.36, 0.40, 0.47), clamp(0.5 + 0.5 * n.z, 0.0, 1.0));
    vec3 color = albedo * irradiance * ao * ambientLight();
-   vec3 reflection = studioEnvironment(reflect(rd, n), roughness);
 #endif
    // Grazing reflections are capped and rough surfaces reflect less of the studio, so a matte body keeps
    // the shading the lights give it instead of turning into a flat grey sheen.
    vec3 fresnel_env = f0 + (max(vec3(mix(1.0, 0.35, roughness)), f0) - f0) * pow(clamp(1.0 - max(dot(n, -rd), 0.0), 0.0, 1.0), 5.0);
-   color += reflection * fresnel_env * ao * mix(1.0, 0.18, roughness);
+   mirror_share = fresnel_env * ao * mix(1.0, 0.18, roughness);
    return color + s.emission;
 }
 #else
@@ -684,6 +684,7 @@ vec3 shadeHit(vec3 ro, vec3 rd, float t, float t_max, vec3 n, Surface s, out vec
 }
 #endif
 
+#ifndef SHADERTOY_EXPORT
 #ifdef SCENE_HAS_WATER
 // what comes from outside the scene along rd
 vec3 lightFromOutside(vec3 rd)
@@ -695,7 +696,6 @@ vec3 lightFromOutside(vec3 rd)
 #endif
 }
 
-#ifndef SHADERTOY_EXPORT
 // quick look at the water in front of a colour the straight ray found behind it, dist mm further on
 vec3 tintByWater(vec3 color, vec3 ro, vec3 rd, float t_water, float dist)
 {

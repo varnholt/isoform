@@ -51,6 +51,27 @@ const int MAX_POINTS = RAYMARCH_MAX_STEPS + MAX_GLASS_STEPS + MEASURE_POINTS;  /
 const int MAX_TASKS = VIEW_RAYS * (4 + 2 * LIGHT_COUNT) + 2;                   // a ray, its surface, the floor, foam and the lights; shore and depth once
 const int DEPTH_POINTS = 10;
 
+// A look at what lies round the scene, sky or studio: how much of it reaches the eye. renderRay() takes them one after
+// another in a single place, for the clouds are a lot of code.
+struct Glimpse
+{
+   vec3 direction;
+   vec3 share;
+   float roughness;   // blurs it
+   bool is_backdrop;  // straight from the eye: also shows the sun, and the plain backdrop of a studio
+};
+const Glimpse NOTHING_MORE = Glimpse(vec3(0.0, 0.0, 1.0), vec3(0.0), 0.0, false);
+
+vec3 seenAround(Glimpse glimpse)
+{
+#ifdef SCENE_HAS_SKY
+   vec3 seen = mix(skyLight(glimpse.direction), skyAmbient(glimpse.direction), glimpse.roughness);
+   return glimpse.share * (seen + (glimpse.is_backdrop ? skyDisc(glimpse.direction) : vec3(0.0)));
+#else
+   return glimpse.share * (glimpse.is_backdrop ? background(glimpse.direction) : studioEnvironment(glimpse.direction, glimpse.roughness));
+#endif
+}
+
 struct Ray
 {
    vec3 origin;
@@ -93,6 +114,7 @@ struct Hit
    float tolerance;  // how far from the surface the march may have stopped
    float occlusion;
    bool is_floor;
+   float depth;      // how far under water, 0 above it
    Surface surface;
 };
 
@@ -100,7 +122,7 @@ struct Hit
 Hit newHit(Ray ray, vec3 p, float t, bool is_floor)
 {
    Surface unknown = Surface(0.0, vec3(0.0), 1.0, 0.0, vec3(0.0), 0.0, -1.0);
-   return Hit(p, FLOOR_NORMAL, FLOOR_NORMAL, ray.direction, ray.share, t, hitTolerance(t), 1.0, is_floor, unknown);
+   return Hit(p, FLOOR_NORMAL, FLOOR_NORMAL, ray.direction, ray.share, t, hitTolerance(t), 1.0, is_floor, 0.0, unknown);
 }
 
 Walk startWalk(Ray ray, float t_max, float sharpness)
@@ -279,7 +301,7 @@ vec3 lightAt(int i, Hit hit, out vec3 to_light, out float reach, out float sharp
       SceneLight light = sceneLight(i);
       float attenuation;
       sampleLight(light, hit.p, to_light, attenuation);
-      arriving = light.color * light.intensity * attenuation * lightThroughWater(i, light, hit.p, to_light, foam_at);
+      arriving = light.color * light.intensity * attenuation * lightThroughWater(i, light, hit.p, hit.depth, to_light, foam_at);
       // the ray stops at the light for a lamp; a parallel light reaches the whole scene
       float distance = length(light.position - hit.p);
       reach = !light.cast_shadows ? 0.0 : ((light.type == 0) ? reach : max(distance - 1.0, 0.0));
@@ -302,8 +324,9 @@ vec3 floorColor(vec3 p, float t, float pixel_angle)
 #ifdef SCENE_HAS_WATER
 // the water's surface where a ray from above meets it, t from the camera and with this much foam: returns the sun's
 // glitter and the foam, and sends the ray on as its mirror image and a second one into the water
-vec3 meetWater(float t, float foam, inout Ray ray, out Ray into_water)
+vec3 meetWater(float t, float foam, inout Ray ray, out Ray into_water, out Glimpse glimpse)
 {
+   glimpse = NOTHING_MORE;
    vec3 rd = ray.direction;
    vec3 p = ray.origin + rd * t;
    vec3 n = waterFacingNormal(waterNormal(p.xy), rd);
@@ -328,8 +351,10 @@ vec3 meetWater(float t, float foam, inout Ray ray, out Ray into_water)
 #else
       vec3 up = vec3(0.0, 0.0, 1.0);
 #endif
-      Hit hit = Hit(p, up, up, rd, vec3(1.0), t, 0.0, 1.0, false, white);
-      vec3 lit = surroundingLight(p, up, rd, white, 1.0, true);
+      Hit hit = Hit(p, up, up, rd, vec3(1.0), t, 0.0, 1.0, false, 0.0, white);
+      vec3 lit = surroundingLight(p, up, rd, white, 1.0, 0.0, glimpse.direction, glimpse.share);
+      glimpse.share *= foam;
+      glimpse.roughness = shadingRoughness(white);
       for (int i = ZERO; i < SCENE_LIGHT_COUNT; i++)
       {
          SceneLight light = sceneLight(i);
@@ -452,16 +477,31 @@ vec3 renderRay(vec3 ro, vec3 rd, float pixel_angle)
    int light = LIGHT_COUNT;  // the one being worked out, or LIGHT_COUNT before and after them
    vec3 light_color = vec3(0.0);
 
-   for (int i = ZERO; i < MAX_TASKS; i++)
+   Glimpse glimpse = NOTHING_MORE;
+   bool is_done = false;
+
+   for (int i = ZERO; i <= MAX_TASKS; i++)
    {
+      if (glimpse.share != vec3(0.0))
+      {
+         color += seenAround(glimpse);
+         glimpse.share = vec3(0.0);
+      }
+      if (is_done)
+      {
+         break;
+      }
       float d = carryOut(task, walk, hit, foam_at);
+#ifdef SCENE_HAS_WATER
+      float foam = (task == FOAM) ? waterFoam(foam_at, d) : 0.0;
+#endif
       bool on_light = light < LIGHT_COUNT;
       if (on_light)
       {
          // a shadow ray has arrived, or the foam its light came through is known
          light_color *= (task == WALK) ? (walk.light * clamp(walk.penumbra, 0.0, 1.0)) : 1.0;
 #ifdef SCENE_HAS_WATER
-         light_color *= (task == FOAM) ? waterFoamShade(waterFoam(foam_at, d)) : 1.0;
+         light_color *= (task == FOAM) ? waterFoamShade(foam) : 1.0;
          if ((task == WALK) && (foam_at.x != NO_FOAM) && (light_color != vec3(0.0)))
          {
             task = FOAM;
@@ -525,15 +565,19 @@ vec3 renderRay(vec3 ro, vec3 rd, float pixel_angle)
             continue;
          }
 #ifdef SCENE_HAS_WATER
-         color += (ray.travelled == 0.0) ? background(rd) : (ray.in_water ? vec3(0.0) : ray.share * lightFromOutside(ray.direction));
+         bool from_eye = ray.travelled == 0.0;
+         glimpse = Glimpse(ray.direction, ray.in_water ? vec3(0.0) : ray.share, 0.0, from_eye);
+#ifndef SCENE_HAS_SKY
+         glimpse.share *= from_eye ? vec3(1.0) : ambientLight();
+#endif
 #else
-         color += ray.share * background(rd);
+         glimpse = Glimpse(rd, ray.share, 0.0, true);
 #endif
       }
 #ifdef SCENE_HAS_WATER
       else if (task == FOAM)
       {
-         color += meetWater(hit.t, waterFoam(foam_at, d), ray, next);
+         color += meetWater(hit.t, foam, ray, next, glimpse);
          has_next = true;
          walk = startWalk(ray, t_far, 0.0);
          task = WALK;
@@ -568,17 +612,23 @@ vec3 renderRay(vec3 ro, vec3 rd, float pixel_angle)
             }
 #endif
 #ifdef SCENE_HAS_WATER
-            wetten(hit.surface, hit.p);
+            hit.depth = (hit.p.z < waterLevel() + waterTop()) ? max(waterHeight(hit.p.xy) - hit.p.z, 0.0) : 0.0;
+            wetten(hit.surface, hit.p, hit.depth > 0.0);
 #endif
             hit.shaded_n = bumpedNormal(hit.n, ray.direction);
-            color += hit.share * surroundingLight(hit.p, hit.shaded_n, ray.direction, hit.surface, hit.occlusion, false);
+            glimpse = NOTHING_MORE;
+            color += hit.share * surroundingLight(
+               hit.p, hit.shaded_n, ray.direction, hit.surface, hit.occlusion, hit.depth, glimpse.direction, glimpse.share
+            );
+            glimpse.share *= hit.share;
+            glimpse.roughness = shadingRoughness(hit.surface);
             light = 0;
          }
          else if (hit.is_floor)
          {
             float haze = 1.0 - exp(-2.0 * t_floor / RAY_LENGTH);
             hit.surface = Surface(0.0, floorColor(hit.p, t_floor, pixel_angle), 1.0, 0.0, vec3(0.0), 0.0, -1.0);
-            color += ray.share * haze * background(rd);
+            glimpse = Glimpse(rd, ray.share * haze, 0.0, true);
             hit.share *= hit.occlusion * (1.0 - haze);
             color += hit.share * hit.surface.color * vec3(0.32, 0.36, 0.42);
             light = 0;
@@ -591,7 +641,7 @@ vec3 renderRay(vec3 ro, vec3 rd, float pixel_angle)
          }
          else
          {
-            color += ray.share * background(rd);
+            glimpse = Glimpse(rd, ray.share, 0.0, true);
          }
       }
 
@@ -624,7 +674,8 @@ vec3 renderRay(vec3 ro, vec3 rd, float pixel_angle)
       {
          if (!has_next)
          {
-            break;
+            is_done = true;
+            continue;
          }
          ray = next;
          has_next = false;

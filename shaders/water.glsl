@@ -716,13 +716,12 @@ float waterFoam(vec3 p)
 }
 
 #ifdef SHADERTOY_EXPORT
-// the same without the shade of the foam, which is at foam_at
-vec3 waterSunUnderFoam(vec3 p, vec3 to_sun, out vec3 to_light, out vec3 foam_at)
+// the same at this depth, without the shade of the foam, which is at foam_at
+vec3 waterSunUnderFoam(vec3 p, float depth, vec3 to_sun, out vec3 to_light, out vec3 foam_at)
 {
    // the sun's rays stand steeper under water
    to_light = vec3(to_sun.xy / WATER_INDEX, 0.0);
    to_light.z = sqrt(1.0 - dot(to_light.xy, to_light.xy));
-   float depth = max(waterHeight(p.xy) - p.z, 0.0);
    float way = depth / to_light.z;
    vec2 entry = p.xy + to_light.xy * way;
    // Waves bend the rays aside by their slope. Follow them back to where the light that arrives here came in, then see
@@ -790,6 +789,28 @@ vec3 waterSun(vec3 p, vec3 to_sun, out vec3 to_light)
 }
 #endif
 
+#ifdef SHADERTOY_EXPORT
+// under tells whether p is under water
+void wetten(inout Surface s, vec3 p, bool under)
+{
+   float splash = waterReach().z;
+   float above = p.z - waterLevel();
+   if (above > waterWaves().x + 1.3 * splash)
+   {
+      return;
+   }
+   // the edge of the wet part wanders
+   float edge = waterWaves().x + splash * (0.7 + 0.6 * (fbm(p / max(3.0 * splash, 1.0e-3)) - 0.5));
+   float wet = (splash > 0.0) ? (1.0 - smoothstep(0.55 * edge, max(edge, 1.0e-3), above)) : float(under);
+   // water fills the pores of rough, matte things: they turn darker and deeper in colour
+   float pores = smoothstep(0.25, 0.7, s.roughness) * (1.0 - s.metallic) * (1.0 - s.transmission);
+   vec3 soaked = s.color * mix(vec3(0.30), vec3(0.62), s.color);
+   s.color = mix(s.color, soaked, wet * pores);
+   // above the water a film of it shines; below there is no film to shine
+   float film = wet * smoothstep(-0.5, 0.5, above / max(waterWaves().x, 0.5)) * float(!under);
+   s.roughness = mix(s.roughness, min(s.roughness, 0.16), film);
+}
+#else
 void wetten(inout Surface s, vec3 p)
 {
    float splash = waterReach().z;
@@ -809,3 +830,4 @@ void wetten(inout Surface s, vec3 p)
    float film = wet * smoothstep(-0.5, 0.5, above / max(waterWaves().x, 0.5)) * float(!underWater(p));
    s.roughness = mix(s.roughness, min(s.roughness, 0.16), film);
 }
+#endif

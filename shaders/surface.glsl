@@ -153,6 +153,30 @@ vec3 reliefLayout(vec3 p, float wrap, float radius, float period)
    return vec3(atan(p.y, p.x) / 6.28318530718 * repeats * period, p.z, shown);
 }
 
+#ifdef SHADERTOY_EXPORT
+// surfaceHash() at four corners of a cell at once
+vec4 surfaceHashes(vec3 corner)
+{
+   vec4 x = fract((corner.x + vec4(0.0, 1.0, 0.0, 1.0)) * 0.3183099 + 0.1) * 17.0;
+   vec4 y = fract((corner.y + vec4(0.0, 0.0, 1.0, 1.0)) * 0.3183099 + 0.1) * 17.0;
+   float z = fract(corner.z * 0.3183099 + 0.1) * 17.0;
+   return fract(x * y * z * (x + y + z));
+}
+
+float noise(vec3 p)
+{
+   vec3 i = floor(p);
+   vec3 f = fract(p);
+   f = f * f * (3.0 - 2.0 * f);
+   vec4 near = surfaceHashes(i);
+   vec4 far = surfaceHashes(i + vec3(0.0, 0.0, 1.0));
+   return mix(
+      mix(mix(near.x, near.y, f.x), mix(near.z, near.w, f.x), f.y),
+      mix(mix(far.x, far.y, f.x), mix(far.z, far.w, f.x), f.y),
+      f.z
+   );
+}
+#else
 float noise(vec3 p)
 {
    vec3 i = floor(p);
@@ -164,6 +188,7 @@ float noise(vec3 p)
       f.z
    );
 }
+#endif
 
 float fbm(vec3 p)
 {
