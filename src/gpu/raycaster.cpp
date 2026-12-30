@@ -2,9 +2,11 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <glm/vec4.hpp>
 
 #include "core/embeddedfiles.h"
+#include "core/workpieces.h"
 #include "gpu/gl.h"
 #include "gpu/glportable.h"
 #include "gpu/glversion.h"
@@ -18,8 +20,9 @@ constexpr auto main_line = "\n#line 1 2\n";
 constexpr GLuint parameter_binding = 0;
 constexpr GLuint ray_binding = 1;
 constexpr GLuint hit_binding = 2;
-constexpr int group_size = 64;                       // matches local_size in shaders/raycast.glsl
-constexpr std::size_t max_rays_per_dispatch = 4096;  // dispatches stay short for the driver's timeout
+constexpr int group_size = 64;  // matches local_size in shaders/raycast.glsl
+constexpr std::size_t max_rays_per_dispatch = 4096;
+constexpr std::size_t first_rays_per_dispatch = 256;
 constexpr int max_steps = 400;
 constexpr float precision_mm = 1e-3f;
 constexpr float reach_mm = 1e6f;
@@ -90,9 +93,11 @@ bool RayCaster::cast(
 
    std::vector<glm::vec4> input(chunk * 2);
    std::vector<glm::vec4> output(chunk);
-   for (std::size_t first = 0; first < rays.size(); first += chunk)
+   WorkPieces pieces({.least = group_size, .first = first_rays_per_dispatch, .most = chunk, .growth = 4});
+   for (std::size_t first = 0, count = 0; first < rays.size(); first += count)
    {
-      const auto count = std::min(chunk, rays.size() - first);
+      count = std::min(pieces.size(), rays.size() - first);
+      const auto started = std::chrono::steady_clock::now();
       const auto hit_size = static_cast<GLsizeiptr>(count * sizeof(glm::vec4));
       for (std::size_t i = 0; i < count; ++i)
       {
@@ -113,6 +118,7 @@ bool RayCaster::cast(
          glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
       }
       glGetNamedBufferSubData(hits, 0, hit_size, output.data());
+      pieces.finished(count, started);
       for (std::size_t i = 0; i < count; ++i)
       {
          if (output[i].y > 0.5f)

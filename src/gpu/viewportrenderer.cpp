@@ -1,4 +1,5 @@
 #include "gpu/viewportrenderer.h"
+#include "core/workpieces.h"
 #include "gpu/frametimings.h"
 #include "gpu/glversion.h"
 #include "gpu/gpufence.h"
@@ -87,13 +88,17 @@ constexpr int pick_channels = 4;
 constexpr int max_band_pixels = 1 << 16;
 
 // High quality pictures keep the GPU busy for minutes, and some of their pixels cost a hundred times more than others.
-// They are drawn in tiles that each wait for the GPU, as wide as fits the tile time, with a rest now and then: the
-// desktop stays usable and no tile comes near the two seconds after which Windows resets the driver.
-constexpr int path_tile_rows = 32;
-constexpr int min_path_tile_width = 16;
-constexpr float path_tile_ms = 40.0f;
-constexpr float path_work_ms = 200.0f;  // of drawing between two rests
-constexpr auto path_rest = std::chrono::milliseconds(10);
+// So do live pictures of a scene that turns out to be heavy, and nothing is known about a scene before its first
+// picture. These are drawn in tiles that each wait for the GPU, as large as fits a short time, with a rest now and
+// then: the desktop stays usable and no tile comes near the two seconds after which Windows resets the driver.
+constexpr int tile_rows = 32;
+constexpr int min_tile_width = 16;
+constexpr std::size_t first_tile_pixels = 64;
+constexpr float work_ms = 200.0f;  // of drawing between two rests
+constexpr auto rest = std::chrono::milliseconds(10);
+
+// a live picture is drawn in bands without waiting once its slowest tile showed that no band takes longer than this
+constexpr float max_band_ms = 100.0f;
 
 // A still view keeps adding samples offset by a fraction of a pixel and averages them, which smooths edges. The first
 // sample is a raymarch of the whole image; the later ones only of the pixels they can still change (RefinementMask).
@@ -107,46 +112,72 @@ constexpr float spread_frame_ms = 20.0f;
 // what a pick returns where nothing was hit, or before the first frame
 constexpr std::array<GLfloat, pick_channels> empty_pick = {no_hit, no_hit, 0.0f, 0.0f};
 
-// draws the passes of a high quality picture in tiles, see path_tile_ms
-class PathTiles
+// draws in tiles that each wait for the GPU, see tile_rows
+class TimedTiles
 {
 public:
    void draw(const glm::ivec2& size)
    {
+      draw(size.x, 0, size.y);
+   }
+
+   // draws the rows from `first_row` up to `end_row`
+   void draw(int width, int first_row, int end_row)
+   {
       glEnable(GL_SCISSOR_TEST);
-      for (auto y = 0; y < size.y; y += path_tile_rows)
+      for (auto y = first_row; y < end_row; y += tile_rows)
       {
-         for (auto x = 0; x < size.x;)
+         for (auto x = 0; x < width;)
          {
-            const auto width = std::min(_width, size.x - x);
-            glScissor(x, y, width, std::min(path_tile_rows, size.y - y));
-            const auto start = std::chrono::steady_clock::now();
-            glDrawArrays(GL_TRIANGLES, 0, fullscreen_triangle_vertices);
-            glFinish();
-            const std::chrono::duration<float, std::milli> elapsed = std::chrono::steady_clock::now() - start;
-            adapt(width, elapsed.count());
-            x += width;
+            const auto columns = std::min(std::max(static_cast<int>(_pieces.size()) / tile_rows, min_tile_width), width - x);
+            drawColumns(x, columns, y, std::min(y + tile_rows, end_row));
+            x += columns;
          }
       }
       glDisable(GL_SCISSOR_TEST);
    }
 
-private:
-   void adapt(int width, float milliseconds)
+   // the time a pixel took in the slowest tile so far
+   float slowestMsPerPixel() const
    {
-      // the next tile may show something far more expensive, so the width grows slowly and shrinks at once
-      const auto fitting = static_cast<float>(width) * path_tile_ms / std::max(milliseconds, 0.1f);
-      const auto widest = std::min(2.0f * static_cast<float>(_width), static_cast<float>(max_band_pixels / path_tile_rows));
-      _width = std::max(static_cast<int>(std::min(fitting, widest)), min_path_tile_width);
-      _worked_ms += milliseconds;
-      if (_worked_ms >= path_work_ms)
+      return _slowest_ms_per_pixel;
+   }
+
+private:
+   // draws one strip of a tile's height; the rows go in several steps where even the narrowest tile takes too long
+   void drawColumns(int x, int columns, int first_row, int end_row)
+   {
+      for (auto y = first_row; y < end_row;)
       {
-         std::this_thread::sleep_for(path_rest);
+         const auto rows = std::clamp(static_cast<int>(_pieces.size()) / columns, 1, end_row - y);
+         glScissor(x, y, columns, rows);
+         const auto start = std::chrono::steady_clock::now();
+         glDrawArrays(GL_TRIANGLES, 0, fullscreen_triangle_vertices);
+         glFinish();
+         const std::chrono::duration<float, std::milli> elapsed = std::chrono::steady_clock::now() - start;
+         learn(static_cast<std::size_t>(columns) * static_cast<std::size_t>(rows), elapsed.count());
+         y += rows;
+      }
+   }
+
+   void learn(std::size_t pixels, float milliseconds)
+   {
+      _pieces.finished(pixels, milliseconds);
+      constexpr float waiting_ms = 1.0f;  // a quicker tile's time is mostly the wait for the GPU
+      if (milliseconds > waiting_ms)
+      {
+         _slowest_ms_per_pixel = std::max(_slowest_ms_per_pixel, milliseconds / static_cast<float>(pixels));
+      }
+      _worked_ms += milliseconds;
+      if (_worked_ms >= work_ms)
+      {
+         std::this_thread::sleep_for(rest);
          _worked_ms = 0.0f;
       }
    }
 
-   int _width = min_path_tile_width;
+   WorkPieces _pieces{{.least = min_tile_width, .first = first_tile_pixels, .most = max_band_pixels}};
+   float _slowest_ms_per_pixel = 0.0f;
    float _worked_ms = 0.0f;
 };
 
@@ -182,15 +213,29 @@ struct SceneUniforms
    GLint surface_check_mm = -1;
 };
 
+// kinds of live pictures whose cost differs a lot
+constexpr std::size_t picture_kinds = 3;
+std::size_t pictureKind(const ViewportSettings& settings)
+{
+   if (settings.print_check)
+   {
+      return 2;
+   }
+   return settings.draft ? 1 : 0;
+}
+
 // a scene program with the locations of its uniforms
 struct SceneShader
 {
    ShaderProgram program;
    SceneUniforms uniforms;
    std::string code;
+   // the time a pixel took in the slowest tile of a picture, per kind of picture; unknown before the first one
+   std::array<std::optional<float>, picture_kinds> slowest_ms_per_pixel;
 
    void take(ShaderProgram built, const std::string& built_code)
    {
+      slowest_ms_per_pixel = {};
       program = std::move(built);
       uniforms.inverse_view_projection = program.uniformLocation("u_inverse_view_projection");
       uniforms.resolution = program.uniformLocation("u_resolution");
@@ -505,12 +550,13 @@ struct ViewportRenderer::Impl
       const glm::ivec2& size,
       const ViewportCamera& camera,
       const PathTraceSettings& settings,
-      PathTiles& tiles
+      TimedTiles& tiles
    );
    void clearShadingFailures();
-   /// \brief draws the scene pass in bands from first_row on, at most max_rows (rounded up to whole bands).
+   /// \brief draws the scene pass from first_row on, at most max_rows, in tiles as long as it is or may be heavy.
+   /// \param slowest_ms_per_pixel what is known about the time of such a picture; learns from the tiles
    /// \return the row after the last one drawn; size.y once the image is complete
-   int drawSceneBands(const glm::ivec2& size, int first_row = 0, int max_rows = std::numeric_limits<int>::max());
+   int drawSceneRows(const glm::ivec2& size, int first_row, int max_rows, std::optional<float>& slowest_ms_per_pixel);
    glm::ivec2 sceneTexel(int x, int y) const;
    std::array<GLfloat, pick_channels> readPick(int x, int y) const;
    void release();
@@ -621,7 +667,7 @@ bool ViewportRenderer::tracePaths(
       ++flares;
    }
    glProgramUniform1i(id, program.uniformLocation("u_flare_count"), flares);
-   PathTiles tiles;
+   TimedTiles tiles;
    auto reset = false;
    for (auto pass = 0; (pass < settings.passes) && !reset; ++pass)
    {
@@ -696,7 +742,7 @@ void ViewportRenderer::Impl::drawFeatures(
    const glm::ivec2& size,
    const ViewportCamera& camera,
    const PathTraceSettings& settings,
-   PathTiles& tiles
+   TimedTiles& tiles
 )
 {
    glBindFramebuffer(GL_FRAMEBUFFER, denoiser.featureFramebuffer());
@@ -724,10 +770,19 @@ void ViewportRenderer::Impl::drawFeatures(
    glDisable(GL_BLEND);
 }
 
-int ViewportRenderer::Impl::drawSceneBands(const glm::ivec2& size, int first_row, int max_rows)
+int ViewportRenderer::Impl::drawSceneRows(const glm::ivec2& size, int first_row, int max_rows, std::optional<float>& slowest_ms_per_pixel)
 {
-   const auto band_rows = std::max(1, max_band_pixels / size.x);
    const auto end_row = (max_rows >= size.y - first_row) ? size.y : (first_row + std::max(max_rows, 1));
+   // the scene may have become slower since its slowest tile was timed, for example up close
+   const auto ms_per_pixel = std::max(slowest_ms_per_pixel.value_or(0.0f), expectedMsPerPixel());
+   if (!slowest_ms_per_pixel || (ms_per_pixel * static_cast<float>(max_band_pixels) > max_band_ms))
+   {
+      TimedTiles tiles;
+      tiles.draw(size.x, first_row, end_row);
+      slowest_ms_per_pixel = std::max(slowest_ms_per_pixel.value_or(0.0f), tiles.slowestMsPerPixel());
+      return end_row;
+   }
+   const auto band_rows = std::max(1, max_band_pixels / size.x);
    auto y = first_row;
    glEnable(GL_SCISSOR_TEST);
    for (; y < end_row; y += band_rows)
@@ -1177,7 +1232,7 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
 {
    _impl->select(view);
    ViewTargets& target = _impl->active();
-   const auto& shader = _impl->scene_shader.program.isValid() ? _impl->scene_shader : _impl->grid_shader;
+   auto& shader = _impl->scene_shader.program.isValid() ? _impl->scene_shader : _impl->grid_shader;
    if ((width <= 0) || (height <= 0) || !shader.program.isValid())
    {
       return;
@@ -1285,7 +1340,7 @@ void ViewportRenderer::render(int width, int height, const ViewportCamera& camer
    }
    const bool timed = (sample == 0) && !spread && _impl->scene_timer.begin();
    const auto first_row = target.spread_row;
-   const auto next_row = _impl->drawSceneBands(scene_size, first_row, spread_rows);
+   const auto next_row = _impl->drawSceneRows(scene_size, first_row, spread_rows, shader.slowest_ms_per_pixel.at(pictureKind(settings)));
    if (timed)
    {
       _impl->scene_timer.end();
