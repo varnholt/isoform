@@ -745,6 +745,7 @@ std::optional<NodeType> parseNodeType(std::string_view text, NodeKind kind, std:
    type.has_adjust = definesFunction(type.code, "float", "adjust");
    type.has_combine = definesFunction(type.code, "float", "combine");
    type.has_weight = definesFunction(type.code, "float", "weight");
+   type.has_surround = definesFunction(type.code, "bool", "surround");
    type.has_sdf2d = definesFunction(type.code, "float", "sdf2d");
    type.has_warp2d = definesFunction(type.code, "vec2", "warp2d");
    type.has_adjust2d = definesFunction(type.code, "float", "adjust2d");

@@ -94,6 +94,7 @@ struct GroupMember
    std::string skip_margin;                  //!< the member is skipped while skip_distance exceeds |d| plus this
    std::string operation_kind;               //!< live code: the operation template, empty for the base
    std::size_t operation_base = 0;           //!< live code: where the operation's values start in P[]
+   bool collects_heaps = false;              //!< a heaped group whose members each get a heap of their own
    std::optional<std::array<float, 8>> box;  //!< live code: lo, hi, to group units, margin; nothing when never skipped
 };
 
@@ -401,6 +402,23 @@ private:
    /// filled in by build().
    void writeMemberTable(std::size_t group_base, const std::vector<GroupMember>& members);
 
+   /// \brief like groupBody() and groupLoop(), in scenes where ground heaps up around objects. A member that heaps the
+   /// ground is measured up to three times: itself, then next to the point and above it without its Surface Noise. All
+   /// of it goes through one call site. \p up is the world's up in the group's space, \p unit the group's scale.
+   std::string
+   heapedGroupBody(const std::vector<GroupMember>& members, const std::string& point, const std::string& up, const std::string& unit) const;
+   static std::string heapedGroupLoop(const std::string& point, const std::string& up, const std::string& unit);
+
+   /// \brief returns true when an operation in \p object or below raises the ground around its object.
+   bool holdsHeap(const SceneObject& object) const;
+
+   /// \brief returns true when each member of a heaped group gets a heap of its own: they are only added together, and
+   /// nothing changes the group as a whole.
+   bool collectsHeaps(const SceneObject& group) const;
+
+   /// \brief returns the expression of the world's up direction in an object's space.
+   std::string heapUp(const glm::mat4& world_to_object, const std::string& world_to_object_code);
+
    /// \brief live code: registers how an operation combines a member and weighs its look, with its values read from
    /// P[] relative to b (the call's arguments were written that way); returns the template's name.
    std::string operationTemplate(const NodeCall& operation);
@@ -525,9 +543,11 @@ private:
    std::array<std::map<std::string, std::string>, TemplateCount> _definitions;  //!< per kind, in the order they need: name -> code
    std::map<std::string, std::string> _group_templates;                         //!< live code: name -> code with @DEPTH@ and @NEXT@
    std::map<std::string, std::pair<std::string, std::string>> _operations;      //!< live code: name -> combine and weight
-   std::vector<std::pair<std::size_t, std::string>> _kind_fixups;               //!< slots in P[] that hold a template's number
-   int _depth = 0;                                                              //!< nesting depth of the group being emitted; the root is 0
-   int _deepest_group = 0;                                                      //!< the deepest depth a group sits at
+   std::map<std::string, std::string> _surrounds;                  //!< live code: name -> surround, of those that heap up the ground
+   std::vector<std::pair<std::size_t, std::string>> _kind_fixups;  //!< slots in P[] that hold a template's number
+   bool _has_heaps = false;                                        //!< an operation raises the ground around its object
+   int _depth = 0;                                                 //!< nesting depth of the group being emitted; the root is 0
+   int _deepest_group = 0;                                         //!< the deepest depth a group sits at
    glm::mat4 _world_to_parent{1.0f};  //!< while emitting a group's members: from the scene to the group's own space
    std::vector<float> _parameters;
    std::vector<float> _baked_points;  //!< Baked mode: the point lists, written as a constant array

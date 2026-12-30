@@ -67,12 +67,17 @@ float surfaceNoiseOctave(vec3 p, int noise_kind, float noise_seed)
 
 float adjust(float d, vec3 p)
 {
+   if (smooth_shapes)
+   {
+      return d;  // a heap of sand around the object follows its plain shape
+   }
    float reach = abs(strength);
    // too far for the noise to matter: a safe bound that skips computing it, reached without a step
    float beyond_reach = d - sign(d) * reach;
    float far_end = 3.0 * reach;
    if (abs(d) >= far_end)
    {
+      distance_shortening = d / beyond_reach;
       return beyond_reach;
    }
    int noise_kind = int(kind + 0.5);
@@ -106,5 +111,7 @@ float adjust(float d, vec3 p)
       cells_per_mm *= 2.0;
    }
    float close_by = (d < height) ? -clear.y : clear.x;
-   return mix(close_by, beyond_reach, smoothstep(2.0 * reach, far_end, abs(d)));
+   float safe = mix(close_by, beyond_reach, smoothstep(2.0 * reach, far_end, abs(d)));
+   distance_shortening = (abs(safe) > 1e-5) ? max((d - height) / safe, 1.0) : steepness;
+   return safe;
 }

@@ -73,7 +73,7 @@ EntryNames entryNamesFor(NodeKind kind)
          // the lift is renamed per object, since each one calls its own profile
          return {"mod", {"warp", "adjust", "warp2d", "adjust2d", "near", "coordinates"}};
       case NodeKind::Operation:
-         return {"op", {"combine", "weight"}};
+         return {"op", {"surround", "combine", "weight"}};
       case NodeKind::Profile:
          return {"prof", {"sdf2d"}};
       case NodeKind::Material:
@@ -348,6 +348,7 @@ GeneratedScene SceneCodeBuilder::build(const Scene& scene)
       // where the root group and the lights start in P[], so neither is written into the code
       _parameters.insert(_parameters.end(), {0.0f, 0.0f});
    }
+   _has_heaps = holdsHeap(root);
    auto root_call = emitObject(root, CullContext{});
    if (_standard_shapes)
    {
@@ -541,6 +542,10 @@ std::string SceneCodeBuilder::libraryCode() const
    if (machine)
    {
       code += embeddedText("shaders/machineparts.glsl") + "\n";
+   }
+   if (std::ranges::any_of(_used_types, [](const auto& used) { return used.second->has_surround; }))
+   {
+      code += embeddedText("shaders/heapedground.glsl") + "\n";
    }
    for (const auto& [id, type] : _used_types)
    {
@@ -1173,7 +1178,16 @@ std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object
    }
    else
    {
-      body = _tables ? groupLoop(levels[0]) : groupBody(members, levels[0]);
+      if (_has_heaps)
+      {
+         const auto up = heapUp(world_to_object, world_to_object_code);
+         const auto unit = scaleFactor(object).value_or("1.0");
+         body = _tables ? heapedGroupLoop(levels[0], up, unit) : heapedGroupBody(members, levels[0], up, unit);
+      }
+      else
+      {
+         body = _tables ? groupLoop(levels[0]) : groupBody(members, levels[0]);
+      }
    }
 
    body += adjustChain(calls, "adjust", levels, "d");
@@ -1247,6 +1261,7 @@ void SceneCodeBuilder::addKeptCode()
    add(_definitions[Template::Transmission], _kept->transmissions);
    add(_group_templates, _kept->groups);
    add(_operations, _kept->operations);
+   add(_surrounds, _kept->surrounds);
    for (const auto& id : _kept->node_types)
    {
       if (const auto* type = _library.find(id))
@@ -1286,6 +1301,7 @@ KeptCode SceneCodeBuilder::keptCode() const
    copy(kept.transmissions, _definitions[Template::Transmission]);
    copy(kept.groups, _group_templates);
    kept.operations = _operations;
+   kept.surrounds = _surrounds;
    for (const auto& [id, type] : _used_types)
    {
       kept.node_types.insert(id);
