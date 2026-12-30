@@ -41,7 +41,7 @@ float sdf(vec3 p)
   `adjust`: it returns the new distance without shortening it and raises `steepness`, the most the distance can change per
   millimetre (it comes in as what the cuts below it need). Isoform divides once after neighbouring cuts, so stacked cuts
   each go as deep as they say (see `library/modifiers/rock_cracks.glsl`; `shaders/rock.glsl` has shared `rock...` helpers).
-  One that defines `float area(vec3 p, inout float steepness)` keeps the cuts after it to a part of the shape: it returns
+  One that defines `float cutShare(vec3 p, inout float steepness)` keeps the cuts after it to a part of the shape: it returns
   the share of each cut to keep, 0 to 1, and adds the most that share can change per millimetre (`limit_area.glsl`).
 - A modifier that repeats a shape at places of its own (Scatter Field) defines `int copyCount(vec3 p)` (how many copies may
   matter near a point), `CopyPlace copyPlace(vec3 p, int index, float nearest)` (one of them: the point in the original's

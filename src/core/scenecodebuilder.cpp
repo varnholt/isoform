@@ -80,7 +80,7 @@ EntryNames entryNamesFor(NodeKind kind)
             {"warp",
              "adjust",
              "carve",
-             "area",
+             "cutShare",
              "warp2d",
              "adjust2d",
              "near",
@@ -1166,7 +1166,7 @@ std::string SceneCodeBuilder::adjustChain(
             if (limits(i))
             {
                const auto share =
-                  entryFunctionName(*calls[i].type, "area") + "(" + levels[i + 1] + ", share_steepness" + calls[i].arguments + ")";
+                  entryFunctionName(*calls[i].type, "cutShare") + "(" + levels[i + 1] + ", share_steepness" + calls[i].arguments + ")";
                const auto joins_previous = limited && limits(i - 1);
                statements += limited ? "" : "      float share;\n      float share_steepness;\n";
                statements += joins_previous ? "" : "      share = 1.0;\n      share_steepness = 0.0;\n";
