@@ -92,6 +92,8 @@ struct GeneratedScene
    std::vector<int> volume_object_ids;                       //!< voxel objects in texture-unit order (Live mode)
    std::vector<std::shared_ptr<const VoxelVolume>> volumes;  //!< their volumes, in the same order
    bool animated = false;                            //!< generateAnimatedSceneCode: call animateScene(t) with the scene time before map()
+   std::vector<std::string> shape_sizes;  //!< Baked mode: all sizes that looks measure the shape with (shapeAround()), if known
+   bool see_through = false;                         //!< some surface may let light through, see mapTransmission()
    std::vector<SculptSurfaceColors> surface_colors;  //!< painted or masked voxel objects, see surfaceColorTextureUnit
    KeptCode kept;                                    //!< GroupLayout::Editing: what the next build of this document keeps, see KeptCode
 };

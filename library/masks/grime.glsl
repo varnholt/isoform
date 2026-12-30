@@ -9,9 +9,8 @@
 float mask(SurfaceInfo info)
 {
    // dirt that stays where no cloth gets: inner corners, grooves, holes and round what stands on the surface
-   float slope = wearSlope(info.position, info.normal, size);
-   float corner = -wearCurvature(info.position, info.normal, size, slope);
-   float hollow = max(corner, wearOcclusion(info.position, info.normal, size, slope));
+   ShapeAround shape = shapeAround(info.position, info.normal, size, true);
+   float hollow = max(-wearCurvature(shape), shape.true_occlusion);
    if (hollow < 0.02)
    {
       return 0.0;

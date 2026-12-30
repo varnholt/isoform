@@ -9,6 +9,7 @@
 #include <glm/mat4x4.hpp>
 #include <glm/trigonometric.hpp>
 #include <limits>
+#include <regex>
 #include <set>
 #include <string>
 #include <vector>
@@ -23,108 +24,6 @@ constexpr auto min_ray_length = 1000.0f;  // millimetres, so small scenes still 
 constexpr auto ray_length_per_distance = 8.0f;
 constexpr auto min_view_degrees = 1.0f;
 constexpr auto max_view_degrees = 170.0f;
-
-// the camera, the floor and mainImage; the constants before it come from the export options
-constexpr auto main_image_code = R"(
-const float GRID_SPACING = 10.0;  // millimetres, like the lines of a print bed
-
-vec3 cameraPosition()
-{
-   float yaw = radians(CAMERA_YAW_DEGREES);
-   float pitch = radians(CAMERA_PITCH_DEGREES);
-   if (ORBIT_WITH_MOUSE && ((iMouse.x > 0.0) || (iMouse.y > 0.0)))
-   {
-      // the centre of the image keeps the exported view; dragging sideways turns, up and down tilts
-      yaw += (iMouse.x / iResolution.x - 0.5) * 6.2831853;
-      pitch += (iMouse.y / iResolution.y - 0.5) * 3.1415927;
-   }
-   // straight up or down the camera has no sideways direction
-   pitch = clamp(pitch, -1.45, 1.45);
-   if (AUTO_ROTATE)
-   {
-      yaw += 0.3 * iTime;
-   }
-   // yaw 0 looks from -Y towards +Y, like a front view; Z is up
-   return CAMERA_TARGET + CAMERA_DISTANCE * vec3(sin(yaw) * cos(pitch), -cos(yaw) * cos(pitch), sin(pitch));
-}
-
-vec3 shadeFloor(vec3 p, vec3 rd, float t, float pixel_angle)
-{
-   float shadow = softShadow(p + vec3(0.0, 0.0, 0.01), lightKeyDirection(), 0.05, RAY_LENGTH, 10.0);
-   float occlusion = ambientOcclusion(p, vec3(0.0, 0.0, 1.0));
-
-   // lines fade out where a pixel covers a good part of a grid cell, so the distance does not flicker
-   float footprint = t * pixel_angle;
-   vec2 to_line = abs(fract(p.xy / GRID_SPACING + 0.5) - 0.5) * GRID_SPACING;
-   float line = 1.0 - smoothstep(0.0, footprint, min(to_line.x, to_line.y));
-   line *= 1.0 - smoothstep(0.05, 0.3, footprint / GRID_SPACING);
-
-   vec3 albedo = mix(vec3(0.36), vec3(0.24), line);
-   vec3 color = albedo * (max(lightKeyDirection().z, 0.0) * shadow * vec3(1.0, 0.96, 0.9) * 1.6 + vec3(0.32, 0.36, 0.42)) * occlusion;
-   float haze = 1.0 - exp(-2.0 * t / RAY_LENGTH);
-   return mix(color, background(rd), haze);
-}
-
-vec3 renderRay(vec3 ro, vec3 rd, float pixel_angle)
-{
-   float t_floor = -1.0;
-#ifndef SCENE_HAS_WATER
-   // water covers the floor, and what lies under its level must be found
-   if (GROUND_SHADOW && (ro.z > 0.0) && (rd.z < 0.0))
-   {
-      t_floor = -ro.z / rd.z;
-   }
-#endif
-   float t_far = (t_floor > 0.0) ? min(t_floor, RAY_LENGTH) : RAY_LENGTH;
-   float t = raymarch(ro, rd, 0.0, t_far);
-#ifdef SCENE_HAS_WATER
-   // the camera is taken to be above the water
-   float t_water = waterHit(ro, rd, 0.0, (t > 0.0) ? t : 1.0e6, false);
-   if (t_water > 0.0)
-   {
-      water_detail = t_water * pixel_angle / sqrt(max(abs(rd.z), 0.01));
-      return shadeWater(ro, rd, t_water, RAY_LENGTH, false);
-   }
-#endif
-   if (t > 0.0)
-   {
-      vec3 p = ro + rd * t;
-      surface_normal = sceneNormal(p, t);
-      surface_ray = rd;
-      vec3 behind;
-      vec3 color = shadeHit(ro, rd, t, t_far, surface_normal, mapSurface(p), behind, false);
-      return color + behind * ((t_floor > 0.0) ? shadeFloor(ro + rd * t_floor, rd, t_floor, pixel_angle) : background(rd));
-   }
-   if (t_floor > 0.0)
-   {
-      return shadeFloor(ro + rd * t_floor, rd, t_floor, pixel_angle);
-   }
-   return background(rd);
-}
-
-void mainImage(out vec4 fragColor, in vec2 fragCoord)
-{
-   vec3 ro = cameraPosition();
-   vec3 forward = normalize(CAMERA_TARGET - ro);
-   vec3 right = normalize(cross(forward, vec3(0.0, 0.0, 1.0)));
-   vec3 up = cross(right, forward);
-   float pixel_angle = 2.0 / (iResolution.y * LENS_ZOOM);
-
-   vec3 color = vec3(0.0);
-   for (int i = 0; i < ANTIALIASING; i++)
-   {
-      for (int j = 0; j < ANTIALIASING; j++)
-      {
-         vec2 offset = (vec2(float(i), float(j)) + 0.5) / float(ANTIALIASING) - 0.5;
-         vec2 uv = (2.0 * (fragCoord + offset) - iResolution.xy) / iResolution.y;
-         vec3 rd = normalize(uv.x * right + uv.y * up + LENS_ZOOM * forward);
-         color += renderRay(ro, rd, pixel_angle);
-      }
-   }
-   color /= float(ANTIALIASING * ANTIALIASING);
-   fragColor = vec4(toDisplay(color), 1.0);
-}
-)";
 
 /// \brief writes a float literal GLSL reads as a float.
 std::string floatText(float value)
@@ -142,6 +41,14 @@ std::string floatText(float value)
 std::string boolText(bool value)
 {
    return value ? "true" : "false";
+}
+
+/// \brief starts every loop from ZERO instead of 0, so no compiler writes it out turn by turn.
+std::string withLoopsKept(const std::string& text)
+{
+   static const std::regex loop_start(R"(for \(int (\w+) = 0;)");
+   static const std::regex loop_zero(R"(#define (SURFACE_LOOP_ZERO|SHADING_ZERO) [^\n]*)");
+   return std::regex_replace(std::regex_replace(text, loop_start, "for (int $1 = ZERO;"), loop_zero, "#define $1 ZERO");
 }
 
 /// \brief turns any text into comment lines.
@@ -315,9 +222,27 @@ std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, cons
       text += commentLines("Note: " + warning);
    }
    text += "\n";
+   text += "// always 0, which the compiler cannot know: a loop that starts here stays a loop and is not written out turn by\n"
+           "// turn, so the shader builds much faster\n"
+           "#define ZERO min(iFrame, 0)\n\n";
+   if (generated.see_through)
+   {
+      text += "#define SCENE_HAS_GLASS\n";
+   }
+   if (!generated.shape_sizes.empty())
+   {
+      std::string sizes;
+      for (const auto& size : generated.shape_sizes)
+      {
+         sizes += (sizes.empty() ? "" : ", ") + size;
+      }
+      const auto count = std::to_string(generated.shape_sizes.size());
+      text += "// for features of these sizes (mm) the looks ask how the shape bends around a point\n"
+              "#define SHAPE_SIZE_COUNT " + count + "\nconst float SHAPE_SIZES[SHAPE_SIZE_COUNT] = float[SHAPE_SIZE_COUNT](" + sizes + ");\n";
+   }
    text += generated.code;
    text += "\n";
-   text += embeddedText("shaders/shading.glsl");
+   text += embeddedText("shaders/lighting.glsl");
    text += "\n";
 
    const auto ray_length = std::max(min_ray_length, ray_length_per_distance * options.camera_distance);
@@ -333,7 +258,7 @@ std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, cons
    text += "const int ANTIALIASING = " + std::to_string(std::clamp(options.antialiasing, 1, max_antialiasing)) + ";\n";
    const float zoom = 1.0f / std::tan(glm::radians(0.5f * std::clamp(options.view_degrees, min_view_degrees, max_view_degrees)));
    text += "const float LENS_ZOOM = " + floatText(zoom) + ";  // 2.0 is roughly a 53 degree vertical field of view\n";
-   std::string main_image = main_image_code;
+   std::string main_image = "\n" + embeddedText("shaders/shadertoyrays.glsl");
    if (animated)
    {
       // the same scene time the editor's timeline shows (animation::sceneTime)
@@ -349,5 +274,5 @@ std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, cons
       );
    }
    text += main_image;
-   return text;
+   return withLoopsKept(text);
 }

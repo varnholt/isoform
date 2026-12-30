@@ -12,6 +12,7 @@
 //   float waterFoam(vec3 p)                    how much foam covers the surface at p, 0..1
 //   vec3 waterSun(vec3 p, vec3 to_sun, out vec3 to_light)   the share of sunlight that reaches p under water, with its
 //                                              bright lines, and where it comes from down there
+//   vec3 waterSunUnderFoam(p, to_sun, out to_light, out foam_at)   the same without the shade of the foam at foam_at
 //   void wetten(inout Surface s, vec3 p)       darkens and polishes what is wet
 
 const float WATER_INDEX = 1.333;
@@ -232,14 +233,11 @@ float foamCell(vec2 q)
    return second - nearest;
 }
 
-float waterFoam(vec3 p)
+// the foam where the nearest solid thing is this far away
+float foamOver(vec3 p, float distance_to_scene)
 {
    float reach = waterReach().y;
-   if (reach <= 0.0)
-   {
-      return 0.0;
-   }
-   float gap = max(map(p), 0.0);
+   float gap = max(distance_to_scene, 0.0);
    if (gap >= reach)
    {
       return 0.0;
@@ -258,7 +256,12 @@ float waterFoam(vec3 p)
    return clamp(max(lace, smoothstep(0.86, 0.97, near)), 0.0, 1.0);
 }
 
-vec3 waterSun(vec3 p, vec3 to_sun, out vec3 to_light)
+float waterFoam(vec3 p)
+{
+   return (waterReach().y > 0.0) ? foamOver(p, map(p)) : 0.0;
+}
+
+vec3 waterSunUnderFoam(vec3 p, vec3 to_sun, out vec3 to_light, out vec3 foam_at)
 {
    // the sun's rays stand steeper under water
    to_light = vec3(to_sun.xy / WATER_INDEX, 0.0);
@@ -269,19 +272,40 @@ vec3 waterSun(vec3 p, vec3 to_sun, out vec3 to_light)
    // Waves bend the rays aside by their slope. Follow them back to where the light that arrives here came in, then see
    // how much the waves squeeze or spread it there: that draws the bright lines on the ground.
    float bend = way * (1.0 - 1.0 / WATER_INDEX);
-   vec2 from = entry;
-   for (int i = 0; i < 3; i++)
-   {
-      from = entry + bend * waterSlope(from);
-   }
    float e = 0.004 * waterWaves().y + 0.012 * way;  // the sun is a disc, which blurs the lines with depth
-   vec2 dx = (waterSlope(from + vec2(e, 0.0)) - waterSlope(from - vec2(e, 0.0))) * (bend / (2.0 * e));
-   vec2 dy = (waterSlope(from + vec2(0.0, e)) - waterSlope(from - vec2(0.0, e))) * (bend / (2.0 * e));
+   vec2 from = entry;
+   vec2 dx = vec2(0.0);
+   vec2 dy = vec2(0.0);
+   for (int i = SURFACE_LOOP_ZERO; i < 7; i++)
+   {
+      // three steps back, then the slopes on both sides of that place
+      vec2 side = ((i & 1) == 1) ? vec2(e) : vec2(-e);
+      vec2 offset = (i < 3) ? vec2(0.0) : ((i < 5) ? vec2(side.x, 0.0) : vec2(0.0, side.y));
+      vec2 slope = waterSlope(from + offset);
+      from = (i < 3) ? (entry + bend * slope) : from;
+      dx += (i == 3) ? slope : ((i == 4) ? -slope : vec2(0.0));
+      dy += (i == 5) ? slope : ((i == 6) ? -slope : vec2(0.0));
+   }
+   dx *= bend / (2.0 * e);
+   dy *= bend / (2.0 * e);
    float squeeze = abs((1.0 - dx.x) * (1.0 - dy.y) - dx.y * dy.x);
    float focus = min(1.0 / max(squeeze, 0.05), 5.0);
    float spread = to_sun.z / to_light.z;  // a low sun's light is spread over more of the surface
-   float open = 1.0 - 0.8 * waterFoam(vec3(from, waterLevel()));  // foam shades the ground
-   return exp(-waterLoss() * way) * (1.0 - waterMirror(to_sun.z, false)) * spread * focus * open;
+   foam_at = vec3(from, waterLevel());
+   return exp(-waterLoss() * way) * (1.0 - waterMirror(to_sun.z, false)) * spread * focus;
+}
+
+// the share of light that foam at this place leaves for the ground below it
+float waterFoamShade(float foam)
+{
+   return 1.0 - 0.8 * foam;
+}
+
+vec3 waterSun(vec3 p, vec3 to_sun, out vec3 to_light)
+{
+   vec3 foam_at;
+   vec3 sun = waterSunUnderFoam(p, to_sun, to_light, foam_at);
+   return sun * waterFoamShade(waterFoam(foam_at));
 }
 
 void wetten(inout Surface s, vec3 p)

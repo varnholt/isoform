@@ -498,6 +498,8 @@ GeneratedScene SceneCodeBuilder::build(const Scene& scene)
    result.volume_object_ids = std::move(_volume_ids);
    result.volumes = std::move(_volumes);
    result.animated = (_animation != nullptr);
+   result.see_through = !_definitions[Template::Transmission].empty();
+   result.shape_sizes = shapeSizes();
    result.surface_colors = std::move(_surface_colors);
    if (_standard_shapes)
    {
@@ -580,8 +582,8 @@ std::string SceneCodeBuilder::preludeCode() const
       );
       tracking = std::regex_replace(
          tracking,
-         std::regex("(         surface_slot_part\\[n\\] = surface_slot_part\\[i\\];\n)"),
-         "$1         surface_slot_tint[n] = surface_slot_tint[i];\n"
+         std::regex("(   surface_slot_part\\[to\\] = surface_slot_part\\[from\\];\n)"),
+         "$1   surface_slot_tint[to] = surface_slot_tint[from];\n"
       );
    }
    code += tracking;
@@ -1093,6 +1095,8 @@ std::string SceneCodeBuilder::copiesLoop(
    const auto is_shape = !evaluation.empty();
    const auto original = is_shape ? ("   c = " + evaluation + ";\n") : pickedMember(members, "@P@");
    const auto tracking = (is_shape && !distance_only) ? trackShapeStatement("c") : std::string();
+   const std::string keep_nearer = (is_shape && !distance_only) ? "trackNearer(first, start, d, c, id)"
+                                                                : "trackMember(first, start, d, c, (c < d) ? 1.0 : 0.0, id)";
    const auto unmoved = "   float d = 0.0;\n   {\n   float c = 0.0;\n" + original + "   d = c;\n   }\n";
    body += "   float c = 0.0;\n" + withPoint(original + tracking, levels[0]) + adjustChain(below, "adjust", levels, "c", unmoved);
    return "   float d = " + entryFunctionName(*copies.type, "copiesBeyond") + "(" + point + copies.arguments +
@@ -1118,7 +1122,9 @@ std::string SceneCodeBuilder::copiesLoop(
           "   c *= place.size;\n"
           "   if (surface_tracking)\n"
           "   {\n"
-          "      trackMember(first, start, d, c, (c < d) ? 1.0 : 0.0, id);\n"
+          "      " +
+          keep_nearer +
+          ";\n"
           "   }\n"
           "   if (c < d)\n"
           "   {\n"
@@ -1471,7 +1477,9 @@ std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object
    if (!is_shape && !_tables)
    {
       _objects_code += "float obj_" + name + "(vec3 p)\n{\n" + points + body + "   return d;\n}\n\n";
-      return ObjectCall{"obj_" + name, ""};
+      ObjectCall call{"obj_" + name, ""};
+      call.one_record = !has_copies && leavesOneRecord(members);
+      return call;
    }
    if (is_shape && costLive())
    {
@@ -1493,6 +1501,7 @@ std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object
       shape_name, "float " + shape_name + "(vec3 p, int b, int id, int look, int look_base)\n{\n" + points + body + "   return d;\n}\n\n"
    );
    ObjectCall call{shape_name, "", shape_name, live ? first : 0};
+   call.one_record = !has_copies && !distance_only;
    if (!distance_only)
    {
       const auto below_copies = _below_copies;

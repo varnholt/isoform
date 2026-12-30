@@ -33,23 +33,20 @@ vec3 wearHash(vec3 p)
 float wearSlope(vec3 p, vec3 n, float size)
 {
    float probe = 0.02 * size;
-   return clamp((map(p + n * probe) - map(p - n * probe)) / (2.0 * probe), 0.05, 1.0);
-}
-
-float wearCurvature(vec3 p, vec3 n, float width, float slope)
-{
-   return clamp(surfaceCurvature(p, n, width) / slope, -1.0, 1.0);
-}
-
-float wearOcclusion(vec3 p, vec3 n, float reach, float slope)
-{
-   float occlusion = 0.0;
-   for (int i = SURFACE_LOOP_ZERO; i < 5; i++)
+   float outside = 0.0;
+   float inside = 0.0;
+   for (int i = SURFACE_LOOP_ZERO; i < 2; i++)
    {
-      float h = reach * float(i + 1) / 5.0;
-      occlusion += clamp((h - map(p + n * h) / slope) / h, 0.0, 1.0);
+      outside = inside;
+      inside = map(p + n * ((i == 0) ? probe : -probe));
    }
-   return occlusion / 5.0;
+   return clamp((outside - inside) / (2.0 * probe), 0.05, 1.0);
+}
+
+// about +1 on a sharp outer edge, -1 in an inner corner, 0 on flat parts, also where distances are not true ones
+float wearCurvature(ShapeAround shape)
+{
+   return clamp(shape.curvature / shape.slope, -1.0, 1.0);
 }
 
 // 1 where nothing is above the point, 0 under a roof, with a soft border
@@ -111,10 +108,16 @@ vec3 wearSource(vec3 p, vec3 n, float height)
    vec2 outwards = n.xy / max(length(n.xy), 1.0e-4);
    vec3 source = vec3(p.xy, height);
    float reach = 2.0 * abs(height - p.z);
-   for (int i = SURFACE_LOOP_ZERO; i < 4; i++)
+   const int steps = 4;
+   float missed = 0.0;
+   for (int i = SURFACE_LOOP_ZERO; i <= steps; i++)
    {
-      source.xy -= outwards * clamp(map(source) / steepness, -reach, reach);
+      float away = map(source) / steepness;
+      if (i < steps)
+      {
+         source.xy -= outwards * clamp(away, -reach, reach);
+      }
+      missed = abs(away) / max(abs(height - p.z), 1.0e-4);
    }
-   float missed = abs(map(source)) / steepness / max(abs(height - p.z), 1.0e-4);
    return vec3(mix(source.xy, p.xy, smoothstep(0.02, 0.1, missed)), height);
 }

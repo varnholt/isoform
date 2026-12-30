@@ -77,6 +77,7 @@ struct ObjectCall
    std::size_t base = 0;   //!< live code: where the object's values start in P[]
    std::string look;       //!< the shape's look template, empty without a look
    std::size_t look_base = 0;
+   bool one_record = false;  //!< it always leaves exactly one record of the look at a point (shaders/surfacetracking.glsl)
 
    std::string at(const std::string& point) const
    {
@@ -367,6 +368,12 @@ private:
    /// \brief stores an affine matrix in the live buffer and returns its GLSL expression.
    std::string liveMatrix(const glm::mat4& inverse);
 
+   /// \brief notes the sizes (mm) for which a mask measures the shape around the point: \param arguments of its call.
+   void noteShapeSizes(const NodeType& mask, const std::string& arguments);
+
+   /// \brief all sizes noted, or none when a node measures the shape in a way that cannot be told from its code.
+   std::vector<std::string> shapeSizes() const;
+
    /// \brief the code that reads a layer's bump pattern; height, slope and shade name its results
    struct BumpCode
    {
@@ -456,6 +463,10 @@ private:
 
    /// \brief collects the visible children of a group that are not left out, emitting their functions on the way.
    std::vector<GroupMember> emitMembers(const SceneObject& group, const CullContext& context);
+
+   /// \brief true when a group of these members always leaves exactly one record of the look: it has no blends, and
+   /// each member leaves one.
+   static bool leavesOneRecord(const std::vector<GroupMember>& members);
 
    /// \brief returns the statements that fold a group's members into d; while surface_tracking is set they also fold
    /// the members' shape records (see surface_tracking_code) and leave the group's pick id in surface_id.
@@ -584,6 +595,10 @@ private:
    bool _surface_check = false;      //!< looks return surface coordinates for the surface checker, see showSurfaceCheck()
    const ObjectBoundsMap* _bounds = nullptr;
    const Scene* _scene = nullptr;                                 //!< the scene being built
+   std::vector<std::string> _shape_sizes;                 //!< Baked mode: literals, see noteShapeSizes()
+   std::set<std::size_t> _noted_sizes;                    //!< of the look that is being written
+   std::map<std::string, std::set<std::size_t>> _look_sizes;  //!< by look function: indices into _shape_sizes
+   bool _shape_sizes_known = true;
    const Animation* _animation = nullptr;                         //!< animated code only: the tracks that drive it
    std::map<std::pair<int, std::string>, std::size_t> _track_of;  //!< (object id, target) -> track index
    std::set<std::size_t> _declared_tracks;

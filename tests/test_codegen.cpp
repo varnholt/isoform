@@ -81,7 +81,7 @@ SceneObject profileShape(Scene& scene, const NodeLibrary& library)
 /// \brief dumps scene code with the shading code that calls it, so the dump compiles on its own.
 void dumpWithShading(const std::string& file_name, const std::string& text)
 {
-   dumpForValidation(file_name, text + "\n" + embeddedText("shaders/shading.glsl"));
+   dumpForValidation(file_name, text + "\n" + embeddedText("shaders/lighting.glsl") + "\n" + embeddedText("shaders/shading.glsl"));
 }
 
 /// \brief a group with a far-away subtracted cutter and an intersected one without a box, plus a twisted group whose

@@ -254,7 +254,7 @@ void startSceneBuildWith(
 {
    const auto [extensions, scene_code] = splitLeadingExtensions(code);
    const auto baked_distance = embeddedText("shaders/bakeddistance.glsl");
-   const auto shading = embeddedText("shaders/shading.glsl");
+   const auto shading = embeddedText("shaders/lighting.glsl") + "\n" + embeddedText("shaders/shading.glsl");
    const auto print_check = embeddedText("shaders/printcheck.glsl");
    const auto viewport_main = embeddedText(main_file);
    const auto fullscreen = embeddedText("shaders/fullscreen.glsl");

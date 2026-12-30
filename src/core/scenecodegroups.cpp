@@ -148,6 +148,17 @@ std::vector<GroupMember> SceneCodeBuilder::emitMembers(const SceneObject& group,
    return members;
 }
 
+bool SceneCodeBuilder::leavesOneRecord(const std::vector<GroupMember>& members)
+{
+   const auto keeps_one = [](const GroupMember& member)
+   {
+      const auto* type = member.operation.type;
+      const auto sharp_union = (type != nullptr) && !type->has_weight && (type->mode == BooleanMode::Union);
+      return member.distance_only || (sharp_union && member.call.one_record);
+   };
+   return !members.empty() && members.front().call.one_record && std::all_of(members.begin() + 1, members.end(), keeps_one);
+}
+
 std::string SceneCodeBuilder::groupBody(const std::vector<GroupMember>& members, const std::string& point) const
 {
    auto body = "   int first = surface_slot_count;\n   surface_id = -1.0;\n   float d = " + members.front().call.at(point) +
@@ -163,7 +174,12 @@ std::string SceneCodeBuilder::groupBody(const std::vector<GroupMember>& members,
 
       // A sharp cut or intersection keeps the existing look. A leaf has a fixed pick id, so its record is dropped.
       std::string tracking;
-      if (member.distance_only)
+      const auto sharp_union = !operation.type->has_weight && (operation.type->mode == BooleanMode::Union);
+      if (sharp_union && member.call.one_record)
+      {
+         tracking = "id = trackNearer(first, " + start + ", d, " + operand + ", id);";
+      }
+      else if (member.distance_only)
       {
          tracking = "surface_slot_count = " + start + ";\n      if (abs(" + operand + ") < abs(d)) id = " + child + ".0;";
       }

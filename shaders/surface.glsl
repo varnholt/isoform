@@ -53,7 +53,7 @@ float frosted(float roughness, float metallic)
 float map(vec3 p);
 
 // surface_slot_count (shaders/surfacetracking.glsl) is never negative, but changes while the scene runs
-#define SURFACE_LOOP_ZERO min(surface_slot_count, 0)
+#define SURFACE_LOOP_ZERO int(min(abs(surface_world.x), 0.0))
 
 // set by the renderer before it asks mapSurface() for the look at a hit point
 vec3 surface_normal = vec3(0.0, 0.0, 1.0);
@@ -178,24 +178,131 @@ float fbm(vec3 p)
    return sum / 0.9375;
 }
 
+// eight directions, the corners of a tetrahedron each followed by its opposite, for i below 8
+vec3 surroundingDirection(int i)
+{
+   int corner = i >> 1;
+   vec3 direction = 2.0 * vec3(((corner + 3) >> 1) & 1, (corner >> 1) & 1, corner & 1) - 1.0;
+   return direction * (((i & 1) == 0) ? 0.5773503 : -0.5773503);
+}
+
+// What the distances around a surface point tell about the shape there, for features of one size (mm).
+struct ShapeAround
+{
+   float slope;        // how fast the distance grows off the surface: 1 for a true distance, less where a modifier such as
+                       // Pattern Displacement keeps it on the safe side; distances divided by it are true ones close by
+   float curvature;    // see surfaceCurvature()
+   float occlusion;    // see surfaceOcclusion()
+   float true_occlusion;  // the same from true distances
+   float sum;          // while measuring: of the distances around the point
+};
+
+// They come one after another: the two sides of the surface, the point itself, eight directions around it and five heights.
+const int SHAPE_AROUND_POINTS = 16;
+const int SHAPE_CURVATURE_POINTS = 11;
+
+float shapeAroundHeight(float size, int i)
+{
+   return size * float(i - SHAPE_CURVATURE_POINTS + 1) / 5.0;
+}
+
+vec3 shapeAroundPoint(vec3 p, vec3 n, float size, int i)
+{
+   if (i < 3)
+   {
+      return p + n * ((i == 2) ? 0.0 : ((i == 0) ? 0.02 : -0.02) * size);
+   }
+   return p + ((i < SHAPE_CURVATURE_POINTS) ? (surroundingDirection(i - 3) * size) : (n * shapeAroundHeight(size, i)));
+}
+
+void addToShapeAround(inout ShapeAround shape, float size, int i, float d)
+{
+   if (i == 0)
+   {
+      shape = ShapeAround(d, 0.0, 0.0, 0.0, 0.0);
+   }
+   else if (i == 1)
+   {
+      shape.slope = clamp((shape.slope - d) / (0.04 * size), 0.05, 1.0);
+   }
+   else if (i == 2)
+   {
+      shape.sum = -8.0 * d;
+   }
+   else if (i < SHAPE_CURVATURE_POINTS)
+   {
+      shape.sum += d;
+      shape.curvature = clamp(0.5 * shape.sum / size, -1.0, 1.0);
+   }
+   else
+   {
+      float height = shapeAroundHeight(size, i);
+      shape.occlusion += clamp((height - d) / height, 0.0, 1.0) / 5.0;
+      shape.true_occlusion += clamp((height - d / shape.slope) / height, 0.0, 1.0) / 5.0;
+   }
+}
+
+// p must be the surface point the look is for and n its normal. The occlusion is left out unless cavities is set.
+#ifdef SHAPE_SIZE_COUNT
+// the renderer has measured all sizes that the looks of the scene ask about (SHAPE_SIZES) before it asks for the look
+ShapeAround shapes_around[SHAPE_SIZE_COUNT];
+
+ShapeAround shapeAround(vec3 p, vec3 n, float size, bool cavities)
+{
+   int found = 0;
+   for (int i = 1; i < SHAPE_SIZE_COUNT; i++)
+   {
+      found = (SHAPE_SIZES[i] == size) ? i : found;
+   }
+   return shapes_around[found];
+}
+
+float surfaceCurvature(vec3 p, vec3 n, float width)
+{
+   return shapeAround(p, n, width, false).curvature;
+}
+
+float surfaceOcclusion(vec3 p, vec3 n, float reach)
+{
+   return shapeAround(p, n, reach, true).occlusion;
+}
+#else
+ShapeAround shapeAround(vec3 p, vec3 n, float size, bool cavities)
+{
+   ShapeAround shape = ShapeAround(1.0, 0.0, 0.0, 0.0, 0.0);
+   int points = cavities ? SHAPE_AROUND_POINTS : SHAPE_CURVATURE_POINTS;
+   // one loop with a single call of map(): each further one would put the whole scene into the shader once more
+   for (int i = SURFACE_LOOP_ZERO; i < points; i++)
+   {
+      addToShapeAround(shape, size, i, map(shapeAroundPoint(p, n, size, i)));
+   }
+   return shape;
+}
+
 float surfaceCurvature(vec3 p, vec3 n, float width)
 {
    // A flat face's distance is linear, so samples around p average to the distance at p. Near an outer edge
-   // the samples beyond it read larger, near an inner corner smaller. Eight tetrahedron directions, both signs.
-   vec2 k = vec2(1.0, -1.0) * 0.5773503;
-   float d0 = map(p);
-   float sum = map(p + k.xyy * width) + map(p - k.xyy * width) + map(p + k.yyx * width) + map(p - k.yyx * width) +
-               map(p + k.yxy * width) + map(p - k.yxy * width) + map(p + k.xxx * width) + map(p - k.xxx * width);
-   return clamp(4.0 * (sum / 8.0 - d0) / width, -1.0, 1.0);
+   // the samples beyond it read larger, near an inner corner smaller.
+   float centre = 0.0;
+   float sum = 0.0;
+   for (int i = SURFACE_LOOP_ZERO; i <= 8; i++)
+   {
+      bool around = i < 8;
+      float d = map(around ? (p + surroundingDirection(i) * width) : p);
+      sum += around ? d : 0.0;
+      centre = d;
+   }
+   return clamp(4.0 * (sum / 8.0 - centre) / width, -1.0, 1.0);
 }
 
 float surfaceOcclusion(vec3 p, vec3 n, float reach)
 {
    float occlusion = 0.0;
-   for (int i = 1; i <= 5; i++)
+   for (int i = SURFACE_LOOP_ZERO; i < 5; i++)
    {
-      float h = reach * float(i) / 5.0;
+      float h = reach * float(i + 1) / 5.0;
       occlusion += clamp((h - map(p + n * h)) / h, 0.0, 1.0);
    }
    return occlusion / 5.0;
 }
+#endif
