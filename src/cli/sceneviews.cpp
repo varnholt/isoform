@@ -177,7 +177,21 @@ float perspectiveDistance(const ViewDirection& direction, const Bounds& bounds, 
    return distance;
 }
 
-FramedView perspectiveView(const ViewDirection& direction, const Bounds& bounds, float aspect, float distance, int size)
+// How far the picture has to look towards the eye from the box centre. A given frame box may be smaller than the model:
+// a near plane that only cleared the box would cut the model open, and path traced rays would start inside it.
+float reachTowardEye(const ViewDirection& direction, const Bounds& bounds, const Bounds& model)
+{
+   const auto center = 0.5f * (bounds.min + bounds.max);
+   auto reach = std::max(0.5f * glm::length(bounds.max - bounds.min), minimum_radius_mm);
+   for (const auto& corner : cornersOf(model))
+   {
+      reach = std::max(reach, glm::dot(corner - center, direction.toward_eye));
+   }
+   return reach;
+}
+
+FramedView
+perspectiveView(const ViewDirection& direction, const Bounds& bounds, const Bounds& model, float aspect, float distance, int size)
 {
    const auto center = 0.5f * (bounds.min + bounds.max);
    const auto radius = std::max(0.5f * glm::length(bounds.max - bounds.min), minimum_radius_mm);
@@ -187,14 +201,14 @@ FramedView perspectiveView(const ViewDirection& direction, const Bounds& bounds,
    auto& camera = framed.camera;
    camera.position = center + direction.toward_eye * distance;
    camera.view = glm::lookAt(camera.position, center, direction.up);
-   camera.projection =
-      glm::perspective(glm::radians(field_of_view_degrees), aspect, std::max(minimum_radius_mm, distance - radius), distance + radius);
+   const auto near_plane = std::max(minimum_radius_mm, distance - reachTowardEye(direction, bounds, model));
+   camera.projection = glm::perspective(glm::radians(field_of_view_degrees), aspect, near_plane, distance + radius);
    return framed;
 }
 
 // Each view fits the box tightly: the image takes the aspect of the box as seen from that side (its longer side is
 // `size` pixels), orthographic views fit the box's projection, the perspective view moves in until a corner touches.
-FramedView frameView(SceneView view, const SceneRenderOptions& options, const Bounds& bounds)
+FramedView frameView(SceneView view, const SceneRenderOptions& options, const Bounds& bounds, const Bounds& model)
 {
    const auto size = options.size;
    const auto direction = directionOf(view, options);
@@ -202,7 +216,7 @@ FramedView frameView(SceneView view, const SceneRenderOptions& options, const Bo
    const auto aspect = aspectOf(half_extent);
    if (view == SceneView::ThreeQuarter)
    {
-      return perspectiveView(direction, bounds, aspect, perspectiveDistance(direction, bounds, aspect), size);
+      return perspectiveView(direction, bounds, model, aspect, perspectiveDistance(direction, bounds, aspect), size);
    }
 
    const auto center = 0.5f * (bounds.min + bounds.max);
@@ -211,7 +225,7 @@ FramedView frameView(SceneView view, const SceneRenderOptions& options, const Bo
    framed.width = std::max(1, static_cast<int>(std::lround(size * std::min(aspect, 1.0f))));
    framed.height = std::max(1, static_cast<int>(std::lround(size / std::max(aspect, 1.0f))));
    auto& camera = framed.camera;
-   const auto distance = 2.0f * radius;
+   const auto distance = std::max(2.0f * radius, reachTowardEye(direction, bounds, model) + minimum_radius_mm);
    const auto half_height = std::max(half_extent.y, half_extent.x / aspect) * frame_margin;
    const auto half_width = half_height * aspect;
    camera.orthographic = true;
@@ -446,8 +460,13 @@ bool finishPicture(
 
 // One camera for every turn: as far out as the widest turn needs, then cropped to where the model shows in any turn,
 // so the model keeps its size and place while it turns. A given frame box is used as it is, without the crop.
-std::vector<FramedView>
-frameTurntable(ViewportRenderer& renderer, const ViewportSettings& settings, const SceneRenderOptions& options, const Bounds& bounds)
+std::vector<FramedView> frameTurntable(
+   ViewportRenderer& renderer,
+   const ViewportSettings& settings,
+   const SceneRenderOptions& options,
+   const Bounds& bounds,
+   const Bounds& model
+)
 {
    const auto frames = options.turntable_frames;
    const auto size = options.size;
@@ -468,7 +487,7 @@ frameTurntable(ViewportRenderer& renderer, const ViewportSettings& settings, con
    std::optional<ImageRect> covered;
    for (const auto& direction : directions)
    {
-      views.push_back(perspectiveView(direction, bounds, aspect, distance, size));
+      views.push_back(perspectiveView(direction, bounds, model, aspect, distance, size));
       if (options.frame)
       {
          continue;
@@ -607,6 +626,7 @@ bool renderSceneViews(
    }
    const auto framed =
       options.frame.value_or(result.bounds.value_or(Bounds{glm::vec3(-fallback_half_size_mm), glm::vec3(fallback_half_size_mm)}));
+   const auto model = result.bounds.value_or(framed);
 
    ViewportRenderer renderer;
    if (!renderer.initialize(error))
@@ -697,7 +717,7 @@ bool renderSceneViews(
    }
    if (options.turntable_frames > 0)
    {
-      const auto views = frameTurntable(renderer, settings, options, framed);
+      const auto views = frameTurntable(renderer, settings, options, framed, model);
       for (auto frame = 0; frame < options.turntable_frames; ++frame)
       {
          char number[16];
@@ -724,7 +744,7 @@ bool renderSceneViews(
    for (const auto view : options.views)
    {
       const auto framing_start = std::chrono::steady_clock::now();
-      auto framed_view = options.camera ? placeCamera(*options.camera, options.size) : frameView(view, options, framed);
+      auto framed_view = options.camera ? placeCamera(*options.camera, options.size) : frameView(view, options, framed, model);
       renderer.render(framed_view.width, framed_view.height, framed_view.camera, settings);
       // a given frame box keeps the camera as it is, so pictures of an animation share one camera
       for (auto pass = 0; (pass < fit_passes) && !options.frame && !options.camera; ++pass)
