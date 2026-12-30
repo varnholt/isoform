@@ -2,6 +2,7 @@
 // @name Flange Nut
 // @category Fasteners
 // @tags hexagon, collar, washer nut, DIN 6923, ISO 4161
+// @replaced_by metric_nut
 // @order 2120
 // @param size float count 5 choices=M2|M2.5|M3|M4|M5|M6|M8|M10|M12 label="Size"
 // @param threaded bool scalar 1 label="Real thread"

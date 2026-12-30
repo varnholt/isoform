@@ -2,6 +2,7 @@
 // @name V-Belt Pulley
 // @category Turning
 // @tags sheave, wheel, belt drive, groove, motor, DIN 2211
+// @retired
 // @order 2420
 // @param diameter float length 60 min=10 max=1000 label="Diameter"
 // @param groove_width float length 10 min=1 max=60 label="Groove width"

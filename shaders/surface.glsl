@@ -123,6 +123,10 @@ float surfaceHash(vec3 p)
    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
 }
 
+// The way the relief of the pattern that was read last faces, unit length; zero for patterns that have no side of their
+// own (noise). reliefLayout() sets it, and Pattern Displacement reads it to move only the side the pattern lies on.
+vec3 relief_facing = vec3(0.0);
+
 // Lays a repeating pattern out for a pattern node. wrap 0: seen from the top, 1: from the front, 2: from the side,
 // 3: round the z axis, where a whole number of repeats (period mm wide) goes round a shape of this radius.
 // Returns mm across, mm up and how much of the pattern shows: round, it ends before it closes in on the axis.
@@ -130,8 +134,10 @@ vec3 reliefLayout(vec3 p, float wrap, float radius, float period)
 {
    if (wrap < 2.5)
    {
+      relief_facing = wrap < 0.5 ? vec3(0.0, 0.0, 1.0) : (wrap < 1.5 ? vec3(0.0, -1.0, 0.0) : vec3(1.0, 0.0, 0.0));
       return vec3(wrap < 0.5 ? p.xy : (wrap < 1.5 ? p.xz : p.yz), 1.0);
    }
+   relief_facing = vec3(p.xy / max(length(p.xy), 1.0e-6), 0.0);
    float repeats = max(floor(6.28318530718 * radius / period + 0.5), 1.0);
    float shown = clamp((length(p.xy) - 0.8 * radius) / (0.1 * radius), 0.0, 1.0);
    return vec3(atan(p.y, p.x) / 6.28318530718 * repeats * period, p.z, shown);
