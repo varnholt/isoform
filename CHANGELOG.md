@@ -6,6 +6,7 @@
 
 - Heaped, a new Blend for added objects: sand, snow or soil rises around the object in a soft slope, with its height and
   width in mm. The object keeps its shape and both keep their material.
+- Insert Hole in the parts library: the hole for a threaded insert, sized to match it.
 - Extrude has a Bevel that cuts both rims at 45 degrees, as on machined parts.
 - Sky and sun for outdoor scenes: sun direction and height, brightness, haze and clouds, in the Modify panel while
   nothing is selected. The sky lights the live view and path traced pictures, with sharp sun shadows and real glints on
@@ -91,6 +92,10 @@
 
 - Surface Noise gives distances closer to the real ones, so blends and offsets on a noisy surface come out nearer to
   their size in mm and strong noise draws with fewer steps. The shape itself is unchanged.
+- Groups with many detailed parts export as a textured game asset again: the
+  program that bakes the maps could grow past the graphics driver's size limit
+  ("too many instructions"). Scenes with many separate objects reach the same
+  limit much later when they are rendered.
 - High quality pictures are drawn in small tiles sized by how long they take,
   with short rests, so a long render no longer keeps the graphics card so busy
   that Windows may reset its driver.
