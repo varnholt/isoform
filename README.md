@@ -27,20 +27,28 @@ Also as a [sharper video](docs/images/demo.mp4). Every frame comes from the scen
 
 **The same scene to take apart** (`examples/autobahn_tunnel_breakdown.isoform`): 98 named objects and groups.
 
+[![A wristwatch with a blue sunburst dial, a small seconds dial and a tan leather strap](docs/images/showcase_wristwatch_leather.jpg)](examples/wristwatch_leather.isoform)
+
+**Wristwatch** (`examples/wristwatch_leather.isoform`): case, dial, hands and strap are ready-made watch parts from the
+library. It is path traced and carries its own camera and lights:
+
+    isoform_cli render examples/wristwatch_leather.isoform --out pictures --size 1600 --path-trace 500 --views front
+
 [![A steel wristwatch with a blue dial, an opening on the running gear train and a steel bracelet](docs/images/showcase_wristwatch.jpg)](examples/wristwatch.isoform)
 
-**Wristwatch** (`examples/wristwatch.isoform`): 60 named objects, all made with the ordinary tools, so you can
+**A watch to take apart** (`examples/wristwatch.isoform`): 60 named objects, all made with the ordinary tools, so you can
 change any of them into your own watch. The hands show the time; the minute and seconds hands sit on the running
 gear train you see through the dial.
-It is path traced and carries its own camera and lights:
-
-    isoform_cli render examples/wristwatch.isoform --out pictures --size 1600 --path-trace 500 --views front
 
 [![A nautilus shell on a pale sand beach, with red rocks, seaweed and shallow water under a cloudy sky](docs/images/showcase_australian_beach.jpg)](examples/australian_beach.isoform)
 
-**Australian beach** (`examples/australian_beach.isoform`): sand, pebbles, rocks, seaweed, a nautilus shell, water and
-sky, all made with the ordinary tools and named, so you can take it apart or build your own beach from it. It is a
-heavy scene: drawing it takes a while. It carries its own camera, sun and sky:
+**Australian beach**: the picture is path traced in Isoform from an earlier version of the scene, whose shell, rocks and
+sand were written as code.
+
+**The beach to take apart** (`examples/australian_beach.isoform`): the same beach rebuilt with the ordinary tools. Sand,
+pebbles, rocks, seaweed, shell, water and sky are named objects and settings, so you can change it or build your own
+beach from it. It comes close to the picture above and differs in details such as the rocks and the sea at the horizon.
+It is a heavy scene: drawing it takes a while. It carries its own camera, sun and sky:
 
     isoform_cli render examples/australian_beach.isoform --out pictures --size 480 --path-trace 8 --views front
 
