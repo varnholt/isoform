@@ -19,8 +19,9 @@ namespace
 std::string heapsStart(const std::string& point, const std::string& up, const std::string& unit)
 {
    return "   bool collecting = heap_collecting;\n   bool smooth_before = smooth_shapes;\n   bool tracking_before = surface_tracking;\n"
-          "   heap_collecting = false;\n   float shortening = 1.0;\n   vec3 point = " +
-          point + ";\n   float unit = collecting ? " + unit + " : 1.0;\n   vec3 up = " + up + " / unit;\n";
+          "   vec3 world_before = world_point;\n   heap_collecting = false;\n   float shortening = 1.0;\n   vec3 point = " +
+          point + ";\n   float unit = collecting ? " + unit + " : 1.0;\n   vec3 up = " + up +
+          ";\n   float rise_to_world = 1.0 / (length(up) * unit);\n   up *= rise_to_world;\n";
 }
 
 constexpr auto heaps_end = "   if (collecting)\n   {\n      return 0.0;\n   }\n   distance_shortening = shortening;\n";
@@ -69,12 +70,14 @@ std::string heapSteps(const std::string& call, const std::string& surrounds, con
           "               }\n"
           "               beside = found;\n"
           "               q = point + up * heapProbe();\n"
+          "               world_point = world_before + vec3(0.0, 0.0, heapProbe() * rise_to_world);\n"
           "            }\n"
           "            else\n"
           "            {\n"
           "               heapAdd((point - up * heap_ground) * unit, beside * unit, found * unit);\n"
           "            }\n"
           "         }\n"
+          "         world_point = world_before;\n"
           "         surface_id = found_id;\n";
 }
 
@@ -168,22 +171,11 @@ std::map<std::string, int> SceneCodeBuilder::templateNumbers() const
    return numbers;
 }
 
-std::vector<GroupMember> SceneCodeBuilder::emitMembers(const SceneObject& group, const CullContext& group_context)
+std::vector<GroupMember> SceneCodeBuilder::emitMembers(const SceneObject& group, const CullContext& context)
 {
-   // Some operations shape the surface by distances well away from it. Where a box distance takes over from a shape's own
-   // distance, that surface would get a step or a crease, so everything up to the last such operation goes without boxes.
-   const auto follows_distance = [this](const SceneObject& child)
-   {
-      const auto* operation = _library.find(child.operation.type_id);
-      return child.visible && (operation != nullptr) && operation->follows_distance;
-   };
-   const auto last_following = std::ranges::find_if(group.children.rbegin(), group.children.rend(), follows_distance).base();
    std::vector<GroupMember> members;
-   for (auto child_position = group.children.begin(); child_position != group.children.end(); ++child_position)
+   for (const auto& child : group.children)
    {
-      const auto& child = *child_position;
-      auto context = group_context;
-      context.allowed = context.allowed && (child_position >= last_following);
       // lights only shine: they do not take part in the combination
       if (!child.visible || (child.kind == SceneObject::Kind::Light))
       {
@@ -401,8 +393,8 @@ std::string SceneCodeBuilder::heapedGroupBody(
       }
       else
       {
-         body +=
-            "      c = " + member.skip_distance + ";\n      if (collecting || (c <= abs(d) + " + member.skip_margin + "))\n" + evaluate;
+         body += "      c = " + member.skip_distance + ";\n      if (collecting ? (c * unit < heapReach()) : (c <= abs(d) + " +
+                 member.skip_margin + "))\n" + evaluate;
       }
       body += "      d = " + (is_base ? std::string("c") : entry("combine")) + ";\n";
       if (surrounds)
@@ -437,12 +429,12 @@ std::string SceneCodeBuilder::heapedGroupLoop(const std::string& point, const st
           "      int flags = int(r1.w);\n"
           "      float c = 0.0;\n"
           "      bool evaluate = true;\n"
-          "      if (!collecting && (i > 0) && ((flags & 1) != 0))\n"
+          "      if ((i > 0) && ((flags & 1) != 0))\n"
           "      {\n"
           "         vec4 lo = PV[m + 2];\n"
           "         vec4 hi = PV[m + 3];\n"
           "         c = boxDistance(world_point, lo.xyz, hi.xyz) * lo.w;\n"
-          "         evaluate = (c <= abs(d) + hi.w);\n"
+          "         evaluate = collecting ? (c * unit < heapReach()) : (c <= abs(d) + hi.w);\n"
           "      }\n"
           "      if (evaluate)\n"
           "      {\n"
@@ -506,9 +498,9 @@ std::string SceneCodeBuilder::heapUp(const glm::mat4& world_to_object, const std
 {
    if (!world_to_object_code.empty())
    {
-      return "normalize(mat3(" + world_to_object_code + ") * vec3(0.0, 0.0, 1.0))";
+      return "mat3(" + world_to_object_code + ") * vec3(0.0, 0.0, 1.0)";
    }
-   return vector3(glm::normalize(glm::mat3(world_to_object) * glm::vec3(0.0f, 0.0f, 1.0f)));
+   return vector3(glm::mat3(world_to_object) * glm::vec3(0.0f, 0.0f, 1.0f));
 }
 
 void SceneCodeBuilder::writeMemberTable(std::size_t group_base, const std::vector<GroupMember>& members)

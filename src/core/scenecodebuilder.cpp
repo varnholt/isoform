@@ -438,7 +438,8 @@ GeneratedScene SceneCodeBuilder::build(const Scene& scene)
       code += operationCode(kinds) + groupCode(kinds);
    }
    // skipped members measure their distance from the world point, which nested objects only see in local space
-   const std::string remember_point = ((_bounds != nullptr) || (_binding == ParameterBinding::Live)) ? "   world_point = p;\n" : "";
+   const std::string remember_point =
+      ((_bounds != nullptr) || (_binding == ParameterBinding::Live) || _has_heaps) ? "   world_point = p;\n" : "";
    code += "float map(vec3 p)\n{\n" + std::string(costLive() ? cost_count : "") + remember_point + "   return " +
            (root_included ? root_call->at("p") : std::string(empty_distance)) + ";\n}\n\n";
    code += root_included ? surfaceCode(root_call->at("p"), remember_point, kinds)
@@ -500,7 +501,7 @@ std::string SceneCodeBuilder::preludeCode() const
    // sees and its own distance (material layers use it).
    code += embeddedText("shaders/surfacetracking.glsl");
 
-   if ((_bounds != nullptr) || (_binding == ParameterBinding::Live))
+   if ((_bounds != nullptr) || (_binding == ParameterBinding::Live) || _has_heaps)
    {
       code +=
          "vec3 world_point;\n\n"

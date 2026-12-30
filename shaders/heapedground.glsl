@@ -10,6 +10,7 @@ float heap_unevenness = 0.0;
 float heap_ground = 0.0;      // how high the point is above the bare ground
 float heap_shortening = 1.0;  // how much longer that is than the safe distance
 float heap_rise = 0.0;        // how high the ground stands here, from all parts so far
+float heap_share = 0.0;       // how far up the slope the point is: 0 at its end, 1 at the object
 
 float heapTop()
 {
@@ -30,7 +31,14 @@ bool heapStart(float a, float b, float height, float width, float unevenness)
    heap_ground = a * ground_shortening;
    heap_shortening = ground_shortening;
    heap_rise = 0.0;
-   return (height > 0.0) && (a < 2.0 * heapTop()) && (b < heapReach());
+   if ((height <= 0.0) || (b >= heapReach()))
+   {
+      heap_share = 0.0;
+      return false;
+   }
+   bool is_near = (a < 2.0 * heapTop());
+   heap_share = is_near ? 0.0 : 1.0;  // high above a heap nothing is measured, so the steepest slope counts
+   return is_near;
 }
 
 // How far to go up from the point to see whether the object sticks out far enough for a full heap.
@@ -76,24 +84,25 @@ void heapAdd(vec3 p, float beside, float above)
    vec3 cells = p / max(heap_width_limit, 1e-3);
    float size = sticks_out * (1.0 + heap_unevenness * (0.65 * heapNoise(cells * 1.3) + 0.35 * heapNoise(cells * 3.1 + 17.0)));
    float share = clamp(1.0 - beside / max(heap_width_limit * size, 1e-3), 0.0, 1.0);
+   heap_share = max(heap_share, share);
    heap_rise = length(vec2(heap_rise, heap_height_limit * size * share * share));
 }
 
-// The distance to the heaped ground, never longer than the true one: the longest of three that are certain. The height
-// above the heap by the steepest slope there can be, the ground less the highest heap, and the way to where heaps end.
-// Past the end the ground's own distance comes back gradually, as a jump would show as a line in the shading.
+// The distance to the heaped ground, never longer than the true one: the longest of three that are certain. The first is
+// how far to go until the ground can have risen to there: it gets steeper towards the object, so that is a quadratic
+// equation. The others are the ground less the highest heap, and the way to where heaps end.
 float heapedGround(float a, float b)
 {
    if (smooth_shapes)
    {
       return a;  // an object that itself holds a heap is measured without it
    }
-   float slope = 2.0 * heap_height_limit / max(heap_width_limit, 1e-3) * (1.0 + 1.5 * heap_unevenness) + 2.0 * HEAP_SHARE;
-   float steepest = heap_shortening + max(slope, 1.0);
-   float over_heap = (heap_ground - heap_rise) / steepest;
-   float past_end = b - heapReach();
-   float ground = a * mix(heap_shortening / steepest, 1.0, clamp(past_end / heapReach(), 0.0, 1.0));
-   return max(over_heap, max(a - heapTop(), min(ground, past_end)));
+   float steepest = 2.0 * heap_height_limit / max(heap_width_limit, 1e-3) * (1.0 + heap_unevenness) + HEAP_SHARE;
+   float bend = 0.6 * steepest * steepest / max(heap_height_limit, 1e-3);
+   float approach = heap_shortening + steepest * heap_share;
+   float height = heap_ground - heap_rise;
+   float over_heap = 2.0 * height / (approach + sqrt(approach * approach + 4.0 * bend * max(height, 0.0)));
+   return max(over_heap, max(a - heapTop(), min(a, b - heapReach())));
 }
 
 // How much longer than d, the distance after combining, the height above the ground is now. A heap added later needs it.

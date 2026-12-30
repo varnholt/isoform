@@ -4,8 +4,10 @@
 
 ### Features
 
-- Heaped, a new Blend for added objects: sand, snow or soil rises around the object in a soft slope, with its height and
-  width in mm. The object keeps its shape and both keep their material.
+- Heaped, a new Blend for added objects: sand, snow or soil rises around the object in a soft slope with an uneven edge,
+  with its height and width in mm. The object keeps its shape and both keep their material. In a heaped group every
+  object gets a heap that suits its size, never higher than a quarter of how far it sticks out, and heaps that meet flow
+  into each other.
 - Insert Hole in the parts library: the hole for a threaded insert, sized to match it.
 - Extrude has a Bevel that cuts both rims at 45 degrees, as on machined parts.
 - Sky and sun for outdoor scenes: sun direction and height, brightness, haze and clouds, in the Modify panel while

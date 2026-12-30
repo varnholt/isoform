@@ -17,6 +17,7 @@ namespace
 // let the box cut into the object
 constexpr auto bounds_padding_fraction = 0.02f;
 constexpr auto bounds_padding_mm = 0.01f;
+constexpr auto widest_heap = 1.6f;  // an uneven heap reaches at most this much further than its width (see union_heap)
 
 /// \brief returns the largest length parameter of a node, e.g. a blend radius or an offset.
 float largestLength(const NodeType& type, const NodeInstance& instance)
@@ -62,9 +63,8 @@ SceneCodeBuilder::skipBox(const SceneObject& child, const NodeType& operation, c
       return std::nullopt;
    }
    const auto [lo, hi] = paddedBox(child.id).value_or(std::make_pair(glm::vec3(-large_literal), glm::vec3(large_literal)));
-   return std::array<float, 8>{
-      lo.x, lo.y, lo.z, hi.x, hi.y, hi.z, 1.0f / context.stretch, largestLength(operation, child.operation) + context.pull
-   };
+   const auto reach = largestLength(operation, child.operation) * (operation.has_surround ? widest_heap : 1.0f);
+   return std::array<float, 8>{lo.x, lo.y, lo.z, hi.x, hi.y, hi.z, 1.0f / context.stretch, reach + context.pull};
 }
 
 std::optional<std::pair<glm::vec3, glm::vec3>> SceneCodeBuilder::paddedBox(int id) const

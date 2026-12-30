@@ -383,7 +383,7 @@ private:
    ) const;
 
    /// \brief collects the visible children of a group that are not left out, emitting their functions on the way.
-   std::vector<GroupMember> emitMembers(const SceneObject& group, const CullContext& group_context);
+   std::vector<GroupMember> emitMembers(const SceneObject& group, const CullContext& context);
 
    /// \brief returns the statements that fold a group's members into d; while surface_tracking is set they also fold
    /// the members' shape records (see surface_tracking_code) and leave the group's pick id in surface_id.
@@ -404,7 +404,7 @@ private:
 
    /// \brief like groupBody() and groupLoop(), in scenes where ground heaps up around objects. A member that heaps the
    /// ground is measured up to three times: itself, then next to the point and above it without its Surface Noise. All
-   /// of it goes through one call site. \p up is the world's up in the group's space, \p unit the group's scale.
+   /// of it goes through one call site. \p up is one world millimetre up in the group's space, \p unit the group's scale.
    std::string
    heapedGroupBody(const std::vector<GroupMember>& members, const std::string& point, const std::string& up, const std::string& unit) const;
    static std::string heapedGroupLoop(const std::string& point, const std::string& up, const std::string& unit);
@@ -416,7 +416,7 @@ private:
    /// nothing changes the group as a whole.
    bool collectsHeaps(const SceneObject& group) const;
 
-   /// \brief returns the expression of the world's up direction in an object's space.
+   /// \brief returns the expression of one world millimetre up in an object's space.
    std::string heapUp(const glm::mat4& world_to_object, const std::string& world_to_object_code);
 
    /// \brief live code: registers how an operation combines a member and weighs its look, with its values read from
