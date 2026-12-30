@@ -62,12 +62,12 @@ float wearOpenSky(vec3 p, vec3 n, float start)
    for (int i = SURFACE_LOOP_ZERO; i < 10; i++)
    {
       float d = map(origin + vec3(0.0, 0.0, t));
-      open = min(open, 4.0 * d / (slope * t));
+      open = min(open, 12.0 * d / (slope * t));  // displaced shapes give uneven distances: only what is close counts
       if (open <= 0.0)
       {
          return 0.0;
       }
-      t += max(d, 0.5 * start);
+      t += max(d, 0.25 * t);
    }
    return smoothstep(0.0, 1.0, open);
 }
