@@ -411,6 +411,14 @@ std::optional<PolygonMesh> springMesh(const Values& values, int wanted)
    return builder.take();
 }
 
+/// \brief true for the settings that open the disc or cut its edges, which the plain ladder of quads does not have.
+bool hasSpokesOrBevel(const Values& values)
+{
+   constexpr size_t spokes = 5;
+   constexpr size_t bevel = 9;
+   return (values.size() > bevel) && ((values[spokes] >= 0.5f) || (values[bevel] > 0.f));
+}
+
 std::optional<PolygonMesh> gearMesh(const Values& values, int)
 {
    const int teeth = std::max(static_cast<int>(std::floor(values[0] + 0.5f)), 3);
@@ -437,7 +445,7 @@ std::optional<PolygonMesh> gearMesh(const Values& values, int)
       const float reach = std::sqrt(std::max(radius * radius - depth * depth, 0.f));
       return std::min(flank, 0.5f * sector - (0.4214279f * module - reach) / middle - std::atan2(reach, depth));
    };
-   if ((bore <= 0.f) || (root - bore < 0.2f * module) || (halfTooth(outer) <= 0.f))
+   if (hasSpokesOrBevel(values) || (bore <= 0.f) || (root - bore < 0.2f * module) || (halfTooth(outer) <= 0.f))
    {
       return std::nullopt;
    }
