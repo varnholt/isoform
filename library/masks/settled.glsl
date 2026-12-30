@@ -20,7 +20,10 @@ float mask(SurfaceInfo info)
    float patches = 0.7 * wearNoise(wearPoint(info.local, size, seed)) + 0.3 * wearNoise(wearPoint(info.local, 0.2 * size, seed + 1.0));
    float depth = min(1.5 * hold, 1.0) + unevenness * 1.4 * (patches - 0.5);
    float soft = mix(0.03, 0.5, softness);
-   float needed = mix(1.0 + 0.7 * unevenness, -0.7 * unevenness - soft, amount);
+   // the first 0.7 of the amount fill up the flat faces, the rest creeps down the slopes
+   float flat_covered = 1.0 - 0.7 * unevenness - soft;
+   float needed = mix(1.0 + 0.7 * unevenness, flat_covered, min(amount / 0.7, 1.0));
+   needed = mix(needed, -0.7 * unevenness - soft, max(amount - 0.7, 0.0) / 0.3);
    float cover = smoothstep(needed, needed + soft, depth) * smoothstep(0.0, 0.1, hold);
    return (cover > 0.0) ? (cover * wearOpenSky(info.position, info.normal, 0.05 * size)) : 0.0;
 }

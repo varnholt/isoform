@@ -1181,7 +1181,13 @@ std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object
       body = _tables ? groupLoop(levels[0]) : groupBody(members, levels[0]);
    }
 
-   body += adjustChain(calls, "adjust", levels, "d");
+   const auto adjusted = adjustChain(calls, "adjust", levels, "d");
+   body += adjusted;
+   if (is_shape && !distance_only && !adjusted.empty() && (object.material.size() > 1))
+   {
+      // a modifier such as Pattern Displacement can move the surface out of the reach of the upper layers
+      body += "   if (surface_tracking) trackAdjustedShape(d);\n";
+   }
    if (const auto factor = scaleFactor(object))
    {
       body += "   d *= " + *factor + ";\n";

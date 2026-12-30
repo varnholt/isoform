@@ -78,7 +78,8 @@ float wearScratches(vec3 p, vec3 n, float width, float share, float unevenness, 
 }
 
 // Where the water that runs over p came from: the point uphill of it at the given height. All points below it on the
-// surface give the same one, so what is read there runs down any shape without a break.
+// surface give the same one, so what is read there runs down any shape without a break. Where the surface ends below that
+// height (a wall below its top edge), it is the point straight above p.
 vec3 wearSource(vec3 p, vec3 n, float height)
 {
    float steepness = max(length(n.xy), 0.3);
@@ -89,5 +90,6 @@ vec3 wearSource(vec3 p, vec3 n, float height)
    {
       source.xy -= outwards * clamp(map(source) / steepness, -reach, reach);
    }
-   return source;
+   float missed = abs(map(source)) / max(abs(height - p.z), 1.0e-4);
+   return vec3(mix(source.xy, p.xy, smoothstep(0.02, 0.1, missed)), height);
 }
