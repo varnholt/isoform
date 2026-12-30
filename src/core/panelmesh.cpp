@@ -21,6 +21,26 @@ int quadsAlong(float length, float spacing)
 
 }  // namespace
 
+std::optional<PolygonMesh> raisedPanelMesh(const PartValues& values, int wanted)
+{
+   const auto half = 0.5f * glm::vec2(values[0], values[1]);
+   const float height = values[2];
+   const float least = std::min(half.x, half.y);
+   const float edge = std::clamp(values[5], 0.002f * least, std::min(0.4f * least, 0.9f * height));
+   const bool angled = values[4] > 0.5f;
+   const float corner = std::clamp(values[3], 1.2f * edge, 0.98f * least - (angled ? 0.4142136f * edge : 0.f));
+   const auto straight = [&](float side) { return std::min(quadsAlong(side - corner, least), 12); };
+   const RoundedBox box{half, corner, angled ? 1 : std::clamp(wanted / 8, 1, 6), {straight(half.x), straight(half.y)}, angled};
+   PartBuilder builder(box.segments());
+   const auto rim = box.ring(builder, 0.f, 0.f);
+   box.cap(builder, rim, 0.f, 0.f, true);
+   builder.start(rim);
+   builder.to(box.ring(builder, 0.f, height - edge));
+   builder.to(box.ring(builder, edge, height));
+   box.cap(builder, builder.last(), edge, height, false);
+   return builder.take();
+}
+
 std::optional<PolygonMesh> ventPlateMesh(const PartValues& values, int wanted)
 {
    const auto half = 0.5f * glm::vec2(values[0], values[1]);

@@ -61,7 +61,7 @@ float sdf(vec3 p)
   angles by the angle snap or 1 degree, counts by 1 and other numbers by 0.05 or 0.1).
 - `@tags allen, cap screw` makes a primitive a ready-made part: the parts search finds it by these words as well as by
   its name and category, and the Library panel shows it instead of the Create panel.
-- `@dress planks` or `@dress basic color=0.4,0.3,0.15 roughness=0.9` sets the material a ready-made part comes with; without it
+- `@dress basic color=0.4,0.3,0.15 roughness=0.9` sets the material a ready-made part comes with; without it
   a part is steel.
 - `@replaced_by hex_bolt` retires a node: scenes that use it still load, the menus leave it out.
 - `@retired` does the same for a node that nothing replaces.

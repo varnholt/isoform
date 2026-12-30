@@ -1,6 +1,7 @@
 // @node sports_car
 // @name Sports Car
 // @category Showcase
+// @retired
 // @order 1100
 // @param spin float angle 0 label="Wheel turn"
 // @param show float count 0 choices="Whole car|Body only|Glass only" label="Shows"

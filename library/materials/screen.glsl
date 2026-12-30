@@ -1,6 +1,7 @@
 // @node screen
 // @name Game Screen
 // @category Materials
+// @retired
 // @order 95
 // @param brightness float scalar 1.0 min=0 max=2
 // A lit handheld display showing a dark game-library page: sidebar of cover tiles, a ringed planet over a

@@ -134,6 +134,13 @@ const NodeType* NodeLibrary::find(std::string_view id) const
    return (found == _types.end()) ? nullptr : &*found;
 }
 
+std::vector<const NodeType*> NodeLibrary::offered(NodeKind kind) const
+{
+   auto result = ofKind(kind);
+   std::erase_if(result, [](const NodeType* type) { return type->hidden; });
+   return result;
+}
+
 std::vector<const NodeType*> NodeLibrary::ofKind(NodeKind kind) const
 {
    std::vector<const NodeType*> result;

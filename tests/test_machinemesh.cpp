@@ -31,8 +31,6 @@ std::vector<Example> examples()
    std::vector<Example> result{
       {"flange_bushing", {8, 12, 12, 18, 2}},
       {"flange_bushing", {8, 5, 3, 4, 5}},
-      {"v_pulley", {60, 10, 10, 22, 20}},
-      {"v_pulley", {30, 10, 8, 40, 5}},
       {"compression_spring", {12, 1.5f, 30, 6}},
       {"compression_spring", {8, 2, 5, 1}},
       {"spur_gear", {20, 1, 6, 5, 0}},
@@ -70,12 +68,6 @@ std::vector<Example> examples()
       {"i_beam", {100, 55, 4.1f, 5.7f, 7, 200}},
       {"i_beam", {50, 100, 60, 40, 0, 30}},
       {"i_beam", {300, 20, 1, 1, 50, 20}},
-      {"box_section", {40, 40, 3, 6, 100}},
-      {"box_section", {100, 20, 1, 0, 10}},
-      {"box_section", {20, 30, 50, 50, 300}},
-      {"gusset_plate", {50, 50, 4, 8, 6, 14}},
-      {"gusset_plate", {100, 30, 4, 0, 0, 2}},
-      {"gusset_plate", {30, 80, 2, 50, 50, 100}},
       {"pipe_elbow", {22, 2, 30, 90, 10}},
       {"pipe_elbow", {22, 20, 1, 180, 0}},
       {"pipe_elbow", {100, 5, 100, 10, 40}},
@@ -86,9 +78,14 @@ std::vector<Example> examples()
       {"pipe_flange", {22, 2, 64, 6, 16, 6, 5}},
       {"pipe_flange", {100, 10, 20, 5, 0, 24, 8}},
       {"pipe_flange", {10, 1, 100, 20, 60, 3, 2}},
-      {"hand_wheel", {80, 9, 5, 22, 8}},
-      {"hand_wheel", {80, 100, 8, 1, 100}},
-      {"hand_wheel", {300, 10, 3, 200, 10}},
+      {"raised_panel", {60, 40, 2, 6, 0, 0.6f}},
+      {"raised_panel", {60, 40, 2, 6, 1, 0.6f}},
+      {"raised_panel", {60, 40, 2, 0, 0, 0}},
+      {"raised_panel", {60, 40, 2, 0, 1, 1}},
+      {"raised_panel", {80, 10, 5, 50, 0, 1}},
+      {"raised_panel", {80, 10, 5, 50, 1, 50}},
+      {"raised_panel", {10, 300, 0.5f, 4, 1, 0.4f}},
+      {"raised_panel", {20, 20, 30, 9, 0, 100}},
       {"vent_plate", {80, 60, 2.5f, 6, 3.5f, 11, 5, 2}},
       {"vent_plate", {20, 100, 2, 1, 50, 1, 50, 8}},
       {"vent_plate", {200, 30, 2, 20, 1, 100, 0, 0}},
@@ -109,24 +106,6 @@ std::vector<Example> examples()
       {"heat_sink", {40, 40, 20, 4, 9, 1.4f, 7}},
       {"heat_sink", {10, 200, 2, 50, 2, 30, 0}},
       {"heat_sink", {4, 4, 30, 1, 60, 1, 40}},
-      {"boards", {80, 100, 6, 5, 0.8f, 0.8f, 1.5f, 1}},
-      {"boards", {300, 10, 2, 1, 5, 5, 0, 0}},
-      {"boards", {20, 200, 30, 20, 1, 0.1f, 50, 999}},
-      {"staves", {30, 36, 90, 4, 18, 0.3f, 0.7f, 360}},
-      {"staves", {30, 30, 80, 4, 9, 0.3f, 0.7f, 180}},
-      {"staves", {40, 25, 20, 100, 2, 5, 10, 360}},
-      {"staves", {10, 14, 30, 1, 60, 0.02f, 0.1f, 60}},
-      {"hoop", {30, 36, 90, 0.2f, 6, 0.8f, 2, 0, 360}},
-      {"hoop", {30, 36, 90, 0, 6, 0.8f, 12, 1, 360}},
-      {"hoop", {30, 30, 80, 0.5f, 10, 1, 5, 1, 180}},
-      {"hoop", {30, 45, 60, 1, 100, 3, 0, 0, 90}},
-      {"strap", {80, 10, 1.2f, 5, 5, 3}},
-      {"strap", {80, 10, 1.2f, 0, 0, 3}},
-      {"strap", {10, 60, 20, 3, 1, 50}},
-      {"strap", {500, 10, 1, 2, 40, 4}},
-      {"corner_guard", {18, 1.2f, 2, 1}},
-      {"corner_guard", {18, 1.2f, 0.3f, 1}},
-      {"corner_guard", {10, 30, 30, 0}},
       {"chain", {11, 14, 9, 2.4f, 100}},
       {"chain", {4, 14, 9, 2.4f, 0}},
       {"chain", {1, 20, 20, 10, 330}},
@@ -152,10 +131,6 @@ std::vector<Example> examples()
    {
       result.push_back({"ball_bearing", {static_cast<float>(i), 0}});
       result.push_back({"ball_bearing", {static_cast<float>(i), 1}});
-   }
-   for (int i = 0; i < 5; ++i)
-   {
-      result.push_back({"shaft_collar", {static_cast<float>(i)}});
    }
    for (int i = 0; i < 12; ++i)
    {

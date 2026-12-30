@@ -94,6 +94,10 @@ add_library(
     beammesh.h
     pipemesh.cpp
     pipemesh.h
+    drawnplate.cpp
+    drawnplate.h
+    flatfill.cpp
+    flatfill.h
     panelmesh.cpp
     panelmesh.h
     partbodies.cpp
@@ -102,8 +106,8 @@ add_library(
     electricsmesh.h
     coolingmesh.cpp
     coolingmesh.h
-    propmesh.cpp
-    propmesh.h
+    ropemesh.cpp
+    ropemesh.h
     partvalues.h
     metricsizes.cpp
     metricsizes.h
@@ -114,8 +118,6 @@ add_library(
     partsearch.cpp
     partsearch.h
     extrudemesh.h
-    wingnutmesh.cpp
-    wingnutmesh.h
     revolvemesh.cpp
     revolvemesh.h
     surfacenets.cpp

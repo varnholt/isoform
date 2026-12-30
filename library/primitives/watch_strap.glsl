@@ -1,6 +1,7 @@
 // @node watch_strap
 // @name Watch Strap
 // @category Mechanical
+// @retired
 // @order 1068
 // @param width float length 200 min=1 label="Width at the watch"
 // @param narrow float length 160 min=1 label="Width at the back"

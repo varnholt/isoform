@@ -189,7 +189,7 @@ nlohmann::json nodeListingJson(const NodeLibrary& library)
    auto nodes = json::array();
    for (const auto& [kind, kind_name] : kind_names)
    {
-      for (const auto* type : library.ofKind(kind))
+      for (const auto* type : library.offered(kind))
       {
          nodes.push_back(nodeJson(*type, kind_name));
       }

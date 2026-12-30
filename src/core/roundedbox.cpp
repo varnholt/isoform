@@ -17,6 +17,13 @@ Ring RoundedBox::ring(PartBuilder& builder, float inset, float z) const
    const auto onCorner = [&](size_t side, float share)
    {
       // share runs from -1 to 1 over a corner; the first corner faces the lower left
+      if (angled)
+      {
+         const float cut = cutAt(inset);
+         const auto from = onCircle(quarter * (static_cast<float>(side) + 2.f));
+         const auto to = onCircle(quarter * (static_cast<float>(side) + 3.f));
+         return corner_signs[side] * (half - inset - cut) + cut * glm::mix(from, to, 0.5f + 0.5f * share);
+      }
       const float angle = quarter * (static_cast<float>(side) + 2.5f + 0.5f * share);
       return corner_signs[side] * (half - radius) + (radius - inset) * onCircle(angle);
    };
@@ -45,7 +52,7 @@ Ring RoundedBox::ring(PartBuilder& builder, float inset, float z) const
 void RoundedBox::cap(PartBuilder& builder, const Ring& rim, float inset, float z, bool bottom) const
 {
    // a rectangle inside the rounded corners first, so the grid's own corners are square
-   const auto square = half - inset - 0.5f * (radius - inset);
+   const auto square = half - inset - (angled ? 0.8f * cutAt(inset) : 0.5f * (radius - inset));
    Ring inner;
    for (size_t side = 0; side < 4; ++side)
    {

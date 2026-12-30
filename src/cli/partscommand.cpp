@@ -11,6 +11,7 @@
 
 #include "cli/arguments.h"
 #include "cli/commandhelpers.h"
+#include "cli/pointtext.h"
 #include "core/partobject.h"
 #include "core/partsearch.h"
 #include "core/scenecheck.h"
@@ -65,6 +66,18 @@ std::string applySetting(const NodeType& type, NodeInstance& shape, const std::s
    }
    const auto& spec = type.parameters[static_cast<std::size_t>(index)];
    const auto text = setting.substr(equals + 1);
+   if (spec.type == ParameterType::Points)
+   {
+      const auto points = parseOutline(text);
+      const int count = points ? static_cast<int>(points->size()) : 0;
+      if ((count < min_list_points) || (count > max_list_points))
+      {
+         return "bad value for " + spec.name + ": " + text + " (expected " + std::to_string(min_list_points) + " to " +
+                std::to_string(max_list_points) + " points as x,y[,rounding];x,y[,rounding];...)";
+      }
+      shape.points = clampPoints(spec, *points);
+      return {};
+   }
    auto value = parseNumber(text);
    for (std::size_t i = 0; i < spec.choices.size(); ++i)
    {

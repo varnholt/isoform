@@ -102,13 +102,11 @@
   objects, unchanged.
 - A wristwatch example scene with its own camera, lights and exposure for path
   tracing.
-- Watch parts: Watch Case, Watch Dial, Watch Hand, Watch Strap and Watch Wheel,
-  and the Sunburst relief for brushed metal.
+- Sunburst, a relief for brushed metal.
 - Light Panel, a soft box for path traced pictures, in the Create panel's new
   Lighting category.
 - Ready-made metric parts: socket head, countersunk, button head, pan head and
-  thumb screws, hex bolt, set screw, threaded rod, hex, square, lock, cap
-  and wing nuts, washer, spring washer, threaded insert for plastic, standoff and dome
+  thumb screws, hex bolt, hex, lock and cap nuts, washer, threaded insert for plastic, standoff and dome
   rivet, from M2 to M12 with ISO and DIN sizes where a standard exists. Threads are real or
   plain, with a clearance for printing. They export as clean quad meshes.
 - Turning parts: ball bearings (623 to 6202, open or shielded) and
@@ -130,12 +128,17 @@
   or sockets, USB-C port, cable gland (M12 to M32), heat sink with fins or pins, and
   cooling fan (40 to 140 mm). Housing, lens, contacts and rotor can be shown as
   objects of their own, and all of them export as clean quads.
-- Building blocks for props: Boards and Staves in wood, every board a little different; Hoop, Strap and Corner Guard in
-  iron with rivets; Chain and Rope, straight or hanging. A hoop with the same radii and length as the staves lies on the barrel.
-  They export as clean quads.
-- Planks, a wood that gives every board of a shape its own grain and tone.
-- Matching holes: clearance, counterbore, countersunk and tapped hole, nut trap,
-  slotted hole and keyhole, sized after ISO 273 and DIN 974 so the screws of the
+- Chain and Rope, straight or hanging. They export as clean quads.
+- The menus leave out shapes, materials and masks made for one example scene (car, road tunnel, watch, Steam Deck and toy
+  plane), and Spring, which Compression Spring replaces. Scenes that use them open as before.
+- Cuts and raised details for hard surface modeling, in the Library's Panels group: Panel Recess (pockets, slots, notches and
+  stepped cuts), Panel Seam (a groove along a panel's outline) and Raised Panel, with rounded or angled corners and a bevel.
+- Outline Recess, Outline Seam and Raised Outline in the parts library: the same cuts and plate along an outline you draw
+  with Edit points. Agents set it with `add-part --set "points=x,y,rounding;..."`.
+  The cuts work on the selected object, as the matching holes do.
+  Raised Outline exports as a planned mesh: quads only, few of them, with straight walls and a clean bevel.
+- Matching holes: clearance, counterbore, countersunk, tapped, insert
+  and slotted hole, sized after ISO 273 and DIN 974 so the screws of the
   same size fit. Adding one cuts the selected object.
 - Patterns for surfaces: diamond and straight knurl, ribs, honeycomb, round holes,
   vent slots, tread plate, rivet rows, panel lines and weave. A click in the Library
@@ -170,6 +173,9 @@
   of the box towards the camera.
 - Shadows of thin walls no longer have holes in the live view when the shape is small beside the whole scene, such as a
   shell on a large sand plane, or seen from close up.
+- Exporting a group in which every object has a planned mesh, such as two Raised Panels, no longer crashes.
+- Screw holes and recesses from the parts library no longer show dark bands on their floors. New ones reach 5 mm above
+  the surface instead of 1 mm (Above surface); in saved scenes, raise that setting to get the same.
 - Groups with many detailed parts export as a textured game asset again: the
   program that bakes the maps could grow past the graphics driver's size limit
   ("too many instructions"). Scenes with many separate objects reach the same

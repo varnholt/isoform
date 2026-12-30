@@ -1,6 +1,7 @@
 // @node road_tunnel
 // @name Road Tunnel
 // @category Showcase
+// @retired
 // @order 1101
 // @param part float count 0 choices="Tunnel|Escape signs" label="Shows"
 // @param travel float length 0 label="Travel"

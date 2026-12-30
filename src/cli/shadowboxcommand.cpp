@@ -3,53 +3,15 @@
 #include "cli/commandhelpers.h"
 
 #include <cstdio>
-#include <cstdlib>
 #include <iostream>
 #include <nlohmann/json.hpp>
-#include <optional>
-#include <sstream>
 #include <vector>
 
 #include "cli/arguments.h"
+#include "cli/pointtext.h"
 #include "core/scenecheck.h"
 #include "core/scenejson.h"
 #include "core/shadowbox.h"
-
-namespace
-{
-/// parses "a,b[,rounding];a,b[,rounding];..."; a point without a rounding is a sharp corner
-std::optional<std::vector<glm::vec3>> parsePoints(const std::string& text)
-{
-   std::vector<glm::vec3> points;
-   std::istringstream list(text);
-   std::string item;
-   while (std::getline(list, item, ';'))
-   {
-      if (item.find_first_not_of(" \t") == std::string::npos)
-      {
-         continue;
-      }
-      std::istringstream fields(item);
-      std::string field;
-      std::vector<float> numbers;
-      while (std::getline(fields, field, ','))
-      {
-         char* end = nullptr;
-         numbers.push_back(std::strtof(field.c_str(), &end));
-         if ((end == field.c_str()) || (field.find_first_not_of(" \t", static_cast<std::size_t>(end - field.c_str())) != std::string::npos))
-         {
-            return std::nullopt;
-         }
-      }
-      if ((numbers.size() < 2) || (numbers.size() > 3))
-      {
-         return std::nullopt;
-      }
-      points.emplace_back(numbers[0], numbers[1], (numbers.size() == 3) ? numbers[2] : 0.0f);
-   }
-   return points;
-}
-}  // namespace
 
 int runShadowBox(const ShadowBoxRequest& request, const NodeLibrary& library)
 {
@@ -68,7 +30,7 @@ int runShadowBox(const ShadowBoxRequest& request, const NodeLibrary& library)
       {
          continue;
       }
-      const auto parsed = parsePoints(*text);
+      const auto parsed = parseOutline(*text);
       if (!parsed)
       {
          std::fprintf(stderr, "bad point list: %s (expected a,b[,rounding];a,b[,rounding];...)\n", text->c_str());
@@ -79,7 +41,7 @@ int runShadowBox(const ShadowBoxRequest& request, const NodeLibrary& library)
    glm::vec3 position{0.0f};
    if (!request.position.empty())
    {
-      const auto parsed = parsePoints(request.position);
+      const auto parsed = parseOutline(request.position);
       if (!parsed || (parsed->size() != 1))
       {
          std::fprintf(stderr, "bad position: %s (expected x,y,z)\n", request.position.c_str());

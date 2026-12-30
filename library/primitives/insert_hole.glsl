@@ -7,7 +7,7 @@
 // @param size float count 2 choices=M2|M2.5|M3|M4|M5|M6|M8|M10|M12 label="Insert"
 // @param wider float length 0 min=-0.5 max=0.5 step=0.05 label="Wider"
 // @param extra float length 1.5 min=0 max=100 label="Extra depth"
-// @param above float length 1 min=0 max=100 label="Above surface"
+// @param above float length 5 min=0 max=100 label="Above surface"
 float sdf(vec3 p)
 {
    // starts at the surface in z = 0 and points down, like the Threaded Insert that goes into it. About a tenth narrower
