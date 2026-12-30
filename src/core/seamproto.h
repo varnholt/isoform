@@ -1,0 +1,21 @@
+#pragma once
+#include <vector>
+#include <glm/vec3.hpp>
+#include "core/retopology.h"
+
+/// \brief prototype: lays out quads for separate parts so that every shared seam carries one edge count, used on both sides.
+namespace seamproto
+{
+struct Layout
+{
+   PolygonMesh mesh;             //!< all parts together, with positions welded along the seams
+   std::vector<int> facePart;    //!< the part each face belongs to
+   std::vector<int> seamCounts;  //!< the edge count chosen for each seam
+};
+
+/// \brief a square plate with a round hole, and a cylinder cut through it (sharp cut). Parts: 0 is the plate, 1 the tube.
+Layout plateWithCylinder(float halfSide, float thickness, float radius, float targetEdge);
+
+/// \brief the union of two axis-aligned boxes with a sharp crease. Parts: 0 is box a outside b, 1 is box b outside a.
+Layout unionOfBoxes(glm::vec3 minA, glm::vec3 maxA, glm::vec3 minB, glm::vec3 maxB, float targetEdge);
+}  // namespace seamproto

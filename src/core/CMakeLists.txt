@@ -113,6 +113,8 @@ add_library(
     quadband.h
     retopology.cpp
     retopology.h
+    seamproto.cpp
+    seamproto.h
     supportloops.cpp
     supportloops.h
     regularize.cpp
