@@ -323,6 +323,10 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
 #endif
 #ifdef SCENE_HAS_WATER
    bool below = underWater(ro);
+   if (below)
+   {
+      enterWater(ro.xy);
+   }
 #endif
    for (int bounce = 0; bounce <= u_bounces; bounce++)
    {
@@ -371,6 +375,7 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
       if (on_water)
       {
          surface = waterSurface(p, bends);
+         enterWater(p.xy);
       }
       else
       {

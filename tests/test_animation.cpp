@@ -83,7 +83,25 @@ TEST_CASE(cameraShotsAndPictureSettingsAreSaved)
    scene.animation.camera = {{0.0f, first, false, true}, {2.0f, ShotCamera{}, true, false}};
    scene.picture = {1.5f, 0.25f, {0.1f, 0.2f, 0.3f}, 0.01f, 0.02f, {{{7, 8, 9}, {1, 0, 0}, 0.5f, {0, -1, 0}}}};
    scene.picture.sky = {true, 120.0f, 25.0f, 1.5f, 0.4f, 0.6f};
-   scene.picture.water = {true, -5.0f, 12.0f, 800.0f, 45.0f, {0.1f, 0.5f, 0.6f}, 900.0f, 30.0f, 15.0f};
+   scene.picture.water = {
+      true,
+      -5.0f,
+      12.0f,
+      800.0f,
+      45.0f,
+      {0.1f, 0.5f, 0.6f},
+      900.0f,
+      30.0f,
+      15.0f,
+      3.0f,
+      20.0f,
+      9.0f,
+      700.0f,
+      0.3f,
+      2,
+      {0.0f, 0.1f, 0.3f},
+      400.0f
+   };
    Scene loaded;
    std::string error;
    CHECK(sceneFromJson(sceneToJson(scene, library), library, loaded, error));

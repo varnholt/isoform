@@ -207,6 +207,38 @@ std::string SceneCodeBuilder::waterCode(const Water& water)
        water.color,
        {water.clear_depth, water.foam, water.splash}}
    );
+   std::string options;
+   const bool stretched = water.wave_stretch != 1.0f;
+   const bool breaks = water.breaker_height > 0.0f;
+   if (stretched || breaks)
+   {
+      const auto stretch = sceneVectors({{water.wave_stretch, glm::radians(water.stretch_turn_degrees), water.breaker_gaps}});
+      options += std::string{stretched ? "#define WATER_IS_STRETCHED\n" : ""} +
+                 "// how much longer the waves are along which direction, and how much of a breaking line is missing\n"
+                 "vec3 waterStretch()\n{\n   return " +
+                 stretch[0] + ";\n}\n\n";
+   }
+   if (breaks)
+   {
+      const auto breaker = sceneVectors({{water.breaker_distance, water.breaker_height, static_cast<float>(water.breaker_lines)}});
+      options +=
+         "#define WATER_BREAKS\n"
+         "// distance of the first breaking line from the shore and its height in mm, and how many lines there are\n"
+         "vec3 waterBreaker()\n{\n   return " +
+         breaker[0] + ";\n}\n\n";
+   }
+   if (water.deep_depth > 0.0f)
+   {
+      const auto deep = sceneVectors({water.deep_color, {water.deep_depth, 0.0f, 0.0f}});
+      options +=
+         "#define WATER_DEEPENS\n"
+         "vec3 waterDeepColor()\n{\n   return " +
+         deep[0] +
+         ";\n}\n\n"
+         "// from this depth in mm on only the deep colour is left\n"
+         "float waterDeepDepth()\n{\n   return " +
+         deep[1] + ".x;\n}\n\n";
+   }
    return "#define SCENE_HAS_WATER\n\n"
           "// height of the calm surface, mm\n"
           "float waterLevel()\n{\n   return " +
@@ -221,7 +253,7 @@ std::string SceneCodeBuilder::waterCode(const Water& water)
           ";\n}\n\n"
           "// how clear it is, how far foam reaches and how far things are wet above the waves, mm\n"
           "vec3 waterReach()\n{\n   return " +
-          values[3] + ";\n}\n\n" + embeddedText("shaders/water.glsl") + "\n";
+          values[3] + ";\n}\n\n" + options + embeddedText("shaders/water.glsl") + "\n";
 }
 
 std::string SceneCodeBuilder::animateLightsCode(const std::vector<CollectedLight>& lights)

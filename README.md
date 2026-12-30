@@ -81,6 +81,11 @@ the waterline is wet:
 
     isoform_cli water scene.isoform --water-level 0 --waves 20,1500 --clear-depth 3000
 
+For a beach, stretch the waves into long flat swell, let some of them break in a white line that follows the shore, and
+give deep water a colour of its own:
+
+    isoform_cli water scene.isoform --wave-stretch 4,0 --breaker 1500,40,0.4 --deep-color "#0b4f78" --deep-depth 900
+
 `--turntable 60` draws one turn around the model in 60 pictures, ready for ffmpeg.
 
 ## The editor

@@ -521,6 +521,7 @@ float waterInFront(vec2 position, vec3 ro, vec3 rd, float t, bool below)
       // seen flat, a pixel covers a long stretch of the surface
       water_detail = pixelFootprint(position, t_water) / sqrt(max(abs(rd.z), 0.01));
    }
+   enterWater(below ? ro.xy : (ro.xy + rd.xy * max(t_water, 0.0)));
    return t_water;
 }
 #endif

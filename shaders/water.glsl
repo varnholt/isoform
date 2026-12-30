@@ -3,6 +3,7 @@
 // of map(), so what lies in it stays visible, selectable and exportable.
 //
 // Functions:
+//   void enterWater(vec2 at)                   call where a ray goes in or starts under water: sets the colour by the depth there
 //   float waterHeight(vec2 at)                 height of the surface with its waves, mm
 //   vec3 waterNormal(vec2 at)                  its normal, pointing up
 //   float waterHit(ro, rd, t_min, t_max, below)  where a ray that starts below or above the surface meets it, or -1
@@ -25,6 +26,11 @@ float water_detail = 0.0;
 // than the one before and gets pushed along by it, which gives sharp crests and wide troughs.
 float waterWaveSum(vec2 at, out vec2 slope)
 {
+#ifdef WATER_IS_STRETCHED
+   vec2 stretch_way = vec2(cos(waterStretch().y), sin(waterStretch().y));
+   float squeeze = 1.0 - 1.0 / waterStretch().x;
+   at -= stretch_way * dot(at, stretch_way) * squeeze;
+#endif
    float turn = waterWaves().z;
    float along = WATER_TURN / waterWaves().y;
    vec2 q = at;
@@ -54,20 +60,154 @@ float waterWaveSum(vec2 at, out vec2 slope)
       along *= 1.72;
    }
    slope *= 2.0 / total;
+#ifdef WATER_IS_STRETCHED
+   slope -= stretch_way * dot(slope, stretch_way) * squeeze;
+#endif
    return 2.0 * (sum / total - 0.466);  // 0.466 is the mean of one wave
+}
+
+// 0 on the borders between the cells of a net with uneven meshes about 1 wide, larger inside them
+float foamCell(vec2 q)
+{
+   vec2 cell = floor(q);
+   float nearest = 8.0;
+   float second = 8.0;
+   for (int i = 0; i < 9; i++)
+   {
+      vec2 other = cell + vec2(i % 3 - 1, i / 3 - 1);
+      vec2 middle = other + vec2(surfaceHash(vec3(other, 1.0)), surfaceHash(vec3(other, 2.0)));
+      float gap = distance(q, middle);
+      second = min(second, max(gap, nearest));
+      nearest = min(nearest, gap);
+   }
+   return second - nearest;
+}
+
+#ifdef WATER_BREAKS
+const float BREAKER_GAP = 0.6;       // between two lines of breaking waves, in distances of the first from the shore
+const float BREAKER_STEEPNESS = 0.8; // no part of a breaking wave is steeper
+
+// The shore as seen from shore_from, from where it is taken to run straight. findShore() fills these in.
+vec2 shore_from = vec2(0.0);
+vec2 shore_away = vec2(0.0);    // unit vector from the shore out onto the water
+float shore_distance = 1.0e6;   // of shore_from, mm
+float shore_gentleness = 0.0;   // 1 for a beach, 0 for a wall or a rock, where no wave breaks in a line
+
+// Follows the ground's slope to where it comes out of the water. Each round looks at three points around the place it got
+// to, close together at last: that skips over stones and ripples, and finds the bank beyond a flat bottom.
+void findShore(vec2 at)
+{
+   float farthest = waterBreaker().x * (1.0 + BREAKER_GAP * waterBreaker().z);
+   shore_from = at;
+   shore_away = vec2(0.0);
+   shore_distance = 1.0e6;
+   shore_gentleness = 0.0;
+   vec2 q = at;
+   float wide = 0.3 * waterBreaker().x;
+   float mean = 0.0;
+   vec2 climb = vec2(0.0);
+   for (int i = SURFACE_LOOP_ZERO; i < 9; i++)
+   {
+      float turn = WATER_TURN * float(i % 3) / 3.0;
+      vec2 side = vec2(cos(turn), sin(turn));
+      float gap = map(vec3(q + wide * side, waterLevel()));
+      mean += gap / 3.0;
+      climb += side * gap * 2.0 / (3.0 * wide);
+      if (i % 3 < 2)
+      {
+         continue;
+      }
+      float steep = length(climb);
+      if ((mean - wide > 1.5 * farthest) || (steep < 0.005))
+      {
+         return;
+      }
+      q -= climb / steep * clamp(mean / steep, -2.0 * farthest, 2.0 * farthest);
+      shore_away = climb / steep;
+      shore_gentleness = 1.0 - smoothstep(0.45, 0.8, steep);
+      mean = 0.0;
+      climb = vec2(0.0);
+      wide *= 0.6;
+   }
+   shore_distance = dot(at - q, shore_away);
+   if (shore_distance > 1.0)
+   {
+      shore_distance = distance(at, q);
+      shore_away = (at - q) / shore_distance;
+   }
+}
+
+// how far a breaking wave stands above the other waves, mm, and its foam, 0..1
+float waterBreakerRise(vec2 at, out float foam)
+{
+   foam = 0.0;
+   float first = waterBreaker().x;
+   float height = waterBreaker().y;
+   float away = shore_distance + dot(at - shore_from, shore_away);
+   float strength = shore_gentleness * (1.0 - smoothstep(0.6 * first, first, distance(at, shore_from)));
+   float line = clamp(floor((away / first - 1.0) / BREAKER_GAP + 0.5), 0.0, waterBreaker().z - 1.0);
+   if ((strength <= 0.0) || (abs(away - first * (1.0 + BREAKER_GAP * line)) > 0.1 * first + 14.0 * height))
+   {
+      return 0.0;
+   }
+   // the line wanders and has gaps along the shore
+   vec2 foot = (at - shore_away * away) / first;
+   float wander = 0.09 * (noise(vec3(foot / 0.28, 2.0 + 7.0 * line)) - 0.5) + 0.02 * (noise(vec3(foot / 0.05, 6.0 + 7.0 * line)) - 0.5);
+   float off = away - first * (1.0 + BREAKER_GAP * line + wander);
+   float whole = noise(vec3(foot / 0.4, 12.0 + 5.0 * line)) + 0.25 * (noise(vec3(foot / 0.07, 3.0 + 5.0 * line)) - 0.5);
+   strength *= smoothstep(0.0, 0.25, whole - mix(-0.4, 0.85, waterStretch().z));
+   if (strength <= 0.0)
+   {
+      return 0.0;
+   }
+   // steep towards the shore, with a long back towards the sea
+   float x = off / height;
+   float wide = (x < 0.0) ? 1.8 : 5.0;
+   float rise = strength * exp(-x * x / (wide * wide));
+   // it tumbles down its front in lumps, and leaves torn lace behind
+   float lumps = fbm(vec3(at / (1.3 * height), 3.0));
+   float front = 1.0 - smoothstep(0.0, 1.0, max(-1.8 - x, x - 0.5) + 4.0 * (lumps - 0.45));
+   float torn = fbm(vec3(foot * first / (9.0 * height), x / 6.0));
+   float lace = 1.0 - smoothstep(0.10, 0.24, foamCell(at / (2.2 * height) + 1.5 * lumps));
+   lace *= smoothstep(0.42, 0.62, torn) * (1.0 - smoothstep((x < 0.0) ? 2.5 : 5.0, (x < 0.0) ? 6.0 : 13.0, abs(x)));
+   foam = clamp(max(front, 0.75 * lace), 0.0, 1.0) * smoothstep(0.1, 0.45, strength);
+   return height * (rise + 0.12 * front * strength * (lumps - 0.5));
+}
+#endif
+
+// how far the surface can stand above its level, mm
+float waterTop()
+{
+#ifdef WATER_BREAKS
+   return 1.2 * waterWaves().x + 1.1 * waterBreaker().y;
+#else
+   return 1.2 * waterWaves().x;
+#endif
 }
 
 float waterHeight(vec2 at)
 {
    vec2 slope;
-   return waterLevel() + waterWaves().x * waterWaveSum(at, slope);
+   float height = waterLevel() + waterWaves().x * waterWaveSum(at, slope);
+#ifdef WATER_BREAKS
+   float foam;
+   height += waterBreakerRise(at, foam);
+#endif
+   return height;
 }
 
 vec2 waterSlope(vec2 at)
 {
    vec2 slope;
    waterWaveSum(at, slope);
-   return waterWaves().x * slope;
+   slope *= waterWaves().x;
+#ifdef WATER_BREAKS
+   float foam;
+   float e = max(0.1 * waterBreaker().y, 0.5 * water_detail);
+   float rise = waterBreakerRise(at, foam);
+   slope += vec2(waterBreakerRise(at + vec2(e, 0.0), foam) - rise, waterBreakerRise(at + vec2(0.0, e), foam) - rise) / e;
+#endif
+   return slope;
 }
 
 vec3 waterNormal(vec2 at)
@@ -77,23 +217,24 @@ vec3 waterNormal(vec2 at)
 
 bool underWater(vec3 p)
 {
-   return (p.z < waterLevel() + 1.2 * waterWaves().x) && (p.z < waterHeight(p.xy));
+   return (p.z < waterLevel() + waterTop()) && (p.z < waterHeight(p.xy));
 }
 
 float waterHit(vec3 ro, vec3 rd, float t_min, float t_max, bool below)
 {
    // only the layer between the lowest trough and the highest crest needs a search
    float reach = 1.2 * waterWaves().x;
+   float top = waterTop();
    float t = t_min;
    float last = t_max;
    if (abs(rd.z) > 1.0e-6)
    {
-      float a = (waterLevel() + reach - ro.z) / rd.z;
+      float a = (waterLevel() + top - ro.z) / rd.z;
       float b = (waterLevel() - reach - ro.z) / rd.z;
       t = max(t, min(a, b));
       last = min(last, max(a, b));
    }
-   else if (abs(ro.z - waterLevel()) > reach)
+   else if ((ro.z > waterLevel() + top) || (ro.z < waterLevel() - reach))
    {
       return -1.0;
    }
@@ -101,22 +242,30 @@ float waterHit(vec3 ro, vec3 rd, float t_min, float t_max, bool below)
    {
       return -1.0;
    }
-   if (reach <= 1.0e-4)
+   if (top <= 1.0e-4)
    {
       return t;
    }
+#ifdef WATER_BREAKS
+   // asked once for the whole way through this layer, at half the height of a breaking wave
+   float t_crest = (abs(rd.z) > 1.0e-6) ? ((waterLevel() + 0.5 * waterBreaker().y - ro.z) / rd.z) : t;
+   findShore(ro.xy + rd.xy * clamp(t_crest, t, last));
+#endif
    vec3 p = ro + rd * t;
    float above = p.z - waterHeight(p.xy);
    float side = below ? -1.0 : 1.0;
    bool off_surface = above * side > 0.0;  // a ray that leaves the surface may start a hair on its wrong side
    // the waves are never steeper than about their height over a sixth of their length
    float steep = 14.0 * waterWaves().x / waterWaves().y;
+#ifdef WATER_BREAKS
+   steep += BREAKER_STEEPNESS;
+#endif
    float pace = 1.0 / (abs(rd.z) + steep * length(rd.xy) + 1.0e-4);
    float before = t;
    for (int i = SURFACE_LOOP_ZERO; i < 96; i++)
    {
       before = t;
-      t += max(abs(above) * pace, 2.0e-4 * (reach + t));
+      t += max(abs(above) * pace, 2.0e-4 * (top + t));
       if (t >= last)
       {
          t = last;
@@ -159,10 +308,35 @@ float waterScatter()
    return 0.10 / waterReach().x;
 }
 
+float water_deepness = 0.0;  // 0 where the shallow colour holds, 1 where the deep one does
+
+void enterWater(vec2 at)
+{
+#ifdef WATER_DEEPENS
+   // Straight down to the ground. The least step keeps it going beside a wall.
+   float full = waterDeepDepth();
+   float depth = 0.0;
+   for (int i = SURFACE_LOOP_ZERO; (i < 10) && (depth < full); i++)
+   {
+      float gap = map(vec3(at, waterLevel() - depth));
+      depth += (gap > 0.01 * full) ? max(gap, 0.12 * full) : min(gap, 0.0);
+      if (gap <= 0.01 * full)
+      {
+         break;
+      }
+   }
+   water_deepness = smoothstep(0.15, 1.0, depth / full);
+#endif
+}
+
 vec3 waterLoss()
 {
+   vec3 color = waterColor();
+#ifdef WATER_DEEPENS
+   color = mix(color, waterDeepColor(), water_deepness);
+#endif
    // something white takes on the water's colour after this many mm of it
-   return -log(clamp(waterColor(), 0.004, 0.996)) / waterReach().x + waterScatter();
+   return -log(clamp(color, 0.004, 0.996)) / waterReach().x + waterScatter();
 }
 
 // what a white, matte surface facing up shows of the sky alone
@@ -215,24 +389,8 @@ float waterMirror(float facing, bool below)
    return 0.5 * (across * across + upright * upright);
 }
 
-// 0 on the borders between the cells of a net with uneven meshes about 1 wide, larger inside them
-float foamCell(vec2 q)
-{
-   vec2 cell = floor(q);
-   float nearest = 8.0;
-   float second = 8.0;
-   for (int i = 0; i < 9; i++)
-   {
-      vec2 other = cell + vec2(i % 3 - 1, i / 3 - 1);
-      vec2 middle = other + vec2(surfaceHash(vec3(other, 1.0)), surfaceHash(vec3(other, 2.0)));
-      float gap = distance(q, middle);
-      second = min(second, max(gap, nearest));
-      nearest = min(nearest, gap);
-   }
-   return second - nearest;
-}
-
-float waterFoam(vec3 p)
+// foam round whatever the water touches
+float waterEdgeFoam(vec3 p)
 {
    float reach = waterReach().y;
    if (reach <= 0.0)
@@ -256,6 +414,17 @@ float waterFoam(vec3 p)
    lace = max(lace, 0.8 * (1.0 - smoothstep(0.2 * width, 0.6 * width + 0.02, foamCell(3.1 * q + 5.0))));
    lace *= smoothstep(0.05, 0.35, near);
    return clamp(max(lace, smoothstep(0.86, 0.97, near)), 0.0, 1.0);
+}
+
+float waterFoam(vec3 p)
+{
+   float foam = waterEdgeFoam(p);
+#ifdef WATER_BREAKS
+   float breaking;
+   waterBreakerRise(p.xy, breaking);
+   foam = max(foam, breaking);
+#endif
+   return foam;
 }
 
 vec3 waterSun(vec3 p, vec3 to_sun, out vec3 to_light)
