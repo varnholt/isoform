@@ -403,6 +403,17 @@ std::string SceneCodeBuilder::coordinatesArgument(const std::string& coordinates
    return _uses_coordinates ? (", " + coordinates) : std::string();
 }
 
+std::string SceneCodeBuilder::coordinatesAround(const LayerSurface& surface)
+{
+   return "   // at the corners where reliefs are read, and last at the point itself: one loop, so the shader holds their code once\n"
+          "   SurfaceCoordinates coordinates_around[5];\n"
+          "   for (int k = SURFACE_LOOP_ZERO; k < 5; k++)\n   {\n"
+          "      vec3 corner = (k < 4) ? 2.0 * vec3(((k + 3) >> 1) & 1, (k >> 1) & 1, k & 1) - 1.0 : vec3(0.0);\n"
+          "      coordinates_around[k] = " +
+          withPoint(surface.coordinates, surface.shape_point + " + corner * " + bump_step_mm) +
+          ";\n   }\n   SurfaceCoordinates coordinates = coordinates_around[4];\n";
+}
+
 std::optional<SceneCodeBuilder::BumpCode> SceneCodeBuilder::bumpStatements(
    const SceneObject& object,
    const MaterialLayer& layer,
@@ -430,11 +441,15 @@ std::optional<SceneCodeBuilder::BumpCode> SceneCodeBuilder::bumpStatements(
    auto coordinates = layer_info + ".coordinates";
    auto corner_point = layer_info + ".local + corner * " + bump_step_mm;
    std::string corner_coordinates;
+   auto reads_corners = false;
    const auto along_surface = layer.space == MaterialSpace::AlongSurface;
    if ((pattern_type->reads_coordinates || along_surface) && (surface.coordinates != no_surface_coordinates))
    {
-      corner_coordinates =
-         "      SurfaceCoordinates at = " + withPoint(surface.coordinates, surface.shape_point + " + corner * " + bump_step_mm) + ";\n";
+      reads_corners = true;
+      const auto at = (_binding == ParameterBinding::Baked)
+                         ? std::string("coordinates_around[k]")
+                         : withPoint(surface.coordinates, surface.shape_point + " + corner * " + bump_step_mm);
+      corner_coordinates = "      SurfaceCoordinates at = " + at + ";\n";
       coordinates = "at";
       if (along_surface)
       {
@@ -442,6 +457,7 @@ std::optional<SceneCodeBuilder::BumpCode> SceneCodeBuilder::bumpStatements(
       }
    }
    BumpCode code;
+   code.reads_corners = reads_corners;
    code.height = name + "_height";
    code.slope = name + "_slope";
    code.shade = scalar(layer.bump.shade);
@@ -518,13 +534,15 @@ std::string SceneCodeBuilder::lookStatements(
    // the coordinates are worked out once, at the point the shape itself is measured at, whichever space a layer uses
    LayerSurface surface{.coordinates = no_surface_coordinates, .shape_point = warped_point};
    std::string coordinates_here = no_surface_coordinates;
+   std::size_t coordinates_position = 0;  // where infos gets their statement, once it is known who reads them
+   auto reads_corners = false;
    if (readsSurfaceCoordinates(object))
    {
       surface.coordinates = surfaceCoordinatesCode(object);
       if (surface.coordinates != no_surface_coordinates)
       {
          infos += shapeNormalStatement(object, world_to_object, world_to_object_code);
-         infos += "   SurfaceCoordinates coordinates = " + withPoint(surface.coordinates, warped_point) + ";\n";
+         coordinates_position = infos.size();
          coordinates_here = "coordinates";
       }
    }
@@ -649,6 +667,7 @@ std::string SceneCodeBuilder::lookStatements(
          static const std::regex layer_number(R"(\bbump_\d+)");
          const auto [first, is_new] = reliefs.try_emplace(std::regex_replace(relief->statements, layer_number, "bump"), *relief);
          infos += is_new ? relief->statements : std::string();
+         reads_corners = reads_corners || relief->reads_corners;
          relief->height = first->second.height;
          relief->slope = first->second.slope;
          look_call = "bumpShadedLook(" + look_call + ", " + relief->height + ", " + relief->shade + ")";
@@ -697,6 +716,12 @@ std::string SceneCodeBuilder::lookStatements(
    if (declared.empty())
    {
       info(MaterialSpace::FollowModifiers);
+   }
+   if (coordinates_here != no_surface_coordinates)
+   {
+      const auto here = "   SurfaceCoordinates coordinates = " + withPoint(surface.coordinates, warped_point) + ";\n";
+      const auto in_loop = reads_corners && (_binding == ParameterBinding::Baked);
+      infos.insert(coordinates_position, in_loop ? coordinatesAround(surface) : here);
    }
    std::string code = infos;
    code += "   Look look = " + base + ";\n";

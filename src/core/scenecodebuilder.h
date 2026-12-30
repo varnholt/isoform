@@ -382,6 +382,7 @@ private:
       std::string height;  //!< 0..1
       std::string slope;   //!< world vector: how the relief rises, times its strength
       std::string shade;
+      bool reads_corners = false;  //!< reads the surface coordinates at the corners around the point, too
    };
    /// \brief what a material layer's nodes read the surface through
    struct LayerSurface
@@ -391,6 +392,9 @@ private:
                                 //!< surfaceCoordinatesCode), or no_surface_coordinates
       std::string shape_point;  //!< the point in the shape's space after its modifiers
    };
+   /// \brief Baked mode: the statements that work out the surface coordinates at the point and at the corners around it.
+   static std::string coordinatesAround(const LayerSurface& surface);
+
    std::optional<BumpCode> bumpStatements(
       const SceneObject& object,
       const MaterialLayer& layer,
