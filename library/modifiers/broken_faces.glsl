@@ -32,10 +32,14 @@ float carve(float d, vec3 p, inout float steepness)
    }
    // two sets of faces at different angles, the deeper one counts: that gives faces with uneven outlines
    vec3 q = p / size;
-   vec2 a = rockFacets(turn_a * q, wear, seed);
-   vec2 b = rockFacets(turn_b * q + 7.3, wear, seed + 41.0);
-   float cut = depth * brokenFacesCut(rockSmoothMax(a.x, b.x, 0.3 * wear)) + 0.5 * flatten * a.y;
-   cut += chips * depth * chip_size * brokenFacesCut(rockFacets(turn_b * q.yzx / chip_size, wear, seed + 83.0).x);
+   vec2 sets[3];
+   for (int i = rockLoopStart(p); i < 3; i++)
+   {
+      vec3 place = (i == 0) ? turn_a * q : ((i == 1) ? turn_b * q + 7.3 : turn_b * q.yzx / chip_size);
+      sets[i] = rockFacets(place, wear, seed + 41.0 * float(i));
+   }
+   float cut = depth * brokenFacesCut(rockSmoothMax(sets[0].x, sets[1].x, 0.3 * wear)) + 0.5 * flatten * sets[0].y;
+   cut += chips * depth * chip_size * brokenFacesCut(sets[2].x);
    steepness += depth * slope * (1.0 + chips) + 1.3 * flatten;
    return d + size * cut;
 }

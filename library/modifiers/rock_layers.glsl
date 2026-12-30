@@ -28,7 +28,7 @@ float rockLayersBlocks(vec2 q, float block, float outside, float deepest, float 
    vec2 f = q - cell;
    vec3 blocks[9];
    vec3 nearest = vec3(9.0);
-   for (int i = 0; i < 9; i++)
+   for (int i = rockLoopStart(q.xyy); i < 9; i++)
    {
       vec2 offset = vec2(float(i % 3), float(i / 3)) - 1.0;
       vec3 random = rockHash(vec3(cell + offset, layer), seed + 5.0);
@@ -42,7 +42,7 @@ float rockLayersBlocks(vec2 q, float block, float outside, float deepest, float 
    // the block p lies in, which ends where its neighbour has broken off deeper, and the way to the other blocks
    float own = outside + nearest.z;
    float others = 1000.0;
-   for (int i = 0; i < 9; i++)
+   for (int i = rockLoopStart(q.xyy); i < 9; i++)
    {
       vec2 between = blocks[i].xy - nearest.xy;
       float gap = length(between);
@@ -84,7 +84,7 @@ float carve(float d, vec3 p, inout float steepness)
    float top = rockLayerStart(middle + 1.0, seed);
    float side_step = (height - bottom < top - height) ? -1.0 : 1.0;
    float solid = 1000.0;
-   for (int k = 0; k < 2; k++)
+   for (int k = rockLoopStart(p); k < 2; k++)
    {
       float i = middle + side_step * float(k);
       vec3 layer = rockHash(vec3(i, 3.0, 71.0), seed);

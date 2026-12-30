@@ -5,6 +5,13 @@
 const float rock_noise_slope = 3.0;
 const float rock_facets_slope = 3.5;
 
+// Always 0, but the compiler cannot know: loops that start here stay loops instead of being written out once per turn,
+// which makes shaders with several rocks build many times faster.
+int rockLoopStart(vec3 p)
+{
+   return int(min(abs(p.x), 0.0));
+}
+
 // a well mixed hash of a lattice cell and the seed (pcg3d), 0..1 per component
 vec3 rockHash(vec3 cell, float seed)
 {
@@ -27,7 +34,7 @@ vec3 rockNoises(vec3 p, float seed)
    vec3 f = p - cell;
    vec3 u = f * f * (3.0 - 2.0 * f);
    vec3 sum = vec3(0.0);
-   for (int i = 0; i < 8; i++)
+   for (int i = rockLoopStart(p); i < 8; i++)
    {
       vec3 corner = vec3(float(i & 1), float((i >> 1) & 1), float(i >> 2));
       vec3 share = mix(1.0 - u, u, corner);
@@ -73,7 +80,7 @@ vec2 rockFacets(vec3 p, float wear, float seed)
    vec3 f = clamp((p - start) / size, 0.0, 1.0);
    vec3 u = f * f * (3.0 - 2.0 * f);
    float height = 0.0;
-   for (int i = 0; i < 8; i++)
+   for (int i = rockLoopStart(p); i < 8; i++)
    {
       vec3 corner = vec3(float(i & 1), float((i >> 1) & 1), float(i >> 2));
       // a corner's share of the tetrahedron p lies in; 0 for the corners of the others

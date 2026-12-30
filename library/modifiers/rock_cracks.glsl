@@ -30,10 +30,15 @@ float carve(float d, vec3 p, inout float steepness)
    vec3 first = normalize(vec3(cos(around), sin(around), lean));
    vec3 second = normalize(vec3(cos(across), sin(across), 0.25 - lean));
    vec3 third = normalize(vec3(0.5 * lean, 0.3 * (turn.x - 0.5), 1.0));
-   vec3 wander = 0.13 * rockNoises(1.5 * q, seed + 1.0) + 0.02 * rockNoises(8.0 * q, seed + 2.0);
+   vec3 noises[3];
+   for (int i = rockLoopStart(p); i < 3; i++)
+   {
+      noises[i] = rockNoises(((i == 0) ? 1.5 : ((i == 1) ? 8.0 : 1.1)) * q, seed + 1.0 + float(i));
+   }
+   vec3 wander = 0.13 * noises[0] + 0.02 * noises[1];
    vec3 rows = vec3(dot(first, q), dot(second, q) / 1.2, dot(third, q) / 1.5) + unevenness * wander;
    vec3 row = rockCells(rows, spread, seed + 3.0);
-   vec3 widening = 0.9 * rockNoises(1.1 * q, seed + 4.0);
+   vec3 widening = 0.9 * noises[2];
    // 1 where a crack is fully open, 0 and less where the rock is whole
    vec3 open_before = min(2.0 * (amount - rockBorders(row, 1.0, seed + 5.0) + row - 0.5) + widening, 1.0);
    vec3 open_after = min(2.0 * (amount - rockBorders(row + 1.0, 1.0, seed + 5.0) + row + 0.5) + widening, 1.0);

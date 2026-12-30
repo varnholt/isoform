@@ -17,7 +17,7 @@ float weatheredPitsCut(vec3 p, float chance, float bare, float seed)
 {
    vec3 cell = floor(p - 0.5);
    float cut = -0.2;
-   for (int i = 0; i < 8; i++)
+   for (int i = rockLoopStart(p); i < 8; i++)
    {
       vec3 at = cell + vec3(float(i & 1), float((i >> 1) & 1), float(i >> 2));
       vec3 place = rockHash(at, seed + 3.0);
@@ -42,12 +42,21 @@ float carve(float d, vec3 p, inout float steepness)
    }
    vec3 q = p / cell_size;
    // pits are not round: the space they lie in is bent
-   vec3 bent = q + 0.12 * rockNoises(2.3 * q, seed + 4.0);
-   vec3 places = rockNoises(0.25 * q, seed + 7.0);
+   vec3 noises[4];
+   for (int i = rockLoopStart(p); i < 4; i++)
+   {
+      noises[i] = rockNoises(((i < 2) ? ((i == 0) ? 2.3 : 0.25) : ((i == 2) ? 5.0 : 11.0)) * q, seed + 4.0 + float(i));
+   }
+   vec3 bent = q + 0.12 * noises[0];
+   vec3 places = noises[1];
    float bare = 0.35 * patches * smoothstep(-0.3, 0.4, places.x + 0.3 * places.y);
-   float pits = cell_size * weatheredPitsCut(bent, amount, bare, seed);
-   pits = max(pits, cell_size * small * weatheredPitsCut(bent / small + 5.1, amount, bare, seed + 9.0));
-   float grains = 1.0 + 0.5 * (rockNoises(5.0 * q, seed + 10.0).x + rockNoises(11.0 * q, seed + 11.0).x);
+   float pits = -cell_size;
+   for (int i = rockLoopStart(p); i < 2; i++)
+   {
+      float scale = (i == 0) ? 1.0 : small;
+      pits = max(pits, cell_size * scale * weatheredPitsCut(bent / scale + 5.1 * float(i), amount, bare, seed + 9.0 * float(i)));
+   }
+   float grains = 1.0 + 0.5 * (noises[2].x + noises[3].x);
    float ground = d + rough * grains;
    float bent_slope = 1.0 + 0.12 * rock_noise_slope * 2.3 * 1.7 + 0.35 * patches * 2.2 * 1.3 * rock_noise_slope * 0.25;
    float ground_slope = steepness + 0.5 * rough * rock_noise_slope * 16.0 / cell_size;
