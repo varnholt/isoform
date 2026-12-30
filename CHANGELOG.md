@@ -23,6 +23,10 @@
   a window cut into it (a screen frame) keeps a clean ring of quads round the
   window instead of failing or breaking into slivers.
 
+- Retopology with a triangle budget no longer leaves scraps floating beside a
+  model. Thin parts the quads used to tear apart (a car's wing, mirrors and
+  splitter, a display panel) are rebuilt as whole parts instead.
+- An export could, rarely, wait forever while making quads. Fixed.
 - Retopology can size each object by a tolerance instead of a triangle budget
   (budget 0 in the panel, or `--tolerance` without `--budget`): quads are
   added until the mesh stays within the tolerance of the true surface (default

@@ -24,6 +24,7 @@
 #include "core/revolvemesh.h"
 #include "core/samplingregion.h"
 #include "core/shadergenerator.h"
+#include "core/thinparts.h"
 #include "core/turnedbody.h"
 #include "core/weldpieces.h"
 #include "cpusdf/cpuscene.h"
@@ -1901,6 +1902,9 @@ std::expected<PolygonMesh, std::string> retopologizeSurface(
       // Whether a thin part closes depends on the exact quad count, so the steps are small.
       // A thin part (a screen frame) can need many times its share of a low budget, up to the ceiling.
       constexpr double densest = 24, step = 1.5;
+      // times the piece's share, to bring back thin parts the quads lost; more would starve the other pieces
+      constexpr size_t most_for_thin = 3;
+      constexpr size_t most_for_small = 384;  // a small piece may take its multiple, a wide plate has a big share already
       std::string error;
       size_t last = 0;
       for (double density = 1; density <= densest; density *= step)
@@ -1912,14 +1916,40 @@ std::expected<PolygonMesh, std::string> retopologizeSurface(
          }
          last = budget;
          // corners settle only on meshes sized by their tolerance; a budget's quads stay as the remesher placed them
-         auto quads = quadRemesh(source, grid, {budget, settings.feature_angle, settings.relaxation_passes, job.adaptive}, stop);
+         const QuadRemeshSettings quad_settings{budget, settings.feature_angle, settings.relaxation_passes, job.adaptive};
+         auto quads = quadRemesh(source, grid, quad_settings, stop);
          if (stop.stopRequested())
          {
             return std::unexpected("Cancelled");
          }
          if (quads)
          {
-            return quads;
+            // Mending stays near the piece's own share, however many more quads it took to close: a mended piece must
+            // not starve the pieces after it.
+            const size_t share = std::max(settings.target_triangles, quads->runtimeTriangles());
+            auto mended = mendThinParts(source, grid, *quads, quad_settings, share, stop);
+            const size_t more = std::max(share, std::min({ceiling, most_for_thin * settings.target_triangles, most_for_small}));
+            if (mended.missing && (more > share))
+            {
+               mended = mendThinParts(source, grid, *quads, quad_settings, more, stop);  // a separate part is gone (one strut of two)
+            }
+            if (stop.stopRequested())
+            {
+               return std::unexpected("Cancelled");
+            }
+            if (mended.lost && fallback && (fallback->runtimeTriangles() <= more) && keepsForm(source, *fallback))
+            {
+               return *fallback;
+            }
+            if (mended.lost)
+            {
+               addNote(result, "Parts much thinner than the quads were left out or simplified; a bigger budget keeps more of them.");
+            }
+            if (mended.mesh.faces.empty())
+            {
+               return quads;
+            }
+            return std::move(mended.mesh);
          }
          error = quads.error();
          if (fallback && (fallback->runtimeTriangles() <= ceiling))
