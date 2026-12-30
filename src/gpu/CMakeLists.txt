@@ -39,12 +39,12 @@ add_library(
     programbinarycache.cpp
     programbuild.cpp
     programbuild.h
+    recipetopology.cpp
+    recipetopology.h
     refinementmask.cpp
     refinementmask.h
     rendercost.cpp
     rendercost.h
-    recipetopology.cpp
-    recipetopology.h
     retopologyrun.cpp
     retopologyrun.h
     scenebounds.cpp
