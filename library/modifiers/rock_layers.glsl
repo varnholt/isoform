@@ -4,7 +4,7 @@
 // @icon rock_layers
 // @param thickness float length 9 min=0.05 label="Thickness"
 // @param depth float scalar 0.35 min=0 max=2 label="Step depth"
-// @param broken float scalar 0.8 min=0 max=3 label="Broken blocks"
+// @param broken float scalar 0.6 min=0 max=3 label="Broken blocks"
 // @param block_size float scalar 2.5 min=0.5 max=20 label="Block size"
 // @param unevenness float scalar 0.5 min=0 max=1 label="Unevenness"
 // @param wear float scalar 0.25 min=0 max=1 label="Worn edges"
@@ -63,7 +63,7 @@ float rockLayersBlocks(vec2 q, float block, float outside, float deepest, float 
 float carve(float d, vec3 p, inout float steepness)
 {
    // joints between layers close this far below the surface, so nothing shines through
-   const float joint_depth = 0.25;
+   const float joint_depth = 0.12;
    if (d > (0.5 * depth + 0.7 * broken + 0.1 + joint_depth) * thickness)
    {
       return d;
