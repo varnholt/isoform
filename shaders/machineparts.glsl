@@ -188,6 +188,8 @@ float machinePanel(vec2 q, vec2 half_size, float corner, float style)
 }
 
 // a pocket from z = 0 down to -depth that opens by the bevel towards the surface; side is the distance to its outline
+// the cut ends at `above`: closer to the surface than about a third of the depth, that end darkens the floor, because
+// light rays leaving the pocket pass close to it
 float machinePocket(float side, float z, float depth, float bevel, float above)
 {
    float level = max(z - above, -depth - z);
