@@ -211,6 +211,9 @@ private:
    /// \brief stores a text for exported code, as few values as it takes, and returns the number that starts it.
    std::string bakedText(const std::vector<outlinecurve::Piece>& pieces);
 
+   /// \brief stores one closed loop of a letter and returns where it starts; a letter that is there already is used again.
+   std::uint32_t bakedLoop(const std::vector<glm::uvec2>& values);
+
    /// \brief returns the stored texts and the function that measures them.
    std::string bakedTextCode() const;
 
