@@ -26,6 +26,10 @@ constexpr int group_size = 64;  // matches local_size in shaders/surfacebake.gls
 constexpr std::size_t max_points_per_dispatch = std::size_t{32} * 1024;
 constexpr int projection_steps = 4;
 constexpr float normal_step_mm = 0.01f;
+// loop ends of shaders/surfacebake.glsl
+constexpr int gradient_samples = 5;
+constexpr int occlusion_samples = 60;
+constexpr int curvature_samples = 7;
 }  // namespace
 
 struct SurfaceSampler::Impl
@@ -163,6 +167,10 @@ bool SurfaceSampler::run(
 
    const auto id = _impl->program.id();
    glProgramUniform1i(id, _impl->program.uniformLocation("u_steps"), projection_steps);
+   glProgramUniform1i(id, _impl->program.uniformLocation("u_gradient_samples"), gradient_samples);
+   glProgramUniform1i(
+      id, _impl->program.uniformLocation("u_around_samples"), coordinates ? occlusion_samples : occlusion_samples + curvature_samples
+   );
    glProgramUniform1f(id, _impl->program.uniformLocation("u_normal_step"), normal_step_mm);
    glProgramUniform1f(id, _impl->program.uniformLocation("u_ao_distance"), occlusion_distance);
    glProgramUniform1f(id, _impl->program.uniformLocation("u_curvature_step"), curvature_step);
