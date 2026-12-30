@@ -139,6 +139,8 @@
 
 ### Fixes
 
+- Surface Noise no longer leaves a black ring where a smooth blend meets a noisy surface, and very rough noise keeps its
+  sharp outline in path traced pictures. Its distances are closer to the real ones; the shape itself is unchanged.
 - Groups with many detailed parts export as a textured game asset again: the
   program that bakes the maps could grow past the graphics driver's size limit
   ("too many instructions"). Scenes with many separate objects reach the same
