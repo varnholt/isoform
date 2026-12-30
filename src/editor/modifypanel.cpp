@@ -739,7 +739,8 @@ void ModifyPanel::drawMaterial(EditorContext& context, SceneObject& object)
 {
    widgets::sectionHeading("Material");
    std::vector<MaterialLayer>& layers = object.material;
-   const auto materials = context.library.ofKind(NodeKind::Material);
+   auto materials = context.library.ofKind(NodeKind::Material);
+   std::erase_if(materials, [](const NodeType* material) { return material->hidden; });
    if (_layer_index >= static_cast<int>(layers.size()))
    {
       _layer_index = static_cast<int>(layers.size()) - 1;

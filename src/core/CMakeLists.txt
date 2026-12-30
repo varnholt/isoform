@@ -136,6 +136,10 @@ add_library(
     weldpieces.cpp
     weldpieces.h
     mesh.h
+    nodeedit.cpp
+    nodeedit.h
+    nodefile.cpp
+    nodefile.h
     nodelibrary.cpp
     nodelibrary.h
     nodetype.cpp

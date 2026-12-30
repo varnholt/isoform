@@ -7,6 +7,8 @@
 
 #include "editor/systemtheme.h"
 
+extern const unsigned char codeFontFile[];
+extern const std::size_t codeFontFile_size;
 extern const unsigned char interRegularFont[];
 extern const std::size_t interRegularFont_size;
 extern const unsigned char interSemiBoldFont[];
@@ -22,6 +24,7 @@ float draw_scale = 1.0f;
 bool fonts_loaded = false;
 ImFont* bold_font = nullptr;
 ImFont* title_font = nullptr;
+ImFont* code_font = nullptr;
 
 // how often a theme that follows the system asks for the system's preference again
 constexpr auto system_check_interval = std::chrono::seconds(2);
@@ -150,6 +153,7 @@ bool wantsLight(ThemeMode mode)
 constexpr float icon_baseline_shift = 0.5f;
 // Icons get a fixed advance so icon buttons and outliner columns line up.
 constexpr float icon_advance_factor = 1.25f;
+constexpr float code_font_size = 14.0f;
 constexpr float fallback_font_size = 13.0f;
 
 ImFont* addTextFont(const unsigned char* data, std::size_t size, float pixels)
@@ -185,7 +189,8 @@ void loadFonts()
    ImFont* regular = addTextFont(interRegularFont, interRegularFont_size, font_size * draw_scale);
    bold_font = addTextFont(interSemiBoldFont, interSemiBoldFont_size, font_size * draw_scale);
    title_font = addTextFont(interSemiBoldFont, interSemiBoldFont_size, title_font_size * draw_scale);
-   if ((regular == nullptr) || (bold_font == nullptr) || (title_font == nullptr))
+   code_font = addTextFont(codeFontFile, codeFontFile_size, code_font_size * draw_scale);
+   if ((regular == nullptr) || (bold_font == nullptr) || (title_font == nullptr) || (code_font == nullptr))
    {
       // ImGui's own font is better than starting without text.
       io.Fonts->Clear();
@@ -194,6 +199,7 @@ void loadFonts()
       regular = io.Fonts->AddFontDefault(&fallback);
       bold_font = regular;
       title_font = regular;
+      code_font = regular;
    }
    io.FontDefault = regular;
 }
@@ -359,6 +365,11 @@ ImVec4 accentColor(AccentColor accent)
 ImFont* boldFont()
 {
    return bold_font;
+}
+
+ImFont* codeFont()
+{
+   return code_font;
 }
 
 ImFont* titleFont()

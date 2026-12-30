@@ -27,6 +27,7 @@ private:
 
    PartPreview _preview;
    bool _initialized = false;
+   int _library_revision = -1;
    std::string _search;
    std::string _group;             //!< a part group, one of the two lists below, or empty for all
    std::set<std::string> _failed;  //!< parts whose picture could not be drawn, so they are not retried every frame

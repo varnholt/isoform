@@ -14,6 +14,15 @@
 #include "gpu/cellsamplercache.h"
 #include "gpu/viewportrenderer.h"
 
+/// \brief how the user turned a picture, starting from the view it is drawn in.
+struct PreviewTurn
+{
+   float yaw = 0.0f;    //!< radians, around the vertical
+   float pitch = 0.0f;  //!< radians, upwards
+   float zoom = 1.0f;   //!< above 1 is closer
+   bool operator==(const PreviewTurn&) const = default;
+};
+
 /// \brief a small picture of every ready-made part, drawn once by the viewport's renderer and kept on disk.
 ///
 /// The camera is placed by measuring the part's distance field, so any part fills its picture, also the user's own.
@@ -44,6 +53,13 @@ public:
    /// \brief returns the picture of a part, or 0 when there is none yet.
    unsigned int texture(const std::string& part_id) const;
 
+   /// \brief draws the part of the last picture again, seen from another side.
+   /// \return the texture, or 0 when nothing was drawn yet
+   unsigned int turn(const std::string& part_id, const PreviewTurn& turn);
+
+   /// \brief returns the compiler log when the last poll() returned 0 because the part's code does not compile.
+   const std::string& error() const;
+
    /// \brief returns how many pictures were drawn, not counting those read from disk.
    int drawnCount() const;
 
@@ -66,7 +82,19 @@ private:
    std::map<std::string, unsigned int> _textures;
    std::string _pending;
    std::filesystem::path _pending_file;
-   ViewportCamera _camera;
+   /// where a picture is seen from
+   struct View
+   {
+      glm::vec3 centre{0.0f};
+      glm::vec3 direction{0.0f, -1.0f, 0.0f};  //!< from the centre to the camera, unit length
+      float distance = 0.0f;
+   };
+   static View frame(const Bounds& box, const glm::vec3& direction, float room);
+   static ViewportCamera camera(const View& view, const PreviewTurn& turn);
+
+   View _view;
+   std::optional<View> _drawn_view;  //!< of the scene the renderer holds
+   std::string _error;
    Step _step = Step::Draw;
    Scene _scene;
    int _object_id = 0;

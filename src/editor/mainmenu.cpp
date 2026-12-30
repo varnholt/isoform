@@ -181,6 +181,8 @@ void MainMenu::createMenu(EditorContext& context)
    {
       scenecommands::createGroup(context.document, context.library);
    }
+   ImGui::Separator();
+   commandMenuItem(context, Command::ShowCreator);
    ImGui::EndMenu();
 }
 

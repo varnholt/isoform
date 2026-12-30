@@ -2,6 +2,7 @@
 #define NODELIBRARY_H
 
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -15,6 +16,12 @@
 class NodeLibrary
 {
 public:
+   /// \brief returns the folder nodes of a kind live in, e.g. "primitives".
+   static std::string_view folderOf(NodeKind kind);
+
+   /// \brief returns the kind of the nodes in a folder of this name, if it is one of them.
+   static std::optional<NodeKind> kindOfFolder(std::string_view folder);
+
    /// \brief adds or replaces a node type.
    void add(NodeType type);
 
@@ -38,8 +45,12 @@ public:
    /// \brief returns the blend styles available for a mode, sharp first.
    std::vector<const NodeType*> operationsFor(BooleanMode mode) const;
 
+   /// \brief returns a number that changes whenever a node is added or replaced, so kept pictures know they are old.
+   int revision() const;
+
 private:
    std::vector<NodeType> _types;
+   int _revision = 0;
 };
 
 #endif  // NODELIBRARY_H

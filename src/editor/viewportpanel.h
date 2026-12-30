@@ -134,6 +134,7 @@ private:
    ReferenceImages _references;
    std::array<OrbitCamera, 4> _cameras;
    int _active = 0;
+   bool _visible = true;  //!< false behind another tab, where nothing is drawn and so nothing finishes
    int _view = 0;
    bool _frame_all = false;
    bool _scene_shows_cost = false;           //!< the scene code in use counts its work for the render cost heat map

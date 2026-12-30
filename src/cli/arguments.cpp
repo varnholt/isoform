@@ -144,7 +144,10 @@ const char* const usage_text = R"(usage:
   isoform_cli nodes [--json]
   isoform_cli plugins [--plugins <folder>] [--json]
     Lists the compiled plugins (default: the plugins folder next to the program) and the export formats they add.
-  isoform_cli validate <scene> [--json]
+  isoform_cli validate <scene|node.glsl> [--json]
+    Checks a scene, or a node file of your own: its header lines, its functions and whether its GLSL compiles. The
+    folder the file is in (primitives, materials, ...) tells its kind. Every command also reads the nodes folder next
+    to the program, as the editor does.
   isoform_cli key <scene> --out <scene> [--part <id> --target <value> --key <time>:<value> [--key ...]]
       [--interpolation linear|smooth|step] [--clear] [--duration <s>] [--loop on|off] [--json]
     Sets animation keys. Targets: position, rotation, scale, shape.<parameter>, operation.<parameter>,

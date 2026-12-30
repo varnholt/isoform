@@ -42,4 +42,7 @@ int runRetopologyCommand(const Arguments& arguments, const NodeLibrary& library)
 /// \brief sdf-obj, profile-obj and revolve-obj: writes parts as OBJ with their materials; returns the exit code.
 int runPartsObj(const Arguments& arguments, const NodeLibrary& library);
 
+/// \brief checks a node file: its header, its functions and whether its GLSL compiles in a scene; returns the exit code.
+int runValidateNode(const Arguments& arguments, NodeLibrary library);
+
 #endif  // COMMANDS_H

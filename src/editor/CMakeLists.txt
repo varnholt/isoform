@@ -15,7 +15,21 @@ function(embed_font input symbol)
 endfunction()
 embed_font(${INTER_FONT_DIR}/Inter-Regular.ttf interRegularFont)
 embed_font(${INTER_FONT_DIR}/Inter-SemiBold.ttf interSemiBoldFont)
+embed_font(${CODE_FONT_DIR}/JetBrainsMono-Regular.ttf codeFontFile)
 embed_font(${ICON_FONT_DIR}/fa-solid-900.ttf iconSolidFont)
+
+# The code editor is written for ImGui 1.92 and later. This makes a copy that works with the version used here: it has no
+# font scale of its own (sizes follow the font, 15 pixels at 100 %) and tells the system less about where text is typed.
+file(READ ${texteditor_SOURCE_DIR}/TextEditor.cpp TEXT_EDITOR_CODE)
+string(REPLACE "style.FontScaleDpi" "ImGui::GetFontSize() / 15.0f" TEXT_EDITOR_CODE "${TEXT_EDITOR_CODE}")
+string(REPLACE "ImGui::GetStyle().FontScaleDpi" "ImGui::GetFontSize() / 15.0f" TEXT_EDITOR_CODE
+               "${TEXT_EDITOR_CODE}")
+string(REPLACE "context->PlatformImeData.WantTextInput = true;" "" TEXT_EDITOR_CODE
+               "${TEXT_EDITOR_CODE}")
+string(REPLACE "context->PlatformImeData.ViewportId = ImGui::GetCurrentWindow()->Viewport->ID;" ""
+               TEXT_EDITOR_CODE "${TEXT_EDITOR_CODE}")
+file(CONFIGURE OUTPUT ${PROJECT_BINARY_DIR}/texteditor/TextEditor.cpp CONTENT "@TEXT_EDITOR_CODE@"
+     @ONLY)
 
 # Dear ImGui with the GLFW and OpenGL 3 backends, plus ImGuizmo for the transform gizmo and the view
 # cube. ImGuizmo's own targets are not used, so it builds against this exact ImGui.
@@ -29,10 +43,11 @@ add_library(
     ${imgui_SOURCE_DIR}/backends/imgui_impl_glfw.cpp
     ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp
     ${imgui_SOURCE_DIR}/misc/cpp/imgui_stdlib.cpp
-    ${imguizmo_SOURCE_DIR}/src/ImGuizmo.cpp)
+    ${imguizmo_SOURCE_DIR}/src/ImGuizmo.cpp
+    ${PROJECT_BINARY_DIR}/texteditor/TextEditor.cpp)
 target_include_directories(
     imgui_lib PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends ${imgui_SOURCE_DIR}/misc/cpp
-                     ${imguizmo_SOURCE_DIR}/src ${ICON_FONT_HEADERS_DIR})
+                     ${imguizmo_SOURCE_DIR}/src ${texteditor_SOURCE_DIR} ${ICON_FONT_HEADERS_DIR})
 target_link_libraries(imgui_lib PUBLIC glfw OpenGL::GL)
 
 # Everything of the editor except main.cpp, as a library, so the module folders (asset, voxel,

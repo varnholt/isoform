@@ -1,5 +1,6 @@
 #include "gpu/materialpreview.h"
 
+#include <algorithm>
 #include <cmath>
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -12,6 +13,7 @@ namespace
 // The sphere primitive's default radius is 10 mm; the camera sees it from above the front, like a material ball.
 constexpr float camera_distance_mm = 48.0f;
 constexpr float field_of_view_degrees = 30.0f;
+constexpr float steepest_view = 1.5f;  // radians: straight up or down has no sideways direction
 constexpr float near_plane_mm = 1.0f;
 constexpr float far_plane_mm = 500.0f;
 const glm::vec3 view_direction{0.45f, -1.0f, 0.55f};
@@ -38,14 +40,14 @@ Scene makeBallScene(const NodeLibrary& library, const NodeType& material)
    return makeBallScene(library, {base});
 }
 
-ViewportCamera makeBallCamera(float yaw = 0, float pitch = 0)
+ViewportCamera makeBallCamera(float yaw = 0, float pitch = 0, float zoom = 1)
 {
    ViewportCamera camera;
    const auto direction = glm::normalize(view_direction);
    const float azimuth = std::atan2(direction.y, direction.x) + yaw;
-   const float elevation = std::asin(direction.z) + pitch;
-   camera.position =
-      camera_distance_mm * glm::vec3(std::cos(elevation) * std::cos(azimuth), std::cos(elevation) * std::sin(azimuth), std::sin(elevation));
+   const float elevation = std::clamp(std::asin(direction.z) + pitch, -steepest_view, steepest_view);
+   camera.position = (camera_distance_mm / zoom) *
+                     glm::vec3(std::cos(elevation) * std::cos(azimuth), std::cos(elevation) * std::sin(azimuth), std::sin(elevation));
    camera.view = glm::lookAt(camera.position, glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, 1.0f));
    camera.projection = glm::perspective(glm::radians(field_of_view_degrees), 1.0f, near_plane_mm, far_plane_mm);
    return camera;
@@ -71,7 +73,7 @@ unsigned int MaterialPreview::render(const NodeLibrary& library, const std::stri
    {
       return 0;
    }
-   return drawBall(material_id, size);
+   return drawBall(material_id, size, makeBallCamera());
 }
 
 std::optional<unsigned int> MaterialPreview::pollPreview(const NodeLibrary& library, const std::string& material_id, int size)
@@ -82,9 +84,11 @@ std::optional<unsigned int> MaterialPreview::pollPreview(const NodeLibrary& libr
    }
    if (_pending != material_id)
    {
+      _error.clear();
       const auto* material = library.find(material_id);
       if (!material || !_renderer.requestScene(generateSceneCode(makeBallScene(library, *material), library, ParameterBinding::Live), true))
       {
+         _error = _renderer.compileError();
          return 0;
       }
       _pending = material_id;
@@ -97,16 +101,17 @@ std::optional<unsigned int> MaterialPreview::pollPreview(const NodeLibrary& libr
    _pending.clear();
    if (result && !*result)
    {
+      _error = _renderer.compileError();
       return 0;
    }
-   return drawBall(material_id, size);
+   return drawBall(material_id, size, makeBallCamera());
 }
 
-unsigned int MaterialPreview::drawBall(const std::string& material_id, int size)
+unsigned int MaterialPreview::drawBall(const std::string& material_id, int size, const ViewportCamera& camera)
 {
    ViewportSettings settings;
    settings.show_grid = false;
-   _renderer.render(size, size, makeBallCamera(), settings);
+   _renderer.render(size, size, camera, settings);
 
    GLuint& texture = _textures[material_id];
    if (texture == 0)
@@ -118,6 +123,16 @@ unsigned int MaterialPreview::drawBall(const std::string& material_id, int size)
    }
    glCopyImageSubData(_renderer.colorTexture(), GL_TEXTURE_2D, 0, 0, 0, 0, texture, GL_TEXTURE_2D, 0, 0, 0, 0, size, size, 1);
    return texture;
+}
+
+unsigned int MaterialPreview::turn(const std::string& material_id, int size, float yaw, float pitch, float zoom)
+{
+   return texture(material_id) == 0 ? 0 : drawBall(material_id, size, makeBallCamera(yaw, pitch, zoom));
+}
+
+const std::string& MaterialPreview::error() const
+{
+   return _error;
 }
 
 unsigned int MaterialPreview::texture(const std::string& material_id) const
