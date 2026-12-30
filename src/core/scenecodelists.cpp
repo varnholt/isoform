@@ -1,3 +1,5 @@
+#include "core/scenecodelists.h"
+
 #include "core/scenecodebuilder.h"
 
 #include "core/embeddedfiles.h"
@@ -246,15 +248,12 @@ std::uint32_t SceneCodeBuilder::bakedLoop(const std::vector<glm::uvec2>& values)
    return first;
 }
 
-std::string SceneCodeBuilder::pointList(const std::vector<glm::vec3>& points)
+std::size_t packPointList(std::vector<float>& target, const std::vector<glm::vec3>& points, bool live)
 {
    constexpr int pieces_per_point = 3;  // the biarc into each point and the arc of its rounded corner
    constexpr std::size_t values_per_piece = 9;
-   _uses_point_lists = true;
    const auto flat = outlinecurve::flatten(points);
    const auto count = static_cast<int>(flat.size());
-   const auto live = (_binding == ParameterBinding::Live);
-   auto& target = live ? _parameters : _baked_points;
    const auto first = target.size();
    const int capacity = !live ? count : (outlinecurve::hasHandles(points) ? max_list_points * outlinecurve::bezier_steps : max_list_points);
    const auto pieces_start = first + 2 + 3 * static_cast<std::size_t>(capacity);
@@ -280,10 +279,10 @@ std::string SceneCodeBuilder::pointList(const std::vector<glm::vec3>& points)
    target.resize(grid_start, 0.0f);
    const auto entry_capacity = outlinecurve::hasHandles(points) ? handle_grid_entries_factor * grid_entries : grid_entries;
    pieceGrid(target, live ? outlinecurve::pieceGrid(pieces, grid_cells) : outlinecurve::PieceGrid{}, live, entry_capacity);
-   return live ? slotIndex(first) : std::to_string(first);
+   return first;
 }
 
-std::string SceneCodeBuilder::textPieces(const NodeType& type, const NodeInstance& instance)
+std::vector<outlinecurve::Piece> textPieces(const NodeType& type, const NodeInstance& instance)
 {
    // the shader only reads the finished pieces, so what shapes the layout is applied here
    const auto valueOf = [&](const char* name)
@@ -294,25 +293,19 @@ std::string SceneCodeBuilder::textPieces(const NodeType& type, const NodeInstanc
    const auto choice = [&](const char* name) { return std::clamp(static_cast<int>(std::lround(valueOf(name))), 0, 2); };
    if (type.parameterIndex("ring_radius") < 0)
    {
-      return textList(textoutline::pieces(instance.text, valueOf("spacing"), static_cast<textoutline::Alignment>(choice("align"))));
+      return textoutline::pieces(instance.text, valueOf("spacing"), static_cast<textoutline::Alignment>(choice("align")));
    }
    textoutline::Circle circle;
    circle.radius = valueOf("ring_radius") / std::max(valueOf("size"), 1e-3f);
    circle.start_degrees = valueOf("start_angle");
    circle.sweep_degrees = valueOf("sweep_angle");
    circle.facing = static_cast<textoutline::Facing>(choice("facing"));
-   return textList(textoutline::piecesRound(instance.text, valueOf("spacing"), circle));
+   return textoutline::piecesRound(instance.text, valueOf("spacing"), circle);
 }
 
-std::string SceneCodeBuilder::textList(const std::vector<outlinecurve::Piece>& pieces)
+std::size_t packTextList(std::vector<float>& target, const std::vector<outlinecurve::Piece>& pieces)
 {
    constexpr std::size_t values_per_piece = 9;
-   _uses_point_lists = true;
-   if (_binding == ParameterBinding::Baked)
-   {
-      return bakedText(pieces);
-   }
-   auto& target = _parameters;
    const auto first = target.size();
    const auto pieces_start = first + 2;
    target.push_back(0.0f);  // no points
@@ -332,16 +325,15 @@ std::string SceneCodeBuilder::textList(const std::vector<outlinecurve::Piece>& p
    target.resize(grid_start, 0.0f);
    const auto grid = outlinecurve::pieceGrid(pieces, text_grid_cells);
    pieceGrid(target, grid, true, roundUp(grid.entries.size(), text_entry_room), text_grid_cells);
-   return slotIndex(first);
+   return first;
 }
 
-void SceneCodeBuilder::pieceGrid(
-   std::vector<float>& target,
-   const outlinecurve::PieceGrid& grid,
-   bool live,
-   std::size_t entry_capacity,
-   int max_cells
-)
+std::size_t ballListStride(BallListLayout layout)
+{
+   return values_per_link + ((layout == BallListLayout::WithSurfaces) ? static_cast<std::size_t>(skeleton::values_per_surface_link) : 0);
+}
+
+void pieceGrid(std::vector<float>& target, const outlinecurve::PieceGrid& grid, bool live, std::size_t entry_capacity, int max_cells)
 {
    constexpr std::size_t values_per_cell = 5;
    const auto start = target.size();
@@ -377,31 +369,14 @@ void SceneCodeBuilder::pieceGrid(
    }
 }
 
-std::string SceneCodeBuilder::groundList(const HeightGrid& ground)
+std::size_t packBallList(std::vector<float>& target, const std::vector<SkeletonBall>& balls, BallListLayout layout, bool live)
 {
-   const auto live = (_binding == ParameterBinding::Live);
-   auto& target = live ? _parameters : _baked_points;
-   const auto first = target.size();
-   const auto values = ground.shaderValues();
-   target.insert(target.end(), values.begin(), values.end());
-   return live ? slotIndex(first) : std::to_string(first);
-}
-
-std::string SceneCodeBuilder::ballList(const std::vector<SkeletonBall>& balls, int object_id, BallListLayout layout)
-{
-   _uses_ball_lists = true;
-   const auto live = (_binding == ParameterBinding::Live);
-   auto& target = live ? _parameters : _baked_points;
    const auto first = target.size();
    const auto posed = skeleton::posed(balls);
    const auto links = skeleton::links(posed);
    const auto with_surfaces = (layout == BallListLayout::WithSurfaces);
    const auto surfaces = with_surfaces ? skeleton::surfaceLinks(posed) : std::vector<skeleton::SurfaceLink>{};
-   const auto stride = values_per_link + (with_surfaces ? static_cast<std::size_t>(skeleton::values_per_surface_link) : 0);
-   if (!live)
-   {
-      animatePose(balls, object_id, first, stride);
-   }
+   const auto stride = ballListStride(layout);
    target.push_back(static_cast<float>(links.size()));
    for (std::size_t i = 0; i < links.size(); ++i)
    {
@@ -450,6 +425,43 @@ std::string SceneCodeBuilder::ballList(const std::vector<SkeletonBall>& balls, i
    {
       target.resize(first + 1 + stride * static_cast<std::size_t>(max_skeleton_balls), 0.0f);
    }
+   return first;
+}
+
+std::string SceneCodeBuilder::pointList(const std::vector<glm::vec3>& points)
+{
+   _uses_point_lists = true;
+   const auto live = (_binding == ParameterBinding::Live);
+   const auto first = packPointList(live ? _parameters : _baked_points, points, live);
+   return live ? slotIndex(first) : std::to_string(first);
+}
+
+std::string SceneCodeBuilder::textList(const std::vector<outlinecurve::Piece>& pieces)
+{
+   _uses_point_lists = true;
+   return (_binding == ParameterBinding::Live) ? slotIndex(packTextList(_parameters, pieces)) : bakedText(pieces);
+}
+
+std::string SceneCodeBuilder::groundList(const HeightGrid& ground)
+{
+   const auto live = (_binding == ParameterBinding::Live);
+   auto& target = live ? _parameters : _baked_points;
+   const auto first = target.size();
+   const auto values = ground.shaderValues();
+   target.insert(target.end(), values.begin(), values.end());
+   return live ? slotIndex(first) : std::to_string(first);
+}
+
+std::string SceneCodeBuilder::ballList(const std::vector<SkeletonBall>& balls, int object_id, BallListLayout layout)
+{
+   _uses_ball_lists = true;
+   const auto live = (_binding == ParameterBinding::Live);
+   auto& target = live ? _parameters : _baked_points;
+   if (!live)
+   {
+      animatePose(balls, object_id, target.size(), ballListStride(layout));
+   }
+   const auto first = packBallList(target, balls, layout, live);
    return live ? slotIndex(first) : std::to_string(first);
 }
 

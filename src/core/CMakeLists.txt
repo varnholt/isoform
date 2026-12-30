@@ -120,6 +120,8 @@ add_library(
     partsearch.cpp
     partsearch.h
     extrudemesh.h
+    primitivemesh.cpp
+    primitivemesh.h
     revolvemesh.cpp
     revolvemesh.h
     surfacenets.cpp
@@ -146,10 +148,18 @@ add_library(
     fieldremesh.h
     plateremesh.cpp
     plateremesh.h
+    thinparts.cpp
+    thinparts.h
     turnedbody.cpp
     turnedbody.h
     quadremesh.cpp
     quadremesh.h
+    deformmesh.cpp
+    deformmesh.h
+    refinemesh.cpp
+    refinemesh.h
+    solidfield.cpp
+    solidfield.h
     weldpieces.cpp
     weldpieces.h
     mesh.h

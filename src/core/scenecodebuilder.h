@@ -207,7 +207,7 @@ private:
    std::string pointList(const std::vector<glm::vec3>& points);
 
    /// \brief returns the number that starts a text's list: the same layout as a point list (pointList) without points,
-   /// holding the pieces of its letters 1 high (see textPieces); the shader scales them. Live mode rounds the room
+   /// holding the pieces of its letters 1 high (scenecode::textPieces); the shader scales them. Live mode rounds the room
    /// for pieces and grid entries up, so most edits of the text and its spacing only change values.
    std::string textList(const std::vector<outlinecurve::Piece>& pieces);
 
@@ -223,22 +223,6 @@ private:
 
    /// \brief returns the stored texts and the function that measures them.
    std::string bakedTextCode() const;
-
-   /// \brief returns the list (textList) of a node's text, laid out by its values: in lines, or round a circle for a node
-   /// with a ring_radius.
-   std::string textPieces(const NodeType& type, const NodeInstance& instance);
-
-   /// \brief appends a point list's grid of pieces (outlinecurve::pieceGrid): origin, cells per mm, columns and rows,
-   /// per cell where its piece indices start, how many (-1: every piece) and its anchor (x, y, 1 inside or -1 outside),
-   /// then the indices. Live mode keeps room for grid_cells squared cells and entry_capacity indices; a grid that does
-   /// not fit is left out, as in Baked mode, where exports stay small: then every evaluation reads every piece.
-   static void pieceGrid(
-      std::vector<float>& target,
-      const outlinecurve::PieceGrid& grid,
-      bool live,
-      std::size_t entry_capacity,
-      int max_cells = grid_cells
-   );
 
    /// \brief returns the number that starts a measured ground (HeightGrid::shaderValues).
    std::string groundList(const HeightGrid& ground);

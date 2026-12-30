@@ -167,7 +167,16 @@ public:
         notify(); 
     }
 
-    void shutdown() { mRunning = false; notify(); mThread.join(); }
+    // The flags the worker waits for change under its lock (here and in optimizeOrientations / optimizePositions):
+    // otherwise the wake-up can fall between its check and its wait, and both threads wait forever.
+    void shutdown() {
+        {
+            std::lock_guard<ordered_lock> lock(mRes.mutex());
+            mRunning = false;
+        }
+        notify();
+        mThread.join();
+    }
 
     bool active() { return mOptimizePositions | mOptimizeOrientations; }
     inline void notify() { mCond.notify_all(); }

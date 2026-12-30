@@ -1,0 +1,11 @@
+# library nodes without a C++ version: objects that use one are measured on the GPU only
+# cuts the shader combines over several modifiers (carve and cutShare)
+broken_faces
+limit_area
+rock_cracks
+rock_layers
+weathered_pits
+# copies placed by the shader (copyCount, copyPlace)
+scatter_field
+# ground raised around whole objects (shaders/heapedground.glsl)
+union_heap

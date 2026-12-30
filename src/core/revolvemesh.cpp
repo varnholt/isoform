@@ -15,6 +15,7 @@
 #include "core/fastenermesh.h"
 #include "core/machinemesh.h"
 #include "core/outlinecurve.h"
+#include "core/primitivemesh.h"
 
 namespace
 {
@@ -344,6 +345,16 @@ std::expected<std::vector<Point>, std::string> profile(const SceneObject& o)
       if (a > 0 && b > 0 && h > 0)
       {
          return std::vector<Point>{{0, 0}, {a, 0}, {b, h}, {0, h}};
+      }
+      // A pointed cone gets a ring halfway up the slope; the grid closing its point lies on the slope, so the tip
+      // needs no pole.
+      if ((a > 0) && (b == 0) && (h > 0))
+      {
+         return std::vector<Point>{{0, 0}, {a, 0}, {a / 2, h / 2}, {0, h}};
+      }
+      if ((a == 0) && (b > 0) && (h > 0))
+      {
+         return std::vector<Point>{{0, 0}, {b / 2, h / 2}, {b, h}, {0, h}};
       }
    }
    if (shape.type_id == "cylinder" && o.modifiers.empty() && shape.values.size() >= 2)
@@ -1239,6 +1250,10 @@ std::expected<PolygonMesh, std::string> profileMesh(const SceneObject& part, int
    {
       return std::move(*machine_part);
    }
+   if (auto exact = primitiveMesh(part, segments))
+   {
+      return std::move(*exact);
+   }
    const auto& values = part.shape.values;
    const auto& type = part.shape.type_id;
    if (part.modifiers.empty())
@@ -1290,6 +1305,28 @@ std::expected<PolygonMesh, std::string> profileMesh(const SceneObject& part, int
                }
             }
             return result;
+         }
+         // A disc with rounded caps is chamfer_cyl.glsl: the extrusion rounds its rims by the cap rounding.
+         if ((type == "circle") && !values.empty() && (args[1].x > 0))
+         {
+            SceneObject cylinder;
+            cylinder.shape.type_id = "chamfer_cyl";
+            cylinder.shape.values = {values[0], args[0], {std::min(args[1].x, h / 2), 0, 0}};
+            auto result = revolveMesh(cylinder, segments);
+            if (result)
+            {
+               for (auto& p : result->positions)
+               {
+                  p.z += z;
+               }
+            }
+            return result;
+         }
+         // A slot is a rectangle rounded by half its width (library/profiles/slot.glsl).
+         if ((type == "slot") && (values.size() >= 2) && (values[0].x > values[1].x) && (args[1].x < values[1].x / 2) &&
+             (args[1].x < h / 2))
+         {
+            return roundedPanel({values[0].x, values[1].x}, values[1].x / 2, z, z + h, args[1].x, segments <= 8);
          }
       }
       return extrudeMesh(part);

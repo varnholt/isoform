@@ -409,6 +409,8 @@ def export(cli, name, out, budget=None, pieces=False):
         "export_seconds": seconds,
         "fell_back": "Reduced the sampled surface" in report.get("note", ""),
         "runtime_triangles": report["runtime_triangles"],
+        # share of the surface built from the scene recipe (exact meshes joined), when the export reports it
+        "recipe_share": report.get("recipe_share"),
     }
 
 
@@ -820,6 +822,7 @@ BETTER = {
     "subdiv2_distance_max": "lower",
     "subdiv2_flipped_share": "lower",
     "export_seconds": "lower",
+    "recipe_share": "higher",
 }
 
 
@@ -909,6 +912,7 @@ TABLE_COLUMNS = [
     ("Sub2 max mm", "subdiv2_distance_max", "{:.2f}"),
     ("Sub2 flipped %", "subdiv2_flipped_share", "{:.1%}"),
     ("Export s", "export_seconds", "{:.1f}"),
+    ("Recipe %", "recipe_share", "{:.0%}"),
 ]
 
 

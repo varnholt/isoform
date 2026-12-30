@@ -119,6 +119,7 @@ endif()
 add_subdirectory(external/instant-meshes)
 add_subdirectory(src/core)
 add_subdirectory(src/gpu)
+add_subdirectory(src/cpusdf)
 # Optional modules, built when their folder is there; the editor links them when the targets exist.
 # The browser cannot load compiled plugins or start the command line tool.
 set(MODULES asset voxel plugins)
