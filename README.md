@@ -29,7 +29,7 @@ Also as a [sharper video](docs/images/demo.mp4). Every frame comes from the scen
 
 [![A steel wristwatch with a blue dial, an opening on the running gear train and a steel bracelet](docs/images/showcase_wristwatch.jpg)](examples/wristwatch.isoform)
 
-**Wristwatch** (`examples/wristwatch.isoform`): 58 named objects, all made with the ordinary tools, so you can
+**Wristwatch** (`examples/wristwatch.isoform`): 60 named objects, all made with the ordinary tools, so you can
 change any of them into your own watch. The hands show the time; the minute and seconds hands sit on the running
 gear train you see through the dial.
 It is path traced and carries its own camera and lights:
