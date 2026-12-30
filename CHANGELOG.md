@@ -64,6 +64,8 @@
   plane), and Spring, which Compression Spring replaces. Scenes that use them open as before.
 - Cuts and raised details for hard surface modeling, in the Library's Panels group: Panel Recess (pockets, slots, notches and
   stepped cuts), Panel Seam (a groove along a panel's outline) and Raised Panel, with rounded or angled corners and a bevel.
+- Outline Recess and Outline Seam in the parts library: the same cuts along an outline you draw with Edit points. Agents
+  set it with `add-part --set "points=x,y,rounding;..."`.
   The cuts work on the selected object, as the matching holes do.
 - Matching holes: clearance, counterbore, countersunk, tapped, insert
   and slotted hole, sized after ISO 273 and DIN 974 so the screws of the

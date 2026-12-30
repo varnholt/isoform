@@ -64,7 +64,8 @@ const char* const usage_text = R"(usage:
     such as M6. Without words it lists them all.
   isoform_cli add-part [<scene>] --type <part> --out <scene> [--set <parameter>=<value> ...] [--at x,y,z]
       [--rotation x,y,z] [--name <name>] [--after <id>] [--on <id>] [--json]
-    Adds a ready-made part. A value is a number, on, off or a choice, e.g. --set size=M6 --set shaft_length=16. Screws
+    Adds a ready-made part. A value is a number, on, off or a choice, e.g. --set size=M6 --set shaft_length=16. Outline
+    cuts take --set "points=x,y[,rounding];..." with rounding -1 smooth, 0 or left out sharp, r > 0 rounded. Screws
     have their pivot where the head seats and point down. Holes
     cut every shape above them in the same group: --after <id> puts a part right after that object, so what follows
     stays whole. Patterns (knurls, holes, ribs, ...) are relief for a shape: --on <id> names it, and strength=<mm> sets
