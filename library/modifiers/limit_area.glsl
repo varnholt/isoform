@@ -25,7 +25,7 @@ float area(vec3 p, inout float steepness)
    vec3 q = abs(p - position) - half_size + radius;
    float away = length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0) - radius;
    float share = smoothstep(-0.5, 0.5, -away / edge);
-   share = (outside > 0.5) ? 1.0 - share : share;
+   share = (outside != 0) ? 1.0 - share : share;
    steepness += (abs(away) < 0.5 * edge) ? 1.5 / edge : 0.0;
    if ((coverage < 1.0) && (share > 0.0))
    {
