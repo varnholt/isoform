@@ -50,7 +50,8 @@ Object (every object needs a unique positive "id" and an "operation"):
   the X/Y/Z axis they run around). The shape does not change. The crochet material fills its layer's bump with
   crochet_stitches; for close-ups also add a pattern_displacement modifier with crochet_stitches (strength 1.5).
   To move the surface itself (relief on the outline, in exports), add the modifier {"type": "pattern_displacement",
-  "values": {"strength": 1.5, "detail": 1}, "pattern": {"type": "noise_relief", "values": {...}}}; strength in mm.
+  "values": {"strength": 1.5, "detail": 1}, "pattern": {"type": "noise_relief", "values": {...}}}; strength in mm. "covers": 1
+  moves only the side a flat or round pattern faces (0 all sides, 2 the opposite side), so a plate keeps its width.
 Group: {"id": 2, "kind": "group", "operation": {...}, "transform": {...}, "modifiers": [...], "children": [...]}
 Children combine top to bottom: the first is the base, later ones are added, subtracted or intersected.
 Rotation applies X, then Y, then Z. Primitives have their pivot at the centre of their base.
@@ -346,7 +347,8 @@ def add_part(
     shape above it in the same group, so add it right after the object to drill: after is the id of that object. scene_path: add to this scene; empty starts a new one.
     Patterns are relief for a shape: on is the id of that shape; settings takes the pattern's parameters and strength
     (mm outwards, negative cuts in; deeper than a plate goes through) and detail (as small as the pattern's edge width).
-    On cylinders they run round the axis (wrap: Top, Front, Side or Round). Without on they come on a sample shape.
+    On cylinders they run round the axis (wrap: Top, Front, Side or Round).
+    Only the side a pattern faces moves; covers (All sides, Facing side, Opposite side) changes that. Without on they come on a sample shape.
     Returns the new object's id and name (with on: the id of that shape).
     """
     arguments = ["add-part"] + ([scene_path] if scene_path else []) + ["--type", part, "--out", out_path]
@@ -675,6 +677,8 @@ def scatter_parts(
     hue_variation: float = 0.0,
     disorder: float = 0.85,
     ground_points: int = 33,
+    patches: float = 0.0,
+    patch_size: float = 100.0,
 ) -> dict:
     """Spreads copies of parts over the upper side of another part, each touching it: stones on sand, plants on a hill.
 
@@ -682,8 +686,9 @@ def scatter_parts(
     range of sizes as shares of the original. turn: random turn about the vertical, up to this many degrees; tilt: random
     lean. follow_slope lays copies along the slope (False keeps them upright). Ground steeper than max_slope degrees,
     places where other parts stand (avoid_others) and spacing mm between copies stay free. sink: mm a full-size copy
-    is pressed into the ground. The same seed gives the same arrangement. The copies are ordinary parts in a new group
-    of patches. Without out_path it changes the scene file. Returns the group id and how many copies fitted.
+    is pressed into the ground. patches (0 to 1) gathers the copies in loose patches about patch_size mm wide: 0 spreads
+    them evenly, 1 leaves the ground bare between the patches, as pebbles on a beach lie. The same seed gives the
+    same arrangement. The copies are ordinary parts in a new group of patches. Without out_path it changes the scene file. Returns the group id and how many copies fitted.
 
     as_field makes one field by formula instead (the Scatter Field modifier): thousands of copies draw fast and export
     small, but none can be moved on its own and spacing does not apply. Use it above a few hundred copies and for
@@ -707,6 +712,7 @@ def scatter_parts(
     arguments += ["--area-size", ",".join(str(value) for value in area_size)] if area_size else []
     arguments += ["--brightness-variation", str(brightness_variation), "--hue-variation", str(hue_variation)]
     arguments += ["--disorder", str(disorder), "--ground-points", str(ground_points)]
+    arguments += ["--patches", str(patches), "--patch-size", str(patch_size)]
     _, result = run_cli(*arguments)
     return result
 

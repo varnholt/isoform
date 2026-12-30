@@ -71,7 +71,20 @@ EntryNames entryNamesFor(NodeKind kind)
          return {"prim", {"sdf", "lamp", "lampArea", "coordinates"}};
       case NodeKind::Modifier:
          // the lift is renamed per object, since each one calls its own profile
-         return {"mod", {"warp", "adjust", "warp2d", "adjust2d", "near", "coordinates", "copyCount", "copyPlace", "copiesBeyond"}};
+         return {
+            "mod",
+            {"warp",
+             "adjust",
+             "warp2d",
+             "adjust2d",
+             "near",
+             "reliefShift",
+             "reliefJoin",
+             "coordinates",
+             "copyCount",
+             "copyPlace",
+             "copiesBeyond"}
+         };
       case NodeKind::Operation:
          return {"op", {"combine", "weight"}};
       case NodeKind::Profile:
@@ -192,6 +205,12 @@ std::string parameterList(const NodeType& type)
       declarations.push_back("int ground");
    }
    return joined(declarations);
+}
+
+// the statement that records the shape for its look, with @P@ for the point it was evaluated at
+std::string trackShapeStatement(const std::string& distance)
+{
+   return "   if (surface_tracking) trackShape(id, look, look_base, @P@, " + distance + ");\n";
 }
 }  // namespace
 
@@ -982,15 +1001,21 @@ bool SceneCodeBuilder::usesCopies() const
 std::string SceneCodeBuilder::copiesLoop(
    const std::vector<NodeCall>& calls,
    std::size_t at,
-   const std::string& point,
-   const std::function<std::string(const std::string&)>& evaluation
+   const std::string& evaluation,
+   const std::vector<GroupMember>& members,
+   bool distance_only
 ) const
 {
+   const std::string point = "@P@";
    const auto& copies = calls[at];
    const std::vector<NodeCall> below(calls.begin(), calls.begin() + static_cast<std::ptrdiff_t>(at));
    std::string body;
    const auto levels = warpChain(below, "warp", "vec3", "place.point", body, "q");
-   body += "   float c = 0.0;\n" + evaluation(levels[0]) + adjustChain(below, "adjust", levels, "c");
+   const auto is_shape = !evaluation.empty();
+   const auto original = is_shape ? ("   c = " + evaluation + ";\n") : pickedMember(members, "@P@");
+   const auto tracking = (is_shape && !distance_only) ? trackShapeStatement("c") : std::string();
+   const auto unmoved = "   float d = 0.0;\n   {\n   float c = 0.0;\n" + original + "   d = c;\n   }\n";
+   body += "   float c = 0.0;\n" + withPoint(original + tracking, levels[0]) + adjustChain(below, "adjust", levels, "c", unmoved);
    return "   float d = " + entryFunctionName(*copies.type, "copiesBeyond") + "(" + point + copies.arguments +
           ");\n"
           "   int first = surface_slot_count;\n"
@@ -1030,7 +1055,8 @@ std::string SceneCodeBuilder::adjustChain(
    const std::vector<NodeCall>& calls,
    const char* adjust,
    const std::vector<std::string>& levels,
-   const std::string& target
+   const std::string& target,
+   const std::string& unmoved
 ) const
 {
    std::string statements;
@@ -1041,8 +1067,11 @@ std::string SceneCodeBuilder::adjustChain(
       {
          // the pattern costs most, so it is only read where it can still move the surface
          const auto pattern = withPoint(calls[i].pattern, levels[i + 1]);
+         const auto one_sided = calls[i].type->moves_one_side && !unmoved.empty();
          statements += "   {\n      float height = 0.0;\n      if (" + entryFunctionName(*calls[i].type, "near") + "(" + target +
-                       calls[i].arguments + "))\n      {\n         height = clamp(" + pattern + ", 0.0, 1.0);\n      }\n      " + target +
+                       calls[i].arguments + "))\n      {\n" + (one_sided ? "         relief_facing = vec3(0.0);\n" : "") +
+                       "         height = clamp(" + pattern + ", 0.0, 1.0);\n" +
+                       (one_sided ? oneSidedRelief(calls, i, levels[i + 1], target, unmoved) : std::string()) + "      }\n      " + target +
                        " = " + entryFunctionName(*calls[i].type, adjust) + "(" + target + ", " + levels[i + 1] + ", height" +
                        calls[i].arguments + ");\n   }\n";
       }
@@ -1053,6 +1082,30 @@ std::string SceneCodeBuilder::adjustChain(
       }
    }
    return statements;
+}
+
+std::string SceneCodeBuilder::oneSidedRelief(
+   const std::vector<NodeCall>& calls,
+   std::size_t index,
+   const std::string& point,
+   const std::string& target,
+   const std::string& unmoved
+) const
+{
+   const auto& call = calls[index];
+   const std::vector<NodeCall> below(calls.begin(), calls.begin() + static_cast<std::ptrdiff_t>(index));
+   // the names hide those of the surrounding code; every modifier has its own prefix, so no point is set from itself
+   const auto prefix = "m" + std::to_string(index) + "_";
+   std::string again;
+   const auto levels = warpChain(below, "warp", "vec3", point + " + shift", again, prefix);
+   again += withPoint(unmoved, levels[0]) + adjustChain(below, "adjust", levels, "d", unmoved);
+   // the second reading must not count as another shape at this point
+   return "         vec3 shift = " + entryFunctionName(*call.type, "reliefShift") + "(height, relief_facing" + call.arguments +
+          ");\n         if (shift != vec3(0.0))\n         {\n            float moved;\n            bool tracking = surface_tracking;\n"
+          "            surface_tracking = false;\n            {\n" +
+          again + "            moved = d;\n            }\n            surface_tracking = tracking;\n            " + target + " = " +
+          entryFunctionName(*call.type, "reliefJoin") + "(" + target + ", moved" + call.arguments +
+          ");\n            height = 0.0;\n         }\n";
 }
 
 std::string SceneCodeBuilder::emitProfile(
@@ -1235,54 +1288,48 @@ std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object
    const std::vector<NodeCall> outer(has_copies ? repeats + 1 : calls.begin(), calls.end());
    const auto levels = warpChain(outer, "warp", "vec3", localPoint(object), points);
 
-   std::string body;
-   // the statements that set the variable to the object's distance at a point, without the modifiers above
-   const auto shapeStatements = [&](const std::string& distance, const std::string& at)
+   std::string evaluation;  // the shape's distance without modifiers, with @P@ for the point
+   if (is_shape)
    {
-      std::string evaluation;
       if (is_volume)
       {
          const VoxelVolume& volume = *object.volume;
-         evaluation = "sampledVolume(" + volume_name + ", " + at + ", " + vector3(volume.origin) + ", " + vector3(glm::vec3(volume.size)) +
-                      ", " + number(volume.cell_size) + ")";
+         evaluation = "sampledVolume(" + volume_name + ", @P@, " + vector3(volume.origin) + ", " + vector3(glm::vec3(volume.size)) + ", " +
+                      number(volume.cell_size) + ")";
       }
       else if (is_profile)
       {
-         evaluation = emitProfile(object, *shape_type, calls_2d, *lift, at);
+         evaluation = emitProfile(object, *shape_type, calls_2d, *lift, "@P@");
       }
       else
       {
          evaluation =
-            entryFunctionName(*shape_type, "sdf") + "(" + at + makeCall(*shape_type, object.shape, object.id, "shape").arguments + ")";
+            entryFunctionName(*shape_type, "sdf") + "(@P@" + makeCall(*shape_type, object.shape, object.id, "shape").arguments + ")";
       }
-      std::string statements = "   " + distance + " = " + evaluation + ";\n";
-      if (!distance_only)
-      {
-         statements +=
-            "   if (surface_tracking) trackShape(id, look, look_base, " + at + ", " + distance.substr(distance.rfind(' ') + 1) + ");\n";
-      }
-      return statements;
-   };
+   }
+   // the statements that put the distance below the modifiers into d; reading it again never counts as another shape
+   std::string unmoved;
+   std::string tracking;
    if (has_copies)
    {
-      body = copiesLoop(
-         calls, copies_at, levels[0], [&](const std::string& at) { return is_shape ? shapeStatements("c", at) : pickedMember(members, at); }
-      );
+      unmoved = copiesLoop(calls, copies_at, evaluation, members, distance_only);
    }
    else if (is_shape)
    {
-      body = shapeStatements("float d", levels[0]);
+      unmoved = "   float d = " + evaluation + ";\n";
+      tracking = distance_only ? std::string() : trackShapeStatement("d");
    }
    else
    {
-      body = _tables ? groupLoop(levels[0]) : groupBody(members, levels[0]);
+      unmoved = _tables ? groupLoop("@P@") : groupBody(members, "@P@");
    }
+   auto body = withPoint(unmoved + tracking, levels[0]);
    if (is_shape && costLive())
    {
       body.insert(0, costPartStart("id"));
    }
 
-   body += adjustChain(outer, "adjust", levels, "d");
+   body += adjustChain(outer, "adjust", levels, "d", unmoved);
    if (const auto factor = scaleFactor(object))
    {
       body += "   d *= " + *factor + ";\n";

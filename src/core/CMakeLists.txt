@@ -93,6 +93,8 @@ add_library(
     electricsmesh.h
     coolingmesh.cpp
     coolingmesh.h
+    propmesh.cpp
+    propmesh.h
     partvalues.h
     metricsizes.cpp
     metricsizes.h
@@ -190,6 +192,8 @@ add_library(
     scenecodelights.cpp
     scenecodelists.cpp
     scenecodelooks.cpp
+    scenepieces.cpp
+    scenepieces.h
     shadergenerator.cpp
     shadergenerator.h
     shadertoyexport.cpp

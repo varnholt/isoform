@@ -2,6 +2,7 @@
 // @name Hand Wheel
 // @category Pipes
 // @tags valve wheel, valve, crank, steering, spokes, tap, gate valve
+// @retired
 // @order 2840
 // @param diameter float length 80 min=5 max=1000 label="Diameter"
 // @param rim float length 9 min=0.5 max=100 label="Rim thickness"

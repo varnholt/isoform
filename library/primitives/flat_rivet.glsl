@@ -2,6 +2,7 @@
 // @name Flat Rivet
 // @category Fasteners
 // @tags countersunk, flush, steel, aircraft, sheet metal, DIN 661
+// @replaced_by dome_rivet
 // @order 2190
 // @param size float count 3 choices=2mm|2.5mm|3mm|4mm|5mm|6mm|8mm|10mm|12mm label="Diameter"
 // @param shaft_length float length 10 min=2 max=300 label="Length"

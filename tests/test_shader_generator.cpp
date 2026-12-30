@@ -358,6 +358,42 @@ TEST_CASE(shaderGeneratorCoversTheWholeLibrary)
    dumpForValidation("viewport_baked.frag", baked.code + "\n" + shading);
 }
 
+TEST_CASE(shaderGeneratorReadsTheShapeAgainForReliefOnOneSide)
+{
+   const auto library = embeddedLibrary();
+   const auto relief = [&](const char* pattern)
+   {
+      const auto& type = *library.find("pattern_displacement");
+      auto modifier = NodeInstance::fromType(type);
+      modifier.pattern = {NodeInstance::fromType(*library.find(pattern))};
+      modifier.values.at(static_cast<std::size_t>(type.parameterIndex("covers"))).x = 1.0f;
+      return modifier;
+   };
+   // two reliefs with a warp and a rounding below them, on a shape, a drawn profile and a group
+   const std::vector<NodeInstance> stack = {
+      NodeInstance::fromType(*library.find("twist")), relief("ribs"), NodeInstance::fromType(*library.find("shell")), relief("weave")
+   };
+   Scene scene;
+   scene.find(addShape(scene, library, "box", "union"))->modifiers = stack;
+   auto& profile = *scene.find(addShape(scene, library, "circle", "union"));
+   profile.modifiers = {NodeInstance::fromType(*library.find("extrude"))};
+   profile.modifiers.insert(profile.modifiers.end(), stack.begin(), stack.end());
+   auto group = scene.makeGroup("Group", *library.find("union"));
+   group.modifiers = stack;
+   const auto group_id = scene.insert(std::move(group), root_id, 2);
+   scene.insert(scene.makeShape(*library.find("sphere"), *library.find("union")), group_id, 0);
+
+   const auto shading = embeddedText("shaders/shading.glsl");
+   for (const auto binding : {ParameterBinding::Live, ParameterBinding::Baked})
+   {
+      const auto code = generateSceneCode(scene, library, binding);
+      CHECK(code.errors.empty());
+      CHECK(bracketsBalanced(code.code));
+      CHECK(!contains(code.code, "@P@"));
+      dumpForValidation((binding == ParameterBinding::Live) ? "one_sided_live.frag" : "one_sided_baked.frag", code.code + "\n" + shading);
+   }
+}
+
 TEST_CASE(shaderGeneratorGivesRowPatternsHowTheShapeIsBuilt)
 {
    const auto library = embeddedLibrary();

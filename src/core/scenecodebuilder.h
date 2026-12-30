@@ -223,13 +223,15 @@ private:
    /// \brief true when a modifier with copies is used, which shaders/copies.glsl and the records' tints are for.
    bool usesCopies() const;
 
-   /// \brief the statements that evaluate an object repeated by calls[at]: d over all copies near the point. evaluation
-   /// gives the statements that set c to one copy's distance at a point. levels are the points of the modifiers above.
+   /// \brief the statements that evaluate an object repeated by calls[at], with @P@ for the point below the modifiers
+   /// above it: d over all copies near the point.
+   /// \param evaluation a shape's distance with @P@ for the point; empty for a group, whose copies show its members
    std::string copiesLoop(
       const std::vector<NodeCall>& calls,
       std::size_t at,
-      const std::string& point,
-      const std::function<std::string(const std::string&)>& evaluation
+      const std::string& evaluation,
+      const std::vector<GroupMember>& members,
+      bool distance_only
    ) const;
 
    /// \brief the statements that set c to the distance of the one member a copy shows (place.pick).
@@ -446,11 +448,25 @@ private:
    std::vector<std::string> parentWarps(const SceneObject& object, const std::vector<NodeCall>& calls, std::string& statements);
 
    /// \brief returns the statements that let a modifier stack change the distance in variable target.
+   /// \param unmoved the statements that put the distance below the whole stack into d, with @P@ for the point; empty
+   /// where no modifier may read it again
    std::string adjustChain(
       const std::vector<NodeCall>& calls,
       const char* adjust,
       const std::vector<std::string>& levels,
-      const std::string& target
+      const std::string& target,
+      const std::string& unmoved = {}
+   ) const;
+
+   /// \brief returns the statements that move one side of a shape by the height of a pattern: they read the shape as it
+   /// is below modifier number index again, at a shifted point, and join it with the distance in target. Where the
+   /// pattern has no side they leave height as it is, and the modifier moves the whole surface.
+   std::string oneSidedRelief(
+      const std::vector<NodeCall>& calls,
+      std::size_t index,
+      const std::string& point,
+      const std::string& target,
+      const std::string& unmoved
    ) const;
 
    /// \brief emits a profile shape's 2D function (profile plus the 2D modifiers below the lift) and its lift.

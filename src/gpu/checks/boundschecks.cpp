@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "core/partobject.h"
 #include "core/scatter.h"
 #include "core/shadergenerator.h"
 #include "gpu/gl.h"
@@ -258,6 +259,59 @@ bool checkBoundsAroundGap(const CheckContext& context)
    const bool found = box && (box->max.x >= ring_radius_mm) && (box->min.x <= -ring_radius_mm);
    std::printf("bounds around a gap: ring found %s\n", found ? "yes" : "no");
    return found;
+}
+
+bool checkReliefSides(const CheckContext& context)
+{
+   constexpr float strength_mm = 2.0f;
+   constexpr float slack_mm = 0.4f;
+   const auto& library = context.library;
+   const auto& displacement = requireType(library, "pattern_displacement");
+   const auto measure = [&](float strength, bool on_group)
+   {
+      Scene scene;
+      const auto& add = requireType(library, "union");
+      auto plate = scene.makeShape(requireType(library, "chamfer_box"), add);
+      applyRelief(plate, requireType(library, "tread_plate"), library);
+      setValue(plate.modifiers.back(), displacement, "strength", glm::vec3(strength, 0.0f, 0.0f));
+      auto group = scene.makeGroup("Group", add);
+      if (on_group)
+      {
+         group.modifiers = std::move(plate.modifiers);
+         plate.modifiers.clear();
+      }
+      const auto group_id = scene.insert(std::move(group), 0, 0);
+      scene.insert(std::move(plate), group_id, 0);
+      SceneBounds bounds;
+      bounds.measureAll(scene, library);
+      return bounds.sceneBounds();
+   };
+   bool passed = true;
+   for (const bool on_group : {false, true})
+   {
+      const auto plain = measure(0.0f, on_group);
+      const auto raised = measure(strength_mm, on_group);
+      if (!plain || !raised)
+      {
+         return false;
+      }
+      const auto below = plain->min - raised->min;
+      const auto above = raised->max - plain->max;
+      std::printf(
+         "relief on a %s: grows %.2f %.2f %.2f below, %.2f %.2f %.2f above\n",
+         on_group ? "group" : "plate",
+         below.x,
+         below.y,
+         below.z,
+         above.x,
+         above.y,
+         above.z
+      );
+      // relief makes the measured box a little looser on every side, so the top is compared with the other sides
+      const auto [least, most] = std::minmax({below.x, below.y, below.z, above.x, above.y});
+      passed = passed && (most - least < slack_mm) && (most < 0.5f * strength_mm) && (std::abs(above.z - most - strength_mm) < slack_mm);
+   }
+   return passed;
 }
 
 bool checkBoundsAfterPose(const CheckContext& context)
