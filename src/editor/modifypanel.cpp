@@ -408,6 +408,7 @@ void ModifyPanel::drawStack(EditorContext& context, SceneObject& object)
 
       ImGui::SetCursorScreenPos(row_start);
       ImGui::PushStyleColor(ImGuiCol_Button, {0, 0, 0, 0});
+      float name_end = row_start.x;
       if (is_base)
       {
          ImGui::Dummy({row_height, row_height});
@@ -445,6 +446,7 @@ void ModifyPanel::drawStack(EditorContext& context, SceneObject& object)
          ImGui::AlignTextToFramePadding();
          ImGui::PushStyleColor(ImGuiCol_Text, modifier.enabled ? theme::colors().text : theme::colors().text_faint);
          ImGui::TextUnformatted((type != nullptr) ? type->name.c_str() : modifier.type_id.c_str());
+         name_end = ImGui::GetItemRectMax().x;
          ImGui::PopStyleColor();
          ImGui::SameLine(ImGui::GetContentRegionMax().x - row_height);
          ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().text_dim);
@@ -463,9 +465,12 @@ void ModifyPanel::drawStack(EditorContext& context, SceneObject& object)
          const float bottom = row_start.y + row_height;
          const float right = row_start.x + ImGui::GetContentRegionAvail().x;
          draw->AddLine({row_start.x, bottom}, {right, bottom}, theme::color(theme::colors().accent), theme::px(lift_line_thickness));
-         const char* label = "3D above / 2D below";
+         const float gap = ImGui::GetStyle().ItemSpacing.x;
+         const float room = right - row_height - 2.0f * gap - name_end;
+         const char* full_label = "3D above / 2D below";
+         const char* label = (ImGui::CalcTextSize(full_label).x <= room) ? full_label : "3D / 2D";
          const ImVec2 size = ImGui::CalcTextSize(label);
-         const ImVec2 at{right - size.x - row_height - ImGui::GetStyle().ItemSpacing.x, bottom - size.y};
+         const ImVec2 at{right - size.x - row_height - gap, bottom - size.y};
          draw->AddText(at, theme::color(theme::colors().accent), label);
       }
       ImGui::SetCursorScreenPos({row_start.x, row_start.y + row_height});
