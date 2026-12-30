@@ -6,6 +6,7 @@
 
 - Rock from any shape: Broken Faces, Rock Layers, Rock Cracks and Weathered Pits are modifiers that only take material
   away and can be stacked; one size sets each of them, from pebbles to cliffs. The Rock Bands mask colours the layers.
+- Insert Hole in the parts library: the hole for a threaded insert, sized to match it.
 - Extrude has a Bevel that cuts both rims at 45 degrees, as on machined parts.
 - Sky and sun for outdoor scenes: sun direction and height, brightness, haze and clouds, in the Modify panel while
   nothing is selected. The sky lights the live view and path traced pictures, with sharp sun shadows and real glints on
@@ -89,6 +90,10 @@
 
 ### Fixes
 
+- Groups with many detailed parts export as a textured game asset again: the
+  program that bakes the maps could grow past the graphics driver's size limit
+  ("too many instructions"). Scenes with many separate objects reach the same
+  limit much later when they are rendered.
 - High quality pictures are drawn in small tiles sized by how long they take,
   with short rests, so a long render no longer keeps the graphics card so busy
   that Windows may reset its driver.
