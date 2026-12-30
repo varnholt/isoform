@@ -584,7 +584,8 @@ std::string SceneCodeBuilder::lookStatements(
    }
    if (!layers.empty())
    {
-      code += "   if (abs(shape_d) < " + std::string(layer_reach_mm) + ")\n   {\n";
+      // a cut surface can lie deep inside the shape it was cut from
+      code += _carved ? std::string("   {\n") : ("   if (abs(shape_d) < " + std::string(layer_reach_mm) + ")\n   {\n");
       for (const auto& layer : layers)
       {
          if (has_bump)

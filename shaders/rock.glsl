@@ -94,12 +94,10 @@ vec2 rockFacets(vec3 p, float wear, float seed)
    return vec2(height, (1.0 - wear) * (bulge.x + bulge.y + bulge.z));
 }
 
-// the direction rock layers are stacked in: tilted from upright by tilt degrees, towards direction degrees round z
+// the direction rock layers are stacked in: tilted from upright by tilt, towards direction round z
 vec3 rockLayerAxis(float tilt, float direction)
 {
-   float t = radians(tilt);
-   float r = radians(direction);
-   return vec3(sin(t) * cos(r), sin(t) * sin(r), cos(t));
+   return vec3(sin(tilt) * cos(direction), sin(tilt) * sin(direction), cos(tilt));
 }
 
 // how high p lies in the stack, in layers; unevenness makes the layers wavy

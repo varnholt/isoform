@@ -1059,6 +1059,8 @@ std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object
       }
    }
 
+   const auto carved_above = _carved;
+   const auto carved = carved_above || std::ranges::any_of(modifiers, [](const auto& modifier) { return modifier.first->carves; });
    const auto is_volume = (object.kind == SceneObject::Kind::Volume);
    const auto is_shape = (object.kind == SceneObject::Kind::Shape) || is_volume;
    const NodeType* shape_type = nullptr;
@@ -1100,7 +1102,9 @@ std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object
       _world_to_parent_code = world_to_object_code.empty() ? std::string() : ("(" + world_to_object_code + ")");
       _deepest_group = std::max(_deepest_group, _depth);
       ++_depth;
+      _carved = carved;
       members = emitMembers(object, memberContext(object, modifiers, parent_context));
+      _carved = carved_above;
       --_depth;
       _world_to_parent = world_to_parent;
       _world_to_parent_code = world_to_parent_code;
@@ -1233,7 +1237,9 @@ std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object
    ObjectCall call{shape_name, "", shape_name, live ? first : 0};
    if (!distance_only)
    {
+      _carved = carved;
       std::tie(call.look, call.look_base) = emitLook(object, world_to_object, world_to_object_code, is_volume);
+      _carved = carved_above;
    }
    call.arguments = ", " + std::to_string(call.base) + ", " + name + ", " + (call.look.empty() ? "-1" : kindPlaceholder(call.look)) + ", " +
                     std::to_string(call.look_base);
