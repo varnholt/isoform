@@ -17,6 +17,7 @@
 #include "core/partbuilder.h"
 #include "core/partvalues.h"
 #include "core/pipemesh.h"
+#include "core/propmesh.h"
 #include "core/structuremesh.h"
 
 namespace
@@ -834,7 +835,7 @@ float screwHole(const Values& values)
    return clearanceRadius(values[Place]);
 }
 
-constexpr std::array<MachineKind, 33> kinds{{
+constexpr std::array<MachineKind, 40> kinds{{
    {"ball_bearing", 2, [](const Values& values) { return 0.5f * chosen(bearings, values[0]).y; }, bearingMesh},
    {"flange_bushing", 5, [](const Values& values) { return 0.5f * std::max(values[1], values[3]); }, bushingMesh},
    {"v_pulley", 5, halfOfFirst, pulleyMesh},
@@ -868,6 +869,13 @@ constexpr std::array<MachineKind, 33> kinds{{
    {"cable_gland", 6, glandRadius, cableGlandMesh},
    {"heat_sink", 7, halfOfFirst, heatSinkMesh},
    {"cooling_fan", 4, fanRadius, coolingFanMesh},
+   {"boards", 8, [](const Values& values) { return 0.5f * values[2]; }, boardsMesh},
+   {"staves", 8, [](const Values& values) { return std::max(values[0], values[1]); }, stavesMesh},
+   {"hoop", 9, [](const Values& values) { return std::max(values[0], values[1]); }, hoopMesh},
+   {"strap", 6, [](const Values& values) { return 0.5f * values[1]; }, strapMesh},
+   {"corner_guard", 4, [](const Values& values) { return 0.5f * values[0]; }, cornerGuardMesh},
+   {"chain", 5, [](const Values& values) { return 0.5f * values[3]; }, chainMesh},
+   {"rope", 6, [](const Values& values) { return 0.5f * values[1]; }, ropeMesh},
 }};
 
 const MachineKind* findKind(std::string_view type_id)

@@ -36,7 +36,8 @@ void dressPart(SceneObject& object, const NodeLibrary& library, const std::map<s
          object.shape.values[static_cast<std::size_t>(index)] = glm::vec3(value, 0.0f, 0.0f);
       }
    }
-   const auto* look = library.find("basic");
+   const bool dressed = (type != nullptr) && !type->dress.material.empty();
+   const auto* look = library.find(dressed ? type->dress.material : "basic");
    if (look == nullptr)
    {
       return;
@@ -54,6 +55,14 @@ void dressPart(SceneObject& object, const NodeLibrary& library, const std::map<s
          base.look.values[static_cast<std::size_t>(index)] = value;
       }
    };
+   if (dressed)
+   {
+      for (const auto& [name, value] : type->dress.values)
+      {
+         set(name.c_str(), value);
+      }
+      return;
+   }
    set("color", {0.42f, 0.43f, 0.45f});
    set("roughness", glm::vec3(0.32f, 0.0f, 0.0f));
    set("metallic", glm::vec3(0.9f, 0.0f, 0.0f));

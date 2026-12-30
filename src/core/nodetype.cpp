@@ -385,6 +385,43 @@ std::string unlocated(std::string_view origin, const std::string& message)
    return std::string(origin) + ": " + message;
 }
 
+/// \brief reads "<material> <parameter>=<number or r,g,b> ..." into look.
+bool parseDefaultLook(std::string_view text, DefaultLook& look)
+{
+   std::istringstream words{std::string(text)};
+   std::string word;
+   if (!(words >> look.material) || !isIdentifier(look.material))
+   {
+      return false;
+   }
+   while (words >> word)
+   {
+      const auto equals = word.find('=');
+      if (equals == std::string::npos)
+      {
+         return false;
+      }
+      std::istringstream numbers(word.substr(equals + 1));
+      std::string number;
+      glm::vec3 value(0.0f);
+      int count = 0;
+      while (std::getline(numbers, number, ','))
+      {
+         if ((count == 3) || !parseFloat(number, value[count]))
+         {
+            return false;
+         }
+         ++count;
+      }
+      if ((count != 1) && (count != 3))
+      {
+         return false;
+      }
+      look.values[word.substr(0, equals)] = value;
+   }
+   return true;
+}
+
 /// \brief reads "strength=<mm> detail=<mm>" (both optional, in any order) into relief.
 bool parseDefaultRelief(std::string_view text, DefaultRelief& relief)
 {
@@ -649,6 +686,14 @@ std::optional<NodeType> parseNodeType(std::string_view text, NodeKind kind, std:
             return std::nullopt;
          }
          type.parent_space = (value == "parent");
+      }
+      else if (key == "dress")
+      {
+         if (!parseDefaultLook(value, type.dress))
+         {
+            error = located(origin, line_number, "@dress needs a material id, then <parameter>=<number or r,g,b> if wanted");
+            return std::nullopt;
+         }
       }
       else if (key == "relief")
       {

@@ -42,6 +42,7 @@
 - Scatter as one field: thousands of copies made by formula (the new Scatter Field modifier) that draw fast and stay
   small in a Shadertoy export. They lie on uneven ground as measured when the field is made. Both ways of scattering can
   keep the copies in a rectangle or circle with a soft edge, and vary the colour of each copy a little.
+- Insert Hole in the parts library: the hole for a threaded insert, sized to match it.
 - Extrude has a Bevel that cuts both rims at 45 degrees, as on machined parts.
 - Gears that run: "Turned by" in the Modify panel ties a gear to another one, teeth in teeth, or anything to a wheel's
   axle. Distance, module, ratio and tooth position follow by themselves, also after a tooth count changes. Turn the first
@@ -116,6 +117,10 @@
   or sockets, USB-C port, cable gland (M12 to M32), heat sink with fins or pins, and
   cooling fan (40 to 140 mm). Housing, lens, contacts and rotor can be shown as
   objects of their own, and all of them export as clean quads.
+- Building blocks for props: Boards and Staves in wood, every board a little different; Hoop, Strap and Corner Guard in
+  iron with rivets; Chain and Rope, straight or hanging. A hoop with the same radii and length as the staves lies on the barrel.
+  They export as clean quads.
+- Planks, a wood that gives every board of a shape its own grain and tone.
 - Matching holes: clearance, counterbore, countersunk and tapped hole, nut trap,
   slotted hole and keyhole, sized after ISO 273 and DIN 974 so the screws of the
   same size fit. Adding one cuts the selected object.
