@@ -1,8 +1,8 @@
 // @node rope
 // @name Rope
-// @category Props
+// @category Structure
 // @tags cord, string, hanging, twisted, strands, ship, bridge, well, handle, cable
-// @order 3060
+// @order 2794
 // @dress basic color=0.42,0.29,0.15 roughness=0.95 metallic=0
 // @param span float length 100 min=1 max=10000 label="Length"
 // @param diameter float length 8 min=0.2 max=500 label="Diameter"

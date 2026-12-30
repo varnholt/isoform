@@ -1,8 +1,8 @@
 // @node chain
 // @name Chain
-// @category Props
+// @category Structure
 // @tags links, iron, metal, hanging, swing, lamp, anchor, dungeon, drawbridge
-// @order 3050
+// @order 2792
 // @dress basic color=0.17,0.165,0.16 roughness=0.42 metallic=0.85
 // @param links float count 11 min=1 max=300 label="Links"
 // @param span float length 14 min=0.5 max=2000 label="Link length"
