@@ -3,9 +3,11 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <cfloat>
 #include <cstdint>
 #include <vector>
 
+#include "core/nodefile.h"
 #include "editor/scenecommands.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
@@ -22,7 +24,7 @@ std::string libraryKey(const std::vector<const NodeType*>& materials)
    std::string key;
    for (const NodeType* material : materials)
    {
-      key += material->id + ";";
+      key += nodefile::write(*material);
    }
    return key;
 }
@@ -157,12 +159,15 @@ void MaterialsPanel::prepareThumbnails(EditorContext& context)
          context.log.add(LogWindow::Level::Error, "Material preview: " + error);
       }
    }
-   const std::vector<const NodeType*> materials = context.library.ofKind(NodeKind::Material);
-   if (const std::string key = libraryKey(materials); key != _library_key)
+   if (_library_revision != context.library.revision())
    {
-      _library_key = key;
-      _preview.clear();
-      _failed.clear();
+      _library_revision = context.library.revision();
+      if (const std::string key = libraryKey(context.library.ofKind(NodeKind::Material)); key != _library_key)
+      {
+         _library_key = key;
+         _preview.clear();
+         _failed.clear();
+      }
    }
    renderMissingPreview(context);
 }
@@ -199,6 +204,12 @@ void MaterialsPanel::draw(EditorContext& context)
    ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().text_dim);
    ImGui::TextWrapped("%s", has_selection ? "Click to apply to the selection or drag onto a shape." : "Drag a material onto a shape.");
    ImGui::PopStyleColor();
+
+   if (ImGui::Button(ICON_FA_WAND_MAGIC_SPARKLES "  Make your own...", {-FLT_MIN, 0}))
+   {
+      context.creator_request = NodeKind::Material;
+   }
+   widgets::tooltip("Opens the Creator: start from a material that exists and give it your own name, colours and defaults");
 
    const float spacing = ImGui::GetStyle().ItemSpacing.x;
    const float available = ImGui::GetContentRegionAvail().x;

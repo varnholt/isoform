@@ -86,6 +86,9 @@ ImFont* boldFont();
 /// \brief returns the larger semibold font for headings.
 ImFont* titleFont();
 
+/// \brief returns the fixed-width font for code.
+ImFont* codeFont();
+
 /// \brief packs a colour with an extra alpha factor.
 ImU32 color(const ImVec4& c, float alpha = 1.0f);
 }  // namespace theme
