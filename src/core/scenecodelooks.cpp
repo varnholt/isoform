@@ -92,7 +92,9 @@ bool canBeSeeThrough(const NodeType& material, const std::vector<glm::vec3>* fix
 }
 
 /// \brief a call that measures the shape around a point; how it asks for the look's own point is in the third group.
-const std::regex shape_measure(R"(\b(shapeAround|surfaceCurvature|surfaceOcclusion)\s*\((\s*info\.position\s*,\s*info\.normal\s*,\s*(\w+))?)");
+const std::regex shape_measure(
+   R"(\b(shapeAround|surfaceCurvature|surfaceOcclusion)\s*\((\s*info\.position\s*,\s*info\.normal\s*,\s*(\w+))?)"
+);
 }  // namespace
 
 void SceneCodeBuilder::noteShapeSizes(const NodeType& mask, const std::string& arguments)
@@ -154,10 +156,11 @@ std::string SceneCodeBuilder::surfaceCode(
          }
          cases += "         case " + std::to_string(kinds.at(look)) + ":\n            asks = asks || " + asks + ";\n            break;\n";
       }
-      code += "// whether a look of the surfaces recorded last asks about SHAPE_SIZES[size]\n"
-              "bool looksAskSize(int size)\n{\n   bool asks = false;\n   for (int i = 0; i < surface_slot_count; i++)\n   {\n"
-              "      switch (surface_slot_look[i])\n      {\n" +
-              cases + "      }\n   }\n   return asks;\n}\n\n";
+      code +=
+         "// whether a look of the surfaces recorded last asks about SHAPE_SIZES[size]\n"
+         "bool looksAskSize(int size)\n{\n   bool asks = false;\n   for (int i = 0; i < surface_slot_count; i++)\n   {\n"
+         "      switch (surface_slot_look[i])\n      {\n" +
+         cases + "      }\n   }\n   return asks;\n}\n\n";
    }
    code += dispatch("float", "transmissionOf", "transmission_", "0.0", Template::Transmission);
    code += "float trackSurfaces(vec3 p)\n{\n" + remember_point +
@@ -257,15 +260,16 @@ std::pair<std::string, std::size_t> SceneCodeBuilder::emitLook(
    _definitions[Template::Look].try_emplace(name, "Look " + name + "(vec3 q, float shape_d, int b)\n{\n" + body + "   return look;\n}\n\n");
    // shadow rays ask see-through looks for their transmission alone; opaque ones are left out of that
    const auto fixed = (_binding == ParameterBinding::Baked) && (_animation == nullptr);
-   const auto see_through = !_surface_check && std::any_of(
-                                                  object.material.begin(),
-                                                  object.material.end(),
-                                                  [&](const MaterialLayer& layer)
-                                                  {
-                                                     const auto* type = layer.look.enabled ? _library.find(layer.look.type_id) : nullptr;
-                                                     return (type != nullptr) && canBeSeeThrough(*type, fixed ? &layer.look.values : nullptr);
-                                                  }
-                                               );
+   const auto see_through =
+      !_surface_check && std::any_of(
+                            object.material.begin(),
+                            object.material.end(),
+                            [&](const MaterialLayer& layer)
+                            {
+                               const auto* type = layer.look.enabled ? _library.find(layer.look.type_id) : nullptr;
+                               return (type != nullptr) && canBeSeeThrough(*type, fixed ? &layer.look.values : nullptr);
+                            }
+                         );
    if (see_through)
    {
       _definitions[Template::Transmission].try_emplace(

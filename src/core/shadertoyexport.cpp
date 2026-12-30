@@ -43,12 +43,15 @@ std::string boolText(bool value)
    return value ? "true" : "false";
 }
 
-/// \brief starts every loop from ZERO instead of 0, so no compiler writes it out turn by turn.
+/// \brief adds ZERO to the first number of every loop, so no compiler writes it out turn by turn.
 std::string withLoopsKept(const std::string& text)
 {
    static const std::regex loop_start(R"(for \(int (\w+) = 0;)");
+   static const std::regex other_loop_start(R"(for \(int (\w+) = (-?[0-9]+);)");
    static const std::regex loop_zero(R"(#define (SURFACE_LOOP_ZERO|SHADING_ZERO) [^\n]*)");
-   return std::regex_replace(std::regex_replace(text, loop_start, "for (int $1 = ZERO;"), loop_zero, "#define $1 ZERO");
+   auto kept = std::regex_replace(text, loop_zero, "#define $1 ZERO");
+   kept = std::regex_replace(kept, loop_start, "for (int $1 = ZERO;");
+   return std::regex_replace(kept, other_loop_start, "for (int $1 = $2 + ZERO;");
 }
 
 /// \brief turns any text into comment lines.
@@ -222,9 +225,10 @@ std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, cons
       text += commentLines("Note: " + warning);
    }
    text += "\n";
-   text += "// always 0, which the compiler cannot know: a loop that starts here stays a loop and is not written out turn by\n"
-           "// turn, so the shader builds much faster\n"
-           "#define ZERO min(iFrame, 0)\n\n";
+   text +=
+      "// always 0, which the compiler cannot know: a loop that starts here stays a loop and is not written out turn by\n"
+      "// turn, so the shader builds much faster\n"
+      "#define ZERO min(iFrame, 0)\n\n";
    if (generated.see_through)
    {
       text += "#define SCENE_HAS_GLASS\n";
@@ -237,8 +241,10 @@ std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, cons
          sizes += (sizes.empty() ? "" : ", ") + size;
       }
       const auto count = std::to_string(generated.shape_sizes.size());
-      text += "// for features of these sizes (mm) the looks ask how the shape bends around a point\n"
-              "#define SHAPE_SIZE_COUNT " + count + "\nconst float SHAPE_SIZES[SHAPE_SIZE_COUNT] = float[SHAPE_SIZE_COUNT](" + sizes + ");\n";
+      text +=
+         "// for features of these sizes (mm) the looks ask how the shape bends around a point\n"
+         "#define SHAPE_SIZE_COUNT " +
+         count + "\nconst float SHAPE_SIZES[SHAPE_SIZE_COUNT] = float[SHAPE_SIZE_COUNT](" + sizes + ");\n";
    }
    text += generated.code;
    text += "\n";

@@ -2,12 +2,12 @@
 // constants. It draws what shading.glsl draws in the live view.
 //
 // A graphics driver writes map(), the whole scene, out in full at every place that calls it, and the time it needs to
-// build the shader grows much faster than their number. Hence there is one such place, in renderRay(): a loop that asks
-// for the distance at one point after another. What the distance is for depends on the task at hand:
-//   WALK      a step along a ray: from the camera, off the water, on behind glass, or from a surface to a light
+// build the shader grows much faster than their number. Hence there is one such place, in carryOut(): a loop that asks for
+// the distance at one point after another, until the task at hand is done:
+//   WALK      follow a ray: from the camera, off the water, on behind glass, or from a surface to a light
 //   MEASURE   the points round a surface that a ray met, which give its normal, how open the place is and its look
 //   FOAM      how near the ground is below a point on the water, which makes the foam
-// When a task is done, the lines below it in the loop decide on the next.
+// renderRay() then decides on the next task.
 const int WALK = 0;
 const int MEASURE = 1;
 const int FOAM = 2;
@@ -39,11 +39,12 @@ const int VIEW_RAYS = SEE_THROUGH_LAYERS + 2;
 const int VIEW_RAYS = 1;
 #endif
 #ifdef SCENE_HAS_GLASS
-const int MAX_GLASS_STEPS = VIEW_RAYS * (GLASS_MAX_STEPS + LIGHT_COUNT * SEE_THROUGH_SHADOW_LAYERS * (GLASS_MAX_STEPS + 1));
+const int MAX_GLASS_STEPS = (SEE_THROUGH_SHADOW_LAYERS + 1) * (GLASS_MAX_STEPS + 2);
 #else
 const int MAX_GLASS_STEPS = 0;
 #endif
-const int MAX_CALLS = VIEW_RAYS * (RAYMARCH_MAX_STEPS + MEASURE_POINTS + LIGHT_COUNT * (SHADOW_MAX_STEPS + 1) + 1) + MAX_GLASS_STEPS;
+const int MAX_POINTS = RAYMARCH_MAX_STEPS + MAX_GLASS_STEPS + MEASURE_POINTS;  // more than any task needs
+const int MAX_TASKS = VIEW_RAYS * (4 + 2 * LIGHT_COUNT);                       // a ray, its surface, the floor, foam, and the lights
 
 struct Ray
 {
@@ -89,6 +90,13 @@ struct Hit
    bool is_floor;
    Surface surface;
 };
+
+// what a ray met, before it is measured; t counts from the camera
+Hit newHit(Ray ray, vec3 p, float t, bool is_floor)
+{
+   Surface unknown = Surface(0.0, vec3(0.0), 1.0, 0.0, vec3(0.0), 0.0, -1.0);
+   return Hit(p, FLOOR_NORMAL, FLOOR_NORMAL, ray.direction, ray.share, t, hitTolerance(t), 1.0, is_floor, unknown);
+}
 
 Walk startWalk(Ray ray, float t_max, float sharpness)
 {
@@ -345,6 +353,39 @@ Ray throughGlass(Ray ray, float t, vec3 n, Surface s, bool last)
 }
 #endif
 
+// Carries out one task, with the only call of map() in the renderer; returns the last distance.
+float carryOut(int task, inout Walk walk, inout Hit hit, vec3 foam_at)
+{
+   float d = 0.0;
+   vec3 slope = vec3(0.0);
+   int point = hit.is_floor ? CORNERS : 0;  // of a MEASURE; the floor's normal is known
+   for (int i = ZERO; i < MAX_POINTS; i++)
+   {
+      vec3 p = (task == WALK) ? walkPoint(walk) : ((task == MEASURE) ? measurePoint(hit, point) : foam_at);
+      surface_tracking = (task == MEASURE) ? (point == FIRST_POINTS - 1) : walk.asks_glass;
+      surface_slot_count = surface_tracking ? 0 : surface_slot_count;
+      d = map(p);
+      surface_tracking = false;
+
+      bool goes_on = false;
+      if (task == WALK)
+      {
+         goes_on = walkOn(walk, d);
+      }
+      else if (task == MEASURE)
+      {
+         measure(hit, slope, point, d);
+         point = nextMeasurePoint(hit, point);
+         goes_on = point < MEASURE_POINTS;
+      }
+      if (!goes_on)
+      {
+         break;
+      }
+   }
+   return d;
+}
+
 // what the eye sees along a ray from the camera
 vec3 renderRay(vec3 ro, vec3 rd, float pixel_angle)
 {
@@ -358,6 +399,8 @@ vec3 renderRay(vec3 ro, vec3 rd, float pixel_angle)
    t_far = sees_floor ? min(t_floor, RAY_LENGTH) : RAY_LENGTH;
 #endif
 
+   vec3 floor_point = ro + rd * t_floor;
+
    vec3 color = vec3(0.0);
    Ray ray = Ray(ro, rd, vec3(0.0), 0.0, 0.0, vec3(1.0), false, false);
    Ray next = ray;  // where the picture goes on after this one, if has_next
@@ -367,38 +410,14 @@ vec3 renderRay(vec3 ro, vec3 rd, float pixel_angle)
 
    int task = WALK;
    Walk walk = startWalk(ray, t_far, 0.0);
-   Hit hit = Hit(ro, FLOOR_NORMAL, FLOOR_NORMAL, rd, vec3(1.0), 0.0, 0.0, 1.0, false, Surface(0.0, vec3(0.0), 1.0, 0.0, vec3(0.0), 0.0, -1.0));
-   int point = 0;  // of a MEASURE
-   vec3 slope = vec3(0.0);
+   Hit hit = newHit(ray, ro, 0.0, false);
    vec3 foam_at = vec3(0.0);
    int light = LIGHT_COUNT;  // the one being worked out, or LIGHT_COUNT before and after them
    vec3 light_color = vec3(0.0);
 
-   for (int i = ZERO; i < MAX_CALLS; i++)
+   for (int i = ZERO; i < MAX_TASKS; i++)
    {
-      vec3 p = (task == WALK) ? walkPoint(walk) : ((task == MEASURE) ? measurePoint(hit, point) : foam_at);
-      surface_tracking = ((task == MEASURE) && (point == FIRST_POINTS - 1)) || ((task == WALK) && walk.asks_glass);
-      surface_slot_count = surface_tracking ? 0 : surface_slot_count;
-      float d = map(p);
-      surface_tracking = false;
-
-      if (task == WALK)
-      {
-         if (walkOn(walk, d))
-         {
-            continue;
-         }
-      }
-      else if (task == MEASURE)
-      {
-         measure(hit, slope, point, d);
-         point = nextMeasurePoint(hit, point);
-         if (point < MEASURE_POINTS)
-         {
-            continue;
-         }
-      }
-
+      float d = carryOut(task, walk, hit, foam_at);
       bool on_light = light < LIGHT_COUNT;
       if (on_light)
       {
@@ -444,16 +463,8 @@ vec3 renderRay(vec3 ro, vec3 rd, float pixel_angle)
          walk.t = walk.found ? walk.t : walk.exit;
          if (shows_surface || sees_floor)
          {
-            hit.is_floor = !shows_surface;
-            hit.p = shows_surface ? (ray.origin + ray.direction * walk.t) : (ro + rd * t_floor);
-            hit.t = shows_surface ? (ray.travelled + walk.t) : t_floor;
-            hit.n = FLOOR_NORMAL;
-            hit.direction = ray.direction;
-            hit.share = ray.share;
-            hit.tolerance = hitTolerance(hit.t);
-            hit.occlusion = 1.0;
-            slope = vec3(0.0);
-            point = shows_surface ? 0 : CORNERS;
+            vec3 met = shows_surface ? (ray.origin + ray.direction * walk.t) : floor_point;
+            hit = newHit(ray, met, shows_surface ? (ray.travelled + walk.t) : t_floor, !shows_surface);
             task = MEASURE;
             continue;
          }
@@ -515,6 +526,12 @@ vec3 renderRay(vec3 ro, vec3 rd, float pixel_angle)
             hit.share *= hit.occlusion * (1.0 - haze);
             color += hit.share * hit.surface.color * vec3(0.32, 0.36, 0.42);
             light = 0;
+         }
+         else if (sees_floor)
+         {
+            // only the far side of a pane, with the floor behind it
+            hit = newHit(ray, floor_point, t_floor, true);
+            continue;
          }
          else
          {

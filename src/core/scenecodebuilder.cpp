@@ -1095,8 +1095,8 @@ std::string SceneCodeBuilder::copiesLoop(
    const auto is_shape = !evaluation.empty();
    const auto original = is_shape ? ("   c = " + evaluation + ";\n") : pickedMember(members, "@P@");
    const auto tracking = (is_shape && !distance_only) ? trackShapeStatement("c") : std::string();
-   const std::string keep_nearer = (is_shape && !distance_only) ? "trackNearer(first, start, d, c, id)"
-                                                                : "trackMember(first, start, d, c, (c < d) ? 1.0 : 0.0, id)";
+   const std::string keep_nearer =
+      (is_shape && !distance_only) ? "trackNearer(first, start, d, c, id)" : "trackMember(first, start, d, c, (c < d) ? 1.0 : 0.0, id)";
    const auto unmoved = "   float d = 0.0;\n   {\n   float c = 0.0;\n" + original + "   d = c;\n   }\n";
    body += "   float c = 0.0;\n" + withPoint(original + tracking, levels[0]) + adjustChain(below, "adjust", levels, "c", unmoved);
    return "   float d = " + entryFunctionName(*copies.type, "copiesBeyond") + "(" + point + copies.arguments +

@@ -594,9 +594,9 @@ private:
    const KeptCode* _kept = nullptr;  //!< functions of an earlier build to keep, see keep()
    bool _surface_check = false;      //!< looks return surface coordinates for the surface checker, see showSurfaceCheck()
    const ObjectBoundsMap* _bounds = nullptr;
-   const Scene* _scene = nullptr;                                 //!< the scene being built
-   std::vector<std::string> _shape_sizes;                 //!< Baked mode: literals, see noteShapeSizes()
-   std::set<std::size_t> _noted_sizes;                    //!< of the look that is being written
+   const Scene* _scene = nullptr;                             //!< the scene being built
+   std::vector<std::string> _shape_sizes;                     //!< Baked mode: literals, see noteShapeSizes()
+   std::set<std::size_t> _noted_sizes;                        //!< of the look that is being written
    std::map<std::string, std::set<std::size_t>> _look_sizes;  //!< by look function: indices into _shape_sizes
    bool _shape_sizes_known = true;
    const Animation* _animation = nullptr;                         //!< animated code only: the tracks that drive it

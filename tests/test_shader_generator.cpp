@@ -185,9 +185,13 @@ TEST_CASE(skyIsOnlyInTheCodeWhileItIsOnAndItsValuesStayLive)
    // the shader finds the sky's nine values right behind the lights, of which the sun is the only one here
    const auto first = static_cast<std::size_t>(noon.parameters.at(1)) + 16;
    CHECK((noon.parameters.size() == first + 9) && (noon.parameters.at(first + 6) == 1.25f));
-   dumpForValidation("sky_live.frag", noon.code + "\n" + embeddedText("shaders/lighting.glsl") + "\n" + embeddedText("shaders/shading.glsl"));
+   dumpForValidation(
+      "sky_live.frag", noon.code + "\n" + embeddedText("shaders/lighting.glsl") + "\n" + embeddedText("shaders/shading.glsl")
+   );
    const auto baked = generateSceneCode(scene, library, ParameterBinding::Baked);
-   dumpForValidation("sky_baked.frag", baked.code + "\n" + embeddedText("shaders/lighting.glsl") + "\n" + embeddedText("shaders/shading.glsl"));
+   dumpForValidation(
+      "sky_baked.frag", baked.code + "\n" + embeddedText("shaders/lighting.glsl") + "\n" + embeddedText("shaders/shading.glsl")
+   );
    dumpForValidation("sky_shadertoy.glsl", exportShadertoy(scene, library, ShadertoyOptions{}));
    scene.picture.sky.sun_height_degrees = 5.0f;
    const auto evening = generateSceneCode(scene, library, ParameterBinding::Live);
@@ -471,7 +475,10 @@ TEST_CASE(shaderGeneratorGivesRowPatternsHowTheShapeIsBuilt)
    };
    CHECK(sphere_coordinates(code.code) == 3);
    CHECK(contains(code.code, "noSurfaceCoordinates()"));
-   dumpForValidation("surface_coordinates_live.frag", code.code + "\n" + embeddedText("shaders/lighting.glsl") + "\n" + embeddedText("shaders/shading.glsl"));
+   dumpForValidation(
+      "surface_coordinates_live.frag",
+      code.code + "\n" + embeddedText("shaders/lighting.glsl") + "\n" + embeddedText("shaders/shading.glsl")
+   );
 
    // a scene where nothing reads them gets the code it had before the coordinates existed: none of it is written
    Scene plain;

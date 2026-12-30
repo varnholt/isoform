@@ -4,6 +4,8 @@
 
 ### Features
 
+- Exported Shadertoys build much faster in the graphics driver: the scene stands in the shader's drawing loop only once.
+  The picture stays the same.
 - Water for outdoor scenes: fills the scene up to a level, with waves, a colour
   that deepens with distance, bent light, foam round whatever it touches and wet
   surfaces near the waterline. In the Modify panel while nothing is selected,
