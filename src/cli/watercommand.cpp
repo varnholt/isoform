@@ -39,6 +39,7 @@ int runWater(const Arguments& arguments, const NodeLibrary& library)
       result["breaker_lines"] = water.breaker_lines;
       result["deep_color"] = colortext::hexFromLinear(water.deep_color);
       result["deep_depth"] = water.deep_depth;
+      result["ripples"] = water.ripples;
       std::cout << result.dump(1) << "\n";
    }
    else if (!saved)
@@ -70,6 +71,10 @@ int runWater(const Arguments& arguments, const NodeLibrary& library)
             water.breaker_distance,
             water.breaker_gaps
          );
+      }
+      if (water.ripples > 0.0f)
+      {
+         std::printf("fine ripples, steepness %.2f\n", water.ripples);
       }
       if (water.deep_depth > 0.0f)
       {

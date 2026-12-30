@@ -230,6 +230,16 @@ void ModifyPanel::drawWater(EditorContext& context)
       "Where the waves run, degrees: 0 is towards X, 90 towards Y"
    );
    number_row(
+      "Ripples",
+      "##water_ripples",
+      water.ripples,
+      0.0f,
+      0.4f,
+      0.005f,
+      "Steepness of ripples too fine to draw, as wind makes them; needs waves.\nFar water then shows more of its own colour, under a sharp "
+      "horizon. 0.15 is a light breeze."
+   );
+   number_row(
       "Wave stretch",
       "##water_stretch",
       water.wave_stretch,

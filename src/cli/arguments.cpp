@@ -161,14 +161,15 @@ const char* const usage_text = R"(usage:
   isoform_cli water <scene> [--out <scene>] [--water on|off] [--water-level <mm>] [--waves height,length[,direction]]
       [--water-color <colour>] [--clear-depth <mm>] [--foam <mm>] [--splash <mm>]
       [--wave-stretch <amount>[,direction]] [--breaker distance,height[,gaps[,lines]]] [--deep-color <colour>]
-      [--deep-depth <mm>] [--json]
+      [--deep-depth <mm>] [--ripples <0-0.4>] [--json]
     Fills the scene with water up to a level, or changes the water it has. The ground and everything else below the level
     show through it. Something white takes on the water's colour after --clear-depth mm. Foam reaches --foam mm from
     whatever the water touches; things are wet up to --splash mm above the waves. The direction is where the waves run
     (0 towards +X, 90 towards +Y). --wave-stretch 4,0 makes the waves four times longer along X, for flat swell.
     --breaker 1500,40,0.4,2 lets waves 40 mm high break in 2 white lines that follow the shore, the first 1500 mm out,
     with gaps from 0 (none) to 1 (hardly any wave left); height 0 takes them away. --deep-color takes over with depth,
-    fully from --deep-depth mm on; 0 keeps one colour. Without --out it changes the scene file. render takes the same
+    fully from --deep-depth mm on; 0 keeps one colour. --ripples 0.15
+    is wind on water: ripples too fine to draw, which make far water deep under a sharp horizon. Without --out it changes the scene file. render takes the same
     options.
   isoform_cli undo <scene> [--steps 1] [--list] [--json]
     Takes back the last change (or the last --steps changes) a command made to the scene file. Every command that
@@ -220,8 +221,8 @@ void SkyRequest::applyTo(Sky& sky) const
 
 void WaterRequest::applyTo(Water& water) const
 {
-   const bool changed =
-      level || !waves.empty() || color || clear_depth || foam || splash || !stretch.empty() || !breaker.empty() || deep_color || deep_depth;
+   const bool changed = level || !waves.empty() || color || clear_depth || foam || splash || !stretch.empty() || !breaker.empty() ||
+                        deep_color || deep_depth || ripples;
    water.enabled = enabled.value_or(water.enabled || changed);
    water.level = level.value_or(water.level);
    if (!waves.empty())
@@ -248,6 +249,7 @@ void WaterRequest::applyTo(Water& water) const
    }
    water.deep_color = deep_color.value_or(water.deep_color);
    water.deep_depth = deep_depth.value_or(water.deep_depth);
+   water.ripples = ripples.value_or(water.ripples);
    water::clamp(water);
 }
 
@@ -841,7 +843,7 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       }
       else if (water_options && has_value &&
                ((argument == "--water-level") || (argument == "--clear-depth") || (argument == "--deep-depth") || (argument == "--foam") ||
-                (argument == "--splash")))
+                (argument == "--splash") || (argument == "--ripples")))
       {
          const auto numbers = numberList(argv[++i]);
          if (!numbers || (numbers->size() != 1))
@@ -852,6 +854,7 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
                         : (argument == "--clear-depth") ? arguments.water.clear_depth
                         : (argument == "--deep-depth")  ? arguments.water.deep_depth
                         : (argument == "--foam")        ? arguments.water.foam
+                        : (argument == "--ripples")     ? arguments.water.ripples
                                                         : arguments.water.splash;
          target = numbers->front();
       }

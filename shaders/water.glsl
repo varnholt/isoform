@@ -61,7 +61,7 @@ float waterWaveSum(vec2 at, out vec2 slope)
       float wave = exp(sin(x) - 1.0);
       float rise = wave * cos(x);
       float shown = 1.0 - smoothstep(0.25, 0.5, water_detail * along / WATER_TURN);
-#ifdef WATER_DEEPENS
+#if defined(WATER_DEEPENS) || defined(WATER_IS_RIPPLED)
       float hidden = (1.0 - shown) * weight * along * 0.33;  // 0.33 is the mean slope of one wave
       hidden_sum += hidden * hidden;
 #endif
@@ -291,12 +291,19 @@ vec3 waterNormal(vec2 at)
 }
 
 // Seen flat, waves show the sides that face the eye. Without this, far waves too small to draw would leave a pale mirror
-// where the deep colour belongs.
+// where the deep colour belongs. Seen from above, both sides show and the tilt fades.
 vec3 waterFacingNormal(vec3 n, vec3 rd)
 {
-#ifdef WATER_DEEPENS
-   vec2 away = rd.xy / max(length(rd.xy), 1.0e-4);
-   return normalize(vec3(n.xy - away * water_hidden_slope * n.z, n.z));
+#if defined(WATER_DEEPENS) || defined(WATER_IS_RIPPLED)
+   float steepness = water_hidden_slope;
+#ifdef WATER_IS_RIPPLED
+   steepness = length(vec2(steepness, waterRipples()));
+#endif
+   float flat_way = max(length(rd.xy), 1.0e-4);
+   vec2 away = rd.xy / flat_way;
+   float view_slope = max(-rd.z / flat_way - dot(n.xy, away) / n.z, 0.0);
+   float tilt = steepness * steepness / max(view_slope + 0.8 * steepness, 1.0e-5);  // mean over the sides in sight
+   return normalize(vec3(n.xy - away * tilt * n.z, n.z));
 #else
    return n;
 #endif

@@ -261,7 +261,8 @@ json pictureToJson(const PictureLook& look)
          {"breaker_gaps", look.water.breaker_gaps},
          {"breaker_lines", look.water.breaker_lines},
          {"deep_color", vectorToJson(look.water.deep_color)},
-         {"deep_depth", look.water.deep_depth}
+         {"deep_depth", look.water.deep_depth},
+         {"ripples", look.water.ripples}
       };
    }
    return result;
@@ -313,6 +314,7 @@ PictureLook pictureFromJson(const json& value)
       look.water.breaker_lines = found->value("breaker_lines", look.water.breaker_lines);
       look.water.deep_color = vectorFromJson(found->value("deep_color", json::array()), look.water.deep_color);
       look.water.deep_depth = found->value("deep_depth", look.water.deep_depth);
+      look.water.ripples = found->value("ripples", look.water.ripples);
       water::clamp(look.water);
    }
    return look;

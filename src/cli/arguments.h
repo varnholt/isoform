@@ -101,6 +101,7 @@ struct WaterRequest
    std::vector<float> breaker;  //!< distance from the shore, height and, when given, gaps and number of lines
    std::optional<glm::vec3> deep_color;
    std::optional<float> deep_depth;
+   std::optional<float> ripples;
 
    /// \brief applies the request; any value given turns the water on unless the request turns it off.
    void applyTo(Water& water) const;

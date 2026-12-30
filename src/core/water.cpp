@@ -33,4 +33,5 @@ void water::clamp(Water& water)
    water.breaker_lines = std::clamp(water.breaker_lines, 1, Water::max_breaker_lines);
    water.deep_color = glm::clamp(water.deep_color, 0.0f, 1.0f);
    water.deep_depth = std::max(water.deep_depth, 0.0f);
+   water.ripples = std::clamp(water.ripples, 0.0f, 0.4f);
 }

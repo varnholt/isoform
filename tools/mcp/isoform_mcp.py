@@ -730,6 +730,7 @@ def set_water(
     breaker_lines: int | None = None,
     deep_color: str = "",
     deep_depth: float | None = None,
+    ripples: float | None = None,
 ) -> dict:
     """Fills a scene with water up to a level (sea, lake, puddles), changes the water it has, or turns it off.
 
@@ -741,7 +742,8 @@ def set_water(
     wave_stretch: how many times longer the waves are along stretch_turn degrees (0 along X), 1 to 20; 4 is long flat
     swell. breaker_height: waves that break in a white line following the shore, 0 for none; breaker_distance is from
     the shore to the first of breaker_lines (1 to 4) lines, breaker_gaps how much of them is missing (0 to 1).
-    deep_color takes over with depth, fully from deep_depth on; deep_depth 0 keeps one colour. It looks best with a sky (set_sky). Without out_path it changes the scene file. Returns the water's values.
+    deep_color takes over with depth, fully from deep_depth on; deep_depth 0 keeps one colour.
+    ripples: steepness of ripples too fine to draw, 0 to 0.4; 0.15 gives far water a deep colour under a sharp horizon. It looks best with a sky (set_sky). Without out_path it changes the scene file. Returns the water's values.
     """
     arguments = ["water", scene_path, "--water", "on" if enabled else "off"]
     arguments += ["--out", out_path] if out_path else []
@@ -770,6 +772,7 @@ def set_water(
     arguments += ["--water-color", color] if color else []
     arguments += ["--clear-depth", str(clear_depth)] if clear_depth is not None else []
     arguments += ["--foam", str(foam)] if foam is not None else []
+    arguments += ["--ripples", str(ripples)] if ripples is not None else []
     arguments += ["--splash", str(splash)] if splash is not None else []
     _, result = run_cli(*arguments)
     return result

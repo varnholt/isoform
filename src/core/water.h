@@ -24,6 +24,7 @@ struct Water
    int breaker_lines = 1;                      //!< one behind the other
    glm::vec3 deep_color{0.02f, 0.22f, 0.42f};  //!< takes the place of color where the water is deep
    float deep_depth = 0.0f;                    //!< depth from which only deep_color is left, mm; 0 for one colour everywhere
+   float ripples = 0.0f;                       //!< mean steepness of ripples too fine to draw; they deepen the colour of far water
 
    static constexpr int max_breaker_lines = 4;
 

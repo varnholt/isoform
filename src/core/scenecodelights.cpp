@@ -227,6 +227,15 @@ std::string SceneCodeBuilder::waterCode(const Water& water)
          "vec3 waterBreaker()\n{\n   return " +
          breaker[0] + ";\n}\n\n";
    }
+   if ((water.ripples > 0.0f) && (water.wave_height > 0.0f))
+   {
+      const auto ripples = sceneVectors({{water.ripples, 0.0f, 0.0f}});
+      options +=
+         "#define WATER_IS_RIPPLED\n"
+         "// mean steepness of the ripples too fine to draw\n"
+         "float waterRipples()\n{\n   return " +
+         ripples[0] + ".x;\n}\n\n";
+   }
    if (water.deep_depth > 0.0f)
    {
       const auto deep = sceneVectors({water.deep_color, {water.deep_depth, 0.0f, 0.0f}});

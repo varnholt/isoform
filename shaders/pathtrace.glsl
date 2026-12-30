@@ -370,6 +370,10 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
 #ifdef SCENE_HAS_WATER
       bool bends = false;
       vec3 n = on_water ? waterNormal(p.xy) : pathNormal(p);
+      if (on_water && !below)
+      {
+         n = waterFacingNormal(n, rd);
+      }
       surface_normal = n;
       Surface surface;
       if (on_water)

@@ -86,6 +86,7 @@ TEST_CASE(cameraShotsAndPictureSettingsAreSaved)
    scene.picture.water = {true, -5.0f, 12.0f, 800.0f, 45.0f, {0.1f, 0.5f, 0.6f}, 900.0f, 30.0f, 15.0f};
    auto& water = scene.picture.water;
    water.wave_stretch = 3.0f;
+   water.ripples = 0.1f;
    water.stretch_turn_degrees = 20.0f;
    water.breaker_height = 9.0f;
    water.breaker_distance = 700.0f;
