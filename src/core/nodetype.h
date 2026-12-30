@@ -101,13 +101,15 @@ struct NodeType
    DefaultBump bump;                    //!< materials only: the bump picking the material gives a layer
    DefaultRelief relief;                //!< patterns only: how Pattern Displacement starts out when the Library applies it
 
-   bool has_sdf = false;         //!< primitive entry point found
-   bool has_lamp = false;        //!< primitive tells where its glowing surface is: vec3 lamp(vec3 p, vec4 random, out vec3
-                                 //!< normal, out float area) returns a random point of it, for light paths to aim at;
-                                 //!< float lampArea(vec3 p, vec3 point) returns the area lamp() gives for that point
-   bool has_warp = false;        //!< modifier changes the point before evaluation
-   bool has_adjust = false;      //!< modifier changes the distance after evaluation
-   bool carves = false;          //!< modifier only takes material away: float carve(float d, vec3 p, inout float steepness)
+   bool has_sdf = false;     //!< primitive entry point found
+   bool has_lamp = false;    //!< primitive tells where its glowing surface is: vec3 lamp(vec3 p, vec4 random, out vec3
+                             //!< normal, out float area) returns a random point of it, for light paths to aim at;
+                             //!< float lampArea(vec3 p, vec3 point) returns the area lamp() gives for that point
+   bool has_warp = false;    //!< modifier changes the point before evaluation
+   bool has_adjust = false;  //!< modifier changes the distance after evaluation
+   bool carves = false;      //!< modifier only takes material away: float carve(float d, vec3 p, inout float steepness)
+   bool limits_cuts =
+      false;  //!< modifier keeps the carving ones after it to a part of the shape: float area(vec3 p, inout float steepness)
    bool has_combine = false;     //!< operation entry point found
    bool has_weight = false;      //!< operation tells how much of b's material shows
    bool has_sdf2d = false;       //!< profile entry point found

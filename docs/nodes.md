@@ -39,6 +39,8 @@ float sdf(vec3 p)
   `adjust`: it returns the new distance without shortening it and raises `steepness`, the most the distance can change per
   millimetre (it comes in as what the cuts below it need). Isoform divides once after neighbouring cuts, so stacked cuts
   each go as deep as they say (see `library/modifiers/rock_cracks.glsl`; `shaders/rock.glsl` has shared `rock...` helpers).
+  One that defines `float area(vec3 p, inout float steepness)` keeps the cuts after it to a part of the shape: it returns
+  the share of each cut to keep, 0 to 1, and adds the most that share can change per millimetre (`limit_area.glsl`).
 - Operations define `float combine(float a, float b)` and optionally `float weight(float a, float b)`
   (how much of b's material shows), plus `@mode union|subtract|intersect` and `@blend <style>`.
 - `@create` lists the drag creation steps, as in 3ds Max: the first is a press and drag (`base(x, y)`
@@ -55,7 +57,7 @@ float sdf(vec3 p)
 - `@order` sorts a node within its category in the Create panel.
 - `@icon <name>` gives a modifier its small icon in the Add modifier list and the stack. Names: `surface_map`, `bend`, `twist`,
   `taper`, `stretch`, `mirror`, `grid_array`, `circular_array`, `radial`, `extrude`, `revolve`, `helix`,
-  `inflate`, `ripple`, `noise`, `broken_faces`, `rock_layers`, `rock_cracks`, `weathered_pits`, `shell`, `slice`, `offset`, `outline`, `move`. Without it, or with another name, the
+  `inflate`, `ripple`, `noise`, `broken_faces`, `rock_layers`, `rock_cracks`, `weathered_pits`, `limit_area`, `shell`, `slice`, `offset`, `outline`, `move`. Without it, or with another name, the
   modifier gets a generic icon.
 - Materials (`library/materials`, user folder `nodes/materials`) define `Look material(SurfaceInfo info)`;
   masks (`library/masks`, `nodes/masks`) define `float mask(SurfaceInfo info)` returning 0..1. Both may call
