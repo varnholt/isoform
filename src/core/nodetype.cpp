@@ -739,7 +739,7 @@ std::optional<NodeType> parseNodeType(std::string_view text, NodeKind kind, std:
    type.has_lamp = definesFunction(type.code, "vec3", "lamp") && definesFunction(type.code, "float", "lampArea");
    type.has_warp = definesFunction(type.code, "vec3", "warp");
    type.carves = definesFunction(type.code, "float", "carve");
-   type.limits_cuts = definesFunction(type.code, "float", "area");
+   type.limits_cuts = definesFunction(type.code, "float", "cutShare");
    type.has_adjust = type.carves || type.limits_cuts || definesFunction(type.code, "float", "adjust");
    type.has_combine = definesFunction(type.code, "float", "combine");
    type.has_weight = definesFunction(type.code, "float", "weight");

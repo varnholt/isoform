@@ -18,7 +18,7 @@
 // makes those patches wide and low. An edge much narrower than a cut is deep makes the picture slower to draw.
 
 // how much of the cuts to keep at p, 0..1; steepness grows by the most that can change per mm
-float area(vec3 p, inout float steepness)
+float cutShare(vec3 p, inout float steepness)
 {
    vec3 half_size = 0.5 * size;
    float radius = roundness * min(half_size.x, min(half_size.y, half_size.z));

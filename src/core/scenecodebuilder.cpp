@@ -71,7 +71,7 @@ EntryNames entryNamesFor(NodeKind kind)
          return {"prim", {"sdf", "lamp", "lampArea", "coordinates"}};
       case NodeKind::Modifier:
          // the lift is renamed per object, since each one calls its own profile
-         return {"mod", {"warp", "adjust", "carve", "area", "warp2d", "adjust2d", "near", "reliefShift", "reliefJoin", "coordinates"}};
+         return {"mod", {"warp", "adjust", "carve", "cutShare", "warp2d", "adjust2d", "near", "reliefShift", "reliefJoin", "coordinates"}};
       case NodeKind::Operation:
          return {"op", {"combine", "weight"}};
       case NodeKind::Profile:
@@ -975,7 +975,7 @@ std::string SceneCodeBuilder::adjustChain(
             if (limits(i))
             {
                const auto share =
-                  entryFunctionName(*calls[i].type, "area") + "(" + levels[i + 1] + ", share_steepness" + calls[i].arguments + ")";
+                  entryFunctionName(*calls[i].type, "cutShare") + "(" + levels[i + 1] + ", share_steepness" + calls[i].arguments + ")";
                const auto joins_previous = limited && limits(i - 1);
                statements += limited ? "" : "      float share;\n      float share_steepness;\n";
                statements += joins_previous ? "" : "      share = 1.0;\n      share_steepness = 0.0;\n";

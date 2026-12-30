@@ -109,7 +109,7 @@ struct NodeType
    bool has_adjust = false;      //!< modifier changes the distance after evaluation
    bool carves = false;          //!< modifier only takes material away: float carve(float d, vec3 p, inout float steepness)
    bool limits_cuts = false;     //!< modifier keeps the carving ones after it to a part of the shape:
-                                 //!< float area(vec3 p, inout float steepness)
+                                 //!< float cutShare(vec3 p, inout float steepness)
    bool has_combine = false;     //!< operation entry point found
    bool has_weight = false;      //!< operation tells how much of b's material shows
    bool has_sdf2d = false;       //!< profile entry point found
