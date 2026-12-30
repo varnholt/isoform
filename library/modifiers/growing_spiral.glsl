@@ -143,6 +143,9 @@ float lift(vec3 p)
    CoilShape coil = coilShape(axis_offset, turns, growth, climb, thickening, tip, flare, drawn_at);
    bool hollow = wall > 0.0;
    float radius = length(p.xy);
+   // The export has a form that holds the profile, which may be a long outline, only once: drivers build it much faster.
+   // It rounds a little differently, so the other pictures keep the plain form.
+#ifdef SHADERTOY_EXPORT
    float first = fract(atan(p.y, p.x) / coil_tau + coil.drawn_turn);
    vec3 end = coilEndPlane(p, turns - coil.drawn_turn);
    vec3 start = coilEndPlane(p, -coil.drawn_turn);
@@ -219,6 +222,72 @@ float lift(vec3 p)
       d = min(d, solid);
    }
    return d;
+#else
+   // above 0 when the outline does not go round the profile's origin
+   float origin_gap = max(profile(vec2(0.0)), 0.0);
+
+   // the opening: the section's face, or its wall with a rounded lip
+   vec3 end = coilEndPlane(p, turns - coil.drawn_turn);
+   CoilSection section = coilSection(coil, turns);
+   vec2 q = (end.xy - section.centre) / section.size;
+   float outline = profile(q);
+   float band = section.size * (hollow ? max(outline, -(outline + wall)) : outline);
+   float d = length(vec2(max(band, 0.0), end.z));
+   if (hollow && (lip > 0.0))
+   {
+      d = min(d, length(vec2(section.size * (outline + 0.5 * wall), end.z)) - lip * section.size);
+   }
+   // the coil behind the opening can be nearer than its face, across the axis
+   float change = coilChange(section, q, outline, origin_gap, wall);
+   d = min(d, max(coil_near_step * max(radius, coil_axis_share * section.centre.x), band - coil_half_turn_change * change));
+
+   // The turns above each other at this angle, from the outermost in. Each one's hollow is cut from the turns outside
+   // it, so they end at its wall.
+   float first = fract(atan(p.y, p.x) / coil_tau + coil.drawn_turn);
+   vec3 start = coilEndPlane(p, -coil.drawn_turn);
+   for (int i = int(floor(turns - first)); i >= 0; --i)
+   {
+      float t = first + float(i);
+      section = coilSection(coil, t);
+      q = (vec2(radius, p.z) - section.centre) / section.size;
+      outline = profile(q);
+      change = coilChange(section, q, outline, origin_gap, wall);
+      float safe_radius = max(radius, coil_axis_share * section.centre.x + 1.0e-4);
+      float solid = coilSafeDistance(section.size * outline, change, safe_radius);
+      bool at_opening = turns - t < 0.25;
+      bool at_start = t < 0.25;
+      if (at_opening)
+      {
+         solid = max(solid, -end.z);
+      }
+      if (at_start)
+      {
+         solid = max(solid, -start.z);
+      }
+      if (hollow)
+      {
+         float hollow_part = coilSafeDistance(section.size * (outline + wall), change, safe_radius);
+         if (at_start)
+         {
+            hollow_part = max(hollow_part, wall * section.size - start.z);
+         }
+         // the lip belongs to the turn that ends there
+         if (turns - t > 0.5)
+         {
+            d = max(d, -hollow_part);
+         }
+         solid = max(solid, -hollow_part);
+      }
+      d = min(d, solid);
+   }
+
+   section = coilSection(coil, 0.0);
+   q = (start.xy - section.centre) / section.size;
+   outline = profile(q);
+   change = coilChange(section, q, outline, origin_gap, wall);
+   float start_face = length(vec2(max(section.size * outline, 0.0), start.z));
+   return min(d, coilSafeDistance(start_face, change, max(radius, coil_axis_share * section.centre.x + 1.0e-4)));
+#endif
 }
 
 // one part: rows run round the section, with the seam on the side of the axis, and follow each other along the coil
@@ -227,6 +296,9 @@ SurfaceCoordinates coordinates(vec3 p, SurfaceCoordinates shape)
    CoilShape coil = coilShape(axis_offset, turns, growth, climb, thickening, tip, flare, drawn_at);
    float radius = length(p.xy);
    float first = fract(atan(p.y, p.x) / coil_tau + coil.drawn_turn);
+   // The export has a form that holds the profile, which may be a long outline, only once: drivers build it much faster.
+   // It rounds a little differently, so the other pictures keep the plain form.
+#ifdef SHADERTOY_EXPORT
    vec3 end = coilEndPlane(p, turns - coil.drawn_turn);
 
    // One loop for all looks at the profile, as in lift(): first how far it reaches to its four sides, which gives its
@@ -279,6 +351,35 @@ SurfaceCoordinates coordinates(vec3 p, SurfaceCoordinates shape)
       }
    }
    float mean_reach = 0.25 * reaches;
+#else
+   // the turn whose surface the point lies on; just past the opening it is the lip's
+   vec3 end = coilEndPlane(p, turns - coil.drawn_turn);
+   CoilSection section = coilSection(coil, turns);
+   vec2 q = (end.xy - section.centre) / section.size;
+   float outline = profile(q);
+   float nearest = length(vec2(min(abs(outline), abs(outline + wall)) * section.size, end.z));
+   float place = turns;
+   for (int i = int(floor(turns - first)); i >= 0; --i)
+   {
+      float t = first + float(i);
+      CoilSection here = coilSection(coil, t);
+      vec2 at = (vec2(radius, p.z) - here.centre) / here.size;
+      outline = profile(at);
+      float gap = min(abs(outline), abs(outline + wall)) * here.size;
+      if (gap < nearest)
+      {
+         nearest = gap;
+         place = t;
+         section = here;
+         q = at;
+      }
+   }
+   // the profile's size, from how far it reaches to its four sides
+   const float far = 1000.0;
+   float outwards = far - profile(vec2(far, 0.0));
+   float mean_reach =
+      0.25 * (outwards + 3.0 * far - profile(vec2(-far, 0.0)) - profile(vec2(0.0, far)) - profile(vec2(0.0, -far)));
+#endif
    // lengths along the coil are those of its outer side
    float turn_length = length(vec3(coil_tau * (axis_offset + outwards), coil.log_growth * vec2(axis_offset, coil.rise)));
    float start_opening = exp(-coil.drawn_turn * coil.log_growth);

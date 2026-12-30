@@ -272,22 +272,14 @@ vec3 waterSunUnderFoam(vec3 p, vec3 to_sun, out vec3 to_light, out vec3 foam_at)
    // Waves bend the rays aside by their slope. Follow them back to where the light that arrives here came in, then see
    // how much the waves squeeze or spread it there: that draws the bright lines on the ground.
    float bend = way * (1.0 - 1.0 / WATER_INDEX);
-   float e = 0.004 * waterWaves().y + 0.012 * way;  // the sun is a disc, which blurs the lines with depth
    vec2 from = entry;
-   vec2 dx = vec2(0.0);
-   vec2 dy = vec2(0.0);
-   for (int i = SURFACE_LOOP_ZERO; i < 7; i++)
+   for (int i = 0; i < 3; i++)
    {
-      // three steps back, then the slopes on both sides of that place
-      vec2 side = ((i & 1) == 1) ? vec2(e) : vec2(-e);
-      vec2 offset = (i < 3) ? vec2(0.0) : ((i < 5) ? vec2(side.x, 0.0) : vec2(0.0, side.y));
-      vec2 slope = waterSlope(from + offset);
-      from = (i < 3) ? (entry + bend * slope) : from;
-      dx += (i == 3) ? slope : ((i == 4) ? -slope : vec2(0.0));
-      dy += (i == 5) ? slope : ((i == 6) ? -slope : vec2(0.0));
+      from = entry + bend * waterSlope(from);
    }
-   dx *= bend / (2.0 * e);
-   dy *= bend / (2.0 * e);
+   float e = 0.004 * waterWaves().y + 0.012 * way;  // the sun is a disc, which blurs the lines with depth
+   vec2 dx = (waterSlope(from + vec2(e, 0.0)) - waterSlope(from - vec2(e, 0.0))) * (bend / (2.0 * e));
+   vec2 dy = (waterSlope(from + vec2(0.0, e)) - waterSlope(from - vec2(0.0, e))) * (bend / (2.0 * e));
    float squeeze = abs((1.0 - dx.x) * (1.0 - dy.y) - dx.y * dy.x);
    float focus = min(1.0 / max(squeeze, 0.05), 5.0);
    float spread = to_sun.z / to_light.z;  // a low sun's light is spread over more of the surface
