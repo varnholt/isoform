@@ -307,14 +307,12 @@ std::string SceneCodeBuilder::groupBody(const std::vector<GroupMember>& members,
       }
       else
       {
-         // far from the box the box distance stands in, and the look and id of what is there already stay
-         body += "   float " + operand + " = " + member.skip_distance + ";\n   if (" + operand + " <= abs(d) + " + member.skip_margin +
-                 ")\n   {\n      " + evaluate + "   }\n";
-         if (raises_ground)
-         {
-            body += "   else if (!smooth_shapes)\n   {\n      ground_shortening = shortening;\n      " + surroundCall(member, operand) +
-                    ";\n   }\n";
-         }
+         // far from the box the box distance stands in, and the look and id of what is there already stay; a heap reaches
+         // further than its object, but only near the ground
+         const auto in_heap = raises_ground ? (" || (!smooth_shapes && " + surroundCall(member, operand) + ")") : std::string();
+         body += "   float " + operand + " = " + member.skip_distance + ";\n" +
+                 (raises_ground ? "   ground_shortening = shortening;\n" : "") + "   if ((" + operand + " <= abs(d) + " +
+                 member.skip_margin + ")" + in_heap + ")\n   {\n      " + evaluate + "   }\n";
       }
       body += "   d = " + combine + "(d, " + operand + operation.arguments + ");\n";
       if (raises_ground)
@@ -466,7 +464,9 @@ std::string SceneCodeBuilder::heapedGroupLoop(const std::string& point, const st
           "         vec4 lo = PV[m + 2];\n"
           "         vec4 hi = PV[m + 3];\n"
           "         c = boxDistance(world_point, lo.xyz, hi.xyz) * lo.w;\n"
+          "         ground_shortening = shortening;\n"
           "         evaluate = collecting ? (c * unit < heapReach()) : (c <= abs(d) + hi.w);\n"
+          "         evaluate = evaluate || (((flags & 8) != 0) && !smooth_before && operationSurround(int(r1.y), d, c, int(r1.z)));\n"
           "      }\n"
           "      if (evaluate)\n"
           "      {\n"
@@ -491,11 +491,6 @@ std::string SceneCodeBuilder::heapedGroupLoop(const std::string& point, const st
           "            }\n"
           "         }\n"
           "         shortening = ((i == 0) || (c < d)) ? found_shortening : shortening;\n"
-          "      }\n"
-          "      else if (!smooth_before && ((flags & 8) != 0))\n"
-          "      {\n"
-          "         ground_shortening = shortening;\n"
-          "         operationSurround(int(r1.y), d, c, int(r1.z));\n"
           "      }\n"
           "      d = (i == 0) ? c : operationCombine(int(r1.y), d, c, int(r1.z));\n"
           "      shortening = (((flags & 8) != 0) && (d < c)) ? heapShortening(d) : shortening;\n"
