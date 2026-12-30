@@ -201,6 +201,10 @@ int main(int argc, char** argv)
    editor.initialize(window);
    startuptimes::mark("initialized");
    snapshot.startTiming();
+   if (snapshot.usesStoredCamera())
+   {
+      editor.useStoredCamera();
+   }
    if (argc > 1)
    {
       editor.openScene(std::filesystem::path(argv[1]));

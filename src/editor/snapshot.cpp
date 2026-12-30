@@ -60,6 +60,10 @@ Snapshot::Snapshot()
    {
       _selection = std::atoi(id);
    }
+   if (const char* camera = std::getenv("ISOFORM_SNAPSHOT_CAMERA"))
+   {
+      _use_stored_camera = (std::string(camera) == "1");
+   }
    if (const char* tool = std::getenv("ISOFORM_SNAPSHOT_TOOL"))
    {
       const std::string text = tool;
@@ -176,6 +180,11 @@ const std::vector<Command>& Snapshot::commands() const
 bool Snapshot::generatesRetopology() const
 {
    return _retopology;
+}
+
+bool Snapshot::usesStoredCamera() const
+{
+   return _use_stored_camera;
 }
 
 const std::string& Snapshot::tool() const
