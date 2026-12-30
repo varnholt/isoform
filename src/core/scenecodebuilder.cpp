@@ -71,7 +71,7 @@ EntryNames entryNamesFor(NodeKind kind)
          return {"prim", {"sdf", "lamp", "lampArea", "coordinates"}};
       case NodeKind::Modifier:
          // the lift is renamed per object, since each one calls its own profile
-         return {"mod", {"warp", "adjust", "warp2d", "adjust2d", "near", "coordinates"}};
+         return {"mod", {"warp", "adjust", "warp2d", "adjust2d", "near", "reliefShift", "reliefJoin", "coordinates"}};
       case NodeKind::Operation:
          return {"op", {"combine", "weight"}};
       case NodeKind::Profile:
@@ -954,7 +954,8 @@ std::string SceneCodeBuilder::adjustChain(
    const std::vector<NodeCall>& calls,
    const char* adjust,
    const std::vector<std::string>& levels,
-   const std::string& target
+   const std::string& target,
+   const std::string& unmoved
 ) const
 {
    std::string statements;
@@ -965,8 +966,11 @@ std::string SceneCodeBuilder::adjustChain(
       {
          // the pattern costs most, so it is only read where it can still move the surface
          const auto pattern = withPoint(calls[i].pattern, levels[i + 1]);
+         const auto one_sided = calls[i].type->moves_one_side && !unmoved.empty();
          statements += "   {\n      float height = 0.0;\n      if (" + entryFunctionName(*calls[i].type, "near") + "(" + target +
-                       calls[i].arguments + "))\n      {\n         height = clamp(" + pattern + ", 0.0, 1.0);\n      }\n      " + target +
+                       calls[i].arguments + "))\n      {\n" + (one_sided ? "         relief_facing = vec3(0.0);\n" : "") +
+                       "         height = clamp(" + pattern + ", 0.0, 1.0);\n" +
+                       (one_sided ? oneSidedRelief(calls, i, levels[i + 1], target, unmoved) : std::string()) + "      }\n      " + target +
                        " = " + entryFunctionName(*calls[i].type, adjust) + "(" + target + ", " + levels[i + 1] + ", height" +
                        calls[i].arguments + ");\n   }\n";
       }
@@ -977,6 +981,30 @@ std::string SceneCodeBuilder::adjustChain(
       }
    }
    return statements;
+}
+
+std::string SceneCodeBuilder::oneSidedRelief(
+   const std::vector<NodeCall>& calls,
+   std::size_t index,
+   const std::string& point,
+   const std::string& target,
+   const std::string& unmoved
+) const
+{
+   const auto& call = calls[index];
+   const std::vector<NodeCall> below(calls.begin(), calls.begin() + static_cast<std::ptrdiff_t>(index));
+   // the names hide those of the surrounding code; every modifier has its own prefix, so no point is set from itself
+   const auto prefix = "m" + std::to_string(index) + "_";
+   std::string again;
+   const auto levels = warpChain(below, "warp", "vec3", point + " + shift", again, prefix);
+   again += withPoint(unmoved, levels[0]) + adjustChain(below, "adjust", levels, "d", unmoved);
+   // the second reading must not count as another shape at this point
+   return "         vec3 shift = " + entryFunctionName(*call.type, "reliefShift") + "(height, relief_facing" + call.arguments +
+          ");\n         if (shift != vec3(0.0))\n         {\n            float moved;\n            bool tracking = surface_tracking;\n"
+          "            surface_tracking = false;\n            {\n" +
+          again + "            moved = d;\n            }\n            surface_tracking = tracking;\n            " + target + " = " +
+          entryFunctionName(*call.type, "reliefJoin") + "(" + target + ", moved" + call.arguments +
+          ");\n            height = 0.0;\n         }\n";
 }
 
 std::string SceneCodeBuilder::emitProfile(
@@ -1151,25 +1179,27 @@ std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object
    const auto levels = warpChain(calls, "warp", "vec3", localPoint(object), points);
 
    std::string body;
+   std::string unmoved;  // the distance below the modifiers, with @P@ for the point
    if (is_shape)
    {
       std::string evaluation;
       if (is_volume)
       {
          const VoxelVolume& volume = *object.volume;
-         evaluation = "sampledVolume(" + volume_name + ", " + levels[0] + ", " + vector3(volume.origin) + ", " +
-                      vector3(glm::vec3(volume.size)) + ", " + number(volume.cell_size) + ")";
+         evaluation = "sampledVolume(" + volume_name + ", @P@, " + vector3(volume.origin) + ", " + vector3(glm::vec3(volume.size)) + ", " +
+                      number(volume.cell_size) + ")";
       }
       else if (is_profile)
       {
-         evaluation = emitProfile(object, *shape_type, calls_2d, *lift, levels[0]);
+         evaluation = emitProfile(object, *shape_type, calls_2d, *lift, "@P@");
       }
       else
       {
-         evaluation = entryFunctionName(*shape_type, "sdf") + "(" + levels[0] +
-                      makeCall(*shape_type, object.shape, object.id, "shape").arguments + ")";
+         evaluation =
+            entryFunctionName(*shape_type, "sdf") + "(@P@" + makeCall(*shape_type, object.shape, object.id, "shape").arguments + ")";
       }
-      body = (costLive() ? costPartStart("id") : std::string()) + "   float d = " + evaluation + ";\n";
+      unmoved = "   float d = " + evaluation + ";\n";
+      body = (costLive() ? costPartStart("id") : std::string()) + withPoint(unmoved, levels[0]);
       if (!distance_only)
       {
          body += "   if (surface_tracking) trackShape(id, look, look_base, " + levels[0] + ", d);\n";
@@ -1177,10 +1207,11 @@ std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object
    }
    else
    {
-      body = _tables ? groupLoop(levels[0]) : groupBody(members, levels[0]);
+      unmoved = _tables ? groupLoop("@P@") : groupBody(members, "@P@");
+      body = withPoint(unmoved, levels[0]);
    }
 
-   body += adjustChain(calls, "adjust", levels, "d");
+   body += adjustChain(calls, "adjust", levels, "d", unmoved);
    if (const auto factor = scaleFactor(object))
    {
       body += "   d *= " + *factor + ";\n";

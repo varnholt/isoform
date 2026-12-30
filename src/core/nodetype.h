@@ -54,6 +54,7 @@ struct DefaultRelief
 ///   // @tags allen, cap screw    makes a primitive or pattern a ready-made part: other words the Library finds it by
 ///   // @cutter                    a part that is a hole: adding it subtracts it from the shapes above it
 ///   // @replaced_by hex_bolt     an old node: scenes load it, the menus leave it out (sets @hidden)
+///   // @retired                   the same for a node that nothing replaces
 ///   // @hidden                    part of an assembly (core/assemblies.h): scenes load it, the Create panel and menu
 ///                                 leave it out
 ///   // @icon twist                modifiers: a built-in icon for the editor's lists (unknown or none: a generic one)
@@ -84,6 +85,7 @@ struct NodeType
    std::string name;
    std::string category;
    std::string replaced_by;        //!< @replaced_by: the node to use instead; scenes still load this one, menus leave it out
+   bool retired = false;           //!< @retired or @replaced_by: scenes still load this node, menus leave it out
    std::vector<std::string> tags;  //!< @tags: other words to find a ready-made part by; a primitive or pattern with tags is a part
    bool cutter = false;            //!< @cutter: a hole; added as a subtraction
    int order = 1000;               //!< place in the create panel within its category
@@ -99,25 +101,28 @@ struct NodeType
    DefaultBump bump;                    //!< materials only: the bump picking the material gives a layer
    DefaultRelief relief;                //!< patterns only: how Pattern Displacement starts out when the Library applies it
 
-   bool has_sdf = false;        //!< primitive entry point found
-   bool has_lamp = false;       //!< primitive tells where its glowing surface is: vec3 lamp(vec3 p, vec4 random, out vec3
-                                //!< normal, out float area) returns a random point of it, for light paths to aim at;
-                                //!< float lampArea(vec3 p, vec3 point) returns the area lamp() gives for that point
-   bool has_warp = false;       //!< modifier changes the point before evaluation
-   bool has_adjust = false;     //!< modifier changes the distance after evaluation
-   bool has_combine = false;    //!< operation entry point found
-   bool has_weight = false;     //!< operation tells how much of b's material shows
-   bool has_sdf2d = false;      //!< profile entry point found
-   bool has_warp2d = false;     //!< 2D modifier: vec2 warp2d(vec2 p), works below a lift on a profile's stack
-   bool has_adjust2d = false;   //!< 2D modifier: float adjust2d(float d, vec2 p)
-   bool parent_space = false;   //!< modifier works in the parent's space, before the object's transform (@space parent)
-   bool has_material = false;   //!< material entry point found
-   bool has_mask = false;       //!< mask entry point found
-   bool has_pattern = false;    //!< pattern entry point found
-   bool reads_pattern = false;  //!< modifier moves the surface by a pattern node: bool near(float d) tells whether the
-                                //!< pattern is needed at distance d, float adjust(float d, vec3 p, float height) gets it
-   bool has_lift = false;       //!< lift modifier: float lift(vec3 p) turns the 2D profile below it into a solid by
-                                //!< calling float profile(vec2 q) (extrude, revolve, sweep)
+   bool has_sdf = false;         //!< primitive entry point found
+   bool has_lamp = false;        //!< primitive tells where its glowing surface is: vec3 lamp(vec3 p, vec4 random, out vec3
+                                 //!< normal, out float area) returns a random point of it, for light paths to aim at;
+                                 //!< float lampArea(vec3 p, vec3 point) returns the area lamp() gives for that point
+   bool has_warp = false;        //!< modifier changes the point before evaluation
+   bool has_adjust = false;      //!< modifier changes the distance after evaluation
+   bool has_combine = false;     //!< operation entry point found
+   bool has_weight = false;      //!< operation tells how much of b's material shows
+   bool has_sdf2d = false;       //!< profile entry point found
+   bool has_warp2d = false;      //!< 2D modifier: vec2 warp2d(vec2 p), works below a lift on a profile's stack
+   bool has_adjust2d = false;    //!< 2D modifier: float adjust2d(float d, vec2 p)
+   bool parent_space = false;    //!< modifier works in the parent's space, before the object's transform (@space parent)
+   bool has_material = false;    //!< material entry point found
+   bool has_mask = false;        //!< mask entry point found
+   bool has_pattern = false;     //!< pattern entry point found
+   bool reads_pattern = false;   //!< modifier moves the surface by a pattern node: bool near(float d) tells whether the
+                                 //!< pattern is needed at distance d, float adjust(float d, vec3 p, float height) gets it
+   bool moves_one_side = false;  //!< a modifier that reads a pattern and can move only the side it faces: vec3
+                                 //!< reliefShift(float height, vec3 facing) tells where to read the unmoved shape again,
+                                 //!< float reliefJoin(float d, float moved) joins the two distances
+   bool has_lift = false;        //!< lift modifier: float lift(vec3 p) turns the 2D profile below it into a solid by
+                                 //!< calling float profile(vec2 q) (extrude, revolve, sweep)
 
    bool has_coordinates = false;    //!< primitive tells how its surface is built: SurfaceCoordinates coordinates(vec3 p)
                                     //!< (shaders/surface_coordinates.glsl), for patterns that run in rows; a modifier
