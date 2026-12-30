@@ -61,14 +61,14 @@ struct FieldCells
    int rings;       // of cells to look at
 };
 
-FieldCells fieldCells(float density, vec2 size_range, float disorder, bool follow_slope, vec2 room, int ground)
+FieldCells fieldCells(float density, vec2 size_range, float disorder, int follow_slope, vec2 room, int ground)
 {
    FieldCells c;
    c.side = 100.0 / sqrt(density);
    c.margin = 0.5 * c.side * (1.0 - disorder);
    c.radius = length(vec2(room.x, 0.5 * room.y));
    // on a slope the middle of a copy lies beside its place
-   float lean = follow_slope ? groundSteepness(ground) : 0.0;
+   float lean = (follow_slope != 0) ? groundSteepness(ground) : 0.0;
    float reach = c.radius + lean * max(room.x, 0.5 * room.y);
    float most = (float(field_most_rings) - field_free_step) * c.side + c.margin;
    c.largest = min(max(size_range.x, size_range.y), most / reach);
@@ -148,7 +148,7 @@ CopyPlace copyPlace(vec3 p, int index, float nearest)
    float size = min(mix(size_range.x, size_range.y, looks.x), c.largest);
 
    vec3 v = p - vec3(at, height);
-   if follow_slope
+   if (follow_slope != 0)
    {
       v = fieldUpright(v, slope);
    }

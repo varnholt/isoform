@@ -7,8 +7,6 @@ struct CopyPlace
    vec2 tint;   // how much brighter (share) and how far round the colour circle (radians)
 };
 
-vec2 copy_tint = vec2(0.0);  // of the copy evaluated now
-
 vec3 tintedColor(vec3 color, vec2 tint)
 {
    // turned about the grey axis, which keeps the brightness

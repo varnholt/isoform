@@ -4,11 +4,13 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <glm/gtc/matrix_transform.hpp>
 #include <glm/geometric.hpp>
 #include <limits>
 #include <string>
 #include <vector>
 
+#include "core/scatter.h"
 #include "core/shadergenerator.h"
 #include "gpu/gl.h"
 #include "gpu/scenebounds.h"
@@ -405,5 +407,69 @@ bool checkCulling(const CheckContext& context)
       overshooting_values
    );
    return (sign_changes == 0) && (value_changes == 0) && (id_changes == 0) && (overshooting_values == 0) && (near_samples > 0);
+}
+
+// A Scatter Field only looks at the copies near a point, so its distance must never be larger than the way to the surface:
+// from sparse fields to ones so dense that the copies have to be drawn smaller, tilted, on hills with a gap in the ground.
+bool checkFieldDistances(const CheckContext& context)
+{
+   const auto& library = context.library;
+   const NodeType* add = library.findOperation(BooleanMode::Union, "sharp");
+   Scene scene;
+   const int ball = scene.insert(scene.makeShape(*library.find("sphere"), *add), 0, 0);
+   const int block = scene.insert(scene.makeShape(*library.find("box"), *add), 0, 1);
+   setValue(scene.find(ball)->shape, *library.find("sphere"), "radius", glm::vec3(3.0f));
+   const NodeType& box = *library.find("box");
+   setValue(scene.find(block)->shape, box, "box_length", glm::vec3(9.0f));
+   setValue(scene.find(block)->shape, box, "width", glm::vec3(3.0f));
+   setValue(scene.find(block)->shape, box, "height", glm::vec3(4.0f));
+
+   scatter::Field field;
+   field.originals.push_back({ball, glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.0f, 3.0f))});
+   field.originals.push_back({block, scene.find(block)->transform.toParent()});
+   field.room = glm::vec2(5.0f, 6.0f);
+   field.ground = HeightGrid{.columns = 17, .rows = 17, .origin = glm::vec2(-40.0f), .spacing = glm::vec2(5.0f), .heights = {}};
+   for (int i = 0; i < 17 * 17; ++i)
+   {
+      const float height = 6.0f * std::sin(0.8f * static_cast<float>(i % 17)) * std::cos(0.6f * static_cast<float>(i / 17));
+      field.ground.heights.push_back((i == 100) ? HeightGrid::no_ground : height);
+   }
+   scatter::Settings settings;
+   settings.area = {.shape = scatter::AreaShape::Circle, .center = glm::vec2(0.0f), .size = glm::vec2(80.0f), .soft_edge_mm = 15.0f};
+   settings.min_size = 0.5f;
+   settings.max_size = 1.5f;
+   settings.tilt_degrees = 60.0f;
+
+   VolumeSampler sampler;
+   std::string error;
+   auto safe = sampler.initialize(error);
+   for (const float density : {5.0f, 60.0f, 400.0f, 4000.0f})
+   {
+      field.density = density;
+      Scene alone = scene;
+      const int id = scatter::insertField(alone, field, settings, *add, library);
+      alone.remove(ball);
+      alone.remove(block);
+      DistanceGrid grid;
+      grid.cell_size = comparison_cell_mm;
+      grid.origin = glm::vec3(-60.0f, -60.0f, -20.0f);
+      grid.size = glm::ivec3(glm::vec3(120.0f, 120.0f, 50.0f) / comparison_cell_mm) + 1;
+      if (!safe || (id == 0) || !sampler.sample(generateSceneCode(alone, library, ParameterBinding::Live), grid, error))
+      {
+         std::printf("field distances: sampling failed:\n%s\n", error.c_str());
+         return false;
+      }
+      const auto ceiling = surfaceDistanceCeiling(grid);
+      std::size_t inside = 0;
+      std::size_t overshooting = 0;
+      for (std::size_t i = 0; i < grid.values.size(); ++i)
+      {
+         inside += (grid.values[i] < 0.0f) ? 1 : 0;
+         overshooting += (grid.values[i] > ceiling[i] + value_tolerance_mm) ? 1 : 0;
+      }
+      std::printf("field distances: %.0f per 100 x 100 mm, %zu samples inside, %zu too large\n", density, inside, overshooting);
+      safe = safe && (inside > 0) && (overshooting == 0);
+   }
+   return safe;
 }
 }  // namespace gpucheck
