@@ -26,6 +26,8 @@ const float field_no_ground = -1.0e8;  // heights below this say that there is n
 const int field_most_rings = 3;        // cells looked at around the nearest one, at most
 const float field_free_step = 0.25;    // the least distance to the copies left out, as a share of a cell
 const float field_clear = 4.5;         // that distance where cells allow it, mm: shading looks this far for shade
+const float field_box_step = 1.5;      // in cells: only further out than this the box round all copies stands in for
+                                       // them; closer it would cast a soft shadow of its own
 
 // three random numbers 0..1 for a cell; integers, so every graphics card makes the same field
 vec3 fieldRandom(vec2 cell, float seed, int use)
@@ -93,12 +95,17 @@ vec2 fieldBox(vec3 p, FieldCells c, vec2 area_size, int ground)
    return vec2(length(beside), max(max(p.z - heights.y - c.top, heights.x + c.bottom - p.z), 0.0));
 }
 
+float fieldBoxReach(FieldCells c)
+{
+   return max(field_box_step * c.side, field_clear);
+}
+
 // how many copies may have to be looked at from here
 int copyCount(vec3 p)
 {
    FieldCells c = fieldCells(density, size_range, tilt, sink, disorder, follow_slope, room, ground);
    int across = 2 * c.rings + 1;
-   return (length(fieldBox(p, c, area_size, ground)) > field_free_step * c.side) ? 0 : across * across;
+   return (length(fieldBox(p, c, area_size, ground)) > fieldBoxReach(c)) ? 0 : across * across;
 }
 
 // a distance no copy left out by copyCount and copyPlace is closer than
@@ -107,7 +114,7 @@ float copiesBeyond(vec3 p)
    FieldCells c = fieldCells(density, size_range, tilt, sink, disorder, follow_slope, room, ground);
    vec2 gap = fieldBox(p, c, area_size, ground);
    float outside = length(gap);
-   if (outside > field_free_step * c.side)
+   if (outside > fieldBoxReach(c))
    {
       return outside;
    }
