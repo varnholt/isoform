@@ -177,6 +177,13 @@ const char* const usage_text = R"(usage:
     show through it. Something white takes on the water's colour after --clear-depth mm. Foam reaches --foam mm from
     whatever the water touches; things are wet up to --splash mm above the waves. The direction is where the waves run
     (0 towards +X, 90 towards +Y). Without --out it changes the scene file. render takes the same options.
+  isoform_cli place-camera <scene> --part <id> [--out <scene>] [--crossing lower-left|lower-right|upper-left|upper-right]
+      [--horizon upper|lower|keep] [--camera <eight numbers>] [--json]
+    Turns and moves the scene's camera so the part's middle sits on that crossing of the golden ratio lines and the
+    horizon on the upper (default) or lower line; keep leaves the camera as steep as it was. No object moves, and the
+    part is seen from the same side and distance. It starts from the scene's camera, or from --camera, or without
+    either from a view that frames the part. Prints the camera as render --camera takes it and stores it in the scene,
+    where path traced pictures use it.
   isoform_cli undo <scene> [--steps 1] [--list] [--json]
     Takes back the last change (or the last --steps changes) a command made to the scene file. Every command that
     overwrites a scene first keeps the old file in the .isoform-history folder next to it (the last 10 versions); undo
@@ -208,6 +215,10 @@ pictures of a scene with such a camera are taken through it. The next options re
 --lens radius,distance blurs what is not at that distance (mm). --shutter <seconds> blurs what the timeline moves.
 --flare x,y,z,r,g,b,strength adds the glare of a bright light there; may be given up to 8 times.
 --camera eyex,y,z,targetx,y,z,angle,roll takes a 16:9 picture from that point (mm, horizontal angle of view in degrees).
+--guides golden,thirds,spiral draws lines that help to compose a picture on a copy of it, <scene>_<view>_guides.png:
+golden ratio lines, thirds and golden spirals; spiral-lower-left, -lower-right, -upper-left and -upper-right draw one
+turn only. --size-reference bar|hand draws a 1 m ruler (10 cm or 10 m when that suits the picture better) or an adult's
+hand there, as large as it would look beside the part given with --part, or else where the camera looks.
 --exact skips the stored distances; it is a check for tests and comparisons, the pictures look the same.
 --gl 41 (any command) renders with OpenGL 4.1 core, as on macOS, to check the portable shader path.
 )";
@@ -245,6 +256,11 @@ void WaterRequest::applyTo(Water& water) const
    water::clamp(water);
 }
 
+ShotCamera shotCameraFrom(const std::vector<float>& numbers)
+{
+   return {{numbers.at(0), numbers.at(1), numbers.at(2)}, {numbers.at(3), numbers.at(4), numbers.at(5)}, numbers.at(6), numbers.at(7)};
+}
+
 std::optional<Arguments> parseArguments(int argc, char** argv)
 {
    if (argc < 2)
@@ -277,7 +293,7 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
                 arguments.command == "sculpt" || arguments.command == "auto-skeleton" || arguments.command == "key" ||
                 arguments.command == "retopology" || arguments.command == "export-asset" || arguments.command == "repeat-along" ||
                 arguments.command == "drop" || arguments.command == "scatter" || arguments.command == "surface-map" ||
-                arguments.command == "decal") &&
+                arguments.command == "decal" || arguments.command == "place-camera" || arguments.command == "render") &&
                has_value)
       {
          const std::string value = argv[++i];
@@ -860,7 +876,45 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
          }
          arguments.haze.assign(numbers->begin(), numbers->end());
       }
-      else if ((arguments.command == "render") && (argument == "--camera") && has_value)
+      else if ((arguments.command == "render") && (argument == "--guides") && has_value)
+      {
+         const auto lines = cameraguides::linesFromText(argv[++i]);
+         if (!lines)
+         {
+            return std::nullopt;
+         }
+         const auto reference = arguments.guides.size_reference;
+         arguments.guides = *lines;
+         arguments.guides.size_reference = reference;
+      }
+      else if ((arguments.command == "render") && (argument == "--size-reference") && has_value)
+      {
+         const auto reference = cameraguides::sizeReferenceFromName(argv[++i]);
+         if (!reference)
+         {
+            return std::nullopt;
+         }
+         arguments.guides.size_reference = *reference;
+      }
+      else if ((arguments.command == "place-camera") && (argument == "--crossing") && has_value)
+      {
+         const auto corner = cameraguides::cornerFromName(argv[++i]);
+         if (!corner)
+         {
+            return std::nullopt;
+         }
+         arguments.crossing = *corner;
+      }
+      else if ((arguments.command == "place-camera") && (argument == "--horizon") && has_value)
+      {
+         const auto line = cameraguides::horizonFromName(argv[++i]);
+         if (!line)
+         {
+            return std::nullopt;
+         }
+         arguments.horizon = *line;
+      }
+      else if (((arguments.command == "render") || (arguments.command == "place-camera")) && (argument == "--camera") && has_value)
       {
          const auto numbers = numberList(argv[++i]);
          if (!numbers || (numbers->size() != 8))

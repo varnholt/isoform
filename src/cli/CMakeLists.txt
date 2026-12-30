@@ -25,6 +25,7 @@ add_executable(
     partscommand.h
     placecommand.cpp
     placecommand.h
+    placecameracommand.cpp
     plugincommands.cpp
     plugincommands.h
     pointtext.cpp

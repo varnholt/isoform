@@ -35,6 +35,7 @@ enum class Command
    ZoomSelected,
    MaximizeViewport,
    ToggleGrid,
+   ToggleCameraGuides,
    ToggleSky,
    ToggleWater,
    ToggleDraftShading,

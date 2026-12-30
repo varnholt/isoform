@@ -163,6 +163,10 @@ def render_scene(
     checker_size: float = 0.0,
     path_trace: int = 0,
     denoise: bool | None = None,
+    camera: str = "",
+    guides: str = "",
+    size_reference: str = "",
+    size_reference_part: int = 0,
 ) -> list:
     """Renders a scene with the editor's viewport renderer and returns the images.
 
@@ -192,6 +196,12 @@ def render_scene(
     scene's camera when it has one; 32 is a draft, 256 a good picture. It takes seconds to minutes per view, so ask for
     one view and a small size. denoise: remove the grain that is left (needs at least 8 passes), so a draft of 16 to 64
     passes is usable; left out, the scene's own setting counts.
+    camera: "eyex,y,z,targetx,y,z,angle,roll" (mm, degrees): a 16:9 picture from there, as place_on_golden_ratio
+    returns it. Give one view then, since every view shows the same picture.
+    guides: lines to judge the composition, drawn on a copy that is returned after each picture: golden, thirds, spiral
+    (all four), spiral-lower-left, spiral-lower-right, spiral-upper-left, spiral-upper-right, separated by commas.
+    size_reference: "bar" (a 1 m ruler, or 10 cm, 10 m, ... when that suits the picture better) or "hand" on that copy,
+    as large as it would look beside size_reference_part, or without a part where the camera looks.
     """
     scene = scene_file(scene_path, scene_json)
     folder = Path(out_dir) if out_dir else Path(tempfile.gettempdir()) / "isoform_mcp" / "renders"
@@ -209,12 +219,18 @@ def render_scene(
     options += ["--checker-size", str(checker_size)] if checker_size > 0.0 else []
     options += ["--path-trace", str(path_trace)] if path_trace > 0 else []
     options += ["--denoise", "on" if denoise else "off"] if denoise is not None else []
+    options += ["--camera", camera] if camera else []
+    options += ["--guides", guides] if guides else []
+    options += ["--size-reference", size_reference] if size_reference else []
+    options += ["--part", str(size_reference_part)] if size_reference_part > 0 else []
     _, result = run_cli("render", str(scene), "--out", str(folder), "--views", views, "--size", str(size), *options)
     content = [json.dumps(result, indent=1)]
     rendered = result.get("views", [])
     shown = rendered[:: max(1, len(rendered) // 4)] if turntable > 0 else rendered
     for view in shown:
         content.append(Image(path=view["path"]))
+        if "guides" in view:
+            content.append(Image(path=view["guides"]))
     return content
 
 
@@ -813,6 +829,26 @@ def set_water(
     arguments += ["--clear-depth", str(clear_depth)] if clear_depth is not None else []
     arguments += ["--foam", str(foam)] if foam is not None else []
     arguments += ["--splash", str(splash)] if splash is not None else []
+    _, result = run_cli(*arguments)
+    return result
+
+
+@server.tool()
+def place_on_golden_ratio(
+    scene_path: str, part_id: int, crossing: str = "lower-left", horizon: str = "upper", camera: str = "", out_path: str = ""
+) -> dict:
+    """Composes a picture: turns and moves the scene's camera so a part's middle sits on a crossing of the golden ratio
+    lines (38% and 62% of the picture). No object moves; the part is seen from the same side and distance as before.
+
+    crossing: lower-left, lower-right, upper-left or upper-right. horizon: put it on the "upper" or "lower" golden ratio
+    line, or "keep" the camera as steep as it is. camera: where to start from, "eyex,y,z,targetx,y,z,angle,roll" (mm,
+    degrees); without it the scene's camera, or a view that frames the part. The camera is stored in the scene file (or
+    out_path), where path traced pictures use it. Returns {"ok", "problem", "camera"}: give camera to render_scene, with
+    guides="golden" to check the result.
+    """
+    arguments = ["place-camera", scene_path, "--part", str(part_id), "--crossing", crossing, "--horizon", horizon]
+    arguments += ["--camera", camera] if camera else []
+    arguments += ["--out", out_path] if out_path else []
     _, result = run_cli(*arguments)
     return result
 

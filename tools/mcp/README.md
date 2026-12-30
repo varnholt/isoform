@@ -32,6 +32,9 @@ Tools:
 - `set_sky` - gives a scene a sky with a sun that lights it, for outdoor pictures: sun direction and height,
   brightness, haze and clouds.
 - `set_water` - fills a scene with water up to a level: waves, colour, clearness, foam and how far things are wet.
+- `place_on_golden_ratio` - turns and moves the scene's camera so an object sits on a golden ratio crossing and the
+  horizon on a line, without moving any object. `render_scene` takes the camera it returns, and with `guides` and
+  `size_reference` also returns a copy of each picture with composition lines and a ruler or hand for scale.
 - `export_shadertoy` - writes the scene as a Shadertoy image tab; an animated scene plays its keys with `iTime`.
 - `render_scene` with `path_trace` follows light from surface to surface for a high quality picture; `denoise` cleans the
   grain of a quick draft.
@@ -79,9 +82,9 @@ numbers the next time a tool or the editor writes the file. `validate_scene`, `l
 
 ## Undo
 
-Every tool that overwrites a scene file (`sculpt_part`, `set_keys`, `set_sky`, `set_water`, `set_surface_map`, `add_decal`, `edit_decal`,
-`add_shadowbox`, `auto_skeleton`, `add_curve_tube`, `repeat_along_curve`, `drop_to_ground`,
-`scatter_parts`) first copies the old file into a
+Every tool that overwrites a scene file (`sculpt_part`, `set_keys`, `set_sky`, `set_water`, `place_on_golden_ratio`,
+`set_surface_map`, `add_decal`, `edit_decal`, `add_shadowbox`, `auto_skeleton`, `add_curve_tube`, `repeat_along_curve`,
+`drop_to_ground`, `scatter_parts`) first copies the old file into a
 `.isoform-history` folder next to it. The last 10 versions are kept, per scene file. `undo_scene` puts the newest one
 back (`steps` for more than one) and keeps the file it replaced there as `<name>.undone`. The editor does not use
 this folder; it has its own undo.

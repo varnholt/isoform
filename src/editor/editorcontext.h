@@ -28,6 +28,7 @@ constexpr const char* library = ICON_FA_GEARS "  Library###library";
 constexpr const char* materials = ICON_FA_PALETTE "  Materials###materials";
 constexpr const char* scene = ICON_FA_LIST "  Scene###scene";
 constexpr const char* modify = ICON_FA_SLIDERS "  Modify###modify";
+constexpr const char* camera_guides = ICON_FA_CAMERA "  Camera guides###camera_guides";
 constexpr const char* viewport = ICON_FA_CUBE "  Viewport###viewport";
 }  // namespace panel_names
 

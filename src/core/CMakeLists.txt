@@ -32,6 +32,8 @@ add_library(
     animation.cpp
     assemblies.cpp
     assemblies.h
+    cameraguides.cpp
+    cameraguides.h
     camerashot.cpp
     camerashot.h
     sky.cpp

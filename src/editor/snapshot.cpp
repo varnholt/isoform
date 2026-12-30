@@ -142,6 +142,7 @@ Snapshot::Snapshot()
       {"draft", Command::ToggleDraftShading},
       {"matcap", Command::ToggleMatcap},
       {"cost", Command::ToggleCostView},
+      {"guides", Command::ToggleCameraGuides},
       {"sky", Command::ToggleSky},
       {"water", Command::ToggleWater},
       {"checker", Command::ToggleSurfaceCheck},

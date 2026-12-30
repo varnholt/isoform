@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "core/bounds.h"
+#include "core/cameraguides.h"
 #include "core/nodelibrary.h"
 #include "core/printcheck.h"
 #include "core/scene.h"
@@ -48,8 +49,9 @@ struct RenderedView
    SceneView view = SceneView::Front;
    std::string name;  //!< the view's name, or turntable_<frame>
    std::filesystem::path path;
-   float coverage = 0.0f;  //!< share of the image the model covers, 0..1; 0 means the view shows nothing
-   float seconds = 0.0f;   //!< drawing it, framing and every smoothing sample included
+   std::filesystem::path guides_path;  //!< the copy with the camera guides, empty without them
+   float coverage = 0.0f;              //!< share of the image the model covers, 0..1; 0 means the view shows nothing
+   float seconds = 0.0f;               //!< drawing it, framing and every smoothing sample included
    std::optional<ViewCost> cost;
 };
 
@@ -93,6 +95,9 @@ struct SceneRenderOptions
    /// same whatever the scene shows, for clips of an animation (one --time per frame)
    std::optional<Bounds> frame;
    std::optional<ShotCamera> camera;  //!< takes 16:9 pictures from here, whatever the view
+   /// lines drawn on a copy of each view, <prefix>_<view>_guides.png; not for films and turntables
+   CameraGuides guides;
+   int size_reference_object = 0;  //!< the size reference stands beside this object; 0 for where the camera looks
    std::filesystem::path folder;
    std::string file_prefix;  //!< files are named <prefix>_<view>.png, turntable frames <prefix>_turntable_<frame>.png
 };

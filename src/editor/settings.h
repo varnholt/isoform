@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "core/cameraguides.h"
 #include "core/filepaths.h"
 #include "core/units.h"
 #include "editor/appearance.h"
@@ -30,6 +31,10 @@ struct Settings
    bool left_collapsed = false;
    bool right_collapsed = false;
    bool show_grid = true;
+   bool show_camera_guides = false;  //!< composition lines and a size reference over the view
+   CameraGuides camera_guides{.golden_ratio = true};
+   PictureCorner placement_corner = PictureCorner::LowerLeft;  //!< where "Place on golden ratio" puts the object
+   HorizonLine placement_horizon = HorizonLine::Upper;
    bool draft_shading = false;            //!< the viewport always uses its quick shading
    bool matcap_display = false;           //!< the viewport colours surfaces from a MatCap instead of lights and materials
    std::string matcap = "clay_red";       //!< the built-in MatCap the MatCap display uses (see core/matcaps.h)

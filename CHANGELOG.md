@@ -22,6 +22,11 @@
   random turn, spacing and a seed. The copies stay ordinary objects. Also `isoform_cli drop` and `scatter`, and the
   `drop_to_ground` and `scatter_parts` agent tools.
 - Insert Hole in the parts library: the hole for a threaded insert, sized to match it.
+- Camera guides (View > Camera guides): golden ratio lines, golden spirals, thirds, and a 1 m ruler or a hand that shows
+  how large things are. "Place selected object" moves the camera so the object sits on a golden ratio crossing and the
+  horizon on a line; no object moves. "Use this view" stores the view as the camera of path traced pictures. Also
+  `isoform_cli place-camera`, `render --guides` and `--size-reference` (drawn on a copy of the picture), and the
+  `place_on_golden_ratio` agent tool.
 - Extrude has a Bevel that cuts both rims at 45 degrees, as on machined parts.
 - Sky and sun for outdoor scenes: sun direction and height, brightness, haze and clouds, in the Modify panel while
   nothing is selected. The sky lights the live view and path traced pictures, with sharp sun shadows and real glints on

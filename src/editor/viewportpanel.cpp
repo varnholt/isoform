@@ -24,6 +24,7 @@
 #include "core/shadergenerator.h"
 #include "core/surfacecheck.h"
 #include "editor/buildoverlay.h"
+#include "editor/cameraguidespanel.h"
 #include "editor/costlegend.h"
 #include "editor/createpanel.h"
 #include "editor/editorextensions.h"
@@ -990,6 +991,7 @@ void ViewportPanel::drawOverlay(EditorContext& context, const glm::vec2& origin,
          context.commands.post(Command::ZoomExtents);
       }
       commandMenuItem(context, Command::ToggleGrid, context.settings.show_grid);
+      commandMenuItem(context, Command::ToggleCameraGuides, context.settings.show_camera_guides);
       commandMenuItem(context, Command::ToggleDraftShading, context.settings.draft_shading);
       commandMenuItem(context, Command::ToggleDraftWhileDragging, context.settings.draft_while_dragging);
       commandMenuItem(context, Command::ToggleMatcap, context.settings.matcap_display);
@@ -1003,6 +1005,7 @@ void ViewportPanel::drawOverlay(EditorContext& context, const glm::vec2& origin,
    if (_view == _active)
    {
       printcheckpanel::draw(context, origin, size);
+      cameraguidespanel::draw(context, _cameras[_view], origin, size);
       costlegend::draw(context, _part_costs, origin, size);
       surfacechecklegend::draw(context, surfaceCheckSquare(context), origin, size);
    }
