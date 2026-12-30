@@ -148,6 +148,18 @@ std::map<uint32_t, std::set<int>> partsByVertex(const seamproto::Layout& layout)
    }
    return parts;
 }
+
+Metrics checkClosedAllQuads(const char* name, const seamproto::Layout& layout)
+{
+   const auto m = measure(layout);
+   printMetrics(name, m);
+   CHECK(m.faces > 0);
+   CHECK(m.quads == m.faces);
+   CHECK(m.folded == 0);
+   CHECK(m.openEdges == 0);
+   CHECK(m.badEdges == 0);
+   return m;
+}
 }  // namespace
 
 // The plate and the tube meet on two circles, one above and one below the plate. Both circles must carry the
@@ -227,4 +239,73 @@ TEST_CASE(seam_union_of_boxes_flow_is_smooth)
    CHECK(m.angleDevMax < 1.0);
    CHECK(m.edgeRatio < 1.5);
    CHECK(layout.seamCounts.size() > 0);
+}
+
+// A cylinder that leaves a sphere beside its centre meets it on a curve in space. Both parts must stay on their own
+// surface, share every seam vertex, and use the one count given for the seam.
+TEST_CASE(seam_sphere_with_cylinder_shares_a_curved_seam)
+{
+   const float sphereRadius = 1.0f;
+   const float cylinderRadius = 0.35f;
+   const float offset = 0.5f;
+   const float height = 1.6f;
+   const auto layout = seamproto::sphereWithCylinder(sphereRadius, cylinderRadius, offset, height, 0.15f);
+   checkClosedAllQuads("sphere with cylinder", layout);
+
+   constexpr float tolerance = 1.0e-4f;
+   int offSurface = 0;
+   int seamVertices = 0;
+   float seamLow = height;
+   float seamHigh = -height;
+   for (const auto& [vertex, parts] : partsByVertex(layout))
+   {
+      const auto& p = layout.mesh.positions[vertex];
+      const bool onSphere = std::abs(glm::length(p) - sphereRadius) < tolerance;
+      const float fromAxis = std::hypot(p.x - offset, p.y);
+      const bool onTube = std::abs(fromAxis - cylinderRadius) < tolerance;
+      const bool onCap = (std::abs(p.z - height) < tolerance) && (fromAxis < cylinderRadius + tolerance);
+      if ((parts.contains(0) && !onSphere) || (parts.contains(1) && !onTube && !onCap))
+      {
+         ++offSurface;
+      }
+      if (parts.size() == 2)
+      {
+         ++seamVertices;
+         seamLow = std::min(seamLow, p.z);
+         seamHigh = std::max(seamHigh, p.z);
+      }
+   }
+   std::printf("  seam vertices %d, seam height from %.2f to %.2f\n", seamVertices, seamLow, seamHigh);
+   CHECK(offSurface == 0);
+   CHECK(seamHigh - seamLow > cylinderRadius);
+   CHECK(layout.seamCounts.size() == 1 && layout.seamCounts[0] == seamVertices);
+}
+
+// The same construction has to hold when the hole is small, centred, tilted far to the side, or takes most of the top.
+TEST_CASE(seam_sphere_with_cylinder_flow_is_smooth_for_other_sizes)
+{
+   struct Case
+   {
+      const char* name;
+      float cylinderRadius;
+      float offset;
+      float targetEdge;
+   };
+   for (const auto& c :
+        {Case{"medium, beside the centre", 0.35f, 0.5f, 0.15f},
+         Case{"thin, centred", 0.1f, 0.0f, 0.1f},
+         Case{"thin, beside the centre", 0.12f, -0.7f, 0.1f},
+         Case{"wide, centred", 0.8f, 0.0f, 0.15f}})
+   {
+      const auto layout = seamproto::sphereWithCylinder(1.0f, c.cylinderRadius, c.offset, 1.6f, c.targetEdge);
+      const auto m = checkClosedAllQuads(c.name, layout);
+      CHECK(m.angleDevMax < 60.0);
+      CHECK(m.edgeRatio < 4.0);
+   }
+}
+
+TEST_CASE(seam_sphere_with_cylinder_is_empty_without_one_closed_seam)
+{
+   CHECK(seamproto::sphereWithCylinder(1.0f, 0.5f, 0.6f, 1.6f, 0.15f).mesh.faces.empty());
+   CHECK(seamproto::sphereWithCylinder(1.0f, 0.3f, 0.0f, 0.9f, 0.15f).mesh.faces.empty());
 }

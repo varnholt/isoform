@@ -18,4 +18,11 @@ Layout plateWithCylinder(float halfSide, float thickness, float radius, float ta
 
 /// \brief the union of two axis-aligned boxes with a sharp crease. Parts: 0 is box a outside b, 1 is box b outside a.
 Layout unionOfBoxes(glm::vec3 minA, glm::vec3 maxA, glm::vec3 minB, glm::vec3 maxB, float targetEdge);
+
+/// \brief a sphere around the origin, joined with a cylinder that leaves it upward. Parts: 0 is the sphere, 1 the cylinder.
+///
+/// The cylinder runs parallel to the z axis at x = offset and ends in a flat cap at z = height. With an offset the seam is
+/// a curve in space, not a flat circle. The layout is empty when the cylinder does not leave the sphere through one closed
+/// seam below its cap.
+Layout sphereWithCylinder(float sphereRadius, float cylinderRadius, float offset, float height, float targetEdge);
 }  // namespace seamproto
