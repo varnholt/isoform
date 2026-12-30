@@ -105,6 +105,8 @@
 
 ### Fixes
 
+- Shadertoy exports with much text, such as a speedometer dial, no longer stay blank on Intel graphics. Texts take half
+  the room, and the export warns when they are still too long.
 - High quality pictures are drawn in small tiles sized by how long they take,
   with short rests, so a long render no longer keeps the graphics card so busy
   that Windows may reset its driver.
