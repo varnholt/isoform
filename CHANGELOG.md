@@ -67,6 +67,7 @@
 - Outline Recess, Outline Seam and Raised Outline in the parts library: the same cuts and plate along an outline you draw
   with Edit points. Agents set it with `add-part --set "points=x,y,rounding;..."`.
   The cuts work on the selected object, as the matching holes do.
+  Raised Outline exports as a planned mesh: quads only, few of them, with straight walls and a clean bevel.
 - Matching holes: clearance, counterbore, countersunk, tapped, insert
   and slotted hole, sized after ISO 273 and DIN 974 so the screws of the
   same size fit. Adding one cuts the selected object.
