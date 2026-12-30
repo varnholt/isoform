@@ -226,7 +226,11 @@ void setWorldMatrix(Scene& scene, int id, const glm::mat4& world)
    {
       return;
    }
-   object->transform = Transform::fromMatrix(glm::inverse(parentWorldMatrix(scene, id)) * world);
+   const Transform before = object->transform;
+   object->transform = Transform::fromMatrix(glm::inverse(parentWorldMatrix(scene, id)) * world, before.turn_degrees + before.tick_degrees);
+   object->transform.turn_degrees = before.turn_degrees;
+   object->transform.tick_degrees = before.tick_degrees;
+   object->drive.placed_by_hand = isPlacedByDriver(object->drive);
 }
 
 int createShape(

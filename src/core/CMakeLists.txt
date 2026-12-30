@@ -32,10 +32,17 @@ add_library(
     animation.cpp
     assemblies.cpp
     assemblies.h
+    cameraguides.cpp
+    cameraguides.h
     camerashot.cpp
     camerashot.h
     sky.cpp
+    wear.cpp
+    workpieces.cpp
+    workpieces.h
     sky.h
+    water.cpp
+    water.h
     colortext.cpp
     colortext.h
     animation.h
@@ -44,6 +51,8 @@ add_library(
     backgroundjob.h
     bmpwriter.cpp
     bmpwriter.h
+    bakedpicture.cpp
+    bakedpicture.h
     boundsrefinement.cpp
     boundsrefinement.h
     creationsteps.cpp
@@ -58,6 +67,8 @@ add_library(
     dualcontouring.h
     embeddedfiles.cpp
     embeddedfiles.h
+    escapement.cpp
+    escapement.h
     matcaps.cpp
     matcaps.h
     marchingtetrahedra.cpp
@@ -117,6 +128,8 @@ add_library(
     textoutline.cpp
     textoutline.h
     surfacenets.h
+    geartrain.cpp
+    geartrain.h
     gridsurface.cpp
     gridsurface.h
     remesh.cpp
@@ -174,6 +187,9 @@ add_library(
     printlayout.h
     samplingregion.cpp
     samplingregion.h
+    heightgrid.cpp
+    scatter.cpp
+    scatter.h
     scene.cpp
     shadowbox.cpp
     shadowbox.h
@@ -205,6 +221,8 @@ add_library(
     scenecodelights.cpp
     scenecodelists.cpp
     scenecodelooks.cpp
+    scenepieces.cpp
+    scenepieces.h
     shadergenerator.cpp
     shadergenerator.h
     shadertoyexport.cpp

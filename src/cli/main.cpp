@@ -12,6 +12,8 @@
 //      [--fit] [--fix-part <n> [--from-other-end on|off] [--reversed on|off] [--seam-turn <deg>]] [--clear-fixes] [--json]
 //   isoform_cli curve-tube [<scene>] --out <scene> --stroke x,y,z;... [--radius <mm>] [--end-scale <s>] [--spacing <s>]
 //      [--smoothing <n>] [--subtract] [--json]
+//   isoform_cli drop <scene> --part <id> [--out <scene>] [--sink <mm>]
+//   isoform_cli scatter <scene> --part <id> --on <id> [--out <scene>] [--count <n>] ...
 //   isoform_cli repeat-along <scene> --part <id> --out <scene> --stroke x,y,z;... [--spacing <mm>] [--scale <s>] ...
 //   isoform_cli retopology <scene> --part <id> --out <file.obj> [--method quads] [--resolution 0.5] [--budget 8000] ...
 //   isoform_cli export-asset <scene> --part <id> --out <file.glb|file.obj> [retopology options] [--texture-size 1024]
@@ -19,6 +21,7 @@
 //   isoform_cli plugins [--plugins <folder>] [--json]
 //   isoform_cli validate <scene|node.glsl> [--json]
 //   isoform_cli key <scene> --out <scene> [--part <id> --target <value> --key <time>:<value> ...] [animation options]
+//   isoform_cli drive <scene> --part <id> --by <id> [--as mesh|axle] [--angle <deg>] [--offset <mm>] [--flip] [--out <scene>]
 //   isoform_cli shadertoy <scene> --out <file.glsl> [camera options]
 //   isoform_cli undo <scene> [--steps 1] [--list] [--json]
 // Scenes are the editor's files (JSON). Rendering uses the viewport's renderer and generated code on a hidden window.
@@ -178,8 +181,10 @@ int main(int argc, char** argv)
       arguments && ((arguments->command == "render") || (arguments->command == "export") || (arguments->command == "validate") ||
                     (arguments->command == "sculpt") || (arguments->command == "auto-skeleton") || (arguments->command == "key") ||
                     (arguments->command == "surface-map") || (arguments->command == "decal") || (arguments->command == "sky") ||
-                    (arguments->command == "shadertoy") || (arguments->command == "retopology") || (arguments->command == "export-asset") ||
-                    (arguments->command == "print-check") || (arguments->command == "repeat-along") || (arguments->command == "undo"));
+                    (arguments->command == "water") || (arguments->command == "shadertoy") || (arguments->command == "retopology") ||
+                    (arguments->command == "export-asset") || (arguments->command == "print-check") ||
+                    (arguments->command == "repeat-along") || (arguments->command == "drop") || (arguments->command == "scatter") ||
+                    (arguments->command == "place-camera") || (arguments->command == "drive") || (arguments->command == "undo"));
    if (!arguments || (needs_scene && arguments->scene.empty()))
    {
       std::fprintf(stderr, "%s", usage_text);
@@ -269,9 +274,25 @@ int main(int argc, char** argv)
    {
       return runSurfaceMap(*arguments, library);
    }
+   if (arguments->command == "place-camera")
+   {
+      return runPlaceCamera(*arguments, library);
+   }
+   if (arguments->command == "drive")
+   {
+      return runDrive(*arguments, library);
+   }
+   if (arguments->command == "wear")
+   {
+      return runWear(*arguments, library);
+   }
    if (arguments->command == "sky")
    {
       return runSky(*arguments, library);
+   }
+   if (arguments->command == "water")
+   {
+      return runWater(*arguments, library);
    }
    if (arguments->command == "decal")
    {
@@ -293,6 +314,20 @@ int main(int argc, char** argv)
       request.part = arguments->parts.empty() ? 0 : arguments->parts.front();
       request.json_output = arguments->json_output;
       return runRepeatAlong(request, library);
+   }
+   if ((arguments->command == "drop") || (arguments->command == "scatter"))
+   {
+      PlaceRequest request = arguments->place;
+      request.scene = arguments->scene;
+      request.out = arguments->out;
+      request.parts = arguments->parts;
+      request.json_output = arguments->json_output;
+      if (request.parts.empty())
+      {
+         std::fprintf(stderr, "%s needs at least one --part <id>\n", arguments->command.c_str());
+         return exit_usage;
+      }
+      return (arguments->command == "drop") ? runDrop(request, library) : runScatter(request, library);
    }
    if (arguments->command == "key")
    {

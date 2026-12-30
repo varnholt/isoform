@@ -21,6 +21,7 @@ list(
     ${PROJECT_SOURCE_DIR}/shaders/fasteners.glsl
     ${PROJECT_SOURCE_DIR}/shaders/surface.glsl
     ${PROJECT_SOURCE_DIR}/shaders/pointlistpieces.glsl
+    ${PROJECT_SOURCE_DIR}/shaders/textdistance.glsl
     ${PROJECT_SOURCE_DIR}/shaders/balllist.glsl
     ${PROJECT_SOURCE_DIR}/shaders/balllist_surface.glsl
     ${PROJECT_SOURCE_DIR}/src/core/metricsizes.cpp

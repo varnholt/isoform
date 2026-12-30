@@ -257,6 +257,14 @@ std::optional<PolygonMesh> springMesh(const Values& values, int wanted)
    return builder.take();
 }
 
+/// \brief true for the settings that open the disc or cut its edges, which the plain ladder of quads does not have.
+bool hasSpokesOrBevel(const Values& values)
+{
+   constexpr size_t spokes = 5;
+   constexpr size_t bevel = 9;
+   return (values.size() > bevel) && ((values[spokes] >= 0.5f) || (values[bevel] > 0.f));
+}
+
 std::optional<PolygonMesh> gearMesh(const Values& values, int)
 {
    const int teeth = std::max(static_cast<int>(std::floor(values[0] + 0.5f)), 3);
@@ -268,12 +276,22 @@ std::optional<PolygonMesh> gearMesh(const Values& values, int)
    const float root = middle - 1.25f * module;
    const float base = 0.9396926f * middle;
    const float sector = tau / static_cast<float>(teeth);
+   const float backlash = values[4];
+   constexpr int fewest_without_undercut = 18;
    const auto halfTooth = [&](float radius)
    {
       const float tangent = std::sqrt(std::max(radius * radius - base * base, 0.f)) / base;
-      return 0.25f * sector + 0.0149044f - (tangent - std::atan(tangent));
+      const float flank = 0.25f * sector + 0.0149044f - (tangent - std::atan(tangent)) - 0.25f * backlash / middle;
+      if (teeth >= fewest_without_undercut)
+      {
+         return flank;
+      }
+      // the undercut of the gear's own code
+      const float depth = middle - module;
+      const float reach = std::sqrt(std::max(radius * radius - depth * depth, 0.f));
+      return std::min(flank, 0.5f * sector - (0.4214279f * module - reach) / middle - std::atan2(reach, depth));
    };
-   if ((bore <= 0.f) || (root - bore < 0.2f * module) || (halfTooth(outer) <= 0.f))
+   if (hasSpokesOrBevel(values) || (bore <= 0.f) || (root - bore < 0.2f * module) || (halfTooth(outer) <= 0.f))
    {
       return std::nullopt;
    }
@@ -674,7 +692,7 @@ constexpr std::array<MachineKind, 31> kinds{{
    {"ball_bearing", 2, [](const Values& values) { return 0.5f * chosen(bearings, values[0]).y; }, bearingMesh},
    {"flange_bushing", 5, [](const Values& values) { return 0.5f * std::max(values[1], values[3]); }, bushingMesh},
    {"compression_spring", 4, halfOfFirst, springMesh},
-   {"spur_gear", 4, [](const Values& values) { return values[1] * (0.5f * values[0] + 1.f); }, gearMesh},
+   {"spur_gear", 5, [](const Values& values) { return values[1] * (0.5f * values[0] + 1.f); }, gearMesh},
    {"knurled_knob", 4, halfOfFirst, knurledKnobMesh},
    {"pointer_knob", 3, halfOfFirst, pointerKnobMesh},
    {"push_button", 4, [](const Values& values) { return 1.17f * chosen(button_holes, values[0]).x; }, buttonMesh},

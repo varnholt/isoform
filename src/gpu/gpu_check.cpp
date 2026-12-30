@@ -44,6 +44,7 @@ constexpr Check checks[] = {
    {"Shadertoy", gpucheck::checkShadertoy},
    {"Twist bounds", gpucheck::checkTwistBounds},
    {"Culling", gpucheck::checkCulling},
+   {"FieldDistances", gpucheck::checkFieldDistances},
    {"Cutter bounds", gpucheck::checkCutterBounds},
    {"Union bounds", gpucheck::checkUnionBounds},
    {"Bounds after a move", gpucheck::checkBoundsAfterMove},

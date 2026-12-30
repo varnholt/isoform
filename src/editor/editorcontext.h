@@ -29,6 +29,7 @@ constexpr const char* library = ICON_FA_GEARS "  Library###library";
 constexpr const char* materials = ICON_FA_PALETTE "  Materials###materials";
 constexpr const char* scene = ICON_FA_LIST "  Scene###scene";
 constexpr const char* modify = ICON_FA_SLIDERS "  Modify###modify";
+constexpr const char* camera_guides = ICON_FA_CAMERA "  Camera guides###camera_guides";
 constexpr const char* viewport = ICON_FA_CUBE "  Viewport###viewport";
 constexpr const char* creator = ICON_FA_WAND_MAGIC_SPARKLES "  Creator###creator";
 }  // namespace panel_names
@@ -68,6 +69,8 @@ struct EditorContext
    const SceneBounds* scene_bounds = nullptr;                    //!< measured object boxes, for sizes and framing
    VolumeSampler* sampler = nullptr;                             //!< samples scene code on the GPU, e.g. to convert to a sculpt
    int outline_point = -1;          //!< the point picked in the selected outline's point list and in Edit points, -1 for none
+   float drop_sink_mm = 0.0f;       //!< how deep Drop to ground presses objects into what they land on
+   bool live_clock = true;          //!< what follows the clock shows this computer's time, not the time of the pictures
    int animated_revision = -1;      //!< the document revision the timeline's last shown time made; drawn like a gizmo drag
    bool animation_playing = false;  //!< the timeline plays, so the editor needs frames without input
    int surface_map_gizmo = -1;      //!< the primary object's Surface Map modifier whose gizmo the tools drag, -1 for none

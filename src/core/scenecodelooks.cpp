@@ -114,6 +114,7 @@ std::string SceneCodeBuilder::surfaceCode(
            std::string(_uses_bump ? "      look_bump = vec3(0.0);\n" : "") +
            "      Look look = lookOf(surface_slot_look[i], surface_slot_look_base[i], surface_slot_point[i], surface_slot_shape[i]);\n" +
            std::string(_uses_bump ? "      surface_bump += w * look_bump;\n" : "") +
+           std::string(usesCopies() ? "      look.color = tintedColor(look.color, surface_slot_tint[i]);\n" : "") +
            "      s.color += w * look.color;\n"
            "      s.roughness += w * look.roughness;\n"
            "      s.metallic += w * look.metallic;\n"
@@ -263,12 +264,17 @@ std::string SceneCodeBuilder::surfaceCoordinatesCode(const SceneObject& object)
       code = entryFunctionName(*type, "coordinates") + "(@P@" +
              makeCall(*type, object.shape, object.id, "shape", BallListLayout::WithSurfaces).arguments + ")";
    }
+   else if ((type != nullptr) && (type->kind == NodeKind::Profile))
+   {
+      code = liftCoordinatesCode(object, *type);
+   }
    // Surface Map modifiers change them in stack order, whatever their place among the modifiers that change the shape
    for (std::size_t i = 0; i < object.modifiers.size(); ++i)
    {
       const NodeInstance& modifier = object.modifiers[i];
       const NodeType* modifier_type = modifier.enabled ? _library.find(modifier.type_id) : nullptr;
-      if ((modifier_type != nullptr) && (modifier_type->kind == NodeKind::Modifier) && modifier_type->has_coordinates)
+      if ((modifier_type != nullptr) && (modifier_type->kind == NodeKind::Modifier) && modifier_type->has_coordinates &&
+          !modifier_type->has_lift)
       {
          code = entryFunctionName(*modifier_type, "coordinates") + "(@P@, " + code +
                 makeCall(*modifier_type, modifier, object.id, "modifier." + std::to_string(i)).arguments + ")";
@@ -338,9 +344,18 @@ std::optional<SceneCodeBuilder::BumpCode> SceneCodeBuilder::bumpStatements(
    const auto& layer_info = surface.info;
    // a pattern that follows how the shape is built reads the coordinates at each corner too, so its slope follows them
    auto coordinates = layer_info + ".coordinates";
-   if (pattern_type->reads_coordinates && (surface.coordinates != no_surface_coordinates))
+   auto corner_point = layer_info + ".local + corner * " + bump_step_mm;
+   std::string corner_coordinates;
+   const auto along_surface = layer.space == MaterialSpace::AlongSurface;
+   if ((pattern_type->reads_coordinates || along_surface) && (surface.coordinates != no_surface_coordinates))
    {
-      coordinates = withPoint(surface.coordinates, surface.shape_point + " + corner * " + bump_step_mm);
+      corner_coordinates =
+         "      SurfaceCoordinates at = " + withPoint(surface.coordinates, surface.shape_point + " + corner * " + bump_step_mm) + ";\n";
+      coordinates = "at";
+      if (along_surface)
+      {
+         corner_point = "surfaceLayout(at, " + corner_point + ")";
+      }
    }
    BumpCode code;
    code.height = name + "_height";
@@ -351,11 +366,10 @@ std::optional<SceneCodeBuilder::BumpCode> SceneCodeBuilder::bumpStatements(
    // to the world with the object's turn and scale; Follow modifiers ignores the bends of the modifiers here.
    code.statements = "   float " + code.height + " = 0.0;\n   vec3 " + code.slope +
                      " = vec3(0.0);\n   for (int k = SURFACE_LOOP_ZERO; k < 4; k++)\n   {\n" +
-                     "      vec3 corner = 2.0 * vec3(((k + 3) >> 1) & 1, (k >> 1) & 1, k & 1) - 1.0;\n" + "      float h = clamp(" +
-                     entryFunctionName(*pattern_type, "pattern") + "(SurfaceInfo(" + layer_info + ".position, " + layer_info +
-                     ".local + corner * " + bump_step_mm + ", " + layer_info + ".normal" + coordinatesArgument(coordinates) + ")" +
-                     arguments + "), 0.0, 1.0);\n" + "      " + code.height + " += 0.25 * h;\n      " + code.slope +
-                     " += corner * h;\n   }\n";
+                     "      vec3 corner = 2.0 * vec3(((k + 3) >> 1) & 1, (k >> 1) & 1, k & 1) - 1.0;\n" + corner_coordinates +
+                     "      float h = clamp(" + entryFunctionName(*pattern_type, "pattern") + "(SurfaceInfo(" + layer_info + ".position, " +
+                     corner_point + ", " + layer_info + ".normal" + coordinatesArgument(coordinates) + ")" + arguments + "), 0.0, 1.0);\n" +
+                     "      " + code.height + " += 0.25 * h;\n      " + code.slope + " += corner * h;\n   }\n";
    std::string to_world;
    if (layer.space != MaterialSpace::World)
    {
@@ -437,17 +451,26 @@ std::string SceneCodeBuilder::lookStatements(
       if (declared.insert(space).second)
       {
          std::string point = warped_point;
-         if ((space == MaterialSpace::Object) && !world_to_object_code.empty())
+         const auto as_placed = (space == MaterialSpace::Object) || (space == MaterialSpace::AlongSurface);
+         if (as_placed && _below_copies)
+         {
+            // every copy is somewhere else, so the pattern goes by the original
+         }
+         else if (as_placed && !world_to_object_code.empty())
          {
             point = "(" + world_to_object_code + " * vec4(surface_world, 1.0)).xyz";
          }
-         else if (space == MaterialSpace::Object)
+         else if (as_placed)
          {
             point = transformedPoint(world_to_object, "surface_world");
          }
          else if (space == MaterialSpace::World)
          {
             point = "surface_world";
+         }
+         if ((space == MaterialSpace::AlongSurface) && (coordinates_here != no_surface_coordinates))
+         {
+            point = "surfaceLayout(" + coordinates_here + ", " + point + ")";
          }
          infos += "   SurfaceInfo " + name + " = SurfaceInfo(surface_world, " + point + ", surface_normal" +
                   coordinatesArgument(coordinates_here) + ");\n";
@@ -488,30 +511,30 @@ std::string SceneCodeBuilder::lookStatements(
          const auto slot =
             std::find_if(_images.begin(), _images.end(), [&](const auto& bytes) { return bytes == im.bytes || *bytes == *im.bytes; }) -
             _images.begin();
-         if (_binding == ParameterBinding::Baked || slot >= 14)
+         if (slot >= 14)
          {
-            addError(
-               object,
-               _binding == ParameterBinding::Baked ? "Image textures require live rendering"
-                                                   : "Image omitted: limit of 14 distinct images reached"
-            );
+            addError(object, "Image omitted: limit of 14 distinct images reached");
             // the layer looks as if its picture were blank, so a lit display stays dark instead of glowing white
             look_call = "imageLook(" + look_call + ", vec3(0.0), 0.0)";
             _images_left_out = true;
+            alpha = "0.0";  // a decal over other layers must not cover them
          }
          else
          {
             if (slot == static_cast<std::ptrdiff_t>(_images.size()))
             {
                _images.push_back(im.bytes);
+               _image_names.push_back(im.name);
             }
             const auto scalar = [&](float v) { return parameterValue(amount_spec, glm::vec3(v)); };
             std::string normal = "surface_normal";
             if (layer.space != MaterialSpace::World)
             {
-               normal = "transpose(inverse(mat3(" + liveMatrix(world_to_object) + "))) * surface_normal";
+               const auto turn = world_to_object_code.empty() ? objectTurnCode(world_to_object) : ("mat3(" + world_to_object_code + ")");
+               normal = "transpose(inverse(" + turn + ")) * surface_normal";
             }
             const auto name = "texel_" + std::to_string(i);
+            const auto picture = (_binding == ParameterBinding::Baked) ? std::to_string(slot) : ("layer_image_" + std::to_string(slot));
             const auto placement = scalar(im.width) + ", " + scalar(im.angle) + ", vec2(" + scalar(im.x) + ", " + scalar(im.y) + "), " +
                                    (im.repeat ? "true" : "false") + ");\n";
             if (im.projection == image_projection_surface)
@@ -519,14 +542,14 @@ std::string SceneCodeBuilder::lookStatements(
                // a decal: no coordinates (a shape that gives none, and no Surface Map) leaves it out
                const auto coordinates =
                   (coordinates_here == no_surface_coordinates) ? no_surface_coordinates : (layer_info + ".coordinates");
-               infos += "   vec4 " + name + " = decalImage(layer_image_" + std::to_string(slot) + ", " + coordinates + ", " +
-                        std::to_string(im.part) + ".0, " + placement;
+               infos +=
+                  "   vec4 " + name + " = decalImage(" + picture + ", " + coordinates + ", " + std::to_string(im.part) + ".0, " + placement;
                _uses_decals = true;
             }
             else
             {
-               infos += "   vec4 " + name + " = mappedImage(layer_image_" + std::to_string(slot) + ", " + layer_info + ".local, " + normal +
-                        ", " + std::to_string(im.projection) + ", " + placement;
+               infos += "   vec4 " + name + " = mappedImage(" + picture + ", " + layer_info + ".local, " + normal + ", " +
+                        std::to_string(im.projection) + ", " + placement;
             }
             alpha = name + ".a * " + scalar(im.opacity);
             const bool bottom = layers.empty() && base == default_look;
@@ -564,6 +587,14 @@ std::string SceneCodeBuilder::lookStatements(
          }
          std::string mask = entryFunctionName(*mask_type, "mask") + "(" + layer_info +
                             makeCall(*mask_type, layer.mask, object.id, layer_target + ".mask").arguments + ")";
+         if (mask_type->reads_shape_normal)
+         {
+            // in the layer's space like its pattern; the bends of modifiers are left out, as for Box (by surface)
+            const auto turn = world_to_object_code.empty() ? objectTurnCode(world_to_object) : ("mat3(" + world_to_object_code + ")");
+            const auto normal = (layer.space == MaterialSpace::World) ? std::string("surface_normal")
+                                                                      : ("transpose(inverse(" + turn + ")) * surface_normal");
+            mask = "(wear_shape_normal = " + normal + ", " + mask + ")";
+         }
          if (layer.invert_mask)
          {
             mask = "(1.0 - " + mask + ")";

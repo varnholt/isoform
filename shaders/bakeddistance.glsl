@@ -8,7 +8,8 @@
 //   bool storedMarchDistance(vec3 p, out float d)  far from surfaces: true, with a distance from the store that is
 //                                safe to step by; near them false, and map(p) has to be computed
 //   float marchDistance(vec3 p)  a distance safe to step by: from the store far from surfaces, map(p) near them
-//   float shadowDistance(vec3 p, out bool measured)  for shadow rays: the store alone when it is filled
+//   float shadowDistance(vec3 p, bool compute_near, out bool measured, out float slack)  for shadow rays: the store
+//                                alone when it is filled, or with compute_near the scene itself near surfaces
 //   float occlusionDistance(vec3 p)  for the ambient occlusion: the scene itself (see there)
 
 #define BAKED_DISTANCE
@@ -108,13 +109,26 @@ float marchDistance(vec3 p)
 }
 
 // for shadow rays the store alone: a shadow only needs to be about right. As stored, without the safety margin, which
-// would darken the penumbra in blotches; measured is false where the value is only a bound (see bakedDistance)
-float shadowDistance(vec3 p, out bool measured)
+// would darken the penumbra in blotches; measured is false where the value is only a bound (see bakedDistance).
+// With compute_near the scene itself is computed close to surfaces, so the store's holes let no light through; slack is
+// how much shorter than the distance a step must be then.
+float shadowDistance(vec3 p, bool compute_near, out bool measured, out float slack)
 {
    measured = true;
+   slack = 0.0;
    if (bakeEnabled())
    {
-      return bakedDistance(p, measured);
+      float stored = bakedDistance(p, measured);
+      if (!compute_near)
+      {
+         return stored;
+      }
+      if (stored > bake_limits.x)
+      {
+         slack = measured ? bake_limits.y : 0.0;
+         return stored;
+      }
+      measured = true;
    }
    return map(p);
 }

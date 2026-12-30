@@ -168,6 +168,30 @@ bool OrbitCamera::isOrthographic() const
    return preset != ViewPreset::Perspective;
 }
 
+ShotCamera OrbitCamera::shotCamera(float viewport_aspect) const
+{
+   // the frame is as wide as the viewport, or in a wide viewport as high
+   const float half_width = std::tan(glm::radians(fov_degrees) * 0.5f) * std::min(viewport_aspect, shot_aspect);
+   ShotCamera shot;
+   shot.eye = eye();
+   shot.target = target;
+   shot.horizontal_degrees = glm::degrees(2.0f * std::atan(half_width));
+   return shot;
+}
+
+void OrbitCamera::lookThrough(const ShotCamera& shot, float viewport_aspect, const glm::vec3& subject)
+{
+   const glm::vec3 looking = glm::normalize(shot.target - shot.eye);
+   const float depth = glm::dot(subject - shot.eye, looking);
+   preset = ViewPreset::Perspective;
+   yaw_degrees = glm::degrees(std::atan2(-looking.y, -looking.x));
+   pitch_degrees = glm::degrees(std::asin(glm::clamp(-looking.z, -1.0f, 1.0f)));
+   distance = std::clamp((depth > 0.0f) ? depth : glm::length(shot.target - shot.eye), min_distance_mm, max_distance_mm);
+   target = shot.eye + looking * distance;
+   const float half_height = std::tan(glm::radians(shot.horizontal_degrees) * 0.5f) / std::min(viewport_aspect, shot_aspect);
+   fov_degrees = glm::degrees(2.0f * std::atan(half_height));
+}
+
 void OrbitCamera::frame(const glm::vec3& center, float radius)
 {
    target = center;

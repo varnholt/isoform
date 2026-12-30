@@ -195,12 +195,6 @@ struct CpuObjectSdf::Object
 
 namespace
 {
-float valueNamed(const NodeInstance& instance, const NodeType& type, const char* name)
-{
-   const auto index = type.parameterIndex(name);
-   return ((index >= 0) && (static_cast<std::size_t>(index) < instance.values.size())) ? instance.values[index].x : 0.0f;
-}
-
 /// \brief packs the node's point, text or ball list into its SOURCE as the shader reads them (core/scenecodelists.h),
 /// at rest, and puts where each starts into the list parameter's value. Point and text lists take the live layout for
 /// its grid of pieces: then a point reads only the pieces near it.
@@ -216,8 +210,7 @@ void packLists(const NodeInstance& instance, const NodeType* type, CpuNode& node
       }
       else if (parameter_type == ParameterType::Text)
       {
-         const auto alignment = static_cast<int>(std::lround(valueNamed(instance, *type, "align")));
-         first = scenecode::packTextList(node.SOURCE, instance.text, valueNamed(instance, *type, "spacing"), alignment, true);
+         first = scenecode::packTextList(node.SOURCE, scenecode::textPieces(*type, instance));
       }
       else if (parameter_type == ParameterType::Balls)
       {
@@ -307,6 +300,11 @@ std::unique_ptr<Object> build(
       if (type == nullptr)
       {
          errors.push_back("unknown modifier " + instance.type_id);
+         continue;
+      }
+      if (type->has_copies)
+      {
+         errors.push_back("modifier " + type->id + " repeats copies, which are not ported");
          continue;
       }
       // modifiers that only lay out surface coordinates leave the distance alone

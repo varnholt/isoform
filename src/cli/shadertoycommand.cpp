@@ -51,14 +51,13 @@ int runShadertoy(const Arguments& arguments, const NodeLibrary& library)
    }
    if (arguments.json_output)
    {
-      std::cout << json{{"path", arguments.out}, {"animated", !loaded.scene.animation.tracks.empty()}, {"problems", loaded.problems}}.dump(1
-                   )
+      std::cout << json{{"path", arguments.out}, {"animated", animation::moves(loaded.scene)}, {"problems", loaded.problems}}.dump(1)
                 << "\n";
    }
    else
    {
       printProblems(loaded.problems);
-      std::printf("%s%s\n", arguments.out.c_str(), loaded.scene.animation.tracks.empty() ? "" : " (animated)");
+      std::printf("%s%s\n", arguments.out.c_str(), animation::moves(loaded.scene) ? " (animated)" : "");
    }
    return loaded.problems.empty() ? EXIT_SUCCESS : exit_problems;
 }

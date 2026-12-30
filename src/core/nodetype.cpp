@@ -781,11 +781,18 @@ std::optional<NodeType> parseNodeType(std::string_view text, NodeKind kind, std:
    type.has_sdf = definesFunction(type.code, "float", "sdf");
    type.has_coordinates = definesFunction(type.code, "SurfaceCoordinates", "coordinates");
    type.reads_coordinates = std::regex_search(type.code, std::regex(R"(\.coordinates\b)"));
+   type.uses_wear_helpers = std::regex_search(type.code, std::regex(R"(\bwear[A-Z]\w*\()"));
+   type.reads_shape_normal = type.code.contains("wearShapeNormal(");
    type.has_lamp = definesFunction(type.code, "vec3", "lamp") && definesFunction(type.code, "float", "lampArea");
    type.has_warp = definesFunction(type.code, "vec3", "warp");
-   type.has_adjust = definesFunction(type.code, "float", "adjust");
+   type.has_copies = definesFunction(type.code, "int", "copyCount") && definesFunction(type.code, "CopyPlace", "copyPlace") &&
+                     definesFunction(type.code, "float", "copiesBeyond");
+   type.carves = definesFunction(type.code, "float", "carve");
+   type.limits_cuts = definesFunction(type.code, "float", "cutShare");
+   type.has_adjust = type.carves || type.limits_cuts || definesFunction(type.code, "float", "adjust");
    type.has_combine = definesFunction(type.code, "float", "combine");
    type.has_weight = definesFunction(type.code, "float", "weight");
+   type.has_surround = definesFunction(type.code, "bool", "surround");
    type.has_sdf2d = definesFunction(type.code, "float", "sdf2d");
    type.has_warp2d = definesFunction(type.code, "vec2", "warp2d");
    type.has_adjust2d = definesFunction(type.code, "float", "adjust2d");
@@ -812,7 +819,8 @@ std::optional<NodeType> parseNodeType(std::string_view text, NodeKind kind, std:
             error = unlocated(origin, "@space parent needs a 3D modifier: 'vec3 warp(vec3 p)', no 2D entries and no lift");
             return std::nullopt;
          }
-         if (!type.has_warp && !type.has_adjust && !type.has_warp2d && !type.has_adjust2d && !type.has_lift && !type.has_coordinates)
+         if (!type.has_warp && !type.has_copies && !type.has_adjust && !type.has_warp2d && !type.has_adjust2d && !type.has_lift &&
+             !type.has_coordinates)
          {
             error = unlocated(
                origin,

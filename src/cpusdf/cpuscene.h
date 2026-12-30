@@ -19,7 +19,8 @@
 /// Covers shapes (primitives, profiles with a lift and 2D modifiers), 3D and parent-space modifiers (mirror), reliefs
 /// whose pattern does not read surface coordinates, sculpted volumes, groups with their operations, ancestors with
 /// their transforms and modifiers, and the shader's distance scaling, at the scene's shown (rest) pose, and point, text and ball
-/// lists. Not yet: patterns that read surface coordinates. Unsupported parts make valid() false and are named in
+/// lists. Not yet: patterns that read surface coordinates,
+/// scattered copies, rock cuts and heaped ground (excluded_nodes.txt). Unsupported parts make valid() false and are named in
 /// errors(). Like generateObjectCode it has no box floor and skips no far members.
 class CpuObjectSdf
 {

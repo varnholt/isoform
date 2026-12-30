@@ -1,6 +1,7 @@
 #include "gpu/volumesampler.h"
 
 #include <algorithm>
+#include <chrono>
 #include <glm/geometric.hpp>
 #include <glm/vec4.hpp>
 #include <optional>
@@ -10,6 +11,7 @@
 
 #include "core/boundsrefinement.h"
 #include "core/embeddedfiles.h"
+#include "core/workpieces.h"
 #include "gpu/cellsampler.h"
 #include "gpu/cellsamplercache.h"
 #include "gpu/gl.h"
@@ -34,6 +36,7 @@ constexpr GLuint crossing_binding = 2;
 constexpr int crossing_group_size = 64;  // matches local_size in shaders/surfacecrossing.glsl
 // edges per dispatch, so no single dispatch runs long enough to trip the driver's timeout
 constexpr std::size_t max_crossings_per_dispatch = std::size_t{256} * 1024;
+constexpr std::size_t first_crossings_per_dispatch = std::size_t{8} * 1024;
 // steps of the root search along an edge; each halves the bracket at least by the 5% safeguard, usually far more
 constexpr int crossing_steps = 12;
 // the normal is measured over this share of a cell, and at least this many millimetres
@@ -47,6 +50,7 @@ const std::vector<const char*> crossing_outputs = {"crossing_point", "crossing_n
 // one slab holds at most this many samples (32 MiB of floats), so even a 512^3 grid needs little GPU memory
 // and no single dispatch runs long enough to trip the driver's timeout
 constexpr std::size_t max_slab_samples = std::size_t{8} * 1024 * 1024;
+constexpr std::size_t first_slab_samples = std::size_t{256} * 1024;
 
 // compiled scenes kept, so measuring objects one after another does not recompile each time
 constexpr std::size_t max_cached_scenes = 32;
@@ -150,8 +154,9 @@ void VolumeSampler::Impl::sampleGrid(
 )
 {
    const auto layer_samples = static_cast<std::size_t>(grid.size.x) * static_cast<std::size_t>(grid.size.y);
-   const auto slab_layers = static_cast<int>(std::clamp<std::size_t>(max_slab_samples / layer_samples, 1, grid.size.z));
-   const auto slab_capacity = layer_samples * static_cast<std::size_t>(slab_layers);
+   const auto slab_layers = std::clamp<std::size_t>(max_slab_samples / layer_samples, 1, grid.size.z);
+   const auto slab_capacity = layer_samples * slab_layers;
+   WorkPieces slabs({.least = 1, .first = std::max<std::size_t>(first_slab_samples / layer_samples, 1), .most = slab_layers, .growth = 4});
    reserveDistances(slab_capacity);
 
    values.resize(layer_samples * static_cast<std::size_t>(grid.size.z));
@@ -161,9 +166,10 @@ void VolumeSampler::Impl::sampleGrid(
    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, scene_parameter_binding, parameter_buffer);
    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, distance_binding, distance_buffer);
 
-   for (int slab_z = 0; slab_z < grid.size.z; slab_z += slab_layers)
+   for (int slab_z = 0, layers = 0; slab_z < grid.size.z; slab_z += layers)
    {
-      const auto layers = std::min(slab_layers, grid.size.z - slab_z);
+      layers = std::min(static_cast<int>(slabs.size()), grid.size.z - slab_z);
+      const auto started = std::chrono::steady_clock::now();
       const auto origin_z = grid.origin.z + static_cast<float>(slab_z) * grid.cell_size;
       glProgramUniform3f(id, uniforms.origin, grid.origin.x, grid.origin.y, origin_z);
       glProgramUniform3i(id, uniforms.slab_size, grid.size.x, grid.size.y, layers);
@@ -184,6 +190,7 @@ void VolumeSampler::Impl::sampleGrid(
 
       const auto first_sample = layer_samples * static_cast<std::size_t>(slab_z);
       glGetNamedBufferSubData(distance_buffer, 0, static_cast<GLsizeiptr>(slab_samples * sizeof(float)), values.data() + first_sample);
+      slabs.finished(static_cast<std::size_t>(layers), started);
    }
 }
 
@@ -322,9 +329,11 @@ bool VolumeSampler::measureCrossings(
    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, crossing_binding, _impl->crossing_buffer);
 
    std::vector<glm::vec4> data(chunk * 2);
-   for (std::size_t first = 0; first < measured.size(); first += chunk)
+   WorkPieces pieces({.least = crossing_group_size, .first = first_crossings_per_dispatch, .most = chunk, .growth = 4});
+   for (std::size_t first = 0, count = 0; first < measured.size(); first += count)
    {
-      const auto count = std::min(chunk, measured.size() - first);
+      count = std::min(pieces.size(), measured.size() - first);
+      const auto started = std::chrono::steady_clock::now();
       for (std::size_t i = 0; i < count; ++i)
       {
          const auto& edge = edges[measured[first + i]];
@@ -346,6 +355,7 @@ bool VolumeSampler::measureCrossings(
          glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
       }
       glGetNamedBufferSubData(_impl->crossing_buffer, 0, used, data.data());
+      pieces.finished(count, started);
       for (std::size_t i = 0; i < count; ++i)
       {
          auto& crossing = crossings[measured[first + i]];

@@ -26,13 +26,23 @@ private:
    void drawStackProblem(EditorContext& context, const SceneObject& object);
    void drawName(EditorContext& context, SceneObject& object);
    void drawLight(EditorContext& context, SceneObject& object);
+   /// \brief how path traced pictures of the scene are finished, shown while nothing is selected.
+   void drawPictureSettings(EditorContext& context);
+
    /// \brief the scene's sky, shown while nothing is selected.
    void drawSky(EditorContext& context);
+   /// \brief the scene's water, shown while nothing is selected.
+   void drawWater(EditorContext& context);
    void drawOperation(EditorContext& context, SceneObject& object);
    void drawModifierList(EditorContext& context, SceneObject& object);
    void drawStack(EditorContext& context, SceneObject& object);
    void drawStackEntryValues(EditorContext& context, SceneObject& object);
    void drawTransform(EditorContext& context, SceneObject& object);
+   void drawDropToGround(EditorContext& context);
+   /// \brief the Add wear list: ready-made layers that make the shape look used.
+   void drawAddWear(EditorContext& context, SceneObject& object);
+   /// \brief the button that gives the inside of a hollow coil a material of its own; draws nothing for other shapes.
+   void drawLineInside(EditorContext& context, SceneObject& object);
    void drawMaterial(EditorContext& context, SceneObject& object);
    void drawVolume(EditorContext& context, SceneObject& object);
    bool drawValues(EditorContext& context, NodeInstance& instance);

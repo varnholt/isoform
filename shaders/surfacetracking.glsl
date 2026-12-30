@@ -10,6 +10,13 @@ float surface_slot_shape[SURFACE_SLOTS];
 float surface_slot_part[SURFACE_SLOTS];
 float surface_id = -1.0;  // the pick id of what was evaluated last
 
+// Heaped ground (see heapedground.glsl) measures shapes without their Surface Noise, and needs to know how much shorter
+// than the height above the surface the safe distance of a noisy ground is.
+bool smooth_shapes = false;
+bool heap_collecting = false;  // the group evaluated next adds its members' heaps instead of returning a distance
+float distance_shortening = 1.0;
+float ground_shortening = 1.0;
+
 void trackShape(int id, int look, int look_base, vec3 q, float shape_d)
 {
    surface_id = float(id);
@@ -24,6 +31,15 @@ void trackShape(int id, int look, int look_base, vec3 q, float shape_d)
    surface_slot_part[i] = surface_part;
    surface_part = 0.0;
    surface_slot_count = i + 1;
+}
+
+// modifiers moved the surface of what was recorded from first on to distance d: upper material layers show near either one
+void trackMovedSurface(int first, float d)
+{
+   for (int i = max(first, 0); i < surface_slot_count; i++)
+   {
+      surface_slot_shape[i] = min(abs(surface_slot_shape[i]), abs(d));
+   }
 }
 
 // folds a member (records from start on, distance b) into what came before it (records from first on, distance a):

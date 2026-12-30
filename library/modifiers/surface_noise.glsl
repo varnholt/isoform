@@ -14,9 +14,11 @@
 // and dents. Each octave adds detail half the size; roughness is how strong it is compared to the octave before (0.5:
 // half as strong, higher values give a rougher, rockier surface).
 //
-// Noise changes the distance faster than one millimetre per millimetre, which would let rays step through the surface.
-// Near the surface the result is divided by the steepest slope the noise can have, so every step stays short enough;
-// further away than twice the strength the noise cannot reach, and the plain distance less the strength is used.
+// The surface is where the distance less the noise is zero, but that difference is not the distance to it: noise changes
+// faster than one millimetre per millimetre, and rays would step through. Within r millimetres an octave rises at most by
+// its steepest slope times r, and never above its own strength. Coarse octaves are bounded best by their slope, fine ones,
+// steep but weak, by their strength. Every split into coarse and fine gives a distance that is certain to stay clear of
+// the surface; the longest one is used.
 
 // a well mixed hash of a lattice cell and the seed (pcg3d), 0..1 per component
 vec3 surfaceNoiseHash(vec3 cell, float seed)
@@ -65,31 +67,51 @@ float surfaceNoiseOctave(vec3 p, int noise_kind, float noise_seed)
 
 float adjust(float d, vec3 p)
 {
-   float reach = abs(strength);
-   if (abs(d) > 2.0 * reach)
+   if (smooth_shapes)
    {
-      // too far for the noise to matter: a safe bound that skips computing it
-      return d - sign(d) * reach;
+      return d;  // a heap of sand around the object follows its plain shape
+   }
+   float reach = abs(strength);
+   // too far for the noise to matter: a safe bound that skips computing it, reached without a step
+   float beyond_reach = d - sign(d) * reach;
+   float far_end = 3.0 * reach;
+   if (abs(d) >= far_end)
+   {
+      distance_shortening = d / beyond_reach;
+      return beyond_reach;
    }
    int noise_kind = int(kind + 0.5);
    int count = int(clamp(octaves, 1.0, 8.0) + 0.5);
    float gain = clamp(roughness, 0.2, 0.8);
-   vec3 q = p / max(scale, 0.05);
-   float sum = 0.0;
-   float weight = 1.0;
+   // the steepest slope of one octave in noise units per cell
+   float slope = (noise_kind == 2) ? 2.0 : ((noise_kind == 0) ? 3.75 : 3.5);
    float weights = 0.0;
-   float steepness = 0.0;
+   float weight = 1.0;
    for (int i = 0; i < count; i++)
    {
-      sum += weight * surfaceNoiseOctave(q, noise_kind, seed + float(i) * 17.0);
       weights += weight;
-      // an octave's slope grows with its weight and its frequency, 2^i
-      steepness += weight * exp2(float(i));
       weight *= gain;
-      q *= 2.0;
    }
-   // the steepest slope of one octave in noise units per cell
-   float slope = (noise_kind == 2) ? 2.0 : ((noise_kind == 0) ? 4.0 : 3.0);
-   float lipschitz = 1.0 + reach * slope * steepness / (weights * max(scale, 0.05));
-   return (d - strength * sum / weights) / lipschitz;
+   weight = strength / weights;
+   float cells_per_mm = 1.0 / max(scale, 0.05);
+   float height = 0.0;
+   float steepness = 1.0;
+   // outside the surface (x) and inside it (y): what is left of the distance when every octave not yet counted as coarse
+   // rises to its full strength
+   vec2 room = vec2(d, -d) - reach;
+   vec2 clear = room;
+   for (int i = 0; i < count; i++)
+   {
+      float rise = weight * surfaceNoiseOctave(p * cells_per_mm, noise_kind, seed + float(i) * 17.0);
+      height += rise;
+      room += abs(weight) + vec2(-rise, rise);
+      steepness += abs(weight) * cells_per_mm * slope;
+      clear = max(clear, room / steepness);
+      weight *= gain;
+      cells_per_mm *= 2.0;
+   }
+   float close_by = (d < height) ? -clear.y : clear.x;
+   float safe = mix(close_by, beyond_reach, smoothstep(2.0 * reach, far_end, abs(d)));
+   distance_shortening = (abs(safe) > 1e-5) ? max((d - height) / safe, 1.0) : steepness;
+   return safe;
 }
