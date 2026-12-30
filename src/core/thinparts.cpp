@@ -632,7 +632,8 @@ DistanceGrid thinnedOut(const DistanceGrid& grid, double thickness)
 
 /// \brief remeshes one part on its own, from quads of size `quad` to smaller ones until it keeps its form in one piece:
 /// a plate as a plate, other forms with quads that suit their thickness. When that takes more than `ceiling` runtime
-/// triangles, returns the attempt that kept the form best; nothing when none closed.
+/// triangles, returns the attempt that kept the form best. Whether a mesh closes at one size can hang on rounding, so when
+/// none did, a few sizes below the ceiling are tried before giving the part up; nothing when those do not close either.
 std::vector<PolygonMesh>
 remeshAlone(const Part& part, const DistanceGrid& grid, const QuadRemeshSettings& settings, double quad, size_t ceiling, StopToken stop)
 {
@@ -644,27 +645,15 @@ remeshAlone(const Part& part, const DistanceGrid& grid, const QuadRemeshSettings
    const auto surface = (own.cell_size > fine.cell_size) ? polygonize(own) : part.surface;
    std::vector<PolygonMesh> best;
    double best_form = 0;
-   size_t last = 0;
-   for (int attempt = 0; (attempt < attempts) && (best_form < 1) && (last < ceiling) && !stop.stopRequested(); ++attempt, quad *= finer)
+   const auto tryBudget = [&](size_t budget, double size)
    {
       auto sized = settings;
-      sized.budget = std::max(smallest_mesh, static_cast<size_t>(2 * part.extent.area / (quad * quad)));
-      if (sized.budget > ceiling)
-      {
-         // as fine as the ceiling allows, unless that is what was tried last
-         sized.budget = ceiling;
-         quad = std::sqrt(2 * part.extent.area / static_cast<double>(std::max<size_t>(ceiling, 1)));
-      }
-      if ((sized.budget == last) || (sized.budget < smallest_mesh))
-      {
-         continue;
-      }
-      last = sized.budget;
-      const bool as_plate = (plate > 0) && (quad > plate_quads * plate);
-      auto mesh = as_plate ? plateRemesh(own, plate, quad, sized, stop) : quadRemesh(surface, own, sized, stop);
+      sized.budget = budget;
+      const bool as_plate = (plate > 0) && (size > plate_quads * plate);
+      const auto mesh = as_plate ? plateRemesh(own, plate, size, sized, stop) : quadRemesh(surface, own, sized, stop);
       if (!mesh || (mesh->runtimeTriangles() > ceiling))
       {
-         continue;
+         return;
       }
       auto pieces = connectedPieces(*mesh);
       if (const double form = formKept(part.extent, pieces); (pieces.size() == 1) && (form > best_form))
@@ -672,6 +661,33 @@ remeshAlone(const Part& part, const DistanceGrid& grid, const QuadRemeshSettings
          best = std::move(pieces);
          best_form = form;
       }
+   };
+   const auto quadFor = [&](size_t budget) { return std::sqrt(2 * part.extent.area / static_cast<double>(std::max<size_t>(budget, 1))); };
+   size_t last = 0;
+   for (int attempt = 0; (attempt < attempts) && (best_form < 1) && (last < ceiling) && !stop.stopRequested(); ++attempt, quad *= finer)
+   {
+      auto budget = std::max(smallest_mesh, static_cast<size_t>(2 * part.extent.area / (quad * quad)));
+      if (budget > ceiling)
+      {
+         // as fine as the ceiling allows, unless that is what was tried last
+         budget = ceiling;
+         quad = quadFor(ceiling);
+      }
+      if ((budget == last) || (budget < smallest_mesh))
+      {
+         continue;
+      }
+      last = budget;
+      tryBudget(budget, quad);
+   }
+   for (const double share : {0.9, 0.8, 0.7, 0.6})
+   {
+      const auto budget = static_cast<size_t>(share * static_cast<double>(ceiling));
+      if (!best.empty() || (budget < smallest_mesh) || stop.stopRequested())
+      {
+         break;
+      }
+      tryBudget(budget, quadFor(budget));
    }
    return best;
 }
