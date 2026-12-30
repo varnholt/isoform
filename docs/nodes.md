@@ -30,6 +30,7 @@ float sdf(vec3 p)
   a Skeleton's parts are its chains of balls (see `src/core/skeletonsurface.h`).
   A modifier may define `SurfaceCoordinates coordinates(vec3 p, SurfaceCoordinates shape)` to change them (Surface Map).
   On a `lift` modifier it gives them for the solid it makes and may call `profile(vec2)` like `lift` does (Growing Spiral).
+  Growing Spiral gives part 1 inside a hollow coil and part 0 outside; the mask `inside` reads that.
 - A primitive that defines `vec3 lamp(...)` and `float lampArea(...)` is a lamp when its material glows: path traced
   pictures aim for its glowing face directly, which keeps soft light free of grain (see `library/primitives/light_panel.glsl`).
 - Modifiers define `vec3 warp(vec3 p)` (change the point before the shape is evaluated) and/or
