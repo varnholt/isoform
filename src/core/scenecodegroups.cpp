@@ -332,7 +332,8 @@ std::string SceneCodeBuilder::groupBody(const std::vector<GroupMember>& members,
       }
       else if (member.distance_only)
       {
-         tracking = "surface_slot_count = " + start + ";\n      if (abs(" + operand + ") < abs(d)) id = " + child + ".0;";
+         tracking = (forShadertoy() ? "dropRecordsAfter(" + start + ")" : "surface_slot_count = " + start) + ";\n      if (abs(" + operand +
+                    ") < abs(d)) id = " + child + ".0;";
       }
       else
       {
@@ -350,7 +351,7 @@ std::string SceneCodeBuilder::groupBody(const std::vector<GroupMember>& members,
             // cut faces keep the look of the shape being cut
             weight = "0.0";
          }
-         tracking = "id = trackMember(first, " + start + ", d, " + operand + ", " + weight + ", id);";
+         tracking = "id = trackMember(first, " + recordCount(start) + ", d, " + operand + ", " + weight + ", id);";
       }
       const bool raises_ground = operation.type->has_surround;
       auto measure = operand + " = " + member.call.at(point) + ";\n      ";
@@ -361,8 +362,8 @@ std::string SceneCodeBuilder::groupBody(const std::vector<GroupMember>& members,
                    (raises_ground ? heapsOf(member, operand, up) : std::string());
          measured = "      shortening = (" + operand + " < d) ? shortening" + child + " : shortening;\n";
       }
-      const auto evaluate = "int " + start + " = surface_slot_count;\n      " + measure + "if (surface_tracking)\n      {\n         " +
-                            tracking + "\n      }\n" + measured;
+      const auto remember = rememberRecords(start) + "\n      ";
+      const auto evaluate = remember + measure + "if (surface_tracking)\n      {\n         " + tracking + "\n      }\n" + measured;
       if (member.skip_distance.empty())
       {
          body += "   float " + operand + ";\n   {\n      " + evaluate + "   }\n";

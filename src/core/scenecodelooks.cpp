@@ -158,11 +158,18 @@ std::string SceneCodeBuilder::surfaceCode(
       }
       code +=
          "// whether a look of the surfaces recorded last asks about SHAPE_SIZES[size]\n"
-         "bool looksAskSize(int size)\n{\n   bool asks = false;\n   for (int i = 0; i < surface_slot_count; i++)\n   {\n"
-         "      switch (surface_slot_look[i])\n      {\n" +
+         "bool looksAskSize(int size)\n{\n   bool asks = false;\n" +
+         std::string(
+            _one_record ? "   {\n      switch (surface_record.look)\n      {\n"
+                        : "   for (int i = 0; i < surface_slot_count; i++)\n   {\n      switch (surface_slot_look[i])\n      {\n"
+         ) +
          cases + "      }\n   }\n   return asks;\n}\n\n";
    }
    code += dispatch("float", "transmissionOf", "transmission_", "0.0", Template::Transmission);
+   if (_one_record)
+   {
+      return code + oneRecordSurfaceCode(root_call, remember_point);
+   }
    code += "float trackSurfaces(vec3 p)\n{\n" + remember_point +
            "   surface_world = p;\n"
            "   surface_tracking = true;\n"
@@ -228,6 +235,38 @@ std::string SceneCodeBuilder::surfaceCode(
       "   return (total > 0.0) ? transmission / total : 0.0;\n"
       "}\n";
    return code;
+}
+
+std::string SceneCodeBuilder::oneRecordSurfaceCode(const std::string& root_call, const std::string& remember_point) const
+{
+   const std::string look_arguments = "(surface_record.look, surface_record.look_base, surface_record.point, surface_record.shape)";
+   return "float trackSurfaces(vec3 p)\n{\n" + remember_point +
+          "   surface_world = p;\n"
+          "   surface_tracking = true;\n"
+          "   float d = " +
+          root_call +
+          ";\n"
+          "   surface_tracking = false;\n"
+          "   return d;\n"
+          "}\n\n"
+          "Surface trackedSurface(float d)\n"
+          "{\n"
+          "   surface_part = surface_record.part;\n" +
+          std::string(_uses_bump ? "   look_bump = vec3(0.0);\n" : "") + "   Look look = lookOf" + look_arguments + ";\n" +
+          std::string(_uses_bump ? "   surface_bump = look_bump;\n" : "") +
+          "   return Surface(d, look.color, look.roughness, look.metallic, look.emission, look.transmission, surface_id);\n"
+          "}\n\n"
+          "Surface mapSurface(vec3 p)\n"
+          "{\n"
+          "   return trackedSurface(trackSurfaces(p));\n"
+          "}\n\n"
+          "float trackedTransmission()\n"
+          "{\n"
+          "   surface_part = surface_record.part;\n"
+          "   return transmissionOf" +
+          look_arguments +
+          ";\n"
+          "}\n";
 }
 
 std::pair<std::string, std::size_t> SceneCodeBuilder::emitLook(

@@ -443,6 +443,7 @@ GeneratedScene SceneCodeBuilder::build(const Scene& scene)
    {
       code += imageCode();
    }
+   _one_record = root_included && root_call->one_record;
    code += preludeCode();
    code += pointListCode();
    code += animationCode();
@@ -566,6 +567,16 @@ std::string SceneCodeBuilder::imageCode()
    return pictures.text + code;
 }
 
+std::string SceneCodeBuilder::rememberRecords(const std::string& name) const
+{
+   return forShadertoy() ? ("SurfaceRecords " + name + " = recordsSoFar();") : ("int " + name + " = surface_slot_count;");
+}
+
+std::string SceneCodeBuilder::recordCount(const std::string& name) const
+{
+   return forShadertoy() ? (name + ".count") : name;
+}
+
 std::string SceneCodeBuilder::preludeCode() const
 {
    // the cost view's counters (COST_VIEW, see ViewportSettings::cost_stage)
@@ -580,7 +591,7 @@ std::string SceneCodeBuilder::preludeCode() const
    // viewport program of a big scene several times larger and slower to build.
    // A shape's record: its object id, its look function and where that reads its values, its weight, the point its look
    // sees and its own distance (material layers use it).
-   auto tracking = embeddedText("shaders/surfacetracking.glsl", _form);
+   auto tracking = embeddedText(_one_record ? "shaders/surfacerecord.glsl" : "shaders/surfacetracking.glsl", _form);
    if (usesCopies())
    {
       // each record also remembers the tint of the copy it was seen on
@@ -1114,7 +1125,7 @@ std::string SceneCodeBuilder::copiesLoop(
    const auto tracking = (is_shape && !distance_only) ? trackShapeStatement("c") : std::string();
    const std::string keep_nearer = (is_shape && !distance_only && forShadertoy())
                                       ? "trackNearer(first, start, d, c, nearest_id)"
-                                      : "trackMember(first, start, d, c, (c < d) ? 1.0 : 0.0, nearest_id)";
+                                      : "trackMember(first, " + recordCount("start") + ", d, c, (c < d) ? 1.0 : 0.0, nearest_id)";
    const auto unmoved = "   float d = 0.0;\n   {\n   float c = 0.0;\n" + original + "   d = c;\n   }\n";
    body += "   float c = 0.0;\n" + withPoint(original + tracking, levels[0]) + adjustChain(below, "adjust", levels, "c", unmoved);
    // a heap that lies on the copies needs what the nearest one found, not the last one looked at
@@ -1139,8 +1150,8 @@ std::string SceneCodeBuilder::copiesLoop(
           "      continue;\n"
           "   }\n"
           "   copy_tint = tint + place.tint;\n"
-          "   int start = surface_slot_count;\n" +
-          reset_shortening + body +
+          "   " +
+          rememberRecords("start") + "\n" + reset_shortening + body +
           "   c *= place.size;\n"
           "   if (surface_tracking)\n"
           "   {\n"

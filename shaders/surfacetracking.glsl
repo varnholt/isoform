@@ -68,6 +68,21 @@ float trackMember(int first, int start, float a, float b, float w, float id_a)
 }
 
 #ifdef SHADERTOY_EXPORT
+struct SurfaceRecords
+{
+   int count;
+};
+
+SurfaceRecords recordsSoFar()
+{
+   return SurfaceRecords(surface_slot_count);
+}
+
+void dropRecordsAfter(SurfaceRecords before)
+{
+   surface_slot_count = before.count;
+}
+
 void moveSlot(int from, int to)
 {
    surface_slot_id[to] = surface_slot_id[from];
@@ -81,14 +96,14 @@ void moveSlot(int from, int to)
 
 // the same for a sharply added member with one record: only the nearer of the two shows. It needs no loop, which makes
 // scenes of many parts build much faster.
-float trackNearer(int first, int start, float a, float b, float id_a)
+float trackNearer(int first, SurfaceRecords before, float a, float b, float id_a)
 {
    bool nearer = b < a;
    if (nearer)
    {
-      moveSlot(start, first);
+      moveSlot(before.count, first);
    }
-   surface_slot_count = nearer ? (first + 1) : start;
+   surface_slot_count = nearer ? (first + 1) : before.count;
    return (abs(b) < abs(a)) ? surface_id : id_a;
 }
 #endif

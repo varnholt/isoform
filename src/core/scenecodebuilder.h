@@ -160,6 +160,10 @@ private:
    bool costLive() const;
 
    bool forShadertoy() const;
+   /// \brief the statement that notes, under this name, which records there are so far; a member adds its own after them.
+   std::string rememberRecords(const std::string& name) const;
+   /// \brief how many records there were when rememberRecords() noted them under this name.
+   std::string recordCount(const std::string& name) const;
 
    std::string preludeCode() const;
 
@@ -183,6 +187,8 @@ private:
    /// itself. Shadow rays only ask how see-through a surface is, and computing whole looks for
    /// them made the viewport much slower.
    std::string surfaceCode(const std::string& root_call, const std::string& remember_point, const std::map<std::string, int>& kinds) const;
+   /// \brief the end of surfaceCode() for a scene where every place shows a single look (shaders/surfacerecord.glsl)
+   std::string oneRecordSurfaceCode(const std::string& root_call, const std::string& remember_point) const;
 
    /// \brief GLSL for the scene lights: the struct, the count and sceneLight(i); in Live mode the light values sit in
    /// fixed slots of the parameter buffer, so moving or changing a light only changes values, not the code.
@@ -645,6 +651,7 @@ private:
    const NodeLibrary& _library;
    ParameterBinding _binding;
    ShaderForm _form = ShaderForm::Isoform;
+   bool _one_record = false;         //!< for Shadertoy: one look at every place of the scene (shaders/surfacerecord.glsl)
    bool _tables = false;             //!< live code whose groups read their members from tables (GroupLayout::Tables)
    bool _standard_shapes = false;    //!< the code also holds the standard shapes (GroupLayout::Editing)
    const KeptCode* _kept = nullptr;  //!< functions of an earlier build to keep, see keep()
