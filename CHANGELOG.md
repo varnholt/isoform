@@ -66,13 +66,18 @@
   or sockets, USB-C port, cable gland (M12 to M32), heat sink with fins or pins, and
   cooling fan (40 to 140 mm). Housing, lens, contacts and rotor can be shown as
   objects of their own, and all of them export as clean quads.
+- Building blocks for props: Boards and Staves in wood, every board a little different; Hoop, Strap and Corner Guard in
+  iron with rivets; Chain and Rope, straight or hanging. A hoop with the same radii and length as the staves lies on the barrel.
+  They export as clean quads.
+- Planks, a wood that gives every board of a shape its own grain and tone.
 - Matching holes: clearance, counterbore, countersunk and tapped hole, nut trap,
   slotted hole and keyhole, sized after ISO 273 and DIN 974 so the screws of the
   same size fit. Adding one cuts the selected object.
 - Patterns for surfaces: diamond and straight knurl, ribs, honeycomb, round holes,
   vent slots, tread plate, rivet rows, panel lines and weave. A click in the Library
   puts one on the selected object as real relief, round a cylinder or flat on a
-  plate; deeper than the plate, the holes go through. They also work as a
+  plate; deeper than the plate, the holes go through. Only the side a pattern faces
+  moves, so a plate keeps its width (Covers in the Modify panel changes that). They also work as a
   material's bump.
 - A Library panel shows the parts as pictures, with a search field, groups,
   favourites, recently used parts and a slider for the picture size. Click a part or drag it into the scene.
