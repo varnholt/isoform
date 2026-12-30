@@ -431,16 +431,63 @@ struct BlendCase
    Blend blend;
    float radius;
    std::function<float(glm::vec3)> exact;  //!< the blended solid written out as in the GLSL
+   std::function<float(glm::vec3)> tool = peg;  //!< the second piece's distance field
+   PolygonMesh tool_mesh = pegMesh();  //!< the second piece's quads
 };
+
+/// \brief a closed box of quads from `low` to `high`, `cells` quads along every edge of each face.
+PolygonMesh boxMesh(glm::vec3 low, glm::vec3 high, int cells)
+{
+   PolygonMesh mesh;
+   std::map<std::tuple<int, int, int>, uint32_t> corners;
+   const auto corner = [&](glm::ivec3 c)
+   {
+      const auto [it, added] = corners.try_emplace({c.x, c.y, c.z}, static_cast<uint32_t>(mesh.positions.size()));
+      if (added)
+      {
+         const glm::vec3 t = glm::vec3(c) / static_cast<float>(cells);
+         mesh.positions.push_back(low + t * (high - low));
+      }
+      return it->second;
+   };
+   for (int axis = 0; axis < 3; ++axis)
+   {
+      const int u = (axis + 1) % 3, v = (axis + 2) % 3;
+      for (int side = 0; side < 2; ++side)
+      {
+         for (int i = 0; i < cells; ++i)
+         {
+            for (int j = 0; j < cells; ++j)
+            {
+               glm::ivec3 c[4];
+               const int du[4] = {0, 1, 1, 0}, dv[4] = {0, 0, 1, 1};
+               for (int k = 0; k < 4; ++k)
+               {
+                  c[k][axis] = side * cells;
+                  c[k][u] = i + du[k];
+                  c[k][v] = j + dv[k];
+               }
+               PolygonFace face{{corner(c[0]), corner(c[1]), corner(c[2]), corner(c[3])}};
+               if (!side)
+               {
+                  std::swap(face.corners[1], face.corners[3]);
+               }
+               mesh.faces.push_back(face);
+            }
+         }
+      }
+   }
+   return mesh;
+}
 
 /// \brief joins the plate and the peg with a blend and checks the result against the blended solid itself:
 /// closed, mostly quads, every new corner on the blended surface and the same volume.
 void checkBlendedJoin(const BlendCase& c)
 {
    const auto slab_grid = sampled(slab, glm::vec3(-14, -14, -2), glm::vec3(14, 14, 6), 0.25f);
-   const auto peg_grid = sampled(peg, glm::vec3(-5, -5, 0), glm::vec3(5, 5, 10), 0.125f);
+   const auto peg_grid = sampled(c.tool, glm::vec3(-5, -5, 0), glm::vec3(5, 5, 10), 0.125f);
    const auto plate = plateMesh();
-   const WeldPiece a{1, plate, SolidField::of(slab_grid)}, b0{2, pegMesh(), SolidField::of(peg_grid)};
+   const WeldPiece a{1, plate, SolidField::of(slab_grid)}, b0{2, c.tool_mesh, SolidField::of(peg_grid)};
    const auto b = (c.join == Join::Unite) ? b0 : complement(b0);
    const auto joined = blendOverlap(a, b, c.join, c.blend, c.radius);
    CHECK(joined.has_value());
@@ -495,6 +542,21 @@ TEST_CASE(aSmoothSubtractGivesThePocketARoundedRim)
 {
    constexpr float r = 1.f;
    checkBlendedJoin({Join::Intersect, Blend::Smooth, r, [](glm::vec3 p) { return -smoothMin(-slab(p), peg(p), r); }});
+}
+
+TEST_CASE(aSmoothSubtractOfAShallowPocketGivesARoundedRimOfQuads)
+{
+   // the cartridge door recess: a 6 x 6 mm pocket only 0.43 mm deep in the plate, rounded by 0.35 mm
+   constexpr float r = 0.35f;
+   const auto pocket = [](glm::vec3 p)
+   {
+      const auto q = glm::abs(p - glm::vec3(0, 0, 5.285f)) - glm::vec3(3, 3, 1.715f);
+      return glm::length(glm::max(q, 0.f)) + std::min(std::max({q.x, q.y, q.z}), 0.f);
+   };
+   checkBlendedJoin(
+      {Join::Intersect, Blend::Smooth, r, [pocket](glm::vec3 p) { return -smoothMin(-slab(p), pocket(p), r); }, pocket,
+       boxMesh(glm::vec3(-3, -3, 3.57f), glm::vec3(3, 3, 7), 6)}
+   );
 }
 
 TEST_CASE(aChamferUnionGivesThePegAFlatBevelledFoot)
