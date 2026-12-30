@@ -732,6 +732,8 @@ std::optional<NodeType> parseNodeType(std::string_view text, NodeKind kind, std:
    type.reads_coordinates = std::regex_search(type.code, std::regex(R"(\.coordinates\b)"));
    type.has_lamp = definesFunction(type.code, "vec3", "lamp") && definesFunction(type.code, "float", "lampArea");
    type.has_warp = definesFunction(type.code, "vec3", "warp");
+   type.has_copies = definesFunction(type.code, "int", "copyCount") && definesFunction(type.code, "CopyPlace", "copyPlace") &&
+                     definesFunction(type.code, "float", "copiesBeyond");
    type.has_adjust = definesFunction(type.code, "float", "adjust");
    type.has_combine = definesFunction(type.code, "float", "combine");
    type.has_weight = definesFunction(type.code, "float", "weight");
@@ -759,7 +761,8 @@ std::optional<NodeType> parseNodeType(std::string_view text, NodeKind kind, std:
             error = unlocated(origin, "@space parent needs a 3D modifier: 'vec3 warp(vec3 p)', no 2D entries and no lift");
             return std::nullopt;
          }
-         if (!type.has_warp && !type.has_adjust && !type.has_warp2d && !type.has_adjust2d && !type.has_lift && !type.has_coordinates)
+         if (!type.has_warp && !type.has_copies && !type.has_adjust && !type.has_warp2d && !type.has_adjust2d && !type.has_lift &&
+             !type.has_coordinates)
          {
             error = unlocated(
                origin,

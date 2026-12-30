@@ -262,6 +262,30 @@ std::string SceneCodeBuilder::groupLoop(const std::string& point)
           "   surface_id = id;\n";
 }
 
+std::string SceneCodeBuilder::pickedMember(const std::vector<GroupMember>& members, const std::string& point) const
+{
+   if (_tables)
+   {
+      return "   int count = int(P[b]);\n"
+             "   if (count == 0)\n"
+             "   {\n"
+             "      continue;\n"
+             "   }\n"
+             "   int m = int(P[b + 1]) / 4 + 4 * min(int(place.pick * float(count)), count - 1);\n"
+             "   vec4 r0 = PV[m];\n"
+             "   c = member_@NEXT@(int(r0.x), " +
+             point + ", int(r0.y), int(r0.z), int(r0.w), int(PV[m + 1].x));\n";
+   }
+   std::string statements =
+      "   int pick = min(int(place.pick * " + std::to_string(members.size()) + ".0), " + std::to_string(members.size() - 1) + ");\n";
+   for (std::size_t i = 0; i < members.size(); ++i)
+   {
+      statements += std::string("   ") + ((i > 0) ? "else " : "") + "if (pick == " + std::to_string(i) +
+                    ")\n   {\n      c = " + members[i].call.at(point) + ";\n   }\n";
+   }
+   return statements;
+}
+
 void SceneCodeBuilder::writeMemberTable(std::size_t group_base, const std::vector<GroupMember>& members)
 {
    // the table is read four numbers at a time (PV[]), so it starts at a multiple of four

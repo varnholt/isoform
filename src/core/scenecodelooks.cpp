@@ -114,6 +114,7 @@ std::string SceneCodeBuilder::surfaceCode(
            std::string(_uses_bump ? "      look_bump = vec3(0.0);\n" : "") +
            "      Look look = lookOf(surface_slot_look[i], surface_slot_look_base[i], surface_slot_point[i], surface_slot_shape[i]);\n" +
            std::string(_uses_bump ? "      surface_bump += w * look_bump;\n" : "") +
+           std::string(usesCopies() ? "      look.color = tintedColor(look.color, surface_slot_tint[i]);\n" : "") +
            "      s.color += w * look.color;\n"
            "      s.roughness += w * look.roughness;\n"
            "      s.metallic += w * look.metallic;\n"
@@ -437,7 +438,11 @@ std::string SceneCodeBuilder::lookStatements(
       if (declared.insert(space).second)
       {
          std::string point = warped_point;
-         if ((space == MaterialSpace::Object) && !world_to_object_code.empty())
+         if ((space == MaterialSpace::Object) && _below_copies)
+         {
+            // every copy is somewhere else, so the pattern goes by the original
+         }
+         else if ((space == MaterialSpace::Object) && !world_to_object_code.empty())
          {
             point = "(" + world_to_object_code + " * vec4(surface_world, 1.0)).xyz";
          }
