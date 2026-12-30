@@ -141,7 +141,7 @@ std::string SceneCodeBuilder::pointListCode() const
          "vec3 pointListPoint(int list, int i)\n{\n   int k = list + 2 + 3 * i;\n   return vec3(SOURCE[k], SOURCE[k + 1], SOURCE[k + "
          "2]);\n}\n\n";
       // the outline's pieces, built from its points on the CPU (outlinecurve::pieces) with a bounding circle each
-      lists += embeddedText("shaders/pointlistpieces.glsl");
+      lists += embeddedText("shaders/pointlistpieces.glsl", _form);
       code += chunked ? readThrough(lists, "SOURCE[", "pointListValue") : std::regex_replace(lists, std::regex("SOURCE"), source);
    }
    if (_uses_point_lists && (_binding == ParameterBinding::Live))
@@ -196,7 +196,7 @@ std::string SceneCodeBuilder::bakedTextCode() const
                 "[clamp(k - " + std::to_string(start) + ", 0, " + std::to_string(end - start - 1) + ")];\n   }\n";
    }
    return code + "\n" + reader + "   return ((i & 1) == 0) ? pair.xy : pair.zw;\n}\n\n" +
-          readThrough(embeddedText("shaders/textdistance_baked.glsl"), "TEXTS[", "textValue");
+          readThrough(embeddedText("shaders/textdistance_baked.glsl", _form), "TEXTS[", "textValue");
 }
 
 std::string SceneCodeBuilder::bakedText(const std::vector<outlinecurve::Piece>& pieces)
@@ -252,6 +252,10 @@ std::string SceneCodeBuilder::pointList(const std::vector<glm::vec3>& points)
    constexpr std::size_t values_per_piece = 9;
    _uses_point_lists = true;
    const auto flat = outlinecurve::flatten(points);
+   if (forShadertoy())
+   {
+      return shortPointList(flat);
+   }
    const auto count = static_cast<int>(flat.size());
    const auto live = (_binding == ParameterBinding::Live);
    auto& target = live ? _parameters : _baked_points;
@@ -281,6 +285,34 @@ std::string SceneCodeBuilder::pointList(const std::vector<glm::vec3>& points)
    const auto entry_capacity = outlinecurve::hasHandles(points) ? handle_grid_entries_factor * grid_entries : grid_entries;
    pieceGrid(target, live ? outlinecurve::pieceGrid(pieces, grid_cells) : outlinecurve::PieceGrid{}, live, entry_capacity);
    return live ? slotIndex(first) : std::to_string(first);
+}
+
+std::string SceneCodeBuilder::shortPointList(const std::vector<glm::vec3>& points)
+{
+   constexpr auto least_length = 1e-6f;  // a shorter piece is a point that its neighbours hold
+   std::vector<float> values;
+   auto count = 0;
+   for (const auto& piece : outlinecurve::pieces(points))
+   {
+      const auto chord = piece.end - piece.start;
+      const auto length_squared = glm::dot(chord, chord);
+      if (length_squared < least_length * least_length)
+      {
+         continue;
+      }
+      const auto bend = 2.0f * (piece.tangent.x * chord.y - piece.tangent.y * chord.x) / length_squared;
+      values.insert(values.end(), {piece.start.x, piece.start.y, piece.tangent.x, piece.tangent.y, piece.end.x, piece.end.y, bend});
+      ++count;
+   }
+   values.insert(values.begin(), {static_cast<float>(points.size()), static_cast<float>(count)});
+   // an outline that several objects use is stored once
+   const auto same = std::ranges::search(_baked_points, values).begin();
+   const auto first = same - _baked_points.begin();
+   if (same == _baked_points.end())
+   {
+      _baked_points.insert(_baked_points.end(), values.begin(), values.end());
+   }
+   return std::to_string(first);
 }
 
 std::string SceneCodeBuilder::textPieces(const NodeType& type, const NodeInstance& instance)

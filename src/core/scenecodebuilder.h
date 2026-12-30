@@ -213,6 +213,9 @@ private:
    /// code. A list with Bezier handles keeps room for all of them flattened, so only its first handle changes the code.
    std::string pointList(const std::vector<glm::vec3>& points);
 
+   /// \brief for Shadertoy: stores an outline as pieces that need the least code to read; returns where it starts.
+   std::string shortPointList(const std::vector<glm::vec3>& points);
+
    /// \brief returns the number that starts a text's list: the same layout as a point list (pointList) without points,
    /// holding the pieces of its letters 1 high (see textPieces); the shader scales them. Live mode rounds the room
    /// for pieces and grid entries up, so most edits of the text and its spacing only change values.
