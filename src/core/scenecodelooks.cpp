@@ -168,7 +168,7 @@ std::string SceneCodeBuilder::surfaceCode(
    code += dispatch("float", "transmissionOf", "transmission_", "0.0", Template::Transmission);
    if (_one_record)
    {
-      return code + oneRecordSurfaceCode(root_call, remember_point);
+      return code + oneRecordSurfaceCode();
    }
    code += "float trackSurfaces(vec3 p)\n{\n" + remember_point +
            "   surface_world = p;\n"
@@ -237,28 +237,15 @@ std::string SceneCodeBuilder::surfaceCode(
    return code;
 }
 
-std::string SceneCodeBuilder::oneRecordSurfaceCode(const std::string& root_call, const std::string& remember_point) const
+std::string SceneCodeBuilder::oneRecordSurfaceCode() const
 {
    const std::string look_arguments = "(surface_record.look, surface_record.look_base, surface_record.point, surface_record.shape)";
-   return "float trackSurfaces(vec3 p)\n{\n" + remember_point +
-          "   surface_world = p;\n"
-          "   surface_tracking = true;\n"
-          "   float d = " +
-          root_call +
-          ";\n"
-          "   surface_tracking = false;\n"
-          "   return d;\n"
-          "}\n\n"
-          "Surface trackedSurface(float d)\n"
+   return "Surface trackedSurface(float d)\n"
           "{\n"
           "   surface_part = surface_record.part;\n" +
           std::string(_uses_bump ? "   look_bump = vec3(0.0);\n" : "") + "   Look look = lookOf" + look_arguments + ";\n" +
           std::string(_uses_bump ? "   surface_bump = look_bump;\n" : "") +
           "   return Surface(d, look.color, look.roughness, look.metallic, look.emission, look.transmission, surface_id);\n"
-          "}\n\n"
-          "Surface mapSurface(vec3 p)\n"
-          "{\n"
-          "   return trackedSurface(trackSurfaces(p));\n"
           "}\n\n"
           "float trackedTransmission()\n"
           "{\n"

@@ -27,7 +27,7 @@ const int GLASS_MAX_STEPS = 96;  // through the inside of one see-through solid
 // the points of a MEASURE: the corners of a tetrahedron, some heights over the surface, and the surface itself
 const int CORNERS = 4;
 const int HEIGHTS = 5;
-const int FIRST_POINTS = CORNERS + HEIGHTS + 1;
+const int FIRST_POINTS = CORNERS + HEIGHTS + 2;  // twice at the surface itself: which shape it is, then its record
 #ifdef SHAPE_SIZE_COUNT
 // then the points around it for each size the looks ask about
 const int MEASURE_POINTS = FIRST_POINTS + SHAPE_SIZE_COUNT * SHAPE_AROUND_POINTS;
@@ -412,10 +412,9 @@ float carryOut(int task, inout Walk walk, inout Hit hit, vec3 place)
 #ifdef WATER_DEEPENS
       p = (task == DEPTH) ? vec3(place.xy, waterLevel() - depth) : p;
 #endif
-      surface_tracking = (task == MEASURE) ? (point == FIRST_POINTS - 1) : walk.asks_glass;
-      surface_slot_count = surface_tracking ? 0 : surface_slot_count;
+      recordSurface((task == MEASURE) ? (point == FIRST_POINTS - 1) : walk.asks_glass);
       d = map(p);
-      surface_tracking = false;
+      recordSurface(false);
 
       bool goes_on = false;
       if (task == WALK)

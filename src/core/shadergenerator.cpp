@@ -106,11 +106,17 @@ GeneratedScene generateSurfaceCheckCode(
 GeneratedScene generateShadertoyCode(const Scene& scene, const NodeLibrary& library, const ObjectBoundsMap* bounds)
 {
    const auto animated = animation::moves(scene);
-   SceneCodeBuilder builder(
-      library, ParameterBinding::Baked, usedBounds(scene, bounds), GroupLayout::Unrolled, animated ? &scene.animation : nullptr
-   );
+   const auto* used_bounds = usedBounds(scene, bounds);
+   const auto* animation = animated ? &scene.animation : nullptr;
+   SceneCodeBuilder builder(library, ParameterBinding::Baked, used_bounds, GroupLayout::Unrolled, animation);
    builder.writeForShadertoy();
    auto result = builder.build(scene);
+   if (builder.showsOneLook())
+   {
+      SceneCodeBuilder shorter(library, ParameterBinding::Baked, used_bounds, GroupLayout::Unrolled, animation);
+      shorter.writeOneRecord();
+      result = shorter.build(scene);
+   }
    if (!animated)
    {
       return result;
