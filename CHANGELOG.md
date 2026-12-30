@@ -40,6 +40,8 @@
   horizon on a line; no object moves. "Use this view" stores the view as the camera of path traced pictures. Also
   `isoform_cli place-camera`, `render --guides` and `--size-reference` (drawn on a copy of the picture), and the
   `place_on_golden_ratio` agent tool.
+  random turn, spacing and a seed, evenly or in loose patches. The copies stay ordinary objects.
+  Also `isoform_cli drop` and `scatter`, and the `drop_to_ground` and `scatter_parts` agent tools.
 - Scatter as one field: thousands of copies made by formula (the new Scatter Field modifier) that draw fast and stay
   small in a Shadertoy export. They lie on uneven ground as measured when the field is made. Both ways of scattering can
   keep the copies in a rectangle or circle with a soft edge, and vary the colour of each copy a little.

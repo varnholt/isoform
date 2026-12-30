@@ -11,6 +11,8 @@
 // @param tilt float angle 0 min=0 max=180 label="Random tilt"
 // @param sink float length 0 label="Sink depth"
 // @param disorder float scalar 0.85 min=0 max=1 label="Disorder"
+// @param patches float scalar 0 min=0 max=1 label="In patches"
+// @param patch_size float length 100 min=0.1 label="Patch size"
 // @param brightness float scalar 0 min=0 max=1 label="Brightness variation"
 // @param hue float angle 0 min=0 max=180 label="Hue variation"
 // @param seed float count 1 min=0 label="Seed"
@@ -20,7 +22,8 @@
 // Thousands of copies for the price of a few: the ground is divided into square cells, each cell holds one copy with a
 // place, size, turn, tilt and colour of its own, and only the copies near a point are looked at. On a group every copy
 // is one of the group's members, picked at random. The originals stand on z = 0 with their middle on the Z axis and
-// have to fit into the room given for them.
+// have to fit into the room given for them. In patches gathers them in loose patches with bare ground between, by leaving
+// copies out: the density is then that within the patches.
 
 const float field_no_ground = -1.0e8;  // heights below this say that there is no ground
 const int field_most_rings = 3;        // cells looked at around the nearest one, at most
@@ -41,6 +44,18 @@ vec3 fieldRandom(vec2 cell, float seed, int use)
    v.y += v.z * v.x;
    v.z += v.x * v.y;
    return vec3(v >> 8u) / 16777216.0;
+}
+
+// the share of the copies that stay in a place; the same as patchShare() in src/core/scatter.cpp
+float fieldPatchShare(vec2 at, float patches, float patch_size, float seed)
+{
+   vec2 q = vec2(0.8 * at.x + 0.6 * at.y, 0.8 * at.y - 0.6 * at.x) / patch_size;  // turned away from the axes
+   vec2 cell = floor(q);
+   vec2 f = smoothstep(vec2(0.0), vec2(1.0), q - cell);
+   vec2 low = vec2(fieldRandom(cell, seed, 4).x, fieldRandom(cell + vec2(1.0, 0.0), seed, 4).x);
+   vec2 high = vec2(fieldRandom(cell + vec2(0.0, 1.0), seed, 4).x, fieldRandom(cell + vec2(1.0, 1.0), seed, 4).x);
+   float value = mix(mix(low.x, low.y, f.x), mix(high.x, high.y, f.x), f.y);
+   return mix(1.0, smoothstep(0.45, 0.75, value), patches);
 }
 
 // v turned the shortest way that takes the unit vector up to +z
@@ -147,6 +162,10 @@ CopyPlace copyPlace(vec3 p, int index, float nearest)
       inwards = (1.0 - length(2.0 * at / area_size)) * 0.5 * min(area_size.x, area_size.y);
    }
    float kept = (inwards <= 0.0) ? 0.0 : ((edge > 0.0) ? smoothstep(0.0, edge, inwards) : 1.0);
+   if ((patches > 0.0) && (where.z < kept))
+   {
+      kept *= fieldPatchShare(at, patches, patch_size, seed);
+   }
    if (where.z >= kept)
    {
       return place;

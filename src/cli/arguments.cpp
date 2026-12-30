@@ -126,14 +126,16 @@ const char* const usage_text = R"(usage:
     scene file.
   isoform_cli scatter <scene> --part <id> [--part <id> ...] --on <id> [--out <scene>] [--count 30] [--density <n>]
       [--min-size 0.7] [--max-size 1.3] [--turn 360] [--tilt 0] [--follow-slope on|off] [--max-slope 50] [--spacing 0]
-      [--sink 0] [--avoid-others on|off] [--seed 1] [--field on|off] [--area whole|rectangle|circle]
-      [--area-center x,y] [--area-size width,depth] [--soft-edge 0] [--brightness-variation 0] [--hue-variation 0]
-      [--disorder 0.85] [--ground-points 33] [--json]
+      [--sink 0] [--avoid-others on|off] [--patches 0] [--patch-size 100] [--seed 1] [--field on|off]
+      [--area whole|rectangle|circle] [--area-center x,y] [--area-size width,depth] [--soft-edge 0]
+      [--brightness-variation 0] [--hue-variation 0] [--disorder 0.85] [--ground-points 33] [--json]
     Spreads copies of the parts over the upper side of part --on, each touching the ground: --count copies (at most 500)
     or --density per 100 x 100 mm, sized between --min-size and --max-size times the original, turned by up to --turn
     and leaning by up to --tilt degrees. They lie with the slope and leave ground steeper than --max-slope degrees,
     places where other objects stand and --spacing mm between copies free. --sink presses them into the ground (mm, for
-    a full-size copy). The same --seed gives the same arrangement. The copies are ordinary parts in a new group.
+    a full-size copy). --patches 0 to 1 gathers them in loose patches about --patch-size mm wide: 0 spreads them evenly,
+    1 leaves the ground bare between the patches. The same --seed gives the same arrangement.
+    The copies are ordinary parts in a new group.
     --area keeps them in a rectangle or circle, thinning out over the last --soft-edge mm. --brightness-variation 0.2
     makes each copy up to 20 percent brighter or darker, --hue-variation 10 turns its colours by up to 10 degrees.
     --field on makes one field by formula instead: any number of copies, cheap to draw and small when exported, but none

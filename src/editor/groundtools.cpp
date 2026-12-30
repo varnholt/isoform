@@ -151,6 +151,19 @@ public:
       widgets::tooltip("Copies lean with the ground; off keeps them upright, such as posts or plants");
       ImGui::Checkbox("Keep clear of other objects", &_settings.avoid_others);
       widgets::tooltip("Leaves ground free that something else stands on. Turn it off to scatter under water or a roof.");
+      numberRow(
+         "In patches",
+         &_settings.patches,
+         0.0f,
+         1.0f,
+         0.05f,
+         "%.2f",
+         "Gathers the copies in loose patches: 0 spreads them evenly, 1 leaves the ground bare between the patches"
+      );
+      ImGui::BeginDisabled(_settings.patches <= 0.0f);
+      widgets::lengthField("Patch size", &_settings.patch_size, 1, unit, 0.1f, FLT_MAX);
+      widgets::tooltip("About how wide a patch is");
+      ImGui::EndDisabled();
       wholeNumberRow("Seed", &_settings.seed, 0, 9999, "Another number gives another arrangement, the same number the same one");
       ImGui::Checkbox("Replace the last result", &_replace);
       widgets::tooltip("Scattering again takes the copies made last away first, to try other settings");
