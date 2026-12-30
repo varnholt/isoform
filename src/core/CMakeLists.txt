@@ -123,6 +123,8 @@ add_library(
     fieldremesh.h
     plateremesh.cpp
     plateremesh.h
+    thinparts.cpp
+    thinparts.h
     turnedbody.cpp
     turnedbody.h
     quadremesh.cpp

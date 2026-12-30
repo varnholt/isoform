@@ -38,6 +38,14 @@ is shared by surface area, after a floor for every object so small parts keep
 their shape; large flat areas give up the rest. If an object still cannot be
 meshed cleanly, the panel names it and writes nothing.
 
+Parts much thinner than a quad (a car's wing, mirrors, splitter) used to be pinched
+apart, which left scraps floating beside the model. After the quads are made, each
+separate part is compared with the sampled surface. A thin part that collapsed is
+meshed again on its own, a thin form torn off a bigger part (a wing on its struts)
+is brought back as its own closed mesh, and leftover scraps are removed. When the
+budget is too small for that, the panel says that thin parts were left out or
+simplified.
+
 Set the budget to 0 (or pass `--tolerance` without `--budget`) and each object
 is sized by its Tolerance instead: as many quads as keep it within that share
 of its size of the true surface, so flat parts get few and curved parts more.
