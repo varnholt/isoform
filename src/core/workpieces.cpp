@@ -5,7 +5,9 @@
 namespace
 {
 
-constexpr float piece_ms = 40.0f;  // short enough that the desktop stays usable
+// Far below the two seconds of the driver's limit, but long enough to be worth it: in a heavy scene a single light path
+// takes 200 ms, and thousands beside each other take no longer. Shorter pieces would leave most of the GPU idle.
+constexpr float piece_ms = 300.0f;
 
 // quicker pieces are not worth telling apart: their time is mostly the wait for the GPU
 constexpr float shortest_ms = 0.1f;
