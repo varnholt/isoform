@@ -1,0 +1,412 @@
+#include "core/seamnetwork.h"
+
+#include <glm/common.hpp>
+#include <glm/geometric.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <map>
+#include <set>
+#include <utility>
+
+namespace seamproto
+{
+namespace
+{
+constexpr std::size_t none = std::numeric_limits<std::size_t>::max();
+
+/// \brief the triangle edges of a closed surface. Edge 3 * t + i leaves corner i of triangle t.
+class HalfEdges
+{
+public:
+   explicit HalfEdges(const PartSurface& surface) : _surface(surface), _opposite(3 * surface.triangles.size(), none)
+   {
+      std::map<std::pair<uint32_t, uint32_t>, std::size_t> edgeByEnds;
+      for (std::size_t e = 0; e < _opposite.size(); ++e)
+      {
+         const bool isFirst = edgeByEnds.emplace(std::pair{from(e), to(e)}, e).second;
+         _isClosed = _isClosed && isFirst && (from(e) != to(e));
+      }
+      for (std::size_t e = 0; e < _opposite.size(); ++e)
+      {
+         const auto found = edgeByEnds.find({to(e), from(e)});
+         if (found == edgeByEnds.end())
+         {
+            _isClosed = false;
+         }
+         else
+         {
+            _opposite[e] = found->second;
+         }
+      }
+   }
+
+   /// \brief whether every edge joins exactly two triangles that face the same way.
+   bool isClosed() const
+   {
+      return _isClosed;
+   }
+
+   std::size_t count() const
+   {
+      return _opposite.size();
+   }
+
+   uint32_t from(std::size_t e) const
+   {
+      return _surface.triangles[e / 3][e % 3];
+   }
+
+   uint32_t to(std::size_t e) const
+   {
+      return from(next(e));
+   }
+
+   std::size_t opposite(std::size_t e) const
+   {
+      return _opposite[e];
+   }
+
+   static std::size_t next(std::size_t e)
+   {
+      return 3 * (e / 3) + (e + 1) % 3;
+   }
+
+private:
+   const PartSurface& _surface;
+   std::vector<std::size_t> _opposite;
+   bool _isClosed = true;
+};
+
+bool isSurfaceComplete(const PartSurface& surface)
+{
+   const auto isKnown = [&](uint32_t v) { return v < surface.positions.size(); };
+   return !surface.triangles.empty() && (surface.triangleParts.size() == surface.triangles.size()) &&
+          std::ranges::all_of(surface.triangles, [&](const auto& triangle) { return std::ranges::all_of(triangle, isKnown); });
+}
+
+/// \brief spreads each region over all triangles it reaches without crossing a part border or a sharp edge.
+std::vector<std::size_t> regionByTriangle(const PartSurface& surface, const HalfEdges& edges, float creaseAngle)
+{
+   std::vector<glm::vec3> normals;
+   for (const auto& [a, b, c] : surface.triangles)
+   {
+      const glm::vec3 across = glm::cross(surface.positions[b] - surface.positions[a], surface.positions[c] - surface.positions[a]);
+      const float length = glm::length(across);
+      normals.push_back(length > 0.0f ? across / length : glm::vec3{0.0f});
+   }
+   const auto isDividing = [&](std::size_t e)
+   {
+      const std::size_t here = e / 3;
+      const std::size_t there = edges.opposite(e) / 3;
+      const float sine = glm::length(glm::cross(normals[here], normals[there]));
+      return (surface.triangleParts[here] != surface.triangleParts[there]) ||
+             (std::atan2(sine, glm::dot(normals[here], normals[there])) > creaseAngle);
+   };
+
+   std::vector<std::size_t> regions(surface.triangles.size(), none);
+   std::size_t regionCount = 0;
+   for (std::size_t seed = 0; seed < regions.size(); ++seed)
+   {
+      if (regions[seed] != none)
+      {
+         continue;
+      }
+      regions[seed] = regionCount;
+      std::vector<std::size_t> open{seed};
+      while (!open.empty())
+      {
+         const std::size_t t = open.back();
+         open.pop_back();
+         for (std::size_t e = 3 * t; e < 3 * t + 3; ++e)
+         {
+            const std::size_t neighbour = edges.opposite(e) / 3;
+            if ((regions[neighbour] == none) && !isDividing(e))
+            {
+               regions[neighbour] = regionCount;
+               open.push_back(neighbour);
+            }
+         }
+      }
+      ++regionCount;
+   }
+   return regions;
+}
+
+/// \brief the edges along which two different regions meet, chained up to seams and outlines.
+class SeamTracer
+{
+public:
+   SeamTracer(const PartSurface& surface, const HalfEdges& edges, const std::vector<std::size_t>& regions)
+       : _surface(surface), _edges(edges), _regions(regions), _useByEdge(edges.count(), SeamUse{none, false})
+   {
+      for (std::size_t e = 0; e < _edges.count(); ++e)
+      {
+         if (isBorder(e))
+         {
+            _bordersFrom[_edges.from(e)].push_back(e);
+         }
+      }
+   }
+
+   std::vector<Seam> traceSeams()
+   {
+      std::vector<Seam> seams;
+      // Seams between corners first: what is left afterwards has no corner and is closed.
+      for (const bool startsAtCorner : {true, false})
+      {
+         for (const auto& [vertex, borders] : _bordersFrom)
+         {
+            if (startsAtCorner && !isCorner(vertex))
+            {
+               continue;
+            }
+            for (const std::size_t e : borders)
+            {
+               if (_useByEdge[e].seam == none)
+               {
+                  seams.push_back(traceSeam(e, seams.size()));
+               }
+            }
+         }
+      }
+      return seams;
+   }
+
+   /// \brief walks around every region. The seams have to be traced before.
+   std::vector<std::pair<std::size_t, std::vector<SeamUse>>> traceOutlines() const
+   {
+      std::vector<std::pair<std::size_t, std::vector<SeamUse>>> outlines;
+      std::vector<bool> visited(_edges.count(), false);
+      for (std::size_t first = 0; first < _edges.count(); ++first)
+      {
+         // Starting where a seam starts keeps the seam in one piece.
+         if (!isBorder(first) || visited[first] || !isStartOfUse(first))
+         {
+            continue;
+         }
+         std::vector<SeamUse> outline;
+         for (std::size_t e = first; !visited[e]; e = nextAroundRegion(e))
+         {
+            visited[e] = true;
+            if (isStartOfUse(e))
+            {
+               outline.push_back(_useByEdge[e]);
+            }
+         }
+         outlines.emplace_back(_regions[first / 3], std::move(outline));
+      }
+      return outlines;
+   }
+
+private:
+   bool isBorder(std::size_t e) const
+   {
+      return _regions[e / 3] != _regions[_edges.opposite(e) / 3];
+   }
+
+   /// \brief whether seams end at a vertex: where three or more border edges meet, or where the line has a sharp kink.
+   bool isCorner(uint32_t vertex) const
+   {
+      constexpr float sharpestSmoothTurn = 0.5f;  // the cosine of 60 degrees
+
+      const auto& borders = _bordersFrom.at(vertex);
+      if (borders.size() != 2)
+      {
+         return true;
+      }
+      const auto directionAlong = [&](std::size_t e)
+      { return glm::normalize(_surface.positions[_edges.to(e)] - _surface.positions[vertex]); };
+      return -glm::dot(directionAlong(borders[0]), directionAlong(borders[1])) < sharpestSmoothTurn;
+   }
+
+   Seam traceSeam(std::size_t first, std::size_t index)
+   {
+      Seam seam;
+      std::size_t e = first;
+      while (true)
+      {
+         _useByEdge[e] = {index, false};
+         _useByEdge[_edges.opposite(e)] = {index, true};
+         seam.vertices.push_back(_edges.from(e));
+         const uint32_t reached = _edges.to(e);
+         if (isCorner(reached))
+         {
+            seam.vertices.push_back(reached);
+            _reversedStarts.insert(_edges.opposite(e));
+            break;
+         }
+         const auto& borders = _bordersFrom.at(reached);
+         const std::size_t following = borders[0] == _edges.opposite(e) ? borders[1] : borders[0];
+         if (following == first)
+         {
+            seam.isClosed = true;
+            _reversedStarts.insert(_edges.opposite(e));
+            break;
+         }
+         e = following;
+      }
+      _starts.insert(first);
+      return seam;
+   }
+
+   bool isStartOfUse(std::size_t e) const
+   {
+      return _starts.contains(e) || _reversedStarts.contains(e);
+   }
+
+   /// \brief the next border edge of the same region, found by turning around the vertex the edge leads to.
+   std::size_t nextAroundRegion(std::size_t e) const
+   {
+      std::size_t following = HalfEdges::next(e);
+      while (!isBorder(following))
+      {
+         following = HalfEdges::next(_edges.opposite(following));
+      }
+      return following;
+   }
+
+   const PartSurface& _surface;
+   const HalfEdges& _edges;
+   const std::vector<std::size_t>& _regions;
+   std::map<uint32_t, std::vector<std::size_t>> _bordersFrom;
+   std::vector<SeamUse> _useByEdge;
+   std::set<std::size_t> _starts;          //!< the first edge of each seam
+   std::set<std::size_t> _reversedStarts;  //!< the first edge of each seam when it is walked backwards
+};
+
+/// \brief vertices minus edges plus triangles: 1 for a disc.
+long long eulerCharacteristic(const PartSurface& surface, const HalfEdges& edges, const Region& region)
+{
+   std::set<uint32_t> vertices;
+   std::set<std::size_t> regionEdges;
+   for (const std::size_t t : region.triangles)
+   {
+      vertices.insert(surface.triangles[t].begin(), surface.triangles[t].end());
+      for (std::size_t e = 3 * t; e < 3 * t + 3; ++e)
+      {
+         regionEdges.insert(std::min(e, edges.opposite(e)));
+      }
+   }
+   return static_cast<long long>(vertices.size()) - static_cast<long long>(regionEdges.size()) +
+          static_cast<long long>(region.triangles.size());
+}
+
+/// \brief the vertices of a seam with the first one repeated at the end of a closed seam, and the length up to each of them.
+struct MeasuredLine
+{
+   std::vector<glm::vec3> points;
+   std::vector<float> lengths;
+};
+
+MeasuredLine measureSeam(const PartSurface& surface, const Seam& seam)
+{
+   MeasuredLine line;
+   for (const uint32_t v : seam.vertices)
+   {
+      line.points.push_back(surface.positions[v]);
+   }
+   if (seam.isClosed)
+   {
+      line.points.push_back(line.points.front());
+   }
+   line.lengths.push_back(0.0f);
+   for (std::size_t k = 1; k < line.points.size(); ++k)
+   {
+      line.lengths.push_back(line.lengths.back() + glm::distance(line.points[k - 1], line.points[k]));
+   }
+   return line;
+}
+}  // namespace
+
+std::optional<SeamNetwork> findSeams(const PartSurface& surface, float creaseAngle)
+{
+   if (!isSurfaceComplete(surface))
+   {
+      return std::nullopt;
+   }
+   const HalfEdges edges(surface);
+   if (!edges.isClosed())
+   {
+      return std::nullopt;
+   }
+
+   const auto regions = regionByTriangle(surface, edges, creaseAngle);
+   SeamNetwork network;
+   network.regions.resize(*std::ranges::max_element(regions) + 1);
+   for (std::size_t t = 0; t < regions.size(); ++t)
+   {
+      network.regions[regions[t]].part = surface.triangleParts[t];
+      network.regions[regions[t]].triangles.push_back(t);
+   }
+
+   SeamTracer tracer(surface, edges, regions);
+   network.seams = tracer.traceSeams();
+   for (auto& [region, outline] : tracer.traceOutlines())
+   {
+      network.regions[region].outlines.push_back(std::move(outline));
+   }
+   for (auto& region : network.regions)
+   {
+      region.isDisc = (region.outlines.size() == 1) && (eulerCharacteristic(surface, edges, region) == 1);
+   }
+   return network;
+}
+
+int evenSeamCount(const PartSurface& surface, const Seam& seam, float targetEdge)
+{
+   // A seam that returns to its start may be a whole outline, which needs four edges.
+   const bool isLoop = seam.isClosed || (seam.vertices.front() == seam.vertices.back());
+   const int fewestPairs = isLoop ? 2 : 1;
+   const float length = measureSeam(surface, seam).lengths.back();
+   return 2 * std::max(fewestPairs, static_cast<int>(std::lround(0.5f * length / targetEdge)));
+}
+
+std::vector<glm::vec3> pointsAlongSeam(const PartSurface& surface, const Seam& seam, int edgeCount)
+{
+   const auto line = measureSeam(surface, seam);
+   std::vector<glm::vec3> points{line.points.front()};
+   std::size_t reached = 1;
+   for (int k = 1; k < edgeCount; ++k)
+   {
+      const float wanted = line.lengths.back() * static_cast<float>(k) / static_cast<float>(edgeCount);
+      while ((reached + 1 < line.lengths.size()) && (line.lengths[reached] < wanted))
+      {
+         ++reached;
+      }
+      const float step = line.lengths[reached] - line.lengths[reached - 1];
+      const float share = step > 0.0f ? std::clamp((wanted - line.lengths[reached - 1]) / step, 0.0f, 1.0f) : 0.0f;
+      points.push_back(glm::mix(line.points[reached - 1], line.points[reached], share));
+   }
+   if (!seam.isClosed)
+   {
+      points.push_back(line.points.back());
+   }
+   return points;
+}
+
+std::vector<glm::vec3> pointsAlongOutline(
+   const std::vector<Seam>& seams,
+   const std::vector<SeamUse>& outline,
+   const std::vector<std::vector<glm::vec3>>& seamPoints
+)
+{
+   std::vector<glm::vec3> loop;
+   for (const auto& use : outline)
+   {
+      auto points = seamPoints[use.seam];
+      if (seams[use.seam].isClosed)
+      {
+         // Repeating the first point keeps it first in both directions.
+         points.push_back(points.front());
+      }
+      if (use.isReversed)
+      {
+         std::ranges::reverse(points);
+      }
+      loop.insert(loop.end(), points.begin(), points.end() - 1);
+   }
+   return loop;
+}
+}  // namespace seamproto
