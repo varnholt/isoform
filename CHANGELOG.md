@@ -5,7 +5,8 @@
 ### Features
 
 - Growing Spiral, a modifier for 2D profiles: winds the profile into a coil that grows with each turn, for sea shells,
-  snails, horns and fern tips. Turns, growth, climb, pointed start, wall thickness, a rounded lip and a flared opening.
+  snails, horns and fern tips. Turns, growth, climb, pointed start, wall thickness, a rounded lip,
+  a flared opening and a curved one, whose sides reach further round than its outer edge.
   Line the inside, in the material part of the Modify panel, gives a hollow coil another material inside, such as pearl
   (the mask Inside).
 - Material layers have a new Space, Along the surface: any pattern then follows a coil, a ball or a limb.
