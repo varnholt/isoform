@@ -455,6 +455,11 @@ private:
       const CullContext& parent
    ) const;
 
+   /// \brief returns a group's children in the order they are combined: scatter fields that are only added come after
+   /// objects with heaped ground. A heap needs the true height above the ground, and beside a field only a bound is
+   /// known; so the heap rises from the ground below and may bury the field's copies.
+   std::vector<const SceneObject*> membersInOrder(const SceneObject& group) const;
+
    /// \brief collects the visible children of a group that are not left out, emitting their functions on the way.
    std::vector<GroupMember> emitMembers(const SceneObject& group, const CullContext& context);
 

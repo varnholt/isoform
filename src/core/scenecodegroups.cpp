@@ -98,6 +98,7 @@ std::string heapSteps(const std::string& call, const std::string& surrounds, con
           "         surface_id = found_id;\n";
 }
 
+constexpr const char* plain_union = "union";
 constexpr std::size_t member_values = 16;  // numbers per member in a group's table (see writeMemberTable)
 }  // namespace
 
@@ -188,11 +189,56 @@ std::map<std::string, int> SceneCodeBuilder::templateNumbers() const
    return numbers;
 }
 
+std::vector<const SceneObject*> SceneCodeBuilder::membersInOrder(const SceneObject& group) const
+{
+   const auto has_copies = [this](const SceneObject& object)
+   {
+      return std::ranges::any_of(
+         object.modifiers,
+         [this](const NodeInstance& modifier)
+         {
+            const auto* type = _library.find(modifier.type_id);
+            return modifier.enabled && (type != nullptr) && type->has_copies;
+         }
+      );
+   };
+   const auto operation = [this](const SceneObject& object) { return _library.find(object.operation.type_id); };
+   const auto raises_ground = [&](const SceneObject& object) { return (operation(object) != nullptr) && operation(object)->has_surround; };
+   const auto only_adds = [&](const SceneObject& object)
+   { return !object.visible || raises_ground(object) || (object.operation.type_id == plain_union); };
+
+   std::vector<const SceneObject*> order;
+   for (const auto& child : group.children)
+   {
+      order.push_back(&child);
+   }
+   if (order.empty() || has_copies(group))
+   {
+      return order;  // copies pick their original by its place in the list
+   }
+   for (auto heaped = order.begin() + 1; heaped != order.end(); ++heaped)
+   {
+      if (!(*heaped)->visible || !raises_ground(**heaped))
+      {
+         continue;
+      }
+      // the first member stays, and so does everything before a member that does more than add
+      auto from = heaped;
+      while ((from - 1 != order.begin()) && only_adds(**(from - 1)))
+      {
+         --from;
+      }
+      std::stable_partition(from, heaped + 1, [&](const SceneObject* child) { return raises_ground(*child) || !has_copies(*child); });
+   }
+   return order;
+}
+
 std::vector<GroupMember> SceneCodeBuilder::emitMembers(const SceneObject& group, const CullContext& context)
 {
    std::vector<GroupMember> members;
-   for (const auto& child : group.children)
+   for (const auto* listed : membersInOrder(group))
    {
+      const auto& child = *listed;
       // lights only shine: they do not take part in the combination
       if (!child.visible || (child.kind == SceneObject::Kind::Light))
       {
