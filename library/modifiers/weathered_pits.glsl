@@ -8,12 +8,14 @@
 // @param patches float scalar 0.7 min=0 max=1 label="In patches"
 // @param grain float scalar 0.4 min=0 max=1 label="Grain"
 // @param seed float count 0 min=0 max=9999 label="Seed"
+// @param evenness float scalar 0 min=0 max=1 label="Even sizes"
 
 // Eats pits of all sizes into the surface, as wind, salt and rain do. It only takes material away. Depth is a part of
 // the pit size. In patches gathers the pits in some places and leaves others whole; grain roughens what lies between.
+// Even sizes makes the small pits as large as the largest, so that they lie close together like a honeycomb.
 
 // the deepest pit around p, in cells: above 0 inside a pit; bare makes all pits smaller by that much
-float weatheredPitsCut(vec3 p, float chance, float bare, float seed)
+float weatheredPitsCut(vec3 p, float chance, float bare, float even, float seed)
 {
    vec3 cell = floor(p - 0.5);
    float cut = -0.2;
@@ -22,7 +24,7 @@ float weatheredPitsCut(vec3 p, float chance, float bare, float seed)
       vec3 at = cell + vec3(float(i & 1), float((i >> 1) & 1), float(i >> 2));
       vec3 place = rockHash(at, seed + 3.0);
       vec3 kind = rockHash(at, seed + 1.0);
-      float radius = (kind.x < chance) ? mix(0.1, 0.38, kind.y * kind.y) : 0.0;
+      float radius = (kind.x < chance) ? mix(0.1, 0.38, mix(kind.y * kind.y, 1.0, even)) : 0.0;
       // a pit and its worn rim stay within its own cell, so these eight cells hold every one that can reach p
       vec3 centre = at + 0.5 + (0.435 - radius) * (2.0 * place - 1.0);
       cut = max(cut, ((radius > 0.0) ? radius : -0.2) - length(p - centre));
@@ -54,7 +56,7 @@ float carve(float d, vec3 p, inout float steepness)
    for (int i = rockLoopStart(p); i < 2; i++)
    {
       float scale = (i == 0) ? 1.0 : small;
-      pits = max(pits, cell_size * scale * weatheredPitsCut(bent / scale + 5.1 * float(i), amount, bare, seed + 9.0 * float(i)));
+      pits = max(pits, cell_size * scale * weatheredPitsCut(bent / scale + 5.1 * float(i), amount, bare, evenness, seed + 9.0 * float(i)));
    }
    float grains = 1.0 + 0.5 * (noises[2].x + noises[3].x);
    float ground = d + rough * grains;
