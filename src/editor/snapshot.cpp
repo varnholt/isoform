@@ -81,11 +81,13 @@ Snapshot::Snapshot()
    }
    if (const char* typed = std::getenv("ISOFORM_SNAPSHOT_TEXT"))
    {
-      const std::string text = typed;
-      if (const auto colon = text.find(':'); colon != std::string::npos)
+      std::stringstream stream(typed);
+      for (std::string step; std::getline(stream, step);)
       {
-         _text_frame = std::atoi(text.c_str());
-         _text = text.substr(colon + 1);
+         if (const auto colon = step.find(':'); colon != std::string::npos)
+         {
+            _typed[std::atoi(step.c_str())] = step.substr(colon + 1);
+         }
       }
    }
    if (const char* steps = std::getenv("ISOFORM_SNAPSHOT_MOUSE"))
@@ -143,6 +145,7 @@ Snapshot::Snapshot()
       {"matcap", Command::ToggleMatcap},
       {"cost", Command::ToggleCostView},
       {"sky", Command::ToggleSky},
+      {"creator", Command::ShowCreator},
       {"checker", Command::ToggleSurfaceCheck},
       {"print_checks", Command::TogglePrintChecks},
    };
@@ -222,9 +225,9 @@ void Snapshot::replayInput() const
    }
    auto& io = ImGui::GetIO();
    io.ConfigInputTrickleEventQueue = false;
-   if (_frames == _text_frame)
+   if (const auto typed = _typed.find(_frames); typed != _typed.end())
    {
-      io.AddInputCharactersUTF8(_text.c_str());
+      io.AddInputCharactersUTF8(typed->second.c_str());
    }
    for (auto it = _input.rbegin(); it != _input.rend(); ++it)
    {

@@ -4,6 +4,9 @@
 
 ### Features
 
+- The Creator: make your own shapes and materials inside the editor, with a form, a code field with suggestions and
+  errors at their lines, and a picture you can turn. `isoform_cli validate` checks node files too, and the command line
+  tool reads the `nodes` folder next to it.
 - Insert Hole in the parts library: the hole for a threaded insert, sized to match it.
 - Extrude has a Bevel that cuts both rims at 45 degrees, as on machined parts.
 - Sky and sun for outdoor scenes: sun direction and height, brightness, haze and clouds, in the Modify panel while
@@ -64,9 +67,10 @@
   plane), and Spring, which Compression Spring replaces. Scenes that use them open as before.
 - Cuts and raised details for hard surface modeling, in the Library's Panels group: Panel Recess (pockets, slots, notches and
   stepped cuts), Panel Seam (a groove along a panel's outline) and Raised Panel, with rounded or angled corners and a bevel.
-- Outline Recess and Outline Seam in the parts library: the same cuts along an outline you draw with Edit points. Agents
-  set it with `add-part --set "points=x,y,rounding;..."`.
+- Outline Recess, Outline Seam and Raised Outline in the parts library: the same cuts and plate along an outline you draw
+  with Edit points. Agents set it with `add-part --set "points=x,y,rounding;..."`.
   The cuts work on the selected object, as the matching holes do.
+  Raised Outline exports as a planned mesh: quads only, few of them, with straight walls and a clean bevel.
 - Matching holes: clearance, counterbore, countersunk, tapped, insert
   and slotted hole, sized after ISO 273 and DIN 974 so the screws of the
   same size fit. Adding one cuts the selected object.
@@ -98,6 +102,9 @@
 - Heavy scenes no longer make Windows reset the graphics driver: live
   pictures, stored distances and exports split their work into short
   pieces, start with a small one and size the next by the time it took.
+- Exporting a group in which every object has a planned mesh, such as two Raised Panels, no longer crashes.
+- Screw holes and recesses from the parts library no longer show dark bands on their floors. New ones reach 5 mm above
+  the surface instead of 1 mm (Above surface); in saved scenes, raise that setting to get the same.
 - Groups with many detailed parts export as a textured game asset again: the
   program that bakes the maps could grow past the graphics driver's size limit
   ("too many instructions"). Scenes with many separate objects reach the same

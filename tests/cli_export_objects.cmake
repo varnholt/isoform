@@ -70,3 +70,20 @@ foreach(file textured plain)
     list(TRANSFORM lines REPLACE "^o " "")
     expect_names(${file}.obj ${lines})
 endforeach()
+
+# every object of this group has a planned mesh, which leaves no budget to share out
+file(
+    WRITE ${OUT}/panels.isoform
+    [=[
+{"format": "isoform-scene", "version": 1, "objects": [
+ {"id": 1, "name": "Panels", "kind": "group", "operation": {"type": "union"}, "children": [
+  {"id": 2, "name": "Panel", "kind": "shape", "operation": {"type": "union"},
+   "shape": {"type": "raised_panel", "values": {}}},
+  {"id": 3, "name": "Drawn", "kind": "shape", "operation": {"type": "union"},
+   "shape": {"type": "raised_outline", "values": {}}, "transform": {"position": [100, 0, 0]}}]}]}
+]=])
+run_cli(report retopology ${OUT}/panels.isoform --out ${OUT}/panels.obj)
+file(STRINGS ${OUT}/panels.obj lines REGEX "^o ")
+if(NOT "${lines}" STREQUAL "o Panel;o Drawn")
+    message(FATAL_ERROR "panels.obj holds '${lines}'")
+endif()

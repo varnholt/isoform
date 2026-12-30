@@ -12,7 +12,7 @@
 // @param bevel float length 0.6 min=0 max=100 label="Bevel"
 // @param step_depth float length 0 min=0 max=1000 label="Second step"
 // @param step_inset float length 5 min=0 max=1000 label="Step width"
-// @param above float length 1 min=0 max=1000 label="Above surface"
+// @param above float length 5 min=0 max=1000 label="Above surface"
 float sdf(vec3 p)
 {
    // cuts down from z = 0; at an edge it makes a notch, with corners of half the length a slot

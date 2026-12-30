@@ -87,6 +87,10 @@ add_library(
     beammesh.h
     pipemesh.cpp
     pipemesh.h
+    drawnplate.cpp
+    drawnplate.h
+    flatfill.cpp
+    flatfill.h
     panelmesh.cpp
     panelmesh.h
     partbodies.cpp
@@ -138,6 +142,10 @@ add_library(
     weldpieces.cpp
     weldpieces.h
     mesh.h
+    nodeedit.cpp
+    nodeedit.h
+    nodefile.cpp
+    nodefile.h
     nodelibrary.cpp
     nodelibrary.h
     nodetype.cpp

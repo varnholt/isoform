@@ -170,6 +170,11 @@ void CreatePanel::draw(EditorContext& context)
    }
    const BooleanMode mode = drawModeToggle();
    drawPlacementToggle();
+   if (ImGui::Button(ICON_FA_WAND_MAGIC_SPARKLES "  Make your own...", {-FLT_MIN, 0}))
+   {
+      context.creator_request = NodeKind::Primitive;
+   }
+   widgets::tooltip("Opens the Creator: start from a shape that exists and give it your own name, defaults and ranges");
 
    const float spacing = ImGui::GetStyle().ItemSpacing.x;
    const float available = ImGui::GetContentRegionAvail().x;
