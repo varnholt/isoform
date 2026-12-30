@@ -19,6 +19,12 @@ const float WATER_INDEX = 1.333;
 const float WATER_TURN = 6.28318531;
 const int WATER_WAVE_LAYERS = 9;
 
+#ifdef WATER_BREAKS
+const int WATER_STEPS = 200;  // rays that skim along a steep wave need many small ones
+#else
+const int WATER_STEPS = 96;
+#endif
+
 // the live view leaves out waves shorter than about twice this (mm), which would only flicker far away
 float water_detail = 0.0;
 
@@ -142,16 +148,36 @@ void findShore(vec2 at)
    }
 }
 
+float shoreDistance(vec2 at)
+{
+   return shore_distance + dot(at - shore_from, shore_away);
+}
+
+// the line of breaking waves nearest to a point so far from the shore: 0 is the first
+float breakerLine(float away)
+{
+   return clamp(floor((away / waterBreaker().x - 1.0) / BREAKER_GAP + 0.5), 0.0, waterBreaker().z - 1.0);
+}
+
+// how far it is at least to a breaking wave with its foam, mm; 0 or less in the strip where one can be
+float breakerClearance(vec2 at)
+{
+   float first = waterBreaker().x;
+   float away = shoreDistance(at);
+   float gap = abs(away - first * (1.0 + BREAKER_GAP * breakerLine(away))) - (0.1 * first + 14.0 * waterBreaker().y);
+   return (shore_gentleness > 0.0) ? gap : 1.0e6;
+}
+
 // how far a breaking wave stands above the other waves, mm, and its foam, 0..1
 float waterBreakerRise(vec2 at, out float foam)
 {
    foam = 0.0;
    float first = waterBreaker().x;
    float height = waterBreaker().y;
-   float away = shore_distance + dot(at - shore_from, shore_away);
+   float away = shoreDistance(at);
    float strength = shore_gentleness * (1.0 - smoothstep(0.6 * first, first, distance(at, shore_from)));
-   float line = clamp(floor((away / first - 1.0) / BREAKER_GAP + 0.5), 0.0, waterBreaker().z - 1.0);
-   if ((strength <= 0.0) || (abs(away - first * (1.0 + BREAKER_GAP * line)) > 0.1 * first + 14.0 * height))
+   float line = breakerLine(away);
+   if ((strength <= 0.0) || (breakerClearance(at) > 0.0))
    {
       return 0.0;
    }
@@ -272,15 +298,19 @@ float waterHit(vec3 ro, vec3 rd, float t_min, float t_max, bool below)
    bool off_surface = above * side > 0.0;  // a ray that leaves the surface may start a hair on its wrong side
    // the waves are never steeper than about their height over a sixth of their length
    float steep = 14.0 * waterWaves().x / waterWaves().y;
-#ifdef WATER_BREAKS
-   steep += BREAKER_STEEPNESS;
-#endif
    float pace = 1.0 / (abs(rd.z) + steep * length(rd.xy) + 1.0e-4);
+#ifdef WATER_BREAKS
+   float slow_pace = 1.0 / (abs(rd.z) + (steep + BREAKER_STEEPNESS) * length(rd.xy) + 1.0e-4);
+#endif
    float before = t;
-   for (int i = SURFACE_LOOP_ZERO; i < 96; i++)
+   for (int i = SURFACE_LOOP_ZERO; i < WATER_STEPS; i++)
    {
       before = t;
-      t += max(abs(above) * pace, 2.0e-4 * (top + t));
+      float onward = abs(above) * pace;
+#ifdef WATER_BREAKS
+      onward = max(abs(above) * slow_pace, min(onward, breakerClearance(p.xy)));
+#endif
+      t += max(onward, 2.0e-4 * (top + t));
       if (t >= last)
       {
          t = last;
