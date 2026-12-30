@@ -11,6 +11,7 @@
 #include "core/camerashot.h"
 #include "core/geartrain.h"
 #include "core/printcheck.h"
+#include "core/wear.h"
 #include "gpu/retopologyrun.h"
 
 #include <array>
@@ -169,6 +170,8 @@ struct Arguments
    PictureCorner crossing = PictureCorner::LowerLeft;  //!< place-camera: the golden ratio crossing the object goes to
    HorizonLine horizon = HorizonLine::Upper;           //!< place-camera: the line the horizon goes to
    DriveRequest drive;                                 //!< drive only
+   std::string wear_kind;                              //!< wear: a kind of wear::kinds(), or "list"
+   WearOptions wear;                                   //!< wear only
    SkyRequest sky;                                     //!< sky and render
    WaterRequest water;                                 //!< water and render
    ShadertoyCamera camera;

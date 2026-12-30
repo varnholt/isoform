@@ -822,6 +822,37 @@ def connect_gears(
 
 
 @server.tool()
+def add_wear(
+    scene_path: str,
+    parts: list[int],
+    kind: str,
+    out_path: str = "",
+    amount: float | None = None,
+    size: float | None = None,
+    unevenness: float | None = None,
+    seed: float | None = None,
+) -> dict:
+    """Makes parts look used: puts wear or dirt on top of their material, whatever the material is.
+
+    kind, one layer each: worn_edges, worn_patches, scratches (rubbed matt, for wood, stone, ceramic, plastic);
+    worn_edges_metal, worn_patches_metal, scratches_metal (paint worn down to metal); grime (dirt in hollows), streaks and
+    rust_streaks (run down steep faces), dust, sand, snow (on what faces up). Sets of several layers: used, used_metal,
+    neglected, neglected_metal. amount: 0 none to 1 everywhere it can be. size: of the pattern in mm, chosen from the
+    part's size when left out; not for sets. unevenness: 0 regular to 1 patchy. seed: another number gives another pattern.
+    The layers are normal material layers: change or remove them in the part's "material" list, where each has its mask
+    with these values. Without out_path it changes the scene file. Returns the index of the first new layer per part.
+    """
+    arguments = ["wear", scene_path, "--kind", kind]
+    for part in parts:
+        arguments += ["--part", str(part)]
+    arguments += ["--out", out_path] if out_path else []
+    for option, value in (("--amount", amount), ("--size", size), ("--unevenness", unevenness), ("--seed", seed)):
+        arguments += [option, str(value)] if value is not None else []
+    _, result = run_cli(*arguments)
+    return result
+
+
+@server.tool()
 def set_sky(
     scene_path: str,
     out_path: str = "",

@@ -28,6 +28,9 @@
   bands in agate or wood. Count, width, waviness, tapering ends, branching, breaking up and where they begin and end.
 - Rock from any shape: Broken Faces, Rock Layers, Rock Cracks and Weathered Pits are modifiers that only take material
   away and can be stacked; one size sets each of them, from pebbles to cliffs. The Rock Bands mask colours the layers.
+- Add wear, in the material part of the Modify panel, makes any shape look used: worn edges and patches, scratches, dirt
+  in hollows, streaks, dust, sand and snow, one by one or as a ready-made set. They are normal material layers with
+  amount, size in mm, unevenness and seed. Also `isoform_cli wear` and the `add_wear` agent tool.
 - Insert Hole in the parts library: the hole for a threaded insert, sized to match it.
 - Camera guides (View > Camera guides): golden ratio lines, golden spirals, thirds, and a 1 m ruler or a hand that shows
   how large things are. "Place selected object" moves the camera so the object sits on a golden ratio crossing and the

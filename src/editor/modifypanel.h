@@ -39,6 +39,8 @@ private:
    void drawStackEntryValues(EditorContext& context, SceneObject& object);
    void drawTransform(EditorContext& context, SceneObject& object);
    void drawDropToGround(EditorContext& context);
+   /// \brief the Add wear list: ready-made layers that make the shape look used.
+   void drawAddWear(EditorContext& context, SceneObject& object);
    void drawMaterial(EditorContext& context, SceneObject& object);
    void drawVolume(EditorContext& context, SceneObject& object);
    bool drawValues(EditorContext& context, NodeInstance& instance);

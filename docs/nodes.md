@@ -70,6 +70,8 @@ float sdf(vec3 p)
   pattern follows a coil or a limb.
   A layer without the field (files saved before it existed) loads as `follow_modifiers` and looks as it did. Edge, cavity and
   curvature masks measure the surface itself and look the same in every space.
+  Masks may also call the helpers of `shaders/wear.glsl`, whose names start with `wear`: seeded noise, scratches, open sky
+  above a point, where water came from, and `wearShapeNormal()`, the surface's direction in the space of `info.local`.
   `Look(color, roughness, metallic, emission, transmission)`: transmission 0 is opaque, towards 1 the surface
   is see-through like the Glass material, and what lies behind shows tinted by the colour. A see-through look that is
   rough (above 0.35) or metallic is frosted instead: it shows nothing behind it, but light glows through (path traced

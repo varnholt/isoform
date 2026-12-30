@@ -26,6 +26,15 @@ void trackShape(int id, int look, int look_base, vec3 q, float shape_d)
    surface_slot_count = i + 1;
 }
 
+// modifiers moved the surface of what was recorded from first on to distance d: upper material layers show near either one
+void trackMovedSurface(int first, float d)
+{
+   for (int i = max(first, 0); i < surface_slot_count; i++)
+   {
+      surface_slot_shape[i] = min(abs(surface_slot_shape[i]), abs(d));
+   }
+}
+
 // folds a member (records from start on, distance b) into what came before it (records from first on, distance a):
 // the member's look shows by weight w; the id follows the closer surface, so clicking a cut face selects the cutter
 float trackMember(int first, int start, float a, float b, float w, float id_a)

@@ -33,6 +33,7 @@ Tools:
   ratio), or anything on the driver's axle. Animate the `turn` of the first wheel and the whole train follows.
   With `clock_seconds` the time of day turns a part, such as a clock hand or the first wheel of a clock.
   With `kind` `escapement` and `swing` an anchor makes the train tick and swings a balance wheel.
+- `add_wear` - makes parts look used: worn edges, scratches, dirt, streaks, dust, sand or snow on top of any material.
 - `set_sky` - gives a scene a sky with a sun that lights it, for outdoor pictures: sun direction and height,
   brightness, haze and clouds.
 - `set_water` - fills a scene with water up to a level: waves, colour, clearness, foam and how far things are wet.
@@ -87,7 +88,7 @@ numbers the next time a tool or the editor writes the file. `validate_scene`, `l
 
 ## Undo
 
-Every tool that overwrites a scene file (`sculpt_part`, `set_keys`, `set_sky`, `set_water`, `place_on_golden_ratio`,
+Every tool that overwrites a scene file (`sculpt_part`, `set_keys`, `add_wear`, `set_sky`, `set_water`, `place_on_golden_ratio`,
 `connect_gears`, `set_surface_map`, `add_decal`, `edit_decal`, `add_shadowbox`, `auto_skeleton`, `add_curve_tube`, `repeat_along_curve`,
 `drop_to_ground`, `scatter_parts`) first copies the old file into a
 `.isoform-history` folder next to it. The last 10 versions are kept, per scene file. `undo_scene` puts the newest one

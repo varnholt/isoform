@@ -21,6 +21,7 @@
 #include "core/filepaths.h"
 #include "core/sculpt.h"
 #include "core/stackrules.h"
+#include "core/wear.h"
 #include "editor/drivesection.h"
 #include "editor/editorextensions.h"
 #include "editor/modifiericons.h"
@@ -830,6 +831,41 @@ void ModifyPanel::drawPreview(EditorContext& context, const SceneObject& object)
    }
 }
 
+void ModifyPanel::drawAddWear(EditorContext& context, SceneObject& object)
+{
+   if (ImGui::BeginCombo("##add_wear", ICON_FA_PLUS "  Add wear", ImGuiComboFlags_HeightLarge))
+   {
+      const auto options = [&](const char* heading, bool sets)
+      {
+         ImGui::SeparatorText(heading);
+         for (const WearKind& kind : wear::kinds())
+         {
+            if (kind.is_set != sets)
+            {
+               continue;
+            }
+            if (ImGui::Selectable(kind.name))
+            {
+               constexpr auto unmeasured_size_mm = 50.0f;
+               const auto box = context.scene_bounds ? context.scene_bounds->boundsOf(object.id) : std::nullopt;
+               const auto size = box ? (box->max - box->min) : glm::vec3(unmeasured_size_mm);
+               wear::add(object, kind, std::max({size.x, size.y, size.z}), WearOptions{}, context.library);
+               _layer_index = static_cast<int>(object.material.size()) - 1;
+               context.document.touch();
+            }
+            widgets::tooltip(kind.description);
+         }
+      };
+      options("Several layers", true);
+      options("One layer", false);
+      ImGui::EndCombo();
+   }
+   widgets::tooltip(
+      "Makes the shape look used: puts worn edges, scratches, dirt, streaks, dust or snow on top of its material. They are normal "
+      "layers, sized to suit the shape; pick one in the list below to change its amount, size, unevenness and seed."
+   );
+}
+
 void ModifyPanel::drawMaterial(EditorContext& context, SceneObject& object)
 {
    widgets::sectionHeading("Material");
@@ -867,6 +903,7 @@ void ModifyPanel::drawMaterial(EditorContext& context, SceneObject& object)
       "Adds a material layer above the selected one. The bottom layer covers the whole shape; each layer above shows where its "
       "mask says, e.g. rust in the cavities or bare metal on the edges."
    );
+   drawAddWear(context, object);
 
    if (layers.empty())
    {

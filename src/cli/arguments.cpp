@@ -178,6 +178,11 @@ const char* const usage_text = R"(usage:
     --clock lets the time of day turn the part, as it is modelled at midnight: 43200 for an hour hand, 3600 for a minute
     hand, 60 for a seconds hand. The Shadertoy export then shows the viewer's time, pictures the time set with
     key --time-of-day or render --time-of-day h:m:s (or now).
+  isoform_cli wear <scene> --part <id> [--part <id> ...] --kind <kind> [--out <scene>] [--amount <0..1>] [--size <mm>]
+      [--unevenness <0..1>] [--seed <n>] [--json]
+    Puts wear or dirt on parts as normal material layers that can be edited like any other: worn edges, scratches, dirt in
+    hollows, streaks, dust, sand, snow, or a ready-made set of them. wear --kind list names the kinds. Values left out suit
+    the part's size.
   isoform_cli sky <scene> [--out <scene>] [--sky on|off] [--sun turn,height] [--sky-brightness <n>] [--sky-haze <0..1>]
       [--clouds <0..1>] [--json]
     Gives the scene a sky with a sun that lights it, in the live view and in path traced pictures, or changes the one it
@@ -307,7 +312,7 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
                 arguments.command == "retopology" || arguments.command == "export-asset" || arguments.command == "repeat-along" ||
                 arguments.command == "drop" || arguments.command == "scatter" || arguments.command == "surface-map" ||
                 arguments.command == "decal" || arguments.command == "place-camera" || arguments.command == "render" ||
-                arguments.command == "drive") &&
+                arguments.command == "drive" || arguments.command == "wear") &&
                has_value)
       {
          const std::string value = argv[++i];
@@ -332,7 +337,7 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       {
          arguments.views = argv[++i];
       }
-      else if ((argument == "--size") && has_value)
+      else if ((argument == "--size") && (arguments.command != "wear") && has_value)
       {
          arguments.size = std::atoi(argv[++i]);
       }
@@ -853,6 +858,25 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       else if ((arguments.command == "drive") && ((argument == "--flip") || (argument == "--free")))
       {
          ((argument == "--flip") ? arguments.drive.flipped : arguments.drive.free) = true;
+      }
+      else if ((arguments.command == "wear") && (argument == "--kind") && has_value)
+      {
+         arguments.wear_kind = argv[++i];
+      }
+      else if ((arguments.command == "wear") && has_value &&
+               ((argument == "--amount") || (argument == "--size") || (argument == "--unevenness") || (argument == "--seed")))
+      {
+         const auto numbers = numberList(argv[++i]);
+         if (!numbers || (numbers->size() != 1) || (numbers->front() < 0.0f))
+         {
+            return std::nullopt;
+         }
+         auto& options = arguments.wear;
+         auto& target = (argument == "--amount") ? options.amount
+                        : (argument == "--size") ? options.size
+                        : (argument == "--seed") ? options.seed
+                                                 : options.unevenness;
+         target = numbers->front();
       }
       else if (sky_options && (argument == "--sky") && has_value)
       {

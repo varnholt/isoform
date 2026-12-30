@@ -582,6 +582,14 @@ std::string SceneCodeBuilder::lookStatements(
          }
          std::string mask = entryFunctionName(*mask_type, "mask") + "(" + layer_info +
                             makeCall(*mask_type, layer.mask, object.id, layer_target + ".mask").arguments + ")";
+         if (mask_type->reads_shape_normal)
+         {
+            // in the layer's space like its pattern; the bends of modifiers are left out, as for Box (by surface)
+            const auto turn = world_to_object_code.empty() ? objectTurnCode(world_to_object) : ("mat3(" + world_to_object_code + ")");
+            const auto normal = (layer.space == MaterialSpace::World) ? std::string("surface_normal")
+                                                                      : ("transpose(inverse(" + turn + ")) * surface_normal");
+            mask = "(wear_shape_normal = " + normal + ", " + mask + ")";
+         }
          if (layer.invert_mask)
          {
             mask = "(1.0 - " + mask + ")";
@@ -602,8 +610,7 @@ std::string SceneCodeBuilder::lookStatements(
    }
    if (!layers.empty())
    {
-      // a cut surface can lie deep inside the shape it was cut from
-      code += _carved ? std::string("   {\n") : ("   if (abs(shape_d) < " + std::string(layer_reach_mm) + ")\n   {\n");
+      code += "   if (abs(shape_d) < " + std::string(layer_reach_mm) + ")\n   {\n";
       for (const auto& layer : layers)
       {
          if (has_bump)

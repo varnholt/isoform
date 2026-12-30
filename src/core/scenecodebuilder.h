@@ -239,6 +239,11 @@ private:
    /// (skeleton::surfaceLinks, values_per_surface_link numbers), for the shape's coordinates entry.
    std::string ballList(const std::vector<SkeletonBall>& balls, int object_id, BallListLayout layout);
 
+   /// \brief true when upper layers must also show where modifiers moved the surface far from the plain shape: under a cut
+   /// (rock) or a pattern relief, or for wear. Other shapes leave them out there, as they always did.
+   /// \param parent_calls modifiers of the groups round the object that are worked out with it
+   bool movesSurfaceFar(const SceneObject& object, const std::vector<NodeCall>& calls, const std::vector<NodeCall>& parent_calls) const;
+
    /// \brief returns the library code of every used node type with its entry functions renamed.
    std::string libraryCode() const;
 
@@ -585,8 +590,7 @@ private:
    std::map<std::string, std::pair<std::string, std::string>> _operations;      //!< live code: name -> combine and weight
    std::vector<std::pair<std::size_t, std::string>> _kind_fixups;               //!< slots in P[] that hold a template's number
    int _depth = 0;                                                              //!< nesting depth of the group being emitted; the root is 0
-   bool _carved = false;              //!< a modifier on the object being written, or on a group round it, takes material away
-   int _deepest_group = 0;            //!< the deepest depth a group sits at
+   int _deepest_group = 0;                                                      //!< the deepest depth a group sits at
    glm::mat4 _world_to_parent{1.0f};  //!< while emitting a group's members: from the scene to the group's own space
    std::vector<float> _parameters;
    std::vector<float> _baked_points;     //!< Baked mode: the point lists, written as a constant array

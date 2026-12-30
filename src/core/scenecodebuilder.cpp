@@ -565,6 +565,28 @@ std::string SceneCodeBuilder::preludeCode() const
    return code;
 }
 
+bool SceneCodeBuilder::movesSurfaceFar(
+   const SceneObject& object,
+   const std::vector<NodeCall>& calls,
+   const std::vector<NodeCall>& parent_calls
+) const
+{
+   const bool is_group = object.kind == SceneObject::Kind::Group;
+   if (!is_group && (object.material.size() < 2))
+   {
+      return false;
+   }
+   const auto moves_far = [](const NodeCall& call) { return call.type->carves || call.type->reads_pattern; };
+   const auto is_worn = [&](const MaterialLayer& layer)
+   {
+      const NodeType* mask = layer.look.enabled ? _library.find(layer.mask.type_id) : nullptr;
+      return (mask != nullptr) && mask->uses_wear_helpers;
+   };
+   const auto adjusts = [](const NodeCall& call) { return call.type->has_adjust; };
+   return std::ranges::any_of(calls, moves_far) || std::ranges::any_of(parent_calls, moves_far) ||
+          (!is_group && std::ranges::any_of(calls, adjusts) && std::ranges::any_of(object.material, is_worn));
+}
+
 std::string SceneCodeBuilder::libraryCode() const
 {
    std::string code;
@@ -585,6 +607,10 @@ std::string SceneCodeBuilder::libraryCode() const
    if (uses(rock_helper))
    {
       code += embeddedText("shaders/rock.glsl") + "\n";
+   }
+   if (std::ranges::any_of(_used_types, [](const auto& used) { return used.second->uses_wear_helpers; }))
+   {
+      code += embeddedText("shaders/wear.glsl") + "\n";
    }
    for (const auto& [id, type] : _used_types)
    {
@@ -1159,8 +1185,6 @@ std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object
       }
    }
 
-   const auto carved_above = _carved;
-   const auto carved = carved_above || std::ranges::any_of(modifiers, [](const auto& modifier) { return modifier.first->carves; });
    const auto is_volume = (object.kind == SceneObject::Kind::Volume);
    const auto is_shape = (object.kind == SceneObject::Kind::Shape) || is_volume;
    const NodeType* shape_type = nullptr;
@@ -1202,9 +1226,7 @@ std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object
       _world_to_parent_code = world_to_object_code.empty() ? std::string() : ("(" + world_to_object_code + ")");
       _deepest_group = std::max(_deepest_group, _depth);
       ++_depth;
-      _carved = carved;
       members = emitMembers(object, memberContext(object, modifiers, parent_context));
-      _carved = carved_above;
       --_depth;
       _world_to_parent = world_to_parent;
       _world_to_parent_code = world_to_parent_code;
@@ -1310,6 +1332,11 @@ std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object
       body += "   d *= " + *factor + ";\n";
    }
    body += adjustChain(parent_calls, "adjust", parent_levels, "d");
+   if (!distance_only && movesSurfaceFar(object, calls, parent_calls))
+   {
+      // a cut or a pattern relief can lie out of the reach of the upper layers of the shapes it is made on
+      body += std::string("   if (surface_tracking) trackMovedSurface(") + (is_shape ? "surface_slot_count - 1" : "first") + ", d);\n";
+   }
    if (const auto floor = boxFloor(object, modifiers, parent_context))
    {
       body += raiseToFloor("d", *floor);
@@ -1341,9 +1368,7 @@ std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object
    ObjectCall call{shape_name, "", shape_name, live ? first : 0};
    if (!distance_only)
    {
-      _carved = carved;
       std::tie(call.look, call.look_base) = emitLook(object, world_to_object, world_to_object_code, is_volume);
-      _carved = carved_above;
    }
    call.arguments = ", " + std::to_string(call.base) + ", " + name + ", " + (call.look.empty() ? "-1" : kindPlaceholder(call.look)) + ", " +
                     std::to_string(call.look_base);

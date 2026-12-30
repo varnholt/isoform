@@ -125,10 +125,12 @@ struct NodeType
    bool has_lift = false;        //!< lift modifier: float lift(vec3 p) turns the 2D profile below it into a solid by
                                  //!< calling float profile(vec2 q) (extrude, revolve, sweep)
 
-   bool has_coordinates = false;    //!< primitive tells how its surface is built: SurfaceCoordinates coordinates(vec3 p)
-                                    //!< (shaders/surface_coordinates.glsl), for patterns that run in rows; a modifier
-                                    //!< changes them: SurfaceCoordinates coordinates(vec3 p, SurfaceCoordinates shape)
-   bool reads_coordinates = false;  //!< material, mask or pattern reads info.coordinates, so they are worked out for it
+   bool has_coordinates = false;     //!< primitive tells how its surface is built: SurfaceCoordinates coordinates(vec3 p)
+                                     //!< (shaders/surface_coordinates.glsl), for patterns that run in rows; a modifier
+                                     //!< changes them: SurfaceCoordinates coordinates(vec3 p, SurfaceCoordinates shape)
+   bool reads_coordinates = false;   //!< material, mask or pattern reads info.coordinates, so they are worked out for it
+   bool uses_wear_helpers = false;   //!< the code calls the helpers of shaders/wear.glsl
+   bool reads_shape_normal = false;  //!< mask asks for the surface's direction in the layer's space (wearShapeNormal())
 
    /// \brief returns true for modifiers that work on a 2D profile (below the lift).
    bool isProfileModifier() const;

@@ -35,6 +35,9 @@ int runPlaceCamera(const Arguments& arguments, const NodeLibrary& library);
 /// \brief lets one object of a scene turn another, or sets it free; returns the exit code.
 int runDrive(const Arguments& arguments, const NodeLibrary& library);
 
+/// \brief puts ready-made wear and dirt layers on parts; returns the exit code.
+int runWear(const Arguments& arguments, const NodeLibrary& library);
+
 /// \brief gives a scene a sky and sun, or changes them; returns the exit code.
 int runSky(const Arguments& arguments, const NodeLibrary& library);
 
