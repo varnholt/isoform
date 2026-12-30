@@ -27,6 +27,9 @@ public:
    /// at another time of the timeline. The change is made to the state undo returns to as well.
    void showWithoutUndo(const std::function<void(Scene&)>& change);
 
+   /// \brief changes the scene and every state undo and redo return to, e.g. when a node they use got other parameters.
+   void changeEveryState(const std::function<void(Scene&)>& change);
+
    /// \brief returns a number that grows with every undo, redo, New and Open: whenever the scene was replaced by
    /// another state, whose animated values may belong to another time.
    int historyRevision() const;

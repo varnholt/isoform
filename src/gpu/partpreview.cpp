@@ -1,5 +1,6 @@
 #include "gpu/partpreview.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -18,6 +19,7 @@
 namespace
 {
 constexpr float field_of_view_degrees = 24.0f;
+constexpr float steepest_view = 1.5f;  // radians: straight up or down has no sideways direction
 constexpr float margin = 1.04f;
 constexpr float cutaway_margin = 0.98f;  // closer: the block's near corner is in the middle of the picture
 constexpr float cutaway_wall = 0.35f;    // steel around a hole, as a share of its width
@@ -29,21 +31,6 @@ const glm::vec3 cutaway_view_direction{0.8f, -0.8f, 0.75f};  // straight into th
 glm::mat3 viewTurn(const glm::vec3& direction)
 {
    return glm::mat3(glm::lookAt(glm::normalize(direction), glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, 1.0f)));
-}
-
-/// \brief a camera that looks from a side and just holds a box given along the camera's axes.
-ViewportCamera frame(const Bounds& box, const glm::vec3& direction, float room)
-{
-   const auto toward = glm::normalize(direction);
-   const auto centre = glm::transpose(viewTurn(direction)) * (0.5f * (box.min + box.max));
-   const auto size = box.max - box.min;
-   const float half = 0.5f * room * std::max(size.x, size.y);
-   const float distance = half / std::tan(glm::radians(0.5f * field_of_view_degrees)) + 0.5f * size.z;
-   ViewportCamera camera;
-   camera.position = centre + distance * toward;
-   camera.view = glm::lookAt(camera.position, centre, glm::vec3(0.0f, 0.0f, 1.0f));
-   camera.projection = glm::perspective(glm::radians(field_of_view_degrees), 1.0f, 0.05f * distance, 10.0f * distance);
-   return camera;
 }
 
 /// \brief the box around a box turned to the camera's axes.
@@ -172,6 +159,35 @@ void removeOlder(const std::filesystem::path& kept, const std::string& part_id)
 }
 }  // namespace
 
+PartPreview::View PartPreview::frame(const Bounds& box, const glm::vec3& direction, float room)
+{
+   // a view from a side that just holds a box given along the camera's axes
+   const auto size = box.max - box.min;
+   const float half = 0.5f * room * std::max(size.x, size.y);
+   return {
+      glm::transpose(viewTurn(direction)) * (0.5f * (box.min + box.max)),
+      glm::normalize(direction),
+      half / std::tan(glm::radians(0.5f * field_of_view_degrees)) + 0.5f * size.z
+   };
+}
+
+ViewportCamera PartPreview::camera(const View& view, const PreviewTurn& turn)
+{
+   auto toward = view.direction;
+   if (turn != PreviewTurn())
+   {
+      const float azimuth = std::atan2(toward.y, toward.x) + turn.yaw;
+      const float elevation = std::clamp(std::asin(toward.z) + turn.pitch, -steepest_view, steepest_view);
+      toward = {std::cos(elevation) * std::cos(azimuth), std::cos(elevation) * std::sin(azimuth), std::sin(elevation)};
+   }
+   const float distance = view.distance / turn.zoom;
+   ViewportCamera camera;
+   camera.position = view.centre + distance * toward;
+   camera.view = glm::lookAt(camera.position, view.centre, glm::vec3(0.0f, 0.0f, 1.0f));
+   camera.projection = glm::perspective(glm::radians(field_of_view_degrees), 1.0f, 0.05f * distance, 10.0f * distance);
+   return camera;
+}
+
 PartPreview::~PartPreview()
 {
    clear();
@@ -202,6 +218,7 @@ std::optional<unsigned int> PartPreview::poll(const NodeLibrary& library, const 
    }
    if (_pending != part.id)
    {
+      _error.clear();
       _pending.clear();
       const auto* operation = library.find("union");
       if (operation == nullptr)
@@ -227,6 +244,7 @@ std::optional<unsigned int> PartPreview::poll(const NodeLibrary& library, const 
       }
       if (!code.errors.empty())
       {
+         _error = code.errors.front();
          return 0;
       }
       _pending = part.id;
@@ -242,6 +260,7 @@ std::optional<unsigned int> PartPreview::poll(const NodeLibrary& library, const 
       if (!box)
       {
          _pending.clear();
+         _error = _measurement->error();
          return 0;
       }
       auto& object = *_scene.find(_object_id);
@@ -249,7 +268,7 @@ std::optional<unsigned int> PartPreview::poll(const NodeLibrary& library, const 
       if (part.cutter)
       {
          object.operation = NodeInstance::fromType(*library.find("subtract"));
-         _camera = frame(inView(addCutaway(_scene, library, *box), cutaway_view_direction), cutaway_view_direction, cutaway_margin);
+         _view = frame(inView(addCutaway(_scene, library, *box), cutaway_view_direction), cutaway_view_direction, cutaway_margin);
       }
       else if (_step == Step::MeasureUpright)
       {
@@ -263,12 +282,13 @@ std::optional<unsigned int> PartPreview::poll(const NodeLibrary& library, const 
       {
          transform = Transform();
          transform.rotation_degrees = _lean;
-         _camera = frame(*box, view_direction, margin);
+         _view = frame(*box, view_direction, margin);
       }
       _step = Step::Draw;
       if (!_renderer.requestScene(generateSceneCode(_scene, library, ParameterBinding::Live), true))
       {
          _pending.clear();
+         _error = _renderer.compileError();
          return 0;
       }
    }
@@ -280,11 +300,13 @@ std::optional<unsigned int> PartPreview::poll(const NodeLibrary& library, const 
    _pending.clear();
    if (result && !*result)
    {
+      _error = _renderer.compileError();
       return 0;
    }
+   _drawn_view = _view;
    ViewportSettings settings;
    settings.show_grid = false;
-   _renderer.render(pixels, pixels, _camera, settings);
+   _renderer.render(pixels, pixels, camera(_view, {}), settings);
    ++_drawn;
    const auto rgba = readTextureRgba(_renderer.colorTexture(), pixels, pixels);
    if (!_pending_file.empty())
@@ -293,6 +315,23 @@ std::optional<unsigned int> PartPreview::poll(const NodeLibrary& library, const 
       removeOlder(_pending_file, part.id);
    }
    return keep(part.id, rgba);
+}
+
+unsigned int PartPreview::turn(const std::string& part_id, const PreviewTurn& turn)
+{
+   if (!_drawn_view)
+   {
+      return 0;
+   }
+   ViewportSettings settings;
+   settings.show_grid = false;
+   _renderer.render(pixels, pixels, camera(*_drawn_view, turn), settings);
+   return keep(part_id, readTextureRgba(_renderer.colorTexture(), pixels, pixels));
+}
+
+const std::string& PartPreview::error() const
+{
+   return _error;
 }
 
 void PartPreview::measure(const NodeLibrary& library, Step step)

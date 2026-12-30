@@ -73,6 +73,19 @@ void Document::showWithoutUndo(const std::function<void(Scene&)>& change)
    ++_revision;
 }
 
+void Document::changeEveryState(const std::function<void(Scene&)>& change)
+{
+   showWithoutUndo(change);
+   for (auto& state : _undo)
+   {
+      change(state.scene);
+   }
+   for (auto& state : _redo)
+   {
+      change(state.scene);
+   }
+}
+
 int Document::historyRevision() const
 {
    return _history_revision;
