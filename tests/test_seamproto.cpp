@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -147,6 +148,30 @@ std::map<uint32_t, std::set<int>> partsByVertex(const seamproto::Layout& layout)
       }
    }
    return parts;
+}
+
+/// \brief the number of edges between each pair of parts, by their numbers in ascending order.
+std::map<std::pair<int, int>, int> seamEdges(const seamproto::Layout& layout)
+{
+   std::map<std::pair<uint32_t, uint32_t>, std::set<int>> partsByEdge;
+   for (std::size_t f = 0; f < layout.mesh.faces.size(); ++f)
+   {
+      const auto& face = layout.mesh.faces[f];
+      for (int i = 0; i < face.cornerCount(); ++i)
+      {
+         const auto [from, to] = std::minmax(face.corners[i], face.corners[(i + 1) % face.cornerCount()]);
+         partsByEdge[{from, to}].insert(layout.facePart[f]);
+      }
+   }
+   std::map<std::pair<int, int>, int> counts;
+   for (const auto& [edge, parts] : partsByEdge)
+   {
+      if (parts.size() == 2)
+      {
+         ++counts[{*parts.begin(), *parts.rbegin()}];
+      }
+   }
+   return counts;
 }
 
 Metrics checkClosedAllQuads(const char* name, const seamproto::Layout& layout)
@@ -308,4 +333,74 @@ TEST_CASE(seam_sphere_with_cylinder_is_empty_without_one_closed_seam)
 {
    CHECK(seamproto::sphereWithCylinder(1.0f, 0.5f, 0.6f, 1.6f, 0.15f).mesh.faces.empty());
    CHECK(seamproto::sphereWithCylinder(1.0f, 0.3f, 0.0f, 0.9f, 0.15f).mesh.faces.empty());
+}
+
+// Three overlapping balls: three seams run between the same two points, where all three parts meet. A part is closed all
+// quads only with an even number of edges around it, so no seam can choose its count alone.
+TEST_CASE(seam_three_spheres_meet_in_two_junctions)
+{
+   const std::array<seamproto::Sphere, 3> spheres{{{{0.0f, 0.0f, 0.0f}, 1.0f}, {{1.1f, 0.0f, 0.1f}, 0.8f}, {{0.4f, 0.9f, 0.0f}, 0.7f}}};
+   const auto layout = seamproto::unionOfThreeSpheres(spheres, 0.12f);
+   checkClosedAllQuads("three spheres", layout);
+
+   constexpr float tolerance = 1.0e-4f;
+   int offSurface = 0;
+   int junctions = 0;
+   for (const auto& [vertex, parts] : partsByVertex(layout))
+   {
+      const auto& p = layout.mesh.positions[vertex];
+      for (const int part : parts)
+      {
+         if (std::abs(glm::distance(p, spheres[part].centre) - spheres[part].radius) > tolerance)
+         {
+            ++offSurface;
+         }
+      }
+      if (parts.size() == 3)
+      {
+         ++junctions;
+      }
+   }
+   CHECK(offSurface == 0);
+   CHECK(junctions == 2);
+
+   const auto edges = seamEdges(layout);
+   CHECK(layout.seamCounts.size() == 3);
+   for (std::size_t s = 0; s < layout.seamCounts.size(); ++s)
+   {
+      const int part = static_cast<int>(s);
+      const int next = (part + 1) % 3;
+      const auto found = edges.find({std::min(part, next), std::max(part, next)});
+      std::printf("  seam %d: count %d\n", part, layout.seamCounts[s]);
+      CHECK(found != edges.end() && found->second == layout.seamCounts[s]);
+      CHECK((layout.seamCounts[s] + layout.seamCounts[next]) % 2 == 0);
+   }
+}
+
+TEST_CASE(seam_three_spheres_flow_is_smooth_for_other_sizes)
+{
+   struct Case
+   {
+      const char* name;
+      std::array<seamproto::Sphere, 3> spheres;
+      float targetEdge;
+      double largestEdgeRatio;
+   };
+   // The slice ends in two sharp tips, where the seams close in on each other and the edges have to get short.
+   for (const auto& c :
+        {Case{"unequal", {{{{0.0f, 0.0f, 0.0f}, 1.0f}, {{1.1f, 0.0f, 0.1f}, 0.8f}, {{0.4f, 0.9f, 0.0f}, 0.7f}}}, 0.12f, 5.0},
+         Case{"equal", {{{{0.0f, 0.0f, 0.0f}, 1.0f}, {{1.2f, 0.0f, 0.0f}, 1.0f}, {{0.6f, 1.04f, 0.0f}, 1.0f}}}, 0.15f, 5.0},
+         Case{"one large", {{{{0.0f, 0.0f, 0.0f}, 1.0f}, {{0.95f, 0.2f, 0.0f}, 0.35f}, {{0.95f, -0.2f, 0.0f}, 0.35f}}}, 0.08f, 5.0},
+         Case{"thin slice", {{{{0.0f, 0.0f, 0.0f}, 1.0f}, {{0.5f, 0.0f, 0.0f}, 0.78f}, {{0.98f, 0.54f, 0.0f}, 0.84f}}}, 0.08f, 7.0}})
+   {
+      const auto m = checkClosedAllQuads(c.name, seamproto::unionOfThreeSpheres(c.spheres, c.targetEdge));
+      CHECK(m.angleDevMax < 75.0);
+      CHECK(m.edgeRatio < c.largestEdgeRatio);
+   }
+}
+
+TEST_CASE(seam_three_spheres_are_empty_without_a_junction)
+{
+   CHECK(seamproto::unionOfThreeSpheres({{{{0, 0, 0}, 1.0f}, {{3, 0, 0}, 1.0f}, {{0, 3, 0}, 1.0f}}}, 0.2f).mesh.faces.empty());
+   CHECK(seamproto::unionOfThreeSpheres({{{{0, 0, 0}, 1.0f}, {{1, 0, 0}, 1.0f}, {{2, 0, 0}, 1.0f}}}, 0.2f).mesh.faces.empty());
 }
