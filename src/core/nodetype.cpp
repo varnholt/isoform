@@ -788,7 +788,8 @@ std::optional<NodeType> parseNodeType(std::string_view text, NodeKind kind, std:
    type.has_copies = definesFunction(type.code, "int", "copyCount") && definesFunction(type.code, "CopyPlace", "copyPlace") &&
                      definesFunction(type.code, "float", "copiesBeyond");
    type.carves = definesFunction(type.code, "float", "carve");
-   type.has_adjust = type.carves || definesFunction(type.code, "float", "adjust");
+   type.limits_cuts = definesFunction(type.code, "float", "area");
+   type.has_adjust = type.carves || type.limits_cuts || definesFunction(type.code, "float", "adjust");
    type.has_combine = definesFunction(type.code, "float", "combine");
    type.has_weight = definesFunction(type.code, "float", "weight");
    type.has_surround = definesFunction(type.code, "bool", "surround");

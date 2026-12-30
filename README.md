@@ -193,7 +193,8 @@ where it looks wrong, the Fix surface tool lets you drag it straight on the mode
 **Rock.** Four modifiers turn any shape into stone: Broken Faces splits it into flat faces with sharp edges, Rock Layers
 into tilted, uneven layers with broken blocks, Rock Cracks and Weathered Pits do what their names say. Put them on in that
 order and set each one's size; the other values are parts of that size. A material layer with the Rock Bands mask and
-the same values as Rock Layers colours the layers.
+the same values as Rock Layers colours the layers. Put Limit to Area before any of them to keep them to one part of the
+shape: a box or ball with a soft edge, whole or in patches. It counts until the next Limit to Area.
 
 ![A block of red layered sandstone made from a box](docs/images/rock_sandstone.png)
 
