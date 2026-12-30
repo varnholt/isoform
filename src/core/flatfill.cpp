@@ -117,7 +117,7 @@ private:
    };
 
    template <typename T>
-   auto& at(std::vector<T>& table, size_t from, size_t to) const
+   T& at(std::vector<T>& table, size_t from, size_t to) const
    {
       return table[from * _corners + to];
    }
