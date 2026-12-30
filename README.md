@@ -152,6 +152,8 @@ into tilted, uneven layers with broken blocks, Rock Cracks and Weathered Pits do
 order and set each one's size; the other values are parts of that size. A material layer with the Rock Bands mask and
 the same values as Rock Layers colours the layers.
 
+![A block of red layered sandstone made from a box](docs/images/rock_sandstone.png)
+
 **Surface noise.** The Surface Noise modifier moves a surface by up to eight octaves of 3D noise, for skin or stone.
 
 ![A sphere covered in dense, rocky gradient noise](docs/images/surface_noise.png)
