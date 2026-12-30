@@ -669,7 +669,7 @@ float screwHole(const Values& values)
    return clearanceRadius(values[Place]);
 }
 
-constexpr std::array<MachineKind, 30> kinds{{
+constexpr std::array<MachineKind, 31> kinds{{
    {"ball_bearing", 2, [](const Values& values) { return 0.5f * chosen(bearings, values[0]).y; }, bearingMesh},
    {"flange_bushing", 5, [](const Values& values) { return 0.5f * std::max(values[1], values[3]); }, bushingMesh},
    {"compression_spring", 4, halfOfFirst, springMesh},
@@ -689,6 +689,7 @@ constexpr std::array<MachineKind, 30> kinds{{
    {"pipe_elbow", 5, halfOfFirst, pipeElbowMesh},
    {"pipe_tee", 6, halfOfFirst, pipeTeeMesh},
    {"pipe_flange", 7, screwHole<6>, pipeFlangeMesh},
+   {"raised_panel", 6, [](const Values& values) { return std::min(values[3], 0.5f * std::min(values[0], values[1])); }, raisedPanelMesh},
    {"vent_plate", 8, screwHole<7>, ventPlateMesh},
    {"access_hatch", 6, [](const Values& values) { return values[4]; }, accessHatchMesh},
    {"rocker_switch", 4, [](const Values& values) { return 0.5f * values[1]; }, rockerSwitchMesh},

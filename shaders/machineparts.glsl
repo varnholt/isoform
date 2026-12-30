@@ -175,3 +175,22 @@ vec3 machineFan(float choice)
    if (i <= 4) return vec3(120.0, 105.0, 4.3);
    return vec3(140.0, 124.5, 4.3);
 }
+
+// Panels: outlines and pockets for cuts and raised plates.
+
+// a rectangle whose corners are rounded (style 0) or cut off at 45 degrees (style 1), seen from above
+float machinePanel(vec2 q, vec2 half_size, float corner, float style)
+{
+   float c = clamp(corner, 0.0, min(half_size.x, half_size.y));
+   if (style < 0.5) return machineRectangle(q, half_size, c);
+   vec2 d = abs(q) - half_size;
+   return max(machineRectangle(q, half_size, 0.0), 0.7071068 * (d.x + d.y + c));
+}
+
+// a pocket from z = 0 down to -depth that opens by the bevel towards the surface; side is the distance to its outline
+float machinePocket(float side, float z, float depth, float bevel, float above)
+{
+   float level = max(z - above, -depth - z);
+   float mouth = max(metricIntersect(side - bevel, level), 0.7071068 * (side - bevel - z));
+   return min(metricIntersect(side, level), mouth);
+}
