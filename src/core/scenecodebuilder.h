@@ -387,7 +387,7 @@ private:
 
    /// \brief returns the statements that fold a group's members into d; while surface_tracking is set they also fold
    /// the members' shape records (see surface_tracking_code) and leave the group's pick id in surface_id.
-   std::string groupBody(const std::vector<GroupMember>& members, const std::string& point) const;
+   std::string groupBody(const std::vector<GroupMember>& members, const std::string& point, const std::string& up) const;
 
    /// \brief live code: the statements of a group template that fold its members into d, read from its member table
    /// (see writeMemberTable). @NEXT@ stands for the depth of the members, filled in per copy of the template.
@@ -402,12 +402,31 @@ private:
    /// filled in by build().
    void writeMemberTable(std::size_t group_base, const std::vector<GroupMember>& members);
 
-   /// \brief like groupBody() and groupLoop(), in scenes where ground heaps up around objects. A member that heaps the
-   /// ground is measured up to three times: itself, then next to the point and above it without its Surface Noise. All
-   /// of it goes through one call site. \p up is one world millimetre up in the group's space, \p unit the group's scale.
-   std::string
-   heapedGroupBody(const std::vector<GroupMember>& members, const std::string& point, const std::string& up, const std::string& unit) const;
-   static std::string heapedGroupLoop(const std::string& point, const std::string& up, const std::string& unit);
+   /// \brief returns the call that starts the heap of a member that raises the ground around it.
+   std::string surroundCall(const GroupMember& member, const std::string& operand) const;
+
+   /// \brief returns the statements that measure such a member's heap, next to the point and above it, without its Surface
+   /// Noise. \p up is one world millimetre up in the group's space.
+   std::string heapsOf(const GroupMember& member, const std::string& operand, const std::string& up) const;
+
+   /// \brief returns the statements that add the heap of one member; \p unit is the scale to the heap's millimetres.
+   std::string heapAddition(const GroupMember& member, const std::string& up, const std::string& unit) const;
+
+   /// \brief returns the function that adds the heaps of all members of a heaped group; \p points holds the
+   /// statements \p point needs.
+   std::string heapsFunction(
+      const std::string& name,
+      const std::vector<GroupMember>& members,
+      const std::string& points,
+      const std::string& point,
+      const std::string& up,
+      const std::string& unit
+   ) const;
+
+   /// \brief like groupLoop(), in scenes where ground heaps up around objects. A member that raises the ground is measured
+   /// up to three times, through the one call site. A group that \p measures_heaps holds such members, or is heaped itself
+   /// and adds a heap for each of its members.
+   static std::string heapedGroupLoop(const std::string& point, const std::string& up, const std::string& unit, bool measures_heaps);
 
    /// \brief returns true when an operation in \p object or below raises the ground around its object.
    bool holdsHeap(const SceneObject& object) const;
@@ -560,6 +579,7 @@ private:
    std::map<std::string, std::string> _surrounds;                  //!< live code: name -> surround, of those that heap up the ground
    std::vector<std::pair<std::size_t, std::string>> _kind_fixups;  //!< slots in P[] that hold a template's number
    bool _has_heaps = false;                                        //!< an operation raises the ground around its object
+   std::set<int> _collecting_groups;                               //!< heaped groups whose members each get a heap of their own
    int _depth = 0;                                                 //!< nesting depth of the group being emitted; the root is 0
    int _deepest_group = 0;                                         //!< the deepest depth a group sits at
    glm::mat4 _world_to_parent{1.0f};  //!< while emitting a group's members: from the scene to the group's own space

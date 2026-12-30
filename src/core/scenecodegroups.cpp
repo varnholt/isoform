@@ -24,9 +24,25 @@ std::string heapsStart(const std::string& point, const std::string& up, const st
           ";\n   float rise_to_world = 1.0 / (length(up) * unit);\n   up *= rise_to_world;\n";
 }
 
+// a heap follows the plain shape of its object, and measuring that leaves no look records
+constexpr auto plain_shapes_start =
+   "smooth_shapes = true;\n         bool tracking = surface_tracking;\n         surface_tracking = false;\n         float kept_id = "
+   "surface_id;\n";
+constexpr auto plain_shapes_end = "surface_id = kept_id;\n         surface_tracking = tracking;\n         smooth_shapes = false;\n";
 constexpr auto heaps_end = "   if (collecting)\n   {\n      return 0.0;\n   }\n   distance_shortening = shortening;\n";
 
-/// \brief the statements that measure one member into c. \p call takes the point q; \p surrounds starts a heap of the
+/// \brief the statements that measure a member without a heap into c. \p call takes the point q.
+std::string measuredOnce(const std::string& call)
+{
+   return "         vec3 q = point;\n"
+          "         distance_shortening = 1.0;\n"
+          "         c = " +
+          call +
+          ";\n"
+          "         float found_shortening = distance_shortening;\n";
+}
+
+/// \brief the statements that measure one member and its heap into c. \p call takes the point q; \p surrounds starts a heap of the
 /// member and tells whether it reaches the point, empty when it never does; \p collects tells whether the member adds
 /// the heaps of its own members.
 std::string heapSteps(const std::string& call, const std::string& surrounds, const std::string& collects)
@@ -39,7 +55,8 @@ std::string heapSteps(const std::string& call, const std::string& surrounds, con
           "         float found_id = -1.0;\n"
           "         float found_shortening = 1.0;\n"
           "         vec3 q = point;\n"
-          "         for (int step = collecting ? 1 : 0; step < 3; step++)\n"
+          "         // the start is always 0 or 1, but compilers cannot tell and keep one copy of the shapes instead of three\n"
+          "         for (int step = (collecting ? 1 : 0) + int(min(abs(q.x), 0.0)); step < 3; step++)\n"
           "         {\n"
           "            bool hands_over = (step == 1) && !collecting && " +
           collects +
@@ -194,6 +211,11 @@ std::vector<GroupMember> SceneCodeBuilder::emitMembers(const SceneObject& group,
       const bool leaf = (child.kind == SceneObject::Kind::Shape) || (child.kind == SceneObject::Kind::Volume);
       const bool distance_only =
          leaf && operation_type != nullptr && !operation_type->has_weight && operation_type->mode != BooleanMode::Union;
+      const bool collects_heaps = (operation_type != nullptr) && operation_type->has_surround && collectsHeaps(child);
+      if (collects_heaps)
+      {
+         _collecting_groups.insert(child.id);
+      }
       auto call = emitObject(child, context, distance_only);
       if (!call)
       {
@@ -203,7 +225,7 @@ std::vector<GroupMember> SceneCodeBuilder::emitMembers(const SceneObject& group,
       member.id = child.id;
       member.call = std::move(*call);
       member.distance_only = distance_only;
-      member.collects_heaps = (operation_type != nullptr) && operation_type->has_surround && collectsHeaps(child);
+      member.collects_heaps = collects_heaps;
       if ((operation_type != nullptr) && _tables)
       {
          member.operation_base = _parameters.size();
@@ -226,10 +248,15 @@ std::vector<GroupMember> SceneCodeBuilder::emitMembers(const SceneObject& group,
    return members;
 }
 
-std::string SceneCodeBuilder::groupBody(const std::vector<GroupMember>& members, const std::string& point) const
+std::string SceneCodeBuilder::groupBody(const std::vector<GroupMember>& members, const std::string& point, const std::string& up) const
 {
-   auto body = "   int first = surface_slot_count;\n   surface_id = -1.0;\n   float d = " + members.front().call.at(point) +
+   auto body = "   int first = surface_slot_count;\n   surface_id = -1.0;\n" +
+               std::string(_has_heaps ? "   distance_shortening = 1.0;\n" : "") + "   float d = " + members.front().call.at(point) +
                ";\n   float id = surface_id;\n";
+   if (_has_heaps)
+   {
+      body += "   vec3 point = " + point + ";\n   float shortening = distance_shortening;\n";
+   }
    for (auto i = 1u; i < members.size(); ++i)
    {
       const auto child = std::to_string(members[i].id);
@@ -263,8 +290,17 @@ std::string SceneCodeBuilder::groupBody(const std::vector<GroupMember>& members,
          }
          tracking = "id = trackMember(first, " + start + ", d, " + operand + ", " + weight + ", id);";
       }
-      const auto evaluate = "int " + start + " = surface_slot_count;\n      " + operand + " = " + member.call.at(point) +
-                            ";\n      if (surface_tracking)\n      {\n         " + tracking + "\n      }\n";
+      const bool raises_ground = operation.type->has_surround;
+      auto measure = operand + " = " + member.call.at(point) + ";\n      ";
+      std::string measured;
+      if (_has_heaps)
+      {
+         measure = "distance_shortening = 1.0;\n      " + measure + "float shortening" + child + " = distance_shortening;\n      " +
+                   (raises_ground ? heapsOf(member, operand, up) : std::string());
+         measured = "      shortening = (" + operand + " < d) ? shortening" + child + " : shortening;\n";
+      }
+      const auto evaluate = "int " + start + " = surface_slot_count;\n      " + measure + "if (surface_tracking)\n      {\n         " +
+                            tracking + "\n      }\n" + measured;
       if (member.skip_distance.empty())
       {
          body += "   float " + operand + ";\n   {\n      " + evaluate + "   }\n";
@@ -274,8 +310,21 @@ std::string SceneCodeBuilder::groupBody(const std::vector<GroupMember>& members,
          // far from the box the box distance stands in, and the look and id of what is there already stay
          body += "   float " + operand + " = " + member.skip_distance + ";\n   if (" + operand + " <= abs(d) + " + member.skip_margin +
                  ")\n   {\n      " + evaluate + "   }\n";
+         if (raises_ground)
+         {
+            body += "   else if (!smooth_shapes)\n   {\n      ground_shortening = shortening;\n      " + surroundCall(member, operand) +
+                    ";\n   }\n";
+         }
       }
       body += "   d = " + combine + "(d, " + operand + operation.arguments + ");\n";
+      if (raises_ground)
+      {
+         body += "   shortening = (d < " + operand + ") ? heapShortening(d) : shortening;\n";
+      }
+   }
+   if (_has_heaps)
+   {
+      body += "   distance_shortening = shortening;\n";
    }
    return body + "   surface_id = id;\n";
 }
@@ -340,74 +389,57 @@ std::string SceneCodeBuilder::groupLoop(const std::string& point)
           "   surface_id = id;\n";
 }
 
-std::string SceneCodeBuilder::heapedGroupBody(
+std::string SceneCodeBuilder::surroundCall(const GroupMember& member, const std::string& operand) const
+{
+   return entryFunctionName(*member.operation.type, "surround") + "(d, " + operand + member.operation.arguments + ")";
+}
+
+std::string SceneCodeBuilder::heapsOf(const GroupMember& member, const std::string& operand, const std::string& up) const
+{
+   auto code = "ground_shortening = shortening;\n      if (!smooth_shapes && " + surroundCall(member, operand) + ")\n      {\n         " +
+               plain_shapes_start;
+   if (member.collects_heaps)
+   {
+      code += "         heaps_" + std::to_string(member.id) + "(point);\n";
+   }
+   else
+   {
+      code += heapAddition(member, up, "1.0");
+   }
+   return code + "         " + plain_shapes_end + "      }\n      ";
+}
+
+std::string SceneCodeBuilder::heapAddition(const GroupMember& member, const std::string& up, const std::string& unit) const
+{
+   return "         {\n            vec3 up = " + up + ";\n            float to_world = 1.0 / (length(up) * " + unit +
+          ");\n            up *= to_world;\n            float beside = " + member.call.at("point") +
+          ";\n            vec3 here = world_point;\n            world_point.z += heapProbe() * to_world;\n            float above = " +
+          member.call.at("(point + up * heapProbe())") +
+          ";\n            world_point = here;\n            heapAdd((point - up * heap_ground) * " + unit + ", beside * " + unit +
+          ", above * " + unit + ");\n         }\n";
+}
+
+std::string SceneCodeBuilder::heapsFunction(
+   const std::string& name,
    const std::vector<GroupMember>& members,
+   const std::string& points,
    const std::string& point,
    const std::string& up,
    const std::string& unit
 ) const
 {
-   auto body = heapsStart(point, up, unit) +
-               "   int first = surface_slot_count;\n   surface_id = -1.0;\n   float d = 0.0;\n   float id = -1.0;\n   float c = 0.0;\n";
+   auto code = "void heaps_" + name + "(vec3 p)\n{\n" + points + "   vec3 point = " + point + ";\n";
    for (const auto& member : members)
    {
-      const bool is_base = (member.operation.type == nullptr);
-      const auto entry = [&member, this](const char* name)
-      { return entryFunctionName(*member.operation.type, name) + "(d, c" + member.operation.arguments + ")"; };
-      const bool surrounds = !is_base && member.operation.type->has_surround;
-      const auto steps =
-         heapSteps(member.call.at("q"), surrounds ? entry("surround") : std::string(), member.collects_heaps ? "true" : "false");
-
-      std::string tracking;
-      if (is_base)
-      {
-         tracking = "         id = surface_id;\n";
-      }
-      else if (member.distance_only)
-      {
-         tracking =
-            "         if (surface_tracking)\n         {\n            surface_slot_count = start;\n            id = (abs(c) < abs(d)) ? " +
-            std::to_string(member.id) + ".0 : id;\n         }\n";
-      }
-      else
-      {
-         std::string weight = "0.0";  // cut faces keep the look of the shape being cut
-         if (member.operation.type->has_weight)
-         {
-            weight = entry("weight");
-         }
-         else if (member.operation.type->mode == BooleanMode::Union)
-         {
-            weight = "((c < d) ? 1.0 : 0.0)";
-         }
-         tracking = "         if (surface_tracking)\n         {\n            id = trackMember(first, start, d, c, " + weight +
-                    ", id);\n         }\n";
-      }
-      const auto nearer = is_base ? std::string() : std::string("if (c < d) ");
-      const auto evaluate = "      {\n         int start = surface_slot_count;\n" + steps + tracking + "         " + nearer +
-                            "shortening = found_shortening;\n      }\n";
-      body += "   {\n";
-      if (member.skip_distance.empty())
-      {
-         body += evaluate;
-      }
-      else
-      {
-         body += "      c = " + member.skip_distance + ";\n      if (collecting ? (c * unit < heapReach()) : (c <= abs(d) + " +
-                 member.skip_margin + "))\n" + evaluate;
-      }
-      body += "      d = " + (is_base ? std::string("c") : entry("combine")) + ";\n";
-      if (surrounds)
-      {
-         body += "      shortening = (d < c) ? heapShortening(d) : shortening;\n";
-      }
-      body += "   }\n";
+      const auto addition = heapAddition(member, up, unit);
+      code += member.skip_distance.empty() ? addition : ("   if (" + member.skip_distance + " * " + unit + " < heapReach())\n" + addition);
    }
-   return body + heaps_end + "   surface_id = id;\n";
+   return code + "}\n\n";
 }
 
-std::string SceneCodeBuilder::heapedGroupLoop(const std::string& point, const std::string& up, const std::string& unit)
+std::string SceneCodeBuilder::heapedGroupLoop(const std::string& point, const std::string& up, const std::string& unit, bool measures_heaps)
 {
+   const std::string member = "member_@NEXT@(int(r0.x), q, int(r0.y), int(r0.z), int(r0.w), int(r1.x))";
    return heapsStart(point, up, unit) +
           "   int count = int(P[b]);\n"
           "   surface_id = -1.0;\n"
@@ -439,11 +471,8 @@ std::string SceneCodeBuilder::heapedGroupLoop(const std::string& point, const st
           "      if (evaluate)\n"
           "      {\n"
           "         int start = surface_slot_count;\n" +
-          heapSteps(
-             "member_@NEXT@(int(r0.x), q, int(r0.y), int(r0.z), int(r0.w), int(r1.x))",
-             "((i > 0) && operationSurround(int(r1.y), d, c, int(r1.z)))",
-             "((flags & 4) != 0)"
-          ) +
+          (measures_heaps ? heapSteps(member, "((i > 0) && operationSurround(int(r1.y), d, c, int(r1.z)))", "((flags & 4) != 0)")
+                          : measuredOnce(member)) +
           "         if (i == 0)\n"
           "         {\n"
           "            id = surface_id;\n"
@@ -462,6 +491,11 @@ std::string SceneCodeBuilder::heapedGroupLoop(const std::string& point, const st
           "            }\n"
           "         }\n"
           "         shortening = ((i == 0) || (c < d)) ? found_shortening : shortening;\n"
+          "      }\n"
+          "      else if (!smooth_before && ((flags & 8) != 0))\n"
+          "      {\n"
+          "         ground_shortening = shortening;\n"
+          "         operationSurround(int(r1.y), d, c, int(r1.z));\n"
           "      }\n"
           "      d = (i == 0) ? c : operationCombine(int(r1.y), d, c, int(r1.z));\n"
           "      shortening = (((flags & 8) != 0) && (d < c)) ? heapShortening(d) : shortening;\n"

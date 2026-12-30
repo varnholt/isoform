@@ -1209,15 +1209,22 @@ std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object
    }
    else
    {
-      if (_has_heaps)
+      const auto up = _has_heaps ? heapUp(world_to_object, world_to_object_code) : std::string();
+      const auto unit = _has_heaps ? scaleFactor(object).value_or("1.0") : std::string();
+      const bool collects_heaps = _collecting_groups.contains(object.id);
+      if (_tables && _has_heaps)
       {
-         const auto up = heapUp(world_to_object, world_to_object_code);
-         const auto unit = scaleFactor(object).value_or("1.0");
-         unmoved = _tables ? heapedGroupLoop("@P@", up, unit) : heapedGroupBody(members, "@P@", up, unit);
+         const auto raises_ground = [](const GroupMember& member)
+         { return (member.operation.type != nullptr) && member.operation.type->has_surround; };
+         unmoved = heapedGroupLoop("@P@", up, unit, collects_heaps || std::ranges::any_of(members, raises_ground));
       }
       else
       {
-         unmoved = _tables ? groupLoop("@P@") : groupBody(members, "@P@");
+         unmoved = _tables ? groupLoop("@P@") : groupBody(members, "@P@", up);
+      }
+      if (collects_heaps && !_tables)
+      {
+         _objects_code += heapsFunction(name, members, points, levels[0], up, unit);
       }
       body = withPoint(unmoved, levels[0]);
    }
