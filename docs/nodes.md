@@ -30,6 +30,7 @@ float sdf(vec3 p)
   a Skeleton's parts are its chains of balls (see `src/core/skeletonsurface.h`).
   A modifier may define `SurfaceCoordinates coordinates(vec3 p, SurfaceCoordinates shape)` to change them (Surface Map).
   On a `lift` modifier it gives them for the solid it makes and may call `profile(vec2)` like `lift` does (Growing Spiral).
+  Growing Spiral gives part 1 inside a hollow coil and part 0 outside; the mask `inside` reads that.
 - A primitive that defines `vec3 lamp(...)` and `float lampArea(...)` is a lamp when its material glows: path traced
   pictures aim for its glowing face directly, which keeps soft light free of grain (see `library/primitives/light_panel.glsl`).
 - Modifiers define `vec3 warp(vec3 p)` (change the point before the shape is evaluated) and/or
@@ -47,6 +48,8 @@ float sdf(vec3 p)
   angles by the angle snap or 1 degree, counts by 1 and other numbers by 0.05 or 0.1).
 - `@tags allen, cap screw` makes a primitive a ready-made part: the parts search finds it by these words as well as by
   its name and category, and the Library panel shows it instead of the Create panel.
+- `@dress planks` or `@dress basic color=0.4,0.3,0.15 roughness=0.9` sets the material a ready-made part comes with; without it
+  a part is steel.
 - `@replaced_by hex_bolt` retires a node: scenes that use it still load, the menus leave it out.
 - `@retired` does the same for a node that nothing replaces.
 - `@order` sorts a node within its category in the Create panel.
@@ -72,7 +75,8 @@ float sdf(vec3 p)
   `Look` constructors default to zero transmission.
 - Patterns (`library/patterns`, user folder `nodes/patterns`) define `float pattern(SurfaceInfo info)` returning a
   relief height 0..1 for a layer's bump. A node that reads `info.coordinates` gets the shape's surface coordinates
-  (`part` is -1 on shapes that do not give them); they are only worked out for nodes that read them. A new pattern file is all it takes to offer a new relief. A material's
+  (`part` is -1 on shapes that do not give them); they are only worked out for nodes that read them. A new pattern file is all it takes to offer a new relief.
+  A pattern laid out with `reliefLayout()` also tells which way it faces, so that Pattern Displacement can move only that side. A material's
   `// @bump <pattern> strength=<mm> shade=<0..1>` header line fills the bump of a layer when the material is picked.
 - Profiles (`library/profiles`, user folder `nodes/profiles`) define `float sdf2d(vec2 p)` in the XY plane.
 - Parameter types: `float vec2 vec3 bool points balls`. A `points` parameter (at most one per node) is a list of

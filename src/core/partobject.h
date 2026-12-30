@@ -13,6 +13,7 @@ void dressPart(SceneObject& object, const NodeLibrary& library, const std::map<s
 
 /// \brief puts a pattern of the Library on a shape as relief: a Pattern Displacement on top of its modifiers. One that is
 /// already on top is replaced, so patterns can be tried one after the other. On a cylinder the pattern runs round it.
+/// Only the side the pattern faces moves, so a plate keeps its width.
 /// \return false for a group, which has no surface of its own
 bool applyRelief(SceneObject& object, const NodeType& pattern, const NodeLibrary& library);
 
