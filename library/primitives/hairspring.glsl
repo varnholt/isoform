@@ -22,15 +22,19 @@ float sdf(vec3 p)
    float sweep = max(full * turns - wind, 0.5 * full);
    float perRadian = (radius - inner) / sweep;
    float a = mod(-atan(p.y, p.x), full);
-   // the coil next to the point, by how far back along the spiral it lies; outside the spring that is the first or last one
+   // the coil next to the point, by how far back along the spiral it lies
    float back = (radius - r) / perRadian;
-   float last_coil = floor((sweep - a) / full);
+   float innermost = max(floor((sweep - a) / full), 0.0);  // points outside the spring or in its hole have a coil next to them too
+   float coil = a + full * clamp(floor((back - a) / full + 0.5), 0.0, innermost);
    float slope = sqrt(1.0 + perRadian * perRadian / (inner * inner));
    float d = 1e9;
-   if (last_coil >= 0.0)
+   for (int i = -1; i <= 1; i++)
    {
-      float along = a + full * clamp(floor((back - a) / full + 0.5), 0.0, last_coil);
-      d = abs(r - (radius - perRadian * along)) / slope;
+      float at = coil + full * float(i);
+      if ((at >= 0.0) && (at <= sweep))
+      {
+         d = min(d, abs(r - (radius - perRadian * at)) / slope);
+      }
    }
    // both ends are round
    vec2 last = inner * vec2(cos(sweep), -sin(sweep));
