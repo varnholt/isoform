@@ -161,7 +161,9 @@ std::optional<std::pair<std::size_t, std::size_t>> functionSpan(const std::strin
 std::string renameDefinition(const std::string& code, const char* entry, const std::string& new_name, const std::string& parameter_list)
 {
    // a return type in front tells a definition from a call
-   const std::regex definition("\\b(float|int|vec2|vec3|Look|bool|SurfaceCoordinates|CopyPlace)(\\s+)" + std::string(entry) + "\\s*\\(([^)]*)\\)");
+   const std::regex definition(
+      "\\b(float|int|vec2|vec3|Look|bool|SurfaceCoordinates|CopyPlace)(\\s+)" + std::string(entry) + "\\s*\\(([^)]*)\\)"
+   );
    std::string renamed;
    auto rest = code.cbegin();
    for (std::sregex_iterator it(code.cbegin(), code.cend(), definition), end; it != end; ++it)
@@ -506,7 +508,9 @@ std::string SceneCodeBuilder::preludeCode() const
    {
       // each record also remembers the tint of the copy it was seen on
       tracking = std::regex_replace(
-         tracking, std::regex("(float surface_slot_part\\[SURFACE_SLOTS\\];\n)"), "$1vec2 surface_slot_tint[SURFACE_SLOTS];\nvec2 copy_tint = vec2(0.0);  // of the copy evaluated now\n"
+         tracking,
+         std::regex("(float surface_slot_part\\[SURFACE_SLOTS\\];\n)"),
+         "$1vec2 surface_slot_tint[SURFACE_SLOTS];\nvec2 copy_tint = vec2(0.0);  // of the copy evaluated now\n"
       );
       tracking = std::regex_replace(
          tracking, std::regex("(   surface_slot_part\\[i\\] = surface_part;\n)"), "$1   surface_slot_tint[i] = copy_tint;\n"
