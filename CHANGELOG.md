@@ -4,6 +4,11 @@
 
 ### Features
 
+- Insert Hole in the parts library: the hole for a threaded insert, sized to match it.
+- Extrude has a Bevel that cuts both rims at 45 degrees, as on machined parts.
+- Sky and sun for outdoor scenes: sun direction and height, brightness, haze and clouds, in the Modify panel while
+  nothing is selected. The sky lights the live view and path traced pictures, with sharp sun shadows and real glints on
+  water and metal. Also `isoform_cli sky` and the `set_sky` agent tool. Off by default.
 - Retopology and game asset exports now write one mesh per object, named
   like the scene object (an OBJ object, a glTF node), instead of one merged
   skin. Shapes blended into each other stay one mesh. One merged mesh is still a choice in the
@@ -28,17 +33,15 @@
   objects, unchanged.
 - A wristwatch example scene with its own camera, lights and exposure for path
   tracing.
-- Watch parts: Watch Case, Watch Dial, Watch Hand, Watch Strap and Watch Wheel,
-  and the Sunburst relief for brushed metal.
+- Sunburst, a relief for brushed metal.
 - Light Panel, a soft box for path traced pictures, in the Create panel's new
   Lighting category.
 - Ready-made metric parts: socket head, countersunk, button head, pan head and
-  thumb screws, hex bolt, set screw, threaded rod, hex, square, lock, flange, cap
-  and wing nuts, washer, spring washer, threaded insert for plastic, standoff, dome
-  and flat rivets, from M2 to M12 with ISO and DIN sizes where a standard exists. Threads are real or
+  thumb screws, hex bolt, hex, lock and cap nuts, washer, threaded insert for plastic, standoff and dome
+  rivet, from M2 to M12 with ISO and DIN sizes where a standard exists. Threads are real or
   plain, with a clearance for printing. They export as clean quad meshes.
-- Turning parts: ball bearings (623 to 6202, open or shielded), flanged bushing,
-  V-belt pulley, shaft collar and compression spring; the spur gear joins them and
+- Turning parts: ball bearings (623 to 6202, open or shielded) and
+  compression spring; the spur gear joins them and
   exports as clean quads.
 - Controls: knurled knob, pointer knob, push button with flat, domed or mushroom
   cap for 12 to 22 mm holes, and toggle switch. A button's housing and cap can be
@@ -47,18 +50,31 @@
   bracket, pipe clamp, hinge that opens from 0 to 180 degrees with a clearance for
   printing, and pull handle. Their holes fit the library's screws, and they export as
   clean quads, holes included.
-- Beams and plates: T-slot profile (20, 30 and 40 mm), I-beam, box section and
-  gusset plate, at any length.
-- Pipes: elbow from 10 to 180 degrees, tee or cross, flange with a bolt circle, and
-  hand wheel. Panels: vent plate and access hatch with hinges and a latch. All of
+- Beams: T-slot profile (20, 30 and 40 mm) and I-beam, at any
+  length.
+- Pipes: elbow from 10 to 180 degrees, tee or cross, and flange with a bolt
+  circle. Panels: vent plate and access hatch with hinges and a latch. All of
   them export as clean quads.
-- Matching holes: clearance, counterbore, countersunk and tapped hole, nut trap,
-  slotted hole and keyhole, sized after ISO 273 and DIN 974 so the screws of the
+- Switches and electrics: rocker switch, indicator lamp, round connector with pins
+  or sockets, USB-C port, cable gland (M12 to M32), heat sink with fins or pins, and
+  cooling fan (40 to 140 mm). Housing, lens, contacts and rotor can be shown as
+  objects of their own, and all of them export as clean quads.
+- Chain and Rope, straight or hanging. They export as clean quads.
+- The menus leave out shapes, materials and masks made for one example scene (car, road tunnel, watch, Steam Deck and toy
+  plane), and Spring, which Compression Spring replaces. Scenes that use them open as before.
+- Cuts and raised details for hard surface modeling, in the Library's Panels group: Panel Recess (pockets, slots, notches and
+  stepped cuts), Panel Seam (a groove along a panel's outline) and Raised Panel, with rounded or angled corners and a bevel.
+- Outline Recess, Outline Seam and Raised Outline in the parts library: the same cuts and plate along an outline you draw
+  with Edit points. Agents set it with `add-part --set "points=x,y,rounding;..."`.
+  The cuts work on the selected object, as the matching holes do.
+- Matching holes: clearance, counterbore, countersunk, tapped, insert
+  and slotted hole, sized after ISO 273 and DIN 974 so the screws of the
   same size fit. Adding one cuts the selected object.
 - Patterns for surfaces: diamond and straight knurl, ribs, honeycomb, round holes,
   vent slots, tread plate, rivet rows, panel lines and weave. A click in the Library
   puts one on the selected object as real relief, round a cylinder or flat on a
-  plate; deeper than the plate, the holes go through. They also work as a
+  plate; deeper than the plate, the holes go through. Only the side a pattern faces
+  moves, so a plate keeps its width (Covers in the Modify panel changes that). They also work as a
   material's bump.
 - A Library panel shows the parts as pictures, with a search field, groups,
   favourites, recently used parts and a slider for the picture size. Click a part or drag it into the scene.
@@ -79,6 +95,12 @@
 
 ### Fixes
 
+- Screw holes and recesses from the parts library no longer show dark bands on their floors. New ones reach 5 mm above
+  the surface instead of 1 mm (Above surface); in saved scenes, raise that setting to get the same.
+- Groups with many detailed parts export as a textured game asset again: the
+  program that bakes the maps could grow past the graphics driver's size limit
+  ("too many instructions"). Scenes with many separate objects reach the same
+  limit much later when they are rendered.
 - High quality pictures are drawn in small tiles sized by how long they take,
   with short rests, so a long render no longer keeps the graphics card so busy
   that Windows may reset its driver.

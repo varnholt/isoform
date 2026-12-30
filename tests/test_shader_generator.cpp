@@ -170,6 +170,33 @@ TEST_CASE(shaderGeneratorStructureChangesChangeTheCode)
    CHECK(with_cut.code != with_smooth_cut.code);
 }
 
+TEST_CASE(skyIsOnlyInTheCodeWhileItIsOnAndItsValuesStayLive)
+{
+   const auto library = embeddedLibrary();
+   Scene scene;
+   addShape(scene, library, "sphere", "union");
+   CHECK(!contains(generateSceneCode(scene, library, ParameterBinding::Live).code, "SCENE_HAS_SKY"));
+   scene.picture.sky.enabled = true;
+   scene.picture.sky.brightness = 1.25f;
+   const auto noon = generateSceneCode(scene, library, ParameterBinding::Live);
+   CHECK(contains(noon.code, "SCENE_HAS_SKY") && bracketsBalanced(noon.code));
+   // the shader finds the sky's nine values right behind the lights, of which the sun is the only one here
+   const auto first = static_cast<std::size_t>(noon.parameters.at(1)) + 16;
+   CHECK((noon.parameters.size() == first + 9) && (noon.parameters.at(first + 6) == 1.25f));
+   dumpForValidation("sky_live.frag", noon.code + "\n" + embeddedText("shaders/shading.glsl"));
+   const auto baked = generateSceneCode(scene, library, ParameterBinding::Baked);
+   dumpForValidation("sky_baked.frag", baked.code + "\n" + embeddedText("shaders/shading.glsl"));
+   dumpForValidation("sky_shadertoy.glsl", exportShadertoy(scene, library, ShadertoyOptions{}));
+   scene.picture.sky.sun_height_degrees = 5.0f;
+   const auto evening = generateSceneCode(scene, library, ParameterBinding::Live);
+   CHECK((evening.code == noon.code) && (evening.parameters != noon.parameters));
+   // low sunlight is dimmer and redder
+   const auto low = sky::sunlight(scene.picture.sky);
+   scene.picture.sky.sun_height_degrees = 60.0f;
+   const auto high = sky::sunlight(scene.picture.sky);
+   CHECK((low.x < high.x) && (low.z / low.x < high.z / high.x));
+}
+
 TEST_CASE(shaderGeneratorConvertsAnglesToRadians)
 {
    const auto library = embeddedLibrary();
@@ -329,6 +356,42 @@ TEST_CASE(shaderGeneratorCoversTheWholeLibrary)
    const auto shading = embeddedText("shaders/shading.glsl");
    dumpForValidation("viewport_live.frag", live.code + "\n" + shading);
    dumpForValidation("viewport_baked.frag", baked.code + "\n" + shading);
+}
+
+TEST_CASE(shaderGeneratorReadsTheShapeAgainForReliefOnOneSide)
+{
+   const auto library = embeddedLibrary();
+   const auto relief = [&](const char* pattern)
+   {
+      const auto& type = *library.find("pattern_displacement");
+      auto modifier = NodeInstance::fromType(type);
+      modifier.pattern = {NodeInstance::fromType(*library.find(pattern))};
+      modifier.values.at(static_cast<std::size_t>(type.parameterIndex("covers"))).x = 1.0f;
+      return modifier;
+   };
+   // two reliefs with a warp and a rounding below them, on a shape, a drawn profile and a group
+   const std::vector<NodeInstance> stack = {
+      NodeInstance::fromType(*library.find("twist")), relief("ribs"), NodeInstance::fromType(*library.find("shell")), relief("weave")
+   };
+   Scene scene;
+   scene.find(addShape(scene, library, "box", "union"))->modifiers = stack;
+   auto& profile = *scene.find(addShape(scene, library, "circle", "union"));
+   profile.modifiers = {NodeInstance::fromType(*library.find("extrude"))};
+   profile.modifiers.insert(profile.modifiers.end(), stack.begin(), stack.end());
+   auto group = scene.makeGroup("Group", *library.find("union"));
+   group.modifiers = stack;
+   const auto group_id = scene.insert(std::move(group), root_id, 2);
+   scene.insert(scene.makeShape(*library.find("sphere"), *library.find("union")), group_id, 0);
+
+   const auto shading = embeddedText("shaders/shading.glsl");
+   for (const auto binding : {ParameterBinding::Live, ParameterBinding::Baked})
+   {
+      const auto code = generateSceneCode(scene, library, binding);
+      CHECK(code.errors.empty());
+      CHECK(bracketsBalanced(code.code));
+      CHECK(!contains(code.code, "@P@"));
+      dumpForValidation((binding == ParameterBinding::Live) ? "one_sided_live.frag" : "one_sided_baked.frag", code.code + "\n" + shading);
+   }
 }
 
 TEST_CASE(shaderGeneratorGivesRowPatternsHowTheShapeIsBuilt)

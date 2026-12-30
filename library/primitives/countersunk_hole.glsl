@@ -8,7 +8,7 @@
 // @param fit float count 1 choices=Fine|Medium|Coarse label="Fit"
 // @param depth float length 12 min=0.5 max=300 label="Depth"
 // @param gap float length 0.1 min=0 max=1 step=0.05 label="Head gap"
-// @param above float length 1 min=0 max=100 label="Above surface"
+// @param above float length 5 min=0 max=100 label="Above surface"
 float sdf(vec3 p)
 {
    // a countersunk screw placed on the same point lies flush with the surface

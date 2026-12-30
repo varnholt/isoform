@@ -64,7 +64,8 @@ const char* const usage_text = R"(usage:
     such as M6. Without words it lists them all.
   isoform_cli add-part [<scene>] --type <part> --out <scene> [--set <parameter>=<value> ...] [--at x,y,z]
       [--rotation x,y,z] [--name <name>] [--after <id>] [--on <id>] [--json]
-    Adds a ready-made part. A value is a number, on, off or a choice, e.g. --set size=M6 --set shaft_length=16. Screws
+    Adds a ready-made part. A value is a number, on, off or a choice, e.g. --set size=M6 --set shaft_length=16. Outline
+    cuts take --set "points=x,y[,rounding];..." with rounding -1 smooth, 0 or left out sharp, r > 0 rounded. Screws
     have their pivot where the head seats and point down. Holes
     cut every shape above them in the same group: --after <id> puts a part right after that object, so what follows
     stays whole. Patterns (knurls, holes, ribs, ...) are relief for a shape: --on <id> names it, and strength=<mm> sets
@@ -152,6 +153,11 @@ const char* const usage_text = R"(usage:
     material.<layer>.mask.<parameter>, light.color, light.intensity, light.range, light.hotspot, light.falloff (spot
     angles in degrees), light.softness, pose.<ball> (a Skeleton ball's rotation, which turns the balls hanging from it). A value is one number or x,y,z, e.g. --key 0:0,0,0 --key 2:0,0,40; a colour may be --key 1:#ff8800. --clear removes
     the part's keys first (only the target's when one is given).
+  isoform_cli sky <scene> [--out <scene>] [--sky on|off] [--sun turn,height] [--sky-brightness <n>] [--sky-haze <0..1>]
+      [--clouds <0..1>] [--json]
+    Gives the scene a sky with a sun that lights it, in the live view and in path traced pictures, or changes the one it
+    has. turn is where the sun stands (0 towards +X, 90 towards +Y), height is above the horizon, both in degrees: 5 is a
+    sunset, 60 noon. Without --out it changes the scene file. render takes the same options for one picture.
   isoform_cli undo <scene> [--steps 1] [--list] [--json]
     Takes back the last change (or the last --steps changes) a command made to the scene file. Every command that
     overwrites a scene first keeps the old file in the .isoform-history folder next to it (the last 10 versions); undo
@@ -185,6 +191,21 @@ pictures of a scene with such a camera are taken through it. The next options re
 --gl 41 (any command) renders with OpenGL 4.1 core, as on macOS, to check the portable shader path.
 )";
 
+void SkyRequest::applyTo(Sky& sky) const
+{
+   const bool changed = !sun.empty() || brightness || haze || clouds;
+   sky.enabled = enabled.value_or(sky.enabled || changed);
+   if (!sun.empty())
+   {
+      sky.sun_turn_degrees = sun[0];
+      sky.sun_height_degrees = sun[1];
+   }
+   sky.brightness = brightness.value_or(sky.brightness);
+   sky.haze = haze.value_or(sky.haze);
+   sky.clouds = clouds.value_or(sky.clouds);
+   sky::clamp(sky);
+}
+
 std::optional<Arguments> parseArguments(int argc, char** argv)
 {
    if (argc < 2)
@@ -194,6 +215,7 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
    Arguments arguments;
    arguments.command = argv[1];
    bool budget_given = false, tolerance_given = false;
+   const bool sky_options = (arguments.command == "sky") || (arguments.command == "render");
    for (auto i = 2; i < argc; ++i)
    {
       const std::string argument = argv[i];
@@ -700,6 +722,35 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
          }
          arguments.film_frames = static_cast<int>((*numbers)[0]);
          arguments.film_fps = (*numbers)[1];
+      }
+      else if (sky_options && (argument == "--sky") && has_value)
+      {
+         const std::string_view value = argv[++i];
+         if ((value != "on") && (value != "off"))
+         {
+            return std::nullopt;
+         }
+         arguments.sky.enabled = (value == "on");
+      }
+      else if (sky_options && (argument == "--sun") && has_value)
+      {
+         const auto numbers = numberList(argv[++i]);
+         if (!numbers || (numbers->size() != 2))
+         {
+            return std::nullopt;
+         }
+         arguments.sky.sun = *numbers;
+      }
+      else if (sky_options && has_value && ((argument == "--sky-brightness") || (argument == "--sky-haze") || (argument == "--clouds")))
+      {
+         const auto numbers = numberList(argv[++i]);
+         if (!numbers || (numbers->size() != 1))
+         {
+            return std::nullopt;
+         }
+         auto& target =
+            (argument == "--clouds") ? arguments.sky.clouds : ((argument == "--sky-haze") ? arguments.sky.haze : arguments.sky.brightness);
+         target = numbers->front();
       }
       else if ((argument == "--shutter") && has_value)
       {

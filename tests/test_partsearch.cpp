@@ -55,6 +55,34 @@ TEST_CASE(newPartsAreSteelInTheWantedSize)
    CHECK(!screw.material.empty() && (screw.material.front().look.values.at(metallic).x > 0.5f));
 }
 
+TEST_CASE(aPartComesWithTheMaterialItNames)
+{
+   NodeLibrary library;
+   library.loadEmbedded();
+   const auto dressed = [&](const char* id)
+   {
+      Scene scene;
+      auto part = scene.makeShape(*library.find(id), *library.find("union"));
+      dressPart(part, library);
+      return part.material.front().look;
+   };
+   const auto rope = dressed("rope");
+   CHECK(rope.type_id == "basic");
+   CHECK(rope.values.at(static_cast<size_t>(library.find("basic")->parameterIndex("metallic"))).x == 0.0f);
+   CHECK(rope.values.at(static_cast<size_t>(library.find("basic")->parameterIndex("color"))) == glm::vec3(0.42f, 0.29f, 0.15f));
+
+   // every material and value the library's parts name exists
+   for (const auto* type : library.ofKind(NodeKind::Primitive))
+   {
+      const auto* material = type->dress.material.empty() ? nullptr : library.find(type->dress.material);
+      CHECK(type->dress.material.empty() || ((material != nullptr) && (material->kind == NodeKind::Material)));
+      for (const auto& [name, value] : type->dress.values)
+      {
+         CHECK((material != nullptr) && (material->parameterIndex(name) >= 0));
+      }
+   }
+}
+
 TEST_CASE(aPartOfTheUsersOwnBringsItsGroup)
 {
    NodeLibrary library;
@@ -99,6 +127,12 @@ TEST_CASE(aPatternGoesOnAShapeAndRoundACylinder)
    CHECK(handle.modifiers.size() == 1);  // the second pattern takes the place of the first
    const auto& pattern = handle.modifiers.back().pattern.front();
    CHECK(pattern.type_id == "diamond_knurl");
+   const auto& displacement = *library.find("pattern_displacement");
+   const auto covers = handle.modifiers.back().values.at(static_cast<size_t>(displacement.parameterIndex("covers"))).x;
+   CHECK(
+      displacement.parameters.at(static_cast<size_t>(displacement.parameterIndex("covers"))).choices.at(static_cast<size_t>(covers)) ==
+      "Facing side"
+   );
    CHECK(pattern.values.at(static_cast<size_t>(knurl.parameterIndex("radius"))).x == 7.0f);
    CHECK(pattern.values.at(static_cast<size_t>(knurl.parameterIndex("wrap"))).x == 3.0f);
 

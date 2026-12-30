@@ -29,6 +29,9 @@ int runDecal(const Arguments& arguments, const NodeLibrary& library);
 /// \brief adds animation keys to a scene; returns the exit code.
 int runKey(const Arguments& arguments, const NodeLibrary& library);
 
+/// \brief gives a scene a sky and sun, or changes them; returns the exit code.
+int runSky(const Arguments& arguments, const NodeLibrary& library);
+
 /// \brief writes the scene as a Shadertoy image tab; returns the exit code.
 int runShadertoy(const Arguments& arguments, const NodeLibrary& library);
 

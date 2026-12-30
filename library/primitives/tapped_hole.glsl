@@ -8,7 +8,7 @@
 // @param depth float length 12 min=0.5 max=300 label="Depth"
 // @param threaded bool scalar 1 label="Real thread"
 // @param clearance float length 0 min=0 max=0.5 step=0.05 label="Print clearance"
-// @param above float length 1 min=0 max=100 label="Above surface"
+// @param above float length 5 min=0 max=100 label="Above surface"
 float sdf(vec3 p)
 {
    float pitch = metricPitch(size);

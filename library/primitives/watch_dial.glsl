@@ -1,6 +1,7 @@
 // @node watch_dial
 // @name Watch Dial
 // @category Mechanical
+// @retired
 // @order 1065
 // @create radius(radius)
 // @param radius float length 172 min=5 label="Radius"

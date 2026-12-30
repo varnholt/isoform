@@ -34,6 +34,8 @@ add_library(
     assemblies.h
     camerashot.cpp
     camerashot.h
+    sky.cpp
+    sky.h
     colortext.cpp
     colortext.h
     animation.h
@@ -85,6 +87,14 @@ add_library(
     pipemesh.h
     panelmesh.cpp
     panelmesh.h
+    partbodies.cpp
+    partbodies.h
+    electricsmesh.cpp
+    electricsmesh.h
+    coolingmesh.cpp
+    coolingmesh.h
+    ropemesh.cpp
+    ropemesh.h
     partvalues.h
     metricsizes.cpp
     metricsizes.h

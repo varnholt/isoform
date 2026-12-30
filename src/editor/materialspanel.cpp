@@ -194,7 +194,7 @@ void MaterialsPanel::draw(EditorContext& context)
       return;
    }
    prepareThumbnails(context);
-   const auto materials = context.library.ofKind(NodeKind::Material);
+   const auto materials = context.library.offered(NodeKind::Material);
    const bool has_selection = !context.document.selection().empty();
    ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().text_dim);
    ImGui::TextWrapped("%s", has_selection ? "Click to apply to the selection or drag onto a shape." : "Drag a material onto a shape.");

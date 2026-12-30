@@ -1,6 +1,7 @@
 // @node watch_hand
 // @name Watch Hand
 // @category Mechanical
+// @retired
 // @order 1066
 // @create radius(hand_length)
 // @param hand_length float length 130 min=1 label="Length"

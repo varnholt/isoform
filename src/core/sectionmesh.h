@@ -49,4 +49,17 @@ SectionMesh::Points arcOf(glm::vec2 centre, float radius, float from, float to, 
 /// \brief adds a row that begins where the first one ends.
 void append(SectionMesh::Points& points, const SectionMesh::Points& next);
 
+/// \brief a square plate with rounded corners, a round opening in the middle and a screw hole in every corner.
+struct HoledSquare
+{
+   float half;
+   float corner;   //!< radius of the rounded corners
+   float opening;  //!< radius
+   float hole;     //!< radius of the screw holes
+   float place;    //!< distance of the screw holes from both middle lines
+
+   /// \param eighth quads on an eighth of the opening
+   SectionMesh section(int eighth) const;
+};
+
 #endif  // SECTIONMESH_H

@@ -74,22 +74,6 @@ float metricShaft(vec3 p, float choice, float top, float tip, float thread_lengt
    return d;
 }
 
-// screw without a head from z = top down to z = tip: the thread is centred, so both ends look the same
-float metricHeadless(vec3 p, float choice, float top, float tip, bool threaded, float clearance)
-{
-   float pitch = metricPitch(choice);
-   float turns = metricShaftTurns(top - tip, pitch);
-   if (!threaded || turns < 2.0)
-   {
-      return metricShaft(p, choice, top, tip, 0.0, false, clearance);
-   }
-   float major = 0.5 * metricDiameter(choice) - clearance;
-   float minor = major - metricMinorOffset(pitch);
-   float start = 0.5 * (top + tip - (turns + 1.0) * pitch);
-   float d = max(metricThread(p - vec3(0.0, 0.0, start), minor, major, pitch, turns), max(p.z - top, tip - p.z));
-   return max(d, 0.7071068 * (length(p.xy) - minor + tip + 0.5 * pitch - p.z));
-}
-
 // hexagon socket that opens at z = top, with a 45 degree entry chamfer
 float metricSocket(vec3 p, float flats, float top, float depth)
 {

@@ -50,7 +50,8 @@ Object (every object needs a unique positive "id" and an "operation"):
   the X/Y/Z axis they run around). The shape does not change. The crochet material fills its layer's bump with
   crochet_stitches; for close-ups also add a pattern_displacement modifier with crochet_stitches (strength 1.5).
   To move the surface itself (relief on the outline, in exports), add the modifier {"type": "pattern_displacement",
-  "values": {"strength": 1.5, "detail": 1}, "pattern": {"type": "noise_relief", "values": {...}}}; strength in mm.
+  "values": {"strength": 1.5, "detail": 1}, "pattern": {"type": "noise_relief", "values": {...}}}; strength in mm. "covers": 1
+  moves only the side a flat or round pattern faces (0 all sides, 2 the opposite side), so a plate keeps its width.
 Group: {"id": 2, "kind": "group", "operation": {...}, "transform": {...}, "modifiers": [...], "children": [...]}
 Children combine top to bottom: the first is the base, later ones are added, subtracted or intersected.
 Rotation applies X, then Y, then Z. Primitives have their pivot at the centre of their base.
@@ -339,14 +340,17 @@ def add_part(
 ) -> dict:
     """Adds a ready-made part from find_parts to a scene and saves it to out_path.
 
-    settings: parameters by name, e.g. {"size": "M6", "shaft_length": 16, "threaded": true}. at: "x,y,z" in mm,
+    settings: parameters by name, e.g. {"size": "M6", "shaft_length": 16, "threaded": true}. outline_recess and outline_seam
+    cut along, and raised_outline is a plate with, an outline of 3 to 32 points in mm: {"points": "x,y[,rounding];x,y[,rounding];..."}, rounding -1 smooth,
+    0 or left out a sharp corner, r > 0 a rounded corner. at: "x,y,z" in mm,
     rotation: "x,y,z" in degrees. Screws have their pivot where the head seats (countersunk: its flush top face) and
     point down -Z; nuts and washers stand on their pivot.
     Holes start at their pivot in the surface and point down -Z; a screw at the same place fits in. A hole cuts every
     shape above it in the same group, so add it right after the object to drill: after is the id of that object. scene_path: add to this scene; empty starts a new one.
     Patterns are relief for a shape: on is the id of that shape; settings takes the pattern's parameters and strength
     (mm outwards, negative cuts in; deeper than a plate goes through) and detail (as small as the pattern's edge width).
-    On cylinders they run round the axis (wrap: Top, Front, Side or Round). Without on they come on a sample shape.
+    On cylinders they run round the axis (wrap: Top, Front, Side or Round).
+    Only the side a pattern faces moves; covers (All sides, Facing side, Opposite side) changes that. Without on they come on a sample shape.
     Returns the new object's id and name (with on: the id of that shape).
     """
     arguments = ["add-part"] + ([scene_path] if scene_path else []) + ["--type", part, "--out", out_path]
@@ -672,6 +676,39 @@ def set_keys(
         arguments += ["--duration", str(duration)]
     if loop:
         arguments += ["--loop", loop]
+    _, result = run_cli(*arguments)
+    return result
+
+
+@server.tool()
+def set_sky(
+    scene_path: str,
+    out_path: str = "",
+    enabled: bool = True,
+    sun_turn: float | None = None,
+    sun_height: float | None = None,
+    brightness: float | None = None,
+    haze: float | None = None,
+    clouds: float | None = None,
+) -> dict:
+    """Gives a scene a sky with a sun that lights it (outdoor pictures), changes the one it has, or turns it off.
+
+    It shows in render_scene, the editor and path traced pictures, and replaces the studio backdrop. Values left out stay
+    as they are. sun_turn: where the sun stands in degrees, 0 towards +X, 90 towards +Y (270 is behind the front view's
+    camera). sun_height: degrees above the horizon; 5 is a sunset, 25 a late afternoon, 60 noon. brightness: 1 is normal.
+    haze: 0 clear air to 1 a milky day. clouds: 0 none to 1 overcast. Without out_path it changes the scene file.
+    Returns the sky's values.
+    """
+    arguments = ["sky", scene_path, "--sky", "on" if enabled else "off"]
+    arguments += ["--out", out_path] if out_path else []
+    if sun_turn is not None or sun_height is not None:
+        current = json.loads(Path(scene_path).read_text(encoding="utf-8")).get("picture", {}).get("sky", {})
+        turn = sun_turn if sun_turn is not None else current.get("sun_turn", 225.0)
+        height = sun_height if sun_height is not None else current.get("sun_height", 40.0)
+        arguments += ["--sun", f"{turn},{height}"]
+    arguments += ["--sky-brightness", str(brightness)] if brightness is not None else []
+    arguments += ["--sky-haze", str(haze)] if haze is not None else []
+    arguments += ["--clouds", str(clouds)] if clouds is not None else []
     _, result = run_cli(*arguments)
     return result
 

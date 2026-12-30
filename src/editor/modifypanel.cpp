@@ -94,6 +94,7 @@ void ModifyPanel::draw(EditorContext& context)
       _object_id = -1;
       ImGui::TextDisabled("Nothing selected.");
       ImGui::TextWrapped("Select an object in the viewport or in the Scene list, or create one in the Create panel.");
+      drawSky(context);
       ImGui::End();
       return;
    }
@@ -152,6 +153,46 @@ void ModifyPanel::drawName(EditorContext& context, SceneObject& object)
    }
    ImGui::PopFont();
    widgets::tooltip("Object name");
+}
+
+void ModifyPanel::drawSky(EditorContext& context)
+{
+   widgets::sectionHeading("Sky and sun");
+   Sky& sky = context.document.scene().picture.sky;
+   widgets::rowLabel("On");
+   bool changed = ImGui::Checkbox("##sky_on", &sky.enabled);
+   widgets::tooltip("Lights the whole scene with a sky and its sun, here and in path traced pictures.\nIt replaces the studio backdrop.");
+   ImGui::BeginDisabled(!sky.enabled);
+   const auto value = [&](const char* label, const char* id, float& number, float most, const char* format, const char* tip)
+   {
+      widgets::rowLabel(label);
+      widgets::NumberSpec spec;
+      spec.format = format;
+      spec.speed = most / 400.0f;
+      spec.step = (most > 2.0f) ? 5.0f : 0.05f;
+      spec.min_value = 0.0f;
+      spec.max_value = most;
+      spec.slider = true;
+      changed = widgets::numberValue(id, &number, 1, spec) || changed;
+      widgets::tooltip(tip);
+   };
+   value("Sun direction", "##sun_turn", sky.sun_turn_degrees, 360.0f, "%.0f\xc2\xb0", "Where the sun stands: 0 is towards X, 90 towards Y");
+   value(
+      "Sun height",
+      "##sun_height",
+      sky.sun_height_degrees,
+      90.0f,
+      "%.0f\xc2\xb0",
+      "Above the horizon: low is a warm evening with long shadows, high is noon"
+   );
+   value("Brightness", "##sky_brightness", sky.brightness, 2.0f, "%.2f", "Of the sky and the sun together");
+   value("Haze", "##sky_haze", sky.haze, 1.0f, "%.2f", "0 is clear air with a deep blue sky, 1 a milky day");
+   value("Clouds", "##sky_clouds", sky.clouds, 1.0f, "%.2f", "0 is a clear sky, 1 is overcast");
+   ImGui::EndDisabled();
+   if (changed)
+   {
+      context.document.touch();
+   }
 }
 
 void ModifyPanel::drawLight(EditorContext& context, SceneObject& object)
@@ -281,7 +322,7 @@ void ModifyPanel::drawModifierList(EditorContext& context, SceneObject& object)
    if (ImGui::BeginCombo("##modifier_list", ICON_FA_PLUS "  Add modifier", ImGuiComboFlags_HeightLarge))
    {
       std::map<std::string, std::vector<const NodeType*>> by_category;
-      for (const NodeType* type : context.library.ofKind(NodeKind::Modifier))
+      for (const NodeType* type : context.library.offered(NodeKind::Modifier))
       {
          by_category[type->category.empty() ? "Other" : type->category].push_back(type);
       }
@@ -698,7 +739,7 @@ void ModifyPanel::drawMaterial(EditorContext& context, SceneObject& object)
 {
    widgets::sectionHeading("Material");
    std::vector<MaterialLayer>& layers = object.material;
-   const auto materials = context.library.ofKind(NodeKind::Material);
+   const auto materials = context.library.offered(NodeKind::Material);
    if (_layer_index >= static_cast<int>(layers.size()))
    {
       _layer_index = static_cast<int>(layers.size()) - 1;
@@ -933,7 +974,7 @@ void ModifyPanel::drawMaterial(EditorContext& context, SceneObject& object)
          layer.mask = NodeInstance{};
          context.document.touch();
       }
-      for (const NodeType* type : context.library.ofKind(NodeKind::Mask))
+      for (const NodeType* type : context.library.offered(NodeKind::Mask))
       {
          if (ImGui::Selectable(type->name.c_str(), type == mask_type))
          {
@@ -1009,7 +1050,7 @@ bool ModifyPanel::drawPatternCombo(EditorContext& context, const NodeType* curre
          choice = NodeInstance{};
          picked = true;
       }
-      for (const NodeType* type : context.library.ofKind(NodeKind::Pattern))
+      for (const NodeType* type : context.library.offered(NodeKind::Pattern))
       {
          if (ImGui::Selectable(type->name.c_str(), type == current))
          {

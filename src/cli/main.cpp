@@ -176,8 +176,8 @@ int main(int argc, char** argv)
    const auto needs_scene =
       arguments && ((arguments->command == "render") || (arguments->command == "export") || (arguments->command == "validate") ||
                     (arguments->command == "sculpt") || (arguments->command == "auto-skeleton") || (arguments->command == "key") ||
-                    (arguments->command == "surface-map") || (arguments->command == "decal") || (arguments->command == "shadertoy") ||
-                    (arguments->command == "retopology") || (arguments->command == "export-asset") ||
+                    (arguments->command == "surface-map") || (arguments->command == "decal") || (arguments->command == "sky") ||
+                    (arguments->command == "shadertoy") || (arguments->command == "retopology") || (arguments->command == "export-asset") ||
                     (arguments->command == "print-check") || (arguments->command == "repeat-along") || (arguments->command == "undo"));
    if (!arguments || (needs_scene && arguments->scene.empty()))
    {
@@ -257,6 +257,10 @@ int main(int argc, char** argv)
    if (arguments->command == "surface-map")
    {
       return runSurfaceMap(*arguments, library);
+   }
+   if (arguments->command == "sky")
+   {
+      return runSky(*arguments, library);
    }
    if (arguments->command == "decal")
    {

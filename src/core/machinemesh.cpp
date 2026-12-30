@@ -10,10 +10,14 @@
 #include <vector>
 
 #include "core/beammesh.h"
+#include "core/coolingmesh.h"
+#include "core/electricsmesh.h"
 #include "core/panelmesh.h"
+#include "core/partbodies.h"
 #include "core/partbuilder.h"
 #include "core/partvalues.h"
 #include "core/pipemesh.h"
+#include "core/ropemesh.h"
 #include "core/structuremesh.h"
 
 namespace
@@ -196,162 +200,6 @@ std::optional<PolygonMesh> bushingMesh(const Values& values, int wanted)
        {bore, edge}},
       roundedTo(wanted, 8)
    );
-}
-
-std::optional<PolygonMesh> pulleyMesh(const Values& values, int wanted)
-{
-   const float outer = 0.5f * values[0];
-   const float groove = values[1];
-   const float bore = std::min(0.5f * values[2], 0.4f * outer);
-   const float hub = std::clamp(0.5f * values[3], 1.15f * bore, 0.6f * outer);
-   const float width = 1.5f * groove;
-   const float height = std::max(values[4], width);
-   const float depth = std::min(1.05f * groove, 0.25f * outer);
-   const float floor_half = 0.5f * groove - 0.3443276f * depth;
-   const float rim = outer - depth - 0.22f * groove;
-   const float web = 0.18f * width;
-   const float edge = 0.06f * groove;
-   const float mid = 0.5f * width;
-   const float slope = std::max(std::min(0.5f * web, 0.2f * (rim - hub)), 0.f);
-   const bool recessed = rim > hub + 0.3f * groove;
-   Outline outline{{bore + edge, 0.f}, {hub - edge, 0.f}, {hub, edge}};
-   if (recessed)
-   {
-      outline.insert(outline.end(), {{hub, web}, {rim - slope, web}, {rim, 0.f}});
-   }
-   else
-   {
-      outline = {{bore + edge, 0.f}};  // the hub ends in the same face as the rim
-   }
-   outline.insert(
-      outline.end(),
-      {{outer - edge, 0.f},
-       {outer, edge},
-       {outer, mid - 0.5f * groove},
-       {outer - depth, mid - floor_half},
-       {outer - depth, mid + floor_half},
-       {outer, mid + 0.5f * groove},
-       {outer, width - edge},
-       {outer - edge, width}}
-   );
-   if (recessed)
-   {
-      outline.insert(outline.end(), {{rim, width}, {rim - slope, width - web}, {hub, width - web}});
-   }
-   else
-   {
-      outline.emplace_back(hub, width);
-   }
-   outline.insert(
-      outline.end(),
-      {{hub, std::max(height - edge, width)}, {hub - edge, height}, {bore + edge, height}, {bore, height - edge}, {bore, edge}}
-   );
-   return turned(outline, roundedTo(wanted, 8));
-}
-
-constexpr std::array<glm::vec3, 5> collars{{{10.f, 6.f, 3.f}, {12.f, 8.f, 4.f}, {16.f, 8.f, 4.f}, {20.f, 10.f, 5.f}, {22.f, 12.f, 6.f}}};
-constexpr std::array<glm::vec3, 5> collar_bores{{{5.f, 0.f, 0.f}, {6.f, 0.f, 0.f}, {8.f, 0.f, 0.f}, {10.f, 0.f, 0.f}, {12.f, 0.f, 0.f}}};
-
-/// \brief a ring whose front quarter has a window of quads left out on both walls; the round hole for the set screw sits
-/// in it, with one vertex for each vertex of the window's frame.
-std::optional<PolygonMesh> collarMesh(const Values& values, int wanted)
-{
-   const auto& size = chosen(collars, values[0]);
-   const float bore = 0.5f * chosen(collar_bores, values[0]).x;
-   const float outer = 0.5f * size.x;
-   const float width = size.y;
-   const float edge = 0.05f * width;
-   const float hole = 0.5f * size.z;
-   const int segments = std::max(roundedTo(wanted, 8), 24);
-   const int columns = segments / 4;
-   const int rows = std::max(2, segments / 8);
-   const int first = 5 * segments / 8;
-   PartBuilder builder(segments);
-   const auto wall = [&](float radius)
-   {
-      std::vector<Ring> rings;
-      for (int row = 0; row <= rows; ++row)
-      {
-         rings.push_back(builder.ring(radius, glm::mix(edge, width - edge, static_cast<float>(row) / static_cast<float>(rows))));
-      }
-      return rings;
-   };
-   const auto outside = wall(outer);
-   const auto inside = wall(bore);
-   const auto at = [&](const std::vector<Ring>& rings, int column, int row)
-   { return rings[static_cast<size_t>(row)][static_cast<size_t>(column % segments)]; };
-   for (int row = 0; row < rows; ++row)
-   {
-      for (int column = 0; column < segments; ++column)
-      {
-         if ((column >= first) && (column < first + columns))
-         {
-            continue;
-         }
-         for (const bool inner : {false, true})
-         {
-            const auto& rings = inner ? inside : outside;
-            builder.face(
-               at(rings, column, row), at(rings, column + 1, row), at(rings, column + 1, row + 1), at(rings, column, row + 1), inner
-            );
-         }
-      }
-   }
-   builder.start(outside.back());
-   builder.along({{outer - edge, width}, {bore + edge, width}});
-   builder.to(inside.back());
-   builder.start(inside.front());
-   builder.along({{bore + edge, 0.f}, {outer - edge, 0.f}});
-   builder.to(outside.front());
-
-   std::vector<glm::ivec2> frame;  // counter-clockwise seen from the front
-   for (int i = 0; i < columns; ++i)
-   {
-      frame.emplace_back(i, 0);
-   }
-   for (int i = 0; i < rows; ++i)
-   {
-      frame.emplace_back(columns, i);
-   }
-   for (int i = columns; i > 0; --i)
-   {
-      frame.emplace_back(i, rows);
-   }
-   for (int i = rows; i > 0; --i)
-   {
-      frame.emplace_back(0, i);
-   }
-   // from the frame to the hole on the outside, through the wall, and back to the frame on the inside
-   constexpr int steps = 3;
-   std::vector<Ring> loops(2 * steps + 2);
-   for (const auto& place : frame)
-   {
-      const auto share = 2.f * glm::vec2(place) / glm::vec2(columns, rows) - 1.f;
-      const auto point = hole * glm::normalize(share);
-      const float facing = 0.125f * tau * share.x;
-      const auto addLoops = [&](float radius, bool inner)
-      {
-         // measured along the wall, so the points in between stay on it
-         const glm::vec2 corner(facing, share.y * (0.5f * width - edge));
-         const glm::vec2 rim(std::asin(point.x / radius), point.y);
-         for (int i = 1; i <= steps; ++i)
-         {
-            const auto between = glm::mix(corner, rim, static_cast<float>(i) / static_cast<float>(steps));
-            const auto index = builder.add({radius * std::sin(between.x), -radius * std::cos(between.x), 0.5f * width + between.y});
-            loops[static_cast<size_t>(inner ? 2 * steps + 1 - i : i)].push_back(index);
-         }
-      };
-      loops.front().push_back(at(outside, first + place.x, place.y));
-      addLoops(outer, false);
-      addLoops(bore, true);
-      loops.back().push_back(at(inside, first + place.x, place.y));
-   }
-   for (size_t loop = 0; loop + 1 < loops.size(); ++loop)
-   {
-      builder.join(loops[loop], loops[loop + 1]);
-   }
-   builder.dropUnused();
-   return builder.take();
 }
 
 std::optional<PolygonMesh> springMesh(const Values& values, int wanted)
@@ -628,22 +476,6 @@ std::optional<PolygonMesh> pointerKnobMesh(const Values& values, int wanted)
    return builder.take();
 }
 
-/// \brief a hexagon nut without a thread, chamfered on both sides.
-PolygonMesh plainNut(float bore, float flats, float low, float high, int segments)
-{
-   PartBuilder builder(segments);
-   const float rim = 0.475f * flats;
-   const auto mouth = builder.ring(bore, low);
-   builder.start(mouth);
-   builder.to(builder.ring(rim, low));
-   builder.to(builder.chamferedHexagon(flats, rim, low, -1.f));
-   builder.to(builder.chamferedHexagon(flats, rim, high, 1.f));
-   builder.to(builder.ring(rim, high));
-   builder.to(builder.ring(bore, high));
-   builder.to(mouth);
-   return builder.take();
-}
-
 constexpr std::array<glm::vec3, 4> button_holes{{{6.f, 0.f, 0.f}, {8.f, 0.f, 0.f}, {9.5f, 0.f, 0.f}, {11.f, 0.f, 0.f}}};
 
 PolygonMesh buttonCap(float hole, float cap, int segments)
@@ -669,15 +501,7 @@ PolygonMesh buttonCap(float hole, float cap, int segments)
    const float ball = mushroom ? 1.5f * wide : 1.1f * stem;
    const float middle = shoulder - std::sqrt(ball * ball - wide * wide);
    builder.along({{stem, low}, {wide, low}, {wide, shoulder}});
-   const float first = std::acos(wide / ball);
-   const float last = std::acos(0.5f * wide / ball);
-   constexpr int steps = 4;
-   for (int i = 1; i <= steps; ++i)
-   {
-      const auto point = ball * onCircle(glm::mix(first, last, static_cast<float>(i) / static_cast<float>(steps)));
-      builder.to(builder.ring(point.x, middle + point.y));
-   }
-   builder.domeCap(builder.last(), ball, middle);
+   closeWithDome(builder, wide, ball, middle);
    return builder.take();
 }
 
@@ -719,26 +543,6 @@ std::optional<PolygonMesh> buttonMesh(const Values& values, int wanted)
    {
       builder.append(buttonCap(hole, values[1], segments));
    }
-   return builder.take();
-}
-
-PolygonMesh boxMesh(const glm::vec3& centre, const glm::vec3& half)
-{
-   PartBuilder builder(4);
-   const auto ring = [&](float side)
-   {
-      return builder.placedRing(
-         [&](int i)
-         {
-            const bool left = (i == 1) || (i == 2);
-            return centre + half * glm::vec3(left ? -1.f : 1.f, (i > 1) ? -1.f : 1.f, side);
-         }
-      );
-   };
-   builder.start(ring(-1.f));
-   builder.gridCap(builder.last(), 1, true);
-   builder.to(ring(1.f));
-   builder.gridCap(builder.last(), 1, false);
    return builder.take();
 }
 
@@ -865,11 +669,9 @@ float screwHole(const Values& values)
    return clearanceRadius(values[Place]);
 }
 
-constexpr std::array<MachineKind, 26> kinds{{
+constexpr std::array<MachineKind, 31> kinds{{
    {"ball_bearing", 2, [](const Values& values) { return 0.5f * chosen(bearings, values[0]).y; }, bearingMesh},
    {"flange_bushing", 5, [](const Values& values) { return 0.5f * std::max(values[1], values[3]); }, bushingMesh},
-   {"v_pulley", 5, halfOfFirst, pulleyMesh},
-   {"shaft_collar", 1, [](const Values& values) { return 0.5f * chosen(collars, values[0]).x; }, collarMesh},
    {"compression_spring", 4, halfOfFirst, springMesh},
    {"spur_gear", 4, [](const Values& values) { return values[1] * (0.5f * values[0] + 1.f); }, gearMesh},
    {"knurled_knob", 4, halfOfFirst, knurledKnobMesh},
@@ -884,14 +686,21 @@ constexpr std::array<MachineKind, 26> kinds{{
    {"pull_handle", 5, [](const Values& values) { return 0.5f * values[2]; }, pullHandleMesh},
    {"slot_profile", 2, [](const Values& values) { return 10.f + 5.f * values[0]; }, slotProfileMesh},
    {"i_beam", 6, [](const Values& values) { return values[4]; }, beamMesh},
-   {"box_section", 5, [](const Values& values) { return values[3]; }, boxSectionMesh},
-   {"gusset_plate", 6, [](const Values& values) { return 0.5f * std::min(values[0], values[1]); }, gussetMesh},
    {"pipe_elbow", 5, halfOfFirst, pipeElbowMesh},
    {"pipe_tee", 6, halfOfFirst, pipeTeeMesh},
    {"pipe_flange", 7, screwHole<6>, pipeFlangeMesh},
-   {"hand_wheel", 5, halfOfFirst, handWheelMesh},
+   {"raised_panel", 6, [](const Values& values) { return std::min(values[3], 0.5f * std::min(values[0], values[1])); }, raisedPanelMesh},
    {"vent_plate", 8, screwHole<7>, ventPlateMesh},
    {"access_hatch", 6, [](const Values& values) { return values[4]; }, accessHatchMesh},
+   {"rocker_switch", 4, [](const Values& values) { return 0.5f * values[1]; }, rockerSwitchMesh},
+   {"indicator_lamp", 4, lampRadius, indicatorLampMesh},
+   {"round_connector", 5, halfOfFirst, roundConnectorMesh},
+   {"usb_c_port", 3, [](const Values&) { return 1.58f; }, usbPortMesh},
+   {"cable_gland", 6, glandRadius, cableGlandMesh},
+   {"heat_sink", 7, halfOfFirst, heatSinkMesh},
+   {"cooling_fan", 4, fanRadius, coolingFanMesh},
+   {"chain", 5, [](const Values& values) { return 0.5f * values[3]; }, chainMesh},
+   {"rope", 6, [](const Values& values) { return 0.5f * values[1]; }, ropeMesh},
 }};
 
 const MachineKind* findKind(std::string_view type_id)

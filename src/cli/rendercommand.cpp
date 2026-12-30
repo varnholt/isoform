@@ -144,6 +144,8 @@ int runRender(const Arguments& arguments, const NodeLibrary& library)
       animation::apply(loaded.scene, library, animation::sceneTime(loaded.scene.animation, *arguments.time));
    }
 
+   arguments.sky.applyTo(loaded.scene.picture.sky);
+
    std::string error;
    OffscreenContext context;
    if (!context.create(error))
