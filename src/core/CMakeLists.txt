@@ -105,8 +105,6 @@ add_library(
     partsearch.cpp
     partsearch.h
     extrudemesh.h
-    wingnutmesh.cpp
-    wingnutmesh.h
     revolvemesh.cpp
     revolvemesh.h
     surfacenets.cpp
