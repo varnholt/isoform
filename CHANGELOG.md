@@ -62,6 +62,9 @@
 - Chain and Rope, straight or hanging. They export as clean quads.
 - The menus leave out shapes, materials and masks made for one example scene (car, road tunnel, watch, Steam Deck and toy
   plane), and Spring, which Compression Spring replaces. Scenes that use them open as before.
+- Cuts and raised details for hard surface modeling, in the Library's Panels group: Panel Recess (pockets, slots, notches and
+  stepped cuts), Panel Seam (a groove along a panel's outline) and Raised Panel, with rounded or angled corners and a bevel.
+  The cuts work on the selected object, as the matching holes do.
 - Matching holes: clearance, counterbore, countersunk, tapped, insert
   and slotted hole, sized after ISO 273 and DIN 974 so the screws of the
   same size fit. Adding one cuts the selected object.
