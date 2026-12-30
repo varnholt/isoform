@@ -506,30 +506,30 @@ std::string SceneCodeBuilder::lookStatements(
          const auto slot =
             std::find_if(_images.begin(), _images.end(), [&](const auto& bytes) { return bytes == im.bytes || *bytes == *im.bytes; }) -
             _images.begin();
-         if (_binding == ParameterBinding::Baked || slot >= 14)
+         if (slot >= 14)
          {
-            addError(
-               object,
-               _binding == ParameterBinding::Baked ? "Image textures require live rendering"
-                                                   : "Image omitted: limit of 14 distinct images reached"
-            );
+            addError(object, "Image omitted: limit of 14 distinct images reached");
             // the layer looks as if its picture were blank, so a lit display stays dark instead of glowing white
             look_call = "imageLook(" + look_call + ", vec3(0.0), 0.0)";
             _images_left_out = true;
+            alpha = "0.0";  // a decal over other layers must not cover them
          }
          else
          {
             if (slot == static_cast<std::ptrdiff_t>(_images.size()))
             {
                _images.push_back(im.bytes);
+               _image_names.push_back(im.name);
             }
             const auto scalar = [&](float v) { return parameterValue(amount_spec, glm::vec3(v)); };
             std::string normal = "surface_normal";
             if (layer.space != MaterialSpace::World)
             {
-               normal = "transpose(inverse(mat3(" + liveMatrix(world_to_object) + "))) * surface_normal";
+               const auto turn = world_to_object_code.empty() ? objectTurnCode(world_to_object) : ("mat3(" + world_to_object_code + ")");
+               normal = "transpose(inverse(" + turn + ")) * surface_normal";
             }
             const auto name = "texel_" + std::to_string(i);
+            const auto picture = (_binding == ParameterBinding::Baked) ? std::to_string(slot) : ("layer_image_" + std::to_string(slot));
             const auto placement = scalar(im.width) + ", " + scalar(im.angle) + ", vec2(" + scalar(im.x) + ", " + scalar(im.y) + "), " +
                                    (im.repeat ? "true" : "false") + ");\n";
             if (im.projection == image_projection_surface)
@@ -537,14 +537,14 @@ std::string SceneCodeBuilder::lookStatements(
                // a decal: no coordinates (a shape that gives none, and no Surface Map) leaves it out
                const auto coordinates =
                   (coordinates_here == no_surface_coordinates) ? no_surface_coordinates : (layer_info + ".coordinates");
-               infos += "   vec4 " + name + " = decalImage(layer_image_" + std::to_string(slot) + ", " + coordinates + ", " +
-                        std::to_string(im.part) + ".0, " + placement;
+               infos +=
+                  "   vec4 " + name + " = decalImage(" + picture + ", " + coordinates + ", " + std::to_string(im.part) + ".0, " + placement;
                _uses_decals = true;
             }
             else
             {
-               infos += "   vec4 " + name + " = mappedImage(layer_image_" + std::to_string(slot) + ", " + layer_info + ".local, " + normal +
-                        ", " + std::to_string(im.projection) + ", " + placement;
+               infos += "   vec4 " + name + " = mappedImage(" + picture + ", " + layer_info + ".local, " + normal + ", " +
+                        std::to_string(im.projection) + ", " + placement;
             }
             alpha = name + ".a * " + scalar(im.opacity);
             const bool bottom = layers.empty() && base == default_look;

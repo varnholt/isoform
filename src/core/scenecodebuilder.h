@@ -205,9 +205,19 @@ private:
    std::string pointList(const std::vector<glm::vec3>& points);
 
    /// \brief returns the number that starts a text's list: the same layout as a point list (pointList) without points,
-   /// holding the pieces of its letters 1 high (textoutline::pieces); the shader scales them. Live mode rounds the room
+   /// holding the pieces of its letters 1 high (see textPieces); the shader scales them. Live mode rounds the room
    /// for pieces and grid entries up, so most edits of the text and its spacing only change values.
-   std::string textList(const std::string& text, float spacing, int alignment);
+   std::string textList(const std::vector<outlinecurve::Piece>& pieces);
+
+   /// \brief stores a text for exported code, as few values as it takes, and returns the number that starts it.
+   std::string bakedText(const std::vector<outlinecurve::Piece>& pieces);
+
+   /// \brief returns the stored texts and the function that measures them.
+   std::string bakedTextCode() const;
+
+   /// \brief returns the list (textList) of a node's text, laid out by its values: in lines, or round a circle for a node
+   /// with a ring_radius.
+   std::string textPieces(const NodeType& type, const NodeInstance& instance);
 
    /// \brief appends a point list's grid of pieces (outlinecurve::pieceGrid): origin, cells per mm, columns and rows,
    /// per cell where its piece indices start, how many (-1: every piece) and its anchor (x, y, 1 inside or -1 outside),
@@ -249,6 +259,9 @@ private:
 
    void addError(const SceneObject& object, const std::string& message);
 
+   /// \brief returns the code that lays image layers on surfaces; baked code carries the pictures itself.
+   std::string imageCode();
+
    /// \brief finds a node's type and checks it has the right kind; reports an error otherwise.
    const NodeType* resolve(const SceneObject& object, const NodeInstance& instance, NodeKind kind);
 
@@ -287,6 +300,22 @@ private:
 
    /// \brief in animated code: the global matrix from the object's parent space to its own space.
    std::string animatedInverse(const SceneObject& object);
+
+   /// \brief returns how an object's turn follows a keyed turn: its own, or that of the first driver of its gear train;
+   /// nothing when its turn stands still.
+   std::optional<geartrain::TurnLaw> animatedTurn(const SceneObject& object) const;
+
+   /// \brief returns the code for the turn of the first wheel of a train, in degrees: its keys or the time of day.
+   std::string firstTurn(int object_id);
+
+   /// \brief returns the law of an object's turn while the animated code runs it, or nothing when it stands still.
+   std::optional<geartrain::TurnLaw> runningLaw(const SceneObject& object) const;
+
+   /// \brief returns the code for the turn a law gives, in degrees.
+   std::string turnCode(const geartrain::TurnLaw& law);
+
+   /// \brief returns the animated value that winds a spring its driver winds instead of turning, or nothing.
+   std::optional<std::string> windValue(int object_id);
 
    /// \brief in animated code with pose tracks on this object: makes animateScene() pose the skeleton and write its
    /// links over the baked ones from first on, in the order skeleton::links has them.
@@ -521,6 +550,7 @@ private:
    const KeptCode* _kept = nullptr;  //!< functions of an earlier build to keep, see keep()
    bool _surface_check = false;      //!< looks return surface coordinates for the surface checker, see showSurfaceCheck()
    const ObjectBoundsMap* _bounds = nullptr;
+   const Scene* _scene = nullptr;                                 //!< the scene being built
    const Animation* _animation = nullptr;                         //!< animated code only: the tracks that drive it
    std::map<std::pair<int, std::string>, std::size_t> _track_of;  //!< (object id, target) -> track index
    std::set<std::size_t> _declared_tracks;
@@ -530,6 +560,8 @@ private:
    std::string _animation_globals;    //!< the values animateScene() sets and the scene reads
    std::string _animate_tracks;       //!< animateScene(): the track values first
    std::string _animate_derived;      //!< then the matrices, scales and poses built from them
+   bool _ticks = false;               //!< animated code only: a train ticks through an escapement
+   bool _follows_clock = false;       //!< animated code only: something turns with the time of day
    bool _animated_point_lists = false;
    bool _animated_lights = false;      //!< animated code: animateScene() calls animateLights()
    std::string _world_to_parent_code;  //!< animated code inside a moving group: _world_to_parent as GLSL, else empty
@@ -556,10 +588,12 @@ private:
    int _deepest_group = 0;                                                      //!< the deepest depth a group sits at
    glm::mat4 _world_to_parent{1.0f};  //!< while emitting a group's members: from the scene to the group's own space
    std::vector<float> _parameters;
-   std::vector<float> _baked_points;  //!< Baked mode: the point lists, written as a constant array
+   std::vector<float> _baked_points;     //!< Baked mode: the point lists, written as a constant array
+   std::vector<glm::vec4> _baked_texts;  //!< Baked mode: the texts, see shaders/textdistance_baked.glsl
    bool _uses_point_lists = false;
    bool _uses_ball_lists = false;
    std::vector<std::shared_ptr<const std::string>> _images;
+   std::vector<std::string> _image_names;
    bool _uses_coordinates = false;  //!< a material, mask or pattern reads info.coordinates: SurfaceInfo carries them
    bool _uses_part_fixes = false;   //!< a Surface Map fixes parts by hand: surfaceFixPart() is written
    bool _uses_bump = false;         //!< a material layer has a bump: the code defines SCENE_HAS_BUMP

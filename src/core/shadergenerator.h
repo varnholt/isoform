@@ -31,6 +31,7 @@ enum class ParameterBinding
 ///     a circle around the piece, centre and radius), and the pieces that matter near x: `int pointListCell(int list,
 ///     vec2 x, out int first)` with `int pointListCellPiece(int k)` (-1 outside the grid: all pieces), reading P[] (in Baked mode the
 ///     constant array point_lists holds the lists)
+///   - for a text parameter: `float textDistance(int text, vec2 x)`, the distance to letters 1 high
 ///   - the library functions the scene uses, renamed per node type
 ///   - one distance function per group, and per shape a distance function and a look function that it may share with
 ///     shapes built alike (they read their values from P[] relative to an argument)

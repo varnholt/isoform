@@ -172,6 +172,7 @@ def render_scene(
     guides: str = "",
     size_reference: str = "",
     size_reference_part: int = 0,
+    time_of_day: str = "",
 ) -> list:
     """Renders a scene with the editor's viewport renderer and returns the images.
 
@@ -183,6 +184,7 @@ def render_scene(
     matcap: colour every surface from a MatCap instead of lights and materials, which shows the form clearly and draws
     faster: clay_red, white_clay, grey_skin, dark_wax, chrome or toon. matcap_tint tints it with the material colours.
     time: for an animated scene, the moment to show in seconds (negative: the values as saved).
+    time_of_day: "h:m:s" or "now", for parts that follow the clock (empty: the time saved in the scene).
     print_check: colour overhangs red and walls thinner than 0.8 mm blue (see check_print for numbers).
     turntable: instead of the views, draw one turn around the model in this many frames with one camera (for a
     turntable video); all paths are returned, but only four pictures, a quarter turn apart.
@@ -214,6 +216,7 @@ def render_scene(
     options += ["--matcap", matcap] if matcap else []
     options += ["--matcap-tint"] if matcap_tint else []
     options += ["--time", str(time)] if time >= 0 else []
+    options += ["--time-of-day", time_of_day] if time_of_day else []
     options += ["--print-check"] if print_check else []
     options += ["--turntable", str(turntable)] if turntable > 0 else []
     options += ["--yaw", str(yaw)] if yaw != 0.0 else []
@@ -730,10 +733,12 @@ def set_keys(
     clear: bool = False,
     duration: float = 0.0,
     loop: str = "",
+    time_of_day: str = "",
 ) -> dict:
     """Animates a scene: sets keys on one value of one part and saves the result to out_path.
 
-    target: position, rotation, scale (the part's transform), shape.<parameter>, operation.<parameter>,
+    target: position, rotation, scale (the part's transform), turn (degrees about the part's own Z axis, which also turns
+    what connect_gears tied to it), shape.<parameter>, operation.<parameter>,
     modifier.<index>.<parameter> (index 0 is the bottom of the stack), material.<layer>.<parameter> (layer 0 is the
     base), material.<layer>.amount (how strongly a layer above the base covers the ones below, 0 to 1),
     material.<layer>.mask.<parameter> (a parameter of that layer's mask), light.color (a light's colour; 0 switches it
@@ -744,6 +749,7 @@ def set_keys(
     while [time, r, g, b] numbers are linear. interpolation: smooth (default for a new track), linear or
     step. clear removes the part's keys on that target first (all its keys when target is empty).
     duration (seconds, 0 keeps it) and loop ("on", "off", "" keeps it) set the whole animation's length and looping.
+    time_of_day "h:m:s": what clock hands show in pictures, and where films start (see connect_gears clock_seconds).
     Returns the number of tracks and keys. Check the motion with render_scene(time=...) or export_shadertoy.
     """
     arguments = ["key", scene_path, "--out", out_path]
@@ -761,6 +767,56 @@ def set_keys(
         arguments += ["--duration", str(duration)]
     if loop:
         arguments += ["--loop", loop]
+    if time_of_day:
+        arguments += ["--time-of-day", time_of_day]
+    _, result = run_cli(*arguments)
+    return result
+
+
+@server.tool()
+def connect_gears(
+    scene_path: str,
+    part_id: int,
+    driven_by: int = 0,
+    kind: str = "mesh",
+    angle: float | None = None,
+    offset: float | None = None,
+    flip: bool = False,
+    out_path: str = "",
+    clock_seconds: float = 0.0,
+    ticks_per_second: float = 0.0,
+    swing: float = 200.0,
+) -> dict:
+    """Lets one part turn another: gear trains, wheels on a common axle, clock hands. The relation stays in the scene.
+
+    kind "mesh": part_id is a gear (a shape with teeth and gear_module, e.g. spur_gear) whose teeth run in those of the
+    gear driven_by. It moves to the right distance, takes the driver's module and turns the other way by the ratio of the
+    tooth counts. angle: degrees round the driver where it sits. kind "axle": part_id (any part or group) sits on the
+    axle of driven_by and turns with it; angle: how it points while the first wheel is at turn 0. offset: mm along the driver's axle. Left
+    out, angle and offset come from where the part stands. flip turns it to face the other way along the axle.
+    kind "escapement": part_id is an escape_anchor, driven_by an escape_wheel. The anchor takes its place and size from the
+    wheel and rocks, and the wheel and its whole train run in ticks. kind "swing": part_id (a balance_wheel) swings with the
+    ticks of the escape_anchor driven_by, swing degrees to each side, and stays where it is; a hairspring on its axle is
+    wound by it. For a pendulum put a rod on the anchor's axle.
+    clock_seconds (instead of driven_by): the time of day turns the part, one turn in this many seconds, clockwise seen
+    from its +Z end: 43200 an hour hand, 3600 a minute hand, 60 a seconds hand, 86400 a globe. Model it as it stands at
+    midnight. Gears and hands driven by it follow. ticks_per_second: 0 moves evenly, 1 jumps like a quartz clock. The
+    Shadertoy export then shows the viewer's own time, pictures the time_of_day of set_keys or render_scene.
+    driven_by 0 without clock_seconds sets the part free. Change tooth counts, modules or places later and the train follows by itself.
+    To run it, animate only the first wheel: set_keys(part_id=<first wheel>, target="turn", keys=[[0, 0], [4, 360]],
+    interpolation="linear"); films and the Shadertoy export turn the rest. Without out_path it changes the scene file.
+    Returns how the part turns and "turns_per_turn_of_first_wheel" (negative: the other way round).
+    """
+    arguments = ["drive", scene_path, "--part", str(part_id)]
+    if clock_seconds > 0:
+        arguments += ["--clock", str(clock_seconds), "--ticks", str(ticks_per_second)]
+    else:
+        arguments += ["--swing", str(swing)] if kind == "swing" else []
+        arguments += ["--by", str(driven_by), "--as", kind] if driven_by > 0 else ["--free"]
+    arguments += ["--angle", str(angle)] if angle is not None else []
+    arguments += ["--offset", str(offset)] if offset is not None else []
+    arguments += ["--flip"] if flip else []
+    arguments += ["--out", out_path] if out_path else []
     _, result = run_cli(*arguments)
     return result
 
@@ -861,7 +917,7 @@ def place_on_golden_ratio(
 @server.tool()
 def undo_scene(scene_path: str, steps: int = 1, list_only: bool = False) -> dict:
     """Takes back changes the tools made to a scene file. Every tool that overwrites a scene (sculpt_part, set_keys,
-    set_surface_map, add_decal, edit_decal, add_shadowbox, auto_skeleton, add_curve_tube, repeat_along_curve,
+    connect_gears, set_surface_map, add_decal, edit_decal, add_shadowbox, auto_skeleton, add_curve_tube, repeat_along_curve,
     drop_to_ground, scatter_parts) first keeps the old file in a .isoform-history folder next to it, the last 10 versions.
 
     steps: how many changes to take back (1: the last one). The replaced file is kept as <name>.undone in that folder,
@@ -881,19 +937,23 @@ def export_shadertoy(
     out_path: str = "",
     camera_target: str = "",
     camera_distance: float = 0.0,
-    yaw: float = 35.0,
-    pitch: float = 25.0,
+    yaw: float | None = None,
+    pitch: float | None = None,
 ) -> dict:
-    """Writes the scene as one Shadertoy image tab (GLSL); an animated scene plays its keys with iTime.
+    """Writes the scene as one Shadertoy image tab (GLSL); an animated scene plays its keys with iTime, and parts that
+    follow the clock show the viewer's own time.
 
     camera_target "x,y,z" in mm and camera_distance in mm frame the view (empty and 0 frame the whole scene); yaw 0
-    looks from the front (-Y), pitch tilts down from above. Sculpt objects cannot go to Shadertoy and are left out.
+    looks from the front (-Y), pitch tilts down from above (default 35 and 25). With none of the four it looks through
+    the scene's picture camera, if it has one. Sculpt objects cannot go to Shadertoy and are left out.
     out_path defaults to a temporary file. Returns the path, whether the scene is animated and any problems.
     """
     scene = scene_file(scene_path, scene_json)
     path = out_path or str(Path(tempfile.gettempdir()) / "isoform_mcp" / "shadertoy.glsl")
     Path(path).parent.mkdir(parents=True, exist_ok=True)
-    arguments = ["shadertoy", str(scene), "--out", path, "--yaw", str(yaw), "--pitch", str(pitch)]
+    arguments = ["shadertoy", str(scene), "--out", path]
+    arguments += ["--yaw", str(yaw)] if yaw is not None else []
+    arguments += ["--pitch", str(pitch)] if pitch is not None else []
     if camera_target:
         arguments += ["--camera-target", camera_target]
     if camera_distance > 0:

@@ -1,5 +1,6 @@
 #include "core/scenecodebuilder.h"
 
+#include "core/bakedpicture.h"
 #include "core/embeddedfiles.h"
 #include "core/metricsizes.h"
 #include "core/stackrules.h"
@@ -16,9 +17,11 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <iterator>
 #include <optional>
 #include <regex>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -341,6 +344,7 @@ bool SceneCodeBuilder::sceneReadsSurfaceCoordinates(const SceneObject& object) c
 
 GeneratedScene SceneCodeBuilder::build(const Scene& scene)
 {
+   _scene = &scene;
    const auto& root = scene.root();
    // The surface checker reads every shape's coordinates. Kept functions that pass them need SurfaceInfo to carry them
    // still, so removing the last part that reads them needs no new program.
@@ -410,15 +414,7 @@ GeneratedScene SceneCodeBuilder::build(const Scene& scene)
    code += embeddedText("shaders/sdf.glsl") + "\n";
    if (!_images.empty() || _images_left_out)
    {
-      code += embeddedText("shaders/image_mapping.glsl") + "\n";
-      for (size_t i = 0; i < _images.size(); ++i)
-      {
-         code += "layout(binding = " + std::to_string(i + 2) + ") uniform sampler2D layer_image_" + std::to_string(i) + ";\n";
-      }
-      if (_uses_decals)
-      {
-         code += embeddedText("shaders/image_decal.glsl") + "\n";
-      }
+      code += imageCode();
    }
    code += preludeCode();
    code += pointListCode();
@@ -488,6 +484,42 @@ void SceneCodeBuilder::showSurfaceCheck()
 bool SceneCodeBuilder::costLive() const
 {
    return _binding == ParameterBinding::Live;
+}
+
+std::string SceneCodeBuilder::imageCode()
+{
+   std::string code = embeddedText("shaders/image_mapping.glsl") + "\n";
+   if (_uses_decals)
+   {
+      code += embeddedText("shaders/image_decal.glsl") + "\n";
+   }
+   if (_binding == ParameterBinding::Live)
+   {
+      std::string samplers;
+      for (std::size_t i = 0; i < _images.size(); ++i)
+      {
+         samplers += "layout(binding = " + std::to_string(i + 2) + ") uniform sampler2D layer_image_" + std::to_string(i) + ";\n";
+      }
+      return code + samplers;
+   }
+   std::vector<std::string> files;
+   std::ranges::transform(_images, std::back_inserter(files), [](const auto& bytes) { return *bytes; });
+   const auto pictures = bakedpicture::write(files, _image_names);
+   _errors.insert(_errors.end(), pictures.left_out.begin(), pictures.left_out.end());
+   _warnings.insert(_warnings.end(), pictures.notes.begin(), pictures.notes.end());
+   // the same code reads the pictures in the shader: a number stands for the sampler
+   constexpr std::array<std::pair<const char*, const char*>, 3> readers{
+      {{"sampler2D img", "int img"}, {"textureSize(img, 0)", "pictureSize(img)"}, {"textureLod(img, uv, 0.0)", "pictureTexel(img, uv)"}}
+   };
+   for (const auto& [sampled, baked] : readers)
+   {
+      const std::string_view from(sampled);
+      for (auto at = code.find(from); at != std::string::npos; at = code.find(from, at))
+      {
+         code.replace(at, from.size(), baked);
+      }
+   }
+   return pictures.text + code;
 }
 
 std::string SceneCodeBuilder::preludeCode() const
@@ -795,13 +827,7 @@ NodeCall SceneCodeBuilder::makeCall(
       }
       if (spec.type == ParameterType::Text)
       {
-         // spacing and alignment shape the layout on the CPU, so the shader only reads the finished pieces
-         const auto valueOf = [&](const char* name)
-         {
-            const auto index = type.parameterIndex(name);
-            return ((index >= 0) && (static_cast<std::size_t>(index) < instance.values.size())) ? instance.values[index].x : 0.0f;
-         };
-         call.arguments += ", " + textList(instance.text, valueOf("spacing"), static_cast<int>(std::lround(valueOf("align"))));
+         call.arguments += ", " + textPieces(type, instance);
          continue;
       }
       if (spec.type == ParameterType::Balls)

@@ -48,6 +48,8 @@ add_library(
     backgroundjob.h
     bmpwriter.cpp
     bmpwriter.h
+    bakedpicture.cpp
+    bakedpicture.h
     boundsrefinement.cpp
     boundsrefinement.h
     creationsteps.cpp
@@ -62,6 +64,8 @@ add_library(
     dualcontouring.h
     embeddedfiles.cpp
     embeddedfiles.h
+    escapement.cpp
+    escapement.h
     matcaps.cpp
     matcaps.h
     marchingtetrahedra.cpp
@@ -115,6 +119,8 @@ add_library(
     textoutline.cpp
     textoutline.h
     surfacenets.h
+    geartrain.cpp
+    geartrain.h
     gridsurface.cpp
     gridsurface.h
     remesh.cpp

@@ -7,6 +7,7 @@
 #include "core/textoutline.h"
 
 #include <algorithm>
+#include <cmath>
 #include <regex>
 #include <string>
 #include <vector>
@@ -26,10 +27,10 @@ constexpr std::size_t baked_chunk_size = 1024;
 constexpr std::size_t text_piece_room = 256;
 constexpr std::size_t text_entry_room = 4096;
 
-/// \brief rewrites every SOURCE[index] of code as a call function(index), brackets inside the index included.
-std::string readThrough(const std::string& code, const std::string& function)
+/// \brief rewrites every source index] of code, where source ends in [, as a call function(index), brackets inside the
+/// index included.
+std::string readThrough(const std::string& code, std::string_view source, const std::string& function)
 {
-   constexpr std::string_view source = "SOURCE[";
    std::string result;
    std::vector<bool> is_call;  // per open bracket: was it a SOURCE[
    for (std::size_t i = 0; i < code.size(); ++i)
@@ -98,7 +99,11 @@ std::string SceneCodeBuilder::pointListCode() const
       {
          numbers.push_back(floatLiteral(value));
       }
-      const auto size = std::to_string(_baked_points.size());
+      if (numbers.empty())
+      {
+         numbers.push_back(floatLiteral(0.0f));  // only texts, which are stored apart: an array cannot be empty
+      }
+      const auto size = std::to_string(numbers.size());
       source = "point_lists";
       // a posed skeleton's links are written by animateScene(), so the list cannot be constant then
       code += std::string(_animated_point_lists ? "" : "const ") + "float point_lists[" + size + "] = float[" + size + "](" +
@@ -112,7 +117,15 @@ std::string SceneCodeBuilder::pointListCode() const
          "2]);\n}\n\n";
       // the outline's pieces, built from its points on the CPU (outlinecurve::pieces) with a bounding circle each
       lists += embeddedText("shaders/pointlistpieces.glsl");
-      code += chunked ? readThrough(lists, "pointListValue") : std::regex_replace(lists, std::regex("SOURCE"), source);
+      code += chunked ? readThrough(lists, "SOURCE[", "pointListValue") : std::regex_replace(lists, std::regex("SOURCE"), source);
+   }
+   if (_uses_point_lists && (_binding == ParameterBinding::Live))
+   {
+      code += embeddedText("shaders/textdistance.glsl");
+   }
+   else if (!_baked_texts.empty())
+   {
+      code += bakedTextCode();
    }
    if (_uses_ball_lists)
    {
@@ -125,6 +138,51 @@ std::string SceneCodeBuilder::pointListCode() const
       code += std::regex_replace(balls, std::regex("SOURCE"), source);
    }
    return code;
+}
+
+std::string SceneCodeBuilder::bakedTextCode() const
+{
+   std::string code;
+   std::string reader = "vec4 textValue(int i)\n{\n";
+   for (std::size_t start = 0; start < _baked_texts.size(); start += baked_chunk_size)
+   {
+      const auto end = std::min(start + baked_chunk_size, _baked_texts.size());
+      std::vector<std::string> values;
+      for (auto i = start; i < end; ++i)
+      {
+         const glm::vec4& value = _baked_texts[i];
+         values.push_back(
+            "vec4(" + floatLiteral(value.x) + ", " + floatLiteral(value.y) + ", " + floatLiteral(value.z) + ", " + floatLiteral(value.w) +
+            ")"
+         );
+      }
+      const auto name = "texts_" + std::to_string(start / baked_chunk_size);
+      const auto size = std::to_string(end - start);
+      code += "const vec4 " + name + "[" + size + "] = vec4[" + size + "](" + joined(values) + ");\n";
+      // clamped, as compilers check constant indices even in branches that are never taken
+      reader += "   if (i < " + std::to_string(end) + ")\n   {\n      return " + name + "[clamp(i - " + std::to_string(start) + ", 0, " +
+                std::to_string(end - start - 1) + ")];\n   }\n";
+   }
+   return code + "\n" + reader + "   return vec4(0.0);\n}\n\n" +
+          readThrough(embeddedText("shaders/textdistance_baked.glsl"), "TEXTS[", "textValue");
+}
+
+std::string SceneCodeBuilder::bakedText(const std::vector<outlinecurve::Piece>& pieces)
+{
+   const auto loops = outlinecurve::loops(pieces);
+   const auto text = _baked_texts.size();
+   const auto pieces_start = text + 1 + 2 * loops.size();
+   _baked_texts.emplace_back(static_cast<float>(loops.size()), 0.0f, 0.0f, 0.0f);
+   for (const auto& loop : loops)
+   {
+      _baked_texts.emplace_back(loop.bound, 0.0f);
+      _baked_texts.emplace_back(static_cast<float>(pieces_start + loop.first), static_cast<float>(loop.count), 0.0f, 0.0f);
+   }
+   for (const auto& piece : pieces)
+   {
+      _baked_texts.emplace_back(piece.start, piece.tangent);
+   }
+   return std::to_string(text);
 }
 
 std::string SceneCodeBuilder::pointList(const std::vector<glm::vec3>& points)
@@ -164,19 +222,42 @@ std::string SceneCodeBuilder::pointList(const std::vector<glm::vec3>& points)
    return live ? slotIndex(first) : std::to_string(first);
 }
 
-std::string SceneCodeBuilder::textList(const std::string& text, float spacing, int alignment)
+std::string SceneCodeBuilder::textPieces(const NodeType& type, const NodeInstance& instance)
+{
+   // the shader only reads the finished pieces, so what shapes the layout is applied here
+   const auto valueOf = [&](const char* name)
+   {
+      const auto index = type.parameterIndex(name);
+      return ((index >= 0) && (static_cast<std::size_t>(index) < instance.values.size())) ? instance.values[index].x : 0.0f;
+   };
+   const auto choice = [&](const char* name) { return std::clamp(static_cast<int>(std::lround(valueOf(name))), 0, 2); };
+   if (type.parameterIndex("ring_radius") < 0)
+   {
+      return textList(textoutline::pieces(instance.text, valueOf("spacing"), static_cast<textoutline::Alignment>(choice("align"))));
+   }
+   textoutline::Circle circle;
+   circle.radius = valueOf("ring_radius") / std::max(valueOf("size"), 1e-3f);
+   circle.start_degrees = valueOf("start_angle");
+   circle.sweep_degrees = valueOf("sweep_angle");
+   circle.facing = static_cast<textoutline::Facing>(choice("facing"));
+   return textList(textoutline::piecesRound(instance.text, valueOf("spacing"), circle));
+}
+
+std::string SceneCodeBuilder::textList(const std::vector<outlinecurve::Piece>& pieces)
 {
    constexpr std::size_t values_per_piece = 9;
    _uses_point_lists = true;
-   const auto live = (_binding == ParameterBinding::Live);
-   auto& target = live ? _parameters : _baked_points;
+   if (_binding == ParameterBinding::Baked)
+   {
+      return bakedText(pieces);
+   }
+   auto& target = _parameters;
    const auto first = target.size();
-   const auto pieces = textoutline::pieces(text, spacing, static_cast<textoutline::Alignment>(std::clamp(alignment, 0, 2)));
    const auto pieces_start = first + 2;
    target.push_back(0.0f);  // no points
    target.push_back(static_cast<float>(pieces_start));
    const auto roundUp = [](std::size_t value, std::size_t step) { return ((value + step) / step) * step; };
-   const auto piece_capacity = live ? roundUp(pieces.size(), text_piece_room) : pieces.size();
+   const auto piece_capacity = roundUp(pieces.size(), text_piece_room);
    const auto grid_start = pieces_start + 2 + values_per_piece * piece_capacity;
    target.push_back(static_cast<float>(pieces.size()));
    target.push_back(static_cast<float>(grid_start));
@@ -188,9 +269,9 @@ std::string SceneCodeBuilder::textList(const std::string& text, float spacing, i
       );
    }
    target.resize(grid_start, 0.0f);
-   const auto grid = live ? outlinecurve::pieceGrid(pieces, text_grid_cells) : outlinecurve::PieceGrid{};
-   pieceGrid(target, grid, live, roundUp(grid.entries.size(), text_entry_room), text_grid_cells);
-   return live ? slotIndex(first) : std::to_string(first);
+   const auto grid = outlinecurve::pieceGrid(pieces, text_grid_cells);
+   pieceGrid(target, grid, true, roundUp(grid.entries.size(), text_entry_room), text_grid_cells);
+   return slotIndex(first);
 }
 
 void SceneCodeBuilder::pieceGrid(

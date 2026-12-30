@@ -9,6 +9,7 @@
 #include "cli/shadowboxcommand.h"
 #include "core/cameraguides.h"
 #include "core/camerashot.h"
+#include "core/geartrain.h"
 #include "core/printcheck.h"
 #include "gpu/retopologyrun.h"
 
@@ -75,6 +76,20 @@ struct AutoUnwrapRequest
    bool share_mirrored = false;
    int padding = 4;           //!< pixels kept free around each chart
    std::string layout_image;  //!< where to write the charts coloured by stretch; empty for nowhere
+};
+
+/// \brief what isoform_cli drive was given: the object of --part is turned by another one.
+struct DriveRequest
+{
+   int by = 0;                          //!< the driver
+   std::optional<float> clock_seconds;  //!< the time of day drives the part: seconds for one turn
+   float ticks_per_second = 0.0f;       //!< with clock_seconds; 0 moves evenly
+   DriveKind kind = DriveKind::Mesh;
+   std::optional<float> angle_degrees;  //!< not given: from where the part stands
+   std::optional<float> offset;         //!< mm along the axle; not given: from where the part stands
+   bool flipped = false;
+   std::optional<float> swing_degrees;  //!< with kind Swing
+   bool free = false;
 };
 
 /// \brief changes to a scene's sky (isoform_cli sky and render); values not given stay as they are.
@@ -153,9 +168,11 @@ struct Arguments
    CameraGuides guides;                                //!< render only: drawn on a copy of each picture
    PictureCorner crossing = PictureCorner::LowerLeft;  //!< place-camera: the golden ratio crossing the object goes to
    HorizonLine horizon = HorizonLine::Upper;           //!< place-camera: the line the horizon goes to
+   DriveRequest drive;                                 //!< drive only
    SkyRequest sky;                                     //!< sky and render
    WaterRequest water;                                 //!< water and render
    ShadertoyCamera camera;
+   std::optional<float> time_of_day;    //!< render: seconds since midnight, instead of the scene's
    std::optional<float> time;           //!< render: the animation time to show
    int turntable_frames = 0;            //!< render: frames of one turn around the model instead of the views
    float yaw_degrees = 0.0f;            //!< render: turns the three-quarter view about the vertical axis

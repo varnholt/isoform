@@ -32,6 +32,9 @@ int runKey(const Arguments& arguments, const NodeLibrary& library);
 /// \brief moves a scene's camera so an object sits on a golden ratio crossing; returns the exit code.
 int runPlaceCamera(const Arguments& arguments, const NodeLibrary& library);
 
+/// \brief lets one object of a scene turn another, or sets it free; returns the exit code.
+int runDrive(const Arguments& arguments, const NodeLibrary& library);
+
 /// \brief gives a scene a sky and sun, or changes them; returns the exit code.
 int runSky(const Arguments& arguments, const NodeLibrary& library);
 

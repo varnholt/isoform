@@ -29,13 +29,18 @@ Tools:
 - `add_curve_tube` - adds a tube (or with subtract a groove) along a stroke of world points, and saves the scene.
 - `set_keys` - animates a scene: keys on a part's position, rotation, scale, a shape, boolean or modifier parameter,
   or a Skeleton ball's pose, plus the animation's length and looping. `render_scene` takes a `time` to show a moment, and `turntable` draws one turn around the model; `yaw` and `pitch` move the three-quarter camera, and `frame` keeps one camera for every moment of an animation.
+- `connect_gears` - lets one part turn another: a gear whose teeth run in the driver's teeth (right distance, module and
+  ratio), or anything on the driver's axle. Animate the `turn` of the first wheel and the whole train follows.
+  With `clock_seconds` the time of day turns a part, such as a clock hand or the first wheel of a clock.
+  With `kind` `escapement` and `swing` an anchor makes the train tick and swings a balance wheel.
 - `set_sky` - gives a scene a sky with a sun that lights it, for outdoor pictures: sun direction and height,
   brightness, haze and clouds.
 - `set_water` - fills a scene with water up to a level: waves, colour, clearness, foam and how far things are wet.
 - `place_on_golden_ratio` - turns and moves the scene's camera so an object sits on a golden ratio crossing and the
   horizon on a line, without moving any object. `render_scene` takes the camera it returns, and with `guides` and
   `size_reference` also returns a copy of each picture with composition lines and a ruler or hand for scale.
-- `export_shadertoy` - writes the scene as a Shadertoy image tab; an animated scene plays its keys with `iTime`.
+- `export_shadertoy` - writes the scene as a Shadertoy image tab; an animated scene plays its keys with `iTime`, and
+  clock hands show the viewer's time. It looks through the scene's picture camera unless told otherwise.
 - `render_scene` with `path_trace` follows light from surface to surface for a high quality picture; `denoise` cleans the
   grain of a quick draft.
 - `render_scene` with `cost` draws the render cost heat map and lists each part's share of the graphics card's time.
@@ -83,7 +88,7 @@ numbers the next time a tool or the editor writes the file. `validate_scene`, `l
 ## Undo
 
 Every tool that overwrites a scene file (`sculpt_part`, `set_keys`, `set_sky`, `set_water`, `place_on_golden_ratio`,
-`set_surface_map`, `add_decal`, `edit_decal`, `add_shadowbox`, `auto_skeleton`, `add_curve_tube`, `repeat_along_curve`,
+`connect_gears`, `set_surface_map`, `add_decal`, `edit_decal`, `add_shadowbox`, `auto_skeleton`, `add_curve_tube`, `repeat_along_curve`,
 `drop_to_ground`, `scatter_parts`) first copies the old file into a
 `.isoform-history` folder next to it. The last 10 versions are kept, per scene file. `undo_scene` puts the newest one
 back (`steps` for more than one) and keeps the file it replaced there as `<name>.undone`. The editor does not use

@@ -1,5 +1,6 @@
 #include "cli/animationcommands.h"
 
+#include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <glm/geometric.hpp>
@@ -39,6 +40,23 @@ std::optional<std::vector<float>> numberList(const std::string& text)
    return numbers;
 }
 
+std::optional<float> timeOfDay(const std::string& text)
+{
+   if (text == "now")
+   {
+      return static_cast<float>(geartrain::secondsSinceMidnight());
+   }
+   int hours = 0;
+   int minutes = 0;
+   float seconds = 0.0f;
+   const int read = std::sscanf(text.c_str(), "%d:%d:%f", &hours, &minutes, &seconds);
+   if ((read < 2) || (hours < 0) || (hours > 23) || (minutes < 0) || (minutes > 59) || !(seconds >= 0.0f) || (seconds >= 60.0f))
+   {
+      return std::nullopt;
+   }
+   return 3600.0f * static_cast<float>(hours) + 60.0f * static_cast<float>(minutes) + seconds;
+}
+
 std::string applyKeyRequest(Scene& scene, const NodeLibrary& library, const KeyRequest& request)
 {
    Animation& animation = scene.animation;
@@ -50,6 +68,7 @@ std::string applyKeyRequest(Scene& scene, const NodeLibrary& library, const KeyR
       }
       animation.duration = *request.duration;
    }
+   animation.time_of_day = request.time_of_day.value_or(animation.time_of_day);
    if (request.loop)
    {
       animation.loop = *request.loop;
@@ -146,8 +165,13 @@ std::string writeShadertoy(
    options.camera_target = camera.target.value_or(centre);
    const float factor = scene_box ? measured_framing_distance_factor : framing_distance_factor;
    options.camera_distance = camera.distance.value_or(std::max(factor * radius, min_framing_distance_mm));
-   options.camera_yaw_degrees = camera.yaw_degrees;
-   options.camera_pitch_degrees = camera.pitch_degrees;
+   options.camera_yaw_degrees = camera.yaw_degrees.value_or(options.camera_yaw_degrees);
+   options.camera_pitch_degrees = camera.pitch_degrees.value_or(options.camera_pitch_degrees);
+   const bool camera_given = camera.target || camera.distance || camera.yaw_degrees || camera.pitch_degrees;
+   if (const auto saved = cameraAt(scene.animation.camera, 0.0f); saved && !camera_given)
+   {
+      lookThrough(options, *saved);
+   }
    std::ofstream file(path, std::ios::binary);
    file << exportShadertoy(scene, library, options, bounds);
    file.close();

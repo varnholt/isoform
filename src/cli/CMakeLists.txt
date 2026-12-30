@@ -13,6 +13,7 @@ add_executable(
     curvetubecommand.cpp
     curvetubecommand.h
     decalcommand.cpp
+    drivecommand.cpp
     exportcommand.cpp
     keycommand.cpp
     main.cpp

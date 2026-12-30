@@ -207,6 +207,22 @@ Transforms, shape and material values, lights and Skeleton poses can be keyed, a
 
 ![The exported Shadertoy at 0, 0.5 and 1 second](docs/images/animation_demo.png)
 
+**Gears and clockwork.** Select a gear and press Add gear beside it, or pick a driver under Gears and axles in the
+Modify panel: the teeth run in each other at the right distance and ratio. Anything can sit on a wheel's axle, such as a
+second gear, an arm or a clock hand. Turn once keys the first wheel, and the rest of the train follows, in films and in the
+Shadertoy export too. Change a tooth count and the train moves back into mesh. To move a running train, group it and move
+the group.
+
+**Clocks that show the time.** Under Gears and axles, let The time of day turn a hand or the first wheel of a train: one
+turn in 12 hours, an hour, a minute or any other time, evenly or in ticks. The editor shows the time of your computer, the
+Shadertoy export the time of whoever looks at it, and pictures and films a time you set, so they can be repeated. Try it
+with `examples/wristwatch.isoform`.
+
+**Your own clock.** Dial Marks, Dial Numbers and Clock Hand are 2D shapes for any dial or gauge: extrude them. For a clock
+that ticks, put an Escape Wheel on the last axle of the train and let an Escape Anchor be turned by it. The train then runs
+in ticks. Put a rod on the anchor's axle for a pendulum, or let a Balance Wheel be turned by the anchor and set a
+Hairspring on its axle.
+
 **For agents.** Almost every feature is also an `isoform_cli` command and a tool of the MCP server in
 [tools/mcp](tools/mcp/README.md).
 

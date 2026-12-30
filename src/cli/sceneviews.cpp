@@ -595,7 +595,7 @@ std::vector<std::vector<float>> shutterParameters(
 {
    constexpr int moments = 64;
    std::vector<std::vector<float>> parameters;
-   if (scene.animation.tracks.empty())
+   if (!animation::moves(scene))
    {
       return parameters;
    }

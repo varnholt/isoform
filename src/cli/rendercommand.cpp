@@ -139,9 +139,10 @@ int runRender(const Arguments& arguments, const NodeLibrary& library)
       printProblems(loaded.problems);
       return exit_problems;
    }
-   if (arguments.time)
+   loaded.scene.animation.time_of_day = arguments.time_of_day.value_or(loaded.scene.animation.time_of_day);
+   if (arguments.time || arguments.time_of_day)
    {
-      animation::apply(loaded.scene, library, animation::sceneTime(loaded.scene.animation, *arguments.time));
+      animation::apply(loaded.scene, library, animation::sceneTime(loaded.scene.animation, arguments.time.value_or(0.0f)));
    }
 
    arguments.sky.applyTo(loaded.scene.picture.sky);

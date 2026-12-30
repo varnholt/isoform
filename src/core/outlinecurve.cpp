@@ -268,6 +268,42 @@ glm::vec3 boundingCircle(const Piece& piece)
    return {centre, radius + slack * glm::length(piece.end - piece.start) + slack_mm};
 }
 
+std::vector<Loop> loops(const std::vector<Piece>& pieces)
+{
+   std::vector<Loop> result;
+   for (std::size_t i = 0; i < pieces.size(); ++i)
+   {
+      if ((i == 0) || (pieces[i].start != pieces[i - 1].end))
+      {
+         result.push_back({i, 0});
+      }
+      ++result.back().count;
+   }
+   for (auto& loop : result)
+   {
+      std::vector<glm::vec3> circles;
+      for (std::size_t i = 0; i < loop.count; ++i)
+      {
+         circles.push_back(boundingCircle(pieces[loop.first + i]));
+      }
+      glm::vec2 low(circles.front());
+      glm::vec2 high = low;
+      for (const auto& circle : circles)
+      {
+         low = glm::min(low, glm::vec2(circle) - circle.z);
+         high = glm::max(high, glm::vec2(circle) + circle.z);
+      }
+      const glm::vec2 centre = 0.5f * (low + high);
+      float radius = 0.0f;
+      for (const auto& circle : circles)
+      {
+         radius = std::max(radius, glm::distance(centre, glm::vec2(circle)) + circle.z);
+      }
+      loop.bound = {centre, radius};
+   }
+   return result;
+}
+
 PieceGrid pieceGrid(const std::vector<Piece>& pieces, int max_cells)
 {
    PieceGrid grid;

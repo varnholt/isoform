@@ -33,6 +33,24 @@
   `isoform_cli place-camera`, `render --guides` and `--size-reference` (drawn on a copy of the picture), and the
   `place_on_golden_ratio` agent tool.
 - Extrude has a Bevel that cuts both rims at 45 degrees, as on machined parts.
+- Gears that run: "Turned by" in the Modify panel ties a gear to another one, teeth in teeth, or anything to a wheel's
+  axle. Distance, module, ratio and tooth position follow by themselves, also after a tooth count changes. Turn the first
+  wheel by hand or in the timeline and the whole train turns, in films and in the Shadertoy export too. Also
+  `isoform_cli drive` and the `connect_gears` agent tool.
+- Clocks that show the time: the time of day can turn any object, once in 12 hours, an hour, a minute or any other time,
+  evenly or in ticks, and gears driven by it follow. The Shadertoy export shows the viewer's own time, pictures and films
+  a time you set. The example wristwatch does it. Also `isoform_cli drive --clock` and `--time-of-day`.
+- Clocks that tick: set an Escape Anchor on an Escape Wheel and the whole gear train runs in ticks. The anchor swings a
+  pendulum or a Balance Wheel, which winds a Hairspring. All four are new parts, also in `isoform_cli drive` (`--as
+  escapement`, `--as swing`) and the `connect_gears` agent tool.
+- For dials, gauges and scales: Dial Marks, Dial Numbers (any words round a circle or part of one) and Clock Hand in
+  seven styles, all as 2D shapes to extrude.
+- The Shadertoy export starts from the scene's saved picture camera, when it has one.
+- Texts in the Shadertoy export take far less code and are quicker to draw.
+- The Shadertoy export carries small pictures, such as decals. Before, a decal was lost but its layer still covered what
+  lies below it.
+- Every object has a Turn about its own axis, which can be animated.
+- Spur gears have a Backlash setting, and gears with fewer than 18 teeth are undercut, so they run in big gears.
 - Sky and sun for outdoor scenes: sun direction and height, brightness, haze and clouds, in the Modify panel while
   nothing is selected. The sky lights the live view and path traced pictures, with sharp sun shadows and real glints on
   water and metal. Also `isoform_cli sky` and the `set_sky` agent tool. Off by default.

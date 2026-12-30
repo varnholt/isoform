@@ -243,7 +243,7 @@
       "rotation_degrees": [
        0,
        0,
-       -304
+       0
       ]
      },
      "modifiers": [],
@@ -263,7 +263,13 @@
        },
        "space": "object"
       }
-     ]
+     ],
+     "drive": {
+      "kind": "clock",
+      "period_seconds": 43200,
+      "ticks_per_second": 0,
+      "flipped": false
+     }
     },
     {
      "id": 4,
@@ -290,7 +296,7 @@
       "rotation_degrees": [
        0,
        0,
-       -50
+       0
       ]
      },
      "modifiers": [],
@@ -310,7 +316,13 @@
        },
        "space": "object"
       }
-     ]
+     ],
+     "drive": {
+      "kind": "clock",
+      "period_seconds": 3600,
+      "ticks_per_second": 0,
+      "flipped": false
+     }
     },
     {
      "id": 5,
@@ -337,7 +349,7 @@
       "rotation_degrees": [
        0,
        0,
-       -205
+       0
       ]
      },
      "modifiers": [],
@@ -357,7 +369,13 @@
        },
        "space": "object"
       }
-     ]
+     ],
+     "drive": {
+      "kind": "clock",
+      "period_seconds": 60,
+      "ticks_per_second": 6,
+      "flipped": false
+     }
     },
     {
      "id": 6,
@@ -868,6 +886,7 @@
  ],
  "animation": {
   "duration": 1.0,
+  "time_of_day": 36514.2,
   "loop": false,
   "tracks": [],
   "camera": [
