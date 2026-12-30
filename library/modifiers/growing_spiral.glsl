@@ -6,23 +6,23 @@
 // @param turns float scalar 5 min=0.1 max=20 label="Turns"
 // @param growth float scalar 1.9 min=1 max=10 step=0.05 label="Growth per turn"
 // @param climb float length 10 label="Climb per turn"
-// @param thickening float scalar 1 min=0.2 max=10 step=0.05 label="Extra section growth"
-// @param tip float scalar 1 min=0 max=20 label="Pointed start (turns)"
+// @param thickening float scalar 1 min=0.2 max=10 step=0.05 label="Section growth"
+// @param tip float scalar 1 min=0 max=20 label="Pointed turns"
 // @param wall float length 0.8 min=0 label="Wall (0 = solid)"
 // @param lip float length 0.8 min=0 label="Lip thickness"
-// @param flare float scalar 0 min=0 max=2 label="Flare at the opening"
-// @param drawn_at float count 0 choices=Opening|Start label="Profile is the size at"
+// @param flare float scalar 0 min=0 max=2 label="Opening flare"
+// @param drawn_at float count 0 choices=Opening|Start label="Drawn size is at"
 
 // Coils the profile round the Z axis while it grows: shells, horns, fern tips. Profile X is the distance from the
 // axis, profile Y runs along it. The coil opens at +X.
 //   Growth per turn       a turn is this many times as large as the one before (nautilus 3, snail 2, turret shell 1.2)
 //   Climb per turn        how far the last turn climbs; the inner end lies higher, so a shell stands on its opening
-//   Extra section growth  above 1 the section grows faster than the coil opens, as on a horn
-//   Pointed start         the first turns taper to a point
+//   Section growth        above 1 the section grows faster than the coil opens, as on a horn
+//   Pointed turns         the first turns taper to a point
 //   Wall                  makes the coil hollow, open at its end; the wall grows with the section. A turn that lies in
 //                         an earlier one stops at its wall, so the inside stays one clear passage
 //   Lip thickness         rounds the edge of the opening; more than half the wall gives a rolled lip
-//   Profile is the size at  Opening: more turns add smaller ones inside. Start: more turns grow outwards.
+//   Drawn size is at      Opening: more turns add smaller ones inside. Start: more turns grow outwards.
 
 const float coil_tau = 6.28318530718;
 const float coil_flare_turns = 0.25;
