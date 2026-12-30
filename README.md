@@ -19,8 +19,8 @@ Also as a [sharper video](docs/images/demo.mp4). Every frame comes from the scen
 
 ## Showcase
 
-Where there are two pictures, the left one is the finished picture, path traced in Isoform, and the right one is the scene
-open in the editor, seen from the same camera.
+On the left the finished picture, path traced in Isoform. On the right the scene open in the editor, seen from the same
+camera.
 
 <table>
 <tr>
@@ -48,12 +48,17 @@ ready-made watch parts from the library. It carries its own camera and lights:
 For a watch made only with the ordinary tools, open [examples/wristwatch.isoform](examples/wristwatch.isoform): 60 named
 objects with a running gear train behind the dial, and hands that show the time.
 
-[![A nautilus shell on a pale sand beach, with red rocks, seaweed and shallow water under a cloudy sky](docs/images/showcase_australian_beach.jpg)](examples/australian_beach.isoform)
+<table>
+<tr>
+<td width="50%"><a href="examples/australian_beach.isoform"><img src="docs/images/showcase_australian_beach.jpg" alt="A nautilus shell on a pale sand beach, with red rocks, seaweed and shallow water under a cloudy sky"></a></td>
+<td width="50%"><a href="examples/australian_beach.isoform"><img src="docs/images/editor_australian_beach.png" alt="The beach open in the editor, with sand, pebbles, rocks and shell in the scene list"></a></td>
+</tr>
+</table>
 
 **Australian beach** (`examples/australian_beach.isoform`): sand, pebbles, rocks, seaweed, shell, water and sky, all
-made with the ordinary tools and named, so you can change it or build your own beach from it. The picture is from an
-earlier version of the scene, whose shell, rocks and sand were written as code; the example differs in details such as the
-rocks. It is a heavy scene: the editor needs minutes to draw it.
+made with the ordinary tools and named, so you can change it or build your own beach from it. The picture on the
+left is from an earlier version of the scene, whose shell, rocks and sand were written as code; the two differ in details
+such as the rocks. It is a heavy scene: the editor needs minutes to draw it.
 
 Every picture below is an example scene you can open and change.
 
