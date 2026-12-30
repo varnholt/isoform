@@ -21,6 +21,12 @@ float wearNoise(vec3 p)
    return smoothstep(0.22, 0.78, fbm(p));
 }
 
+// what a soft, rubbed layer leaves uncovered in its fine grain; a crisp one (softness 0) covers everything
+float wearGrain(vec3 p, float size, float softness, float seed)
+{
+   return mix(1.0, smoothstep(0.1, 0.9, wearNoise(wearPoint(p, 0.35 * size, seed))), softness);
+}
+
 vec3 wearHash(vec3 p)
 {
    p = fract(p * vec3(0.1031, 0.1030, 0.0973));

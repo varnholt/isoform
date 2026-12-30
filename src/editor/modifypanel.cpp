@@ -375,7 +375,10 @@ void ModifyPanel::drawOperation(EditorContext& context, SceneObject& object)
       }
       ImGui::EndCombo();
    }
-   widgets::tooltip("How the edge between this object and the ones above it looks: sharp, smooth (a fillet) or chamfered.");
+   widgets::tooltip(
+      "How the edge between this object and the ones above it looks: sharp, smooth (a fillet) or chamfered. An added object can also "
+      "be heaped: the ground above it in the list, such as sand or snow, rises around it in a soft slope."
+   );
    ImGui::PushID("operation");
    drawValues(context, object.operation);
    ImGui::PopID();
@@ -739,7 +742,7 @@ void ModifyPanel::drawDropToGround(EditorContext& context)
    widgets::lengthField("Sink depth", &context.drop_sink_mm, 1, context.settings.display_unit, -FLT_MAX, FLT_MAX);
    widgets::tooltip("How deep Drop to ground presses the object into what it lands on");
    ImGui::BeginDisabled(!groundtools::canDrop(context));
-   if (ImGui::Button(ICON_FA_ARROWS_DOWN_TO_LINE "  Drop to ground"))
+   if (ImGui::Button(ICON_FA_WEIGHT_HANGING "  Drop to ground"))
    {
       groundtools::dropSelection(context);
    }
@@ -866,6 +869,41 @@ void ModifyPanel::drawAddWear(EditorContext& context, SceneObject& object)
    );
 }
 
+void ModifyPanel::drawLineInside(EditorContext& context, SceneObject& object)
+{
+   const auto* spiral = context.library.find("growing_spiral");
+   const auto* inside = context.library.find("inside");
+   const auto* plain = context.library.find("basic");
+   if ((spiral == nullptr) || (inside == nullptr) || (plain == nullptr))
+   {
+      return;
+   }
+   const auto wall = static_cast<std::size_t>(spiral->parameterIndex("wall"));
+   const auto is_hollow_coil = [&](const NodeInstance& modifier)
+   { return modifier.enabled && (modifier.type_id == spiral->id) && (modifier.values[wall].x > 0.0f); };
+   if (std::ranges::none_of(object.modifiers, is_hollow_coil))
+   {
+      return;
+   }
+   if (ImGui::Button("Line the inside", {ImGui::CalcItemWidth(), 0.0f}))
+   {
+      MaterialLayer layer;
+      layer.setLook(*plain, context.library);
+      if (object.material.empty())
+      {
+         object.material.push_back(layer);
+      }
+      layer.mask = NodeInstance::fromType(*inside);
+      object.material.push_back(std::move(layer));
+      _layer_index = static_cast<int>(object.material.size()) - 1;
+      context.document.touch();
+   }
+   widgets::tooltip(
+      "Gives the inside of the hollow coil a material of its own, such as the pearl of a shell: adds a layer with the mask "
+      "Inside. Pick its material below."
+   );
+}
+
 void ModifyPanel::drawMaterial(EditorContext& context, SceneObject& object)
 {
    widgets::sectionHeading("Material");
@@ -904,6 +942,7 @@ void ModifyPanel::drawMaterial(EditorContext& context, SceneObject& object)
       "mask says, e.g. rust in the cavities or bare metal on the edges."
    );
    drawAddWear(context, object);
+   drawLineInside(context, object);
 
    if (layers.empty())
    {

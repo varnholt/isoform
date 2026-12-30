@@ -241,7 +241,8 @@ Hairspring on its axle.
 ## Concepts
 
 - **Scene tree.** Inside a group the first child is the base; each later one is added, subtracted or intersected.
-- **Blend styles.** Every boolean can be sharp, smooth or chamfered, with its own radius.
+- **Blend styles.** Every boolean can be sharp, smooth or chamfered, with its own radius. An added object can
+  also heap up the ground it lies in: sand, snow or soil rises around it in a soft slope, sized in mm.
 - **Modifier stack.** As in 3ds Max; groups have one too, so a twist can bend a whole assembly.
 - **2D profiles** (circle, polygon, Outline, Text, ...) become solid through Extrude, Revolve, Helix Sweep or
   Growing Spiral (shells, horns: a coil that grows with each turn, solid or hollow).

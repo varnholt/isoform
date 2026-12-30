@@ -290,7 +290,9 @@ float lift(vec3 p)
 #endif
 }
 
-// one part: rows run round the section, with the seam on the side of the axis, and follow each other along the coil
+// Part 0 is the outside, part 1 the inside of a hollow coil, where the mask Inside puts its layer: all that lies within
+// the wall of a turn, also what shows there of the turn before. Rows run round the section, with the seam on the side of
+// the axis, and follow each other along the coil.
 SurfaceCoordinates coordinates(vec3 p, SurfaceCoordinates shape)
 {
    CoilShape coil = coilShape(axis_offset, turns, growth, climb, thickening, tip, flare, drawn_at);
@@ -311,11 +313,17 @@ SurfaceCoordinates coordinates(vec3 p, SurfaceCoordinates shape)
    CoilSection section = coilSection(coil, turns);
    vec2 q = vec2(0.0);
    float nearest = 0.0;
+   float place = turns;
+   bool hollow = wall > 0.0;
+   bool lip_inside = false;
+   bool within = false;
+   vec3 start = coilEndPlane(p, -coil.drawn_turn);
    for (int step_index = 0; step_index <= sides + 1 + outermost; step_index++)
    {
       bool is_side = step_index < sides;
       bool is_opening = step_index == sides;
       CoilSection here = section;
+      float t = turns;
       vec2 at;
       if (is_side)
       {
@@ -324,7 +332,8 @@ SurfaceCoordinates coordinates(vec3 p, SurfaceCoordinates shape)
       }
       else
       {
-         here = coilSection(coil, is_opening ? turns : (first + float(outermost + sides + 1 - step_index)));
+         t = is_opening ? turns : (first + float(outermost + sides + 1 - step_index));
+         here = coilSection(coil, t);
          at = ((is_opening ? end.xy : vec2(radius, p.z)) - here.centre) / here.size;
       }
       float outline = profile(at);
@@ -341,11 +350,16 @@ SurfaceCoordinates coordinates(vec3 p, SurfaceCoordinates shape)
          }
          continue;
       }
+      bool is_inside = hollow && (outline < -0.5 * wall);
+      bool on_start_cap = (t < 0.25) && (start.z < 0.5 * wall * here.size);
+      lip_inside = is_opening ? is_inside : lip_inside;
+      within = within || (!is_opening && is_inside && !on_start_cap);
       float gap = min(abs(outline), abs(outline + wall)) * here.size;
       gap = is_opening ? length(vec2(gap, end.z)) : gap;
       if (is_opening || (gap < nearest))
       {
          nearest = gap;
+         place = t;
          section = here;
          q = at;
       }
@@ -359,12 +373,18 @@ SurfaceCoordinates coordinates(vec3 p, SurfaceCoordinates shape)
    float outline = profile(q);
    float nearest = length(vec2(min(abs(outline), abs(outline + wall)) * section.size, end.z));
    float place = turns;
+   bool hollow = wall > 0.0;
+   bool lip_inside = hollow && (outline < -0.5 * wall);
+   bool within = false;
+   vec3 start = coilEndPlane(p, -coil.drawn_turn);
    for (int i = int(floor(turns - first)); i >= 0; --i)
    {
       float t = first + float(i);
       CoilSection here = coilSection(coil, t);
       vec2 at = (vec2(radius, p.z) - here.centre) / here.size;
       outline = profile(at);
+      bool on_start_cap = (t < 0.25) && (start.z < 0.5 * wall * here.size);
+      within = within || (hollow && (outline < -0.5 * wall) && !on_start_cap);
       float gap = min(abs(outline), abs(outline + wall)) * here.size;
       if (gap < nearest)
       {
@@ -384,8 +404,9 @@ SurfaceCoordinates coordinates(vec3 p, SurfaceCoordinates shape)
    float turn_length = length(vec3(coil_tau * (axis_offset + outwards), coil.log_growth * vec2(axis_offset, coil.rise)));
    float start_opening = exp(-coil.drawn_turn * coil.log_growth);
    float end_opening = exp((turns - coil.drawn_turn) * coil.log_growth);
+   bool on_lip = place == turns;
    return SurfaceCoordinates(
-      0.0,
+      (within || (on_lip && lip_inside)) ? 1.0 : 0.0,
       turn_length * (section.opening - start_opening) / coil.log_growth,
       turn_length * (end_opening - start_opening) / coil.log_growth,
       fract(atan(q.y, q.x) / coil_tau + 0.5),

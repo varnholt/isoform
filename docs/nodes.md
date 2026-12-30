@@ -30,6 +30,7 @@ float sdf(vec3 p)
   a Skeleton's parts are its chains of balls (see `src/core/skeletonsurface.h`).
   A modifier may define `SurfaceCoordinates coordinates(vec3 p, SurfaceCoordinates shape)` to change them (Surface Map).
   On a `lift` modifier it gives them for the solid it makes and may call `profile(vec2)` like `lift` does (Growing Spiral).
+  Growing Spiral gives part 1 inside a hollow coil and part 0 outside; the mask `inside` reads that.
 - A primitive that defines `vec3 lamp(...)` and `float lampArea(...)` is a lamp when its material glows: path traced
   pictures aim for its glowing face directly, which keeps soft light free of grain (see `library/primitives/light_panel.glsl`).
 - Modifiers define `vec3 warp(vec3 p)` (change the point before the shape is evaluated) and/or
@@ -47,6 +48,8 @@ float sdf(vec3 p)
   functions also get `int ground`, for the measured heights read with `groundHeight()` in `shaders/copies.glsl`.
 - Operations define `float combine(float a, float b)` and optionally `float weight(float a, float b)`
   (how much of b's material shows), plus `@mode union|subtract|intersect` and `@blend <style>`.
+  An operation that raises the ground around its object also defines
+  `bool surround(float a, float b)`, which calls `heapStart()`; see `library/operations/union_heap.glsl`.
 - `@create` lists the drag creation steps, as in 3ds Max: the first is a press and drag (`base(x, y)`
   corner to corner, `radius(...)` or `diameter(...)` from the pivot), each later one follows the mouse
   and a click sets it (`radius`, `ring`, `height`, `length`). Join parameters with `/` to give them the
@@ -56,6 +59,8 @@ float sdf(vec3 p)
   angles by the angle snap or 1 degree, counts by 1 and other numbers by 0.05 or 0.1).
 - `@tags allen, cap screw` makes a primitive a ready-made part: the parts search finds it by these words as well as by
   its name and category, and the Library panel shows it instead of the Create panel.
+- `@dress planks` or `@dress basic color=0.4,0.3,0.15 roughness=0.9` sets the material a ready-made part comes with; without it
+  a part is steel.
 - `@replaced_by hex_bolt` retires a node: scenes that use it still load, the menus leave it out.
 - `@retired` does the same for a node that nothing replaces.
 - `@order` sorts a node within its category in the Create panel.

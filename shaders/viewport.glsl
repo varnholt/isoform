@@ -557,6 +557,9 @@ void main()
    {
       ray_precision_limit = 2.0 * length(u_inverse_view_projection[1].xyz);
    }
+   const float any_distance = 1000.0;  // both grow alike with the distance
+   pixel_tolerances =
+      pixelFootprint(fragment + u_jitter, any_distance) / (RAYMARCH_HIT_FRACTION * min(any_distance, ray_precision_limit));
 
    // the ground hit is computed for every pixel, outside any branch, so the grid's screen derivatives stay valid
    float t_ground = (abs(rd.z) > 1e-9) ? (-ro.z / rd.z) : NO_HIT;

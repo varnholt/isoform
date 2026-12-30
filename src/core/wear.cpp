@@ -28,6 +28,7 @@ struct LayerRecipe
    float width_share = 0.0f;               // line width as a share of the pattern size, for masks that draw lines
    std::vector<NamedValue> look_values{};  // where the look differs from its defaults
    std::vector<NamedValue> mask_values{};
+   float opacity = 1.0f;
 };
 
 struct Recipe
@@ -39,46 +40,51 @@ struct Recipe
 const std::vector<Recipe>& recipes()
 {
    static const std::vector<NamedValue> steel = {{"color", {0.55f, 0.54f, 0.52f}}, {"roughness", glm::vec3(0.42f)}};
+   static const std::vector<NamedValue> earth = {{"color", {0.17f, 0.135f, 0.095f}}};
+   static const std::vector<NamedValue> rubbed = {{"softness", glm::vec3(0.8f)}};
+   constexpr auto thin = 0.65f;  // rubbing and dirt let the material below show through
    static const std::vector<NamedValue> crisp = {{"softness", glm::vec3(0.1f)}};
    static const std::vector<Recipe> all = {
       {{"worn_edges",
         "Worn edges",
         "Outer edges rubbed matt: dark materials turn paler, light ones darker. For wood, stone, ceramic and plastic.",
         false},
-       {{"worn_edges", rubbed_look, 0.5f, 0.025f}}},
+       {{"worn_edges", rubbed_look, 0.5f, 0.025f, 0.0f, {}, rubbed, thin}}},
       {{"worn_edges_metal", "Worn edges, bare metal", "Paint knocked off the outer edges down to the metal.", false},
        {{"worn_edges", "metal", 0.5f, 0.025f, 0.0f, steel}}},
       {{"worn_patches", "Worn patches", "Patches where the surface is rubbed matt: dark materials turn paler, light ones darker.", false},
-       {{"worn_patches", rubbed_look, 0.25f, 0.18f}}},
+       {{"worn_patches", rubbed_look, 0.25f, 0.18f, 0.0f, {}, rubbed, thin}}},
       {{"worn_patches_metal", "Worn patches, bare metal", "Paint flaked off in patches down to the metal.", false},
        {{"worn_patches", "metal", 0.15f, 0.18f, 0.0f, steel}}},
       {{"scratches", "Scratches", "Matt scratches in every direction.", false}, {{"scratches", rubbed_look, 0.4f, 0.18f, 0.016f}}},
       {{"scratches_metal", "Scratches, bare metal", "Scratches through the paint to the metal.", false},
        {{"scratches", "metal", 0.4f, 0.18f, 0.016f, steel}}},
       {{"grime", "Dirt in hollows", "Dirt in inner corners, grooves and holes, and around whatever stands on the shape.", false},
-       {{"grime", "dirt", 0.6f, 0.06f}}},
+       {{"grime", "dirt", 0.6f, 0.06f, 0.0f, earth, {}, 0.8f}}},
       {{"streaks", "Dirt streaks", "Dark streaks that rain washed down steep faces.", false}, {{"streaks", "dirt", 0.5f, 0.35f, 0.05f}}},
       {{"rust_streaks", "Rust streaks", "Rusty water run down steep faces.", false}, {{"streaks", "rust", 0.5f, 0.35f, 0.05f}}},
       {{"dust", "Dust on top", "A thin, soft layer of dust on what faces up.", false}, {{"settled", "dust", 0.6f, 0.12f}}},
       {{"sand", "Sand on top", "Sand blown onto what faces up.", false}, {{"settled", "sand", 0.6f, 0.15f, 0.0f, {}, crisp}}},
       {{"snow", "Snow on top", "Fresh snow on what faces up.", false}, {{"settled", "snow", 0.75f, 0.2f, 0.0f, {}, crisp}}},
       {{"used", "Used", "Light wear: rubbed edges, a few scratches and some dirt in the hollows.", true},
-       {{"scratches", rubbed_look, 0.25f, 0.18f, 0.012f}, {"worn_edges", rubbed_look, 0.35f, 0.02f}, {"grime", "dirt", 0.4f, 0.05f}}},
+       {{"scratches", rubbed_look, 0.25f, 0.18f, 0.012f},
+        {"worn_edges", rubbed_look, 0.3f, 0.015f, 0.0f, {}, rubbed, 0.5f},
+        {"grime", "dirt", 0.45f, 0.04f, 0.0f, earth, {}, thin}}},
       {{"used_metal", "Used, painted metal", "Light wear: paint off the edges, a few scratches and some dirt in the hollows.", true},
        {{"scratches", "metal", 0.25f, 0.18f, 0.012f, steel},
         {"worn_edges", "metal", 0.4f, 0.02f, 0.0f, steel},
-        {"grime", "dirt", 0.4f, 0.05f}}},
+        {"grime", "dirt", 0.45f, 0.04f, 0.0f, earth, {}, thin}}},
       {{"neglected", "Old and dirty", "Heavy wear: worn edges and patches, dirt in the hollows, streaks and dust.", true},
-       {{"worn_patches", rubbed_look, 0.12f, 0.2f},
-        {"worn_edges", rubbed_look, 0.55f, 0.03f},
+       {{"worn_patches", rubbed_look, 0.15f, 0.2f, 0.0f, {}, rubbed, thin},
+        {"worn_edges", rubbed_look, 0.5f, 0.025f, 0.0f, {}, rubbed, thin},
         {"streaks", "dirt", 0.4f, 0.35f, 0.05f},
-        {"grime", "dirt", 0.75f, 0.08f},
+        {"grime", "dirt", 0.7f, 0.07f, 0.0f, earth, {}, 0.8f},
         {"settled", "dust", 0.45f, 0.12f}}},
       {{"neglected_metal", "Old and rusty, painted metal", "Heavy wear: paint gone from edges and patches, rust, dirt and dust.", true},
        {{"worn_patches", "rust", 0.12f, 0.2f},
         {"worn_edges", "metal", 0.55f, 0.03f, 0.0f, steel},
         {"streaks", "rust", 0.35f, 0.35f, 0.05f},
-        {"grime", "dirt", 0.75f, 0.08f},
+        {"grime", "dirt", 0.7f, 0.07f, 0.0f, earth, {}, 0.8f},
         {"settled", "dust", 0.45f, 0.12f}}},
    };
    return all;
@@ -176,6 +182,7 @@ std::size_t wear::add(SceneObject& object, const WearKind& kind, float shape_siz
       setValue(library, layer.mask, "size", glm::vec3(size));
       setValue(library, layer.mask, "amount", glm::vec3(amount));
       setValue(library, layer.mask, "seed", glm::vec3(seed));
+      layer.amount = layer_recipe.opacity;
       if (layer_recipe.width_share > 0.0f)
       {
          setValue(library, layer.mask, "width", glm::vec3(layer_recipe.width_share * size));

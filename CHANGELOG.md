@@ -25,6 +25,8 @@
   `drop_to_ground` and `scatter_parts` agent tools.
 - Growing Spiral, a modifier for 2D profiles: winds the profile into a coil that grows with each turn, for sea shells,
   snails, horns and fern tips. Turns, growth, climb, pointed start, wall thickness, a rounded lip and a flared opening.
+  Line the inside, in the material part of the Modify panel, gives a hollow coil another material inside, such as pearl
+  (the mask Inside).
 - Material layers have a new Space, Along the surface: any pattern then follows a coil, a ball or a limb.
 - Stripes, a mask for irregular stripes that follow a shape's own surface: flames on a shell, tiger and zebra stripes,
   bands in agate or wood. Count, width, waviness, tapering ends, branching, breaking up and where they begin and end.
@@ -42,6 +44,11 @@
 - Scatter as one field: thousands of copies made by formula (the new Scatter Field modifier) that draw fast and stay
   small in a Shadertoy export. They lie on uneven ground as measured when the field is made. Both ways of scattering can
   keep the copies in a rectangle or circle with a soft edge, and vary the colour of each copy a little.
+- Heaped, a new Blend for added objects: sand, snow or soil rises around the object in a soft slope with an uneven edge,
+  with its height and width in mm. The object keeps its shape and both keep their material. In a heaped group every
+  object gets a heap that suits its size, never higher than a quarter of how far it sticks out, and heaps that meet flow
+  into each other.
+- Insert Hole in the parts library: the hole for a threaded insert, sized to match it.
 - Extrude has a Bevel that cuts both rims at 45 degrees, as on machined parts.
 - Gears that run: "Turned by" in the Modify panel ties a gear to another one, teeth in teeth, or anything to a wheel's
   axle. Distance, module, ratio and tooth position follow by themselves, also after a tooth count changes. Turn the first
@@ -116,6 +123,10 @@
   or sockets, USB-C port, cable gland (M12 to M32), heat sink with fins or pins, and
   cooling fan (40 to 140 mm). Housing, lens, contacts and rotor can be shown as
   objects of their own, and all of them export as clean quads.
+- Building blocks for props: Boards and Staves in wood, every board a little different; Hoop, Strap and Corner Guard in
+  iron with rivets; Chain and Rope, straight or hanging. A hoop with the same radii and length as the staves lies on the barrel.
+  They export as clean quads.
+- Planks, a wood that gives every board of a shape its own grain and tone.
 - Matching holes: clearance, counterbore, countersunk and tapped hole, nut trap,
   slotted hole and keyhole, sized after ISO 273 and DIN 974 so the screws of the
   same size fit. Adding one cuts the selected object.
@@ -150,6 +161,8 @@
   picture before it is called `..._live_preview.png` and is deleted at the end.
 - Pictures with a given frame box (`isoform_cli render --frame`) no longer show a black hole where the model reaches out
   of the box towards the camera.
+- Shadows of thin walls no longer have holes in the live view when the shape is small beside the whole scene, such as a
+  shell on a large sand plane, or seen from close up.
 - Groups with many detailed parts export as a textured game asset again: the
   program that bakes the maps could grow past the graphics driver's size limit
   ("too many instructions"). Scenes with many separate objects reach the same

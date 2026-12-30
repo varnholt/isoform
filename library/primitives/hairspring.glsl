@@ -24,7 +24,8 @@ float sdf(vec3 p)
    float a = mod(-atan(p.y, p.x), full);
    // the coil next to the point, by how far back along the spiral it lies
    float back = (radius - r) / perRadian;
-   float coil = a + full * floor((back - a) / full + 0.5);
+   float innermost = max(floor((sweep - a) / full), 0.0);  // points outside the spring or in its hole have a coil next to them too
+   float coil = a + full * clamp(floor((back - a) / full + 0.5), 0.0, innermost);
    float slope = sqrt(1.0 + perRadian * perRadian / (inner * inner));
    float d = 1e9;
    for (int i = -1; i <= 1; i++)

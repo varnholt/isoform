@@ -75,6 +75,7 @@ struct KeptCode
    std::map<std::string, std::string> transmissions;
    std::map<std::string, std::string> groups;
    std::map<std::string, std::pair<std::string, std::string>> operations;
+   std::map<std::string, std::string> surrounds;
    std::set<std::string> node_types;  //!< library nodes whose functions they call
    bool point_lists = false;
    bool ball_lists = false;

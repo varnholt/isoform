@@ -92,9 +92,26 @@ float ray_precision_limit = 1e30;
 // pixels that many times wider, so it needs no finer hits
 float hit_coarseness = 1.0;
 
+// how many hit tolerances, at a coarseness of 1, a pixel of the picture is wide; the viewport sets it
+float pixel_tolerances = 2.5;
+
 float hitTolerance(float t)
 {
    return max(RAYMARCH_MIN_HIT, RAYMARCH_HIT_FRACTION * hit_coarseness * min(t, ray_precision_limit));
+}
+
+// True when the picture shows more detail here than the stored field holds. A wall thinner than the store's sample spacing
+// can lie between the samples, and then the store has a hole there. That is too small to see when the whole model fills
+// the picture, but not close up, or on a small shape in a large scene.
+bool storeIsCoarse(float hit_tolerance)
+{
+#ifdef BAKED_DISTANCE
+   const float visible_spacing = 2.0;  // in pixels
+   float pixel = pixel_tolerances * hit_tolerance / hit_coarseness;
+   return bakeEnabled() && (bake_limits.y > visible_spacing * pixel);
+#else
+   return false;
+#endif
 }
 
 // where a shadow ray starts: off the surface by more than the stored field may be wrong when it reads only that
@@ -102,7 +119,7 @@ float shadowStart(float hit_tolerance)
 {
    float start = max(0.05, 4.0 * hit_tolerance);
 #ifdef BAKED_DISTANCE
-   if (bakeEnabled())
+   if (bakeEnabled() && !storeIsCoarse(hit_tolerance))
    {
       start = max(start, 2.0 * bake_limits.y);
    }

@@ -102,6 +102,8 @@ add_library(
     electricsmesh.h
     coolingmesh.cpp
     coolingmesh.h
+    propmesh.cpp
+    propmesh.h
     partvalues.h
     metricsizes.cpp
     metricsizes.h

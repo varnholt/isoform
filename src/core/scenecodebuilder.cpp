@@ -91,7 +91,7 @@ EntryNames entryNamesFor(NodeKind kind)
              "copiesBeyond"}
          };
       case NodeKind::Operation:
-         return {"op", {"combine", "weight"}};
+         return {"op", {"surround", "combine", "weight"}};
       case NodeKind::Profile:
          return {"prof", {"sdf2d"}};
       case NodeKind::Material:
@@ -381,6 +381,7 @@ GeneratedScene SceneCodeBuilder::build(const Scene& scene)
       // where the root group and the lights start in P[], so neither is written into the code
       _parameters.insert(_parameters.end(), {0.0f, 0.0f});
    }
+   _has_heaps = holdsHeap(root);
    auto root_call = emitObject(root, CullContext{});
    if (_standard_shapes)
    {
@@ -466,7 +467,8 @@ GeneratedScene SceneCodeBuilder::build(const Scene& scene)
       code += operationCode(kinds) + groupCode(kinds);
    }
    // skipped members measure their distance from the world point, which nested objects only see in local space
-   const std::string remember_point = ((_bounds != nullptr) || (_binding == ParameterBinding::Live)) ? "   world_point = p;\n" : "";
+   const std::string remember_point =
+      ((_bounds != nullptr) || (_binding == ParameterBinding::Live) || _has_heaps) ? "   world_point = p;\n" : "";
    code += "float map(vec3 p)\n{\n" + std::string(costLive() ? cost_count : "") + remember_point + "   return " +
            (root_included ? root_call->at("p") : std::string(empty_distance)) + ";\n}\n\n";
    code += root_included ? surfaceCode(root_call->at("p"), remember_point, kinds)
@@ -588,7 +590,7 @@ std::string SceneCodeBuilder::preludeCode() const
    }
    code += tracking;
 
-   if ((_bounds != nullptr) || (_binding == ParameterBinding::Live))
+   if ((_bounds != nullptr) || (_binding == ParameterBinding::Live) || _has_heaps)
    {
       code +=
          "vec3 world_point;\n\n"
@@ -661,6 +663,10 @@ std::string SceneCodeBuilder::libraryCode() const
    if (std::ranges::any_of(_used_types, [](const auto& used) { return used.second->uses_wear_helpers; }))
    {
       code += embeddedText("shaders/wear.glsl") + "\n";
+   }
+   if (std::ranges::any_of(_used_types, [](const auto& used) { return used.second->has_surround; }))
+   {
+      code += embeddedText("shaders/heapedground.glsl") + "\n";
    }
    for (const auto& [id, type] : _used_types)
    {
@@ -1095,17 +1101,21 @@ std::string SceneCodeBuilder::copiesLoop(
    const auto is_shape = !evaluation.empty();
    const auto original = is_shape ? ("   c = " + evaluation + ";\n") : pickedMember(members, "@P@");
    const auto tracking = (is_shape && !distance_only) ? trackShapeStatement("c") : std::string();
-   const std::string keep_nearer =
-      (is_shape && !distance_only) ? "trackNearer(first, start, d, c, id)" : "trackMember(first, start, d, c, (c < d) ? 1.0 : 0.0, id)";
+   const std::string keep_nearer = (is_shape && !distance_only) ? "trackNearer(first, start, d, c, nearest_id)"
+                                                                : "trackMember(first, start, d, c, (c < d) ? 1.0 : 0.0, nearest_id)";
    const auto unmoved = "   float d = 0.0;\n   {\n   float c = 0.0;\n" + original + "   d = c;\n   }\n";
    body += "   float c = 0.0;\n" + withPoint(original + tracking, levels[0]) + adjustChain(below, "adjust", levels, "c", unmoved);
+   // a heap that lies on the copies needs what the nearest one found, not the last one looked at
+   const std::string start_shortening = _has_heaps ? "   float shortening = 1.0;\n" : "";
+   const std::string reset_shortening = _has_heaps ? "   distance_shortening = 1.0;\n" : "";
+   const std::string keep_shortening = _has_heaps ? "      shortening = distance_shortening;\n" : "";
+   const std::string end_shortening = _has_heaps ? "   distance_shortening = shortening;\n" : "";
    return "   float d = " + entryFunctionName(*copies.type, "copiesBeyond") + "(" + point + copies.arguments +
           ");\n"
           "   int first = surface_slot_count;\n"
-          "   float id = -1.0;\n"
-          "   vec2 tint = copy_tint;\n"
-          "   int copies = " +
-          entryFunctionName(*copies.type, "copyCount") + "(" + point + copies.arguments +
+          "   float nearest_id = -1.0;\n"
+          "   vec2 tint = copy_tint;\n" +
+          start_shortening + "   int copies = " + entryFunctionName(*copies.type, "copyCount") + "(" + point + copies.arguments +
           ");\n"
           "   for (int k = 0; k < copies; k++)\n"
           "   {\n"
@@ -1118,7 +1128,7 @@ std::string SceneCodeBuilder::copiesLoop(
           "   }\n"
           "   copy_tint = tint + place.tint;\n"
           "   int start = surface_slot_count;\n" +
-          body +
+          reset_shortening + body +
           "   c *= place.size;\n"
           "   if (surface_tracking)\n"
           "   {\n"
@@ -1129,11 +1139,12 @@ std::string SceneCodeBuilder::copiesLoop(
           "   if (c < d)\n"
           "   {\n"
           "      d = c;\n"
-          "      id = surface_id;\n"
+          "      nearest_id = surface_id;\n" +
+          keep_shortening +
           "   }\n"
           "   }\n"
-          "   copy_tint = tint;\n"
-          "   surface_id = id;\n";
+          "   copy_tint = tint;\n" +
+          end_shortening + "   surface_id = nearest_id;\n";
 }
 
 std::string SceneCodeBuilder::adjustChain(
@@ -1451,7 +1462,23 @@ std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object
    }
    else
    {
-      unmoved = _tables ? groupLoop("@P@") : groupBody(members, "@P@");
+      const auto up = _has_heaps ? heapUp(world_to_object, world_to_object_code) : std::string();
+      const auto unit = _has_heaps ? scaleFactor(object).value_or("1.0") : std::string();
+      const bool collects_heaps = _collecting_groups.contains(object.id);
+      if (_tables && _has_heaps)
+      {
+         const auto raises_ground = [](const GroupMember& member)
+         { return (member.operation.type != nullptr) && member.operation.type->has_surround; };
+         unmoved = heapedGroupLoop("@P@", up, unit, collects_heaps || std::ranges::any_of(members, raises_ground));
+      }
+      else
+      {
+         unmoved = _tables ? groupLoop("@P@") : groupBody(members, "@P@", up);
+      }
+      if (collects_heaps && !_tables)
+      {
+         _objects_code += heapsFunction(name, members, points, levels[0], up, unit);
+      }
    }
    auto body = withPoint(unmoved + tracking, levels[0]);
    if (is_shape && costLive())
@@ -1541,6 +1568,7 @@ void SceneCodeBuilder::addKeptCode()
    add(_definitions[Template::Transmission], _kept->transmissions);
    add(_group_templates, _kept->groups);
    add(_operations, _kept->operations);
+   add(_surrounds, _kept->surrounds);
    for (const auto& id : _kept->node_types)
    {
       if (const auto* type = _library.find(id))
@@ -1580,6 +1608,7 @@ KeptCode SceneCodeBuilder::keptCode() const
    copy(kept.transmissions, _definitions[Template::Transmission]);
    copy(kept.groups, _group_templates);
    kept.operations = _operations;
+   kept.surrounds = _surrounds;
    for (const auto& [id, type] : _used_types)
    {
       kept.node_types.insert(id);
