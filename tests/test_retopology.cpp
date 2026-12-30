@@ -790,3 +790,102 @@ TEST_CASE(quadRemeshGivesClosedEvenQuads)
    CHECK(slivers * 100 <= triangles.triangleCount());
    CHECK(wrapsBore(*mesh, 0.f, 0.6f));
 }
+
+namespace
+{
+float strapSmooth(float edge0, float edge1, float x)
+{
+   const float t = std::clamp((x - edge0) / (edge1 - edge0), 0.0f, 1.0f);
+   return t * t * (3.0f - 2.0f * t);
+}
+
+// The watch strap of examples/wristwatch.isoform in its own frame, after library/primitives/watch_strap.glsl
+// (without the seam threads): an upright loop with the case opening at the top and a flat cap on each end.
+float strapDistance(glm::vec3 p)
+{
+   constexpr float width = 200, narrow = 160, reach = 275, drop = 235, thickness = 20;
+   const glm::vec2 q(p.y, p.z + drop);
+   const glm::vec2 axes(reach, drop);
+   const float k = glm::length(q / axes);
+   const float middle = k * (k - 1.0f) / std::max(glm::length(q / (axes * axes)), 1e-4f);
+   const float up = std::clamp(q.y / drop, -1.0f, 1.0f);
+   const float x = std::abs(p.x);
+   const float half_width = 0.5f * glm::mix(narrow, width, strapSmooth(-0.8f, 0.7f, up));
+   const float rim = std::clamp((half_width - x) / (0.34f * half_width), 0.0f, 1.0f);
+   const float pad = thickness * glm::mix(0.62f, 0.8f + 0.45f * strapSmooth(-0.2f, 0.8f, up), strapSmooth(0.15f, 1.0f, rim));
+   const glm::vec2 w = glm::vec2(x - half_width, std::abs(middle - 0.5f * (pad - thickness * 0.62f)) - 0.5f * pad) + 0.16f * thickness;
+   float d = std::min(std::max(w.x, w.y), 0.0f) + glm::length(glm::max(w, glm::vec2(0.0f))) - 0.16f * thickness;
+   const float opening = std::min(0.7f * (0.68f * reach - glm::length(glm::vec2(p.x, p.y))), q.y);
+   d = std::max(d, opening);
+   const float flat_top = q.y - 0.77f * drop;
+   const float soft = 0.4f * thickness;
+   const float h = std::max(soft - std::abs(d - flat_top), 0.0f) / soft;
+   d = std::max(d, flat_top) + 0.25f * h * h * soft;
+   return 0.65f * d;
+}
+
+// Corners where the hard edges leaving them turn sharply: a zigzag notch in a rim that should run straight.
+size_t sharpCreaseTurns(const Mesh& mesh, float crease_degrees, float turn_degrees)
+{
+   std::map<std::pair<uint32_t, uint32_t>, std::vector<glm::vec3>> normals;
+   for (size_t t = 0; t < mesh.triangleCount(); ++t)
+   {
+      const auto* v = mesh.indices.data() + 3 * t;
+      const auto& p = mesh.positions;
+      const glm::vec3 n = glm::normalize(glm::cross(p[v[1]] - p[v[0]], p[v[2]] - p[v[0]]));
+      for (int i = 0; i < 3; ++i)
+      {
+         normals[std::minmax(v[i], v[(i + 1) % 3])].push_back(n);
+      }
+   }
+   std::map<uint32_t, std::vector<uint32_t>> hard;
+   for (const auto& [edge, faces] : normals)
+   {
+      if ((faces.size() == 2) && (glm::dot(faces[0], faces[1]) < std::cos(glm::radians(crease_degrees))))
+      {
+         hard[edge.first].push_back(edge.second);
+         hard[edge.second].push_back(edge.first);
+      }
+   }
+   size_t turns = 0;
+   for (const auto& [corner, ends] : hard)
+   {
+      if (ends.size() != 2)
+      {
+         continue;
+      }
+      const glm::vec3 a = glm::normalize(mesh.positions[ends[0]] - mesh.positions[corner]);
+      const glm::vec3 b = glm::normalize(mesh.positions[ends[1]] - mesh.positions[corner]);
+      const float angle = glm::degrees(std::acos(std::clamp(glm::dot(a, b), -1.0f, 1.0f)));
+      turns += (180.0f - angle > turn_degrees) ? 1 : 0;
+   }
+   return turns;
+}
+}  // namespace
+
+TEST_CASE(quadRemeshKeepsStrapEdgesStraight)
+{
+   DistanceGrid grid;
+   grid.cell_size = 4.0f;
+   grid.origin = glm::vec3(-130.0f, -320.0f, -520.0f);
+   grid.size = glm::ivec3(66, 161, 146);
+   for (int z = 0; z < grid.size.z; ++z)
+   {
+      for (int y = 0; y < grid.size.y; ++y)
+      {
+         for (int x = 0; x < grid.size.x; ++x)
+         {
+            grid.values.push_back(strapDistance(grid.origin + grid.cell_size * glm::vec3(x, y, z)));
+         }
+      }
+   }
+   const auto source = contourField(grid, strapDistance);
+   const auto mesh = quadRemesh(source, grid, {3000, 40.f, 2});
+   CHECK(mesh.has_value());
+   if (!mesh)
+   {
+      return;
+   }
+   const auto turns = sharpCreaseTurns(mesh->triangulate(), 40.f, 30.f);
+   CHECK(turns == 0);
+}
