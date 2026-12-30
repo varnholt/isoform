@@ -19,7 +19,7 @@
 //   isoform_cli export-asset <scene> --part <id> --out <file.glb|file.obj> [retopology options] [--texture-size 1024]
 //   isoform_cli nodes [--json]
 //   isoform_cli plugins [--plugins <folder>] [--json]
-//   isoform_cli validate <scene> [--json]
+//   isoform_cli validate <scene|node.glsl> [--json]
 //   isoform_cli key <scene> --out <scene> [--part <id> --target <value> --key <time>:<value> ...] [animation options]
 //   isoform_cli drive <scene> --part <id> --by <id> [--as mesh|axle] [--angle <deg>] [--offset <mm>] [--flip] [--out <scene>]
 //   isoform_cli shadertoy <scene> --out <file.glsl> [camera options]
@@ -35,6 +35,7 @@
 #include "cli/repeatcommand.h"
 #include "cli/shadowboxcommand.h"
 #include "core/colortext.h"
+#include "core/filepaths.h"
 #include "core/nodelibrary.h"
 #include "core/scenehistory.h"
 
@@ -193,6 +194,12 @@ int main(int argc, char** argv)
       std::fprintf(stderr, "library: %s\n", message.c_str());
    }
 
+   // the editor's user nodes, so a scene made with them opens here too
+   for (const auto& message : library.loadFolder(programFolder() / "nodes"))
+   {
+      std::fprintf(stderr, "nodes: %s\n", message.c_str());
+   }
+
    if (arguments->command == "revolve-obj" || arguments->command == "profile-obj" || arguments->command == "sdf-obj")
    {
       return runPartsObj(*arguments, library);
@@ -203,6 +210,10 @@ int main(int argc, char** argv)
    }
    if (arguments->command == "validate")
    {
+      if (arguments->scene.ends_with(".glsl"))
+      {
+         return runValidateNode(*arguments, library);
+      }
       return runValidate(*arguments, library);
    }
    if (arguments->command == "render")

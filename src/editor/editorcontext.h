@@ -6,6 +6,7 @@
 #include <functional>
 #include <glm/vec3.hpp>
 #include <map>
+#include <optional>
 #include <string>
 
 #include "core/nodelibrary.h"
@@ -30,6 +31,7 @@ constexpr const char* scene = ICON_FA_LIST "  Scene###scene";
 constexpr const char* modify = ICON_FA_SLIDERS "  Modify###modify";
 constexpr const char* camera_guides = ICON_FA_CAMERA "  Camera guides###camera_guides";
 constexpr const char* viewport = ICON_FA_CUBE "  Viewport###viewport";
+constexpr const char* creator = ICON_FA_WAND_MAGIC_SPARKLES "  Creator###creator";
 }  // namespace panel_names
 
 /// \brief the transform tool, as in 3ds Max: Q select, W move, E rotate, R scale.
@@ -58,6 +60,9 @@ struct EditorContext
    BooleanMode create_mode = BooleanMode::Union;
    std::map<std::string, float> create_values;  //!< parameter values the next created part gets, e.g. the size searched for
    bool show_retopology = false;
+   bool show_creator = false;
+   bool focus_creator = false;               //!< opens the Creator and brings it to the front
+   std::optional<NodeKind> creator_request;  //!< opens the Creator for a shape (Primitive) or a material
    WireOverlay wire;
    bool show_references = false;
    profileplane::Plane profile_plane = profileplane::Plane::XY;  //!< the plane new 2D profiles are drawn on

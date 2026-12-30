@@ -53,6 +53,9 @@
   into each other.
   Limit to Area keeps the ones after it to a part of the shape, with a soft edge and in patches if wanted.
   Even sizes packs the pits of Weathered Pits like a honeycomb.
+- The Creator: make your own shapes and materials inside the editor, with a form, a code field with suggestions and
+  errors at their lines, and a picture you can turn. `isoform_cli validate` checks node files too, and the command line
+  tool reads the `nodes` folder next to it.
 - Insert Hole in the parts library: the hole for a threaded insert, sized to match it.
 - Extrude has a Bevel that cuts both rims at 45 degrees, as on machined parts.
 - Gears that run: "Turned by" in the Modify panel ties a gear to another one, teeth in teeth, or anything to a wheel's

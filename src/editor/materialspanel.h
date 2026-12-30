@@ -31,6 +31,7 @@ private:
 
    MaterialPreview _preview;
    bool _initialized = false;
+   int _library_revision = -1;
    std::string _library_key;       //!< material ids the previews were rendered for; a change renders them again
    std::set<std::string> _failed;  //!< materials whose ball did not render, so they are not retried every frame
 };

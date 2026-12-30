@@ -17,6 +17,7 @@ add_executable(
     exportcommand.cpp
     keycommand.cpp
     main.cpp
+    nodecheckcommand.cpp
     nodelisting.cpp
     nodelisting.h
     objcommand.cpp

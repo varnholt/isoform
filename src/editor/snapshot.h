@@ -3,6 +3,7 @@
 
 #include <chrono>
 #include <filesystem>
+#include <map>
 #include <string>
 #include <vector>
 #include "gpu/frametimings.h"
@@ -16,7 +17,7 @@
 ///   ISOFORM_FORCE_SHADER_WORKER=1      exercises shared-context compilation without native parallel compile
 ///   ISOFORM_SNAPSHOT_COMMANDS=<names>  comma-separated commands run first: stl, shadertoy, shortcuts,
 ///                                      top, front, left, perspective, zoom, rotate, scale, maximize,
-///                                      draft, matcap, cost, checker, print_checks, guides
+///                                      draft, matcap, cost, checker, print_checks, guides, creator
 ///   ISOFORM_SNAPSHOT_SCENE=<file>      opens this scene first
 ///   ISOFORM_SNAPSHOT_FRAMES=<count>    frames to draw before saving, e.g. more for a big scene's shader build
 ///   ISOFORM_SNAPSHOT_SELECT=<id>       selects an object first
@@ -28,7 +29,7 @@
 ///   ISOFORM_SNAPSHOT_INPUT=<f,x,y,b;...> raw mouse from frame f on: x, y in window pixels, buttons left=1,
 ///                                      middle=4, 8 holds Alt (Alt+middle orbits), 16 holds Ctrl; an optional fifth
 ///                                      number turns the wheel once in frame f
-///   ISOFORM_SNAPSHOT_TEXT=<f>:<text>   types this text in frame f, into the field clicked before
+///   ISOFORM_SNAPSHOT_TEXT=<f>:<text>   types this text in frame f, into the field clicked before; one per line
 ///   ISOFORM_SNAPSHOT_FRAME_TIMES=<file> writes how long each frame took, in ms, one per line; the first one
 ///                                      includes opening the scene. The .stages.csv sidecar records CPU time in ms
 ///                                      for native builds, draws, bounds, swaps and picks per frame.
@@ -99,8 +100,7 @@ private:
       float wheel;
    };
    std::vector<Input> _input;
-   int _text_frame = -1;
-   std::string _text;
+   std::map<int, std::string> _typed;  //!< by frame
    int _frames = 0;
    std::filesystem::path _frame_times_path;
    std::vector<float> _frame_times_ms;

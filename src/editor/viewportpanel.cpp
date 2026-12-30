@@ -359,12 +359,12 @@ GeneratedScene ViewportPanel::withCostCounters(GeneratedScene scene) const
 
 bool ViewportPanel::isBuildingShader() const
 {
-   return _renderer.sceneBuildProgress().building;
+   return _visible && _renderer.sceneBuildProgress().building;
 }
 
 bool ViewportPanel::isRefining() const
 {
-   return _renderer.isRefining();
+   return _visible && _renderer.isRefining();
 }
 
 void ViewportPanel::draw(EditorContext& context, bool maximized)
@@ -376,9 +376,9 @@ void ViewportPanel::draw(EditorContext& context, bool maximized)
    {
       flags |= ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings;
    }
-   const bool visible = ImGui::Begin(maximized ? "##viewport_maximized" : panel_names::viewport, nullptr, flags);
+   _visible = ImGui::Begin(maximized ? "##viewport_maximized" : panel_names::viewport, nullptr, flags);
    ImGui::PopStyleVar();
-   if (visible)
+   if (_visible)
    {
       const int count = context.settings.view_count;
       if (_active >= count)

@@ -8,6 +8,7 @@
 #include "core/nodelibrary.h"
 #include "editor/commands.h"
 #include "editor/createpanel.h"
+#include "editor/creatorpanel.h"
 #include "editor/document.h"
 #include "editor/editorcontext.h"
 #include "editor/editorextensions.h"
@@ -101,6 +102,9 @@ private:
    /// \brief brings every gear train back in mesh after an edit; does nothing while the scene stays as it is.
    void settleGears();
    void drawExtensionPanels();
+   void drawCreator();
+   void addSavedNode(NodeType node);
+   void drawUnsavedCreatorPrompt();
    void saveAppearanceIfChanged();
    void handleToolShortcuts();
    void buildDefaultLayout(unsigned int dockspace_id);
@@ -137,6 +141,8 @@ private:
    CreatePanel _create_panel;
    LibraryPanel _library_panel;
    MaterialsPanel _materials_panel;
+   CreatorPanel _creator;
+   bool _ask_about_creator = false;  //!< quitting would drop what the Creator has not saved
    OutlinerPanel _outliner;
    ModifyPanel _modify_panel{_materials_panel};
    ViewportPanel _viewport;

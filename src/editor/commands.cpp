@@ -49,6 +49,7 @@ const std::vector<CommandInfo>& allCommands()
       {Command::ExportShadertoy, "Shadertoy...", ICON_FA_CODE, "Ctrl+E"},
       {Command::ExportStl, "STL for 3D printing...", ICON_FA_PRINT, "Ctrl+Shift+E"},
       {Command::PrintLayout, "Prepare print plates...", ICON_FA_BOXES_STACKED, ""},
+      {Command::ShowCreator, "Creator: your own shapes and materials...", ICON_FA_WAND_MAGIC_SPARKLES, ""},
       {Command::ShowLog, "Log", ICON_FA_LIST, ""},
       {Command::ShowShortcuts, "Keyboard shortcuts", ICON_FA_KEYBOARD, "F1"},
       {Command::ResetLayout, "Reset layout", ICON_FA_WINDOW_RESTORE, ""},
