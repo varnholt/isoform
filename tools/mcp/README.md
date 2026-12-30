@@ -26,7 +26,7 @@ Tools:
 - `set_keys` - animates a scene: keys on a part's position, rotation, scale, a shape, boolean or modifier parameter,
   or a Skeleton ball's pose, plus the animation's length and looping. `render_scene` takes a `time` to show a moment, and `turntable` draws one turn around the model; `yaw` and `pitch` move the three-quarter camera, and `frame` keeps one camera for every moment of an animation.
 - `set_sky` - gives a scene a sky with a sun that lights it, for outdoor pictures: sun direction and height,
-  brightness, haze and clouds.
+  brightness, haze, clouds (heaped or in long bands, and a bank low over the horizon) and how blue it is.
 - `export_shadertoy` - writes the scene as a Shadertoy image tab; an animated scene plays its keys with `iTime`.
 - `render_scene` with `cost` draws the render cost heat map and lists each part's share of the graphics card's time.
 - `render_scene` with `checker` draws the surface checker: how patterns and textures lie on each shape.

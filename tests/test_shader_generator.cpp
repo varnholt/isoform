@@ -180,13 +180,15 @@ TEST_CASE(skyIsOnlyInTheCodeWhileItIsOnAndItsValuesStayLive)
    scene.picture.sky.brightness = 1.25f;
    const auto noon = generateSceneCode(scene, library, ParameterBinding::Live);
    CHECK(contains(noon.code, "SCENE_HAS_SKY") && bracketsBalanced(noon.code));
-   // the shader finds the sky's nine values right behind the lights, of which the sun is the only one here
+   // the shader finds the sky's fifteen values right behind the lights, of which the sun is the only one here
    const auto first = static_cast<std::size_t>(noon.parameters.at(1)) + 16;
-   CHECK((noon.parameters.size() == first + 9) && (noon.parameters.at(first + 6) == 1.25f));
+   CHECK((noon.parameters.size() == first + 15) && (noon.parameters.at(first + 6) == 1.25f));
    dumpForValidation("sky_live.frag", noon.code + "\n" + embeddedText("shaders/shading.glsl"));
    const auto baked = generateSceneCode(scene, library, ParameterBinding::Baked);
    dumpForValidation("sky_baked.frag", baked.code + "\n" + embeddedText("shaders/shading.glsl"));
    dumpForValidation("sky_shadertoy.glsl", exportShadertoy(scene, library, ShadertoyOptions{}));
+   scene.picture.sky.horizon_clouds = 0.5f;
+   dumpForValidation("sky_horizon_clouds_shadertoy.glsl", exportShadertoy(scene, library, ShadertoyOptions{}));
    scene.picture.sky.sun_height_degrees = 5.0f;
    const auto evening = generateSceneCode(scene, library, ParameterBinding::Live);
    CHECK((evening.code == noon.code) && (evening.parameters != noon.parameters));

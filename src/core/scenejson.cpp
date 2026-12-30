@@ -239,7 +239,13 @@ json pictureToJson(const PictureLook& look)
          {"sun_height", look.sky.sun_height_degrees},
          {"brightness", look.sky.brightness},
          {"haze", look.sky.haze},
-         {"clouds", look.sky.clouds}
+         {"clouds", look.sky.clouds},
+         {"cloud_variation", look.sky.cloud_variation},
+         {"cloud_direction", look.sky.cloud_direction_degrees},
+         {"cloud_stretch", look.sky.cloud_stretch},
+         {"horizon_clouds", look.sky.horizon_clouds},
+         {"blue", look.sky.blue},
+         {"horizon_blue", look.sky.horizon_blue}
       };
    }
    return result;
@@ -270,6 +276,12 @@ PictureLook pictureFromJson(const json& value)
       look.sky.brightness = found->value("brightness", look.sky.brightness);
       look.sky.haze = found->value("haze", look.sky.haze);
       look.sky.clouds = found->value("clouds", look.sky.clouds);
+      look.sky.cloud_variation = found->value("cloud_variation", look.sky.cloud_variation);
+      look.sky.cloud_direction_degrees = found->value("cloud_direction", look.sky.cloud_direction_degrees);
+      look.sky.cloud_stretch = found->value("cloud_stretch", look.sky.cloud_stretch);
+      look.sky.horizon_clouds = found->value("horizon_clouds", look.sky.horizon_clouds);
+      look.sky.blue = found->value("blue", look.sky.blue);
+      look.sky.horizon_blue = found->value("horizon_blue", look.sky.horizon_blue);
       sky::clamp(look.sky);
    }
    return look;

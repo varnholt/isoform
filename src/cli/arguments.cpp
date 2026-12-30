@@ -21,6 +21,7 @@
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 
 namespace
@@ -153,10 +154,15 @@ const char* const usage_text = R"(usage:
     angles in degrees), light.softness, pose.<ball> (a Skeleton ball's rotation, which turns the balls hanging from it). A value is one number or x,y,z, e.g. --key 0:0,0,0 --key 2:0,0,40; a colour may be --key 1:#ff8800. --clear removes
     the part's keys first (only the target's when one is given).
   isoform_cli sky <scene> [--out <scene>] [--sky on|off] [--sun turn,height] [--sky-brightness <n>] [--sky-haze <0..1>]
-      [--clouds <0..1>] [--json]
+      [--clouds <0..1>] [--cloud-variation <0..20>] [--cloud-direction <deg>] [--cloud-stretch <0..1>]
+      [--horizon-clouds <0..1>] [--sky-blue <0..1>] [--horizon-blue <0..1>] [--json]
     Gives the scene a sky with a sun that lights it, in the live view and in path traced pictures, or changes the one it
     has. turn is where the sun stands (0 towards +X, 90 towards +Y), height is above the horizon, both in degrees: 5 is a
-    sunset, 60 noon. Without --out it changes the scene file. render takes the same options for one picture.
+    sunset, 60 noon. Every cloud variation gives other clouds. Stretch 0 is heaped clouds, 1 long flat bands, which run in
+    the cloud direction (0 along X, 90 along Y); the direction turns all clouds. Horizon clouds are a bank low over the
+    horizon, apart from the clouds above. Sky blue makes the blue deeper; horizon blue keeps the sky blue down to the
+    horizon, where it is pale otherwise. Without --out it changes the scene file. render takes the same options for one
+    picture.
   isoform_cli undo <scene> [--steps 1] [--list] [--json]
     Takes back the last change (or the last --steps changes) a command made to the scene file. Every command that
     overwrites a scene first keeps the old file in the .isoform-history folder next to it (the last 10 versions); undo
@@ -190,9 +196,27 @@ pictures of a scene with such a camera are taken through it. The next options re
 --gl 41 (any command) renders with OpenGL 4.1 core, as on macOS, to check the portable shader path.
 )";
 
+std::optional<float>* SkyRequest::number(std::string_view option)
+{
+   const std::pair<std::string_view, std::optional<float>*> options[] = {
+      {"--sky-brightness", &brightness},
+      {"--sky-haze", &haze},
+      {"--clouds", &clouds},
+      {"--cloud-variation", &cloud_variation},
+      {"--cloud-direction", &cloud_direction},
+      {"--cloud-stretch", &cloud_stretch},
+      {"--horizon-clouds", &horizon_clouds},
+      {"--sky-blue", &blue},
+      {"--horizon-blue", &horizon_blue}
+   };
+   const auto* const found = std::ranges::find(options, option, [](const auto& entry) { return entry.first; });
+   return (found != std::end(options)) ? found->second : nullptr;
+}
+
 void SkyRequest::applyTo(Sky& sky) const
 {
-   const bool changed = !sun.empty() || brightness || haze || clouds;
+   const bool changed = !sun.empty() || brightness || haze || clouds || cloud_variation || cloud_direction || cloud_stretch ||
+                        horizon_clouds || blue || horizon_blue;
    sky.enabled = enabled.value_or(sky.enabled || changed);
    if (!sun.empty())
    {
@@ -202,6 +226,12 @@ void SkyRequest::applyTo(Sky& sky) const
    sky.brightness = brightness.value_or(sky.brightness);
    sky.haze = haze.value_or(sky.haze);
    sky.clouds = clouds.value_or(sky.clouds);
+   sky.cloud_variation = cloud_variation.value_or(sky.cloud_variation);
+   sky.cloud_direction_degrees = cloud_direction.value_or(sky.cloud_direction_degrees);
+   sky.cloud_stretch = cloud_stretch.value_or(sky.cloud_stretch);
+   sky.horizon_clouds = horizon_clouds.value_or(sky.horizon_clouds);
+   sky.blue = blue.value_or(sky.blue);
+   sky.horizon_blue = horizon_blue.value_or(sky.horizon_blue);
    sky::clamp(sky);
 }
 
@@ -736,16 +766,14 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
          }
          arguments.sky.sun = *numbers;
       }
-      else if (sky_options && has_value && ((argument == "--sky-brightness") || (argument == "--sky-haze") || (argument == "--clouds")))
+      else if (sky_options && has_value && (arguments.sky.number(argument) != nullptr))
       {
          const auto numbers = numberList(argv[++i]);
          if (!numbers || (numbers->size() != 1))
          {
             return std::nullopt;
          }
-         auto& target =
-            (argument == "--clouds") ? arguments.sky.clouds : ((argument == "--sky-haze") ? arguments.sky.haze : arguments.sky.brightness);
-         target = numbers->front();
+         *arguments.sky.number(argument) = numbers->front();
       }
       else if ((argument == "--shutter") && has_value)
       {

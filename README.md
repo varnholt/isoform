@@ -75,6 +75,13 @@ glints on water and metal. From the command line:
 
     isoform_cli sky scene.isoform --sun 225,30 --clouds 0.4
 
+Cloud variation gives other clouds, cloud stretch goes from heaped ones to long flat bands, cloud direction turns them, and
+horizon clouds adds a bank low over the horizon. Blue deepens the sky, horizon blue keeps it blue down to the horizon. A
+summer day with heaped clouds, and an evening:
+
+    isoform_cli sky scene.isoform --sun 200,50 --clouds 0.2 --horizon-clouds 0.7 --sky-blue 0.4 --horizon-blue 0.5
+    isoform_cli sky scene.isoform --sun 140,7 --clouds 0.4 --cloud-stretch 0.6 --horizon-clouds 1 --cloud-variation 2
+
 `--turntable 60` draws one turn around the model in 60 pictures, ready for ffmpeg.
 
 ## The editor
