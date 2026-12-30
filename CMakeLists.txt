@@ -56,9 +56,8 @@ FetchContent_Declare(
     SOURCE_SUBDIR no_cmake_project)
 
 # Editor fonts are kept in the repository (external/), so a build does not depend on their download
-# hosts: Inter (SIL OFL 1.1) for text, JetBrains Mono (SIL OFL 1.1) for code,
-# Font Awesome 6 Free Solid (SIL OFL 1.1) for icons and IconFontCppHeaders (zlib) for the icon code
-# point names.
+# hosts: Inter (SIL OFL 1.1) for text, JetBrains Mono (SIL OFL 1.1) for code, Font Awesome 6 Free
+# Solid (SIL OFL 1.1) for icons and IconFontCppHeaders (zlib) for the icon code point names.
 set(INTER_FONT_DIR ${PROJECT_SOURCE_DIR}/external/inter)
 set(CODE_FONT_DIR ${PROJECT_SOURCE_DIR}/external/jetbrains-mono)
 set(ICON_FONT_DIR ${PROJECT_SOURCE_DIR}/external/font-awesome)
@@ -103,7 +102,14 @@ if(EMSCRIPTEN)
     target_link_options(OpenGL::GL INTERFACE -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2
                         -sGL_ENABLE_GET_PROC_ADDRESS=1)
 else()
-    FetchContent_MakeAvailable(stb nlohmann_json glm glfw imgui imguizmo texteditor)
+    FetchContent_MakeAvailable(
+        stb
+        nlohmann_json
+        glm
+        glfw
+        imgui
+        imguizmo
+        texteditor)
     find_package(OpenGL REQUIRED)
 endif()
 

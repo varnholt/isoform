@@ -18,10 +18,12 @@ embed_font(${INTER_FONT_DIR}/Inter-SemiBold.ttf interSemiBoldFont)
 embed_font(${CODE_FONT_DIR}/JetBrainsMono-Regular.ttf codeFontFile)
 embed_font(${ICON_FONT_DIR}/fa-solid-900.ttf iconSolidFont)
 
-# The code editor is written for ImGui 1.92 and later. This makes a copy that works with the version used here: it has no
-# font scale of its own (sizes follow the font, 15 pixels at 100 %) and tells the system less about where text is typed.
+# The code editor is written for ImGui 1.92 and later. This makes a copy that works with the version
+# used here: it has no font scale of its own (sizes follow the font, 15 pixels at 100 %) and tells
+# the system less about where text is typed.
 file(READ ${texteditor_SOURCE_DIR}/TextEditor.cpp TEXT_EDITOR_CODE)
-string(REPLACE "style.FontScaleDpi" "ImGui::GetFontSize() / 15.0f" TEXT_EDITOR_CODE "${TEXT_EDITOR_CODE}")
+string(REPLACE "style.FontScaleDpi" "ImGui::GetFontSize() / 15.0f" TEXT_EDITOR_CODE
+               "${TEXT_EDITOR_CODE}")
 string(REPLACE "ImGui::GetStyle().FontScaleDpi" "ImGui::GetFontSize() / 15.0f" TEXT_EDITOR_CODE
                "${TEXT_EDITOR_CODE}")
 string(REPLACE "context->PlatformImeData.WantTextInput = true;" "" TEXT_EDITOR_CODE
