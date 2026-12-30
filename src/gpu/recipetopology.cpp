@@ -2,9 +2,15 @@
 #include <cstdlib>
 #include "gpu/recipetopology.h"
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <iomanip>
+#include <limits>
 #include <list>
+#include <string>
 #include <set>
 #include <map>
 #include "core/deformmesh.h"
@@ -240,6 +246,112 @@ PolygonMesh finerNear(const PolygonMesh& mesh, const PolygonMesh& other)
       }
    );
 }
+
+/// \brief with RECIPE_DUMP=<dir> set, writes the operands of a join that failed into their own folder, so the case
+/// can be replayed in a test: the piece (faces and corners as text), its distance field sampled on a grid, and the
+/// join parameters in case.txt. Nothing is written without the variable.
+class CaseDump
+{
+public:
+   static void write(const std::string& name, const Solid& built, const Solid& part, const std::string& join_text, const PolygonMesh& finer,
+                     const PolygonMesh& rows, const SolidField& part_field)
+   {
+      const char* root = std::getenv("RECIPE_DUMP");
+      if (!root || !*root)
+      {
+         return;
+      }
+      static int count = 0;
+      std::string safe;
+      for (const char c : name)
+      {
+         safe += std::isalnum(static_cast<unsigned char>(c)) ? c : '_';
+      }
+      const std::filesystem::path dir = std::filesystem::path(root) / (std::to_string(++count) + "_" + safe);
+      std::filesystem::create_directories(dir);
+      std::ofstream(dir / "case.txt") << join_text << "\n";
+      writePiece(dir / "built_mesh.txt", built.mesh);
+      const auto region = bounds(part.mesh);  // the cut only looks near the cutter, so the field is sampled finely there
+      writeField(dir / "built_field.txt", built.field, region.min - glm::vec3(3.f), region.max + glm::vec3(3.f));
+      writePiece(dir / "part_mesh.txt", part.mesh);
+      writeField(dir / "part_field.txt", part_field, region.min - glm::vec3(3.f), region.max + glm::vec3(3.f));
+      writePiece(dir / "finer_mesh.txt", finer);
+      writePiece(dir / "rows_mesh.txt", rows);
+   }
+
+private:
+   static void writePiece(const std::filesystem::path& file, const PolygonMesh& mesh)
+   {
+      std::ofstream out(file);
+      out << "positions " << mesh.positions.size() << "\n";
+      for (const auto& p : mesh.positions)
+      {
+         out << std::setprecision(9) << p.x << " " << p.y << " " << p.z << "\n";
+      }
+      out << "faces " << mesh.faces.size() << "\n";
+      for (const auto& face : mesh.faces)
+      {
+         out << face.cornerCount();
+         for (int k = 0; k < face.cornerCount(); ++k)
+         {
+            out << " " << face.corners[k];
+         }
+         out << "\n";
+      }
+   }
+
+   /// \brief the field sampled on a grid around the piece, fine enough for its grids and at most about 8 million
+   /// samples. The grid is written as: size, origin, cell size, then one value per sample (x fastest).
+   static void writeField(const std::filesystem::path& file, const SolidField& field, glm::vec3 low, glm::vec3 high)
+   {
+      float cell = 0.125f;
+      for (const auto* grid : field.grids())
+      {
+         cell = std::min(cell, grid->cell_size);
+      }
+      const auto samples = [&](float c)
+      {
+         const glm::vec3 n = glm::ceil((high - low) / c);
+         return n.x * n.y * n.z;
+      };
+      while (samples(cell) > 8e6f)
+      {
+         cell *= 1.25f;
+      }
+      const glm::ivec3 size = glm::ivec3(glm::ceil((high - low) / cell)) + 1;
+      std::ofstream out(file);
+      out << "size " << size.x << " " << size.y << " " << size.z << "\n";
+      out << std::setprecision(9) << "origin " << low.x << " " << low.y << " " << low.z << "\n";
+      out << "cell " << cell << "\n";
+      for (int z = 0; z < size.z; ++z)
+      {
+         for (int y = 0; y < size.y; ++y)
+         {
+            for (int x = 0; x < size.x; ++x)
+            {
+               const auto sample = field.at(low + cell * glm::vec3(x, y, z));
+               out << (sample ? sample->value : 1e6f) << "\n";
+            }
+         }
+      }
+   }
+
+   struct Box
+   {
+      glm::vec3 min{std::numeric_limits<float>::max()}, max{std::numeric_limits<float>::lowest()};
+   };
+
+   static Box bounds(const PolygonMesh& mesh)
+   {
+      Box box;
+      for (const auto& p : mesh.positions)
+      {
+         box.min = glm::min(box.min, p);
+         box.max = glm::max(box.max, p);
+      }
+      return box;
+   }
+};
 
 class Recipe
 {
@@ -559,12 +671,13 @@ private:
       };
       const auto started = std::chrono::steady_clock::now();
       auto joined = weld(built.mesh, part.mesh);
+      PolygonMesh finer, rows;
       if (!joined)
       {
          // A part smaller than the faces it meets (a speaker hole in a big flat face) needs corners round it, and
          // a part whose faces are long (a tall cylinder) needs rows of about a quad to find where it crosses.
-         auto finer = finerNear(built.mesh, part.mesh);
-         auto rows = refineToEdgeLength(part.mesh, 4.f / 3.f * _quad);
+         finer = finerNear(built.mesh, part.mesh);
+         rows = refineToEdgeLength(part.mesh, 4.f / 3.f * _quad);
          if ((finer.faces.size() != built.mesh.faces.size()) || (rows.faces.size() != part.mesh.faces.size()))
          {
             joined = weld(finer, rows);
@@ -585,6 +698,11 @@ private:
       }
       else if (!cut || !apart(built, part))  // a cut that misses changes nothing
       {
+         const std::string join_text = "object " + object.name + "\nblend " + type->blend + " radius " + std::to_string(blending->second) + " made_sharp " +
+                                       std::to_string(small ? 1 : 0) + "\nquad " + std::to_string(_quad) + "\njoin " +
+                                       std::string(join == Join::Unite ? "unite" : "intersect") + "\ncut " + std::to_string(cut ? 1 : 0) +
+                                       "\nrefined_pair_present " + std::to_string(finer.faces.empty() ? 0 : 1);
+         CaseDump::write(object.name, built, part, join_text, finer, rows, part.field);
          const std::string what = cut ? "cut" : (join == Join::Unite) ? "union join" : "intersection";
          why = (blend != Blend::Sharp) ? "blend: " + object.name + ": " + type->blend + " " + what + " of radius " +
                                              std::to_string(radius) + " does not close"
