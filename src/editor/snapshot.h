@@ -20,6 +20,7 @@
 ///                                      draft, matcap, cost, checker, print_checks, guides, creator
 ///   ISOFORM_SNAPSHOT_SCENE=<file>      opens this scene first
 ///   ISOFORM_SNAPSHOT_FRAMES=<count>    frames to draw before saving, e.g. more for a big scene's shader build
+///   ISOFORM_SNAPSHOT_CAMERA=1          looks through the camera stored in that scene
 ///   ISOFORM_SNAPSHOT_SELECT=<id>       selects an object first
 ///   ISOFORM_SNAPSHOT_TOOL=<tool>[:<node>] starts a viewport tool, e.g. create:box or measure
 ///   ISOFORM_SNAPSHOT_MOUSE=<x,y,down;...> mouse steps for that tool, one per frame; x and y are fractions of
@@ -51,6 +52,9 @@ public:
 
    /// \brief returns the object id to select, or -1.
    int selection() const;
+
+   /// \brief returns true when the scene is to be seen through its stored camera.
+   bool usesStoredCamera() const;
 
    /// \brief returns the viewport tool to start, empty for none.
    const std::string& tool() const;
@@ -87,6 +91,7 @@ private:
    std::vector<Command> _commands;
    bool _retopology = false;
    int _selection = -1;
+   bool _use_stored_camera = false;
    std::string _tool;
    std::string _tool_node;
    std::vector<ScriptedMouse> _mouse_steps;

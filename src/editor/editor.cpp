@@ -150,6 +150,11 @@ void Editor::generateRetopology()
    _retopology.requestGenerate();
 }
 
+void Editor::useStoredCamera()
+{
+   _viewport.useStoredCamera();
+}
+
 void Editor::playTool(const std::string& tool_id, const std::string& create_type_id, std::vector<ScriptedMouse> steps)
 {
    _context.active_tool = tool_id;
