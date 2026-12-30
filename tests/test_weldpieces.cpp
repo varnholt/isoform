@@ -1,5 +1,4 @@
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <functional>
@@ -892,20 +891,40 @@ PolygonMesh recipeFinerNear(const PolygonMesh& mesh, const PolygonMesh& other)
                          return (!near || (length < 1.5f * spacing)) ? 1 : static_cast<int>(std::ceil(length / spacing));
                       });
 }
+
+/// \brief the field of a sampled part that adds one to `lookups` for every distance read from the grid.
+SolidField countedField(const DistanceGrid& grid, size_t& lookups)
+{
+   const auto field = SolidField::of(grid);
+   return SolidField::of(
+      [field, &lookups](glm::vec3 p)
+      {
+         ++lookups;
+         return field.at(p)->value;
+      },
+      &grid
+   );
+}
+
+// The limits on the work of a weld: how often it may ask for a part's distance. Unlike a time limit they do not depend
+// on how busy the machine is. Exact parts need at most about 590'000 lookups below, so theirs leaves five times that.
+// Sampled parts need at most about 12.4 million, and 38 million when a weld may try any number of ring cuts, so theirs
+// leaves twice the need and still notices that.
+constexpr size_t most_exact_lookups = 3'000'000;
+constexpr size_t most_sampled_lookups = 25'000'000;
 }  // namespace
 
 TEST_CASE(cuttingSixteenSmallHolesIntoABigFlatFaceStaysQuick)
 {
    // The Game Boy's speaker: sixteen round holes 1 mm across, 4 by 4 about 4 mm apart, cut one after the other 2.5 mm
-   // deep into the flat top of a shell covered in quads of 3.6 mm, on sampled grids. Every hole closes, and none takes
-   // long however fine the faces round the holes cut before it already are.
+   // deep into the flat top of a shell covered in quads of 3.6 mm, on sampled grids. Every hole closes, and the
+   // faces stay few: the cuts were slow when the faces had grown to 14'000.
    const glm::vec3 low(-20.f, -20.f, 0.f), high(20.f, 20.f, 8.f);
    const auto plate = [=](glm::vec3 p) { return box(p, low, high); };
    const auto plate_grid = sampled(plate, low - 1.f, high + 1.f, 0.2f);
    WeldPiece built{1, boxMesh(low, high, glm::ivec3(11, 11, 2)), SolidField::of(plate_grid)};
    std::vector<DistanceGrid> grids;
    grids.reserve(16);
-   double slowest = 0.0;
    int closed = 0;
    for (int k = 0; k < 16; ++k)
    {
@@ -917,7 +936,6 @@ TEST_CASE(cuttingSixteenSmallHolesIntoABigFlatFaceStaysQuick)
       };
       grids.push_back(sampled(hole, glm::vec3(centre - 1.5f, 4.5f), glm::vec3(centre + 1.5f, 9.5f), 0.05f));
       const WeldPiece part{2, cylinderMesh(centre, 0.5f, 5.5f, 8.5f, 8), SolidField::of(grids.back())};
-      const auto started = std::chrono::steady_clock::now();
       auto cut = weldOverlap(built, complement(part), Join::Intersect);
       if (!cut)
       {
@@ -925,8 +943,6 @@ TEST_CASE(cuttingSixteenSmallHolesIntoABigFlatFaceStaysQuick)
          const WeldPiece rows{2, refineToEdgeLength(part.mesh, 4.8f), part.field};
          cut = weldOverlap(finer, complement(rows), Join::Intersect);
       }
-      const std::chrono::duration<double> took = std::chrono::steady_clock::now() - started;
-      slowest = std::max(slowest, took.count());
       if (cut)
       {
          ++closed;
@@ -935,10 +951,10 @@ TEST_CASE(cuttingSixteenSmallHolesIntoABigFlatFaceStaysQuick)
       }
    }
    const auto triangles = built.mesh.triangulate();
-   std::printf("    speaker: %d of 16 holes closed, slowest %.2f s, %zu faces, %zu triangles\n", closed, slowest, built.mesh.faces.size(),
-               triangleCount(built.mesh));
+   std::printf(
+      "    speaker: %d of 16 holes closed, %zu faces, %zu triangles\n", closed, built.mesh.faces.size(), triangleCount(built.mesh)
+   );
    CHECK(closed == 16);
-   CHECK(slowest < 1.0);
    CHECK(built.mesh.faces.size() < 8000);
    CHECK(triangles.isWatertight());
 }
@@ -947,24 +963,41 @@ TEST_CASE(weldingTheBatteryCoverSharpNeverCrashes)
 {
    // The Game Boy's battery cover as the recipe joins it, its 0.45 mm blend made sharp: a plate 0.6 mm thick with
    // edges rounded 0.35 mm, 0.33 mm inside the shell's flat bottom and 0.27 mm below it. The shell comes with big
-   // unsplit faces and rounded edges, or split to quads of 3.6 mm. The weld closes or gives up, never crashes.
-   const glm::vec3 shell_low(-41.f, -41.8f, 0.f), shell_high(41.f, 41.8f, 16.8f), cover_low(-29.5f, 4.5f, -0.27f), cover_high(29.5f, 29.5f, 0.33f);
-   const auto shell = [=](glm::vec3 p) { return roundedBox(p, shell_low, shell_high, 1.9f); };
-   const auto cover = [=](glm::vec3 p) { return roundedBox(p, cover_low, cover_high, 0.35f); };
+   // unsplit faces and rounded edges, or split to quads of 3.6 mm. The weld closes or gives up, never crashes,
+   // and looks up an exact distance a bounded number of times.
+   const glm::vec3 shell_low(-41.f, -41.8f, 0.f), shell_high(41.f, 41.8f, 16.8f), cover_low(-29.5f, 4.5f, -0.27f),
+      cover_high(29.5f, 29.5f, 0.33f);
+   size_t lookups = 0;
+   const auto shell = [=, &lookups](glm::vec3 p) { return ++lookups, roundedBox(p, shell_low, shell_high, 1.9f); };
+   const auto cover = [=, &lookups](glm::vec3 p) { return ++lookups, roundedBox(p, cover_low, cover_high, 0.35f); };
    const auto shell_grid = sampled(shell, shell_low - 1.f, shell_high + 1.f, 0.3f);
    const auto cover_grid = sampled(cover, cover_low - 1.f, cover_high + 1.f, 0.1f);
    for (const glm::ivec3 cells : {glm::ivec3(1, 1, 1), glm::ivec3(3, 3, 2), glm::ivec3(23, 23, 5)})
    {
       for (const bool exact : {false, true})
       {
-         const WeldPiece a{1, onto(boxMesh(shell_low, shell_high, cells), SolidField::of(shell)), exact ? SolidField::of(shell) : SolidField::of(shell_grid)};
-         const WeldPiece b{2, onto(boxMesh(cover_low, cover_high, glm::ivec3(16, 7, 1)), SolidField::of(cover)), exact ? SolidField::of(cover) : SolidField::of(cover_grid)};
-         const auto started = std::chrono::steady_clock::now();
+         const WeldPiece a{
+            1,
+            onto(boxMesh(shell_low, shell_high, cells), SolidField::of(shell)),
+            exact ? SolidField::of(shell) : SolidField::of(shell_grid)
+         };
+         const WeldPiece b{
+            2,
+            onto(boxMesh(cover_low, cover_high, glm::ivec3(16, 7, 1)), SolidField::of(cover)),
+            exact ? SolidField::of(cover) : SolidField::of(cover_grid)
+         };
+         lookups = 0;
          const auto welded = weldOverlap(a, b);
-         const std::chrono::duration<double> took = std::chrono::steady_clock::now() - started;
-         std::printf("    battery cover, shell %d x %d x %d %s: %s after %.2f s\n", cells.x, cells.y, cells.z, exact ? "exact" : "grids", welded ? "closed" : "open",
-                     took.count());
-         CHECK(took.count() < 1.0);
+         std::printf(
+            "    battery cover, shell %d x %d x %d %s: %s, %zu exact lookups\n",
+            cells.x,
+            cells.y,
+            cells.z,
+            exact ? "exact" : "grids",
+            welded ? "closed" : "open",
+            lookups
+         );
+         CHECK(lookups < most_exact_lookups);
          CHECK(!welded || welded->triangulate().isWatertight());
       }
    }
@@ -974,7 +1007,8 @@ TEST_CASE(weldingRandomThinCoversOntoShellsNeverCrashesNorTakesLong)
 {
    // Thin covers of random sizes lying flush with, sunk into or standing just off the bottom of a rounded shell, on
    // grids or exact, welded sharp and smooth: a bridge that cannot close falls back or gives up, never crashes, and
-   // no weld takes long. The third of them crashed when a pairing of two flush openings ran back to the start.
+   // looks up distances a bounded number of times. The third of them crashed when a pairing of two flush openings ran
+   // back to the start.
    uint32_t seed = 12345;
    const auto random = [&](float low, float high)
    {
@@ -982,6 +1016,8 @@ TEST_CASE(weldingRandomThinCoversOntoShellsNeverCrashesNorTakesLong)
       return low + (high - low) * static_cast<float>(seed >> 8) / 16777216.f;
    };
    constexpr int rounds = 12;
+   int sharp_closed = 0, smooth_closed = 0;
+   size_t lookups = 0;
    for (int round = 0; round < rounds; ++round)
    {
       const glm::vec3 shell_low(-20.f, -20.f, 0.f), shell_high(20.f, 20.f, random(4.f, 12.f));
@@ -989,21 +1025,46 @@ TEST_CASE(weldingRandomThinCoversOntoShellsNeverCrashesNorTakesLong)
       const float inside = random(-0.1f, 0.5f), thick = random(0.3f, 1.2f);
       const glm::vec3 cover_low(random(-22.f, 0.f), random(-22.f, 0.f), inside - thick);
       const glm::vec3 cover_high(cover_low.x + random(3.f, 25.f), cover_low.y + random(3.f, 25.f), inside);
-      const auto shell = [=](glm::vec3 p) { return roundedBox(p, shell_low, shell_high, shell_round); };
-      const auto cover = [=](glm::vec3 p) { return roundedBox(p, cover_low, cover_high, cover_round); };
+      const auto shell = [=, &lookups](glm::vec3 p) { return ++lookups, roundedBox(p, shell_low, shell_high, shell_round); };
+      const auto cover = [=, &lookups](glm::vec3 p) { return ++lookups, roundedBox(p, cover_low, cover_high, cover_round); };
       const bool grids = random(0.f, 1.f) < 0.5f;
       const auto shell_grid = grids ? sampled(shell, shell_low - 1.f, shell_high + 1.f, 0.3f) : DistanceGrid{};
       const auto cover_grid = grids ? sampled(cover, cover_low - 1.f, cover_high + 1.f, 0.1f) : DistanceGrid{};
       const glm::ivec3 cells(static_cast<int>(random(1.f, 14.f)), static_cast<int>(random(1.f, 14.f)), static_cast<int>(random(1.f, 4.f)));
       const glm::ivec3 cover_cells(static_cast<int>(random(1.f, 12.f)), static_cast<int>(random(1.f, 12.f)), 1);
-      const WeldPiece a{1, onto(boxMesh(shell_low, shell_high, cells), SolidField::of(shell)), grids ? SolidField::of(shell_grid) : SolidField::of(shell)};
-      const WeldPiece b{2, onto(boxMesh(cover_low, cover_high, cover_cells), SolidField::of(cover)), grids ? SolidField::of(cover_grid) : SolidField::of(cover)};
-      const auto started = std::chrono::steady_clock::now();
+      const WeldPiece a{
+         1, onto(boxMesh(shell_low, shell_high, cells), SolidField::of(shell)), grids ? SolidField::of(shell_grid) : SolidField::of(shell)
+      };
+      const WeldPiece b{
+         2,
+         onto(boxMesh(cover_low, cover_high, cover_cells), SolidField::of(cover)),
+         grids ? SolidField::of(cover_grid) : SolidField::of(cover)
+      };
+      lookups = 0;
       const auto welded = weldOverlap(a, b);
       const auto blended = blendOverlap(a, b, Join::Unite, Blend::Smooth, 0.45f);
-      const std::chrono::duration<double> took = std::chrono::steady_clock::now() - started;
-      CHECK(took.count() < 1.0);
+      if (grids)
+      {
+         // Reads of a grid are not counted, so the same samples are welded once more through a function that counts.
+         const WeldPiece counted_a{1, a.mesh, countedField(shell_grid, lookups)}, counted_b{2, b.mesh, countedField(cover_grid, lookups)};
+         weldOverlap(counted_a, counted_b);
+         blendOverlap(counted_a, counted_b, Join::Unite, Blend::Smooth, 0.45f);
+      }
+      std::printf(
+         "    random cover %d %s: sharp %s, smooth %s, %zu lookups\n",
+         round,
+         grids ? "grids" : "exact",
+         welded ? "closed" : "open",
+         blended ? "closed" : "open",
+         lookups
+      );
+      sharp_closed += welded ? 1 : 0;
+      smooth_closed += blended ? 1 : 0;
+      CHECK(lookups < (grids ? most_sampled_lookups : most_exact_lookups));
       CHECK(!welded || welded->triangulate().isWatertight());
       CHECK(!blended || blended->triangulate().isWatertight());
    }
+   // Ten close sharp and eight smooth; two fewer may, as another compiler rounds differently.
+   CHECK(sharp_closed >= 8);
+   CHECK(smooth_closed >= 6);
 }
