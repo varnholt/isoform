@@ -95,6 +95,8 @@
 
 ### Fixes
 
+- Screw holes and recesses from the parts library no longer show dark bands on their floors. New ones reach 5 mm above
+  the surface instead of 1 mm (Above surface); in saved scenes, raise that setting to get the same.
 - Groups with many detailed parts export as a textured game asset again: the
   program that bakes the maps could grow past the graphics driver's size limit
   ("too many instructions"). Scenes with many separate objects reach the same
