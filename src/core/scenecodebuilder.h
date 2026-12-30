@@ -224,6 +224,10 @@ private:
    /// (skeleton::surfaceLinks, values_per_surface_link numbers), for the shape's coordinates entry.
    std::string ballList(const std::vector<SkeletonBall>& balls, int object_id, BallListLayout layout);
 
+   /// \brief true when upper layers must also show where a modifier moved the surface far from the plain shape: under a
+   /// pattern relief, or for wear. Other shapes leave them out there, as they always did.
+   bool hasFarLayers(const SceneObject& object) const;
+
    /// \brief returns the library code of every used node type with its entry functions renamed.
    std::string libraryCode() const;
 

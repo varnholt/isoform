@@ -526,6 +526,25 @@ std::string SceneCodeBuilder::preludeCode() const
    return code;
 }
 
+bool SceneCodeBuilder::hasFarLayers(const SceneObject& object) const
+{
+   if (object.material.size() < 2)
+   {
+      return false;
+   }
+   const auto reads_pattern = [&](const NodeInstance& modifier)
+   {
+      const NodeType* type = modifier.enabled ? _library.find(modifier.type_id) : nullptr;
+      return (type != nullptr) && type->reads_pattern;
+   };
+   const auto is_worn = [&](const MaterialLayer& layer)
+   {
+      const NodeType* mask = layer.look.enabled ? _library.find(layer.mask.type_id) : nullptr;
+      return (mask != nullptr) && mask->uses_wear_helpers;
+   };
+   return std::ranges::any_of(object.modifiers, reads_pattern) || std::ranges::any_of(object.material, is_worn);
+}
+
 std::string SceneCodeBuilder::libraryCode() const
 {
    std::string code;
@@ -542,8 +561,7 @@ std::string SceneCodeBuilder::libraryCode() const
    {
       code += embeddedText("shaders/machineparts.glsl") + "\n";
    }
-   static const std::regex wear_helper(R"(\bwear[A-Z]\w*\()");
-   if (uses(wear_helper))
+   if (std::ranges::any_of(_used_types, [](const auto& used) { return used.second->uses_wear_helpers; }))
    {
       code += embeddedText("shaders/wear.glsl") + "\n";
    }
@@ -1183,10 +1201,12 @@ std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object
 
    const auto adjusted = adjustChain(calls, "adjust", levels, "d");
    body += adjusted;
-   if (is_shape && !distance_only && !adjusted.empty() && (object.material.size() > 1))
+   if (is_shape && !distance_only && !adjusted.empty() && hasFarLayers(object))
    {
       // a modifier such as Pattern Displacement can move the surface out of the reach of the upper layers
-      body += "   if (surface_tracking) trackAdjustedShape(d);\n";
+      body +=
+         "   if (surface_tracking) surface_slot_shape[surface_slot_count - 1] = min(abs(surface_slot_shape[surface_slot_count - 1]), "
+         "abs(d));\n";
    }
    if (const auto factor = scaleFactor(object))
    {
