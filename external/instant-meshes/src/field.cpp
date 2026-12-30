@@ -1463,6 +1463,7 @@ Optimizer::Optimizer(MultiResolutionHierarchy &mRes, bool interactive)
 }
 
 void Optimizer::optimizeOrientations(int level) {
+    std::lock_guard<ordered_lock> lock(mRes.mutex());
     if (level >= 0) {
         mLevel = level;
         mHierarchical = false;
@@ -1482,6 +1483,7 @@ void Optimizer::optimizeOrientations(int level) {
 }
 
 void Optimizer::optimizePositions(int level) {
+    std::lock_guard<ordered_lock> lock(mRes.mutex());
     if (level >= 0) {
         mLevel = level;
         mHierarchical = false;
