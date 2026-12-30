@@ -1,6 +1,7 @@
 // @node watch_wheel
 // @name Watch Wheel
 // @category Mechanical
+// @retired
 // @order 1060
 // @create radius(radius)
 // @param radius float length 40 min=1 label="Radius"

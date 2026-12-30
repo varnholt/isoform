@@ -1,6 +1,7 @@
 // @node deck_abxy_glyphs
 // @name Deck A/B/X/Y Glyphs
 // @category Masks
+// @retired
 // @order 120
 // Printed A, B, X and Y letters on the face buttons. Local frame of the A/B/X/Y object.
 float gx_letterA(vec2 p)

@@ -36,13 +36,11 @@
   objects, unchanged.
 - A wristwatch example scene with its own camera, lights and exposure for path
   tracing.
-- Watch parts: Watch Case, Watch Dial, Watch Hand, Watch Strap and Watch Wheel,
-  and the Sunburst relief for brushed metal.
+- Sunburst, a relief for brushed metal.
 - Light Panel, a soft box for path traced pictures, in the Create panel's new
   Lighting category.
 - Ready-made metric parts: socket head, countersunk, button head, pan head and
-  thumb screws, hex bolt, set screw, threaded rod, hex, square, lock, cap
-  and wing nuts, washer, spring washer, threaded insert for plastic, standoff and dome
+  thumb screws, hex bolt, hex, lock and cap nuts, washer, threaded insert for plastic, standoff and dome
   rivet, from M2 to M12 with ISO and DIN sizes where a standard exists. Threads are real or
   plain, with a clearance for printing. They export as clean quad meshes.
 - Turning parts: ball bearings (623 to 6202, open or shielded) and
@@ -64,8 +62,16 @@
   or sockets, USB-C port, cable gland (M12 to M32), heat sink with fins or pins, and
   cooling fan (40 to 140 mm). Housing, lens, contacts and rotor can be shown as
   objects of their own, and all of them export as clean quads.
-- Matching holes: clearance, counterbore, countersunk and tapped hole, nut trap,
-  slotted hole and keyhole, sized after ISO 273 and DIN 974 so the screws of the
+- Chain and Rope, straight or hanging. They export as clean quads.
+- The menus leave out shapes, materials and masks made for one example scene (car, road tunnel, watch, Steam Deck and toy
+  plane), and Spring, which Compression Spring replaces. Scenes that use them open as before.
+- Cuts and raised details for hard surface modeling, in the Library's Panels group: Panel Recess (pockets, slots, notches and
+  stepped cuts), Panel Seam (a groove along a panel's outline) and Raised Panel, with rounded or angled corners and a bevel.
+- Outline Recess and Outline Seam in the parts library: the same cuts along an outline you draw with Edit points. Agents
+  set it with `add-part --set "points=x,y,rounding;..."`.
+  The cuts work on the selected object, as the matching holes do.
+- Matching holes: clearance, counterbore, countersunk, tapped, insert
+  and slotted hole, sized after ISO 273 and DIN 974 so the screws of the
   same size fit. Adding one cuts the selected object.
 - Patterns for surfaces: diamond and straight knurl, ribs, honeycomb, round holes,
   vent slots, tread plate, rivet rows, panel lines and weave. A click in the Library

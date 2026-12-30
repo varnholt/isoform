@@ -1,6 +1,7 @@
 // @node deck_glyph_view
 // @name Deck View Icon
 // @category Masks
+// @retired
 // @order 121
 // View button icon: two overlapping screens. Local frame of the View pill object.
 float mask(SurfaceInfo info)

@@ -93,6 +93,8 @@ add_library(
     electricsmesh.h
     coolingmesh.cpp
     coolingmesh.h
+    ropemesh.cpp
+    ropemesh.h
     partvalues.h
     metricsizes.cpp
     metricsizes.h
@@ -103,8 +105,6 @@ add_library(
     partsearch.cpp
     partsearch.h
     extrudemesh.h
-    wingnutmesh.cpp
-    wingnutmesh.h
     revolvemesh.cpp
     revolvemesh.h
     surfacenets.cpp

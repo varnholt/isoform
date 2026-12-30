@@ -340,7 +340,9 @@ def add_part(
 ) -> dict:
     """Adds a ready-made part from find_parts to a scene and saves it to out_path.
 
-    settings: parameters by name, e.g. {"size": "M6", "shaft_length": 16, "threaded": true}. at: "x,y,z" in mm,
+    settings: parameters by name, e.g. {"size": "M6", "shaft_length": 16, "threaded": true}. outline_recess and outline_seam
+    cut along an outline of 3 to 32 points in mm: {"points": "x,y[,rounding];x,y[,rounding];..."}, rounding -1 smooth,
+    0 or left out a sharp corner, r > 0 a rounded corner. at: "x,y,z" in mm,
     rotation: "x,y,z" in degrees. Screws have their pivot where the head seats (countersunk: its flush top face) and
     point down -Z; nuts and washers stand on their pivot.
     Holes start at their pivot in the surface and point down -Z; a screw at the same place fits in. A hole cuts every

@@ -208,8 +208,7 @@ ImTextureID textureId(unsigned int texture)
 
 std::vector<const NodeType*> startingPoints(const NodeLibrary& library, NodeKind kind)
 {
-   auto types = library.ofKind(kind);
-   std::erase_if(types, [](const NodeType* type) { return type->hidden; });
+   auto types = library.offered(kind);
    // the user's own first, each part keeps its order
    std::ranges::stable_partition(types, [](const NodeType* type) { return nodefile::isUserNode(*type); });
    return types;
