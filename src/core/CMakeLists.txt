@@ -35,6 +35,8 @@ add_library(
     camerashot.cpp
     camerashot.h
     sky.cpp
+    workpieces.cpp
+    workpieces.h
     sky.h
     colortext.cpp
     colortext.h

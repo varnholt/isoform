@@ -95,6 +95,9 @@
 
 ### Fixes
 
+- Heavy scenes no longer make Windows reset the graphics driver: live
+  pictures, stored distances and exports split their work into short
+  pieces, start with a small one and size the next by the time it took.
 - Groups with many detailed parts export as a textured game asset again: the
   program that bakes the maps could grow past the graphics driver's size limit
   ("too many instructions"). Scenes with many separate objects reach the same
