@@ -2244,7 +2244,7 @@ std::vector<size_t> shareBudget(const std::vector<double>& areas, size_t budget)
 {
    if (areas.empty())
    {
-      return {};  // every piece is built already (from its recipe)
+      return {};  // every piece has its planned mesh
    }
    const double total = std::accumulate(areas.begin(), areas.end(), 0.0);
    // A quarter of the budget goes to the floors, so a small piece such as a button gets enough quads to stay

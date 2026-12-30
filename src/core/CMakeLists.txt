@@ -85,6 +85,10 @@ add_library(
     beammesh.h
     pipemesh.cpp
     pipemesh.h
+    drawnplate.cpp
+    drawnplate.h
+    flatfill.cpp
+    flatfill.h
     panelmesh.cpp
     panelmesh.h
     partbodies.cpp
