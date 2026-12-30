@@ -77,7 +77,17 @@ EntryNames entryNamesFor(NodeKind kind)
          // the lift is renamed per object, since each one calls its own profile
          return {
             "mod",
-            {"warp", "adjust", "carve", "warp2d", "adjust2d", "near", "reliefShift", "reliefJoin", "coordinates", "copyCount", "copyPlace",
+            {"warp",
+             "adjust",
+             "carve",
+             "warp2d",
+             "adjust2d",
+             "near",
+             "reliefShift",
+             "reliefJoin",
+             "coordinates",
+             "copyCount",
+             "copyPlace",
              "copiesBeyond"}
          };
       case NodeKind::Operation:
@@ -1401,11 +1411,9 @@ std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object
    const std::vector<NodeCall> outer(has_copies ? repeats + 1 : calls.begin(), calls.end());
    const auto levels = warpChain(outer, "warp", "vec3", localPoint(object), points);
 
-   std::string body;
    std::string evaluation;  // the shape's distance without modifiers, with @P@ for the point
    if (is_shape)
    {
-      std::string evaluation;
       if (is_volume)
       {
          const VoxelVolume& volume = *object.volume;
@@ -1439,7 +1447,7 @@ std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object
    {
       unmoved = _tables ? groupLoop("@P@") : groupBody(members, "@P@");
    }
-   body = withPoint(unmoved + tracking, levels[0]);
+   auto body = withPoint(unmoved + tracking, levels[0]);
    if (is_shape && costLive())
    {
       body.insert(0, costPartStart("id"));

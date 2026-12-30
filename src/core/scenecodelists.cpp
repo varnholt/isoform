@@ -155,7 +155,7 @@ std::string SceneCodeBuilder::pointListCode() const
    if (usesCopies())
    {
       const auto copies = embeddedText("shaders/copies.glsl");
-      code += chunked ? readThrough(copies, "pointListValue") : std::regex_replace(copies, std::regex("SOURCE"), source);
+      code += chunked ? readThrough(copies, "SOURCE[", "pointListValue") : std::regex_replace(copies, std::regex("SOURCE"), source);
    }
    if (_uses_ball_lists)
    {
