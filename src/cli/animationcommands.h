@@ -20,7 +20,8 @@ struct KeyRequest
    std::string interpolation;      //!< linear, smooth or step; empty keeps the track's
    std::optional<float> duration;  //!< seconds
    std::optional<bool> loop;
-   bool clear = false;  //!< removes the part's keys before adding new ones (all its tracks, or the target's)
+   std::optional<float> time_of_day;  //!< seconds since midnight at the start, for what follows the clock
+   bool clear = false;                //!< removes the part's keys before adding new ones (all its tracks, or the target's)
 };
 
 /// \brief applies a key request to a scene.
@@ -30,10 +31,10 @@ std::string applyKeyRequest(Scene& scene, const NodeLibrary& library, const KeyR
 /// \brief where the camera of a command line Shadertoy export looks from.
 struct ShadertoyCamera
 {
-   std::optional<glm::vec3> target;  //!< millimetres; nothing frames the scene's search box
+   std::optional<glm::vec3> target;  //!< millimetres; nothing frames the scene's search box; without any value the scene's picture camera
    std::optional<float> distance;    //!< millimetres
-   float yaw_degrees = 35.0f;
-   float pitch_degrees = 25.0f;
+   std::optional<float> yaw_degrees;
+   std::optional<float> pitch_degrees;
 };
 
 /// \brief writes a Shadertoy image tab for the scene; an animated scene plays with iTime.
@@ -49,6 +50,9 @@ std::string writeShadertoy(
    const ObjectBoundsMap* bounds = nullptr,
    const std::optional<Bounds>& scene_box = std::nullopt
 );
+
+/// \brief reads a time of day ("10:08", "10:08:20.5", or "now" for this computer's clock) as seconds since midnight.
+std::optional<float> timeOfDay(const std::string& text);
 
 /// \brief reads a list of numbers separated by commas ("1.5,0,-2"), or nothing.
 std::optional<std::vector<float>> numberList(const std::string& text);

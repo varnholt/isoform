@@ -116,9 +116,16 @@ struct NodeType
                                  //!< normal, out float area) returns a random point of it, for light paths to aim at;
                                  //!< float lampArea(vec3 p, vec3 point) returns the area lamp() gives for that point
    bool has_warp = false;        //!< modifier changes the point before evaluation
+   bool has_copies = false;      //!< modifier repeats a shape or a group's members at places of its own: int copyCount(vec3 p),
+                                 //!< CopyPlace copyPlace(vec3 p, int index, float nearest), float copiesBeyond(vec3 p); they
+                                 //!< also get the node's measured ground (shaders/copies.glsl) as int ground
    bool has_adjust = false;      //!< modifier changes the distance after evaluation
+   bool carves = false;          //!< modifier only takes material away: float carve(float d, vec3 p, inout float steepness)
+   bool limits_cuts = false;     //!< modifier keeps the carving ones after it to a part of the shape:
+                                 //!< float cutShare(vec3 p, inout float steepness)
    bool has_combine = false;     //!< operation entry point found
    bool has_weight = false;      //!< operation tells how much of b's material shows
+   bool has_surround = false;    //!< operation raises the ground around b (see shaders/heapedground.glsl)
    bool has_sdf2d = false;       //!< profile entry point found
    bool has_warp2d = false;      //!< 2D modifier: vec2 warp2d(vec2 p), works below a lift on a profile's stack
    bool has_adjust2d = false;    //!< 2D modifier: float adjust2d(float d, vec2 p)
@@ -134,10 +141,12 @@ struct NodeType
    bool has_lift = false;        //!< lift modifier: float lift(vec3 p) turns the 2D profile below it into a solid by
                                  //!< calling float profile(vec2 q) (extrude, revolve, sweep)
 
-   bool has_coordinates = false;    //!< primitive tells how its surface is built: SurfaceCoordinates coordinates(vec3 p)
-                                    //!< (shaders/surface_coordinates.glsl), for patterns that run in rows; a modifier
-                                    //!< changes them: SurfaceCoordinates coordinates(vec3 p, SurfaceCoordinates shape)
-   bool reads_coordinates = false;  //!< material, mask or pattern reads info.coordinates, so they are worked out for it
+   bool has_coordinates = false;     //!< primitive tells how its surface is built: SurfaceCoordinates coordinates(vec3 p)
+                                     //!< (shaders/surface_coordinates.glsl), for patterns that run in rows; a modifier
+                                     //!< changes them: SurfaceCoordinates coordinates(vec3 p, SurfaceCoordinates shape)
+   bool reads_coordinates = false;   //!< material, mask or pattern reads info.coordinates, so they are worked out for it
+   bool uses_wear_helpers = false;   //!< the code calls the helpers of shaders/wear.glsl
+   bool reads_shape_normal = false;  //!< mask asks for the surface's direction in the layer's space (wearShapeNormal())
 
    /// \brief returns true for modifiers that work on a 2D profile (below the lift).
    bool isProfileModifier() const;

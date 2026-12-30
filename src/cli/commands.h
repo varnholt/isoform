@@ -29,8 +29,20 @@ int runDecal(const Arguments& arguments, const NodeLibrary& library);
 /// \brief adds animation keys to a scene; returns the exit code.
 int runKey(const Arguments& arguments, const NodeLibrary& library);
 
+/// \brief moves a scene's camera so an object sits on a golden ratio crossing; returns the exit code.
+int runPlaceCamera(const Arguments& arguments, const NodeLibrary& library);
+
+/// \brief lets one object of a scene turn another, or sets it free; returns the exit code.
+int runDrive(const Arguments& arguments, const NodeLibrary& library);
+
+/// \brief puts ready-made wear and dirt layers on parts; returns the exit code.
+int runWear(const Arguments& arguments, const NodeLibrary& library);
+
 /// \brief gives a scene a sky and sun, or changes them; returns the exit code.
 int runSky(const Arguments& arguments, const NodeLibrary& library);
+
+/// \brief fills a scene with water up to a level, or changes it; returns the exit code.
+int runWater(const Arguments& arguments, const NodeLibrary& library);
 
 /// \brief writes the scene as a Shadertoy image tab; returns the exit code.
 int runShadertoy(const Arguments& arguments, const NodeLibrary& library);

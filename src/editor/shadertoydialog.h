@@ -11,18 +11,21 @@
 class ShadertoyDialog
 {
 public:
-   /// \brief opens the dialog with the camera of the current view.
-   void open(const OrbitCamera& camera);
+   /// \brief opens the dialog with the scene's saved picture camera, or without one the camera of the current view.
+   void open(const OrbitCamera& camera, const Scene& scene);
 
    /// \brief draws the dialog when it is open.
    /// \param top where the work area under the toolbar starts, in pixels below the menu bar
    void draw(EditorContext& context, float top);
 
 private:
+   /// \brief looks from where the viewport looked when the dialog opened.
+   void useView();
    void regenerate(const EditorContext& context);
 
    bool _open = false;
    bool _request_focus = false;
+   OrbitCamera _view;  //!< the viewport's camera when the dialog opened
    ShadertoyOptions _options;
    std::string _code;
    int _code_revision = -1;

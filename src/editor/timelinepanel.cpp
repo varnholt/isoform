@@ -78,7 +78,8 @@ public:
       widgets::tooltip(
          "Key the selected object at this time: its moved, turned or scaled transform, every value you changed since the\n"
          "time last moved (shape, modifiers, a Skeleton's joint turns), and everything of it that is animated already.\n"
-         "With nothing changed and nothing animated yet it keys position, rotation and scale."
+         "With nothing changed and nothing animated yet it keys position, rotation and scale.\n"
+         "Gears and hands turn with their driver: key the Turn of the first wheel of the train."
       );
       widgets::sameLineIfFits(widgets::buttonWidth(delete_key_label));
       const bool on_key = (object != nullptr) && hasKeyAt(animation, object->id, sceneTime(animation));
@@ -100,7 +101,7 @@ public:
          show = drawDuration(context, animation) || show;
       }
       widgets::sameLineIfFits(theme::px(status_min_width));
-      drawStatus(animation, object);
+      drawStatus(scene, object);
 
       widgets::growDockedWindowToFitContents();
 
@@ -170,7 +171,16 @@ private:
       if (!document.scene().animation.tracks.empty())
       {
          const float time = sceneTime(document.scene().animation);
-         document.showWithoutUndo([&](Scene& scene) { animation::apply(scene, context.library, time); });
+         document.showWithoutUndo(
+            [&](Scene& scene)
+            {
+               animation::apply(scene, context.library, time);
+               if (context.live_clock)
+               {
+                  geartrain::showTime(scene, context.library, geartrain::secondsSinceMidnight());
+               }
+            }
+         );
          context.animated_revision = document.revision();
       }
       if (SceneObject* object = document.scene().find(document.primary()))
@@ -329,8 +339,16 @@ private:
       SceneObject before = _baseline ? *_baseline : object;
       std::vector<std::pair<std::string, glm::vec3>> keys;
       std::vector<std::pair<std::string, glm::vec3>> starts;  // a new track starts with the value before the change
+      const bool driven = (object.drive.kind != DriveKind::None);
+      const bool has_driver = isPlacedByDriver(object.drive);
+      const auto comes_from_driver = [&](const std::string& target)
+      { return (driven && (target == "turn")) || (has_driver && ((target == "position") || (target == "rotation"))); };
       for (const auto& target : animation::targetsOf(object, context.library))
       {
+         if (comes_from_driver(target))
+         {
+            continue;
+         }
          const auto now = animation::targetValue(object, target, context.library);
          const auto was = animation::targetValue(before, target, context.library);
          if (!now)
@@ -347,6 +365,10 @@ private:
                starts.emplace_back(target, *was);
             }
          }
+      }
+      if (keys.empty() && has_driver)
+      {
+         return;  // the status line says which wheel to key instead
       }
       if (keys.empty())
       {
@@ -456,13 +478,19 @@ private:
       return changed;
    }
 
-   static void drawStatus(const Animation& animation, const SceneObject* object)
+   static void drawStatus(const Scene& scene, const SceneObject* object)
    {
+      const Animation& animation = scene.animation;
       if (object == nullptr)
       {
          widgets::fittedText(
             animation.tracks.empty() ? "Select an object, change it and press Set key to animate it." : "Select an object to key it."
          );
+         return;
+      }
+      if (const SceneObject* driver = scene.find(object->drive.driver_id); hasDriver(object->drive) && (driver != nullptr))
+      {
+         widgets::fittedText(object->name + " is turned by " + driver->name + ": key the Turn of the first wheel.");
          return;
       }
       const auto times = animation::keyTimes(animation, object->id);

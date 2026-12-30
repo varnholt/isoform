@@ -95,6 +95,12 @@ CASES = [
         {"ISOFORM_SNAPSHOT_TOOL": "repeat_along_curve", "ISOFORM_SNAPSHOT_MOUSE": stroke(ACROSS)},
     ),
     (
+        "scatter",
+        "sample_scene",
+        4,
+        {"ISOFORM_SNAPSHOT_TOOL": "scatter", "ISOFORM_SNAPSHOT_MOUSE": stroke(ACROSS)},
+    ),
+    (
         "fix surface drag",
         "skeleton_bear",
         1,

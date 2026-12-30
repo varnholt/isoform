@@ -40,6 +40,13 @@ std::optional<std::string> SceneCodeBuilder::trackValue(int object_id, const std
    {
       return std::nullopt;
    }
+   if (target == "shape.wind")
+   {
+      if (const auto wound = windValue(object_id))
+      {
+         return wound;
+      }
+   }
    const auto found = _track_of.find({object_id, target});
    if (found == _track_of.end())
    {
@@ -94,7 +101,72 @@ bool SceneCodeBuilder::transformAnimated(const SceneObject& object) const
          return true;
       }
    }
-   return false;
+   return animatedTurn(object).has_value();
+}
+
+std::optional<geartrain::TurnLaw> SceneCodeBuilder::animatedTurn(const SceneObject& object) const
+{
+   if (geartrain::isWound(object, _library))
+   {
+      return std::nullopt;  // it is wound instead, see windValue
+   }
+   return runningLaw(object);
+}
+
+std::optional<geartrain::TurnLaw> SceneCodeBuilder::runningLaw(const SceneObject& object) const
+{
+   const auto law = geartrain::turnOf(*_scene, _library, object.id);
+   const SceneObject* first = _scene->find(law.root_id);
+   const bool runs = _track_of.contains({law.root_id, "turn"}) || ((first != nullptr) && (first->drive.kind == DriveKind::Clock));
+   return runs ? std::optional(law) : std::nullopt;
+}
+
+std::string SceneCodeBuilder::turnCode(const geartrain::TurnLaw& law)
+{
+   std::string first = firstTurn(law.root_id);
+   std::string swing;
+   if (const auto ticking = geartrain::tickingOf(*_scene, _library, law.root_id))
+   {
+      _ticks = true;
+      const std::string arguments = "(" + first + ", " + floatLiteral(static_cast<float>(ticking->tick_degrees)) + ", ";
+      first = "escapementTurn" + arguments + floatLiteral(static_cast<float>(escapement::jump(*ticking))) + ")";
+      if (law.swing_degrees != 0.0)
+      {
+         swing = " + " + floatLiteral(static_cast<float>(law.swing_degrees)) + " * escapementSwing" + arguments +
+                 (law.snaps ? "true)" : "false)");
+      }
+   }
+   return floatLiteral(static_cast<float>(law.offset_degrees)) + " + " + floatLiteral(static_cast<float>(law.ratio)) + " * " + first +
+          swing;
+}
+
+std::optional<std::string> SceneCodeBuilder::windValue(int object_id)
+{
+   const SceneObject* object = _scene->find(object_id);
+   const auto law = ((object != nullptr) && geartrain::isWound(*object, _library)) ? runningLaw(*object) : std::nullopt;
+   if (!law)
+   {
+      return std::nullopt;
+   }
+   const auto name = "anim_wind_" + std::to_string(object_id);
+   if (_animation_globals.find(name + ";") == std::string::npos)
+   {
+      _animation_globals += "vec3 " + name + ";\n";
+      _animate_derived += "   " + name + " = vec3(" + turnCode(*law) + ", 0.0, 0.0);\n";
+   }
+   return name;
+}
+
+std::string SceneCodeBuilder::firstTurn(int object_id)
+{
+   const Drive& drive = _scene->find(object_id)->drive;
+   if (drive.kind != DriveKind::Clock)
+   {
+      return *trackValue(object_id, "turn") + ".x";
+   }
+   _follows_clock = true;
+   const float period = drive.flipped ? -drive.period_seconds : drive.period_seconds;
+   return "clockTurn(" + floatLiteral(period) + ", " + floatLiteral(drive.ticks_per_second) + ")";
 }
 
 std::string SceneCodeBuilder::animatedInverse(const SceneObject& object)
@@ -106,8 +178,13 @@ std::string SceneCodeBuilder::animatedInverse(const SceneObject& object)
       const auto position = trackValue(object.id, "position").value_or(vec3Literal(transform.position));
       const auto rotation = trackValue(object.id, "rotation").value_or(vec3Literal(transform.rotation_degrees));
       const auto scale = trackValue(object.id, "scale").value_or(vec3Literal(transform.scale));
+      auto turn = floatLiteral(transform.turn_degrees + transform.tick_degrees);
+      if (const auto law = animatedTurn(object))
+      {
+         turn = turnCode(*law);
+      }
       _animation_globals += "mat4 " + name + ";\n";
-      _animate_derived += "   " + name + " = inverseTransform(" + position + ", " + rotation + ", " + scale + ");\n";
+      _animate_derived += "   " + name + " = inverseTransform(" + position + ", " + rotation + ", " + scale + ", " + turn + ");\n";
    }
    return name;
 }
@@ -170,6 +247,14 @@ std::string SceneCodeBuilder::animationCode() const
    // what the animated code builds its moving parts with; same order and maths as skeleton::rotationMatrix and
    // Transform::toParent
    std::string code = embeddedText("shaders/animationhelpers.glsl");
+   if (_follows_clock)
+   {
+      code += embeddedText("shaders/clock.glsl");
+   }
+   if (_ticks)
+   {
+      code += embeddedText("shaders/escapement.glsl");
+   }
    if (_animated_point_lists)
    {
       // writes one posed skeleton link into the ball list, as skeleton::links stores it

@@ -17,16 +17,27 @@ float airMass(float height_degrees)
 {
    return 1.0f / (std::sin(glm::radians(height_degrees)) + 0.15f * std::pow(height_degrees + 3.885f, -1.253f));
 }
+
+float wholeTurn(float degrees)
+{
+   const auto turn = std::remainder(degrees, 360.0f);
+   return turn + ((turn < 0.0f) ? 360.0f : 0.0f);
+}
 }  // namespace
 
 void sky::clamp(Sky& sky)
 {
-   sky.sun_turn_degrees = std::remainder(sky.sun_turn_degrees, 360.0f);
-   sky.sun_turn_degrees += (sky.sun_turn_degrees < 0.0f) ? 360.0f : 0.0f;
+   sky.sun_turn_degrees = wholeTurn(sky.sun_turn_degrees);
    sky.sun_height_degrees = std::clamp(sky.sun_height_degrees, 0.0f, 90.0f);
    sky.brightness = std::clamp(sky.brightness, 0.0f, Sky::max_brightness);
    sky.haze = std::clamp(sky.haze, 0.0f, 1.0f);
    sky.clouds = std::clamp(sky.clouds, 0.0f, 1.0f);
+   sky.cloud_variation = std::clamp(sky.cloud_variation, 0.0f, Sky::max_variation);
+   sky.cloud_direction_degrees = wholeTurn(sky.cloud_direction_degrees);
+   sky.cloud_stretch = std::clamp(sky.cloud_stretch, 0.0f, 1.0f);
+   sky.horizon_clouds = std::clamp(sky.horizon_clouds, 0.0f, 1.0f);
+   sky.blue = std::clamp(sky.blue, 0.0f, 1.0f);
+   sky.horizon_blue = std::clamp(sky.horizon_blue, 0.0f, 1.0f);
 }
 
 glm::vec3 sky::toSun(const Sky& sky)

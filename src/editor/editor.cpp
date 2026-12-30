@@ -243,6 +243,8 @@ void Editor::frame()
          _modify_panel.draw(_context);
       }
    }
+   settleGears();
+   showLiveClock();
    // Invalidate edited boxes before the renderer reads them for culling.
    {
       FrameTimer timer(FrameStage::Bounds);
@@ -287,8 +289,41 @@ void Editor::frame()
       _context.tool_busy = false;
    }
    _document.validateSelection();
+   settleGears();  // before the edit becomes an undo step
    _document.endFrame(ImGui::IsAnyItemActive() || _viewport.isInteracting() || _context.tool_busy);
    updateTitle();
+}
+
+void Editor::showLiveClock()
+{
+   constexpr double seconds_between_steps = 1.0;  // every step draws the scene again, all day long: easy on the graphics card
+   const double now = ImGui::GetTime();
+   if (!_context.live_clock || (now - _clock_shown_at < seconds_between_steps))
+   {
+      return;
+   }
+   _clock_shown_at = now;
+   const double seconds = geartrain::secondsSinceMidnight();
+   if (geartrain::clockMoved(_document.scene(), seconds))
+   {
+      _document.showWithoutUndo([&](Scene& scene) { geartrain::showTime(scene, _library, seconds); });
+      _context.animated_revision = _document.revision();
+   }
+}
+
+void Editor::settleGears()
+{
+   const int revision = _document.revision();
+   // while the timeline shows a time, only the turns follow it, as in films and in the Shadertoy export
+   if ((revision == _settled_revision) || (revision == _context.animated_revision))
+   {
+      return;
+   }
+   if (geartrain::settle(_document.scene(), _library))
+   {
+      _document.touch();
+   }
+   _settled_revision = _document.revision();
 }
 
 void Editor::drawDockspace()
@@ -726,12 +761,23 @@ void Editor::run(Command command)
       case Command::ToggleGrid:
          _settings.show_grid = !_settings.show_grid;
          break;
+      case Command::ToggleCameraGuides:
+         _settings.show_camera_guides = !_settings.show_camera_guides;
+         break;
       case Command::ToggleSky:
       {
          Sky& sky = _document.scene().picture.sky;
          sky.enabled = !sky.enabled;
          _document.touch();
          _document.select(-1);  // the Modify panel shows the sky's settings while nothing is selected
+         break;
+      }
+      case Command::ToggleWater:
+      {
+         Water& water = _document.scene().picture.water;
+         water.enabled = !water.enabled;
+         _document.touch();
+         _document.select(-1);  // as for the sky
          break;
       }
       case Command::ToggleDraftShading:
@@ -757,7 +803,7 @@ void Editor::run(Command command)
          _settings.print_checks = !_settings.print_checks;
          break;
       case Command::ExportShadertoy:
-         _shadertoy_dialog.open(_viewport.camera());
+         _shadertoy_dialog.open(_viewport.camera(), _document.scene());
          break;
       case Command::ExportStl:
          _stl_dialog.open(_context, _sampler);

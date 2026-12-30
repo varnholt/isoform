@@ -126,6 +126,7 @@ int repeat(Scene& scene, int source_id, const std::vector<Placement>& placements
       glm::mat4 world = glm::translate(glm::mat4(1.0f), placement.position) * glm::mat4(placement.axes);
       world = glm::scale(world, glm::vec3(placement.scale)) * own;
       copy.transform = Transform::fromMatrix(world);
+      copy.drive = {};  // the curve places the copies now
       copy.visible = true;
       copy.name = name + " " + std::to_string(i + 1);
       group.children.push_back(std::move(copy));

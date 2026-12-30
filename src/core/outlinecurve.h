@@ -56,6 +56,17 @@ std::vector<glm::vec2> sample(const Piece& piece, float max_turn);
 /// piece that is farther away than one it has already measured.
 glm::vec3 boundingCircle(const Piece& piece);
 
+/// \brief one closed loop of a chain of pieces, with a circle around it.
+struct Loop
+{
+   std::size_t first = 0;
+   std::size_t count = 0;
+   glm::vec3 bound{0.0f};
+};
+
+/// \brief splits pieces into their closed loops, such as the outlines and holes of letters.
+std::vector<Loop> loops(const std::vector<Piece>& pieces);
+
 /// \brief a grid over the outline that lists, per cell, the only pieces an evaluation there has to read: every piece
 /// that can be nearest to a point of the cell, then every other piece that reaches into the cell. Each cell also keeps
 /// an anchor point inside it, away from every chord, and whether that point is inside the polygon of chords: a point of

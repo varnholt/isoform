@@ -33,9 +33,9 @@ std::vector<Example> examples()
       {"flange_bushing", {8, 5, 3, 4, 5}},
       {"compression_spring", {12, 1.5f, 30, 6}},
       {"compression_spring", {8, 2, 5, 1}},
-      {"spur_gear", {20, 1, 6, 5}},
-      {"spur_gear", {8, 2, 4, 3}},
-      {"spur_gear", {90, 0.5f, 3, 12}},
+      {"spur_gear", {20, 1, 6, 5, 0}},
+      {"spur_gear", {8, 2, 4, 3, 0.2f}},
+      {"spur_gear", {90, 0.5f, 3, 12, 0}},
       {"knurled_knob", {20, 16, 36, 6}},
       {"knurled_knob", {40, 10, 13, 0}},
       {"pointer_knob", {24, 15, 6}},
@@ -179,5 +179,10 @@ TEST_CASE(machinePartsAreClosedQuadMeshes)
 
 TEST_CASE(aGearWithoutRoomForItsBoreHasNoPlannedMesh)
 {
-   CHECK(!machinePartMesh(machinePart({"spur_gear", {20, 1, 6, 17.4f}}), 48));
+   CHECK(!machinePartMesh(machinePart({"spur_gear", {20, 1, 6, 17.4f, 0}}), 48));
+}
+
+TEST_CASE(aGearWithSpokesIsNotMeshedAsAWholeDisc)
+{
+   CHECK(!machinePartMesh(machinePart({"spur_gear", {20, 1, 6, 5, 0, 5, 0.16f, 0.26f, 0.11f, 0}}), 48));
 }
