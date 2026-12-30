@@ -21,12 +21,12 @@ struct Metrics
 {
    int faces = 0;
    int quads = 0;
-   int folded = 0;          //!< quads whose corners do not turn the same way as the face normal
-   int openEdges = 0;       //!< edges used by one face only
-   int badEdges = 0;        //!< edges used twice in the same direction, or by three faces or more
-   double angleDevMean = 0; //!< mean |corner angle - 90 degrees|
-   double angleDevMax = 0;  //!< worst |corner angle - 90 degrees|
-   double edgeRatio = 0;    //!< longest edge over shortest edge
+   int folded = 0;           //!< quads whose corners do not turn the same way as the face normal
+   int openEdges = 0;        //!< edges used by one face only
+   int badEdges = 0;         //!< edges used twice in the same direction, or by three faces or more
+   double angleDevMean = 0;  //!< mean |corner angle - 90 degrees|
+   double angleDevMax = 0;   //!< worst |corner angle - 90 degrees|
+   double edgeRatio = 0;     //!< longest edge over shortest edge
 };
 
 Metrics measure(const seamproto::Layout& layout)
@@ -120,8 +120,18 @@ Metrics measure(const seamproto::Layout& layout)
 
 void printMetrics(const char* name, const Metrics& m)
 {
-   std::printf("  %s: faces %d, quads %d, folded %d, open edges %d, bad edges %d, angle dev mean %.1f max %.1f, edge ratio %.2f\n",
-               name, m.faces, m.quads, m.folded, m.openEdges, m.badEdges, m.angleDevMean, m.angleDevMax, m.edgeRatio);
+   std::printf(
+      "  %s: faces %d, quads %d, folded %d, open edges %d, bad edges %d, angle dev mean %.1f max %.1f, edge ratio %.2f\n",
+      name,
+      m.faces,
+      m.quads,
+      m.folded,
+      m.openEdges,
+      m.badEdges,
+      m.angleDevMean,
+      m.angleDevMax,
+      m.edgeRatio
+   );
 }
 
 /// \brief parts that use each vertex: the seam vertices are those used by more than one part.

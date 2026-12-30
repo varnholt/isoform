@@ -1,6 +1,6 @@
 #pragma once
-#include <vector>
 #include <glm/vec3.hpp>
+#include <vector>
 #include "core/retopology.h"
 
 /// \brief prototype: lays out quads for separate parts so that every shared seam carries one edge count, used on both sides.
