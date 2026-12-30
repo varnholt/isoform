@@ -739,7 +739,7 @@ void ModifyPanel::drawDropToGround(EditorContext& context)
    widgets::lengthField("Sink depth", &context.drop_sink_mm, 1, context.settings.display_unit, -FLT_MAX, FLT_MAX);
    widgets::tooltip("How deep Drop to ground presses the object into what it lands on");
    ImGui::BeginDisabled(!groundtools::canDrop(context));
-   if (ImGui::Button(ICON_FA_ARROWS_DOWN_TO_LINE "  Drop to ground"))
+   if (ImGui::Button(ICON_FA_WEIGHT_HANGING "  Drop to ground"))
    {
       groundtools::dropSelection(context);
    }
