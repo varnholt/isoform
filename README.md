@@ -34,11 +34,9 @@ library. It is path traced and carries its own camera and lights:
 
     isoform_cli render examples/wristwatch_leather.isoform --out pictures --size 1600 --path-trace 500 --views front
 
-[![A steel wristwatch with a blue dial, an opening on the running gear train and a steel bracelet](docs/images/showcase_wristwatch.jpg)](examples/wristwatch.isoform)
-
-**A watch to take apart** (`examples/wristwatch.isoform`): 60 named objects, all made with the ordinary tools, so you can
-change any of them into your own watch. The hands show the time; the minute and seconds hands sit on the running
-gear train you see through the dial.
+**A watch to take apart** ([examples/wristwatch.isoform](examples/wristwatch.isoform)): a steel watch of 60 named objects,
+all made with the ordinary tools, so you can change any of them into your own watch. The hands show the time; the minute
+and seconds hands sit on the running gear train you see through the dial.
 
 [![A nautilus shell on a pale sand beach, with red rocks, seaweed and shallow water under a cloudy sky](docs/images/showcase_australian_beach.jpg)](examples/australian_beach.isoform)
 
