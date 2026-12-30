@@ -33,57 +33,78 @@ uniform float u_normal_step;  // millimetres
 uniform float u_ao_distance;  // millimetres the occlusion looks out from the surface
 uniform float u_curvature_step;  // millimetres between the samples the curvature compares
 
-vec3 bakeGradient(vec3 p)
-{
-   const vec2 k = vec2(1.0, -1.0);
-   float h = u_normal_step;
-   return k.xyy * map(p + k.xyy * h) + k.yyx * map(p + k.yyx * h) + k.yxy * map(p + k.yxy * h) + k.xxx * map(p + k.xxx * h);
-}
+// Compilers copy the whole scene into the program at every call of map() and stop at a size limit, so the samples are
+// taken in loops with one call each. The loop ends are uniforms: a compiler unrolls short loops it can count.
+uniform int u_gradient_samples;  // 5: the corners of a tetrahedron, then the point itself
+uniform int u_around_samples;    // 60 for the occlusion, 67 with the curvature
 
-vec3 bakeNormal(vec3 p, vec3 fallback)
+const int OCCLUSION_DIRECTIONS = 12;
+const int OCCLUSION_STEPS = 5;
+
+// the field's normal at p (the fallback where it has none) and the distance at p
+vec4 bakeNormalAndDistance(vec3 p, vec3 fallback)
 {
-   vec3 g = bakeGradient(p);
+   const vec3 corners[5] = vec3[5](vec3(1.0, -1.0, -1.0), vec3(-1.0, -1.0, 1.0), vec3(-1.0, 1.0, -1.0), vec3(1.0), vec3(0.0));
+   vec3 g = vec3(0.0);
+   float d = 0.0;
+   for (int i = 0; i < u_gradient_samples; i++)
+   {
+      d = map(p + corners[i] * u_normal_step);
+      g += corners[i] * d;
+   }
    float l = length(g);
-   return (l > 0.0) ? g / l : fallback;
+   return vec4((l > 0.0) ? g / l : fallback, d);
 }
 
-// occlusion along a fixed set of directions in the hemisphere around n
-float bakeOcclusion(vec3 p, vec3 n)
+// x: occlusion along a fixed set of directions in the hemisphere around n. y: the field's Laplacian, twice the mean
+// curvature (1/mm): positive on convex surfaces, negative in creases
+vec2 bakeOcclusionAndCurvature(vec3 p, vec3 n)
 {
    vec3 a = (abs(n.z) < 0.9) ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
    vec3 t = normalize(cross(a, n));
    vec3 b = cross(n, t);
+   const int occlusion_samples = OCCLUSION_DIRECTIONS * OCCLUSION_STEPS;
    float occlusion = 0.0;
    float weight = 0.0;
-   for (int i = 0; i < 12; i++)
+   float curvature = 0.0;
+   for (int i = 0; i < u_around_samples; i++)
    {
-      // golden-angle spiral, cosine weighted
-      float u = (float(i) + 0.5) / 12.0;
-      float phi = float(i) * 2.39996323;
-      float r = sqrt(u);
-      vec3 dir = normalize(t * (r * cos(phi)) + b * (r * sin(phi)) + n * sqrt(1.0 - u));
-      for (int s = 1; s <= 5; s++)
+      vec3 offset = vec3(0.0);
+      float h = u_ao_distance * float(i % OCCLUSION_STEPS + 1) / float(OCCLUSION_STEPS);
+      float open_distance = 0.0;
+      int side = i - occlusion_samples;
+      if (side < 0)
       {
-         float h = u_ao_distance * float(s) / 5.0;
-         float d = map(p + dir * h);
-         float falloff = 1.0 / float(s);
+         // golden-angle spiral, cosine weighted
+         int index = i / OCCLUSION_STEPS;
+         float u = (float(index) + 0.5) / float(OCCLUSION_DIRECTIONS);
+         float phi = float(index) * 2.39996323;
+         float r = sqrt(u);
+         vec3 dir = normalize(t * (r * cos(phi)) + b * (r * sin(phi)) + n * sqrt(1.0 - u));
+         offset = dir * h;
          // an open flat surface is h * cos(angle) away; smoothed and deformed fields report less than the true
          // distance, so only geometry closer than half of that counts as occluding
-         float open_distance = 0.5 * h * dot(dir, n);
+         open_distance = 0.5 * h * dot(dir, n);
+      }
+      else if (side < 6)
+      {
+         // a step to both sides along each axis, then the point itself
+         offset[side / 2] = ((side % 2) == 0) ? u_curvature_step : -u_curvature_step;
+      }
+
+      float d = map(p + offset);
+      if (side < 0)
+      {
+         float falloff = 1.0 / float(i % OCCLUSION_STEPS + 1);
          occlusion += clamp((open_distance - d) / open_distance, 0.0, 1.0) * falloff;
          weight += falloff;
       }
+      else
+      {
+         curvature += (side < 6) ? d : -6.0 * d;
+      }
    }
-   return clamp(1.0 - 2.0 * occlusion / weight, 0.0, 1.0);
-}
-
-// the field's Laplacian, twice the mean curvature (1/mm): positive on convex surfaces, negative in creases
-float bakeCurvature(vec3 p)
-{
-   float h = u_curvature_step;
-   float sum = map(p + vec3(h, 0.0, 0.0)) + map(p - vec3(h, 0.0, 0.0)) + map(p + vec3(0.0, h, 0.0)) + map(p - vec3(0.0, h, 0.0)) +
-               map(p + vec3(0.0, 0.0, h)) + map(p - vec3(0.0, 0.0, h));
-   return (sum - 6.0 * map(p)) / (h * h);
+   return vec2(clamp(1.0 - 2.0 * occlusion / weight, 0.0, 1.0), curvature / (u_curvature_step * u_curvature_step));
 }
 
 void main()
@@ -100,29 +121,32 @@ void main()
    vec3 p = point_data[2 * index].xyz;
    vec3 mesh_normal = point_data[2 * index + 1].xyz;
    vec3 n = mesh_normal;
-   for (int step = 0; step < u_steps; step++)
+   // the last round only measures the normal
+   for (int step = 0; step <= u_steps; step++)
    {
-      n = bakeNormal(p, n);
-      p -= n * map(p);
+      bool last = (step == u_steps);
+      vec4 surface = bakeNormalAndDistance(p, last ? mesh_normal : n);
+      n = surface.xyz;
+      p -= last ? vec3(0.0) : n * surface.w;
    }
-   n = bakeNormal(p, mesh_normal);
    surface_normal = n;
    surface_world = p;
    Surface s = mapSurface(p);
+   vec2 around = bakeOcclusionAndCurvature(p, n);
 #ifdef BAKE_SURFACE_COORDINATES
    // surface check code: the colour holds (around, along, part + 1), the emission (ring, part length)
    vec4 look = vec4(s.color, s.object_id);
    vec4 extra = vec4(s.emission.xy, 0.0, 0.0);
 #else
    vec4 look = vec4(s.color, s.roughness);
-   vec4 extra = vec4(s.metallic, bakeCurvature(p), 0.0, 0.0);
+   vec4 extra = vec4(s.metallic, around.y, 0.0, 0.0);
 #endif
 #ifdef ISOFORM_GL41
-   bake_normal = vec4(n, bakeOcclusion(p, n));
+   bake_normal = vec4(n, around.x);
    bake_color = look;
    bake_metallic = extra;
 #else
-   sample_data[3 * index] = vec4(n, bakeOcclusion(p, n));
+   sample_data[3 * index] = vec4(n, around.x);
    sample_data[3 * index + 1] = look;
    sample_data[3 * index + 2] = extra;
 #endif

@@ -32,22 +32,24 @@ const int BRICK_INTERVALS = 8;
 
 void main()
 {
-   if (u_pass == 0)
+   // one call of map() for both passes: compilers copy the whole scene into the program at every call, and stop at a
+   // size limit
+   bool coarse = (u_pass == 0);
+   ivec3 index = ivec3(gl_GlobalInvocationID);
+   if (coarse && any(greaterThanEqual(index, u_slab_size)))
    {
-      ivec3 index = ivec3(gl_GlobalInvocationID);
-      if (any(greaterThanEqual(index, u_slab_size)))
-      {
-         return;
-      }
-      vec3 p = u_origin + (vec3(u_slab_offset + index) + 0.5) * u_cell_size;
-      coarse_distances[index.x + u_slab_size.x * (index.y + u_slab_size.y * index.z)] = map(p);
       return;
    }
-
-   ivec4 brick = bricks[u_first_brick + int(gl_WorkGroupID.x)];
+   ivec4 brick = coarse ? ivec4(0) : bricks[u_first_brick + int(gl_WorkGroupID.x)];
    ivec3 local = ivec3(gl_LocalInvocationID);
-   vec3 p = u_origin + (vec3(brick.xyz) + vec3(local) / float(BRICK_INTERVALS)) * u_cell_size;
+   vec3 cell = coarse ? vec3(u_slab_offset + index) + 0.5 : vec3(brick.xyz) + vec3(local) / float(BRICK_INTERVALS);
+   float d = map(u_origin + cell * u_cell_size);
+   if (coarse)
+   {
+      coarse_distances[index.x + u_slab_size.x * (index.y + u_slab_size.y * index.z)] = d;
+      return;
+   }
    int slot = brick.w;
    ivec3 slot_index = ivec3(slot % u_atlas_bricks.x, (slot / u_atlas_bricks.x) % u_atlas_bricks.y, slot / (u_atlas_bricks.x * u_atlas_bricks.y));
-   imageStore(u_atlas, slot_index * (BRICK_INTERVALS + 1) + local, vec4(map(p)));
+   imageStore(u_atlas, slot_index * (BRICK_INTERVALS + 1) + local, vec4(d));
 }
