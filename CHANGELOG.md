@@ -26,6 +26,8 @@
 - Material layers have a new Space, Along the surface: any pattern then follows a coil, a ball or a limb.
 - Stripes, a mask for irregular stripes that follow a shape's own surface: flames on a shell, tiger and zebra stripes,
   bands in agate or wood. Count, width, waviness, tapering ends, branching, breaking up and where they begin and end.
+- Rock from any shape: Broken Faces, Rock Layers, Rock Cracks and Weathered Pits are modifiers that only take material
+  away and can be stacked; one size sets each of them, from pebbles to cliffs. The Rock Bands mask colours the layers.
 - Insert Hole in the parts library: the hole for a threaded insert, sized to match it.
 - Camera guides (View > Camera guides): golden ratio lines, golden spirals, thirds, and a 1 m ruler or a hand that shows
   how large things are. "Place selected object" moves the camera so the object sits on a golden ratio crossing and the

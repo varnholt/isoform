@@ -48,6 +48,7 @@ bool isEntryFunction(const std::string& name)
       "lampArea",
       "warp",
       "adjust",
+      "carve",
       "combine",
       "weight",
       "sdf2d",

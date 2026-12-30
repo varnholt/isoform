@@ -75,7 +75,7 @@ EntryNames entryNamesFor(NodeKind kind)
          return {"prim", {"sdf", "lamp", "lampArea", "coordinates"}};
       case NodeKind::Modifier:
          // the lift is renamed per object, since each one calls its own profile
-         return {"mod", {"warp", "adjust", "warp2d", "adjust2d", "near", "reliefShift", "reliefJoin", "coordinates"}};
+         return {"mod", {"warp", "adjust", "carve", "warp2d", "adjust2d", "near", "reliefShift", "reliefJoin", "coordinates"}};
       case NodeKind::Operation:
          return {"op", {"combine", "weight"}};
       case NodeKind::Profile:
@@ -570,6 +570,7 @@ std::string SceneCodeBuilder::libraryCode() const
    std::string code;
    static const std::regex metric_helper(R"(\bmetric[A-Z]\w*\()");
    static const std::regex machine_helper(R"(\bmachine[A-Z]\w*\()");
+   static const std::regex rock_helper(R"(\brock[A-Z]\w*\()");
    const auto uses = [this](const std::regex& helper)
    { return std::ranges::any_of(_used_types, [&](const auto& used) { return std::regex_search(used.second->code, helper); }); };
    const bool machine = uses(machine_helper);
@@ -580,6 +581,10 @@ std::string SceneCodeBuilder::libraryCode() const
    if (machine)
    {
       code += embeddedText("shaders/machineparts.glsl") + "\n";
+   }
+   if (uses(rock_helper))
+   {
+      code += embeddedText("shaders/rock.glsl") + "\n";
    }
    for (const auto& [id, type] : _used_types)
    {
@@ -998,8 +1003,23 @@ std::string SceneCodeBuilder::adjustChain(
 ) const
 {
    std::string statements;
-   for (auto i = 0u; i < calls.size(); ++i)
+   const auto carves = [&](std::size_t i) { return (std::string(adjust) == "adjust") && (i < calls.size()) && calls[i].type->carves; };
+   for (std::size_t i = 0; i < calls.size(); ++i)
    {
+      if (carves(i))
+      {
+         // Neighbouring cuts work on the distance as it is, so each one goes as deep as it says. It is made safe once,
+         // after the last of them; as nothing is added, the distance before the cuts stays a safe step.
+         statements += "   {\n      float uncut = " + target + ";\n      float steepness = 1.0;\n";
+         for (; carves(i); ++i)
+         {
+            statements += "      " + target + " = " + entryFunctionName(*calls[i].type, "carve") + "(" + target + ", " + levels[i + 1] +
+                          ", steepness" + calls[i].arguments + ");\n";
+         }
+         --i;
+         statements += "      " + target + " = max(uncut, " + target + " / steepness);\n   }\n";
+         continue;
+      }
       const auto adjusts = (std::string(adjust) == "adjust") ? calls[i].type->has_adjust : calls[i].type->has_adjust2d;
       if (adjusts && calls[i].type->reads_pattern)
       {
@@ -1139,6 +1159,8 @@ std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object
       }
    }
 
+   const auto carved_above = _carved;
+   const auto carved = carved_above || std::ranges::any_of(modifiers, [](const auto& modifier) { return modifier.first->carves; });
    const auto is_volume = (object.kind == SceneObject::Kind::Volume);
    const auto is_shape = (object.kind == SceneObject::Kind::Shape) || is_volume;
    const NodeType* shape_type = nullptr;
@@ -1180,7 +1202,9 @@ std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object
       _world_to_parent_code = world_to_object_code.empty() ? std::string() : ("(" + world_to_object_code + ")");
       _deepest_group = std::max(_deepest_group, _depth);
       ++_depth;
+      _carved = carved;
       members = emitMembers(object, memberContext(object, modifiers, parent_context));
+      _carved = carved_above;
       --_depth;
       _world_to_parent = world_to_parent;
       _world_to_parent_code = world_to_parent_code;
@@ -1317,7 +1341,9 @@ std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object
    ObjectCall call{shape_name, "", shape_name, live ? first : 0};
    if (!distance_only)
    {
+      _carved = carved;
       std::tie(call.look, call.look_base) = emitLook(object, world_to_object, world_to_object_code, is_volume);
+      _carved = carved_above;
    }
    call.arguments = ", " + std::to_string(call.base) + ", " + name + ", " + (call.look.empty() ? "-1" : kindPlaceholder(call.look)) + ", " +
                     std::to_string(call.look_base);
