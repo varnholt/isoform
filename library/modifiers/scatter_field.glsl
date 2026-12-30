@@ -25,6 +25,7 @@
 const float field_no_ground = -1.0e8;  // heights below this say that there is no ground
 const int field_most_rings = 3;        // cells looked at around the nearest one, at most
 const float field_free_step = 0.25;    // the least distance to the copies left out, as a share of a cell
+const float field_clear = 4.5;         // that distance where cells allow it, mm: shading looks this far for shade
 
 // three random numbers 0..1 for a cell; integers, so every graphics card makes the same field
 vec3 fieldRandom(vec2 cell, float seed, int use)
@@ -58,10 +59,12 @@ struct FieldCells
    float radius;    // of the sphere round an original's middle
    float largest;   // size of the largest copy; less than asked for where the cells are too small for it
    float overhang;  // how far a copy reaches sideways from its place
+   float top;       // the highest point of a copy above its place, and the lowest
+   float bottom;
    int rings;       // of cells to look at
 };
 
-FieldCells fieldCells(float density, vec2 size_range, float disorder, int follow_slope, vec2 room, int ground)
+FieldCells fieldCells(float density, vec2 size_range, float tilt, float sink, float disorder, int follow_slope, vec2 room, int ground)
 {
    FieldCells c;
    c.side = 100.0 / sqrt(density);
@@ -69,51 +72,56 @@ FieldCells fieldCells(float density, vec2 size_range, float disorder, int follow
    c.radius = length(vec2(room.x, 0.5 * room.y));
    // on a slope the middle of a copy lies beside its place
    float lean = (follow_slope != 0) ? groundSteepness(ground) : 0.0;
-   float reach = c.radius + lean * max(room.x, 0.5 * room.y);
+   float middle = max(room.x, 0.5 * room.y);
+   float reach = c.radius + lean * middle;
    float most = (float(field_most_rings) - field_free_step) * c.side + c.margin;
    c.largest = min(max(size_range.x, size_range.y), most / reach);
    c.overhang = c.largest * reach;
-   c.rings = clamp(int(ceil((c.overhang - c.margin) / c.side + field_free_step)), 1, field_most_rings);
+   bool upright = (tilt == 0.0) && (lean == 0.0);
+   c.top = c.largest * (upright ? room.y : (middle + c.radius)) + abs(sink) * c.largest;
+   c.bottom = -c.largest * (upright ? 0.0 : c.radius) - abs(sink) * c.largest;
+   float clear = clamp(field_clear, field_free_step * c.side, 1.25 * c.side);
+   c.rings = clamp(int(ceil((c.overhang - c.margin + clear) / c.side)), 1, field_most_rings);
    return c;
 }
 
-// distance to the box round all copies
-float fieldBox(vec3 p, FieldCells c, vec2 area_size, float sink, int ground)
+// how far beside (x) and above or below (y) the box round all copies the point is
+vec2 fieldBox(vec3 p, FieldCells c, vec2 area_size, int ground)
 {
    vec2 heights = groundRange(ground);
-   float reach = 2.0 * c.largest * c.radius + c.largest * abs(sink);
-   vec3 middle = vec3(0.0, 0.0, 0.5 * (heights.x + heights.y));
-   vec3 q = abs(p - middle) - vec3(0.5 * area_size + c.overhang, 0.5 * (heights.y - heights.x) + reach);
-   return length(max(q, 0.0));
+   vec2 beside = max(abs(p.xy) - 0.5 * area_size - c.overhang, 0.0);
+   return vec2(length(beside), max(max(p.z - heights.y - c.top, heights.x + c.bottom - p.z), 0.0));
 }
 
 // how many copies may have to be looked at from here
 int copyCount(vec3 p)
 {
-   FieldCells c = fieldCells(density, size_range, disorder, follow_slope, room, ground);
+   FieldCells c = fieldCells(density, size_range, tilt, sink, disorder, follow_slope, room, ground);
    int across = 2 * c.rings + 1;
-   return (fieldBox(p, c, area_size, sink, ground) > field_free_step * c.side) ? 0 : across * across;
+   return (length(fieldBox(p, c, area_size, ground)) > field_free_step * c.side) ? 0 : across * across;
 }
 
 // a distance no copy left out by copyCount and copyPlace is closer than
 float copiesBeyond(vec3 p)
 {
-   FieldCells c = fieldCells(density, size_range, disorder, follow_slope, room, ground);
-   float outside = fieldBox(p, c, area_size, sink, ground);
+   FieldCells c = fieldCells(density, size_range, tilt, sink, disorder, follow_slope, room, ground);
+   vec2 gap = fieldBox(p, c, area_size, ground);
+   float outside = length(gap);
    if (outside > field_free_step * c.side)
    {
       return outside;
    }
    vec2 in_cell = p.xy - c.side * floor(p.xy / c.side);
    vec2 border = min(in_cell, c.side - in_cell);
-   return max(min(border.x, border.y) + float(c.rings) * c.side + c.margin - c.overhang, outside);
+   float next_cells = min(border.x, border.y) + float(c.rings) * c.side + c.margin - c.overhang;
+   return length(vec2(max(next_cells, gap.x), gap.y));
 }
 
 // the copy to look at; its size is 0 when there is none or when it is further away than nearest
 CopyPlace copyPlace(vec3 p, int index, float nearest)
 {
    CopyPlace place = CopyPlace(vec3(0.0), 0.0, 0.0, vec2(0.0));
-   FieldCells c = fieldCells(density, size_range, disorder, follow_slope, room, ground);
+   FieldCells c = fieldCells(density, size_range, tilt, sink, disorder, follow_slope, room, ground);
    // the nearest cell first, so most others are left out by their distance
    int across = 2 * c.rings + 1;
    int i = (index + (across * across) / 2) % (across * across);

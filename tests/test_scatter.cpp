@@ -7,6 +7,8 @@
 #include "core/nodelibrary.h"
 #include "core/scatter.h"
 #include "core/scenejson.h"
+#include "core/shadertoyexport.h"
+#include "shadertesthelpers.h"
 
 TEST_CASE(scatteredCopiesAreSeparateObjectsInPatchesOfNeighbours)
 {
@@ -99,4 +101,6 @@ TEST_CASE(aFieldSurvivesSavingAndLoadingWithItsGround)
    std::string error;
    CHECK(sceneFromJson(sceneToJson(scene, library), library, loaded, error));
    CHECK(loaded.find(id)->modifiers.front().ground == field.ground);
+   // tools/check_glsl.py compiles the export
+   dumpForValidation("field_shadertoy.glsl", exportShadertoy(loaded, library, ShadertoyOptions{}));
 }
