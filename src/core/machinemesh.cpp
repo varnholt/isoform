@@ -11,6 +11,7 @@
 
 #include "core/beammesh.h"
 #include "core/coolingmesh.h"
+#include "core/drawnplate.h"
 #include "core/electricsmesh.h"
 #include "core/panelmesh.h"
 #include "core/partbodies.h"
@@ -726,11 +727,15 @@ std::optional<Values> valuesOf(const SceneObject& part, const MachineKind& kind)
 
 bool isMachinePart(std::string_view type_id)
 {
-   return findKind(type_id) != nullptr;
+   return (type_id == drawn_plate) || (findKind(type_id) != nullptr);
 }
 
 std::optional<float> machinePartRadius(const SceneObject& part)
 {
+   if (part.shape.type_id == drawn_plate)
+   {
+      return drawnPlateRadius(part.shape);
+   }
    const auto* kind = findKind(part.shape.type_id);
    const auto values = (kind != nullptr) ? valuesOf(part, *kind) : std::nullopt;
    return values ? std::optional(kind->radius(*values)) : std::nullopt;
@@ -738,6 +743,10 @@ std::optional<float> machinePartRadius(const SceneObject& part)
 
 std::optional<PolygonMesh> machinePartMesh(const SceneObject& part, int segments)
 {
+   if (part.shape.type_id == drawn_plate)
+   {
+      return part.modifiers.empty() ? drawnPlateMesh(part.shape, segments) : std::nullopt;
+   }
    const auto* kind = findKind(part.shape.type_id);
    const auto values = ((kind != nullptr) && part.modifiers.empty()) ? valuesOf(part, *kind) : std::nullopt;
    return values ? kind->mesh(*values, segments) : std::nullopt;

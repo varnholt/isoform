@@ -67,6 +67,7 @@
 - Outline Recess, Outline Seam and Raised Outline in the parts library: the same cuts and plate along an outline you draw
   with Edit points. Agents set it with `add-part --set "points=x,y,rounding;..."`.
   The cuts work on the selected object, as the matching holes do.
+  Raised Outline exports as a planned mesh: quads only, few of them, with straight walls and a clean bevel.
 - Matching holes: clearance, counterbore, countersunk, tapped, insert
   and slotted hole, sized after ISO 273 and DIN 974 so the screws of the
   same size fit. Adding one cuts the selected object.
@@ -95,6 +96,7 @@
 
 ### Fixes
 
+- Exporting a group in which every object has a planned mesh, such as two Raised Panels, no longer crashes.
 - Screw holes and recesses from the parts library no longer show dark bands on their floors. New ones reach 5 mm above
   the surface instead of 1 mm (Above surface); in saved scenes, raise that setting to get the same.
 - Groups with many detailed parts export as a textured game asset again: the
