@@ -176,7 +176,7 @@ void ModifyPanel::drawSky(EditorContext& context)
       widgets::NumberSpec spec;
       spec.format = format;
       spec.speed = most / 400.0f;
-      spec.step = (most > 2.0f) ? 5.0f : 0.05f;
+      spec.step = (most > Sky::max_variation) ? 5.0f : ((most > 2.0f) ? 1.0f : 0.05f);
       spec.min_value = 0.0f;
       spec.max_value = most;
       spec.slider = true;
@@ -194,7 +194,24 @@ void ModifyPanel::drawSky(EditorContext& context)
    );
    value("Brightness", "##sky_brightness", sky.brightness, 2.0f, "%.2f", "Of the sky and the sun together");
    value("Haze", "##sky_haze", sky.haze, 1.0f, "%.2f", "0 is clear air with a deep blue sky, 1 a milky day");
+   value("Blue", "##sky_blue", sky.blue, 1.0f, "%.2f", "0 is the natural sky, 1 the deepest blue");
+   value(
+      "Horizon blue", "##sky_horizon_blue", sky.horizon_blue, 1.0f, "%.2f", "0 is a pale horizon, 1 keeps the sky blue all the way down"
+   );
    value("Clouds", "##sky_clouds", sky.clouds, 1.0f, "%.2f", "0 is a clear sky, 1 is overcast");
+   value("Horizon clouds", "##sky_horizon_clouds", sky.horizon_clouds, 1.0f, "%.2f", "A bank of clouds low over the horizon: 0 is none");
+   ImGui::BeginDisabled((sky.clouds <= 0.0f) && (sky.horizon_clouds <= 0.0f));
+   value("Cloud variation", "##sky_cloud_variation", sky.cloud_variation, Sky::max_variation, "%.2f", "Every number gives other clouds");
+   value("Cloud stretch", "##sky_cloud_stretch", sky.cloud_stretch, 1.0f, "%.2f", "0 is heaped clouds, 1 long flat bands");
+   value(
+      "Cloud direction",
+      "##sky_cloud_direction",
+      sky.cloud_direction_degrees,
+      360.0f,
+      "%.0f\xc2\xb0",
+      "The way long clouds run: 0 is along X, 90 along Y. It turns all clouds around you"
+   );
+   ImGui::EndDisabled();
    ImGui::EndDisabled();
    if (changed)
    {

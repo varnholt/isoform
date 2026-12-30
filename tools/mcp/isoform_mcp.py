@@ -886,14 +886,23 @@ def set_sky(
     brightness: float | None = None,
     haze: float | None = None,
     clouds: float | None = None,
+    cloud_variation: float | None = None,
+    cloud_direction: float | None = None,
+    cloud_stretch: float | None = None,
+    horizon_clouds: float | None = None,
+    blue: float | None = None,
+    horizon_blue: float | None = None,
 ) -> dict:
     """Gives a scene a sky with a sun that lights it (outdoor pictures), changes the one it has, or turns it off.
 
     It shows in render_scene, the editor and path traced pictures, and replaces the studio backdrop. Values left out stay
     as they are. sun_turn: where the sun stands in degrees, 0 towards +X, 90 towards +Y (270 is behind the front view's
     camera). sun_height: degrees above the horizon; 5 is a sunset, 25 a late afternoon, 60 noon. brightness: 1 is normal.
-    haze: 0 clear air to 1 a milky day. clouds: 0 none to 1 overcast. Without out_path it changes the scene file.
-    Returns the sky's values.
+    haze: 0 clear air to 1 a milky day. clouds: 0 none to 1 overcast. cloud_variation: every number (0 to 20) gives other
+    clouds. cloud_stretch: 0 heaped to 1 long flat bands. cloud_direction: the way the bands run in degrees, 0 along X, 90
+    along Y; it turns all clouds. horizon_clouds: a separate bank of clouds low over the horizon, 0 none to 1 closed.
+    blue: 0 natural to 1 the deepest blue. horizon_blue: 0 a pale horizon to 1 blue all the way down.
+    Without out_path it changes the scene file. Returns the sky's values.
     """
     arguments = ["sky", scene_path, "--sky", "on" if enabled else "off"]
     arguments += ["--out", out_path] if out_path else []
@@ -905,6 +914,12 @@ def set_sky(
     arguments += ["--sky-brightness", str(brightness)] if brightness is not None else []
     arguments += ["--sky-haze", str(haze)] if haze is not None else []
     arguments += ["--clouds", str(clouds)] if clouds is not None else []
+    arguments += ["--cloud-variation", str(cloud_variation)] if cloud_variation is not None else []
+    arguments += ["--cloud-direction", str(cloud_direction)] if cloud_direction is not None else []
+    arguments += ["--cloud-stretch", str(cloud_stretch)] if cloud_stretch is not None else []
+    arguments += ["--horizon-clouds", str(horizon_clouds)] if horizon_clouds is not None else []
+    arguments += ["--sky-blue", str(blue)] if blue is not None else []
+    arguments += ["--horizon-blue", str(horizon_blue)] if horizon_blue is not None else []
     _, result = run_cli(*arguments)
     return result
 

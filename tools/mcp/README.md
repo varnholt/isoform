@@ -35,7 +35,7 @@ Tools:
   With `kind` `escapement` and `swing` an anchor makes the train tick and swings a balance wheel.
 - `add_wear` - makes parts look used: worn edges, scratches, dirt, streaks, dust, sand or snow on top of any material.
 - `set_sky` - gives a scene a sky with a sun that lights it, for outdoor pictures: sun direction and height,
-  brightness, haze and clouds.
+  brightness, haze, clouds (heaped or in long bands, and a bank low over the horizon) and how blue it is.
 - `set_water` - fills a scene with water up to a level: waves, colour, clearness, foam and how far things are wet.
 - `place_on_golden_ratio` - turns and moves the scene's camera so an object sits on a golden ratio crossing and the
   horizon on a line, without moving any object. `render_scene` takes the camera it returns, and with `guides` and

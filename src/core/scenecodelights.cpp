@@ -183,8 +183,12 @@ std::string SceneCodeBuilder::skyCode(const Sky& sky)
    const auto to_sun = sky::toSun(sky);
    const auto sunlight = sky::sunlight(sky);
    const glm::vec3 weather{sky.brightness, sky.haze, sky.clouds};
-   const auto values = sceneVectors({to_sun, sunlight, weather});
-   return "#define SCENE_HAS_SKY\n"
+   const glm::vec3 cloud_shape{sky.cloud_variation, glm::radians(sky.cloud_direction_degrees), sky.cloud_stretch};
+   const glm::vec3 tone{sky.blue, sky.horizon_blue, sky.horizon_clouds};
+   const auto values = sceneVectors({to_sun, sunlight, weather, cloud_shape, tone});
+   // written code leaves out what the scene does not use, so a Shadertoy builds quickly
+   const bool has_horizon_clouds = (_binding == ParameterBinding::Live) || (sky.horizon_clouds > 0.0f);
+   return "#define SCENE_HAS_SKY\n" + std::string(has_horizon_clouds ? "#define SKY_HORIZON_CLOUDS\n" : "") +
           "const int SCENE_SUN = 0;  // the sky's sun among the lights\n\n"
           "// the direction towards the sun\n"
           "vec3 skyToSun()\n{\n   return " +
@@ -196,7 +200,15 @@ std::string SceneCodeBuilder::skyCode(const Sky& sky)
           ";\n}\n\n"
           "// brightness, haze, clouds\n"
           "vec3 skyWeather()\n{\n   return " +
-          values[2] + ";\n}\n\n" + embeddedText("shaders/sky.glsl") + "\n";
+          values[2] +
+          ";\n}\n\n"
+          "// cloud variation, direction (radians) and stretch\n"
+          "vec3 skyCloudShape()\n{\n   return " +
+          values[3] +
+          ";\n}\n\n"
+          "// blue, blue at the horizon, clouds at the horizon\n"
+          "vec3 skyTone()\n{\n   return " +
+          values[4] + ";\n}\n\n" + embeddedText("shaders/sky.glsl") + "\n";
 }
 
 std::string SceneCodeBuilder::waterCode(const Water& water)
