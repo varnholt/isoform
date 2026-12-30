@@ -78,6 +78,7 @@
   the ordinary tools only.
 - The example wristwatch is new: made of ordinary parts only, with a running gear train behind the dial and a steel
   bracelet.
+- The earlier wristwatch with the leather strap stays as `examples/wristwatch_leather.isoform`.
 - Spur gears can be as fine as in a watch: the module now goes down to 0.02 mm.
 - The Hairspring part no longer has a wrong distance outside its coil, which cut its picture off in the Library panel.
 - The Shadertoy export starts from the scene's saved picture camera, when it has one.

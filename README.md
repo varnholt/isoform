@@ -19,30 +19,46 @@ Also as a [sharper video](docs/images/demo.mp4). Every frame comes from the scen
 
 ## Showcase
 
-[![A sports car in a motorway tunnel, with motion blur and lens flares](docs/images/showcase_autobahn_tunnel.jpg)](examples/autobahn_tunnel.isoform)
+On the left the finished picture, path traced in Isoform. On the right the scene open in the editor, seen from the same
+camera.
 
-**Motorway tunnel** (`examples/autobahn_tunnel.isoform`): the car and the tunnel are one custom shape each, written as code.
+<table>
+<tr>
+<td width="50%"><a href="examples/autobahn_tunnel.isoform"><img src="docs/images/showcase_autobahn_tunnel.jpg" alt="A sports car in a motorway tunnel, with motion blur and lens flares"></a></td>
+<td width="50%"><a href="examples/autobahn_tunnel_breakdown.isoform"><img src="docs/images/editor_autobahn_tunnel.png" alt="The car and a piece of the tunnel as separate parts, open in the editor"></a></td>
+</tr>
+</table>
 
-[![The tunnel scene as separate parts, open in the editor](docs/images/tunnel_breakdown.png)](examples/autobahn_tunnel_breakdown.isoform)
+**Motorway tunnel**: 98 named objects and groups to take apart (`examples/autobahn_tunnel_breakdown.isoform`). The scene
+of the picture (`examples/autobahn_tunnel.isoform`) has the whole tunnel; there the car and the tunnel are one custom
+shape each, written as code.
 
-**The same scene to take apart** (`examples/autobahn_tunnel_breakdown.isoform`): 98 named objects and groups.
+<table>
+<tr>
+<td width="50%"><a href="examples/wristwatch_leather.isoform"><img src="docs/images/showcase_wristwatch_leather.jpg" alt="A wristwatch with a blue sunburst dial, a small seconds dial and a tan leather strap"></a></td>
+<td width="50%"><a href="examples/wristwatch_leather.isoform"><img src="docs/images/editor_wristwatch_leather.png" alt="The same wristwatch open in the editor, with its parts in the scene list"></a></td>
+</tr>
+</table>
 
-[![A steel wristwatch with a blue dial, an opening on the running gear train and a steel bracelet](docs/images/showcase_wristwatch.jpg)](examples/wristwatch.isoform)
+**Wristwatch** (`examples/wristwatch_leather.isoform`): the same scene on both sides. Case, dial, hands and strap are
+ready-made watch parts from the library. It carries its own camera and lights:
 
-**Wristwatch** (`examples/wristwatch.isoform`): 60 named objects, all made with the ordinary tools, so you can
-change any of them into your own watch. The hands show the time; the minute and seconds hands sit on the running
-gear train you see through the dial.
-It is path traced and carries its own camera and lights:
+    isoform_cli render examples/wristwatch_leather.isoform --out pictures --size 1600 --path-trace 500 --views front
 
-    isoform_cli render examples/wristwatch.isoform --out pictures --size 1600 --path-trace 500 --views front
+For a watch made only with the ordinary tools, open [examples/wristwatch.isoform](examples/wristwatch.isoform): 60 named
+objects with a running gear train behind the dial, and hands that show the time.
 
-[![A nautilus shell on a pale sand beach, with red rocks, seaweed and shallow water under a cloudy sky](docs/images/showcase_australian_beach.jpg)](examples/australian_beach.isoform)
+<table>
+<tr>
+<td width="50%"><a href="examples/australian_beach.isoform"><img src="docs/images/showcase_australian_beach.jpg" alt="A nautilus shell on a pale sand beach, with red rocks, seaweed and shallow water under a cloudy sky"></a></td>
+<td width="50%"><a href="examples/australian_beach.isoform"><img src="docs/images/editor_australian_beach.png" alt="The beach open in the editor, with sand, pebbles, rocks and shell in the scene list"></a></td>
+</tr>
+</table>
 
-**Australian beach** (`examples/australian_beach.isoform`): sand, pebbles, rocks, seaweed, a nautilus shell, water and
-sky, all made with the ordinary tools and named, so you can take it apart or build your own beach from it. It is a
-heavy scene: drawing it takes a while. It carries its own camera, sun and sky:
-
-    isoform_cli render examples/australian_beach.isoform --out pictures --size 480 --path-trace 8 --views front
+**Australian beach** (`examples/australian_beach.isoform`): sand, pebbles, rocks, seaweed, shell, water and sky, all
+made with the ordinary tools and named, so you can change it or build your own beach from it. The picture on the
+left is from an earlier version of the scene, whose shell, rocks and sand were written as code; the two differ in details
+such as the rocks. It is a heavy scene: the editor needs minutes to draw it.
 
 Every picture below is an example scene you can open and change.
 

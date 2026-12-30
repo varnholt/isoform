@@ -69,6 +69,9 @@ public:
    /// \brief opens a scene file and frames it; problems go to the log.
    void openScene(const std::filesystem::path& path);
 
+   /// \brief looks at the scenes opened from now on through the camera stored in them.
+   void useStoredCamera();
+
    /// \brief starts a viewport tool and plays mouse steps to it, for checks without a person at the screen.
    /// \param create_type_id the shape the drag-creation tool places, may be empty
    /// \brief opens the Retopology panel and generates the primary selection's mesh, as pressing Generate does.
