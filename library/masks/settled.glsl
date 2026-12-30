@@ -11,7 +11,7 @@
 float mask(SurfaceInfo info)
 {
    // dust, sand or snow that fell from above: it stays on what faces up and has nothing over it
-   float steepest = cos(radians(angle));
+   float steepest = cos(angle);
    float hold = (info.normal.z - steepest) / (1.0 - steepest);
    if (hold <= 0.0)
    {

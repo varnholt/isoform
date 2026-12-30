@@ -109,7 +109,7 @@ NodeInstance rubbedLook(NodeInstance look, const NodeLibrary& library)
       {
          const auto brightness = glm::dot(look.values[i], glm::vec3(0.2126f, 0.7152f, 0.0722f));
          const auto faded = glm::mix(look.values[i], glm::vec3(brightness), 0.3f);
-         look.values[i] = (brightness < light_from) ? glm::mix(faded, pale, 0.45f) : glm::mix(faded, raw, 0.75f);
+         look.values[i] = (brightness < light_from) ? glm::mix(faded, pale, 0.25f) : glm::mix(faded, raw, 0.75f);
       }
    }
    setValue(library, look, "roughness", glm::vec3(0.9f));
