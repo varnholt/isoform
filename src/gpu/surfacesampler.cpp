@@ -1,10 +1,12 @@
 #include "gpu/surfacesampler.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <glm/vec4.hpp>
 
 #include "core/embeddedfiles.h"
+#include "core/workpieces.h"
 #include "gpu/gl.h"
 #include "gpu/glportable.h"
 #include "gpu/glversion.h"
@@ -24,6 +26,7 @@ constexpr GLuint sample_binding = 2;
 constexpr int group_size = 64;  // matches local_size in shaders/surfacebake.glsl
 // points per dispatch: occlusion costs about 60 map() calls per point, so dispatches stay short for the driver's timeout
 constexpr std::size_t max_points_per_dispatch = std::size_t{32} * 1024;
+constexpr std::size_t first_points_per_dispatch = 1024;
 constexpr int projection_steps = 4;
 constexpr float normal_step_mm = 0.01f;
 // loop ends of shaders/surfacebake.glsl
@@ -184,9 +187,11 @@ bool SurfaceSampler::run(
    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, sample_binding, _impl->sample_buffer);
 
    std::vector<glm::vec4> input(chunk * 2);
-   for (std::size_t first = 0; first < points.size(); first += chunk)
+   WorkPieces pieces({.least = group_size, .first = first_points_per_dispatch, .most = chunk, .growth = 4});
+   for (std::size_t first = 0, count = 0; first < points.size(); first += count)
    {
-      const auto count = std::min(chunk, points.size() - first);
+      count = std::min(pieces.size(), points.size() - first);
+      const auto started = std::chrono::steady_clock::now();
       for (std::size_t i = 0; i < count; ++i)
       {
          input[2 * i] = glm::vec4(points[first + i], 0.0f);
@@ -208,6 +213,7 @@ bool SurfaceSampler::run(
          glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
       }
       glGetNamedBufferSubData(_impl->sample_buffer, 0, static_cast<GLsizeiptr>(count * 3 * sizeof(glm::vec4)), output.data() + 3 * first);
+      pieces.finished(count, started);
    }
    return true;
 }
