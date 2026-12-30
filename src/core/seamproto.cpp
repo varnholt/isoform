@@ -292,6 +292,16 @@ float worstCornerShape(const Patch& patch, const std::array<uint32_t, 4>& quad)
    return worst;
 }
 
+float worstCornerShape(const Patch& patch)
+{
+   float worst = 1.0f;
+   for (const auto& quad : patch.quads)
+   {
+      worst = std::min(worst, worstCornerShape(patch, quad));
+   }
+   return worst;
+}
+
 /// \brief pulls every quad toward the square that fits it best, with a size between its own and the patch's average.
 ///
 /// A free vertex moves to the average of the places its quads want it at, unless that would make a
@@ -846,11 +856,7 @@ void arrangeOnSphere(Patch& patch, const Sphere& sphere, glm::vec3 regionMiddle,
       Patch arranged = patch;
       spreadOut(arranged, mapAround(sphere, glm::normalize(middle)));
       squareUp(arranged, ontoSphere);
-      float shape = 1.0f;
-      for (const auto& quad : arranged.quads)
-      {
-         shape = std::min(shape, worstCornerShape(arranged, quad));
-      }
+      const float shape = worstCornerShape(arranged);
       if (shape > bestShape)
       {
          bestShape = shape;
@@ -1075,6 +1081,61 @@ std::optional<glm::vec3> coveredDirection(const Sphere& sphere, const Sphere& ot
    }
    return best;
 }
+/// \brief one face of a plate with a round hole, and the points around its outline.
+struct HoledSquare
+{
+   Patch patch;
+   std::vector<glm::vec3> outline;
+};
+
+/// \brief rings from the hole to the outline, which gets the hole's count. The hole needs a point on each diagonal.
+HoledSquare ringsInSquare(float halfSide, const std::vector<glm::vec3>& hole, float targetEdge)
+{
+   HoledSquare result;
+   float averageLength = 0.0f;
+   for (const auto& p : hole)
+   {
+      // Straight out from the middle, so that the lines between the rings do not lean.
+      const float reach = halfSide / std::max(std::abs(p.x), std::abs(p.y));
+      result.outline.emplace_back(reach * p.x, reach * p.y, p.z);
+      averageLength += glm::distance(p, result.outline.back()) / static_cast<float>(hole.size());
+   }
+
+   const int rows = segmentsFor(averageLength, targetEdge);
+   auto outer = addLoop(result.patch, result.outline);
+   for (int row = 1; row <= rows; ++row)
+   {
+      std::vector<glm::vec3> points;
+      for (std::size_t k = 0; k < hole.size(); ++k)
+      {
+         points.push_back(glm::mix(result.outline[k], hole[k], static_cast<float>(row) / static_cast<float>(rows)));
+      }
+      const auto inner = addLoop(result.patch, points);
+      addBand(result.patch, outer, inner);
+      outer = inner;
+   }
+   return result;
+}
+
+/// \brief a lattice of quads of the wanted size, with a window for the hole.
+HoledSquare latticeInSquare(float halfSide, const std::vector<glm::vec3>& hole, float targetEdge)
+{
+   HoledSquare result;
+   const float z = hole.front().z;
+   const int windowSide = static_cast<int>(hole.size()) / 4;
+   const int cells = cellsAroundWindow(segmentsFor(2.0f * halfSide, targetEdge), windowSide);
+   const auto onSide = [&](int index) { return halfSide * (2.0f * static_cast<float>(index) / static_cast<float>(cells) - 1.0f); };
+   const auto latticePoint = [&](int i, int j) { return glm::vec3{onSide(i), onSide(j), z}; };
+   for (const auto& corner : windowLoop({0, 0}, {cells, cells}))
+   {
+      result.outline.push_back(latticePoint(corner.x, corner.y));
+   }
+   result.patch = latticeAroundHole({cells, cells}, {windowSide, windowSide}, hole, latticePoint);
+   const Surface plane = [z](glm::vec3 p) { return glm::vec3{p.x, p.y, z}; };
+   spreadOut(result.patch, {plane, plane});
+   squareUp(result.patch, plane);
+   return result;
+}
 }  // namespace
 
 Layout plateWithCylinder(float halfSide, float thickness, float radius, float targetEdge)
@@ -1082,67 +1143,56 @@ Layout plateWithCylinder(float halfSide, float thickness, float radius, float ta
    Layout layout;
    Builder build(layout);
 
-   // The one count shared by both circles: a multiple of four, so the square outline gets the same number of
-   // points on each side.
-   const int circleCount = std::max(4, static_cast<int>(std::lround(2.0 * std::numbers::pi * radius / targetEdge)));
-   const int perSide = std::max(1, static_cast<int>(std::lround(circleCount / 4.0)));
-   const int n = 4 * perSide;
+   // The one count shared by both circles: a multiple of four, so that a point of the circle lies on each diagonal.
+   const int circleCount = 4 * segmentsFor(0.5f * std::numbers::pi_v<float> * radius, targetEdge);
    const int height = segmentsFor(thickness, targetEdge);
-   const double averageRadialLength = 0.5 * (1.0 + std::numbers::sqrt2) * halfSide - radius;
-   const int rings = std::max(1, static_cast<int>(std::lround(averageRadialLength / targetEdge)));
    const float halfThickness = 0.5f * thickness;
-
-   std::vector<glm::vec3> circle(n);
-   std::vector<glm::vec3> outline(n);  // the square outline, reached along the same ray as the circle point
-   for (int j = 0; j < n; ++j)
+   const auto circle = [&](float z)
    {
-      const double angle = 2.0 * std::numbers::pi * j / n;
-      const double dx = std::cos(angle);
-      const double dy = std::sin(angle);
-      const double reach = halfSide / std::max(std::abs(dx), std::abs(dy));
-      circle[j] = {static_cast<float>(radius * dx), static_cast<float>(radius * dy), 0.0f};
-      outline[j] = {static_cast<float>(reach * dx), static_cast<float>(reach * dy), 0.0f};
-   }
+      constexpr float lowestCorner = -0.75f * std::numbers::pi_v<float>;
+      std::vector<glm::vec3> points;
+      for (int k = 0; k < circleCount; ++k)
+      {
+         const float angle = lowestCorner + 2.0f * std::numbers::pi_v<float> * static_cast<float>(k) / static_cast<float>(circleCount);
+         points.emplace_back(radius * std::cos(angle), radius * std::sin(angle), z);
+      }
+      return points;
+   };
 
-   // The plate: a ring of quads from the hole to the outline, on the top and on the bottom, and the outline's wall.
+   // The lattice keeps its density around a small hole. Rings are better when the hole leaves only a thin frame.
+   const auto lattice = latticeInSquare(halfSide, circle(halfThickness), targetEdge);
+   const auto rings = ringsInSquare(halfSide, circle(halfThickness), targetEdge);
+   const auto& best = worstCornerShape(rings.patch) > worstCornerShape(lattice.patch) ? rings : lattice;
    for (const float z : {halfThickness, -halfThickness})
    {
-      auto ring = [&](int k, int j)
+      auto patch = best.patch;
+      for (auto& p : patch.positions)
       {
-         const float t = static_cast<float>(k) / static_cast<float>(rings);
-         const glm::vec3 c = circle[j % n];
-         const glm::vec3 o = outline[j % n];
-         return build.vertex({(1.0f - t) * c.x + t * o.x, (1.0f - t) * c.y + t * o.y, z});
+         p.z = z;
+      }
+      append(build, 0, patch);
+   }
+
+   const auto appendWall = [&](int part, const std::vector<glm::vec3>& top)
+   {
+      const auto wallVertex = [&](std::size_t k, int row)
+      {
+         const glm::vec3 p = top[k % top.size()];
+         return build.vertex({p.x, p.y, halfThickness - thickness * static_cast<float>(row) / static_cast<float>(height)});
       };
-      for (int k = 0; k < rings; ++k)
+      for (std::size_t k = 0; k < top.size(); ++k)
       {
-         for (int j = 0; j < n; ++j)
+         for (int row = 0; row < height; ++row)
          {
-            build.quad(0, ring(k, j), ring(k, j + 1), ring(k + 1, j + 1), ring(k + 1, j));
+            build.quad(part, wallVertex(k, row), wallVertex(k + 1, row), wallVertex(k + 1, row + 1), wallVertex(k, row + 1));
          }
       }
-   }
-
-   auto wallVertex = [&](const std::vector<glm::vec3>& points, int j, int i)
-   {
-      const glm::vec3 p = points[j % n];
-      return build.vertex({p.x, p.y, halfThickness - thickness * i / height});
    };
-   for (int j = 0; j < n; ++j)
-   {
-      for (int i = 0; i < height; ++i)
-      {
-         build.quad(
-            0, wallVertex(outline, j, i), wallVertex(outline, j + 1, i), wallVertex(outline, j + 1, i + 1), wallVertex(outline, j, i + 1)
-         );
-         build.quad(
-            1, wallVertex(circle, j, i), wallVertex(circle, j + 1, i), wallVertex(circle, j + 1, i + 1), wallVertex(circle, j, i + 1)
-         );
-      }
-   }
+   appendWall(0, best.outline);
+   appendWall(1, circle(halfThickness));
 
    orientConsistently(layout.mesh);
-   layout.seamCounts = {n, n};
+   layout.seamCounts = {circleCount, circleCount};
    return layout;
 }
 

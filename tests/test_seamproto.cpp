@@ -239,9 +239,38 @@ TEST_CASE(seam_plate_with_cylinder_flow_is_smooth_enough)
    const auto layout = seamproto::plateWithCylinder(1.0f, 0.5f, 0.4f, 0.2f);
    const auto m = measure(layout);
    printMetrics("plate with cylinder flow", m);
-   // Measured, not a promise: a square outline next to a round hole stretches the rings toward the corners.
-   CHECK(m.angleDevMax < 60.0);
-   CHECK(m.edgeRatio < 4.0);
+   CHECK(m.angleDevMax < 40.0);
+   CHECK(m.edgeRatio < 2.5);
+}
+
+// A small hole must not stretch the plate: its quads keep their size however few edges the hole has. A wide hole leaves a
+// thin frame, where some stretch stays. No size may cut off the plate's corners.
+TEST_CASE(seam_plate_with_cylinder_flow_does_not_depend_on_the_hole)
+{
+   struct Case
+   {
+      float radius;
+      float targetEdge;
+      double largestEdgeRatio;
+   };
+   for (const auto& c :
+        {Case{0.1f, 0.1f, 2.5}, Case{0.15f, 0.2f, 2.5}, Case{0.3f, 0.05f, 2.5}, Case{0.7f, 0.1f, 3.0}, Case{0.9f, 0.2f, 5.0}})
+   {
+      const auto layout = seamproto::plateWithCylinder(1.0f, 0.5f, c.radius, c.targetEdge);
+      const auto m = checkClosedAllQuads("plate with another hole", layout);
+      CHECK(m.angleDevMax < 50.0);
+      CHECK(m.edgeRatio < c.largestEdgeRatio);
+
+      constexpr float tolerance = 1.0e-4f;
+      const auto& positions = layout.mesh.positions;
+      const auto corners = std::count_if(
+         positions.begin(),
+         positions.end(),
+         [](const glm::vec3& p)
+         { return std::abs(p.x) > 1.0f - tolerance && std::abs(p.y) > 1.0f - tolerance && std::abs(p.z) > 0.25f - tolerance; }
+      );
+      CHECK(corners == 8);
+   }
 }
 
 TEST_CASE(seam_union_of_boxes_is_closed_all_quads)
