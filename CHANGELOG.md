@@ -61,10 +61,7 @@
   or sockets, USB-C port, cable gland (M12 to M32), heat sink with fins or pins, and
   cooling fan (40 to 140 mm). Housing, lens, contacts and rotor can be shown as
   objects of their own, and all of them export as clean quads.
-- Building blocks for props: Boards and Staves in wood, every board a little different; Hoop, Strap and Corner Guard in
-  iron with rivets; Chain and Rope, straight or hanging. A hoop with the same radii and length as the staves lies on the barrel.
-  They export as clean quads.
-- Planks, a wood that gives every board of a shape its own grain and tone.
+- Chain and Rope, straight or hanging. They export as clean quads.
 - Matching holes: clearance, counterbore, countersunk and tapped hole, nut trap,
   slotted hole and keyhole, sized after ISO 273 and DIN 974 so the screws of the
   same size fit. Adding one cuts the selected object.

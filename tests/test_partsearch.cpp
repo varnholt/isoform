@@ -66,7 +66,6 @@ TEST_CASE(aPartComesWithTheMaterialItNames)
       dressPart(part, library);
       return part.material.front().look;
    };
-   CHECK(dressed("boards").type_id == "planks");
    const auto rope = dressed("rope");
    CHECK(rope.type_id == "basic");
    CHECK(rope.values.at(static_cast<size_t>(library.find("basic")->parameterIndex("metallic"))).x == 0.0f);
