@@ -8,7 +8,6 @@
 //   bool storedMarchDistance(vec3 p, out float d)  far from surfaces: true, with a distance from the store that is
 //                                safe to step by; near them false, and map(p) has to be computed
 //   float marchDistance(vec3 p)  a distance safe to step by: from the store far from surfaces, map(p) near them
-//   bool storeIsCoarse(float hit_tolerance)  true when the picture shows more detail here than the store holds
 //   float shadowDistance(vec3 p, bool compute_near, out bool measured, out float slack)  for shadow rays: the store
 //                                alone when it is filled, or with compute_near the scene itself near surfaces
 //   float occlusionDistance(vec3 p)  for the ambient occlusion: the scene itself (see there)
@@ -107,15 +106,6 @@ float marchDistance(vec3 p)
 {
    float d;
    return storedMarchDistance(p, d) ? d : map(p);
-}
-
-// A wall thinner than the sample spacing can lie between the samples, and then the store has a hole there. That is too
-// small to see when the whole model fills the picture, but not close up, or on a small shape in a large scene.
-// hit_tolerance grows with the distance from the eye as a pixel does.
-bool storeIsCoarse(float hit_tolerance)
-{
-   const float visible_spacing = 4.0;
-   return bakeEnabled() && (bake_limits.y > visible_spacing * hit_tolerance);
 }
 
 // for shadow rays the store alone: a shadow only needs to be about right. As stored, without the safety margin, which
