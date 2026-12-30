@@ -89,6 +89,8 @@
 
 ### Fixes
 
+- `isoform_cli render --path-trace` writes a picture under its final name only when tracing is finished. The quick live
+  picture before it is called `..._live_preview.png` and is deleted at the end.
 - Groups with many detailed parts export as a textured game asset again: the
   program that bakes the maps could grow past the graphics driver's size limit
   ("too many instructions"). Scenes with many separate objects reach the same

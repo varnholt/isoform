@@ -740,7 +740,10 @@ bool renderSceneViews(
       RenderedView rendered;
       rendered.view = view;
       rendered.name = sceneViewName(view);
-      rendered.path = options.folder / (options.file_prefix + "_" + rendered.name + ".png");
+      const auto picture_path = options.folder / (options.file_prefix + "_" + rendered.name + ".png");
+      // the live picture is there long before the traced one, so its name must not promise the finished picture
+      const auto live_picture_path = options.folder / (options.file_prefix + "_" + rendered.name + "_live_preview.png");
+      rendered.path = (options.path_trace.passes > 0) ? live_picture_path : picture_path;
       rendered.seconds = std::chrono::duration<float>(std::chrono::steady_clock::now() - framing_start).count();
       if (!finishPicture(renderer, framed_view, settings, result.bounds.has_value(), rendered.name + " view", rendered, error))
       {
@@ -749,10 +752,13 @@ bool renderSceneViews(
       if (options.path_trace.passes > 0)
       {
          const auto tracing_start = std::chrono::steady_clock::now();
-         if (!tracePicture(renderer, generated, framed_view, options.camera, path_trace, rendered.path, error))
+         if (!tracePicture(renderer, generated, framed_view, options.camera, path_trace, picture_path, error))
          {
             return false;
          }
+         rendered.path = picture_path;
+         std::error_code leftover;  // a preview that cannot be deleted does no harm
+         std::filesystem::remove(live_picture_path, leftover);
          rendered.seconds += std::chrono::duration<float>(std::chrono::steady_clock::now() - tracing_start).count();
       }
       const auto width = framed_view.width;
