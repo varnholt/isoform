@@ -36,7 +36,8 @@ Tools:
 - `add_wear` - makes parts look used: worn edges, scratches, dirt, streaks, dust, sand or snow on top of any material.
 - `set_sky` - gives a scene a sky with a sun that lights it, for outdoor pictures: sun direction and height,
   brightness, haze, clouds (heaped or in long bands, and a bank low over the horizon) and how blue it is.
-- `set_water` - fills a scene with water up to a level: waves, colour, clearness, foam and how far things are wet.
+- `set_water` - fills a scene with water up to a level: waves and long swell, white
+  breaking lines along the shore, a shallow and a deep colour, clearness, foam and how far things are wet.
 - `place_on_golden_ratio` - turns and moves the scene's camera so an object sits on a golden ratio crossing and the
   horizon on a line, without moving any object. `render_scene` takes the camera it returns, and with `guides` and
   `size_reference` also returns a copy of each picture with composition lines and a ruler or hand for scale.

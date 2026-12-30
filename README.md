@@ -93,6 +93,11 @@ the waterline is wet:
 
     isoform_cli water scene.isoform --water-level 0 --waves 20,1500 --clear-depth 3000
 
+For a beach, stretch the waves into long flat swell, let some of them break in a white line that follows the shore, and
+give deep water a colour of its own:
+
+    isoform_cli water scene.isoform --wave-stretch 4,0 --breaker 1500,40,0.4 --deep-color "#0b4f78" --deep-depth 900
+
 **Composing a picture.** View > Camera guides draws golden ratio lines, golden spirals, thirds and a 1 m ruler or a hand
 for scale over the view. Place selected object moves the camera, never the scene, so the object sits on a golden ratio
 crossing and the horizon on a line; Use this view stores the camera for path traced pictures. From the command line, the

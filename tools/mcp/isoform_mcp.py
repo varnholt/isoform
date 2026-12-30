@@ -942,6 +942,14 @@ def set_water(
     clear_depth: float | None = None,
     foam: float | None = None,
     splash: float | None = None,
+    wave_stretch: float | None = None,
+    stretch_turn: float | None = None,
+    breaker_height: float | None = None,
+    breaker_distance: float | None = None,
+    breaker_gaps: float | None = None,
+    breaker_lines: int | None = None,
+    deep_color: str = "",
+    deep_depth: float | None = None,
 ) -> dict:
     """Fills a scene with water up to a level (sea, lake, puddles), changes the water it has, or turns it off.
 
@@ -949,17 +957,35 @@ def set_water(
     Values left out stay as they are; lengths are mm. level: height of the calm surface. wave_height: crests above the
     level, at most 0.08 of wave_length. wave_turn: where the waves run in degrees, 0 towards +X, 90 towards +Y. color:
     what something white looks like through clear_depth of water, as "#ff8800"; more clear_depth is clearer water. foam:
-    how far foam reaches from whatever the water touches. splash: how far things are wet above the waves. It looks best
-    with a sky (set_sky). Without out_path it changes the scene file. Returns the water's values.
+    how far foam reaches from whatever the water touches. splash: how far things are wet above the waves.
+    wave_stretch: how many times longer the waves are along stretch_turn degrees (0 along X), 1 to 20; 4 is long flat
+    swell. breaker_height: waves that break in a white line following the shore, 0 for none; breaker_distance is from
+    the shore to the first of breaker_lines (1 to 4) lines, breaker_gaps how much of them is missing (0 to 1).
+    deep_color takes over with depth, fully from deep_depth on; deep_depth 0 keeps one colour. It looks best with a sky (set_sky). Without out_path it changes the scene file. Returns the water's values.
     """
     arguments = ["water", scene_path, "--water", "on" if enabled else "off"]
     arguments += ["--out", out_path] if out_path else []
-    if wave_height is not None or wave_length is not None or wave_turn is not None:
-        current = json.loads(Path(scene_path).read_text(encoding="utf-8")).get("picture", {}).get("water", {})
-        height = wave_height if wave_height is not None else current.get("wave_height", 20.0)
-        length = wave_length if wave_length is not None else current.get("wave_length", 1500.0)
-        turn = wave_turn if wave_turn is not None else current.get("wave_turn", 90.0)
-        arguments += ["--waves", f"{height},{length},{turn}"]
+    current = json.loads(Path(scene_path).read_text(encoding="utf-8")).get("picture", {}).get("water", {})
+
+    def number_list(option: str, *values: tuple[str, float | None, float]) -> list[str]:
+        """One option made of several values; those left out keep the scene's value, or the default without one."""
+        if all(value is None for _, value, _ in values):
+            return []
+        return [option, ",".join(str(current.get(name, default) if value is None else value) for name, value, default in values)]
+
+    arguments += number_list(
+        "--waves", ("wave_height", wave_height, 20.0), ("wave_length", wave_length, 1500.0), ("wave_turn", wave_turn, 90.0)
+    )
+    arguments += number_list("--wave-stretch", ("wave_stretch", wave_stretch, 1.0), ("stretch_turn", stretch_turn, 0.0))
+    arguments += number_list(
+        "--breaker",
+        ("breaker_distance", breaker_distance, 1500.0),
+        ("breaker_height", breaker_height, 0.0),
+        ("breaker_gaps", breaker_gaps, 0.4),
+        ("breaker_lines", breaker_lines, 1),
+    )
+    arguments += ["--deep-color", deep_color] if deep_color else []
+    arguments += ["--deep-depth", str(deep_depth)] if deep_depth is not None else []
     arguments += ["--water-level", str(level)] if level is not None else []
     arguments += ["--water-color", color] if color else []
     arguments += ["--clear-depth", str(clear_depth)] if clear_depth is not None else []

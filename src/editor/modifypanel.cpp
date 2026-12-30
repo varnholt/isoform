@@ -227,7 +227,7 @@ void ModifyPanel::drawWater(EditorContext& context)
    bool changed = ImGui::Checkbox("##water_on", &water.enabled);
    widgets::tooltip("Fills the scene with water up to a level: a sea, a lake or puddles.\nWhat lies in it shows through.");
    ImGui::BeginDisabled(!water.enabled);
-   const auto length = [&](const char* label, const char* id, float& number, float least, float speed, const char* tip)
+   const auto number_row = [&](const char* label, const char* id, float& number, float least, float most, float speed, const char* tip)
    {
       widgets::rowLabel(label);
       widgets::NumberSpec spec;
@@ -235,10 +235,12 @@ void ModifyPanel::drawWater(EditorContext& context)
       spec.speed = speed;
       spec.step = 10.0f * speed;
       spec.min_value = least;
-      spec.max_value = 1.0e6f;
+      spec.max_value = most;
       changed = widgets::numberValue(id, &number, 1, spec) || changed;
       widgets::tooltip(tip);
    };
+   const auto length = [&](const char* label, const char* id, float& number, float least, float speed, const char* tip)
+   { number_row(label, id, number, least, 1.0e6f, speed, tip); };
    length("Level", "##water_level", water.level, -1.0e6f, 1.0f, "Height of the calm surface, mm");
    length("Wave height", "##water_wave_height", water.wave_height, 0.0f, 0.2f, "Of the crests above the level, mm");
    length("Wave length", "##water_wave_length", water.wave_length, 1.0f, 10.0f, "From crest to crest of the longest waves, mm");
@@ -250,12 +252,63 @@ void ModifyPanel::drawWater(EditorContext& context)
       1.0f,
       "Where the waves run, degrees: 0 is towards X, 90 towards Y"
    );
+   number_row(
+      "Wave stretch",
+      "##water_stretch",
+      water.wave_stretch,
+      1.0f,
+      20.0f,
+      0.1f,
+      "How many times longer the waves are along Stretch direction.\n1 leaves them, 4 makes long flat swell."
+   );
+   ImGui::BeginDisabled(water.wave_stretch <= 1.0f);
+   length(
+      "Stretch direction",
+      "##water_stretch_turn",
+      water.stretch_turn_degrees,
+      0.0f,
+      1.0f,
+      "Which way the stretched waves lie, degrees: 0 is along X, 90 along Y"
+   );
+   ImGui::EndDisabled();
    widgets::rowLabel("Colour");
    changed = ImGui::ColorEdit3("##water_color", &water.color.x, ImGuiColorEditFlags_Float) || changed;
    widgets::tooltip("What something white looks like through Clear depth of water");
    length("Clear depth", "##water_clear", water.clear_depth, 1.0f, 10.0f, "How much water gives things its colour, mm: more is clearer");
+   length(
+      "Deep from",
+      "##water_deep_depth",
+      water.deep_depth,
+      0.0f,
+      10.0f,
+      "Depth from which only the deep colour is left, mm.\n0 keeps one colour everywhere."
+   );
+   ImGui::BeginDisabled(water.deep_depth <= 0.0f);
+   widgets::rowLabel("Deep colour");
+   changed = ImGui::ColorEdit3("##water_deep_color", &water.deep_color.x, ImGuiColorEditFlags_Float) || changed;
+   widgets::tooltip("Takes the place of Colour where the water is deep");
+   ImGui::EndDisabled();
    length("Foam", "##water_foam", water.foam, 0.0f, 1.0f, "How far foam reaches from whatever the water touches, mm");
    length("Splash", "##water_splash", water.splash, 0.0f, 1.0f, "How far things are wet above the waves, mm");
+   length(
+      "Breaker height",
+      "##water_breaker",
+      water.breaker_height,
+      0.0f,
+      0.5f,
+      "Waves that break in a white line along the shore: their height, mm.\n0 for none."
+   );
+   ImGui::BeginDisabled(water.breaker_height <= 0.0f);
+   length(
+      "Breaker distance", "##water_breaker_distance", water.breaker_distance, 1.0f, 10.0f, "From the shore to the first white line, mm"
+   );
+   widgets::rowLabel("Breaker gaps");
+   changed = ImGui::SliderFloat("##water_breaker_gaps", &water.breaker_gaps, 0.0f, 1.0f, "%.2f") || changed;
+   widgets::tooltip("How much of the white line is missing: 0 is unbroken, 1 is hardly there");
+   widgets::rowLabel("Breaker lines");
+   changed = ImGui::SliderInt("##water_breaker_lines", &water.breaker_lines, 1, Water::max_breaker_lines) || changed;
+   widgets::tooltip("How many white lines stand one behind the other");
+   ImGui::EndDisabled();
    ImGui::EndDisabled();
    if (changed)
    {

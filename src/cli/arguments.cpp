@@ -204,11 +204,17 @@ const char* const usage_text = R"(usage:
     horizon, where it is pale otherwise. Without --out it changes the scene file. render takes the same options for one
     picture.
   isoform_cli water <scene> [--out <scene>] [--water on|off] [--water-level <mm>] [--waves height,length[,direction]]
-      [--water-color <colour>] [--clear-depth <mm>] [--foam <mm>] [--splash <mm>] [--json]
+      [--water-color <colour>] [--clear-depth <mm>] [--foam <mm>] [--splash <mm>]
+      [--wave-stretch <amount>[,direction]] [--breaker distance,height[,gaps[,lines]]] [--deep-color <colour>]
+      [--deep-depth <mm>] [--json]
     Fills the scene with water up to a level, or changes the water it has. The ground and everything else below the level
     show through it. Something white takes on the water's colour after --clear-depth mm. Foam reaches --foam mm from
     whatever the water touches; things are wet up to --splash mm above the waves. The direction is where the waves run
-    (0 towards +X, 90 towards +Y). Without --out it changes the scene file. render takes the same options.
+    (0 towards +X, 90 towards +Y). --wave-stretch 4,0 makes the waves four times longer along X, for flat swell.
+    --breaker 1500,40,0.4,2 lets waves 40 mm high break in 2 white lines that follow the shore, the first 1500 mm out,
+    with gaps from 0 (none) to 1 (hardly any wave left); height 0 takes them away. --deep-color takes over with depth,
+    fully from --deep-depth mm on; 0 keeps one colour. Without --out it changes the scene file. render takes the same
+    options.
   isoform_cli place-camera <scene> --part <id> [--out <scene>] [--crossing lower-left|lower-right|upper-left|upper-right]
       [--horizon upper|lower|keep] [--camera <eight numbers>] [--json]
     Turns and moves the scene's camera so the part's middle sits on that crossing of the golden ratio lines and the
@@ -298,7 +304,8 @@ void SkyRequest::applyTo(Sky& sky) const
 
 void WaterRequest::applyTo(Water& water) const
 {
-   const bool changed = level || !waves.empty() || color || clear_depth || foam || splash;
+   const bool changed =
+      level || !waves.empty() || color || clear_depth || foam || splash || !stretch.empty() || !breaker.empty() || deep_color || deep_depth;
    water.enabled = enabled.value_or(water.enabled || changed);
    water.level = level.value_or(water.level);
    if (!waves.empty())
@@ -311,6 +318,20 @@ void WaterRequest::applyTo(Water& water) const
    water.clear_depth = clear_depth.value_or(water.clear_depth);
    water.foam = foam.value_or(water.foam);
    water.splash = splash.value_or(water.splash);
+   if (!stretch.empty())
+   {
+      water.wave_stretch = stretch[0];
+      water.stretch_turn_degrees = (stretch.size() > 1) ? stretch[1] : water.stretch_turn_degrees;
+   }
+   if (!breaker.empty())
+   {
+      water.breaker_distance = breaker[0];
+      water.breaker_height = breaker[1];
+      water.breaker_gaps = (breaker.size() > 2) ? breaker[2] : water.breaker_gaps;
+      water.breaker_lines = (breaker.size() > 3) ? static_cast<int>(std::lround(breaker[3])) : water.breaker_lines;
+   }
+   water.deep_color = deep_color.value_or(water.deep_color);
+   water.deep_depth = deep_depth.value_or(water.deep_depth);
    water::clamp(water);
 }
 
@@ -963,16 +984,36 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
          }
          arguments.water.waves = *numbers;
       }
-      else if (water_options && (argument == "--water-color") && has_value)
+      else if (water_options && (argument == "--wave-stretch") && has_value)
       {
-         arguments.water.color = colortext::parseColor(argv[++i]);
-         if (!arguments.water.color)
+         const auto numbers = numberList(argv[++i]);
+         if (!numbers || numbers->empty() || (numbers->size() > 2))
+         {
+            return std::nullopt;
+         }
+         arguments.water.stretch = *numbers;
+      }
+      else if (water_options && (argument == "--breaker") && has_value)
+      {
+         const auto numbers = numberList(argv[++i]);
+         if (!numbers || (numbers->size() < 2) || (numbers->size() > 4))
+         {
+            return std::nullopt;
+         }
+         arguments.water.breaker = *numbers;
+      }
+      else if (water_options && ((argument == "--water-color") || (argument == "--deep-color")) && has_value)
+      {
+         auto& target = (argument == "--deep-color") ? arguments.water.deep_color : arguments.water.color;
+         target = colortext::parseColor(argv[++i]);
+         if (!target)
          {
             return std::nullopt;
          }
       }
       else if (water_options && has_value &&
-               ((argument == "--water-level") || (argument == "--clear-depth") || (argument == "--foam") || (argument == "--splash")))
+               ((argument == "--water-level") || (argument == "--clear-depth") || (argument == "--deep-depth") || (argument == "--foam") ||
+                (argument == "--splash")))
       {
          const auto numbers = numberList(argv[++i]);
          if (!numbers || (numbers->size() != 1))
@@ -981,6 +1022,7 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
          }
          auto& target = (argument == "--water-level")   ? arguments.water.level
                         : (argument == "--clear-depth") ? arguments.water.clear_depth
+                        : (argument == "--deep-depth")  ? arguments.water.deep_depth
                         : (argument == "--foam")        ? arguments.water.foam
                                                         : arguments.water.splash;
          target = numbers->front();

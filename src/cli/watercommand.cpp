@@ -31,6 +31,14 @@ int runWater(const Arguments& arguments, const NodeLibrary& library)
       result["clear_depth"] = water.clear_depth;
       result["foam"] = water.foam;
       result["splash"] = water.splash;
+      result["wave_stretch"] = water.wave_stretch;
+      result["stretch_turn"] = water.stretch_turn_degrees;
+      result["breaker_distance"] = water.breaker_distance;
+      result["breaker_height"] = water.breaker_height;
+      result["breaker_gaps"] = water.breaker_gaps;
+      result["breaker_lines"] = water.breaker_lines;
+      result["deep_color"] = colortext::hexFromLinear(water.deep_color);
+      result["deep_depth"] = water.deep_depth;
       std::cout << result.dump(1) << "\n";
    }
    else if (!saved)
@@ -49,6 +57,24 @@ int runWater(const Arguments& arguments, const NodeLibrary& library)
          water.foam,
          water.splash
       );
+      if (water.wave_stretch > 1.0f)
+      {
+         std::printf("waves stretched %.1f times along %.0f degrees\n", water.wave_stretch, water.stretch_turn_degrees);
+      }
+      if (water.breaker_height > 0.0f)
+      {
+         std::printf(
+            "%d breaking line(s) %.1f mm high, %.0f mm from the shore, gaps %.2f\n",
+            water.breaker_lines,
+            water.breaker_height,
+            water.breaker_distance,
+            water.breaker_gaps
+         );
+      }
+      if (water.deep_depth > 0.0f)
+      {
+         std::printf("deep colour %s from %.0f mm down\n", colortext::hexFromLinear(water.deep_color).c_str(), water.deep_depth);
+      }
    }
    else
    {

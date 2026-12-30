@@ -219,6 +219,15 @@ TEST_CASE(waterIsOnlyInTheCodeWhileItIsOnAndItsValuesStayLive)
    dumpForValidation("water_sky_live.frag", generateSceneCode(scene, library, ParameterBinding::Live).code + renderer);
    dumpForValidation("water_sky_baked.frag", generateSceneCode(scene, library, ParameterBinding::Baked).code + renderer);
    dumpForValidation("water_shadertoy.glsl", exportShadertoy(scene, library, ShadertoyOptions{}));
+   scene.picture.water.wave_stretch = 4.0f;
+   scene.picture.water.breaker_height = 30.0f;
+   scene.picture.water.deep_depth = 900.0f;
+   const auto surf = generateSceneCode(scene, library, ParameterBinding::Live);
+   dumpForValidation("surf_live.frag", surf.code + renderer);
+   dumpForValidation("surf_shadertoy.glsl", exportShadertoy(scene, library, ShadertoyOptions{}));
+   scene.picture.water.breaker_distance = 800.0f;
+   const auto nearer = generateSceneCode(scene, library, ParameterBinding::Live);
+   CHECK((nearer.code == surf.code) && (nearer.parameters != surf.parameters));
 }
 
 TEST_CASE(shaderGeneratorConvertsAnglesToRadians)

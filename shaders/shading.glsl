@@ -686,7 +686,12 @@ vec3 shadeWater(vec3 ro, vec3 rd, float t_water, float t_max, bool below)
       if (foam > 0.0)
       {
          Surface white = Surface(0.0, vec3(0.88), 0.9, 0.0, vec3(0.0), 0.0, -1.0);
-         color = mix(color, lightModel(p, vec3(0.0, 0.0, 1.0), rd, white, true, 0.0), foam);
+#ifdef WATER_BREAKS
+         vec3 up = waterFoamNormal(n);
+#else
+         vec3 up = vec3(0.0, 0.0, 1.0);
+#endif
+         color = mix(color, lightModel(p, up, rd, white, true, 0.0), foam);
       }
    }
    return color;

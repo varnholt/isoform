@@ -83,6 +83,7 @@ vec3 renderRay(vec3 ro, vec3 rd, float pixel_angle)
    if (t_water > 0.0)
    {
       water_detail = t_water * pixel_angle / sqrt(max(abs(rd.z), 0.01));
+      enterWater(ro.xy + rd.xy * t_water);
       return shadeWater(ro, rd, t_water, RAY_LENGTH, false);
    }
 #endif
