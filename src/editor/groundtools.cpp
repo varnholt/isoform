@@ -254,7 +254,7 @@ void addGroundTools(EditorExtensions& extensions)
 {
    MenuItemExtension drop;
    drop.menu_path = "Edit/Drop to ground";
-   drop.icon = ICON_FA_ARROWS_DOWN_TO_LINE;
+   drop.icon = ICON_FA_WEIGHT_HANGING;
    drop.tooltip =
       "Lets the selected objects fall until they touch what lies below them, uneven ground included; without anything below, the "
       "floor at height 0 holds them. The Modify panel sets how deep they sink in.";
