@@ -76,6 +76,21 @@ TEST_CASE(seam_layout_of_ball_with_cylinder_from_triangles)
    }
 }
 
+TEST_CASE(seam_layout_does_not_depend_on_the_size_of_the_model)
+{
+   for (const float scale : {0.001f, 1.0f, 1000.0f})
+   {
+      auto ball = seamproto::sphereWithCylinder(1.0f, 0.4f, 0.3f, 1.6f, 0.05f);
+      for (auto& p : ball.mesh.positions)
+      {
+         p *= scale;
+      }
+      const auto m = layOutAgain("scaled ball with cylinder", ball, 0.15f * scale);
+      CHECK(m.faces == 272);
+      CHECK(m.angleDevMax < 40.0);
+   }
+}
+
 TEST_CASE(seam_layout_of_three_balls_from_triangles)
 {
    layOutAgain("three balls", seamproto::unionOfThreeSpheres(threeBalls, 0.08f), 0.15f);

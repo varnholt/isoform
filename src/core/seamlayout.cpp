@@ -356,6 +356,8 @@ Patch fillTube(const RegionMesh& mesh, const std::array<OutlinePoints, 2>& ends,
 
 std::expected<Layout, std::string> layOutParts(const PartSurface& surface, float creaseAngle, float targetEdge)
 {
+   constexpr float weldShare = 1.0e-3f;  // of the edge length, so that the size of the model does not matter
+
    const auto network = findSeams(surface, creaseAngle);
    if (!network)
    {
@@ -388,7 +390,7 @@ std::expected<Layout, std::string> layOutParts(const PartSurface& surface, float
       seamPoints.push_back(pointsAlongSeam(surface, network->seams[s], layout.seamCounts[s]));
    }
 
-   Builder build(layout);
+   Builder build(layout, weldShare * targetEdge);
    for (std::size_t r = 0; r < network->regions.size(); ++r)
    {
       const auto& region = network->regions[r];

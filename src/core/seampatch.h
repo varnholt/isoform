@@ -20,13 +20,14 @@ namespace seamproto
 class Builder
 {
 public:
-   explicit Builder(Layout& layout) : _layout(layout)
+   explicit Builder(Layout& layout, float weldDistance = 1.0e-4f) : _layout(layout), _weldDistance(weldDistance)
    {
    }
 
    uint32_t vertex(glm::vec3 p)
    {
-      const auto key = std::make_tuple(std::llround(p.x * 1.0e4), std::llround(p.y * 1.0e4), std::llround(p.z * 1.0e4));
+      const auto key =
+         std::make_tuple(std::llround(p.x / _weldDistance), std::llround(p.y / _weldDistance), std::llround(p.z / _weldDistance));
       const auto found = _index.find(key);
       if (found != _index.end())
       {
@@ -46,6 +47,7 @@ public:
 
 private:
    Layout& _layout;
+   float _weldDistance;
    std::map<std::tuple<long long, long long, long long>, uint32_t> _index;
 };
 
