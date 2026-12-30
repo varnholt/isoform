@@ -152,6 +152,8 @@
   program that bakes the maps could grow past the graphics driver's size limit
   ("too many instructions"). Scenes with many separate objects reach the same
   limit much later when they are rendered.
+- Shadertoy exports with much text, such as a speedometer dial, no longer stay blank on Intel graphics. Texts take far less
+  room, and the export notes when they are still too long.
 - High quality pictures are drawn in small tiles sized by how long they take,
   with short rests, so a long render no longer keeps the graphics card so busy
   that Windows may reset its driver.

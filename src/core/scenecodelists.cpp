@@ -7,7 +7,9 @@
 #include "core/textoutline.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
+#include <cstdint>
 #include <regex>
 #include <string>
 #include <vector>
@@ -26,6 +28,29 @@ constexpr int text_grid_cells = 48;
 constexpr std::size_t baked_chunk_size = 1024;
 constexpr std::size_t text_piece_room = 256;
 constexpr std::size_t text_entry_room = 4096;
+
+constexpr float pair_steps = 32767.0f;
+constexpr int text_count_bits = 12;  // of a loop's entry: how many pieces it has, below where they start
+
+/// \brief two numbers from -1 to 1 in one word, 16 bits each; -1, 0 and 1 are exact.
+std::uint32_t packedPair(const glm::vec2& pair)
+{
+   const auto steps = glm::uvec2(glm::round((glm::clamp(pair, -1.0f, 1.0f) + 1.0f) * pair_steps));
+   return steps.x | (steps.y << 16);
+}
+
+glm::vec2 unpackedPair(std::uint32_t word)
+{
+   return glm::vec2(word & 0xffffu, word >> 16) / pair_steps - 1.0f;
+}
+
+/// \brief whether two stored pieces differ by rounding only, as in the same letter at two places of a text.
+bool nearlySame(const glm::uvec2& a, const glm::uvec2& b)
+{
+   constexpr auto tolerance = 4.0f / pair_steps;
+   const auto difference = glm::abs(glm::vec4(unpackedPair(a.x), unpackedPair(a.y)) - glm::vec4(unpackedPair(b.x), unpackedPair(b.y)));
+   return glm::all(glm::lessThan(difference, glm::vec4(tolerance)));
+}
 
 /// \brief rewrites every source index] of code, where source ends in [, as a call function(index), brackets inside the
 /// index included.
@@ -148,46 +173,77 @@ std::string SceneCodeBuilder::pointListCode() const
 std::string SceneCodeBuilder::bakedTextCode() const
 {
    std::string code;
-   std::string reader = "vec4 textValue(int i)\n{\n";
-   for (std::size_t start = 0; start < _baked_texts.size(); start += baked_chunk_size)
+   std::string reader = "uvec2 textValue(int i)\n{\n   uvec4 pair = uvec4(0u);\n   int k = i >> 1;\n";
+   const auto pairs = (_baked_texts.size() + 1) / 2;
+   for (std::size_t start = 0; start < pairs; start += baked_chunk_size)
    {
-      const auto end = std::min(start + baked_chunk_size, _baked_texts.size());
+      const auto end = std::min(start + baked_chunk_size, pairs);
       std::vector<std::string> values;
       for (auto i = start; i < end; ++i)
       {
-         const glm::vec4& value = _baked_texts[i];
+         const auto first = _baked_texts[2 * i];
+         const auto second = ((2 * i + 1) < _baked_texts.size()) ? _baked_texts[2 * i + 1] : glm::uvec2(0u);
          values.push_back(
-            "vec4(" + floatLiteral(value.x) + ", " + floatLiteral(value.y) + ", " + floatLiteral(value.z) + ", " + floatLiteral(value.w) +
-            ")"
+            "uvec4(" + std::to_string(first.x) + "u, " + std::to_string(first.y) + "u, " + std::to_string(second.x) + "u, " +
+            std::to_string(second.y) + "u)"
          );
       }
       const auto name = "texts_" + std::to_string(start / baked_chunk_size);
       const auto size = std::to_string(end - start);
-      code += "const vec4 " + name + "[" + size + "] = vec4[" + size + "](" + joined(values) + ");\n";
+      code += "const uvec4 " + name + "[" + size + "] = uvec4[" + size + "](" + joined(values) + ");\n";
       // clamped, as compilers check constant indices even in branches that are never taken
-      reader += "   if (i < " + std::to_string(end) + ")\n   {\n      return " + name + "[clamp(i - " + std::to_string(start) + ", 0, " +
-                std::to_string(end - start - 1) + ")];\n   }\n";
+      reader += "   if ((k >= " + std::to_string(start) + ") && (k < " + std::to_string(end) + "))\n   {\n      pair = " + name +
+                "[clamp(k - " + std::to_string(start) + ", 0, " + std::to_string(end - start - 1) + ")];\n   }\n";
    }
-   return code + "\n" + reader + "   return vec4(0.0);\n}\n\n" +
+   return code + "\n" + reader + "   return ((i & 1) == 0) ? pair.xy : pair.zw;\n}\n\n" +
           readThrough(embeddedText("shaders/textdistance_baked.glsl"), "TEXTS[", "textValue");
 }
 
 std::string SceneCodeBuilder::bakedText(const std::vector<outlinecurve::Piece>& pieces)
 {
    const auto loops = outlinecurve::loops(pieces);
-   const auto text = _baked_texts.size();
-   const auto pieces_start = text + 1 + 2 * loops.size();
-   _baked_texts.emplace_back(static_cast<float>(loops.size()), 0.0f, 0.0f, 0.0f);
+   std::vector<glm::uvec2> head{{static_cast<std::uint32_t>(loops.size()), 0u}};
    for (const auto& loop : loops)
    {
-      _baked_texts.emplace_back(loop.bound, 0.0f);
-      _baked_texts.emplace_back(static_cast<float>(pieces_start + loop.first), static_cast<float>(loop.count), 0.0f, 0.0f);
+      const glm::vec2 centre(loop.bound);
+      const auto radius = std::max(loop.bound.z, 1e-6f) * (1.0f + 2.0f / pair_steps);  // the stored points may lie a step outside
+      const auto stored = [&](const glm::vec2& point) { return unpackedPair(packedPair((point - centre) / radius)); };
+      std::vector<glm::uvec2> values;
+      for (auto i = loop.first; i < (loop.first + loop.count); ++i)
+      {
+         // rounding the ends turns the chord a little; the tangent turns with it, so lines stay straight and arcs keep
+         // their bend
+         const auto& piece = pieces[i];
+         const auto chord = piece.end - piece.start;
+         const auto stored_chord = stored(piece.end) - stored(piece.start);
+         const glm::vec2 turn(glm::dot(chord, stored_chord), chord.x * stored_chord.y - chord.y * stored_chord.x);
+         const auto length = glm::length(turn);
+         auto tangent = piece.tangent;
+         if (length > 0.0f)
+         {
+            tangent = glm::vec2(tangent.x * turn.x - tangent.y * turn.y, tangent.x * turn.y + tangent.y * turn.x) / length;
+         }
+         values.emplace_back(packedPair((piece.start - centre) / radius), packedPair(tangent));
+      }
+      head.emplace_back(std::bit_cast<std::uint32_t>(centre.x), std::bit_cast<std::uint32_t>(centre.y));
+      head.emplace_back(
+         std::bit_cast<std::uint32_t>(radius), (bakedLoop(values) << text_count_bits) | static_cast<std::uint32_t>(loop.count)
+      );
    }
-   for (const auto& piece : pieces)
-   {
-      _baked_texts.emplace_back(piece.start, piece.tangent);
-   }
+   const auto text = _baked_texts.size();
+   _baked_texts.insert(_baked_texts.end(), head.begin(), head.end());
    return std::to_string(text);
+}
+
+std::uint32_t SceneCodeBuilder::bakedLoop(const std::vector<glm::uvec2>& values)
+{
+   const auto same = std::search(_baked_texts.begin(), _baked_texts.end(), values.begin(), values.end(), nearlySame);
+   const auto first = static_cast<std::uint32_t>(same - _baked_texts.begin());
+   if (same == _baked_texts.end())
+   {
+      _baked_texts.insert(_baked_texts.end(), values.begin(), values.end());
+   }
+   return first;
 }
 
 std::string SceneCodeBuilder::pointList(const std::vector<glm::vec3>& points)

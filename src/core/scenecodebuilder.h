@@ -210,8 +210,15 @@ private:
    /// for pieces and grid entries up, so most edits of the text and its spacing only change values.
    std::string textList(const std::vector<outlinecurve::Piece>& pieces);
 
+   /// \brief this many stored values, two to a table entry, fit the 16 KB of constant tables that every driver draws,
+   /// with some room for the scene's other tables.
+   static constexpr std::size_t safe_baked_texts = 1800;
+
    /// \brief stores a text for exported code, as few values as it takes, and returns the number that starts it.
    std::string bakedText(const std::vector<outlinecurve::Piece>& pieces);
+
+   /// \brief stores one closed loop of a letter and returns where it starts; a letter that is there already is used again.
+   std::uint32_t bakedLoop(const std::vector<glm::uvec2>& values);
 
    /// \brief returns the stored texts and the function that measures them.
    std::string bakedTextCode() const;
@@ -614,8 +621,8 @@ private:
    int _deepest_group = 0;                                                      //!< the deepest depth a group sits at
    glm::mat4 _world_to_parent{1.0f};  //!< while emitting a group's members: from the scene to the group's own space
    std::vector<float> _parameters;
-   std::vector<float> _baked_points;     //!< Baked mode: the point lists, written as a constant array
-   std::vector<glm::vec4> _baked_texts;  //!< Baked mode: the texts, see shaders/textdistance_baked.glsl
+   std::vector<float> _baked_points;      //!< Baked mode: the point lists, written as a constant array
+   std::vector<glm::uvec2> _baked_texts;  //!< Baked mode: the texts, see shaders/textdistance_baked.glsl
    bool _uses_point_lists = false;
    bool _uses_ball_lists = false;
    std::vector<std::shared_ptr<const std::string>> _images;

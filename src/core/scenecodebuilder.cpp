@@ -480,6 +480,10 @@ GeneratedScene SceneCodeBuilder::build(const Scene& scene)
    result.parameters = std::move(_parameters);
    result.images = std::move(_images);
    result.errors = std::move(_errors);
+   if (_baked_texts.size() > safe_baked_texts)
+   {
+      _warnings.push_back("the texts are very long: the exported picture may stay blank on some graphics cards; shorten them or use fewer");
+   }
    result.warnings = std::move(_warnings);
    result.volume_object_ids = std::move(_volume_ids);
    result.volumes = std::move(_volumes);
