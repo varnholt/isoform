@@ -427,11 +427,25 @@ private:
    std::vector<std::string> parentWarps(const SceneObject& object, const std::vector<NodeCall>& calls, std::string& statements);
 
    /// \brief returns the statements that let a modifier stack change the distance in variable target.
+   /// \param unmoved the statements that put the distance below the whole stack into d, with @P@ for the point; empty
+   /// where no modifier may read it again
    std::string adjustChain(
       const std::vector<NodeCall>& calls,
       const char* adjust,
       const std::vector<std::string>& levels,
-      const std::string& target
+      const std::string& target,
+      const std::string& unmoved = {}
+   ) const;
+
+   /// \brief returns the statements that move one side of a shape by the height of a pattern: they read the shape as it
+   /// is below modifier number index again, at a shifted point, and join it with the distance in target. Where the
+   /// pattern has no side they leave height as it is, and the modifier moves the whole surface.
+   std::string oneSidedRelief(
+      const std::vector<NodeCall>& calls,
+      std::size_t index,
+      const std::string& point,
+      const std::string& target,
+      const std::string& unmoved
    ) const;
 
    /// \brief emits a profile shape's 2D function (profile plus the 2D modifiers below the lift) and its lift.

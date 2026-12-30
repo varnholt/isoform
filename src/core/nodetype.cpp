@@ -749,6 +749,8 @@ std::optional<NodeType> parseNodeType(std::string_view text, NodeKind kind, std:
    type.has_mask = definesFunction(type.code, "float", "mask");
    type.has_pattern = definesFunction(type.code, "float", "pattern");
    type.reads_pattern = definesFunction(type.code, "bool", "near") && type.has_adjust;
+   type.moves_one_side =
+      type.reads_pattern && definesFunction(type.code, "vec3", "reliefShift") && definesFunction(type.code, "float", "reliefJoin");
 
    switch (kind)
    {

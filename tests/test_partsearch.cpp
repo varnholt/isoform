@@ -99,6 +99,12 @@ TEST_CASE(aPatternGoesOnAShapeAndRoundACylinder)
    CHECK(handle.modifiers.size() == 1);  // the second pattern takes the place of the first
    const auto& pattern = handle.modifiers.back().pattern.front();
    CHECK(pattern.type_id == "diamond_knurl");
+   const auto& displacement = *library.find("pattern_displacement");
+   const auto covers = handle.modifiers.back().values.at(static_cast<size_t>(displacement.parameterIndex("covers"))).x;
+   CHECK(
+      displacement.parameters.at(static_cast<size_t>(displacement.parameterIndex("covers"))).choices.at(static_cast<size_t>(covers)) ==
+      "Facing side"
+   );
    CHECK(pattern.values.at(static_cast<size_t>(knurl.parameterIndex("radius"))).x == 7.0f);
    CHECK(pattern.values.at(static_cast<size_t>(knurl.parameterIndex("wrap"))).x == 3.0f);
 

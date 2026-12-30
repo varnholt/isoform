@@ -8,7 +8,8 @@
 
 namespace
 {
-constexpr float wrap_round = 3.0f;  // the last choice of a pattern's wrap parameter
+constexpr float wrap_round = 3.0f;          // the last choice of a pattern's wrap parameter
+constexpr float covers_facing_side = 1.0f;  // a Pattern Displacement choice: the other sides keep their size
 
 void setValue(NodeInstance& node, const NodeType& type, std::string_view name, float value)
 {
@@ -68,6 +69,7 @@ bool applyRelief(SceneObject& object, const NodeType& pattern, const NodeLibrary
    auto relief = NodeInstance::fromType(*displacement);
    setValue(relief, *displacement, "strength", pattern.relief.strength);
    setValue(relief, *displacement, "detail", pattern.relief.detail);
+   setValue(relief, *displacement, "covers", covers_facing_side);
    auto& node = relief.pattern.emplace_back(NodeInstance::fromType(pattern));
    constexpr std::array<std::string_view, 3> round_shapes{"cylinder", "chamfer_cyl", "tube"};
    if (std::ranges::find(round_shapes, object.shape.type_id) != round_shapes.end())
