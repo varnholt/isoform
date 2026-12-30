@@ -42,6 +42,10 @@
 - Scatter as one field: thousands of copies made by formula (the new Scatter Field modifier) that draw fast and stay
   small in a Shadertoy export. They lie on uneven ground as measured when the field is made. Both ways of scattering can
   keep the copies in a rectangle or circle with a soft edge, and vary the colour of each copy a little.
+- Heaped, a new Blend for added objects: sand, snow or soil rises around the object in a soft slope with an uneven edge,
+  with its height and width in mm. The object keeps its shape and both keep their material. In a heaped group every
+  object gets a heap that suits its size, never higher than a quarter of how far it sticks out, and heaps that meet flow
+  into each other.
 - Insert Hole in the parts library: the hole for a threaded insert, sized to match it.
 - Extrude has a Bevel that cuts both rims at 45 degrees, as on machined parts.
 - Gears that run: "Turned by" in the Modify panel ties a gear to another one, teeth in teeth, or anything to a wheel's

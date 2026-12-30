@@ -48,6 +48,8 @@ float sdf(vec3 p)
   functions also get `int ground`, for the measured heights read with `groundHeight()` in `shaders/copies.glsl`.
 - Operations define `float combine(float a, float b)` and optionally `float weight(float a, float b)`
   (how much of b's material shows), plus `@mode union|subtract|intersect` and `@blend <style>`.
+  An operation that raises the ground around its object also defines
+  `bool surround(float a, float b)`, which calls `heapStart()`; see `library/operations/union_heap.glsl`.
 - `@create` lists the drag creation steps, as in 3ds Max: the first is a press and drag (`base(x, y)`
   corner to corner, `radius(...)` or `diameter(...)` from the pivot), each later one follows the mouse
   and a click sets it (`radius`, `ring`, `height`, `length`). Join parameters with `/` to give them the

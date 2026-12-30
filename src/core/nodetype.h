@@ -123,6 +123,7 @@ struct NodeType
    bool carves = false;          //!< modifier only takes material away: float carve(float d, vec3 p, inout float steepness)
    bool has_combine = false;     //!< operation entry point found
    bool has_weight = false;      //!< operation tells how much of b's material shows
+   bool has_surround = false;    //!< operation raises the ground around b (see shaders/heapedground.glsl)
    bool has_sdf2d = false;       //!< profile entry point found
    bool has_warp2d = false;      //!< 2D modifier: vec2 warp2d(vec2 p), works below a lift on a profile's stack
    bool has_adjust2d = false;    //!< 2D modifier: float adjust2d(float d, vec2 p)

@@ -375,7 +375,10 @@ void ModifyPanel::drawOperation(EditorContext& context, SceneObject& object)
       }
       ImGui::EndCombo();
    }
-   widgets::tooltip("How the edge between this object and the ones above it looks: sharp, smooth (a fillet) or chamfered.");
+   widgets::tooltip(
+      "How the edge between this object and the ones above it looks: sharp, smooth (a fillet) or chamfered. An added object can also "
+      "be heaped: the ground above it in the list, such as sand or snow, rises around it in a soft slope."
+   );
    ImGui::PushID("operation");
    drawValues(context, object.operation);
    ImGui::PopID();
