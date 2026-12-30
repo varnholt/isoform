@@ -231,7 +231,8 @@ with its hex.
 grey_skin, dark_wax, chrome, toon); --matcap-tint tints it with each surface's material colour.
 Each view is framed tightly to the model; --size is the longer image side, the other follows the model's shape.
 --path-trace <passes> follows light from surface to surface for a high quality picture; 256 passes are a good start,
-more remove grain. Glowing materials light the scene. --exposure brightens (above 1) or darkens it,
+more remove grain. Until it is finished there is only a picture named ..._live_preview.png.
+Glowing materials light the scene. --exposure brightens (above 1) or darkens it,
 --vignette 0.25 darkens the corners, --haze r,g,b,thickness fills the air (thickness per metre, about 0.01).
 --denoise on removes most of the grain once the passes are done, so 16 to 64 passes make a usable draft; it needs at
 least 8. Fine detail that the few passes have not shown yet may come out soft; with more passes it changes less and less.
