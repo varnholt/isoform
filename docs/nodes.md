@@ -71,7 +71,8 @@ float sdf(vec3 p)
   `Look` constructors default to zero transmission.
 - Patterns (`library/patterns`, user folder `nodes/patterns`) define `float pattern(SurfaceInfo info)` returning a
   relief height 0..1 for a layer's bump. A node that reads `info.coordinates` gets the shape's surface coordinates
-  (`part` is -1 on shapes that do not give them); they are only worked out for nodes that read them. A new pattern file is all it takes to offer a new relief. A material's
+  (`part` is -1 on shapes that do not give them); they are only worked out for nodes that read them. A new pattern file is all it takes to offer a new relief.
+  A pattern laid out with `reliefLayout()` also tells which way it faces, so that Pattern Displacement can move only that side. A material's
   `// @bump <pattern> strength=<mm> shade=<0..1>` header line fills the bump of a layer when the material is picked.
 - Profiles (`library/profiles`, user folder `nodes/profiles`) define `float sdf2d(vec2 p)` in the XY plane.
 - Parameter types: `float vec2 vec3 bool points balls`. A `points` parameter (at most one per node) is a list of
