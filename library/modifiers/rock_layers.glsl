@@ -4,7 +4,7 @@
 // @icon rock_layers
 // @param thickness float length 9 min=0.05 label="Thickness"
 // @param depth float scalar 0.35 min=0 max=2 label="Step depth"
-// @param broken float scalar 1.1 min=0 max=3 label="Broken blocks"
+// @param broken float scalar 0.8 min=0 max=3 label="Broken blocks"
 // @param block_size float scalar 2.5 min=0.5 max=20 label="Block size"
 // @param unevenness float scalar 0.5 min=0 max=1 label="Unevenness"
 // @param wear float scalar 0.25 min=0 max=1 label="Worn edges"
@@ -62,9 +62,9 @@ float rockLayersBlocks(vec2 q, float block, float outside, float deepest, float 
 
 float carve(float d, vec3 p, inout float steepness)
 {
-   float reach = 0.5 * depth + 0.7 * broken + 0.1;
-   float core = reach + 0.15;
-   if (d > core * thickness)
+   // joints between layers close this far below the surface, so nothing shines through
+   const float joint_depth = 0.25;
+   if (d > (0.5 * depth + 0.7 * broken + 0.1 + joint_depth) * thickness)
    {
       return d;
    }
@@ -73,27 +73,33 @@ float carve(float d, vec3 p, inout float steepness)
    vec3 q = p / thickness;
    vec3 axis = rockLayerAxis(tilt, direction);
    float height = rockLayerHeight(p, thickness, axis, unevenness, seed);
-   float middle = rockCell(height, rock_layer_spread, seed).x;
+   float middle = rockCells(vec3(height), rock_layer_spread, seed).x;
    // two directions along the layers
    vec3 side = normalize(cross(axis, (abs(axis.x) < 0.7) ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0)));
    vec2 along = vec2(dot(q, side), dot(q, cross(axis, side)));
    // thin sheets within each layer: fine lines along the broken edges
-   float sheets = 0.05 * (1.0 + rockNoise(vec3(4.0 * height, 0.4 * along), seed + 23.0));
-   float solid = outside + core;
-   for (float i = middle - 1.0; i < middle + 1.5; i += 1.0)
+   float sheets = 0.05 * (1.0 + rockNoises(vec3(4.0 * height, 0.4 * along), seed + 23.0).x);
+   // this layer and the next one on the nearer side
+   float bottom = rockLayerStart(middle, seed);
+   float top = rockLayerStart(middle + 1.0, seed);
+   float side_step = (height - bottom < top - height) ? -1.0 : 1.0;
+   float solid = 1000.0;
+   for (int k = 0; k < 2; k++)
    {
-      float bottom = rockBorder(i, rock_layer_spread, seed);
-      float top = rockBorder(i + 1.0, rock_layer_spread, seed);
+      float i = middle + side_step * float(k);
       vec3 layer = rockHash(vec3(i, 3.0, 71.0), seed);
-      // some joints are open, others closed
-      float slab = max(bottom - height, height - top) + 0.12 * (layer.y - 0.5);
+      float slab = max(rockLayerStart(i, seed) - height, height - rockLayerStart(i + 1.0, seed));
       float surface = outside + 0.5 * depth * layer.x * layer.x + sheets;
       surface = rockLayersBlocks(along / block_size + 31.0 * layer.yz, block_size, surface, 0.7 * broken, i, seed);
-      solid = min(solid, rockSmoothMax(slab, surface, 0.35 * wear));
+      // some joints are open, others closed
+      float joint = 0.12 * (layer.y - 0.5);
+      solid = min(solid, rockSmoothMax(slab + joint, surface, 0.35 * wear));
+      solid = min(solid, max(slab - 0.06, surface + joint_depth));
    }
-   // the layers beyond these three are not computed, so a step must not go further than to them
-   float next = min(height - rockBorder(middle - 1.0, rock_layer_spread, seed), rockBorder(middle + 2.0, rock_layer_spread, seed) - height);
-   solid = min(solid, next - 0.06);
+   // the other layers are not computed, so a step must not go further than to them
+   float below = height - ((side_step < 0.0) ? rockLayerStart(middle - 1.0, seed) : bottom);
+   float above = ((side_step > 0.0) ? rockLayerStart(middle + 2.0, seed) : top) - height;
+   solid = min(solid, min(below, above) - 0.06);
    float height_slope = 1.0 + 0.8 * unevenness * rock_noise_slope / 5.0;
    float surface_slope = steepness + 0.05 * rock_noise_slope * (4.0 * height_slope + 0.4);
    steepness = max(height_slope, surface_slope);

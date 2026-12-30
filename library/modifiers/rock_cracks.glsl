@@ -3,65 +3,45 @@
 // @category Rock
 // @icon rock_cracks
 // @param spacing float length 28 min=0.1 label="Spacing"
-// @param width float scalar 0.035 min=0 max=0.3 label="Width"
-// @param depth float scalar 0.35 min=0.01 max=1 label="Depth"
-// @param amount float scalar 0.55 min=0 max=1 label="Amount"
-// @param unevenness float scalar 0.6 min=0 max=1 label="Unevenness"
-// @param stretch float scalar 1.6 min=0.2 max=5 label="Stretch upwards"
+// @param width float scalar 0.03 min=0 max=0.3 label="Width"
+// @param depth float scalar 0.12 min=0.01 max=1 label="Depth"
+// @param amount float scalar 0.6 min=0 max=1 label="Amount"
+// @param unevenness float scalar 0.5 min=0 max=1 label="Unevenness"
 // @param seed float count 0 min=0 max=9999 label="Seed"
 
-// Cuts wedge-shaped cracks between irregular blocks. It only takes material away. Width and depth are parts of the
-// spacing. Amount is how much of the cracks is open: they widen, narrow and end. Stretch above 1 makes the blocks taller
-// than wide, so more cracks run upwards; below 1 they lie flat.
-
-// how far p is from the nearest border between irregular cells
-float rockCracksBorder(vec3 p, float seed)
-{
-   vec3 cell = floor(p);
-   vec3 f = p - cell;
-   vec3 points[27];
-   vec3 nearest = vec3(9.0);
-   for (int i = 0; i < 27; i++)
-   {
-      vec3 offset = vec3(float(i % 3), float((i / 3) % 3), float(i / 9)) - 1.0;
-      points[i] = offset + rockHash(cell + offset, seed) - f;
-      if (dot(points[i], points[i]) < dot(nearest, nearest))
-      {
-         nearest = points[i];
-      }
-   }
-   float border = 1.0;
-   for (int i = 0; i < 27; i++)
-   {
-      vec3 between = points[i] - nearest;
-      float gap = length(between);
-      if (gap > 0.0001)
-      {
-         border = min(border, dot(0.5 * (points[i] + nearest), between) / gap);
-      }
-   }
-   return border;
-}
+// Cuts wedge-shaped cracks as real rock splits: in three directions, two of them steep and one flat, each with uneven
+// gaps between its cracks. It only takes material away. Width and depth are parts of the spacing; keep deep cracks for
+// large shapes, as light can shine through a corner that is cracked deeper than it is thick. Amount is how many cracks
+// are open; they widen, narrow and end. Unevenness makes them wander instead of running straight.
 
 float carve(float d, vec3 p, inout float steepness)
 {
-   float reach = depth * spacing;
    if ((d > width * spacing) || (width <= 0.0))
    {
       return d;
    }
+   const float spread = 0.8;
    vec3 q = p / spacing;
-   // cracks wander and are never quite straight
-   vec3 wander = vec3(rockNoise(2.0 * q, seed + 1.0), rockNoise(2.0 * q, seed + 2.0), rockNoise(2.0 * q, seed + 3.0));
-   wander += 0.35 * vec3(rockNoise(7.0 * q, seed + 4.0), rockNoise(7.0 * q, seed + 5.0), rockNoise(7.0 * q, seed + 6.0));
-   vec3 blocks = (q + 0.12 * unevenness * wander) / vec3(1.0, 1.0, stretch);
-   float narrow = min(1.0, stretch);
-   float border = narrow * rockCracksBorder(blocks, seed);
+   // the three directions, turned and leant differently by each seed
+   vec3 turn = rockHash(vec3(1.0, 2.0, 3.0), seed);
+   float around = 6.2832 * turn.x;
+   float across = around + 1.1 + 0.8 * turn.y;
+   float lean = 0.5 * (turn.z - 0.5);
+   vec3 first = normalize(vec3(cos(around), sin(around), lean));
+   vec3 second = normalize(vec3(cos(across), sin(across), 0.25 - lean));
+   vec3 third = normalize(vec3(0.5 * lean, 0.3 * (turn.x - 0.5), 1.0));
+   vec3 wander = 0.13 * rockNoises(1.5 * q, seed + 1.0) + 0.02 * rockNoises(8.0 * q, seed + 2.0);
+   vec3 rows = vec3(dot(first, q), dot(second, q) / 1.2, dot(third, q) / 1.5) + unevenness * wander;
+   vec3 row = rockCells(rows, spread, seed + 3.0);
+   vec3 widening = 0.9 * rockNoises(1.1 * q, seed + 4.0);
    // 1 where a crack is fully open, 0 and less where the rock is whole
-   float open = min(1.4 * (2.0 * amount - 1.0) + 0.6 + 1.2 * rockNoise(1.3 * q, seed + 7.0), 1.0);
-   float crack = width * (open + min(d, 0.0) / reach) - border;
-   float border_slope = 1.0 + 0.12 * unevenness * rock_noise_slope * 1.7 * (2.0 + 0.35 * 7.0);
-   steepness = max(steepness, border_slope + width * (1.2 * 1.3 * rock_noise_slope + steepness / depth));
+   vec3 open_before = min(2.0 * (amount - rockBorders(row, 1.0, seed + 5.0) + row - 0.5) + widening, 1.0);
+   vec3 open_after = min(2.0 * (amount - rockBorders(row + 1.0, 1.0, seed + 5.0) + row + 0.5) + widening, 1.0);
+   vec3 cracks = max(width * open_before - rows + rockBorders(row, spread, seed + 3.0),
+                     width * open_after + rows - rockBorders(row + 1.0, spread, seed + 3.0));
+   float crack = max(cracks.x, max(cracks.y, cracks.z)) + width * min(d, 0.0) / (depth * spacing);
+   float wander_slope = rock_noise_slope * (0.13 * 1.5 + 0.02 * 8.0);
+   steepness = max(steepness, 1.0 + unevenness * wander_slope + width * (0.9 * 1.1 * rock_noise_slope + steepness / depth));
    // the lip of a crack is slightly worn
    return rockSmoothMax(d, spacing * crack, 0.3 * width * spacing);
 }

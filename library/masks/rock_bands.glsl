@@ -14,9 +14,9 @@
 float mask(SurfaceInfo info)
 {
    float height = rockLayerHeight(info.local, thickness, rockLayerAxis(tilt, direction), unevenness, seed);
-   float layer = rockHash(vec3(rockCell(height, rock_layer_spread, seed).x, 9.0, 2.0), seed).x;
+   float layer = rockHash(vec3(rockCells(vec3(height), rock_layer_spread, seed).x, 9.0, 2.0), seed).x;
    vec3 along = info.local / thickness;
-   float fine = rockNoise(vec3(4.0 * height, 0.15 * along.xy), seed + 31.0) + 0.5 * rockNoise(vec3(11.0 * height, 0.3 * along.xy), seed + 32.0);
+   float fine = rockNoises(vec3(4.0 * height, 0.15 * along.xy), seed + 31.0).x + 0.5 * rockNoises(vec3(11.0 * height, 0.3 * along.xy), seed + 32.0).x;
    float edge = 0.02 + 0.5 * softness;
    return smoothstep(-edge, edge, coverage - layer + 0.3 * softness * fine);
 }
