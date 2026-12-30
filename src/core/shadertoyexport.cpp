@@ -50,7 +50,7 @@ vec3 cameraPosition()
 
 vec3 shadeFloor(vec3 p, vec3 rd, float t, float pixel_angle)
 {
-   float shadow = softShadow(p + vec3(0.0, 0.0, 0.01), lightKeyDirection(), 0.05, RAY_LENGTH, 10.0);
+   float shadow = softShadow(p + vec3(0.0, 0.0, 0.01), lightKeyDirection(), 0.05, RAY_LENGTH, 10.0, false);
    float occlusion = ambientOcclusion(p, vec3(0.0, 0.0, 1.0));
 
    // lines fade out where a pixel covers a good part of a grid cell, so the distance does not flicker
