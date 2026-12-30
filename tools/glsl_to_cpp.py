@@ -321,6 +321,10 @@ def main():
                 item = "inline " + item
             helpers.append(item)
     for item in top_level_items(convert_code((root / "shaders/surface.glsl").read_text(encoding="utf-8"))):
+        # the pattern helpers' shared result (relief_facing): per thread, because exports size pieces in parallel
+        if re.match(r"vec3\s+relief_facing\s*=", item):
+            helpers.append("inline thread_local " + item)
+            continue
         m = re.match(r"\w+\s+(\w+)\s*\(", item)
         if m and m.group(1) in SURFACE_HELPERS:
             # GPU compilers fuse a * b + c; the hash magnifies the difference, so the CPU fuses it too
@@ -330,7 +334,7 @@ def main():
             helpers.append("inline " + item)
     helpers.append("}  // namespace glslcpu")
     # GLSL files define helpers in any order across files: declare them all first
-    declarations = [item.split("{", 1)[0].strip() + ";" for item in helpers if item.startswith("inline ")]
+    declarations = [item.split("{", 1)[0].strip() + ";" for item in helpers if re.match(r"inline\s+\w+\s+\w+\s*\(", item)]
     helpers[6:6] = declarations
     write_if_changed(out / "helpers.h", "\n".join(helpers) + "\n")
     write_if_changed(out / "metric_shim.h", "#pragma once\n" + metric_shim(root))
