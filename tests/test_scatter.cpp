@@ -21,7 +21,7 @@ TEST_CASE(scatteredCopiesAreSeparateObjectsInPatchesOfNeighbours)
       world[3] = glm::vec4(10.0f * static_cast<float>(i % 20), 10.0f * static_cast<float>(i / 20), static_cast<float>(i), 1.0f);
       copies.push_back({stone, world});
    }
-   const SceneObject* group = scene.find(scatter::insertCopies(scene, copies, *add));
+   const SceneObject* group = scene.find(scatter::insertCopies(scene, copies, *add, library));
 
    // every copy is an object of its own at its place; a patch is small in number and in size, so a renderer can skip it
    std::set<int> ids;

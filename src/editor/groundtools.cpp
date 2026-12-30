@@ -40,6 +40,8 @@ ObjectBoundsMap measuredBoxes(const EditorContext& context)
                                             : ObjectBoundsMap{};
 }
 
+constexpr int most_field_copies = 100000;
+
 class ScatterTool
 {
 public:
@@ -71,6 +73,11 @@ public:
       );
       const std::vector<int> sources = selectedObjects(context);
       drawGroundChoice(context, sources);
+      ImGui::Checkbox("As one field", &_as_field);
+      widgets::tooltip(
+         "Makes the copies by formula: thousands draw fast and export small, but none of them can be moved on its own. Off places up to "
+         "500 separate objects."
+      );
       ImGui::Checkbox("By density", &_by_density);
       widgets::tooltip("Set how many copies there are per area instead of in all");
       if (_by_density)
@@ -79,7 +86,13 @@ public:
       }
       else
       {
-         wholeNumberRow("Copies", &_settings.count, 1, scatter::max_copies, "How many copies to place, as far as they fit");
+         wholeNumberRow(
+            "Copies",
+            &_settings.count,
+            1,
+            _as_field ? most_field_copies : scatter::max_copies,
+            "How many copies to place, as far as they fit"
+         );
       }
       numberRow("Smallest", &_settings.min_size, 0.01f, 100.0f, 0.05f, "%.2f", "The smallest copy, as a share of the original");
       numberRow("Largest", &_settings.max_size, 0.01f, 100.0f, 0.05f, "%.2f", "The largest copy, as a share of the original");
@@ -96,8 +109,41 @@ public:
          "Random tilt", &_settings.tilt_degrees, 0.0f, 180.0f, 5.0f, "%.0f\xc2\xb0", "Copies lean over by up to this much, in any direction"
       );
       const DisplayUnit unit = context.settings.display_unit;
-      widgets::lengthField("Spacing", &_settings.spacing, 1, unit, 0.0f, FLT_MAX);
-      widgets::tooltip("How much ground stays free between two copies at least");
+      if (_as_field)
+      {
+         numberRow("Disorder", &_settings.disorder, 0.0f, 1.0f, 0.05f, "%.2f", "0 puts the copies in rows, 1 anywhere");
+         wholeNumberRow(
+            "Ground detail",
+            &_settings.ground_points,
+            2,
+            HeightGrid::max_points,
+            "At how many places along each side the ground is measured. The field does not see bumps between them."
+         );
+      }
+      else
+      {
+         widgets::lengthField("Spacing", &_settings.spacing, 1, unit, 0.0f, FLT_MAX);
+         widgets::tooltip("How much ground stays free between two copies at least");
+      }
+      drawArea(unit);
+      numberRow(
+         "Brightness +/-",
+         &_settings.brightness_variation,
+         0.0f,
+         1.0f,
+         0.05f,
+         "%.2f",
+         "Each copy gets brighter or darker by up to this share"
+      );
+      numberRow(
+         "Hue +/-",
+         &_settings.hue_variation_degrees,
+         0.0f,
+         180.0f,
+         1.0f,
+         "%.0f\xc2\xb0",
+         "Each copy's colours move round the colour circle by up to this much"
+      );
       widgets::lengthField("Sink depth", &_settings.sink, 1, unit, -FLT_MAX, FLT_MAX);
       widgets::tooltip("How deep a copy of the original size sits in the ground; smaller copies sink less");
       numberRow("Max slope", &_settings.max_slope_degrees, 0.0f, 90.0f, 5.0f, "%.0f\xc2\xb0", "Ground steeper than this stays free");
@@ -116,7 +162,8 @@ public:
       }
       ImGui::EndDisabled();
       widgets::tooltip(
-         "Puts the copies into a new group, in patches of neighbours. They are ordinary objects: move, change or delete any of them."
+         "Puts the copies into a new group, in patches of neighbours. They are ordinary objects: move, change or delete any of them. "
+         "A field is one object; its settings are in the Modify panel."
       );
    }
 
@@ -143,6 +190,25 @@ private:
       {
          *value = static_cast<int>(number + 0.5f);
       }
+   }
+
+   void drawArea(DisplayUnit unit)
+   {
+      static constexpr const char* names[] = {"Whole ground", "Rectangle", "Circle"};
+      auto shape = static_cast<int>(_settings.area.shape);
+      widgets::rowLabel("Area");
+      if (ImGui::Combo("##area", &shape, names, IM_ARRAYSIZE(names)))
+      {
+         _settings.area.shape = static_cast<scatter::AreaShape>(shape);
+      }
+      widgets::tooltip("Which part of the ground gets copies");
+      if (_settings.area.shape != scatter::AreaShape::WholeGround)
+      {
+         widgets::lengthField("Area middle", &_settings.area.center.x, 2, unit, -FLT_MAX, FLT_MAX);
+         widgets::lengthField("Area size", &_settings.area.size.x, 2, unit, 0.001f, FLT_MAX);
+      }
+      widgets::lengthField("Soft edge", &_settings.area.soft_edge_mm, 1, unit, 0.0f, FLT_MAX);
+      widgets::tooltip("Over this distance towards the border of the area the copies get fewer and fewer");
    }
 
    static bool canBeGround(const EditorContext& context, const std::vector<int>& sources, int id)
@@ -191,7 +257,10 @@ private:
       const ObjectBoundsMap boxes = measuredBoxes(context);
       int placed = 0;
       std::string error;
-      const int group = placement::scatterOver(scene, context.library, sources, _ground, settings, &boxes, placed, error);
+      std::string notes;
+      const int group = _as_field
+                           ? placement::scatterField(scene, context.library, sources, _ground, settings, &boxes, placed, notes, error)
+                           : placement::scatterOver(scene, context.library, sources, _ground, settings, &boxes, placed, error);
       if (group == 0)
       {
          context.log.add(LogWindow::Level::Error, "Scatter: " + error);
@@ -203,8 +272,13 @@ private:
       document.touch();
       _last_group = group;
       _generation = document.generation();
-      std::string note = "Scatter: " + std::to_string(placed) + " copies in the new group \"" + name + "\"";
-      if (!_by_density && (placed < _settings.count))
+      std::string note =
+         std::string("Scatter: ") + (_as_field ? "about " : "") + std::to_string(placed) + " copies in the new group \"" + name + "\"";
+      if (!notes.empty())
+      {
+         note += ". " + notes;
+      }
+      else if (!_as_field && !_by_density && (placed < _settings.count))
       {
          note += "; no more fit";
       }
@@ -212,6 +286,7 @@ private:
    }
 
    scatter::Settings _settings;
+   bool _as_field = false;
    bool _by_density = false;
    float _density = 2.0f;
    int _ground = -1;
