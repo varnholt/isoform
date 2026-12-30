@@ -10,6 +10,7 @@ add_executable(
     commandhelpers.cpp
     commandhelpers.h
     commands.h
+    cpusdfcommand.cpp
     curvetubecommand.cpp
     curvetubecommand.h
     decalcommand.cpp
@@ -35,7 +36,6 @@ add_executable(
     retopologycommand.cpp
     sceneviews.cpp
     sceneviews.h
-    cpusdfcommand.cpp
     sculptcommand.cpp
     shadertoycommand.cpp
     shadowboxcommand.cpp
