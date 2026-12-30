@@ -622,7 +622,7 @@ vec3 lightFromOutside(vec3 rd)
 vec3 tintByWater(vec3 color, vec3 ro, vec3 rd, float t_water, float dist)
 {
    vec3 p = ro + rd * t_water;
-   vec3 n = waterNormal(p.xy);
+   vec3 n = waterFacingNormal(waterNormal(p.xy), rd);
    vec3 mirrored = reflect(rd, n);
    mirrored.z = abs(mirrored.z);
    vec3 seen = color * exp(-waterLoss() * dist) + waterGlow(p, rd, dist);
@@ -633,7 +633,7 @@ vec3 tintByWater(vec3 color, vec3 ro, vec3 rd, float t_water, float dist)
 vec3 shadeWater(vec3 ro, vec3 rd, float t_water, float t_max, bool below)
 {
    vec3 p = ro + rd * t_water;
-   vec3 n = waterNormal(p.xy) * (below ? -1.0 : 1.0);
+   vec3 n = below ? -waterNormal(p.xy) : waterFacingNormal(waterNormal(p.xy), rd);
    float facing = dot(-rd, n);
    if (facing < 0.02)
    {
