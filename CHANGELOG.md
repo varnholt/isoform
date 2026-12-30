@@ -17,6 +17,11 @@
   escapement`, `--as swing`) and the `connect_gears` agent tool.
 - For dials, gauges and scales: Dial Marks, Dial Numbers (any words round a circle or part of one) and Clock Hand in
   seven styles, all as 2D shapes to extrude.
+- Loop Array, a new modifier: repeats a part round a closed loop. One link makes a tank track, a chain or a watch
+  bracelet, one long bent copy a belt or a strap. The loop runs round two wheels, straight or as an oval; it can leave a
+  gap, get narrower and run in an animation.
+- Spur gears can have spokes, with settings for rim, hub and spoke width, and bevelled edges.
+- The Hairspring part no longer has a wrong distance outside its coil, which cut its picture off in the Library panel.
 - The Shadertoy export starts from the scene's saved picture camera, when it has one.
 - Texts in the Shadertoy export take far less code and are quicker to draw.
 - The Shadertoy export carries small pictures, such as decals. Before, a decal was lost but its layer still covered what

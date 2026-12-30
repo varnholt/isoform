@@ -197,6 +197,12 @@ that ticks, put an Escape Wheel on the last axle of the train and let an Escape 
 in ticks. Put a rod on the anchor's axle for a pendulum, or let a Balance Wheel be turned by the anchor and set a
 Hairspring on its axle.
 
+**Spokes, belts and bracelets.** Spur Gear has Spokes and a Bevel for clock wheels and light machine gears. The Loop Array
+modifier repeats a part, or a whole group, round a closed loop: model one link lying along X with its outside up, add the
+modifier and set the two wheel radii and their distance. Copies sets how close the links sit. Roundness turns the straight
+runs into an oval for a bracelet, Gap leaves room for a watch case, Narrowing tapers it. With Bend copies on and one copy as
+long as the loop it makes a belt or a strap. Key Travel in the timeline and a track runs.
+
 **For agents.** Almost every feature is also an `isoform_cli` command and a tool of the MCP server in
 [tools/mcp](tools/mcp/README.md).
 
