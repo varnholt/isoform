@@ -160,7 +160,7 @@ bool walkOn(inout Walk walk, float d)
          return true;
       }
 #endif
-      walk.found = true;
+      walk.found = walk.t > 0.0;  // or the camera stands inside something
       walk.light = 0.0;
       return false;
    }
