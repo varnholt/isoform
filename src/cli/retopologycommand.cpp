@@ -235,17 +235,19 @@ int runRetopologyCommand(const Arguments& arguments, const NodeLibrary& library)
    const auto runtime = triangles + 2 * result->quads;
    if (arguments.json_output)
    {
-      auto report = json{{"quads", result->quads},
-                        {"triangles", triangles},
-                        {"runtime_triangles", runtime},
-                        {"budget", options.budget},
-                        {"sampled_faces", result->sampledFaces},
-                        {"profile_parts", result->profiles.size()},
-                        {"profile_segments", result->segments},
-                        {"constrained", result->constrained},
-                        {"pieces", result->pieces.size()},
-                        {"note", result->note},
-                        {"seconds", seconds}};
+      auto report = json{
+         {"quads", result->quads},
+         {"triangles", triangles},
+         {"runtime_triangles", runtime},
+         {"budget", options.budget},
+         {"sampled_faces", result->sampledFaces},
+         {"profile_parts", result->profiles.size()},
+         {"profile_segments", result->segments},
+         {"constrained", result->constrained},
+         {"pieces", result->pieces.size()},
+         {"note", result->note},
+         {"seconds", seconds}
+      };
       if (options.recipe)
       {
          report["recipe_share"] = result->recipe_share;

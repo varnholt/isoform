@@ -1042,9 +1042,7 @@ std::optional<PolygonMesh> recipePiece(
          return ShapeSample{std::move((*surface)->grid), volume, std::move((*surface)->mesh.positions)};
       },
       [&](const SceneObject& shape, const std::vector<glm::vec3>& positions) -> std::optional<std::vector<glm::mat4>>
-      {
-         return ownCopies(scene, shape, positions);
-      },
+      { return ownCopies(scene, shape, positions); },
       [&](const SceneObject& shape, bool once) -> std::function<float(glm::vec3)>
       {
          auto alone = std::make_shared<Scene>(scene);
@@ -1075,7 +1073,10 @@ std::optional<PolygonMesh> recipePiece(
    if (std::getenv("RECIPE_LOG"))
    {
       std::fprintf(
-         stderr, "recipe %s: %s (%zu runtime triangles)\n", scene.find(piece.lead)->name.c_str(), mesh ? "built" : why.c_str(),
+         stderr,
+         "recipe %s: %s (%zu runtime triangles)\n",
+         scene.find(piece.lead)->name.c_str(),
+         mesh ? "built" : why.c_str(),
          mesh ? mesh->runtimeTriangles() : size_t{0}
       );
    }
@@ -1147,7 +1148,8 @@ std::expected<RetopologyJob, std::string> piecesForBudget(
       std::vector<std::string> whys(job.pieces.size());
       std::vector<float> splits(job.pieces.size(), quad_size);
       std::vector<bool> settled(job.pieces.size(), false);  // failed, or cannot shrink any more
-      const auto shareOf = [&](size_t i) { return static_cast<double>(options.budget) * surfaceArea(job.pieces[i].source) / std::max(area, 1e-9); };
+      const auto shareOf = [&](size_t i)
+      { return static_cast<double>(options.budget) * surfaceArea(job.pieces[i].source) / std::max(area, 1e-9); };
       const auto trianglesOf = [&](size_t i) { return static_cast<double>(built[i]->runtimeTriangles()); };
       for (int attempt = 0; attempt < most_tries; ++attempt)
       {
@@ -1186,7 +1188,8 @@ std::expected<RetopologyJob, std::string> piecesForBudget(
                {
                   continue;  // fits
                }
-               const float coarser = std::min(splits[i] * static_cast<float>(std::sqrt(trianglesOf(i) / std::max(target, 1.0))), coarsest_split * quad_size);
+               const float coarser =
+                  std::min(splits[i] * static_cast<float>(std::sqrt(trianglesOf(i) / std::max(target, 1.0))), coarsest_split * quad_size);
                if (coarser <= splits[i] * 1.005f)
                {
                   settled[i] = true;
@@ -1212,7 +1215,14 @@ std::expected<RetopologyJob, std::string> piecesForBudget(
             changed = true;
             if (std::getenv("RECIPE_LOG"))
             {
-               std::fprintf(stderr, "  %s: faces split to %.3f, %.0f runtime triangles, aim %.0f\n", piece.name.c_str(), splits[i], trianglesOf(i), target);
+               std::fprintf(
+                  stderr,
+                  "  %s: faces split to %.3f, %.0f runtime triangles, aim %.0f\n",
+                  piece.name.c_str(),
+                  splits[i],
+                  trianglesOf(i),
+                  target
+               );
             }
          }
          if ((attempt > 0) && !changed)

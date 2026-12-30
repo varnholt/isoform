@@ -2,6 +2,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <functional>
 #include <glm/geometric.hpp>
 #include <limits>
@@ -9,8 +11,6 @@
 #include <tuple>
 #include <unordered_map>
 #include <unordered_set>
-#include <cstdio>
-#include <cstdlib>
 #include "core/gridsurface.h"
 #include "core/quadremesh.h"
 
@@ -89,7 +89,8 @@ bool overlaps(const Box& a, const Box& b, float margin)
 float medianEdgeLengthNear(const PolygonMesh& mesh, const Box& box, float margin)
 {
    std::vector<float> lengths;
-   const auto inside = [&](glm::vec3 p) { return glm::all(glm::greaterThanEqual(p, box.min - margin)) && glm::all(glm::lessThanEqual(p, box.max + margin)); };
+   const auto inside = [&](glm::vec3 p)
+   { return glm::all(glm::greaterThanEqual(p, box.min - margin)) && glm::all(glm::lessThanEqual(p, box.max + margin)); };
    for (const auto& face : mesh.faces)
    {
       const int n = face.cornerCount();
@@ -383,7 +384,8 @@ glm::vec3 pulledOnto(const SolidField& field, glm::vec3 p, float level = 0.f)
 /// \brief a new corner mixed from existing corners (`weights` summing to one) and pulled onto `field`, to the
 /// distance the field gives the corners it comes from: a sampled field is off by a little along the edges of a
 /// solid, and a corner between two corners on such an edge stays on the edge with them.
-glm::vec3 mixedOnto(const SolidField& field, const std::vector<glm::vec3>& positions, std::initializer_list<std::pair<uint32_t, float>> weights)
+glm::vec3
+mixedOnto(const SolidField& field, const std::vector<glm::vec3>& positions, std::initializer_list<std::pair<uint32_t, float>> weights)
 {
    glm::vec3 p(0.f);
    float level = 0.f;
@@ -430,7 +432,8 @@ std::vector<glm::vec3> normalized(std::vector<glm::vec3> points)
 /// the edge is `cuttable` in three. If the difference is odd one step takes two edges of `fine` against one whole
 /// edge, which leaves a triangle. Returns the summed distance of the pairs with the splits, or nothing to split and
 /// no distance if no such walk exists.
-std::pair<float, std::vector<EdgeSplit>> planSplits(const std::vector<glm::vec3>& coarse_points, const std::vector<glm::vec3>& fine_points, const std::vector<bool>& cuttable)
+std::pair<float, std::vector<EdgeSplit>>
+planSplits(const std::vector<glm::vec3>& coarse_points, const std::vector<glm::vec3>& fine_points, const std::vector<bool>& cuttable)
 {
    const auto coarse = normalized(coarse_points), fine = normalized(fine_points);
    const size_t n = coarse.size(), m = fine.size();
@@ -482,7 +485,11 @@ std::pair<float, std::vector<EdgeSplit>> planSplits(const std::vector<glm::vec3>
             relax(j + 1, glm::distance(c(i, 1.f), f(j + 1)), EdgeSplit::None);
             if (cuttable[i])
             {
-               relax(j + 3, glm::distance(c(i, 1.f / 3.f), f(j + 1)) + glm::distance(c(i, 2.f / 3.f), f(j + 2)) + glm::distance(c(i, 1.f), f(j + 3)), EdgeSplit::Third);
+               relax(
+                  j + 3,
+                  glm::distance(c(i, 1.f / 3.f), f(j + 1)) + glm::distance(c(i, 2.f / 3.f), f(j + 2)) + glm::distance(c(i, 1.f), f(j + 3)),
+                  EdgeSplit::Third
+               );
             }
             if ((m - n) % 2 == 1)
             {
@@ -525,13 +532,8 @@ std::unordered_map<uint64_t, size_t> quadsByEdge(const PolygonMesh& mesh)
 /// \brief the ring of quads behind edge `i` of the opening: each entered by one edge and left by the opposite one,
 /// as (face, corner where the entry edge starts). `exit` is the edge of the opening the ring comes out at. Nothing
 /// if the ring meets a triangle, runs into itself or comes out at another opening.
-std::optional<std::vector<std::pair<size_t, int>>> ringBehind(
-   const PolygonMesh& mesh,
-   const std::unordered_map<uint64_t, size_t>& face_of,
-   const Loop& loop,
-   size_t i,
-   size_t& exit
-)
+std::optional<std::vector<std::pair<size_t, int>>>
+ringBehind(const PolygonMesh& mesh, const std::unordered_map<uint64_t, size_t>& face_of, const Loop& loop, size_t i, size_t& exit)
 {
    std::vector<std::pair<size_t, int>> ring;
    std::unordered_set<size_t> seen;
@@ -551,17 +553,20 @@ std::optional<std::vector<std::pair<size_t, int>>> ringBehind(
       }
       ring.emplace_back(found->second, k);
       const auto w = face.corners[(k + 2) % 4], x = face.corners[(k + 3) % 4];
-      if (!face_of.contains(edgeKey(x, w)) && !std::ranges::any_of(mesh.faces, [&](const PolygonFace& g)
-          {
-             for (int q = 0; q < g.cornerCount(); ++q)
-             {
-                if ((g.corners[q] == x) && (g.corners[(q + 1) % g.cornerCount()] == w))
-                {
-                   return true;
-                }
-             }
-             return false;
-          }))
+      if (!face_of.contains(edgeKey(x, w)) && !std::ranges::any_of(
+                                                 mesh.faces,
+                                                 [&](const PolygonFace& g)
+                                                 {
+                                                    for (int q = 0; q < g.cornerCount(); ++q)
+                                                    {
+                                                       if ((g.corners[q] == x) && (g.corners[(q + 1) % g.cornerCount()] == w))
+                                                       {
+                                                          return true;
+                                                       }
+                                                    }
+                                                    return false;
+                                                 }
+                                              ))
       {
          for (size_t j = 0; j < loop.size(); ++j)
          {
@@ -739,7 +744,11 @@ void addCornersToOpening(PolygonMesh& mesh, Loop& loop, const Loop& other, const
       const auto a = face.corners[k], b = face.corners[(k + 1) % 4], c = face.corners[(k + 2) % 4], d = face.corners[(k + 3) % 4];
       const auto at = [&](float along, float across)
       {
-         return mixedOnto(field, mesh.positions, {{a, (1.f - along) * (1.f - across)}, {b, along * (1.f - across)}, {c, along * across}, {d, (1.f - along) * across}});
+         return mixedOnto(
+            field,
+            mesh.positions,
+            {{a, (1.f - along) * (1.f - across)}, {b, along * (1.f - across)}, {c, along * across}, {d, (1.f - along) * across}}
+         );
       };
       const std::array<glm::vec3, 4> placed{at(1.f / 3.f, 0.f), at(2.f / 3.f, 0.f), at(1.f / 3.f, 0.5f), at(2.f / 3.f, 0.5f)};
       const auto m1 = static_cast<uint32_t>(mesh.positions.size());
@@ -1209,8 +1218,12 @@ std::vector<Station> closestStations(const std::vector<glm::vec3>& p, const Loop
    std::vector<size_t> starts(m);
    std::iota(starts.begin(), starts.end(), size_t{0});
    const auto most_starts = std::min<size_t>(m, 8);
-   std::ranges::partial_sort(starts, starts.begin() + static_cast<std::ptrdiff_t>(most_starts), {},
-                             [&](size_t k) { return glm::distance(p[a_loop[0]], p[b_loop[k]]); });
+   std::ranges::partial_sort(
+      starts,
+      starts.begin() + static_cast<std::ptrdiff_t>(most_starts),
+      {},
+      [&](size_t k) { return glm::distance(p[a_loop[0]], p[b_loop[k]]); }
+   );
    starts.resize(most_starts);
    for (const size_t start : starts)
    {
@@ -1269,8 +1282,16 @@ bool pairIsFlush(const std::vector<glm::vec3>& p, uint32_t a_corner, uint32_t b_
 /// Where the crease ends on a corner of an opening (an upright crease reaching a flush top) that corner is the
 /// crease's last corner, so the opening steps past it alone and every face stays a quad.
 /// `a_loop` runs the way a's faces run along it, `b_loop` the other way round.
-bool bridgeFlush(PolygonMesh& mesh, const Loop& a_loop, const Loop& b_loop, const std::vector<Station>& stations, const WeldPiece& a,
-                 const WeldPiece& b, const SolidField& joined, float fine)
+bool bridgeFlush(
+   PolygonMesh& mesh,
+   const Loop& a_loop,
+   const Loop& b_loop,
+   const std::vector<Station>& stations,
+   const WeldPiece& a,
+   const WeldPiece& b,
+   const SolidField& joined,
+   float fine
+)
 {
    // The corners of either opening that lie on both surfaces: where a crease may end.
    std::unordered_set<uint32_t> on_both;
@@ -1403,8 +1424,15 @@ enum class Owner : uint8_t
 
 /// \brief the middles of the triangles a flush bridge between the two openings would leave, or nothing if it fails.
 /// `b_opening` runs the way b's faces run.
-std::optional<std::vector<glm::vec3>> flushTriangles(PolygonMesh trial, const Loop& a_opening, const Loop& b_opening, const WeldPiece& a,
-                                                     const WeldPiece& b, const SolidField& joined, float fine)
+std::optional<std::vector<glm::vec3>> flushTriangles(
+   PolygonMesh trial,
+   const Loop& a_opening,
+   const Loop& b_opening,
+   const WeldPiece& a,
+   const WeldPiece& b,
+   const SolidField& joined,
+   float fine
+)
 {
    const Loop b_loop(b_opening.rbegin(), b_opening.rend());
    const auto stations = closestStations(trial.positions, a_opening, b_loop);
@@ -1427,8 +1455,17 @@ std::optional<std::vector<glm::vec3>> flushTriangles(PolygonMesh trial, const Lo
 /// \brief where flush openings have different numbers of corners along a stretch (bars in quads of different
 /// sizes), the flush bridge leaves a triangle: cuts rings of quads behind either opening in half, one at a time near
 /// the triangles, while that leaves fewer.
-void balanceFlushOpenings(PolygonMesh& mesh, Loop& a_opening, Loop& b_opening, std::vector<Owner>& owner, const WeldPiece& a,
-                          const WeldPiece& b, const SolidField& joined, float fine, float coarse)
+void balanceFlushOpenings(
+   PolygonMesh& mesh,
+   Loop& a_opening,
+   Loop& b_opening,
+   std::vector<Owner>& owner,
+   const WeldPiece& a,
+   const WeldPiece& b,
+   const SolidField& joined,
+   float fine,
+   float coarse
+)
 {
    constexpr int most_cuts = 8;
    constexpr size_t most_tries = 24;  // ring cuts tried per round, nearest the triangles first: a join stays quick
@@ -1493,7 +1530,14 @@ void balanceFlushOpenings(PolygonMesh& mesh, Loop& a_opening, Loop& b_opening, s
 /// \brief evens out the corners around the seams: each moves towards the middle of its neighbours and back onto
 /// its own piece's surface, unless a face around it would turn over or lose its shape. The corners on the
 /// crossing line stay, so the crease stays sharp.
-void relaxAroundSeams(PolygonMesh& mesh, const std::vector<uint32_t>& seam_corners, const std::vector<Owner>& owner, const WeldPiece& a, const WeldPiece& b, const SolidField* blended)
+void relaxAroundSeams(
+   PolygonMesh& mesh,
+   const std::vector<uint32_t>& seam_corners,
+   const std::vector<Owner>& owner,
+   const WeldPiece& a,
+   const WeldPiece& b,
+   const SolidField* blended
+)
 {
    constexpr int passes = 4;
    const auto corners = static_cast<uint32_t>(mesh.positions.size());
@@ -1635,8 +1679,16 @@ float gapBetween(const std::vector<glm::vec3>& positions, const Loop& a_loop, co
 
 /// \brief one try at joining two pieces with the openings `clearance` quads clear of the other piece. With `flush`,
 /// openings that meet on a flush surface are bridged corner to corner; `tried_flush` tells whether any were.
-std::optional<PolygonMesh> joinOnce(const WeldPiece& a, const WeldPiece& b, Join join, const SolidField* blended, float band, float clearance,
-                                    bool flush_allowed, bool& tried_flush)
+std::optional<PolygonMesh> joinOnce(
+   const WeldPiece& a,
+   const WeldPiece& b,
+   Join join,
+   const SolidField* blended,
+   float band,
+   float clearance,
+   bool flush_allowed,
+   bool& tried_flush
+)
 {
    const float spacing_a = medianEdgeLength(a.mesh), spacing_b = medianEdgeLength(b.mesh);
    if ((spacing_a <= 0.f) || (spacing_b <= 0.f))
@@ -1704,10 +1756,12 @@ std::optional<PolygonMesh> joinOnce(const WeldPiece& a, const WeldPiece& b, Join
    }
    if ((a_faces.size() == a.mesh.faces.size()) || (b_faces.size() == b.mesh.faces.size()) || a_faces.empty() || b_faces.empty())
    {
-      return giveUp((a_faces.size() == a.mesh.faces.size()) ? "a keeps every face"
-                    : (b_faces.size() == b.mesh.faces.size()) ? "b keeps every face"
-                    : a_faces.empty()                         ? "a loses every face"
-                                                              : "b loses every face");
+      return giveUp(
+         (a_faces.size() == a.mesh.faces.size())   ? "a keeps every face"
+         : (b_faces.size() == b.mesh.faces.size()) ? "b keeps every face"
+         : a_faces.empty()                         ? "a loses every face"
+                                                   : "b loses every face"
+      );
    }
    const auto a_loops = openings(a_faces), b_loops = openings(b_faces);
    if (!a_loops || !b_loops || (a_loops->size() != b_loops->size()))
@@ -1731,8 +1785,10 @@ std::optional<PolygonMesh> joinOnce(const WeldPiece& a, const WeldPiece& b, Join
       {
          const auto start = 0.5f * (a_corner + b_corner);
          const float apart = 0.25f * glm::distance(a_corner, b_corner);
-         const auto clear = [&](glm::vec3 p)
-         { return (glm::distance(p, a_corner) > apart) && (glm::distance(p, b_corner) > apart) && (glm::distance(p, start) <= 2.f * coarse); };
+         const auto clear = [&](glm::vec3 p) {
+            return (glm::distance(p, a_corner) > apart) && (glm::distance(p, b_corner) > apart) &&
+                   (glm::distance(p, start) <= 2.f * coarse);
+         };
          // Halfway between the openings already on the joined surface: the flat surface both pieces share.
          if (const auto s = joined.at(start); s && (std::abs(s->value) < 0.02f * fine))
          {
@@ -1819,7 +1875,8 @@ std::optional<PolygonMesh> joinOnce(const WeldPiece& a, const WeldPiece& b, Join
          addCreaseEnds(mesh, b_opening, a.field, b.field, fine);
          owner.resize(mesh.positions.size(), Owner::B);
          const auto stationsOf = [&]() { return closestStations(mesh.positions, a_opening, Loop(b_opening.rbegin(), b_opening.rend())); };
-         const auto flush = [&](const Station& s) { return pairIsFlush(mesh.positions, a_opening[s.first], b_opening[b_opening.size() - 1 - s.second], joined, fine); };
+         const auto flush = [&](const Station& s)
+         { return pairIsFlush(mesh.positions, a_opening[s.first], b_opening[b_opening.size() - 1 - s.second], joined, fine); };
          if (std::ranges::any_of(stationsOf(), flush))
          {
             balanceFlushOpenings(mesh, a_opening, b_opening, owner, a, b, joined, fine, coarse);
@@ -1899,7 +1956,8 @@ std::optional<PolygonMesh> joinOnce(const WeldPiece& a, const WeldPiece& b, Join
 /// of quads. A side cut alone on a quad that has another side cut too gets its opposite side cut. A triangle may have
 /// several sides cut and becomes quads fanned from its middle, with one triangle left. New corners are pulled onto
 /// `field`. Nothing if no edge is wanted.
-std::optional<PolygonMesh> cutInThreeNear(const PolygonMesh& mesh, const SolidField& field, const std::function<bool(uint32_t, uint32_t)>& wanted)
+std::optional<PolygonMesh>
+cutInThreeNear(const PolygonMesh& mesh, const SolidField& field, const std::function<bool(uint32_t, uint32_t)>& wanted)
 {
    const auto key = [](uint32_t u, uint32_t v) { return edgeKey(std::min(u, v), std::max(u, v)); };
    std::unordered_set<uint64_t> cut;
@@ -2062,7 +2120,8 @@ std::optional<PolygonMesh> cutInThreeNear(const PolygonMesh& mesh, const SolidFi
 
 /// \brief one try at joining, first bridging flush openings corner to corner and, if that does not close, as
 /// openings of any other join.
-std::optional<PolygonMesh> joinOnce(const WeldPiece& a, const WeldPiece& b, Join join, const SolidField* blended, float band, float clearance)
+std::optional<PolygonMesh>
+joinOnce(const WeldPiece& a, const WeldPiece& b, Join join, const SolidField* blended, float band, float clearance)
 {
    bool tried_flush = false;
    if (auto mesh = joinOnce(a, b, join, blended, band, clearance, true, tried_flush))
@@ -2118,12 +2177,14 @@ std::optional<WeldPiece> finerNear(const WeldPiece& piece, const WeldPiece& othe
             }
          }
       }
-      auto finer = cutInThreeNear(refined, piece.field,
-                                  [&](uint32_t u, uint32_t v)
-                                  {
-                                     return near.contains(edgeKey(std::min(u, v), std::max(u, v))) &&
-                                            (glm::distance(positions[u], positions[v]) > longest * other_spacing);
-                                  });
+      auto finer = cutInThreeNear(
+         refined,
+         piece.field,
+         [&](uint32_t u, uint32_t v) {
+            return near.contains(edgeKey(std::min(u, v), std::max(u, v))) &&
+                   (glm::distance(positions[u], positions[v]) > longest * other_spacing);
+         }
+      );
       if (!finer || (finer->faces.size() > most_faces))
       {
          break;
@@ -2191,13 +2252,16 @@ std::optional<PolygonMesh> joinOverlap(const WeldPiece& a, const WeldPiece& b, J
 bool sharesFlushSurface(const WeldPiece& a, const WeldPiece& b)
 {
    const float spacing = medianEdgeLength(a.mesh), step = 0.25f * spacing;
-   return std::ranges::any_of(a.mesh.faces, [&](const PolygonFace& face)
-   {
-      const auto centre = faceCentre(a.mesh.positions, face);
-      const auto normal = glm::normalize(faceNormal(a.mesh.positions, face));
-      const auto s = b.field.at(centre), out = b.field.at(centre + step * normal);
-      return s && out && (std::abs(s->value) < 0.05f * spacing) && (out->value > 0.5f * step);
-   });
+   return std::ranges::any_of(
+      a.mesh.faces,
+      [&](const PolygonFace& face)
+      {
+         const auto centre = faceCentre(a.mesh.positions, face);
+         const auto normal = glm::normalize(faceNormal(a.mesh.positions, face));
+         const auto s = b.field.at(centre), out = b.field.at(centre + step * normal);
+         return s && out && (std::abs(s->value) < 0.05f * spacing) && (out->value > 0.5f * step);
+      }
+   );
 }
 
 /// \brief the sharp weld of two pieces with a flush surface, its corners near the crease moved onto the blended

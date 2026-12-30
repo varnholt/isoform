@@ -99,8 +99,8 @@ TEST_CASE(gengonMeshFollowsTheRoundedPolygon)
       const float radius = 9.5f, height = 9.375f;
       const float half = pi / sides, inradius = radius * std::cos(half);
       const float corner = (inradius - fillet) / std::cos(half);
-      const double area = 0.5 * sides * corner * corner * std::sin(2 * half) + 2 * sides * corner * std::sin(half) * fillet +
-                          pi * fillet * fillet;
+      const double area =
+         0.5 * sides * corner * corner * std::sin(2 * half) + 2 * sides * corner * std::sin(half) * fillet + pi * fillet * fillet;
       checkExact(
          shape("gengon", {{sides, 0, 0}, {radius, 0, 0}, {fillet, 0, 0}, {height, 0, 0}}),
          area * height,

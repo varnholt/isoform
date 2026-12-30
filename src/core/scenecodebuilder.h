@@ -204,7 +204,6 @@ private:
    /// for pieces and grid entries up, so most edits of the text and its spacing only change values.
    std::string textList(const std::string& text, float spacing, int alignment);
 
-
    /// \brief returns the number that starts a ball list: its link count, then per link (skeleton::links) the first
    /// end and its radius, the second end and its radius, the bounding sphere, and the first and number of the links
    /// that hang from its second end. Live mode keeps room for

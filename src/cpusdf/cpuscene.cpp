@@ -1,6 +1,6 @@
 #include "cpusdf/cpuscene.h"
-#include "cpusdf/cpunode.h"
 #include "core/voxelvolume.h"
+#include "cpusdf/cpunode.h"
 
 #include "core/scenecodelists.h"
 
@@ -129,13 +129,13 @@ float adjustChain(const std::vector<Modifier>& modifiers, const std::vector<glm:
 
 struct CpuObjectSdf::Object
 {
-   glm::vec3 side{1.0f};                  // parent-space modifiers see side * p (mirrors keep the object's own side)
+   glm::vec3 side{1.0f};  // parent-space modifiers see side * p (mirrors keep the object's own side)
    std::vector<Modifier> parent_modifiers;
-   glm::mat4 to_local{1.0f};              // parent space to this object's space
-   float scale = 1.0f;                    // the smallest scale: local distances times this are parent distances
-   std::vector<Modifier> modifiers_3d;    // bottom to top, the ones that work in 3D
-   std::vector<Modifier> modifiers_2d;    // bottom to top, below the lift
-   std::unique_ptr<CpuNode> shape;        // primitive, or profile under lift
+   glm::mat4 to_local{1.0f};            // parent space to this object's space
+   float scale = 1.0f;                  // the smallest scale: local distances times this are parent distances
+   std::vector<Modifier> modifiers_3d;  // bottom to top, the ones that work in 3D
+   std::vector<Modifier> modifiers_2d;  // bottom to top, below the lift
+   std::unique_ptr<CpuNode> shape;      // primitive, or profile under lift
    std::unique_ptr<CpuNode> lift;
    std::shared_ptr<const VoxelVolume> volume;
    std::vector<std::unique_ptr<Object>> children;
