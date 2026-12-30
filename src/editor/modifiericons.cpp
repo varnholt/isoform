@@ -40,6 +40,7 @@ const char* modifiericons::glyph(const std::string& icon_name)
       {"extrude", ICON_FA_ARROW_UP_FROM_BRACKET},
       {"revolve", ICON_FA_ARROWS_SPIN},
       {"helix", ICON_FA_DNA},
+      {"spiral", ICON_FA_HURRICANE},
       {"inflate", ICON_FA_CLOUD},
       {"ripple", ICON_FA_WATER},
       {"noise", ICON_FA_BRAILLE},

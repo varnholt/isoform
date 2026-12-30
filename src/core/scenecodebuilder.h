@@ -238,8 +238,14 @@ private:
    /// Helper functions keep their names; node files must give them unique ones.
    std::string renamedCode(const NodeType& type) const;
 
-   /// \brief returns a lift's function for one object, calling that object's profile function.
-   std::string liftFunction(const NodeType& type, const std::string& name, const std::string& profile_name) const;
+   /// \brief returns a lift's entry (its lift or coordinates) for one object, calling that object's profile function.
+   std::string profileEntryFunction(
+      const NodeType& type,
+      const char* result,
+      const char* entry,
+      const std::string& name,
+      const std::string& profile_name
+   ) const;
 
    void addError(const SceneObject& object, const std::string& message);
 
@@ -453,15 +459,16 @@ private:
       const std::string& unmoved
    ) const;
 
-   /// \brief emits a profile shape's 2D function (profile plus the 2D modifiers below the lift) and its lift.
-   /// \return the expression that evaluates the solid at the given point
-   std::string emitProfile(
-      const SceneObject& object,
-      const NodeType& profile,
-      const std::vector<NodeCall>& calls_2d,
-      const NodeCall& lift,
-      const std::string& point
-   );
+   /// \brief emits a profile shape's 2D function: the profile plus the 2D modifiers below the lift.
+   /// \return the function's name
+   std::string emitProfile(const SceneObject& object, const NodeType& profile, const std::vector<NodeCall>& calls_2d);
+
+   /// \brief emits a lift's entry (its lift or coordinates) for the given profile function.
+   /// \return the function's name
+   std::string emitProfileEntry(const NodeType& lift, const char* result, const char* entry, const std::string& profile_name);
+
+   /// \brief surfaceCoordinatesCode for a profile shape: its lift says how the solid's surface is built.
+   std::string liftCoordinatesCode(const SceneObject& object, const NodeType& profile);
 
    /// \brief emits the functions of an object and of the objects below it.
    /// \return false when the object is left out (unknown node type, wrong stack); errors say why

@@ -66,6 +66,7 @@ enum class MaterialSpace
    Object,           //!< the shape as placed, before any modifier: stretching or bending the shape leaves the pattern as it is
    FollowModifiers,  //!< the shape's own space after its modifiers: the pattern stretches and bends with the shape
    World,            //!< scene coordinates: the pattern stays put while the shape moves through it
+   AlongSurface,     //!< the shape's surface coordinates in mm: x round each part, y along it; Object on shapes without them
 };
 
 /// \brief the name of a material space in scene files, and back; unknown names give nothing.

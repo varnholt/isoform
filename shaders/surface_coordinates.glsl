@@ -26,6 +26,13 @@ vec3 surface_shape_normal = vec3(0.0);
 
 const float surface_tau = 6.2831853;
 
+// where a layer laid out Along the surface sees the point: mm round the part from the side opposite the seam, mm along
+// the part. Shapes without coordinates keep the point they have.
+vec3 surfaceLayout(SurfaceCoordinates at, vec3 otherwise)
+{
+   return (at.part >= 0.0) ? vec3((at.around - 0.5) * at.ring, at.along, 0.0) : otherwise;
+}
+
 // 0..1 around an axis, for a point given across it (across.y towards the back): the seam lies on the back, the front
 // is at 0.5
 float surfaceAround(vec2 across)

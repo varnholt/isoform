@@ -21,6 +21,11 @@
   sink depth. Scatter: spreads copies of the selected objects over another one, by number or density, with a size range,
   random turn, spacing and a seed. The copies stay ordinary objects. Also `isoform_cli drop` and `scatter`, and the
   `drop_to_ground` and `scatter_parts` agent tools.
+- Growing Spiral, a modifier for 2D profiles: winds the profile into a coil that grows with each turn, for sea shells,
+  snails, horns and fern tips. Turns, growth, climb, pointed start, wall thickness, a rounded lip and a flared opening.
+- Material layers have a new Space, Along the surface: any pattern then follows a coil, a ball or a limb.
+- Stripes, a mask for irregular stripes that follow a shape's own surface: flames on a shell, tiger and zebra stripes,
+  bands in agate or wood. Count, width, waviness, tapering ends, branching, breaking up and where they begin and end.
 - Insert Hole in the parts library: the hole for a threaded insert, sized to match it.
 - Camera guides (View > Camera guides): golden ratio lines, golden spirals, thirds, and a 1 m ruler or a hand that shows
   how large things are. "Place selected object" moves the camera so the object sits on a golden ratio crossing and the

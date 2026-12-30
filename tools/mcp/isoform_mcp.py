@@ -42,8 +42,11 @@ Object (every object needs a unique positive "id" and an "operation"):
                 {"look": {...}, "mask": {"type": "edges", "values": {...}}, "amount": 1, "space": "object"}]}
   A layer's "space" places its look and mask: "object" on the shape as placed, so modifiers such as elongate,
   twist or bend do not stretch the pattern; "follow_modifiers" stretches and bends it with the shape; "world"
-  fixes it in the scene. A layer without "space" loads as "follow_modifiers" (older files keep their look), so
+  fixes it in the scene; "along_surface" runs X round the shape and Y along it, so patterns follow a Growing Spiral's
+  coil or a limb. A layer without "space" loads as "follow_modifiers" (older files keep their look), so
   write "space": "object" for patterned layers on modified shapes.
+  The mask "stripes" lays irregular stripes round or along the shape's surface (shell flames, tiger, zebra, agate); a
+  shape without surface coordinates needs a surface_map modifier for it to follow its form.
   A layer's optional "bump" is a pattern node that shades a relief onto it, like a bump map: {"type": "noise_relief",
   "values": {...}, "strength": 0.9, "shade": 0.8}; strength is the relief height in mm, shade (0..1) how much darker
   its low parts are. Patterns: noise_relief (soft value noise, "scale" in mm), crochet_stitches (V stitches in rings, "axis" 0/1/2 picks
@@ -55,7 +58,9 @@ Object (every object needs a unique positive "id" and an "operation"):
 Group: {"id": 2, "kind": "group", "operation": {...}, "transform": {...}, "modifiers": [...], "children": [...]}
 Children combine top to bottom: the first is the base, later ones are added, subtracted or intersected.
 Rotation applies X, then Y, then Z. Primitives have their pivot at the centre of their base.
-2D profiles (circle, rectangle, outline, ...) need one lift modifier (extrude or revolve) to become a solid.
+2D profiles (circle, rectangle, outline, ...) need one lift modifier (extrude, revolve, helix_sweep or
+growing_spiral) to become a solid. growing_spiral makes shells and horns: "turns", "growth" (nautilus 3, snail 2, turret
+shell 1.25), "climb", "axis_offset" (distance from the Z axis), "wall" (0 = solid), "tip" (turns that taper to a point).
 The outline profile is a closed loop of 3 to 32 points, each [x, y, rounding]. Rounding -1 is smooth: the outline
   passes through the point without a corner, so smooth points trace curves (wing edges, blades). 0 (or [x, y]) is a
   sharp corner; r > 0 rounds the corner with an arc inside it that does not reach the point. E.g. a blade:

@@ -424,6 +424,7 @@ constexpr std::pair<MaterialSpace, const char*> material_space_names[] = {
    {MaterialSpace::Object, "object"},
    {MaterialSpace::FollowModifiers, "follow_modifiers"},
    {MaterialSpace::World, "world"},
+   {MaterialSpace::AlongSurface, "along_surface"},
 };
 
 constexpr std::pair<LightType, const char*> light_type_names[] = {
