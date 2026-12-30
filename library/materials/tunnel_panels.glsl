@@ -1,6 +1,7 @@
 // @node tunnel_panels
 // @name Tunnel Panels
 // @category Materials
+// @retired
 // @order 1110
 // @param travel float length 0 label="Travel"
 // @param lane float length 1950 label="Lane offset"

@@ -322,7 +322,7 @@ void ModifyPanel::drawModifierList(EditorContext& context, SceneObject& object)
    if (ImGui::BeginCombo("##modifier_list", ICON_FA_PLUS "  Add modifier", ImGuiComboFlags_HeightLarge))
    {
       std::map<std::string, std::vector<const NodeType*>> by_category;
-      for (const NodeType* type : context.library.ofKind(NodeKind::Modifier))
+      for (const NodeType* type : context.library.offered(NodeKind::Modifier))
       {
          by_category[type->category.empty() ? "Other" : type->category].push_back(type);
       }
@@ -739,7 +739,7 @@ void ModifyPanel::drawMaterial(EditorContext& context, SceneObject& object)
 {
    widgets::sectionHeading("Material");
    std::vector<MaterialLayer>& layers = object.material;
-   const auto materials = context.library.ofKind(NodeKind::Material);
+   const auto materials = context.library.offered(NodeKind::Material);
    if (_layer_index >= static_cast<int>(layers.size()))
    {
       _layer_index = static_cast<int>(layers.size()) - 1;
@@ -974,7 +974,7 @@ void ModifyPanel::drawMaterial(EditorContext& context, SceneObject& object)
          layer.mask = NodeInstance{};
          context.document.touch();
       }
-      for (const NodeType* type : context.library.ofKind(NodeKind::Mask))
+      for (const NodeType* type : context.library.offered(NodeKind::Mask))
       {
          if (ImGui::Selectable(type->name.c_str(), type == mask_type))
          {
@@ -1050,7 +1050,7 @@ bool ModifyPanel::drawPatternCombo(EditorContext& context, const NodeType* curre
          choice = NodeInstance{};
          picked = true;
       }
-      for (const NodeType* type : context.library.ofKind(NodeKind::Pattern))
+      for (const NodeType* type : context.library.offered(NodeKind::Pattern))
       {
          if (ImGui::Selectable(type->name.c_str(), type == current))
          {

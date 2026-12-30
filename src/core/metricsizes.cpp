@@ -14,7 +14,7 @@ const MetricSize& metricSize(float choice)
 
 std::string metricSizesGlsl()
 {
-   constexpr std::array<std::pair<const char*, float MetricSize::*>, 51> columns{{
+   constexpr std::array<std::pair<const char*, float MetricSize::*>, 37> columns{{
       {"metricDiameter", &MetricSize::diameter},
       {"metricPitch", &MetricSize::pitch},
       {"metricSocketHead", &MetricSize::socket_head},
@@ -33,14 +33,8 @@ std::string metricSizesGlsl()
       {"metricButtonHeight", &MetricSize::button_height},
       {"metricButtonKey", &MetricSize::button_key},
       {"metricButtonDepth", &MetricSize::button_depth},
-      {"metricSetKey", &MetricSize::set_key},
-      {"metricSetDepth", &MetricSize::set_depth},
       {"metricLockFlats", &MetricSize::lock_flats},
       {"metricLockHeight", &MetricSize::lock_height},
-      {"metricFlangeFlats", &MetricSize::flange_flats},
-      {"metricFlangeDiameter", &MetricSize::flange_diameter},
-      {"metricFlangeEdge", &MetricSize::flange_edge},
-      {"metricFlangeHeight", &MetricSize::flange_height},
       {"metricCapDiameter", &MetricSize::cap_diameter},
       {"metricCapHeight", &MetricSize::cap_height},
       {"metricCapDepth", &MetricSize::cap_depth},
@@ -56,14 +50,6 @@ std::string metricSizesGlsl()
       {"metricThumbShoulder", &MetricSize::thumb_shoulder},
       {"metricThumbHeight", &MetricSize::thumb_height},
       {"metricThumbGrip", &MetricSize::thumb_grip},
-      {"metricSquareHeight", &MetricSize::square_height},
-      {"metricSpringHole", &MetricSize::spring_hole},
-      {"metricSpringDiameter", &MetricSize::spring_diameter},
-      {"metricSpringThickness", &MetricSize::spring_thickness},
-      {"metricWingHub", &MetricSize::wing_hub},
-      {"metricWingBase", &MetricSize::wing_base},
-      {"metricWingSpan", &MetricSize::wing_span},
-      {"metricWingHeight", &MetricSize::wing_height},
       {"metricInsertDiameter", &MetricSize::insert_diameter},
       {"metricInsertLength", &MetricSize::insert_length},
    }};

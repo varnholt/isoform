@@ -32,6 +32,9 @@ public:
    /// \brief returns the node types of one kind, sorted by category then order then name (see NodeType::order).
    std::vector<const NodeType*> ofKind(NodeKind kind) const;
 
+   /// \brief returns ofKind() without the hidden types: what menus and listings offer for new work.
+   std::vector<const NodeType*> offered(NodeKind kind) const;
+
    /// \brief returns the operation for a boolean mode and blend style, or nullptr.
    const NodeType* findOperation(BooleanMode mode, std::string_view blend) const;
 

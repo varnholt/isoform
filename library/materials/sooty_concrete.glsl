@@ -1,6 +1,7 @@
 // @node sooty_concrete
 // @name Sooty Concrete
 // @category Materials
+// @retired
 // @order 1112
 // @param travel float length 0 label="Travel"
 // @param lane float length 1950 label="Lane offset"

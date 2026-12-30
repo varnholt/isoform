@@ -13,7 +13,7 @@ bool isMachinePart(std::string_view type_id);
 /// \brief returns the largest radius of a turning part or control, to choose its segment count.
 std::optional<float> machinePartRadius(const SceneObject& part);
 
-/// \brief builds a turning part (bearing, pulley, gear, spring) or a control (knob, button, switch) out of quads only.
+/// \brief builds a turning part (bearing, gear, spring) or a control (knob, button, switch) out of quads only.
 /// The shapes match library/primitives and shaders/machineparts.glsl. Pieces that only touch or sit in each other, such
 /// as a button's cap and its nut, are closed meshes of their own. Returns nothing for other parts, for parts with
 /// modifiers and for values that leave no wall.

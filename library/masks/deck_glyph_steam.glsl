@@ -1,6 +1,7 @@
 // @node deck_glyph_steam
 // @name Deck STEAM Text
 // @category Masks
+// @retired
 // @order 123
 // Block capital STEAM wordmark on the wide pill. Local frame of the STEAM pill object.
 float mask(SurfaceInfo info)

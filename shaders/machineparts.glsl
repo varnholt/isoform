@@ -45,23 +45,6 @@ vec3 machineBearing(float choice)
    return vec3(15.0, 35.0, 11.0);
 }
 
-// shaft collars for 5, 6, 8, 10 and 12 mm shafts (DIN 705 A): outside diameter, width, diameter of the set screw
-vec3 machineCollar(float choice)
-{
-   int i = int(choice + 0.5);
-   if (i <= 0) return vec3(10.0, 6.0, 3.0);
-   if (i <= 1) return vec3(12.0, 8.0, 4.0);
-   if (i <= 2) return vec3(16.0, 8.0, 4.0);
-   if (i <= 3) return vec3(20.0, 10.0, 5.0);
-   return vec3(22.0, 12.0, 6.0);
-}
-
-float machineCollarBore(float choice)
-{
-   int i = int(choice + 0.5);
-   return i <= 1 ? 5.0 + float(i) : 4.0 + 2.0 * float(min(i, 4));
-}
-
 // a ball of radius r1 at the origin joined to one of radius r2 at height h (iq)
 float machineRoundCone(vec3 p, float r1, float r2, float h)
 {
