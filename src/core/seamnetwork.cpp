@@ -276,7 +276,7 @@ private:
    std::set<std::size_t> _reversedStarts;  //!< the first edge of each seam when it is walked backwards
 };
 
-/// \brief vertices minus edges plus triangles: 1 for a disc.
+/// \brief vertices minus edges plus triangles.
 long long eulerCharacteristic(const PartSurface& surface, const HalfEdges& edges, const Region& region)
 {
    std::set<uint32_t> vertices;
@@ -349,9 +349,15 @@ std::optional<SeamNetwork> findSeams(const PartSurface& surface, float creaseAng
    }
    for (auto& region : network.regions)
    {
-      region.isDisc = (region.outlines.size() == 1) && (eulerCharacteristic(surface, edges, region) == 1);
+      // Each outline takes one away from the two of a closed ball, each handle takes two.
+      region.hasNoHandle = eulerCharacteristic(surface, edges, region) == 2 - static_cast<long long>(region.outlines.size());
    }
    return network;
+}
+
+float seamLength(const PartSurface& surface, const Seam& seam)
+{
+   return measureSeam(surface, seam).lengths.back();
 }
 
 int evenSeamCount(const PartSurface& surface, const Seam& seam, float targetEdge)
@@ -359,8 +365,7 @@ int evenSeamCount(const PartSurface& surface, const Seam& seam, float targetEdge
    // A seam that returns to its start may be a whole outline, which needs four edges.
    const bool isLoop = seam.isClosed || (seam.vertices.front() == seam.vertices.back());
    const int fewestPairs = isLoop ? 2 : 1;
-   const float length = measureSeam(surface, seam).lengths.back();
-   return 2 * std::max(fewestPairs, static_cast<int>(std::lround(0.5f * length / targetEdge)));
+   return 2 * std::max(fewestPairs, static_cast<int>(std::lround(0.5f * seamLength(surface, seam) / targetEdge)));
 }
 
 std::vector<glm::vec3> pointsAlongSeam(const PartSurface& surface, const Seam& seam, int edgeCount)

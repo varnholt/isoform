@@ -67,7 +67,7 @@ TEST_CASE(seam_network_of_two_boxes_has_every_edge_and_corner)
    CHECK(network->seams.size() == 30);
    CHECK(closedSeams(*network) == 0);
    CHECK(seamEnds(*network).size() == 20);
-   CHECK(std::ranges::all_of(network->regions, [](const auto& region) { return region.isDisc; }));
+   CHECK(std::ranges::all_of(network->regions, [](const auto& region) { return region.isDisc(); }));
    checkSeamsAreShared(*network);
 
    // The outlines run counter-clockwise seen from outside, so their area vector points along the face.
@@ -104,7 +104,7 @@ TEST_CASE(seam_network_of_three_balls_meets_in_two_corners)
    CHECK(network->regions.size() == 3);
    CHECK(network->seams.size() == 3);
    CHECK(seamEnds(*network).size() == 2);
-   CHECK(std::ranges::all_of(network->regions, [](const auto& region) { return region.isDisc; }));
+   CHECK(std::ranges::all_of(network->regions, [](const auto& region) { return region.isDisc(); }));
    checkSeamsAreShared(*network);
 }
 
@@ -121,7 +121,7 @@ TEST_CASE(seam_network_of_ball_with_cylinder_has_two_closed_seams)
    CHECK(network->regions.size() == 3);
    CHECK(network->seams.size() == 2);
    CHECK(closedSeams(*network) == 2);
-   CHECK(std::ranges::count_if(network->regions, [](const auto& region) { return region.isDisc; }) == 2);
+   CHECK(std::ranges::count_if(network->regions, [](const auto& region) { return region.isDisc(); }) == 2);
    checkSeamsAreShared(*network);
 }
 

@@ -1,0 +1,90 @@
+#include <array>
+#include <cstdio>
+
+#include <glm/geometric.hpp>
+#include <glm/vec3.hpp>
+
+#include "check.h"
+#include "core/seamlayout.h"
+#include "seamtesthelpers.h"
+
+namespace
+{
+const std::array<seamproto::Sphere, 3> threeBalls{{{{0.0f, 0.0f, 0.0f}, 1.0f}, {{1.1f, 0.0f, 0.1f}, 0.8f}, {{0.4f, 0.9f, 0.0f}, 0.7f}}};
+
+/// \brief turns a case laid out by formula into triangles, and lays it out again without the formula.
+Metrics layOutAgain(const char* name, const seamproto::Layout& byFormula, float targetEdge)
+{
+   const auto layout = seamproto::layOutParts(trianglesOf(byFormula), testCreaseAngle, targetEdge);
+   if (!layout)
+   {
+      std::printf("  %s: %s\n", name, layout.error().c_str());
+   }
+   CHECK(layout.has_value());
+   return layout ? checkClosedAllQuads(name, *layout) : Metrics{};
+}
+}  // namespace
+
+TEST_CASE(seam_layout_of_two_boxes_from_triangles)
+{
+   layOutAgain("two boxes", seamproto::unionOfBoxes({0, 0, 0}, {2, 2, 2}, {1, 1, 0.5f}, {3, 3, 2.5f}, 0.1f), 0.25f);
+}
+
+// No side is a whole number of edges long here. Rounding every seam alone leaves L-shaped faces whose opposite sides do not
+// add up, and their quads fold.
+TEST_CASE(seam_layout_balances_boxes_of_uneven_size)
+{
+   struct Boxes
+   {
+      glm::vec3 maxA, minB, maxB;
+      float targetEdge;
+   };
+   const std::array<Boxes, 3> cases{{
+      {{1.51f, 2.34f, 1.38f}, {0.66f, 1.65f, 0.93f}, {3.14f, 2.59f, 2.10f}, 0.29f},
+      {{1.10f, 2.02f, 2.14f}, {0.78f, 1.49f, 1.31f}, {2.13f, 2.37f, 3.12f}, 0.23f},
+      {{1.12f, 1.19f, 1.56f}, {0.27f, 0.66f, 0.38f}, {2.41f, 2.52f, 2.49f}, 0.34f},
+   }};
+   for (const auto& [maxA, minB, maxB, targetEdge] : cases)
+   {
+      const auto m = layOutAgain("uneven boxes", seamproto::unionOfBoxes({0, 0, 0}, maxA, minB, maxB, 0.1f), targetEdge);
+      CHECK(m.edgeRatio < 2.5);
+      CHECK(m.angleDevMax < 45.0);
+   }
+}
+
+// The faces of a real model do not line up with the axes.
+TEST_CASE(seam_layout_does_not_depend_on_the_direction_of_the_model)
+{
+   auto boxes = seamproto::unionOfBoxes({0, 0, 0}, {2, 2, 2}, {1, 1, 0.5f}, {3, 3, 2.5f}, 0.1f);
+   const glm::vec3 x = glm::normalize(glm::vec3{1.0f, 0.4f, -0.3f});
+   const glm::vec3 y = glm::normalize(glm::cross(glm::vec3{0.2f, -0.5f, 1.0f}, x));
+   const glm::vec3 z = glm::cross(x, y);
+   for (auto& p : boxes.mesh.positions)
+   {
+      p = p.x * x + p.y * y + p.z * z;
+   }
+   const auto m = layOutAgain("rotated boxes", boxes, 0.25f);
+   CHECK(m.angleDevMax < 1.0);
+   CHECK(m.edgeRatio < 1.1);
+}
+
+TEST_CASE(seam_layout_of_ball_with_cylinder_from_triangles)
+{
+   for (const float offset : {0.0f, 0.3f})
+   {
+      layOutAgain("ball with cylinder", seamproto::sphereWithCylinder(1.0f, 0.4f, offset, 1.6f, 0.05f), 0.15f);
+   }
+}
+
+TEST_CASE(seam_layout_of_three_balls_from_triangles)
+{
+   layOutAgain("three balls", seamproto::unionOfThreeSpheres(threeBalls, 0.08f), 0.15f);
+}
+
+TEST_CASE(seam_layout_says_what_it_cannot_do)
+{
+   const auto plate = seamproto::plateWithCylinder(1.0f, 0.5f, 0.4f, 0.2f);
+   const auto layout = seamproto::layOutParts(trianglesOf(plate), testCreaseAngle, 0.2f);
+   CHECK(!layout.has_value());
+   CHECK(!layout.has_value() && !layout.error().empty());
+}

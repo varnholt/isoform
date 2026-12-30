@@ -7,6 +7,7 @@
 #include <deque>
 #include <limits>
 #include <numbers>
+#include <set>
 
 namespace seamproto
 {
@@ -471,6 +472,87 @@ void addBand(Patch& patch, const std::vector<uint32_t>& outer, const std::vector
    }
 }
 
+namespace
+{
+glm::vec3 middleOf(const Patch& patch, const std::vector<uint32_t>& loop)
+{
+   glm::vec3 middle{0.0f};
+   for (const auto v : loop)
+   {
+      middle += patch.positions[v] / static_cast<float>(loop.size());
+   }
+   return middle;
+}
+}  // namespace
+
+std::vector<glm::ivec2> pathAroundWindow(const Window& window)
+{
+   auto path = windowLoop({0, 0}, window.size);
+   std::rotate(path.begin(), path.end() - static_cast<std::ptrdiff_t>(window.start), path.end());
+   return path;
+}
+
+std::vector<glm::ivec2> pathWithTurns(const std::vector<int>& turnAtPoint)
+{
+   std::vector<glm::ivec2> path;
+   std::set<std::pair<int, int>> visited;
+   glm::ivec2 here{0};
+   glm::ivec2 step{1, 0};
+   for (const int turns : turnAtPoint)
+   {
+      for (int quarter = 0; quarter < std::abs(turns); ++quarter)
+      {
+         step = turns > 0 ? glm::ivec2{-step.y, step.x} : glm::ivec2{step.y, -step.x};
+      }
+      if (!visited.emplace(here.x, here.y).second)
+      {
+         return {};
+      }
+      path.push_back(here);
+      here += step;
+   }
+   return here == glm::ivec2{0} ? path : std::vector<glm::ivec2>{};
+}
+
+void fillLoopWithLattice(Patch& patch, const std::vector<uint32_t>& loop, const std::vector<glm::ivec2>& path)
+{
+   std::map<std::pair<int, int>, uint32_t> lattice;
+   std::set<std::pair<int, int>> walls;  // the cells whose left side is a step of the path
+   glm::ivec2 low = path.front();
+   glm::ivec2 high = low;
+   for (std::size_t k = 0; k < path.size(); ++k)
+   {
+      const glm::ivec2 next = path[(k + 1) % path.size()];
+      lattice[{path[k].x, path[k].y}] = loop[k];
+      if (path[k].x == next.x)
+      {
+         walls.emplace(next.x, std::min(path[k].y, next.y));
+      }
+      low = glm::min(low, path[k]);
+      high = glm::max(high, path[k]);
+   }
+
+   const glm::vec3 middle = middleOf(patch, loop);
+   const auto vertexAt = [&](int x, int y)
+   {
+      const auto found = lattice.find({x, y});
+      return found != lattice.end() ? found->second : lattice[{x, y}] = patch.add(middle, false);
+   };
+   for (int y = low.y; y < high.y; ++y)
+   {
+      bool isInside = false;
+      for (int x = low.x; x < high.x; ++x)
+      {
+         isInside = isInside != walls.contains({x, y});
+         if (isInside)
+         {
+            const std::array<uint32_t, 4> quad{vertexAt(x, y), vertexAt(x + 1, y), vertexAt(x + 1, y + 1), vertexAt(x, y + 1)};
+            patch.quads.push_back(quad);
+         }
+      }
+   }
+}
+
 void fillLoop(Patch& patch, const std::vector<uint32_t>& loop, const Window& core, int extraRings)
 {
    // A circle around a square lattice of that side is 4 * side / pi edges wide: the rings fill the difference. A long lattice
@@ -478,12 +560,7 @@ void fillLoop(Patch& patch, const std::vector<uint32_t>& loop, const Window& cor
    constexpr double ringsPerSide = 0.5 * (4.0 / std::numbers::pi - 1.0);
    const int rings = extraRings + std::max(1, static_cast<int>(std::lround(ringsPerSide * std::min(core.size.x, core.size.y))));
 
-   glm::vec3 middle{0.0f};
-   for (const auto v : loop)
-   {
-      middle += patch.positions[v] / static_cast<float>(loop.size());
-   }
-
+   const glm::vec3 middle = middleOf(patch, loop);
    std::vector<uint32_t> outer;
    for (std::size_t k = 0; k < loop.size(); ++k)
    {

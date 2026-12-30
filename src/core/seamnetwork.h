@@ -39,7 +39,12 @@ struct Region
    std::vector<std::size_t> triangles;
    std::vector<std::vector<SeamUse>> outlines;  //!< each walked with the region on its left, seen from outside
 
-   bool isDisc = false;  //!< it has one outline, no handle, and does not touch itself
+   bool hasNoHandle = false;  //!< it can be laid flat, and does not touch itself
+
+   bool isDisc() const
+   {
+      return hasNoHandle && (outlines.size() == 1);
+   }
 };
 
 struct SeamNetwork
@@ -54,6 +59,8 @@ struct SeamNetwork
 /// ends inside a region divides nothing and is no seam. The result is empty when the surface is not closed, or when its
 /// triangles do not all face the same way.
 std::optional<SeamNetwork> findSeams(const PartSurface& surface, float creaseAngle);
+
+float seamLength(const PartSurface& surface, const Seam& seam);
 
 /// \brief the edge count for a seam: even, so that every outline has an even number of edges and can be filled with quads.
 int evenSeamCount(const PartSurface& surface, const Seam& seam, float targetEdge);

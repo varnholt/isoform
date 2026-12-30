@@ -150,6 +150,18 @@ void addBand(Patch& patch, const std::vector<uint32_t>& outer, const std::vector
 /// the loop's middle, so the patch still has to be spread out. The extra rings are for a region that bulges out of its loop.
 void fillLoop(Patch& patch, const std::vector<uint32_t>& loop, const Window& core, int extraRings);
 
+/// \brief the outline of a window as a path on the lattice, with one step for every point of the loop it was fitted to.
+std::vector<glm::ivec2> pathAroundWindow(const Window& window);
+
+/// \brief walks on the lattice, one step from every point, after the given quarter turns to the left at that point.
+///
+/// The result is empty when the path does not return to its start, or when it touches itself.
+std::vector<glm::ivec2> pathWithTurns(const std::vector<int>& turnAtPoint);
+
+/// \brief closes a loop of patch vertices by the lattice cells inside a path, which is the loop itself. The new vertices are
+/// free, like those of fillLoop().
+void fillLoopWithLattice(Patch& patch, const std::vector<uint32_t>& loop, const std::vector<glm::ivec2>& path);
+
 /// \brief the rings a region of a sphere needs besides those of a flat disc, because it is wider than the loop around it.
 int ringsForBulge(float radius, const std::vector<glm::vec3>& loop, float regionShare);
 }  // namespace seamproto

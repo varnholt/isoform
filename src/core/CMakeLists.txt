@@ -113,6 +113,12 @@ add_library(
     quadband.h
     retopology.cpp
     retopology.h
+    regionsurface.cpp
+    regionsurface.h
+    seamcounts.cpp
+    seamcounts.h
+    seamlayout.cpp
+    seamlayout.h
     seamnetwork.cpp
     seamnetwork.h
     seampatch.cpp
