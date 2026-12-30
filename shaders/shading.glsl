@@ -46,9 +46,15 @@ float marchDistance(vec3 p)
    return map(p);
 }
 
-float shadowDistance(vec3 p, out bool measured)
+bool storeIsCoarse(float hit_tolerance)
+{
+   return false;
+}
+
+float shadowDistance(vec3 p, bool compute_near, out bool measured, out float slack)
 {
    measured = true;
+   slack = 0.0;
    return map(p);
 }
 
@@ -195,7 +201,7 @@ float shadowStart(float hit_tolerance)
 {
    float start = max(0.05, 4.0 * hit_tolerance);
 #ifdef BAKED_DISTANCE
-   if (bakeEnabled())
+   if (bakeEnabled() && !storeIsCoarse(hit_tolerance))
    {
       start = max(start, 2.0 * bake_limits.y);
    }
@@ -235,7 +241,7 @@ float passThrough(vec3 ro, vec3 rd, float t, float t_max)
    return t;
 }
 
-float softShadow(vec3 ro, vec3 rd, float t_min, float t_max, float sharpness)
+float softShadow(vec3 ro, vec3 rd, float t_min, float t_max, float sharpness, bool compute_near)
 {
    // iq's soft shadow: the closest miss along the ray decides the penumbra. Glass lets part of the light through,
    // and the penumbra gathered while approaching it is dropped, so it casts a lighter shadow without dark rims.
@@ -243,6 +249,7 @@ float softShadow(vec3 ro, vec3 rd, float t_min, float t_max, float sharpness)
    // inside it, every step paid for the code of the whole surface function.
    // sharpness is how far away the light is over how large it is: a big or near lamp gives a small value and a
    // wide, soft penumbra (see shadowSharpness).
+   // compute_near: do not trust the stored field near surfaces (see storeIsCoarse).
    COST_ENTER(1);
    float penumbra = 1.0;
    float light = 1.0;
@@ -254,7 +261,8 @@ float softShadow(vec3 ro, vec3 rd, float t_min, float t_max, float sharpness)
       for (; steps < 64; steps++)
       {
          bool measured;
-         float h = shadowDistance(ro + rd * t, measured);
+         float slack;
+         float h = shadowDistance(ro + rd * t, compute_near, measured, slack);
          if (h < hitTolerance(t))
          {
             hit = true;
@@ -265,7 +273,7 @@ float softShadow(vec3 ro, vec3 rd, float t_min, float t_max, float sharpness)
          {
             penumbra = min(penumbra, sharpness * h / t);
          }
-         t += clamp(h, 0.05, 20.0);
+         t += clamp(h - slack, 0.05, 20.0);
          if ((penumbra < 0.002) || (t > t_max))
          {
             break;
@@ -427,6 +435,7 @@ vec3 lightModel(vec3 p, vec3 n, vec3 rd, Surface s, bool draft, float hit_tolera
    vec3 albedo = s.color * (1.0 - s.metallic) * (1.0 - s.transmission);
    float ao = draft ? 1.0 : ambientOcclusion(p, geometricNormal(n));
 
+   bool compute_near = storeIsCoarse(hit_tolerance);
    vec3 color = vec3(0.0);
    if (SCENE_LIGHT_COUNT == 0)
    {
@@ -434,7 +443,7 @@ vec3 lightModel(vec3 p, vec3 n, vec3 rd, Surface s, bool draft, float hit_tolera
       float key_ndl = max(dot(n, DEFAULT_KEY_DIRECTION), 0.0);
       if (key_ndl > 0.0)
       {
-         float shadow = draft ? 1.0 : softShadow(p + geometricNormal(n) * 0.01, DEFAULT_KEY_DIRECTION, shadowStart(hit_tolerance), 1000.0, 10.0);
+         float shadow = draft ? 1.0 : softShadow(p + geometricNormal(n) * 0.01, DEFAULT_KEY_DIRECTION, shadowStart(hit_tolerance), 1000.0, 10.0, compute_near);
          shadow *= reliefTerminator(DEFAULT_KEY_DIRECTION);
          color += brdfLight(n, v, DEFAULT_KEY_DIRECTION, f0, albedo, roughness, ndv, key_ndl) * shadow * vec3(1.0, 0.96, 0.9) * 2.6;
       }
@@ -467,7 +476,7 @@ vec3 lightModel(vec3 p, vec3 n, vec3 rd, Surface s, bool draft, float hit_tolera
             // the ray stops at the light for a lamp; a parallel light reaches the whole scene
             float distance = length(light.position - p);
             float far = (light.type == 0) ? 1000.0 : max(distance - 1.0, 0.0);
-            shadow = softShadow(p + geometricNormal(n) * 0.01, to_light, shadowStart(hit_tolerance), far, shadowSharpness(light, distance));
+            shadow = softShadow(p + geometricNormal(n) * 0.01, to_light, shadowStart(hit_tolerance), far, shadowSharpness(light, distance), compute_near);
          }
          shadow *= reliefTerminator(to_light);
          color += brdfLight(n, v, to_light, f0, albedo, roughness, ndv, ndl) * light.color * light.intensity * attenuation * shadow;
