@@ -38,6 +38,8 @@ add_library(
     camerashot.h
     sky.cpp
     wear.cpp
+    workpieces.cpp
+    workpieces.h
     sky.h
     water.cpp
     water.h

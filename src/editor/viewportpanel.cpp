@@ -466,6 +466,7 @@ void ViewportPanel::drawContents(EditorContext& context)
    const int height = std::max(1, static_cast<int>(_size.y * _pixel_scale));
    settings.draft = context.settings.draft_shading || (context.settings.draft_while_dragging && dragging);
    settings.resolution_scale = (navigating && (_view == _active)) ? _navigation_resolution.choose(width * height) : 1.0f;
+   settings.over_several_frames = true;
    if (context.settings.matcap_display)
    {
       settings.matcap = context.settings.matcap;

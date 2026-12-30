@@ -162,6 +162,9 @@
 
 ### Fixes
 
+- Heavy scenes no longer make Windows reset the graphics driver: live
+  pictures, stored distances and exports split their work into short
+  pieces, start with a small one and size the next by the time it took.
 - Surface Noise no longer leaves a black ring where a smooth blend meets a noisy surface, and very rough noise keeps its
   sharp outline in path traced pictures. Its distances are closer to the real ones; the shape itself is unchanged.
 - `isoform_cli render --path-trace` writes a picture under its final name only when tracing is finished. The quick live
