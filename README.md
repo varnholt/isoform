@@ -27,9 +27,11 @@ Also as a [sharper video](docs/images/demo.mp4). Every frame comes from the scen
 
 **The same scene to take apart** (`examples/autobahn_tunnel_breakdown.isoform`): 98 named objects and groups.
 
-[![A steel wristwatch with a blue dial and a brown leather strap](docs/images/showcase_wristwatch.jpg)](examples/wristwatch.isoform)
+[![A steel wristwatch with a blue dial, an opening on the running gear train and a steel bracelet](docs/images/showcase_wristwatch.jpg)](examples/wristwatch.isoform)
 
-**Wristwatch** (`examples/wristwatch.isoform`): case, dial, hands and strap are parts from the library. The name on the dial is a decal.
+**Wristwatch** (`examples/wristwatch.isoform`): 60 named objects, all made with the ordinary tools, so you can
+change any of them into your own watch. The hands show the time; the minute and seconds hands sit on the running
+gear train you see through the dial.
 It is path traced and carries its own camera and lights:
 
     isoform_cli render examples/wristwatch.isoform --out pictures --size 1600 --path-trace 500 --views front
@@ -247,6 +249,12 @@ with `examples/wristwatch.isoform`.
 that ticks, put an Escape Wheel on the last axle of the train and let an Escape Anchor be turned by it. The train then runs
 in ticks. Put a rod on the anchor's axle for a pendulum, or let a Balance Wheel be turned by the anchor and set a
 Hairspring on its axle.
+
+**Spokes, belts and bracelets.** Spur Gear has Spokes and a Bevel for clock wheels and light machine gears. The Loop Array
+modifier repeats a part, or a whole group, round a closed loop: model one link lying along X with its outside up, add the
+modifier and set the two wheel radii and their distance. Copies sets how close the links sit. Roundness turns the straight
+runs into an oval for a bracelet, Gap leaves room for a watch case, Narrowing tapers it. With Bend copies on and one copy as
+long as the loop it makes a belt or a strap. Key Travel in the timeline and a track runs.
 
 **For agents.** Almost every feature is also an `isoform_cli` command and a tool of the MCP server in
 [tools/mcp](tools/mcp/README.md).

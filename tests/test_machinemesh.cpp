@@ -181,3 +181,8 @@ TEST_CASE(aGearWithoutRoomForItsBoreHasNoPlannedMesh)
 {
    CHECK(!machinePartMesh(machinePart({"spur_gear", {20, 1, 6, 17.4f, 0}}), 48));
 }
+
+TEST_CASE(aGearWithSpokesIsNotMeshedAsAWholeDisc)
+{
+   CHECK(!machinePartMesh(machinePart({"spur_gear", {20, 1, 6, 5, 0, 5, 0.16f, 0.26f, 0.11f, 0}}), 48));
+}
