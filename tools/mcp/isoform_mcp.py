@@ -689,7 +689,7 @@ def add_wear(
 ) -> dict:
     """Makes parts look used: puts wear or dirt on top of their material, whatever the material is.
 
-    kind, one layer each: worn_edges, worn_patches, scratches (paler and matt, for wood, stone, ceramic, plastic);
+    kind, one layer each: worn_edges, worn_patches, scratches (rubbed matt, for wood, stone, ceramic, plastic);
     worn_edges_metal, worn_patches_metal, scratches_metal (paint worn down to metal); grime (dirt in hollows), streaks and
     rust_streaks (run down steep faces), dust, sand, snow (on what faces up). Sets of several layers: used, used_metal,
     neglected, neglected_metal. amount: 0 none to 1 everywhere it can be. size: of the pattern in mm, chosen from the

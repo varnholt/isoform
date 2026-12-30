@@ -28,16 +28,41 @@ vec3 wearHash(vec3 p)
    return fract((p.xxy + p.yxx) * p.zyx);
 }
 
+// How fast the distance grows off the surface: 1 for a true distance, less where a modifier such as Pattern Displacement
+// keeps it on the safe side. Distances divided by it are true ones near the surface.
+float wearSlope(vec3 p, vec3 n, float size)
+{
+   float probe = 0.02 * size;
+   return clamp((map(p + n * probe) - map(p - n * probe)) / (2.0 * probe), 0.05, 1.0);
+}
+
+float wearCurvature(vec3 p, vec3 n, float width, float slope)
+{
+   return clamp(surfaceCurvature(p, n, width) / slope, -1.0, 1.0);
+}
+
+float wearOcclusion(vec3 p, vec3 n, float reach, float slope)
+{
+   float occlusion = 0.0;
+   for (int i = SURFACE_LOOP_ZERO; i < 5; i++)
+   {
+      float h = reach * float(i + 1) / 5.0;
+      occlusion += clamp((h - map(p + n * h) / slope) / h, 0.0, 1.0);
+   }
+   return occlusion / 5.0;
+}
+
 // 1 where nothing is above the point, 0 under a roof, with a soft border
 float wearOpenSky(vec3 p, vec3 n, float start)
 {
    vec3 origin = p + n * 0.1 * start;
+   float slope = wearSlope(p, n, start);
    float open = 1.0;
    float t = start;
    for (int i = SURFACE_LOOP_ZERO; i < 10; i++)
    {
       float d = map(origin + vec3(0.0, 0.0, t));
-      open = min(open, 4.0 * d / t);
+      open = min(open, 4.0 * d / (slope * t));
       if (open <= 0.0)
       {
          return 0.0;
@@ -82,7 +107,7 @@ float wearScratches(vec3 p, vec3 n, float width, float share, float unevenness, 
 // height (a wall below its top edge), it is the point straight above p.
 vec3 wearSource(vec3 p, vec3 n, float height)
 {
-   float steepness = max(length(n.xy), 0.3);
+   float steepness = max(length(n.xy), 0.3) * wearSlope(p, n, 0.1 * abs(height - p.z) + 0.1);
    vec2 outwards = n.xy / max(length(n.xy), 1.0e-4);
    vec3 source = vec3(p.xy, height);
    float reach = 2.0 * abs(height - p.z);
@@ -90,6 +115,6 @@ vec3 wearSource(vec3 p, vec3 n, float height)
    {
       source.xy -= outwards * clamp(map(source) / steepness, -reach, reach);
    }
-   float missed = abs(map(source)) / max(abs(height - p.z), 1.0e-4);
+   float missed = abs(map(source)) / steepness / max(abs(height - p.z), 1.0e-4);
    return vec3(mix(source.xy, p.xy, smoothstep(0.02, 0.1, missed)), height);
 }

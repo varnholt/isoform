@@ -11,7 +11,7 @@
 namespace
 {
 constexpr auto plain_look = "basic";
-constexpr auto paler_look = "";  // the shape's own material, faded and matt
+constexpr auto rubbed_look = "";  // the shape's own material, rubbed matt; see rubbedLook()
 
 struct NamedValue
 {
@@ -43,16 +43,16 @@ const std::vector<Recipe>& recipes()
    static const std::vector<Recipe> all = {
       {{"worn_edges",
         "Worn edges",
-        "Outer edges rubbed down to a paler, matt version of the material: wood, stone, ceramic, plastic.",
+        "Outer edges rubbed matt: dark materials turn paler, light ones darker. For wood, stone, ceramic and plastic.",
         false},
-       {{"worn_edges", paler_look, 0.5f, 0.025f}}},
+       {{"worn_edges", rubbed_look, 0.5f, 0.025f}}},
       {{"worn_edges_metal", "Worn edges, bare metal", "Paint knocked off the outer edges down to the metal.", false},
        {{"worn_edges", "metal", 0.5f, 0.025f, 0.0f, steel}}},
-      {{"worn_patches", "Worn patches", "Patches where the surface is rubbed paler and matt.", false},
-       {{"worn_patches", paler_look, 0.25f, 0.18f}}},
+      {{"worn_patches", "Worn patches", "Patches where the surface is rubbed matt: dark materials turn paler, light ones darker.", false},
+       {{"worn_patches", rubbed_look, 0.25f, 0.18f}}},
       {{"worn_patches_metal", "Worn patches, bare metal", "Paint flaked off in patches down to the metal.", false},
        {{"worn_patches", "metal", 0.15f, 0.18f, 0.0f, steel}}},
-      {{"scratches", "Scratches", "Pale scratches in every direction.", false}, {{"scratches", paler_look, 0.4f, 0.18f, 0.016f}}},
+      {{"scratches", "Scratches", "Matt scratches in every direction.", false}, {{"scratches", rubbed_look, 0.4f, 0.18f, 0.016f}}},
       {{"scratches_metal", "Scratches, bare metal", "Scratches through the paint to the metal.", false},
        {{"scratches", "metal", 0.4f, 0.18f, 0.016f, steel}}},
       {{"grime", "Dirt in hollows", "Dirt in inner corners, grooves and holes, and around whatever stands on the shape.", false},
@@ -62,21 +62,21 @@ const std::vector<Recipe>& recipes()
       {{"dust", "Dust on top", "A thin, soft layer of dust on what faces up.", false}, {{"settled", "dust", 0.6f, 0.12f}}},
       {{"sand", "Sand on top", "Sand blown onto what faces up.", false}, {{"settled", "sand", 0.6f, 0.15f, 0.0f, {}, crisp}}},
       {{"snow", "Snow on top", "Fresh snow on what faces up.", false}, {{"settled", "snow", 0.75f, 0.2f, 0.0f, {}, crisp}}},
-      {{"used", "Used", "Light wear: paler edges, a few scratches and some dirt in the hollows.", true},
-       {{"scratches", paler_look, 0.25f, 0.18f, 0.012f}, {"worn_edges", paler_look, 0.35f, 0.02f}, {"grime", "dirt", 0.4f, 0.05f}}},
+      {{"used", "Used", "Light wear: rubbed edges, a few scratches and some dirt in the hollows.", true},
+       {{"scratches", rubbed_look, 0.25f, 0.18f, 0.012f}, {"worn_edges", rubbed_look, 0.35f, 0.02f}, {"grime", "dirt", 0.4f, 0.05f}}},
       {{"used_metal", "Used, painted metal", "Light wear: paint off the edges, a few scratches and some dirt in the hollows.", true},
        {{"scratches", "metal", 0.25f, 0.18f, 0.012f, steel},
         {"worn_edges", "metal", 0.4f, 0.02f, 0.0f, steel},
         {"grime", "dirt", 0.4f, 0.05f}}},
       {{"neglected", "Old and dirty", "Heavy wear: worn edges and patches, dirt in the hollows, streaks and dust.", true},
-       {{"worn_patches", paler_look, 0.25f, 0.2f},
-        {"worn_edges", paler_look, 0.65f, 0.035f},
+       {{"worn_patches", rubbed_look, 0.12f, 0.2f},
+        {"worn_edges", rubbed_look, 0.55f, 0.03f},
         {"streaks", "dirt", 0.4f, 0.35f, 0.05f},
         {"grime", "dirt", 0.75f, 0.08f},
         {"settled", "dust", 0.45f, 0.12f}}},
       {{"neglected_metal", "Old and rusty, painted metal", "Heavy wear: paint gone from edges and patches, rust, dirt and dust.", true},
-       {{"worn_patches", "rust", 0.2f, 0.2f},
-        {"worn_edges", "metal", 0.65f, 0.035f, 0.0f, steel},
+       {{"worn_patches", "rust", 0.12f, 0.2f},
+        {"worn_edges", "metal", 0.55f, 0.03f, 0.0f, steel},
         {"streaks", "rust", 0.35f, 0.35f, 0.05f},
         {"grime", "dirt", 0.75f, 0.08f},
         {"settled", "dust", 0.45f, 0.12f}}},
@@ -95,10 +95,12 @@ void setValue(const NodeLibrary& library, NodeInstance& node, std::string_view n
    }
 }
 
-// the material as it looks where it is rubbed: every colour of it faded towards a light grey of its own tint, without gloss
-NodeInstance palerLook(NodeInstance look, const NodeLibrary& library)
+// the material as it looks where it is rubbed, without gloss: dark colours turn paler, light ones show the clay or wood below
+NodeInstance rubbedLook(NodeInstance look, const NodeLibrary& library)
 {
-   constexpr auto fading = 0.45f;
+   constexpr auto pale = glm::vec3(0.75f);
+   constexpr auto raw = glm::vec3(0.36f, 0.27f, 0.19f);
+   constexpr auto light_from = 0.4f;
    const NodeType* type = library.find(look.type_id);
    for (std::size_t i = 0; (type != nullptr) && (i < type->parameters.size()); ++i)
    {
@@ -107,7 +109,7 @@ NodeInstance palerLook(NodeInstance look, const NodeLibrary& library)
       {
          const auto brightness = glm::dot(look.values[i], glm::vec3(0.2126f, 0.7152f, 0.0722f));
          const auto faded = glm::mix(look.values[i], glm::vec3(brightness), 0.3f);
-         look.values[i] = glm::mix(faded, glm::vec3(0.75f), fading);
+         look.values[i] = (brightness < light_from) ? glm::mix(faded, pale, 0.45f) : glm::mix(faded, raw, 0.75f);
       }
    }
    setValue(library, look, "roughness", glm::vec3(0.9f));
@@ -150,9 +152,9 @@ std::size_t wear::add(SceneObject& object, const WearKind& kind, float shape_siz
    for (const auto& layer_recipe : recipe->layers)
    {
       MaterialLayer layer;
-      if (layer_recipe.look == std::string_view(paler_look))
+      if (layer_recipe.look == std::string_view(rubbed_look))
       {
-         layer.look = palerLook(base.look, library);
+         layer.look = rubbedLook(base.look, library);
          layer.space = base.space;
       }
       else
