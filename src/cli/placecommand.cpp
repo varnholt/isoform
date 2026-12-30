@@ -81,8 +81,13 @@ int runDrop(const PlaceRequest& request, const NodeLibrary& library)
    std::string error;
    OffscreenContext context;
    std::vector<placement::Drop> drops;
-   if (!context.create(error) ||
-       !placement::dropToGround(loaded.scene, library, request.parts, request.settings.sink, nullptr, drops, error) ||
+   if (!context.create(error))
+   {
+      return fail(error);
+   }
+   SceneBounds boxes;
+   boxes.measureAll(loaded.scene, library);
+   if (!placement::dropToGround(loaded.scene, library, request.parts, request.settings.sink, &boxes.objectBounds(), drops, error) ||
        !save(request, loaded.scene, library, error))
    {
       return fail(error);
@@ -119,8 +124,11 @@ int runScatter(const PlaceRequest& request, const NodeLibrary& library)
    {
       return fail(error);
    }
+   SceneBounds boxes;
+   boxes.measureAll(loaded.scene, library);
    int placed = 0;
-   const int group = placement::scatterOver(loaded.scene, library, request.parts, request.target, request.settings, nullptr, placed, error);
+   const int group =
+      placement::scatterOver(loaded.scene, library, request.parts, request.target, request.settings, &boxes.objectBounds(), placed, error);
    if ((group == 0) || !save(request, loaded.scene, library, error))
    {
       return fail(error);

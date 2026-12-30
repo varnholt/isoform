@@ -191,6 +191,8 @@ add_library(
     scenecodelights.cpp
     scenecodelists.cpp
     scenecodelooks.cpp
+    scenepieces.cpp
+    scenepieces.h
     shadergenerator.cpp
     shadergenerator.h
     shadertoyexport.cpp

@@ -6,11 +6,14 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/mat3x3.hpp>
 #include <glm/matrix.hpp>
+#include <memory>
 #include <optional>
 #include <utility>
 
+#include "core/scenepieces.h"
 #include "core/shadergenerator.h"
 #include "gpu/boundsmeasurement.h"
+#include "gpu/groundprobe.h"
 #include "gpu/raycaster.h"
 
 namespace
@@ -29,11 +32,13 @@ constexpr int max_rounds = 24;
 constexpr float covered_share = 0.02f;       // touching something else this share of its size before the ground: covered
 constexpr float least_ground_share = 0.75f;  // of the ground a copy covers has to be there: none hangs over an edge
 constexpr float density_side_mm = 100.0f;
+constexpr float no_limit_mm = 1.0e9f;
 const glm::vec3 up(0.0f, 0.0f, 1.0f);
 
 /// an object to put down: its shape around the centre of its box
 struct Body
 {
+   std::string name;
    GeneratedScene code;
    glm::vec3 center{0.0f};
    float radius = 0.0f;     //!< of the sphere around its box
@@ -89,13 +94,12 @@ std::optional<Contact> firstContact(const Window& window, const Heights& ground,
    return contact;
 }
 
-/// measures heights along many vertical lines at once; the ground and the bodies each keep their program
+/// measures heights along many vertical lines at once
 class Surveyor
 {
 public:
-   /// \brief the ground's highest point below start_z in every column of the windows; everywhere 0 without ground.
-   bool
-   ground(const GeneratedScene* code, const std::vector<Window>& windows, float start_z, std::vector<Heights>& heights, std::string& error)
+   /// \brief the ground's highest point below start_z in every column of the windows; everywhere 0 without a probe.
+   bool ground(GroundProbe* probe, const std::vector<Window>& windows, float start_z, std::vector<Heights>& heights, std::string& error)
    {
       std::vector<Ray> rays;
       for (const auto& window : windows)
@@ -106,7 +110,7 @@ public:
          }
       }
       Heights distances(rays.size(), start_z);
-      if ((code != nullptr) && !_ground.cast(*code, rays, distances, error))
+      if ((probe != nullptr) && !probe->cast(rays, distances, error))
       {
          return false;
       }
@@ -138,6 +142,7 @@ public:
       Heights distances;
       if (!_bodies.cast(body.code, rays, distances, error))
       {
+         error = tooDetailedToMeasure(body.name);
          return false;
       }
       collect(windows, distances, [&](std::size_t pose, float distance) { return startOf(pose) + distance * poses[pose].scale; }, heights);
@@ -159,7 +164,6 @@ private:
       }
    }
 
-   RayCaster _ground;
    RayCaster _bodies;
 };
 
@@ -179,9 +183,10 @@ bool makeBody(GeneratedScene code, const std::string& name, Body& body, std::str
    const auto box = measuredBox(code, error);
    if (!box)
    {
-      error = "\"" + name + "\" has no size that can be measured" + (error.empty() ? "." : ": " + error);
+      error = error.empty() ? ("\"" + name + "\" has no size that can be measured.") : tooDetailedToMeasure(name);
       return false;
    }
+   body.name = name;
    body.code = std::move(code);
    body.center = 0.5f * (box->min + box->max);
    body.radius = 0.5f * glm::length(box->max - box->min);
@@ -198,7 +203,7 @@ void lookCloser(Window& window, const Contact& contact)
 }
 
 /// \brief how far one body has to move to touch the ground; nothing when no ground is below it.
-bool restOn(Surveyor& surveyor, const Body& body, const GeneratedScene* ground, std::optional<Contact>& contact, std::string& error)
+bool restOn(Surveyor& surveyor, const Body& body, GroundProbe* ground, std::optional<Contact>& contact, std::string& error)
 {
    Window window{glm::vec2(body.center), body.radius, drop_columns};
    const Pose pose{body.center};
@@ -350,7 +355,7 @@ public:
    }
 
    /// \brief turns a density into a number of copies.
-   bool countCopies(const GeneratedScene& target, int& count, std::string& error)
+   bool countCopies(GroundProbe& target, int& count, std::string& error)
    {
       count = _settings.count;
       if (_settings.density <= 0.0f)
@@ -372,7 +377,7 @@ public:
    }
 
    /// \brief tries one round of candidates and keeps the good ones, at most until there are count poses.
-   bool round(const GeneratedScene& target, const GeneratedScene* others, std::size_t count, std::string& error)
+   bool round(GroundProbe& target, GroundProbe* others, std::size_t count, std::string& error)
    {
       std::vector<Candidate> candidates = guesses();
       if (!keepOnTarget(target, candidates, error))
@@ -461,7 +466,7 @@ private:
    }
 
    /// drops candidates beside the target and those too close to another copy
-   bool keepOnTarget(const GeneratedScene& target, std::vector<Candidate>& candidates, std::string& error)
+   bool keepOnTarget(GroundProbe& target, std::vector<Candidate>& candidates, std::string& error)
    {
       std::vector<Window> points;
       for (const auto& candidate : candidates)
@@ -492,7 +497,7 @@ private:
 
    /// lets the candidates that use one body down onto the target
    bool rest(
-      const GeneratedScene& target,
+      GroundProbe& target,
       std::size_t body_index,
       std::vector<Candidate>& candidates,
       const std::vector<Heights>& target_heights,
@@ -578,6 +583,37 @@ bool measureFootprint(Body& body, std::string& error)
    }
    return true;
 }
+
+/// \brief where the ground lies that can stop a falling body.
+Bounds columnBelow(const Body& body)
+{
+   return {
+      glm::vec3(body.center.x - body.radius, body.center.y - body.radius, -no_limit_mm),
+      glm::vec3(body.center.x + body.radius, body.center.y + body.radius, body.top)
+   };
+}
+
+/// \brief everything that can stand on the ground copies go to, the ground itself included.
+GroundProbe objectsAbove(
+   const Scene& scene,
+   const NodeLibrary& library,
+   const Bounds& ground_box,
+   const scatter::Settings& settings,
+   const std::vector<Body>& bodies,
+   const ObjectBoundsMap* bounds
+)
+{
+   float reach = 0.0f;
+   for (const auto& body : bodies)
+   {
+      reach = std::max(reach, body.radius * settings.max_size);
+   }
+   Scene objects = scene;
+   const ObjectBoundsMap boxes = (bounds != nullptr) ? *bounds : ObjectBoundsMap{};
+   const glm::vec3 beside(reach, reach, no_limit_mm);
+   scenepieces::hideOutside(objects, library, boxes, {ground_box.min - beside, ground_box.max + beside});
+   return {std::move(objects), library, boxes};
+}
 }  // namespace
 
 namespace placement
@@ -628,9 +664,13 @@ bool dropToGround(
       {
          ground.find(falling[waiting].id)->visible = false;
       }
-      const GeneratedScene ground_code = generateSceneCode(ground, library, ParameterBinding::Live, &boxes);
       const auto groups = result.pathTo(id);
       const bool warped = std::any_of(groups.begin(), groups.end() - 1, [](const SceneObject* group) { return !group->modifiers.empty(); });
+      if (!warped)
+      {
+         scenepieces::hideOutside(ground, library, boxes, columnBelow(falling[i].body));
+      }
+      GroundProbe probe(std::move(ground), library, boxes);
       Drop drop{id};
       for (int attempt = 0; attempt < (warped ? max_warped_drops : 1); ++attempt)
       {
@@ -640,7 +680,7 @@ bool dropToGround(
             return false;
          }
          std::optional<Contact> contact;
-         if (!restOn(surveyor, body, &ground_code, contact, error))
+         if (!restOn(surveyor, body, &probe, contact, error))
          {
             return false;
          }
@@ -656,6 +696,12 @@ bool dropToGround(
          {
             break;
          }
+      }
+      if (!warped)
+      {
+         const Body& body = falling[i].body;
+         const glm::vec3 center = body.center + drop.moved_mm * up;
+         boxes[id] = {center - body.radius, center + body.radius};
       }
       drops.push_back(drop);
    }
@@ -706,24 +752,30 @@ int scatterOver(
       error = "Choose the objects to scatter.";
       return 0;
    }
-   const GeneratedScene target_code = generateObjectCode(scene, library, target_id);
+   GeneratedScene target_code = generateObjectCode(scene, library, target_id);
    const auto target_box = measuredBox(target_code, error);
    if (!target_box)
    {
-      error = "\"" + target->name + "\" goes on forever or cannot be measured, so there is no area to scatter over.";
+      error = error.empty() ? ("\"" + target->name + "\" goes on forever or cannot be measured, so there is no area to scatter over.")
+                            : tooDetailedToMeasure(target->name);
       return 0;
    }
-   const GeneratedScene everything = generateSceneCode(scene, library, ParameterBinding::Live, bounds);
+   GroundProbe ground(std::move(target_code), target->name);
+   std::unique_ptr<GroundProbe> others;
+   if (settings.avoid_others)
+   {
+      others = std::make_unique<GroundProbe>(objectsAbove(scene, library, *target_box, settings, bodies, bounds));
+   }
 
    Scatterer scatterer(bodies, settings, *target_box);
    int count = 0;
-   if (!scatterer.countCopies(target_code, count, error))
+   if (!scatterer.countCopies(ground, count, error))
    {
       return 0;
    }
    for (int round = 0; (round < max_rounds) && (static_cast<int>(scatterer.placed().size()) < count); ++round)
    {
-      if (!scatterer.round(target_code, settings.avoid_others ? &everything : nullptr, static_cast<std::size_t>(count), error))
+      if (!scatterer.round(ground, others.get(), static_cast<std::size_t>(count), error))
       {
          return 0;
       }
