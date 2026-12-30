@@ -33,6 +33,9 @@ private:
    void drawStack(EditorContext& context, SceneObject& object);
    void drawStackEntryValues(EditorContext& context, SceneObject& object);
    void drawTransform(EditorContext& context, SceneObject& object);
+   /// \brief the button that gives the inside of a hollow coil a material of its own; draws nothing for other shapes.
+   void drawLineInside(EditorContext& context, SceneObject& object);
+
    void drawMaterial(EditorContext& context, SceneObject& object);
    void drawVolume(EditorContext& context, SceneObject& object);
    bool drawValues(EditorContext& context, NodeInstance& instance);

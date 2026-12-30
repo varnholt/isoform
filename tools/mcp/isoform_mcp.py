@@ -58,6 +58,7 @@ Rotation applies X, then Y, then Z. Primitives have their pivot at the centre of
 2D profiles (circle, rectangle, outline, ...) need one lift modifier (extrude, revolve, helix_sweep or
 growing_spiral) to become a solid. growing_spiral makes shells and horns: "turns", "growth" (nautilus 3, snail 2, turret
 shell 1.25), "climb", "axis_offset" (distance from the Z axis), "wall" (0 = solid), "tip" (turns that taper to a point).
+The mask "inside" keeps a material layer to the inside of a hollow growing_spiral, e.g. the pearl lining of a shell.
 The outline profile is a closed loop of 3 to 32 points, each [x, y, rounding]. Rounding -1 is smooth: the outline
   passes through the point without a corner, so smooth points trace curves (wing edges, blades). 0 (or [x, y]) is a
   sharp corner; r > 0 rounds the corner with an arc inside it that does not reach the point. E.g. a blade:

@@ -6,6 +6,8 @@
 
 - Growing Spiral, a modifier for 2D profiles: winds the profile into a coil that grows with each turn, for sea shells,
   snails, horns and fern tips. Turns, growth, climb, pointed start, wall thickness, a rounded lip and a flared opening.
+  Line the inside, in the material part of the Modify panel, gives a hollow coil another material inside, such as pearl
+  (the mask Inside).
 - Material layers have a new Space, Along the surface: any pattern then follows a coil, a ball or a limb.
 - Insert Hole in the parts library: the hole for a threaded insert, sized to match it.
 - Extrude has a Bevel that cuts both rims at 45 degrees, as on machined parts.
