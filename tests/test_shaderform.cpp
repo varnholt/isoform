@@ -19,6 +19,10 @@ TEST_CASE(shaderFormKeepsOtherConditionsInsideASection)
 // run this with SHADER_DUMP_DIR set before and after the change and compare the two folders.
 TEST_CASE(liveCodeOfEveryExampleIsComplete)
 {
+   if (!std::filesystem::exists(EXAMPLES_FOLDER))
+   {
+      return;  // the browser build sees no files of this computer
+   }
    const auto library = embeddedLibrary();
    for (const auto& entry : std::filesystem::directory_iterator(EXAMPLES_FOLDER))
    {
