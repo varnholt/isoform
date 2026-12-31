@@ -1,0 +1,200 @@
+{
+ "format": "isoform-scene",
+ "version": 1,
+ "next_id": 6,
+ "objects": [
+  {
+   "id": 1,
+   "name": "Light",
+   "kind": "group",
+   "operation": {
+    "type": "union"
+   },
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation_degrees": [
+     -58,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "children": [
+    {
+     "id": 2,
+     "name": "chamfer_box",
+     "operation": {
+      "type": "union",
+      "values": {}
+     },
+     "shape": {
+      "type": "chamfer_box",
+      "values": {
+       "width": 19,
+       "box_length": 19,
+       "height": 3.4,
+       "fillet": 0.4
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       -8.6
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       40
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     },
+     "modifiers": [],
+     "material": [
+      {
+       "look": {
+        "type": "lacquer",
+        "values": {
+         "color": [
+          0.93,
+          0.87,
+          0.76
+         ],
+         "roughness": 0.3,
+         "reflection": 0.2
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "name": "Colour",
+   "kind": "group",
+   "operation": {
+    "type": "union"
+   },
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation_degrees": [
+     -58,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "children": [
+    {
+     "id": 4,
+     "name": "chamfer_box",
+     "operation": {
+      "type": "union",
+      "values": {}
+     },
+     "shape": {
+      "type": "chamfer_box",
+      "values": {
+       "width": 13.6,
+       "box_length": 13.6,
+       "height": 13,
+       "fillet": 0.4
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       -4
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       40
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     },
+     "modifiers": [],
+     "material": [
+      {
+       "look": {
+        "type": "lacquer",
+        "values": {
+         "color": [
+          0.93,
+          0.27,
+          0.08
+         ],
+         "roughness": 0.3,
+         "reflection": 0.2
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Key",
+   "kind": "light",
+   "visible": true,
+   "transform": {
+    "position": [
+     20,
+     -20,
+     0
+    ],
+    "rotation_degrees": [
+     48,
+     0,
+     -145
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "light": {
+    "type": "directional",
+    "color": [
+     1,
+     1,
+     1
+    ],
+    "intensity": 0.9,
+    "range": 2000,
+    "hotspot_degrees": 30,
+    "falloff_degrees": 45,
+    "softness": 12,
+    "cast_shadows": true
+   },
+   "id": 5
+  }
+ ]
+}

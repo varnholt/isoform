@@ -332,6 +332,16 @@ python tools/build.py            # configure and build into build/
 python tools/build.py --test     # also run the core tests
 ```
 
+The icons are Isoform scenes in `resources/icons`: open one, change it and draw all of them again with
+
+```
+python tools/build.py --target icons
+```
+
+The pictures land in `build/icons`, one folder per style and size, with an `overview_<style>.png` to look them over. It
+runs on the CPU, so it needs no GPU. A scene has the groups `Light`, `Colour` and `Dark`, which take their colours from
+`resources/icons/styles.json`; a new style is one more entry there.
+
 On Linux the Open and Save dialogs need `zenity` or `kdialog`. Frame timing is described in
 [docs/profiling.md](docs/profiling.md).
 
