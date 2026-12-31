@@ -395,8 +395,8 @@ def export(cli, name, out, budget=None, pieces=False):
     obj = out / (f"{name}.obj" if budget is None else f"{name}_{budget}.obj")
     command = [str(cli), "retopology", str(ROOT / "examples" / f"{scene}.isoform"), "--part", str(part)]
     command += ["--method", "quads", *extra, "--out", str(obj), "--json"]
-    if pieces and ("--pieces" not in extra):
-        command.append("--pieces")
+    if "--pieces" not in extra:
+        command.append("--pieces" if pieces else "--merged")
     if budget is not None:
         command += ["--budget", str(budget)]
     started = time.perf_counter()
