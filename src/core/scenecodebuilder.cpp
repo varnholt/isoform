@@ -237,11 +237,13 @@ std::string floatLiteral(float value)
    }
 
    char buffer[64];
-   std::snprintf(buffer, sizeof(buffer), "%.*g", short_precision, value);
-   if (std::strtof(buffer, nullptr) != value)
+   // the fewest digits that give back the same float
+   auto precision = short_precision;
+   do
    {
-      std::snprintf(buffer, sizeof(buffer), "%.*g", full_precision, value);
-   }
+      std::snprintf(buffer, sizeof(buffer), "%.*g", precision, value);
+      ++precision;
+   } while ((precision <= full_precision) && (std::strtof(buffer, nullptr) != value));
 
    std::string text(buffer);
    if (text.find('.') == std::string::npos)

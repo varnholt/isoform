@@ -6,6 +6,8 @@
 
 - Exported Shadertoys build much faster in the graphics driver: the scene stands in the shader's drawing loop only once.
   The picture stays the same.
+- Exported Shadertoys of large scenes are shorter, so browsers accept them: a skeleton stores each ball once, and a very
+  long shader leaves out comments and spacing. No detail of the scene is lost.
 - Water for outdoor scenes: fills the scene up to a level, with waves, a colour
   that deepens with distance, bent light, foam round whatever it touches and wet
   surfaces near the waterline. The waves can be stretched into long flat swell,

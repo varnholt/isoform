@@ -12,6 +12,7 @@
 #include <regex>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "core/embeddedfiles.h"
@@ -22,6 +23,7 @@ namespace
 constexpr auto max_antialiasing = 4;      // 16 samples per pixel is already slow for detailed scenes
 constexpr auto min_ray_length = 1000.0f;  // millimetres, so small scenes still reach the horizon
 constexpr auto ray_length_per_distance = 8.0f;
+constexpr std::size_t longest_browser_shader = 250'000;  // characters; Firefox takes 262143, with what Shadertoy adds
 constexpr auto min_view_degrees = 1.0f;
 constexpr auto max_view_degrees = 170.0f;
 
@@ -52,6 +54,49 @@ std::string withLoopsKept(const std::string& text)
    auto kept = std::regex_replace(text, loop_zero, "#define $1 ZERO");
    kept = std::regex_replace(kept, loop_start, "for (int $1 = ZERO;");
    return std::regex_replace(kept, other_loop_start, "for (int $1 = $2 + ZERO;");
+}
+
+/// \brief one line of code without the spaces that separate nothing. Those beside + and - stay, as two signs in a row
+/// would become another operator, and so do all of a preprocessor line.
+std::string withoutSpareSpaces(std::string_view line)
+{
+   constexpr std::string_view separators = ",;:?=*/<>&|(){}[]";
+   if (line.starts_with('#'))
+   {
+      return std::string(line);
+   }
+   std::string kept;
+   for (std::size_t i = 0; i < line.size(); ++i)
+   {
+      const auto spare = (line[i] == ' ') && (separators.contains(line[i - 1]) || separators.contains(line[i + 1]));
+      if (!spare)
+      {
+         kept += line[i];
+      }
+   }
+   return kept;
+}
+
+/// \brief the same code without comments, indentation and spare spaces. The comment lines it starts with stay.
+std::string withoutLayout(const std::string& text)
+{
+   const auto head = text.find("\n\n") + 1;
+   std::string kept = text.substr(0, head) + "// Comments and indentation are left out, as browsers refuse longer shaders.\n";
+   for (auto start = head; start < text.size();)
+   {
+      const auto end = std::min(text.find('\n', start), text.size());
+      auto line = std::string_view(text).substr(start, end - start);
+      start = end + 1;
+      line = line.substr(0, line.find("//"));
+      const auto first = line.find_first_not_of(" \t\r");
+      if (first == std::string_view::npos)
+      {
+         continue;
+      }
+      line = line.substr(first, line.find_last_not_of(" \t\r") - first + 1);
+      kept.append(withoutSpareSpaces(line)).append("\n");
+   }
+   return kept;
 }
 
 /// \brief turns any text into comment lines.
@@ -279,5 +324,6 @@ std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, cons
       );
    }
    text += main_image;
-   return withLoopsKept(text);
+   text = withLoopsKept(text);
+   return (text.size() > longest_browser_shader) ? withoutLayout(text) : text;
 }

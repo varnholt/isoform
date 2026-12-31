@@ -162,7 +162,7 @@ std::string SceneCodeBuilder::pointListCode() const
    if (_uses_ball_lists)
    {
       // a skeleton's links, built from its balls on the CPU (skeleton::links) with a bounding sphere each
-      auto balls = embeddedText("shaders/balllist.glsl");
+      auto balls = embeddedText(usesShortBallLists() ? "shaders/balllist_short.glsl" : "shaders/balllist.glsl");
       if (_uses_coordinates)
       {
          balls += embeddedText("shaders/balllist_surface.glsl");
@@ -484,9 +484,39 @@ std::string SceneCodeBuilder::groundList(const HeightGrid& ground)
    return live ? slotIndex(first) : std::to_string(first);
 }
 
+bool SceneCodeBuilder::usesShortBallLists() const
+{
+   return forShadertoy() && (_animation == nullptr);
+}
+
+std::string SceneCodeBuilder::shortBallList(const std::vector<SkeletonBall>& balls)
+{
+   const auto posed = skeleton::posed(balls);
+   const auto first = _baked_points.size();
+   _baked_points.push_back(static_cast<float>(skeleton::linkBalls(posed).size()));
+   for (const auto& row : skeleton::shortLinks(posed))
+   {
+      _baked_points.insert(
+         _baked_points.end(),
+         {row.position.x,
+          row.position.y,
+          row.position.z,
+          row.radius,
+          static_cast<float>(row.from),
+          static_cast<float>(row.first_child),
+          static_cast<float>(row.child_count)}
+      );
+   }
+   return std::to_string(first);
+}
+
 std::string SceneCodeBuilder::ballList(const std::vector<SkeletonBall>& balls, int object_id, BallListLayout layout)
 {
    _uses_ball_lists = true;
+   if ((layout == BallListLayout::Links) && usesShortBallLists())
+   {
+      return shortBallList(balls);
+   }
    const auto live = (_binding == ParameterBinding::Live);
    auto& target = live ? _parameters : _baked_points;
    if (!live)

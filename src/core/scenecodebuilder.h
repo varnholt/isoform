@@ -270,6 +270,13 @@ private:
    /// (skeleton::surfaceLinks, values_per_surface_link numbers), for the shape's coordinates entry.
    std::string ballList(const std::vector<SkeletonBall>& balls, int object_id, BallListLayout layout);
 
+   /// \brief true when plain ball lists are stored with every ball once (skeleton::shortLinks). An animated scene keeps
+   /// the long form, as animateScene() writes the links of a posed skeleton.
+   bool usesShortBallLists() const;
+
+   /// \brief for Shadertoy: stores a ball list with every ball once; returns where it starts.
+   std::string shortBallList(const std::vector<SkeletonBall>& balls);
+
    /// \brief true when upper layers must also show where modifiers moved the surface far from the plain shape: under a cut
    /// (rock) or a pattern relief, or for wear. Other shapes leave them out there, as they always did.
    /// \param parent_calls modifiers of the groups round the object that are worked out with it
