@@ -172,7 +172,7 @@ ZBrush's ShadowBox. The car in `examples/shadowbox_car.isoform` is three silhoue
 
 ![A car built from three silhouettes](docs/images/shadowbox_car.png)
 
-**Turn any part into a skeleton.** Edit > Convert to skeleton fills a finished model with balls along every limb,
+**Turn any part into a skeleton.** Tools > Convert to skeleton fills a finished model with balls along every limb,
 so something built from boxes or sculpted by hand can still be posed. The original stays hidden in the scene.
 
 ![The bear converted back into a skeleton: 69 balls](docs/images/auto_skeleton_bear.png)
@@ -241,7 +241,7 @@ built-in studio light.
 
 ![The lights around the handheld, with the rim spot selected in the Properties panel](docs/images/steam_deck_lights_editor.png)
 
-**Sculpt.** Edit > Convert to sculpt turns a part into a sculpt object. The brushes, layers, masks and paint follow
+**Sculpt.** Tools > Convert to sculpt turns a part into a sculpt object. The brushes, layers, masks and paint follow
 ZBrush (Standard, Clay Buildup, Inflate, Smooth, Move, Flatten, Pinch, Dam Standard).
 
 ![Sculpting the stone: the brush palette, the brush circle on the surface](docs/images/sculpt_editor.png)

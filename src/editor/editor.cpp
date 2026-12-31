@@ -836,7 +836,10 @@ void Editor::run(Command command)
          _settings.show_timeline = !_settings.show_timeline;
          _maximized = _maximized && !_settings.show_timeline;
          _context.animation_playing = false;
-         focusTimeline();
+         if (_settings.show_timeline)
+         {
+            focusTimeline();
+         }
          break;
       case Command::ShowFinder:
          _finder.show();
@@ -855,6 +858,8 @@ void Editor::run(Command command)
          _settings.view_count = 1;
          _settings.left_collapsed = false;
          _settings.right_collapsed = false;
+         _settings.show_timeline = false;
+         _context.animation_playing = false;
          _reset_layout = true;
          break;
    }
@@ -951,6 +956,7 @@ void Editor::drawUnsavedChangesPrompt()
 void Editor::newScene()
 {
    _document.reset(Scene(), {});
+   _context.surrounding.reset();
 }
 
 bool Editor::fileDialogsWork()
@@ -987,6 +993,7 @@ void Editor::openScene(const std::filesystem::path& path)
    }
    _document.reset(scene, path);
    _scene_time = lastWriteTime(path).value_or(std::filesystem::file_time_type{});
+   _context.surrounding.reset();
    _settings.addRecentFile(path);
    // a scene that moves shows how
    _settings.show_timeline = _settings.show_timeline || !scene.animation.tracks.empty();

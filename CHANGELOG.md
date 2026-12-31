@@ -89,15 +89,15 @@
   bracelet.
 - The earlier wristwatch with the leather strap stays as `examples/wristwatch_leather.isoform`.
 - Spur gears can be as fine as in a watch: the module now goes down to 0.02 mm.
-- The Hairspring part no longer has a wrong distance outside its coil, which cut its picture off in the Library panel.
+- The Hairspring part no longer has a wrong distance outside its coil, which cut its picture off in the Parts panel.
 - The Shadertoy export starts from the scene's saved picture camera, when it has one.
 - Texts in the Shadertoy export take far less code and are quicker to draw.
 - The Shadertoy export carries small pictures, such as decals. Before, a decal was lost but its layer still covered what
   lies below it.
 - Every object has a Turn about its own axis, which can be animated.
 - Spur gears have a Backlash setting, and gears with fewer than 18 teeth are undercut, so they run in big gears.
-- Sky and sun for outdoor scenes: sun direction and height, brightness, haze and clouds, in the Properties panel while
-  nothing is selected. The sky lights the live view and path traced pictures, with sharp sun shadows and real glints on
+- Sky and sun for outdoor scenes: sun direction and height, brightness, haze and clouds, under Surroundings in
+  the Scene list. The sky lights the live view and path traced pictures, with sharp sun shadows and real glints on
   water and metal. Also `isoform_cli sky` and the `set_sky` agent tool. Off by default.
 - The sky has other clouds for every cloud variation, heaped or stretched to long bands in any direction, a separate bank
   of clouds low over the horizon, and settings for how deep the blue is and whether it stays blue down to the horizon.

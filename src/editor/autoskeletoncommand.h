@@ -3,7 +3,7 @@
 
 class EditorExtensions;
 
-/// \brief Edit > Convert to skeleton (also a toolbar button): fits a Skeleton shape to the selected part or group
+/// \brief Tools > Convert to skeleton (also a toolbar button): fits a Skeleton shape to the selected part or group
 /// (core/autoskeleton.h), so it can be posed ball by ball.
 namespace autoskeletoncommand
 {

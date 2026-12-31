@@ -6,7 +6,7 @@
 #include "editor/editorcontext.h"
 #include "editor/orbitcamera.h"
 
-/// \brief the camera guides over the 3D view (View > Camera guides): the frame of a 16:9 picture with composition lines
+/// \brief the camera guides over the 3D view (View > Display > Camera guides): the frame of a 16:9 picture with composition lines
 /// and a size reference, and a panel beside Properties that chooses them and places the selected object in the picture.
 namespace cameraguidespanel
 {

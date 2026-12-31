@@ -1224,7 +1224,7 @@ SHADING_NAMES = ("lit", "matcap", "cost", "checker")
 
 @server.tool()
 def set_editor_shading(shading: str) -> dict:
-    """Sets how the Isoform editor's viewport shades the scene, like the shading list in its toolbar: "lit" (the
+    """Sets how the Isoform editor's viewport shades the scene, like the Display list in its toolbar: "lit" (the
     scene's lights and materials), "matcap" (the MatCap last chosen) or "cost" (the render cost heat map: where the
     graphics card spends its time, with the most expensive parts listed) or "checker" (the surface checker: how
     patterns and textures lie on the surface). The editor reads it when it starts, and

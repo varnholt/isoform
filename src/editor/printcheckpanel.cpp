@@ -55,7 +55,7 @@ void draw(EditorContext& context, const glm::vec2& origin, const glm::vec2& size
       {
          settings.print_checks = false;
       }
-      widgets::tooltip("Turn the print checks off (also View > Print checks)");
+      widgets::tooltip("Turn the print checks off (also View > Display > Print checks)");
 
       // both value fields start where the longer label ends, so they line up
       const char* overhang_label = "Overhang steeper than";
