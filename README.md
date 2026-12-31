@@ -340,7 +340,7 @@ python tools/build.py --target icons
 
 The pictures land in `build/icons`, one folder per style and size, with an `overview_<style>.png` to look them over. The
 ones the editor has built in are renewed in `resources/icons/sheets`; build the editor again to see them. This runs on the
-CPU, so it needs no GPU, and it needs Python with Pillow. A scene has the groups `Light`, `Colour` and `Dark`, which take
+CPU, so it needs no GPU. A scene has the groups `Light`, `Colour` and `Dark`, which take
 their colours from `resources/icons/styles.json`.
 
 On Linux the Open and Save dialogs need `zenity` or `kdialog`. Frame timing is described in
