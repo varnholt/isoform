@@ -206,6 +206,17 @@ Boxes keepBoxesTrue(const Scene& scene, const SceneObject& object, const Movers&
    }
    return Boxes::Hold;
 }
+
+/// \brief how far the farthest corner of all boxes is from a point.
+float farthestCorner(const ObjectBoundsMap& bounds, const glm::vec3& point)
+{
+   float farthest = 0.0f;
+   for (const auto& [id, box] : bounds)
+   {
+      farthest = std::max(farthest, glm::length(glm::max(glm::abs(box.min - point), glm::abs(box.max - point))));
+   }
+   return farthest;
+}
 }  // namespace
 
 void lookThrough(ShadertoyOptions& options, const ShotCamera& camera)
@@ -295,7 +306,12 @@ std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, cons
    text += embeddedText("shaders/shading.glsl", ShaderForm::Shadertoy);
    text += "\n";
 
-   const auto ray_length = std::max(min_ray_length, ray_length_per_distance * options.camera_distance);
+   auto ray_length = std::max(min_ray_length, ray_length_per_distance * options.camera_distance);
+   if (bounds != nullptr)
+   {
+      // far enough for the farthest object from wherever the mouse turns the camera
+      ray_length = std::max(ray_length, options.camera_distance + farthestCorner(*bounds, options.camera_target));
+   }
    const auto& target = options.camera_target;
    text += "const vec3 CAMERA_TARGET = vec3(" + floatText(target.x) + ", " + floatText(target.y) + ", " + floatText(target.z) + ");\n";
    text += "const float CAMERA_DISTANCE = " + floatText(options.camera_distance) + ";\n";
