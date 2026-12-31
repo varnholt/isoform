@@ -1,26 +1,23 @@
-// The ball list as the Shadertoy export stores it (skeleton::shortLinks): a row holds one ball, the row of the ball
-// that its link comes from, and which links hang from it. Row i belongs to link i.
-vec4 ballListBall(int list, int row)
-{
-   int k = list + 1 + 7 * row;
-   return vec4(SOURCE[k], SOURCE[k + 1], SOURCE[k + 2], SOURCE[k + 3]);
-}
-
+// The ball list as the Shadertoy export stores it (skeleton::shortLinks), four numbers to an entry, which drivers read
+// at once: an entry with the number of links, then two for each ball. The first is the ball, the second the row of the
+// ball its link comes from, which links hang from it, and the radius of the sphere round the link. Row i belongs to
+// link i.
 int ballListLinkCount(int list)
 {
-   return int(SOURCE[list] + 0.5);
+   return int(ball_rows[list].x + 0.5);
 }
 
 void ballListLink(int list, int i, out vec4 a, out vec4 b, out vec4 bound)
 {
-   b = ballListBall(list, i);
-   a = ballListBall(list, int(SOURCE[list + 1 + 7 * i + 4] + 0.5));
-   bound = vec4(0.5 * (a.xyz + b.xyz), 0.5 * length(b.xyz - a.xyz) + max(a.w, b.w));
+   int k = list + 1 + 2 * i;
+   vec4 link = ball_rows[k + 1];
+   b = ball_rows[k];
+   a = ball_rows[list + 1 + 2 * int(link.x + 0.5)];
+   bound = vec4(0.5 * (a.xyz + b.xyz), link.w);
 }
 
 // the links that hang from the ball at link i's second end: the first one and how many
 ivec2 ballListChildren(int list, int i)
 {
-   int k = list + 1 + 7 * i;
-   return ivec2(int(SOURCE[k + 5] + 0.5), int(SOURCE[k + 6] + 0.5));
+   return ivec2(ball_rows[list + 2 + 2 * i].yz + 0.5);
 }

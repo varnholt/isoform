@@ -97,8 +97,8 @@ std::string SceneCodeBuilder::pointListCode() const
    std::string source = "P";
    // a long constant array is more than some drivers accept in one constructor (a text's many pieces): then the
    // values are split over several arrays and read through a function
-   const auto chunked =
-      (_binding == ParameterBinding::Baked) && (_baked_points.size() > baked_chunk_size) && !_uses_ball_lists && !_animated_point_lists;
+   const auto chunked = (_binding == ParameterBinding::Baked) && (_baked_points.size() > baked_chunk_size) &&
+                        (!_uses_ball_lists || usesShortBallLists()) && !_animated_point_lists;
    if (chunked)
    {
       std::string reader = "float pointListValue(int i)\n{\n";
@@ -112,6 +112,21 @@ std::string SceneCodeBuilder::pointListCode() const
          }
          const auto name = "point_lists_" + std::to_string(start / baked_chunk_size);
          const auto size = std::to_string(end - start);
+         if (forShadertoy())
+         {
+            // four numbers to an entry: each entry takes the room of four either way, and drivers have little of it
+            numbers.resize((numbers.size() + 3) / 4 * 4, "0.0");
+            std::vector<std::string> entries;
+            for (std::size_t i = 0; i < numbers.size(); i += 4)
+            {
+               entries.push_back("vec4(" + numbers[i] + ", " + numbers[i + 1] + ", " + numbers[i + 2] + ", " + numbers[i + 3] + ")");
+            }
+            const auto count = std::to_string(entries.size());
+            code += "const vec4 " + name + "[" + count + "] = vec4[" + count + "](" + joined(entries) + ");\n";
+            reader += "   if (i < " + std::to_string(end) + ")\n   {\n      int k = clamp(i - " + std::to_string(start) + ", 0, " +
+                      std::to_string(end - start - 1) + ");\n      return " + name + "[k >> 2][k & 3];\n   }\n";
+            continue;
+         }
          code += "const float " + name + "[" + size + "] = float[" + size + "](" + joined(numbers) + ");\n";
          // clamped, as compilers check constant indices even in branches that are never taken
          reader += "   if (i < " + std::to_string(end) + ")\n   {\n      return " + name + "[clamp(i - " + std::to_string(start) + ", 0, " +
@@ -159,6 +174,18 @@ std::string SceneCodeBuilder::pointListCode() const
       const auto copies = embeddedText("shaders/copies.glsl");
       code += chunked ? readThrough(copies, "SOURCE[", "pointListValue") : std::regex_replace(copies, std::regex("SOURCE"), source);
    }
+   if (!_ball_rows.empty())
+   {
+      std::vector<std::string> rows;
+      for (const auto& row : _ball_rows)
+      {
+         rows.push_back(
+            "vec4(" + floatLiteral(row.x) + ", " + floatLiteral(row.y) + ", " + floatLiteral(row.z) + ", " + floatLiteral(row.w) + ")"
+         );
+      }
+      const auto size = std::to_string(rows.size());
+      code += "const vec4 ball_rows[" + size + "] = vec4[" + size + "](" + joined(rows) + ");\n\n";
+   }
    if (_uses_ball_lists)
    {
       // a skeleton's links, built from its balls on the CPU (skeleton::links) with a bounding sphere each
@@ -167,7 +194,7 @@ std::string SceneCodeBuilder::pointListCode() const
       {
          balls += embeddedText("shaders/balllist_surface.glsl");
       }
-      code += std::regex_replace(balls, std::regex("SOURCE"), source);
+      code += chunked ? readThrough(balls, "SOURCE[", "pointListValue") : std::regex_replace(balls, std::regex("SOURCE"), source);
    }
    return code;
 }
@@ -492,20 +519,16 @@ bool SceneCodeBuilder::usesShortBallLists() const
 std::string SceneCodeBuilder::shortBallList(const std::vector<SkeletonBall>& balls)
 {
    const auto posed = skeleton::posed(balls);
-   const auto first = _baked_points.size();
-   _baked_points.push_back(static_cast<float>(skeleton::linkBalls(posed).size()));
-   for (const auto& row : skeleton::shortLinks(posed))
+   const auto links = skeleton::links(posed);
+   const auto rows = skeleton::shortLinks(posed);
+   const auto first = _ball_rows.size();
+   _ball_rows.emplace_back(static_cast<float>(links.size()), 0.0f, 0.0f, 0.0f);
+   for (std::size_t i = 0; i < rows.size(); ++i)
    {
-      _baked_points.insert(
-         _baked_points.end(),
-         {row.position.x,
-          row.position.y,
-          row.position.z,
-          row.radius,
-          static_cast<float>(row.from),
-          static_cast<float>(row.first_child),
-          static_cast<float>(row.child_count)}
-      );
+      const auto& row = rows[i];
+      const auto reach = (i < links.size()) ? links[i].bound.w : 0.0f;
+      _ball_rows.emplace_back(row.position, row.radius);
+      _ball_rows.emplace_back(row.from, row.first_child, row.child_count, reach);
    }
    return std::to_string(first);
 }

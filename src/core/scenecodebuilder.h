@@ -5,6 +5,7 @@
 
 #include "core/outlinecurve.h"
 #include "core/shaderform.h"
+#include "core/similarcode.h"
 #include "core/skeleton.h"
 
 #include <glm/mat4x4.hpp>
@@ -98,6 +99,7 @@ struct GroupMember
    std::string operation_kind;               //!< live code: the operation template, empty for the base
    std::size_t operation_base = 0;           //!< live code: where the operation's values start in P[]
    bool collects_heaps = false;              //!< a heaped group whose members each get a heap of their own
+   std::size_t heap_parts = 0;               //!< how many members such a group has
    std::optional<std::array<float, 8>> box;  //!< live code: lo, hi, to group units, margin; nothing when never skipped
 };
 
@@ -257,10 +259,31 @@ private:
       const std::string& evaluation,
       const std::vector<GroupMember>& members,
       bool distance_only
-   ) const;
+   );
 
    /// \brief the statements that set c to the distance of the one member a copy shows (place.pick).
-   std::string pickedMember(const std::vector<GroupMember>& members, const std::string& point) const;
+   std::string pickedMember(const std::vector<GroupMember>& members, const std::string& point);
+
+   /// \brief for Shadertoy: a function that stands for several shapes whose code differs only in numbers.
+   struct SharedShape
+   {
+      std::string step;   //!< the code around the calls, reading its numbers from the rows
+      std::string table;  //!< the name of the table with the rows
+      similarcode::SharedCode shared;
+   };
+
+   /// \brief the code of a shape and of what is done with it, to compare and share (similarcode); nothing for members that
+   /// are no plain shapes. step calls the shape as sharedCall() does.
+   std::optional<std::string> shareableCode(const GroupMember& member, const std::string& step) const;
+
+   /// \brief how a step calls a shape that may be shared: the table index at follows the usual arguments.
+   static std::string sharedCall(const GroupMember& member, const std::string& point);
+
+   /// \brief writes one function and a table for pieces of shareableCode() with the same shape, if they allow it.
+   std::optional<SharedShape> shareShapes(const std::vector<std::string>& pieces);
+
+   /// \brief how a member joins the ones before it (groupBody). name ends the names of its variables, call measures it.
+   std::string memberStep(const GroupMember& member, const std::string& name, const std::string& call, const std::string& up) const;
 
    /// \brief returns the number that starts a ball list: its link count, then per link (skeleton::links) the first
    /// end and its radius, the second end and its radius, the bounding sphere, and the first and number of the links
@@ -488,7 +511,13 @@ private:
 
    /// \brief returns the statements that fold a group's members into d; while surface_tracking is set they also fold
    /// the members' shape records (see surface_tracking_code) and leave the group's pick id in surface_id.
-   std::string groupBody(const std::vector<GroupMember>& members, const std::string& point, const std::string& up) const;
+   /// \param notes_parts for Shadertoy: writes the distance of every member to heap_parts, for measureWithHeaps()
+   std::string groupBody(const std::vector<GroupMember>& members, const std::string& point, const std::string& up, bool notes_parts);
+
+   /// \brief for Shadertoy: measures a member that raises the ground, and the heaps round it, in one loop with a single
+   /// call of it. heapsOf() calls it three times, and a driver writes it out for every call.
+   std::string measureWithHeaps(const GroupMember& member, const std::string& operand, const std::string& shortening, const std::string& up)
+      const;
 
    /// \brief live code: the statements of a group template that fold its members into d, read from its member table
    /// (see writeMemberTable). @NEXT@ stands for the depth of the members, filled in per copy of the template.
@@ -700,6 +729,8 @@ private:
    std::vector<glm::uvec2> _baked_texts;  //!< Baked mode: the texts, see shaders/textdistance_baked.glsl
    bool _uses_point_lists = false;
    bool _uses_ball_lists = false;
+   std::map<int, std::size_t> _heap_parts;  //!< for Shadertoy: how many members each group of _collecting_groups has
+   std::vector<glm::vec4> _ball_rows;       //!< for Shadertoy: the ball lists stored with every ball once (shortBallList)
    std::vector<std::shared_ptr<const std::string>> _images;
    std::vector<std::string> _image_names;
    bool _uses_coordinates = false;  //!< a material, mask or pattern reads info.coordinates: SurfaceInfo carries them

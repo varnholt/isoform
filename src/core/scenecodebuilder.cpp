@@ -449,6 +449,14 @@ GeneratedScene SceneCodeBuilder::build(const Scene& scene)
    code += libraryCode();
    code += _volume_declarations;
    code += light_code;
+   if (forShadertoy())
+   {
+      // shapes that share their code (shareShapes) are not called by their own functions any more
+      std::erase_if(
+         _definitions[Template::Shape],
+         [&](const auto& shape) { return !_objects_code.contains(shape.first) && (!root_included || (root_call->function != shape.first)); }
+      );
+   }
    const auto kinds = templateNumbers();
    for (const auto& [slot, name] : _kind_fixups)
    {
@@ -460,6 +468,17 @@ GeneratedScene SceneCodeBuilder::build(const Scene& scene)
       {
          code += definition;
       }
+   }
+   if (forShadertoy() && _has_heaps)
+   {
+      std::size_t most = 1;
+      for (const auto id : _collecting_groups)
+      {
+         most = std::max(most, _heap_parts[id]);
+      }
+      const auto size = "[" + std::to_string(most) + "];\n";
+      code += "// the parts of a heaped object: how far each is at this place, beside the point and above it\nfloat heap_parts" + size +
+              "float heap_beside" + size + "float heap_above" + size + "\n";
    }
    code += _objects_code;
    if (_tables)
@@ -689,6 +708,11 @@ std::string SceneCodeBuilder::libraryCode() const
    }
    if (std::ranges::any_of(_used_types, [](const auto& used) { return used.second->uses_wear_helpers; }))
    {
+      const auto finds_sources = [](const auto& used) { return used.second->code.contains("wearSource("); };
+      if (forShadertoy() && std::ranges::any_of(_used_types, finds_sources))
+      {
+         code += "#define SCENE_HAS_STREAKS\n";
+      }
       code += embeddedText("shaders/wear.glsl", _form) + "\n";
    }
    if (std::ranges::any_of(_used_types, [](const auto& used) { return used.second->has_surround; }))
@@ -1119,7 +1143,7 @@ std::string SceneCodeBuilder::copiesLoop(
    const std::string& evaluation,
    const std::vector<GroupMember>& members,
    bool distance_only
-) const
+)
 {
    const std::string point = "@P@";
    const auto& copies = calls[at];
@@ -1521,6 +1545,7 @@ std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object
       const auto up = _has_heaps ? heapUp(world_to_object, world_to_object_code) : std::string();
       const auto unit = _has_heaps ? scaleFactor(object).value_or("1.0") : std::string();
       const bool collects_heaps = _collecting_groups.contains(object.id);
+      _heap_parts[object.id] = members.size();
       if (_tables && _has_heaps)
       {
          const auto raises_ground = [](const GroupMember& member)
@@ -1529,7 +1554,7 @@ std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object
       }
       else
       {
-         unmoved = _tables ? groupLoop("@P@") : groupBody(members, "@P@", up);
+         unmoved = _tables ? groupLoop("@P@") : groupBody(members, "@P@", up, collects_heaps && forShadertoy());
       }
       if (collects_heaps && !_tables)
       {

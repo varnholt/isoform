@@ -9,12 +9,14 @@
 //   FOAM      how near the ground is below a point on the water, which makes the foam
 //   SHORE     where the shore is that waves break along
 //   DEPTH     how deep the water is, which gives its colour
+//   SOURCES   where the water ran from that left streaks on the surface
 // renderRay() then decides on the next task.
 const int WALK = 0;
 const int MEASURE = 1;
 const int FOAM = 2;
 const int SHORE = 3;
 const int DEPTH = 4;
+const int SOURCES = 5;
 
 const float GRID_SPACING = 10.0;  // millimetres, like the lines of a print bed
 const vec3 FLOOR_NORMAL = vec3(0.0, 0.0, 1.0);
@@ -48,7 +50,7 @@ const int MAX_GLASS_STEPS = (SEE_THROUGH_SHADOW_LAYERS + 1) * (GLASS_MAX_STEPS +
 const int MAX_GLASS_STEPS = 0;
 #endif
 const int MAX_POINTS = RAYMARCH_MAX_STEPS + MAX_GLASS_STEPS + MEASURE_POINTS;  // more than any task needs
-const int MAX_TASKS = VIEW_RAYS * (4 + 2 * LIGHT_COUNT) + 2;                   // a ray, its surface, the floor, foam and the lights; shore and depth once
+const int MAX_TASKS = VIEW_RAYS * (5 + 2 * LIGHT_COUNT) + 2;                   // a ray, its surface, streaks on it, the floor, foam and the lights; shore and depth once
 const int DEPTH_POINTS = 10;
 
 // A look at what lies round the scene, sky or studio: how much of it reaches the eye. renderRay() takes them one after
@@ -401,6 +403,7 @@ float carryOut(int task, inout Walk walk, inout Hit hit, vec3 place)
    }
 #endif
    float depth = 0.0;
+   float steepness = 1.0;
    vec3 slope = vec3(0.0);
    int point = hit.is_floor ? CORNERS : 0;  // of a MEASURE; the floor's normal is known
    for (int i = ZERO; i < MAX_POINTS; i++)
@@ -411,6 +414,9 @@ float carryOut(int task, inout Walk walk, inout Hit hit, vec3 place)
 #endif
 #ifdef WATER_DEEPENS
       p = (task == DEPTH) ? vec3(place.xy, waterLevel() - depth) : p;
+#endif
+#ifdef SCENE_HAS_STREAKS
+      p = (task == SOURCES) ? wearSourcePoint(hit.p, hit.n, i) : p;
 #endif
       recordSurface((task == MEASURE) ? (point == FIRST_POINTS - 1) : walk.asks_glass);
       d = map(p);
@@ -437,6 +443,12 @@ float carryOut(int task, inout Walk walk, inout Hit hit, vec3 place)
       else if (task == DEPTH)
       {
          goes_on = deepen(depth, d) && (i < DEPTH_POINTS - 1);
+      }
+#endif
+#ifdef SCENE_HAS_STREAKS
+      else if (task == SOURCES)
+      {
+         goes_on = findWearSource(hit.p, hit.n, i, d, steepness);
       }
 #endif
       if (!goes_on)
@@ -593,7 +605,17 @@ vec3 renderRay(vec3 ro, vec3 rd, float pixel_angle)
             surface_world = hit.p;
             surface_normal = hit.n;
             surface_ray = ray.direction;
+#ifdef SCENE_HAS_STREAKS
+            wear_source_count = (task == MEASURE) ? 0 : wear_source_count;
+#endif
             hit.surface = trackedSurface(0.0);
+#ifdef SCENE_HAS_STREAKS
+            if ((task == MEASURE) && (wear_source_count > 0))
+            {
+               task = SOURCES;
+               continue;
+            }
+#endif
 #ifdef SCENE_HAS_GLASS
             shows_surface = walk.found || (hit.surface.transmission <= 0.0);
 #endif

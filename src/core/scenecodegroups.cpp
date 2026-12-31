@@ -15,6 +15,10 @@ namespace scenecode
 
 namespace
 {
+constexpr std::size_t least_shared_shapes = 3;  // fewer are shorter without a loop and its table
+constexpr auto shared_shape_name = "SHARED_SHAPE";
+constexpr auto step_start = '\x02';  // between a shape's code and what is done with it, see shareableCode()
+
 // what the code of a group in a scene with heaps starts with
 std::string heapsStart(const std::string& point, const std::string& up, const std::string& unit)
 {
@@ -272,6 +276,7 @@ std::vector<GroupMember> SceneCodeBuilder::emitMembers(const SceneObject& group,
       member.call = std::move(*call);
       member.distance_only = distance_only;
       member.collects_heaps = collects_heaps;
+      member.heap_parts = collects_heaps ? _heap_parts[child.id] : 0;
       if ((operation_type != nullptr) && _tables)
       {
          member.operation_base = _parameters.size();
@@ -305,85 +310,226 @@ bool SceneCodeBuilder::leavesOneRecord(const std::vector<GroupMember>& members)
    return !members.empty() && members.front().call.one_record && std::all_of(members.begin() + 1, members.end(), keeps_one);
 }
 
-std::string SceneCodeBuilder::groupBody(const std::vector<GroupMember>& members, const std::string& point, const std::string& up) const
+std::string SceneCodeBuilder::measureWithHeaps(
+   const GroupMember& member,
+   const std::string& operand,
+   const std::string& shortening,
+   const std::string& up
+) const
+{
+   const auto parts = std::to_string(member.collects_heaps ? member.heap_parts : 1);
+   const std::string part = member.collects_heaps ? "heap_parts[k]" : "part";
+   const std::string add = member.collects_heaps ? ("heaps_" + std::to_string(member.id) + "(point);\n")
+                                                 : "heapAdd(point - up * heap_ground, heap_beside[0], heap_above[0]);\n";
+   return "float " + shortening + " = 1.0;\n      vec3 up = " + up + ";\n" +
+          "      float to_world = 1.0 / length(up);\n"
+          "      up *= to_world;\n"
+          "      bool tracking = surface_tracking;\n"
+          "      bool heaped = !smooth_shapes;\n"
+          "      vec3 here = world_point;\n"
+          "      float kept_id = -1.0;\n"
+          "      // the object, then its plain shape beside the point and above it: one loop, so its code is there once\n"
+          "      for (int pass = 0; pass < 3; pass++)\n"
+          "      {\n"
+          "         vec3 place = (pass == 2) ? (point + up * heapProbe()) : point;\n"
+          "         world_point.z = here.z + ((pass == 2) ? (heapProbe() * to_world) : 0.0);\n"
+          "         distance_shortening = 1.0;\n"
+          "         float part = " +
+          member.call.at("place") +
+          ";\n"
+          "         if (pass == 0)\n"
+          "         {\n"
+          "            " +
+          operand + " = part;\n            " + shortening +
+          " = distance_shortening;\n"
+          "            ground_shortening = shortening;\n"
+          "            kept_id = surface_id;\n"
+          "            heaped = heaped && " +
+          surroundCall(member, operand) +
+          ";\n"
+          "            if (!heaped)\n"
+          "            {\n"
+          "               break;\n"
+          "            }\n"
+          "            smooth_shapes = true;\n"
+          "            surface_tracking = false;\n"
+          "            continue;\n"
+          "         }\n"
+          "         for (int k = 0; k < " +
+          parts +
+          "; k++)\n"
+          "         {\n"
+          "            heap_beside[k] = (pass == 1) ? " +
+          part + " : heap_beside[k];\n            heap_above[k] = " + part +
+          ";\n"
+          "         }\n"
+          "      }\n"
+          "      if (heaped)\n"
+          "      {\n"
+          "         world_point = here;\n"
+          "         " +
+          add +
+          "         surface_id = kept_id;\n"
+          "         surface_tracking = tracking;\n"
+          "         smooth_shapes = false;\n"
+          "      }\n      ";
+}
+
+std::string SceneCodeBuilder::sharedCall(const GroupMember& member, const std::string& point)
+{
+   return std::string(shared_shape_name) + "(" + point + member.call.arguments + ", at)";
+}
+
+std::optional<std::string> SceneCodeBuilder::shareableCode(const GroupMember& member, const std::string& step) const
+{
+   const auto* operation = member.operation.type;
+   const auto only_adds =
+      (operation == nullptr) || (!operation->has_weight && !operation->has_surround && (operation->mode == BooleanMode::Union));
+   const auto shape = _definitions[Template::Shape].find(member.call.function);
+   if (!forShadertoy() || !only_adds || !member.call.one_record || (shape == _definitions[Template::Shape].end()))
+   {
+      return std::nullopt;
+   }
+   const auto& definition = shape->second;
+   return definition.substr(definition.find("\n{\n") + 3) + step_start + step;
+}
+
+std::optional<SceneCodeBuilder::SharedShape> SceneCodeBuilder::shareShapes(const std::vector<std::string>& pieces)
+{
+   auto shared = similarcode::share(pieces);
+   if (!shared || (shared->entries == 0))
+   {
+      return std::nullopt;
+   }
+   const auto step_at = shared->code.find(step_start);
+   const auto body = shared->code.substr(0, step_at);
+   const auto name = templateName("shapes_", shared->code + joined(shared->rows));
+   const auto table = name + "_rows";
+   const auto size = std::to_string(shared->rows.size());
+   const auto step = std::regex_replace(shared->code.substr(step_at + 1), std::regex(shared_shape_name), name);
+   if (!_objects_code.contains("float " + name + "("))
+   {
+      _objects_code += "const vec4 " + table + "[" + size + "] = vec4[" + size + "](" + joined(shared->rows) + ");\n\n" + "float " + name +
+                       "(vec3 p, int b, int id, int look, int look_base, int at)\n{\n" + similarcode::readRows(body, *shared, table, "at") +
+                       body;
+   }
+   return SharedShape{step, table, *shared};
+}
+
+std::string SceneCodeBuilder::memberStep(const GroupMember& member, const std::string& name, const std::string& call, const std::string& up)
+   const
+{
+   std::string body;
+   const auto& operation = member.operation;
+   const auto combine = entryFunctionName(*operation.type, "combine");
+   const auto operand = "c" + name;
+   const auto start = "start" + name;
+
+   // A sharp cut or intersection keeps the existing look. A leaf has a fixed pick id, so its record is dropped.
+   std::string tracking;
+   const auto sharp_union = !operation.type->has_weight && (operation.type->mode == BooleanMode::Union);
+   if (sharp_union && member.call.one_record)
+   {
+      tracking = "id = trackNearer(first, " + start + ", d, " + operand + ", id);";
+   }
+   else if (member.distance_only)
+   {
+      tracking = "surface_slot_count = " + start + ";\n      if (abs(" + operand + ") < abs(d)) id = " + std::to_string(member.id) + ".0;";
+   }
+   else
+   {
+      std::string weight;
+      if (operation.type->has_weight)
+      {
+         weight = entryFunctionName(*operation.type, "weight") + "(d, " + operand + operation.arguments + ")";
+      }
+      else if (operation.type->mode == BooleanMode::Union)
+      {
+         weight = "((" + operand + " < d) ? 1.0 : 0.0)";
+      }
+      else
+      {
+         // cut faces keep the look of the shape being cut
+         weight = "0.0";
+      }
+      tracking = "id = trackMember(first, " + start + ", d, " + operand + ", " + weight + ", id);";
+   }
+   const bool raises_ground = operation.type->has_surround;
+   // a heap needs the true distance of every part of its object (measureWithHeaps)
+   const std::string measures_all = (_has_heaps && forShadertoy()) ? "smooth_shapes || " : "";
+   auto measure = operand + " = " + call + ";\n      ";
+   std::string measured;
+   if (_has_heaps)
+   {
+      measure = (raises_ground && forShadertoy())
+                   ? measureWithHeaps(member, operand, "shortening" + name, up)
+                   : ("distance_shortening = 1.0;\n      " + measure + "float shortening" + name + " = distance_shortening;\n      " +
+                      (raises_ground ? heapsOf(member, operand, up) : std::string()));
+      measured = "      shortening = (" + operand + " < d) ? shortening" + name + " : shortening;\n";
+   }
+   // for a single record the shape that is nearest, whose look shows, is all there is to know
+   const auto nearer = member.distance_only ? std::string() : ("      id = nearerShape(d, " + operand + ", id);\n");
+   const auto evaluate = _one_record ? (measure.substr(0, measure.find_last_not_of(' ') + 1) + nearer + measured)
+                                     : ("int " + start + " = surface_slot_count;\n      " + measure +
+                                        "if (surface_tracking)\n      {\n         " + tracking + "\n      }\n" + measured);
+   if (member.skip_distance.empty())
+   {
+      body += "   float " + operand + ";\n   {\n      " + evaluate + "   }\n";
+   }
+   else
+   {
+      // far from the box the box distance stands in, and the look and id of what is there already stay; a heap reaches
+      // further than its object, but only near the ground
+      const auto in_heap = raises_ground ? (" || (!smooth_shapes && " + surroundCall(member, operand) + ")") : std::string();
+      body += "   float " + operand + " = " + member.skip_distance + ";\n" + (raises_ground ? "   ground_shortening = shortening;\n" : "") +
+              "   if (" + measures_all + "(" + operand + " <= abs(d) + " + member.skip_margin + ")" + in_heap + ")\n   {\n      " +
+              evaluate + "   }\n";
+   }
+   body += "   d = " + combine + "(d, " + operand + operation.arguments + ");\n";
+   if (raises_ground)
+   {
+      body += "   shortening = (d < " + operand + ") ? heapShortening(d) : shortening;\n";
+   }
+   return body;
+}
+
+std::string
+SceneCodeBuilder::groupBody(const std::vector<GroupMember>& members, const std::string& point, const std::string& up, bool notes_parts)
 {
    auto body = "   int first = surface_slot_count;\n   surface_id = -1.0;\n" +
                std::string(_has_heaps ? "   distance_shortening = 1.0;\n" : "") + "   float d = " + members.front().call.at(point) +
-               ";\n   float id = surface_id;\n";
+               ";\n   float id = surface_id;\n" + (notes_parts ? "   heap_parts[0] = d;\n" : "");
    if (_has_heaps)
    {
       body += "   vec3 point = " + point + ";\n   float shortening = distance_shortening;\n";
    }
-   for (auto i = 1u; i < members.size(); ++i)
+   for (std::size_t i = 1; i < members.size();)
    {
-      const auto child = std::to_string(members[i].id);
-      const auto& member = members[i];
-      const auto& operation = member.operation;
-      const auto combine = entryFunctionName(*operation.type, "combine");
-      const auto operand = "c" + child;
-      const auto start = "start" + child;
-
-      // A sharp cut or intersection keeps the existing look. A leaf has a fixed pick id, so its record is dropped.
-      std::string tracking;
-      const auto sharp_union = !operation.type->has_weight && (operation.type->mode == BooleanMode::Union);
-      if (sharp_union && member.call.one_record)
+      // shapes in a row that differ only in their numbers, such as pebbles, stand in the shader once
+      std::vector<std::string> alike;
+      std::string shape;
+      for (auto next = i; next < members.size(); ++next)
       {
-         tracking = "id = trackNearer(first, " + start + ", d, " + operand + ", id);";
-      }
-      else if (member.distance_only)
-      {
-         tracking = "surface_slot_count = " + start + ";\n      if (abs(" + operand + ") < abs(d)) id = " + child + ".0;";
-      }
-      else
-      {
-         std::string weight;
-         if (operation.type->has_weight)
+         const auto piece = shareableCode(members[next], memberStep(members[next], "_part", sharedCall(members[next], point), up));
+         if (!piece || (!alike.empty() && (similarcode::shapeOf(*piece) != shape)))
          {
-            weight = entryFunctionName(*operation.type, "weight") + "(d, " + operand + operation.arguments + ")";
+            break;
          }
-         else if (operation.type->mode == BooleanMode::Union)
-         {
-            weight = "((" + operand + " < d) ? 1.0 : 0.0)";
-         }
-         else
-         {
-            // cut faces keep the look of the shape being cut
-            weight = "0.0";
-         }
-         tracking = "id = trackMember(first, " + start + ", d, " + operand + ", " + weight + ", id);";
+         shape = alike.empty() ? similarcode::shapeOf(*piece) : shape;
+         alike.push_back(*piece);
       }
-      const bool raises_ground = operation.type->has_surround;
-      auto measure = operand + " = " + member.call.at(point) + ";\n      ";
-      std::string measured;
-      if (_has_heaps)
+      if (const auto shared = (alike.size() >= least_shared_shapes) ? shareShapes(alike) : std::nullopt)
       {
-         measure = "distance_shortening = 1.0;\n      " + measure + "float shortening" + child + " = distance_shortening;\n      " +
-                   (raises_ground ? heapsOf(member, operand, up) : std::string());
-         measured = "      shortening = (" + operand + " < d) ? shortening" + child + " : shortening;\n";
+         const auto entries = std::to_string(shared->shared.entries);
+         body += "   for (int i = 0; i < " + std::to_string(alike.size()) + "; i++)\n   {\n   int at = i * " + entries + ";\n" +
+                 similarcode::readRows(shared->step, shared->shared, shared->table, "at") + shared->step +
+                 (notes_parts ? ("   heap_parts[i + " + std::to_string(i) + "] = c_part;\n") : std::string()) + "   }\n";
+         i += alike.size();
+         continue;
       }
-      // for a single record the shape that is nearest, whose look shows, is all there is to know
-      const auto nearer = member.distance_only ? std::string() : ("      id = nearerShape(d, " + operand + ", id);\n");
-      const auto evaluate = _one_record ? (measure.substr(0, measure.find_last_not_of(' ') + 1) + nearer + measured)
-                                        : ("int " + start + " = surface_slot_count;\n      " + measure +
-                                           "if (surface_tracking)\n      {\n         " + tracking + "\n      }\n" + measured);
-      if (member.skip_distance.empty())
-      {
-         body += "   float " + operand + ";\n   {\n      " + evaluate + "   }\n";
-      }
-      else
-      {
-         // far from the box the box distance stands in, and the look and id of what is there already stay; a heap reaches
-         // further than its object, but only near the ground
-         const auto in_heap = raises_ground ? (" || (!smooth_shapes && " + surroundCall(member, operand) + ")") : std::string();
-         body += "   float " + operand + " = " + member.skip_distance + ";\n" +
-                 (raises_ground ? "   ground_shortening = shortening;\n" : "") + "   if ((" + operand + " <= abs(d) + " +
-                 member.skip_margin + ")" + in_heap + ")\n   {\n      " + evaluate + "   }\n";
-      }
-      body += "   d = " + combine + "(d, " + operand + operation.arguments + ");\n";
-      if (raises_ground)
-      {
-         body += "   shortening = (d < " + operand + ") ? heapShortening(d) : shortening;\n";
-      }
+      body += memberStep(members[i], std::to_string(members[i].id), members[i].call.at(point), up);
+      body += notes_parts ? ("   heap_parts[" + std::to_string(i) + "] = c" + std::to_string(members[i].id) + ";\n") : std::string();
+      ++i;
    }
    if (_has_heaps)
    {
@@ -452,7 +598,7 @@ std::string SceneCodeBuilder::groupLoop(const std::string& point)
           "   surface_id = id;\n";
 }
 
-std::string SceneCodeBuilder::pickedMember(const std::vector<GroupMember>& members, const std::string& point) const
+std::string SceneCodeBuilder::pickedMember(const std::vector<GroupMember>& members, const std::string& point)
 {
    if (_tables)
    {
@@ -468,6 +614,24 @@ std::string SceneCodeBuilder::pickedMember(const std::vector<GroupMember>& membe
    }
    std::string statements =
       "   int pick = min(int(place.pick * " + std::to_string(members.size()) + ".0), " + std::to_string(members.size() - 1) + ");\n";
+   std::vector<std::string> alike;
+   for (const auto& member : members)
+   {
+      if (const auto piece = shareableCode(member, "   c = " + sharedCall(member, point) + ";\n"))
+      {
+         alike.push_back(*piece);
+      }
+   }
+   const auto all_alike =
+      (alike.size() == members.size()) && (alike.size() >= least_shared_shapes) &&
+      std::ranges::all_of(
+         alike, [shape = similarcode::shapeOf(alike.front())](const std::string& piece) { return similarcode::shapeOf(piece) == shape; }
+      );
+   if (const auto shared = all_alike ? shareShapes(alike) : std::nullopt)
+   {
+      return statements + "   int at = pick * " + std::to_string(shared->shared.entries) + ";\n" +
+             similarcode::readRows(shared->step, shared->shared, shared->table, "at") + shared->step;
+   }
    for (std::size_t i = 0; i < members.size(); ++i)
    {
       statements += std::string("   ") + ((i > 0) ? "else " : "") + "if (pick == " + std::to_string(i) +
@@ -516,6 +680,13 @@ std::string SceneCodeBuilder::heapsFunction(
 ) const
 {
    auto code = "void heaps_" + name + "(vec3 p)\n{\n" + points + "   vec3 point = " + point + ";\n";
+   if (forShadertoy())
+   {
+      code += "   vec3 up = " + up + ";\n   up *= 1.0 / (length(up) * " + unit + ");\n   for (int k = 0; k < " +
+              std::to_string(members.size()) + "; k++)\n   {\n      heapAdd((point - up * heap_ground) * " + unit + ", heap_beside[k] * " +
+              unit + ", heap_above[k] * " + unit + ");\n   }\n";
+      return code + "}\n\n";
+   }
    for (const auto& member : members)
    {
       const auto addition = heapAddition(member, up, unit);
