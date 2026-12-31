@@ -262,6 +262,16 @@ void MainMenu::appearanceMenu(EditorContext& context)
       }
       ImGui::PopID();
    }
+   ImGui::SeparatorText("Icons");
+   for (const IconStyle style : icon_styles)
+   {
+      const std::string label = editoricons::label(editoricons::icon_style, iconStyleName(style));
+      if (ImGui::MenuItem(label.c_str(), nullptr, appearance.icons == style))
+      {
+         appearance.icons = style;
+      }
+   }
+   widgets::tooltip("Plain shows flat icons in one colour");
    ImGui::EndMenu();
 }
 

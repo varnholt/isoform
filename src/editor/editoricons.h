@@ -25,6 +25,7 @@ constexpr const char* theme_dark = ICON_FA_MOON;
 constexpr const char* theme_light = ICON_FA_SUN;
 constexpr const char* theme_follow_system = ICON_FA_CIRCLE_HALF_STROKE;
 constexpr const char* interface_size = ICON_FA_TEXT_HEIGHT;
+constexpr const char* icon_style = ICON_FA_SHAPES;
 constexpr const char* accent_color = ICON_FA_CIRCLE;  //!< drawn in the accent colour it stands for
 constexpr const char* collapse_left = ICON_FA_ANGLES_LEFT;
 constexpr const char* collapse_right = ICON_FA_ANGLES_RIGHT;

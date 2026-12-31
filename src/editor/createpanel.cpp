@@ -20,7 +20,6 @@
 namespace
 {
 constexpr float button_height = 82.0f;
-constexpr float icon_scale = 1.45f;
 constexpr float hover_outline_alpha = 0.6f;
 
 std::string tooltipFor(const NodeType& type, bool drag_placement)
@@ -70,8 +69,8 @@ bool tileButton(const char* id, const char* icon, const std::string& name, float
    const ImVec2 max{min.x + size.x, min.y + size.y};
    draw->AddRectFilled(min, max, theme::color(fill), theme::px(widgets::tile_rounding));
 
-   ImFont* font = ImGui::GetFont();
-   const float icon_font_size = ImGui::GetFontSize() * icon_scale;
+   ImFont* font = theme::largeIconFont();
+   const float icon_font_size = font->FontSize;
    const ImVec2 icon_size = font->CalcTextSizeA(icon_font_size, FLT_MAX, 0.0f, icon);
    const float text_height = ImGui::GetTextLineHeight();
    const float gap = ImGui::GetStyle().ItemInnerSpacing.y;
