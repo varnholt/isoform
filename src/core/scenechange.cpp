@@ -1,4 +1,4 @@
-#include "core/firststeps.h"
+#include "core/scenechange.h"
 
 #include <algorithm>
 #include <functional>
@@ -48,7 +48,7 @@ bool sameMaterial(const SceneObject& a, const SceneObject& b)
 }
 }  // namespace
 
-bool firststeps::isDone(Step step, const Scene& before, const Scene& now, const NodeLibrary& library)
+bool scenechange::happened(Change change, const Scene& before, const Scene& now, const NodeLibrary& library)
 {
    const ObjectsById old_objects = objectsOf(before);
    const ObjectsById objects = objectsOf(now);
@@ -65,24 +65,24 @@ bool firststeps::isDone(Step step, const Scene& before, const Scene& now, const 
          }
       );
    };
-   switch (step)
+   switch (change)
    {
-      case Step::AddBox:
+      case Change::NewShape:
          return any_new([](const SceneObject& object) { return object.kind == SceneObject::Kind::Shape; });
-      case Step::Resize:
+      case Change::Resized:
          return any_changed([](const SceneObject& a, const SceneObject& b) { return a.shape.values != b.shape.values; });
-      case Step::CutHole:
+      case Change::Cut:
          return any_new([&](const SceneObject& object) { return isCut(object, library); }) ||
                 any_changed([&](const SceneObject& a, const SceneObject& b) { return !isCut(a, library) && isCut(b, library); });
-      case Step::Move:
+      case Change::Moved:
          return any_changed([](const SceneObject& a, const SceneObject& b) { return a.transform.position != b.transform.position; });
-      case Step::Material:
+      case Change::Blended:
+         return any_changed([](const SceneObject& a, const SceneObject& b) { return a.operation.type_id != b.operation.type_id; });
+      case Change::Material:
          return any_changed([](const SceneObject& a, const SceneObject& b) { return !sameMaterial(a, b); });
-      case Step::Light:
+      case Change::Light:
          return any_new([](const SceneObject& object) { return object.kind == SceneObject::Kind::Light; }) ||
                 (now.picture.sky.enabled && !before.picture.sky.enabled);
-      case Step::Export:
-         return false;
    }
    return false;
 }

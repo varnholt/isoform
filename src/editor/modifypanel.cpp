@@ -197,9 +197,9 @@ void ModifyPanel::drawWithoutSelection(EditorContext& context)
       ImGui::Spacing();
       ImGui::TextWrapped("Looking for something? Find (Ctrl+F) knows where everything is.");
       ImGui::Spacing();
-      if (ImGui::Button(ICON_FA_GRADUATION_CAP "  Show me the first steps"))
+      if (ImGui::Button(ICON_FA_SIGNS_POST "  Show me how..."))
       {
-         context.commands.post(Command::ShowFirstSteps);
+         context.commands.post(Command::ShowHowTo);
       }
       return;
    }
@@ -501,7 +501,12 @@ void ModifyPanel::drawOperation(EditorContext& context, SceneObject& object)
    const auto styles = context.library.operationsFor(current);
    widgets::rowLabel("Blend");
    const auto current_label = (operation != nullptr) ? blendLabel(*operation) : object.operation.type_id;
-   if (ImGui::BeginCombo("##blend", current_label.c_str()))
+   const bool blend_open = ImGui::BeginCombo("##blend", current_label.c_str());
+   if (!blend_open)
+   {
+      guidemarks::item("blend");
+   }
+   if (blend_open)
    {
       for (const NodeType* style : styles)
       {

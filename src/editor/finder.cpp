@@ -11,6 +11,7 @@
 #include "core/textmatch.h"
 #include "editor/editorextensions.h"
 #include "editor/editoricons.h"
+#include "editor/howto.h"
 #include "editor/modelingtools.h"
 #include "editor/modifiericons.h"
 #include "editor/scenecommands.h"
@@ -81,6 +82,11 @@ std::vector<Finder::Entry> Finder::collect(const EditorContext& context)
          const bool enabled = !item.is_enabled || item.is_enabled(context);
          entries.push_back({name, item.icon, item.menu_path.substr(0, slash) + " menu", item.tooltip, item.shortcut, enabled, item.run});
       }
+   }
+   for (const howto::Task& task : howto::tasks())
+   {
+      const auto run = [id = task.id](EditorContext& target) { target.how_to_request = id; };
+      entries.push_back({"Show me: " + task.name, task.icon, "Help > Show me how", "how to guide " + task.keywords, "", true, run});
    }
    for (const NodeKind kind : {NodeKind::Primitive, NodeKind::Profile})
    {

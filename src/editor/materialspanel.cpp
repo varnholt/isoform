@@ -210,6 +210,7 @@ void MaterialsPanel::draw(EditorContext& context)
    {
       context.creator_request = NodeKind::Material;
    }
+   guidemarks::item("materials:own");
    widgets::tooltip("Opens the Creator: start from a material that exists and give it your own name, colours and defaults");
 
    const float spacing = ImGui::GetStyle().ItemSpacing.x;

@@ -14,7 +14,8 @@
 #include "editor/editorcontext.h"
 #include "editor/editorextensions.h"
 #include "editor/finder.h"
-#include "editor/firststepsguide.h"
+#include "editor/howtoguide.h"
+#include "editor/howtopage.h"
 #include "editor/librarypanel.h"
 #include "editor/logwindow.h"
 #include "editor/mainmenu.h"
@@ -99,7 +100,7 @@ private:
    {
       None,
       NewScene,
-      FirstSteps,
+      FirstModel,
       OpenScene,
       OpenRecent,
       Quit,
@@ -127,6 +128,7 @@ private:
    void showSurrounding(Surrounding surrounding);
    void runOrAskToSave(PendingAction action);
    void runPending();
+   void startHowTo(const std::string& id);
    void newScene();
    /// \brief tells the user in the log why no file dialog can open (Linux without zenity or kdialog); false then.
    bool fileDialogsWork();
@@ -167,14 +169,15 @@ private:
    PrintDialog _print_dialog;
    ShortcutsWindow _shortcuts;
    AboutWindow _about;
-   FirstStepsGuide _first_steps;
+   HowToPage _how_to_page;
+   HowToGuide _how_to_guide;
    Finder _finder;
    VolumeSampler _sampler;
 
    GLFWwindow* _window = nullptr;
    std::string _title;
    bool _maximized = false;
-   const char* _focus_panel = nullptr;
+   std::vector<const char*> _focus_panels;
    bool _reset_layout = false;
    float _layout_scale = 0.0f;  //!< the interface scale the panel sizes were made for; 0 until the layout is known
    bool _quit = false;

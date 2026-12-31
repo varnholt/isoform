@@ -14,6 +14,7 @@
 
 #include "core/cameraguides.h"
 #include "core/camerashot.h"
+#include "editor/guidemarks.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
 
@@ -223,6 +224,7 @@ void pictureCameraSection(EditorContext& context, OrbitCamera& camera, float vie
       context.document.touch();
    }
    ImGui::EndDisabled();
+   guidemarks::item("camera:use");
    widgets::tooltip(
       moving ? "The camera of this scene moves along its own keys, which stay as they are"
              : "Stores this view in the scene: path traced pictures (isoform_cli render) are then taken through it"

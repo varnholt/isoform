@@ -14,6 +14,7 @@
 #include <utility>
 
 #include "core/nodefile.h"
+#include "editor/guidemarks.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
 
@@ -836,6 +837,7 @@ void CreatorPanel::drawActions(EditorContext& context, Result& result)
    }
    ImGui::PopStyleColor();
    ImGui::EndDisabled();
+   guidemarks::item("creator:save");
    widgets::tooltip("Ctrl+S");
 
    const bool material = (_draft.kind == NodeKind::Material);

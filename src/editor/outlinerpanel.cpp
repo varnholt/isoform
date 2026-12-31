@@ -7,6 +7,7 @@
 #include <cstring>
 #include <string>
 
+#include "editor/guidemarks.h"
 #include "editor/materialspanel.h"
 #include "editor/scenecommands.h"
 #include "editor/theme.h"
@@ -146,6 +147,7 @@ void OutlinerPanel::draw(EditorContext& context)
       scenecommands::moveObject(context.document, _pending_move->id, _pending_move->parent_id, _pending_move->index);
       _pending_move.reset();
    }
+   guidemarks::window("panel:scene");
    ImGui::End();
 }
 

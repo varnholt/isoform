@@ -137,7 +137,7 @@ BooleanMode CreatePanel::drawModeToggle()
    widgets::tooltip(
       "How new shapes combine with what is already there.\nAlt+click a shape: Subtract once\nCtrl+click a shape: Intersect once"
    );
-   if (const auto clicked = widgets::modeButtonRow(_create_mode, "mode:Subtract"))
+   if (const auto clicked = widgets::modeButtonRow(_create_mode, "mode:"))
    {
       _create_mode = *clicked;
    }
@@ -339,6 +339,8 @@ void CreatePanel::drawLights(EditorContext& context, float width, int columns)
        "Properties "
        "panel."},
    };
+   const auto model = (context.scene_bounds != nullptr) ? context.scene_bounds->sceneBounds() : std::nullopt;
+   const Bounds subject = model.value_or(Bounds{context.focus_point(), context.focus_point()});
    int light_column = 0;
    for (const auto& choice : choices)
    {
@@ -348,7 +350,7 @@ void CreatePanel::drawLights(EditorContext& context, float width, int columns)
       }
       if (tileButton(choice.id, choice.icon, choice.name, width, theme::colors().warning))
       {
-         scenecommands::createLight(context.document, choice.type, context.focus_point());
+         scenecommands::createLight(context.document, choice.type, subject);
       }
       ImGui::PushID(choice.id);
       widgets::tooltip(choice.tip);
@@ -364,6 +366,7 @@ void CreatePanel::drawLights(EditorContext& context, float width, int columns)
    {
       context.commands.post(Command::AddSky);
    }
+   guidemarks::item("light:Sky");
    widgets::tooltip("Sky and sun: daylight for the whole scene\n\nIt is listed under Surroundings in the Scene list.");
 }
 

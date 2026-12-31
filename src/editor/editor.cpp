@@ -270,20 +270,20 @@ void Editor::frame()
    {
       drawExtensionPanels();
       drawCreator();
-      if (_focus_panel)
+      for (const char* panel : std::exchange(_focus_panels, {}))
       {
-         ImGui::SetWindowFocus(_focus_panel);
-         _focus_panel = nullptr;
+         ImGui::SetWindowFocus(panel);
       }
    }
    _shadertoy_dialog.draw(_context, _toolbar.height());
    _stl_dialog.draw(_context, _sampler);
    _retopology.draw(_context, _sampler);
    _print_dialog.draw(_context, _sampler);
-   if (const char* panel = _first_steps.draw(_context))
+   for (const char* panel : _how_to_guide.draw(_context, _viewport.camera()))
    {
-      _focus_panel = panel;
+      _focus_panels.push_back(panel);
    }
+   _how_to_page.draw(_context);
    _shortcuts.draw();
    _about.draw();
    _finder.draw(_context);
@@ -293,6 +293,15 @@ void Editor::frame()
    _status_bar.draw(_context, _stl_dialog.progress());
 
    handleShortcuts();
+   if (const std::string task = std::exchange(_context.how_to_request, {}); task == howto::first_model)
+   {
+      runOrAskToSave(PendingAction::FirstModel);
+      runPending();
+   }
+   else
+   {
+      startHowTo(task);
+   }
    for (const Command command : _commands.take())
    {
       run(command);
@@ -402,7 +411,7 @@ void Editor::drawDockspace()
                if (ImGui::Button(icon.c_str(), {strip, strip}))
                {
                   collapsed = false;
-                  _focus_panel = panel;
+                  _focus_panels = {panel};
                }
                ImGui::SetItemTooltip("%s", title.substr(icon.size() + 2, title.find("###") - icon.size() - 2).c_str());
                y += strip;
@@ -462,7 +471,7 @@ void Editor::drawCreator()
       const auto mode = used->cutter ? BooleanMode::Subtract : BooleanMode::Union;
       modelingtools::createObject(_context, *used, mode, _context.focus_point());
    }
-   _focus_panel = panel_names::viewport;
+   _focus_panels = {panel_names::viewport};
 }
 
 void Editor::addSavedNode(NodeType node)
@@ -616,7 +625,7 @@ void Editor::focusTimeline()
    const auto first_bottom = std::ranges::find(_extensions.panels(), DockSlot::Bottom, &PanelExtension::slot);
    if (first_bottom != _extensions.panels().end())
    {
-      _focus_panel = first_bottom->title.c_str();
+      _focus_panels = {first_bottom->title.c_str()};
    }
 }
 
@@ -821,15 +830,15 @@ void Editor::run(Command command)
          _settings.print_checks = !_settings.print_checks;
          break;
       case Command::ExportShadertoy:
-         _first_steps.exportOpened();
+         _how_to_guide.exportOpened();
          _shadertoy_dialog.open(_viewport.camera(), _document.scene());
          break;
       case Command::ExportStl:
          _stl_dialog.open(_context, _sampler);
-         _first_steps.exportOpened();
+         _how_to_guide.exportOpened();
          break;
       case Command::PrintLayout:
-         _first_steps.exportOpened();
+         _how_to_guide.exportOpened();
          _print_dialog.open(_context);
          break;
       case Command::ShowCreator:
@@ -854,8 +863,8 @@ void Editor::run(Command command)
       case Command::ShowFinder:
          _finder.show();
          break;
-      case Command::ShowFirstSteps:
-         runOrAskToSave(PendingAction::FirstSteps);
+      case Command::ShowHowTo:
+         _how_to_page.show();
          break;
       case Command::ShowAbout:
          _about.show();
@@ -901,6 +910,20 @@ void Editor::runOrAskToSave(PendingAction action)
    runPending();
 }
 
+void Editor::startHowTo(const std::string& id)
+{
+   const howto::Task* task = howto::find(id);
+   if (task == nullptr)
+   {
+      return;
+   }
+   // the guide points at the panels, so they have to be there
+   _maximized = false;
+   _settings.left_collapsed = false;
+   _settings.right_collapsed = false;
+   _how_to_guide.start(_context, _viewport.camera(), *task);
+}
+
 void Editor::runPending()
 {
    const PendingAction action = std::exchange(_pending, PendingAction::None);
@@ -909,12 +932,9 @@ void Editor::runPending()
       case PendingAction::NewScene:
          newScene();
          break;
-      case PendingAction::FirstSteps:
+      case PendingAction::FirstModel:
          newScene();
-         _maximized = false;
-         _settings.left_collapsed = false;
-         _settings.right_collapsed = false;
-         _first_steps.start(_context);
+         startHowTo(howto::first_model);
          break;
       case PendingAction::OpenScene:
          openScene();

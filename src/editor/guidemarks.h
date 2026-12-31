@@ -7,7 +7,7 @@
 #include <string_view>
 #include <vector>
 
-/// \brief outlines the controls the First steps guide talks about, wherever they are drawn.
+/// \brief outlines the controls the guide talks about, wherever they are drawn.
 ///
 /// The guide names the controls it wants; a panel offers its controls by name while it draws them.
 namespace guidemarks
