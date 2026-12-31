@@ -6,6 +6,8 @@
 // every bounce. A scene with a sky is lit by it, and its sun is asked at every bounce as well. Without any of them, the
 // backdrop and its soft boxes light the scene.
 
+#ifndef SHADERTOY_EXPORT
+#define PATHS_THROUGH_GLASS
 layout(location = 0) out vec4 out_light;  // rgb: linear light, a: 1 for a counted path
 
 uniform mat4 u_inverse_view_projection;
@@ -22,6 +24,17 @@ uniform float u_firefly_limit;  // a single path is never brighter than this, wh
 
 uniform vec3 u_eye;
 uniform vec2 u_lens;  // x: radius of the opening, y: distance that is in focus, millimetres; radius 0 keeps all sharp
+#else
+#ifdef SCENE_HAS_GLASS
+#define PATHS_THROUGH_GLASS
+#endif
+// what the program sets for its own pictures; see exportPathTracedShadertoy()
+const int u_series = 1;
+const int u_bounces = 4;
+const vec4 u_haze = vec4(0.0);
+const float u_firefly_limit = 12.0;
+bool path_fine = false;  // the pixel shows metal or a relief, whose detail the Image tab leaves alone
+#endif
 
 const int MAX_PANES = 4;  // glass does not count as a bounce until this many
 #ifdef SCENE_HAS_WATER
@@ -29,8 +42,10 @@ const float WATER_ROUGHNESS = 0.05;  // ripples too small to be drawn
 #endif
 const float SHARP = 0.25;  // below this roughness only chance finds the lamps' small reflections
 const int MAX_FLARES = 8;
+#ifndef SHADERTOY_EXPORT
 uniform int u_flare_count;
 uniform vec4 u_flares[2 * MAX_FLARES];  // place in the picture (-1..1 up, x in the same unit), then colour and strength
+#endif
 
 const float PI_PATH = 3.14159265;
 
@@ -574,6 +589,9 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
 #endif
       light += share * counted * min(surface.emission, vec3(brightest));
       n = (dot(n, rd) > 0.0) ? -n : n;
+#ifdef SHADERTOY_EXPORT
+      path_fine = (bounce == 0) ? ((surface.metallic > 0.5) || (dot(surface_bump, surface_bump) > 0.0)) : path_fine;
+#endif
       n = bumpedNormal(n, rd);
       float start = 6.0 * path_detail;
 
@@ -650,6 +668,7 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
             continue;
          }
 #endif
+#ifdef PATHS_THROUGH_GLASS
          if (random() < surface.transmission)
          {
             // thin glass: straight on through, tinted once for the whole pane, so walk to its far side
@@ -707,6 +726,7 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
             panes++;
             continue;
          }
+#endif
          last_chance = 0.0;  // the lamps gave all their light to the matte surface
          rd = matteBounce(n, evenPair(FOR_MATTE), share);
          brightest = u_firefly_limit;
@@ -735,6 +755,7 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
    return light;
 }
 
+#ifndef SHADERTOY_EXPORT
 // a bright light seen straight on: a glow, a streak across the picture and ghosts mirrored through its centre
 vec3 lensFlare(vec2 at, vec2 light, vec4 color)
 {
@@ -884,4 +905,5 @@ void main()
    out_light = sound ? (out_light + vec4(min(sun_seen, vec3(BRIGHTEST_GLINT)), 0.0)) : vec4(0.0);
 #endif
 }
+#endif
 #endif

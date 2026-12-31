@@ -27,7 +27,9 @@ private:
    bool _request_focus = false;
    OrbitCamera _view;  //!< the viewport's camera when the dialog opened
    ShadertoyOptions _options;
-   std::string _code;
+   bool _path_traced = false;
+   std::string _code;        //!< the Image tab, or Buffer A when path traced
+   std::string _image_code;  //!< the Image tab when path traced
    int _code_revision = -1;
    bool _code_has_all_boxes = false;  //!< made once every object was measured; until then it is made again
    std::string _status;

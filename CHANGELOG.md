@@ -4,6 +4,10 @@
 
 ### Features
 
+- Path traced Shadertoys: the export can follow light as the high quality pictures do, with soft boxes, lens blur and
+  exposure. The picture gets cleaner while it runs. It makes two tabs, Buffer A and Image. In the Shadertoy window,
+  `isoform_cli shadertoy --path-trace` and the `export_shadertoy` agent tool; not for scenes with water.
+- Exported Shadertoys name the Isoform page on GitHub.
 - Exported Shadertoys build much faster in the graphics driver: the scene stands in the shader's drawing loop only once.
   The picture stays the same.
 - Exported Shadertoys of large scenes are shorter, so browsers accept them: a skeleton stores each ball once, and a very

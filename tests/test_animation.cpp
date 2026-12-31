@@ -198,3 +198,22 @@ TEST_CASE(lightsMaterialsAndSwitchesCanBeAnimated)
 
    dumpForValidation("animated_lights_shadertoy.glsl", exportShadertoy(scene, library, ShadertoyOptions{}));
 }
+
+TEST_CASE(pathTracedShadertoyIsCompleteWithoutTheProgram)
+{
+   const auto library = embeddedLibrary();
+   Scene scene = animatedScene(library);
+   ShadertoyOptions options;
+   options.lens_radius_mm = 3.0f;
+   const auto plain = exportPathTracedShadertoy(scene, library, options);
+   CHECK(plain.has_value());
+   dumpForValidation("path_traced_shadertoy.glsl", plain->buffer_a);
+   dumpForValidation("path_traced_image_shadertoy.glsl", plain->image);
+   CHECK(plain->buffer_a.find("uniform ") == std::string::npos);  // nobody would set them
+   CHECK(plain->buffer_a.find("https://github.com/varnholt/isoform") != std::string::npos);
+
+   scene.picture.sky.enabled = true;
+   dumpForValidation("path_traced_sky_shadertoy.glsl", exportPathTracedShadertoy(scene, library, options)->buffer_a);
+   scene.picture.water.enabled = true;
+   CHECK(!exportPathTracedShadertoy(scene, library, options));
+}

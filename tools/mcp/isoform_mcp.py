@@ -1042,6 +1042,7 @@ def export_shadertoy(
     camera_distance: float = 0.0,
     yaw: float | None = None,
     pitch: float | None = None,
+    path_trace: bool = False,
 ) -> dict:
     """Writes the scene as one Shadertoy image tab (GLSL); an animated scene plays its keys with iTime, and parts that
     follow the clock show the viewer's own time.
@@ -1049,12 +1050,15 @@ def export_shadertoy(
     camera_target "x,y,z" in mm and camera_distance in mm frame the view (empty and 0 frame the whole scene); yaw 0
     looks from the front (-Y), pitch tilts down from above (default 35 and 25). With none of the four it looks through
     the scene's picture camera, if it has one. Sculpt objects cannot go to Shadertoy and are left out.
+    path_trace follows light as the high quality pictures do; the picture gets cleaner while it runs. It needs two tabs:
+    the returned path is Buffer A, <name>_image.glsl beside it is Image, and both read Buffer A on iChannel0.
     out_path defaults to a temporary file. Returns the path, whether the scene is animated and any problems.
     """
     scene = scene_file(scene_path, scene_json)
     path = out_path or str(Path(tempfile.gettempdir()) / "isoform_mcp" / "shadertoy.glsl")
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     arguments = ["shadertoy", str(scene), "--out", path]
+    arguments += ["--path-trace"] if path_trace else []
     arguments += ["--yaw", str(yaw)] if yaw is not None else []
     arguments += ["--pitch", str(pitch)] if pitch is not None else []
     if camera_target:

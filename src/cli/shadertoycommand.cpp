@@ -42,7 +42,13 @@ int runShadertoy(const Arguments& arguments, const NodeLibrary& library)
       std::fprintf(stderr, "exporting without measured boxes, which makes the shader slower: %s\n", error.c_str());
    }
    const auto problem = writeShadertoy(
-      loaded.scene, library, arguments.camera, arguments.out, measured ? &bounds.objectBounds() : nullptr, bounds.sceneBounds()
+      loaded.scene,
+      library,
+      arguments.camera,
+      arguments.out,
+      measured ? &bounds.objectBounds() : nullptr,
+      bounds.sceneBounds(),
+      arguments.path_traced_shadertoy ? ShadertoyForm::PathTraced : ShadertoyForm::Quick
    );
    if (!problem.empty())
    {

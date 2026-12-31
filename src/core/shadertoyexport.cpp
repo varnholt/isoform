@@ -217,21 +217,18 @@ float farthestCorner(const ObjectBoundsMap& bounds, const glm::vec3& point)
    }
    return farthest;
 }
-}  // namespace
+constexpr const char* made_with =
+   "// Made with isoform " APP_VERSION ", a signed distance field modeler: https://github.com/varnholt/isoform\n";
 
-void lookThrough(ShadertoyOptions& options, const ShotCamera& camera)
+enum class Tab
 {
-   const glm::vec3 away = camera.eye - camera.target;
-   options.camera_target = camera.target;
-   options.camera_distance = std::max(glm::length(away), 1.0f);
-   options.camera_yaw_degrees = glm::degrees(std::atan2(away.x, -away.y));
-   options.camera_pitch_degrees = glm::degrees(std::asin(std::clamp(away.z / options.camera_distance, -1.0f, 1.0f)));
-   // the camera's angle spans the width of the picture, and Shadertoy shows 16 to 9
-   constexpr float height_per_width = 9.0f / 16.0f;
-   options.view_degrees = 2.0f * glm::degrees(std::atan(height_per_width * std::tan(glm::radians(0.5f * camera.horizontal_degrees))));
-}
+   Image,
+   BufferA,
+};
 
-std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, const ShadertoyOptions& options, const ObjectBoundsMap* bounds)
+/// \brief the scene and its shading, with a heading that says where to paste them.
+std::string
+sceneText(const Scene& scene, const NodeLibrary& library, const ShadertoyOptions& options, const ObjectBoundsMap* bounds, Tab tab)
 {
    // sculpted objects are sampled grids in 3D textures, which a Shadertoy cannot load
    Scene shown = scene;
@@ -254,13 +251,13 @@ std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, cons
    }
 
    std::string text;
-   text += "// Made with isoform " APP_VERSION ", a signed distance field modeler.\n";
+   text += made_with;
    text += "// Units are millimetres and Z points up.\n";
    if (options.orbit_with_mouse)
    {
       text += "// Drag with the mouse to orbit the camera.\n";
    }
-   if (animated)
+   if (animated && (tab == Tab::Image))
    {
       if (follows_clock)
       {
@@ -270,7 +267,8 @@ std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, cons
                  ? std::string()
                  : "// The scene is animated: it plays with iTime" + std::string(scene.animation.loop ? " and loops" : "") + ".\n";
    }
-   text += "// Paste this into the Image tab of a new Shadertoy.\n";
+   text += (tab == Tab::Image) ? "// Paste this into the Image tab of a new Shadertoy.\n"
+                               : "// Paste this into the Buffer A tab of a new Shadertoy and set its iChannel0 to Buffer A.\n";
    for (const auto& error : generated.errors)
    {
       text += commentLines("Left out: " + error);
@@ -303,9 +301,13 @@ std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, cons
    }
    text += generated.code;
    text += "\n";
-   text += embeddedText("shaders/shading.glsl", ShaderForm::Shadertoy);
-   text += "\n";
+   return text + embeddedText("shaders/shading.glsl", ShaderForm::Shadertoy) + "\n";
+}
 
+/// \brief the constants shaders/shadertoycamera.glsl and the renderer read.
+std::string cameraText(const ShadertoyOptions& options, const ObjectBoundsMap* bounds)
+{
+   std::string text;
    auto ray_length = std::max(min_ray_length, ray_length_per_distance * options.camera_distance);
    if (bounds != nullptr)
    {
@@ -324,7 +326,30 @@ std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, cons
    text += "const int ANTIALIASING = " + std::to_string(std::clamp(options.antialiasing, 1, max_antialiasing)) + ";\n";
    const float zoom = 1.0f / std::tan(glm::radians(0.5f * std::clamp(options.view_degrees, min_view_degrees, max_view_degrees)));
    text += "const float LENS_ZOOM = " + floatText(zoom) + ";  // 2.0 is roughly a 53 degree vertical field of view\n";
-   std::string main_image = "\n" + embeddedText("shaders/shadertoyrays.glsl");
+   return text;
+}
+}  // namespace
+
+void lookThrough(ShadertoyOptions& options, const ShotCamera& camera)
+{
+   const glm::vec3 away = camera.eye - camera.target;
+   options.camera_target = camera.target;
+   options.camera_distance = std::max(glm::length(away), 1.0f);
+   options.camera_yaw_degrees = glm::degrees(std::atan2(away.x, -away.y));
+   options.camera_pitch_degrees = glm::degrees(std::asin(std::clamp(away.z / options.camera_distance, -1.0f, 1.0f)));
+   // the camera's angle spans the width of the picture, and Shadertoy shows 16 to 9
+   constexpr float height_per_width = 9.0f / 16.0f;
+   options.view_degrees = 2.0f * glm::degrees(std::atan(height_per_width * std::tan(glm::radians(0.5f * camera.horizontal_degrees))));
+   options.lens_radius_mm = camera.lens_radius_mm;
+   options.focus_mm = camera.focus_mm;
+}
+
+std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, const ShadertoyOptions& options, const ObjectBoundsMap* bounds)
+{
+   const auto animated = animation::moves(scene);
+   const auto follows_clock = geartrain::hasClock(scene);
+   auto text = sceneText(scene, library, options, bounds, Tab::Image) + cameraText(options, bounds);
+   std::string main_image = "\n" + embeddedText("shaders/shadertoycamera.glsl") + "\n" + embeddedText("shaders/shadertoyrays.glsl");
    if (animated)
    {
       // the same scene time the editor's timeline shows (animation::sceneTime)
@@ -342,4 +367,42 @@ std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, cons
    text += main_image;
    text = withLoopsKept(text);
    return (text.size() > longest_browser_shader) ? withoutLayout(text) : text;
+}
+
+std::filesystem::path imageTabPath(const std::filesystem::path& buffer_path)
+{
+   auto name = buffer_path.stem();
+   name += "_image";
+   name += buffer_path.extension();
+   return buffer_path.parent_path() / name;
+}
+
+std::optional<PathTracedShadertoy>
+exportPathTracedShadertoy(const Scene& scene, const NodeLibrary& library, const ShadertoyOptions& options, const ObjectBoundsMap* bounds)
+{
+   if (scene.picture.water.enabled)
+   {
+      return std::nullopt;
+   }
+   auto text = sceneText(scene, library, options, bounds, Tab::BufferA) + cameraText(options, bounds);
+   text += "const float LENS_RADIUS = " + floatText(options.lens_radius_mm) + ";\n";
+   text += "const float FOCUS = " + floatText((options.focus_mm > 0.0f) ? options.focus_mm : options.camera_distance) + ";\n\n";
+   text += embeddedText("shaders/shadertoypathsurface.glsl") + "\n";
+   text += embeddedText("shaders/pathtrace.glsl", ShaderForm::Shadertoy) + "\n";
+   text += embeddedText("shaders/shadertoycamera.glsl") + "\n";
+   auto main_image = embeddedText("shaders/shadertoypath.glsl");
+   const std::string place = "PLACE_SCENE";
+   main_image.replace(main_image.find(place), place.size(), animation::moves(scene) ? "animateScene(0.0);" : "");
+   text = withLoopsKept(text + main_image);
+
+   std::string image = made_with;
+   image += "// Paste this into the Image tab and set its iChannel0 to Buffer A, which holds the light found so far.\n\n";
+   image += "const float EXPOSURE = " + floatText(scene.picture.exposure) + ";\n";
+   image += "const float VIGNETTE = " + floatText(scene.picture.vignette) + ";\n\n";
+   const auto shading = embeddedText("shaders/shading.glsl", ShaderForm::Shadertoy);
+   const auto display = shading.find("vec3 toDisplay(vec3 linear)\n{");
+   const std::string function_end = "\n}\n";
+   image += shading.substr(display, shading.find(function_end, display) + function_end.size() - display) + "\n";
+   image += embeddedText("shaders/shadertoypathimage.glsl");
+   return PathTracedShadertoy{(text.size() > longest_browser_shader) ? withoutLayout(text) : text, image};
 }

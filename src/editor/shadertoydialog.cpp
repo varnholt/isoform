@@ -55,7 +55,10 @@ void ShadertoyDialog::useView()
 void ShadertoyDialog::regenerate(const EditorContext& context)
 {
    const auto* bounds = context.scene_bounds ? &context.scene_bounds->objectBounds() : nullptr;
-   _code = exportShadertoy(context.document.scene(), context.library, _options, bounds);
+   const auto& scene = context.document.scene();
+   const auto tabs = _path_traced ? exportPathTracedShadertoy(scene, context.library, _options, bounds) : std::nullopt;
+   _code = tabs ? tabs->buffer_a : exportShadertoy(scene, context.library, _options, bounds);
+   _image_code = tabs ? tabs->image : std::string();
    _code_revision = context.document.revision();
    _code_has_all_boxes = allBoxesMeasured(context);
 }
@@ -135,6 +138,15 @@ void ShadertoyDialog::draw(EditorContext& context, float top)
    changed = ImGui::Checkbox("##ground", &_options.ground_shadow) || changed;
    widgets::tooltip("A floor at Z = 0 that catches shadows");
 
+   ImGui::BeginDisabled(context.document.scene().picture.water.enabled);
+   widgets::rowLabel("Path traced");
+   changed = ImGui::Checkbox("##path_traced", &_path_traced) || changed;
+   widgets::tooltip(
+      "Follows light like high quality pictures: the picture gets cleaner while it runs. Needs two tabs, Buffer A and Image. Not for "
+      "scenes with water"
+   );
+   ImGui::EndDisabled();
+
    if (changed)
    {
       regenerate(context);
@@ -144,10 +156,27 @@ void ShadertoyDialog::draw(EditorContext& context, float top)
    ImGui::InputTextMultiline(
       "##code", _code.data(), _code.size() + 1, {-FLT_MIN, ImGui::GetTextLineHeight() * code_rows}, ImGuiInputTextFlags_ReadOnly
    );
-   if (ImGui::Button(ICON_FA_COPY "  Copy to clipboard"))
+   if (_image_code.empty())
    {
-      ImGui::SetClipboardText(_code.c_str());
-      _status = "Copied. Paste it into a new shader on shadertoy.com, replacing the Image tab.";
+      if (ImGui::Button(ICON_FA_COPY "  Copy to clipboard"))
+      {
+         ImGui::SetClipboardText(_code.c_str());
+         _status = "Copied. Paste it into a new shader on shadertoy.com, replacing the Image tab.";
+      }
+   }
+   else
+   {
+      if (ImGui::Button(ICON_FA_COPY "  Copy Buffer A"))
+      {
+         ImGui::SetClipboardText(_code.c_str());
+         _status = "Copied. Add a Buffer A tab on shadertoy.com, paste it there and set its iChannel0 to Buffer A.";
+      }
+      ImGui::SameLine();
+      if (ImGui::Button(ICON_FA_COPY "  Copy Image"))
+      {
+         ImGui::SetClipboardText(_image_code.c_str());
+         _status = "Copied. Paste it into the Image tab and set its iChannel0 to Buffer A.";
+      }
    }
    ImGui::SameLine();
    if (ImGui::Button(ICON_FA_FLOPPY_DISK "  Save .glsl..."))
@@ -156,7 +185,14 @@ void ShadertoyDialog::draw(EditorContext& context, float top)
       {
          std::ofstream file(*path, std::ios::binary);
          file << _code;
-         _status = file ? "Saved." : "Could not write the file.";
+         bool saved = static_cast<bool>(file);
+         if (!_image_code.empty())
+         {
+            std::ofstream image(imageTabPath(*path), std::ios::binary);
+            image << _image_code;
+            saved = saved && image;
+         }
+         _status = saved ? "Saved." : "Could not write the file.";
       }
    }
    ImGui::SameLine();

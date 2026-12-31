@@ -155,7 +155,8 @@ std::string writeShadertoy(
    const ShadertoyCamera& camera,
    const std::string& path,
    const ObjectBoundsMap* bounds,
-   const std::optional<Bounds>& scene_box
+   const std::optional<Bounds>& scene_box,
+   ShadertoyForm form
 )
 {
    const Bounds search = scene_box.value_or(surfaceSearchBox(scene));
@@ -172,8 +173,30 @@ std::string writeShadertoy(
    {
       lookThrough(options, *saved);
    }
+   std::string code;
+   if (form == ShadertoyForm::PathTraced)
+   {
+      const auto tabs = exportPathTracedShadertoy(scene, library, options, bounds);
+      if (!tabs)
+      {
+         return "a scene with water cannot be path traced on Shadertoy; leave out --path-trace";
+      }
+      const auto image_path = imageTabPath(path);
+      std::ofstream image(image_path, std::ios::binary);
+      image << tabs->image;
+      image.close();
+      if (!image)
+      {
+         return "could not write " + image_path.string();
+      }
+      code = tabs->buffer_a;
+   }
+   else
+   {
+      code = exportShadertoy(scene, library, options, bounds);
+   }
    std::ofstream file(path, std::ios::binary);
-   file << exportShadertoy(scene, library, options, bounds);
+   file << code;
    file.close();
    return file ? std::string() : ("could not write " + path);
 }

@@ -34,6 +34,7 @@ uniform float iTimeDelta;
 uniform int iFrame;
 uniform vec4 iMouse;
 uniform vec4 iDate;
+uniform sampler2D iChannel0;
 out vec4 shadertoy_color;
 """
 SHADERTOY_FOOTER = """
