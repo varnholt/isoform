@@ -95,7 +95,10 @@ void OutlinerPanel::draw(EditorContext& context)
       }
    }
 
-   ImGui::BeginChild("##rows", {0.0f, -surroundingsHeight()});
+   // always in sight below the rows, except in a short panel, where they scroll along to leave the objects room
+   constexpr float min_rows = 7.0f;
+   const bool pinned = ImGui::GetContentRegionAvail().y >= (surroundingsHeight() + min_rows * ImGui::GetFrameHeight());
+   ImGui::BeginChild("##rows", {0.0f, pinned ? -surroundingsHeight() : 0.0f});
    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {ImGui::GetStyle().ItemSpacing.x, 0});
    const auto& children = scene.root().children;
    for (std::size_t i = 0; i < children.size(); ++i)
@@ -111,7 +114,8 @@ void OutlinerPanel::draw(EditorContext& context)
    }
 
    // The free space below the rows takes drops to the end of the scene and clicks that clear the selection.
-   const ImVec2 rest = ImGui::GetContentRegionAvail();
+   ImVec2 rest = ImGui::GetContentRegionAvail();
+   rest.y -= pinned ? 0.0f : surroundingsHeight();
    ImGui::InvisibleButton("##below_rows", {std::max(rest.x, 1.0f), std::max(rest.y, ImGui::GetFrameHeight())});
    if (ImGui::IsItemClicked())
    {
@@ -126,8 +130,15 @@ void OutlinerPanel::draw(EditorContext& context)
       }
       ImGui::EndDragDropTarget();
    }
+   if (!pinned)
+   {
+      drawSurroundings(context);
+   }
    ImGui::EndChild();
-   drawSurroundings(context);
+   if (pinned)
+   {
+      drawSurroundings(context);
+   }
 
    if (_pending_move.has_value())
    {
