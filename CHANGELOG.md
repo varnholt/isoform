@@ -4,6 +4,8 @@
 
 ### Features
 
+- Exported Shadertoys with outlines start much faster on Windows: the outlines' numbers are read in rows of four. The
+  sand and rocks of the Australian beach need 74 instead of 263 seconds, and the picture is the same.
 - Path traced Shadertoys: the export can follow light as the high quality pictures do, with soft boxes, lens blur and
   exposure. The picture gets cleaner while it runs. It makes two tabs, Buffer A and Image. In the Shadertoy window,
   `isoform_cli shadertoy --path-trace` and the `export_shadertoy` agent tool; not for scenes with water.
