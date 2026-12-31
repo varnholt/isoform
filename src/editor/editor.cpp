@@ -111,6 +111,7 @@ Editor::Editor() : _context{_document, _library, _settings, _commands, _log}
    _document.reset(first_start ? makeDefaultScene(_library) : Scene(), {});
    _context.focus_point = [this]() { return _viewport.focusPoint(); };
    _context.extensions = &_extensions;
+   _context.pictures = &_pictures;
    _context.scene_bounds = &_scene_bounds;
    _context.sampler = &_sampler;
    registerModelingExtensions(_extensions);
@@ -195,7 +196,8 @@ bool Editor::shouldQuit() const
 bool Editor::isBusy() const
 {
    return _context.animation_playing || (!_maximized && _creator.isBusy()) || _retopology.busy() || _print_dialog.busy() ||
-          _stl_dialog.isBusy() || _viewport.isBuildingShader() || _viewport.isRefining() || !_scene_bounds.isComplete();
+          _stl_dialog.isBusy() || _viewport.isBuildingShader() || _pictures.isBusy() || _viewport.isRefining() ||
+          !_scene_bounds.isComplete();
 }
 
 void Editor::post(Command command)
@@ -238,6 +240,7 @@ void Editor::frame()
    {
       if (!settings.left_collapsed)
       {
+         _pictures.hold(_viewport.isBuildingShader());
          _create_panel.draw(_context);
          _library_panel.draw(_context);
          _materials_panel.draw(_context);

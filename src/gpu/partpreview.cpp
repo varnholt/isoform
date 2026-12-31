@@ -21,9 +21,11 @@ namespace
 constexpr float field_of_view_degrees = 24.0f;
 constexpr float steepest_view = 1.5f;  // radians: straight up or down has no sideways direction
 constexpr float margin = 1.04f;
-constexpr float cutaway_margin = 0.98f;  // closer: the block's near corner is in the middle of the picture
-constexpr float cutaway_wall = 0.35f;    // steel around a hole, as a share of its width
-constexpr float lean_degrees = 38.0f;    // a long part leans, so it fills the square picture
+constexpr float cutaway_margin = 0.98f;        // closer: the block's near corner is in the middle of the picture
+constexpr float cutaway_wall = 0.35f;          // steel around a hole, as a share of its width
+constexpr float profile_height_mm = 3.0f;      // a 2D profile is a thin plate
+constexpr float profile_tilt_degrees = 52.0f;  // that turns its outline to the camera
+constexpr float lean_degrees = 38.0f;          // a long part leans, so it fills the square picture
 const glm::vec3 view_direction{0.45f, -1.0f, 0.75f};
 const glm::vec3 cutaway_view_direction{0.8f, -0.8f, 0.75f};  // straight into the corner that is cut away
 
@@ -227,7 +229,20 @@ std::optional<unsigned int> PartPreview::poll(const NodeLibrary& library, const 
       }
       _scene = Scene();
       auto object = (part.kind == NodeKind::Pattern) ? reliefSample(_scene, part, library) : _scene.makeShape(part, *operation);
-      if (part.kind != NodeKind::Pattern)
+      if (const auto* extrude = library.find("extrude"); (part.kind == NodeKind::Profile) && (extrude != nullptr))
+      {
+         auto& plate = object.modifiers.emplace_back(NodeInstance::fromType(*extrude));
+         if (const int height = extrude->parameterIndex("height"); height >= 0)
+         {
+            plate.values[static_cast<std::size_t>(height)].x = profile_height_mm;
+         }
+      }
+      const bool plain = part.tags.empty() && part.dress.material.empty();
+      if (plain)
+      {
+         dressClay(object, library);
+      }
+      else if (part.kind != NodeKind::Pattern)
       {
          dressPart(object, library);
       }
@@ -272,7 +287,8 @@ std::optional<unsigned int> PartPreview::poll(const NodeLibrary& library, const 
       }
       else if (_step == Step::MeasureUpright)
       {
-         _lean = {0.0f, isLong(*box) ? lean_degrees : 0.0f, 0.0f};
+         const bool profile = part.kind == NodeKind::Profile;
+         _lean = {profile ? profile_tilt_degrees : 0.0f, (!profile && isLong(*box)) ? lean_degrees : 0.0f, 0.0f};
          transform.rotation_degrees = _lean;
          transform = Transform::fromMatrix(glm::mat4(viewTurn(view_direction)) * transform.toParent());
          measure(library, Step::MeasureInView);
@@ -350,6 +366,9 @@ unsigned int PartPreview::keep(const std::string& part_id, const std::vector<uns
       glTextureStorage2D(texture, 1, GL_RGBA8, pixels, pixels);
       glTextureParameteri(texture, GL_TEXTURE_MIN_FILTER, static_cast<GLint>(GL_LINEAR));
       glTextureParameteri(texture, GL_TEXTURE_MAG_FILTER, static_cast<GLint>(GL_LINEAR));
+      // a tile wider than the picture goes on with the background at its edge
+      glTextureParameteri(texture, GL_TEXTURE_WRAP_S, static_cast<GLint>(GL_CLAMP_TO_EDGE));
+      glTextureParameteri(texture, GL_TEXTURE_WRAP_T, static_cast<GLint>(GL_CLAMP_TO_EDGE));
    }
    glTextureSubImage2D(texture, 0, 0, 0, pixels, pixels, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
    return texture;
