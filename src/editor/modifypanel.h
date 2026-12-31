@@ -6,12 +6,11 @@
 #include "editor/editorcontext.h"
 #include "editor/materialspanel.h"
 
-/// \brief the selected object's settings, laid out like the 3ds Max Modify panel.
+/// \brief the Properties panel: the settings of whatever is selected.
 ///
-/// From top to bottom: name, operation (mode buttons, blend style, its values), the Add modifier list, the
-/// stack (last modifier on top, the base shape at the bottom), the values of the selected stack entry,
-/// then transform and material. Selecting the base entry shows the primitive's own values, so a shape
-/// stays editable however many modifiers sit on top of it.
+/// An object has up to three pages: Shape (how it combines, its sizes, where it stands), Modifiers (the stack, last one
+/// on top, and the values of the selected one) and Material. A light has one page. With no object selected it shows
+/// the sky, the water or the final picture when picked in the Scene list, and otherwise how to go on.
 class ModifyPanel
 {
 public:
@@ -26,12 +25,15 @@ private:
    void drawStackProblem(EditorContext& context, const SceneObject& object);
    void drawName(EditorContext& context, SceneObject& object);
    void drawLight(EditorContext& context, SceneObject& object);
-   /// \brief how path traced pictures of the scene are finished, shown while nothing is selected.
+   void drawPages(EditorContext& context, SceneObject& object);
+   void drawWithoutSelection(EditorContext& context);
+   void drawShapeValues(EditorContext& context, SceneObject& object);
+   /// \brief how path traced pictures of the scene are finished.
    void drawPictureSettings(EditorContext& context);
 
-   /// \brief the scene's sky, shown while nothing is selected.
+   /// \brief the scene's sky.
    void drawSky(EditorContext& context);
-   /// \brief the scene's water, shown while nothing is selected.
+   /// \brief the scene's water.
    void drawWater(EditorContext& context);
    void drawOperation(EditorContext& context, SceneObject& object);
    void drawModifierList(EditorContext& context, SceneObject& object);

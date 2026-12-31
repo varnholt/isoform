@@ -38,6 +38,7 @@ public:
       Scene& scene = document.scene();
       Animation& animation = scene.animation;
       bool show = followDocument(document);
+      _playing = _playing && context.animation_playing;  // closing the Timeline stops it
       show = advance(animation) || show;
 
       // The first row is about the whole animation, the second about the selected object's keys. Length and Loop

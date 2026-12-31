@@ -256,7 +256,7 @@ void draw(EditorContext& context, OrbitCamera& camera, const glm::vec2& origin, 
    {
       return;  // the viewport is maximized: no other panels are shown, only the lines stay
    }
-   // a tab beside Modify, so that nothing covers the picture
+   // a tab beside Properties, so that nothing covers the picture
    ImGui::SetNextWindowDockID(modify->DockId, ImGuiCond_FirstUseEver);
    if (ImGui::Begin(panel_names::camera_guides, &settings.show_camera_guides))
    {

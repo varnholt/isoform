@@ -123,6 +123,7 @@ private:
    std::pair<glm::vec3, glm::vec3> rayAt(const glm::vec2& mouse) const;
    void runTool(EditorContext& context, const ViewportToolExtension& tool, const glm::vec2& origin, const glm::vec2& size, bool hovered);
    glm::vec3 selectionCenter(const EditorContext& context) const;
+   bool _maximized = false;  //!< the viewport fills the window, as drawn last
    void drawOverlay(EditorContext& context, const glm::vec2& origin, const glm::vec2& size);
    glm::vec3 orbitPivot(const EditorContext& context) const;
    glm::ivec2 toPixels(const glm::vec2& point) const;

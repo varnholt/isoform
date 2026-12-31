@@ -95,12 +95,12 @@ file (`animation.camera`, `picture`):
 
     isoform_cli render examples/autobahn_tunnel.isoform --out film --size 1280 --path-trace 256 --film 384,24
 
-A draft with few passes is grainy; `--denoise on` (or Remove grain in the Modify panel while nothing is selected) cleans it,
+A draft with few passes is grainy; `--denoise on` (or Remove grain under Final picture, at the bottom of the Scene list) cleans it,
 so 16 to 64 passes are enough to judge a picture:
 
     isoform_cli render examples/wristwatch.isoform --out draft --size 640 --path-trace 32 --views front --denoise on
 
-**Sky and sun.** Outdoor scenes switch on a sky in the Modify panel while nothing is selected (or View > Sky and sun): sun
+**Sky and sun.** Outdoor scenes switch on a sky with Sky and sun, at the bottom of the Scene list (or Create > Sky and sun): sun
 direction and height, brightness, haze and clouds. It lights the live view and path traced pictures, where the sun also
 glints on water and metal. From the command line:
 
@@ -113,7 +113,7 @@ summer day with heaped clouds, and an evening:
     isoform_cli sky scene.isoform --sun 200,50 --clouds 0.2 --horizon-clouds 0.7 --sky-blue 0.4 --horizon-blue 0.5
     isoform_cli sky scene.isoform --sun 140,7 --clouds 0.4 --cloud-stretch 0.6 --horizon-clouds 1 --cloud-variation 2
 
-**Water.** Below the sky's settings (or View > Water), a scene can be filled with water up to a level. The ground shows
+**Water.** With Water, below the sky in the Scene list (or Create > Water), a scene can be filled with water up to a level. The ground shows
 through and sinks into the water's colour with depth, foam gathers where the water meets things, and whatever stands near
 the waterline is wet:
 
@@ -124,7 +124,7 @@ give deep water a colour of its own:
 
     isoform_cli water scene.isoform --wave-stretch 4,0 --breaker 1500,40,0.4 --deep-color "#0b4f78" --deep-depth 900
 
-**Composing a picture.** View > Camera guides draws golden ratio lines, golden spirals, thirds and a 1 m ruler or a hand
+**Composing a picture.** View > Display > Camera guides draws golden ratio lines, golden spirals, thirds and a 1 m ruler or a hand
 for scale over the view. Place selected object moves the camera, never the scene, so the object sits on a golden ratio
 crossing and the horizon on a line; Use this view stores the camera for path traced pictures. From the command line, the
 lines go onto a copy of the picture:
@@ -143,9 +143,14 @@ change. Open `examples/toy_plane.isoform` to follow the steps below.
 
 ## Workflow
 
-**Build from primitives.** Pick one in the Create panel; its size and transform are number fields in the Modify panel.
+**Find your way.** Add things in the Create panel, pick them in the Scene list, change them in the Properties panel: its
+pages are Shape, Modifiers and Material. The toolbar has what you need all the time; Find (Ctrl+F) runs everything else by
+name and shows where it lives. The Timeline opens with Animate. New here? Help > First steps guides you through a first
+model in seven small tasks.
 
-![A tyre selected, its parameters in the Modify panel](docs/images/toy_plane_primitives.png)
+**Build from primitives.** Pick one in the Create panel; its size and transform are number fields in the Properties panel.
+
+![A tyre selected, its parameters in the Properties panel](docs/images/toy_plane_primitives.png)
 
 **Stack modifiers.** A modifier changes a shape without destroying it: Stretch, Taper, Twist, Shell (hollow it out)
 and many more. They stack on top of each other, and each can be switched off, reordered or removed at any time.
@@ -168,7 +173,7 @@ ZBrush's ShadowBox. The car in `examples/shadowbox_car.isoform` is three silhoue
 
 ![A car built from three silhouettes](docs/images/shadowbox_car.png)
 
-**Turn any part into a skeleton.** Edit > Convert to skeleton fills a finished model with balls along every limb,
+**Turn any part into a skeleton.** Tools > Convert to skeleton fills a finished model with balls along every limb,
 so something built from boxes or sculpted by hand can still be posed. The original stays hidden in the scene.
 
 ![The bear converted back into a skeleton: 69 balls](docs/images/auto_skeleton_bear.png)
@@ -195,7 +200,7 @@ whole shape, and each layer above shows only where its mask allows: the plane's 
 limited to a band of height. A layer can also carry a picture, either projected through the shape or stuck on the
 surface like a sticker (a decal).
 
-![The hull's material layers in the Modify panel](docs/images/toy_plane_materials.png)
+![The hull's material layers in the Properties panel](docs/images/toy_plane_materials.png)
 
 ![Decals on a rally car: the number on both doors and the name on the roof](docs/images/decal_car.jpg)
 
@@ -235,9 +240,9 @@ built-in studio light.
 
 ![The same lights seen from above](docs/images/steam_deck_lights_top.png)
 
-![The lights around the handheld, with the rim spot selected in the Modify panel](docs/images/steam_deck_lights_editor.png)
+![The lights around the handheld, with the rim spot selected in the Properties panel](docs/images/steam_deck_lights_editor.png)
 
-**Sculpt.** Edit > Convert to sculpt turns a part into a sculpt object. The brushes, layers, masks and paint follow
+**Sculpt.** Tools > Convert to sculpt turns a part into a sculpt object. The brushes, layers, masks and paint follow
 ZBrush (Standard, Clay Buildup, Inflate, Smooth, Move, Flatten, Pinch, Dam Standard).
 
 ![Sculpting the stone: the brush palette, the brush circle on the surface](docs/images/sculpt_editor.png)
@@ -259,7 +264,7 @@ Transforms, shape and material values, lights and Skeleton poses can be keyed, a
 ![The exported Shadertoy at 0, 0.5 and 1 second](docs/images/animation_demo.png)
 
 **Gears and clockwork.** Select a gear and press Add gear beside it, or pick a driver under Gears and axles in the
-Modify panel: the teeth run in each other at the right distance and ratio. Anything can sit on a wheel's axle, such as a
+Properties panel: the teeth run in each other at the right distance and ratio. Anything can sit on a wheel's axle, such as a
 second gear, an arm or a clock hand. Turn once keys the first wheel, and the rest of the train follows, in films and in the
 Shadertoy export too. Change a tooth count and the train moves back into mesh. To move a running train, group it and move
 the group.
@@ -303,7 +308,9 @@ long as the loop it makes a belt or a strap. Key Travel in the timeline and a tr
 | Select / Move / Rotate / Scale | Q / W / E / R |
 | Nudge selection | Cursor keys (Shift x10, Ctrl x0.1), Page Up / Down for depth |
 | Views | P perspective, T top, F front, L left, B bottom |
-| Zoom to selection | Z |
+| Frame all / Frame selected | Z / Shift + Z |
+| Find any command, shape or material | Ctrl+F |
+| Measure / MatCap shading | M / Shift+M |
 | Select all / Select none | Ctrl+A / Esc (also in the Edit menu) |
 | Sculpt tool / brush size | C / [ and ] |
 | Undo / Redo | Ctrl+Z / Ctrl+Y |
@@ -324,6 +331,17 @@ Needs CMake 3.25+, a C++23 compiler and an OpenGL 4.5 GPU. Dependencies are down
 python tools/build.py            # configure and build into build/
 python tools/build.py --test     # also run the core tests
 ```
+
+The icons are Isoform scenes in `resources/icons`: open one, change it and draw all of them again with
+
+```
+python tools/build.py --target icons
+```
+
+The pictures land in `build/icons`, one folder per style and size, with an `overview_<style>.png` to look them over. The
+ones the editor has built in are renewed in `resources/icons/sheets`; build the editor again to see them. This runs on the
+CPU, so it needs no GPU, and it needs Python with Pillow. A scene has the groups `Light`, `Colour` and `Dark`, which take
+their colours from `resources/icons/styles.json`.
 
 On Linux the Open and Save dialogs need `zenity` or `kdialog`. Frame timing is described in
 [docs/profiling.md](docs/profiling.md).

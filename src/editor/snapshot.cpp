@@ -116,6 +116,8 @@ Snapshot::Snapshot()
          {"materials", panel_names::materials},
          {"scene", panel_names::scene},
          {"modify", panel_names::modify},
+         {"modifiers", panel_names::modify},
+         {"material", panel_names::modify},
       };
       const std::string text = panel;
       const std::size_t colon = text.find(':');
@@ -123,6 +125,9 @@ Snapshot::Snapshot()
       if (it != panels.end())
       {
          _panel = it->second;
+         _page = (it->first == "material")    ? PropertiesPage::Material
+                 : (it->first == "modifiers") ? PropertiesPage::Modifiers
+                                              : PropertiesPage::Shape;
          _panel_scroll = (colon == std::string::npos) ? 0.0f : std::clamp(std::strtof(text.c_str() + colon + 1, nullptr), 0.0f, 1.0f);
       }
    }
@@ -134,6 +139,10 @@ Snapshot::Snapshot()
    const std::map<std::string, Command> known{
       {"stl", Command::ExportStl},
       {"plates", Command::PrintLayout},
+      {"find", Command::ShowFinder},
+      {"about", Command::ShowAbout},
+      {"first_steps", Command::ShowFirstSteps},
+      {"timeline", Command::ToggleTimeline},
       {"shadertoy", Command::ExportShadertoy},
       {"shortcuts", Command::ShowShortcuts},
       {"top", Command::ViewTop},
@@ -149,8 +158,8 @@ Snapshot::Snapshot()
       {"matcap", Command::ToggleMatcap},
       {"cost", Command::ToggleCostView},
       {"guides", Command::ToggleCameraGuides},
-      {"sky", Command::ToggleSky},
-      {"water", Command::ToggleWater},
+      {"sky", Command::AddSky},
+      {"water", Command::AddWater},
       {"creator", Command::ShowCreator},
       {"checker", Command::ToggleSurfaceCheck},
       {"print_checks", Command::TogglePrintChecks},
@@ -210,6 +219,11 @@ const std::filesystem::path& Snapshot::scene() const
 int Snapshot::selection() const
 {
    return _selection;
+}
+
+PropertiesPage Snapshot::propertiesPage() const
+{
+   return _page;
 }
 
 void Snapshot::showPanel() const

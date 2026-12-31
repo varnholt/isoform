@@ -37,7 +37,7 @@ bool modeButton(BooleanMode mode, bool active, float width);
 /// \brief draws Add, Subtract and Intersect as one row of equal buttons. When the panel is too narrow for their
 /// names, each button takes the width of its name and the row wraps, so no name is ever cut off.
 /// \return the mode that was clicked, if any
-std::optional<BooleanMode> modeButtonRow(BooleanMode active);
+std::optional<BooleanMode> modeButtonRow(BooleanMode active, const char* guide_name = "");
 
 /// \brief keeps the next item on this line when its width fits, and starts a new line when it does not, so rows of
 /// controls wrap in a narrow panel or at a large interface size instead of running past the edge.
@@ -98,6 +98,10 @@ bool lengthValue(const char* id, float* millimetres, int components, DisplayUnit
 /// \brief draws a square toggle button with an icon, highlighted while active.
 /// \return true when clicked
 bool toolButton(const char* icon, bool active, const char* tooltip_text);
+
+/// \brief draws a toggle button with an icon and its name, highlighted while active; an empty name leaves the icon.
+/// \return true when clicked
+bool labelledToolButton(const char* icon, const char* name, bool active);
 
 /// \brief draws dimmed text on the rest of the line, ending in "..." when it does not fit; the full text is then shown
 /// in a tooltip. For status lines next to controls, which must not run past the panel edge.

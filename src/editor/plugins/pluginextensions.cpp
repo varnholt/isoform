@@ -225,7 +225,7 @@ void registerPluginExtensions(EditorExtensions& extensions)
    {
       PanelExtension extension;
       extension.title = std::string(ICON_FA_PLUG "  ") + panel.title + "###plugin_" + panel.title;
-      // next to the Plugins panel, where plugin things live; not a mostly empty tab beside Modify
+      // next to the Plugins panel, where plugin things live; not a mostly empty tab beside Properties
       extension.slot = DockSlot::Bottom;
       extension.draw = [&panel, ui](EditorContext& context)
       {

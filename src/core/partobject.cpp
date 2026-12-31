@@ -68,6 +68,27 @@ void dressPart(SceneObject& object, const NodeLibrary& library, const std::map<s
    set("metallic", glm::vec3(0.9f, 0.0f, 0.0f));
 }
 
+void dressClay(SceneObject& object, const NodeLibrary& library)
+{
+   const auto* look = library.find("basic");
+   if (look == nullptr)
+   {
+      return;
+   }
+   if (object.material.empty())
+   {
+      object.material.emplace_back();
+   }
+   auto& base = object.material.front();
+   base.setLook(*look, library);
+   if (const int index = look->parameterIndex("color"); index >= 0)
+   {
+      base.look.values[static_cast<std::size_t>(index)] = {0.27f, 0.115f, 0.06f};
+   }
+   setValue(base.look, *look, "roughness", 0.55f);
+   setValue(base.look, *look, "metallic", 0.0f);
+}
+
 bool applyRelief(SceneObject& object, const NodeType& pattern, const NodeLibrary& library)
 {
    const auto* displacement = library.find("pattern_displacement");

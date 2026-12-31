@@ -17,6 +17,13 @@ embed_font(${INTER_FONT_DIR}/Inter-Regular.ttf interRegularFont)
 embed_font(${INTER_FONT_DIR}/Inter-SemiBold.ttf interSemiBoldFont)
 embed_font(${CODE_FONT_DIR}/JetBrainsMono-Regular.ttf codeFontFile)
 embed_font(${ICON_FONT_DIR}/fa-solid-900.ttf iconSolidFont)
+# the icons made in Isoform, one picture per style; the target "icons" draws them again
+foreach(style Porcelain Melt Clay Pearl)
+    embed_font(${PROJECT_SOURCE_DIR}/resources/icons/sheets/${style}.png icons${style})
+endforeach()
+embed_font(${PROJECT_SOURCE_DIR}/resources/icons/sheets/icons.json iconsLayout)
+# the program's icon as a picture, for the About window
+embed_font(${PROJECT_SOURCE_DIR}/resources/isoform_icon.png appIconPicture)
 
 # The code editor is written for ImGui 1.92 and later. This makes a copy that works with the version
 # used here: it has no font scale of its own (sizes follow the font, 15 pixels at 100 %) and tells

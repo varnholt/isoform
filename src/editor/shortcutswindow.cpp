@@ -24,7 +24,7 @@ const Binding mouse_bindings[] = {
    {"Alt+middle drag", "Orbit around the selection or the middle of the model"},
    {"Middle drag or Shift+left drag", "Pan (or drag the round handle under the view cube)"},
    {"Two-finger scroll sideways, Shift+wheel", "Pan"},
-   {"Middle double-click", "Zoom extents: frame the whole model"},
+   {"Middle double-click", "Frame all: show the whole model"},
    {"Wheel", "Zoom toward the cursor"},
    {"Alt+right drag", "Zoom"},
    {"Right click", "Viewport menu"},

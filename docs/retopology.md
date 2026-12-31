@@ -6,7 +6,7 @@ editable. Prioritize silhouette, feature preservation and regular spacing over q
 
 ## Editor preview
 
-Select a shape or group and open **Export > Retopology**. Generate processes the
+Select a shape or group and open **Tools > Retopology**. Generate processes the
 primary selection in world space. A group includes its internal booleans. A
 selected child excludes its siblings. The original scene stays editable.
 

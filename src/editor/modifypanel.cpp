@@ -24,6 +24,7 @@
 #include "core/wear.h"
 #include "editor/drivesection.h"
 #include "editor/editorextensions.h"
+#include "editor/guidemarks.h"
 #include "editor/modifiericons.h"
 #include "editor/pointlisteditor.h"
 #include "editor/profileplane.h"
@@ -95,27 +96,24 @@ void ModifyPanel::draw(EditorContext& context)
    if (object == nullptr)
    {
       _object_id = -1;
-      ImGui::TextDisabled("Nothing selected.");
-      ImGui::TextWrapped("Select an object in the viewport or in the Scene list, or create one in the Create panel.");
-      drawSky(context);
-      drawWater(context);
-      drawPictureSettings(context);
+      drawWithoutSelection(context);
       ImGui::End();
       return;
    }
    if (object->id != _object_id)
    {
       context.surface_map_gizmo = -1;
-      // A newly selected object opens at its base, so a fresh primitive shows its own values right away.
       _object_id = object->id;
-      _stack_index = -1;
+      // the shape's own values have their page, so the Modifiers page opens at the modifier on top
+      _stack_index = static_cast<int>(object->modifiers.size()) - 1;
       _layer_index = 0;
       context.outline_point = -1;
    }
-   if (_stack_index >= static_cast<int>(object->modifiers.size()))
+   if (context.properties_page == PropertiesPage::Modifiers)
    {
-      _stack_index = static_cast<int>(object->modifiers.size()) - 1;
+      _stack_index = static_cast<int>(object->modifiers.size()) - 1;  // the one that was just added
    }
+   _stack_index = std::min(_stack_index, static_cast<int>(object->modifiers.size()) - 1);
    if (context.document.selection().size() > 1)
    {
       ImGui::TextDisabled("%d objects selected; showing the last one.", static_cast<int>(context.document.selection().size()));
@@ -124,30 +122,99 @@ void ModifyPanel::draw(EditorContext& context)
    drawName(context, *object);
    if (object->kind == SceneObject::Kind::Light)
    {
-      // A light has no operation, stack or material: its parameters and its placement are all there is.
+      // A light has no operation, modifiers or material: its parameters and its placement are all there is.
       drawLight(context, *object);
       drawTransform(context, *object);
       ImGui::End();
       return;
    }
-   drawOperation(context, *object);
    drawStackProblem(context, *object);
-   drawModifierList(context, *object);
-   drawStack(context, *object);
-   // The stack can change while it is drawn (delete, reorder), so the object is looked up again.
-   object = context.document.scene().find(_object_id);
-   if (object != nullptr)
-   {
-      drawStackEntryValues(context, *object);
-      drawTransform(context, *object);
-      drivesection::draw(context, *object);
-      object = context.document.scene().find(_object_id);  // a gear added beside it moves the objects in memory
-      if ((object->kind == SceneObject::Kind::Shape) || (object->kind == SceneObject::Kind::Volume))
-      {
-         drawMaterial(context, *object);
-      }
-   }
+   drawPages(context, *object);
    ImGui::End();
+}
+
+void ModifyPanel::drawPages(EditorContext& context, SceneObject& object)
+{
+   // filled like every other pressed choice, so the open page stands out
+   ImGui::PushStyleColor(ImGuiCol_TabSelected, theme::colors().accent);
+   ImGui::PushStyleColor(ImGuiCol_Tab, theme::colors().field_background);
+   const bool open = ImGui::BeginTabBar("##pages");
+   ImGui::PopStyleColor(2);
+   if (!open)
+   {
+      return;
+   }
+   const std::optional<PropertiesPage> asked = std::exchange(context.properties_page, std::nullopt);
+   const auto page = [&](PropertiesPage which, const char* label)
+   {
+      ImGui::PushStyleColor(ImGuiCol_TabSelected, theme::colors().accent);
+      ImGui::PushStyleColor(ImGuiCol_Tab, theme::colors().field_background);
+      const bool shown = ImGui::BeginTabItem(label, nullptr, (asked == which) ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None);
+      ImGui::PopStyleColor(2);
+      return shown;
+   };
+   if (page(PropertiesPage::Shape, (object.kind == SceneObject::Kind::Group) ? "Group###shape" : "Shape###shape"))
+   {
+      drawOperation(context, object);
+      const ImVec2 values_min = ImGui::GetCursorScreenPos();
+      const float values_width = ImGui::GetContentRegionAvail().x;
+      drawShapeValues(context, object);
+      guidemarks::area("values", values_min, {values_min.x + values_width, ImGui::GetItemRectMax().y});
+      drawTransform(context, object);
+      drivesection::draw(context, object);  // a gear added beside it moves the objects in memory
+      ImGui::EndTabItem();
+   }
+   // looked up again: the first page may have moved the objects in memory
+   SceneObject* current = context.document.scene().find(_object_id);
+   const std::size_t count = (current != nullptr) ? current->modifiers.size() : 0;
+   const std::string modifiers = (count > 0) ? ("Modifiers (" + std::to_string(count) + ")###modifiers") : "Modifiers###modifiers";
+   if ((current != nullptr) && page(PropertiesPage::Modifiers, modifiers.c_str()))
+   {
+      drawModifierList(context, *current);
+      drawStack(context, *current);
+      drawStackEntryValues(context, *current);
+      ImGui::EndTabItem();
+   }
+   const bool has_material =
+      (current != nullptr) && ((current->kind == SceneObject::Kind::Shape) || (current->kind == SceneObject::Kind::Volume));
+   if (has_material && page(PropertiesPage::Material, "Material###material"))
+   {
+      drawMaterial(context, *current);
+      ImGui::EndTabItem();
+   }
+   ImGui::EndTabBar();
+}
+
+void ModifyPanel::drawWithoutSelection(EditorContext& context)
+{
+   if (!context.surrounding)
+   {
+      ImGui::TextDisabled("Nothing selected.");
+      ImGui::Spacing();
+      ImGui::TextWrapped("Click an object in the viewport or in the Scene list to change it here.");
+      ImGui::Spacing();
+      ImGui::TextWrapped("To add one, pick a shape in the Create panel on the left.");
+      ImGui::Spacing();
+      ImGui::TextWrapped("Looking for something? Find (Ctrl+F) knows where everything is.");
+      ImGui::Spacing();
+      if (ImGui::Button(ICON_FA_GRADUATION_CAP "  Show me the first steps"))
+      {
+         context.commands.post(Command::ShowFirstSteps);
+      }
+      return;
+   }
+   switch (*context.surrounding)
+   {
+      case Surrounding::Sky:
+         drawSky(context);
+         break;
+      case Surrounding::Water:
+         drawWater(context);
+         break;
+      case Surrounding::Picture:
+         drawPictureSettings(context);
+         break;
+   }
 }
 
 void ModifyPanel::drawName(EditorContext& context, SceneObject& object)
@@ -319,7 +386,7 @@ void ModifyPanel::drawWater(EditorContext& context)
 
 void ModifyPanel::drawPictureSettings(EditorContext& context)
 {
-   widgets::sectionHeading("Path traced pictures");
+   widgets::sectionHeading("Final picture");
    widgets::rowLabel("Remove grain");
    if (ImGui::Checkbox("##denoise", &context.document.scene().picture.denoise))
    {
@@ -412,21 +479,22 @@ void ModifyPanel::drawLight(EditorContext& context, SceneObject& object)
 
 void ModifyPanel::drawOperation(EditorContext& context, SceneObject& object)
 {
-   widgets::sectionHeading("Operation");
+   widgets::sectionHeading("Combine");
    const bool is_base = scenecommands::isBase(context.document.scene(), object.id);
    const BooleanMode current = scenecommands::operationMode(object, context.library);
+   ImGui::BeginDisabled(is_base);
    if (const auto clicked = widgets::modeButtonRow(current); clicked && (*clicked != current))
    {
       scenecommands::setOperationMode(object, context.library, *clicked);
       context.document.touch();
    }
+   ImGui::EndDisabled();
    if (is_base)
    {
       ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().text_dim);
-      ImGui::TextWrapped(ICON_FA_CIRCLE_INFO
-                         "  This is the base of its group: the objects below it combine with it. "
-                         "Its own operation counts once something is above it.");
+      ImGui::TextWrapped(ICON_FA_CIRCLE_INFO "  The first shape here: the ones below it in the Scene list are added to it or cut from it.");
       ImGui::PopStyleColor();
+      return;
    }
 
    const NodeType* operation = context.library.find(object.operation.type_id);
@@ -456,7 +524,7 @@ void ModifyPanel::drawOperation(EditorContext& context, SceneObject& object)
 
 void ModifyPanel::drawModifierList(EditorContext& context, SceneObject& object)
 {
-   widgets::sectionHeading("Modifier stack");
+   ImGui::Spacing();
    ImGui::SetNextItemWidth(-FLT_MIN);
    if (ImGui::BeginCombo("##modifier_list", ICON_FA_PLUS "  Add modifier", ImGuiComboFlags_HeightLarge))
    {
@@ -542,7 +610,7 @@ void ModifyPanel::drawStack(EditorContext& context, SceneObject& object)
       if (ImGui::IsItemHovered())
       {
          context.hint =
-            is_base ? "The base shape: select it to change the primitive's values" : "Drag to reorder the modifier | light bulb: on/off";
+            is_base ? "The shape itself: a new modifier goes right above it" : "Drag to reorder the modifier | light bulb: on/off";
       }
 
       ImGui::SetCursorScreenPos(row_start);
@@ -570,7 +638,7 @@ void ModifyPanel::drawStack(EditorContext& context, SceneObject& object)
       else
       {
          NodeInstance& modifier = object.modifiers[static_cast<std::size_t>(index)];
-         ImGui::PushStyleColor(ImGuiCol_Text, modifier.enabled ? theme::colors().warning : theme::colors().text_faint);
+         ImGui::PushStyleColor(ImGuiCol_Text, modifier.enabled ? theme::colors().warning : theme::offIcon(theme::colors().text_faint));
          if (ImGui::Button(ICON_FA_LIGHTBULB, {row_height, row_height}))
          {
             modifier.enabled = !modifier.enabled;
@@ -580,7 +648,9 @@ void ModifyPanel::drawStack(EditorContext& context, SceneObject& object)
          widgets::tooltip(modifier.enabled ? "On: click to turn the modifier off" : "Off: click to turn the modifier on");
          ImGui::SameLine(0, 0);
          const NodeType* type = context.library.find(modifier.type_id);
-         modifiericons::drawIcon(modifiericons::glyphOf(type), modifier.enabled ? theme::colors().text_dim : theme::colors().text_faint);
+         modifiericons::drawIcon(
+            modifiericons::glyphOf(type), modifier.enabled ? theme::colors().text_dim : theme::offIcon(theme::colors().text_faint)
+         );
          ImGui::SameLine(0, 0);
          ImGui::AlignTextToFramePadding();
          ImGui::PushStyleColor(ImGuiCol_Text, modifier.enabled ? theme::colors().text : theme::colors().text_faint);
@@ -654,6 +724,17 @@ void ModifyPanel::drawStackEntryValues(EditorContext& context, SceneObject& obje
       ImGui::PopID();
       return;
    }
+   ImGui::Spacing();
+   ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().text_dim);
+   ImGui::TextWrapped(
+      object.modifiers.empty() ? "Modifiers bend, twist, repeat or hollow the shape. They can be changed or removed at any time."
+                               : "The shape itself. Its sizes are on the Shape page."
+   );
+   ImGui::PopStyleColor();
+}
+
+void ModifyPanel::drawShapeValues(EditorContext& context, SceneObject& object)
+{
    if (object.kind == SceneObject::Kind::Group)
    {
       shadowboxediting::drawGroupSection(context, object);
@@ -976,7 +1057,7 @@ void ModifyPanel::drawLineInside(EditorContext& context, SceneObject& object)
 
 void ModifyPanel::drawMaterial(EditorContext& context, SceneObject& object)
 {
-   widgets::sectionHeading("Material");
+   ImGui::Spacing();
    std::vector<MaterialLayer>& layers = object.material;
    const auto materials = context.library.offered(NodeKind::Material);
    if (_layer_index >= static_cast<int>(layers.size()))

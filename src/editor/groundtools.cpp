@@ -176,7 +176,7 @@ public:
       ImGui::EndDisabled();
       widgets::tooltip(
          "Puts the copies into a new group, in patches of neighbours. They are ordinary objects: move, change or delete any of them. "
-         "A field is one object; its settings are in the Modify panel."
+         "A field is one object; its settings are in the Properties panel."
       );
    }
 
@@ -341,12 +341,11 @@ void dropSelection(EditorContext& context)
 void addGroundTools(EditorExtensions& extensions)
 {
    MenuItemExtension drop;
-   drop.menu_path = "Edit/Drop to ground";
+   drop.menu_path = "Tools/Drop to ground";
    drop.icon = ICON_FA_WEIGHT_HANGING;
    drop.tooltip =
       "Lets the selected objects fall until they touch what lies below them, uneven ground included; without anything below, the "
-      "floor at height 0 holds them. The Modify panel sets how deep they sink in.";
-   drop.show_in_toolbar = true;
+      "floor at height 0 holds them. The Properties panel sets how deep they sink in.";
    drop.run = [](EditorContext& context) { dropSelection(context); };
    drop.is_enabled = [](const EditorContext& context) { return canDrop(context); };
    extensions.addMenuItem(std::move(drop));

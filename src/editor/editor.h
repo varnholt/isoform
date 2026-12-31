@@ -6,18 +6,22 @@
 #include <string>
 
 #include "core/nodelibrary.h"
+#include "editor/aboutwindow.h"
 #include "editor/commands.h"
 #include "editor/createpanel.h"
 #include "editor/creatorpanel.h"
 #include "editor/document.h"
 #include "editor/editorcontext.h"
 #include "editor/editorextensions.h"
+#include "editor/finder.h"
+#include "editor/firststepsguide.h"
 #include "editor/librarypanel.h"
 #include "editor/logwindow.h"
 #include "editor/mainmenu.h"
 #include "editor/materialspanel.h"
 #include "editor/modifypanel.h"
 #include "editor/outlinerpanel.h"
+#include "editor/partpictures.h"
 #include "editor/printdialog.h"
 #include "editor/retopologypanel.h"
 #include "editor/settings.h"
@@ -66,6 +70,9 @@ public:
    /// \brief selects one object, or nothing with -1.
    void select(int id);
 
+   /// \brief turns the Properties panel to a page.
+   void showPropertiesPage(PropertiesPage page);
+
    /// \brief opens a scene file and frames it; problems go to the log.
    void openScene(const std::filesystem::path& path);
 
@@ -92,6 +99,7 @@ private:
    {
       None,
       NewScene,
+      FirstSteps,
       OpenScene,
       OpenRecent,
       Quit,
@@ -110,10 +118,13 @@ private:
    void drawUnsavedCreatorPrompt();
    void saveAppearanceIfChanged();
    void handleToolShortcuts();
+   /// \brief brings the first panel of the bottom strip, the Timeline, to the front.
+   void focusTimeline();
    void buildDefaultLayout(unsigned int dockspace_id);
    void drawUnsavedChangesPrompt();
    void handleShortcuts();
    void run(Command command);
+   void showSurrounding(Surrounding surrounding);
    void runOrAskToSave(PendingAction action);
    void runPending();
    void newScene();
@@ -141,6 +152,7 @@ private:
    MainMenu _menu;
    Toolbar _toolbar;
    StatusBar _status_bar;
+   PartPictures _pictures;
    CreatePanel _create_panel;
    LibraryPanel _library_panel;
    MaterialsPanel _materials_panel;
@@ -154,6 +166,9 @@ private:
    RetopologyPanel _retopology;
    PrintDialog _print_dialog;
    ShortcutsWindow _shortcuts;
+   AboutWindow _about;
+   FirstStepsGuide _first_steps;
+   Finder _finder;
    VolumeSampler _sampler;
 
    GLFWwindow* _window = nullptr;

@@ -13,6 +13,7 @@
 #include <imgui_internal.h>
 #include <imgui_stdlib.h>
 
+#include "editor/guidemarks.h"
 #include "editor/theme.h"
 
 namespace widgets
@@ -339,7 +340,7 @@ bool modeButton(BooleanMode mode, bool active, float width)
    return clicked;
 }
 
-std::optional<BooleanMode> modeButtonRow(BooleanMode active)
+std::optional<BooleanMode> modeButtonRow(BooleanMode active, const char* guide_name)
 {
    constexpr std::array modes{BooleanMode::Union, BooleanMode::Subtract, BooleanMode::Intersect};
    const ImGuiStyle& style = ImGui::GetStyle();
@@ -364,6 +365,10 @@ std::optional<BooleanMode> modeButtonRow(BooleanMode active)
       if (modeButton(mode, mode == active, equal_widths_fit ? equal_width : 0.0f))
       {
          clicked = mode;
+      }
+      if (mode == BooleanMode::Subtract)
+      {
+         guidemarks::item(guide_name);
       }
    }
    return clicked;
@@ -603,7 +608,9 @@ bool parameter(const ParameterSpec& spec, glm::vec3& value, DisplayUnit unit)
    return changed;
 }
 
-bool toolButton(const char* icon, bool active, const char* tooltip_text)
+namespace
+{
+bool toggleButton(const char* label, bool active, const ImVec2& size)
 {
    if (active)
    {
@@ -611,14 +618,32 @@ bool toolButton(const char* icon, bool active, const char* tooltip_text)
       ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::colors().accent_hovered);
       ImGui::PushStyleColor(ImGuiCol_ButtonActive, theme::colors().accent_active);
    }
-   const float size = ImGui::GetFrameHeight();
-   const bool clicked = ImGui::Button(icon, {size, size});
+   const bool clicked = ImGui::Button(label, size);
    if (active)
    {
       ImGui::PopStyleColor(3);
    }
+   return clicked;
+}
+}  // namespace
+
+bool toolButton(const char* icon, bool active, const char* tooltip_text)
+{
+   const float size = ImGui::GetFrameHeight();
+   const bool clicked = toggleButton(icon, active, {size, size});
    tooltip(tooltip_text);
    return clicked;
+}
+
+bool labelledToolButton(const char* icon, const char* name, bool active)
+{
+   if (name[0] == 0)
+   {
+      const float size = ImGui::GetFrameHeight();
+      return toggleButton(icon, active, {size, size});
+   }
+   const std::string label = std::string(icon) + " " + name;
+   return toggleButton(label.c_str(), active, {0, ImGui::GetFrameHeight()});
 }
 
 void fittedText(const std::string& text)

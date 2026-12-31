@@ -4,7 +4,7 @@
 #include "core/scene.h"
 #include "editor/editorcontext.h"
 
-/// \brief the Modify panel's controls for a ShadowBox (core/shadowbox.h) and its silhouettes.
+/// \brief the Properties panel's controls for a ShadowBox (core/shadowbox.h) and its silhouettes.
 namespace shadowboxediting
 {
 /// \brief for a selected ShadowBox group: one button per silhouette that selects it and starts Edit points, and

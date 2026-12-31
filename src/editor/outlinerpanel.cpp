@@ -95,8 +95,12 @@ void OutlinerPanel::draw(EditorContext& context)
       }
    }
 
-   ImGui::BeginChild("##rows");
+   // always in sight below the rows, except in a short panel, where they scroll along to leave the objects room
+   constexpr float min_rows = 7.0f;
+   const bool pinned = ImGui::GetContentRegionAvail().y >= (surroundingsHeight() + min_rows * ImGui::GetFrameHeight());
+   ImGui::BeginChild("##rows", {0.0f, pinned ? -surroundingsHeight() : 0.0f});
    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {ImGui::GetStyle().ItemSpacing.x, 0});
+   followSelection(context);
    const auto& children = scene.root().children;
    for (std::size_t i = 0; i < children.size(); ++i)
    {
@@ -111,11 +115,13 @@ void OutlinerPanel::draw(EditorContext& context)
    }
 
    // The free space below the rows takes drops to the end of the scene and clicks that clear the selection.
-   const ImVec2 rest = ImGui::GetContentRegionAvail();
+   ImVec2 rest = ImGui::GetContentRegionAvail();
+   rest.y -= pinned ? 0.0f : surroundingsHeight();
    ImGui::InvisibleButton("##below_rows", {std::max(rest.x, 1.0f), std::max(rest.y, ImGui::GetFrameHeight())});
    if (ImGui::IsItemClicked())
    {
       context.document.select(-1);
+      context.surrounding.reset();
    }
    if (ImGui::BeginDragDropTarget())
    {
@@ -125,7 +131,15 @@ void OutlinerPanel::draw(EditorContext& context)
       }
       ImGui::EndDragDropTarget();
    }
+   if (!pinned)
+   {
+      drawSurroundings(context);
+   }
    ImGui::EndChild();
+   if (pinned)
+   {
+      drawSurroundings(context);
+   }
 
    if (_pending_move.has_value())
    {
@@ -133,6 +147,93 @@ void OutlinerPanel::draw(EditorContext& context)
       _pending_move.reset();
    }
    ImGui::End();
+}
+
+void OutlinerPanel::followSelection(EditorContext& context)
+{
+   const int primary = context.document.primary();
+   if (primary == _followed_id)
+   {
+      return;
+   }
+   _followed_id = primary;
+   _scroll_to_id = primary;
+   Scene& scene = context.document.scene();
+   for (const SceneObject* group = scene.parentOf(primary); (group != nullptr) && (group->id != scene.root().id);
+        group = scene.parentOf(group->id))
+   {
+      _collapsed.erase(group->id);
+   }
+}
+
+float OutlinerPanel::surroundingsHeight()
+{
+   constexpr float rows = 3.0f;
+   return rows * ImGui::GetFrameHeight() + ImGui::GetTextLineHeight() + 5.0f * ImGui::GetStyle().ItemSpacing.y;
+}
+
+void OutlinerPanel::drawSurroundings(EditorContext& context)
+{
+   struct Row
+   {
+      Surrounding what;
+      const char* icon;
+      const char* name;
+      bool* shown;  //!< its switch in the scene; the final picture has none
+      const char* tip;
+   };
+   PictureLook& picture = context.document.scene().picture;
+   const Row rows[] = {
+      {Surrounding::Sky,
+       ICON_FA_CLOUD_SUN,
+       "Sky and sun",
+       &picture.sky.enabled,
+       "Lights the whole scene from outside, in place of the studio"},
+      {Surrounding::Water, ICON_FA_WATER, "Water", &picture.water.enabled, "Fills the scene with water up to a level"},
+      {Surrounding::Picture, ICON_FA_CAMERA, "Final picture", nullptr, "How finished, path traced pictures are cleaned up"},
+   };
+   ImGui::SeparatorText("Surroundings");
+   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {ImGui::GetStyle().ItemSpacing.x, 0});
+   const float height = ImGui::GetFrameHeight();
+   for (const Row& row : rows)
+   {
+      ImGui::PushID(row.name);
+      const ImVec2 start = ImGui::GetCursorScreenPos();
+      const bool picked = (context.document.primary() == -1) && (context.surrounding == row.what);
+      if (ImGui::Selectable("##surrounding", picked, ImGuiSelectableFlags_AllowOverlap, {0, height}))
+      {
+         context.document.select(-1);
+         context.surrounding = row.what;
+      }
+      widgets::tooltip(row.tip);
+      ImGui::SetCursorScreenPos({start.x + height, start.y});
+      const bool shown = (row.shown == nullptr) || *row.shown;
+      if (row.shown == nullptr)
+      {
+         ImGui::Dummy({height, height});
+      }
+      else
+      {
+         ImGui::PushStyleColor(ImGuiCol_Button, {0, 0, 0, 0});
+         ImGui::PushStyleColor(ImGuiCol_Text, shown ? theme::colors().text_dim : theme::colors().text_faint);
+         if (ImGui::Button(shown ? ICON_FA_EYE : ICON_FA_EYE_SLASH, {height, height}))
+         {
+            *row.shown = !shown;
+            context.document.touch();
+            context.document.select(-1);
+            context.surrounding = row.what;
+         }
+         ImGui::PopStyleColor(2);
+         widgets::tooltip(shown ? "On: click to take it out of the scene" : "Off: click to add it to the scene");
+      }
+      ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
+      ImGui::AlignTextToFramePadding();
+      ImGui::TextColored(shown ? theme::colors().text : theme::colors().text_faint, "%s  %s", row.icon, row.name);
+      ImGui::SetCursorScreenPos({start.x, start.y + height});
+      ImGui::Dummy({0, 0});
+      ImGui::PopID();
+   }
+   ImGui::PopStyleVar();
 }
 
 void OutlinerPanel::drawHeader(EditorContext& context)
@@ -191,6 +292,14 @@ void OutlinerPanel::drawObject(EditorContext& context, const SceneObject& object
    );
    ImGui::Selectable("##row", selected, ImGuiSelectableFlags_AllowOverlap | ImGuiSelectableFlags_AllowDoubleClick, {0, row_height});
    ImGui::PopStyleColor();
+   if (object.id == _scroll_to_id)
+   {
+      _scroll_to_id = -1;
+      if (!ImGui::IsItemVisible())
+      {
+         ImGui::SetScrollHereY(0.5f);
+      }
+   }
    if (ImGui::IsItemClicked(ImGuiMouseButton_Left))
    {
       if (ImGui::GetIO().KeyCtrl)

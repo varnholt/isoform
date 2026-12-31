@@ -25,10 +25,10 @@ class VolumeSampler;
 namespace panel_names
 {
 constexpr const char* create = ICON_FA_SHAPES "  Create###create";
-constexpr const char* library = ICON_FA_GEARS "  Library###library";
+constexpr const char* library = ICON_FA_GEARS "  Parts###library";
 constexpr const char* materials = ICON_FA_PALETTE "  Materials###materials";
 constexpr const char* scene = ICON_FA_LIST "  Scene###scene";
-constexpr const char* modify = ICON_FA_SLIDERS "  Modify###modify";
+constexpr const char* modify = ICON_FA_SLIDERS "  Properties###modify";
 constexpr const char* camera_guides = ICON_FA_CAMERA "  Camera guides###camera_guides";
 constexpr const char* viewport = ICON_FA_CUBE "  Viewport###viewport";
 constexpr const char* creator = ICON_FA_WAND_MAGIC_SPARKLES "  Creator###creator";
@@ -43,6 +43,24 @@ enum class Tool
    Scale,
 };
 
+/// \brief what surrounds the objects of a scene: rows of the Scene list whose settings the Properties panel shows.
+enum class Surrounding
+{
+   Sky,
+   Water,
+   Picture,
+};
+
+/// \brief the pages of the Properties panel.
+enum class PropertiesPage
+{
+   Shape,
+   Modifiers,
+   Material,
+};
+
+class PartPictures;
+
 /// \brief what every panel works with; owned by the editor.
 struct EditorContext
 {
@@ -55,14 +73,17 @@ struct EditorContext
    std::string hint;  //!< status bar text for what is under the mouse, cleared every frame
    std::function<glm::vec3()> focus_point;
    EditorExtensions* extensions = nullptr;  //!< what modules and plugins add: panels, menu items, viewport tools
+   PartPictures* pictures = nullptr;        //!< shaded pictures of shapes and parts for their tiles
    std::string active_tool;                 //!< id of the viewport tool that owns the left mouse button, empty for none
    std::string create_type_id;              //!< primitive or profile the drag-creation tool places
    BooleanMode create_mode = BooleanMode::Union;
    std::map<std::string, float> create_values;  //!< parameter values the next created part gets, e.g. the size searched for
    bool show_retopology = false;
    bool show_creator = false;
-   bool focus_creator = false;               //!< opens the Creator and brings it to the front
-   std::optional<NodeKind> creator_request;  //!< opens the Creator for a shape (Primitive) or a material
+   bool focus_creator = false;                     //!< opens the Creator and brings it to the front
+   std::optional<NodeKind> creator_request;        //!< opens the Creator for a shape (Primitive) or a material
+   std::optional<Surrounding> surrounding;         //!< picked in the Scene list; only while no object is selected
+   std::optional<PropertiesPage> properties_page;  //!< asks the Properties panel to turn to this page
    WireOverlay wire;
    bool show_references = false;
    profileplane::Plane profile_plane = profileplane::Plane::XY;  //!< the plane new 2D profiles are drawn on

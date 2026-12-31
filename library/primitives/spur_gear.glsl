@@ -13,7 +13,7 @@
 // @param hub float scalar 0.26 min=0 max=0.9 label="Hub size"
 // @param spoke_width float scalar 0.11 min=0.01 max=0.5 label="Spoke width"
 // @param bevel float length 0 min=0 label="Bevel"
-// Gears of the same module run in each other: turn one with Turned by in the Modify panel. Backlash is the play between
+// Gears of the same module run in each other: turn one with Turned by in the Properties panel. Backlash is the play between
 // the teeth of two such gears; 0 for pictures, 0.1 to 0.2 mm for printed gears.
 // Spokes cuts windows between the rim and the hub, 0 leaves the disc whole. Rim, hub and spokes are shares of the radius at
 // the foot of the teeth, so they suit any tooth count. Bevel cuts all edges of both faces at 45 degrees.

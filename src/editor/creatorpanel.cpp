@@ -478,7 +478,7 @@ void CreatorPanel::drawParameters(EditorContext& context)
       else if (isListType(spec.type))
       {
          ImGui::TextDisabled("Drawn in the viewport");
-         widgets::tooltip("Its points are changed on the shape itself, in the Modify panel.");
+         widgets::tooltip("Its points are changed on the shape itself, in the Properties panel.");
       }
       else if (spec.type == ParameterType::Bool)
       {
@@ -815,7 +815,7 @@ std::optional<NodeType> CreatorPanel::save(EditorContext& context, bool as_copy)
    _settled = node;
    _settled_text = _text;
    _seen_text = _text;
-   const char* place = (node.kind == NodeKind::Material) ? "Materials" : (node.tags.empty() ? "Create" : "Library");
+   const char* place = (node.kind == NodeKind::Material) ? "Materials" : (node.tags.empty() ? "Create" : "Parts");
    setStatus("Saved. You find it in the " + std::string(place) + " panel.", false);
    context.log.add(LogWindow::Level::Info, "Saved " + node.name + " to " + node.origin);
    return node;

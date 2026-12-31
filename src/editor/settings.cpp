@@ -86,6 +86,7 @@ Appearance appearanceFromJson(const nlohmann::json& json)
    appearance.theme = themeModeFromName(json.value("theme", std::string())).value_or(appearance.theme);
    appearance.interface_scale = nearestInterfaceScale(json.value("interface_scale", appearance.interface_scale));
    appearance.accent = accentColorFromName(json.value("accent_color", std::string())).value_or(appearance.accent);
+   appearance.icons = iconStyleFromName(json.value("icon_style", std::string())).value_or(appearance.icons);
    return appearance;
 }
 }  // namespace
@@ -125,6 +126,7 @@ void Settings::load(const std::filesystem::path& path)
    }
    left_collapsed = json.value("left_collapsed", left_collapsed);
    right_collapsed = json.value("right_collapsed", right_collapsed);
+   show_timeline = json.value("show_timeline", show_timeline);
    show_grid = json.value("show_grid", show_grid);
    show_camera_guides = json.value("show_camera_guides", show_camera_guides);
    camera_guides = cameraguides::linesFromText(json.value("camera_guide_lines", std::string("golden"))).value_or(camera_guides);
@@ -186,6 +188,7 @@ void Settings::save(const std::filesystem::path& path) const
    json["view_count"] = view_count;
    json["left_collapsed"] = left_collapsed;
    json["right_collapsed"] = right_collapsed;
+   json["show_timeline"] = show_timeline;
    json["show_grid"] = show_grid;
    json["show_camera_guides"] = show_camera_guides;
    json["camera_guide_lines"] = cameraguides::linesToText(camera_guides);
@@ -208,6 +211,7 @@ void Settings::save(const std::filesystem::path& path) const
    json["theme"] = themeModeName(appearance.theme);
    json["interface_scale"] = appearance.interface_scale;
    json["accent_color"] = accentColorName(appearance.accent);
+   json["icon_style"] = iconStyleName(appearance.icons);
    json["window_width"] = window_width;
    json["window_height"] = window_height;
    json["window_maximized"] = window_maximized;

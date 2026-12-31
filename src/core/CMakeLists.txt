@@ -115,10 +115,16 @@ add_library(
     metricsizes.h
     partbuilder.cpp
     partbuilder.h
+    cutterfit.cpp
+    cutterfit.h
+    firststeps.cpp
+    firststeps.h
     partobject.cpp
     partobject.h
     partsearch.cpp
     partsearch.h
+    textmatch.cpp
+    textmatch.h
     extrudemesh.h
     primitivemesh.cpp
     primitivemesh.h

@@ -10,6 +10,7 @@
 #include "editor/createpanel.h"
 #include "editor/editoricons.h"
 #include "editor/modelingtools.h"
+#include "editor/partpictures.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
 
@@ -19,7 +20,6 @@ constexpr const char* favourites_list = "Favourites";
 constexpr const char* recent_list = "Recent";
 constexpr float hover_outline_alpha = 0.6f;
 constexpr float size_slider_width = 72.0f;
-constexpr int pictures_per_frame = 8;  // read from disk; drawing one takes several frames
 
 std::string tooltipFor(const partsearch::Match& match)
 {
@@ -32,12 +32,12 @@ std::string tooltipFor(const partsearch::Match& match)
    {
       return text +
              "\n\nClick: put it on the selected object as relief; without one it comes on a new sample"
-             "\nDrag onto an object: put it there\nChange its size and depth in the Modify panel";
+             "\nDrag onto an object: put it there\nChange its size and depth in the Properties panel";
    }
    text += match.part->cutter ? "\n\nCuts the selected object and what is above it in the Scene list"
                                 "\nClick: cut at the focus point (view centre)\nDrag onto an object: cut there"
                               : "\n\nClick: create it at the focus point (view centre)\nDrag into the viewport: drop it there";
-   text += "\nChange its size and length in the Modify panel";
+   text += "\nChange its size and length in the Properties panel";
    return text;
 }
 }  // namespace
@@ -80,46 +80,6 @@ std::vector<partsearch::Match> LibraryPanel::shownParts(const EditorContext& con
       );
    }
    return found;
-}
-
-void LibraryPanel::preparePictures(EditorContext& context, const std::vector<partsearch::Match>& shown)
-{
-   if (!_initialized)
-   {
-      _initialized = true;
-      std::string error;
-      if (!_preview.initialize(PartPreview::userFolder(), error))
-      {
-         context.log.add(LogWindow::Level::Error, "Part pictures: " + error);
-      }
-   }
-   if (_library_revision != context.library.revision())
-   {
-      // read again from disk, except for the parts that changed
-      _library_revision = context.library.revision();
-      _preview.clear();
-      _failed.clear();
-   }
-   int read = 0;
-   for (const auto& match : shown)
-   {
-      const auto& part = *match.part;
-      if ((_preview.texture(part.id) != 0) || _failed.contains(part.id))
-      {
-         continue;
-      }
-      const int drawn = _preview.drawnCount();
-      const auto texture = _preview.poll(context.library, part);
-      if (texture == 0u)
-      {
-         _failed.insert(part.id);
-         context.log.add(LogWindow::Level::Error, "Part picture: " + part.name + " did not render");
-      }
-      if (!texture || (_preview.drawnCount() != drawn) || (++read == pictures_per_frame))
-      {
-         return;
-      }
-   }
 }
 
 void LibraryPanel::drawTile(EditorContext& context, const partsearch::Match& match, float width)
@@ -168,7 +128,7 @@ void LibraryPanel::drawTile(EditorContext& context, const partsearch::Match& mat
    ImDrawList* draw = ImGui::GetWindowDrawList();
    const float rounding = theme::px(widgets::tile_rounding);
    draw->AddRectFilled(min, max, theme::color(hovered ? theme::colors().field_hovered : theme::colors().raised_background), rounding);
-   if (const auto texture = _preview.texture(part.id); texture != 0)
+   if (const auto texture = context.pictures->texture(part.id); texture != 0)
    {
       draw->AddImageRounded(static_cast<ImTextureID>(texture), min, {max.x, min.y + width}, {0, 1}, {1, 0}, IM_COL32_WHITE, rounding);
    }
@@ -200,7 +160,7 @@ void LibraryPanel::drawTile(EditorContext& context, const partsearch::Match& mat
    const bool is_favourite = favourite != settings.favourite_parts.end();
    ImGui::SetCursorScreenPos({max.x - ImGui::GetFrameHeight(), min.y});
    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
-   ImGui::PushStyleColor(ImGuiCol_Text, is_favourite ? theme::colors().warning : theme::colors().text_dim);
+   ImGui::PushStyleColor(ImGuiCol_Text, is_favourite ? theme::colors().warning : theme::offIcon(theme::colors().text_dim));
    if (ImGui::Button(ICON_FA_STAR, {ImGui::GetFrameHeight(), ImGui::GetFrameHeight()}))
    {
       if (is_favourite)
@@ -247,7 +207,12 @@ void LibraryPanel::draw(EditorContext& context)
    }
 
    const auto shown = shownParts(context);
-   preparePictures(context, shown);
+   std::vector<const NodeType*> parts;
+   for (const auto& match : shown)
+   {
+      parts.push_back(match.part);
+   }
+   context.pictures->prepare(context.library, context.log, parts);
    if (shown.empty())
    {
       const char* message = !_search.empty()            ? "No part fits. Try fewer words or another group."
