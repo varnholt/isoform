@@ -69,10 +69,12 @@ def snapshot(editor, folder, name, scene, select=None, commands=None, tool=None,
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--build-dir", default=str(repo / "build"))
+    parser.add_argument("--editor", help="the editor program, when it is not the one in the build folder")
+    parser.add_argument("--editor-only", action="store_true", help="only the editor screenshots, not the renders")
     parser.add_argument("--out", default=str(repo / "docs/images"))
     args = parser.parse_args()
     build = Path(args.build_dir)
-    editor = build / "src/editor/isoform.exe"
+    editor = Path(args.editor) if args.editor else build / "src/editor/isoform.exe"
     cli = build / "src/cli/isoform_cli.exe"
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -98,6 +100,9 @@ def main():
         pair.paste(draft, (0, 0))
         pair.paste(full, (draft.width + gap, 0))
         pair.save(out / "toy_plane_draft_vs_full.png")
+
+        if args.editor_only:
+            return
 
         renders = folder / "renders"
         subprocess.run(

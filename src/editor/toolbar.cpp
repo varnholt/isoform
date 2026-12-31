@@ -1,4 +1,5 @@
 #include "editor/toolbar.h"
+#include "editor/guidemarks.h"
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
@@ -211,6 +212,7 @@ void listButton(EditorContext& context, const char* icon, const char* name, bool
       ImGui::OpenPopup(popup.c_str());
    }
    widgets::tooltip(tip);
+   guidemarks::item(std::string("toolbar:") + name);
    if (ImGui::BeginPopup(popup.c_str()))
    {
       items(context);

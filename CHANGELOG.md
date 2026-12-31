@@ -4,6 +4,10 @@
 
 ### Features
 
+- First steps (Help menu, or the button in the Properties panel while nothing is selected): a guide through a first
+  model in seven small tasks. It outlines the control to use and goes on by itself when a task is done.
+- A new shape on Subtract goes right through the middle of the selected object, sized to fit, so one click makes a clean
+  hole. The next one goes beside it. Before, it cut into whatever surface was in the middle of the view.
 - The shapes and 2D profiles in the Create panel are shaded clay pictures of what they make, in place of symbols. Your
   own shapes get one too.
 - Easier to find your way. The toolbar has words on it and only what is needed all the time; the rest is in its Tools,

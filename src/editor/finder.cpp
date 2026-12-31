@@ -95,7 +95,7 @@ std::vector<Finder::Entry> Finder::collect(const EditorContext& context)
          const auto run = [id = type->id](EditorContext& target)
          {
             const NodeType& shape = *target.library.find(id);
-            modelingtools::createObject(target, shape, shape.cutter ? BooleanMode::Subtract : BooleanMode::Union, target.focus_point());
+            modelingtools::createByClick(target, shape, shape.cutter ? BooleanMode::Subtract : BooleanMode::Union);
          };
          entries.push_back({type->name, editoricons::primitive(type->id), place, tags + "add create shape", "", true, run});
       }

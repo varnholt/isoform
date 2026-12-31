@@ -426,6 +426,7 @@ std::optional<std::filesystem::path> MainMenu::draw(EditorContext& context, bool
    }
    if (ImGui::BeginMenu("Help"))
    {
+      commandMenuItem(context, Command::ShowFirstSteps);
       commandMenuItem(context, Command::ShowFinder);
       commandMenuItem(context, Command::ShowShortcuts);
       if (ImGui::MenuItem(editoricons::label(editoricons::online_manual, "Online manual").c_str()))

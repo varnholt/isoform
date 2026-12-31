@@ -19,7 +19,7 @@
 ///   ISOFORM_SNAPSHOT_COMMANDS=<names>  comma-separated commands run first: stl, shadertoy, shortcuts,
 ///                                      top, front, left, perspective, zoom, rotate, scale, maximize,
 ///                                      draft, matcap, cost, checker, print_checks, guides, creator,
-///                                      find, about, timeline, sky, water
+///                                      find, about, first_steps, timeline, sky, water
 ///   ISOFORM_SNAPSHOT_SCENE=<file>      opens this scene first
 ///   ISOFORM_SNAPSHOT_FRAMES=<count>    frames to draw before saving, e.g. more for a big scene's shader build
 ///   ISOFORM_SNAPSHOT_CAMERA=1          looks through the camera stored in that scene

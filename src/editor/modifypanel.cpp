@@ -24,6 +24,7 @@
 #include "core/wear.h"
 #include "editor/drivesection.h"
 #include "editor/editorextensions.h"
+#include "editor/guidemarks.h"
 #include "editor/modifiericons.h"
 #include "editor/pointlisteditor.h"
 #include "editor/profileplane.h"
@@ -155,7 +156,10 @@ void ModifyPanel::drawPages(EditorContext& context, SceneObject& object)
    if (page(PropertiesPage::Shape, (object.kind == SceneObject::Kind::Group) ? "Group###shape" : "Shape###shape"))
    {
       drawOperation(context, object);
+      const ImVec2 values_min = ImGui::GetCursorScreenPos();
+      const float values_width = ImGui::GetContentRegionAvail().x;
       drawShapeValues(context, object);
+      guidemarks::area("values", values_min, {values_min.x + values_width, ImGui::GetItemRectMax().y});
       drawTransform(context, object);
       drivesection::draw(context, object);  // a gear added beside it moves the objects in memory
       ImGui::EndTabItem();
@@ -192,6 +196,11 @@ void ModifyPanel::drawWithoutSelection(EditorContext& context)
       ImGui::TextWrapped("To add one, pick a shape in the Create panel on the left.");
       ImGui::Spacing();
       ImGui::TextWrapped("Looking for something? Find (Ctrl+F) knows where everything is.");
+      ImGui::Spacing();
+      if (ImGui::Button(ICON_FA_GRADUATION_CAP "  Show me the first steps"))
+      {
+         context.commands.post(Command::ShowFirstSteps);
+      }
       return;
    }
    switch (*context.surrounding)

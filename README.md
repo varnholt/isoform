@@ -145,7 +145,8 @@ change. Open `examples/toy_plane.isoform` to follow the steps below.
 
 **Find your way.** Add things in the Create panel, pick them in the Scene list, change them in the Properties panel: its
 pages are Shape, Modifiers and Material. The toolbar has what you need all the time; Find (Ctrl+F) runs everything else by
-name and shows where it lives. The Timeline opens with Animate.
+name and shows where it lives. The Timeline opens with Animate. New here? Help > First steps guides you through a first
+model in seven small tasks.
 
 **Build from primitives.** Pick one in the Create panel; its size and transform are number fields in the Properties panel.
 

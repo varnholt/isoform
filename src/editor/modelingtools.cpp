@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "core/creationsteps.h"
+#include "core/cutterfit.h"
 #include "core/partobject.h"
 #include "core/surfaceframe.h"
 #include "core/units.h"
@@ -803,6 +804,66 @@ int createObject(EditorContext& context, const NodeType& type, BooleanMode mode,
       object->modifiers.push_back(NodeInstance::fromType(*extrude));
       context.document.touch();
    }
+   return id;
+}
+
+int createByClick(EditorContext& context, const NodeType& type, BooleanMode mode)
+{
+   Scene& scene = context.document.scene();
+   const SceneObject* target = scene.find(context.document.primary());
+   const bool stands_upright = (type.kind != NodeKind::Profile) || (context.profile_plane == profileplane::Plane::XY);
+   if ((target == nullptr) || (mode != BooleanMode::Subtract) || !type.tags.empty() || !stands_upright || (context.scene_bounds == nullptr))
+   {
+      return createObject(context, type, mode, context.focus_point());
+   }
+   // after a hole, the next one goes into the same object: the nearest one above that is no cutter itself
+   std::vector<glm::vec3> taken;
+   const SceneObject* parent = scene.parentOf(target->id);
+   if (parent != nullptr)
+   {
+      const auto& siblings = parent->children;
+      auto at = std::ranges::find(siblings, target->id, &SceneObject::id) - siblings.begin();
+      while ((at > 0) && (scenecommands::operationMode(siblings[static_cast<std::size_t>(at)], context.library) == BooleanMode::Subtract))
+      {
+         --at;
+      }
+      target = &siblings[static_cast<std::size_t>(at)];
+      for (const SceneObject& sibling : siblings)
+      {
+         if (scenecommands::operationMode(sibling, context.library) == BooleanMode::Subtract)
+         {
+            taken.emplace_back(scenecommands::parentWorldMatrix(scene, sibling.id) * glm::vec4(sibling.transform.position, 1.0f));
+         }
+      }
+   }
+   const auto box = context.scene_bounds->boundsOf(target->id);
+   if (!box || (target->kind == SceneObject::Kind::Light))
+   {
+      return createObject(context, type, mode, context.focus_point());
+   }
+   const int id = createObject(context, type, mode, context.focus_point());
+   SceneObject* cutter = scene.find(id);
+   if (cutter == nullptr)
+   {
+      return id;
+   }
+   float* lift = nullptr;
+   if (type.kind == NodeKind::Profile)
+   {
+      const NodeType* extrude = cutter->modifiers.empty() ? nullptr : context.library.find(cutter->modifiers.back().type_id);
+      const int height = (extrude != nullptr) ? extrude->parameterIndex("height") : -1;
+      lift = (height >= 0) ? &cutter->modifiers.back().values[static_cast<std::size_t>(height)].x : nullptr;
+   }
+   const glm::vec3 position = cutterfit::fit(cutter->shape, type, *box, lift, taken);
+   if (const glm::mat4 parent_world = scenecommands::parentWorldMatrix(scene, id); parent_world == glm::mat4(1.0f))
+   {
+      cutter->transform.position = position;
+   }
+   else
+   {
+      scenecommands::setWorldMatrix(scene, id, glm::translate(glm::mat4(1.0f), position));
+   }
+   context.document.touch();
    return id;
 }
 }  // namespace modelingtools
