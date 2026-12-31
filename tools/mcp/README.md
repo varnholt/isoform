@@ -58,7 +58,7 @@ Tools:
   out in space instead, like the editor's image texture.
 - `edit_decal` - moves, resizes, turns, swaps or removes a decal or image texture already on a part.
 - `set_editor_shading` - switches the editor's viewport between lit, MatCap, the render cost heat map and the surface checker, like the
-  shading list in its toolbar. The editor reads it when it starts, so close the editor first.
+  Display list in its toolbar. The editor reads it when it starts, so close the editor first.
 - `set_editor_appearance` - sets the editor's theme (dark, light, follow system), interface size and accent colour,
   like View > Appearance. The editor reads it when it starts, so close the editor first.
 - `export_asset` - exports one part as a textured game asset (GLB or OBJ): retopologized mesh, UV charts and baked

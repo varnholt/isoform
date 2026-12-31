@@ -1,5 +1,6 @@
 #include "editor/mainmenu.h"
 
+#include <IconsFontAwesome6.h>
 #include <imgui.h>
 
 #include <algorithm>
@@ -19,8 +20,6 @@
 
 namespace
 {
-constexpr const char* manual_url = "https://github.com/varnholt/isoform#readme";
-constexpr const char* browser_url = "https://varnholt.github.io/isoform/";
 // the example scenes shipped next to the program (the browser build has them built in)
 std::vector<std::filesystem::path> exampleScenes()
 {
@@ -105,16 +104,19 @@ bool accentItem(AccentColor accent, bool selected)
    return ImGui::MenuItem(std::string(accentColorName(accent)).c_str(), nullptr, selected);
 }
 
-// Viewport tools of the modules, listed with the transform tools.
-void toolItems(EditorContext& context)
+// Viewport tools of the modules: those with a button in the toolbar, or the others.
+void toolItems(EditorContext& context, bool in_toolbar)
 {
-   if ((context.extensions == nullptr) || context.extensions->viewportTools().empty())
+   if (context.extensions == nullptr)
    {
       return;
    }
-   ImGui::Separator();
    for (const ViewportToolExtension& tool : context.extensions->viewportTools())
    {
+      if (tool.started_by_panel || (tool.show_in_toolbar != in_toolbar))
+      {
+         continue;
+      }
       const std::string label = editoricons::label(tool.icon.c_str(), tool.name);
       const bool active = (context.active_tool == tool.id);
       if (ImGui::MenuItem(label.c_str(), tool.shortcut.c_str(), active))
@@ -134,6 +136,45 @@ void commandMenuItem(EditorContext& context, Command command, bool selected, boo
    {
       context.commands.post(command);
    }
+}
+
+void viewItems(EditorContext& context)
+{
+   for (const Command command : {Command::ViewPerspective, Command::ViewTop, Command::ViewBottom, Command::ViewFront, Command::ViewLeft})
+   {
+      commandMenuItem(context, command);
+   }
+   ImGui::Separator();
+   commandMenuItem(context, Command::ZoomExtents);
+   commandMenuItem(context, Command::ZoomSelected, false, !context.document.selection().empty());
+   if (ImGui::BeginMenu(editoricons::label(editoricons::viewport_layout, "Viewport layout").c_str()))
+   {
+      ImGui::RadioButton(editoricons::label(editoricons::single_view, "Single view").c_str(), &context.settings.view_count, 1);
+      ImGui::RadioButton(editoricons::label(editoricons::two_views, "Two views").c_str(), &context.settings.view_count, 2);
+      ImGui::RadioButton(editoricons::label(editoricons::four_views, "Four views").c_str(), &context.settings.view_count, 4);
+      ImGui::EndMenu();
+   }
+}
+
+void moreToolItems(EditorContext& context)
+{
+   toolItems(context, false);
+   extensionItems(context, "Tools");
+   ImGui::Separator();
+   commandMenuItem(context, Command::ShowRetopology, context.show_retopology);
+   widgets::tooltip("Rebuilds the selected part as a clean mesh of quads, for other 3D programs and games");
+}
+
+void exportItems(EditorContext& context)
+{
+   commandMenuItem(context, Command::ExportStl);
+   widgets::tooltip("One watertight mesh in millimetres, for the slicer of a 3D printer");
+   commandMenuItem(context, Command::PrintLayout);
+   widgets::tooltip("Lays the parts out on the printer's plates and writes one file per part");
+   extensionItems(context, "Export");
+   ImGui::Separator();
+   commandMenuItem(context, Command::ExportShadertoy);
+   widgets::tooltip("The whole scene as one shader for shadertoy.com, animation included");
 }
 
 void MainMenu::createMenu(EditorContext& context)
@@ -177,6 +218,9 @@ void MainMenu::createMenu(EditorContext& context)
    {
       scenecommands::createGroup(context.document, context.library);
    }
+   ImGui::Separator();
+   commandMenuItem(context, Command::AddSky);
+   commandMenuItem(context, Command::AddWater);
    ImGui::Separator();
    commandMenuItem(context, Command::ShowCreator);
    ImGui::EndMenu();
@@ -293,39 +337,33 @@ std::optional<std::filesystem::path> MainMenu::draw(EditorContext& context, bool
       ImGui::Separator();
       commandMenuItem(context, Command::ToggleGizmoSpace, context.settings.gizmo_local);
       commandMenuItem(context, Command::ToggleSnap, context.settings.snap_enabled);
-      toolItems(context);
-      extensionItems(context, "Tools");
+      ImGui::Separator();
+      toolItems(context, true);
+      moreToolItems(context);
       ImGui::EndMenu();
    }
    if (ImGui::BeginMenu("View"))
    {
-      commandMenuItem(context, Command::ViewPerspective);
-      commandMenuItem(context, Command::ViewTop);
-      commandMenuItem(context, Command::ViewBottom);
-      commandMenuItem(context, Command::ViewFront);
-      commandMenuItem(context, Command::ViewLeft);
-      ImGui::MenuItem(editoricons::label(editoricons::image_references, "Image references").c_str(), nullptr, &context.show_references);
+      viewItems(context);
       ImGui::Separator();
-      commandMenuItem(context, Command::ZoomExtents);
-      commandMenuItem(context, Command::ZoomSelected);
-      if (ImGui::BeginMenu(editoricons::label(editoricons::viewport_layout, "Viewport layout").c_str()))
+      commandMenuItem(context, Command::MaximizeViewport, viewport_maximized);
+      commandMenuItem(context, Command::ToggleTimeline, context.settings.show_timeline);
+      if (ImGui::BeginMenu(editoricons::label(ICON_FA_EYE, "Display").c_str()))
       {
-         ImGui::RadioButton(editoricons::label(editoricons::single_view, "Single view").c_str(), &context.settings.view_count, 1);
-         ImGui::RadioButton(editoricons::label(editoricons::two_views, "Two views").c_str(), &context.settings.view_count, 2);
-         ImGui::RadioButton(editoricons::label(editoricons::four_views, "Four views").c_str(), &context.settings.view_count, 4);
+         ImGui::SeparatorText("Shading");
+         commandMenuItem(context, Command::ToggleMatcap, context.settings.matcap_display);
+         commandMenuItem(context, Command::ToggleSurfaceCheck, context.settings.surface_check_display);
+         commandMenuItem(context, Command::ToggleCostView, context.settings.cost_display);
+         ImGui::SeparatorText("Show");
+         commandMenuItem(context, Command::ToggleGrid, context.settings.show_grid);
+         commandMenuItem(context, Command::ToggleCameraGuides, context.settings.show_camera_guides);
+         commandMenuItem(context, Command::TogglePrintChecks, context.settings.print_checks);
+         ImGui::SeparatorText("Speed");
+         commandMenuItem(context, Command::ToggleDraftShading, context.settings.draft_shading);
+         commandMenuItem(context, Command::ToggleDraftWhileDragging, context.settings.draft_while_dragging);
          ImGui::EndMenu();
       }
-      commandMenuItem(context, Command::MaximizeViewport, viewport_maximized);
-      commandMenuItem(context, Command::ToggleGrid, context.settings.show_grid);
-      commandMenuItem(context, Command::ToggleCameraGuides, context.settings.show_camera_guides);
-      commandMenuItem(context, Command::ToggleSky, document.scene().picture.sky.enabled);
-      commandMenuItem(context, Command::ToggleWater, document.scene().picture.water.enabled);
-      commandMenuItem(context, Command::ToggleDraftShading, context.settings.draft_shading);
-      commandMenuItem(context, Command::ToggleDraftWhileDragging, context.settings.draft_while_dragging);
-      commandMenuItem(context, Command::ToggleMatcap, context.settings.matcap_display);
-      commandMenuItem(context, Command::ToggleCostView, context.settings.cost_display);
-      commandMenuItem(context, Command::ToggleSurfaceCheck, context.settings.surface_check_display);
-      commandMenuItem(context, Command::TogglePrintChecks, context.settings.print_checks);
+      commandMenuItem(context, Command::ToggleReferences, context.show_references);
       ImGui::Separator();
       if (ImGui::BeginMenu(editoricons::label(editoricons::units, "Units").c_str()))
       {
@@ -341,7 +379,7 @@ std::optional<std::filesystem::path> MainMenu::draw(EditorContext& context, bool
          ImGui::EndMenu();
       }
       appearanceMenu(context);
-      commandMenuItem(context, Command::ShowLog);
+      ImGui::Separator();
       ImGui::MenuItem(
          editoricons::label(editoricons::collapse_left, "Collapse left panels").c_str(),
          nullptr,
@@ -355,16 +393,13 @@ std::optional<std::filesystem::path> MainMenu::draw(EditorContext& context, bool
          !viewport_maximized
       );
       commandMenuItem(context, Command::ResetLayout);
+      commandMenuItem(context, Command::ShowLog);
       extensionItems(context, "View");
       ImGui::EndMenu();
    }
    if (ImGui::BeginMenu("Export"))
    {
-      commandMenuItem(context, Command::ExportShadertoy);
-      commandMenuItem(context, Command::ExportStl);
-      ImGui::MenuItem(editoricons::label(editoricons::retopology, "Retopology...").c_str(), nullptr, &context.show_retopology);
-      commandMenuItem(context, Command::PrintLayout);
-      extensionItems(context, "Export");
+      exportItems(context);
       ImGui::EndMenu();
    }
    if (context.extensions != nullptr)
@@ -391,21 +426,22 @@ std::optional<std::filesystem::path> MainMenu::draw(EditorContext& context, bool
    }
    if (ImGui::BeginMenu("Help"))
    {
+      commandMenuItem(context, Command::ShowFinder);
       commandMenuItem(context, Command::ShowShortcuts);
       if (ImGui::MenuItem(editoricons::label(editoricons::online_manual, "Online manual").c_str()))
       {
-         weblink::open(manual_url);
+         weblink::open(weblink::manual);
       }
       widgets::tooltip("Opens the manual (the README on GitHub) in your browser");
 #ifndef __EMSCRIPTEN__
       if (ImGui::MenuItem(editoricons::label(editoricons::browser_version, "Isoform in the browser").c_str()))
       {
-         weblink::open(browser_url);
+         weblink::open(weblink::browser_version);
       }
       widgets::tooltip("Opens the browser version of Isoform, for trying it or showing it to someone");
 #endif
       ImGui::Separator();
-      ImGui::TextDisabled("Isoform %s", APP_VERSION);
+      commandMenuItem(context, Command::ShowAbout);
       ImGui::EndMenu();
    }
    ImGui::EndMainMenuBar();

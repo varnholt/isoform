@@ -603,7 +603,9 @@ bool parameter(const ParameterSpec& spec, glm::vec3& value, DisplayUnit unit)
    return changed;
 }
 
-bool toolButton(const char* icon, bool active, const char* tooltip_text)
+namespace
+{
+bool toggleButton(const char* label, bool active, const ImVec2& size)
 {
    if (active)
    {
@@ -611,14 +613,32 @@ bool toolButton(const char* icon, bool active, const char* tooltip_text)
       ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::colors().accent_hovered);
       ImGui::PushStyleColor(ImGuiCol_ButtonActive, theme::colors().accent_active);
    }
-   const float size = ImGui::GetFrameHeight();
-   const bool clicked = ImGui::Button(icon, {size, size});
+   const bool clicked = ImGui::Button(label, size);
    if (active)
    {
       ImGui::PopStyleColor(3);
    }
+   return clicked;
+}
+}  // namespace
+
+bool toolButton(const char* icon, bool active, const char* tooltip_text)
+{
+   const float size = ImGui::GetFrameHeight();
+   const bool clicked = toggleButton(icon, active, {size, size});
    tooltip(tooltip_text);
    return clicked;
+}
+
+bool labelledToolButton(const char* icon, const char* name, bool active)
+{
+   if (name[0] == 0)
+   {
+      const float size = ImGui::GetFrameHeight();
+      return toggleButton(icon, active, {size, size});
+   }
+   const std::string label = std::string(icon) + " " + name;
+   return toggleButton(label.c_str(), active, {0, ImGui::GetFrameHeight()});
 }
 
 void fittedText(const std::string& text)

@@ -4,7 +4,7 @@
 struct EditorContext;
 struct SceneObject;
 
-/// \brief the Modify panel's "Turned by" section: which object turns this one, and wheels to add to it.
+/// \brief the Properties panel's "Turned by" section: which object turns this one, and wheels to add to it.
 namespace drivesection
 {
 void draw(EditorContext& context, SceneObject& object);

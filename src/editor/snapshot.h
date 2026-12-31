@@ -9,6 +9,7 @@
 #include "gpu/frametimings.h"
 
 #include "editor/commands.h"
+#include "editor/editorcontext.h"
 #include "editor/viewportpanel.h"
 
 /// \brief a developer aid that checks the look of the editor without a person at the screen.
@@ -17,7 +18,8 @@
 ///   ISOFORM_FORCE_SHADER_WORKER=1      exercises shared-context compilation without native parallel compile
 ///   ISOFORM_SNAPSHOT_COMMANDS=<names>  comma-separated commands run first: stl, shadertoy, shortcuts,
 ///                                      top, front, left, perspective, zoom, rotate, scale, maximize,
-///                                      draft, matcap, cost, checker, print_checks, guides, creator
+///                                      draft, matcap, cost, checker, print_checks, guides, creator,
+///                                      find, about, timeline, sky, water
 ///   ISOFORM_SNAPSHOT_SCENE=<file>      opens this scene first
 ///   ISOFORM_SNAPSHOT_FRAMES=<count>    frames to draw before saving, e.g. more for a big scene's shader build
 ///   ISOFORM_SNAPSHOT_CAMERA=1          looks through the camera stored in that scene
@@ -25,7 +27,8 @@
 ///   ISOFORM_SNAPSHOT_TOOL=<tool>[:<node>] starts a viewport tool, e.g. create:box or measure
 ///   ISOFORM_SNAPSHOT_MOUSE=<x,y,down;...> mouse steps for that tool, one per frame; x and y are fractions of
 ///                                      the viewport, down is 1 while the left button is held
-///   ISOFORM_SNAPSHOT_PANEL=<panel>[:<scroll>] brings a panel to the front (create, materials, scene, modify)
+///   ISOFORM_SNAPSHOT_PANEL=<panel>[:<scroll>] brings a panel to the front (create, library, materials, scene, modify,
+///                                      modifiers, material)
 ///                                      and scrolls it, 0 at the top and 1 at the bottom
 ///   ISOFORM_SNAPSHOT_INPUT=<f,x,y,b;...> raw mouse from frame f on: x, y in window pixels, buttons left=1,
 ///                                      middle=4, 8 holds Alt (Alt+middle orbits), 16 holds Ctrl; an optional fifth
@@ -70,6 +73,9 @@ public:
 
    /// \brief brings the asked-for panel to the front and scrolls it; call between ImGui::NewFrame and the panels.
    void showPanel() const;
+
+   /// \brief returns the page of the Properties panel to show.
+   PropertiesPage propertiesPage() const;
 
    /// \brief starts timing frames, just before the scene is opened.
    void startTiming();
@@ -117,6 +123,7 @@ private:
    std::chrono::steady_clock::time_point _started;
    int _frames_before_capture = 0;
    std::string _panel;
+   PropertiesPage _page = PropertiesPage::Shape;
    float _panel_scroll = 0.0f;
 };
 

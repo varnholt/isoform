@@ -119,6 +119,8 @@ add_library(
     partobject.h
     partsearch.cpp
     partsearch.h
+    textmatch.cpp
+    textmatch.h
     extrudemesh.h
     primitivemesh.cpp
     primitivemesh.h

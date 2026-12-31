@@ -14,7 +14,7 @@
 namespace
 {
 const char* const window_name = ICON_FA_CODE "  Shadertoy";
-// narrow enough to sit beside the model at the right edge, where the Modify panel is
+// narrow enough to sit beside the model at the right edge, where the Properties panel is
 constexpr float dialog_width = 560.0f;
 constexpr float dialog_height = 640.0f;
 // Shadertoy's yaw 0 looks from -Y like a front view; the editor's yaw 0 looks from +X.

@@ -376,6 +376,7 @@ bool ViewportPanel::isRefining() const
 
 void ViewportPanel::draw(EditorContext& context, bool maximized)
 {
+   _maximized = maximized;
    _references.controls(context, _cameras[_active], _size.x / _size.y);
    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
    ImGuiWindowFlags flags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoMove;
@@ -708,6 +709,7 @@ void ViewportPanel::handleMouse(EditorContext& context, const glm::vec2& origin,
                else
                {
                   context.document.select((id > 0) ? id : -1);
+                  context.surrounding.reset();
                }
             }
          }
@@ -976,36 +978,34 @@ void ViewportPanel::drawOverlay(EditorContext& context, const glm::vec2& origin,
    const float margin = theme::px(overlay_margin);
    ImGui::SetCursorScreenPos({origin.x + margin, origin.y + margin});
    ImGui::PushStyleColor(ImGuiCol_Button, theme::colors().overlay_button);
-   const std::string label = std::string("[ ") + presetName(_cameras[_view].preset) + " ]";
+   const std::string label = std::string(presetName(_cameras[_view].preset)) + "  " + ICON_FA_CARET_DOWN;
    if (ImGui::Button(label.c_str()))
    {
       ImGui::OpenPopup("##view_menu");
    }
    ImGui::PopStyleColor();
    widgets::tooltip("Choose a view: P perspective, T top, B bottom, F front, L left");
+   if (_view == _active)
+   {
+      ImGui::SameLine();
+      ImGui::PushStyleColor(ImGuiCol_Button, theme::colors().overlay_button);
+      const float side = ImGui::GetFrameHeight();
+      if (ImGui::Button(_maximized ? ICON_FA_MINIMIZE : ICON_FA_MAXIMIZE, {side, side}))
+      {
+         context.commands.post(Command::MaximizeViewport);
+      }
+      ImGui::PopStyleColor();
+      widgets::tooltip(_maximized ? "Bring the panels back  (Alt+W)" : "Show only the viewport  (Alt+W)");
+   }
    if (ImGui::BeginPopup("##view_menu"))
    {
-      // the same items, words and icons as in the View menu
-      for (const Command command : {Command::ViewPerspective, Command::ViewTop, Command::ViewBottom, Command::ViewFront, Command::ViewLeft})
-      {
-         commandMenuItem(context, command);
-      }
-      ImGui::Separator();
-      commandMenuItem(context, Command::ZoomExtents);
-      const std::string zoom_all = editoricons::label(commandInfo(Command::ZoomExtents).icon, "Zoom extents in all views");
-      if ((context.settings.view_count > 1) && ImGui::MenuItem(zoom_all.c_str()))
+      viewItems(context);
+      const std::string frame_all = editoricons::label(commandInfo(Command::ZoomExtents).icon, "Frame all in every view");
+      if ((context.settings.view_count > 1) && ImGui::MenuItem(frame_all.c_str()))
       {
          _frame_all = true;
          context.commands.post(Command::ZoomExtents);
       }
-      commandMenuItem(context, Command::ToggleGrid, context.settings.show_grid);
-      commandMenuItem(context, Command::ToggleCameraGuides, context.settings.show_camera_guides);
-      commandMenuItem(context, Command::ToggleDraftShading, context.settings.draft_shading);
-      commandMenuItem(context, Command::ToggleDraftWhileDragging, context.settings.draft_while_dragging);
-      commandMenuItem(context, Command::ToggleMatcap, context.settings.matcap_display);
-      commandMenuItem(context, Command::ToggleCostView, context.settings.cost_display);
-      commandMenuItem(context, Command::ToggleSurfaceCheck, context.settings.surface_check_display);
-      commandMenuItem(context, Command::TogglePrintChecks, context.settings.print_checks);
       ImGui::EndPopup();
    }
 

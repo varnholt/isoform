@@ -10,10 +10,10 @@
 #include "core/units.h"
 #include "editor/appearance.h"
 
-/// \brief how many parts the Library panel lists under Recent.
+/// \brief how many parts the Parts panel lists under Recent.
 constexpr std::size_t max_recent_parts = 12;
 
-/// \brief range of the Library panel's picture size, in unscaled pixels.
+/// \brief range of the Parts panel's picture size, in unscaled pixels.
 constexpr float smallest_part_picture = 56.0f;
 constexpr float largest_part_picture = 256.0f;
 
@@ -30,6 +30,7 @@ struct Settings
    int view_count = 1;
    bool left_collapsed = false;
    bool right_collapsed = false;
+   bool show_timeline = false;  //!< the strip under the viewport: Timeline and plugins
    bool show_grid = true;
    bool show_camera_guides = false;  //!< composition lines and a size reference over the view
    CameraGuides camera_guides{.golden_ratio = true};

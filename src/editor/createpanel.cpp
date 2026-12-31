@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cfloat>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "editor/editoricons.h"
@@ -32,15 +33,15 @@ std::string tooltipFor(const NodeType& type, bool drag_placement)
    {
       text +=
          "\n\nA 2D profile: it comes with an Extrude modifier, so it is a solid right away. \"Draw on\" above picks "
-         "its plane; the Modify panel changes it later.";
+         "its plane; the Properties panel changes it later.";
    }
    if (type.pointListIndex() >= 0)
    {
-      text += "\nDraw its shape point by point: Modify panel, Edit points.";
+      text += "\nDraw its shape point by point: Properties panel, Edit points.";
    }
    if (type.ballListIndex() >= 0)
    {
-      text += "\nGrow it ball by ball, like ZSpheres: Modify panel, Edit balls.";
+      text += "\nGrow it ball by ball, like ZSpheres: Properties panel, Edit balls.";
    }
    if (!type.parameters.empty())
    {
@@ -94,7 +95,7 @@ bool tileButton(const char* id, const char* icon, const std::string& name, float
 }
 
 // node types of one kind as the panel lists them: without the parts of assemblies (@hidden) and
-// the ready-made parts, which the Library panel shows
+// the ready-made parts, which the Parts panel shows
 std::vector<const NodeType*> visibleTypes(const NodeLibrary& library, NodeKind kind)
 {
    std::vector<const NodeType*> types = library.offered(kind);
@@ -105,9 +106,8 @@ std::vector<const NodeType*> visibleTypes(const NodeLibrary& library, NodeKind k
 
 BooleanMode CreatePanel::drawModeToggle()
 {
-   // Laid out like the Operation buttons of the Modify panel: a label line, then three buttons of equal width.
    ImGui::AlignTextToFramePadding();
-   ImGui::TextUnformatted("Mode");
+   ImGui::TextUnformatted("New shapes");
    ImGui::SameLine();
    ImGui::TextDisabled(ICON_FA_CIRCLE_INFO);
    widgets::tooltip(
@@ -168,38 +168,35 @@ void CreatePanel::draw(EditorContext& context)
       ImGui::End();
       return;
    }
-   const BooleanMode mode = drawModeToggle();
-   drawPlacementToggle();
-   if (ImGui::Button(ICON_FA_WAND_MAGIC_SPARKLES "  Make your own...", {-FLT_MIN, 0}))
+   drawSectionChoice();
+   const BooleanMode mode = (_section == Section::Lights) ? BooleanMode::Union : drawModeToggle();
+   if (_section != Section::Lights)
    {
-      context.creator_request = NodeKind::Primitive;
+      drawPlacementToggle();
    }
-   widgets::tooltip("Opens the Creator: start from a shape that exists and give it your own name, defaults and ranges");
 
    const float spacing = ImGui::GetStyle().ItemSpacing.x;
    const float available = ImGui::GetContentRegionAvail().x;
    const int columns = widgets::tileColumns(available);
    const float width = (available - spacing * static_cast<float>(columns - 1)) / static_cast<float>(columns);
 
+   if (_section == Section::Lights)
+   {
+      drawLights(context, width, columns);
+      ImGui::End();
+      return;
+   }
+   if (_section == Section::Profiles)
+   {
+      profileplane::drawChoice("Draw on", context.profile_plane);
+   }
    std::string category;
    bool first = true;
    int column = 0;
-   std::vector<const NodeType*> types = visibleTypes(context.library, NodeKind::Primitive);
-   const std::vector<const NodeType*> profiles = visibleTypes(context.library, NodeKind::Profile);
-   const std::size_t primitive_count = types.size();
-   types.insert(types.end(), profiles.begin(), profiles.end());
-   for (std::size_t i = 0; i < types.size(); ++i)
+   const std::vector<const NodeType*> types =
+      visibleTypes(context.library, (_section == Section::Profiles) ? NodeKind::Profile : NodeKind::Primitive);
+   for (const NodeType* type : types)
    {
-      const NodeType* type = types[i];
-      if (i == primitive_count)
-      {
-         // Profiles get their own section, so it is clear they start flat and become solid through the stack.
-         widgets::sectionHeading("2D Profiles");
-         profileplane::drawChoice("Draw on", context.profile_plane);
-         category = type->category;
-         first = false;
-         column = 0;
-      }
       if (first || (type->category != category))
       {
          first = false;
@@ -251,6 +248,20 @@ void CreatePanel::draw(EditorContext& context)
       column = (column + 1) % columns;
    }
 
+   if (_section == Section::Shapes)
+   {
+      drawStructure(context, width);
+   }
+   if (ImGui::Button(ICON_FA_WAND_MAGIC_SPARKLES "  Make your own...", {-FLT_MIN, 0}))
+   {
+      context.creator_request = NodeKind::Primitive;
+   }
+   widgets::tooltip("Opens the Creator: start from a shape that exists and give it your own name, defaults and ranges");
+   ImGui::End();
+}
+
+void CreatePanel::drawStructure(EditorContext& context, float width)
+{
    widgets::sectionHeading("Structure");
    if (tileButton("##group", editoricons::group, "Group", width, theme::colors().text_dim))
    {
@@ -267,10 +278,13 @@ void CreatePanel::draw(EditorContext& context)
       "extruded straight through and intersected with the others. Select the ShadowBox and pick a silhouette in the Modify "
       "panel to draw it in its view."
    );
+}
 
+void CreatePanel::drawLights(EditorContext& context, float width, int columns)
+{
    // Lights are separate objects, as in 3ds Max: Select them in the Scene list, aim them with Rotate, and
-   // change them in the Modify panel. A new one starts above the middle of the view and shines down.
-   widgets::sectionHeading("Lights");
+   // change them in the Properties panel. A new one starts above the middle of the view and shines down.
+   ImGui::Spacing();
    struct LightChoice
    {
       LightType type;
@@ -284,7 +298,7 @@ void CreatePanel::draw(EditorContext& context)
        "##sun",
        ICON_FA_SUN,
        "Sun",
-       "Sun: parallel light from far away.\n\nIt shines along its own -Z axis: rot it (E) to change the sun angle.\n"
+       "Sun: parallel light from far away.\n\nIt shines along its own -Z axis: rotate it (E) to change the sun angle.\n"
        "Default: above the view, shining straight down."},
       {LightType::Point,
        "##omni",
@@ -314,5 +328,36 @@ void CreatePanel::draw(EditorContext& context)
       ImGui::PopID();
       light_column = (light_column + 1) % columns;
    }
-   ImGui::End();
+   if (light_column > 0)
+   {
+      ImGui::SameLine();
+   }
+   if (tileButton("##sky", ICON_FA_CLOUD_SUN, "Sky", width, theme::colors().warning))
+   {
+      context.commands.post(Command::AddSky);
+   }
+   widgets::tooltip("Sky and sun: daylight for the whole scene\n\nIt is listed under Surroundings in the Scene list.");
+}
+
+void CreatePanel::drawSectionChoice()
+{
+   constexpr std::pair<Section, const char*> sections[] = {
+      {Section::Shapes, "Shapes"}, {Section::Profiles, "2D profiles"}, {Section::Lights, "Lights"}
+   };
+   for (const auto& [section, name] : sections)
+   {
+      if (section != Section::Shapes)
+      {
+         widgets::sameLineIfFits(widgets::buttonWidth(name), ImGui::GetStyle().ItemInnerSpacing.x);
+      }
+      const bool active = (_section == section);
+      ImGui::PushStyleColor(ImGuiCol_Button, active ? theme::colors().accent : theme::colors().field_background);
+      ImGui::PushStyleColor(ImGuiCol_Text, active ? theme::colors().text : theme::colors().text_dim);
+      if (ImGui::Button(name))
+      {
+         _section = section;
+      }
+      ImGui::PopStyleColor(2);
+   }
+   ImGui::Separator();
 }

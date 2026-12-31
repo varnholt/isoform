@@ -32,12 +32,12 @@ std::string tooltipFor(const partsearch::Match& match)
    {
       return text +
              "\n\nClick: put it on the selected object as relief; without one it comes on a new sample"
-             "\nDrag onto an object: put it there\nChange its size and depth in the Modify panel";
+             "\nDrag onto an object: put it there\nChange its size and depth in the Properties panel";
    }
    text += match.part->cutter ? "\n\nCuts the selected object and what is above it in the Scene list"
                                 "\nClick: cut at the focus point (view centre)\nDrag onto an object: cut there"
                               : "\n\nClick: create it at the focus point (view centre)\nDrag into the viewport: drop it there";
-   text += "\nChange its size and length in the Modify panel";
+   text += "\nChange its size and length in the Properties panel";
    return text;
 }
 }  // namespace

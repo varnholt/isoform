@@ -152,7 +152,7 @@ bool drawGizmo(EditorContext& context, const ViewportCamera& camera, const glm::
    }
    if (ImGuizmo::IsOver() || ImGuizmo::IsUsing())
    {
-      context.hint = "Drag to move, turn or scale the Surface Map's gizmo | Edit gizmo in the Modify panel ends it";
+      context.hint = "Drag to move, turn or scale the Surface Map's gizmo | Edit gizmo in the Properties panel ends it";
    }
    hovered = ImGuizmo::IsOver();
    return true;

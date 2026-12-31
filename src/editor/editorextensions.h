@@ -21,15 +21,13 @@ enum class DockSlot
    Center,  //!< a tab next to the viewport
 };
 
-/// \brief a menu entry, optionally also a toolbar button. Every essential action needs a visible control, so
-/// extensions that add an action people use often should set show_in_toolbar.
+/// \brief a menu entry. Those of the Tools and Export menus also show in the toolbar's lists of the same name.
 struct MenuItemExtension
 {
    std::string menu_path;  //!< top-level menu and label, e.g. "Export/glTF with textures..."
    std::string icon;       //!< Font Awesome glyph (IconsFontAwesome6.h); empty gets a generic puzzle piece
    std::string shortcut;   //!< shown next to the item and in tooltips, e.g. "Ctrl+B"; the extension handles the key itself
    std::string tooltip;
-   bool show_in_toolbar = false;
    std::function<void(EditorContext&)> run;
    std::function<bool(const EditorContext&)> is_enabled;  //!< may be empty: always enabled
 };
@@ -76,14 +74,15 @@ struct ViewportToolExtension
    std::string icon;  //!< Font Awesome glyph; empty gets a generic magic wand
    std::string shortcut;
    std::string tooltip;
-   bool show_in_toolbar = true;
-   bool owns_delete_key = false;  //!< while active, Delete goes to the tool instead of deleting the selected objects
+   bool show_in_toolbar = false;   //!< a button of its own; the others are in the toolbar's Tools list
+   bool started_by_panel = false;  //!< a panel starts it for the shapes it fits, so no menu or list offers it
+   bool owns_delete_key = false;   //!< while active, Delete goes to the tool instead of deleting the selected objects
    /// \brief handles one frame of input while the tool is active; returns false when the tool finished and the
    /// viewport should go back to the previous tool.
    std::function<bool(EditorContext&, const ViewportInput&)> update;
    /// \brief draws overlays (lines, labels) over the viewport image; may be empty.
    std::function<void(EditorContext&, const ViewportInput&, ImDrawList&)> draw_overlay;
-   /// \brief draws the tool's options into the Modify panel while it is active; may be empty.
+   /// \brief draws the tool's options into the Properties panel while it is active; may be empty.
    std::function<void(EditorContext&)> draw_options;
 };
 

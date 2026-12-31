@@ -37,7 +37,7 @@ const char* const untitled_name = "Untitled";
 // Panel widths as shares of the window, kept within sizes in which their contents fit.
 constexpr float left_share = 0.20f;
 constexpr float right_share = 0.24f;
-constexpr float create_share = 0.48f;
+constexpr float create_share = 0.56f;
 constexpr float bottom_height = 112.0f;  // the Timeline: its title and two rows of controls
 // Time per frame for measuring object boxes: a few ms keep the view fluid, while the GPU and the driver do the work.
 constexpr float bounds_budget_ms = 6.0f;
@@ -231,7 +231,7 @@ void Editor::frame()
    // Length and angle fields step by the snap sizes while snapping is on, like the gizmo.
    const Settings& settings = _context.settings;
    widgets::setStepSnap(settings.snap_enabled ? StepSnap{settings.grid_snap_mm, settings.angle_snap_degrees} : StepSnap{});
-   _toolbar.draw(_context, _viewport.camera().preset, _maximized);
+   _toolbar.draw(_context);
    drawDockspace();
 
    if (!_maximized)
@@ -278,6 +278,8 @@ void Editor::frame()
    _retopology.draw(_context, _sampler);
    _print_dialog.draw(_context, _sampler);
    _shortcuts.draw();
+   _about.draw();
+   _finder.draw(_context);
    _log.draw();
    drawUnsavedCreatorPrompt();
    drawUnsavedChangesPrompt();
@@ -294,6 +296,10 @@ void Editor::frame()
       _context.tool_busy = false;
    }
    _document.validateSelection();
+   if (_document.primary() != -1)
+   {
+      _context.surrounding.reset();
+   }
    settleGears();  // before the edit becomes an undo step
    _document.endFrame(ImGui::IsAnyItemActive() || _viewport.isInteracting() || _context.tool_busy);
    updateTitle();
@@ -349,7 +355,7 @@ void Editor::drawDockspace()
    ImGui::PopStyleColor();
    ImGui::PopStyleVar(3);
    // The id names the layout version, so a changed set of panels gets its own default layout.
-   const ImGuiID dock_id = ImGui::GetID("main_dockspace_v4");
+   const ImGuiID dock_id = ImGui::GetID("main_dockspace_v5");
    if (_reset_layout || (ImGui::DockBuilderGetNode(dock_id) == nullptr))
    {
       buildDefaultLayout(dock_id);
@@ -520,7 +526,8 @@ void Editor::drawExtensionPanels()
 {
    for (const PanelExtension& panel : _extensions.panels())
    {
-      if ((panel.slot == DockSlot::Left && _settings.left_collapsed) || (panel.slot == DockSlot::Right && _settings.right_collapsed))
+      if ((panel.slot == DockSlot::Left && _settings.left_collapsed) || (panel.slot == DockSlot::Right && _settings.right_collapsed) ||
+          (panel.slot == DockSlot::Bottom && !_settings.show_timeline))
       {
          continue;
       }
@@ -594,6 +601,11 @@ void Editor::buildDefaultLayout(unsigned int dockspace_id)
    ImGui::DockBuilderFinish(dockspace_id);
    // The last panel docked into a strip shows first; the bottom strip should open on the first one registered,
    // the Timeline, not on Plugins.
+   focusTimeline();
+}
+
+void Editor::focusTimeline()
+{
    const auto first_bottom = std::ranges::find(_extensions.panels(), DockSlot::Bottom, &PanelExtension::slot);
    if (first_bottom != _extensions.panels().end())
    {
@@ -647,7 +659,8 @@ void Editor::handleShortcuts()
       {ImGuiKey_W, false, false, true, Command::MaximizeViewport},
       {ImGuiKey_G, false, false, false, Command::ToggleGrid},
       {ImGuiKey_D, false, false, false, Command::ToggleDraftShading},
-      {ImGuiKey_M, false, false, false, Command::ToggleMatcap},
+      {ImGuiKey_M, false, true, false, Command::ToggleMatcap},
+      {ImGuiKey_F, true, false, false, Command::ShowFinder},
       {ImGuiKey_E, true, false, false, Command::ExportShadertoy},
       {ImGuiKey_E, true, true, false, Command::ExportStl},
       {ImGuiKey_F1, false, false, false, Command::ShowShortcuts},
@@ -716,6 +729,7 @@ void Editor::run(Command command)
          break;
       case Command::SelectNone:
          _document.select(-1);
+         _context.surrounding.reset();
          break;
       case Command::ToolSelect:
          _context.tool = Tool::Select;
@@ -769,22 +783,14 @@ void Editor::run(Command command)
       case Command::ToggleCameraGuides:
          _settings.show_camera_guides = !_settings.show_camera_guides;
          break;
-      case Command::ToggleSky:
-      {
-         Sky& sky = _document.scene().picture.sky;
-         sky.enabled = !sky.enabled;
-         _document.touch();
-         _document.select(-1);  // the Modify panel shows the sky's settings while nothing is selected
+      case Command::AddSky:
+         _document.scene().picture.sky.enabled = true;
+         showSurrounding(Surrounding::Sky);
          break;
-      }
-      case Command::ToggleWater:
-      {
-         Water& water = _document.scene().picture.water;
-         water.enabled = !water.enabled;
-         _document.touch();
-         _document.select(-1);  // as for the sky
+      case Command::AddWater:
+         _document.scene().picture.water.enabled = true;
+         showSurrounding(Surrounding::Water);
          break;
-      }
       case Command::ToggleDraftShading:
          _settings.draft_shading = !_settings.draft_shading;
          break;
@@ -820,6 +826,24 @@ void Editor::run(Command command)
          _maximized = false;
          _context.focus_creator = true;
          break;
+      case Command::ShowRetopology:
+         _context.show_retopology = !_context.show_retopology;
+         break;
+      case Command::ToggleReferences:
+         _context.show_references = !_context.show_references;
+         break;
+      case Command::ToggleTimeline:
+         _settings.show_timeline = !_settings.show_timeline;
+         _maximized = _maximized && !_settings.show_timeline;
+         _context.animation_playing = false;
+         focusTimeline();
+         break;
+      case Command::ShowFinder:
+         _finder.show();
+         break;
+      case Command::ShowAbout:
+         _about.show();
+         break;
       case Command::ShowLog:
          _log.show();
          break;
@@ -834,6 +858,18 @@ void Editor::run(Command command)
          _reset_layout = true;
          break;
    }
+}
+
+void Editor::showSurrounding(Surrounding surrounding)
+{
+   _document.touch();
+   _document.select(-1);
+   _context.surrounding = surrounding;
+}
+
+void Editor::showPropertiesPage(PropertiesPage page)
+{
+   _context.properties_page = page;
 }
 
 void Editor::runOrAskToSave(PendingAction action)
@@ -952,6 +988,8 @@ void Editor::openScene(const std::filesystem::path& path)
    _document.reset(scene, path);
    _scene_time = lastWriteTime(path).value_or(std::filesystem::file_time_type{});
    _settings.addRecentFile(path);
+   // a scene that moves shows how
+   _settings.show_timeline = _settings.show_timeline || !scene.animation.tracks.empty();
    saveSettings();
    _viewport.frameModelOfNextScene();
 }

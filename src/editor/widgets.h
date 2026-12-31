@@ -99,6 +99,10 @@ bool lengthValue(const char* id, float* millimetres, int components, DisplayUnit
 /// \return true when clicked
 bool toolButton(const char* icon, bool active, const char* tooltip_text);
 
+/// \brief draws a toggle button with an icon and its name, highlighted while active; an empty name leaves the icon.
+/// \return true when clicked
+bool labelledToolButton(const char* icon, const char* name, bool active);
+
 /// \brief draws dimmed text on the rest of the line, ending in "..." when it does not fit; the full text is then shown
 /// in a tooltip. For status lines next to controls, which must not run past the panel edge.
 void fittedText(const std::string& text);

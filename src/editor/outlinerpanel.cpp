@@ -95,7 +95,7 @@ void OutlinerPanel::draw(EditorContext& context)
       }
    }
 
-   ImGui::BeginChild("##rows");
+   ImGui::BeginChild("##rows", {0.0f, -surroundingsHeight()});
    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {ImGui::GetStyle().ItemSpacing.x, 0});
    const auto& children = scene.root().children;
    for (std::size_t i = 0; i < children.size(); ++i)
@@ -116,6 +116,7 @@ void OutlinerPanel::draw(EditorContext& context)
    if (ImGui::IsItemClicked())
    {
       context.document.select(-1);
+      context.surrounding.reset();
    }
    if (ImGui::BeginDragDropTarget())
    {
@@ -126,6 +127,7 @@ void OutlinerPanel::draw(EditorContext& context)
       ImGui::EndDragDropTarget();
    }
    ImGui::EndChild();
+   drawSurroundings(context);
 
    if (_pending_move.has_value())
    {
@@ -133,6 +135,76 @@ void OutlinerPanel::draw(EditorContext& context)
       _pending_move.reset();
    }
    ImGui::End();
+}
+
+float OutlinerPanel::surroundingsHeight()
+{
+   constexpr float rows = 3.0f;
+   return rows * ImGui::GetFrameHeight() + ImGui::GetTextLineHeight() + 5.0f * ImGui::GetStyle().ItemSpacing.y;
+}
+
+void OutlinerPanel::drawSurroundings(EditorContext& context)
+{
+   struct Row
+   {
+      Surrounding what;
+      const char* icon;
+      const char* name;
+      bool* shown;  //!< its switch in the scene; the final picture has none
+      const char* tip;
+   };
+   PictureLook& picture = context.document.scene().picture;
+   const Row rows[] = {
+      {Surrounding::Sky,
+       ICON_FA_CLOUD_SUN,
+       "Sky and sun",
+       &picture.sky.enabled,
+       "Lights the whole scene from outside, in place of the studio"},
+      {Surrounding::Water, ICON_FA_WATER, "Water", &picture.water.enabled, "Fills the scene with water up to a level"},
+      {Surrounding::Picture, ICON_FA_CAMERA, "Final picture", nullptr, "How finished, path traced pictures are cleaned up"},
+   };
+   ImGui::SeparatorText("Surroundings");
+   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {ImGui::GetStyle().ItemSpacing.x, 0});
+   const float height = ImGui::GetFrameHeight();
+   for (const Row& row : rows)
+   {
+      ImGui::PushID(row.name);
+      const ImVec2 start = ImGui::GetCursorScreenPos();
+      const bool picked = (context.document.primary() == -1) && (context.surrounding == row.what);
+      if (ImGui::Selectable("##surrounding", picked, ImGuiSelectableFlags_AllowOverlap, {0, height}))
+      {
+         context.document.select(-1);
+         context.surrounding = row.what;
+      }
+      widgets::tooltip(row.tip);
+      ImGui::SetCursorScreenPos({start.x + height, start.y});
+      const bool shown = (row.shown == nullptr) || *row.shown;
+      if (row.shown == nullptr)
+      {
+         ImGui::Dummy({height, height});
+      }
+      else
+      {
+         ImGui::PushStyleColor(ImGuiCol_Button, {0, 0, 0, 0});
+         ImGui::PushStyleColor(ImGuiCol_Text, shown ? theme::colors().text_dim : theme::colors().text_faint);
+         if (ImGui::Button(shown ? ICON_FA_EYE : ICON_FA_EYE_SLASH, {height, height}))
+         {
+            *row.shown = !shown;
+            context.document.touch();
+            context.document.select(-1);
+            context.surrounding = row.what;
+         }
+         ImGui::PopStyleColor(2);
+         widgets::tooltip(shown ? "On: click to take it out of the scene" : "Off: click to add it to the scene");
+      }
+      ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
+      ImGui::AlignTextToFramePadding();
+      ImGui::TextColored(shown ? theme::colors().text : theme::colors().text_faint, "%s  %s", row.icon, row.name);
+      ImGui::SetCursorScreenPos({start.x, start.y + height});
+      ImGui::Dummy({0, 0});
+      ImGui::PopID();
+   }
+   ImGui::PopStyleVar();
 }
 
 void OutlinerPanel::drawHeader(EditorContext& context)

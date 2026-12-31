@@ -8,7 +8,7 @@
 
 #include "core/nodelibrary.h"
 
-/// Finds ready-made parts: library primitives and patterns with a @tags line. The Library panel, the command line and the agent
+/// Finds ready-made parts: library primitives and patterns with a @tags line. The Parts panel, the command line and the agent
 /// tools share this search.
 namespace partsearch
 {

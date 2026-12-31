@@ -28,7 +28,6 @@ constexpr const char* interface_size = ICON_FA_TEXT_HEIGHT;
 constexpr const char* accent_color = ICON_FA_CIRCLE;  //!< drawn in the accent colour it stands for
 constexpr const char* collapse_left = ICON_FA_ANGLES_LEFT;
 constexpr const char* collapse_right = ICON_FA_ANGLES_RIGHT;
-constexpr const char* retopology = ICON_FA_VECTOR_SQUARE;
 constexpr const char* pan_view = ICON_FA_UP_DOWN_LEFT_RIGHT;
 constexpr const char* online_manual = ICON_FA_BOOK;
 constexpr const char* browser_version = ICON_FA_GLOBE;

@@ -294,7 +294,7 @@ public:
       if (_edge_on)
       {
          const char* message =
-            ICON_FA_TRIANGLE_EXCLAMATION "  The outline's plane is seen edge-on. Use \"Face outline\" in the Modify panel.";
+            ICON_FA_TRIANGLE_EXCLAMATION "  The outline's plane is seen edge-on. Use \"Face outline\" in the Properties panel.";
          draw.AddText(
             {input.screen_origin.x + theme::px(12.0f), input.screen_origin.y + theme::px(40.0f)},
             theme::color(theme::colors().warning),
@@ -658,8 +658,8 @@ void addEditPointsTool(EditorExtensions& extensions)
    extension.name = "Edit points";
    extension.icon = ICON_FA_DRAW_POLYGON;
    extension.tooltip = "Drag the outline's points; click the outline between two points to add one";
-   // The Modify panel of an outline starts it; a toolbar button would do nothing for other shapes.
-   extension.show_in_toolbar = false;
+   // The Properties panel of an outline starts it; a toolbar button would do nothing for other shapes.
+   extension.started_by_panel = true;
    extension.owns_delete_key = true;
    extension.update = [tool](EditorContext& context, const ViewportInput& input) { return tool->update(context, input); };
    extension.draw_overlay = [tool](EditorContext& context, const ViewportInput& input, ImDrawList& draw)

@@ -306,7 +306,7 @@ public:
       const std::vector<Step> steps = stepsFor(context, *type);
       if (steps.empty())
       {
-         ImGui::TextWrapped("Click on the floor or a surface to place it. Change its size in the Modify panel.");
+         ImGui::TextWrapped("Click on the floor or a surface to place it. Change its size in the Properties panel.");
          return;
       }
       const NodeType* lift = liftType(context);
@@ -816,7 +816,7 @@ void registerModelingExtensions(EditorExtensions& extensions)
    create_tool.icon = ICON_FA_PEN_RULER;
    create_tool.tooltip = "Drag on the floor or a surface to place the shape chosen in the Create panel";
    // The Create panel starts this tool; a toolbar button without a chosen shape would do nothing.
-   create_tool.show_in_toolbar = false;
+   create_tool.started_by_panel = true;
    create_tool.update = [create](EditorContext& context, const ViewportInput& input) { return create->update(context, input); };
    create_tool.draw_overlay = [create](EditorContext& context, const ViewportInput& input, ImDrawList& draw)
    { create->drawOverlay(context, input, draw); };
@@ -840,6 +840,7 @@ void registerModelingExtensions(EditorExtensions& extensions)
    measure_tool.name = "Measure";
    measure_tool.icon = ICON_FA_RULER;
    measure_tool.shortcut = "M";
+   measure_tool.show_in_toolbar = true;
    measure_tool.tooltip = "Click two points to see the distance and the offset along X, Y and Z";
    measure_tool.update = [measure](EditorContext& context, const ViewportInput& input) { return measure->update(context, input); };
    measure_tool.draw_overlay = [measure](EditorContext& context, const ViewportInput& input, ImDrawList& draw)

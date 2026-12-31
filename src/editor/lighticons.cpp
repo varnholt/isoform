@@ -100,7 +100,7 @@ void lighticons::draw(EditorContext& context, const OrbitCamera& camera, const g
       }
       if (hovered)
       {
-         context.hint = "Light: click to select | W moves it, E aims it | change it in the Modify panel";
+         context.hint = "Light: click to select | W moves it, E aims it | change it in the Properties panel";
       }
       // the icon is larger than text size, so it reads at a glance
       ImFont* font = ImGui::GetFont();
