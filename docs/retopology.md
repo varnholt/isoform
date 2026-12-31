@@ -45,6 +45,9 @@ meshed again on its own, a thin form torn off a bigger part (a wing on its strut
 is brought back as its own closed mesh, and leftover scraps are removed. When the
 budget is too small for that, the panel says that thin parts were left out or
 simplified.
+In one merged mesh, a collapsed part thinner than about one Cell size is left out
+too: the samples of the whole model catch it only in places, as loose strips. One
+mesh per object keeps it.
 
 Set the budget to 0 (or pass `--tolerance` without `--budget`) and each object
 is sized by its Tolerance instead: as many quads as keep it within that share

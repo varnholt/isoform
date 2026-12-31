@@ -31,6 +31,17 @@ float distanceToBodyAndPlate(glm::vec3 p)
    return std::min(distanceToBody(p), distanceToBox(p, {37, 0, 0}, {0.8f, 12, 9}, 0.5f));
 }
 
+/// a plate of 0.3 mm beside the body, at a slight angle to samples 0.6 mm apart: they see it as separate strips
+float distanceToBodyAndStrips(glm::vec3 p)
+{
+   constexpr float slope = 0.1f;
+   const glm::vec3 across = glm::normalize(glm::vec3(1, slope, 0));
+   const glm::vec3 along(-across.y, across.x, 0);
+   const glm::vec3 from = p - glm::vec3(37, 0, 0);
+   const float plate = distanceToBox({glm::dot(from, across), glm::dot(from, along), p.z}, glm::vec3(0), {0.15f, 12, 9}, 0.1f);
+   return std::min(distanceToBody(p), plate);
+}
+
 /// a wing of 1.6 mm on two struts of 1.2 mm above the body
 float distanceToBodyWithWing(glm::vec3 p)
 {
@@ -114,6 +125,25 @@ TEST_CASE(mendThinPartsRebuildsCollapsedPlate)
    const double plate = volumeWhere(mended.mesh, [](glm::vec3 p) { return p.x > 33; });
    constexpr double true_volume = 1.6 * 24 * 18;
    CHECK((plate > 0.5 * true_volume) && (plate < 1.5 * true_volume));
+}
+
+TEST_CASE(mendThinPartsLeavesOutStripsThinnerThanTheSamplesWhenAsked)
+{
+   const auto model = sampled(distanceToBodyAndStrips);
+   const auto body = sampled(distanceToBody);
+   const QuadRemeshSettings settings{budget, 40.f, 2};
+   const auto quads = quadRemesh(body.surface, body.grid, settings);
+   CHECK(quads.has_value());
+   if (!quads)
+   {
+      return;
+   }
+   const auto isBesideBody = [](glm::vec3 p) { return p.x > 33; };
+   const auto rebuilt = mendThinParts(model.surface, model.grid, *quads, settings, 2 * budget);
+   CHECK((rebuilt.rebuilt > 0) && std::ranges::any_of(rebuilt.mesh.positions, isBesideBody));
+   const auto mended = mendThinParts(model.surface, model.grid, *quads, settings, 2 * budget, {}, BelowSampleStep::LeaveOut);
+   CHECK((mended.rebuilt == 0) && mended.lost);
+   CHECK(std::ranges::none_of(mended.mesh.positions, isBesideBody));
 }
 
 TEST_CASE(mendThinPartsReplacesTornWing)
