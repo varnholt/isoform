@@ -4,6 +4,8 @@
 #include "core/shadergenerator.h"
 
 #include "core/outlinecurve.h"
+#include "core/shaderform.h"
+#include "core/similarcode.h"
 #include "core/skeleton.h"
 
 #include <glm/mat4x4.hpp>
@@ -77,6 +79,7 @@ struct ObjectCall
    std::size_t base = 0;   //!< live code: where the object's values start in P[]
    std::string look;       //!< the shape's look template, empty without a look
    std::size_t look_base = 0;
+   bool one_record = false;  //!< for Shadertoy: it always leaves exactly one record of the look at a point (shaders/surfacetracking.glsl)
 
    std::string at(const std::string& point) const
    {
@@ -96,6 +99,7 @@ struct GroupMember
    std::string operation_kind;               //!< live code: the operation template, empty for the base
    std::size_t operation_base = 0;           //!< live code: where the operation's values start in P[]
    bool collects_heaps = false;              //!< a heaped group whose members each get a heap of their own
+   std::size_t heap_parts = 0;               //!< how many members such a group has
    std::optional<std::array<float, 8>> box;  //!< live code: lo, hi, to group units, margin; nothing when never skipped
 };
 
@@ -149,10 +153,21 @@ public:
    /// returns its shape's surface coordinates instead of its colours; call before build().
    void showSurfaceCheck();
 
+   /// \brief writes the code for the Shadertoy export (see ShaderForm); call before build().
+   void writeForShadertoy();
+   /// \brief after build() for Shadertoy: no place of the scene shows more than one look, so writeOneRecord() would do.
+   bool showsOneLook() const;
+   /// \brief like writeForShadertoy(), for a scene that showsOneLook(): records only the nearest surface, which drivers build
+   /// much faster (shaders/surfacerecord.glsl).
+   void writeOneRecord();
+
 private:
    /// \brief true when the code may be built for the viewport's cost view (COST_VIEW): only the viewport's live code
    /// carries the counters, so exports and the samplers stay as they were.
    bool costLive() const;
+
+   bool forShadertoy() const;
+   std::string trackShapeStatement(const std::string& distance) const;
 
    std::string preludeCode() const;
 
@@ -176,6 +191,8 @@ private:
    /// itself. Shadow rays only ask how see-through a surface is, and computing whole looks for
    /// them made the viewport much slower.
    std::string surfaceCode(const std::string& root_call, const std::string& remember_point, const std::map<std::string, int>& kinds) const;
+   /// \brief the end of surfaceCode() for a scene where every place shows a single look (shaders/surfacerecord.glsl)
+   std::string oneRecordSurfaceCode() const;
 
    /// \brief GLSL for the scene lights: the struct, the count and sceneLight(i); in Live mode the light values sit in
    /// fixed slots of the parameter buffer, so moving or changing a light only changes values, not the code.
@@ -205,6 +222,9 @@ private:
    /// Live mode keeps room for max_list_points, so moving, adding and removing points only changes values, never the
    /// code. A list with Bezier handles keeps room for all of them flattened, so only its first handle changes the code.
    std::string pointList(const std::vector<glm::vec3>& points);
+
+   /// \brief for Shadertoy: stores an outline as pieces that need the least code to read; returns where it starts.
+   std::string shortPointList(const std::vector<glm::vec3>& points);
 
    /// \brief returns the number that starts a text's list: the same layout as a point list (pointList) without points,
    /// holding the pieces of its letters 1 high (scenecode::textPieces); the shader scales them. Live mode rounds the room
@@ -239,10 +259,31 @@ private:
       const std::string& evaluation,
       const std::vector<GroupMember>& members,
       bool distance_only
-   ) const;
+   );
 
    /// \brief the statements that set c to the distance of the one member a copy shows (place.pick).
-   std::string pickedMember(const std::vector<GroupMember>& members, const std::string& point) const;
+   std::string pickedMember(const std::vector<GroupMember>& members, const std::string& point);
+
+   /// \brief for Shadertoy: a function that stands for several shapes whose code differs only in numbers.
+   struct SharedShape
+   {
+      std::string step;   //!< the code around the calls, reading its numbers from the rows
+      std::string table;  //!< the name of the table with the rows
+      similarcode::SharedCode shared;
+   };
+
+   /// \brief the code of a shape and of what is done with it, to compare and share (similarcode); nothing for members that
+   /// are no plain shapes. step calls the shape as sharedCall() does.
+   std::optional<std::string> shareableCode(const GroupMember& member, const std::string& step) const;
+
+   /// \brief how a step calls a shape that may be shared: the table index at follows the usual arguments.
+   static std::string sharedCall(const GroupMember& member, const std::string& point);
+
+   /// \brief writes one function and a table for pieces of shareableCode() with the same shape, if they allow it.
+   std::optional<SharedShape> shareShapes(const std::vector<std::string>& pieces);
+
+   /// \brief how a member joins the ones before it (groupBody). name ends the names of its variables, call measures it.
+   std::string memberStep(const GroupMember& member, const std::string& name, const std::string& call, const std::string& up) const;
 
    /// \brief returns the number that starts a ball list: its link count, then per link (skeleton::links) the first
    /// end and its radius, the second end and its radius, the bounding sphere, and the first and number of the links
@@ -251,6 +292,13 @@ private:
    /// With BallListLayout::WithSurfaces every link's values are followed by its record of how the surface is built
    /// (skeleton::surfaceLinks, values_per_surface_link numbers), for the shape's coordinates entry.
    std::string ballList(const std::vector<SkeletonBall>& balls, int object_id, BallListLayout layout);
+
+   /// \brief true when plain ball lists are stored with every ball once (skeleton::shortLinks). An animated scene keeps
+   /// the long form, as animateScene() writes the links of a posed skeleton.
+   bool usesShortBallLists() const;
+
+   /// \brief for Shadertoy: stores a ball list with every ball once; returns where it starts.
+   std::string shortBallList(const std::vector<SkeletonBall>& balls);
 
    /// \brief true when upper layers must also show where modifiers moved the surface far from the plain shape: under a cut
    /// (rock) or a pattern relief, or for wear. Other shapes leave them out there, as they always did.
@@ -352,6 +400,12 @@ private:
    /// \brief stores an affine matrix in the live buffer and returns its GLSL expression.
    std::string liveMatrix(const glm::mat4& inverse);
 
+   /// \brief notes the sizes (mm) for which a mask measures the shape around the point: \param arguments of its call.
+   void noteShapeSizes(const NodeType& mask, const std::string& arguments);
+
+   /// \brief all sizes noted, or none when a node measures the shape in a way that cannot be told from its code.
+   std::vector<std::string> shapeSizes() const;
+
    /// \brief the code that reads a layer's bump pattern; height, slope and shade name its results
    struct BumpCode
    {
@@ -359,6 +413,7 @@ private:
       std::string height;  //!< 0..1
       std::string slope;   //!< world vector: how the relief rises, times its strength
       std::string shade;
+      bool reads_corners = false;  //!< reads the surface coordinates at the corners around the point, too
    };
    /// \brief what a material layer's nodes read the surface through
    struct LayerSurface
@@ -368,6 +423,9 @@ private:
                                 //!< surfaceCoordinatesCode), or no_surface_coordinates
       std::string shape_point;  //!< the point in the shape's space after its modifiers
    };
+   /// \brief for Shadertoy: the statements that work out the surface coordinates at the point and at the corners around it.
+   static std::string coordinatesAround(const LayerSurface& surface);
+
    std::optional<BumpCode> bumpStatements(
       const SceneObject& object,
       const MaterialLayer& layer,
@@ -447,9 +505,19 @@ private:
    /// \brief collects the visible children of a group that are not left out, emitting their functions on the way.
    std::vector<GroupMember> emitMembers(const SceneObject& group, const CullContext& context);
 
+   /// \brief true when a group of these members always leaves exactly one record of the look: it has no blends, and
+   /// each member leaves one.
+   static bool leavesOneRecord(const std::vector<GroupMember>& members);
+
    /// \brief returns the statements that fold a group's members into d; while surface_tracking is set they also fold
    /// the members' shape records (see surface_tracking_code) and leave the group's pick id in surface_id.
-   std::string groupBody(const std::vector<GroupMember>& members, const std::string& point, const std::string& up) const;
+   /// \param notes_parts for Shadertoy: writes the distance of every member to heap_parts, for measureWithHeaps()
+   std::string groupBody(const std::vector<GroupMember>& members, const std::string& point, const std::string& up, bool notes_parts);
+
+   /// \brief for Shadertoy: measures a member that raises the ground, and the heaps round it, in one loop with a single
+   /// call of it. heapsOf() calls it three times, and a driver writes it out for every call.
+   std::string measureWithHeaps(const GroupMember& member, const std::string& operand, const std::string& shortening, const std::string& up)
+      const;
 
    /// \brief live code: the statements of a group template that fold its members into d, read from its member table
    /// (see writeMemberTable). @NEXT@ stands for the depth of the members, filled in per copy of the template.
@@ -604,12 +672,19 @@ private:
 
    const NodeLibrary& _library;
    ParameterBinding _binding;
+   ShaderForm _form = ShaderForm::Isoform;
+   bool _one_record = false;  //!< see writeOneRecord()
+   bool _shows_one_look = false;
    bool _tables = false;             //!< live code whose groups read their members from tables (GroupLayout::Tables)
    bool _standard_shapes = false;    //!< the code also holds the standard shapes (GroupLayout::Editing)
    const KeptCode* _kept = nullptr;  //!< functions of an earlier build to keep, see keep()
    bool _surface_check = false;      //!< looks return surface coordinates for the surface checker, see showSurfaceCheck()
    const ObjectBoundsMap* _bounds = nullptr;
-   const Scene* _scene = nullptr;                                 //!< the scene being built
+   const Scene* _scene = nullptr;                             //!< the scene being built
+   std::vector<std::string> _shape_sizes;                     //!< for Shadertoy: literals, see noteShapeSizes()
+   std::set<std::size_t> _noted_sizes;                        //!< of the look that is being written
+   std::map<std::string, std::set<std::size_t>> _look_sizes;  //!< by look function: indices into _shape_sizes
+   bool _shape_sizes_known = true;
    const Animation* _animation = nullptr;                         //!< animated code only: the tracks that drive it
    std::map<std::pair<int, std::string>, std::size_t> _track_of;  //!< (object id, target) -> track index
    std::set<std::size_t> _declared_tracks;
@@ -654,6 +729,8 @@ private:
    std::vector<glm::uvec2> _baked_texts;  //!< Baked mode: the texts, see shaders/textdistance_baked.glsl
    bool _uses_point_lists = false;
    bool _uses_ball_lists = false;
+   std::map<int, std::size_t> _heap_parts;  //!< for Shadertoy: how many members each group of _collecting_groups has
+   std::vector<glm::vec4> _ball_rows;       //!< for Shadertoy: the ball lists stored with every ball once (shortBallList)
    std::vector<std::shared_ptr<const std::string>> _images;
    std::vector<std::string> _image_names;
    bool _uses_coordinates = false;  //!< a material, mask or pattern reads info.coordinates: SurfaceInfo carries them

@@ -37,6 +37,12 @@ struct ShadertoyCamera
    std::optional<float> pitch_degrees;
 };
 
+enum class ShadertoyForm
+{
+   Quick,      //!< one Image tab with the quick shading
+   PathTraced  //!< Buffer A in the given file, the Image tab beside it (see imageTabPath)
+};
+
 /// \brief writes a Shadertoy image tab for the scene; an animated scene plays with iTime.
 /// \param bounds measured object boxes (see exportShadertoy), or nothing
 /// \param scene_box the measured box around the scene, which the camera frames; without it the camera frames the box the
@@ -48,7 +54,8 @@ std::string writeShadertoy(
    const ShadertoyCamera& camera,
    const std::string& path,
    const ObjectBoundsMap* bounds = nullptr,
-   const std::optional<Bounds>& scene_box = std::nullopt
+   const std::optional<Bounds>& scene_box = std::nullopt,
+   ShadertoyForm form = ShadertoyForm::Quick
 );
 
 /// \brief reads a time of day ("10:08", "10:08:20.5", or "now" for this computer's clock) as seconds since midnight.

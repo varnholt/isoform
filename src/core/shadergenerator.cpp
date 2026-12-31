@@ -30,6 +30,13 @@ using scenecode::SceneCodeBuilder;
 
 namespace
 {
+/// \brief with no visible geometry there is nothing to cull: then the code is the same as for the viewport's empty grid.
+const ObjectBoundsMap* usedBounds(const Scene& scene, const ObjectBoundsMap* bounds)
+{
+   const auto& children = scene.root().children;
+   return std::any_of(children.begin(), children.end(), hasVisibleGeometry) ? bounds : nullptr;
+}
+
 GeneratedScene buildSceneCode(
    const Scene& scene,
    const NodeLibrary& library,
@@ -40,13 +47,7 @@ GeneratedScene buildSceneCode(
    bool surface_check
 )
 {
-   // With no visible geometry there is nothing to cull. Use the same source as the viewport grid.
-   const auto& children = scene.root().children;
-   if (bounds && std::none_of(children.begin(), children.end(), hasVisibleGeometry))
-   {
-      bounds = nullptr;
-   }
-   SceneCodeBuilder builder(library, binding, bounds, groups);
+   SceneCodeBuilder builder(library, binding, usedBounds(scene, bounds), groups);
    if ((kept != nullptr) && (groups == GroupLayout::Editing))
    {
       builder.keep(*kept);
@@ -102,10 +103,24 @@ GeneratedScene generateSurfaceCheckCode(
    return buildSceneCode(scene, library, ParameterBinding::Live, bounds, groups, kept, true);
 }
 
-GeneratedScene generateAnimatedSceneCode(const Scene& scene, const NodeLibrary& library, const ObjectBoundsMap* bounds)
+GeneratedScene generateShadertoyCode(const Scene& scene, const NodeLibrary& library, const ObjectBoundsMap* bounds)
 {
-   SceneCodeBuilder builder(library, ParameterBinding::Baked, bounds, GroupLayout::Unrolled, &scene.animation);
+   const auto animated = animation::moves(scene);
+   const auto* used_bounds = usedBounds(scene, bounds);
+   const auto* animation = animated ? &scene.animation : nullptr;
+   SceneCodeBuilder builder(library, ParameterBinding::Baked, used_bounds, GroupLayout::Unrolled, animation);
+   builder.writeForShadertoy();
    auto result = builder.build(scene);
+   if (builder.showsOneLook())
+   {
+      SceneCodeBuilder shorter(library, ParameterBinding::Baked, used_bounds, GroupLayout::Unrolled, animation);
+      shorter.writeOneRecord();
+      result = shorter.build(scene);
+   }
+   if (!animated)
+   {
+      return result;
+   }
    for (const auto& track : scene.animation.tracks)
    {
       const SceneObject* object = scene.find(track.object_id);

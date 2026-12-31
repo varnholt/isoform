@@ -50,6 +50,20 @@ struct Link
 /// link, or the same ball twice for a link that is a single ball.
 std::vector<std::pair<int, int>> linkBalls(const std::vector<SkeletonBall>& balls);
 
+/// \brief a ball and the link that leads to it, without what can be worked out from other rows (skeleton::shortLinks).
+struct ShortLink
+{
+   glm::vec3 position{0.0f};
+   float radius = 0.0f;
+   int from = 0;         //!< the row of the ball the link comes from; its own row for a single ball
+   int first_child = 0;  //!< see Link
+   int child_count = 0;
+};
+
+/// \brief returns links() with every ball written once: row i holds the second ball of link i. A ball that links come
+/// from but no link leads to gets a row after those of the links.
+std::vector<ShortLink> shortLinks(const std::vector<SkeletonBall>& balls);
+
 /// \brief returns the rotation matrix of Euler angles in degrees, applied X, then Y, then Z (Transform's order).
 glm::mat3 rotationMatrix(const glm::vec3& degrees);
 

@@ -4,6 +4,18 @@
 
 ### Features
 
+- Path traced Shadertoys: the export can follow light as the high quality pictures do, with soft boxes, lens blur and
+  exposure. The picture gets cleaner while it runs. It makes two tabs, Buffer A and Image. In the Shadertoy window,
+  `isoform_cli shadertoy --path-trace` and the `export_shadertoy` agent tool; not for scenes with water.
+- Exported Shadertoys name the Isoform page on GitHub.
+- Exported Shadertoys build much faster in the graphics driver: the scene stands in the shader's drawing loop only once.
+  The picture stays the same.
+- Exported Shadertoys of large scenes are shorter, so browsers accept them: a skeleton stores each ball once, and a very
+  long shader leaves out comments and spacing. No detail of the scene is lost.
+- Exported Shadertoys with many similar parts, heaped ground or the Streaks mask build several times faster, with the same
+  picture, and large scenes no longer exceed the number tables of NVIDIA drivers.
+- Exported Shadertoys show objects far behind the camera target, such as rocks in the background. Before, they were cut off.
+- Objects more than a meter from the origin are skipped where a ray does not come near them. Before, they slowed down every pixel.
 - High quality pictures get clean with fewer passes. Dark metal gains most, such as a blue
   watch dial with fine brushed lines: its grain used to hide them. Finished pictures look the same as before.
 - New icons, made in Isoform itself. View > Appearance has them in four colourings: Porcelain, Melt, Clay and Pearl.

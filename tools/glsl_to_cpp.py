@@ -48,6 +48,32 @@ PARAM_TYPES = {"float": "float", "vec2": "vec2", "vec3": "vec3", "bool": "bool",
                "text": "int"}
 
 
+def read_shader(path):
+    """The live view's form of a shader file: without the lines of the Shadertoy export (src/core/shaderform.cpp)."""
+    kept = []
+    section = None  # "live" or "export" inside a marked section
+    depth = 0  # of other conditions inside it
+    for line in path.read_text(encoding="utf-8").splitlines(keepends=True):
+        words = line.rstrip("\r\n")
+        if section is None:
+            if words in ("#ifdef SHADERTOY_EXPORT", "#ifndef SHADERTOY_EXPORT"):
+                section = "export" if words.startswith("#ifdef") else "live"
+                continue
+        elif words.startswith("#if"):
+            depth += 1
+        elif depth == 0 and words == "#else":
+            section = "live" if section == "export" else "export"
+            continue
+        elif words == "#endif":
+            if depth == 0:
+                section = None
+                continue
+            depth -= 1
+        if section != "export":
+            kept.append(line)
+    return "".join(kept)
+
+
 def strip_comments(code):
     code = re.sub(r"/\*.*?\*/", "", code, flags=re.S)
     return re.sub(r"//[^\n]*", "", code)
@@ -226,12 +252,12 @@ def parse_header(text):
 
 
 def list_reader_items(root):
-    code = POINT_LIST_READERS + "\n".join((root / helper).read_text(encoding="utf-8") for helper in LIST_HELPERS)
+    code = POINT_LIST_READERS + "\n".join(read_shader(root / helper) for helper in LIST_HELPERS)
     return top_level_items(convert_code(code))
 
 
 def node_source(kind, path, root):
-    text = path.read_text(encoding="utf-8")
+    text = read_shader(path)
     node_id, params = parse_header(text)
     reads_list = any(ptype in ("points", "balls", "text") for _, ptype in params)
     items = (list_reader_items(root) if reads_list else []) + top_level_items(convert_code(text))
@@ -315,7 +341,7 @@ def main():
     # node writes is not read. Per thread, because exports size pieces in parallel
     helpers += ["constexpr bool smooth_shapes = false;", "inline thread_local float distance_shortening = 1.0f;"]
     for helper in HELPERS:
-        for item in top_level_items(convert_code((root / helper).read_text(encoding="utf-8"))):
+        for item in top_level_items(convert_code(read_shader(root / helper))):
             if LOOK_TYPES.search(item):
                 continue
             if re.match(r"const\s+(float|int|bool)\s", item):
@@ -323,7 +349,7 @@ def main():
             elif re.match(r"\w+\s+\w+\s*\(", item):
                 item = "inline " + item
             helpers.append(item)
-    for item in top_level_items(convert_code((root / "shaders/surface.glsl").read_text(encoding="utf-8"))):
+    for item in top_level_items(convert_code(read_shader(root / "shaders/surface.glsl"))):
         # the pattern helpers' shared result (relief_facing): per thread, because exports size pieces in parallel
         if re.match(r"vec3\s+relief_facing\s*=", item):
             helpers.append("inline thread_local " + item)
@@ -347,7 +373,7 @@ def main():
         for path in sorted((root / "library" / kind).glob("*.glsl")):
             node_id, symbol, source = node_source(kind, path, root)
             key = f"{kind}/{node_id}"
-            if kind == "patterns" and re.search(r"\bcoordinates\b", strip_comments(path.read_text(encoding="utf-8"))):
+            if kind == "patterns" and re.search(r"\bcoordinates\b", strip_comments(read_shader(path))):
                 continue  # surface coordinates are not ported
             if (only is not None) and (node_id not in only):
                 continue

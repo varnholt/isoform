@@ -110,6 +110,95 @@ float shore_gentleness = 0.0;   // 1 for a beach, 0 for a wall or a rock, where 
 
 // Follows the ground's slope to where it comes out of the water. Each round looks at three points around the place it got
 // to, closer together near the shore: that skips over stones and ripples, and finds the bank beyond a flat bottom.
+#ifdef SHADERTOY_EXPORT
+// The renderer asks for the distances: at shorePoint(), as long as findShoreFrom() wants to go on.
+struct ShoreSearch
+{
+   vec2 q;               // where it got to
+   vec2 afloat;          // the last place on the water, and how high it stands above the ground
+   float afloat_height;
+   vec2 uphill;
+   float steady;
+   float wide;
+   float mean;
+   vec2 climb;
+};
+
+ShoreSearch startShoreSearch(vec2 at)
+{
+   shore_from = at;
+   shore_away = vec2(0.0);
+   shore_distance = 1.0e6;
+   shore_gentleness = 0.0;
+   return ShoreSearch(at, at, -1.0, vec2(0.0), 1.0, 0.3 * waterBreaker().x, 0.0, vec2(0.0));
+}
+
+vec2 shoreSide(int i)
+{
+   float turn = WATER_TURN * float(i % 3) / 3.0;
+   return vec2(cos(turn), sin(turn));
+}
+
+vec3 shorePoint(ShoreSearch search, int i)
+{
+   return vec3(search.q + search.wide * shoreSide(i), waterLevel());
+}
+
+// takes in the distance at point i and returns whether to go on
+bool findShoreFrom(inout ShoreSearch search, int i, float gap)
+{
+   float first = waterBreaker().x;
+   float farthest = first * (1.0 + BREAKER_GAP * waterBreaker().z);
+   search.mean += gap / 3.0;
+   search.climb -= shoreSide(i) * gap * 2.0 / (3.0 * search.wide);
+   if (i % 3 < 2)
+   {
+      return true;
+   }
+   float mean = search.mean;
+   float steep = length(search.climb);
+   if ((mean - search.wide > 1.5 * farthest) || (steep < 0.005))
+   {
+      return false;
+   }
+   vec2 way = search.climb / steep;
+   search.steady = (i > 2) ? min(search.steady, dot(way, search.uphill)) : search.steady;
+   search.uphill = way;
+   float step_left = mean / steep;
+   if ((mean < 0.0) && (search.afloat_height > 0.0))
+   {
+      // went too far where the ground rises faster near the shore: back to between the two places
+      vec2 back = (search.afloat - search.q) * mean / (mean - search.afloat_height);
+      step_left = min(step_left, 0.0);
+      search.q += (dot(back, back) < step_left * step_left) ? back : (way * step_left);
+   }
+   else
+   {
+      search.afloat = search.q;
+      search.afloat_height = mean;
+      search.q += way * clamp(step_left, -0.8 * first, 0.8 * first);
+   }
+   // between a beach and a rock, which both draw it, it turns or is still far off after the last round
+   float left = abs(step_left) / first;
+   shore_gentleness = (1.0 - smoothstep(0.45, 0.8, steep)) * smoothstep(0.75, 0.95, search.steady) * (1.0 - smoothstep(0.04, 0.12, left));
+   bool found = ((left < 0.02) && (i > 3)) || (i == 3 * SHORE_ROUNDS - 1);
+   if (!found)
+   {
+      search.mean = 0.0;
+      search.climb = vec2(0.0);
+      search.wide = first * clamp(0.4 * left, 0.1, 0.3);
+      return true;
+   }
+   shore_away = -way;
+   shore_distance = dot(shore_from - search.q, shore_away);
+   if (shore_distance > 1.0)
+   {
+      shore_distance = distance(shore_from, search.q);
+      shore_away = (shore_from - search.q) / shore_distance;
+   }
+   return false;
+}
+#else
 void findShore(vec2 at)
 {
    float first = waterBreaker().x;
@@ -178,6 +267,7 @@ void findShore(vec2 at)
       shore_away = (at - q) / shore_distance;
    }
 }
+#endif
 
 float shoreDistance(vec2 at)
 {
@@ -279,8 +369,19 @@ vec2 waterSlope(vec2 at)
 #ifdef WATER_BREAKS
    float foam;
    float e = max(0.1 * waterBreaker().y, 0.5 * water_detail);
+#ifdef SHADERTOY_EXPORT
+   float rise = 0.0;
+   for (int i = SURFACE_LOOP_ZERO; i < 3; i++)
+   {
+      vec2 aside = (i == 0) ? vec2(0.0) : ((i == 1) ? vec2(1.0, 0.0) : vec2(0.0, 1.0));
+      float there = waterBreakerRise(at + e * aside, foam);
+      rise = (i == 0) ? there : rise;
+      slope += aside * (there - rise) / e;
+   }
+#else
    float rise = waterBreakerRise(at, foam);
    slope += vec2(waterBreakerRise(at + vec2(e, 0.0), foam) - rise, waterBreakerRise(at + vec2(0.0, e), foam) - rise) / e;
+#endif
 #endif
    return slope;
 }
@@ -307,6 +408,21 @@ bool underWater(vec3 p)
    return (p.z < waterLevel() + waterTop()) && (p.z < waterHeight(p.xy));
 }
 
+#ifdef SHADERTOY_EXPORT
+#ifdef WATER_BREAKS
+// where a ray from above comes to the layer of the waves, at half the height of a breaking wave: from there the shore is
+// looked for, once for the whole way through this layer and before waterHit()
+vec2 shoreSearchStart(vec3 ro, vec3 rd, float t_max)
+{
+   vec3 heights = waterLevel() + vec3(waterTop(), -1.2 * waterWaves().x, 0.5 * waterBreaker().y);
+   vec3 t = (abs(rd.z) > 1.0e-6) ? ((heights - ro.z) / rd.z) : vec3(0.0, t_max, 0.0);
+   float first = max(min(t.x, t.y), 0.0);
+   float last = max(min(max(t.x, t.y), t_max), first);
+   return ro.xy + rd.xy * clamp(t.z, first, last);
+}
+#endif
+
+#endif
 float waterHit(vec3 ro, vec3 rd, float t_min, float t_max, bool below)
 {
    // only the layer between the lowest trough and the highest crest needs a search
@@ -333,11 +449,62 @@ float waterHit(vec3 ro, vec3 rd, float t_min, float t_max, bool below)
    {
       return t;
    }
+#ifndef SHADERTOY_EXPORT
 #ifdef WATER_BREAKS
    // asked once for the whole way through this layer, at half the height of a breaking wave
    float t_crest = (abs(rd.z) > 1.0e-6) ? ((waterLevel() + 0.5 * waterBreaker().y - ro.z) / rd.z) : t;
    findShore(ro.xy + rd.xy * clamp(t_crest, t, last));
 #endif
+#endif
+#ifdef SHADERTOY_EXPORT
+   float side = below ? -1.0 : 1.0;
+   // the waves are never steeper than about their height over a sixth of their length
+   float steep = 14.0 * waterWaves().x / waterWaves().y;
+   float pace = 1.0 / (abs(rd.z) + steep * length(rd.xy) + 1.0e-4);
+#ifdef WATER_BREAKS
+   float slow_pace = 1.0 / (abs(rd.z) + (steep + BREAKER_STEEPNESS) * length(rd.xy) + 1.0e-4);
+#endif
+   // one loop for the way to the surface and, once that is crossed, for halving the last step
+   const int halvings = 8;
+   bool off_surface = false;  // a ray that leaves the surface may start a hair on its wrong side
+   bool crossed = false;
+   int halved = 0;
+   float before = t;
+   for (int i = SURFACE_LOOP_ZERO; i <= WATER_STEPS + halvings; i++)
+   {
+      float here = crossed ? (0.5 * (before + t)) : t;
+      vec3 p = ro + rd * here;
+      float above = p.z - waterHeight(p.xy);
+      bool is_off = above * side > 0.0;
+      if (crossed)
+      {
+         before = is_off ? here : before;
+         t = is_off ? t : here;
+         halved++;
+         if (halved == halvings)
+         {
+            return t;
+         }
+         continue;
+      }
+      off_surface = off_surface || is_off;
+      crossed = off_surface && !is_off;
+      if (crossed)
+      {
+         continue;
+      }
+      if (((i > 0) && (t >= last)) || (i >= WATER_STEPS))
+      {
+         break;
+      }
+      before = t;
+      float onward = abs(above) * pace;
+#ifdef WATER_BREAKS
+      onward = max(abs(above) * slow_pace, min(onward, breakerClearance(p.xy)));
+#endif
+      t = min(t + max(onward, 2.0e-4 * (top + t)), last);
+   }
+#else
    vec3 p = ro + rd * t;
    float above = p.z - waterHeight(p.xy);
    float side = below ? -1.0 : 1.0;
@@ -390,6 +557,7 @@ float waterHit(vec3 ro, vec3 rd, float t_min, float t_max, bool below)
          break;
       }
    }
+#endif
    // a ray that skims over far waves runs out of steps between their crests
    return (last < t_max) && (t < last) ? t : -1.0;
 }
@@ -401,6 +569,20 @@ float waterScatter()
 
 float water_deepness = 0.0;  // 0 where the shallow colour holds, 1 where the deep one does
 
+#ifdef SHADERTOY_EXPORT
+#ifdef WATER_DEEPENS
+// Straight down to the ground: takes in the distance at this depth, moves on and returns whether to look again. The least
+// step keeps it going beside a wall. This sets the colour by the depth.
+bool deepen(inout float depth, float gap)
+{
+   float full = waterDeepDepth();
+   bool on_ground = gap <= 0.01 * full;
+   depth += on_ground ? min(gap, 0.0) : max(gap, 0.12 * full);
+   water_deepness = smoothstep(0.15, 1.0, depth / full);
+   return !on_ground && (depth < full);
+}
+#endif
+#else
 void enterWater(vec2 at)
 {
 #ifdef WATER_DEEPENS
@@ -419,6 +601,7 @@ void enterWater(vec2 at)
    water_deepness = smoothstep(0.15, 1.0, depth / full);
 #endif
 }
+#endif
 
 vec3 waterLoss()
 {
@@ -481,6 +664,13 @@ float waterMirror(float facing, bool below)
 }
 
 // foam round whatever the water touches
+#ifdef SHADERTOY_EXPORT
+// distance is that of the scene from p
+float waterEdgeFoam(vec3 p, float distance)
+{
+   float reach = waterReach().y;
+   float gap = max(distance, 0.0);
+#else
 float waterEdgeFoam(vec3 p)
 {
    float reach = waterReach().y;
@@ -489,6 +679,7 @@ float waterEdgeFoam(vec3 p)
       return 0.0;
    }
    float gap = max(map(p), 0.0);
+#endif
    if (gap >= reach)
    {
       return 0.0;
@@ -507,9 +698,15 @@ float waterEdgeFoam(vec3 p)
    return clamp(max(lace, smoothstep(0.86, 0.97, near)), 0.0, 1.0);
 }
 
+#ifdef SHADERTOY_EXPORT
+float waterFoam(vec3 p, float distance)
+{
+   float foam = waterEdgeFoam(p, distance);
+#else
 float waterFoam(vec3 p)
 {
    float foam = waterEdgeFoam(p);
+#endif
 #ifdef WATER_BREAKS
    float breaking;
    waterBreakerRise(p.xy, breaking);
@@ -518,6 +715,53 @@ float waterFoam(vec3 p)
    return foam;
 }
 
+#ifdef SHADERTOY_EXPORT
+// the same at this depth, without the shade of the foam, which is at foam_at
+vec3 waterSunUnderFoam(vec3 p, float depth, vec3 to_sun, out vec3 to_light, out vec3 foam_at)
+{
+   // the sun's rays stand steeper under water
+   to_light = vec3(to_sun.xy / WATER_INDEX, 0.0);
+   to_light.z = sqrt(1.0 - dot(to_light.xy, to_light.xy));
+   float way = depth / to_light.z;
+   vec2 entry = p.xy + to_light.xy * way;
+   // Waves bend the rays aside by their slope. Follow them back to where the light that arrives here came in, then see
+   // how much the waves squeeze or spread it there: that draws the bright lines on the ground.
+   float bend = way * (1.0 - 1.0 / WATER_INDEX);
+   vec2 from = entry;
+   float e = 0.004 * waterWaves().y + 0.012 * way;  // the sun is a disc, which blurs the lines with depth
+   vec2 dx = vec2(0.0);
+   vec2 dy = vec2(0.0);
+   const int rounds = 3;
+   for (int i = SURFACE_LOOP_ZERO; i < rounds + 4; i++)
+   {
+      int side = i - rounds;  // then the slopes on four sides of that place
+      vec2 aside = ((side & 1) == 0) ? vec2(e, 0.0) : vec2(0.0, e);
+      vec2 step_aside = (side < 0) ? vec2(0.0) : ((side < 2) ? aside : -aside);
+      vec2 slope = waterSlope(from + step_aside);
+      if (side < 0)
+      {
+         from = entry + bend * slope;
+      }
+      else
+      {
+         slope *= ((side < 2) ? bend : -bend) / (2.0 * e);
+         dx += ((side & 1) == 0) ? slope : vec2(0.0);
+         dy += ((side & 1) == 0) ? vec2(0.0) : slope;
+      }
+   }
+   float squeeze = abs((1.0 - dx.x) * (1.0 - dy.y) - dx.y * dy.x);
+   float focus = min(1.0 / max(squeeze, 0.05), 5.0);
+   float spread = to_sun.z / to_light.z;  // a low sun's light is spread over more of the surface
+   foam_at = vec3(from, waterLevel());
+   return exp(-waterLoss() * way) * (1.0 - waterMirror(to_sun.z, false)) * spread * focus;
+}
+
+// the share of light that foam at this place leaves for the ground below it
+float waterFoamShade(float foam)
+{
+   return 1.0 - 0.8 * foam;
+}
+#else
 vec3 waterSun(vec3 p, vec3 to_sun, out vec3 to_light)
 {
    // the sun's rays stand steeper under water
@@ -543,7 +787,30 @@ vec3 waterSun(vec3 p, vec3 to_sun, out vec3 to_light)
    float open = 1.0 - 0.8 * waterFoam(vec3(from, waterLevel()));  // foam shades the ground
    return exp(-waterLoss() * way) * (1.0 - waterMirror(to_sun.z, false)) * spread * focus * open;
 }
+#endif
 
+#ifdef SHADERTOY_EXPORT
+// under tells whether p is under water
+void wetten(inout Surface s, vec3 p, bool under)
+{
+   float splash = waterReach().z;
+   float above = p.z - waterLevel();
+   if (above > waterWaves().x + 1.3 * splash)
+   {
+      return;
+   }
+   // the edge of the wet part wanders
+   float edge = waterWaves().x + splash * (0.7 + 0.6 * (fbm(p / max(3.0 * splash, 1.0e-3)) - 0.5));
+   float wet = (splash > 0.0) ? (1.0 - smoothstep(0.55 * edge, max(edge, 1.0e-3), above)) : float(under);
+   // water fills the pores of rough, matte things: they turn darker and deeper in colour
+   float pores = smoothstep(0.25, 0.7, s.roughness) * (1.0 - s.metallic) * (1.0 - s.transmission);
+   vec3 soaked = s.color * mix(vec3(0.30), vec3(0.62), s.color);
+   s.color = mix(s.color, soaked, wet * pores);
+   // above the water a film of it shines; below there is no film to shine
+   float film = wet * smoothstep(-0.5, 0.5, above / max(waterWaves().x, 0.5)) * float(!under);
+   s.roughness = mix(s.roughness, min(s.roughness, 0.16), film);
+}
+#else
 void wetten(inout Surface s, vec3 p)
 {
    float splash = waterReach().z;
@@ -563,3 +830,4 @@ void wetten(inout Surface s, vec3 p)
    float film = wet * smoothstep(-0.5, 0.5, above / max(waterWaves().x, 0.5)) * float(!underWater(p));
    s.roughness = mix(s.roughness, min(s.roughness, 0.16), film);
 }
+#endif

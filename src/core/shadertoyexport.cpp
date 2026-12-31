@@ -9,8 +9,10 @@
 #include <glm/mat4x4.hpp>
 #include <glm/trigonometric.hpp>
 #include <limits>
+#include <regex>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "core/embeddedfiles.h"
@@ -21,111 +23,9 @@ namespace
 constexpr auto max_antialiasing = 4;      // 16 samples per pixel is already slow for detailed scenes
 constexpr auto min_ray_length = 1000.0f;  // millimetres, so small scenes still reach the horizon
 constexpr auto ray_length_per_distance = 8.0f;
+constexpr std::size_t longest_browser_shader = 250'000;  // characters; Firefox takes 262143, with what Shadertoy adds
 constexpr auto min_view_degrees = 1.0f;
 constexpr auto max_view_degrees = 170.0f;
-
-// the camera, the floor and mainImage; the constants before it come from the export options
-constexpr auto main_image_code = R"(
-const float GRID_SPACING = 10.0;  // millimetres, like the lines of a print bed
-
-vec3 cameraPosition()
-{
-   float yaw = radians(CAMERA_YAW_DEGREES);
-   float pitch = radians(CAMERA_PITCH_DEGREES);
-   if (ORBIT_WITH_MOUSE && ((iMouse.x > 0.0) || (iMouse.y > 0.0)))
-   {
-      // the centre of the image keeps the exported view; dragging sideways turns, up and down tilts
-      yaw += (iMouse.x / iResolution.x - 0.5) * 6.2831853;
-      pitch += (iMouse.y / iResolution.y - 0.5) * 3.1415927;
-   }
-   // straight up or down the camera has no sideways direction
-   pitch = clamp(pitch, -1.45, 1.45);
-   if (AUTO_ROTATE)
-   {
-      yaw += 0.3 * iTime;
-   }
-   // yaw 0 looks from -Y towards +Y, like a front view; Z is up
-   return CAMERA_TARGET + CAMERA_DISTANCE * vec3(sin(yaw) * cos(pitch), -cos(yaw) * cos(pitch), sin(pitch));
-}
-
-vec3 shadeFloor(vec3 p, vec3 rd, float t, float pixel_angle)
-{
-   float shadow = softShadow(p + vec3(0.0, 0.0, 0.01), lightKeyDirection(), 0.05, RAY_LENGTH, 10.0, false);
-   float occlusion = ambientOcclusion(p, vec3(0.0, 0.0, 1.0));
-
-   // lines fade out where a pixel covers a good part of a grid cell, so the distance does not flicker
-   float footprint = t * pixel_angle;
-   vec2 to_line = abs(fract(p.xy / GRID_SPACING + 0.5) - 0.5) * GRID_SPACING;
-   float line = 1.0 - smoothstep(0.0, footprint, min(to_line.x, to_line.y));
-   line *= 1.0 - smoothstep(0.05, 0.3, footprint / GRID_SPACING);
-
-   vec3 albedo = mix(vec3(0.36), vec3(0.24), line);
-   vec3 color = albedo * (max(lightKeyDirection().z, 0.0) * shadow * vec3(1.0, 0.96, 0.9) * 1.6 + vec3(0.32, 0.36, 0.42)) * occlusion;
-   float haze = 1.0 - exp(-2.0 * t / RAY_LENGTH);
-   return mix(color, background(rd), haze);
-}
-
-vec3 renderRay(vec3 ro, vec3 rd, float pixel_angle)
-{
-   float t_floor = -1.0;
-#ifndef SCENE_HAS_WATER
-   // water covers the floor, and what lies under its level must be found
-   if (GROUND_SHADOW && (ro.z > 0.0) && (rd.z < 0.0))
-   {
-      t_floor = -ro.z / rd.z;
-   }
-#endif
-   float t_far = (t_floor > 0.0) ? min(t_floor, RAY_LENGTH) : RAY_LENGTH;
-   float t = raymarch(ro, rd, 0.0, t_far);
-#ifdef SCENE_HAS_WATER
-   // the camera is taken to be above the water
-   float t_water = waterHit(ro, rd, 0.0, (t > 0.0) ? t : 1.0e6, false);
-   if (t_water > 0.0)
-   {
-      water_detail = t_water * pixel_angle / sqrt(max(abs(rd.z), 0.01));
-      enterWater(ro.xy + rd.xy * t_water);
-      return shadeWater(ro, rd, t_water, RAY_LENGTH, false);
-   }
-#endif
-   if (t > 0.0)
-   {
-      vec3 p = ro + rd * t;
-      surface_normal = sceneNormal(p, t);
-      surface_ray = rd;
-      vec3 behind;
-      vec3 color = shadeHit(ro, rd, t, t_far, surface_normal, mapSurface(p), behind, false);
-      return color + behind * ((t_floor > 0.0) ? shadeFloor(ro + rd * t_floor, rd, t_floor, pixel_angle) : background(rd));
-   }
-   if (t_floor > 0.0)
-   {
-      return shadeFloor(ro + rd * t_floor, rd, t_floor, pixel_angle);
-   }
-   return background(rd);
-}
-
-void mainImage(out vec4 fragColor, in vec2 fragCoord)
-{
-   vec3 ro = cameraPosition();
-   vec3 forward = normalize(CAMERA_TARGET - ro);
-   vec3 right = normalize(cross(forward, vec3(0.0, 0.0, 1.0)));
-   vec3 up = cross(right, forward);
-   float pixel_angle = 2.0 / (iResolution.y * LENS_ZOOM);
-
-   vec3 color = vec3(0.0);
-   for (int i = 0; i < ANTIALIASING; i++)
-   {
-      for (int j = 0; j < ANTIALIASING; j++)
-      {
-         vec2 offset = (vec2(float(i), float(j)) + 0.5) / float(ANTIALIASING) - 0.5;
-         vec2 uv = (2.0 * (fragCoord + offset) - iResolution.xy) / iResolution.y;
-         vec3 rd = normalize(uv.x * right + uv.y * up + LENS_ZOOM * forward);
-         color += renderRay(ro, rd, pixel_angle);
-      }
-   }
-   color /= float(ANTIALIASING * ANTIALIASING);
-   fragColor = vec4(toDisplay(color), 1.0);
-}
-)";
 
 /// \brief writes a float literal GLSL reads as a float.
 std::string floatText(float value)
@@ -143,6 +43,60 @@ std::string floatText(float value)
 std::string boolText(bool value)
 {
    return value ? "true" : "false";
+}
+
+/// \brief adds ZERO to the first number of every loop, so no compiler writes it out turn by turn.
+std::string withLoopsKept(const std::string& text)
+{
+   static const std::regex loop_start(R"(for \(int (\w+) = 0;)");
+   static const std::regex other_loop_start(R"(for \(int (\w+) = (-?[0-9]+);)");
+   static const std::regex loop_zero(R"(#define (SURFACE_LOOP_ZERO|SHADING_ZERO) [^\n]*)");
+   auto kept = std::regex_replace(text, loop_zero, "#define $1 ZERO");
+   kept = std::regex_replace(kept, loop_start, "for (int $1 = ZERO;");
+   return std::regex_replace(kept, other_loop_start, "for (int $1 = $2 + ZERO;");
+}
+
+/// \brief one line of code without the spaces that separate nothing. Those beside + and - stay, as two signs in a row
+/// would become another operator, and so do all of a preprocessor line.
+std::string withoutSpareSpaces(std::string_view line)
+{
+   constexpr std::string_view separators = ",;:?=*/<>&|(){}[]";
+   if (line.starts_with('#'))
+   {
+      return std::string(line);
+   }
+   std::string kept;
+   for (std::size_t i = 0; i < line.size(); ++i)
+   {
+      const auto spare = (line[i] == ' ') && (separators.contains(line[i - 1]) || separators.contains(line[i + 1]));
+      if (!spare)
+      {
+         kept += line[i];
+      }
+   }
+   return kept;
+}
+
+/// \brief the same code without comments, indentation and spare spaces. The comment lines it starts with stay.
+std::string withoutLayout(const std::string& text)
+{
+   const auto head = text.find("\n\n") + 1;
+   std::string kept = text.substr(0, head) + "// Comments and indentation are left out, as browsers refuse longer shaders.\n";
+   for (auto start = head; start < text.size();)
+   {
+      const auto end = std::min(text.find('\n', start), text.size());
+      auto line = std::string_view(text).substr(start, end - start);
+      start = end + 1;
+      line = line.substr(0, line.find("//"));
+      const auto first = line.find_first_not_of(" \t\r");
+      if (first == std::string_view::npos)
+      {
+         continue;
+      }
+      line = line.substr(first, line.find_last_not_of(" \t\r") - first + 1);
+      kept.append(withoutSpareSpaces(line)).append("\n");
+   }
+   return kept;
 }
 
 /// \brief turns any text into comment lines.
@@ -252,21 +206,29 @@ Boxes keepBoxesTrue(const Scene& scene, const SceneObject& object, const Movers&
    }
    return Boxes::Hold;
 }
-}  // namespace
 
-void lookThrough(ShadertoyOptions& options, const ShotCamera& camera)
+/// \brief how far the farthest corner of all boxes is from a point.
+float farthestCorner(const ObjectBoundsMap& bounds, const glm::vec3& point)
 {
-   const glm::vec3 away = camera.eye - camera.target;
-   options.camera_target = camera.target;
-   options.camera_distance = std::max(glm::length(away), 1.0f);
-   options.camera_yaw_degrees = glm::degrees(std::atan2(away.x, -away.y));
-   options.camera_pitch_degrees = glm::degrees(std::asin(std::clamp(away.z / options.camera_distance, -1.0f, 1.0f)));
-   // the camera's angle spans the width of the picture, and Shadertoy shows 16 to 9
-   constexpr float height_per_width = 9.0f / 16.0f;
-   options.view_degrees = 2.0f * glm::degrees(std::atan(height_per_width * std::tan(glm::radians(0.5f * camera.horizontal_degrees))));
+   float farthest = 0.0f;
+   for (const auto& [id, box] : bounds)
+   {
+      farthest = std::max(farthest, glm::length(glm::max(glm::abs(box.min - point), glm::abs(box.max - point))));
+   }
+   return farthest;
 }
+constexpr const char* made_with =
+   "// Made with isoform " APP_VERSION ", a signed distance field modeler: https://github.com/varnholt/isoform\n";
 
-std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, const ShadertoyOptions& options, const ObjectBoundsMap* bounds)
+enum class Tab
+{
+   Image,
+   BufferA,
+};
+
+/// \brief the scene and its shading, with a heading that says where to paste them.
+std::string
+sceneText(const Scene& scene, const NodeLibrary& library, const ShadertoyOptions& options, const ObjectBoundsMap* bounds, Tab tab)
 {
    // sculpted objects are sampled grids in 3D textures, which a Shadertoy cannot load
    Scene shown = scene;
@@ -280,8 +242,7 @@ std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, cons
       still_bounds = *bounds;
       keepBoxesTrue(scene, scene.root(), moversOf(scene), false, false, still_bounds);
    }
-   auto generated = animated ? generateAnimatedSceneCode(shown, library, (bounds != nullptr) ? &still_bounds : nullptr)
-                             : generateSceneCode(shown, library, ParameterBinding::Baked, bounds);
+   auto generated = generateShadertoyCode(shown, library, (animated && (bounds != nullptr)) ? &still_bounds : bounds);
    for (const auto& name : sculpts)
    {
       generated.errors.push_back(
@@ -290,13 +251,13 @@ std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, cons
    }
 
    std::string text;
-   text += "// Made with isoform " APP_VERSION ", a signed distance field modeler.\n";
+   text += made_with;
    text += "// Units are millimetres and Z points up.\n";
    if (options.orbit_with_mouse)
    {
       text += "// Drag with the mouse to orbit the camera.\n";
    }
-   if (animated)
+   if (animated && (tab == Tab::Image))
    {
       if (follows_clock)
       {
@@ -306,7 +267,8 @@ std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, cons
                  ? std::string()
                  : "// The scene is animated: it plays with iTime" + std::string(scene.animation.loop ? " and loops" : "") + ".\n";
    }
-   text += "// Paste this into the Image tab of a new Shadertoy.\n";
+   text += (tab == Tab::Image) ? "// Paste this into the Image tab of a new Shadertoy.\n"
+                               : "// Paste this into the Buffer A tab of a new Shadertoy and set its iChannel0 to Buffer A.\n";
    for (const auto& error : generated.errors)
    {
       text += commentLines("Left out: " + error);
@@ -316,12 +278,42 @@ std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, cons
       text += commentLines("Note: " + warning);
    }
    text += "\n";
+   text +=
+      "// always 0, which the compiler cannot know: a loop that starts here stays a loop and is not written out turn by\n"
+      "// turn, so the shader builds much faster\n"
+      "#define ZERO min(iFrame, 0)\n\n";
+   if (generated.see_through)
+   {
+      text += "#define SCENE_HAS_GLASS\n";
+   }
+   if (!generated.shape_sizes.empty())
+   {
+      std::string sizes;
+      for (const auto& size : generated.shape_sizes)
+      {
+         sizes += (sizes.empty() ? "" : ", ") + size;
+      }
+      const auto count = std::to_string(generated.shape_sizes.size());
+      text +=
+         "// for features of these sizes (mm) the looks ask how the shape bends around a point\n"
+         "#define SHAPE_SIZE_COUNT " +
+         count + "\nconst float SHAPE_SIZES[SHAPE_SIZE_COUNT] = float[SHAPE_SIZE_COUNT](" + sizes + ");\n";
+   }
    text += generated.code;
    text += "\n";
-   text += embeddedText("shaders/shading.glsl");
-   text += "\n";
+   return text + embeddedText("shaders/shading.glsl", ShaderForm::Shadertoy) + "\n";
+}
 
-   const auto ray_length = std::max(min_ray_length, ray_length_per_distance * options.camera_distance);
+/// \brief the constants shaders/shadertoycamera.glsl and the renderer read.
+std::string cameraText(const ShadertoyOptions& options, const ObjectBoundsMap* bounds)
+{
+   std::string text;
+   auto ray_length = std::max(min_ray_length, ray_length_per_distance * options.camera_distance);
+   if (bounds != nullptr)
+   {
+      // far enough for the farthest object from wherever the mouse turns the camera
+      ray_length = std::max(ray_length, options.camera_distance + farthestCorner(*bounds, options.camera_target));
+   }
    const auto& target = options.camera_target;
    text += "const vec3 CAMERA_TARGET = vec3(" + floatText(target.x) + ", " + floatText(target.y) + ", " + floatText(target.z) + ");\n";
    text += "const float CAMERA_DISTANCE = " + floatText(options.camera_distance) + ";\n";
@@ -334,7 +326,30 @@ std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, cons
    text += "const int ANTIALIASING = " + std::to_string(std::clamp(options.antialiasing, 1, max_antialiasing)) + ";\n";
    const float zoom = 1.0f / std::tan(glm::radians(0.5f * std::clamp(options.view_degrees, min_view_degrees, max_view_degrees)));
    text += "const float LENS_ZOOM = " + floatText(zoom) + ";  // 2.0 is roughly a 53 degree vertical field of view\n";
-   std::string main_image = main_image_code;
+   return text;
+}
+}  // namespace
+
+void lookThrough(ShadertoyOptions& options, const ShotCamera& camera)
+{
+   const glm::vec3 away = camera.eye - camera.target;
+   options.camera_target = camera.target;
+   options.camera_distance = std::max(glm::length(away), 1.0f);
+   options.camera_yaw_degrees = glm::degrees(std::atan2(away.x, -away.y));
+   options.camera_pitch_degrees = glm::degrees(std::asin(std::clamp(away.z / options.camera_distance, -1.0f, 1.0f)));
+   // the camera's angle spans the width of the picture, and Shadertoy shows 16 to 9
+   constexpr float height_per_width = 9.0f / 16.0f;
+   options.view_degrees = 2.0f * glm::degrees(std::atan(height_per_width * std::tan(glm::radians(0.5f * camera.horizontal_degrees))));
+   options.lens_radius_mm = camera.lens_radius_mm;
+   options.focus_mm = camera.focus_mm;
+}
+
+std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, const ShadertoyOptions& options, const ObjectBoundsMap* bounds)
+{
+   const auto animated = animation::moves(scene);
+   const auto follows_clock = geartrain::hasClock(scene);
+   auto text = sceneText(scene, library, options, bounds, Tab::Image) + cameraText(options, bounds);
+   std::string main_image = "\n" + embeddedText("shaders/shadertoycamera.glsl") + "\n" + embeddedText("shaders/shadertoyrays.glsl");
    if (animated)
    {
       // the same scene time the editor's timeline shows (animation::sceneTime)
@@ -350,5 +365,44 @@ std::string exportShadertoy(const Scene& scene, const NodeLibrary& library, cons
       );
    }
    text += main_image;
-   return text;
+   text = withLoopsKept(text);
+   return (text.size() > longest_browser_shader) ? withoutLayout(text) : text;
+}
+
+std::filesystem::path imageTabPath(const std::filesystem::path& buffer_path)
+{
+   auto name = buffer_path.stem();
+   name += "_image";
+   name += buffer_path.extension();
+   return buffer_path.parent_path() / name;
+}
+
+std::optional<PathTracedShadertoy>
+exportPathTracedShadertoy(const Scene& scene, const NodeLibrary& library, const ShadertoyOptions& options, const ObjectBoundsMap* bounds)
+{
+   if (scene.picture.water.enabled)
+   {
+      return std::nullopt;
+   }
+   auto text = sceneText(scene, library, options, bounds, Tab::BufferA) + cameraText(options, bounds);
+   text += "const float LENS_RADIUS = " + floatText(options.lens_radius_mm) + ";\n";
+   text += "const float FOCUS = " + floatText((options.focus_mm > 0.0f) ? options.focus_mm : options.camera_distance) + ";\n\n";
+   text += embeddedText("shaders/shadertoypathsurface.glsl") + "\n";
+   text += embeddedText("shaders/pathtrace.glsl", ShaderForm::Shadertoy) + "\n";
+   text += embeddedText("shaders/shadertoycamera.glsl") + "\n";
+   auto main_image = embeddedText("shaders/shadertoypath.glsl");
+   const std::string place = "PLACE_SCENE";
+   main_image.replace(main_image.find(place), place.size(), animation::moves(scene) ? "animateScene(0.0);" : "");
+   text = withLoopsKept(text + main_image);
+
+   std::string image = made_with;
+   image += "// Paste this into the Image tab and set its iChannel0 to Buffer A, which holds the light found so far.\n\n";
+   image += "const float EXPOSURE = " + floatText(scene.picture.exposure) + ";\n";
+   image += "const float VIGNETTE = " + floatText(scene.picture.vignette) + ";\n\n";
+   const auto shading = embeddedText("shaders/shading.glsl", ShaderForm::Shadertoy);
+   const auto display = shading.find("vec3 toDisplay(vec3 linear)\n{");
+   const std::string function_end = "\n}\n";
+   image += shading.substr(display, shading.find(function_end, display) + function_end.size() - display) + "\n";
+   image += embeddedText("shaders/shadertoypathimage.glsl");
+   return PathTracedShadertoy{(text.size() > longest_browser_shader) ? withoutLayout(text) : text, image};
 }

@@ -1,3 +1,56 @@
+#ifdef SHADERTOY_EXPORT
+// the bend of an arc from p, leaving along unit tangent t, to q: signed curvature (0 for a straight piece)
+float outlineCurvature(vec2 p, vec2 t, vec2 q)
+{
+   vec2 u = q - p;
+   return 2.0 * (t.x * u.y - t.y * u.x) / max(dot(u, u), 1e-12);
+}
+
+// one piece from p (leaving along unit tangent t) to q: a line, or a circular arc with the bend k. Lowers d to the
+// distance of x when closer; flips s when the crossing ray of x meets its chord, and again when x is in its bulge.
+void outlinePiece(vec2 x, vec2 p, vec2 t, vec2 q, float k, inout float d, inout float s)
+{
+   vec2 u = q - p;
+   vec2 w = x - p;
+   vec2 wu = w - u;
+   vec2 n = vec2(-t.y, t.x);
+   // iq's crossing test on the chord: all three alike
+   bool left = u.x * w.y > u.y * w.x;
+   bool before_end = x.y < q.y;
+   bool crosses = ((x.y >= p.y) == before_end) && (before_end == left);
+   // is x in the arc's wedge (for a line: beside the piece)? The tests are scaled by k so a line needs no centre.
+   bool past_start = n.y * w.x - n.x * w.y >= 0.0;
+   bool before_wedge_end = k * (w.x * u.y - w.y * u.x) + (n.x * wu.y - n.y * wu.x) >= 0.0;
+   bool major = dot(t, u) < 0.0;
+   bool within = major ? (past_start || before_wedge_end) : (past_start && before_wedge_end);
+   // distance to the circle (|x - centre| - radius), written so it stays exact as k goes to 0
+   float power = k * dot(w, w) - 2.0 * dot(w, n);
+   d = min(d, within ? (abs(power) / (1.0 + length(k * w - n))) : min(length(w), length(wu)));
+   // Inside the circle and on the side of the chord the arc bulges to (the right for k > 0). A piece bulging less than
+   // 1e-4 mm (its sagitta, k |u|^2 / 8) is a line: rounding there would flip far away points.
+   bool in_bulge = (abs(k) * dot(u, u) > 8e-4) && (k * power < 0.0) && (left == (k < 0.0));
+   s = (crosses != in_bulge) ? -s : s;
+}
+
+// the signed distance from x to a list's pieces (negative inside): lines and arcs, so the nearest piece gives it
+// exactly; inside by crossings. The list holds the number of points and of pieces, then start, tangent, end and bend of
+// each piece.
+float pointListDistance(int list, vec2 x)
+{
+   int pieces = int(SOURCE[list + 1] + 0.5);
+   float d = 1e20;
+   float s = 1.0;
+   for (int j = 0; j < pieces; ++j)
+   {
+      int k = list + 2 + 7 * j;
+      vec2 start = vec2(SOURCE[k], SOURCE[k + 1]);
+      vec2 tangent = vec2(SOURCE[k + 2], SOURCE[k + 3]);
+      vec2 end = vec2(SOURCE[k + 4], SOURCE[k + 5]);
+      outlinePiece(x, start, tangent, end, SOURCE[k + 6], d, s);
+   }
+   return s * d;
+}
+#else
 int pointListPieceCount(int list)
 {
    return int(SOURCE[int(SOURCE[list + 1] + 0.5)] + 0.5);
@@ -137,3 +190,4 @@ float pointListDistance(int list, vec2 x)
    return s * d;
 }
 
+#endif

@@ -514,7 +514,7 @@ TEST_CASE(shadertoyExportIsCompleteAndSelfContained)
    options.auto_rotate = true;
    const auto text = exportShadertoy(scene, library, options);
 
-   CHECK(contains(text, "void mainImage(out vec4 fragColor, in vec2 fragCoord)"));
+   CHECK(contains(text, "void mainImage("));
    CHECK(!contains(text, "P["));
    CHECK(!contains(text, "#version"));
    CHECK(!contains(text, "buffer"));

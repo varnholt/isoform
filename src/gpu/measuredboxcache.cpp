@@ -13,7 +13,7 @@
 namespace
 {
 // raise when measuring finds different boxes for the same code, so boxes kept by older builds are dropped
-constexpr int measuring_revision = 1;
+constexpr int measuring_revision = 2;
 // a file with more boxes than this is cut down to the newest half when it is read
 constexpr std::size_t max_kept_boxes = 20000;
 constexpr std::string_view no_box = "-";

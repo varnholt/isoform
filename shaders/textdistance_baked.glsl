@@ -41,7 +41,14 @@ float textDistance(int text, vec2 x)
          {
             next = textPiece(TEXTS[first + j], radius);
          }
+#ifdef SHADERTOY_EXPORT
+         if (distance(piece.xy, next.xy) >= 1e-6)
+         {
+            outlinePiece(from_centre, piece.xy, piece.zw, next.xy, outlineCurvature(piece.xy, piece.zw, next.xy), d, s);
+         }
+#else
          outlinePiece(from_centre, piece.xy, piece.zw, next.xy, vec3(piece.xy, 1e9), false, vec2(0.0), d, s);
+#endif
          piece = next;
       }
    }

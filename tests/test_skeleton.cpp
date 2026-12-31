@@ -18,6 +18,30 @@ bool near(float a, float b)
 }
 }  // namespace
 
+TEST_CASE(shortLinksGiveBackEveryLinkOfASkeleton)
+{
+   // a chain, a branch, a small ball inside its parent that a link still leaves from, and a large one round its parent
+   const std::vector<SkeletonBall> balls = {
+      {{0, 0, 0}, 10, -1},
+      {{0, 0, 30}, 8, 0},
+      {{0, 0, 60}, 5, 1},
+      {{20, 0, 40}, 4, 1},
+      {{0, 1, 60}, 2, 2},
+      {{0, 30, 60}, 3, 4},
+      {{20, 1, 40}, 9, 3}
+   };
+   const auto links = skeleton::links(balls);
+   const auto rows = skeleton::shortLinks(balls);
+   CHECK(rows.size() == links.size() + 1);  // the ball inside its parent has no link of its own
+   for (std::size_t i = 0; i < links.size(); ++i)
+   {
+      const auto& from = rows[static_cast<std::size_t>(rows[i].from)];
+      CHECK((from.position == links[i].a) && (from.radius == links[i].ra));
+      CHECK((rows[i].position == links[i].b) && (rows[i].radius == links[i].rb));
+      CHECK((rows[i].first_child == links[i].first_child) && (rows[i].child_count == links[i].child_count));
+   }
+}
+
 TEST_CASE(skeletonDistanceIsTheBallsAndTheirLinks)
 {
    // a root ball of radius 10 at the origin, a child of radius 5 at z = 40, and a second child of radius 10 at x = 30

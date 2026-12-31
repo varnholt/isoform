@@ -231,8 +231,11 @@ const char* const usage_text = R"(usage:
     overwrites a scene first keeps the old file in the .isoform-history folder next to it (the last 10 versions); undo
     puts one back and keeps the replaced file there as <name>.undone. --list only lists the earlier versions.
   isoform_cli shadertoy <scene> --out <file.glsl> [--camera-target x,y,z] [--camera-distance <mm>] [--yaw <deg>] [--pitch <deg>]
+      [--path-trace]
     Writes a Shadertoy image tab. An animated scene plays with iTime, and what follows the clock shows the viewer's time.
-    Without camera options it looks through the scene's picture camera, if it has one.
+    Without camera options it looks through the scene's picture camera, if it has one. --path-trace follows light as the
+    high quality pictures do, so the picture gets cleaner while it runs: --out gets the code of the Buffer A tab, and
+    <name>_image.glsl beside it that of the Image tab. Both tabs read Buffer A on iChannel0. Not for scenes with water.
 render takes --time <s> to show an animated scene at that time, and --turntable <frames> to draw one turn around the
 model in that many frames instead of the views (<scene>_turntable_000.png, ...), from the height of the three-quarter
 view and with one camera, so the model keeps its size: for a turntable video.
@@ -836,6 +839,10 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       else if ((argument == "--overhang") && has_value)
       {
          arguments.print_limits.overhang_degrees = std::strtof(argv[++i], nullptr);
+      }
+      else if ((arguments.command == "shadertoy") && (argument == "--path-trace"))
+      {
+         arguments.path_traced_shadertoy = true;
       }
       else if ((argument == "--path-trace") && has_value)
       {

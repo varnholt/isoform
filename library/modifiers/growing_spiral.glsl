@@ -203,6 +203,154 @@ float lift(vec3 p)
    CoilShape coil = coilShape(axis_offset, turns, growth, climb, thickening, tip, flare, opening_curve, drawn_at);
    bool hollow = wall > 0.0;
    float radius = length(p.xy);
+#ifdef SHADERTOY_EXPORT
+   bool curved = opening_curve != 0.0;
+   CoilOpening opening = coilOpening(turns, opening_curve, 0.0, 1.0);
+   float first = fract(atan(p.y, p.x) / coil_tau + coil.drawn_turn);
+   // near a curved opening the coil is taken to go on past it, and its edge is cut from that
+   float ahead = first - opening.last;
+   bool beside_edge = curved && (abs(ahead - floor(ahead + 0.5)) < coil_edge_turns);
+   vec3 end = coilEndPlane(p, opening.last - coil.drawn_turn);
+   vec3 start = coilEndPlane(p, -coil.drawn_turn);
+
+   // One loop measures all sections that can be near: the shader then holds the profile, which may be a long outline,
+   // only once. First come points of the profile itself (its origin, and how far it reaches inwards and outwards), then
+   // the opening, the turns above each other at this angle from the outermost in, and last the start.
+   const float far = 1000.0;
+   int own_points = curved ? 3 : 1;
+   int outermost = int(floor(opening.last + (beside_edge ? coil_edge_turns : 0.0) - first));
+   int last_step = own_points + outermost + 2;
+   float origin_gap = 0.0;
+   float d = far;
+   for (int step_index = 0; step_index <= last_step; step_index++)
+   {
+      bool is_own_point = step_index < own_points;
+      bool is_opening = step_index == own_points;
+      bool is_start = step_index == last_step;
+      float t = is_start ? 0.0 : ((is_opening || is_own_point) ? opening.last : (first + float(own_points + 1 + outermost - step_index)));
+      CoilSection section = coilSection(coil, t);
+      vec2 at = is_opening ? end.xy : (is_start ? start.xy : vec2(radius, p.z));
+      vec2 q = (at - section.centre) / section.size;
+      if (is_own_point)
+      {
+         q = vec2((step_index == 0) ? 0.0 : ((step_index == 1) ? -far : far), 0.0);
+      }
+      bool at_curve = curved && !is_opening && !is_own_point && !is_start && (opening.last - t < 0.5);
+
+      // Near a curved edge a hollow coil's wall is asked about three times more: two points aside tell where the wall
+      // faces, and with that the place of the edge, where the lip lies on it.
+      vec2 facing = vec2(0.0);
+      vec2 on_wall = q;
+      float edge = turns;
+      vec3 beside = vec3(0.0);
+      CoilSection rim = section;
+      float outline = 0.0;
+      float rim_outline = 0.0;
+      int asks = (at_curve && hollow) ? ((lip > 0.0) ? 4 : 3) : 1;
+      for (int ask = 0; ask < asks; ask++)
+      {
+         vec2 asked = q;
+         if (at_curve && (ask > 0))
+         {
+            float step_aside = 0.25 * wall;
+            asked += (ask == 1) ? vec2(step_aside, 0.0) : vec2(0.0, step_aside);
+            asked = (ask == 3) ? ((beside.xy - rim.centre) / rim.size) : asked;
+         }
+         float there = profile(asked);
+         outline = (ask == 0) ? there : outline;
+         if (at_curve)
+         {
+            facing.x = (ask == 1) ? (there - outline) : facing.x;
+            facing.y = (ask == 2) ? (there - outline) : facing.y;
+            rim_outline = there;
+            if (ask == 2)
+            {
+               facing /= max(length(facing), 1.0e-6);
+               on_wall = q - facing * clamp(outline + 0.5 * wall, -(wall + lip), wall + lip);
+            }
+            if (ask != 3)
+            {
+               edge = turns + opening.sides * coilSideShare(opening, on_wall);
+               beside = coilEndPlane(p, edge - coil.drawn_turn);
+               rim = coilSection(coil, edge);
+            }
+         }
+      }
+
+      if (is_own_point)
+      {
+         // above 0 when the outline does not go round the profile's origin
+         origin_gap = (step_index == 0) ? max(outline, 0.0) : origin_gap;
+         opening.inner_edge = (step_index == 1) ? (outline - far) : opening.inner_edge;
+         opening.width = (step_index == 2) ? max(far - outline - opening.inner_edge, 1.0e-3) : opening.width;
+         continue;
+      }
+      float change = coilChange(section, q, outline, origin_gap, wall);
+      float safe_radius = max(radius, coil_axis_share * section.centre.x + 1.0e-4);
+      if (is_opening)
+      {
+         // the section's face, or its wall with a rounded lip
+         float band = section.size * (hollow ? max(outline, -(outline + wall)) : outline);
+         d = beside_edge ? far : length(vec2(max(band, 0.0), end.z));
+         if (hollow && (lip > 0.0) && !beside_edge)
+         {
+            d = min(d, length(vec2(section.size * (outline + 0.5 * wall), end.z)) - lip * section.size);
+         }
+         // the coil behind the opening can be nearer than its face, across the axis
+         d = min(d, max(coil_near_step * max(radius, coil_axis_share * section.centre.x), band - coil_half_turn_change * change));
+         continue;
+      }
+      if (is_start)
+      {
+         float start_face = length(vec2(max(section.size * outline, 0.0), start.z));
+         d = min(d, coilSafeDistance(start_face, change, safe_radius));
+         continue;
+      }
+      // each turn's hollow is cut from the turns outside it, so they end at its wall
+      float whole = coilSafeDistance(section.size * outline, change, safe_radius);
+      float solid = whole;
+      bool at_opening = !curved && (turns - t < 0.25);
+      bool at_start = t < 0.25;
+      if (at_opening)
+      {
+         solid = max(solid, -end.z);
+      }
+      if (at_curve)
+      {
+         // a wall ends all at once, with the edge its middle has there
+         solid = max(solid, coilCutDistance(opening, section, coil_tau * (t - edge), change, radius));
+      }
+      if (at_start)
+      {
+         solid = max(solid, -start.z);
+      }
+      if (hollow)
+      {
+         float hollow_part = coilSafeDistance(section.size * (outline + wall), change, safe_radius);
+         if (at_start)
+         {
+            hollow_part = max(hollow_part, wall * section.size - start.z);
+         }
+         // the lip belongs to the turn that ends there
+         if (opening.last - t > 0.5)
+         {
+            d = max(d, -hollow_part);
+         }
+         solid = max(solid, -hollow_part);
+         if (at_curve && (lip > 0.0))
+         {
+            float middle = rim.size * (rim_outline + 0.5 * wall);
+            float slope = coilEdgeSlope(opening, on_wall) * facing.y * beside.x / rim.size;
+            float rounded = coilLipDistance(rim, middle, beside.z, beside.x, slope, change, lip * rim.size);
+            // far off, the lip is no nearer than the coil it lies on
+            float beyond = whole - lip * max(section.size, rim.size);
+            solid = min(solid, max(min(rounded, coil_near_step * safe_radius), beyond));
+         }
+      }
+      d = min(d, solid);
+   }
+   return d;
+#else
    // above 0 when the outline does not go round the profile's origin
    float origin_gap = max(profile(vec2(0.0)), 0.0);
 
@@ -304,6 +452,7 @@ float lift(vec3 p)
    change = coilChange(section, q, outline, origin_gap, wall);
    float start_face = length(vec2(max(section.size * outline, 0.0), start.z));
    return min(d, coilSafeDistance(start_face, change, max(radius, coil_axis_share * section.centre.x + 1.0e-4)));
+#endif
 }
 
 // Part 0 is the outside, part 1 the inside of a hollow coil, where the mask Inside puts its layer: all that lies within
@@ -314,6 +463,69 @@ SurfaceCoordinates coordinates(vec3 p, SurfaceCoordinates shape)
    CoilShape coil = coilShape(axis_offset, turns, growth, climb, thickening, tip, flare, opening_curve, drawn_at);
    float radius = length(p.xy);
    float first = fract(atan(p.y, p.x) / coil_tau + coil.drawn_turn);
+#ifdef SHADERTOY_EXPORT
+   // One loop for all looks at the profile, as in lift(): first how far it reaches to its four sides, which gives its
+   // size, then the turn whose surface the point lies on. Just past a straight opening that is the lip's.
+   const int sides = 4;
+   const float far = 1000.0;
+   bool curved = opening_curve != 0.0;
+   CoilOpening opening = coilOpening(turns, opening_curve, 0.0, 1.0);
+   vec3 end = coilEndPlane(p, opening.last - coil.drawn_turn);
+   vec3 start = coilEndPlane(p, -coil.drawn_turn);
+   int outermost = int(floor(opening.last + (curved ? coil_edge_turns : 0.0) - first));
+   float outwards = 0.0;
+   float mean_reach = far;
+   CoilSection section = coilSection(coil, opening.last);
+   vec2 q = vec2(0.0);
+   float nearest = far;
+   float place = opening.last;
+   bool hollow = wall > 0.0;
+   bool lip_inside = false;
+   bool within = false;
+   for (int step_index = 0; step_index <= sides + 1 + outermost; step_index++)
+   {
+      bool is_side = step_index < sides;
+      bool is_opening = step_index == sides;
+      float t = (is_side || is_opening) ? opening.last : (first + float(outermost + sides + 1 - step_index));
+      CoilSection here = coilSection(coil, t);
+      vec2 at = ((is_opening ? end.xy : vec2(radius, p.z)) - here.centre) / here.size;
+      if (is_side)
+      {
+         float along = ((step_index & 1) == 0) ? far : -far;
+         at = (step_index < 2) ? vec2(along, 0.0) : vec2(0.0, along);
+      }
+      else if (curved && !is_opening)
+      {
+         float past = coil_tau * (t - turns - opening.sides * coilSideShare(opening, at));
+         if (past * radius > (max(lip, wall) + 0.02 * opening.width) * here.size)
+         {
+            continue;  // past the edge there is no coil
+         }
+      }
+      float outline = profile(at);
+      if (is_side)
+      {
+         mean_reach -= outline / float(sides);
+         outwards = (step_index == 0) ? (far - outline) : outwards;
+         opening.inner_edge = (step_index == 1) ? (outline - far) : opening.inner_edge;
+         opening.width = max(outwards - opening.inner_edge, 1.0e-3);
+         continue;
+      }
+      bool is_inside = hollow && (outline < -0.5 * wall);
+      bool on_start_cap = (t < 0.25) && (start.z < 0.5 * wall * here.size);
+      lip_inside = is_opening ? is_inside : lip_inside;
+      within = within || (!is_opening && is_inside && !on_start_cap);
+      float gap = min(abs(outline), abs(outline + wall)) * here.size;
+      gap = is_opening ? (curved ? far : length(vec2(gap, end.z))) : gap;
+      if (is_opening || (gap < nearest))
+      {
+         nearest = gap;
+         place = t;
+         section = here;
+         q = at;
+      }
+   }
+#else
    // the profile's size, from how far it reaches to its four sides
    const float far = 1000.0;
    float outwards = far - profile(vec2(far, 0.0));
@@ -356,6 +568,7 @@ SurfaceCoordinates coordinates(vec3 p, SurfaceCoordinates shape)
          q = at;
       }
    }
+#endif
    // lengths along the coil are those of its outer side
    float turn_length = length(vec3(coil_tau * (axis_offset + outwards), coil.log_growth * vec2(axis_offset, coil.rise)));
    float start_opening = exp(-coil.drawn_turn * coil.log_growth);

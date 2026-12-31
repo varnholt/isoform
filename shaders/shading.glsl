@@ -23,6 +23,7 @@
 // from inlining map() many times over and compiling for minutes
 #define SHADING_ZERO int(min(gl_FragCoord.x, 0.0))
 
+#ifndef SHADERTOY_EXPORT
 // the cost view (COST_VIEW) counts map() evaluations by what they are for; see cost_stage in the scene code
 #ifdef COST_VIEW
 #define COST_ENTER(stage) int cost_previous = cost_stage; cost_stage = stage
@@ -57,6 +58,7 @@ float occlusionDistance(vec3 p)
 {
    return map(p);
 }
+#endif
 #endif
 
 const int RAYMARCH_MAX_STEPS = 256;
@@ -143,6 +145,7 @@ float hitTolerance(float t)
    return max(RAYMARCH_MIN_HIT, RAYMARCH_HIT_FRACTION * hit_coarseness * min(t, ray_precision_limit));
 }
 
+#ifndef SHADERTOY_EXPORT
 float raymarch(vec3 ro, vec3 rd, float t_min, float t_max)
 {
    float t = t_min;
@@ -193,6 +196,7 @@ float ambientOcclusion(vec3 p, vec3 n)
    COST_LEAVE;
    return clamp(1.0 - 0.18 * occlusion, 0.0, 1.0);
 }
+#endif
 
 // True when the picture shows more detail here than the stored field holds. A wall thinner than the store's sample spacing
 // can lie between the samples, and then the store has a hole there. That is too small to see when the whole model fills
@@ -221,6 +225,7 @@ float shadowStart(float hit_tolerance)
    return start;
 }
 
+#ifndef SHADERTOY_EXPORT
 // from a hit at t, steps through the solid behind it (negative distance) and returns where the ray is out again
 float passThrough(vec3 ro, vec3 rd, float t, float t_max)
 {
@@ -313,6 +318,7 @@ float softShadow(vec3 ro, vec3 rd, float t_min, float t_max, float sharpness, bo
    COST_LEAVE;
    return clamp(penumbra, 0.0, 1.0) * light;
 }
+#endif
 
 // a studio sweep from the colour straight below to the colour straight above
 vec3 backdrop(vec3 rd, vec3 below, vec3 above)
@@ -437,6 +443,76 @@ void sampleLight(SceneLight light, vec3 p, out vec3 to_light, out float attenuat
    }
 }
 
+#ifdef SHADERTOY_EXPORT
+// the parts of lightModel() below: the renderer of the export asks for shadows and occlusion itself, between them
+
+// what a surface does with light: its smoothness, the colour it mirrors straight on, and the colour it scatters
+float shadingRoughness(Surface s)
+{
+   return clamp(s.roughness, 0.02, 1.0);
+}
+
+vec3 mirrorColor(Surface s)
+{
+   return mix(vec3(0.04), s.color, s.metallic);
+}
+
+vec3 matteColor(Surface s)
+{
+   return s.color * (1.0 - s.metallic) * (1.0 - s.transmission);
+}
+
+const float NO_FOAM = 1.0e30;
+
+// How much of light i is left at a point under water, where it also comes from another direction; all of it above.
+// depth is how far under the water it is; foam_at is where the foam on the water still shades it, or NO_FOAM.
+vec3 lightThroughWater(int i, SceneLight light, vec3 p, float depth, inout vec3 to_light, out vec3 foam_at)
+{
+   foam_at = vec3(NO_FOAM);
+#ifdef SCENE_HAS_WATER
+   if (depth > 0.0)
+   {
+      vec3 in_air = to_light;
+#ifdef SCENE_HAS_SKY
+      return (i == SCENE_SUN) ? waterSunUnderFoam(p, depth, in_air, to_light, foam_at) : waterDimming(p, in_air, light.range);
+#else
+      return waterDimming(p, in_air, light.range);
+#endif
+   }
+#endif
+   return vec3(1.0);
+}
+
+// The light from all around (sky or studio) that a surface returns, and its own glow; ao is how open the place is and
+// depth how far under water. What it mirrors is left to the caller: this much of what is seen from it in that direction.
+vec3 surroundingLight(vec3 p, vec3 n, vec3 rd, Surface s, float ao, float depth, out vec3 mirrored, out vec3 mirror_share)
+{
+   mirrored = reflect(rd, n);
+   mirror_share = vec3(0.0);
+   float roughness = shadingRoughness(s);
+   vec3 f0 = mirrorColor(s);
+   vec3 albedo = matteColor(s);
+#ifdef SCENE_HAS_WATER
+   if (depth > 0.0)
+   {
+      // no glossy film under water; daylight fades on its way down
+      return albedo * waterSkylight() * ao * exp(-waterLoss() * max(waterLevel() - p.z, 0.0)) + s.emission;
+   }
+#endif
+   // environment: diffuse irradiance from the dome and a blurred studio reflection for the specular part
+#ifdef SCENE_HAS_SKY
+   vec3 color = albedo * skyAmbient(n) * ao;
+#else
+   vec3 irradiance = mix(vec3(0.10, 0.11, 0.13), vec3(0.36, 0.40, 0.47), clamp(0.5 + 0.5 * n.z, 0.0, 1.0));
+   vec3 color = albedo * irradiance * ao * ambientLight();
+#endif
+   // Grazing reflections are capped and rough surfaces reflect less of the studio, so a matte body keeps
+   // the shading the lights give it instead of turning into a flat grey sheen.
+   vec3 fresnel_env = f0 + (max(vec3(mix(1.0, 0.35, roughness)), f0) - f0) * pow(clamp(1.0 - max(dot(n, -rd), 0.0), 0.0, 1.0), 5.0);
+   mirror_share = fresnel_env * ao * mix(1.0, 0.18, roughness);
+   return color + s.emission;
+}
+#else
 // shared lighting for full and draft shading: the scene lights plus the studio environment
 vec3 lightModel(vec3 p, vec3 n, vec3 rd, Surface s, bool draft, float hit_tolerance)
 {
@@ -606,7 +682,9 @@ vec3 shadeHit(vec3 ro, vec3 rd, float t, float t_max, vec3 n, Surface s, out vec
    }
    return color;
 }
+#endif
 
+#ifndef SHADERTOY_EXPORT
 #ifdef SCENE_HAS_WATER
 // what comes from outside the scene along rd
 vec3 lightFromOutside(vec3 rd)
@@ -696,6 +774,7 @@ vec3 shadeWater(vec3 ro, vec3 rd, float t_water, float t_max, bool below)
    }
    return color;
 }
+#endif
 #endif
 
 vec3 toDisplay(vec3 linear)

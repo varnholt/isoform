@@ -36,6 +36,26 @@ vec3 wearHash(vec3 p)
 
 // How fast the distance grows off the surface: 1 for a true distance, less where a modifier such as Pattern Displacement
 // keeps it on the safe side. Distances divided by it are true ones near the surface.
+#ifdef SHADERTOY_EXPORT
+float wearSlope(vec3 p, vec3 n, float size)
+{
+   float probe = 0.02 * size;
+   float outside = 0.0;
+   float inside = 0.0;
+   for (int i = SURFACE_LOOP_ZERO; i < 2; i++)
+   {
+      outside = inside;
+      inside = map(p + n * ((i == 0) ? probe : -probe));
+   }
+   return clamp((outside - inside) / (2.0 * probe), 0.05, 1.0);
+}
+
+// about +1 on a sharp outer edge, -1 in an inner corner, 0 on flat parts, also where distances are not true ones
+float wearCurvature(ShapeAround shape)
+{
+   return clamp(shape.curvature / shape.slope, -1.0, 1.0);
+}
+#else
 float wearSlope(vec3 p, vec3 n, float size)
 {
    float probe = 0.02 * size;
@@ -57,6 +77,7 @@ float wearOcclusion(vec3 p, vec3 n, float reach, float slope)
    }
    return occlusion / 5.0;
 }
+#endif
 
 // 1 where nothing is above the point, 0 under a roof, with a soft border
 float wearOpenSky(vec3 p, vec3 n, float start)
@@ -111,6 +132,74 @@ float wearScratches(vec3 p, vec3 n, float width, float share, float unevenness, 
 // Where the water that runs over p came from: the point uphill of it at the given height. All points below it on the
 // surface give the same one, so what is read there runs down any shape without a break. Where the surface ends below that
 // height (a wall below its top edge), it is the point straight above p.
+#ifdef SHADERTOY_EXPORT
+// Finding it asks for the distance to the whole scene. So a look only notes here what it needs, the renderer finds it in
+// its one loop (findWearSource() below), and then asks for the look again.
+const int WEAR_SOURCES = 8;       // more than the looks at one point ask for
+const int WEAR_SOURCE_STEPS = 7;  // distances for each: two for the slope, four on the way and one at its end
+vec3 wear_sources[WEAR_SOURCES];
+int wear_source_count = 0;
+
+vec3 wearSource(vec3 p, vec3 n, float height)
+{
+   for (int i = SURFACE_LOOP_ZERO; i < wear_source_count; i++)
+   {
+      if (abs(wear_sources[i].z - height) < 1.0e-4)
+      {
+         return wear_sources[i];
+      }
+   }
+   vec3 above = vec3(p.xy, height);
+   if (wear_source_count < WEAR_SOURCES)
+   {
+      wear_sources[wear_source_count] = above;
+      wear_source_count++;
+   }
+   return above;
+}
+
+float wearSourceProbe(vec3 p, float height)
+{
+   return 0.02 * (0.1 * abs(height - p.z) + 0.1);
+}
+
+// where step i asks for the distance
+vec3 wearSourcePoint(vec3 p, vec3 n, int i)
+{
+   vec3 source = wear_sources[i / WEAR_SOURCE_STEPS];
+   int at = i % WEAR_SOURCE_STEPS;
+   float probe = wearSourceProbe(p, source.z);
+   return (at < 2) ? (p + n * ((at == 0) ? probe : -probe)) : source;
+}
+
+// Step i, with the distance d there; false after the last one. steepness is kept between the steps.
+bool findWearSource(vec3 p, vec3 n, int i, float d, inout float steepness)
+{
+   int index = i / WEAR_SOURCE_STEPS;
+   int at = i % WEAR_SOURCE_STEPS;
+   vec3 source = wear_sources[index];
+   float outwards = max(length(n.xy), 1.0e-4);
+   float rise = abs(source.z - p.z);
+   if (at == 0)
+   {
+      steepness = d;
+   }
+   else if (at == 1)
+   {
+      steepness = max(length(n.xy), 0.3) * clamp((steepness - d) / (2.0 * wearSourceProbe(p, source.z)), 0.05, 1.0);
+   }
+   else if (at < WEAR_SOURCE_STEPS - 1)
+   {
+      source.xy -= n.xy / outwards * clamp(d / steepness, -2.0 * rise, 2.0 * rise);
+   }
+   else
+   {
+      source.xy = mix(source.xy, p.xy, smoothstep(0.02, 0.1, abs(d) / steepness / max(rise, 1.0e-4)));
+   }
+   wear_sources[index] = source;
+   return i + 1 < wear_source_count * WEAR_SOURCE_STEPS;
+}
+#else
 vec3 wearSource(vec3 p, vec3 n, float height)
 {
    float steepness = max(length(n.xy), 0.3) * wearSlope(p, n, 0.1 * abs(height - p.z) + 0.1);
@@ -124,3 +213,4 @@ vec3 wearSource(vec3 p, vec3 n, float height)
    float missed = abs(map(source)) / steepness / max(abs(height - p.z), 1.0e-4);
    return vec3(mix(source.xy, p.xy, smoothstep(0.02, 0.1, missed)), height);
 }
+#endif

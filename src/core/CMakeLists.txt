@@ -226,9 +226,13 @@ add_library(
     scenecodegroups.cpp
     scenecodelights.cpp
     scenecodelists.cpp
+    similarcode.cpp
+    similarcode.h
     scenecodelooks.cpp
     scenepieces.cpp
     scenepieces.h
+    shaderform.cpp
+    shaderform.h
     shadergenerator.cpp
     shadergenerator.h
     shadertoyexport.cpp

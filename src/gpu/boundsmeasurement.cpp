@@ -165,8 +165,11 @@ void BoundsMeasurement::finishLevel()
    const auto& box = _refinement->result();
    if (!box && (_search == 0))
    {
-      _done = true;  // empty
-      return;
+      // nothing near the origin: the object is far away or empty, and the smaller cubes lie inside this one
+      while (search_half_extents_mm[_search + 1] < search_half_extents_mm[0])
+      {
+         ++_search;
+      }
    }
    // a later cube without surface lies in a gap of a shape the first one cut off, such as below a car's floor
    if (box && !mayBeCutOff(*box, searchCube(_search)))

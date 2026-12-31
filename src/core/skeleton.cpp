@@ -119,6 +119,31 @@ std::vector<Link> links(const std::vector<SkeletonBall>& balls)
    return result;
 }
 
+std::vector<ShortLink> shortLinks(const std::vector<SkeletonBall>& balls)
+{
+   const auto pairs = linkBalls(balls);
+   const auto all = links(balls);
+   constexpr auto no_row = -1;
+   std::vector<int> row_of_ball(balls.size(), no_row);
+   std::vector<ShortLink> rows;
+   for (std::size_t i = 0; i < all.size(); ++i)
+   {
+      row_of_ball[static_cast<std::size_t>(pairs[i].second)] = static_cast<int>(i);
+      rows.push_back({all[i].b, all[i].rb, 0, all[i].first_child, all[i].child_count});
+   }
+   for (std::size_t i = 0; i < all.size(); ++i)
+   {
+      auto& row = row_of_ball[static_cast<std::size_t>(pairs[i].first)];
+      if (row == no_row)
+      {
+         row = static_cast<int>(rows.size());
+         rows.push_back({all[i].a, all[i].ra, row, 0, 0});
+      }
+      rows[i].from = row;
+   }
+   return rows;
+}
+
 glm::mat3 rotationMatrix(const glm::vec3& degrees)
 {
    const glm::vec3 r = glm::radians(degrees);

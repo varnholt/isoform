@@ -265,7 +265,7 @@ std::string SceneCodeBuilder::waterCode(const Water& water)
           ";\n}\n\n"
           "// how clear it is, how far foam reaches and how far things are wet above the waves, mm\n"
           "vec3 waterReach()\n{\n   return " +
-          values[3] + ";\n}\n\n" + options + embeddedText("shaders/water.glsl") + "\n";
+          values[3] + ";\n}\n\n" + options + embeddedText("shaders/water.glsl", _form) + "\n";
 }
 
 std::string SceneCodeBuilder::animateLightsCode(const std::vector<CollectedLight>& lights)
