@@ -100,6 +100,7 @@ void OutlinerPanel::draw(EditorContext& context)
    const bool pinned = ImGui::GetContentRegionAvail().y >= (surroundingsHeight() + min_rows * ImGui::GetFrameHeight());
    ImGui::BeginChild("##rows", {0.0f, pinned ? -surroundingsHeight() : 0.0f});
    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {ImGui::GetStyle().ItemSpacing.x, 0});
+   followSelection(context);
    const auto& children = scene.root().children;
    for (std::size_t i = 0; i < children.size(); ++i)
    {
@@ -146,6 +147,23 @@ void OutlinerPanel::draw(EditorContext& context)
       _pending_move.reset();
    }
    ImGui::End();
+}
+
+void OutlinerPanel::followSelection(EditorContext& context)
+{
+   const int primary = context.document.primary();
+   if (primary == _followed_id)
+   {
+      return;
+   }
+   _followed_id = primary;
+   _scroll_to_id = primary;
+   Scene& scene = context.document.scene();
+   for (const SceneObject* group = scene.parentOf(primary); (group != nullptr) && (group->id != scene.root().id);
+        group = scene.parentOf(group->id))
+   {
+      _collapsed.erase(group->id);
+   }
 }
 
 float OutlinerPanel::surroundingsHeight()
@@ -274,6 +292,14 @@ void OutlinerPanel::drawObject(EditorContext& context, const SceneObject& object
    );
    ImGui::Selectable("##row", selected, ImGuiSelectableFlags_AllowOverlap | ImGuiSelectableFlags_AllowDoubleClick, {0, row_height});
    ImGui::PopStyleColor();
+   if (object.id == _scroll_to_id)
+   {
+      _scroll_to_id = -1;
+      if (!ImGui::IsItemVisible())
+      {
+         ImGui::SetScrollHereY(0.5f);
+      }
+   }
    if (ImGui::IsItemClicked(ImGuiMouseButton_Left))
    {
       if (ImGui::GetIO().KeyCtrl)

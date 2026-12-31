@@ -4,6 +4,7 @@
 
 ### Features
 
+- The Scene list follows the selection: click an object in the view and its groups open and its row scrolls into sight.
 - First steps (Help menu, or the button in the Properties panel while nothing is selected): a guide through a first
   model in seven small tasks. It outlines the control to use and goes on by itself when a task is done.
 - A new shape on Subtract goes right through the middle of the selected object, sized to fit, so one click makes a clean

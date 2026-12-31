@@ -37,7 +37,12 @@ private:
    void drawRename(EditorContext& context, const SceneObject& object);
    void startRename(const SceneObject& object);
 
+   /// \brief opens the groups around a newly selected object and scrolls to its row.
+   void followSelection(EditorContext& context);
+
    std::set<int> _collapsed;
+   int _followed_id = -1;  //!< the selected object the list last scrolled to
+   int _scroll_to_id = -1;
    int _renaming_id = -1;
    bool _focus_rename = false;
    std::array<char, 256> _rename_buffer{};
