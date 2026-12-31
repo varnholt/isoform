@@ -672,6 +672,9 @@ bool ViewportRenderer::tracePaths(
    const auto id = program.id();
    setPathCamera(program, size, camera, settings);
    glProgramUniform1i(id, program.uniformLocation("u_bounces"), settings.bounces);
+   // the noise removal compares even and odd passes, and every moment of a film picture gets each n-th pass
+   const auto moments = std::max(static_cast<int>(settings.shutter_parameters.size()), 1);
+   glProgramUniform1i(id, program.uniformLocation("u_series"), denoise ? (2 * moments) : moments);
    glProgramUniform1f(id, program.uniformLocation("u_exposure"), settings.look.exposure);
    glProgramUniform1f(id, program.uniformLocation("u_vignette"), settings.look.vignette);
    constexpr float mm_per_meter = 1000.0f;

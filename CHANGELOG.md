@@ -12,6 +12,8 @@
   picture, and large scenes no longer exceed the number tables of NVIDIA drivers.
 - Exported Shadertoys show objects far behind the camera target, such as rocks in the background. Before, they were cut off.
 - Objects more than a meter from the origin are skipped where a ray does not come near them. Before, they slowed down every pixel.
+- High quality pictures get clean with fewer passes. Dark metal gains most, such as a blue
+  watch dial with fine brushed lines: its grain used to hide them. Finished pictures look the same as before.
 - New icons, made in Isoform itself. View > Appearance has them in four colourings: Porcelain, Melt, Clay and Pearl.
   Plain brings back the flat ones. Every shape and modifier now has an icon that shows what it does.
 - The Scene list follows the selection: click an object in the view and its groups open and its row scrolls into sight.
