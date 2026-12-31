@@ -166,9 +166,28 @@ std::vector<glm::ivec2> pathAroundWindow(const Window& window);
 /// The result is empty when the path does not return to its start, or when it touches itself.
 std::vector<glm::ivec2> pathWithTurns(const std::vector<int>& turnAtPoint);
 
-/// \brief closes a loop of patch vertices by the lattice cells inside a path, which is the loop itself. The new vertices are
-/// free, like those of fillLoop().
-void fillLoopWithLattice(Patch& patch, const std::vector<uint32_t>& loop, const std::vector<glm::ivec2>& path);
+/// \brief a loop of patch vertices, and the path on the lattice that it stands for.
+struct LatticeLoop
+{
+   std::vector<uint32_t> vertices;
+   std::vector<glm::ivec2> path;
+};
+
+/// \brief closes a loop of patch vertices by the lattice cells inside its path. The new vertices are free, like those of
+/// fillLoop(). The loops after the first one are holes, whose cells are left out.
+void fillLoopWithLattice(Patch& patch, const std::vector<LatticeLoop>& loops);
+
+/// \brief finds the place of each hole on the lattice inside an outline.
+///
+/// A hole is given as a counter-clockwise loop on the lattice's plane, with an even number of points, at least four. It gets
+/// its own path where it has one, otherwise the rectangle that fits it best, without turning the lattice. The holes keep at
+/// least one cell between each other and the outline. The result is empty when there is no room for that.
+struct HoleShape
+{
+   std::vector<glm::vec2> loop;
+   std::vector<glm::ivec2> ownPath;  //!< empty when the hole has no right angles
+};
+std::vector<std::vector<glm::ivec2>> placeHoles(const std::vector<glm::ivec2>& outline, const std::vector<HoleShape>& holes);
 
 /// \brief the rings a region of a sphere needs besides those of a flat disc, because it is wider than the loop around it.
 int ringsForBulge(float radius, const std::vector<glm::vec3>& loop, float regionShare);

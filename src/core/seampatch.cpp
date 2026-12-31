@@ -594,43 +594,201 @@ std::vector<glm::ivec2> pathWithTurns(const std::vector<int>& turnAtPoint)
    return here == glm::ivec2{0} ? path : std::vector<glm::ivec2>{};
 }
 
-void fillLoopWithLattice(Patch& patch, const std::vector<uint32_t>& loop, const std::vector<glm::ivec2>& path)
+namespace
 {
-   std::map<std::pair<int, int>, uint32_t> lattice;
-   std::set<std::pair<int, int>> walls;  // the cells whose left side is a step of the path
-   glm::ivec2 low = path.front();
-   glm::ivec2 high = low;
-   for (std::size_t k = 0; k < path.size(); ++k)
+struct LowerCorner
+{
+   bool operator()(glm::ivec2 a, glm::ivec2 b) const
    {
-      const glm::ivec2 next = path[(k + 1) % path.size()];
-      lattice[{path[k].x, path[k].y}] = loop[k];
-      if (path[k].x == next.x)
-      {
-         walls.emplace(next.x, std::min(path[k].y, next.y));
-      }
-      low = glm::min(low, path[k]);
-      high = glm::max(high, path[k]);
+      return std::pair{a.y, a.x} < std::pair{b.y, b.x};
    }
+};
+using LatticeSet = std::set<glm::ivec2, LowerCorner>;
 
-   const glm::vec3 middle = middleOf(patch, loop);
-   const auto vertexAt = [&](int x, int y)
+/// \brief the lowest corners of the cells that lie inside an odd number of paths.
+std::vector<glm::ivec2> cellsInside(const std::vector<std::vector<glm::ivec2>>& paths)
+{
+   // Going along a row, every upward or downward step of a path is a wall between inside and outside.
+   std::map<int, std::vector<int>> wallsByRow;
+   for (const auto& path : paths)
    {
-      const auto found = lattice.find({x, y});
-      return found != lattice.end() ? found->second : lattice[{x, y}] = patch.add(middle, false);
-   };
-   for (int y = low.y; y < high.y; ++y)
-   {
-      bool isInside = false;
-      for (int x = low.x; x < high.x; ++x)
+      for (std::size_t k = 0; k < path.size(); ++k)
       {
-         isInside = isInside != walls.contains({x, y});
-         if (isInside)
+         const glm::ivec2 next = path[(k + 1) % path.size()];
+         if (path[k].x == next.x)
          {
-            const std::array<uint32_t, 4> quad{vertexAt(x, y), vertexAt(x + 1, y), vertexAt(x + 1, y + 1), vertexAt(x, y + 1)};
-            patch.quads.push_back(quad);
+            wallsByRow[std::min(path[k].y, next.y)].push_back(next.x);
          }
       }
    }
+   std::vector<glm::ivec2> cells;
+   for (auto& [y, walls] : wallsByRow)
+   {
+      std::ranges::sort(walls);
+      for (std::size_t w = 0; w + 1 < walls.size(); w += 2)
+      {
+         for (int x = walls[w]; x < walls[w + 1]; ++x)
+         {
+            cells.emplace_back(x, y);
+         }
+      }
+   }
+   return cells;
+}
+
+LatticeSet cornersOf(const std::vector<glm::ivec2>& cells)
+{
+   LatticeSet corners;
+   for (const auto& cell : cells)
+   {
+      corners.insert({cell, cell + glm::ivec2{1, 0}, cell + glm::ivec2{0, 1}, cell + glm::ivec2{1, 1}});
+   }
+   return corners;
+}
+
+std::vector<glm::ivec2> movedBy(std::vector<glm::ivec2> path, glm::ivec2 offset)
+{
+   for (auto& p : path)
+   {
+      p += offset;
+   }
+   return path;
+}
+
+template <typename Points>
+glm::vec2 averageOf(const Points& points)
+{
+   glm::vec2 sum{0.0f};
+   for (const auto& p : points)
+   {
+      sum += glm::vec2(p);
+   }
+   return sum / static_cast<float>(points.size());
+}
+
+/// \brief every path a hole could take on the lattice.
+std::vector<std::vector<glm::ivec2>> pathsForHole(const HoleShape& hole)
+{
+   std::vector<std::vector<glm::ivec2>> paths;
+   if (!hole.ownPath.empty())
+   {
+      auto path = hole.ownPath;
+      for (int quarter = 0; quarter < 4; ++quarter)
+      {
+         paths.push_back(path);
+         for (auto& p : path)
+         {
+            p = {-p.y, p.x};
+         }
+      }
+      return paths;
+   }
+   const int halfOutline = static_cast<int>(hole.loop.size()) / 2;
+   for (int width = 1; width < halfOutline; ++width)
+   {
+      for (std::size_t start = 0; start < hole.loop.size(); ++start)
+      {
+         paths.push_back(pathAroundWindow({{width, halfOutline - width}, start}));
+      }
+   }
+   return paths;
+}
+
+/// \brief the path that agrees best with the shape of a hole, without turning it.
+std::vector<glm::ivec2> bestPathForHole(const HoleShape& hole)
+{
+   const glm::vec2 holeMiddle = averageOf(hole.loop);
+   std::vector<glm::ivec2> best;
+   float bestMatch = -std::numeric_limits<float>::max();
+   for (auto& path : pathsForHole(hole))
+   {
+      const glm::vec2 pathMiddle = averageOf(path);
+      float agreement = 0.0f;
+      float spread = 0.0f;
+      for (std::size_t k = 0; k < path.size(); ++k)
+      {
+         const glm::vec2 corner = glm::vec2(path[k]) - pathMiddle;
+         agreement += glm::dot(hole.loop[k] - holeMiddle, corner);
+         spread += glm::dot(corner, corner);
+      }
+      if (agreement / std::sqrt(spread) > bestMatch)
+      {
+         bestMatch = agreement / std::sqrt(spread);
+         best = std::move(path);
+      }
+   }
+   return best;
+}
+}  // namespace
+
+void fillLoopWithLattice(Patch& patch, const std::vector<LatticeLoop>& loops)
+{
+   std::map<glm::ivec2, uint32_t, LowerCorner> lattice;
+   std::vector<std::vector<glm::ivec2>> paths;
+   for (const auto& loop : loops)
+   {
+      for (std::size_t k = 0; k < loop.path.size(); ++k)
+      {
+         lattice[loop.path[k]] = loop.vertices[k];
+      }
+      paths.push_back(loop.path);
+   }
+
+   const glm::vec3 middle = middleOf(patch, loops.front().vertices);
+   const auto vertexAt = [&](glm::ivec2 corner)
+   {
+      const auto found = lattice.find(corner);
+      return found != lattice.end() ? found->second : lattice[corner] = patch.add(middle, false);
+   };
+   for (const auto& cell : cellsInside(paths))
+   {
+      const std::array<uint32_t, 4> quad{
+         vertexAt(cell), vertexAt(cell + glm::ivec2{1, 0}), vertexAt(cell + glm::ivec2{1, 1}), vertexAt(cell + glm::ivec2{0, 1})
+      };
+      patch.quads.push_back(quad);
+   }
+}
+
+std::vector<std::vector<glm::ivec2>> placeHoles(const std::vector<glm::ivec2>& outline, const std::vector<HoleShape>& holes)
+{
+   LatticeSet room = cornersOf(cellsInside({outline}));
+   for (const auto& p : outline)
+   {
+      room.erase(p);
+   }
+
+   std::vector<std::vector<glm::ivec2>> placed;
+   for (const auto& hole : holes)
+   {
+      const auto path = bestPathForHole(hole);
+      const LatticeSet covered = cornersOf(cellsInside({path}));
+      const glm::vec2 wantedOffset = averageOf(hole.loop) - averageOf(path);
+      const auto fitsAt = [&](glm::ivec2 offset)
+      { return std::ranges::all_of(covered, [&](glm::ivec2 corner) { return room.contains(corner + offset); }); };
+
+      float smallestShift = std::numeric_limits<float>::max();
+      glm::ivec2 bestOffset{0};
+      for (const auto& corner : room)
+      {
+         const glm::ivec2 offset = corner - *covered.begin();
+         const float shift = glm::distance(glm::vec2(offset), wantedOffset);
+         if ((shift < smallestShift) && fitsAt(offset))
+         {
+            smallestShift = shift;
+            bestOffset = offset;
+         }
+      }
+      if (smallestShift == std::numeric_limits<float>::max())
+      {
+         return {};
+      }
+      for (const auto& corner : covered)
+      {
+         room.erase(corner + bestOffset);
+      }
+      placed.push_back(movedBy(path, bestOffset));
+   }
+   return placed;
 }
 
 void fillLoop(Patch& patch, const std::vector<uint32_t>& loop, const Window& core, int extraRings)

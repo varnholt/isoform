@@ -51,9 +51,9 @@ std::vector<int> countsByLength(const PartSurface& surface, const SeamNetwork& n
    return counts;
 }
 
-/// \brief makes the opposite sides of all right-angled regions add up to the same counts.
+/// \brief makes the opposite sides of all right-angled outlines add up to the same counts.
 ///
-/// Every such region has one balance along each of its two axes. A seam lies in at most two balances, one on each side of
+/// Every such outline has one balance along each of its two axes. A seam lies in at most two balances, one on each side of
 /// it. So changing one seam mends one balance and moves the error on to the next, until it meets an opposite error or a
 /// region that takes any count. The cheapest such chain is applied until nothing is left to mend.
 class CountBalancer
@@ -61,7 +61,7 @@ class CountBalancer
 public:
    CountBalancer(
       const SeamNetwork& network,
-      const std::vector<std::vector<int>>& turnsByRegion,
+      const std::vector<std::vector<OutlineTurns>>& turnsByRegion,
       std::vector<float> wanted,
       std::vector<int> counts
    )
@@ -69,18 +69,12 @@ public:
    {
       for (std::size_t r = 0; r < network.regions.size(); ++r)
       {
-         const auto& turns = turnsByRegion[r];
-         int direction = 0;
-         for (std::size_t k = 0; k < turns.size(); ++k)
+         for (std::size_t o = 0; o < turnsByRegion[r].size(); ++o)
          {
-            direction = (direction + turns[k] + quartersOfFullTurn) % quartersOfFullTurn;
-            const std::size_t seam = network.regions[r].outlines.front()[k].seam;
-            const std::size_t balance = _seamsByBalance.size() + static_cast<std::size_t>(direction % 2);
-            _entries[seam].push_back({balance, direction < 2 ? 1 : -1});
-         }
-         if (!turns.empty())
-         {
-            _seamsByBalance.resize(_seamsByBalance.size() + 2);
+            if (!turnsByRegion[r][o].empty())
+            {
+               addBalances(network.regions[r].outlines[o], turnsByRegion[r][o]);
+            }
          }
       }
       _errors.resize(_seamsByBalance.size(), 0);
@@ -116,6 +110,18 @@ private:
       std::size_t balance = 0;
       int sign = 1;  //!< which of the two opposite sides the seam is on
    };
+
+   void addBalances(const std::vector<SeamUse>& outline, const OutlineTurns& turns)
+   {
+      int direction = 0;
+      for (std::size_t k = 0; k < turns.size(); ++k)
+      {
+         direction = (direction + turns[k] + quartersOfFullTurn) % quartersOfFullTurn;
+         const std::size_t balance = _seamsByBalance.size() + static_cast<std::size_t>(direction % 2);
+         _entries[outline[k].seam].push_back({balance, direction < 2 ? 1 : -1});
+      }
+      _seamsByBalance.resize(_seamsByBalance.size() + 2);
+   }
 
    /// \brief a balance whose error has to go up or down by one step.
    struct Need
@@ -316,12 +322,8 @@ bool isTube(const SeamNetwork& network, const Region& region)
    return (region.outlines.size() == 2) && region.hasNoHandle && std::ranges::all_of(region.outlines, isOneClosedSeam);
 }
 
-std::vector<int> cornerTurns(const SeamNetwork& network, const Region& region, const RegionMesh& mesh)
+std::vector<OutlineTurns> cornerTurns(const SeamNetwork& network, const Region& region, const RegionMesh& mesh)
 {
-   if (!region.isDisc())
-   {
-      return {};
-   }
    std::vector<double> angles(mesh.positions.size(), 0.0);
    for (const auto& triangle : mesh.triangles)
    {
@@ -333,24 +335,34 @@ std::vector<int> cornerTurns(const SeamNetwork& network, const Region& region, c
       }
    }
 
-   std::vector<int> turns;
-   std::size_t start = 0;
-   for (const auto& use : region.outlines.front())
+   std::vector<OutlineTurns> result;
+   for (std::size_t o = 0; o < region.outlines.size(); ++o)
    {
-      const double quarters = angles[mesh.outlines.front()[start]] / (0.5 * std::numbers::pi);
-      turns.push_back(2 - static_cast<int>(std::lround(quarters)));
-      const auto& seam = network.seams[use.seam];
-      start += seam.vertices.size() - (seam.isClosed ? 0 : 1);
+      OutlineTurns turns;
+      std::size_t start = 0;
+      for (const auto& use : region.outlines[o])
+      {
+         const double quarters = angles[mesh.outlines[o][start]] / (0.5 * std::numbers::pi);
+         turns.push_back(2 - static_cast<int>(std::lround(quarters)));
+         const auto& seam = network.seams[use.seam];
+         start += seam.vertices.size() - (seam.isClosed ? 0 : 1);
+      }
+      const bool hasRightAngles = std::ranges::all_of(turns, [](int turn) { return std::abs(turn) <= 1; });
+      const bool goesRoundOnce = std::abs(std::accumulate(turns.begin(), turns.end(), 0)) == quartersOfFullTurn;
+      result.push_back(hasRightAngles && goesRoundOnce ? turns : OutlineTurns{});
    }
-   const bool hasRightAngles = std::ranges::all_of(turns, [](int turn) { return std::abs(turn) <= 1; });
-   const bool goesRoundOnce = std::accumulate(turns.begin(), turns.end(), 0) == quartersOfFullTurn;
-   return hasRightAngles && goesRoundOnce ? turns : std::vector<int>{};
+   return result;
+}
+
+bool isAroundLattice(const OutlineTurns& turns)
+{
+   return std::accumulate(turns.begin(), turns.end(), 0) == quartersOfFullTurn;
 }
 
 std::vector<int> chooseSeamCounts(
    const PartSurface& surface,
    const SeamNetwork& network,
-   const std::vector<std::vector<int>>& turnsByRegion,
+   const std::vector<std::vector<OutlineTurns>>& turnsByRegion,
    float targetEdge
 )
 {

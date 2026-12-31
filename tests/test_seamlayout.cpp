@@ -96,10 +96,32 @@ TEST_CASE(seam_layout_of_three_balls_from_triangles)
    layOutAgain("three balls", seamproto::unionOfThreeSpheres(threeBalls, 0.08f), 0.15f);
 }
 
+// A round hole of any size needs its own count, and the lattice around it keeps its density.
+TEST_CASE(seam_layout_of_plate_with_hole_from_triangles)
+{
+   for (const float radius : {0.15f, 0.4f, 0.7f})
+   {
+      const auto m = layOutAgain("plate with hole", seamproto::plateWithCylinder(1.0f, 0.5f, radius, 0.06f), 0.15f);
+      CHECK(m.edgeRatio < 4.0);
+      CHECK(m.angleDevMax < 60.0);
+   }
+}
+
+// A beam through a plate: the plate's two large faces get a hole with four corners.
+TEST_CASE(seam_layout_of_beam_through_plate_from_triangles)
+{
+   const auto cross = seamproto::unionOfBoxes({0, 0, 0}, {3, 2.5f, 0.5f}, {0.9f, 0.8f, -1}, {1.7f, 1.6f, 1.4f}, 0.1f);
+   const auto m = layOutAgain("beam through plate", cross, 0.2f);
+   CHECK(m.edgeRatio < 2.0);
+   CHECK(m.angleDevMax < 30.0);
+}
+
 TEST_CASE(seam_layout_says_what_it_cannot_do)
 {
-   const auto plate = seamproto::plateWithCylinder(1.0f, 0.5f, 0.4f, 0.2f);
-   const auto layout = seamproto::layOutParts(trianglesOf(plate), testCreaseAngle, 0.2f);
+   auto open = trianglesOf(seamproto::plateWithCylinder(1.0f, 0.5f, 0.4f, 0.2f));
+   open.triangles.pop_back();
+   open.triangleParts.pop_back();
+   const auto layout = seamproto::layOutParts(open, testCreaseAngle, 0.2f);
    CHECK(!layout.has_value());
    CHECK(!layout.has_value() && !layout.error().empty());
 }

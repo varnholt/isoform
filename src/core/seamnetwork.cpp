@@ -362,10 +362,11 @@ float seamLength(const PartSurface& surface, const Seam& seam)
 
 int evenSeamCount(const PartSurface& surface, const Seam& seam, float targetEdge)
 {
-   // A seam that returns to its start may be a whole outline, which needs four edges.
+   // A seam that returns to its start may be a whole outline. With a multiple of four edges a round one gets a square lattice.
    const bool isLoop = seam.isClosed || (seam.vertices.front() == seam.vertices.back());
-   const int fewestPairs = isLoop ? 2 : 1;
-   return 2 * std::max(fewestPairs, static_cast<int>(std::lround(0.5f * seamLength(surface, seam) / targetEdge)));
+   const int step = isLoop ? 4 : 2;
+   const float steps = seamLength(surface, seam) / (static_cast<float>(step) * targetEdge);
+   return step * std::max(1, static_cast<int>(std::lround(steps)));
 }
 
 std::vector<glm::vec3> pointsAlongSeam(const PartSurface& surface, const Seam& seam, int edgeCount)

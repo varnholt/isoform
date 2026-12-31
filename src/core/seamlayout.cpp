@@ -136,14 +136,14 @@ int ringsForArea(float area, const std::vector<glm::vec3>& loop)
 }
 
 /// \brief spreads a patch out on the flat map, takes it back to the surface, and evens it out there. The patch begins with
-/// the vertices of the outline.
-void arrangeOnRegion(Patch& patch, const MappedRegion& region, const OutlinePoints& outline)
+/// the vertices of all outlines.
+void arrangeOnRegion(Patch& patch, const MappedRegion& region, const std::vector<glm::vec3>& outlinePoints)
 {
    const Surface stay = [](glm::vec3 p) { return p; };
    spreadOut(patch, {stay, stay});
    for (std::size_t v = 0; v < patch.positions.size(); ++v)
    {
-      patch.positions[v] = v < outline.points.size() ? outline.points[v] : region.fromMap(patch.positions[v]);
+      patch.positions[v] = v < outlinePoints.size() ? outlinePoints[v] : region.fromMap(patch.positions[v]);
    }
    const Surface ontoRegion = [&](glm::vec3 p) { return region.ontoSurface(p); };
    squareUp(patch, ontoRegion);
@@ -171,7 +171,7 @@ std::vector<glm::vec2> onCircle(const std::vector<float>& turns)
 }
 
 /// \brief the path of a right-angled outline on the lattice, or nothing when it does not close.
-std::vector<glm::ivec2> pathOfOutline(const OutlinePoints& outline, const std::vector<int>& cornerTurns)
+std::vector<glm::ivec2> pathOfOutline(const OutlinePoints& outline, const OutlineTurns& cornerTurns)
 {
    if (cornerTurns.empty())
    {
@@ -185,19 +185,33 @@ std::vector<glm::ivec2> pathOfOutline(const OutlinePoints& outline, const std::v
    return pathWithTurns(turnAtPoint);
 }
 
+Patch startOnMap(const std::vector<glm::vec2>& places)
+{
+   Patch patch;
+   for (const auto& place : places)
+   {
+      patch.add(glm::vec3(place, 0.0f), true);
+   }
+   return patch;
+}
+
+/// \brief the places on the lattice of a mesh outline's vertices, when the outline's points lie on the given path.
+std::vector<glm::vec2>
+placesOnPath(const std::vector<glm::ivec2>& path, const OutlinePoints& outline, const std::vector<float>& vertexTurns)
+{
+   const std::vector<glm::vec2> corners(path.begin(), path.end());
+   std::vector<glm::vec2> places;
+   for (const float turn : vertexTurns)
+   {
+      places.push_back(flatPointAtTurn(corners, outline.turns, turn));
+   }
+   return places;
+}
+
 /// \brief covers a region with one outline. The turns at its corners are empty when it has no right angles.
-Patch fillDisc(const RegionMesh& mesh, const OutlinePoints& outline, const std::vector<int>& cornerTurns)
+Patch fillDisc(const RegionMesh& mesh, const OutlinePoints& outline, const OutlineTurns& cornerTurns)
 {
    const auto vertexTurns = turnsAlongLoop(positionsOf(mesh, mesh.outlines.front()));
-   const auto startOnMap = [&](const std::vector<glm::vec2>& places)
-   {
-      Patch patch;
-      for (const auto& place : places)
-      {
-         patch.add(glm::vec3(place, 0.0f), true);
-      }
-      return patch;
-   };
    std::vector<uint32_t> loop(outline.points.size());
    std::iota(loop.begin(), loop.end(), uint32_t{0});
 
@@ -207,25 +221,106 @@ Patch fillDisc(const RegionMesh& mesh, const OutlinePoints& outline, const std::
    const MappedRegion disc(mesh, flatten(mesh, onCircle(vertexTurns)));
    std::vector<Patch> candidates(2, startOnMap(circle));
    fillLoop(candidates[0], loop, window, ringsForArea(areaOf(mesh), outline.points));
-   arrangeOnRegion(candidates[0], disc, outline);
-   fillLoopWithLattice(candidates[1], loop, pathAroundWindow(window));
-   arrangeOnRegion(candidates[1], disc, outline);
+   arrangeOnRegion(candidates[0], disc, outline.points);
+   fillLoopWithLattice(candidates[1], {{loop, pathAroundWindow(window)}});
+   arrangeOnRegion(candidates[1], disc, outline.points);
 
    // A region with right angles is laid flat in the shape of its own lattice, which a circle would squeeze.
    if (const auto path = pathOfOutline(outline, cornerTurns); !path.empty())
    {
-      const std::vector<glm::vec2> places(path.begin(), path.end());
-      std::vector<glm::vec2> vertexPlaces;
-      for (const float turn : vertexTurns)
-      {
-         vertexPlaces.push_back(flatPointAtTurn(places, outline.turns, turn));
-      }
-      const MappedRegion lattice(mesh, flatten(mesh, vertexPlaces));
-      auto& candidate = candidates.emplace_back(startOnMap(places));
-      fillLoopWithLattice(candidate, loop, path);
-      arrangeOnRegion(candidate, lattice, outline);
+      const MappedRegion lattice(mesh, flatten(mesh, placesOnPath(path, outline, vertexTurns)));
+      auto& candidate = candidates.emplace_back(startOnMap({path.begin(), path.end()}));
+      fillLoopWithLattice(candidate, {{loop, path}});
+      arrangeOnRegion(candidate, lattice, outline.points);
    }
    return *std::ranges::max_element(candidates, {}, [](const Patch& patch) { return worstCornerShape(patch); });
+}
+
+/// \brief closes every outline but the first with a fan of triangles, so that the mesh can be flattened like a disc. The hubs
+/// of the fans come after all other vertices, one for each hole.
+RegionMesh closeHoles(RegionMesh mesh)
+{
+   for (std::size_t o = 1; o < mesh.outlines.size(); ++o)
+   {
+      const auto& hole = mesh.outlines[o];
+      const auto hub = static_cast<uint32_t>(mesh.positions.size());
+      const glm::vec3 centre = loopCentre(positionsOf(mesh, hole));
+      mesh.positions.push_back(centre);
+      for (std::size_t k = 0; k < hole.size(); ++k)
+      {
+         mesh.triangles.push_back({hole[(k + 1) % hole.size()], hole[k], hub});
+      }
+   }
+   return mesh;
+}
+
+/// \brief the places on a flat map of the points of an outline.
+std::vector<glm::vec2>
+placesOfOutline(const RegionMesh& mesh, const std::vector<glm::vec2>& flat, std::size_t outline, const std::vector<float>& turns)
+{
+   std::vector<glm::vec2> loop;
+   for (const uint32_t v : mesh.outlines[outline])
+   {
+      loop.push_back(flat[v]);
+   }
+   const auto vertexTurns = turnsAlongLoop(positionsOf(mesh, mesh.outlines[outline]));
+   std::vector<glm::vec2> places;
+   for (const float turn : turns)
+   {
+      places.push_back(flatPointAtTurn(loop, vertexTurns, turn));
+   }
+   return places;
+}
+
+/// \brief covers a region with holes by a lattice. The first outline has to go around it with right angles. The patch is
+/// empty when the lattice has no room for the holes.
+Patch fillAroundHoles(const RegionMesh& mesh, const std::vector<OutlinePoints>& outlines, const std::vector<OutlineTurns>& turns)
+{
+   const auto outerPath = pathOfOutline(outlines.front(), turns.front());
+   if (outerPath.empty())
+   {
+      return {};
+   }
+   const auto vertexTurns = turnsAlongLoop(positionsOf(mesh, mesh.outlines.front()));
+   auto flat = flatten(closeHoles(mesh), placesOnPath(outerPath, outlines.front(), vertexTurns));
+   flat.resize(mesh.positions.size());
+
+   std::vector<glm::vec2> places;
+   std::vector<glm::vec3> points;
+   std::vector<LatticeLoop> loops;
+   std::vector<HoleShape> holes;
+   for (std::size_t o = 0; o < outlines.size(); ++o)
+   {
+      const auto outlinePlaces = placesOfOutline(mesh, flat, o, outlines[o].turns);
+      auto& loop = loops.emplace_back();
+      loop.vertices.resize(outlinePlaces.size());
+      std::iota(loop.vertices.begin(), loop.vertices.end(), static_cast<uint32_t>(places.size()));
+      places.insert(places.end(), outlinePlaces.begin(), outlinePlaces.end());
+      points.insert(points.end(), outlines[o].points.begin(), outlines[o].points.end());
+      if (o > 0)
+      {
+         // The outline of a hole has the region on its left, so it runs clockwise around the hole.
+         auto& hole = holes.emplace_back(HoleShape{outlinePlaces, pathOfOutline(outlines[o], turns[o])});
+         std::ranges::reverse(hole.loop);
+         std::ranges::reverse(hole.ownPath);
+         std::ranges::reverse(loop.vertices);
+      }
+   }
+   const auto holePaths = placeHoles(outerPath, holes);
+   if (holePaths.empty())
+   {
+      return {};
+   }
+   loops.front().path = outerPath;
+   for (std::size_t h = 0; h < holePaths.size(); ++h)
+   {
+      loops[h + 1].path = holePaths[h];
+   }
+
+   Patch patch = startOnMap(places);
+   fillLoopWithLattice(patch, loops);
+   arrangeOnRegion(patch, MappedRegion(mesh, flat), points);
+   return patch;
 }
 
 /// \brief a point on the flat map of a tube: the turn around the closed end and the logarithm of the distance from it.
@@ -274,15 +369,8 @@ Patch fillTube(const RegionMesh& mesh, const std::array<OutlinePoints, 2>& ends,
 {
    constexpr int measuringSteps = 16;
 
-   // A fan closes the second end, so that the tube can be flattened like a disc.
-   RegionMesh closed = mesh;
-   const auto hub = static_cast<uint32_t>(mesh.positions.size());
-   const auto& hole = mesh.outlines[1];
-   closed.positions.push_back(loopCentre(positionsOf(mesh, hole)));
-   for (std::size_t k = 0; k < hole.size(); ++k)
-   {
-      closed.triangles.push_back({hole[(k + 1) % hole.size()], hole[k], hub});
-   }
+   const RegionMesh closed = closeHoles(mesh);
+   const std::size_t hub = mesh.positions.size();
    auto flat = flatten(closed, onCircle(turnsAlongLoop(positionsOf(mesh, mesh.outlines[0]))));
    const glm::vec2 middle = flat[hub];
    flat.pop_back();
@@ -295,15 +383,8 @@ Patch fillTube(const RegionMesh& mesh, const std::array<OutlinePoints, 2>& ends,
    std::array<std::vector<BandPoint>, 2> band;
    for (std::size_t end = 0; end < 2; ++end)
    {
-      const auto turns = turnsAlongLoop(positionsOf(mesh, mesh.outlines[end]));
-      std::vector<glm::vec2> loop;
-      for (const uint32_t v : mesh.outlines[end])
+      for (const glm::vec2 p : placesOfOutline(mesh, flat, end, ends[end].turns))
       {
-         loop.push_back(flat[v]);
-      }
-      for (const float turn : ends[end].turns)
-      {
-         const glm::vec2 p = flatPointAtTurn(loop, turns, turn);
          band[end].push_back({std::atan2(p.y, p.x), std::log(glm::length(p))});
       }
    }
@@ -358,32 +439,59 @@ Patch fillTube(const RegionMesh& mesh, const std::array<OutlinePoints, 2>& ends,
 }
 }  // namespace
 
+namespace
+{
+/// \brief what is needed to fill one region.
+struct RegionTask
+{
+   Region region;
+   RegionMesh mesh;
+   std::vector<OutlineTurns> turns;
+};
+
+/// \brief measures a region, and puts the outline that goes around a lattice first.
+RegionTask prepareRegion(const PartSurface& surface, const SeamNetwork& network, Region region)
+{
+   auto mesh = meshOfRegion(surface, network, region);
+   auto turns = cornerTurns(network, region, mesh);
+   const auto around = static_cast<std::size_t>(std::ranges::find_if(turns, isAroundLattice) - turns.begin());
+   if (around < turns.size())
+   {
+      std::swap(region.outlines[0], region.outlines[around]);
+      std::swap(mesh.outlines[0], mesh.outlines[around]);
+      std::swap(turns[0], turns[around]);
+   }
+   return {std::move(region), std::move(mesh), std::move(turns)};
+}
+
+std::string describe(const Region& region)
+{
+   return "part " + std::to_string(region.part) + " has a region with " + std::to_string(region.outlines.size()) + " outlines";
+}
+}  // namespace
+
 std::expected<Layout, std::string> layOutParts(const PartSurface& surface, float creaseAngle, float targetEdge)
 {
    constexpr float weldShare = 1.0e-3f;  // of the edge length, so that the size of the model does not matter
 
-   const auto network = findSeams(surface, creaseAngle);
+   auto network = findSeams(surface, creaseAngle);
    if (!network)
    {
       return std::unexpected("the surface is not closed");
    }
-   for (const auto& region : network->regions)
-   {
-      if (!region.isDisc() && !isTube(*network, region))
-      {
-         return std::unexpected(
-            "part " + std::to_string(region.part) + " has a region with " + std::to_string(region.outlines.size()) +
-            " outlines that is neither a disc nor a tube between two closed seams"
-         );
-      }
-   }
-
    std::vector<RegionMesh> meshes;
-   std::vector<std::vector<int>> turnsByRegion;
-   for (const auto& region : network->regions)
+   std::vector<std::vector<OutlineTurns>> turnsByRegion;
+   for (auto& region : network->regions)
    {
-      meshes.push_back(meshOfRegion(surface, *network, region));
-      turnsByRegion.push_back(cornerTurns(*network, region, meshes.back()));
+      auto task = prepareRegion(surface, *network, region);
+      region = std::move(task.region);
+      const bool hasLatticeAroundHoles = region.hasNoHandle && !task.turns.empty() && isAroundLattice(task.turns.front());
+      if (!region.isDisc() && !isTube(*network, region) && !hasLatticeAroundHoles)
+      {
+         return std::unexpected(describe(region) + " that is no disc, no tube between closed seams, and no right-angled face with holes");
+      }
+      meshes.push_back(std::move(task.mesh));
+      turnsByRegion.push_back(std::move(task.turns));
    }
 
    Layout layout;
@@ -398,10 +506,28 @@ std::expected<Layout, std::string> layOutParts(const PartSurface& surface, float
    for (std::size_t r = 0; r < network->regions.size(); ++r)
    {
       const auto& region = network->regions[r];
-      const auto outlinePoints = [&](std::size_t outline)
-      { return pointsOfOutline(surface, *network, region.outlines[outline], seamPoints, layout.seamCounts); };
-      const auto patch = region.isDisc() ? fillDisc(meshes[r], outlinePoints(0), turnsByRegion[r])
-                                         : fillTube(meshes[r], {outlinePoints(0), outlinePoints(1)}, targetEdge);
+      std::vector<OutlinePoints> outlines;
+      for (const auto& outline : region.outlines)
+      {
+         outlines.push_back(pointsOfOutline(surface, *network, outline, seamPoints, layout.seamCounts));
+      }
+      Patch patch;
+      if (region.isDisc())
+      {
+         patch = fillDisc(meshes[r], outlines.front(), turnsByRegion[r].front());
+      }
+      else if (isTube(*network, region))
+      {
+         patch = fillTube(meshes[r], {outlines[0], outlines[1]}, targetEdge);
+      }
+      else
+      {
+         patch = fillAroundHoles(meshes[r], outlines, turnsByRegion[r]);
+      }
+      if (patch.quads.empty())
+      {
+         return std::unexpected(describe(region) + " and too little room between them for this edge length");
+      }
       append(build, region.part, patch);
    }
    orientConsistently(layout.mesh);
