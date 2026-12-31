@@ -4,6 +4,8 @@
 
 ### Features
 
+- High quality pictures get clean with fewer passes. Dark metal gains most, such as a blue
+  watch dial with fine brushed lines: its grain used to hide them. Finished pictures look the same as before.
 - New icons, made in Isoform itself. View > Appearance has them in four colourings: Porcelain, Melt, Clay and Pearl.
   Plain brings back the flat ones. Every shape and modifier now has an icon that shows what it does.
 - The Scene list follows the selection: click an object in the view and its groups open and its row scrolls into sight.

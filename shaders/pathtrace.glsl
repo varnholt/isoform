@@ -11,6 +11,7 @@ layout(location = 0) out vec4 out_light;  // rgb: linear light, a: 1 for a count
 uniform mat4 u_inverse_view_projection;
 uniform vec2 u_resolution;
 uniform int u_pass;
+uniform int u_series;  // passes belong to this many series in turn, each of which is averaged or filmed on its own
 uniform int u_bounces;
 uniform float u_exposure;
 uniform vec4 u_haze;  // rgb: colour of the air, a: how much of it lies in one millimetre
@@ -138,25 +139,101 @@ Surface waterSurface(vec3 p, out bool clear)
 }
 #endif
 
+uint path_index = 0u;  // which path of its series this is
+uint path_pixel = 0u;  // differs from pixel to pixel and from series to series
+uint path_bounce = 0u;
+
+uint reversedBits(uint x)
+{
+   x = (x >> 16u) | (x << 16u);
+   x = ((x >> 8u) & 0x00ff00ffu) | ((x & 0x00ff00ffu) << 8u);
+   x = ((x >> 4u) & 0x0f0f0f0fu) | ((x & 0x0f0f0f0fu) << 4u);
+   x = ((x >> 2u) & 0x33333333u) | ((x & 0x33333333u) << 2u);
+   return ((x >> 1u) & 0x55555555u) | ((x & 0x55555555u) << 1u);
+}
+
+// shuffles numbers without undoing how evenly they are spread (Burley 2020, Practical Hash-based Owen Scrambling)
+uint shuffled(uint x, uint seed)
+{
+   x = reversedBits(x) + seed;
+   x ^= x * 0x6c50b47cu;
+   x ^= x * 0xb82f1e52u;
+   x ^= x * 0xc7afe638u;
+   x ^= x * 0x8d22f6e6u;
+   return reversedBits(x);
+}
+
+uint mixed(uint x)
+{
+   x = (x ^ (x >> 16u)) * 0x7feb352du;
+   x = (x ^ (x >> 15u)) * 0x846ca68bu;
+   return x ^ (x >> 16u);
+}
+
+// what evenPair() is asked for
+const uint FOR_PIXEL = 0u;
+const uint FOR_LENS = 1u;
+const uint FOR_FACET = 2u;
+const uint FOR_CHOICE = 3u;
+const uint FOR_LAMP = 4u;
+const uint FOR_LIGHT = 5u;
+const uint FOR_MATTE = 6u;
+const uint PURPOSES = 7u;
+
+// Two random numbers which the paths of a series spread evenly over the square, so the picture gets clean sooner than
+// with random(). Every purpose at every bounce has its own.
+vec2 evenPair(uint purpose)
+{
+   uint seed = mixed(path_pixel + (path_bounce * PURPOSES + purpose + 1u) * 2654435769u);
+   uint index = shuffled(path_index, seed);
+   uint x = reversedBits(index);
+   uint y = 0u;
+   uint bit = 0x80000000u;
+   for (uint left = index; left != 0u; left >>= 1u)
+   {
+      y ^= ((left & 1u) != 0u) ? bit : 0u;
+      bit ^= bit >> 1u;
+   }
+   x = shuffled(x, mixed(seed + 1u));
+   y = shuffled(y, mixed(seed + 2u));
+   return vec2(x >> 8u, y >> 8u) / 16777216.0;
+}
+
+// the i-th of several pairs for one purpose, spread evenly among themselves as well
+vec2 furtherPair(vec2 pair, int i)
+{
+   return fract(pair + float(i) * vec2(0.7548777, 0.5698403));
+}
+
+// Every series is spread evenly for itself: the noise removal compares even and odd passes, and motion blur gives each
+// moment every n-th pass.
+void startPath(uvec2 pixel, int pass, uint other_paths)
+{
+   seedRandom(pixel, uint(pass) + other_paths);
+   int series = max(u_series, 1);
+   path_index = uint(pass / series);
+   path_pixel = mixed(mixed(pixel.x + pixel.y * 65536u) + uint(pass % series) + other_paths);
+}
+
 mat3 basisAround(vec3 n)
 {
    vec3 side = normalize((abs(n.z) < 0.9) ? cross(n, vec3(0.0, 0.0, 1.0)) : cross(n, vec3(1.0, 0.0, 0.0)));
    return mat3(side, cross(n, side), n);
 }
 
-vec3 diffuseDirection(vec3 n)
+vec3 diffuseDirection(vec3 n, vec2 pair)
 {
-   float radius = sqrt(random());
-   float angle = 2.0 * PI_PATH * random();
+   float radius = sqrt(pair.x);
+   float angle = 2.0 * PI_PATH * pair.y;
    return basisAround(n) * vec3(radius * cos(angle), radius * sin(angle), sqrt(max(1.0 - radius * radius, 0.0)));
 }
 
 // the half vector of a GGX surface, drawn by how often the microscopic facets face that way
-vec3 facetNormal(vec3 n, float roughness)
+vec3 facetNormal(vec3 n, float roughness, vec2 pair)
 {
    float alpha = max(roughness * roughness, 0.0005);
-   float u = random();
-   float angle = 2.0 * PI_PATH * random();
+   float u = pair.x;
+   float angle = 2.0 * PI_PATH * pair.y;
    float cos_theta = sqrt((1.0 - u) / (1.0 + (alpha * alpha - 1.0) * u));
    float sin_theta = sqrt(max(1.0 - cos_theta * cos_theta, 0.0));
    return basisAround(n) * vec3(sin_theta * cos(angle), sin_theta * sin(angle), cos_theta);
@@ -168,7 +245,7 @@ float facetChance(float ndh, float vdh, float alpha)
    return ggxDistribution(ndh, alpha) * max(ndh, 0.0) / (4.0 * vdh);
 }
 
-// light of the scene's lamps on a matte surface, each asked with a shadow ray
+// light of the scene's lamps on a matte surface, each asked with a shadow ray whichever way the path goes on
 vec3 lampLight(vec3 p, vec3 n, float start)
 {
    vec3 light = vec3(0.0);
@@ -185,7 +262,7 @@ vec3 lampLight(vec3 p, vec3 n, float start)
       float attenuation;
       sampleLight(lamp, p, to_light, attenuation);
       // a soft lamp is spread out: each path looks at another point of it
-      to_light = normalize(to_light + lamp.softness * 0.1 * diffuseDirection(to_light));
+      to_light = normalize(to_light + lamp.softness * 0.1 * diffuseDirection(to_light, furtherPair(evenPair(FOR_LIGHT), i)));
       float facing = dot(n, to_light);
       if ((facing <= 0.0) || (attenuation <= 0.0))
       {
@@ -205,28 +282,88 @@ vec3 lampLight(vec3 p, vec3 n, float start)
 }
 
 #ifdef SCENE_HAS_LAMPS
+const int LAMP_CANDIDATES = 8;  // points on the lamps that are compared before one is asked with a shadow ray
+
+// how bright a point on a glowing shape is seen from p, 0 when something is in between
+vec3 lampSeen(vec3 p, vec3 point, vec3 lamp_normal, float start)
+{
+   float away = distance(p, point);
+   vec3 to_lamp = (point - p) / away;
+   float t = pathMarch(p, to_lamp, start, away + 5.0);
+   if ((t < 0.0) || (t < away - 20.0 - 0.002 * away))
+   {
+      return vec3(0.0);
+   }
+   surface_normal = lamp_normal;
+   return surfaceAt(p + to_lamp * t, lamp_normal).emission;
+}
+
 // light of one random point on a glowing shape: what arrives at p per solid angle, times the solid angle it stands for
-vec3 glowLight(vec3 p, vec3 n, float start, out vec3 to_lamp, out float solid_angle)
+vec3 glowLight(vec3 p, vec3 n, float start, out vec3 to_lamp)
 {
    vec3 point;
    vec3 lamp_normal;
    float area;
    sceneLamp(p, vec4(random(), random(), random(), random()), random(), point, lamp_normal, area);
    to_lamp = point - p;
-   float distance = length(to_lamp);
-   to_lamp /= distance;
-   solid_angle = area * max(-dot(lamp_normal, to_lamp), 0.0) / (distance * distance);
-   if ((solid_angle <= 0.0) || (dot(n, to_lamp) <= 0.0))
+   float away = length(to_lamp);
+   to_lamp /= away;
+   float solid_angle = area * max(-dot(lamp_normal, to_lamp), 0.0) / (away * away);
+   bool faces = (solid_angle > 0.0) && (dot(n, to_lamp) > 0.0);
+   return faces ? (lampSeen(p, point, lamp_normal, start) * solid_angle) : vec3(0.0);
+}
+
+// The light of all glowing shapes that a surface sends on along rd. Several points on them are compared by the light they
+// would give if nothing stood in between, and only one of them, taken by that measure, is asked with a shadow ray
+// (resampled importance sampling, Talbot et al. 2005). asks_glint: whether their blurred reflections count as well.
+vec3 lampsReflected(vec3 p, vec3 n, vec3 rd, float start, vec3 body_color, vec3 f0, float alpha, bool asks_glint, float choice)
+{
+   vec2 place = evenPair(FOR_LAMP);
+   vec3 chosen_point = vec3(0.0);
+   vec3 chosen_normal = vec3(0.0);
+   vec3 chosen_light = vec3(0.0);
+   float chosen_weight = 0.0;
+   float weights = 0.0;
+   for (int i = SHADING_ZERO; i < LAMP_CANDIDATES; i++)
+   {
+      vec3 point;
+      vec3 lamp_normal;
+      float area;
+      sceneLamp(p, vec4(furtherPair(place, i), random(), random()), (float(i) + choice) / float(LAMP_CANDIDATES), point, lamp_normal, area);
+      vec3 to_lamp = point - p;
+      float away = max(length(to_lamp), 1.0e-6);
+      to_lamp /= away;
+      float solid_angle = area * max(-dot(lamp_normal, to_lamp), 0.0) / (away * away);
+      float facing = dot(n, to_lamp);
+      if ((solid_angle <= 0.0) || (facing <= 0.0))
+      {
+         continue;
+      }
+      vec3 reflected = body_color * facing / PI_PATH;
+      if (asks_glint)
+      {
+         vec3 half_way = normalize(to_lamp - rd);
+         float seen = max(dot(-rd, half_way), 0.001);
+         float chance = facetChance(dot(n, half_way), seen, alpha);
+         float asked = 1.0 / solid_angle;
+         reflected += fresnelSchlick(seen, f0) * chance * asked * asked / (asked * asked + chance * chance);
+      }
+      reflected *= solid_angle;
+      float weight = max(reflected.r, max(reflected.g, reflected.b));
+      weights += weight;
+      if ((weight > 0.0) && (random() * weights < weight))
+      {
+         chosen_point = point;
+         chosen_normal = lamp_normal;
+         chosen_light = reflected;
+         chosen_weight = weight;
+      }
+   }
+   if (chosen_weight <= 0.0)
    {
       return vec3(0.0);
    }
-   float t = pathMarch(p, to_lamp, start, distance + 5.0);
-   if ((t < 0.0) || (t < distance - 20.0 - 0.002 * distance))
-   {
-      return vec3(0.0);
-   }
-   surface_normal = lamp_normal;
-   return surfaceAt(p + to_lamp * t, lamp_normal).emission * solid_angle;
+   return lampSeen(p, chosen_point, chosen_normal, start) * chosen_light * weights / (chosen_weight * float(LAMP_CANDIDATES));
 }
 #endif
 
@@ -306,6 +443,37 @@ vec3 sunMet(vec3 rd, float chance)
    return skyDisc(rd) * ((chance < 0.0) ? 1.0 : countedShare(chance, 1.0 / SUN_SOLID_ANGLE));
 }
 #endif
+
+#ifndef SCENE_HAS_SKY
+const int BOUNCE_CANDIDATES = 8;
+const float LEAST_BOUNCE = 0.3;  // keeps dark directions likely enough: something lit may stand in front of the studio
+#endif
+
+// Where light goes on from a matte surface. The studio's soft boxes are small and bright, so several directions are
+// compared and one is taken by how bright the studio is there; share makes up for the preference.
+vec3 matteBounce(vec3 n, vec2 pair, inout vec3 share)
+{
+#ifdef SCENE_HAS_SKY
+   return diffuseDirection(n, pair);
+#else
+   vec3 chosen = n;
+   float chosen_weight = 1.0;
+   float weights = 0.0;
+   for (int i = SHADING_ZERO; i < BOUNCE_CANDIDATES; i++)
+   {
+      vec3 direction = diffuseDirection(n, furtherPair(pair, i));
+      float weight = dot(studioEnvironment(direction, 0.0), vec3(1.0 / 3.0)) + LEAST_BOUNCE;
+      weights += weight;
+      if (random() * weights < weight)
+      {
+         chosen = direction;
+         chosen_weight = weight;
+      }
+   }
+   share *= weights / (chosen_weight * float(BOUNCE_CANDIDATES));
+   return chosen;
+#endif
+}
 
 vec3 followPath(vec3 ro, vec3 rd, float t_max)
 {
@@ -410,7 +578,9 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
       float start = 6.0 * path_detail;
 
       // a mirror-like coat over the body colour; metals have only the coat, in their own colour
-      vec3 facet = facetNormal(n, surface.roughness);
+      path_bounce = uint(bounce + panes);
+      vec2 choice_pair = evenPair(FOR_CHOICE);
+      vec3 facet = facetNormal(n, surface.roughness, evenPair(FOR_FACET));
       vec3 mirrored = reflect(rd, facet);
       vec3 f0 = mix(vec3(0.04), surface.color, surface.metallic);
       vec3 coat = fresnelSchlick(max(dot(-rd, facet), 0.0), f0);
@@ -421,38 +591,31 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
          coat = vec3(waterMirror(max(dot(-rd, facet), 0.001), below));
       }
 #endif
-      float coat_chance = clamp(max(coat.r, max(coat.g, coat.b)), 0.05, 1.0);
-      if (surface.metallic >= 0.999)
+      // followed as often as it matters beside the body colour: a dark metal has little else to show
+      vec3 matte = (1.0 - coat) * (1.0 - surface.metallic) * surface.color;
+      float coat_light = max(coat.r, max(coat.g, coat.b));
+      float matte_light = max(matte.r, max(matte.g, matte.b));
+      float coat_chance = clamp(coat_light / max(coat_light + matte_light, 1.0e-6), 0.05, 1.0);
+      if ((surface.metallic >= 0.999) || (matte_light <= 0.0))
       {
          coat_chance = 1.0;
       }
       float alpha = max(surface.roughness * surface.roughness, 0.0005);
       bool sharp = surface.roughness < SHARP;
-#ifdef SCENE_HAS_LAMPS
+      vec3 lit_matte = matte * (1.0 - surface.transmission);
+      if ((SCENE_LIGHT_COUNT > 0) && any(greaterThan(lit_matte, vec3(0.0))))
       {
-         vec3 to_lamp;
-         float solid_angle;
-         vec3 glow = glowLight(p, n, start, to_lamp, solid_angle);
-         if (glow != vec3(0.0))
-         {
-            vec3 whole_coat = fresnelSchlick(max(dot(-rd, n), 0.0), f0);
-            vec3 reflected = (1.0 - whole_coat) * (1.0 - surface.metallic) * (1.0 - surface.transmission) * surface.color * dot(n, to_lamp) / PI_PATH;
-            if (!sharp)
-            {
-               vec3 half_way = normalize(to_lamp - rd);
-               float facing = max(dot(-rd, half_way), 0.001);
-               float chance = facetChance(dot(n, half_way), facing, alpha);
-               float asked = 1.0 / solid_angle;
-               reflected += fresnelSchlick(facing, f0) * chance * asked * asked / (asked * asked + chance * chance);
-            }
-            light += share * glow * reflected;
-         }
+         light += share * lit_matte * lampLight(p, n, start);
       }
+#ifdef SCENE_HAS_LAMPS
+      vec3 whole_coat = fresnelSchlick(max(dot(-rd, n), 0.0), f0);
+      vec3 body_color = (1.0 - whole_coat) * (1.0 - surface.metallic) * (1.0 - surface.transmission) * surface.color;
+      light += share * lampsReflected(p, n, rd, start, body_color, f0, alpha, !sharp, choice_pair.y);
 #endif
 #ifdef SCENE_HAS_SKY
       addSun(light, share * sunLight(p, n, rd, surface, f0, alpha, start), brightest_sun);
 #endif
-      if (random() < coat_chance)
+      if (choice_pair.x < coat_chance)
       {
          if (dot(mirrored, n) <= 0.0)
          {
@@ -528,11 +691,10 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
 #endif
 #ifdef SCENE_HAS_LAMPS
                vec3 to_lamp;
-               float solid_angle;
-               vec3 glow = glowLight(ro, far_side, start, to_lamp, solid_angle);
+               vec3 glow = glowLight(ro, far_side, start, to_lamp);
                light += share * glow * max(dot(far_side, to_lamp), 0.0) / PI_PATH;
 #endif
-               rd = diffuseDirection(far_side);
+               rd = diffuseDirection(far_side, vec2(random(), random()));
                t_min = start;
                t_max = 1.0e6;
                last_point = ro;
@@ -545,9 +707,8 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
             panes++;
             continue;
          }
-         light += share * lampLight(p, n, start);
          last_chance = 0.0;  // the lamps gave all their light to the matte surface
-         rd = diffuseDirection(n);
+         rd = matteBounce(n, evenPair(FOR_MATTE), share);
          brightest = u_firefly_limit;
 #ifdef SCENE_HAS_SKY
          sun_chance = 0.0;
@@ -603,9 +764,10 @@ void cameraRay(vec2 ndc, out vec3 ro, out vec3 rd, out float reach)
       vec4 middle = u_inverse_view_projection * vec4(0.0, 0.0, 1.0, 1.0);
       vec3 forward = normalize(middle.xyz / middle.w - u_eye);
       vec3 sharp = u_eye + rd * (u_lens.y / dot(rd, forward));
-      float angle = 2.0 * PI_PATH * random();
+      vec2 opening = evenPair(FOR_LENS);
+      float angle = 2.0 * PI_PATH * opening.x;
       mat3 lens = basisAround(forward);
-      ro = u_eye + (lens[0] * cos(angle) + lens[1] * sin(angle)) * sqrt(random()) * u_lens.x;
+      ro = u_eye + (lens[0] * cos(angle) + lens[1] * sin(angle)) * sqrt(opening.y) * u_lens.x;
       rd = normalize(sharp - ro);
    }
 }
@@ -623,8 +785,8 @@ const float NOTHING_MET = 1.0e6;  // mm
 
 void main()
 {
-   seedRandom(uvec2(gl_FragCoord.xy), uint(u_pass) + 0x40000000u);  // other rays than the light's own passes
-   vec2 position = floor(gl_FragCoord.xy) + vec2(random(), random());
+   startPath(uvec2(gl_FragCoord.xy), u_pass, 0x40000000u);  // other rays than the light's own passes
+   vec2 position = floor(gl_FragCoord.xy) + evenPair(FOR_PIXEL);
    vec3 ro;
    vec3 rd;
    float reach;
@@ -700,8 +862,8 @@ void main()
       out_light = vec4(toDisplay(sum.rgb / max(sum.a, 1.0) * u_exposure * (1.0 - u_vignette * dot(corner, corner))), 1.0);
       return;
    }
-   seedRandom(uvec2(gl_FragCoord.xy), uint(u_pass));
-   vec2 position = floor(gl_FragCoord.xy) + vec2(random(), random());
+   startPath(uvec2(gl_FragCoord.xy), u_pass, 0u);
+   vec2 position = floor(gl_FragCoord.xy) + evenPair(FOR_PIXEL);
    vec2 ndc = position / u_resolution * 2.0 - 1.0;
    vec3 ro;
    vec3 rd;
