@@ -474,7 +474,7 @@ std::expected<Layout, std::string> layOutParts(const PartSurface& surface, float
 {
    constexpr float weldShare = 1.0e-3f;  // of the edge length, so that the size of the model does not matter
 
-   auto network = findSeams(surface, creaseAngle);
+   auto network = findSeams(surface, creaseAngle, targetEdge);
    if (!network)
    {
       return std::unexpected("the surface is not closed");

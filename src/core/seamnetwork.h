@@ -58,7 +58,10 @@ struct SeamNetwork
 /// Seams run where two parts meet, and where two faces meet at more than the crease angle (in radians). A sharp edge that
 /// ends inside a region divides nothing and is no seam. The result is empty when the surface is not closed, or when its
 /// triangles do not all face the same way.
-std::optional<SeamNetwork> findSeams(const PartSurface& surface, float creaseAngle);
+///
+/// A seam has a corner where other seams meet it, and where its direction turns sharply over the given reach. Part borders
+/// follow the triangles and may be jagged; a reach of several triangles looks past that.
+std::optional<SeamNetwork> findSeams(const PartSurface& surface, float creaseAngle, float cornerReach);
 
 float seamLength(const PartSurface& surface, const Seam& seam);
 

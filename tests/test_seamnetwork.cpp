@@ -57,7 +57,7 @@ void checkSeamsAreShared(const seamproto::SeamNetwork& network)
 TEST_CASE(seam_network_of_two_boxes_has_every_edge_and_corner)
 {
    const auto surface = trianglesOf(seamproto::unionOfBoxes({0, 0, 0}, {2, 2, 2}, {1, 1, 0.5f}, {3, 3, 2.5f}, 0.25f));
-   const auto network = seamproto::findSeams(surface, testCreaseAngle);
+   const auto network = seamproto::findSeams(surface, testCreaseAngle, 0.1f);
    CHECK(network.has_value());
    if (!network)
    {
@@ -95,7 +95,7 @@ TEST_CASE(seam_network_of_two_boxes_has_every_edge_and_corner)
 TEST_CASE(seam_network_of_three_balls_meets_in_two_corners)
 {
    const auto surface = trianglesOf(seamproto::unionOfThreeSpheres(threeBalls, 0.1f));
-   const auto network = seamproto::findSeams(surface, testCreaseAngle);
+   const auto network = seamproto::findSeams(surface, testCreaseAngle, 0.1f);
    CHECK(network.has_value());
    if (!network)
    {
@@ -112,7 +112,7 @@ TEST_CASE(seam_network_of_three_balls_meets_in_two_corners)
 TEST_CASE(seam_network_of_ball_with_cylinder_has_two_closed_seams)
 {
    const auto surface = trianglesOf(seamproto::sphereWithCylinder(1.0f, 0.4f, 0.3f, 1.6f, 0.05f));
-   const auto network = seamproto::findSeams(surface, testCreaseAngle);
+   const auto network = seamproto::findSeams(surface, testCreaseAngle, 0.1f);
    CHECK(network.has_value());
    if (!network)
    {
@@ -129,7 +129,7 @@ TEST_CASE(seam_points_are_evenly_spaced_and_even_in_number)
 {
    constexpr float target = 0.17f;
    const auto surface = trianglesOf(seamproto::sphereWithCylinder(1.0f, 0.4f, 0.3f, 1.6f, 0.05f));
-   const auto network = seamproto::findSeams(surface, testCreaseAngle);
+   const auto network = seamproto::findSeams(surface, testCreaseAngle, 0.1f);
    CHECK(network.has_value());
    if (!network)
    {
@@ -155,10 +155,10 @@ TEST_CASE(seam_network_refuses_a_surface_that_is_not_closed)
    auto surface = trianglesOf(seamproto::unionOfBoxes({0, 0, 0}, {2, 2, 2}, {1, 1, 0.5f}, {3, 3, 2.5f}, 0.5f));
    auto flipped = surface;
    std::swap(flipped.triangles.front()[0], flipped.triangles.front()[1]);
-   CHECK(!seamproto::findSeams(flipped, testCreaseAngle));
+   CHECK(!seamproto::findSeams(flipped, testCreaseAngle, 0.1f));
 
    surface.triangles.pop_back();
    surface.triangleParts.pop_back();
-   CHECK(!seamproto::findSeams(surface, testCreaseAngle));
-   CHECK(!seamproto::findSeams({}, testCreaseAngle));
+   CHECK(!seamproto::findSeams(surface, testCreaseAngle, 0.1f));
+   CHECK(!seamproto::findSeams({}, testCreaseAngle, 0.1f));
 }

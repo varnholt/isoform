@@ -138,7 +138,7 @@ std::vector<std::size_t> regionByTriangle(const PartSurface& surface, const Half
 class SeamTracer
 {
 public:
-   SeamTracer(const PartSurface& surface, const HalfEdges& edges, const std::vector<std::size_t>& regions)
+   SeamTracer(const PartSurface& surface, const HalfEdges& edges, const std::vector<std::size_t>& regions, float cornerReach)
        : _surface(surface), _edges(edges), _regions(regions), _useByEdge(edges.count(), SeamUse{none, false})
    {
       for (std::size_t e = 0; e < _edges.count(); ++e)
@@ -148,6 +148,7 @@ public:
             _bordersFrom[_edges.from(e)].push_back(e);
          }
       }
+      findCorners(cornerReach);
    }
 
    std::vector<Seam> traceSeams()
@@ -206,19 +207,133 @@ private:
       return _regions[e / 3] != _regions[_edges.opposite(e) / 3];
    }
 
-   /// \brief whether seams end at a vertex: where three or more border edges meet, or where the line has a sharp kink.
+   /// \brief whether seams end at a vertex.
    bool isCorner(uint32_t vertex) const
+   {
+      return _corners.contains(vertex);
+   }
+
+   bool isJunction(uint32_t vertex) const
+   {
+      return _bordersFrom.at(vertex).size() != 2;
+   }
+
+   /// \brief the vertices along a border from one of its edges, up to the reach or the next junction, with their distances. There
+   /// is always at least one, and the last one may lie beyond the reach.
+   std::vector<std::pair<uint32_t, float>> walkAlong(std::size_t e, float reach) const
+   {
+      const uint32_t start = _edges.from(e);
+      std::vector<std::pair<uint32_t, float>> passed;
+      float walked = 0.0f;
+      while (true)
+      {
+         const uint32_t reached = _edges.to(e);
+         walked += glm::distance(_surface.positions[_edges.from(e)], _surface.positions[reached]);
+         passed.emplace_back(reached, walked);
+         if ((walked >= reach) || (reached == start) || isJunction(reached))
+         {
+            return passed;
+         }
+         const auto& borders = _bordersFrom.at(reached);
+         e = borders[0] == _edges.opposite(e) ? borders[1] : borders[0];
+      }
+   }
+
+   /// \brief the point at a distance along a border, or the next junction when that is closer.
+   glm::vec3 placeAlong(std::size_t e, float distance) const
+   {
+      const auto passed = walkAlong(e, distance);
+      const auto& [last, walked] = passed.back();
+      const glm::vec3 end = _surface.positions[last];
+      if (walked <= distance)
+      {
+         return end;
+      }
+      const bool isFirstStep = passed.size() == 1;
+      const glm::vec3 start = _surface.positions[isFirstStep ? _edges.from(e) : passed[passed.size() - 2].first];
+      const float startDistance = isFirstStep ? 0.0f : passed[passed.size() - 2].second;
+      return glm::mix(start, end, (distance - startDistance) / (walked - startDistance));
+   }
+
+   /// \brief how far to look for a corner from each vertex that is no junction.
+   ///
+   /// On a small circle or oval a long reach would see sharp turns. A sixteenth of its length turns a circle by 22 degrees.
+   std::map<uint32_t, float> reachByVertex(float wantedReach) const
+   {
+      constexpr float shareOfLine = 0.0625f;
+
+      std::map<uint32_t, float> reaches;
+      for (const auto& [vertex, borders] : _bordersFrom)
+      {
+         if (isJunction(vertex) || reaches.contains(vertex))
+         {
+            continue;
+         }
+         const auto oneWay = walkAlong(borders[0], std::numeric_limits<float>::max());
+         const bool isLoop = oneWay.back().first == vertex;
+         const auto otherWay =
+            isLoop ? std::vector<std::pair<uint32_t, float>>{{vertex, 0.0f}} : walkAlong(borders[1], std::numeric_limits<float>::max());
+         const float reach = std::min(wantedReach, shareOfLine * (oneWay.back().second + otherWay.back().second));
+         reaches.emplace(vertex, reach);
+         for (const auto& way : {oneWay, otherWay})
+         {
+            for (const auto& [passed, distance] : way)
+            {
+               reaches.emplace(passed, reach);
+            }
+         }
+      }
+      return reaches;
+   }
+
+   /// \brief finds where three or more borders meet, and the sharpest points of all sharp turns.
+   void findCorners(float wantedReach)
    {
       constexpr float sharpestSmoothTurn = 0.5f;  // the cosine of 60 degrees
 
-      const auto& borders = _bordersFrom.at(vertex);
-      if (borders.size() != 2)
+      const auto reaches = reachByVertex(wantedReach);
+      std::map<uint32_t, float> sharpTurns;  // the cosine of the turn, by vertex
+      for (const auto& [vertex, borders] : _bordersFrom)
       {
-         return true;
+         if (isJunction(vertex))
+         {
+            _corners.insert(vertex);
+            continue;
+         }
+         const float reach = reaches.at(vertex);
+         const auto directionAlong = [&](std::size_t e)
+         {
+            const glm::vec3 apart = placeAlong(e, reach) - _surface.positions[vertex];
+            const float length = glm::length(apart);
+            return length > 0.0f ? apart / length : glm::vec3{0.0f};
+         };
+         const float turn = -glm::dot(directionAlong(borders[0]), directionAlong(borders[1]));
+         if (turn < sharpestSmoothTurn)
+         {
+            sharpTurns.emplace(vertex, turn);
+         }
       }
-      const auto directionAlong = [&](std::size_t e)
-      { return glm::normalize(_surface.positions[_edges.to(e)] - _surface.positions[vertex]); };
-      return -glm::dot(directionAlong(borders[0]), directionAlong(borders[1])) < sharpestSmoothTurn;
+      for (const auto& [vertex, turn] : sharpTurns)
+      {
+         const float reach = reaches.at(vertex);
+         // One corner bends the line at all vertices within reach, and only the sharpest of them is the corner.
+         const auto isSharperNearby = [&](std::size_t e)
+         {
+            return std::ranges::any_of(
+               walkAlong(e, reach),
+               [&](const auto& passed)
+               {
+                  const auto found = sharpTurns.find(passed.first);
+                  return isJunction(passed.first) ||
+                         ((found != sharpTurns.end()) && (std::pair{found->second, passed.first} < std::pair{turn, vertex}));
+               }
+            );
+         };
+         if (std::ranges::none_of(_bordersFrom.at(vertex), isSharperNearby))
+         {
+            _corners.insert(vertex);
+         }
+      }
    }
 
    Seam traceSeam(std::size_t first, std::size_t index)
@@ -271,6 +386,7 @@ private:
    const HalfEdges& _edges;
    const std::vector<std::size_t>& _regions;
    std::map<uint32_t, std::vector<std::size_t>> _bordersFrom;
+   std::set<uint32_t> _corners;
    std::vector<SeamUse> _useByEdge;
    std::set<std::size_t> _starts;          //!< the first edge of each seam
    std::set<std::size_t> _reversedStarts;  //!< the first edge of each seam when it is walked backwards
@@ -320,7 +436,7 @@ MeasuredLine measureSeam(const PartSurface& surface, const Seam& seam)
 }
 }  // namespace
 
-std::optional<SeamNetwork> findSeams(const PartSurface& surface, float creaseAngle)
+std::optional<SeamNetwork> findSeams(const PartSurface& surface, float creaseAngle, float cornerReach)
 {
    if (!isSurfaceComplete(surface))
    {
@@ -341,7 +457,7 @@ std::optional<SeamNetwork> findSeams(const PartSurface& surface, float creaseAng
       network.regions[regions[t]].triangles.push_back(t);
    }
 
-   SeamTracer tracer(surface, edges, regions);
+   SeamTracer tracer(surface, edges, regions, cornerReach);
    network.seams = tracer.traceSeams();
    for (auto& [region, outline] : tracer.traceOutlines())
    {

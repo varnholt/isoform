@@ -116,6 +116,32 @@ TEST_CASE(seam_layout_of_beam_through_plate_from_triangles)
    CHECK(m.angleDevMax < 30.0);
 }
 
+// The parts of a real model are painted onto triangles that do not follow the border between them, so the border is jagged.
+TEST_CASE(seam_layout_of_a_jagged_part_border)
+{
+   for (const float height : {0.0f, -0.45f})
+   {
+      auto surface = trianglesOf(seamproto::sphereWithCylinder(1.0f, 0.4f, 0.0f, 1.6f, 0.05f));
+      const glm::vec3 across = glm::normalize(glm::vec3{0.3f, 0.2f, 1.0f});
+      for (std::size_t t = 0; t < surface.triangles.size(); ++t)
+      {
+         const auto& [a, b, c] = surface.triangles[t];
+         const glm::vec3 middle = (surface.positions[a] + surface.positions[b] + surface.positions[c]) / 3.0f;
+         if ((surface.triangleParts[t] == 0) && (glm::dot(middle, across) < height))
+         {
+            surface.triangleParts[t] = 2;
+         }
+      }
+      const auto layout = seamproto::layOutParts(surface, testCreaseAngle, 0.2f);
+      CHECK(layout.has_value());
+      if (layout)
+      {
+         CHECK(layout->seamCounts.size() == 3);
+         checkClosedAllQuads("jagged border", *layout);
+      }
+   }
+}
+
 TEST_CASE(seam_layout_says_what_it_cannot_do)
 {
    auto open = trianglesOf(seamproto::plateWithCylinder(1.0f, 0.5f, 0.4f, 0.2f));
