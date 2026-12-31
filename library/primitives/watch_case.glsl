@@ -1,6 +1,7 @@
 // @node watch_case
 // @name Watch Case
 // @category Mechanical
+// @retired
 // @order 1067
 // @create radius(radius)
 // @param radius float length 200 min=10 label="Radius"

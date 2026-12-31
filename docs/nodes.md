@@ -2,6 +2,26 @@
 
 Back to the [README](../README.md).
 
+## The Creator
+
+The Creator makes your own shapes and materials inside Isoform. Open it with "Make your own..." in the Create or
+Materials panel, or from the Create menu. It opens with a box or the basic material; "Start from" loads any other one.
+
+- Settings: the label, default, minimum, maximum and arrow step of each parameter. "Add parameter" adds one; the "..."
+  button at the end of a row renames it in the code, moves it or removes it. For shapes, "Drawing it with the mouse"
+  sets what each mouse step measures.
+- Code: the GLSL, with suggestions while you type. An error shows at its line, and the picture keeps the last version
+  that worked. A node can be saved once its code compiles.
+- The picture turns when you drag it; the wheel zooms and a double-click goes back.
+- Saving writes a file into your own `nodes` folder. A built-in node is never changed: you always get a copy. Saving
+  again updates your copy, also in the open scene.
+- "Add to scene" saves the shape if needed and puts one into the scene. "Put on selection" does the same for a material.
+
+`isoform_cli validate my_shape.glsl` checks a node file, including whether its GLSL compiles, and names the lines with
+errors. The folder the file is in (`primitives`, `materials`, ...) tells its kind.
+
+## Node files
+
 Primitives, modifiers and boolean blends are small GLSL files with a header that describes their
 parameters. The built-in ones live in `library/`. Put your own into a `nodes/primitives`,
 `nodes/modifiers` or `nodes/operations` folder next to the program (on macOS in
@@ -61,7 +81,7 @@ float sdf(vec3 p)
   angles by the angle snap or 1 degree, counts by 1 and other numbers by 0.05 or 0.1).
 - `@tags allen, cap screw` makes a primitive a ready-made part: the parts search finds it by these words as well as by
   its name and category, and the Library panel shows it instead of the Create panel.
-- `@dress planks` or `@dress basic color=0.4,0.3,0.15 roughness=0.9` sets the material a ready-made part comes with; without it
+- `@dress basic color=0.4,0.3,0.15 roughness=0.9` sets the material a ready-made part comes with; without it
   a part is steel.
 - `@replaced_by hex_bolt` retires a node: scenes that use it still load, the menus leave it out.
 - `@retired` does the same for a node that nothing replaces.

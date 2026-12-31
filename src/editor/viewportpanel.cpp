@@ -308,6 +308,13 @@ void ViewportPanel::updateScene(EditorContext& context, bool gizmo_changed)
       _shading_warning = warning;
    }
 
+   // only once the objects are measured: before that the panel may not have its final size
+   if (const auto shot = cameraAt(context.document.scene().animation.camera, 0.0f);
+       _use_stored_camera && shot && _zoom_pending && _bounds && _bounds->isComplete())
+   {
+      _cameras[_view].lookThrough(*shot, _size.x / _size.y, shot->target);
+      _zoom_pending.reset();
+   }
    if (!gizmo_changed && _zoom_pending && (_bounds != nullptr))
    {
       const auto& scene = context.document.scene();
@@ -359,12 +366,12 @@ GeneratedScene ViewportPanel::withCostCounters(GeneratedScene scene) const
 
 bool ViewportPanel::isBuildingShader() const
 {
-   return _renderer.sceneBuildProgress().building;
+   return _visible && _renderer.sceneBuildProgress().building;
 }
 
 bool ViewportPanel::isRefining() const
 {
-   return _renderer.isRefining();
+   return _visible && _renderer.isRefining();
 }
 
 void ViewportPanel::draw(EditorContext& context, bool maximized)
@@ -376,9 +383,9 @@ void ViewportPanel::draw(EditorContext& context, bool maximized)
    {
       flags |= ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings;
    }
-   const bool visible = ImGui::Begin(maximized ? "##viewport_maximized" : panel_names::viewport, nullptr, flags);
+   _visible = ImGui::Begin(maximized ? "##viewport_maximized" : panel_names::viewport, nullptr, flags);
    ImGui::PopStyleVar();
-   if (visible)
+   if (_visible)
    {
       const int count = context.settings.view_count;
       if (_active >= count)
@@ -466,6 +473,7 @@ void ViewportPanel::drawContents(EditorContext& context)
    const int height = std::max(1, static_cast<int>(_size.y * _pixel_scale));
    settings.draft = context.settings.draft_shading || (context.settings.draft_while_dragging && dragging);
    settings.resolution_scale = (navigating && (_view == _active)) ? _navigation_resolution.choose(width * height) : 1.0f;
+   settings.over_several_frames = true;
    if (context.settings.matcap_display)
    {
       settings.matcap = context.settings.matcap;
@@ -1096,6 +1104,11 @@ void ViewportPanel::handleNudgeKeys(EditorContext& context)
 void ViewportPanel::zoomExtents(EditorContext& context)
 {
    frameObject(context, context.document.scene().root().id, Framing::ModelAndLights);
+}
+
+void ViewportPanel::useStoredCamera()
+{
+   _use_stored_camera = true;
 }
 
 void ViewportPanel::frameModelOfNextScene()

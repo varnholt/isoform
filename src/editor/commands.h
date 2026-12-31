@@ -47,6 +47,7 @@ enum class Command
    ExportShadertoy,
    ExportStl,
    PrintLayout,
+   ShowCreator,
    ShowLog,
    ShowShortcuts,
    ResetLayout,

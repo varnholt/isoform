@@ -38,6 +38,8 @@ add_library(
     camerashot.h
     sky.cpp
     wear.cpp
+    workpieces.cpp
+    workpieces.h
     sky.h
     water.cpp
     water.h
@@ -94,6 +96,10 @@ add_library(
     beammesh.h
     pipemesh.cpp
     pipemesh.h
+    drawnplate.cpp
+    drawnplate.h
+    flatfill.cpp
+    flatfill.h
     panelmesh.cpp
     panelmesh.h
     partbodies.cpp
@@ -102,8 +108,8 @@ add_library(
     electricsmesh.h
     coolingmesh.cpp
     coolingmesh.h
-    propmesh.cpp
-    propmesh.h
+    ropemesh.cpp
+    ropemesh.h
     partvalues.h
     metricsizes.cpp
     metricsizes.h
@@ -114,8 +120,8 @@ add_library(
     partsearch.cpp
     partsearch.h
     extrudemesh.h
-    wingnutmesh.cpp
-    wingnutmesh.h
+    primitivemesh.cpp
+    primitivemesh.h
     revolvemesh.cpp
     revolvemesh.h
     surfacenets.cpp
@@ -142,13 +148,25 @@ add_library(
     fieldremesh.h
     plateremesh.cpp
     plateremesh.h
+    thinparts.cpp
+    thinparts.h
     turnedbody.cpp
     turnedbody.h
     quadremesh.cpp
     quadremesh.h
+    deformmesh.cpp
+    deformmesh.h
+    refinemesh.cpp
+    refinemesh.h
+    solidfield.cpp
+    solidfield.h
     weldpieces.cpp
     weldpieces.h
     mesh.h
+    nodeedit.cpp
+    nodeedit.h
+    nodefile.cpp
+    nodefile.h
     nodelibrary.cpp
     nodelibrary.h
     nodetype.cpp

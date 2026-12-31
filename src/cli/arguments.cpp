@@ -66,7 +66,8 @@ const char* const usage_text = R"(usage:
     such as M6. Without words it lists them all.
   isoform_cli add-part [<scene>] --type <part> --out <scene> [--set <parameter>=<value> ...] [--at x,y,z]
       [--rotation x,y,z] [--name <name>] [--after <id>] [--on <id>] [--json]
-    Adds a ready-made part. A value is a number, on, off or a choice, e.g. --set size=M6 --set shaft_length=16. Screws
+    Adds a ready-made part. A value is a number, on, off or a choice, e.g. --set size=M6 --set shaft_length=16. Outline
+    cuts take --set "points=x,y[,rounding];..." with rounding -1 smooth, 0 or left out sharp, r > 0 rounded. Screws
     have their pivot where the head seats and point down. Holes
     cut every shape above them in the same group: --after <id> puts a part right after that object, so what follows
     stays whole. Patterns (knurls, holes, ribs, ...) are relief for a shape: --on <id> names it, and strength=<mm> sets
@@ -168,7 +169,10 @@ const char* const usage_text = R"(usage:
   isoform_cli nodes [--json]
   isoform_cli plugins [--plugins <folder>] [--json]
     Lists the compiled plugins (default: the plugins folder next to the program) and the export formats they add.
-  isoform_cli validate <scene> [--json]
+  isoform_cli validate <scene|node.glsl> [--json]
+    Checks a scene, or a node file of your own: its header lines, its functions and whether its GLSL compiles. The
+    folder the file is in (primitives, materials, ...) tells its kind. Every command also reads the nodes folder next
+    to the program, as the editor does.
   isoform_cli key <scene> --out <scene> [--part <id> --target <value> --key <time>:<value> [--key ...]]
       [--interpolation linear|smooth|step] [--clear] [--duration <s>] [--loop on|off] [--time-of-day h:m:s] [--json]
     Sets animation keys. Targets: position, rotation, scale, turn (degrees about the part's own axis), shape.<parameter>, operation.<parameter>,
@@ -495,6 +499,10 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       else if (((arguments.command == "retopology") || (arguments.command == "export-asset")) && (argument == "--weld"))
       {
          arguments.retopology.weld_pieces = true;
+      }
+      else if (((arguments.command == "retopology") || (arguments.command == "export-asset")) && (argument == "--recipe"))
+      {
+         arguments.retopology.recipe = true;
       }
       else if ((arguments.command == "sculpt") && ((argument == "--invert") || (argument == "--merge-layer")))
       {

@@ -113,7 +113,7 @@ Set the `ISOFORM_CLI` environment variable to use another one.
 
     isoform_cli render <scene> --out <folder> [--views front,side,top,three_quarter] [--size 512] [--grid] [--time s] [--json]
     isoform_cli nodes [--json]
-    isoform_cli validate <scene> [--json]
+    isoform_cli validate <scene|node.glsl> [--json]
     isoform_cli sculpt <scene> --part <id> --out <scene> [--brush standard] [--stroke "x,y,z;x,y,z"] [--drag x,y,z]
                 [--radius 5] [--strength 0.5] [--falloff smooth] [--invert] [--symmetry xyz] [--resolution mm] [--color "#ff8800"] [--json]
     isoform_cli parts [<words> ...] [--group <name>] [--json]

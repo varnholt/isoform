@@ -31,6 +31,12 @@ public:
    // An empty optional means the program is still compiling. Zero indicates a failed build.
    std::optional<unsigned int> pollPreview(const NodeLibrary& library, const std::string& material_id, int size);
 
+   /// \brief draws the ball of the last picture again, seen from another side (angles in radians).
+   unsigned int turn(const std::string& material_id, int size, float yaw, float pitch, float zoom);
+
+   /// \brief returns the compiler log when the last pollPreview() returned 0 because the code does not compile.
+   const std::string& error() const;
+
    /// \brief returns the kept texture of a material, or 0 when it was not rendered yet.
    unsigned int texture(const std::string& material_id) const;
 
@@ -38,7 +44,8 @@ public:
    void clear();
 
 private:
-   unsigned int drawBall(const std::string& material_id, int size);
+   unsigned int drawBall(const std::string& material_id, int size, const ViewportCamera& camera);
+   std::string _error;
    std::string _pending;
    ViewportRenderer _renderer;
    std::map<std::string, unsigned int> _textures;

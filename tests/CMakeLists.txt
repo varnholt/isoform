@@ -6,7 +6,7 @@ if(NOT TARGET asset)
     list(FILTER TEST_SOURCES EXCLUDE REGEX "test_uvunwrap|test_assetwriter|test_autounwrap")
 endif()
 add_executable(core_tests ${TEST_SOURCES} check.h contourfield.h shadertesthelpers.h)
-target_link_libraries(core_tests PRIVATE core)
+target_link_libraries(core_tests PRIVATE core cpusdf)
 target_compile_definitions(core_tests PRIVATE EXAMPLES_FOLDER="${PROJECT_SOURCE_DIR}/examples")
 if(TARGET asset)
     target_link_libraries(core_tests PRIVATE asset)
@@ -138,6 +138,15 @@ add_test(
         ${CMAKE_COMMAND} -DCLI=$<TARGET_FILE:isoform_cli>
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cli_export_objects -P
         ${CMAKE_CURRENT_SOURCE_DIR}/cli_export_objects.cmake)
+
+# Compares the CPU distance of every example's objects with the GPU's; fails above 1e-3 mm plus
+# float rounding, skipped without a GPU.
+add_test(
+    NAME cli_cpu_sdf_compare
+    COMMAND
+        ${CMAKE_COMMAND} -DCLI=$<TARGET_FILE:isoform_cli> -DEXAMPLES=${PROJECT_SOURCE_DIR}/examples
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/cli_cpu_sdf_compare.cmake)
+set_tests_properties(cli_cpu_sdf_compare PROPERTIES SKIP_REGULAR_EXPRESSION "no GPU, skipped")
 
 # Exports with the example plugin's PLY format; fails when the plugin does not load or writes
 # nothing.

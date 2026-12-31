@@ -55,6 +55,9 @@
   into each other.
   Limit to Area keeps the ones after it to a part of the shape, with a soft edge and in patches if wanted.
   Even sizes packs the pits of Weathered Pits like a honeycomb.
+- The Creator: make your own shapes and materials inside the editor, with a form, a code field with suggestions and
+  errors at their lines, and a picture you can turn. `isoform_cli validate` checks node files too, and the command line
+  tool reads the `nodes` folder next to it.
 - Insert Hole in the parts library: the hole for a threaded insert, sized to match it.
 - Extrude has a Bevel that cuts both rims at 45 degrees, as on machined parts.
 - Gears that run: "Turned by" in the Modify panel ties a gear to another one, teeth in teeth, or anything to a wheel's
@@ -69,6 +72,17 @@
   escapement`, `--as swing`) and the `connect_gears` agent tool.
 - For dials, gauges and scales: Dial Marks, Dial Numbers (any words round a circle or part of one) and Clock Hand in
   seven styles, all as 2D shapes to extrude.
+- Loop Array, a new modifier: repeats a part round a closed loop. One link makes a tank track, a chain or a watch
+  bracelet, one long bent copy a belt or a strap. The loop runs round two wheels, straight or as an oval; it can leave a
+  gap, get narrower and run in an animation.
+- Spur gears can have spokes, with settings for rim, hub and spoke width, and bevelled edges.
+- A new example scene, `examples/australian_beach.isoform`: a shell on a beach with rocks, water and sky, made with
+  the ordinary tools only.
+- The example wristwatch is new: made of ordinary parts only, with a running gear train behind the dial and a steel
+  bracelet.
+- The earlier wristwatch with the leather strap stays as `examples/wristwatch_leather.isoform`.
+- Spur gears can be as fine as in a watch: the module now goes down to 0.02 mm.
+- The Hairspring part no longer has a wrong distance outside its coil, which cut its picture off in the Library panel.
 - The Shadertoy export starts from the scene's saved picture camera, when it has one.
 - Texts in the Shadertoy export take far less code and are quicker to draw.
 - The Shadertoy export carries small pictures, such as decals. Before, a decal was lost but its layer still covered what
@@ -91,6 +105,10 @@
   a window cut into it (a screen frame) keeps a clean ring of quads round the
   window instead of failing or breaking into slivers.
 
+- Retopology with a triangle budget no longer leaves scraps floating beside a
+  model. Thin parts the quads used to tear apart (a car's wing, mirrors and
+  splitter, a display panel) are rebuilt as whole parts instead.
+- An export could, rarely, wait forever while making quads. Fixed.
 - Retopology can size each object by a tolerance instead of a triangle budget
   (budget 0 in the panel, or `--tolerance` without `--budget`): quads are
   added until the mesh stays within the tolerance of the true surface (default
@@ -104,13 +122,11 @@
   objects, unchanged.
 - A wristwatch example scene with its own camera, lights and exposure for path
   tracing.
-- Watch parts: Watch Case, Watch Dial, Watch Hand, Watch Strap and Watch Wheel,
-  and the Sunburst relief for brushed metal.
+- Sunburst, a relief for brushed metal.
 - Light Panel, a soft box for path traced pictures, in the Create panel's new
   Lighting category.
 - Ready-made metric parts: socket head, countersunk, button head, pan head and
-  thumb screws, hex bolt, set screw, threaded rod, hex, square, lock, cap
-  and wing nuts, washer, spring washer, threaded insert for plastic, standoff and dome
+  thumb screws, hex bolt, hex, lock and cap nuts, washer, threaded insert for plastic, standoff and dome
   rivet, from M2 to M12 with ISO and DIN sizes where a standard exists. Threads are real or
   plain, with a clearance for printing. They export as clean quad meshes.
 - Turning parts: ball bearings (623 to 6202, open or shielded) and
@@ -132,12 +148,17 @@
   or sockets, USB-C port, cable gland (M12 to M32), heat sink with fins or pins, and
   cooling fan (40 to 140 mm). Housing, lens, contacts and rotor can be shown as
   objects of their own, and all of them export as clean quads.
-- Building blocks for props: Boards and Staves in wood, every board a little different; Hoop, Strap and Corner Guard in
-  iron with rivets; Chain and Rope, straight or hanging. A hoop with the same radii and length as the staves lies on the barrel.
-  They export as clean quads.
-- Planks, a wood that gives every board of a shape its own grain and tone.
-- Matching holes: clearance, counterbore, countersunk and tapped hole, nut trap,
-  slotted hole and keyhole, sized after ISO 273 and DIN 974 so the screws of the
+- Chain and Rope, straight or hanging. They export as clean quads.
+- The menus leave out shapes, materials and masks made for one example scene (car, road tunnel, watch, Steam Deck and toy
+  plane), and Spring, which Compression Spring replaces. Scenes that use them open as before.
+- Cuts and raised details for hard surface modeling, in the Library's Panels group: Panel Recess (pockets, slots, notches and
+  stepped cuts), Panel Seam (a groove along a panel's outline) and Raised Panel, with rounded or angled corners and a bevel.
+- Outline Recess, Outline Seam and Raised Outline in the parts library: the same cuts and plate along an outline you draw
+  with Edit points. Agents set it with `add-part --set "points=x,y,rounding;..."`.
+  The cuts work on the selected object, as the matching holes do.
+  Raised Outline exports as a planned mesh: quads only, few of them, with straight walls and a clean bevel.
+- Matching holes: clearance, counterbore, countersunk, tapped, insert
+  and slotted hole, sized after ISO 273 and DIN 974 so the screws of the
   same size fit. Adding one cuts the selected object.
 - Patterns for surfaces: diamond and straight knurl, ribs, honeycomb, round holes,
   vent slots, tread plate, rivet rows, panel lines and weave. A click in the Library
@@ -172,6 +193,12 @@
   of the box towards the camera.
 - Shadows of thin walls no longer have holes in the live view when the shape is small beside the whole scene, such as a
   shell on a large sand plane, or seen from close up.
+- Heavy scenes no longer make Windows reset the graphics driver: live
+  pictures, stored distances and exports split their work into short
+  pieces, start with a small one and size the next by the time it took.
+- Exporting a group in which every object has a planned mesh, such as two Raised Panels, no longer crashes.
+- Screw holes and recesses from the parts library no longer show dark bands on their floors. New ones reach 5 mm above
+  the surface instead of 1 mm (Above surface); in saved scenes, raise that setting to get the same.
 - Groups with many detailed parts export as a textured game asset again: the
   program that bakes the maps could grow past the graphics driver's size limit
   ("too many instructions"). Scenes with many separate objects reach the same

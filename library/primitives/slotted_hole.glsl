@@ -8,7 +8,7 @@
 // @param fit float count 1 choices=Fine|Medium|Coarse label="Fit"
 // @param travel float length 10 min=0 max=300 label="Travel"
 // @param depth float length 12 min=0.5 max=300 label="Depth"
-// @param above float length 1 min=0 max=100 label="Above surface"
+// @param above float length 5 min=0 max=100 label="Above surface"
 float sdf(vec3 p)
 {
    // the screw can move by the travel along x

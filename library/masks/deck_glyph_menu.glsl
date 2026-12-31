@@ -1,6 +1,7 @@
 // @node deck_glyph_menu
 // @name Deck Menu Icon
 // @category Masks
+// @retired
 // @order 122
 // Menu button icon: three horizontal bars. Local frame of the Menu pill object.
 float mask(SurfaceInfo info)

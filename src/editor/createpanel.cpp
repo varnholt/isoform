@@ -97,8 +97,8 @@ bool tileButton(const char* id, const char* icon, const std::string& name, float
 // the ready-made parts, which the Library panel shows
 std::vector<const NodeType*> visibleTypes(const NodeLibrary& library, NodeKind kind)
 {
-   std::vector<const NodeType*> types = library.ofKind(kind);
-   std::erase_if(types, [](const NodeType* type) { return type->hidden || !type->tags.empty(); });
+   std::vector<const NodeType*> types = library.offered(kind);
+   std::erase_if(types, [](const NodeType* type) { return !type->tags.empty(); });
    return types;
 }
 }  // namespace
@@ -170,6 +170,11 @@ void CreatePanel::draw(EditorContext& context)
    }
    const BooleanMode mode = drawModeToggle();
    drawPlacementToggle();
+   if (ImGui::Button(ICON_FA_WAND_MAGIC_SPARKLES "  Make your own...", {-FLT_MIN, 0}))
+   {
+      context.creator_request = NodeKind::Primitive;
+   }
+   widgets::tooltip("Opens the Creator: start from a shape that exists and give it your own name, defaults and ranges");
 
    const float spacing = ImGui::GetStyle().ItemSpacing.x;
    const float available = ImGui::GetContentRegionAvail().x;

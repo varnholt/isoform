@@ -28,8 +28,9 @@ constexpr GLbitfield write_mapping = GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT | 
 // does not keep the mapped memory in step on its own
 constexpr std::chrono::seconds finish_number_patience{5};
 
-// samples per dispatch; keeps each dispatch short, well below the driver's timeout
-constexpr std::size_t max_dispatch_samples = std::size_t{1} << 21;
+// samples per dispatch, each sent on its own; short even when one distance of a long scene takes a microsecond. The
+// editor does not wait for these, so their size cannot follow from the time the last one took.
+constexpr std::size_t max_dispatch_samples = std::size_t{1} << 17;
 constexpr int group_size = 64;  // matches local_size_x in cell_sampler_code
 
 // evaluates map() at the centres of the children of a list of cells; cell i of the list is (centre, size)
@@ -372,6 +373,7 @@ void CellSampler::dispatch(const BoundsRefinement& refinement, CellBuffers& buff
       const auto count = std::min(max_dispatch_samples, samples - first);
       glProgramUniform1i(program, _first_sample, static_cast<GLint>(first));
       glDispatchCompute(static_cast<GLuint>((count + group_size - 1) / group_size), 1, 1);
+      glFlush();
    }
    // the barrier makes the finish number wait for every distance written above
    glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);

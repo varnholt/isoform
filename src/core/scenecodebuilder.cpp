@@ -1,4 +1,5 @@
 #include "core/scenecodebuilder.h"
+#include "core/scenecodelists.h"
 
 #include "core/bakedpicture.h"
 #include "core/embeddedfiles.h"
@@ -939,7 +940,7 @@ NodeCall SceneCodeBuilder::makeCall(
       }
       if (spec.type == ParameterType::Text)
       {
-         call.arguments += ", " + textPieces(type, instance);
+         call.arguments += ", " + textList(textPieces(type, instance));
          continue;
       }
       if (spec.type == ParameterType::Balls)

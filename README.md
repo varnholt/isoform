@@ -19,20 +19,46 @@ Also as a [sharper video](docs/images/demo.mp4). Every frame comes from the scen
 
 ## Showcase
 
-[![A sports car in a motorway tunnel, with motion blur and lens flares](docs/images/showcase_autobahn_tunnel.jpg)](examples/autobahn_tunnel.isoform)
+On the left the finished picture, path traced in Isoform. On the right the scene open in the editor, seen from the same
+camera.
 
-**Motorway tunnel** (`examples/autobahn_tunnel.isoform`): the car and the tunnel are one custom shape each, written as code.
+<table>
+<tr>
+<td width="50%"><a href="examples/autobahn_tunnel.isoform"><img src="docs/images/showcase_autobahn_tunnel.jpg" alt="A sports car in a motorway tunnel, with motion blur and lens flares"></a></td>
+<td width="50%"><a href="examples/autobahn_tunnel_breakdown.isoform"><img src="docs/images/editor_autobahn_tunnel.png" alt="The car and a piece of the tunnel as separate parts, open in the editor"></a></td>
+</tr>
+</table>
 
-[![The tunnel scene as separate parts, open in the editor](docs/images/tunnel_breakdown.png)](examples/autobahn_tunnel_breakdown.isoform)
+**Motorway tunnel**: 98 named objects and groups to take apart (`examples/autobahn_tunnel_breakdown.isoform`). The scene
+of the picture (`examples/autobahn_tunnel.isoform`) has the whole tunnel; there the car and the tunnel are one custom
+shape each, written as code.
 
-**The same scene to take apart** (`examples/autobahn_tunnel_breakdown.isoform`): 98 named objects and groups.
+<table>
+<tr>
+<td width="50%"><a href="examples/wristwatch_leather.isoform"><img src="docs/images/showcase_wristwatch_leather.jpg" alt="A wristwatch with a blue sunburst dial, a small seconds dial and a tan leather strap"></a></td>
+<td width="50%"><a href="examples/wristwatch_leather.isoform"><img src="docs/images/editor_wristwatch_leather.png" alt="The same wristwatch open in the editor, with its parts in the scene list"></a></td>
+</tr>
+</table>
 
-[![A steel wristwatch with a blue dial and a brown leather strap](docs/images/showcase_wristwatch.jpg)](examples/wristwatch.isoform)
+**Wristwatch** (`examples/wristwatch_leather.isoform`): the same scene on both sides. Case, dial, hands and strap are
+ready-made watch parts from the library. It carries its own camera and lights:
 
-**Wristwatch** (`examples/wristwatch.isoform`): case, dial, hands and strap are parts from the library. The name on the dial is a decal.
-It is path traced and carries its own camera and lights:
+    isoform_cli render examples/wristwatch_leather.isoform --out pictures --size 1600 --path-trace 500 --views front
 
-    isoform_cli render examples/wristwatch.isoform --out pictures --size 1600 --path-trace 500 --views front
+For a watch made only with the ordinary tools, open [examples/wristwatch.isoform](examples/wristwatch.isoform): 60 named
+objects with a running gear train behind the dial, and hands that show the time.
+
+<table>
+<tr>
+<td width="50%"><a href="examples/australian_beach.isoform"><img src="docs/images/showcase_australian_beach.jpg" alt="A nautilus shell on a pale sand beach, with red rocks, seaweed and shallow water under a cloudy sky"></a></td>
+<td width="50%"><a href="examples/australian_beach.isoform"><img src="docs/images/editor_australian_beach.png" alt="The beach open in the editor, with sand, pebbles, rocks and shell in the scene list"></a></td>
+</tr>
+</table>
+
+**Australian beach** (`examples/australian_beach.isoform`): sand, pebbles, rocks, seaweed, shell, water and sky, all
+made with the ordinary tools and named, so you can change it or build your own beach from it. The picture on the
+left is from an earlier version of the scene, whose shell, rocks and sand were written as code; the two differ in details
+such as the rocks. It is a heavy scene: the editor needs minutes to draw it.
 
 Every picture below is an example scene you can open and change.
 
@@ -248,6 +274,12 @@ that ticks, put an Escape Wheel on the last axle of the train and let an Escape 
 in ticks. Put a rod on the anchor's axle for a pendulum, or let a Balance Wheel be turned by the anchor and set a
 Hairspring on its axle.
 
+**Spokes, belts and bracelets.** Spur Gear has Spokes and a Bevel for clock wheels and light machine gears. The Loop Array
+modifier repeats a part, or a whole group, round a closed loop: model one link lying along X with its outside up, add the
+modifier and set the two wheel radii and their distance. Copies sets how close the links sit. Roundness turns the straight
+runs into an oval for a bracelet, Gap leaves room for a watch case, Narrowing tapers it. With Bend copies on and one copy as
+long as the loop it makes a belt or a strap. Key Travel in the timeline and a track runs.
+
 **For agents.** Almost every feature is also an `isoform_cli` command and a tool of the MCP server in
 [tools/mcp](tools/mcp/README.md).
 
@@ -314,7 +346,7 @@ Planned work is kept as GitHub issues with the
 ## Credits
 
 Many distance functions and operators follow Inigo Quilez's articles at iquilezles.org (MIT licensed
-where code is given). Dear ImGui, ImGuizmo, GLFW, GLM, nlohmann/json, Eigen and the Instant Meshes
+where code is given). Dear ImGui, ImGuizmo, ImGuiColorTextEdit, GLFW, GLM, nlohmann/json, Eigen and the Instant Meshes
 remeshing core (external/instant-meshes) are used under their licenses.
-The editor fonts are kept in external/ with their license texts: Inter and Font Awesome Free
+The editor fonts are kept in external/ with their license texts: Inter, JetBrains Mono and Font Awesome Free
 (SIL Open Font License 1.1), and the icon names from IconFontCppHeaders (zlib).

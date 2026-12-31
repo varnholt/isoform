@@ -1,4 +1,28 @@
 {
+ "animation": {
+  "camera": [
+   {
+    "time": 0.0,
+    "eye": [
+     3400.0,
+     -6400.0,
+     620.0
+    ],
+    "target": [
+     250.0,
+     0,
+     680.0
+    ],
+    "angle": 75.40423451576827,
+    "roll": 0.0,
+    "lens_radius": 12.0,
+    "focus": 6047.509917206047
+   }
+  ],
+  "duration": 1.0,
+  "loop": false,
+  "tracks": []
+ },
  "format": "isoform-scene",
  "version": 1,
  "next_id": 99,

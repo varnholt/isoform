@@ -144,12 +144,8 @@ void MainMenu::createMenu(EditorContext& context)
    }
    std::string category;
    bool open = false;
-   for (const NodeType* type : context.library.ofKind(NodeKind::Primitive))
+   for (const NodeType* type : context.library.offered(NodeKind::Primitive))
    {
-      if (type->hidden)
-      {
-         continue;  // a part of an assembly, which has its own entry
-      }
       const std::string type_category = type->category.empty() ? "Other" : type->category;
       if (type_category != category)
       {
@@ -181,6 +177,8 @@ void MainMenu::createMenu(EditorContext& context)
    {
       scenecommands::createGroup(context.document, context.library);
    }
+   ImGui::Separator();
+   commandMenuItem(context, Command::ShowCreator);
    ImGui::EndMenu();
 }
 

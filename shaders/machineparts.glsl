@@ -45,23 +45,6 @@ vec3 machineBearing(float choice)
    return vec3(15.0, 35.0, 11.0);
 }
 
-// shaft collars for 5, 6, 8, 10 and 12 mm shafts (DIN 705 A): outside diameter, width, diameter of the set screw
-vec3 machineCollar(float choice)
-{
-   int i = int(choice + 0.5);
-   if (i <= 0) return vec3(10.0, 6.0, 3.0);
-   if (i <= 1) return vec3(12.0, 8.0, 4.0);
-   if (i <= 2) return vec3(16.0, 8.0, 4.0);
-   if (i <= 3) return vec3(20.0, 10.0, 5.0);
-   return vec3(22.0, 12.0, 6.0);
-}
-
-float machineCollarBore(float choice)
-{
-   int i = int(choice + 0.5);
-   return i <= 1 ? 5.0 + float(i) : 4.0 + 2.0 * float(min(i, 4));
-}
-
 // a ball of radius r1 at the origin joined to one of radius r2 at height h (iq)
 float machineRoundCone(vec3 p, float r1, float r2, float h)
 {
@@ -193,35 +176,23 @@ vec3 machineFan(float choice)
    return vec3(140.0, 124.5, 4.3);
 }
 
-// Props: boards, staves, hoops, straps, chain and rope.
+// Panels: outlines and pockets for cuts and raised plates.
 
-// a number from 0 to 1 that differs from piece to piece; which tells the uses in one piece apart
-float machineVary(float piece, float seed, float which)
+// a rectangle whose corners are rounded (style 0) or cut off at 45 degrees (style 1), seen from above
+float machinePanel(vec2 q, vec2 half_size, float corner, float style)
 {
-   return fract(0.6180340 * (piece + 1.0) + 0.7548777 * seed + 0.3819660 * which * (piece + 2.0));
+   float c = clamp(corner, 0.0, min(half_size.x, half_size.y));
+   if (style < 0.5) return machineRectangle(q, half_size, c);
+   vec2 d = abs(q) - half_size;
+   return max(machineRectangle(q, half_size, 0.0), 0.7071068 * (d.x + d.y + c));
 }
 
-// a low domed rivet head of radius a on z = 0 that reaches depth into the sheet
-float machineRivet(vec3 p, float a, float depth)
+// a pocket from z = 0 down to -depth that opens by the bevel towards the surface; side is the distance to its outline
+// the cut ends at `above`: closer to the surface than about a third of the depth, that end darkens the floor, because
+// light rays leaving the pocket pass close to it
+float machinePocket(float side, float z, float depth, float bevel, float above)
 {
-   return max(length(vec3(p.x, p.y, p.z + 0.5333333 * a)) - 1.1333333 * a, -p.z - depth);
-}
-
-// radius of a barrel at height z: a parabola from the ends to the belly
-float machineBelly(float z, float radius, float belly, float height)
-{
-   float u = 2.0 * clamp(z / height, 0.0, 1.0) - 1.0;
-   return belly - (belly - radius) * u * u;
-}
-
-// how much a barrel's radius changes per height at most
-float machineBellySlope(float radius, float belly, float height)
-{
-   return 4.0 * abs(belly - radius) / height;
-}
-
-// distance past the end of a sector, whose half angle is less by b than the point's; negative inside
-float machineSectorEnd(float r, float b)
-{
-   return b > 1.5707963 ? r : r * sin(max(b, -1.5707963));
+   float level = max(z - above, -depth - z);
+   float mouth = max(metricIntersect(side - bevel, level), 0.7071068 * (side - bevel - z));
+   return min(metricIntersect(side, level), mouth);
 }

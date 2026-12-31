@@ -235,19 +235,29 @@ int runRetopologyCommand(const Arguments& arguments, const NodeLibrary& library)
    const auto runtime = triangles + 2 * result->quads;
    if (arguments.json_output)
    {
-      std::cout << json{{"quads", result->quads},
-                        {"triangles", triangles},
-                        {"runtime_triangles", runtime},
-                        {"budget", options.budget},
-                        {"sampled_faces", result->sampledFaces},
-                        {"profile_parts", result->profiles.size()},
-                        {"profile_segments", result->segments},
-                        {"constrained", result->constrained},
-                        {"pieces", result->pieces.size()},
-                        {"note", result->note},
-                        {"seconds", seconds}}
-                      .dump(1)
-                << "\n";
+      auto report = json{
+         {"quads", result->quads},
+         {"triangles", triangles},
+         {"runtime_triangles", runtime},
+         {"budget", options.budget},
+         {"sampled_faces", result->sampledFaces},
+         {"profile_parts", result->profiles.size()},
+         {"profile_segments", result->segments},
+         {"constrained", result->constrained},
+         {"pieces", result->pieces.size()},
+         {"note", result->note},
+         {"seconds", seconds}
+      };
+      if (options.recipe)
+      {
+         report["recipe_share"] = result->recipe_share;
+         report["recipe_fallbacks"] = json::array();
+         for (const auto& [name, reason] : result->recipe_fallbacks)
+         {
+            report["recipe_fallbacks"].push_back(json{{"object", name}, {"reason", reason}});
+         }
+      }
+      std::cout << report.dump(1) << "\n";
    }
    else
    {
