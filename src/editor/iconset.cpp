@@ -283,7 +283,7 @@ struct Region
    int y = 0;
 };
 
-/// \brief all icons of a style in all sizes, as tools/pack_icons.py arranged them.
+/// \brief all icons of a style in all sizes, as make_icons (src/icons) arranged them.
 class Sheet
 {
 public:
