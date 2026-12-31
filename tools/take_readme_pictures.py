@@ -84,7 +84,7 @@ def main():
         shots = [
             ("toy_plane_editor", plane, {"select": plane_wings}),
             ("toy_plane_primitives", plane, {"select": plane_tyre, "commands": "zoom_selected"}),
-            ("toy_plane_modifier_stack", plane, {"select": plane_bubble, "commands": "zoom_selected"}),
+            ("toy_plane_modifier_stack", plane, {"select": plane_bubble, "commands": "zoom_selected", "panel": "modifiers"}),
             ("toy_plane_outline", plane, {"select": plane_wing_outline, "commands": "top,zoom", "tool": "edit_points"}),
             ("toy_plane_materials", plane, {"select": plane_hull, "panel": "material"}),
             ("steam_deck_lights_editor", deck, {"select": deck_rim_spot, "commands": "front,zoom"}),
