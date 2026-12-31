@@ -1,0 +1,178 @@
+{
+ "format": "isoform-scene",
+ "version": 1,
+ "next_id": 4,
+ "objects": [
+  {
+   "id": 1,
+   "name": "Colour",
+   "kind": "group",
+   "operation": {
+    "type": "union"
+   },
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "children": [
+    {
+     "id": 2,
+     "name": "outline",
+     "operation": {
+      "type": "union",
+      "values": {}
+     },
+     "shape": {
+      "type": "outline",
+      "values": {
+       "points": [
+        [
+         8.205133554287267e-16,
+         12.4,
+         0.8
+        ],
+        [
+         -3.7806347427451863,
+         4.203597307819662,
+         0.8
+        ],
+        [
+         -12.744157318355057,
+         3.1408277246242964,
+         0.8
+        ],
+        [
+         -6.117195512810428,
+         -2.9875973078196605,
+         0.8
+        ],
+        [
+         -7.876322380719142,
+         -11.840827724624294,
+         0.8
+        ],
+        [
+         -1.1815392318173661e-15,
+         -7.4319999999999995,
+         0.8
+        ],
+        [
+         7.876322380719137,
+         -11.840827724624297,
+         0.8
+        ],
+        [
+         6.117195512810427,
+         -2.987597307819663,
+         0.8
+        ],
+        [
+         12.74415731835506,
+         3.140827724624292,
+         0.8
+        ],
+        [
+         3.7806347427451885,
+         4.20359730781966,
+         0.8
+        ]
+       ]
+      }
+     },
+     "transform": {
+      "position": [
+       0,
+       0,
+       0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     },
+     "modifiers": [
+      {
+       "type": "extrude",
+       "values": {
+        "height": 6,
+        "rounding": 0.9
+       }
+      }
+     ],
+     "material": [
+      {
+       "look": {
+        "type": "lacquer",
+        "values": {
+         "color": [
+          0.93,
+          0.27,
+          0.08
+         ],
+         "roughness": 0.3,
+         "reflection": 0.2
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Key",
+   "kind": "light",
+   "visible": true,
+   "transform": {
+    "position": [
+     20,
+     -20,
+     0
+    ],
+    "rotation_degrees": [
+     48,
+     0,
+     -145
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "light": {
+    "type": "directional",
+    "color": [
+     1,
+     1,
+     1
+    ],
+    "intensity": 0.9,
+    "range": 2000,
+    "hotspot_degrees": 30,
+    "falloff_degrees": 45,
+    "softness": 12,
+    "cast_shadows": true
+   },
+   "id": 3
+  }
+ ]
+}

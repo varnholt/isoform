@@ -1,0 +1,9 @@
+{
+ "sizes": [16, 18, 20, 24, 28, 32, 40, 48, 64, 128],
+ "styles": [
+  {"name": "Porcelain", "light": ["#fff7e8", "#e2cdb2", "#b09278"], "colour": ["#f78e52", "#d46230", "#963c20"], "line": "#18141a"},
+  {"name": "Melt", "light": ["#ffcd60", "#fa963c", "#d65c32"], "colour": ["#b280ff", "#8652ec", "#5830b0"], "line": "#1a0e28"},
+  {"name": "Clay", "light": ["#ffe8c8", "#e8be92", "#b88460"], "colour": ["#3ac8b8", "#18948e", "#106064"], "line": "#121a20"},
+  {"name": "Pearl", "light": ["#f8f8ff", "#ced0ee", "#9698c8"], "colour": ["#68acff", "#3a7ae8", "#264ea8"], "line": "#101428"}
+ ]
+}

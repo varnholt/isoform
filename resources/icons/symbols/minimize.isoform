@@ -1,0 +1,599 @@
+{
+ "format": "isoform-scene",
+ "version": 1,
+ "next_id": 11,
+ "objects": [
+  {
+   "id": 1,
+   "name": "Light",
+   "kind": "group",
+   "operation": {
+    "type": "union"
+   },
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation_degrees": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "children": [
+    {
+     "id": 2,
+     "name": "rectangle",
+     "operation": {
+      "type": "union",
+      "values": {}
+     },
+     "shape": {
+      "type": "rectangle",
+      "values": {
+       "size": [
+        8.2,
+        3.6
+       ],
+       "rounding": 1.62
+      }
+     },
+     "transform": {
+      "position": [
+       8.980256121069154,
+       8.980256121069154,
+       0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       -135.0
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     },
+     "modifiers": [
+      {
+       "type": "extrude",
+       "values": {
+        "height": 6,
+        "rounding": 0.8
+       }
+      }
+     ],
+     "material": [
+      {
+       "look": {
+        "type": "lacquer",
+        "values": {
+         "color": [
+          0.93,
+          0.87,
+          0.76
+         ],
+         "roughness": 0.3,
+         "reflection": 0.2
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 3,
+     "name": "outline",
+     "operation": {
+      "type": "union",
+      "values": {}
+     },
+     "shape": {
+      "type": "outline",
+      "values": {
+       "points": [
+        [
+         -6,
+         0,
+         0.9
+        ],
+        [
+         6,
+         0,
+         0.9
+        ],
+        [
+         0,
+         7,
+         0.9
+        ]
+       ]
+      }
+     },
+     "transform": {
+      "position": [
+       7.778174593052023,
+       7.778174593052023,
+       0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       135
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     },
+     "modifiers": [
+      {
+       "type": "extrude",
+       "values": {
+        "height": 6,
+        "rounding": 1.2
+       }
+      }
+     ],
+     "material": [
+      {
+       "look": {
+        "type": "lacquer",
+        "values": {
+         "color": [
+          0.93,
+          0.87,
+          0.76
+         ],
+         "roughness": 0.3,
+         "reflection": 0.2
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 4,
+     "name": "rectangle",
+     "operation": {
+      "type": "union",
+      "values": {}
+     },
+     "shape": {
+      "type": "rectangle",
+      "values": {
+       "size": [
+        8.2,
+        3.6
+       ],
+       "rounding": 1.62
+      }
+     },
+     "transform": {
+      "position": [
+       -8.980256121069154,
+       8.980256121069154,
+       0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       -45.000000000000014
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     },
+     "modifiers": [
+      {
+       "type": "extrude",
+       "values": {
+        "height": 6,
+        "rounding": 0.8
+       }
+      }
+     ],
+     "material": [
+      {
+       "look": {
+        "type": "lacquer",
+        "values": {
+         "color": [
+          0.93,
+          0.87,
+          0.76
+         ],
+         "roughness": 0.3,
+         "reflection": 0.2
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 5,
+     "name": "outline",
+     "operation": {
+      "type": "union",
+      "values": {}
+     },
+     "shape": {
+      "type": "outline",
+      "values": {
+       "points": [
+        [
+         -6,
+         0,
+         0.9
+        ],
+        [
+         6,
+         0,
+         0.9
+        ],
+        [
+         0,
+         7,
+         0.9
+        ]
+       ]
+      }
+     },
+     "transform": {
+      "position": [
+       -7.778174593052022,
+       7.778174593052023,
+       0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       225
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     },
+     "modifiers": [
+      {
+       "type": "extrude",
+       "values": {
+        "height": 6,
+        "rounding": 1.2
+       }
+      }
+     ],
+     "material": [
+      {
+       "look": {
+        "type": "lacquer",
+        "values": {
+         "color": [
+          0.93,
+          0.87,
+          0.76
+         ],
+         "roughness": 0.3,
+         "reflection": 0.2
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 6,
+     "name": "rectangle",
+     "operation": {
+      "type": "union",
+      "values": {}
+     },
+     "shape": {
+      "type": "rectangle",
+      "values": {
+       "size": [
+        8.2,
+        3.6
+       ],
+       "rounding": 1.62
+      }
+     },
+     "transform": {
+      "position": [
+       -8.980256121069155,
+       -8.980256121069154,
+       0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       44.999999999999986
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     },
+     "modifiers": [
+      {
+       "type": "extrude",
+       "values": {
+        "height": 6,
+        "rounding": 0.8
+       }
+      }
+     ],
+     "material": [
+      {
+       "look": {
+        "type": "lacquer",
+        "values": {
+         "color": [
+          0.93,
+          0.87,
+          0.76
+         ],
+         "roughness": 0.3,
+         "reflection": 0.2
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 7,
+     "name": "outline",
+     "operation": {
+      "type": "union",
+      "values": {}
+     },
+     "shape": {
+      "type": "outline",
+      "values": {
+       "points": [
+        [
+         -6,
+         0,
+         0.9
+        ],
+        [
+         6,
+         0,
+         0.9
+        ],
+        [
+         0,
+         7,
+         0.9
+        ]
+       ]
+      }
+     },
+     "transform": {
+      "position": [
+       -7.778174593052024,
+       -7.778174593052022,
+       0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       315
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     },
+     "modifiers": [
+      {
+       "type": "extrude",
+       "values": {
+        "height": 6,
+        "rounding": 1.2
+       }
+      }
+     ],
+     "material": [
+      {
+       "look": {
+        "type": "lacquer",
+        "values": {
+         "color": [
+          0.93,
+          0.87,
+          0.76
+         ],
+         "roughness": 0.3,
+         "reflection": 0.2
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 8,
+     "name": "rectangle",
+     "operation": {
+      "type": "union",
+      "values": {}
+     },
+     "shape": {
+      "type": "rectangle",
+      "values": {
+       "size": [
+        8.2,
+        3.6
+       ],
+       "rounding": 1.62
+      }
+     },
+     "transform": {
+      "position": [
+       8.980256121069152,
+       -8.980256121069155,
+       0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       134.99999999999997
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     },
+     "modifiers": [
+      {
+       "type": "extrude",
+       "values": {
+        "height": 6,
+        "rounding": 0.8
+       }
+      }
+     ],
+     "material": [
+      {
+       "look": {
+        "type": "lacquer",
+        "values": {
+         "color": [
+          0.93,
+          0.87,
+          0.76
+         ],
+         "roughness": 0.3,
+         "reflection": 0.2
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 9,
+     "name": "outline",
+     "operation": {
+      "type": "union",
+      "values": {}
+     },
+     "shape": {
+      "type": "outline",
+      "values": {
+       "points": [
+        [
+         -6,
+         0,
+         0.9
+        ],
+        [
+         6,
+         0,
+         0.9
+        ],
+        [
+         0,
+         7,
+         0.9
+        ]
+       ]
+      }
+     },
+     "transform": {
+      "position": [
+       7.778174593052021,
+       -7.778174593052024,
+       0
+      ],
+      "rotation_degrees": [
+       0,
+       0,
+       405
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     },
+     "modifiers": [
+      {
+       "type": "extrude",
+       "values": {
+        "height": 6,
+        "rounding": 1.2
+       }
+      }
+     ],
+     "material": [
+      {
+       "look": {
+        "type": "lacquer",
+        "values": {
+         "color": [
+          0.93,
+          0.87,
+          0.76
+         ],
+         "roughness": 0.3,
+         "reflection": 0.2
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Key",
+   "kind": "light",
+   "visible": true,
+   "transform": {
+    "position": [
+     20,
+     -20,
+     0
+    ],
+    "rotation_degrees": [
+     48,
+     0,
+     -145
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "light": {
+    "type": "directional",
+    "color": [
+     1,
+     1,
+     1
+    ],
+    "intensity": 0.9,
+    "range": 2000,
+    "hotspot_degrees": 30,
+    "falloff_degrees": 45,
+    "softness": 12,
+    "cast_shadows": true
+   },
+   "id": 10
+  }
+ ]
+}
