@@ -48,7 +48,7 @@ struct Settings
    float print_overhang_degrees = 45.0f;  //!< print checks: surfaces facing down more steeply (from the vertical) are coloured
    bool draft_while_dragging = true;      //!< the viewport uses its quick shading while the view, a gizmo or a value is dragged
    float grid_spacing_mm = 10.0f;
-   Appearance appearance;                            //!< colour theme, interface size and accent colour (View > Appearance)
+   Appearance appearance;                            //!< colour theme, sizes, accent colour and icons (View > Appearance)
    std::vector<std::filesystem::path> recent_files;  //!< newest first
    std::vector<std::string> favourite_parts;         //!< ids of Library parts, in the order they were starred
    std::vector<std::string> recent_parts;            //!< ids of Library parts, last used first

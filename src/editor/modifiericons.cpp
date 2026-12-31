@@ -2,9 +2,8 @@
 
 #include <IconsFontAwesome6.h>
 
-#include <map>
-
 #include "core/nodetype.h"
+#include "editor/iconset.h"
 #include "editor/theme.h"
 
 namespace
@@ -27,37 +26,8 @@ void drawIconAt(const ImVec2& min, float height, const char* glyph, ImU32 color)
 
 const char* modifiericons::glyph(const std::string& icon_name)
 {
-   // The names a node file may give with @icon; the README lists them.
-   static const std::map<std::string, const char*> icons{
-      {"bend", ICON_FA_ARROW_TURN_UP},
-      {"twist", ICON_FA_TORNADO},
-      {"taper", ICON_FA_FILTER},
-      {"stretch", ICON_FA_ARROWS_LEFT_RIGHT_TO_LINE},
-      {"mirror", ICON_FA_RIGHT_LEFT},
-      {"grid_array", ICON_FA_GRIP},
-      {"circular_array", ICON_FA_SPINNER},
-      {"radial", ICON_FA_FAN},
-      {"extrude", ICON_FA_ARROW_UP_FROM_BRACKET},
-      {"revolve", ICON_FA_ARROWS_SPIN},
-      {"helix", ICON_FA_DNA},
-      {"spiral", ICON_FA_HURRICANE},
-      {"inflate", ICON_FA_CLOUD},
-      {"ripple", ICON_FA_WATER},
-      {"noise", ICON_FA_BRAILLE},
-      {"broken_faces", ICON_FA_GEM},
-      {"rock_layers", ICON_FA_LAYER_GROUP},
-      {"rock_cracks", ICON_FA_BOLT},
-      {"weathered_pits", ICON_FA_COOKIE},
-      {"limit_area", ICON_FA_CROP},
-      {"shell", ICON_FA_BULLSEYE},
-      {"slice", ICON_FA_SCISSORS},
-      {"offset", ICON_FA_EXPAND},
-      {"outline", ICON_FA_VECTOR_SQUARE},
-      {"move", ICON_FA_UP_DOWN_LEFT_RIGHT},
-      {"surface_map", ICON_FA_CHESS_BOARD},
-   };
-   const auto it = icons.find(icon_name);
-   return (it != icons.end()) ? it->second : generic_icon;
+   const char* icon = iconset::modifier(icon_name);
+   return (icon != nullptr) ? icon : generic_icon;
 }
 
 const char* modifiericons::glyphOf(const NodeType* type)

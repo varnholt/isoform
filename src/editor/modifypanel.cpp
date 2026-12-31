@@ -638,7 +638,7 @@ void ModifyPanel::drawStack(EditorContext& context, SceneObject& object)
       else
       {
          NodeInstance& modifier = object.modifiers[static_cast<std::size_t>(index)];
-         ImGui::PushStyleColor(ImGuiCol_Text, modifier.enabled ? theme::colors().warning : theme::colors().text_faint);
+         ImGui::PushStyleColor(ImGuiCol_Text, modifier.enabled ? theme::colors().warning : theme::offIcon(theme::colors().text_faint));
          if (ImGui::Button(ICON_FA_LIGHTBULB, {row_height, row_height}))
          {
             modifier.enabled = !modifier.enabled;
@@ -648,7 +648,9 @@ void ModifyPanel::drawStack(EditorContext& context, SceneObject& object)
          widgets::tooltip(modifier.enabled ? "On: click to turn the modifier off" : "Off: click to turn the modifier on");
          ImGui::SameLine(0, 0);
          const NodeType* type = context.library.find(modifier.type_id);
-         modifiericons::drawIcon(modifiericons::glyphOf(type), modifier.enabled ? theme::colors().text_dim : theme::colors().text_faint);
+         modifiericons::drawIcon(
+            modifiericons::glyphOf(type), modifier.enabled ? theme::colors().text_dim : theme::offIcon(theme::colors().text_faint)
+         );
          ImGui::SameLine(0, 0);
          ImGui::AlignTextToFramePadding();
          ImGui::PushStyleColor(ImGuiCol_Text, modifier.enabled ? theme::colors().text : theme::colors().text_faint);

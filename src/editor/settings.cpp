@@ -86,6 +86,7 @@ Appearance appearanceFromJson(const nlohmann::json& json)
    appearance.theme = themeModeFromName(json.value("theme", std::string())).value_or(appearance.theme);
    appearance.interface_scale = nearestInterfaceScale(json.value("interface_scale", appearance.interface_scale));
    appearance.accent = accentColorFromName(json.value("accent_color", std::string())).value_or(appearance.accent);
+   appearance.icons = iconStyleFromName(json.value("icon_style", std::string())).value_or(appearance.icons);
    return appearance;
 }
 }  // namespace
@@ -210,6 +211,7 @@ void Settings::save(const std::filesystem::path& path) const
    json["theme"] = themeModeName(appearance.theme);
    json["interface_scale"] = appearance.interface_scale;
    json["accent_color"] = accentColorName(appearance.accent);
+   json["icon_style"] = iconStyleName(appearance.icons);
    json["window_width"] = window_width;
    json["window_height"] = window_height;
    json["window_maximized"] = window_maximized;

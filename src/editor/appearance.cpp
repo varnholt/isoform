@@ -61,6 +61,29 @@ std::optional<AccentColor> accentColorFromName(std::string_view name)
    return fromName(name, accent_colors, accentColorName);
 }
 
+std::string_view iconStyleName(IconStyle style)
+{
+   switch (style)
+   {
+      case IconStyle::Porcelain:
+         return "Porcelain";
+      case IconStyle::Melt:
+         return "Melt";
+      case IconStyle::Clay:
+         return "Clay";
+      case IconStyle::Pearl:
+         return "Pearl";
+      case IconStyle::Plain:
+         return "Plain";
+   }
+   return "Porcelain";
+}
+
+std::optional<IconStyle> iconStyleFromName(std::string_view name)
+{
+   return fromName(name, icon_styles, iconStyleName);
+}
+
 float nearestInterfaceScale(float scale)
 {
    return *std::ranges::min_element(interface_scales, {}, [scale](float offered) { return std::abs(offered - scale); });

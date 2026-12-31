@@ -2,9 +2,11 @@
 
 #include <IconsFontAwesome6.h>
 
+#include <array>
 #include <chrono>
 #include <cstddef>
 
+#include "editor/iconset.h"
 #include "editor/systemtheme.h"
 
 extern const unsigned char codeFontFile[];
@@ -24,6 +26,7 @@ float draw_scale = 1.0f;
 bool fonts_loaded = false;
 ImFont* bold_font = nullptr;
 ImFont* title_font = nullptr;
+ImFont* large_icon_font = nullptr;
 ImFont* code_font = nullptr;
 
 // how often a theme that follows the system asks for the system's preference again
@@ -33,6 +36,7 @@ struct ThemeInUse
 {
    bool light = false;
    AccentColor accent = AccentColor::Blue;
+   IconStyle icons = IconStyle::Porcelain;
    ThemeMode mode = ThemeMode::Dark;
    bool system_light = false;
    std::chrono::steady_clock::time_point system_checked;
@@ -154,7 +158,10 @@ constexpr float icon_baseline_shift = 0.5f;
 // Icons get a fixed advance so icon buttons and outliner columns line up.
 constexpr float icon_advance_factor = 1.25f;
 constexpr float code_font_size = 14.0f;
+constexpr float off_icon_alpha = 0.35f;
 constexpr float fallback_font_size = 13.0f;
+
+constexpr ImWchar icon_ranges[] = {ICON_MIN_FA, ICON_MAX_16_FA, 0};
 
 ImFont* addTextFont(const unsigned char* data, std::size_t size, float pixels)
 {
@@ -168,7 +175,6 @@ ImFont* addTextFont(const unsigned char* data, std::size_t size, float pixels)
       return nullptr;
    }
 
-   static const ImWchar icon_ranges[] = {ICON_MIN_FA, ICON_MAX_16_FA, 0};
    const float icon_pixels = pixels * (icon_size / font_size);
    ImFontConfig icons;
    icons.MergeMode = true;
@@ -182,6 +188,16 @@ ImFont* addTextFont(const unsigned char* data, std::size_t size, float pixels)
    return font;
 }
 
+ImFont* addLargeIconFont()
+{
+   ImFontConfig icons;
+   icons.FontDataOwnedByAtlas = false;
+   icons.PixelSnapH = true;
+   return ImGui::GetIO().Fonts->AddFontFromMemoryTTF(
+      const_cast<unsigned char*>(iconSolidFont), static_cast<int>(iconSolidFont_size), large_icon_size * draw_scale, &icons, icon_ranges
+   );
+}
+
 void loadFonts()
 {
    ImGuiIO& io = ImGui::GetIO();
@@ -190,7 +206,8 @@ void loadFonts()
    bold_font = addTextFont(interSemiBoldFont, interSemiBoldFont_size, font_size * draw_scale);
    title_font = addTextFont(interSemiBoldFont, interSemiBoldFont_size, title_font_size * draw_scale);
    code_font = addTextFont(codeFontFile, codeFontFile_size, code_font_size * draw_scale);
-   if ((regular == nullptr) || (bold_font == nullptr) || (title_font == nullptr) || (code_font == nullptr))
+   large_icon_font = addLargeIconFont();
+   if ((regular == nullptr) || (large_icon_font == nullptr) || (bold_font == nullptr) || (title_font == nullptr) || (code_font == nullptr))
    {
       // ImGui's own font is better than starting without text.
       io.Fonts->Clear();
@@ -200,8 +217,19 @@ void loadFonts()
       bold_font = regular;
       title_font = regular;
       code_font = regular;
+      large_icon_font = regular;
+      io.FontDefault = regular;
+      return;
    }
    io.FontDefault = regular;
+   const std::array<iconset::Target, 5> targets{{
+      {regular, picture_icon_size * draw_scale},
+      {bold_font, picture_icon_size * draw_scale},
+      {title_font, title_picture_icon_size * draw_scale},
+      {code_font, picture_icon_size * draw_scale},
+      {large_icon_font, large_picture_icon_size * draw_scale},
+   }};
+   iconset::build(*io.Fonts, in_use.icons, targets, draw_scale);
 }
 
 void setColors(ImGuiStyle& style)
@@ -306,13 +334,14 @@ bool update(const Appearance& appearance, float display_scale)
    const bool light = wantsLight(appearance.theme);
    in_use.mode = appearance.theme;
    const float scale = display_scale * nearestInterfaceScale(appearance.interface_scale);
-   const bool rescale = !fonts_loaded || (scale != draw_scale);
+   const bool rescale = !fonts_loaded || (scale != draw_scale) || (appearance.icons != in_use.icons);
    if (!rescale && (light == in_use.light) && (appearance.accent == in_use.accent))
    {
       return false;
    }
    in_use.light = light;
    in_use.accent = appearance.accent;
+   in_use.icons = appearance.icons;
    current_colors = makeColors(light, appearance.accent);
    ImGuiStyle& style = ImGui::GetStyle();
    if (rescale)
@@ -365,6 +394,16 @@ ImVec4 accentColor(AccentColor accent)
 ImFont* boldFont()
 {
    return bold_font;
+}
+
+ImVec4 offIcon(const ImVec4& color)
+{
+   return (in_use.icons == IconStyle::Plain) ? color : ImVec4{color.x, color.y, color.z, color.w * off_icon_alpha};
+}
+
+ImFont* largeIconFont()
+{
+   return large_icon_font;
 }
 
 ImFont* codeFont()

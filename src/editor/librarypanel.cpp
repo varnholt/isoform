@@ -160,7 +160,7 @@ void LibraryPanel::drawTile(EditorContext& context, const partsearch::Match& mat
    const bool is_favourite = favourite != settings.favourite_parts.end();
    ImGui::SetCursorScreenPos({max.x - ImGui::GetFrameHeight(), min.y});
    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
-   ImGui::PushStyleColor(ImGuiCol_Text, is_favourite ? theme::colors().warning : theme::colors().text_dim);
+   ImGui::PushStyleColor(ImGuiCol_Text, is_favourite ? theme::colors().warning : theme::offIcon(theme::colors().text_dim));
    if (ImGui::Button(ICON_FA_STAR, {ImGui::GetFrameHeight(), ImGui::GetFrameHeight()}))
    {
       if (is_favourite)

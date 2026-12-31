@@ -64,6 +64,11 @@ ImVec4 accentColor(AccentColor accent);
 constexpr float font_size = 15.0f;
 constexpr float icon_size = 13.5f;
 constexpr float title_font_size = 19.0f;
+constexpr float large_icon_size = 20.0f;
+// the icons made in Isoform fill their square, so they are a little larger than Font Awesome's
+constexpr float picture_icon_size = 16.0f;
+constexpr float title_picture_icon_size = 20.0f;
+constexpr float large_picture_icon_size = 28.0f;
 
 /// \brief brings colours, sizes and fonts in line with the appearance and the display scale (1.0 = 96 dpi), and
 /// with the system's preference when the appearance follows it. Call before each frame: it does nothing while
@@ -80,11 +85,18 @@ inline float px(float size)
    return size * scale();
 }
 
+/// \brief returns the colour for an icon that stands for something switched off. The icons made in Isoform keep their
+/// own colours, so for them it is also see-through.
+ImVec4 offIcon(const ImVec4& color);
+
 /// \brief returns the semibold text font.
 ImFont* boldFont();
 
 /// \brief returns the larger semibold font for headings.
 ImFont* titleFont();
+
+/// \brief returns the font with only the icons, larger than in text, for tiles and marks in the viewport.
+ImFont* largeIconFont();
 
 /// \brief returns the fixed-width font for code.
 ImFont* codeFont();
