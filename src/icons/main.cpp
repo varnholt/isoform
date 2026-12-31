@@ -6,6 +6,8 @@
 /// and gets a dark line around it, measured in final pixels, so the lines stay crisp at every size.
 /// Scenes in shapes/ show a solid and keep their full shading; those in symbols/ are plain signs, which get only a hint of it
 /// when they are small. styles.json holds the colours of every style and the sizes to draw.
+///
+/// The icons folder also gets a new sheets/: one picture per style with all icons, which the editor has built in.
 
 #include <glm/geometric.hpp>
 #include <glm/vec2.hpp>
@@ -25,7 +27,9 @@
 #include <exception>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <limits>
+#include <map>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -61,6 +65,8 @@ constexpr int picture_size = 512;  // rays per side of the picture all sizes are
 constexpr int small_icon = 30;     // pixels; symbols below it get only a hint of shade
 constexpr int overview_size = 40;  // pixels of the icons in the overview pictures
 constexpr int overview_columns = 12;
+constexpr int sheet_width = 1024;
+constexpr int largest_sheet_icon = 64;  // pixels; larger icons are for looking at, not for the interface
 const glm::vec3 towards_light = glm::normalize(glm::vec3{-0.43f, 0.61f, 0.67f});  // from the upper left
 
 /// what one ray from above meets
@@ -416,6 +422,136 @@ void writePng(const fs::path& path, const Pixels& pixels)
    }
 }
 
+/// a picture with at most 256 colours, each pixel naming one of them
+struct IndexedPixels
+{
+   int width = 0;
+   int height = 0;
+   std::vector<std::array<std::uint8_t, 4>> palette;
+   std::vector<std::uint8_t> indices;
+};
+
+/// \brief merges colours that look alike until 256 are left: those in the same cell of a grid, as fine as possible, become
+/// their average.
+IndexedPixels withFewColours(const Pixels& pixels)
+{
+   constexpr std::size_t most_colours = 256;
+   struct Cell
+   {
+      std::array<std::uint64_t, 4> sum{};
+      std::uint64_t count = 0;
+      std::uint8_t index = 0;
+   };
+   const auto cellOf = [&](std::size_t pixel, int step)
+   {
+      std::array<int, 4> cell{};
+      for (std::size_t c = 0; c < cell.size(); ++c)
+      {
+         cell[c] = (pixels.rgba[pixel * 4 + c] + step / 2) / step;
+      }
+      return cell;
+   };
+   const std::size_t pixel_count = pixels.rgba.size() / 4;
+   std::map<std::array<int, 4>, Cell> cells;
+   int step = 0;
+   do
+   {
+      ++step;
+      cells.clear();
+      for (std::size_t i = 0; (i < pixel_count) && (cells.size() <= most_colours); ++i)
+      {
+         auto& cell = cells[cellOf(i, step)];
+         ++cell.count;
+         for (std::size_t c = 0; c < cell.sum.size(); ++c)
+         {
+            cell.sum[c] += pixels.rgba[i * 4 + c];
+         }
+      }
+   } while (cells.size() > most_colours);
+
+   IndexedPixels result{pixels.width, pixels.height, {}, std::vector<std::uint8_t>(pixel_count)};
+   for (auto& [key, cell] : cells)
+   {
+      cell.index = static_cast<std::uint8_t>(result.palette.size());
+      auto& colour = result.palette.emplace_back();
+      std::ranges::transform(
+         cell.sum, colour.begin(), [&](std::uint64_t sum) { return static_cast<std::uint8_t>((sum + cell.count / 2) / cell.count); }
+      );
+   }
+   for (std::size_t i = 0; i < pixel_count; ++i)
+   {
+      result.indices[i] = cells.at(cellOf(i, step)).index;
+   }
+   return result;
+}
+
+/// \brief writes a PNG with a palette, which stb_image_write does not offer.
+void writePng(const fs::path& path, const IndexedPixels& pixels)
+{
+   using Bytes = std::vector<std::uint8_t>;
+   std::ofstream file(path, std::ios::binary);
+   const auto write = [&](const Bytes& bytes)
+   { file.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size())); };
+   const auto appendNumber = [](Bytes& bytes, std::uint32_t number)
+   {
+      for (const int shift : {24, 16, 8, 0})
+      {
+         bytes.push_back(static_cast<std::uint8_t>(number >> shift));
+      }
+   };
+   const auto writeChunk = [&](const std::string& type, const Bytes& data)
+   {
+      Bytes length;
+      appendNumber(length, static_cast<std::uint32_t>(data.size()));
+      Bytes content(type.begin(), type.end());
+      content.insert(content.end(), data.begin(), data.end());
+      appendNumber(content, stbiw__crc32(content.data(), static_cast<int>(content.size())));
+      write(length);
+      write(content);
+   };
+
+   Bytes header;
+   appendNumber(header, static_cast<std::uint32_t>(pixels.width));
+   appendNumber(header, static_cast<std::uint32_t>(pixels.height));
+   constexpr std::uint8_t bits = 8;
+   constexpr std::uint8_t with_palette = 3;
+   header.insert(header.end(), {bits, with_palette, 0, 0, 0});
+   Bytes colours;
+   Bytes opacities;
+   for (const auto& colour : pixels.palette)
+   {
+      colours.insert(colours.end(), colour.begin(), colour.begin() + 3);
+      opacities.push_back(colour[3]);
+   }
+   Bytes rows;
+   for (int y = 0; y < pixels.height; ++y)
+   {
+      rows.push_back(0);  // the row is stored as it is
+      const auto row = pixels.indices.begin() + static_cast<std::ptrdiff_t>(y) * pixels.width;
+      rows.insert(rows.end(), row, row + pixels.width);
+   }
+   constexpr int thorough = 64;  // stb's setting for how long to look for repeats; its default is 8
+   int packed_size = 0;
+   const std::unique_ptr<unsigned char, decltype(&std::free)> packed(
+      stbi_zlib_compress(rows.data(), static_cast<int>(rows.size()), &packed_size, thorough), &std::free
+   );
+   if (!packed)
+   {
+      throw std::runtime_error("cannot compress " + pathToUtf8(path));
+   }
+
+   write({0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'});
+   writeChunk("IHDR", header);
+   writeChunk("PLTE", colours);
+   writeChunk("tRNS", opacities);
+   writeChunk("IDAT", Bytes(packed.get(), packed.get() + packed_size));
+   writeChunk("IEND", {});
+   if (!file)
+   {
+      throw std::runtime_error("cannot write " + pathToUtf8(path));
+   }
+}
+
 glm::vec3 colourFrom(const nlohmann::json& hex)
 {
    const auto text = hex.get<std::string>();
@@ -501,6 +637,61 @@ void writeOverview(const fs::path& path, const std::vector<Icon>& icons, const S
    writePng(path, sheet);
 }
 
+/// \brief all icons of a style in the sizes the interface uses: one block per size, each filled row by row.
+class Sheet
+{
+public:
+   Sheet(const std::vector<int>& sizes, std::size_t icon_count)
+   {
+      int height = 0;
+      for (const int size : sizes)
+      {
+         const int columns = sheet_width / size;
+         _tops[size] = height;
+         height += (static_cast<int>(icon_count) + columns - 1) / columns * size;
+      }
+      _pixels = {sheet_width, height, std::vector<std::uint8_t>(static_cast<std::size_t>(sheet_width) * height * 4)};
+   }
+
+   void place(const Pixels& icon, std::size_t index)
+   {
+      const int size = icon.width;
+      const int columns = sheet_width / size;
+      const int left = static_cast<int>(index) % columns * size;
+      const int top = _tops.at(size) + static_cast<int>(index) / columns * size;
+      for (int y = 0; y < size; ++y)
+      {
+         const auto row = icon.rgba.begin() + static_cast<std::ptrdiff_t>(y) * size * 4;
+         std::copy_n(row, size * 4, _pixels.rgba.begin() + (static_cast<std::ptrdiff_t>(top + y) * sheet_width + left) * 4);
+      }
+   }
+
+   const Pixels& pixels() const
+   {
+      return _pixels;
+   }
+
+private:
+   std::map<int, int> _tops;  //!< first row of each size's block
+   Pixels _pixels;
+};
+
+/// \brief tells the editor where the icons are in the sheets.
+void writeSheetLayout(const fs::path& path, const std::vector<Icon>& icons, const std::vector<int>& sizes)
+{
+   nlohmann::ordered_json layout{{"width", sheet_width}, {"sizes", sizes}, {"names", nlohmann::ordered_json::array()}};
+   for (const auto& icon : icons)
+   {
+      layout["names"].push_back(icon.name);
+   }
+   std::ofstream file(path, std::ios::binary);
+   file << layout.dump(1) << '\n';
+   if (!file)
+   {
+      throw std::runtime_error("cannot write " + pathToUtf8(path));
+   }
+}
+
 void makeIcons(const fs::path& source, const fs::path& output)
 {
    NodeLibrary library;
@@ -515,6 +706,7 @@ void makeIcons(const fs::path& source, const fs::path& output)
          icons.push_back({name, std::string(folder) == "shapes", fittedPicture(IconScene(path, library), name)});
       }
    }
+   std::ranges::sort(icons, {}, &Icon::name);
    for (const auto& style : styles.styles)
    {
       for (const int size : styles.sizes)
@@ -522,9 +714,13 @@ void makeIcons(const fs::path& source, const fs::path& output)
          fs::create_directories(output / style.name / std::to_string(size));
       }
    }
+   std::vector<int> sheet_sizes;
+   std::ranges::copy_if(styles.sizes, std::back_inserter(sheet_sizes), [](int size) { return size <= largest_sheet_icon; });
+   std::vector<Sheet> sheets(styles.styles.size(), Sheet(sheet_sizes, icons.size()));
    const std::size_t size_count = styles.sizes.size();
-   for (const auto& icon : icons)
+   for (std::size_t n = 0; n < icons.size(); ++n)
    {
+      const auto& icon = icons[n];
       std::vector<Pixels> finished(styles.styles.size() * size_count);
       parallelFor(
          finished.size(), [&](std::size_t i) { finished[i] = finish(icon, styles.styles[i / size_count], styles.sizes[i % size_count]); }
@@ -532,11 +728,19 @@ void makeIcons(const fs::path& source, const fs::path& output)
       for (std::size_t i = 0; i < finished.size(); ++i)
       {
          writePng(output / styles.styles[i / size_count].name / std::to_string(finished[i].width) / (icon.name + ".png"), finished[i]);
+         if (finished[i].width <= largest_sheet_icon)
+         {
+            sheets[i / size_count].place(finished[i], n);
+         }
       }
    }
-   for (const auto& style : styles.styles)
+   const auto sheet_folder = source / "sheets";
+   fs::create_directories(sheet_folder);
+   writeSheetLayout(sheet_folder / "icons.json", icons, sheet_sizes);
+   for (std::size_t i = 0; i < sheets.size(); ++i)
    {
-      writeOverview(output / ("overview_" + style.name + ".png"), icons, style);
+      writePng(sheet_folder / (styles.styles[i].name + ".png"), withFewColours(sheets[i].pixels()));
+      writeOverview(output / ("overview_" + styles.styles[i].name + ".png"), icons, styles.styles[i]);
    }
    std::printf(
       "%zu icons, %zu styles, %zu sizes in %s\n", icons.size(), styles.styles.size(), styles.sizes.size(), pathToUtf8(output).c_str()
