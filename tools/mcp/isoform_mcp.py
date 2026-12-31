@@ -42,19 +42,27 @@ Object (every object needs a unique positive "id" and an "operation"):
                 {"look": {...}, "mask": {"type": "edges", "values": {...}}, "amount": 1, "space": "object"}]}
   A layer's "space" places its look and mask: "object" on the shape as placed, so modifiers such as elongate,
   twist or bend do not stretch the pattern; "follow_modifiers" stretches and bends it with the shape; "world"
-  fixes it in the scene. A layer without "space" loads as "follow_modifiers" (older files keep their look), so
+  fixes it in the scene; "along_surface" runs X round the shape and Y along it, so patterns follow a Growing Spiral's
+  coil or a limb. A layer without "space" loads as "follow_modifiers" (older files keep their look), so
   write "space": "object" for patterned layers on modified shapes.
+  The mask "stripes" lays irregular stripes round or along the shape's surface (shell flames, tiger, zebra, agate); a
+  shape without surface coordinates needs a surface_map modifier for it to follow its form.
   A layer's optional "bump" is a pattern node that shades a relief onto it, like a bump map: {"type": "noise_relief",
   "values": {...}, "strength": 0.9, "shade": 0.8}; strength is the relief height in mm, shade (0..1) how much darker
   its low parts are. Patterns: noise_relief (soft value noise, "scale" in mm), crochet_stitches (V stitches in rings, "axis" 0/1/2 picks
   the X/Y/Z axis they run around). The shape does not change. The crochet material fills its layer's bump with
   crochet_stitches; for close-ups also add a pattern_displacement modifier with crochet_stitches (strength 1.5).
   To move the surface itself (relief on the outline, in exports), add the modifier {"type": "pattern_displacement",
-  "values": {"strength": 1.5, "detail": 1}, "pattern": {"type": "noise_relief", "values": {...}}}; strength in mm.
+  "values": {"strength": 1.5, "detail": 1}, "pattern": {"type": "noise_relief", "values": {...}}}; strength in mm. "covers": 1
+  moves only the side a flat or round pattern faces (0 all sides, 2 the opposite side), so a plate keeps its width.
 Group: {"id": 2, "kind": "group", "operation": {...}, "transform": {...}, "modifiers": [...], "children": [...]}
 Children combine top to bottom: the first is the base, later ones are added, subtracted or intersected.
 Rotation applies X, then Y, then Z. Primitives have their pivot at the centre of their base.
-2D profiles (circle, rectangle, outline, ...) need one lift modifier (extrude or revolve) to become a solid.
+2D profiles (circle, rectangle, outline, ...) need one lift modifier (extrude, revolve, helix_sweep or
+growing_spiral) to become a solid. growing_spiral makes shells and horns: "turns", "growth" (nautilus 3, snail 2, turret
+shell 1.25), "climb", "axis_offset" (distance from the Z axis), "wall" (0 = solid), "tip" (turns that taper to a point),
+"opening_curve" (degrees the sides of the opening reach further round than its outer edge; nautilus 14, 0 = straight).
+The mask "inside" keeps a material layer to the inside of a hollow growing_spiral, e.g. the pearl lining of a shell.
 The outline profile is a closed loop of 3 to 32 points, each [x, y, rounding]. Rounding -1 is smooth: the outline
   passes through the point without a corner, so smooth points trace curves (wing edges, blades). 0 (or [x, y]) is a
   sharp corner; r > 0 rounds the corner with an arc inside it that does not reach the point. E.g. a blade:
@@ -160,6 +168,13 @@ def render_scene(
     cost: bool = False,
     checker: bool = False,
     checker_size: float = 0.0,
+    path_trace: int = 0,
+    denoise: bool | None = None,
+    camera: str = "",
+    guides: str = "",
+    size_reference: str = "",
+    size_reference_part: int = 0,
+    time_of_day: str = "",
 ) -> list:
     """Renders a scene with the editor's viewport renderer and returns the images.
 
@@ -171,6 +186,7 @@ def render_scene(
     matcap: colour every surface from a MatCap instead of lights and materials, which shows the form clearly and draws
     faster: clay_red, white_clay, grey_skin, dark_wax, chrome or toon. matcap_tint tints it with the material colours.
     time: for an animated scene, the moment to show in seconds (negative: the values as saved).
+    time_of_day: "h:m:s" or "now", for parts that follow the clock (empty: the time saved in the scene).
     print_check: colour overhangs red and walls thinner than 0.8 mm blue (see check_print for numbers).
     turntable: instead of the views, draw one turn around the model in this many frames with one camera (for a
     turntable video); all paths are returned, but only four pictures, a quarter turn apart.
@@ -185,6 +201,16 @@ def render_scene(
     surface coordinates, as row patterns follow them; red where stretched, blue where squeezed, seams yellow, a green
     dot where a part's rows start, dark grey for shapes without coordinates. checker_size: the square in mm (0: one
     that suits the model).
+    path_trace: follow light from surface to surface with this many passes for a high quality picture, through the
+    scene's camera when it has one; 32 is a draft, 256 a good picture. It takes seconds to minutes per view, so ask for
+    one view and a small size. denoise: remove the grain that is left (needs at least 8 passes), so a draft of 16 to 64
+    passes is usable; left out, the scene's own setting counts.
+    camera: "eyex,y,z,targetx,y,z,angle,roll" (mm, degrees): a 16:9 picture from there, as place_on_golden_ratio
+    returns it. Give one view then, since every view shows the same picture.
+    guides: lines to judge the composition, drawn on a copy that is returned after each picture: golden, thirds, spiral
+    (all four), spiral-lower-left, spiral-lower-right, spiral-upper-left, spiral-upper-right, separated by commas.
+    size_reference: "bar" (a 1 m ruler, or 10 cm, 10 m, ... when that suits the picture better) or "hand" on that copy,
+    as large as it would look beside size_reference_part, or without a part where the camera looks.
     """
     scene = scene_file(scene_path, scene_json)
     folder = Path(out_dir) if out_dir else Path(tempfile.gettempdir()) / "isoform_mcp" / "renders"
@@ -192,6 +218,7 @@ def render_scene(
     options += ["--matcap", matcap] if matcap else []
     options += ["--matcap-tint"] if matcap_tint else []
     options += ["--time", str(time)] if time >= 0 else []
+    options += ["--time-of-day", time_of_day] if time_of_day else []
     options += ["--print-check"] if print_check else []
     options += ["--turntable", str(turntable)] if turntable > 0 else []
     options += ["--yaw", str(yaw)] if yaw != 0.0 else []
@@ -200,12 +227,20 @@ def render_scene(
     options += ["--cost"] if cost else []
     options += ["--checker"] if checker else []
     options += ["--checker-size", str(checker_size)] if checker_size > 0.0 else []
+    options += ["--path-trace", str(path_trace)] if path_trace > 0 else []
+    options += ["--denoise", "on" if denoise else "off"] if denoise is not None else []
+    options += ["--camera", camera] if camera else []
+    options += ["--guides", guides] if guides else []
+    options += ["--size-reference", size_reference] if size_reference else []
+    options += ["--part", str(size_reference_part)] if size_reference_part > 0 else []
     _, result = run_cli("render", str(scene), "--out", str(folder), "--views", views, "--size", str(size), *options)
     content = [json.dumps(result, indent=1)]
     rendered = result.get("views", [])
     shown = rendered[:: max(1, len(rendered) // 4)] if turntable > 0 else rendered
     for view in shown:
         content.append(Image(path=view["path"]))
+        if "guides" in view:
+            content.append(Image(path=view["guides"]))
     return content
 
 
@@ -339,14 +374,17 @@ def add_part(
 ) -> dict:
     """Adds a ready-made part from find_parts to a scene and saves it to out_path.
 
-    settings: parameters by name, e.g. {"size": "M6", "shaft_length": 16, "threaded": true}. at: "x,y,z" in mm,
+    settings: parameters by name, e.g. {"size": "M6", "shaft_length": 16, "threaded": true}. outline_recess and outline_seam
+    cut along, and raised_outline is a plate with, an outline of 3 to 32 points in mm: {"points": "x,y[,rounding];x,y[,rounding];..."}, rounding -1 smooth,
+    0 or left out a sharp corner, r > 0 a rounded corner. at: "x,y,z" in mm,
     rotation: "x,y,z" in degrees. Screws have their pivot where the head seats (countersunk: its flush top face) and
     point down -Z; nuts and washers stand on their pivot.
     Holes start at their pivot in the surface and point down -Z; a screw at the same place fits in. A hole cuts every
     shape above it in the same group, so add it right after the object to drill: after is the id of that object. scene_path: add to this scene; empty starts a new one.
     Patterns are relief for a shape: on is the id of that shape; settings takes the pattern's parameters and strength
     (mm outwards, negative cuts in; deeper than a plate goes through) and detail (as small as the pattern's edge width).
-    On cylinders they run round the axis (wrap: Top, Front, Side or Round). Without on they come on a sample shape.
+    On cylinders they run round the axis (wrap: Top, Front, Side or Round).
+    Only the side a pattern faces moves; covers (All sides, Facing side, Opposite side) changes that. Without on they come on a sample shape.
     Returns the new object's id and name (with on: the id of that shape).
     """
     arguments = ["add-part"] + ([scene_path] if scene_path else []) + ["--type", part, "--out", out_path]
@@ -631,6 +669,91 @@ def repeat_along_curve(
 
 
 @server.tool()
+def drop_to_ground(scene_path: str, part_ids: list[int], out_path: str = "", sink: float = 0.0) -> dict:
+    """Puts parts on the ground without working out heights: each falls straight down until it touches what lies below it
+    (uneven surfaces, other parts), or is lifted out of what it sits in.
+
+    It uses the real shapes, turned and modified as they are. A group falls as one; parts of a stack stay on each other.
+    Without anything below, the floor at z = 0 holds a part. sink: mm the parts are pressed into the ground, which hides
+    the gap a stiff shape leaves on uneven ground. Without out_path it changes the scene file. Returns how far each part
+    moved along Z and whether it rests on other objects or on the floor.
+    """
+    arguments = ["drop", scene_path, "--sink", str(sink)]
+    for part_id in part_ids:
+        arguments += ["--part", str(part_id)]
+    arguments += ["--out", out_path] if out_path else []
+    _, result = run_cli(*arguments)
+    return result
+
+
+@server.tool()
+def scatter_parts(
+    scene_path: str,
+    part_ids: list[int],
+    ground_id: int,
+    out_path: str = "",
+    count: int = 30,
+    density: float = 0.0,
+    min_size: float = 0.7,
+    max_size: float = 1.3,
+    turn: float = 360.0,
+    tilt: float = 0.0,
+    follow_slope: bool = True,
+    max_slope: float = 50.0,
+    spacing: float = 0.0,
+    sink: float = 0.0,
+    avoid_others: bool = True,
+    seed: int = 1,
+    as_field: bool = False,
+    area: str = "whole",
+    area_center: list[float] | None = None,
+    area_size: list[float] | None = None,
+    soft_edge: float = 0.0,
+    brightness_variation: float = 0.0,
+    hue_variation: float = 0.0,
+    disorder: float = 0.85,
+    ground_points: int = 33,
+    patches: float = 0.0,
+    patch_size: float = 100.0,
+) -> dict:
+    """Spreads copies of parts over the upper side of another part, each touching it: stones on sand, plants on a hill.
+
+    count copies (at most 500), or with density above 0 that many per 100 x 100 mm of ground. min_size and max_size: the
+    range of sizes as shares of the original. turn: random turn about the vertical, up to this many degrees; tilt: random
+    lean. follow_slope lays copies along the slope (False keeps them upright). Ground steeper than max_slope degrees,
+    places where other parts stand (avoid_others) and spacing mm between copies stay free. sink: mm a full-size copy
+    is pressed into the ground. patches (0 to 1) gathers the copies in loose patches about patch_size mm wide: 0 spreads
+    them evenly, 1 leaves the ground bare between the patches, as pebbles on a beach lie. The same seed gives the
+    same arrangement. The copies are ordinary parts in a new group of patches. Without out_path it changes the scene file. Returns the group id and how many copies fitted.
+
+    as_field makes one field by formula instead (the Scatter Field modifier): thousands of copies draw fast and export
+    small, but none can be moved on its own and spacing does not apply. Use it above a few hundred copies and for
+    Shadertoy. disorder: 0 in rows, 1 anywhere. A field lies on the ground as measured at ground_points places along each
+    side of the area, so make it again after changing the ground. The returned number of copies is an estimate then.
+
+    area: whole, rectangle or circle, with area_center [x, y] and area_size [width, depth] in world mm; over the last
+    soft_edge mm the copies thin out. brightness_variation 0.2 makes each copy up to 20 percent brighter or darker,
+    hue_variation turns its colours by up to that many degrees.
+    """
+    arguments = ["scatter", scene_path, "--on", str(ground_id), "--count", str(count), "--density", str(density)]
+    for part_id in part_ids:
+        arguments += ["--part", str(part_id)]
+    arguments += ["--out", out_path] if out_path else []
+    arguments += ["--min-size", str(min_size), "--max-size", str(max_size), "--turn", str(turn), "--tilt", str(tilt)]
+    arguments += ["--follow-slope", "on" if follow_slope else "off", "--max-slope", str(max_slope)]
+    arguments += ["--spacing", str(spacing), "--sink", str(sink), "--seed", str(seed)]
+    arguments += ["--avoid-others", "on" if avoid_others else "off"]
+    arguments += ["--field", "on" if as_field else "off", "--area", area, "--soft-edge", str(soft_edge)]
+    arguments += ["--area-center", ",".join(str(value) for value in area_center)] if area_center else []
+    arguments += ["--area-size", ",".join(str(value) for value in area_size)] if area_size else []
+    arguments += ["--brightness-variation", str(brightness_variation), "--hue-variation", str(hue_variation)]
+    arguments += ["--disorder", str(disorder), "--ground-points", str(ground_points)]
+    arguments += ["--patches", str(patches), "--patch-size", str(patch_size)]
+    _, result = run_cli(*arguments)
+    return result
+
+
+@server.tool()
 def set_keys(
     scene_path: str,
     out_path: str,
@@ -641,10 +764,12 @@ def set_keys(
     clear: bool = False,
     duration: float = 0.0,
     loop: str = "",
+    time_of_day: str = "",
 ) -> dict:
     """Animates a scene: sets keys on one value of one part and saves the result to out_path.
 
-    target: position, rotation, scale (the part's transform), shape.<parameter>, operation.<parameter>,
+    target: position, rotation, scale (the part's transform), turn (degrees about the part's own Z axis, which also turns
+    what connect_gears tied to it), shape.<parameter>, operation.<parameter>,
     modifier.<index>.<parameter> (index 0 is the bottom of the stack), material.<layer>.<parameter> (layer 0 is the
     base), material.<layer>.amount (how strongly a layer above the base covers the ones below, 0 to 1),
     material.<layer>.mask.<parameter> (a parameter of that layer's mask), light.color (a light's colour; 0 switches it
@@ -655,6 +780,7 @@ def set_keys(
     while [time, r, g, b] numbers are linear. interpolation: smooth (default for a new track), linear or
     step. clear removes the part's keys on that target first (all its keys when target is empty).
     duration (seconds, 0 keeps it) and loop ("on", "off", "" keeps it) set the whole animation's length and looping.
+    time_of_day "h:m:s": what clock hands show in pictures, and where films start (see connect_gears clock_seconds).
     Returns the number of tracks and keys. Check the motion with render_scene(time=...) or export_shadertoy.
     """
     arguments = ["key", scene_path, "--out", out_path]
@@ -672,6 +798,221 @@ def set_keys(
         arguments += ["--duration", str(duration)]
     if loop:
         arguments += ["--loop", loop]
+    if time_of_day:
+        arguments += ["--time-of-day", time_of_day]
+    _, result = run_cli(*arguments)
+    return result
+
+
+@server.tool()
+def connect_gears(
+    scene_path: str,
+    part_id: int,
+    driven_by: int = 0,
+    kind: str = "mesh",
+    angle: float | None = None,
+    offset: float | None = None,
+    flip: bool = False,
+    out_path: str = "",
+    clock_seconds: float = 0.0,
+    ticks_per_second: float = 0.0,
+    swing: float = 200.0,
+) -> dict:
+    """Lets one part turn another: gear trains, wheels on a common axle, clock hands. The relation stays in the scene.
+
+    kind "mesh": part_id is a gear (a shape with teeth and gear_module, e.g. spur_gear) whose teeth run in those of the
+    gear driven_by. It moves to the right distance, takes the driver's module and turns the other way by the ratio of the
+    tooth counts. angle: degrees round the driver where it sits. kind "axle": part_id (any part or group) sits on the
+    axle of driven_by and turns with it; angle: how it points while the first wheel is at turn 0. offset: mm along the driver's axle. Left
+    out, angle and offset come from where the part stands. flip turns it to face the other way along the axle.
+    kind "escapement": part_id is an escape_anchor, driven_by an escape_wheel. The anchor takes its place and size from the
+    wheel and rocks, and the wheel and its whole train run in ticks. kind "swing": part_id (a balance_wheel) swings with the
+    ticks of the escape_anchor driven_by, swing degrees to each side, and stays where it is; a hairspring on its axle is
+    wound by it. For a pendulum put a rod on the anchor's axle.
+    clock_seconds (instead of driven_by): the time of day turns the part, one turn in this many seconds, clockwise seen
+    from its +Z end: 43200 an hour hand, 3600 a minute hand, 60 a seconds hand, 86400 a globe. Model it as it stands at
+    midnight. Gears and hands driven by it follow. ticks_per_second: 0 moves evenly, 1 jumps like a quartz clock. The
+    Shadertoy export then shows the viewer's own time, pictures the time_of_day of set_keys or render_scene.
+    driven_by 0 without clock_seconds sets the part free. Change tooth counts, modules or places later and the train follows by itself.
+    To run it, animate only the first wheel: set_keys(part_id=<first wheel>, target="turn", keys=[[0, 0], [4, 360]],
+    interpolation="linear"); films and the Shadertoy export turn the rest. Without out_path it changes the scene file.
+    Returns how the part turns and "turns_per_turn_of_first_wheel" (negative: the other way round).
+    """
+    arguments = ["drive", scene_path, "--part", str(part_id)]
+    if clock_seconds > 0:
+        arguments += ["--clock", str(clock_seconds), "--ticks", str(ticks_per_second)]
+    else:
+        arguments += ["--swing", str(swing)] if kind == "swing" else []
+        arguments += ["--by", str(driven_by), "--as", kind] if driven_by > 0 else ["--free"]
+    arguments += ["--angle", str(angle)] if angle is not None else []
+    arguments += ["--offset", str(offset)] if offset is not None else []
+    arguments += ["--flip"] if flip else []
+    arguments += ["--out", out_path] if out_path else []
+    _, result = run_cli(*arguments)
+    return result
+
+
+@server.tool()
+def add_wear(
+    scene_path: str,
+    parts: list[int],
+    kind: str,
+    out_path: str = "",
+    amount: float | None = None,
+    size: float | None = None,
+    unevenness: float | None = None,
+    seed: float | None = None,
+) -> dict:
+    """Makes parts look used: puts wear or dirt on top of their material, whatever the material is.
+
+    kind, one layer each: worn_edges, worn_patches, scratches (rubbed matt, for wood, stone, ceramic, plastic);
+    worn_edges_metal, worn_patches_metal, scratches_metal (paint worn down to metal); grime (dirt in hollows), streaks and
+    rust_streaks (run down steep faces), dust, sand, snow (on what faces up). Sets of several layers: used, used_metal,
+    neglected, neglected_metal. amount: 0 none to 1 everywhere it can be. size: of the pattern in mm, chosen from the
+    part's size when left out; not for sets. unevenness: 0 regular to 1 patchy. seed: another number gives another pattern.
+    The layers are normal material layers: change or remove them in the part's "material" list, where each has its mask
+    with these values. Without out_path it changes the scene file. Returns the index of the first new layer per part.
+    """
+    arguments = ["wear", scene_path, "--kind", kind]
+    for part in parts:
+        arguments += ["--part", str(part)]
+    arguments += ["--out", out_path] if out_path else []
+    for option, value in (("--amount", amount), ("--size", size), ("--unevenness", unevenness), ("--seed", seed)):
+        arguments += [option, str(value)] if value is not None else []
+    _, result = run_cli(*arguments)
+    return result
+
+
+@server.tool()
+def set_sky(
+    scene_path: str,
+    out_path: str = "",
+    enabled: bool = True,
+    sun_turn: float | None = None,
+    sun_height: float | None = None,
+    brightness: float | None = None,
+    haze: float | None = None,
+    clouds: float | None = None,
+    cloud_variation: float | None = None,
+    cloud_direction: float | None = None,
+    cloud_stretch: float | None = None,
+    horizon_clouds: float | None = None,
+    blue: float | None = None,
+    horizon_blue: float | None = None,
+) -> dict:
+    """Gives a scene a sky with a sun that lights it (outdoor pictures), changes the one it has, or turns it off.
+
+    It shows in render_scene, the editor and path traced pictures, and replaces the studio backdrop. Values left out stay
+    as they are. sun_turn: where the sun stands in degrees, 0 towards +X, 90 towards +Y (270 is behind the front view's
+    camera). sun_height: degrees above the horizon; 5 is a sunset, 25 a late afternoon, 60 noon. brightness: 1 is normal.
+    haze: 0 clear air to 1 a milky day. clouds: 0 none to 1 overcast. cloud_variation: every number (0 to 20) gives other
+    clouds. cloud_stretch: 0 heaped to 1 long flat bands. cloud_direction: the way the bands run in degrees, 0 along X, 90
+    along Y; it turns all clouds. horizon_clouds: a separate bank of clouds low over the horizon, 0 none to 1 closed.
+    blue: 0 natural to 1 the deepest blue. horizon_blue: 0 a pale horizon to 1 blue all the way down.
+    Without out_path it changes the scene file. Returns the sky's values.
+    """
+    arguments = ["sky", scene_path, "--sky", "on" if enabled else "off"]
+    arguments += ["--out", out_path] if out_path else []
+    if sun_turn is not None or sun_height is not None:
+        current = json.loads(Path(scene_path).read_text(encoding="utf-8")).get("picture", {}).get("sky", {})
+        turn = sun_turn if sun_turn is not None else current.get("sun_turn", 225.0)
+        height = sun_height if sun_height is not None else current.get("sun_height", 40.0)
+        arguments += ["--sun", f"{turn},{height}"]
+    arguments += ["--sky-brightness", str(brightness)] if brightness is not None else []
+    arguments += ["--sky-haze", str(haze)] if haze is not None else []
+    arguments += ["--clouds", str(clouds)] if clouds is not None else []
+    arguments += ["--cloud-variation", str(cloud_variation)] if cloud_variation is not None else []
+    arguments += ["--cloud-direction", str(cloud_direction)] if cloud_direction is not None else []
+    arguments += ["--cloud-stretch", str(cloud_stretch)] if cloud_stretch is not None else []
+    arguments += ["--horizon-clouds", str(horizon_clouds)] if horizon_clouds is not None else []
+    arguments += ["--sky-blue", str(blue)] if blue is not None else []
+    arguments += ["--horizon-blue", str(horizon_blue)] if horizon_blue is not None else []
+    _, result = run_cli(*arguments)
+    return result
+
+
+@server.tool()
+def set_water(
+    scene_path: str,
+    out_path: str = "",
+    enabled: bool = True,
+    level: float | None = None,
+    wave_height: float | None = None,
+    wave_length: float | None = None,
+    wave_turn: float | None = None,
+    color: str = "",
+    clear_depth: float | None = None,
+    foam: float | None = None,
+    splash: float | None = None,
+    wave_stretch: float | None = None,
+    stretch_turn: float | None = None,
+    breaker_height: float | None = None,
+    breaker_distance: float | None = None,
+    breaker_gaps: float | None = None,
+    breaker_lines: int | None = None,
+    deep_color: str = "",
+    deep_depth: float | None = None,
+) -> dict:
+    """Fills a scene with water up to a level (sea, lake, puddles), changes the water it has, or turns it off.
+
+    The ground and whatever else lies below the level show through; the water is no object, so nothing is hidden or cut.
+    Values left out stay as they are; lengths are mm. level: height of the calm surface. wave_height: crests above the
+    level, at most 0.08 of wave_length. wave_turn: where the waves run in degrees, 0 towards +X, 90 towards +Y. color:
+    what something white looks like through clear_depth of water, as "#ff8800"; more clear_depth is clearer water. foam:
+    how far foam reaches from whatever the water touches. splash: how far things are wet above the waves.
+    wave_stretch: how many times longer the waves are along stretch_turn degrees (0 along X), 1 to 20; 4 is long flat
+    swell. breaker_height: waves that break in a white line following the shore, 0 for none; breaker_distance is from
+    the shore to the first of breaker_lines (1 to 4) lines, breaker_gaps how much of them is missing (0 to 1).
+    deep_color takes over with depth, fully from deep_depth on; deep_depth 0 keeps one colour. It looks best with a sky (set_sky). Without out_path it changes the scene file. Returns the water's values.
+    """
+    arguments = ["water", scene_path, "--water", "on" if enabled else "off"]
+    arguments += ["--out", out_path] if out_path else []
+    current = json.loads(Path(scene_path).read_text(encoding="utf-8")).get("picture", {}).get("water", {})
+
+    def number_list(option: str, *values: tuple[str, float | None, float]) -> list[str]:
+        """One option made of several values; those left out keep the scene's value, or the default without one."""
+        if all(value is None for _, value, _ in values):
+            return []
+        return [option, ",".join(str(current.get(name, default) if value is None else value) for name, value, default in values)]
+
+    arguments += number_list(
+        "--waves", ("wave_height", wave_height, 20.0), ("wave_length", wave_length, 1500.0), ("wave_turn", wave_turn, 90.0)
+    )
+    arguments += number_list("--wave-stretch", ("wave_stretch", wave_stretch, 1.0), ("stretch_turn", stretch_turn, 0.0))
+    arguments += number_list(
+        "--breaker",
+        ("breaker_distance", breaker_distance, 1500.0),
+        ("breaker_height", breaker_height, 0.0),
+        ("breaker_gaps", breaker_gaps, 0.4),
+        ("breaker_lines", breaker_lines, 1),
+    )
+    arguments += ["--deep-color", deep_color] if deep_color else []
+    arguments += ["--deep-depth", str(deep_depth)] if deep_depth is not None else []
+    arguments += ["--water-level", str(level)] if level is not None else []
+    arguments += ["--water-color", color] if color else []
+    arguments += ["--clear-depth", str(clear_depth)] if clear_depth is not None else []
+    arguments += ["--foam", str(foam)] if foam is not None else []
+    arguments += ["--splash", str(splash)] if splash is not None else []
+    _, result = run_cli(*arguments)
+    return result
+
+
+@server.tool()
+def place_on_golden_ratio(
+    scene_path: str, part_id: int, crossing: str = "lower-left", horizon: str = "upper", camera: str = "", out_path: str = ""
+) -> dict:
+    """Composes a picture: turns and moves the scene's camera so a part's middle sits on a crossing of the golden ratio
+    lines (38% and 62% of the picture). No object moves; the part is seen from the same side and distance as before.
+
+    crossing: lower-left, lower-right, upper-left or upper-right. horizon: put it on the "upper" or "lower" golden ratio
+    line, or "keep" the camera as steep as it is. camera: where to start from, "eyex,y,z,targetx,y,z,angle,roll" (mm,
+    degrees); without it the scene's camera, or a view that frames the part. The camera is stored in the scene file (or
+    out_path), where path traced pictures use it. Returns {"ok", "problem", "camera"}: give camera to render_scene, with
+    guides="golden" to check the result.
+    """
+    arguments = ["place-camera", scene_path, "--part", str(part_id), "--crossing", crossing, "--horizon", horizon]
+    arguments += ["--camera", camera] if camera else []
+    arguments += ["--out", out_path] if out_path else []
     _, result = run_cli(*arguments)
     return result
 
@@ -679,8 +1020,8 @@ def set_keys(
 @server.tool()
 def undo_scene(scene_path: str, steps: int = 1, list_only: bool = False) -> dict:
     """Takes back changes the tools made to a scene file. Every tool that overwrites a scene (sculpt_part, set_keys,
-    set_surface_map, add_decal, edit_decal, add_shadowbox, auto_skeleton, add_curve_tube, repeat_along_curve) first
-    keeps the old file in a .isoform-history folder next to it, the last 10 versions.
+    connect_gears, set_surface_map, add_decal, edit_decal, add_shadowbox, auto_skeleton, add_curve_tube, repeat_along_curve,
+    drop_to_ground, scatter_parts) first keeps the old file in a .isoform-history folder next to it, the last 10 versions.
 
     steps: how many changes to take back (1: the last one). The replaced file is kept as <name>.undone in that folder,
     so an undo can be taken back by hand. list_only: change nothing, only list the earlier versions.
@@ -699,19 +1040,23 @@ def export_shadertoy(
     out_path: str = "",
     camera_target: str = "",
     camera_distance: float = 0.0,
-    yaw: float = 35.0,
-    pitch: float = 25.0,
+    yaw: float | None = None,
+    pitch: float | None = None,
 ) -> dict:
-    """Writes the scene as one Shadertoy image tab (GLSL); an animated scene plays its keys with iTime.
+    """Writes the scene as one Shadertoy image tab (GLSL); an animated scene plays its keys with iTime, and parts that
+    follow the clock show the viewer's own time.
 
     camera_target "x,y,z" in mm and camera_distance in mm frame the view (empty and 0 frame the whole scene); yaw 0
-    looks from the front (-Y), pitch tilts down from above. Sculpt objects cannot go to Shadertoy and are left out.
+    looks from the front (-Y), pitch tilts down from above (default 35 and 25). With none of the four it looks through
+    the scene's picture camera, if it has one. Sculpt objects cannot go to Shadertoy and are left out.
     out_path defaults to a temporary file. Returns the path, whether the scene is animated and any problems.
     """
     scene = scene_file(scene_path, scene_json)
     path = out_path or str(Path(tempfile.gettempdir()) / "isoform_mcp" / "shadertoy.glsl")
     Path(path).parent.mkdir(parents=True, exist_ok=True)
-    arguments = ["shadertoy", str(scene), "--out", path, "--yaw", str(yaw), "--pitch", str(pitch)]
+    arguments = ["shadertoy", str(scene), "--out", path]
+    arguments += ["--yaw", str(yaw)] if yaw is not None else []
+    arguments += ["--pitch", str(pitch)] if pitch is not None else []
     if camera_target:
         arguments += ["--camera-target", camera_target]
     if camera_distance > 0:

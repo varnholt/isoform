@@ -144,12 +144,8 @@ void MainMenu::createMenu(EditorContext& context)
    }
    std::string category;
    bool open = false;
-   for (const NodeType* type : context.library.ofKind(NodeKind::Primitive))
+   for (const NodeType* type : context.library.offered(NodeKind::Primitive))
    {
-      if (type->hidden)
-      {
-         continue;  // a part of an assembly, which has its own entry
-      }
       const std::string type_category = type->category.empty() ? "Other" : type->category;
       if (type_category != category)
       {
@@ -181,6 +177,8 @@ void MainMenu::createMenu(EditorContext& context)
    {
       scenecommands::createGroup(context.document, context.library);
    }
+   ImGui::Separator();
+   commandMenuItem(context, Command::ShowCreator);
    ImGui::EndMenu();
 }
 
@@ -319,6 +317,9 @@ std::optional<std::filesystem::path> MainMenu::draw(EditorContext& context, bool
       }
       commandMenuItem(context, Command::MaximizeViewport, viewport_maximized);
       commandMenuItem(context, Command::ToggleGrid, context.settings.show_grid);
+      commandMenuItem(context, Command::ToggleCameraGuides, context.settings.show_camera_guides);
+      commandMenuItem(context, Command::ToggleSky, document.scene().picture.sky.enabled);
+      commandMenuItem(context, Command::ToggleWater, document.scene().picture.water.enabled);
       commandMenuItem(context, Command::ToggleDraftShading, context.settings.draft_shading);
       commandMenuItem(context, Command::ToggleDraftWhileDragging, context.settings.draft_while_dragging);
       commandMenuItem(context, Command::ToggleMatcap, context.settings.matcap_display);

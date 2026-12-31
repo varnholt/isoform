@@ -1,18 +1,18 @@
-#include <cstdio>
-#include <cstdlib>
 #include "gpu/recipetopology.h"
 #include <algorithm>
 #include <cctype>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <limits>
 #include <list>
-#include <string>
-#include <set>
 #include <map>
+#include <set>
+#include <string>
 #include "core/deformmesh.h"
 #include "core/nodelibrary.h"
 #include "core/nodetype.h"
@@ -66,8 +66,7 @@ std::optional<std::string> differs(const PolygonMesh& exact, double sampled_volu
    const double volume = exact.triangulate().volume();
    if (std::abs(volume - sampled_volume) > (volume_tolerance * sampled_volume) + (area(exact) * cell))
    {
-      return "mesh encloses " + std::to_string(static_cast<int>(std::lround(100 * volume / sampled_volume))) +
-             "% of the drawn shape";
+      return "mesh encloses " + std::to_string(static_cast<int>(std::lround(100 * volume / sampled_volume))) + "% of the drawn shape";
    }
    return std::nullopt;
 }
@@ -253,8 +252,15 @@ PolygonMesh finerNear(const PolygonMesh& mesh, const PolygonMesh& other)
 class CaseDump
 {
 public:
-   static void write(const std::string& name, const Solid& built, const Solid& part, const std::string& join_text, const PolygonMesh& finer,
-                     const PolygonMesh& rows, const SolidField& part_field)
+   static void write(
+      const std::string& name,
+      const Solid& built,
+      const Solid& part,
+      const std::string& join_text,
+      const PolygonMesh& finer,
+      const PolygonMesh& rows,
+      const SolidField& part_field
+   )
    {
       const char* root = std::getenv("RECIPE_DUMP");
       if (!root || !*root)
@@ -698,16 +704,16 @@ private:
       }
       else if (!cut || !apart(built, part))  // a cut that misses changes nothing
       {
-         const std::string join_text = "object " + object.name + "\nblend " + type->blend + " radius " + std::to_string(blending->second) + " made_sharp " +
-                                       std::to_string(small ? 1 : 0) + "\nquad " + std::to_string(_quad) + "\njoin " +
+         const std::string join_text = "object " + object.name + "\nblend " + type->blend + " radius " + std::to_string(blending->second) +
+                                       " made_sharp " + std::to_string(small ? 1 : 0) + "\nquad " + std::to_string(_quad) + "\njoin " +
                                        std::string(join == Join::Unite ? "unite" : "intersect") + "\ncut " + std::to_string(cut ? 1 : 0) +
                                        "\nrefined_pair_present " + std::to_string(finer.faces.empty() ? 0 : 1);
          CaseDump::write(object.name, built, part, join_text, finer, rows, part.field);
          const std::string what = cut ? "cut" : (join == Join::Unite) ? "union join" : "intersection";
-         why = (blend != Blend::Sharp) ? "blend: " + object.name + ": " + type->blend + " " + what + " of radius " +
-                                             std::to_string(radius) + " does not close"
-               : small ? object.name + ": " + what + " does not close (" + type->blend + " radius " +
-                            std::to_string(blending->second) + " made sharp)"
+         why = (blend != Blend::Sharp)
+                  ? "blend: " + object.name + ": " + type->blend + " " + what + " of radius " + std::to_string(radius) + " does not close"
+               : small ? object.name + ": " + what + " does not close (" + type->blend + " radius " + std::to_string(blending->second) +
+                            " made sharp)"
                        : object.name + ": " + what + " does not close";
          return false;
       }

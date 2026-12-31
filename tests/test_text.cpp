@@ -28,6 +28,24 @@ TEST_CASE(textLettersHaveHolesAndCapitalHeight)
    CHECK(outlinecurve::signedDistance(o, {right + 0.1f, 0.0f}) > 0.0f);  // beside the letter
 }
 
+TEST_CASE(wordsGoRoundACircleClockwiseFromTheTop)
+{
+   const auto inked = [](const std::vector<outlinecurve::Piece>& pieces, glm::vec2 middle)
+   { return outlinecurve::signedDistance(pieces, middle) < 0.0f; };
+   textoutline::Circle circle;
+   circle.radius = 10.0f;
+   const auto clock = textoutline::piecesRound("I I I I", 0.0f, circle);  // at 12, 3, 6 and 9
+   for (const glm::vec2 middle : {glm::vec2(0, 10), glm::vec2(10, 0), glm::vec2(0, -10), glm::vec2(-10, 0)})
+   {
+      CHECK(inked(clock, middle));
+   }
+   circle.start_degrees = -90.0f;
+   circle.sweep_degrees = 180.0f;  // a gauge: the last one stands at the end
+   const auto gauge = textoutline::piecesRound("- I -", 0.0f, circle);
+   CHECK(inked(gauge, {0, 10}) && !inked(gauge, {0, -10}));
+   CHECK(outlinecurve::signedDistance(gauge, {10, 0}) < 0.5f);
+}
+
 // The text is saved with the scene and comes back unchanged, including a second line and non-ASCII letters.
 TEST_CASE(textIsSavedWithTheScene)
 {

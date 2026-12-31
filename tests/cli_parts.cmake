@@ -52,3 +52,18 @@ string(JSON kind GET "${text}" objects 2 modifiers 0 pattern type)
 if(NOT result EQUAL 0 OR NOT kind STREQUAL "round_holes")
     message(FATAL_ERROR "the pattern is not on the washer: ${errors} ${text}")
 endif()
+
+# an outline cut takes its points as text; two points are no outline.
+execute_process(COMMAND ${CLI} add-part ${scene} --type outline_seam --set "points=0,0;40,0,5;20,30,-1" --out ${scene}
+                RESULT_VARIABLE result ERROR_VARIABLE errors)
+file(READ ${scene} text)
+string(JSON count LENGTH "${text}" objects 3 shape values points)
+string(JSON rounding GET "${text}" objects 3 shape values points 1 2)
+if(NOT result EQUAL 0 OR NOT count EQUAL 3 OR NOT rounding EQUAL 5)
+    message(FATAL_ERROR "the seam does not follow the points: ${errors} ${text}")
+endif()
+execute_process(COMMAND ${CLI} add-part --type outline_seam --set "points=0,0;40,0" --out ${OUT}/bad.isoform
+                RESULT_VARIABLE result ERROR_QUIET)
+if(result EQUAL 0 OR EXISTS ${OUT}/bad.isoform)
+    message(FATAL_ERROR "an outline of two points was accepted")
+endif()

@@ -32,8 +32,17 @@ add_library(
     animation.cpp
     assemblies.cpp
     assemblies.h
+    cameraguides.cpp
+    cameraguides.h
     camerashot.cpp
     camerashot.h
+    sky.cpp
+    wear.cpp
+    workpieces.cpp
+    workpieces.h
+    sky.h
+    water.cpp
+    water.h
     colortext.cpp
     colortext.h
     animation.h
@@ -42,6 +51,8 @@ add_library(
     backgroundjob.h
     bmpwriter.cpp
     bmpwriter.h
+    bakedpicture.cpp
+    bakedpicture.h
     boundsrefinement.cpp
     boundsrefinement.h
     creationsteps.cpp
@@ -56,6 +67,8 @@ add_library(
     dualcontouring.h
     embeddedfiles.cpp
     embeddedfiles.h
+    escapement.cpp
+    escapement.h
     matcaps.cpp
     matcaps.h
     marchingtetrahedra.cpp
@@ -83,8 +96,20 @@ add_library(
     beammesh.h
     pipemesh.cpp
     pipemesh.h
+    drawnplate.cpp
+    drawnplate.h
+    flatfill.cpp
+    flatfill.h
     panelmesh.cpp
     panelmesh.h
+    partbodies.cpp
+    partbodies.h
+    electricsmesh.cpp
+    electricsmesh.h
+    coolingmesh.cpp
+    coolingmesh.h
+    ropemesh.cpp
+    ropemesh.h
     partvalues.h
     metricsizes.cpp
     metricsizes.h
@@ -95,8 +120,6 @@ add_library(
     partsearch.cpp
     partsearch.h
     extrudemesh.h
-    wingnutmesh.cpp
-    wingnutmesh.h
     primitivemesh.cpp
     primitivemesh.h
     revolvemesh.cpp
@@ -105,6 +128,8 @@ add_library(
     textoutline.cpp
     textoutline.h
     surfacenets.h
+    geartrain.cpp
+    geartrain.h
     gridsurface.cpp
     gridsurface.h
     remesh.cpp
@@ -135,6 +160,8 @@ add_library(
     fieldremesh.h
     plateremesh.cpp
     plateremesh.h
+    thinparts.cpp
+    thinparts.h
     turnedbody.cpp
     turnedbody.h
     quadremesh.cpp
@@ -148,6 +175,10 @@ add_library(
     weldpieces.cpp
     weldpieces.h
     mesh.h
+    nodeedit.cpp
+    nodeedit.h
+    nodefile.cpp
+    nodefile.h
     nodelibrary.cpp
     nodelibrary.h
     nodetype.cpp
@@ -168,6 +199,9 @@ add_library(
     printlayout.h
     samplingregion.cpp
     samplingregion.h
+    heightgrid.cpp
+    scatter.cpp
+    scatter.h
     scene.cpp
     shadowbox.cpp
     shadowbox.h
@@ -199,6 +233,8 @@ add_library(
     scenecodelights.cpp
     scenecodelists.cpp
     scenecodelooks.cpp
+    scenepieces.cpp
+    scenepieces.h
     shadergenerator.cpp
     shadergenerator.h
     shadertoyexport.cpp

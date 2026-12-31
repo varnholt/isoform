@@ -77,6 +77,7 @@ std::size_t placementHash(const SceneObject& object, const NodeLibrary& library)
    combineVector(seed, object.transform.position);
    combineVector(seed, object.transform.rotation_degrees);
    combineVector(seed, object.transform.scale);
+   combineFloat(seed, object.transform.turn_degrees + object.transform.tick_degrees);
    for (const auto& modifier : object.modifiers)
    {
       combine(seed, nodeHash(modifier, library));

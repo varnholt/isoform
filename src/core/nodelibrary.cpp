@@ -47,8 +47,20 @@ bool readTextFile(const std::filesystem::path& path, std::string& text)
 }
 }  // namespace
 
+std::string_view NodeLibrary::folderOf(NodeKind kind)
+{
+   return std::ranges::find(kind_folders, kind, &KindFolder::kind)->folder;
+}
+
+std::optional<NodeKind> NodeLibrary::kindOfFolder(std::string_view folder)
+{
+   const auto found = std::ranges::find(kind_folders, folder, &KindFolder::folder);
+   return (found == kind_folders.end()) ? std::nullopt : std::optional(found->kind);
+}
+
 void NodeLibrary::add(NodeType type)
 {
+   ++_revision;
    const auto existing = std::find_if(_types.begin(), _types.end(), [&](const auto& known) { return known.id == type.id; });
    if (existing != _types.end())
    {
@@ -128,10 +140,22 @@ std::vector<std::string> NodeLibrary::loadFolder(const std::filesystem::path& fo
    return errors;
 }
 
+int NodeLibrary::revision() const
+{
+   return _revision;
+}
+
 const NodeType* NodeLibrary::find(std::string_view id) const
 {
    const auto found = std::find_if(_types.begin(), _types.end(), [&](const auto& type) { return type.id == id; });
    return (found == _types.end()) ? nullptr : &*found;
+}
+
+std::vector<const NodeType*> NodeLibrary::offered(NodeKind kind) const
+{
+   auto result = ofKind(kind);
+   std::erase_if(result, [](const NodeType* type) { return type->hidden; });
+   return result;
 }
 
 std::vector<const NodeType*> NodeLibrary::ofKind(NodeKind kind) const

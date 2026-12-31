@@ -36,6 +36,7 @@ struct AnimationKey
 ///
 /// A target names the value:
 ///   - "position", "rotation", "scale": the object's transform (millimetres, degrees, factors)
+///   - "turn": the object's turn about its own Z axis, degrees; the gears and hands it drives turn along (geartrain)
 ///   - "shape.<parameter>", "operation.<parameter>": a parameter of the object's shape or boolean, by its name
 ///   - "modifier.<index>.<parameter>": a parameter of a modifier, index 0 at the bottom of the stack
 ///   - "material.<layer>.<parameter>": a parameter of a material layer's look, layer 0 at the bottom
@@ -62,6 +63,9 @@ struct Animation
 
    float duration = 4.0f;  //!< seconds; playback wraps around (loop) or stops here
    bool loop = true;
+   /// seconds since midnight at the start of the animation, for pictures and films of what follows the clock; the
+   /// default is 10:08:20, where a watch shows its face best
+   float time_of_day = 36500.0f;
    std::vector<AnimationTrack> tracks;
    std::vector<CameraKey> camera;  //!< sorted by time; empty: pictures frame the model
 
@@ -76,6 +80,9 @@ constexpr float same_time = 1e-3f;
 /// \brief returns the scene time shown at a playback time: wrapped into the duration when looping, else held at its end.
 float sceneTime(const Animation& animation, float seconds);
 
+/// \brief true when keys or the clock move anything in the scene.
+bool moves(const Scene& scene);
+
 /// \brief returns a track's value at a scene time: the first key's before it, the last key's after it.
 glm::vec3 evaluate(const AnimationTrack& track, float time);
 
@@ -89,7 +96,8 @@ std::optional<glm::vec3> targetValue(SceneObject& object, const std::string& tar
 /// \brief returns every target of an object that can be animated, in a stable order.
 std::vector<std::string> targetsOf(const SceneObject& object, const NodeLibrary& library);
 
-/// \brief sets every animated value of the scene to its value at a scene time; tracks of missing objects or values
+/// \brief sets every animated value of the scene to its value at a scene time, and what follows the clock to the time of
+/// day then; tracks of missing objects or values
 /// are skipped.
 void apply(Scene& scene, const NodeLibrary& library, float time);
 

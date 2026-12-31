@@ -62,9 +62,9 @@ SceneCodeBuilder::skipBox(const SceneObject& child, const NodeType& operation, c
       return std::nullopt;
    }
    const auto [lo, hi] = paddedBox(child.id).value_or(std::make_pair(glm::vec3(-large_literal), glm::vec3(large_literal)));
-   return std::array<float, 8>{
-      lo.x, lo.y, lo.z, hi.x, hi.y, hi.z, 1.0f / context.stretch, largestLength(operation, child.operation) + context.pull
-   };
+   // where a heap reaches its operation tells itself (surround)
+   const auto reach = operation.has_surround ? 0.0f : largestLength(operation, child.operation);
+   return std::array<float, 8>{lo.x, lo.y, lo.z, hi.x, hi.y, hi.z, 1.0f / context.stretch, reach + context.pull};
 }
 
 std::optional<std::pair<glm::vec3, glm::vec3>> SceneCodeBuilder::paddedBox(int id) const
@@ -124,7 +124,7 @@ CullContext SceneCodeBuilder::memberContext(
    context.pull = parent.pull / smallest;
    for (const auto& [type, instance] : modifiers)
    {
-      context.allowed = context.allowed && !type->has_warp;
+      context.allowed = context.allowed && !type->has_warp && !type->has_copies;
       if (type->has_adjust)
       {
          context.pull += largestLength(*type, *instance);

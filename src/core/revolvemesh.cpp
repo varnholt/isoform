@@ -202,7 +202,7 @@ std::expected<PolygonMesh, std::string> boredPlate(const SceneObject& group, int
    auto plain = [](const SceneObject& o)
    {
       return o.visible && o.kind == SceneObject::Kind::Shape && o.modifiers.empty() && o.transform.rotation_degrees == glm::vec3(0) &&
-             o.transform.scale == glm::vec3(1);
+             o.transform.turn_degrees + o.transform.tick_degrees == 0.0f && o.transform.scale == glm::vec3(1);
    };
    if (!plain(base) || !plain(cut) || cut.operation.type_id != "subtract" || base.shape.type_id != "box" ||
        cut.shape.type_id != "cylinder" || base.shape.values.size() < 3 || cut.shape.values.size() < 2)
@@ -1276,7 +1276,7 @@ std::expected<PolygonMesh, std::string> profileMesh(const SceneObject& part, int
    {
       const auto& mod = part.modifiers.front();
       const auto& args = mod.values;
-      if (mod.enabled && args.size() >= 4 && args[2].x == 0 && args[0].x > 0)
+      if (mod.enabled && args.size() >= 4 && args[2].x == 0 && args[0].x > 0 && !hasBevel(mod))
       {
          const float h = args[0].x, z = args[3].x ? -h / 2 : 0.f;
          if (type == "rectangle" && values.size() >= 2)
@@ -1390,7 +1390,7 @@ std::optional<std::pair<float, float>> extrudedRectangle(const SceneObject& o)
    }
    const auto& extrude = o.modifiers.front();
    const auto& args = extrude.values;
-   if (!extrude.enabled || (extrude.type_id != "extrude") || (args.size() < 4) || (args[2].x != 0) || (args[0].x <= 0))
+   if (!extrude.enabled || (extrude.type_id != "extrude") || (args.size() < 4) || (args[2].x != 0) || (args[0].x <= 0) || hasBevel(extrude))
    {
       return std::nullopt;
    }
@@ -1506,7 +1506,7 @@ writeRevolvedParts(std::ostream& out, Scene& scene, const std::vector<int>& ids,
           part.modifiers[0].type_id == "extrude")
       {
          const auto& args = part.modifiers[0].values;
-         if (args.size() < 4 || args[1].x != 0 || args[2].x != 0)
+         if (args.size() < 4 || args[1].x != 0 || args[2].x != 0 || hasBevel(part.modifiers[0]))
          {
             return std::unexpected("Unsupported circle extrusion");
          }

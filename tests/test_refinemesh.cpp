@@ -16,7 +16,12 @@ PolygonMesh box(glm::vec3 size)
       mesh.positions.push_back(size * glm::vec3((i & 1) ? 0.5f : -0.5f, (i & 2) ? 0.5f : -0.5f, (i & 4) ? 0.5f : -0.5f));
    }
    mesh.faces = {
-      {{0, 2, 3, 1}}, {{4, 5, 7, 6}}, {{0, 1, 5, 4}}, {{2, 6, 7, 3}}, {{0, 4, 6, 2}}, {{1, 3, 7, 5}},
+      {{0, 2, 3, 1}},
+      {{4, 5, 7, 6}},
+      {{0, 1, 5, 4}},
+      {{2, 6, 7, 3}},
+      {{0, 4, 6, 2}},
+      {{1, 3, 7, 5}},
    };
    return mesh;
 }
@@ -28,7 +33,8 @@ float longestEdge(const PolygonMesh& mesh)
    {
       for (int k = 0; k < face.cornerCount(); ++k)
       {
-         longest = std::max(longest, glm::distance(mesh.positions[face.corners[k]], mesh.positions[face.corners[(k + 1) % face.cornerCount()]]));
+         longest =
+            std::max(longest, glm::distance(mesh.positions[face.corners[k]], mesh.positions[face.corners[(k + 1) % face.cornerCount()]]));
       }
    }
    return longest;

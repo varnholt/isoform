@@ -87,67 +87,67 @@ std::optional<GridSample> SolidField::evaluate(const Node& node, glm::vec3 p)
 {
    switch (node.op)
    {
-   case Op::Exact:
-   {
-      if (node.grid)
+      case Op::Exact:
       {
-         // Beyond its grid a part is far from the point; the grid's cheap estimate does there, and a field joined
-         // from many exact parts (a shell with sixteen speaker holes) costs only the parts near the point.
-         const auto& grid = *node.grid;
-         const auto last = grid.origin + glm::vec3(grid.size - 1) * grid.cell_size;
-         if (glm::any(glm::lessThan(p, grid.origin)) || glm::any(glm::greaterThan(p, last)))
+         if (node.grid)
          {
-            return evaluate(Node{Op::Part, Blend::Sharp, 0.f, node.grid, {}, nullptr, nullptr}, p);
+            // Beyond its grid a part is far from the point; the grid's cheap estimate does there, and a field joined
+            // from many exact parts (a shell with sixteen speaker holes) costs only the parts near the point.
+            const auto& grid = *node.grid;
+            const auto last = grid.origin + glm::vec3(grid.size - 1) * grid.cell_size;
+            if (glm::any(glm::lessThan(p, grid.origin)) || glm::any(glm::greaterThan(p, last)))
+            {
+               return evaluate(Node{Op::Part, Blend::Sharp, 0.f, node.grid, {}, nullptr, nullptr}, p);
+            }
          }
+         const auto difference = [&](glm::vec3 axis)
+         { return (node.distance(p + axis * gradient_step) - node.distance(p - axis * gradient_step)) / (2.f * gradient_step); };
+         return GridSample{node.distance(p), {difference({1.f, 0.f, 0.f}), difference({0.f, 1.f, 0.f}), difference({0.f, 0.f, 1.f})}};
       }
-      const auto difference = [&](glm::vec3 axis)
-      { return (node.distance(p + axis * gradient_step) - node.distance(p - axis * gradient_step)) / (2.f * gradient_step); };
-      return GridSample{node.distance(p), {difference({1.f, 0.f, 0.f}), difference({0.f, 1.f, 0.f}), difference({0.f, 0.f, 1.f})}};
-   }
-   case Op::Part:
-   {
-      const auto& grid = *node.grid;
-      const auto last = grid.origin + glm::vec3(grid.size - 1) * grid.cell_size * 0.9999f;
-      const auto inside = glm::clamp(p, grid.origin, last);
-      auto sample = sampleGrid(grid, inside);
-      if (sample)
+      case Op::Part:
       {
-         sample->value += glm::distance(p, inside);
+         const auto& grid = *node.grid;
+         const auto last = grid.origin + glm::vec3(grid.size - 1) * grid.cell_size * 0.9999f;
+         const auto inside = glm::clamp(p, grid.origin, last);
+         auto sample = sampleGrid(grid, inside);
+         if (sample)
+         {
+            sample->value += glm::distance(p, inside);
+         }
+         return sample;
       }
-      return sample;
-   }
-   case Op::Complement:
-   {
-      auto sample = evaluate(*node.a, p);
-      if (sample)
+      case Op::Complement:
       {
-         sample->value = -sample->value;
-         sample->gradient = -sample->gradient;
+         auto sample = evaluate(*node.a, p);
+         if (sample)
+         {
+            sample->value = -sample->value;
+            sample->gradient = -sample->gradient;
+         }
+         return sample;
       }
-      return sample;
-   }
-   case Op::Union:
-   case Op::Intersection:
-   {
-      const auto a = evaluate(*node.a, p), b = evaluate(*node.b, p);
-      if (!a || !b)
+      case Op::Union:
+      case Op::Intersection:
       {
-         return a ? a : b;
+         const auto a = evaluate(*node.a, p), b = evaluate(*node.b, p);
+         if (!a || !b)
+         {
+            return a ? a : b;
+         }
+         if (node.blend == Blend::Sharp)
+         {
+            const bool take_a = (node.op == Op::Union) ? (a->value <= b->value) : (a->value >= b->value);
+            return take_a ? a : b;
+         }
+         if (node.op == Op::Union)
+         {
+            return blendedMin(*a, *b, node.blend, node.radius);
+         }
+         // The blended maximum is the blended minimum of both turned inside out, which is exactly how the GLSL
+         // intersect variants relate to the union ones.
+         const auto flipped = blendedMin({-a->value, -a->gradient}, {-b->value, -b->gradient}, node.blend, node.radius);
+         return GridSample{-flipped.value, -flipped.gradient};
       }
-      if (node.blend == Blend::Sharp)
-      {
-         const bool take_a = (node.op == Op::Union) ? (a->value <= b->value) : (a->value >= b->value);
-         return take_a ? a : b;
-      }
-      if (node.op == Op::Union)
-      {
-         return blendedMin(*a, *b, node.blend, node.radius);
-      }
-      // The blended maximum is the blended minimum of both turned inside out, which is exactly how the GLSL
-      // intersect variants relate to the union ones.
-      const auto flipped = blendedMin({-a->value, -a->gradient}, {-b->value, -b->gradient}, node.blend, node.radius);
-      return GridSample{-flipped.value, -flipped.gradient};
-   }
    }
    return std::nullopt;
 }

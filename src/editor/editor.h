@@ -8,6 +8,7 @@
 #include "core/nodelibrary.h"
 #include "editor/commands.h"
 #include "editor/createpanel.h"
+#include "editor/creatorpanel.h"
 #include "editor/document.h"
 #include "editor/editorcontext.h"
 #include "editor/editorextensions.h"
@@ -68,6 +69,9 @@ public:
    /// \brief opens a scene file and frames it; problems go to the log.
    void openScene(const std::filesystem::path& path);
 
+   /// \brief looks at the scenes opened from now on through the camera stored in them.
+   void useStoredCamera();
+
    /// \brief starts a viewport tool and plays mouse steps to it, for checks without a person at the screen.
    /// \param create_type_id the shape the drag-creation tool places, may be empty
    /// \brief opens the Retopology panel and generates the primary selection's mesh, as pressing Generate does.
@@ -94,7 +98,16 @@ private:
    };
 
    void drawDockspace();
+
+   /// \brief turns what follows the clock to this computer's time while the live clock is on.
+   void showLiveClock();
+
+   /// \brief brings every gear train back in mesh after an edit; does nothing while the scene stays as it is.
+   void settleGears();
    void drawExtensionPanels();
+   void drawCreator();
+   void addSavedNode(NodeType node);
+   void drawUnsavedCreatorPrompt();
    void saveAppearanceIfChanged();
    void handleToolShortcuts();
    void buildDefaultLayout(unsigned int dockspace_id);
@@ -117,6 +130,8 @@ private:
    Appearance _saved_appearance;  //!< as last written to the settings file
    NodeLibrary _library;
    Document _document;
+   double _clock_shown_at = 0.0;  //!< when the live clock last moved the scene, seconds of ImGui::GetTime()
+   int _settled_revision = -1;    //!< the document revision whose gear trains are known to be in mesh
    CommandQueue _commands;
    LogWindow _log;
    EditorExtensions _extensions;
@@ -129,6 +144,8 @@ private:
    CreatePanel _create_panel;
    LibraryPanel _library_panel;
    MaterialsPanel _materials_panel;
+   CreatorPanel _creator;
+   bool _ask_about_creator = false;  //!< quitting would drop what the Creator has not saved
    OutlinerPanel _outliner;
    ModifyPanel _modify_panel{_materials_panel};
    ViewportPanel _viewport;

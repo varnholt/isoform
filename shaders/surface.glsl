@@ -42,6 +42,14 @@ Look materialLook(vec3 color, float roughness, float metallic, vec3 emission)
    return Look(color, roughness, metallic, emission, 0.0);
 }
 
+// How far a see-through look is frosted: 0 lets you look through it, 1 only lets light through, spread out in all
+// directions, like thin shell, paper or milk glass. Rough glass up to 0.35 stays clear; a see-through look with a metallic
+// gloss (nacre) is always frosted, however smooth it is.
+float frosted(float roughness, float metallic)
+{
+   return max(smoothstep(0.35, 0.55, roughness), smoothstep(0.0, 0.1, metallic));
+}
+
 float map(vec3 p);
 
 // surface_slot_count (shaders/surfacetracking.glsl) is never negative, but changes while the scene runs
@@ -50,6 +58,8 @@ float map(vec3 p);
 // set by the renderer before it asks mapSurface() for the look at a hit point
 vec3 surface_normal = vec3(0.0, 0.0, 1.0);
 vec3 surface_world = vec3(0.0);
+// the direction the surface is looked at along, for looks that change with the angle (Mother of Pearl)
+vec3 surface_ray = vec3(0.0, 0.0, -1.0);
 // A shape made of several parts sets this in sdf() to the number of the part nearest to p, from 1 on. The Part mask
 // reads it to give each part its own material.
 float surface_part = 0.0;
@@ -123,6 +133,10 @@ float surfaceHash(vec3 p)
    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
 }
 
+// The way the relief of the pattern that was read last faces, unit length; zero for patterns that have no side of their
+// own (noise). reliefLayout() sets it, and Pattern Displacement reads it to move only the side the pattern lies on.
+vec3 relief_facing = vec3(0.0);
+
 // Lays a repeating pattern out for a pattern node. wrap 0: seen from the top, 1: from the front, 2: from the side,
 // 3: round the z axis, where a whole number of repeats (period mm wide) goes round a shape of this radius.
 // Returns mm across, mm up and how much of the pattern shows: round, it ends before it closes in on the axis.
@@ -130,8 +144,10 @@ vec3 reliefLayout(vec3 p, float wrap, float radius, float period)
 {
    if (wrap < 2.5)
    {
+      relief_facing = wrap < 0.5 ? vec3(0.0, 0.0, 1.0) : (wrap < 1.5 ? vec3(0.0, -1.0, 0.0) : vec3(1.0, 0.0, 0.0));
       return vec3(wrap < 0.5 ? p.xy : (wrap < 1.5 ? p.xz : p.yz), 1.0);
    }
+   relief_facing = vec3(p.xy / max(length(p.xy), 1.0e-6), 0.0);
    float repeats = max(floor(6.28318530718 * radius / period + 0.5), 1.0);
    float shown = clamp((length(p.xy) - 0.8 * radius) / (0.1 * radius), 0.0, 1.0);
    return vec3(atan(p.y, p.x) / 6.28318530718 * repeats * period, p.z, shown);

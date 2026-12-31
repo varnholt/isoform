@@ -4,6 +4,94 @@
 
 ### Features
 
+- Water for outdoor scenes: fills the scene up to a level, with waves, a colour
+  that deepens with distance, bent light, foam round whatever it touches and wet
+  surfaces near the waterline. The waves can be stretched into long flat swell,
+  break in white lines along the shore, and deep water can have a colour of its
+  own. In the Modify panel while nothing is selected,
+  `isoform_cli water` and the `set_water` agent tool. Off by default.
+- Mother of Pearl, a material whose soft colours change with the angle it is
+  seen from, with the relief Nacre Waves. Own materials can read that angle from
+  `surface_ray`.
+- Path traced pictures let light glow through thin, rough see-through surfaces
+  such as shell, paper, leaves or milk glass (new Thin Shell material). Clear
+  glass with a roughness up to 0.35 looks as before.
+- Cleaner path traced drafts: `isoform_cli render --path-trace 32 --denoise on` removes most of the grain and keeps edges,
+  texture and reflections. "Remove grain" in the Modify panel (nothing selected) stores it with the scene, and the
+  `render_scene` agent tool can now path trace, with `path_trace` and `denoise`. Off by default.
+- Drop to ground: selected objects fall until they touch what lies below them, uneven ground included, with an optional
+  sink depth. Scatter: spreads copies of the selected objects over another one, by number or density, with a size range,
+  random turn, spacing and a seed. The copies stay ordinary objects. Also `isoform_cli drop` and `scatter`, and the
+  `drop_to_ground` and `scatter_parts` agent tools.
+- Growing Spiral, a modifier for 2D profiles: winds the profile into a coil that grows with each turn, for sea shells,
+  snails, horns and fern tips. Turns, growth, climb, pointed start, wall thickness, a rounded lip,
+  a flared opening and a curved one, whose sides reach further round than its outer edge.
+  Line the inside, in the material part of the Modify panel, gives a hollow coil another material inside, such as pearl
+  (the mask Inside).
+- Material layers have a new Space, Along the surface: any pattern then follows a coil, a ball or a limb.
+- Stripes, a mask for irregular stripes that follow a shape's own surface: flames on a shell, tiger and zebra stripes,
+  bands in agate or wood. Count, width, waviness, tapering ends, branching, breaking up and where they begin and end.
+- Rock from any shape: Broken Faces, Rock Layers, Rock Cracks and Weathered Pits are modifiers that only take material
+  away and can be stacked; one size sets each of them, from pebbles to cliffs. The Rock Bands mask colours the layers.
+- Add wear, in the material part of the Modify panel, makes any shape look used: worn edges and patches, scratches, dirt
+  in hollows, streaks, dust, sand and snow, one by one or as a ready-made set. They are normal material layers with
+  amount, size in mm, unevenness and seed. Also `isoform_cli wear` and the `add_wear` agent tool.
+- Insert Hole in the parts library: the hole for a threaded insert, sized to match it.
+- Camera guides (View > Camera guides): golden ratio lines, golden spirals, thirds, and a 1 m ruler or a hand that shows
+  how large things are. "Place selected object" moves the camera so the object sits on a golden ratio crossing and the
+  horizon on a line; no object moves. "Use this view" stores the view as the camera of path traced pictures. Also
+  `isoform_cli place-camera`, `render --guides` and `--size-reference` (drawn on a copy of the picture), and the
+  `place_on_golden_ratio` agent tool.
+  random turn, spacing and a seed, evenly or in loose patches. The copies stay ordinary objects.
+  Also `isoform_cli drop` and `scatter`, and the `drop_to_ground` and `scatter_parts` agent tools.
+- Scatter as one field: thousands of copies made by formula (the new Scatter Field modifier) that draw fast and stay
+  small in a Shadertoy export. They lie on uneven ground as measured when the field is made. Both ways of scattering can
+  keep the copies in a rectangle or circle with a soft edge, and vary the colour of each copy a little.
+- Heaped, a new Blend for added objects: sand, snow or soil rises around the object in a soft slope with an uneven edge,
+  with its height and width in mm. The object keeps its shape and both keep their material. In a heaped group every
+  object gets a heap that suits its size, never higher than a quarter of how far it sticks out, and heaps that meet flow
+  into each other.
+  Limit to Area keeps the ones after it to a part of the shape, with a soft edge and in patches if wanted.
+  Even sizes packs the pits of Weathered Pits like a honeycomb.
+- The Creator: make your own shapes and materials inside the editor, with a form, a code field with suggestions and
+  errors at their lines, and a picture you can turn. `isoform_cli validate` checks node files too, and the command line
+  tool reads the `nodes` folder next to it.
+- Insert Hole in the parts library: the hole for a threaded insert, sized to match it.
+- Extrude has a Bevel that cuts both rims at 45 degrees, as on machined parts.
+- Gears that run: "Turned by" in the Modify panel ties a gear to another one, teeth in teeth, or anything to a wheel's
+  axle. Distance, module, ratio and tooth position follow by themselves, also after a tooth count changes. Turn the first
+  wheel by hand or in the timeline and the whole train turns, in films and in the Shadertoy export too. Also
+  `isoform_cli drive` and the `connect_gears` agent tool.
+- Clocks that show the time: the time of day can turn any object, once in 12 hours, an hour, a minute or any other time,
+  evenly or in ticks, and gears driven by it follow. The Shadertoy export shows the viewer's own time, pictures and films
+  a time you set. The example wristwatch does it. Also `isoform_cli drive --clock` and `--time-of-day`.
+- Clocks that tick: set an Escape Anchor on an Escape Wheel and the whole gear train runs in ticks. The anchor swings a
+  pendulum or a Balance Wheel, which winds a Hairspring. All four are new parts, also in `isoform_cli drive` (`--as
+  escapement`, `--as swing`) and the `connect_gears` agent tool.
+- For dials, gauges and scales: Dial Marks, Dial Numbers (any words round a circle or part of one) and Clock Hand in
+  seven styles, all as 2D shapes to extrude.
+- Loop Array, a new modifier: repeats a part round a closed loop. One link makes a tank track, a chain or a watch
+  bracelet, one long bent copy a belt or a strap. The loop runs round two wheels, straight or as an oval; it can leave a
+  gap, get narrower and run in an animation.
+- Spur gears can have spokes, with settings for rim, hub and spoke width, and bevelled edges.
+- A new example scene, `examples/australian_beach.isoform`: a shell on a beach with rocks, water and sky, made with
+  the ordinary tools only.
+- The example wristwatch is new: made of ordinary parts only, with a running gear train behind the dial and a steel
+  bracelet.
+- The earlier wristwatch with the leather strap stays as `examples/wristwatch_leather.isoform`.
+- Spur gears can be as fine as in a watch: the module now goes down to 0.02 mm.
+- The Hairspring part no longer has a wrong distance outside its coil, which cut its picture off in the Library panel.
+- The Shadertoy export starts from the scene's saved picture camera, when it has one.
+- Texts in the Shadertoy export take far less code and are quicker to draw.
+- The Shadertoy export carries small pictures, such as decals. Before, a decal was lost but its layer still covered what
+  lies below it.
+- Every object has a Turn about its own axis, which can be animated.
+- Spur gears have a Backlash setting, and gears with fewer than 18 teeth are undercut, so they run in big gears.
+- Sky and sun for outdoor scenes: sun direction and height, brightness, haze and clouds, in the Modify panel while
+  nothing is selected. The sky lights the live view and path traced pictures, with sharp sun shadows and real glints on
+  water and metal. Also `isoform_cli sky` and the `set_sky` agent tool. Off by default.
+- The sky has other clouds for every cloud variation, heaped or stretched to long bands in any direction, a separate bank
+  of clouds low over the horizon, and settings for how deep the blue is and whether it stays blue down to the horizon.
 - Retopology and game asset exports now write one mesh per object, named
   like the scene object (an OBJ object, a glTF node), instead of one merged
   skin. Shapes blended into each other stay one mesh. One merged mesh is still a choice in the
@@ -15,6 +103,10 @@
   a window cut into it (a screen frame) keeps a clean ring of quads round the
   window instead of failing or breaking into slivers.
 
+- Retopology with a triangle budget no longer leaves scraps floating beside a
+  model. Thin parts the quads used to tear apart (a car's wing, mirrors and
+  splitter, a display panel) are rebuilt as whole parts instead.
+- An export could, rarely, wait forever while making quads. Fixed.
 - Retopology can size each object by a tolerance instead of a triangle budget
   (budget 0 in the panel, or `--tolerance` without `--budget`): quads are
   added until the mesh stays within the tolerance of the true surface (default
@@ -28,17 +120,15 @@
   objects, unchanged.
 - A wristwatch example scene with its own camera, lights and exposure for path
   tracing.
-- Watch parts: Watch Case, Watch Dial, Watch Hand, Watch Strap and Watch Wheel,
-  and the Sunburst relief for brushed metal.
+- Sunburst, a relief for brushed metal.
 - Light Panel, a soft box for path traced pictures, in the Create panel's new
   Lighting category.
 - Ready-made metric parts: socket head, countersunk, button head, pan head and
-  thumb screws, hex bolt, set screw, threaded rod, hex, square, lock, flange, cap
-  and wing nuts, washer, spring washer, threaded insert for plastic, standoff, dome
-  and flat rivets, from M2 to M12 with ISO and DIN sizes where a standard exists. Threads are real or
+  thumb screws, hex bolt, hex, lock and cap nuts, washer, threaded insert for plastic, standoff and dome
+  rivet, from M2 to M12 with ISO and DIN sizes where a standard exists. Threads are real or
   plain, with a clearance for printing. They export as clean quad meshes.
-- Turning parts: ball bearings (623 to 6202, open or shielded), flanged bushing,
-  V-belt pulley, shaft collar and compression spring; the spur gear joins them and
+- Turning parts: ball bearings (623 to 6202, open or shielded) and
+  compression spring; the spur gear joins them and
   exports as clean quads.
 - Controls: knurled knob, pointer knob, push button with flat, domed or mushroom
   cap for 12 to 22 mm holes, and toggle switch. A button's housing and cap can be
@@ -47,18 +137,32 @@
   bracket, pipe clamp, hinge that opens from 0 to 180 degrees with a clearance for
   printing, and pull handle. Their holes fit the library's screws, and they export as
   clean quads, holes included.
-- Beams and plates: T-slot profile (20, 30 and 40 mm), I-beam, box section and
-  gusset plate, at any length.
-- Pipes: elbow from 10 to 180 degrees, tee or cross, flange with a bolt circle, and
-  hand wheel. Panels: vent plate and access hatch with hinges and a latch. All of
+- Beams: T-slot profile (20, 30 and 40 mm) and I-beam, at any
+  length.
+- Pipes: elbow from 10 to 180 degrees, tee or cross, and flange with a bolt
+  circle. Panels: vent plate and access hatch with hinges and a latch. All of
   them export as clean quads.
-- Matching holes: clearance, counterbore, countersunk and tapped hole, nut trap,
-  slotted hole and keyhole, sized after ISO 273 and DIN 974 so the screws of the
+- Switches and electrics: rocker switch, indicator lamp, round connector with pins
+  or sockets, USB-C port, cable gland (M12 to M32), heat sink with fins or pins, and
+  cooling fan (40 to 140 mm). Housing, lens, contacts and rotor can be shown as
+  objects of their own, and all of them export as clean quads.
+- Chain and Rope, straight or hanging. They export as clean quads.
+- The menus leave out shapes, materials and masks made for one example scene (car, road tunnel, watch, Steam Deck and toy
+  plane), and Spring, which Compression Spring replaces. Scenes that use them open as before.
+- Cuts and raised details for hard surface modeling, in the Library's Panels group: Panel Recess (pockets, slots, notches and
+  stepped cuts), Panel Seam (a groove along a panel's outline) and Raised Panel, with rounded or angled corners and a bevel.
+- Outline Recess, Outline Seam and Raised Outline in the parts library: the same cuts and plate along an outline you draw
+  with Edit points. Agents set it with `add-part --set "points=x,y,rounding;..."`.
+  The cuts work on the selected object, as the matching holes do.
+  Raised Outline exports as a planned mesh: quads only, few of them, with straight walls and a clean bevel.
+- Matching holes: clearance, counterbore, countersunk, tapped, insert
+  and slotted hole, sized after ISO 273 and DIN 974 so the screws of the
   same size fit. Adding one cuts the selected object.
 - Patterns for surfaces: diamond and straight knurl, ribs, honeycomb, round holes,
   vent slots, tread plate, rivet rows, panel lines and weave. A click in the Library
   puts one on the selected object as real relief, round a cylinder or flat on a
-  plate; deeper than the plate, the holes go through. They also work as a
+  plate; deeper than the plate, the holes go through. Only the side a pattern faces
+  moves, so a plate keeps its width (Covers in the Modify panel changes that). They also work as a
   material's bump.
 - A Library panel shows the parts as pictures, with a search field, groups,
   favourites, recently used parts and a slider for the picture size. Click a part or drag it into the scene.
@@ -79,6 +183,26 @@
 
 ### Fixes
 
+- Surface Noise no longer leaves a black ring where a smooth blend meets a noisy surface, and very rough noise keeps its
+  sharp outline in path traced pictures. Its distances are closer to the real ones; the shape itself is unchanged.
+- `isoform_cli render --path-trace` writes a picture under its final name only when tracing is finished. The quick live
+  picture before it is called `..._live_preview.png` and is deleted at the end.
+- Pictures with a given frame box (`isoform_cli render --frame`) no longer show a black hole where the model reaches out
+  of the box towards the camera.
+- Shadows of thin walls no longer have holes in the live view when the shape is small beside the whole scene, such as a
+  shell on a large sand plane, or seen from close up.
+- Heavy scenes no longer make Windows reset the graphics driver: live
+  pictures, stored distances and exports split their work into short
+  pieces, start with a small one and size the next by the time it took.
+- Exporting a group in which every object has a planned mesh, such as two Raised Panels, no longer crashes.
+- Screw holes and recesses from the parts library no longer show dark bands on their floors. New ones reach 5 mm above
+  the surface instead of 1 mm (Above surface); in saved scenes, raise that setting to get the same.
+- Groups with many detailed parts export as a textured game asset again: the
+  program that bakes the maps could grow past the graphics driver's size limit
+  ("too many instructions"). Scenes with many separate objects reach the same
+  limit much later when they are rendered.
+- Shadertoy exports with much text, such as a speedometer dial, no longer stay blank on Intel graphics. Texts take far less
+  room, and the export notes when they are still too long.
 - High quality pictures are drawn in small tiles sized by how long they take,
   with short rests, so a long render no longer keeps the graphics card so busy
   that Windows may reset its driver.

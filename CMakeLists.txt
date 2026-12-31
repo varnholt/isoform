@@ -47,11 +47,19 @@ FetchContent_Declare(
     GIT_SHALLOW TRUE
     # only the sources are used (src/editor/CMakeLists.txt); its own CMake project builds extras
     SOURCE_SUBDIR no_cmake_project)
+# the Creator's code editor (MIT); only its sources are used, like ImGuizmo's
+FetchContent_Declare(
+    texteditor
+    GIT_REPOSITORY https://github.com/goossens/ImGuiColorTextEdit.git
+    GIT_TAG v1.93.1
+    GIT_SHALLOW TRUE
+    SOURCE_SUBDIR no_cmake_project)
 
 # Editor fonts are kept in the repository (external/), so a build does not depend on their download
-# hosts: Inter (SIL OFL 1.1) for text, Font Awesome 6 Free Solid (SIL OFL 1.1) for icons and
-# IconFontCppHeaders (zlib) for the icon code point names.
+# hosts: Inter (SIL OFL 1.1) for text, JetBrains Mono (SIL OFL 1.1) for code, Font Awesome 6 Free
+# Solid (SIL OFL 1.1) for icons and IconFontCppHeaders (zlib) for the icon code point names.
 set(INTER_FONT_DIR ${PROJECT_SOURCE_DIR}/external/inter)
+set(CODE_FONT_DIR ${PROJECT_SOURCE_DIR}/external/jetbrains-mono)
 set(ICON_FONT_DIR ${PROJECT_SOURCE_DIR}/external/font-awesome)
 set(ICON_FONT_HEADERS_DIR ${PROJECT_SOURCE_DIR}/external/icon-font-cpp-headers)
 
@@ -86,7 +94,7 @@ if(EMSCRIPTEN)
     add_link_options(
         -fwasm-exceptions -pthread -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=8MB
         -sDEFAULT_PTHREAD_STACK_SIZE=2MB -sPTHREAD_POOL_SIZE=navigator.hardwareConcurrency+4)
-    FetchContent_MakeAvailable(stb nlohmann_json glm imgui imguizmo)
+    FetchContent_MakeAvailable(stb nlohmann_json glm imgui imguizmo texteditor)
     add_library(glfw INTERFACE)
     target_compile_options(glfw INTERFACE --use-port=contrib.glfw3)
     target_link_options(glfw INTERFACE --use-port=contrib.glfw3)
@@ -94,7 +102,14 @@ if(EMSCRIPTEN)
     target_link_options(OpenGL::GL INTERFACE -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2
                         -sGL_ENABLE_GET_PROC_ADDRESS=1)
 else()
-    FetchContent_MakeAvailable(stb nlohmann_json glm glfw imgui imguizmo)
+    FetchContent_MakeAvailable(
+        stb
+        nlohmann_json
+        glm
+        glfw
+        imgui
+        imguizmo
+        texteditor)
     find_package(OpenGL REQUIRED)
 endif()
 

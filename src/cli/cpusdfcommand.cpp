@@ -127,8 +127,15 @@ int runCpuSdfCompare(int argc, char** argv, const NodeLibrary& library)
          ++failed;
       }
       std::printf(
-         "%4d %-28s %8zu points, max |cpu-gpu| %.2e mm (near surface: %.2e mm over %zu points), cell %.3f mm, cpu %.2f us/point%s\n", id,
-         object->name.c_str(), grid.values.size(), worst, worst_near, near_count, grid.cell_size, 1e6 * seconds / double(grid.values.size()),
+         "%4d %-28s %8zu points, max |cpu-gpu| %.2e mm (near surface: %.2e mm over %zu points), cell %.3f mm, cpu %.2f us/point%s\n",
+         id,
+         object->name.c_str(),
+         grid.values.size(),
+         worst,
+         worst_near,
+         near_count,
+         grid.cell_size,
+         1e6 * seconds / double(grid.values.size()),
          (worst_excess > 0.0) ? "  OVER TOLERANCE" : ""
       );
    }

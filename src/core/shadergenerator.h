@@ -31,6 +31,7 @@ enum class ParameterBinding
 ///     a circle around the piece, centre and radius), and the pieces that matter near x: `int pointListCell(int list,
 ///     vec2 x, out int first)` with `int pointListCellPiece(int k)` (-1 outside the grid: all pieces), reading P[] (in Baked mode the
 ///     constant array point_lists holds the lists)
+///   - for a text parameter: `float textDistance(int text, vec2 x)`, the distance to letters 1 high
 ///   - the library functions the scene uses, renamed per node type
 ///   - one distance function per group, and per shape a distance function and a look function that it may share with
 ///     shapes built alike (they read their values from P[] relative to an argument)
@@ -74,6 +75,7 @@ struct KeptCode
    std::map<std::string, std::string> transmissions;
    std::map<std::string, std::string> groups;
    std::map<std::string, std::pair<std::string, std::string>> operations;
+   std::map<std::string, std::string> surrounds;
    std::set<std::string> node_types;  //!< library nodes whose functions they call
    bool point_lists = false;
    bool ball_lists = false;
@@ -123,6 +125,10 @@ enum class GroupLayout
    Unrolled,  //!< every group gets its own straight-line function: faster to draw, but new code on every change of
               //!< structure (one-off renders and measurements)
 };
+
+/// \brief the layout for a one-off render or measurement of a scene: Unrolled, unless it has so many objects (scattered
+/// stones) that the driver would need minutes for straight-line code.
+GroupLayout oneOffLayout(const Scene& scene);
 
 /// \brief builds the GLSL for the visible part of a scene. The group layout only matters for live code; kept (from the
 /// last build, GroupLayout::Editing only) adds the functions that build had, so removing parts keeps the code.

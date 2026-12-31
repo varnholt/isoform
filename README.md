@@ -19,20 +19,46 @@ Also as a [sharper video](docs/images/demo.mp4). Every frame comes from the scen
 
 ## Showcase
 
-[![A sports car in a motorway tunnel, with motion blur and lens flares](docs/images/showcase_autobahn_tunnel.jpg)](examples/autobahn_tunnel.isoform)
+On the left the finished picture, path traced in Isoform. On the right the scene open in the editor, seen from the same
+camera.
 
-**Motorway tunnel** (`examples/autobahn_tunnel.isoform`): the car and the tunnel are one custom shape each, written as code.
+<table>
+<tr>
+<td width="50%"><a href="examples/autobahn_tunnel.isoform"><img src="docs/images/showcase_autobahn_tunnel.jpg" alt="A sports car in a motorway tunnel, with motion blur and lens flares"></a></td>
+<td width="50%"><a href="examples/autobahn_tunnel_breakdown.isoform"><img src="docs/images/editor_autobahn_tunnel.png" alt="The car and a piece of the tunnel as separate parts, open in the editor"></a></td>
+</tr>
+</table>
 
-[![The tunnel scene as separate parts, open in the editor](docs/images/tunnel_breakdown.png)](examples/autobahn_tunnel_breakdown.isoform)
+**Motorway tunnel**: 98 named objects and groups to take apart (`examples/autobahn_tunnel_breakdown.isoform`). The scene
+of the picture (`examples/autobahn_tunnel.isoform`) has the whole tunnel; there the car and the tunnel are one custom
+shape each, written as code.
 
-**The same scene to take apart** (`examples/autobahn_tunnel_breakdown.isoform`): 98 named objects and groups.
+<table>
+<tr>
+<td width="50%"><a href="examples/wristwatch_leather.isoform"><img src="docs/images/showcase_wristwatch_leather.jpg" alt="A wristwatch with a blue sunburst dial, a small seconds dial and a tan leather strap"></a></td>
+<td width="50%"><a href="examples/wristwatch_leather.isoform"><img src="docs/images/editor_wristwatch_leather.png" alt="The same wristwatch open in the editor, with its parts in the scene list"></a></td>
+</tr>
+</table>
 
-[![A steel wristwatch with a blue dial and a brown leather strap](docs/images/showcase_wristwatch.jpg)](examples/wristwatch.isoform)
+**Wristwatch** (`examples/wristwatch_leather.isoform`): the same scene on both sides. Case, dial, hands and strap are
+ready-made watch parts from the library. It carries its own camera and lights:
 
-**Wristwatch** (`examples/wristwatch.isoform`): case, dial, hands and strap are parts from the library. The name on the dial is a decal.
-It is path traced and carries its own camera and lights:
+    isoform_cli render examples/wristwatch_leather.isoform --out pictures --size 1600 --path-trace 500 --views front
 
-    isoform_cli render examples/wristwatch.isoform --out pictures --size 1600 --path-trace 500 --views front
+For a watch made only with the ordinary tools, open [examples/wristwatch.isoform](examples/wristwatch.isoform): 60 named
+objects with a running gear train behind the dial, and hands that show the time.
+
+<table>
+<tr>
+<td width="50%"><a href="examples/australian_beach.isoform"><img src="docs/images/showcase_australian_beach.jpg" alt="A nautilus shell on a pale sand beach, with red rocks, seaweed and shallow water under a cloudy sky"></a></td>
+<td width="50%"><a href="examples/australian_beach.isoform"><img src="docs/images/editor_australian_beach.png" alt="The beach open in the editor, with sand, pebbles, rocks and shell in the scene list"></a></td>
+</tr>
+</table>
+
+**Australian beach** (`examples/australian_beach.isoform`): sand, pebbles, rocks, seaweed, shell, water and sky, all
+made with the ordinary tools and named, so you can change it or build your own beach from it. The picture on the
+left is from an earlier version of the scene, whose shell, rocks and sand were written as code; the two differ in details
+such as the rocks. It is a heavy scene: the editor needs minutes to draw it.
 
 Every picture below is an example scene you can open and change.
 
@@ -68,6 +94,43 @@ light their surroundings and shadows are soft. Camera keys, motion blur, haze an
 file (`animation.camera`, `picture`):
 
     isoform_cli render examples/autobahn_tunnel.isoform --out film --size 1280 --path-trace 256 --film 384,24
+
+A draft with few passes is grainy; `--denoise on` (or Remove grain in the Modify panel while nothing is selected) cleans it,
+so 16 to 64 passes are enough to judge a picture:
+
+    isoform_cli render examples/wristwatch.isoform --out draft --size 640 --path-trace 32 --views front --denoise on
+
+**Sky and sun.** Outdoor scenes switch on a sky in the Modify panel while nothing is selected (or View > Sky and sun): sun
+direction and height, brightness, haze and clouds. It lights the live view and path traced pictures, where the sun also
+glints on water and metal. From the command line:
+
+    isoform_cli sky scene.isoform --sun 225,30 --clouds 0.4
+
+Cloud variation gives other clouds, cloud stretch goes from heaped ones to long flat bands, cloud direction turns them, and
+horizon clouds adds a bank low over the horizon. Blue deepens the sky, horizon blue keeps it blue down to the horizon. A
+summer day with heaped clouds, and an evening:
+
+    isoform_cli sky scene.isoform --sun 200,50 --clouds 0.2 --horizon-clouds 0.7 --sky-blue 0.4 --horizon-blue 0.5
+    isoform_cli sky scene.isoform --sun 140,7 --clouds 0.4 --cloud-stretch 0.6 --horizon-clouds 1 --cloud-variation 2
+
+**Water.** Below the sky's settings (or View > Water), a scene can be filled with water up to a level. The ground shows
+through and sinks into the water's colour with depth, foam gathers where the water meets things, and whatever stands near
+the waterline is wet:
+
+    isoform_cli water scene.isoform --water-level 0 --waves 20,1500 --clear-depth 3000
+
+For a beach, stretch the waves into long flat swell, let some of them break in a white line that follows the shore, and
+give deep water a colour of its own:
+
+    isoform_cli water scene.isoform --wave-stretch 4,0 --breaker 1500,40,0.4 --deep-color "#0b4f78" --deep-depth 900
+
+**Composing a picture.** View > Camera guides draws golden ratio lines, golden spirals, thirds and a 1 m ruler or a hand
+for scale over the view. Place selected object moves the camera, never the scene, so the object sits on a golden ratio
+crossing and the horizon on a line; Use this view stores the camera for path traced pictures. From the command line, the
+lines go onto a copy of the picture:
+
+    isoform_cli place-camera scene.isoform --part 3 --crossing lower-left --horizon upper
+    isoform_cli render scene.isoform --out pictures --path-trace 64 --views front --guides golden,spiral-lower-left --size-reference hand --part 3
 
 `--turntable 60` draws one turn around the model in 60 pictures, ready for ffmpeg.
 
@@ -113,6 +176,18 @@ so something built from boxes or sculpted by hand can still be posed. The origin
 **Draw on the surface.** Curve tube drags a tube across the model (cables, veins, horns), like ZBrush's CurveTube.
 Repeat along curve lines up copies of a part along a stroke, such as rivets or scales.
 
+**Put things on the ground.** Drop to ground lets the selected objects fall until they touch what lies below them, on
+uneven ground too. Scatter spreads copies of them over another object: how many, how large, how far apart and how deep
+they sink in, all over it or in a rectangle or circle with a soft edge, each copy with a slightly different colour if
+you like. The copies are ordinary objects, up to 500 at a time. With **As one field** they are made by formula instead:
+thousands of pebbles or tufts of grass draw fast and stay small in a Shadertoy export, but no copy can be moved on its
+own, a large bump between two measured points of the ground is missed, and the field has to be made again after the
+ground changed. From the command line:
+
+    isoform_cli drop scene.isoform --part 4 --sink 1
+    isoform_cli scatter scene.isoform --part 4 --part 5 --on 1 --count 80
+    isoform_cli scatter scene.isoform --part 4 --part 5 --on 1 --field on --count 5000 --brightness-variation 0.2
+
 ![A tube drawn across the bear's chest with the Curve tube tool](docs/images/curve_tube_bear.png)
 
 **Paint with material layers.** Materials are stacked like layers in an image editor. The bottom layer covers the
@@ -140,6 +215,14 @@ where it looks wrong, the Fix surface tool lets you drag it straight on the mode
 ![Draft shading on the left, full shading on the right](docs/images/toy_plane_draft_vs_full.png)
 
 ![Full shading, the red clay MatCap, and white clay tinted with the materials](docs/images/toy_plane_matcap.png)
+
+**Rock.** Four modifiers turn any shape into stone: Broken Faces splits it into flat faces with sharp edges, Rock Layers
+into tilted, uneven layers with broken blocks, Rock Cracks and Weathered Pits do what their names say. Put them on in that
+order and set each one's size; the other values are parts of that size. A material layer with the Rock Bands mask and
+the same values as Rock Layers colours the layers. Put Limit to Area before any of them to keep them to one part of the
+shape: a box or ball with a soft edge, whole or in patches. It counts until the next Limit to Area.
+
+![A block of red layered sandstone made from a box](docs/images/rock_sandstone.png)
 
 **Surface noise.** The Surface Noise modifier moves a surface by up to eight octaves of 3D noise, for skin or stone.
 
@@ -175,15 +258,39 @@ Transforms, shape and material values, lights and Skeleton poses can be keyed, a
 
 ![The exported Shadertoy at 0, 0.5 and 1 second](docs/images/animation_demo.png)
 
+**Gears and clockwork.** Select a gear and press Add gear beside it, or pick a driver under Gears and axles in the
+Modify panel: the teeth run in each other at the right distance and ratio. Anything can sit on a wheel's axle, such as a
+second gear, an arm or a clock hand. Turn once keys the first wheel, and the rest of the train follows, in films and in the
+Shadertoy export too. Change a tooth count and the train moves back into mesh. To move a running train, group it and move
+the group.
+
+**Clocks that show the time.** Under Gears and axles, let The time of day turn a hand or the first wheel of a train: one
+turn in 12 hours, an hour, a minute or any other time, evenly or in ticks. The editor shows the time of your computer, the
+Shadertoy export the time of whoever looks at it, and pictures and films a time you set, so they can be repeated. Try it
+with `examples/wristwatch.isoform`.
+
+**Your own clock.** Dial Marks, Dial Numbers and Clock Hand are 2D shapes for any dial or gauge: extrude them. For a clock
+that ticks, put an Escape Wheel on the last axle of the train and let an Escape Anchor be turned by it. The train then runs
+in ticks. Put a rod on the anchor's axle for a pendulum, or let a Balance Wheel be turned by the anchor and set a
+Hairspring on its axle.
+
+**Spokes, belts and bracelets.** Spur Gear has Spokes and a Bevel for clock wheels and light machine gears. The Loop Array
+modifier repeats a part, or a whole group, round a closed loop: model one link lying along X with its outside up, add the
+modifier and set the two wheel radii and their distance. Copies sets how close the links sit. Roundness turns the straight
+runs into an oval for a bracelet, Gap leaves room for a watch case, Narrowing tapers it. With Bend copies on and one copy as
+long as the loop it makes a belt or a strap. Key Travel in the timeline and a track runs.
+
 **For agents.** Almost every feature is also an `isoform_cli` command and a tool of the MCP server in
 [tools/mcp](tools/mcp/README.md).
 
 ## Concepts
 
 - **Scene tree.** Inside a group the first child is the base; each later one is added, subtracted or intersected.
-- **Blend styles.** Every boolean can be sharp, smooth or chamfered, with its own radius.
+- **Blend styles.** Every boolean can be sharp, smooth or chamfered, with its own radius. An added object can
+  also heap up the ground it lies in: sand, snow or soil rises around it in a soft slope, sized in mm.
 - **Modifier stack.** As in 3ds Max; groups have one too, so a twist can bend a whole assembly.
-- **2D profiles** (circle, polygon, Outline, Text, ...) become solid through Extrude, Revolve or Helix Sweep.
+- **2D profiles** (circle, polygon, Outline, Text, ...) become solid through Extrude, Revolve, Helix Sweep or
+  Growing Spiral (shells, horns: a coil that grows with each turn, solid or hollow).
 - **Units.** Millimetres, Z up, as in 3ds Max and in slicers.
 
 ## Controls
@@ -239,7 +346,7 @@ Planned work is kept as GitHub issues with the
 ## Credits
 
 Many distance functions and operators follow Inigo Quilez's articles at iquilezles.org (MIT licensed
-where code is given). Dear ImGui, ImGuizmo, GLFW, GLM, nlohmann/json, Eigen and the Instant Meshes
+where code is given). Dear ImGui, ImGuizmo, ImGuiColorTextEdit, GLFW, GLM, nlohmann/json, Eigen and the Instant Meshes
 remeshing core (external/instant-meshes) are used under their licenses.
-The editor fonts are kept in external/ with their license texts: Inter and Font Awesome Free
+The editor fonts are kept in external/ with their license texts: Inter, JetBrains Mono and Font Awesome Free
 (SIL Open Font License 1.1), and the icon names from IconFontCppHeaders (zlib).

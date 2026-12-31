@@ -46,9 +46,10 @@ float marchDistance(vec3 p)
    return map(p);
 }
 
-float shadowDistance(vec3 p, out bool measured)
+float shadowDistance(vec3 p, bool compute_near, out bool measured, out float slack)
 {
    measured = true;
+   slack = 0.0;
    return map(p);
 }
 
@@ -134,6 +135,9 @@ float ray_precision_limit = 1e30;
 // pixels that many times wider, so it needs no finer hits
 float hit_coarseness = 1.0;
 
+// how many hit tolerances, at a coarseness of 1, a pixel of the picture is wide; the viewport sets it
+float pixel_tolerances = 2.5;
+
 float hitTolerance(float t)
 {
    return max(RAYMARCH_MIN_HIT, RAYMARCH_HIT_FRACTION * hit_coarseness * min(t, ray_precision_limit));
@@ -190,12 +194,26 @@ float ambientOcclusion(vec3 p, vec3 n)
    return clamp(1.0 - 0.18 * occlusion, 0.0, 1.0);
 }
 
+// True when the picture shows more detail here than the stored field holds. A wall thinner than the store's sample spacing
+// can lie between the samples, and then the store has a hole there. That is too small to see when the whole model fills
+// the picture, but not close up, or on a small shape in a large scene.
+bool storeIsCoarse(float hit_tolerance)
+{
+#ifdef BAKED_DISTANCE
+   const float visible_spacing = 2.0;  // in pixels
+   float pixel = pixel_tolerances * hit_tolerance / hit_coarseness;
+   return bakeEnabled() && (bake_limits.y > visible_spacing * pixel);
+#else
+   return false;
+#endif
+}
+
 // where a shadow ray starts: off the surface by more than the stored field may be wrong when it reads only that
 float shadowStart(float hit_tolerance)
 {
    float start = max(0.05, 4.0 * hit_tolerance);
 #ifdef BAKED_DISTANCE
-   if (bakeEnabled())
+   if (bakeEnabled() && !storeIsCoarse(hit_tolerance))
    {
       start = max(start, 2.0 * bake_limits.y);
    }
@@ -235,7 +253,7 @@ float passThrough(vec3 ro, vec3 rd, float t, float t_max)
    return t;
 }
 
-float softShadow(vec3 ro, vec3 rd, float t_min, float t_max, float sharpness)
+float softShadow(vec3 ro, vec3 rd, float t_min, float t_max, float sharpness, bool compute_near)
 {
    // iq's soft shadow: the closest miss along the ray decides the penumbra. Glass lets part of the light through,
    // and the penumbra gathered while approaching it is dropped, so it casts a lighter shadow without dark rims.
@@ -243,6 +261,7 @@ float softShadow(vec3 ro, vec3 rd, float t_min, float t_max, float sharpness)
    // inside it, every step paid for the code of the whole surface function.
    // sharpness is how far away the light is over how large it is: a big or near lamp gives a small value and a
    // wide, soft penumbra (see shadowSharpness).
+   // compute_near: do not trust the stored field near surfaces (see storeIsCoarse).
    COST_ENTER(1);
    float penumbra = 1.0;
    float light = 1.0;
@@ -254,7 +273,8 @@ float softShadow(vec3 ro, vec3 rd, float t_min, float t_max, float sharpness)
       for (; steps < 64; steps++)
       {
          bool measured;
-         float h = shadowDistance(ro + rd * t, measured);
+         float slack;
+         float h = shadowDistance(ro + rd * t, compute_near, measured, slack);
          if (h < hitTolerance(t))
          {
             hit = true;
@@ -265,7 +285,7 @@ float softShadow(vec3 ro, vec3 rd, float t_min, float t_max, float sharpness)
          {
             penumbra = min(penumbra, sharpness * h / t);
          }
-         t += clamp(h, 0.05, 20.0);
+         t += clamp(h - slack, 0.05, 20.0);
          if ((penumbra < 0.002) || (t > t_max))
          {
             break;
@@ -304,6 +324,9 @@ vec3 backdrop(vec3 rd, vec3 below, vec3 above)
 
 vec3 background(vec3 rd)
 {
+#ifdef SCENE_HAS_SKY
+   return skyLight(rd) + skyDisc(rd);
+#endif
    // Near black at the bottom, lifting to a soft grey above, so a dark model stands out from the backdrop and its
    // lit edges read.
    return backdrop(rd, vec3(0.012, 0.013, 0.016), vec3(0.16, 0.17, 0.20));
@@ -423,7 +446,11 @@ vec3 lightModel(vec3 p, vec3 n, vec3 rd, Surface s, bool draft, float hit_tolera
    vec3 f0 = mix(vec3(0.04), s.color, s.metallic);
    vec3 albedo = s.color * (1.0 - s.metallic) * (1.0 - s.transmission);
    float ao = draft ? 1.0 : ambientOcclusion(p, geometricNormal(n));
+#ifdef SCENE_HAS_WATER
+   bool submerged = !draft && underWater(p);
+#endif
 
+   bool compute_near = storeIsCoarse(hit_tolerance);
    vec3 color = vec3(0.0);
    if (SCENE_LIGHT_COUNT == 0)
    {
@@ -431,7 +458,7 @@ vec3 lightModel(vec3 p, vec3 n, vec3 rd, Surface s, bool draft, float hit_tolera
       float key_ndl = max(dot(n, DEFAULT_KEY_DIRECTION), 0.0);
       if (key_ndl > 0.0)
       {
-         float shadow = draft ? 1.0 : softShadow(p + geometricNormal(n) * 0.01, DEFAULT_KEY_DIRECTION, shadowStart(hit_tolerance), 1000.0, 10.0);
+         float shadow = draft ? 1.0 : softShadow(p + geometricNormal(n) * 0.01, DEFAULT_KEY_DIRECTION, shadowStart(hit_tolerance), 1000.0, 10.0, compute_near);
          shadow *= reliefTerminator(DEFAULT_KEY_DIRECTION);
          color += brdfLight(n, v, DEFAULT_KEY_DIRECTION, f0, albedo, roughness, ndv, key_ndl) * shadow * vec3(1.0, 0.96, 0.9) * 2.6;
       }
@@ -453,6 +480,18 @@ vec3 lightModel(vec3 p, vec3 n, vec3 rd, Surface s, bool draft, float hit_tolera
          {
             continue;
          }
+         vec3 through = vec3(1.0);
+#ifdef SCENE_HAS_WATER
+         if (submerged)
+         {
+            vec3 in_air = to_light;
+#ifdef SCENE_HAS_SKY
+            through = (i == SCENE_SUN) ? waterSun(p, in_air, to_light) : waterDimming(p, in_air, light.range);
+#else
+            through = waterDimming(p, in_air, light.range);
+#endif
+         }
+#endif
          float ndl = dot(n, to_light);
          if (ndl <= 0.0)
          {
@@ -464,16 +503,29 @@ vec3 lightModel(vec3 p, vec3 n, vec3 rd, Surface s, bool draft, float hit_tolera
             // the ray stops at the light for a lamp; a parallel light reaches the whole scene
             float distance = length(light.position - p);
             float far = (light.type == 0) ? 1000.0 : max(distance - 1.0, 0.0);
-            shadow = softShadow(p + geometricNormal(n) * 0.01, to_light, shadowStart(hit_tolerance), far, shadowSharpness(light, distance));
+            shadow = softShadow(p + geometricNormal(n) * 0.01, to_light, shadowStart(hit_tolerance), far, shadowSharpness(light, distance), compute_near);
          }
          shadow *= reliefTerminator(to_light);
-         color += brdfLight(n, v, to_light, f0, albedo, roughness, ndv, ndl) * light.color * light.intensity * attenuation * shadow;
+         color += brdfLight(n, v, to_light, f0, albedo, roughness, ndv, ndl) * light.color * light.intensity * attenuation * shadow * through;
       }
    }
+#ifdef SCENE_HAS_WATER
+   if (submerged)
+   {
+      // no glossy film under water; daylight fades on its way down
+      return color + albedo * waterSkylight() * ao * exp(-waterLoss() * max(waterLevel() - p.z, 0.0)) + s.emission;
+   }
+#endif
    // environment: diffuse irradiance from the dome and a blurred studio reflection for the specular part
+#ifdef SCENE_HAS_SKY
+   color += albedo * skyAmbient(n) * ao;
+   vec3 mirrored = reflect(rd, n);
+   vec3 reflection = mix(skyLight(mirrored), skyAmbient(mirrored), roughness);
+#else
    vec3 irradiance = mix(vec3(0.10, 0.11, 0.13), vec3(0.36, 0.40, 0.47), clamp(0.5 + 0.5 * n.z, 0.0, 1.0));
    color += albedo * irradiance * ao * ambientLight();
    vec3 reflection = studioEnvironment(reflect(rd, n), roughness);
+#endif
    // Grazing reflections are capped and rough surfaces reflect less of the studio, so a matte body keeps
    // the shading the lights give it instead of turning into a flat grey sheen.
    vec3 fresnel_env = f0 + (max(vec3(mix(1.0, 0.35, roughness)), f0) - f0) * pow(clamp(1.0 - ndv, 0.0, 1.0), 5.0);
@@ -483,6 +535,9 @@ vec3 lightModel(vec3 p, vec3 n, vec3 rd, Surface s, bool draft, float hit_tolera
 
 vec3 shadeSurface(vec3 p, vec3 n, vec3 rd, Surface s, float hit_tolerance)
 {
+#ifdef SCENE_HAS_WATER
+   wetten(s, p);
+#endif
    return lightModel(p, n, rd, s, false, hit_tolerance);
 }
 
@@ -506,6 +561,8 @@ vec3 shadeHit(vec3 ro, vec3 rd, float t, float t_max, vec3 n, Surface s, out vec
       {
          s.transmission = 0.0;
       }
+      // the light a frosted surface lets through is only followed in path traced pictures; here it looks solid
+      s.transmission *= 1.0 - frosted(s.roughness, s.metallic);
       if (draft)
       {
          color += behind * (1.0 - 0.85 * s.transmission) * shadeDraft(rd, bumpedNormal(n, rd), s);
@@ -540,6 +597,7 @@ vec3 shadeHit(vec3 ro, vec3 rd, float t, float t_max, vec3 n, Surface s, out vec
       vec3 p = ro + rd * t;
       n = sceneNormal(p, t);
       surface_normal = n;
+      surface_ray = rd;
       s = mapSurface(p);
       if (missed && s.transmission > 0.0)
       {
@@ -548,6 +606,97 @@ vec3 shadeHit(vec3 ro, vec3 rd, float t, float t_max, vec3 n, Surface s, out vec
    }
    return color;
 }
+
+#ifdef SCENE_HAS_WATER
+// what comes from outside the scene along rd
+vec3 lightFromOutside(vec3 rd)
+{
+#ifdef SCENE_HAS_SKY
+   return skyLight(rd);
+#else
+   return studioEnvironment(rd, 0.0) * ambientLight();
+#endif
+}
+
+// quick look at the water in front of a colour the straight ray found behind it, dist mm further on
+vec3 tintByWater(vec3 color, vec3 ro, vec3 rd, float t_water, float dist)
+{
+   vec3 p = ro + rd * t_water;
+   vec3 n = waterFacingNormal(waterNormal(p.xy), rd);
+   vec3 mirrored = reflect(rd, n);
+   mirrored.z = abs(mirrored.z);
+   vec3 seen = color * exp(-waterLoss() * dist) + waterGlow(p, rd, dist);
+   return mix(seen, lightFromOutside(mirrored), waterMirror(max(dot(-rd, n), 0.01), false));
+}
+
+// the water's surface at t_water: the scene or the sky in its mirror, what lies behind it, the sun's glitter and foam
+vec3 shadeWater(vec3 ro, vec3 rd, float t_water, float t_max, bool below)
+{
+   vec3 p = ro + rd * t_water;
+   vec3 n = below ? -waterNormal(p.xy) : waterFacingNormal(waterNormal(p.xy), rd);
+   float facing = dot(-rd, n);
+   if (facing < 0.02)
+   {
+      n = normalize(n - rd * (0.02 - facing));
+      facing = 0.02;
+   }
+   float mirror = waterMirror(facing, below);
+   vec3 color = vec3(0.0);
+   // one loop for both ways, so the compiler puts the scene in only once
+   for (int way = SHADING_ZERO; way < 2; way++)
+   {
+      bool reflected = way == 0;
+      vec3 dir = reflected ? reflect(rd, n) : refract(rd, n, below ? WATER_INDEX : (1.0 / WATER_INDEX));
+      float share = reflected ? mirror : (1.0 - mirror);
+      if ((share <= 0.004) || (dir == vec3(0.0)))
+      {
+         continue;
+      }
+      bool in_water = reflected == below;
+      if (in_water == (dir.z > 0.0))
+      {
+         dir = normalize(vec3(dir.xy, in_water ? -0.004 : 0.004));  // steep waves: not back through the surface
+      }
+      float t = raymarch(p, dir, 0.05, t_max);
+      vec3 seen = in_water ? vec3(0.0) : lightFromOutside(dir);
+      if (t > 0.0)
+      {
+         vec3 q = p + dir * t;
+         vec3 normal = sceneNormal(q, t + t_water);
+         surface_normal = normal;
+         Surface s = mapSurface(q);
+         s.transmission = 0.0;
+         seen = shadeSurface(q, bumpedNormal(normal, dir), dir, s, hitTolerance(t + t_water));
+      }
+      if (in_water)
+      {
+         float dist = (t > 0.0) ? t : 1.0e6;
+         seen = seen * exp(-waterLoss() * dist) + waterGlow(p, dir, dist);
+      }
+      color += share * seen;
+   }
+   if (!below)
+   {
+#ifdef SCENE_HAS_SKY
+      vec3 half_way = normalize(skyToSun() - rd);
+      float glitter = ggxDistribution(max(dot(n, half_way), 0.0), 0.012) * waterMirror(max(dot(-rd, half_way), 0.01), false) / (4.0 * facing);
+      color += min(skySunlight() * glitter * step(0.0, dot(n, skyToSun())), vec3(20.0));
+#endif
+      float foam = waterFoam(p);
+      if (foam > 0.0)
+      {
+         Surface white = Surface(0.0, vec3(0.88), 0.9, 0.0, vec3(0.0), 0.0, -1.0);
+#ifdef WATER_BREAKS
+         vec3 up = waterFoamNormal(n);
+#else
+         vec3 up = vec3(0.0, 0.0, 1.0);
+#endif
+         color = mix(color, lightModel(p, up, rd, white, true, 0.0), foam);
+      }
+   }
+   return color;
+}
+#endif
 
 vec3 toDisplay(vec3 linear)
 {

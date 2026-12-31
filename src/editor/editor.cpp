@@ -12,10 +12,12 @@
 #include <algorithm>
 
 #include "core/filepaths.h"
+#include "core/nodeedit.h"
 #include "core/scenejson.h"
 #include "editor/browserfiles.h"
 #include "editor/defaultscene.h"
 #include "editor/filedialog.h"
+#include "editor/modelingtools.h"
 #include "editor/scenecommands.h"
 #include "editor/theme.h"
 #include "editor/timelinepanel.h"
@@ -28,6 +30,7 @@ const char* const nodes_folder = "nodes";
 // boxes of measured objects, so a scene opened again shows without measuring them first
 const char* const measured_boxes_file = "measured_boxes.txt";
 const char* const unsaved_popup = "Unsaved changes";
+const char* const unsaved_creator_popup = "Unsaved changes in the Creator";
 const char* const program_name = "Isoform";
 const char* const untitled_name = "Untitled";
 
@@ -147,6 +150,11 @@ void Editor::generateRetopology()
    _retopology.requestGenerate();
 }
 
+void Editor::useStoredCamera()
+{
+   _viewport.useStoredCamera();
+}
+
 void Editor::playTool(const std::string& tool_id, const std::string& create_type_id, std::vector<ScriptedMouse> steps)
 {
    _context.active_tool = tool_id;
@@ -186,8 +194,8 @@ bool Editor::shouldQuit() const
 
 bool Editor::isBusy() const
 {
-   return _context.animation_playing || _retopology.busy() || _print_dialog.busy() || _stl_dialog.isBusy() ||
-          _viewport.isBuildingShader() || _viewport.isRefining() || !_scene_bounds.isComplete();
+   return _context.animation_playing || (!_maximized && _creator.isBusy()) || _retopology.busy() || _print_dialog.busy() ||
+          _stl_dialog.isBusy() || _viewport.isBuildingShader() || _viewport.isRefining() || !_scene_bounds.isComplete();
 }
 
 void Editor::post(Command command)
@@ -202,6 +210,11 @@ void Editor::select(int id)
 
 void Editor::requestQuit()
 {
+   if (_creator.hasUnsavedChanges())
+   {
+      _ask_about_creator = true;
+      return;
+   }
    runOrAskToSave(PendingAction::Quit);
 }
 
@@ -235,6 +248,8 @@ void Editor::frame()
          _modify_panel.draw(_context);
       }
    }
+   settleGears();
+   showLiveClock();
    // Invalidate edited boxes before the renderer reads them for culling.
    {
       FrameTimer timer(FrameStage::Bounds);
@@ -251,6 +266,7 @@ void Editor::frame()
    if (!_maximized)
    {
       drawExtensionPanels();
+      drawCreator();
       if (_focus_panel)
       {
          ImGui::SetWindowFocus(_focus_panel);
@@ -263,6 +279,7 @@ void Editor::frame()
    _print_dialog.draw(_context, _sampler);
    _shortcuts.draw();
    _log.draw();
+   drawUnsavedCreatorPrompt();
    drawUnsavedChangesPrompt();
    _status_bar.draw(_context, _stl_dialog.progress());
 
@@ -277,8 +294,41 @@ void Editor::frame()
       _context.tool_busy = false;
    }
    _document.validateSelection();
+   settleGears();  // before the edit becomes an undo step
    _document.endFrame(ImGui::IsAnyItemActive() || _viewport.isInteracting() || _context.tool_busy);
    updateTitle();
+}
+
+void Editor::showLiveClock()
+{
+   constexpr double seconds_between_steps = 1.0;  // every step draws the scene again, all day long: easy on the graphics card
+   const double now = ImGui::GetTime();
+   if (!_context.live_clock || (now - _clock_shown_at < seconds_between_steps))
+   {
+      return;
+   }
+   _clock_shown_at = now;
+   const double seconds = geartrain::secondsSinceMidnight();
+   if (geartrain::clockMoved(_document.scene(), seconds))
+   {
+      _document.showWithoutUndo([&](Scene& scene) { geartrain::showTime(scene, _library, seconds); });
+      _context.animated_revision = _document.revision();
+   }
+}
+
+void Editor::settleGears()
+{
+   const int revision = _document.revision();
+   // while the timeline shows a time, only the turns follow it, as in films and in the Shadertoy export
+   if ((revision == _settled_revision) || (revision == _context.animated_revision))
+   {
+      return;
+   }
+   if (geartrain::settle(_document.scene(), _library))
+   {
+      _document.touch();
+   }
+   _settled_revision = _document.revision();
 }
 
 void Editor::drawDockspace()
@@ -365,6 +415,105 @@ void Editor::drawDockspace()
    ImGui::SetCursorPos({strip, 0});
    ImGui::DockSpace(dock_id, {std::max(1.0f, width - 2 * strip), 0}, ImGuiDockNodeFlags_NoWindowMenuButton);
    ImGui::End();
+}
+
+void Editor::drawCreator()
+{
+   auto result = _creator.draw(_context);
+   // the library moves its nodes in memory when one is added, so this waits until the panels that list them are drawn
+   if (result.saved)
+   {
+      addSavedNode(std::move(*result.saved));
+   }
+   if (const NodeType* removed = _library.find(result.removed_id))
+   {
+      // undo may bring back an object that uses it, so it stays known until the program ends, out of every list
+      auto node = *removed;
+      node.hidden = true;
+      _library.add(std::move(node));
+   }
+   const NodeType* used = _library.find(result.used_id);
+   if (used == nullptr)
+   {
+      return;
+   }
+   if (used->kind == NodeKind::Material)
+   {
+      for (const int id : scenecommands::topLevelSelection(_document))
+      {
+         scenecommands::applyMaterial(_document, _library, id, *used, false);
+      }
+   }
+   else
+   {
+      const auto mode = used->cutter ? BooleanMode::Subtract : BooleanMode::Union;
+      modelingtools::createObject(_context, *used, mode, _context.focus_point());
+   }
+   _focus_panel = panel_names::viewport;
+}
+
+void Editor::addSavedNode(NodeType node)
+{
+   const NodeType* known = _library.find(node.id);
+   const auto before = known ? std::optional(*known) : std::nullopt;
+   _library.add(node);
+   if (before)
+   {
+      // objects keep their values by position, and the node's parameters may have moved
+      _document.changeEveryState([&](Scene& scene) { nodeedit::matchParameters(scene, *before, node); });
+   }
+}
+
+void Editor::drawUnsavedCreatorPrompt()
+{
+   if (std::exchange(_ask_about_creator, false))
+   {
+      ImGui::OpenPopup(unsaved_creator_popup);
+   }
+   ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
+   if (!ImGui::BeginPopupModal(unsaved_creator_popup, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+   {
+      return;
+   }
+   ImGui::Text("Save %s in the Creator first?", _creator.name().c_str());
+   const auto problem = _creator.saveProblem();
+   ImGui::TextDisabled("%s", problem.empty() ? "Without saving, its changes are lost." : problem.c_str());
+   ImGui::Spacing();
+   bool go_on = false;
+   ImGui::BeginDisabled(!problem.empty());
+   if (ImGui::Button(ICON_FA_FLOPPY_DISK "  Save"))
+   {
+      ImGui::CloseCurrentPopup();
+      if (auto node = _creator.save(_context))
+      {
+         addSavedNode(std::move(*node));
+         go_on = true;
+      }
+      else
+      {
+         _context.focus_creator = true;  // it says what went wrong
+      }
+   }
+   ImGui::EndDisabled();
+   ImGui::SameLine();
+   if (ImGui::Button("Don't Save"))
+   {
+      ImGui::CloseCurrentPopup();
+      _creator.dropChanges();
+      go_on = true;
+   }
+   ImGui::SameLine();
+   if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape))
+   {
+      ImGui::CloseCurrentPopup();
+      _maximized = false;
+      _context.focus_creator = true;
+   }
+   ImGui::EndPopup();
+   if (go_on)
+   {
+      requestQuit();
+   }
 }
 
 void Editor::drawExtensionPanels()
@@ -456,7 +605,7 @@ void Editor::handleShortcuts()
 {
    const ImGuiIO& io = ImGui::GetIO();
    const bool popup_open = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
-   if (io.WantTextInput || popup_open)
+   if (io.WantTextInput || popup_open || (!_maximized && _creator.isFocused()))
    {
       return;
    }
@@ -617,6 +766,25 @@ void Editor::run(Command command)
       case Command::ToggleGrid:
          _settings.show_grid = !_settings.show_grid;
          break;
+      case Command::ToggleCameraGuides:
+         _settings.show_camera_guides = !_settings.show_camera_guides;
+         break;
+      case Command::ToggleSky:
+      {
+         Sky& sky = _document.scene().picture.sky;
+         sky.enabled = !sky.enabled;
+         _document.touch();
+         _document.select(-1);  // the Modify panel shows the sky's settings while nothing is selected
+         break;
+      }
+      case Command::ToggleWater:
+      {
+         Water& water = _document.scene().picture.water;
+         water.enabled = !water.enabled;
+         _document.touch();
+         _document.select(-1);  // as for the sky
+         break;
+      }
       case Command::ToggleDraftShading:
          _settings.draft_shading = !_settings.draft_shading;
          break;
@@ -640,13 +808,17 @@ void Editor::run(Command command)
          _settings.print_checks = !_settings.print_checks;
          break;
       case Command::ExportShadertoy:
-         _shadertoy_dialog.open(_viewport.camera());
+         _shadertoy_dialog.open(_viewport.camera(), _document.scene());
          break;
       case Command::ExportStl:
          _stl_dialog.open(_context, _sampler);
          break;
       case Command::PrintLayout:
          _print_dialog.open(_context);
+         break;
+      case Command::ShowCreator:
+         _maximized = false;
+         _context.focus_creator = true;
          break;
       case Command::ShowLog:
          _log.show();

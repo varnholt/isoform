@@ -17,11 +17,11 @@
 namespace
 {
 constexpr float toolbar_padding = 5.0f;
-constexpr float group_gap = 14.0f;
+constexpr float group_gap = 8.0f;
 constexpr float button_gap = 3.0f;
-constexpr float snap_field_width = 94.0f;
-constexpr float angle_field_width = 62.0f;
-constexpr float unit_field_width = 64.0f;
+constexpr float snap_field_width = 86.0f;
+constexpr float angle_field_width = 54.0f;
+constexpr float unit_field_width = 58.0f;
 constexpr float min_grid_snap_mm = 0.01f;
 constexpr float max_grid_snap_mm = 1000.0f;
 constexpr float grid_snap_speed = 0.05f;

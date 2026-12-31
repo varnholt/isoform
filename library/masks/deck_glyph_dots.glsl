@@ -1,6 +1,7 @@
 // @node deck_glyph_dots
 // @name Deck Quick Access Dots
 // @category Masks
+// @retired
 // @order 124
 // Three dots on the Quick Access pill. Local frame of the Quick Access pill object.
 float mask(SurfaceInfo info)

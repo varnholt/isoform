@@ -48,6 +48,15 @@ add_test(
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cli_render_keyed_light -P
         ${CMAKE_CURRENT_SOURCE_DIR}/keyed_light_render.cmake)
 
+# Path traces a tiny draft and removes its grain; fails when one of the noise removal's shaders does
+# not compile.
+add_test(
+    NAME cli_render_denoised
+    COMMAND
+        isoform_cli render ${PROJECT_SOURCE_DIR}/examples/glass_demo.isoform --out
+        ${CMAKE_CURRENT_BINARY_DIR}/cli_render_denoised --views front --size 32 --path-trace 8
+        --denoise on)
+
 # Draws the render-cost heat map; fails when the cost view's shader does not compile, as when the
 # GPU clock's #extension line no longer comes first (#228).
 add_test(NAME cli_render_cost
@@ -102,6 +111,15 @@ add_test(
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cli_export_size -P
         ${CMAKE_CURRENT_SOURCE_DIR}/cli_export_size.cmake)
 
+# Drops a part onto a ball and scatters copies over a floor; fails when the part does not touch or
+# the same seed gives another arrangement.
+add_test(
+    NAME cli_place_on_ground
+    COMMAND
+        ${CMAKE_COMMAND} -DCLI=$<TARGET_FILE:isoform_cli>
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cli_place_on_ground -P
+        ${CMAKE_CURRENT_SOURCE_DIR}/cli_place_on_ground.cmake)
+
 # Exports examples for printing at a coarse resolution; fails when a file is not one closed solid
 # without crossing faces and loose bits (#332).
 add_test(
@@ -120,13 +138,13 @@ add_test(
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cli_export_objects -P
         ${CMAKE_CURRENT_SOURCE_DIR}/cli_export_objects.cmake)
 
-# Compares the CPU distance of every example's objects with the GPU's; fails above 1e-3 mm plus float rounding,
-# skipped without a GPU.
+# Compares the CPU distance of every example's objects with the GPU's; fails above 1e-3 mm plus
+# float rounding, skipped without a GPU.
 add_test(
     NAME cli_cpu_sdf_compare
     COMMAND
-        ${CMAKE_COMMAND} -DCLI=$<TARGET_FILE:isoform_cli> -DEXAMPLES=${PROJECT_SOURCE_DIR}/examples -P
-        ${CMAKE_CURRENT_SOURCE_DIR}/cli_cpu_sdf_compare.cmake)
+        ${CMAKE_COMMAND} -DCLI=$<TARGET_FILE:isoform_cli> -DEXAMPLES=${PROJECT_SOURCE_DIR}/examples
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/cli_cpu_sdf_compare.cmake)
 set_tests_properties(cli_cpu_sdf_compare PROPERTIES SKIP_REGULAR_EXPRESSION "no GPU, skipped")
 
 # Exports with the example plugin's PLY format; fails when the plugin does not load or writes

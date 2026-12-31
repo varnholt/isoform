@@ -102,7 +102,9 @@ Scene sceneWithEveryNode(const NodeLibrary& library)
    scene.root().children.front().modifiers.push_back(NodeInstance::fromType(*library.find("twist")));
 
    // every material, mask and bump pattern as a layer on the warped shape, laid out in each space in turn
-   constexpr MaterialSpace spaces[] = {MaterialSpace::Object, MaterialSpace::FollowModifiers, MaterialSpace::World};
+   constexpr MaterialSpace spaces[] = {
+      MaterialSpace::Object, MaterialSpace::FollowModifiers, MaterialSpace::World, MaterialSpace::AlongSurface
+   };
    const auto masks = library.ofKind(NodeKind::Mask);
    const auto patterns = library.ofKind(NodeKind::Pattern);
    const auto materials = library.ofKind(NodeKind::Material);
@@ -168,6 +170,64 @@ TEST_CASE(shaderGeneratorStructureChangesChangeTheCode)
    scene.find(second)->operation = NodeInstance::fromType(*library.find("subtract_smooth"));
    const auto with_smooth_cut = generateSceneCode(scene, library, ParameterBinding::Live);
    CHECK(with_cut.code != with_smooth_cut.code);
+}
+
+TEST_CASE(skyIsOnlyInTheCodeWhileItIsOnAndItsValuesStayLive)
+{
+   const auto library = embeddedLibrary();
+   Scene scene;
+   addShape(scene, library, "sphere", "union");
+   CHECK(!contains(generateSceneCode(scene, library, ParameterBinding::Live).code, "SCENE_HAS_SKY"));
+   scene.picture.sky.enabled = true;
+   scene.picture.sky.brightness = 1.25f;
+   const auto noon = generateSceneCode(scene, library, ParameterBinding::Live);
+   CHECK(contains(noon.code, "SCENE_HAS_SKY") && bracketsBalanced(noon.code));
+   // the shader finds the sky's fifteen values right behind the lights, of which the sun is the only one here
+   const auto first = static_cast<std::size_t>(noon.parameters.at(1)) + 16;
+   CHECK((noon.parameters.size() == first + 15) && (noon.parameters.at(first + 6) == 1.25f));
+   dumpForValidation("sky_live.frag", noon.code + "\n" + embeddedText("shaders/shading.glsl"));
+   const auto baked = generateSceneCode(scene, library, ParameterBinding::Baked);
+   dumpForValidation("sky_baked.frag", baked.code + "\n" + embeddedText("shaders/shading.glsl"));
+   dumpForValidation("sky_shadertoy.glsl", exportShadertoy(scene, library, ShadertoyOptions{}));
+   scene.picture.sky.horizon_clouds = 0.5f;
+   dumpForValidation("sky_horizon_clouds_shadertoy.glsl", exportShadertoy(scene, library, ShadertoyOptions{}));
+   scene.picture.sky.sun_height_degrees = 5.0f;
+   const auto evening = generateSceneCode(scene, library, ParameterBinding::Live);
+   CHECK((evening.code == noon.code) && (evening.parameters != noon.parameters));
+   // low sunlight is dimmer and redder
+   const auto low = sky::sunlight(scene.picture.sky);
+   scene.picture.sky.sun_height_degrees = 60.0f;
+   const auto high = sky::sunlight(scene.picture.sky);
+   CHECK((low.x < high.x) && (low.z / low.x < high.z / high.x));
+}
+
+TEST_CASE(waterIsOnlyInTheCodeWhileItIsOnAndItsValuesStayLive)
+{
+   const auto library = embeddedLibrary();
+   Scene scene;
+   addShape(scene, library, "sphere", "union");
+   const auto dry = generateSceneCode(scene, library, ParameterBinding::Live);
+   CHECK(!contains(dry.code, "SCENE_HAS_WATER"));
+   scene.picture.water.enabled = true;
+   const auto renderer = "\n" + embeddedText("shaders/shading.glsl");
+   const auto low = generateSceneCode(scene, library, ParameterBinding::Live);
+   dumpForValidation("water_live.frag", low.code + renderer);
+   scene.picture.water.level = 7.0f;
+   const auto high = generateSceneCode(scene, library, ParameterBinding::Live);
+   CHECK((high.code == low.code) && (high.parameters != low.parameters));
+   scene.picture.sky.enabled = true;
+   dumpForValidation("water_sky_live.frag", generateSceneCode(scene, library, ParameterBinding::Live).code + renderer);
+   dumpForValidation("water_sky_baked.frag", generateSceneCode(scene, library, ParameterBinding::Baked).code + renderer);
+   dumpForValidation("water_shadertoy.glsl", exportShadertoy(scene, library, ShadertoyOptions{}));
+   scene.picture.water.wave_stretch = 4.0f;
+   scene.picture.water.breaker_height = 30.0f;
+   scene.picture.water.deep_depth = 900.0f;
+   const auto surf = generateSceneCode(scene, library, ParameterBinding::Live);
+   dumpForValidation("surf_live.frag", surf.code + renderer);
+   dumpForValidation("surf_shadertoy.glsl", exportShadertoy(scene, library, ShadertoyOptions{}));
+   scene.picture.water.breaker_distance = 800.0f;
+   const auto nearer = generateSceneCode(scene, library, ParameterBinding::Live);
+   CHECK((nearer.code == surf.code) && (nearer.parameters != surf.parameters));
 }
 
 TEST_CASE(shaderGeneratorConvertsAnglesToRadians)
@@ -311,6 +371,30 @@ TEST_CASE(shaderGeneratorKeepsCodeAcrossSurfaceCoordinates)
    CHECK(!contains(lost.code, ", surface_normal);"));
 }
 
+TEST_CASE(patternsFollowTheCoilOfAGrowingSpiral)
+{
+   // the profile below the spiral has a 2D modifier, and both a layer and a displacement read where the coil runs
+   const auto library = embeddedLibrary();
+   Scene scene;
+   auto& shape = *scene.find(addShape(scene, library, "rectangle", "union"));
+   auto displacement = NodeInstance::fromType(*library.find("pattern_displacement"));
+   displacement.pattern = {NodeInstance::fromType(*library.find("crochet_stitches"))};
+   shape.modifiers = {
+      NodeInstance::fromType(*library.find("offset_2d")), NodeInstance::fromType(*library.find("growing_spiral")), displacement
+   };
+   MaterialLayer layer = basicMaterial(library, glm::vec3(0.5f), 0.5f, 0.0f);
+   layer.space = MaterialSpace::AlongSurface;
+   layer.bump.pattern = NodeInstance::fromType(*library.find("ribs"));
+   shape.material = {layer};
+   const auto shading = embeddedText("shaders/shading.glsl");
+   for (const auto binding : {ParameterBinding::Live, ParameterBinding::Baked})
+   {
+      const auto coil = generateSceneCode(scene, library, binding);
+      CHECK(coil.errors.empty());
+      dumpForValidation((binding == ParameterBinding::Live) ? "spiral_live.frag" : "spiral_baked.frag", coil.code + "\n" + shading);
+   }
+}
+
 TEST_CASE(shaderGeneratorCoversTheWholeLibrary)
 {
    const auto library = embeddedLibrary();
@@ -329,6 +413,42 @@ TEST_CASE(shaderGeneratorCoversTheWholeLibrary)
    const auto shading = embeddedText("shaders/shading.glsl");
    dumpForValidation("viewport_live.frag", live.code + "\n" + shading);
    dumpForValidation("viewport_baked.frag", baked.code + "\n" + shading);
+}
+
+TEST_CASE(shaderGeneratorReadsTheShapeAgainForReliefOnOneSide)
+{
+   const auto library = embeddedLibrary();
+   const auto relief = [&](const char* pattern)
+   {
+      const auto& type = *library.find("pattern_displacement");
+      auto modifier = NodeInstance::fromType(type);
+      modifier.pattern = {NodeInstance::fromType(*library.find(pattern))};
+      modifier.values.at(static_cast<std::size_t>(type.parameterIndex("covers"))).x = 1.0f;
+      return modifier;
+   };
+   // two reliefs with a warp and a rounding below them, on a shape, a drawn profile and a group
+   const std::vector<NodeInstance> stack = {
+      NodeInstance::fromType(*library.find("twist")), relief("ribs"), NodeInstance::fromType(*library.find("shell")), relief("weave")
+   };
+   Scene scene;
+   scene.find(addShape(scene, library, "box", "union"))->modifiers = stack;
+   auto& profile = *scene.find(addShape(scene, library, "circle", "union"));
+   profile.modifiers = {NodeInstance::fromType(*library.find("extrude"))};
+   profile.modifiers.insert(profile.modifiers.end(), stack.begin(), stack.end());
+   auto group = scene.makeGroup("Group", *library.find("union"));
+   group.modifiers = stack;
+   const auto group_id = scene.insert(std::move(group), root_id, 2);
+   scene.insert(scene.makeShape(*library.find("sphere"), *library.find("union")), group_id, 0);
+
+   const auto shading = embeddedText("shaders/shading.glsl");
+   for (const auto binding : {ParameterBinding::Live, ParameterBinding::Baked})
+   {
+      const auto code = generateSceneCode(scene, library, binding);
+      CHECK(code.errors.empty());
+      CHECK(bracketsBalanced(code.code));
+      CHECK(!contains(code.code, "@P@"));
+      dumpForValidation((binding == ParameterBinding::Live) ? "one_sided_live.frag" : "one_sided_baked.frag", code.code + "\n" + shading);
+   }
 }
 
 TEST_CASE(shaderGeneratorGivesRowPatternsHowTheShapeIsBuilt)
@@ -405,4 +525,28 @@ TEST_CASE(shadertoyExportIsCompleteAndSelfContained)
    const auto empty_text = exportShadertoy(empty, library, ShadertoyOptions{});
    CHECK(contains(empty_text, "void mainImage("));
    dumpForValidation("shadertoy_empty.glsl", empty_text);
+}
+
+TEST_CASE(exportedCodeCarriesPicturesOrSaysWhy)
+{
+   // a decal on top of other layers; one that cannot be read must not cover them
+   const auto library = embeddedLibrary();
+   Scene scene;
+   const int id = scene.insert(scene.makeShape(*library.find("sphere"), *library.find("union")), root_id, 0);
+   MaterialLayer decal;
+   decal.look = NodeInstance::fromType(*library.find("basic"));
+   // a black square on white, 2 x 2 pixels
+   const std::string bitmap(
+      "BM\x46\0\0\0\0\0\0\0\x36\0\0\0\x28\0\0\0\2\0\0\0\2\0\0\0\1\0\x18\0\0\0\0\0\x10\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0"
+      "\0\0\0\xff\xff\xff\0\0\xff\xff\xff\xff\xff\xff\0\0",
+      70
+   );
+   decal.image = {std::make_shared<const std::string>(bitmap), "logo.bmp", 3, 5, 0, 0, 0, 1.0f, false};
+   scene.find(id)->material.push_back(decal);
+   const auto readable = generateSceneCode(scene, library, ParameterBinding::Baked);
+   CHECK(readable.errors.empty() && readable.warnings.empty());
+   dumpForValidation("picture_shadertoy.glsl", exportShadertoy(scene, library, {}));
+
+   scene.find(id)->material.back().image.bytes = std::make_shared<const std::string>("no picture");
+   CHECK(generateSceneCode(scene, library, ParameterBinding::Baked).errors.size() == 1);
 }

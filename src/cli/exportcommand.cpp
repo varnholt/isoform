@@ -50,7 +50,7 @@ int runExport(const Arguments& arguments, const NodeLibrary& library)
       return exit_problems;
    }
    // live values: long point lists and texts are more than a shader's constant data holds
-   const GeneratedScene code = generateSceneCode(loaded.scene, library, ParameterBinding::Live, nullptr, GroupLayout::Unrolled);
+   const GeneratedScene code = generateSceneCode(loaded.scene, library, ParameterBinding::Live, nullptr, oneOffLayout(loaded.scene));
    const auto bounds = sampler.findBounds(code, surfaceSearchBox(loaded.scene), error);
    if (!bounds.has_value())
    {

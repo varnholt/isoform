@@ -25,8 +25,10 @@ struct ShapeSample
 struct RecipeSources
 {
    std::function<std::optional<ShapeSample>(int id)> sample_alone;
-   std::function<std::optional<PolygonMesh>(const SceneObject& shape, int segments)> exact_in_world;  //!< 0 segments: as many as the quad size asks for
-   std::function<std::optional<ShapeSample>(int id)> sample_once;  //!< the shape sampled alone with its own copies (arrays, mirror) switched off
+   std::function<std::optional<PolygonMesh>(const SceneObject& shape, int segments)>
+      exact_in_world;  //!< 0 segments: as many as the quad size asks for
+   std::function<std::optional<ShapeSample>(int id)>
+      sample_once;  //!< the shape sampled alone with its own copies (arrays, mirror) switched off
    /// \brief where the shape's own copy modifiers place whole copies of it, given the world corners of one copy: world
    /// placements, one per copy; nothing when a copy would be clipped or the copies cannot be placed.
    std::function<std::optional<std::vector<glm::mat4>>(const SceneObject& shape, const std::vector<glm::vec3>& positions)> copies;

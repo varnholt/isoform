@@ -1,5 +1,7 @@
 #include "core/scenecodebuilder.h"
+#include "core/scenecodelists.h"
 
+#include "core/bakedpicture.h"
 #include "core/embeddedfiles.h"
 #include "core/metricsizes.h"
 #include "core/stackrules.h"
@@ -16,9 +18,11 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <iterator>
 #include <optional>
 #include <regex>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -37,6 +41,7 @@ constexpr auto standard_category = "Standard Primitives";  // the shapes every v
 // with COST_VIEW defined, map() counts its evaluations per pixel for the viewport's cost view
 constexpr auto cost_count = "#ifdef COST_VIEW\n   cost_calls[cost_stage]++;\n#endif\n";
 constexpr auto lift_entry = "lift";
+constexpr auto coordinates_entry = "coordinates";
 // names the code gives a scene's sculpt volumes, their paint and its image layers (see volumeSampler and the image layers)
 constexpr std::array<const char*, 3> per_scene_names{"volume_", "colors_", "layer_image_"};
 
@@ -71,9 +76,24 @@ EntryNames entryNamesFor(NodeKind kind)
          return {"prim", {"sdf", "lamp", "lampArea", "coordinates"}};
       case NodeKind::Modifier:
          // the lift is renamed per object, since each one calls its own profile
-         return {"mod", {"warp", "adjust", "warp2d", "adjust2d", "near", "coordinates"}};
+         return {
+            "mod",
+            {"warp",
+             "adjust",
+             "carve",
+             "cutShare",
+             "warp2d",
+             "adjust2d",
+             "near",
+             "reliefShift",
+             "reliefJoin",
+             "coordinates",
+             "copyCount",
+             "copyPlace",
+             "copiesBeyond"}
+         };
       case NodeKind::Operation:
-         return {"op", {"combine", "weight"}};
+         return {"op", {"surround", "combine", "weight"}};
       case NodeKind::Profile:
          return {"prof", {"sdf2d"}};
       case NodeKind::Material:
@@ -161,7 +181,9 @@ std::optional<std::pair<std::size_t, std::size_t>> functionSpan(const std::strin
 std::string renameDefinition(const std::string& code, const char* entry, const std::string& new_name, const std::string& parameter_list)
 {
    // a return type in front tells a definition from a call
-   const std::regex definition("\\b(float|vec2|vec3|Look|bool|SurfaceCoordinates)(\\s+)" + std::string(entry) + "\\s*\\(([^)]*)\\)");
+   const std::regex definition(
+      "\\b(float|int|vec2|vec3|Look|bool|SurfaceCoordinates|CopyPlace)(\\s+)" + std::string(entry) + "\\s*\\(([^)]*)\\)"
+   );
    std::string renamed;
    auto rest = code.cbegin();
    for (std::sregex_iterator it(code.cbegin(), code.cend(), definition), end; it != end; ++it)
@@ -185,7 +207,17 @@ std::string parameterList(const NodeType& type)
    {
       declarations.push_back(std::string(glslTypeName(spec.type)) + " " + spec.name);
    }
+   if (type.has_copies)
+   {
+      declarations.push_back("int ground");
+   }
    return joined(declarations);
+}
+
+// the statement that records the shape for its look, with @P@ for the point it was evaluated at
+std::string trackShapeStatement(const std::string& distance)
+{
+   return "   if (surface_tracking) trackShape(id, look, look_base, @P@, " + distance + ");\n";
 }
 }  // namespace
 
@@ -320,7 +352,9 @@ bool SceneCodeBuilder::readsSurfaceCoordinates(const SceneObject& object, bool w
    const auto layer_reads = [&](const MaterialLayer& layer)
    {
       const bool decal = layer.image.bytes && (layer.image.projection == image_projection_surface);
-      return layer.look.enabled && (decal || reads(layer.look) || reads(layer.mask) || (!layer.bump.empty() && reads(layer.bump.pattern)));
+      const bool along_surface = layer.space == MaterialSpace::AlongSurface;
+      return layer.look.enabled &&
+             (decal || along_surface || reads(layer.look) || reads(layer.mask) || (!layer.bump.empty() && reads(layer.bump.pattern)));
    };
    const auto modifier_reads = [&](const NodeInstance& modifier)
    { return std::any_of(modifier.pattern.begin(), modifier.pattern.end(), reads); };
@@ -338,6 +372,7 @@ bool SceneCodeBuilder::sceneReadsSurfaceCoordinates(const SceneObject& object) c
 
 GeneratedScene SceneCodeBuilder::build(const Scene& scene)
 {
+   _scene = &scene;
    const auto& root = scene.root();
    // The surface checker reads every shape's coordinates. Kept functions that pass them need SurfaceInfo to carry them
    // still, so removing the last part that reads them needs no new program.
@@ -348,6 +383,7 @@ GeneratedScene SceneCodeBuilder::build(const Scene& scene)
       // where the root group and the lights start in P[], so neither is written into the code
       _parameters.insert(_parameters.end(), {0.0f, 0.0f});
    }
+   _has_heaps = holdsHeap(root);
    auto root_call = emitObject(root, CullContext{});
    if (_standard_shapes)
    {
@@ -375,10 +411,22 @@ GeneratedScene SceneCodeBuilder::build(const Scene& scene)
          " lights"
       );
    }
+   if (scene.picture.sky.enabled)
+   {
+      lights.insert(lights.begin(), sunLight(scene.picture.sky));  // first, so it always casts shadows
+   }
    limitShadowLights(lights);
    // before the animation code is put together: moving lights and lamps add tracks to it
    const auto lamp_code = lampCode(root);
-   const auto light_code = lightCode(lights);
+   auto light_code = lightCode(lights);
+   if (scene.picture.sky.enabled)
+   {
+      light_code += skyCode(scene.picture.sky);  // its values go right behind those of the lights
+   }
+   if (scene.picture.water.enabled)
+   {
+      light_code += waterCode(scene.picture.water);  // and these behind the sky's
+   }
    std::string code;
    if (_binding == ParameterBinding::Live)
    {
@@ -395,15 +443,7 @@ GeneratedScene SceneCodeBuilder::build(const Scene& scene)
    code += embeddedText("shaders/sdf.glsl") + "\n";
    if (!_images.empty() || _images_left_out)
    {
-      code += embeddedText("shaders/image_mapping.glsl") + "\n";
-      for (size_t i = 0; i < _images.size(); ++i)
-      {
-         code += "layout(binding = " + std::to_string(i + 2) + ") uniform sampler2D layer_image_" + std::to_string(i) + ";\n";
-      }
-      if (_uses_decals)
-      {
-         code += embeddedText("shaders/image_decal.glsl") + "\n";
-      }
+      code += imageCode();
    }
    code += preludeCode();
    code += pointListCode();
@@ -429,7 +469,8 @@ GeneratedScene SceneCodeBuilder::build(const Scene& scene)
       code += operationCode(kinds) + groupCode(kinds);
    }
    // skipped members measure their distance from the world point, which nested objects only see in local space
-   const std::string remember_point = ((_bounds != nullptr) || (_binding == ParameterBinding::Live)) ? "   world_point = p;\n" : "";
+   const std::string remember_point =
+      ((_bounds != nullptr) || (_binding == ParameterBinding::Live) || _has_heaps) ? "   world_point = p;\n" : "";
    code += "float map(vec3 p)\n{\n" + std::string(costLive() ? cost_count : "") + remember_point + "   return " +
            (root_included ? root_call->at("p") : std::string(empty_distance)) + ";\n}\n\n";
    code += root_included ? surfaceCode(root_call->at("p"), remember_point, kinds)
@@ -453,6 +494,10 @@ GeneratedScene SceneCodeBuilder::build(const Scene& scene)
    result.parameters = std::move(_parameters);
    result.images = std::move(_images);
    result.errors = std::move(_errors);
+   if (_baked_texts.size() > safe_baked_texts)
+   {
+      _warnings.push_back("the texts are very long: the exported picture may stay blank on some graphics cards; shorten them or use fewer");
+   }
    result.warnings = std::move(_warnings);
    result.volume_object_ids = std::move(_volume_ids);
    result.volumes = std::move(_volumes);
@@ -475,6 +520,42 @@ bool SceneCodeBuilder::costLive() const
    return _binding == ParameterBinding::Live;
 }
 
+std::string SceneCodeBuilder::imageCode()
+{
+   std::string code = embeddedText("shaders/image_mapping.glsl") + "\n";
+   if (_uses_decals)
+   {
+      code += embeddedText("shaders/image_decal.glsl") + "\n";
+   }
+   if (_binding == ParameterBinding::Live)
+   {
+      std::string samplers;
+      for (std::size_t i = 0; i < _images.size(); ++i)
+      {
+         samplers += "layout(binding = " + std::to_string(i + 2) + ") uniform sampler2D layer_image_" + std::to_string(i) + ";\n";
+      }
+      return code + samplers;
+   }
+   std::vector<std::string> files;
+   std::ranges::transform(_images, std::back_inserter(files), [](const auto& bytes) { return *bytes; });
+   const auto pictures = bakedpicture::write(files, _image_names);
+   _errors.insert(_errors.end(), pictures.left_out.begin(), pictures.left_out.end());
+   _warnings.insert(_warnings.end(), pictures.notes.begin(), pictures.notes.end());
+   // the same code reads the pictures in the shader: a number stands for the sampler
+   constexpr std::array<std::pair<const char*, const char*>, 3> readers{
+      {{"sampler2D img", "int img"}, {"textureSize(img, 0)", "pictureSize(img)"}, {"textureLod(img, uv, 0.0)", "pictureTexel(img, uv)"}}
+   };
+   for (const auto& [sampled, baked] : readers)
+   {
+      const std::string_view from(sampled);
+      for (auto at = code.find(from); at != std::string::npos; at = code.find(from, at))
+      {
+         code.replace(at, from.size(), baked);
+      }
+   }
+   return pictures.text + code;
+}
+
 std::string SceneCodeBuilder::preludeCode() const
 {
    // the cost view's counters (COST_VIEW, see ViewportSettings::cost_stage)
@@ -489,9 +570,27 @@ std::string SceneCodeBuilder::preludeCode() const
    // viewport program of a big scene several times larger and slower to build.
    // A shape's record: its object id, its look function and where that reads its values, its weight, the point its look
    // sees and its own distance (material layers use it).
-   code += embeddedText("shaders/surfacetracking.glsl");
+   auto tracking = embeddedText("shaders/surfacetracking.glsl");
+   if (usesCopies())
+   {
+      // each record also remembers the tint of the copy it was seen on
+      tracking = std::regex_replace(
+         tracking,
+         std::regex("(float surface_slot_part\\[SURFACE_SLOTS\\];\n)"),
+         "$1vec2 surface_slot_tint[SURFACE_SLOTS];\nvec2 copy_tint = vec2(0.0);  // of the copy evaluated now\n"
+      );
+      tracking = std::regex_replace(
+         tracking, std::regex("(   surface_slot_part\\[i\\] = surface_part;\n)"), "$1   surface_slot_tint[i] = copy_tint;\n"
+      );
+      tracking = std::regex_replace(
+         tracking,
+         std::regex("(         surface_slot_part\\[n\\] = surface_slot_part\\[i\\];\n)"),
+         "$1         surface_slot_tint[n] = surface_slot_tint[i];\n"
+      );
+   }
+   code += tracking;
 
-   if ((_bounds != nullptr) || (_binding == ParameterBinding::Live))
+   if ((_bounds != nullptr) || (_binding == ParameterBinding::Live) || _has_heaps)
    {
       code +=
          "vec3 world_point;\n\n"
@@ -518,11 +617,34 @@ std::string SceneCodeBuilder::preludeCode() const
    return code;
 }
 
+bool SceneCodeBuilder::movesSurfaceFar(
+   const SceneObject& object,
+   const std::vector<NodeCall>& calls,
+   const std::vector<NodeCall>& parent_calls
+) const
+{
+   const bool is_group = object.kind == SceneObject::Kind::Group;
+   if (!is_group && (object.material.size() < 2))
+   {
+      return false;
+   }
+   const auto moves_far = [](const NodeCall& call) { return call.type->carves || call.type->reads_pattern; };
+   const auto is_worn = [&](const MaterialLayer& layer)
+   {
+      const NodeType* mask = layer.look.enabled ? _library.find(layer.mask.type_id) : nullptr;
+      return (mask != nullptr) && mask->uses_wear_helpers;
+   };
+   const auto adjusts = [](const NodeCall& call) { return call.type->has_adjust; };
+   return std::ranges::any_of(calls, moves_far) || std::ranges::any_of(parent_calls, moves_far) ||
+          (!is_group && std::ranges::any_of(calls, adjusts) && std::ranges::any_of(object.material, is_worn));
+}
+
 std::string SceneCodeBuilder::libraryCode() const
 {
    std::string code;
    static const std::regex metric_helper(R"(\bmetric[A-Z]\w*\()");
    static const std::regex machine_helper(R"(\bmachine[A-Z]\w*\()");
+   static const std::regex rock_helper(R"(\brock[A-Z]\w*\()");
    const auto uses = [this](const std::regex& helper)
    { return std::ranges::any_of(_used_types, [&](const auto& used) { return std::regex_search(used.second->code, helper); }); };
    const bool machine = uses(machine_helper);
@@ -533,6 +655,18 @@ std::string SceneCodeBuilder::libraryCode() const
    if (machine)
    {
       code += embeddedText("shaders/machineparts.glsl") + "\n";
+   }
+   if (uses(rock_helper))
+   {
+      code += embeddedText("shaders/rock.glsl") + "\n";
+   }
+   if (std::ranges::any_of(_used_types, [](const auto& used) { return used.second->uses_wear_helpers; }))
+   {
+      code += embeddedText("shaders/wear.glsl") + "\n";
+   }
+   if (std::ranges::any_of(_used_types, [](const auto& used) { return used.second->has_surround; }))
+   {
+      code += embeddedText("shaders/heapedground.glsl") + "\n";
    }
    for (const auto& [id, type] : _used_types)
    {
@@ -569,13 +703,17 @@ std::string SceneCodeBuilder::renamedCode(const NodeType& type) const
    }
    if (type.has_lift)
    {
-      // the lift is written per object with its profile call filled in; see liftFunction
-      if (const auto span = functionSpan(code, "float", lift_entry))
+      // entries that call the profile are written per object with that call filled in; see profileEntryFunction
+      for (const auto& [result, entry] : {std::pair("float", lift_entry), std::pair("SurfaceCoordinates", coordinates_entry)})
       {
-         code.erase(span->first, span->second - span->first);
+         if (const auto span = functionSpan(code, result, entry))
+         {
+            code.erase(span->first, span->second - span->first);
+         }
       }
    }
-   if ((type.kind == NodeKind::Modifier) && type.has_coordinates && !type.has_warp && !type.has_adjust && !_uses_coordinates)
+   if ((type.kind == NodeKind::Modifier) && type.has_coordinates && !type.has_warp && !type.has_adjust && !type.has_lift &&
+       !_uses_coordinates)
    {
       // a Surface Map in a scene that reads no coordinates changes nothing, and its code needs their helpers
       return {};
@@ -599,17 +737,23 @@ std::string SceneCodeBuilder::renamedCode(const NodeType& type) const
    return code;
 }
 
-std::string SceneCodeBuilder::liftFunction(const NodeType& type, const std::string& name, const std::string& profile_name) const
+std::string SceneCodeBuilder::profileEntryFunction(
+   const NodeType& type,
+   const char* result,
+   const char* entry,
+   const std::string& name,
+   const std::string& profile_name
+) const
 {
-   const auto span = functionSpan(type.code, "float", lift_entry);
+   const auto span = functionSpan(type.code, result, entry);
    if (!span)
    {
       return {};
    }
-   // the lift passes on b, where the object's values start (see slotIndex), to its profile
+   // the entry passes on b, where the values its profile reads start (see slotIndex)
    const auto parameters = parameterList(type);
    const auto code = renameDefinition(
-      type.code.substr(span->first, span->second - span->first), lift_entry, name, parameters.empty() ? "int b" : parameters + ", int b"
+      type.code.substr(span->first, span->second - span->first), entry, name, parameters.empty() ? "int b" : parameters + ", int b"
    );
    return std::regex_replace(code, std::regex(std::string("\\b") + profile_function + "\\s*\\("), profile_name + "(b, ") + "\n\n";
 }
@@ -770,13 +914,7 @@ NodeCall SceneCodeBuilder::makeCall(
       }
       if (spec.type == ParameterType::Text)
       {
-         // spacing and alignment shape the layout on the CPU, so the shader only reads the finished pieces
-         const auto valueOf = [&](const char* name)
-         {
-            const auto index = type.parameterIndex(name);
-            return ((index >= 0) && (static_cast<std::size_t>(index) < instance.values.size())) ? instance.values[index].x : 0.0f;
-         };
-         call.arguments += ", " + textList(instance.text, valueOf("spacing"), static_cast<int>(std::lround(valueOf("align"))));
+         call.arguments += ", " + textList(textPieces(type, instance));
          continue;
       }
       if (spec.type == ParameterType::Balls)
@@ -791,6 +929,10 @@ NodeCall SceneCodeBuilder::makeCall(
       }
       const auto value = (i < instance.values.size()) ? instance.values[i] : spec.default_value;
       call.arguments += ", " + parameterValue(spec, value);
+   }
+   if (type.has_copies)
+   {
+      call.arguments += ", " + groundList(instance.ground);
    }
    return call;
 }
@@ -938,23 +1080,132 @@ SceneCodeBuilder::parentWarps(const SceneObject& object, const std::vector<NodeC
    return levels;
 }
 
+bool SceneCodeBuilder::usesCopies() const
+{
+   return std::ranges::any_of(_used_types, [](const auto& used) { return used.second->has_copies; });
+}
+
+std::string SceneCodeBuilder::copiesLoop(
+   const std::vector<NodeCall>& calls,
+   std::size_t at,
+   const std::string& evaluation,
+   const std::vector<GroupMember>& members,
+   bool distance_only
+) const
+{
+   const std::string point = "@P@";
+   const auto& copies = calls[at];
+   const std::vector<NodeCall> below(calls.begin(), calls.begin() + static_cast<std::ptrdiff_t>(at));
+   std::string body;
+   const auto levels = warpChain(below, "warp", "vec3", "place.point", body, "q");
+   const auto is_shape = !evaluation.empty();
+   const auto original = is_shape ? ("   c = " + evaluation + ";\n") : pickedMember(members, "@P@");
+   const auto tracking = (is_shape && !distance_only) ? trackShapeStatement("c") : std::string();
+   const auto unmoved = "   float d = 0.0;\n   {\n   float c = 0.0;\n" + original + "   d = c;\n   }\n";
+   body += "   float c = 0.0;\n" + withPoint(original + tracking, levels[0]) + adjustChain(below, "adjust", levels, "c", unmoved);
+   // a heap that lies on the copies needs what the nearest one found, not the last one looked at
+   const std::string start_shortening = _has_heaps ? "   float shortening = 1.0;\n" : "";
+   const std::string reset_shortening = _has_heaps ? "   distance_shortening = 1.0;\n" : "";
+   const std::string keep_shortening = _has_heaps ? "      shortening = distance_shortening;\n" : "";
+   const std::string end_shortening = _has_heaps ? "   distance_shortening = shortening;\n" : "";
+   return "   float d = " + entryFunctionName(*copies.type, "copiesBeyond") + "(" + point + copies.arguments +
+          ");\n"
+          "   int first = surface_slot_count;\n"
+          "   float nearest_id = -1.0;\n"
+          "   vec2 tint = copy_tint;\n" +
+          start_shortening + "   int copies = " + entryFunctionName(*copies.type, "copyCount") + "(" + point + copies.arguments +
+          ");\n"
+          "   for (int k = 0; k < copies; k++)\n"
+          "   {\n"
+          "   CopyPlace place = " +
+          entryFunctionName(*copies.type, "copyPlace") + "(" + point + ", k, d" + copies.arguments +
+          ");\n"
+          "   if (place.size <= 0.0)\n"
+          "   {\n"
+          "      continue;\n"
+          "   }\n"
+          "   copy_tint = tint + place.tint;\n"
+          "   int start = surface_slot_count;\n" +
+          reset_shortening + body +
+          "   c *= place.size;\n"
+          "   if (surface_tracking)\n"
+          "   {\n"
+          "      trackMember(first, start, d, c, (c < d) ? 1.0 : 0.0, nearest_id);\n"
+          "   }\n"
+          "   if (c < d)\n"
+          "   {\n"
+          "      d = c;\n"
+          "      nearest_id = surface_id;\n" +
+          keep_shortening +
+          "   }\n"
+          "   }\n"
+          "   copy_tint = tint;\n" +
+          end_shortening + "   surface_id = nearest_id;\n";
+}
+
 std::string SceneCodeBuilder::adjustChain(
    const std::vector<NodeCall>& calls,
    const char* adjust,
    const std::vector<std::string>& levels,
-   const std::string& target
+   const std::string& target,
+   const std::string& unmoved
 ) const
 {
    std::string statements;
-   for (auto i = 0u; i < calls.size(); ++i)
+   const auto carves = [&](std::size_t i) { return (std::string(adjust) == "adjust") && (i < calls.size()) && calls[i].type->carves; };
+   const auto limits = [&](std::size_t i) { return (std::string(adjust) == "adjust") && (i < calls.size()) && calls[i].type->limits_cuts; };
+   for (std::size_t i = 0; i < calls.size(); ++i)
    {
+      if (carves(i) || limits(i))
+      {
+         // Neighbouring cuts work on the distance as it is, so each one goes as deep as it says. It is made safe once,
+         // after the last of them; as nothing is added, the distance before the cuts stays a safe step.
+         statements += "   {\n      float uncut = " + target + ";\n      float steepness = 1.0;\n";
+         auto limited = false;
+         for (; carves(i) || limits(i); ++i)
+         {
+            if (limits(i))
+            {
+               const auto share =
+                  entryFunctionName(*calls[i].type, "cutShare") + "(" + levels[i + 1] + ", share_steepness" + calls[i].arguments + ")";
+               const auto joins_previous = limited && limits(i - 1);
+               statements += limited ? "" : "      float share;\n      float share_steepness;\n";
+               statements += joins_previous ? "" : "      share = 1.0;\n      share_steepness = 0.0;\n";
+               statements += "      share *= " + share + ";\n";
+               limited = true;
+               continue;
+            }
+            const auto carve = [&](const std::string& steepness)
+            {
+               return target + " = " + entryFunctionName(*calls[i].type, "carve") + "(" + target + ", " + levels[i + 1] + ", " + steepness +
+                      calls[i].arguments + ");\n";
+            };
+            if (!limited)
+            {
+               statements += "      " + carve("steepness");
+               continue;
+            }
+            // the cut fades out with its share, and that fading is a slope of its own
+            statements +=
+               "      if (share > 0.0)\n      {\n         float before = " + target + ";\n         float cut_steepness = steepness;\n";
+            statements += "         " + carve("cut_steepness");
+            statements += "         float cut = " + target + " - before;\n         " + target + " = before + share * cut;\n";
+            statements += "         steepness = mix(steepness, cut_steepness, share) + abs(cut) * share_steepness;\n      }\n";
+         }
+         --i;
+         statements += "      " + target + " = max(uncut, " + target + " / steepness);\n   }\n";
+         continue;
+      }
       const auto adjusts = (std::string(adjust) == "adjust") ? calls[i].type->has_adjust : calls[i].type->has_adjust2d;
       if (adjusts && calls[i].type->reads_pattern)
       {
          // the pattern costs most, so it is only read where it can still move the surface
          const auto pattern = withPoint(calls[i].pattern, levels[i + 1]);
+         const auto one_sided = calls[i].type->moves_one_side && !unmoved.empty();
          statements += "   {\n      float height = 0.0;\n      if (" + entryFunctionName(*calls[i].type, "near") + "(" + target +
-                       calls[i].arguments + "))\n      {\n         height = clamp(" + pattern + ", 0.0, 1.0);\n      }\n      " + target +
+                       calls[i].arguments + "))\n      {\n" + (one_sided ? "         relief_facing = vec3(0.0);\n" : "") +
+                       "         height = clamp(" + pattern + ", 0.0, 1.0);\n" +
+                       (one_sided ? oneSidedRelief(calls, i, levels[i + 1], target, unmoved) : std::string()) + "      }\n      " + target +
                        " = " + entryFunctionName(*calls[i].type, adjust) + "(" + target + ", " + levels[i + 1] + ", height" +
                        calls[i].arguments + ");\n   }\n";
       }
@@ -967,13 +1218,31 @@ std::string SceneCodeBuilder::adjustChain(
    return statements;
 }
 
-std::string SceneCodeBuilder::emitProfile(
-   const SceneObject& object,
-   const NodeType& profile,
-   const std::vector<NodeCall>& calls_2d,
-   const NodeCall& lift,
-   const std::string& point
-)
+std::string SceneCodeBuilder::oneSidedRelief(
+   const std::vector<NodeCall>& calls,
+   std::size_t index,
+   const std::string& point,
+   const std::string& target,
+   const std::string& unmoved
+) const
+{
+   const auto& call = calls[index];
+   const std::vector<NodeCall> below(calls.begin(), calls.begin() + static_cast<std::ptrdiff_t>(index));
+   // the names hide those of the surrounding code; every modifier has its own prefix, so no point is set from itself
+   const auto prefix = "m" + std::to_string(index) + "_";
+   std::string again;
+   const auto levels = warpChain(below, "warp", "vec3", point + " + shift", again, prefix);
+   again += withPoint(unmoved, levels[0]) + adjustChain(below, "adjust", levels, "d", unmoved);
+   // the second reading must not count as another shape at this point
+   return "         vec3 shift = " + entryFunctionName(*call.type, "reliefShift") + "(height, relief_facing" + call.arguments +
+          ");\n         if (shift != vec3(0.0))\n         {\n            float moved;\n            bool tracking = surface_tracking;\n"
+          "            surface_tracking = false;\n            {\n" +
+          again + "            moved = d;\n            }\n            surface_tracking = tracking;\n            " + target + " = " +
+          entryFunctionName(*call.type, "reliefJoin") + "(" + target + ", moved" + call.arguments +
+          ");\n            height = 0.0;\n         }\n";
+}
+
+std::string SceneCodeBuilder::emitProfile(const SceneObject& object, const NodeType& profile, const std::vector<NodeCall>& calls_2d)
 {
    const auto profile_call = makeCall(profile, object.shape, object.id, "shape");
    std::string body;
@@ -984,9 +1253,44 @@ std::string SceneCodeBuilder::emitProfile(
    _definitions[Template::Profile].try_emplace(
       profile_name, "float " + profile_name + "(int b, vec2 p)\n{\n" + body + "   return d;\n}\n\n"
    );
-   const auto lift_name = templateName("lift_", lift.type->id + " " + profile_name);
-   _definitions[Template::Lift].try_emplace(lift_name, liftFunction(*lift.type, lift_name, profile_name));
-   return lift_name + "(" + point + lift.arguments + ", b)";
+   return profile_name;
+}
+
+std::string SceneCodeBuilder::emitProfileEntry(const NodeType& lift, const char* result, const char* entry, const std::string& profile_name)
+{
+   const auto name = templateName((std::string(entry) + "_").c_str(), lift.id + " " + profile_name);
+   _definitions[Template::Lift].try_emplace(name, profileEntryFunction(lift, result, entry, name, profile_name));
+   return name;
+}
+
+std::string SceneCodeBuilder::liftCoordinatesCode(const SceneObject& object, const NodeType& profile)
+{
+   const auto lift_index = liftIndex(object, _library);
+   const auto* lift = (lift_index >= 0) ? _library.find(object.modifiers[static_cast<std::size_t>(lift_index)].type_id) : nullptr;
+   if ((lift == nullptr) || !lift->has_coordinates)
+   {
+      return no_surface_coordinates;
+   }
+   // the profile's values are written once more, for the look that calls this
+   const auto values_start = slotIndex(_parameters.size());
+   const auto outer_base = std::exchange(_template_base, _parameters.size());
+   std::vector<NodeCall> calls_2d;
+   const auto target = [](int index) { return "modifier." + std::to_string(index); };
+   for (auto i = 0; i < lift_index; ++i)
+   {
+      const auto& modifier = object.modifiers[static_cast<std::size_t>(i)];
+      const auto* type = modifier.enabled ? _library.find(modifier.type_id) : nullptr;
+      if (type != nullptr)
+      {
+         calls_2d.push_back(makeCall(*type, modifier, object.id, target(i)));
+      }
+   }
+   const auto profile_name = emitProfile(object, profile, calls_2d);
+   _template_base = outer_base;
+   const auto name = emitProfileEntry(*lift, "SurfaceCoordinates", coordinates_entry, profile_name);
+   const auto& modifier = object.modifiers[static_cast<std::size_t>(lift_index)];
+   return name + "(@P@, " + no_surface_coordinates + makeCall(*lift, modifier, object.id, target(lift_index)).arguments + ", " +
+          values_start + ")";
 }
 
 std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object, const CullContext& parent_context, bool distance_only)
@@ -1024,7 +1328,8 @@ std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object
          return std::nullopt;
       }
       // a modifier that only lays out surface coordinates (Surface Map) leaves the distance alone; looks call it
-      const auto changes_distance = type->has_warp || type->has_adjust || type->has_warp2d || type->has_adjust2d || type->has_lift;
+      const auto changes_distance =
+         type->has_warp || type->has_copies || type->has_adjust || type->has_warp2d || type->has_adjust2d || type->has_lift;
       if (changes_distance)
       {
          modifiers.emplace_back(type, &modifier);
@@ -1072,7 +1377,10 @@ std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object
       _world_to_parent_code = world_to_object_code.empty() ? std::string() : ("(" + world_to_object_code + ")");
       _deepest_group = std::max(_deepest_group, _depth);
       ++_depth;
+      const auto below_copies = _below_copies;
+      _below_copies = below_copies || std::ranges::any_of(modifiers, [](const auto& modifier) { return modifier.first->has_copies; });
       members = emitMembers(object, memberContext(object, modifiers, parent_context));
+      _below_copies = below_copies;
       --_depth;
       _world_to_parent = world_to_parent;
       _world_to_parent_code = world_to_parent_code;
@@ -1136,44 +1444,82 @@ std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object
 
    std::string points;
    const auto parent_levels = parentWarps(object, parent_calls, points);
-   const auto levels = warpChain(calls, "warp", "vec3", localPoint(object), points);
+   // a modifier with copies evaluates everything below it once per copy; the modifiers above it see all copies as one
+   const auto repeats = std::ranges::find_if(calls, [](const NodeCall& call) { return call.type->has_copies; });
+   const auto copies_at = static_cast<std::size_t>(repeats - calls.begin());
+   const auto has_copies = (repeats != calls.end());
+   const std::vector<NodeCall> outer(has_copies ? repeats + 1 : calls.begin(), calls.end());
+   const auto levels = warpChain(outer, "warp", "vec3", localPoint(object), points);
 
-   std::string body;
+   std::string evaluation;  // the shape's distance without modifiers, with @P@ for the point
    if (is_shape)
    {
-      std::string evaluation;
       if (is_volume)
       {
          const VoxelVolume& volume = *object.volume;
-         evaluation = "sampledVolume(" + volume_name + ", " + levels[0] + ", " + vector3(volume.origin) + ", " +
-                      vector3(glm::vec3(volume.size)) + ", " + number(volume.cell_size) + ")";
+         evaluation = "sampledVolume(" + volume_name + ", @P@, " + vector3(volume.origin) + ", " + vector3(glm::vec3(volume.size)) + ", " +
+                      number(volume.cell_size) + ")";
       }
       else if (is_profile)
       {
-         evaluation = emitProfile(object, *shape_type, calls_2d, *lift, levels[0]);
+         const auto profile_name = emitProfile(object, *shape_type, calls_2d);
+         evaluation = emitProfileEntry(*lift->type, "float", lift_entry, profile_name) + "(@P@" + lift->arguments + ", b)";
       }
       else
       {
-         evaluation = entryFunctionName(*shape_type, "sdf") + "(" + levels[0] +
-                      makeCall(*shape_type, object.shape, object.id, "shape").arguments + ")";
+         evaluation =
+            entryFunctionName(*shape_type, "sdf") + "(@P@" + makeCall(*shape_type, object.shape, object.id, "shape").arguments + ")";
       }
-      body = (costLive() ? costPartStart("id") : std::string()) + "   float d = " + evaluation + ";\n";
-      if (!distance_only)
-      {
-         body += "   if (surface_tracking) trackShape(id, look, look_base, " + levels[0] + ", d);\n";
-      }
+   }
+   // the statements that put the distance below the modifiers into d; reading it again never counts as another shape
+   std::string unmoved;
+   std::string tracking;
+   if (has_copies)
+   {
+      unmoved = copiesLoop(calls, copies_at, is_shape ? evaluation : std::string(), members, distance_only);
+   }
+   else if (is_shape)
+   {
+      unmoved = "   float d = " + evaluation + ";\n";
+      tracking = distance_only ? std::string() : trackShapeStatement("d");
    }
    else
    {
-      body = _tables ? groupLoop(levels[0]) : groupBody(members, levels[0]);
+      const auto up = _has_heaps ? heapUp(world_to_object, world_to_object_code) : std::string();
+      const auto unit = _has_heaps ? scaleFactor(object).value_or("1.0") : std::string();
+      const bool collects_heaps = _collecting_groups.contains(object.id);
+      if (_tables && _has_heaps)
+      {
+         const auto raises_ground = [](const GroupMember& member)
+         { return (member.operation.type != nullptr) && member.operation.type->has_surround; };
+         unmoved = heapedGroupLoop("@P@", up, unit, collects_heaps || std::ranges::any_of(members, raises_ground));
+      }
+      else
+      {
+         unmoved = _tables ? groupLoop("@P@") : groupBody(members, "@P@", up);
+      }
+      if (collects_heaps && !_tables)
+      {
+         _objects_code += heapsFunction(name, members, points, levels[0], up, unit);
+      }
+   }
+   auto body = withPoint(unmoved + tracking, levels[0]);
+   if (is_shape && costLive())
+   {
+      body.insert(0, costPartStart("id"));
    }
 
-   body += adjustChain(calls, "adjust", levels, "d");
+   body += adjustChain(outer, "adjust", levels, "d", unmoved);
    if (const auto factor = scaleFactor(object))
    {
       body += "   d *= " + *factor + ";\n";
    }
    body += adjustChain(parent_calls, "adjust", parent_levels, "d");
+   if (!distance_only && movesSurfaceFar(object, calls, parent_calls))
+   {
+      // a cut or a pattern relief can lie out of the reach of the upper layers of the shapes it is made on
+      body += std::string("   if (surface_tracking) trackMovedSurface(") + (is_shape ? "surface_slot_count - 1" : "first") + ", d);\n";
+   }
    if (const auto floor = boxFloor(object, modifiers, parent_context))
    {
       body += raiseToFloor("d", *floor);
@@ -1205,7 +1551,10 @@ std::optional<ObjectCall> SceneCodeBuilder::emitObject(const SceneObject& object
    ObjectCall call{shape_name, "", shape_name, live ? first : 0};
    if (!distance_only)
    {
+      const auto below_copies = _below_copies;
+      _below_copies = below_copies || has_copies;
       std::tie(call.look, call.look_base) = emitLook(object, world_to_object, world_to_object_code, is_volume);
+      _below_copies = below_copies;
    }
    call.arguments = ", " + std::to_string(call.base) + ", " + name + ", " + (call.look.empty() ? "-1" : kindPlaceholder(call.look)) + ", " +
                     std::to_string(call.look_base);
@@ -1239,6 +1588,7 @@ void SceneCodeBuilder::addKeptCode()
    add(_definitions[Template::Transmission], _kept->transmissions);
    add(_group_templates, _kept->groups);
    add(_operations, _kept->operations);
+   add(_surrounds, _kept->surrounds);
    for (const auto& id : _kept->node_types)
    {
       if (const auto* type = _library.find(id))
@@ -1278,6 +1628,7 @@ KeptCode SceneCodeBuilder::keptCode() const
    copy(kept.transmissions, _definitions[Template::Transmission]);
    copy(kept.groups, _group_templates);
    kept.operations = _operations;
+   kept.surrounds = _surrounds;
    for (const auto& [id, type] : _used_types)
    {
       kept.node_types.insert(id);

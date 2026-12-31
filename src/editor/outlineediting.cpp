@@ -589,10 +589,10 @@ glm::mat4 profileToObject(const SceneObject& object, const NodeLibrary& library)
       {
          continue;
       }
-      if ((type->id == "revolve") || (type->id == "helix_sweep"))
+      if ((type->id == "revolve") || (type->id == "helix_sweep") || (type->id == "growing_spiral"))
       {
          // profile x runs away from the axis along +X, profile y up along Z
-         const float offset = value((type->id == "revolve") ? "axis_offset" : "radius");
+         const float offset = value((type->id == "helix_sweep") ? "radius" : "axis_offset");
          glm::mat4 matrix(0.0f);
          matrix[0] = glm::vec4(1.0f, 0.0f, 0.0f, 0.0f);
          matrix[1] = glm::vec4(0.0f, 0.0f, 1.0f, 0.0f);

@@ -25,6 +25,8 @@ add_library(
     gpureadback.h
     gputimer.cpp
     gputimer.h
+    groundprobe.cpp
+    groundprobe.h
     image.cpp
     imagetextures.cpp
     imagetextures.h
@@ -36,15 +38,21 @@ add_library(
     measuredboxcache.h
     partpreview.cpp
     partpreview.h
+    pathdenoiser.cpp
+    pathdenoiser.h
+    placement.cpp
+    placement.h
     programbinarycache.cpp
     programbuild.cpp
     programbuild.h
+    raycaster.cpp
+    raycaster.h
+    recipetopology.cpp
+    recipetopology.h
     refinementmask.cpp
     refinementmask.h
     rendercost.cpp
     rendercost.h
-    recipetopology.cpp
-    recipetopology.h
     retopologyrun.cpp
     retopologyrun.h
     scenebounds.cpp

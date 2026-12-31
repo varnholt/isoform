@@ -53,6 +53,9 @@ public:
    /// \brief frames the model of the scene opened next, without its lights, once its objects are measured.
    void frameModelOfNextScene();
 
+   /// \brief looks through the camera stored in the scene, when it has one, instead of framing the model of a new scene.
+   void useStoredCamera();
+
    /// \brief uses the measured object boxes for faster rendering and for framing; may be nullptr.
    void setBounds(const SceneBounds* bounds);
 
@@ -134,6 +137,7 @@ private:
    ReferenceImages _references;
    std::array<OrbitCamera, 4> _cameras;
    int _active = 0;
+   bool _visible = true;  //!< false behind another tab, where nothing is drawn and so nothing finishes
    int _view = 0;
    bool _frame_all = false;
    bool _scene_shows_cost = false;           //!< the scene code in use counts its work for the render cost heat map
@@ -147,6 +151,7 @@ private:
    std::string _generator_errors;  //!< problems of the requested scene code, shown once it is in use
    std::optional<PendingZoom> _zoom_pending;
    bool _frame_model_of_next_scene = false;
+   bool _use_stored_camera = false;
    Drag _drag = Drag::None;
    int _drag_button = 0;  //!< the ImGuiMouseButton that holds the drag
    glm::vec3 _orbit_pivot{0.0f};

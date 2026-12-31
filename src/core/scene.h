@@ -9,6 +9,8 @@
 #include <vector>
 
 #include "core/animation.h"
+#include "core/geartrain.h"
+#include "core/heightgrid.h"
 #include "core/nodelibrary.h"
 #include "core/sculptlayers.h"
 #include "core/skeleton.h"
@@ -36,6 +38,7 @@ struct NodeInstance
    std::vector<SkeletonBall> balls;         //!< the balls parameter's tree, if the type has one (a Skeleton shape)
    std::string text;                        //!< the text parameter's text, if the type has one (UTF-8, \n starts a new line)
    std::vector<NodeInstance> pattern;       //!< modifiers that read a pattern (Pattern Displacement): the pattern node, or empty
+   HeightGrid ground;                       //!< modifiers that repeat copies over a ground (Scatter Field): the measured ground
    std::vector<SurfacePartFix> part_fixes;  //!< a Surface Map's fixes per part, at most one per part; empty: none
 
    /// \brief creates an instance with the type's default values.
@@ -48,12 +51,15 @@ struct Transform
    glm::vec3 position{0.0f};
    glm::vec3 rotation_degrees{0.0f};  //!< applied X, then Y, then Z
    glm::vec3 scale{1.0f};
+   float turn_degrees = 0.0f;  //!< about the object's own Z axis, before the rotation: a wheel turning on its axle
+   float tick_degrees = 0.0f;  //!< added to the turn, not saved: how an escapement makes the first wheel of a train tick
 
    /// \brief returns the matrix from this object's space to its parent's space.
    glm::mat4 toParent() const;
 
    /// \brief the position, rotation and scale of a matrix without shear; the inverse of toParent().
-   static Transform fromMatrix(const glm::mat4& matrix);
+   /// \param turn_degrees how much of the rotation is the object's own turn; the rest becomes rotation_degrees
+   static Transform fromMatrix(const glm::mat4& matrix, float turn_degrees = 0.0f);
 };
 
 /// \brief one layer of a shape's material stack: a look from library/materials, shown where its mask says.
@@ -66,6 +72,7 @@ enum class MaterialSpace
    Object,           //!< the shape as placed, before any modifier: stretching or bending the shape leaves the pattern as it is
    FollowModifiers,  //!< the shape's own space after its modifiers: the pattern stretches and bends with the shape
    World,            //!< scene coordinates: the pattern stays put while the shape moves through it
+   AlongSurface,     //!< the shape's surface coordinates in mm: x round each part, y along it; Object on shapes without them
 };
 
 /// \brief the name of a material space in scene files, and back; unknown names give nothing.
@@ -179,6 +186,7 @@ struct SceneObject
    NodeInstance operation;               //!< how this object combines with the siblings before it
    std::vector<NodeInstance> modifiers;  //!< bottom (index 0) to top
    Transform transform;
+   Drive drive;                                //!< what turns this object, if anything does; see geartrain
    std::vector<MaterialLayer> material;        //!< shapes only, bottom (base) to top; empty: the default grey look
    std::vector<SceneObject> children;          //!< groups only
    std::shared_ptr<const VoxelVolume> volume;  //!< voxel objects only; an edit makes a new volume with a higher revision

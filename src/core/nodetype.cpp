@@ -385,6 +385,43 @@ std::string unlocated(std::string_view origin, const std::string& message)
    return std::string(origin) + ": " + message;
 }
 
+/// \brief reads "<material> <parameter>=<number or r,g,b> ..." into look.
+bool parseDefaultLook(std::string_view text, DefaultLook& look)
+{
+   std::istringstream words{std::string(text)};
+   std::string word;
+   if (!(words >> look.material) || !isIdentifier(look.material))
+   {
+      return false;
+   }
+   while (words >> word)
+   {
+      const auto equals = word.find('=');
+      if (equals == std::string::npos)
+      {
+         return false;
+      }
+      std::istringstream numbers(word.substr(equals + 1));
+      std::string number;
+      glm::vec3 value(0.0f);
+      int count = 0;
+      while (std::getline(numbers, number, ','))
+      {
+         if ((count == 3) || !parseFloat(number, value[count]))
+         {
+            return false;
+         }
+         ++count;
+      }
+      if ((count != 1) && (count != 3))
+      {
+         return false;
+      }
+      look.values[word.substr(0, equals)] = value;
+   }
+   return true;
+}
+
 /// \brief reads "strength=<mm> detail=<mm>" (both optional, in any order) into relief.
 bool parseDefaultRelief(std::string_view text, DefaultRelief& relief)
 {
@@ -589,6 +626,12 @@ std::optional<NodeType> parseNodeType(std::string_view text, NodeKind kind, std:
       else if (key == "replaced_by")
       {
          type.replaced_by = value;
+         type.retired = true;
+         type.hidden = true;
+      }
+      else if (key == "retired")
+      {
+         type.retired = true;
          type.hidden = true;
       }
       else if (key == "cutter")
@@ -643,6 +686,14 @@ std::optional<NodeType> parseNodeType(std::string_view text, NodeKind kind, std:
             return std::nullopt;
          }
          type.parent_space = (value == "parent");
+      }
+      else if (key == "dress")
+      {
+         if (!parseDefaultLook(value, type.dress))
+         {
+            error = located(origin, line_number, "@dress needs a material id, then <parameter>=<number or r,g,b> if wanted");
+            return std::nullopt;
+         }
       }
       else if (key == "relief")
       {
@@ -730,11 +781,18 @@ std::optional<NodeType> parseNodeType(std::string_view text, NodeKind kind, std:
    type.has_sdf = definesFunction(type.code, "float", "sdf");
    type.has_coordinates = definesFunction(type.code, "SurfaceCoordinates", "coordinates");
    type.reads_coordinates = std::regex_search(type.code, std::regex(R"(\.coordinates\b)"));
+   type.uses_wear_helpers = std::regex_search(type.code, std::regex(R"(\bwear[A-Z]\w*\()"));
+   type.reads_shape_normal = type.code.contains("wearShapeNormal(");
    type.has_lamp = definesFunction(type.code, "vec3", "lamp") && definesFunction(type.code, "float", "lampArea");
    type.has_warp = definesFunction(type.code, "vec3", "warp");
-   type.has_adjust = definesFunction(type.code, "float", "adjust");
+   type.has_copies = definesFunction(type.code, "int", "copyCount") && definesFunction(type.code, "CopyPlace", "copyPlace") &&
+                     definesFunction(type.code, "float", "copiesBeyond");
+   type.carves = definesFunction(type.code, "float", "carve");
+   type.limits_cuts = definesFunction(type.code, "float", "cutShare");
+   type.has_adjust = type.carves || type.limits_cuts || definesFunction(type.code, "float", "adjust");
    type.has_combine = definesFunction(type.code, "float", "combine");
    type.has_weight = definesFunction(type.code, "float", "weight");
+   type.has_surround = definesFunction(type.code, "bool", "surround");
    type.has_sdf2d = definesFunction(type.code, "float", "sdf2d");
    type.has_warp2d = definesFunction(type.code, "vec2", "warp2d");
    type.has_adjust2d = definesFunction(type.code, "float", "adjust2d");
@@ -743,6 +801,8 @@ std::optional<NodeType> parseNodeType(std::string_view text, NodeKind kind, std:
    type.has_mask = definesFunction(type.code, "float", "mask");
    type.has_pattern = definesFunction(type.code, "float", "pattern");
    type.reads_pattern = definesFunction(type.code, "bool", "near") && type.has_adjust;
+   type.moves_one_side =
+      type.reads_pattern && definesFunction(type.code, "vec3", "reliefShift") && definesFunction(type.code, "float", "reliefJoin");
 
    switch (kind)
    {
@@ -759,7 +819,8 @@ std::optional<NodeType> parseNodeType(std::string_view text, NodeKind kind, std:
             error = unlocated(origin, "@space parent needs a 3D modifier: 'vec3 warp(vec3 p)', no 2D entries and no lift");
             return std::nullopt;
          }
-         if (!type.has_warp && !type.has_adjust && !type.has_warp2d && !type.has_adjust2d && !type.has_lift && !type.has_coordinates)
+         if (!type.has_warp && !type.has_copies && !type.has_adjust && !type.has_warp2d && !type.has_adjust2d && !type.has_lift &&
+             !type.has_coordinates)
          {
             error = unlocated(
                origin,

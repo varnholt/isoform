@@ -107,6 +107,7 @@ float firstHit(vec3 ro, vec3 rd, float t_max, out vec3 n, out Surface surface)
          // what trackSurfaces() does before it walks the scene
          n = normalize(n);
          surface_normal = n;
+         surface_ray = rd;
          surface_world = p;
          surface_tracking = true;
          surface_slot_count = 0;
@@ -408,6 +409,9 @@ void pixelRay(vec2 position, out vec3 ro, out vec3 rd, out float t_max)
 // RefinementMask) leave out anyway. Returns the colour of the neighbour nearest the shifted point, without marching.
 bool reusedBackground(vec2 fragment, out vec3 color)
 {
+#ifdef SCENE_HAS_WATER
+   return false;  // what lies past the model is water with waves on it, not a smooth backdrop
+#endif
    if (u_reuse_first == 0)
    {
       return false;
@@ -453,6 +457,12 @@ float pixelFootprint(vec2 position, float t)
 // the backdrop behind the model, in linear colour
 vec3 viewportBackdrop(vec3 rd)
 {
+#ifdef SCENE_HAS_SKY
+   if (u_matcap == 0)
+   {
+      return background(rd);
+   }
+#endif
    return backdrop(rd, u_backdrop_below, u_backdrop_above);
 }
 
@@ -476,6 +486,46 @@ vec2 groundPoint(vec2 position)
    float t_ground = (abs(rd.z) > 1e-9) ? (-ro.z / rd.z) : NO_HIT;
    return ro.xy + rd.xy * max(t_ground, 0.0);
 }
+
+#ifdef SCENE_HAS_WATER
+// the colour of a ray that found lit at distance t (1e6 for nothing), with the water in front of it
+vec3 throughWater(vec3 lit, vec3 ro, vec3 rd, float t_water, float t, float t_max, bool below)
+{
+   vec3 color = lit;
+   if (t_water >= 0.0)
+   {
+#ifdef FIRST_HIT_SHADING
+      color = tintByWater(lit, ro, rd, t_water, t - t_water);
+#else
+      color = (u_draft != 0) ? tintByWater(lit, ro, rd, t_water, t - t_water) : shadeWater(ro, rd, t_water, t_max, below);
+#endif
+   }
+   if (below)
+   {
+      float way = (t_water >= 0.0) ? t_water : t;
+      color = color * exp(-waterLoss() * way) + waterGlow(ro, rd, way);
+   }
+   return color;
+}
+
+// where a ray meets the water in front of the model; -1 where it does not, and in the MatCap display, which leaves it out
+float waterInFront(vec2 position, vec3 ro, vec3 rd, float t, bool below)
+{
+   if (u_matcap != 0)
+   {
+      return -1.0;
+   }
+   water_detail = 0.0;
+   float t_water = waterHit(ro, rd, 0.0, (t > 0.0) ? t : 1.0e6, below);
+   if (t_water > 0.0)
+   {
+      // seen flat, a pixel covers a long stretch of the surface
+      water_detail = pixelFootprint(position, t_water) / sqrt(max(abs(rd.z), 0.01));
+   }
+   enterWater(below ? ro.xy : (ro.xy + rd.xy * max(t_water, 0.0)));
+   return t_water;
+}
+#endif
 
 void main()
 {
@@ -508,6 +558,9 @@ void main()
    {
       ray_precision_limit = 2.0 * length(u_inverse_view_projection[1].xyz);
    }
+   const float any_distance = 1000.0;  // both grow alike with the distance
+   pixel_tolerances =
+      pixelFootprint(fragment + u_jitter, any_distance) / (RAYMARCH_HIT_FRACTION * min(any_distance, ray_precision_limit));
 
    // the ground hit is computed for every pixel, outside any branch, so the grid's screen derivatives stay valid
    float t_ground = (abs(rd.z) > 1e-9) ? (-ro.z / rd.z) : NO_HIT;
@@ -548,6 +601,10 @@ void main()
    float t = raymarch(ro, rd, 0.0, t_max);
 #endif
 #endif
+#ifdef SCENE_HAS_WATER
+   bool below = underWater(ro);
+   float t_water = waterInFront(fragment + u_jitter, ro, rd, t, below);
+#endif
    vec3 color;
    float object_id = NO_HIT;
    float see_through = 0.0;  // 1 when the first hit is glass (see RefinementMask)
@@ -561,6 +618,7 @@ void main()
 #else
       vec3 n = sceneNormal(p, t);
       surface_normal = n;
+      surface_ray = rd;
       Surface surface = mapSurface(p);
 #endif
       object_id = surface.object_id;
@@ -601,7 +659,15 @@ void main()
 #ifdef FIRST_HIT_SHADING
          lit = shadeDraft(rd, bumpedNormal(n, rd), surface);
 #else
-         lit = shadeHit(ro, rd, t, t_max, n, surface, behind, u_draft != 0);
+#ifdef SCENE_HAS_WATER
+         if ((t_water < 0.0) || (u_draft != 0))
+#endif
+         {
+            lit = shadeHit(ro, rd, t, t_max, n, surface, behind, u_draft != 0);
+         }
+#endif
+#ifdef SCENE_HAS_WATER
+         lit = throughWater(lit, ro, rd, t_water, t, t_max, below);
 #endif
          color = toDisplay(lit + behind * viewportBackdrop(rd));
       }
@@ -627,7 +693,14 @@ void main()
    }
    else
    {
-      color = toDisplay(viewportBackdrop(rd));
+      vec3 far = viewportBackdrop(rd);
+#ifdef SCENE_HAS_WATER
+      if (u_matcap == 0)
+      {
+         far = throughWater(far, ro, rd, t_water, 1.0e6, t_max, below);
+      }
+#endif
+      color = toDisplay(far);
    }
 
    // the grid shows where the ground is nearer than the model, so the model hides it and it shows through below Z = 0

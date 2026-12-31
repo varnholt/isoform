@@ -1,9 +1,13 @@
 #include "core/scenecodebuilder.h"
 
+#include "core/embeddedfiles.h"
+
+#include <glm/gtc/constants.hpp>
 #include <glm/mat4x4.hpp>
 #include <glm/trigonometric.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -61,6 +65,20 @@ void collectLights(
       }
    }
    chain.pop_back();
+}
+
+CollectedLight sunLight(const Sky& sky)
+{
+   CollectedLight sun;
+   const auto light = sky::sunlight(sky);
+   sun.light.type = LightType::Directional;
+   sun.light.color = light / std::max(std::max(light.x, light.y), std::max(light.z, 1e-6f));
+   // the live view's matte surfaces give back pi/2 times a light's intensity, real ones 1/pi of what falls on them
+   sun.light.intensity = std::max(light.x, std::max(light.y, light.z)) * 2.0f * glm::one_over_pi<float>() * glm::one_over_pi<float>();
+   sun.light.softness = 1.0f;  // the sun's real size in the sky
+   sun.light.cast_shadows = true;
+   sun.direction = -sky::toSun(sky);
+   return sun;
 }
 
 void limitShadowLights(std::vector<CollectedLight>& lights)
@@ -142,6 +160,114 @@ std::string SceneCodeBuilder::lightCode(const std::vector<CollectedLight>& light
    return code;
 }
 
+std::vector<std::string> SceneCodeBuilder::sceneVectors(const std::vector<glm::vec3>& values)
+{
+   std::vector<std::string> code;
+   for (const auto& value : values)
+   {
+      if (_binding != ParameterBinding::Live)
+      {
+         code.push_back(vec3Literal(value));
+         continue;
+      }
+      // counted from the first light, whose place P[1] holds
+      const auto first = "int(P[1]) + " + std::to_string(_parameters.size() - static_cast<std::size_t>(_parameters[1]));
+      code.push_back("vec3(P[" + first + "], P[" + first + " + 1], P[" + first + " + 2])");
+      _parameters.insert(_parameters.end(), {value.x, value.y, value.z});
+   }
+   return code;
+}
+
+std::string SceneCodeBuilder::skyCode(const Sky& sky)
+{
+   const auto to_sun = sky::toSun(sky);
+   const auto sunlight = sky::sunlight(sky);
+   const glm::vec3 weather{sky.brightness, sky.haze, sky.clouds};
+   const glm::vec3 cloud_shape{sky.cloud_variation, glm::radians(sky.cloud_direction_degrees), sky.cloud_stretch};
+   const glm::vec3 tone{sky.blue, sky.horizon_blue, sky.horizon_clouds};
+   const auto values = sceneVectors({to_sun, sunlight, weather, cloud_shape, tone});
+   // written code leaves out what the scene does not use, so a Shadertoy builds quickly
+   const bool has_horizon_clouds = (_binding == ParameterBinding::Live) || (sky.horizon_clouds > 0.0f);
+   return "#define SCENE_HAS_SKY\n" + std::string(has_horizon_clouds ? "#define SKY_HORIZON_CLOUDS\n" : "") +
+          "const int SCENE_SUN = 0;  // the sky's sun among the lights\n\n"
+          "// the direction towards the sun\n"
+          "vec3 skyToSun()\n{\n   return " +
+          values[0] +
+          ";\n}\n\n"
+          "// the sunlight that arrives at the ground\n"
+          "vec3 skySunlight()\n{\n   return " +
+          values[1] +
+          ";\n}\n\n"
+          "// brightness, haze, clouds\n"
+          "vec3 skyWeather()\n{\n   return " +
+          values[2] +
+          ";\n}\n\n"
+          "// cloud variation, direction (radians) and stretch\n"
+          "vec3 skyCloudShape()\n{\n   return " +
+          values[3] +
+          ";\n}\n\n"
+          "// blue, blue at the horizon, clouds at the horizon\n"
+          "vec3 skyTone()\n{\n   return " +
+          values[4] + ";\n}\n\n" + embeddedText("shaders/sky.glsl") + "\n";
+}
+
+std::string SceneCodeBuilder::waterCode(const Water& water)
+{
+   const auto values = sceneVectors(
+      {{water.level, 0.0f, 0.0f},
+       {water.wave_height, water.wave_length, glm::radians(water.wave_turn_degrees)},
+       water.color,
+       {water.clear_depth, water.foam, water.splash}}
+   );
+   std::string options;
+   const bool stretched = water.wave_stretch != 1.0f;
+   const bool breaks = water.breaker_height > 0.0f;
+   if (stretched || breaks)
+   {
+      const auto stretch = sceneVectors({{water.wave_stretch, glm::radians(water.stretch_turn_degrees), water.breaker_gaps}});
+      options += std::string{stretched ? "#define WATER_IS_STRETCHED\n" : ""} +
+                 "// how much longer the waves are along which direction, and how much of a breaking line is missing\n"
+                 "vec3 waterStretch()\n{\n   return " +
+                 stretch[0] + ";\n}\n\n";
+   }
+   if (breaks)
+   {
+      const auto breaker = sceneVectors({{water.breaker_distance, water.breaker_height, static_cast<float>(water.breaker_lines)}});
+      options +=
+         "#define WATER_BREAKS\n"
+         "// distance of the first breaking line from the shore and its height in mm, and how many lines there are\n"
+         "vec3 waterBreaker()\n{\n   return " +
+         breaker[0] + ";\n}\n\n";
+   }
+   if (water.deep_depth > 0.0f)
+   {
+      const auto deep = sceneVectors({water.deep_color, {water.deep_depth, 0.0f, 0.0f}});
+      options +=
+         "#define WATER_DEEPENS\n"
+         "vec3 waterDeepColor()\n{\n   return " +
+         deep[0] +
+         ";\n}\n\n"
+         "// from this depth in mm on only the deep colour is left\n"
+         "float waterDeepDepth()\n{\n   return " +
+         deep[1] + ".x;\n}\n\n";
+   }
+   return "#define SCENE_HAS_WATER\n\n"
+          "// height of the calm surface, mm\n"
+          "float waterLevel()\n{\n   return " +
+          values[0] +
+          ".x;\n}\n\n"
+          "// height and length of the waves in mm, and where they run\n"
+          "vec3 waterWaves()\n{\n   return " +
+          values[1] +
+          ";\n}\n\n"
+          "vec3 waterColor()\n{\n   return " +
+          values[2] +
+          ";\n}\n\n"
+          "// how clear it is, how far foam reaches and how far things are wet above the waves, mm\n"
+          "vec3 waterReach()\n{\n   return " +
+          values[3] + ";\n}\n\n" + options + embeddedText("shaders/water.glsl") + "\n";
+}
+
 std::string SceneCodeBuilder::animateLightsCode(const std::vector<CollectedLight>& lights)
 {
    if (_animation == nullptr)
@@ -152,6 +278,10 @@ std::string SceneCodeBuilder::animateLightsCode(const std::vector<CollectedLight
    for (std::size_t i = 0; i < lights.size(); ++i)
    {
       const auto& light = lights[i];
+      if (light.chain.empty())
+      {
+         continue;  // the sky's sun stands still
+      }
       const auto moves =
          std::any_of(light.chain.begin(), light.chain.end(), [&](const SceneObject* object) { return transformAnimated(*object); });
       const auto light_id = light.chain.back()->id;
@@ -164,10 +294,10 @@ std::string SceneCodeBuilder::animateLightsCode(const std::vector<CollectedLight
          for (auto object = light.chain.rbegin(); object != light.chain.rend(); ++object)
          {
             const auto& transform = (*object)->transform;
-            const auto step = transformAnimated(**object)
-                                 ? animatedInverse(**object)
-                                 : ("inverseTransform(" + vec3Literal(transform.position) + ", " + vec3Literal(transform.rotation_degrees) +
-                                    ", " + vec3Literal(transform.scale) + ")");
+            const auto step = transformAnimated(**object) ? animatedInverse(**object)
+                                                          : ("inverseTransform(" + vec3Literal(transform.position) + ", " +
+                                                             vec3Literal(transform.rotation_degrees) + ", " + vec3Literal(transform.scale) +
+                                                             ", " + floatLiteral(transform.turn_degrees + transform.tick_degrees) + ")");
             inverse += (inverse.empty() ? "" : " * ") + step;
          }
          body += "   {\n      mat4 world = inverse(" + inverse + ");\n";

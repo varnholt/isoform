@@ -10,12 +10,15 @@ add_executable(
     commandhelpers.cpp
     commandhelpers.h
     commands.h
+    cpusdfcommand.cpp
     curvetubecommand.cpp
     curvetubecommand.h
     decalcommand.cpp
+    drivecommand.cpp
     exportcommand.cpp
     keycommand.cpp
     main.cpp
+    nodecheckcommand.cpp
     nodelisting.cpp
     nodelisting.h
     objcommand.cpp
@@ -23,6 +26,9 @@ add_executable(
     offscreencontext.h
     partscommand.cpp
     partscommand.h
+    placecameracommand.cpp
+    placecommand.cpp
+    placecommand.h
     plugincommands.cpp
     plugincommands.h
     pointtext.cpp
@@ -34,12 +40,14 @@ add_executable(
     retopologycommand.cpp
     sceneviews.cpp
     sceneviews.h
-    cpusdfcommand.cpp
     sculptcommand.cpp
     shadertoycommand.cpp
     shadowboxcommand.cpp
     shadowboxcommand.h
-    surfacemapcommand.cpp)
+    skycommand.cpp
+    surfacemapcommand.cpp
+    watercommand.cpp
+    wearcommand.cpp)
 # stb_image_write ships with GLFW
 target_include_directories(isoform_cli PRIVATE ${glfw_SOURCE_DIR}/deps)
 # asset: the UV unwrap of export-asset

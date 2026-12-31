@@ -9,9 +9,10 @@ mat3 jointRotation(vec3 degrees)
    return z * y * x;
 }
 
-mat4 inverseTransform(vec3 position, vec3 degrees, vec3 scale)
+mat4 inverseTransform(vec3 position, vec3 degrees, vec3 scale, float turn)
 {
-   mat3 linear = mat3(1.0 / scale.x, 0.0, 0.0, 0.0, 1.0 / scale.y, 0.0, 0.0, 0.0, 1.0 / scale.z) * transpose(jointRotation(degrees));
+   mat3 rotation = jointRotation(degrees) * jointRotation(vec3(0.0, 0.0, turn));
+   mat3 linear = mat3(1.0 / scale.x, 0.0, 0.0, 0.0, 1.0 / scale.y, 0.0, 0.0, 0.0, 1.0 / scale.z) * transpose(rotation);
    return mat4(vec4(linear[0], 0.0), vec4(linear[1], 0.0), vec4(linear[2], 0.0), vec4(-(linear * position), 1.0));
 }
 

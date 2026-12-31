@@ -168,7 +168,7 @@ json nodeJson(const NodeType& type, const char* kind)
    if ((type.kind == NodeKind::Material) || (type.kind == NodeKind::Mask) || (type.kind == NodeKind::Pattern))
    {
       // set per material layer as "space", for the look and the mask together
-      result["layer_spaces"] = {"object", "follow_modifiers", "world"};
+      result["layer_spaces"] = {"object", "follow_modifiers", "world", "along_surface"};
    }
    if (type.kind == NodeKind::Modifier)
    {
@@ -189,7 +189,7 @@ nlohmann::json nodeListingJson(const NodeLibrary& library)
    auto nodes = json::array();
    for (const auto& [kind, kind_name] : kind_names)
    {
-      for (const auto* type : library.ofKind(kind))
+      for (const auto* type : library.offered(kind))
       {
          nodes.push_back(nodeJson(*type, kind_name));
       }
@@ -213,7 +213,7 @@ std::string nodeListingText(const NodeLibrary& library)
       }
       if (node.contains("layer_spaces"))
       {
-         text << " (layer space: object, follow_modifiers or world)";
+         text << " (layer space: object, follow_modifiers, world or along_surface)";
       }
       text << "  [" << node["category"].get<std::string>() << "]\n";
       for (const auto& parameter : node["parameters"])

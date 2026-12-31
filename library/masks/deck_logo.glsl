@@ -1,6 +1,7 @@
 // @node deck_logo
 // @name Deck Back Logo
 // @category Masks
+// @retired
 // @order 170
 // Embossed VALVE wordmark on the back panel, inside its shallow recess
 float mask(SurfaceInfo info)

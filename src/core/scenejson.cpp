@@ -223,7 +223,7 @@ json pictureToJson(const PictureLook& look)
           {"direction", vectorToJson(flare.direction)}}
       );
    }
-   return {
+   json result{
       {"exposure", look.exposure},
       {"vignette", look.vignette},
       {"haze_color", vectorToJson(look.haze_color)},
@@ -231,6 +231,50 @@ json pictureToJson(const PictureLook& look)
       {"shutter", look.shutter},
       {"flares", flares}
    };
+   if (look.denoise)
+   {
+      result["denoise"] = true;
+   }
+   if (look.sky != Sky{})
+   {
+      result["sky"] = {
+         {"enabled", look.sky.enabled},
+         {"sun_turn", look.sky.sun_turn_degrees},
+         {"sun_height", look.sky.sun_height_degrees},
+         {"brightness", look.sky.brightness},
+         {"haze", look.sky.haze},
+         {"clouds", look.sky.clouds},
+         {"cloud_variation", look.sky.cloud_variation},
+         {"cloud_direction", look.sky.cloud_direction_degrees},
+         {"cloud_stretch", look.sky.cloud_stretch},
+         {"horizon_clouds", look.sky.horizon_clouds},
+         {"blue", look.sky.blue},
+         {"horizon_blue", look.sky.horizon_blue}
+      };
+   }
+   if (look.water != Water{})
+   {
+      result["water"] = {
+         {"enabled", look.water.enabled},
+         {"level", look.water.level},
+         {"wave_height", look.water.wave_height},
+         {"wave_length", look.water.wave_length},
+         {"wave_turn", look.water.wave_turn_degrees},
+         {"color", vectorToJson(look.water.color)},
+         {"clear_depth", look.water.clear_depth},
+         {"foam", look.water.foam},
+         {"splash", look.water.splash},
+         {"wave_stretch", look.water.wave_stretch},
+         {"stretch_turn", look.water.stretch_turn_degrees},
+         {"breaker_height", look.water.breaker_height},
+         {"breaker_distance", look.water.breaker_distance},
+         {"breaker_gaps", look.water.breaker_gaps},
+         {"breaker_lines", look.water.breaker_lines},
+         {"deep_color", vectorToJson(look.water.deep_color)},
+         {"deep_depth", look.water.deep_depth}
+      };
+   }
+   return result;
 }
 
 PictureLook pictureFromJson(const json& value)
@@ -249,6 +293,44 @@ PictureLook pictureFromJson(const json& value)
       flare.strength = item.value("strength", flare.strength);
       flare.direction = vectorFromJson(item.value("direction", json::array()), flare.direction);
       look.flares.push_back(flare);
+   }
+   look.denoise = value.value("denoise", look.denoise);
+   if (const auto found = value.find("sky"); (found != value.end()) && found->is_object())
+   {
+      look.sky.enabled = found->value("enabled", true);
+      look.sky.sun_turn_degrees = found->value("sun_turn", look.sky.sun_turn_degrees);
+      look.sky.sun_height_degrees = found->value("sun_height", look.sky.sun_height_degrees);
+      look.sky.brightness = found->value("brightness", look.sky.brightness);
+      look.sky.haze = found->value("haze", look.sky.haze);
+      look.sky.clouds = found->value("clouds", look.sky.clouds);
+      look.sky.cloud_variation = found->value("cloud_variation", look.sky.cloud_variation);
+      look.sky.cloud_direction_degrees = found->value("cloud_direction", look.sky.cloud_direction_degrees);
+      look.sky.cloud_stretch = found->value("cloud_stretch", look.sky.cloud_stretch);
+      look.sky.horizon_clouds = found->value("horizon_clouds", look.sky.horizon_clouds);
+      look.sky.blue = found->value("blue", look.sky.blue);
+      look.sky.horizon_blue = found->value("horizon_blue", look.sky.horizon_blue);
+      sky::clamp(look.sky);
+   }
+   if (const auto found = value.find("water"); (found != value.end()) && found->is_object())
+   {
+      look.water.enabled = found->value("enabled", true);
+      look.water.level = found->value("level", look.water.level);
+      look.water.wave_height = found->value("wave_height", look.water.wave_height);
+      look.water.wave_length = found->value("wave_length", look.water.wave_length);
+      look.water.wave_turn_degrees = found->value("wave_turn", look.water.wave_turn_degrees);
+      look.water.color = vectorFromJson(found->value("color", json::array()), look.water.color);
+      look.water.clear_depth = found->value("clear_depth", look.water.clear_depth);
+      look.water.foam = found->value("foam", look.water.foam);
+      look.water.splash = found->value("splash", look.water.splash);
+      look.water.wave_stretch = found->value("wave_stretch", look.water.wave_stretch);
+      look.water.stretch_turn_degrees = found->value("stretch_turn", look.water.stretch_turn_degrees);
+      look.water.breaker_height = found->value("breaker_height", look.water.breaker_height);
+      look.water.breaker_distance = found->value("breaker_distance", look.water.breaker_distance);
+      look.water.breaker_gaps = found->value("breaker_gaps", look.water.breaker_gaps);
+      look.water.breaker_lines = found->value("breaker_lines", look.water.breaker_lines);
+      look.water.deep_color = vectorFromJson(found->value("deep_color", json::array()), look.water.deep_color);
+      look.water.deep_depth = found->value("deep_depth", look.water.deep_depth);
+      water::clamp(look.water);
    }
    return look;
 }
@@ -273,6 +355,10 @@ json animationToJson(const Scene& scene)
       );
    }
    json result{{"duration", animation.duration}, {"loop", animation.loop}, {"tracks", tracks}};
+   if (animation.time_of_day != Animation{}.time_of_day)
+   {
+      result["time_of_day"] = animation.time_of_day;
+   }
    if (!animation.camera.empty())
    {
       auto camera = json::array();
@@ -289,6 +375,7 @@ bool animationFromJson(const json& value, Animation& animation, std::string& err
 {
    animation.duration = std::max(value.value("duration", animation.duration), Animation::min_duration);
    animation.loop = value.value("loop", animation.loop);
+   animation.time_of_day = value.value("time_of_day", animation.time_of_day);
    for (const auto& item : value.value("camera", json::array()))
    {
       animation.camera.push_back(cameraKeyFromJson(item));
@@ -377,6 +464,58 @@ glm::vec3 parameterFromJson(const json& value, const glm::vec3& fallback)
    return vectorFromJson(value, fallback);
 }
 
+// heights to a hundredth of a millimetre; null where there is no ground
+json groundToJson(const HeightGrid& ground)
+{
+   constexpr double steps_per_mm = 100.0;
+   json heights = json::array();
+   for (int row = 0; row < ground.rows; ++row)
+   {
+      for (int column = 0; column < ground.columns; ++column)
+      {
+         const double height = std::round(static_cast<double>(ground.at(column, row)) * steps_per_mm) / steps_per_mm;
+         heights.push_back(ground.isGround(column, row) ? json(height) : json());
+      }
+   }
+   return {
+      {"columns", ground.columns},
+      {"rows", ground.rows},
+      {"origin", {ground.origin.x, ground.origin.y}},
+      {"spacing", {ground.spacing.x, ground.spacing.y}},
+      {"heights", heights}
+   };
+}
+
+// a ground whose numbers do not fit together is left out
+HeightGrid groundFromJson(const json& value)
+{
+   const auto pair = [&](const char* name, glm::vec2 standard)
+   {
+      const auto found = value.find(name);
+      const bool usable =
+         (found != value.end()) && found->is_array() && (found->size() == 2) && (*found)[0].is_number() && (*found)[1].is_number();
+      return usable ? glm::vec2((*found)[0].get<float>(), (*found)[1].get<float>()) : standard;
+   };
+   const auto count = [&](const char* name)
+   {
+      const auto found = value.find(name);
+      return ((found != value.end()) && found->is_number_integer()) ? found->get<int>() : 0;
+   };
+   HeightGrid ground;
+   ground.columns = count("columns");
+   ground.rows = count("rows");
+   ground.origin = pair("origin", ground.origin);
+   ground.spacing = pair("spacing", ground.spacing);
+   if (const auto heights = value.find("heights"); (heights != value.end()) && heights->is_array())
+   {
+      for (const auto& height : *heights)
+      {
+         ground.heights.push_back(height.is_number() ? height.get<float>() : HeightGrid::no_ground);
+      }
+   }
+   return ground.isValid() ? ground : HeightGrid{};
+}
+
 std::vector<SurfacePartFix> partFixesFromJson(const json& value)
 {
    std::vector<SurfacePartFix> fixes;
@@ -446,6 +585,10 @@ json nodeToJson(const NodeInstance& node, const NodeLibrary& library)
    if (!node.part_fixes.empty())
    {
       result["part_fixes"] = partFixesToJson(node.part_fixes);
+   }
+   if (node.ground.columns > 0)
+   {
+      result["ground"] = groundToJson(node.ground);
    }
    if (!node.pattern.empty())
    {
@@ -536,6 +679,10 @@ NodeInstance nodeFromJson(const json& data, const NodeLibrary& library)
    if (const auto found = data.find("pattern"); (found != data.end()) && found->is_object())
    {
       node.pattern.push_back(nodeFromJson(*found, library));
+   }
+   if (const auto found = data.find("ground"); (found != data.end()) && found->is_object())
+   {
+      node.ground = groundFromJson(*found);
    }
    if (const auto found = data.find("part_fixes"); found != data.end())
    {
@@ -667,6 +814,55 @@ bool layersFromJson(const json& data, SceneObject& object)
    return true;
 }
 
+json driveToJson(const Drive& drive)
+{
+   if (drive.kind == DriveKind::Clock)
+   {
+      return {
+         {"kind", driveKindName(drive.kind)},
+         {"period_seconds", drive.period_seconds},
+         {"ticks_per_second", drive.ticks_per_second},
+         {"flipped", drive.flipped},
+      };
+   }
+   if (drive.kind == DriveKind::Swing)
+   {
+      return {
+         {"kind", driveKindName(drive.kind)},
+         {"driver", drive.driver_id},
+         {"swing_degrees", drive.swing_degrees},
+         {"flipped", drive.flipped},
+      };
+   }
+   return {
+      {"kind", driveKindName(drive.kind)},
+      {"driver", drive.driver_id},
+      {"angle_degrees", drive.angle_degrees},
+      {"offset", drive.offset},
+      {"flipped", drive.flipped},
+   };
+}
+
+/// \brief reads a drive; without an angle the object is put at its driver from where it stands.
+bool driveFromJson(const json& data, Drive& drive)
+{
+   const auto kind = data.is_object() ? driveKindFromName(data.value("kind", std::string())) : std::nullopt;
+   if (!kind)
+   {
+      return false;
+   }
+   drive.kind = *kind;
+   drive.driver_id = data.value("driver", 0);
+   drive.angle_degrees = data.value("angle_degrees", 0.0f);
+   drive.offset = data.value("offset", 0.0f);
+   drive.flipped = data.value("flipped", false);
+   drive.period_seconds = data.value("period_seconds", drive.period_seconds);
+   drive.ticks_per_second = data.value("ticks_per_second", drive.ticks_per_second);
+   drive.placed_by_hand = isPlacedByDriver(drive) && !data.contains("angle_degrees");
+   drive.swing_degrees = data.value("swing_degrees", drive.swing_degrees);
+   return hasDriver(drive) ? (drive.driver_id > 0) : (drive.period_seconds > 0.0f);
+}
+
 json objectToJson(const SceneObject& object, const NodeLibrary& library)
 {
    json result;
@@ -692,6 +888,15 @@ json objectToJson(const SceneObject& object, const NodeLibrary& library)
       {"rotation_degrees", vectorToJson(object.transform.rotation_degrees)},
       {"scale", vectorToJson(object.transform.scale)},
    };
+   // a driven object gets its turn from its driver or the clock, so the file does not change with the hour it is saved at
+   if ((object.transform.turn_degrees != 0.0f) && (object.drive.kind == DriveKind::None))
+   {
+      result["transform"]["turn_degrees"] = object.transform.turn_degrees;
+   }
+   if (object.drive.kind != DriveKind::None)
+   {
+      result["drive"] = driveToJson(object.drive);
+   }
 
    if (object.kind == SceneObject::Kind::Light)
    {
@@ -830,6 +1035,13 @@ bool objectFromJson(const json& data, const NodeLibrary& library, SceneObject& o
       object.transform.position = vectorFromJson(found->value("position", json()), identity.position);
       object.transform.rotation_degrees = vectorFromJson(found->value("rotation_degrees", json()), identity.rotation_degrees);
       object.transform.scale = vectorFromJson(found->value("scale", json()), identity.scale);
+      object.transform.turn_degrees = found->value("turn_degrees", identity.turn_degrees);
+   }
+   if (const auto found = data.find("drive"); (found != data.end()) && !driveFromJson(*found, object.drive))
+   {
+      error = "the drive of \"" + object.name +
+              "\" needs a kind (mesh, axle, escapement, swing or clock) and a driver, or for clock a period_seconds above 0";
+      return false;
    }
 
    if (object.kind == SceneObject::Kind::Light)
@@ -1127,6 +1339,8 @@ bool sceneFromJson(const nlohmann::json& json_data, const NodeLibrary& library, 
       }
       const auto highest_id = ids.empty() ? 0 : ids.back();
       loaded.setNextId(std::max(json_data.value("next_id", 1), highest_id + 1));
+      geartrain::settle(loaded, library);
+      geartrain::showTime(loaded, library, loaded.animation.time_of_day);
 
       scene = std::move(loaded);
       return true;

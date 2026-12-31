@@ -93,6 +93,13 @@ void LibraryPanel::preparePictures(EditorContext& context, const std::vector<par
          context.log.add(LogWindow::Level::Error, "Part pictures: " + error);
       }
    }
+   if (_library_revision != context.library.revision())
+   {
+      // read again from disk, except for the parts that changed
+      _library_revision = context.library.revision();
+      _preview.clear();
+      _failed.clear();
+   }
    int read = 0;
    for (const auto& match : shown)
    {

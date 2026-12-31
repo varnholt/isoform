@@ -100,22 +100,22 @@ struct FramedView
    ViewportCamera camera;
    int width = 0;
    int height = 0;
+   std::vector<cameraguides::Stroke> guides;  // drawn on a copy of the picture
 };
 
 FramedView placeCamera(const ShotCamera& free, int width)
 {
-   constexpr float aspect = 16.0f / 9.0f;
    constexpr float near_mm = 20.0f;
    constexpr float far_mm = 400000.0f;
    FramedView framed;
    framed.width = width;
-   framed.height = static_cast<int>(std::lround(static_cast<float>(width) / aspect));
+   framed.height = static_cast<int>(std::lround(static_cast<float>(width) / shot_aspect));
    const auto forward = glm::normalize(free.target - free.eye);
    const auto up = glm::vec3(glm::rotate(glm::mat4(1.0f), glm::radians(free.roll_degrees), forward) * glm::vec4(up_axis, 0.0f));
    framed.camera.position = free.eye;
    framed.camera.view = glm::lookAt(free.eye, free.target, up);
-   const auto vertical = 2.0f * std::atan(std::tan(0.5f * glm::radians(free.horizontal_degrees)) / aspect);
-   framed.camera.projection = glm::perspective(vertical, aspect, near_mm, far_mm);
+   const auto vertical = 2.0f * std::atan(std::tan(0.5f * glm::radians(free.horizontal_degrees)) / shot_aspect);
+   framed.camera.projection = glm::perspective(vertical, shot_aspect, near_mm, far_mm);
    return framed;
 }
 
@@ -177,7 +177,21 @@ float perspectiveDistance(const ViewDirection& direction, const Bounds& bounds, 
    return distance;
 }
 
-FramedView perspectiveView(const ViewDirection& direction, const Bounds& bounds, float aspect, float distance, int size)
+// How far the picture has to look towards the eye from the box centre. A given frame box may be smaller than the model:
+// a near plane that only cleared the box would cut the model open, and path traced rays would start inside it.
+float reachTowardEye(const ViewDirection& direction, const Bounds& bounds, const Bounds& model)
+{
+   const auto center = 0.5f * (bounds.min + bounds.max);
+   auto reach = std::max(0.5f * glm::length(bounds.max - bounds.min), minimum_radius_mm);
+   for (const auto& corner : cornersOf(model))
+   {
+      reach = std::max(reach, glm::dot(corner - center, direction.toward_eye));
+   }
+   return reach;
+}
+
+FramedView
+perspectiveView(const ViewDirection& direction, const Bounds& bounds, const Bounds& model, float aspect, float distance, int size)
 {
    const auto center = 0.5f * (bounds.min + bounds.max);
    const auto radius = std::max(0.5f * glm::length(bounds.max - bounds.min), minimum_radius_mm);
@@ -187,14 +201,14 @@ FramedView perspectiveView(const ViewDirection& direction, const Bounds& bounds,
    auto& camera = framed.camera;
    camera.position = center + direction.toward_eye * distance;
    camera.view = glm::lookAt(camera.position, center, direction.up);
-   camera.projection =
-      glm::perspective(glm::radians(field_of_view_degrees), aspect, std::max(minimum_radius_mm, distance - radius), distance + radius);
+   const auto near_plane = std::max(minimum_radius_mm, distance - reachTowardEye(direction, bounds, model));
+   camera.projection = glm::perspective(glm::radians(field_of_view_degrees), aspect, near_plane, distance + radius);
    return framed;
 }
 
 // Each view fits the box tightly: the image takes the aspect of the box as seen from that side (its longer side is
 // `size` pixels), orthographic views fit the box's projection, the perspective view moves in until a corner touches.
-FramedView frameView(SceneView view, const SceneRenderOptions& options, const Bounds& bounds)
+FramedView frameView(SceneView view, const SceneRenderOptions& options, const Bounds& bounds, const Bounds& model)
 {
    const auto size = options.size;
    const auto direction = directionOf(view, options);
@@ -202,7 +216,7 @@ FramedView frameView(SceneView view, const SceneRenderOptions& options, const Bo
    const auto aspect = aspectOf(half_extent);
    if (view == SceneView::ThreeQuarter)
    {
-      return perspectiveView(direction, bounds, aspect, perspectiveDistance(direction, bounds, aspect), size);
+      return perspectiveView(direction, bounds, model, aspect, perspectiveDistance(direction, bounds, aspect), size);
    }
 
    const auto center = 0.5f * (bounds.min + bounds.max);
@@ -211,7 +225,7 @@ FramedView frameView(SceneView view, const SceneRenderOptions& options, const Bo
    framed.width = std::max(1, static_cast<int>(std::lround(size * std::min(aspect, 1.0f))));
    framed.height = std::max(1, static_cast<int>(std::lround(size / std::max(aspect, 1.0f))));
    auto& camera = framed.camera;
-   const auto distance = 2.0f * radius;
+   const auto distance = std::max(2.0f * radius, reachTowardEye(direction, bounds, model) + minimum_radius_mm);
    const auto half_height = std::max(half_extent.y, half_extent.x / aspect) * frame_margin;
    const auto half_width = half_height * aspect;
    camera.orthographic = true;
@@ -384,16 +398,50 @@ std::vector<PartCost> measurePartCosts(const Scene& scene, ViewportRenderer& ren
    return rendercost::partCosts(scene, renderer.readCostPerPart());
 }
 
-bool writeImage(const std::filesystem::path& path, const ViewportRenderer& renderer, int width, int height)
+// writes rows of 8-bit RGBA pixels that start at the bottom, as GL returns them
+bool writeRows(const std::filesystem::path& path, int width, int height, const std::vector<unsigned char>& pixels)
+{
+   stbi_flip_vertically_on_write(1);
+   return stbi_write_png(path.string().c_str(), width, height, rgba_channels, pixels.data(), width * rgba_channels) != 0;
+}
+
+std::filesystem::path guidesPath(const std::filesystem::path& picture)
+{
+   auto path = picture;
+   return path.replace_filename(picture.stem().string() + "_guides.png");
+}
+
+// writes a picture to `path`, and next to it a copy with the framed view's guides when it has any
+bool writePicture(const std::filesystem::path& path, const FramedView& framed, std::vector<unsigned char> pixels)
+{
+   if (!writeRows(path, framed.width, framed.height, pixels))
+   {
+      return false;
+   }
+   if (framed.guides.empty())
+   {
+      return true;
+   }
+   auto lines = framed.guides;
+   for (auto& line : lines)
+   {
+      for (auto& point : line)
+      {
+         point.y = 1.0f - point.y;  // the rows start at the bottom
+      }
+   }
+   cameraguides::drawInto(pixels, {framed.width, framed.height}, lines);
+   return writeRows(guidesPath(path), framed.width, framed.height, pixels);
+}
+
+std::vector<unsigned char> opaquePixels(const ViewportRenderer& renderer, int width, int height)
 {
    auto pixels = readTextureRgba(renderer.colorTexture(), width, height);
    for (auto i = 3u; i < pixels.size(); i += rgba_channels)
    {
       pixels[i] = 255;  // the viewport image is opaque; its alpha channel carries nothing
    }
-   // GL rows start at the bottom
-   stbi_flip_vertically_on_write(1);
-   return stbi_write_png(path.string().c_str(), width, height, rgba_channels, pixels.data(), width * rgba_channels) != 0;
+   return pixels;
 }
 
 // draws the framed picture until it is smooth, writes it to `rendered.path` and checks it; `label` names it in errors
@@ -422,7 +470,7 @@ bool finishPicture(
       return false;
    }
    rendered.coverage = measureCoverage(renderer, framed.width, framed.height);
-   if (!writeImage(rendered.path, renderer, framed.width, framed.height))
+   if (!writePicture(rendered.path, framed, opaquePixels(renderer, framed.width, framed.height)))
    {
       error = "cannot write " + rendered.path.string();
       return false;
@@ -446,8 +494,13 @@ bool finishPicture(
 
 // One camera for every turn: as far out as the widest turn needs, then cropped to where the model shows in any turn,
 // so the model keeps its size and place while it turns. A given frame box is used as it is, without the crop.
-std::vector<FramedView>
-frameTurntable(ViewportRenderer& renderer, const ViewportSettings& settings, const SceneRenderOptions& options, const Bounds& bounds)
+std::vector<FramedView> frameTurntable(
+   ViewportRenderer& renderer,
+   const ViewportSettings& settings,
+   const SceneRenderOptions& options,
+   const Bounds& bounds,
+   const Bounds& model
+)
 {
    const auto frames = options.turntable_frames;
    const auto size = options.size;
@@ -468,7 +521,7 @@ frameTurntable(ViewportRenderer& renderer, const ViewportSettings& settings, con
    std::optional<ImageRect> covered;
    for (const auto& direction : directions)
    {
-      views.push_back(perspectiveView(direction, bounds, aspect, distance, size));
+      views.push_back(perspectiveView(direction, bounds, model, aspect, distance, size));
       if (options.frame)
       {
          continue;
@@ -508,14 +561,30 @@ bool tracePicture(
    {
       return false;
    }
-   stbi_flip_vertically_on_write(1);
-   const auto row = framed.width * rgba_channels;
-   if (stbi_write_png(path.string().c_str(), framed.width, framed.height, rgba_channels, pixels.data(), row) == 0)
+   if (!writePicture(path, framed, std::move(pixels)))
    {
       error = "cannot write " + path.string();
       return false;
    }
    return true;
+}
+
+// the lines asked for, placed for a framed view
+std::vector<cameraguides::Stroke> guidesFor(const SceneRenderOptions& options, const FramedView& framed, const SceneBounds& bounds)
+{
+   auto strokes = cameraguides::compositionLines(options.guides);
+   const auto object = (options.size_reference_object > 0) ? bounds.boundsOf(options.size_reference_object) : std::nullopt;
+   Bounds subject = object.value_or(bounds.sceneBounds().value_or(Bounds{glm::vec3(0.0f), glm::vec3(0.0f)}));
+   if (!object && options.camera)
+   {
+      subject = {options.camera->target, options.camera->target};
+   }
+   const cameraguides::PictureView view{
+      framed.camera.view, framed.camera.projection, static_cast<float>(framed.width) / static_cast<float>(framed.height)
+   };
+   const auto reference = cameraguides::sizeReferenceLines(options.guides.size_reference, view, subject);
+   strokes.insert(strokes.end(), reference.begin(), reference.end());
+   return strokes;
 }
 
 // true when a visible shape has no box around it, so the scene goes on outside the measured one
@@ -545,7 +614,7 @@ std::vector<std::vector<float>> shutterParameters(
 {
    constexpr int moments = 64;
    std::vector<std::vector<float>> parameters;
-   if (scene.animation.tracks.empty())
+   if (!animation::moves(scene))
    {
       return parameters;
    }
@@ -556,7 +625,7 @@ std::vector<std::vector<float>> shutterParameters(
    {
       const auto time = start + shutter * (static_cast<float>(i) + 0.5f) / static_cast<float>(count);
       animation::apply(moving, library, animation::sceneTime(scene.animation, time));
-      auto generated = generateSceneCode(moving, library, ParameterBinding::Live, &bounds, GroupLayout::Unrolled);
+      auto generated = generateSceneCode(moving, library, ParameterBinding::Live, &bounds, oneOffLayout(moving));
       if (generated.code != code)
       {
          return {};
@@ -607,6 +676,7 @@ bool renderSceneViews(
    }
    const auto framed =
       options.frame.value_or(result.bounds.value_or(Bounds{glm::vec3(-fallback_half_size_mm), glm::vec3(fallback_half_size_mm)}));
+   const auto model = result.bounds.value_or(framed);
 
    ViewportRenderer renderer;
    if (!renderer.initialize(error))
@@ -614,8 +684,8 @@ bool renderSceneViews(
       return false;
    }
    auto generated = options.surface_check
-                       ? generateSurfaceCheckCode(scene, library, &bounds.objectBounds(), GroupLayout::Unrolled)
-                       : generateSceneCode(scene, library, ParameterBinding::Live, &bounds.objectBounds(), GroupLayout::Unrolled);
+                       ? generateSurfaceCheckCode(scene, library, &bounds.objectBounds(), oneOffLayout(scene))
+                       : generateSceneCode(scene, library, ParameterBinding::Live, &bounds.objectBounds(), oneOffLayout(scene));
    const auto plain_code = generated.code;
    if (options.cost)
    {
@@ -697,7 +767,7 @@ bool renderSceneViews(
    }
    if (options.turntable_frames > 0)
    {
-      const auto views = frameTurntable(renderer, settings, options, framed);
+      const auto views = frameTurntable(renderer, settings, options, framed, model);
       for (auto frame = 0; frame < options.turntable_frames; ++frame)
       {
          char number[16];
@@ -724,7 +794,7 @@ bool renderSceneViews(
    for (const auto view : options.views)
    {
       const auto framing_start = std::chrono::steady_clock::now();
-      auto framed_view = options.camera ? placeCamera(*options.camera, options.size) : frameView(view, options, framed);
+      auto framed_view = options.camera ? placeCamera(*options.camera, options.size) : frameView(view, options, framed, model);
       renderer.render(framed_view.width, framed_view.height, framed_view.camera, settings);
       // a given frame box keeps the camera as it is, so pictures of an animation share one camera
       for (auto pass = 0; (pass < fit_passes) && !options.frame && !options.camera; ++pass)
@@ -740,8 +810,16 @@ bool renderSceneViews(
       RenderedView rendered;
       rendered.view = view;
       rendered.name = sceneViewName(view);
-      rendered.path = options.folder / (options.file_prefix + "_" + rendered.name + ".png");
+      const auto picture_path = options.folder / (options.file_prefix + "_" + rendered.name + ".png");
+      // the live picture is there long before the traced one, so its name must not promise the finished picture
+      const auto live_picture_path = options.folder / (options.file_prefix + "_" + rendered.name + "_live_preview.png");
+      rendered.path = (options.path_trace.passes > 0) ? live_picture_path : picture_path;
       rendered.seconds = std::chrono::duration<float>(std::chrono::steady_clock::now() - framing_start).count();
+      framed_view.guides = guidesFor(options, framed_view, bounds);
+      if (!framed_view.guides.empty())
+      {
+         rendered.guides_path = guidesPath(rendered.path);
+      }
       if (!finishPicture(renderer, framed_view, settings, result.bounds.has_value(), rendered.name + " view", rendered, error))
       {
          return false;
@@ -749,10 +827,13 @@ bool renderSceneViews(
       if (options.path_trace.passes > 0)
       {
          const auto tracing_start = std::chrono::steady_clock::now();
-         if (!tracePicture(renderer, generated, framed_view, options.camera, path_trace, rendered.path, error))
+         if (!tracePicture(renderer, generated, framed_view, options.camera, path_trace, picture_path, error))
          {
             return false;
          }
+         rendered.path = picture_path;
+         std::error_code leftover;  // a preview that cannot be deleted does no harm
+         std::filesystem::remove(live_picture_path, leftover);
          rendered.seconds += std::chrono::duration<float>(std::chrono::steady_clock::now() - tracing_start).count();
       }
       const auto width = framed_view.width;
@@ -764,7 +845,7 @@ bool renderSceneViews(
          parts_settings.cost_parts = true;
          renderer.render(width, height, framed_view.camera, parts_settings);
          cost.parts_path = options.folder / (options.file_prefix + "_" + sceneViewName(view) + "_parts.png");
-         if (!writeImage(cost.parts_path, renderer, width, height))
+         if (!writeRows(cost.parts_path, width, height, opaquePixels(renderer, width, height)))
          {
             error = "cannot write " + cost.parts_path.string();
             return false;
