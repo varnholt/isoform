@@ -11,6 +11,7 @@
 - Exported Shadertoys with many similar parts, heaped ground or the Streaks mask build several times faster, with the same
   picture, and large scenes no longer exceed the number tables of NVIDIA drivers.
 - Exported Shadertoys show objects far behind the camera target, such as rocks in the background. Before, they were cut off.
+- Objects more than a meter from the origin are skipped where a ray does not come near them. Before, they slowed down every pixel.
 - Water for outdoor scenes: fills the scene up to a level, with waves, a colour
   that deepens with distance, bent light, foam round whatever it touches and wet
   surfaces near the waterline. The waves can be stretched into long flat swell,
