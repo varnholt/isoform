@@ -33,6 +33,9 @@ private:
    bool _export_opened = false;
    bool _entered = false;
    bool _place_card = false;  //!< the card goes to the place of the step; otherwise it stays where the user dragged it
+   int _settling_frames = 0;  //!< frames left in which the card takes the height of the new step's text
+   float _card_left = 0.0f;   //!< where the card was before the step changed
+   float _card_bottom = 0.0f;
    howto::Start _task_start;
    howto::Start _step_start;
    BooleanMode _mode_before = BooleanMode::Union;  //!< what new shapes did before the task, set back after it

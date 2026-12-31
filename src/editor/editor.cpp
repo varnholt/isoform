@@ -296,7 +296,6 @@ void Editor::frame()
    if (const std::string task = std::exchange(_context.how_to_request, {}); task == howto::first_model)
    {
       runOrAskToSave(PendingAction::FirstModel);
-      runPending();
    }
    else
    {

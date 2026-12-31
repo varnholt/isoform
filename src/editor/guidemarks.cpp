@@ -1,6 +1,7 @@
 #include "editor/guidemarks.h"
 
 #include <imgui.h>
+#include <imgui_internal.h>
 
 #include <algorithm>
 #include <utility>
@@ -14,6 +15,13 @@ constexpr float gap = 3.0f;
 constexpr float thickness = 3.0f;
 
 std::vector<std::string>& wanted()
+{
+   static std::vector<std::string> names;
+   return names;
+}
+
+/// \brief the wanted names not scrolled to yet.
+std::vector<std::string>& unrevealed()
 {
    static std::vector<std::string> names;
    return names;
@@ -35,12 +43,22 @@ void outline(const ImVec2& min, const ImVec2& max)
 
 void guidemarks::want(std::vector<std::string> names)
 {
+   unrevealed() = names;
    wanted() = std::move(names);
 }
 
 void guidemarks::item(std::string_view name)
 {
    area(name, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+}
+
+void guidemarks::reveal(std::string_view name)
+{
+   if (std::erase(unrevealed(), name) > 0)
+   {
+      const ImRect rect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+      ImGui::ScrollToRect(ImGui::GetCurrentWindow(), rect, ImGuiScrollFlags_KeepVisibleEdgeY);
+   }
 }
 
 void guidemarks::area(std::string_view name, const ImVec2& min, const ImVec2& max)

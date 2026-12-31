@@ -18,6 +18,9 @@ void want(std::vector<std::string> names);
 /// \brief outlines the control drawn last when it goes by a wanted name.
 void item(std::string_view name);
 
+/// \brief scrolls to the control drawn last, once, when it goes by a wanted name.
+void reveal(std::string_view name);
+
 /// \brief outlines an area of the current window, in screen pixels, when it goes by a wanted name.
 void area(std::string_view name, const ImVec2& min, const ImVec2& max);
 

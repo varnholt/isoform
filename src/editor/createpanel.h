@@ -30,11 +30,10 @@ private:
    void drawPlacementToggle();
    void drawStructure(EditorContext& context, float width);
    void drawLights(EditorContext& context, float width, int columns);
-   BooleanMode drawModeToggle();
+   BooleanMode drawModeToggle(EditorContext& context);
 
    Section _section = Section::Shapes;
-   BooleanMode _create_mode = BooleanMode::Union;  //!< the visible "create as" choice; Alt and Ctrl override it per click
-   bool _drag_placement = false;                   //!< a click arms drag placement in the viewport instead of creating
+   bool _drag_placement = false;  //!< a click arms drag placement in the viewport instead of creating
 };
 
 #endif  // CREATEPANEL_H

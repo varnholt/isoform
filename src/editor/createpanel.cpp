@@ -128,7 +128,7 @@ std::vector<const NodeType*> visibleTypes(const NodeLibrary& library, NodeKind k
 }
 }  // namespace
 
-BooleanMode CreatePanel::drawModeToggle()
+BooleanMode CreatePanel::drawModeToggle(EditorContext& context)
 {
    ImGui::AlignTextToFramePadding();
    ImGui::TextUnformatted("New shapes");
@@ -137,9 +137,9 @@ BooleanMode CreatePanel::drawModeToggle()
    widgets::tooltip(
       "How new shapes combine with what is already there.\nAlt+click a shape: Subtract once\nCtrl+click a shape: Intersect once"
    );
-   if (const auto clicked = widgets::modeButtonRow(_create_mode, "mode:"))
+   if (const auto clicked = widgets::modeButtonRow(context.chosen_mode, "mode:"))
    {
-      _create_mode = *clicked;
+      context.chosen_mode = *clicked;
    }
 
    // Holding Alt or Ctrl overrides the toggle for one click, as the tooltips say.
@@ -152,7 +152,7 @@ BooleanMode CreatePanel::drawModeToggle()
    {
       return BooleanMode::Intersect;
    }
-   return _create_mode;
+   return context.chosen_mode;
 }
 
 bool CreatePanel::primitiveButton(const NodeType& type, float width, bool armed, unsigned int picture)
@@ -193,7 +193,7 @@ void CreatePanel::draw(EditorContext& context)
       return;
    }
    drawSectionChoice();
-   const BooleanMode mode = (_section == Section::Lights) ? BooleanMode::Union : drawModeToggle();
+   const BooleanMode mode = (_section == Section::Lights) ? BooleanMode::Union : drawModeToggle(context);
    if (_section != Section::Lights)
    {
       drawPlacementToggle();
@@ -263,6 +263,11 @@ void CreatePanel::draw(EditorContext& context)
          }
       }
       guidemarks::item("shape:" + type->id);
+      if (mode == BooleanMode::Subtract)
+      {
+         // not before Subtract is on: the guide asks for that button first, and it is further up
+         guidemarks::reveal("shape:" + type->id);
+      }
       if (ImGui::BeginDragDropSource())
       {
          ImGui::SetDragDropPayload(create_payload, type->id.c_str(), type->id.size() + 1);

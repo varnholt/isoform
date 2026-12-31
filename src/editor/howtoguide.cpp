@@ -14,8 +14,9 @@ namespace
 constexpr float card_width = 420.0f;
 constexpr float card_margin = 20.0f;
 constexpr float below_tabs = 48.0f;
+constexpr int settling_frames = 3;  //!< a window knows the height of its text one frame late
 
-/// \brief puts the next window into the middle part of the editor, where the viewport and the Creator are.
+/// \brief puts the next window over the lower part of the viewport, or into the upper right corner of the editor.
 void placeCard(howto::Step::CardPlace place)
 {
    const ImGuiWindow* viewport = ImGui::FindWindowByName(panel_names::viewport);
@@ -24,7 +25,8 @@ void placeCard(howto::Step::CardPlace place)
    const ImVec2 size = (viewport != nullptr) ? viewport->Size : main->WorkSize;
    if (place == howto::Step::CardPlace::TopRight)
    {
-      ImGui::SetNextWindowPos({pos.x + size.x - theme::px(card_margin), pos.y + theme::px(below_tabs)}, ImGuiCond_Always, {1.0f, 0.0f});
+      const float right = main->WorkPos.x + main->WorkSize.x;
+      ImGui::SetNextWindowPos({right - theme::px(card_margin), pos.y + theme::px(below_tabs)}, ImGuiCond_Always, {1.0f, 0.0f});
       return;
    }
    ImGui::SetNextWindowPos({pos.x + 0.5f * size.x, pos.y + size.y - theme::px(card_margin)}, ImGuiCond_Always, {0.5f, 1.0f});
@@ -33,9 +35,12 @@ void placeCard(howto::Step::CardPlace place)
 
 void HowToGuide::start(const EditorContext& context, const OrbitCamera& camera, const howto::Task& task)
 {
+   if (_task == nullptr)
+   {
+      _mode_before = context.chosen_mode;
+   }
    _task = &task;
    _task_start = howto::startOf(context, camera);
-   _mode_before = context.create_mode;
    _steps.clear();
    for (const howto::Step& step : task.steps)
    {
@@ -60,6 +65,7 @@ void HowToGuide::enter(const EditorContext& context, const OrbitCamera& camera, 
       return;
    }
    _place_card = (step == 0) || (_steps[step]->card_place != _steps[_step]->card_place);
+   _settling_frames = settling_frames;
    _step = step;
    _entered = true;
    _export_opened = false;
@@ -93,9 +99,18 @@ std::vector<const char*> HowToGuide::draw(EditorContext& context, const OrbitCam
    const bool idle = !ImGui::IsMouseDown(ImGuiMouseButton_Left) && !ImGui::IsAnyItemActive() && !context.tool_busy;
    bool go_on = done && idle && (step.leaves == howto::Step::Leaves::WhenDone);
 
-   if (std::exchange(_place_card, false))
+   if (_settling_frames > 0)
    {
-      placeCard(step.card_place);
+      --_settling_frames;
+      if (_place_card)
+      {
+         placeCard(step.card_place);
+      }
+      else
+      {
+         // a longer text makes the card grow upwards, so it never covers what is below it
+         ImGui::SetNextWindowPos({_card_left, _card_bottom}, ImGuiCond_Always, {0.0f, 1.0f});
+      }
    }
    ImGui::SetNextWindowSize({theme::px(card_width), 0.0f});
    ImGui::PushStyleColor(ImGuiCol_Border, theme::colors().warning);
@@ -121,6 +136,11 @@ std::vector<const char*> HowToGuide::draw(EditorContext& context, const OrbitCam
          open = false;
       }
    }
+   if (_settling_frames == 0)
+   {
+      _card_left = ImGui::GetWindowPos().x;
+      _card_bottom = ImGui::GetWindowPos().y + ImGui::GetWindowSize().y;
+   }
    ImGui::End();
    ImGui::PopStyleColor();
    if (go_on)
@@ -133,7 +153,7 @@ std::vector<const char*> HowToGuide::draw(EditorContext& context, const OrbitCam
    }
    if (_task == nullptr)
    {
-      context.create_mode = _mode_before;
+      context.chosen_mode = _mode_before;
       return {};
    }
    return std::exchange(_entered, false) ? _steps[_step]->panels : std::vector<const char*>();
