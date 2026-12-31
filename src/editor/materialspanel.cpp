@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "core/nodefile.h"
+#include "editor/guidemarks.h"
 #include "editor/scenecommands.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
@@ -241,5 +242,6 @@ void MaterialsPanel::draw(EditorContext& context)
       widgets::tooltip(tooltipFor(*material).c_str());
       column = (column + 1) % columns;
    }
+   guidemarks::window("panel:materials");
    ImGui::End();
 }

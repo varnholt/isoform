@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "editor/editoricons.h"
+#include "editor/guidemarks.h"
 #include "editor/modelingtools.h"
 #include "editor/partpictures.h"
 #include "editor/scenecommands.h"
@@ -24,12 +25,13 @@ constexpr float hover_outline_alpha = 0.6f;
 
 std::string tooltipFor(const NodeType& type, bool drag_placement)
 {
-   std::string text = type.name +
-                      (drag_placement ? (type.creation.empty() ? "\n\nClick, then click in the viewport to place it"
-                                                               : "\n\nClick, then press and drag in the viewport; move and click for each "
-                                                                 "further size, as in 3ds Max")
-                                      : "\n\nClick: create it at the focus point (view centre)") +
-                      "\nDrag into the viewport: drop it there\nAlt+click: create as Subtract\nCtrl+click: create as Intersect";
+   std::string text =
+      type.name +
+      (drag_placement ? (type.creation.empty() ? "\n\nClick, then click in the viewport to place it"
+                                               : "\n\nClick, then press and drag in the viewport; move and click for each "
+                                                 "further size, as in 3ds Max")
+                      : "\n\nClick: create it in the middle of the view; with Subtract, cut it through the selected object") +
+      "\nDrag into the viewport: drop it there\nAlt+click: create as Subtract\nCtrl+click: create as Intersect";
    if (type.kind == NodeKind::Profile)
    {
       text +=
@@ -135,7 +137,7 @@ BooleanMode CreatePanel::drawModeToggle()
    widgets::tooltip(
       "How new shapes combine with what is already there.\nAlt+click a shape: Subtract once\nCtrl+click a shape: Intersect once"
    );
-   if (const auto clicked = widgets::modeButtonRow(_create_mode))
+   if (const auto clicked = widgets::modeButtonRow(_create_mode, "mode:Subtract"))
    {
       _create_mode = *clicked;
    }
@@ -257,9 +259,10 @@ void CreatePanel::draw(EditorContext& context)
          }
          else
          {
-            modelingtools::createObject(context, *type, mode, context.focus_point());
+            modelingtools::createByClick(context, *type, mode);
          }
       }
+      guidemarks::item("shape:" + type->id);
       if (ImGui::BeginDragDropSource())
       {
          ImGui::SetDragDropPayload(create_payload, type->id.c_str(), type->id.size() + 1);
@@ -298,7 +301,7 @@ void CreatePanel::drawStructure(EditorContext& context, float width)
    }
    widgets::tooltip(
       "ShadowBox: a shape built from its front, side and top silhouettes, as in ZBrush\n\nA group of three Outline shapes, each "
-      "extruded straight through and intersected with the others. Select the ShadowBox and pick a silhouette in the Modify "
+      "extruded straight through and intersected with the others. Select the ShadowBox and pick a silhouette in the Properties "
       "panel to draw it in its view."
    );
 }
@@ -332,7 +335,8 @@ void CreatePanel::drawLights(EditorContext& context, float width, int columns)
        "##spot",
        ICON_FA_BULLSEYE,
        "Spot",
-       "Spot: a cone of light, like a stage spot.\n\nIt shines along its own -Z axis. Rotate it (E) to aim it; set the cone in the Modify "
+       "Spot: a cone of light, like a stage spot.\n\nIt shines along its own -Z axis. Rotate it (E) to aim it; set the cone in the "
+       "Properties "
        "panel."},
    };
    int light_column = 0;
@@ -348,6 +352,7 @@ void CreatePanel::drawLights(EditorContext& context, float width, int columns)
       }
       ImGui::PushID(choice.id);
       widgets::tooltip(choice.tip);
+      guidemarks::item(std::string("light:") + choice.name);
       ImGui::PopID();
       light_column = (light_column + 1) % columns;
    }
@@ -381,6 +386,7 @@ void CreatePanel::drawSectionChoice()
          _section = section;
       }
       ImGui::PopStyleColor(2);
+      guidemarks::item(std::string("section:") + name);
    }
    ImGui::Separator();
 }

@@ -26,6 +26,11 @@ int applyPattern(EditorContext& context, const NodeType& pattern, int object_id,
 /// \return the new object id, or 0 when it could not be created
 int createObject(EditorContext& context, const NodeType& type, BooleanMode mode, const glm::vec3& world_position);
 
+/// \brief creates what a click in the Create panel or Find makes. A cutter goes right through the middle of the selected
+/// object, sized to fit; everything else goes to the focus point with its own size.
+/// \return the new object id, or 0 when it could not be created
+int createByClick(EditorContext& context, const NodeType& type, BooleanMode mode);
+
 /// \brief a point on the surface under the cursor and the surface's outward normal there.
 struct SurfaceHit
 {

@@ -13,6 +13,7 @@
 #include <imgui_internal.h>
 #include <imgui_stdlib.h>
 
+#include "editor/guidemarks.h"
 #include "editor/theme.h"
 
 namespace widgets
@@ -339,7 +340,7 @@ bool modeButton(BooleanMode mode, bool active, float width)
    return clicked;
 }
 
-std::optional<BooleanMode> modeButtonRow(BooleanMode active)
+std::optional<BooleanMode> modeButtonRow(BooleanMode active, const char* guide_name)
 {
    constexpr std::array modes{BooleanMode::Union, BooleanMode::Subtract, BooleanMode::Intersect};
    const ImGuiStyle& style = ImGui::GetStyle();
@@ -364,6 +365,10 @@ std::optional<BooleanMode> modeButtonRow(BooleanMode active)
       if (modeButton(mode, mode == active, equal_widths_fit ? equal_width : 0.0f))
       {
          clicked = mode;
+      }
+      if (mode == BooleanMode::Subtract)
+      {
+         guidemarks::item(guide_name);
       }
    }
    return clicked;

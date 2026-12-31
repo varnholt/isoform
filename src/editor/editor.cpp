@@ -280,6 +280,10 @@ void Editor::frame()
    _stl_dialog.draw(_context, _sampler);
    _retopology.draw(_context, _sampler);
    _print_dialog.draw(_context, _sampler);
+   if (const char* panel = _first_steps.draw(_context))
+   {
+      _focus_panel = panel;
+   }
    _shortcuts.draw();
    _about.draw();
    _finder.draw(_context);
@@ -817,12 +821,15 @@ void Editor::run(Command command)
          _settings.print_checks = !_settings.print_checks;
          break;
       case Command::ExportShadertoy:
+         _first_steps.exportOpened();
          _shadertoy_dialog.open(_viewport.camera(), _document.scene());
          break;
       case Command::ExportStl:
          _stl_dialog.open(_context, _sampler);
+         _first_steps.exportOpened();
          break;
       case Command::PrintLayout:
+         _first_steps.exportOpened();
          _print_dialog.open(_context);
          break;
       case Command::ShowCreator:
@@ -846,6 +853,9 @@ void Editor::run(Command command)
          break;
       case Command::ShowFinder:
          _finder.show();
+         break;
+      case Command::ShowFirstSteps:
+         runOrAskToSave(PendingAction::FirstSteps);
          break;
       case Command::ShowAbout:
          _about.show();
@@ -898,6 +908,13 @@ void Editor::runPending()
    {
       case PendingAction::NewScene:
          newScene();
+         break;
+      case PendingAction::FirstSteps:
+         newScene();
+         _maximized = false;
+         _settings.left_collapsed = false;
+         _settings.right_collapsed = false;
+         _first_steps.start(_context);
          break;
       case PendingAction::OpenScene:
          openScene();

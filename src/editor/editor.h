@@ -14,6 +14,7 @@
 #include "editor/editorcontext.h"
 #include "editor/editorextensions.h"
 #include "editor/finder.h"
+#include "editor/firststepsguide.h"
 #include "editor/librarypanel.h"
 #include "editor/logwindow.h"
 #include "editor/mainmenu.h"
@@ -98,6 +99,7 @@ private:
    {
       None,
       NewScene,
+      FirstSteps,
       OpenScene,
       OpenRecent,
       Quit,
@@ -165,6 +167,7 @@ private:
    PrintDialog _print_dialog;
    ShortcutsWindow _shortcuts;
    AboutWindow _about;
+   FirstStepsGuide _first_steps;
    Finder _finder;
    VolumeSampler _sampler;
 
