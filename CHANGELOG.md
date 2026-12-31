@@ -4,6 +4,8 @@
 
 ### Features
 
+- The shapes and 2D profiles in the Create panel are shaded clay pictures of what they make, in place of symbols. Your
+  own shapes get one too.
 - Easier to find your way. The toolbar has words on it and only what is needed all the time; the rest is in its Tools,
   Display and Export lists. The panel on the right is called Properties and has three pages: Shape, Modifiers and
   Material. Sky, water and the final picture's settings are listed under Surroundings in the Scene list. The Create

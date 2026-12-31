@@ -20,6 +20,7 @@
 #include "editor/materialspanel.h"
 #include "editor/modifypanel.h"
 #include "editor/outlinerpanel.h"
+#include "editor/partpictures.h"
 #include "editor/printdialog.h"
 #include "editor/retopologypanel.h"
 #include "editor/settings.h"
@@ -149,6 +150,7 @@ private:
    MainMenu _menu;
    Toolbar _toolbar;
    StatusBar _status_bar;
+   PartPictures _pictures;
    CreatePanel _create_panel;
    LibraryPanel _library_panel;
    MaterialsPanel _materials_panel;

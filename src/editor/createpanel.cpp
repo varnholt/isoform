@@ -11,13 +11,14 @@
 
 #include "editor/editoricons.h"
 #include "editor/modelingtools.h"
+#include "editor/partpictures.h"
 #include "editor/scenecommands.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
 
 namespace
 {
-constexpr float button_height = 58.0f;
+constexpr float button_height = 82.0f;
 constexpr float icon_scale = 1.45f;
 constexpr float hover_outline_alpha = 0.6f;
 
@@ -54,7 +55,8 @@ std::string tooltipFor(const NodeType& type, bool drag_placement)
    return text;
 }
 
-bool tileButton(const char* id, const char* icon, const std::string& name, float width, const ImVec4& icon_color)
+/// \param picture shown in place of the icon, 0 for none
+bool tileButton(const char* id, const char* icon, const std::string& name, float width, const ImVec4& icon_color, unsigned int picture = 0)
 {
    const ImVec2 min = ImGui::GetCursorScreenPos();
    const ImVec2 size{width, theme::px(button_height)};
@@ -65,18 +67,34 @@ bool tileButton(const char* id, const char* icon, const std::string& name, float
    ImDrawList* draw = ImGui::GetWindowDrawList();
    const ImVec2 max{min.x + size.x, min.y + size.y};
    draw->AddRectFilled(min, max, theme::color(fill), theme::px(widgets::tile_rounding));
-   if (hovered)
-   {
-      draw->AddRect(min, max, theme::color(theme::colors().accent, hover_outline_alpha), theme::px(widgets::tile_rounding));
-   }
 
    ImFont* font = ImGui::GetFont();
    const float icon_font_size = ImGui::GetFontSize() * icon_scale;
    const ImVec2 icon_size = font->CalcTextSizeA(icon_font_size, FLT_MAX, 0.0f, icon);
    const float text_height = ImGui::GetTextLineHeight();
    const float gap = ImGui::GetStyle().ItemInnerSpacing.y;
-   const float top = min.y + (size.y - icon_size.y - gap - text_height) * 0.5f;
-   draw->AddText(font, icon_font_size, {min.x + (size.x - icon_size.x) * 0.5f, top}, theme::color(icon_color), icon);
+   const float text_top = max.y - text_height - gap;
+   if (picture != 0)
+   {
+      // the square picture in the middle, its background going on to both sides
+      const float height = text_top - gap - min.y;
+      const float beside = 0.5f * (size.x / height - 1.0f);
+      draw->AddImageRounded(
+         static_cast<ImTextureID>(picture),
+         min,
+         {max.x, min.y + height},
+         {-beside, 1},
+         {1.0f + beside, 0},
+         IM_COL32_WHITE,
+         theme::px(widgets::tile_rounding),
+         ImDrawFlags_RoundCornersTop
+      );
+   }
+   else
+   {
+      const float top = min.y + (text_top - min.y - icon_size.y) * 0.5f;
+      draw->AddText(font, icon_font_size, {min.x + (size.x - icon_size.x) * 0.5f, top}, theme::color(icon_color), icon);
+   }
 
    // Long names are shortened to fit the tile; the tooltip has the full name.
    std::string label = name;
@@ -90,7 +108,11 @@ bool tileButton(const char* id, const char* icon, const std::string& name, float
       label.back() = '.';
    }
    const float text_width = ImGui::CalcTextSize(label.c_str()).x;
-   draw->AddText({min.x + (size.x - text_width) * 0.5f, top + icon_size.y + gap}, theme::color(theme::colors().text), label.c_str());
+   draw->AddText({min.x + (size.x - text_width) * 0.5f, text_top}, theme::color(theme::colors().text), label.c_str());
+   if (hovered)
+   {
+      draw->AddRect(min, max, theme::color(theme::colors().accent, hover_outline_alpha), theme::px(widgets::tile_rounding));
+   }
    return clicked;
 }
 
@@ -131,10 +153,10 @@ BooleanMode CreatePanel::drawModeToggle()
    return _create_mode;
 }
 
-bool CreatePanel::primitiveButton(const NodeType& type, float width, bool armed)
+bool CreatePanel::primitiveButton(const NodeType& type, float width, bool armed, unsigned int picture)
 {
    return tileButton(
-      type.id.c_str(), editoricons::primitive(type.id), type.name, width, armed ? theme::colors().accent : theme::colors().text_dim
+      type.id.c_str(), editoricons::primitive(type.id), type.name, width, armed ? theme::colors().accent : theme::colors().text_dim, picture
    );
 }
 
@@ -195,6 +217,7 @@ void CreatePanel::draw(EditorContext& context)
    int column = 0;
    const std::vector<const NodeType*> types =
       visibleTypes(context.library, (_section == Section::Profiles) ? NodeKind::Profile : NodeKind::Primitive);
+   context.pictures->prepare(context.library, context.log, types);
    for (const NodeType* type : types)
    {
       if (first || (type->category != category))
@@ -224,7 +247,7 @@ void CreatePanel::draw(EditorContext& context)
          ImGui::SameLine();
       }
       const bool armed = (context.active_tool == modelingtools::create_tool_id) && (context.create_type_id == type->id);
-      if (primitiveButton(*type, width, armed))
+      if (primitiveButton(*type, width, armed, context.pictures->texture(type->id)))
       {
          if (_drag_placement)
          {
