@@ -145,7 +145,9 @@ void arrangeOnRegion(Patch& patch, const MappedRegion& region, const OutlinePoin
    {
       patch.positions[v] = v < outline.points.size() ? outline.points[v] : region.fromMap(patch.positions[v]);
    }
-   squareUp(patch, [&](glm::vec3 p) { return region.ontoSurface(p); });
+   const Surface ontoRegion = [&](glm::vec3 p) { return region.ontoSurface(p); };
+   squareUp(patch, ontoRegion);
+   mendWorstCorners(patch, ontoRegion);
 }
 
 /// \brief the value at a turn of a closed loop of flat points, between the two loop vertices around it.
@@ -349,7 +351,9 @@ Patch fillTube(const RegionMesh& mesh, const std::array<OutlinePoints, 2>& ends,
       outer = std::move(inner);
    }
    addBand(patch, outer, addLoop(patch, farPoints));
-   squareUp(patch, [&](glm::vec3 p) { return region.ontoSurface(p); });
+   const Surface ontoRegion = [&](glm::vec3 p) { return region.ontoSurface(p); };
+   squareUp(patch, ontoRegion);
+   mendWorstCorners(patch, ontoRegion);
    return patch;
 }
 }  // namespace

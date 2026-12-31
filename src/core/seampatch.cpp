@@ -224,29 +224,52 @@ float worstCornerShape(const Patch& patch)
    return worst;
 }
 
+namespace
+{
+constexpr float worstAllowedShape = 0.35f;  // a corner of 20 degrees, or sides of one to five and a half
+
+/// \brief the corners of the quads that meet in each vertex of a patch.
+class VertexCorners
+{
+public:
+   explicit VertexCorners(const Patch& patch) : _patch(patch), _quadsAround(patch.positions.size())
+   {
+      for (std::size_t q = 0; q < patch.quads.size(); ++q)
+      {
+         for (const auto v : patch.quads[q])
+         {
+            _quadsAround[v].push_back(q);
+         }
+      }
+   }
+
+   const std::vector<std::size_t>& quadsAround(std::size_t vertex) const
+   {
+      return _quadsAround[vertex];
+   }
+
+   float worstAround(std::size_t vertex) const
+   {
+      float worst = 1.0f;
+      for (const auto q : _quadsAround[vertex])
+      {
+         worst = std::min(worst, worstCornerShape(_patch, _patch.quads[q]));
+      }
+      return worst;
+   }
+
+private:
+   const Patch& _patch;
+   std::vector<std::vector<std::size_t>> _quadsAround;
+};
+}  // namespace
+
 void squareUp(Patch& patch, const Surface& ontoSurface)
 {
    constexpr int maxSweeps = 2000;
    constexpr float ownSizeShare = 0.5f;
-   constexpr float worstAllowedShape = 0.35f;  // a corner of 20 degrees, or sides of one to five and a half
 
-   std::vector<std::vector<std::size_t>> quadsAround(patch.positions.size());
-   for (std::size_t q = 0; q < patch.quads.size(); ++q)
-   {
-      for (const auto v : patch.quads[q])
-      {
-         quadsAround[v].push_back(q);
-      }
-   }
-   const auto worstCornerAround = [&](std::size_t v)
-   {
-      float worst = 1.0f;
-      for (const auto q : quadsAround[v])
-      {
-         worst = std::min(worst, worstCornerShape(patch, patch.quads[q]));
-      }
-      return worst;
-   };
+   const VertexCorners corners(patch);
 
    const float settled = settledMove(patch);
    float largestMove = settled;
@@ -287,14 +310,71 @@ void squareUp(Patch& patch, const Surface& ontoSurface)
          if (!patch.pinned[v])
          {
             const glm::vec3 before = patch.positions[v];
-            const float worstBefore = worstCornerAround(v);
-            patch.positions[v] = ontoSurface(wanted[v] / static_cast<float>(quadsAround[v].size()));
-            if (worstCornerAround(v) < std::min(worstBefore, worstAllowedShape))
+            const float worstBefore = corners.worstAround(v);
+            patch.positions[v] = ontoSurface(wanted[v] / static_cast<float>(corners.quadsAround(v).size()));
+            if (corners.worstAround(v) < std::min(worstBefore, worstAllowedShape))
             {
                patch.positions[v] = before;
             }
             largestMove = std::max(largestMove, glm::distance(before, patch.positions[v]));
          }
+      }
+   }
+}
+
+void mendWorstCorners(Patch& patch, const Surface& ontoSurface)
+{
+   constexpr int maxSweeps = 200;
+   constexpr int directions = 8;
+   constexpr float clearGain = 1.0e-3f;
+   constexpr std::array<float, 4> steps{0.4f, 0.2f, 0.1f, 0.03f};  // of the longest edge at the vertex
+
+   const VertexCorners corners(patch);
+   bool isMoving = true;
+   for (int sweep = 0; (sweep < maxSweeps) && isMoving; ++sweep)
+   {
+      isMoving = false;
+      for (std::size_t v = 0; v < patch.positions.size(); ++v)
+      {
+         float best = patch.pinned[v] ? worstAllowedShape : corners.worstAround(v);
+         if (best >= worstAllowedShape)
+         {
+            continue;
+         }
+         glm::vec3 normal{0.0f};
+         float reach = 0.0f;
+         for (const auto q : corners.quadsAround(v))
+         {
+            const auto& quad = patch.quads[q];
+            normal += glm::cross(patch.positions[quad[2]] - patch.positions[quad[0]], patch.positions[quad[3]] - patch.positions[quad[1]]);
+            for (const auto neighbour : quad)
+            {
+               reach = std::max(reach, glm::distance(patch.positions[v], patch.positions[neighbour]));
+            }
+         }
+         if (glm::dot(normal, normal) <= 0.0f)
+         {
+            continue;
+         }
+         const auto plane = planeAcross(glm::normalize(normal));
+         const glm::vec3 before = patch.positions[v];
+         glm::vec3 bestPlace = before;
+         for (const float step : steps)
+         {
+            for (int d = 0; d < directions; ++d)
+            {
+               const float angle = 2.0f * std::numbers::pi_v<float> * static_cast<float>(d) / static_cast<float>(directions);
+               patch.positions[v] = ontoSurface(before + step * reach * (std::cos(angle) * plane[0] + std::sin(angle) * plane[1]));
+               const float shape = corners.worstAround(v);
+               if (shape > best + clearGain)
+               {
+                  best = shape;
+                  bestPlace = patch.positions[v];
+                  isMoving = true;
+               }
+            }
+         }
+         patch.positions[v] = bestPlace;
       }
    }
 }

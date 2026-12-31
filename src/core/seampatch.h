@@ -108,6 +108,12 @@ float worstCornerShape(const Patch& patch);
 /// corner too flat or too thin: then it stays, so no fold can appear.
 void squareUp(Patch& patch, const Surface& ontoSurface);
 
+/// \brief moves the free vertices around flat, thin or folded corners to where their worst corner gets better.
+///
+/// Every move improves the worst corner around the vertex, so the patch as a whole never gets worse. Use it after squareUp(),
+/// which cannot take back a fold.
+void mendWorstCorners(Patch& patch, const Surface& ontoSurface);
+
 void append(Builder& build, int part, const Patch& patch);
 
 float loopLength(const std::vector<glm::vec3>& loop);
