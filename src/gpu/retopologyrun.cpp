@@ -23,6 +23,7 @@
 #include "core/quadremesh.h"
 #include "core/revolvemesh.h"
 #include "core/samplingregion.h"
+#include "core/seamretopology.h"
 #include "core/shadergenerator.h"
 #include "core/thinparts.h"
 #include "core/turnedbody.h"
@@ -1100,6 +1101,7 @@ std::expected<RetopologyJob, std::string> piecesForBudget(
       {}, {}, {}, {options.budget, options.crease, options.passes, 0.f, true}, Pairing::FlowAligned, false, options.budget, true
    };
    job.weld = options.weld_pieces;
+   job.seams = options.seams;
    job.combine_materials = options.combine_materials;
    std::vector<bool> untouched;
    std::vector<const Piece*> sources;  // the piece each sampled piece came from
@@ -1312,6 +1314,7 @@ std::expected<RetopologyJob, std::string> preparePieces(
    };
    job.adaptive = true;
    job.weld = options.weld_pieces;
+   job.seams = options.seams;
    job.combine_materials = options.combine_materials;
    std::vector<bool> untouched;
    std::vector<const SceneObject*> windows;
@@ -1876,7 +1879,9 @@ std::expected<std::variant<RetopologyJob, RetopologyResult>, std::string> prepar
    const bool adaptive = (method == RetopologyMethod::Adaptive) || quad_remesh;
    const RemeshSettings settings{budget - reserved, options.crease, options.passes, adaptive ? options.deviation : 0.f, quad_remesh};
    const bool cleanup = method == RetopologyMethod::ShapeAware;
-   return RetopologyJob{std::move(initial), std::move(*grid), std::move(source), settings, pairing, cleanup, budget, quad_remesh};
+   RetopologyJob job{std::move(initial), std::move(*grid), std::move(source), settings, pairing, cleanup, budget, quad_remesh};
+   job.seams = options.seams;
+   return job;
 }
 
 namespace
@@ -1886,7 +1891,7 @@ namespace
 /// again with up to four times as many quads, as long as that stays within `ceiling` runtime triangles; a part
 /// with an exact profile mesh (`fallback`) takes that instead. If no quad mesh closes, it returns the error rather
 /// than a reduced triangle surface.
-std::expected<PolygonMesh, std::string> retopologizeSurface(
+std::expected<PolygonMesh, std::string> remeshSurface(
    const RetopologyJob& job,
    const DistanceGrid& grid,
    Mesh source,
@@ -2030,6 +2035,59 @@ float deviation(const PolygonMesh& mesh, const DistanceGrid& grid)
    const auto at = distances.begin() + static_cast<std::ptrdiff_t>((distances.size() - 1) * 9 / 10);
    std::nth_element(distances.begin(), at, distances.end());
    return *at;
+}
+
+/// \brief says in what way a seam layout is worse than the remesher's quads, or nothing when it can take their place.
+std::string worseThanRemeshed(const PolygonMesh& layout, const PolygonMesh& remeshed, const DistanceGrid& grid)
+{
+   // The sampled surface itself is not more exact than a fraction of a cell.
+   constexpr float cell_share = 0.05f;
+
+   if (deviation(layout, grid) > deviation(remeshed, grid) + cell_share * grid.cell_size)
+   {
+      return "the layout strays further from the surface";
+   }
+   const auto ours = faceQuality(layout);
+   const auto theirs = faceQuality(remeshed);
+   if ((ours.cornerError > theirs.cornerError) || (ours.badCornerError > theirs.badCornerError))
+   {
+      return "the layout has worse corners";
+   }
+   return ours.poleShare > theirs.poleShare ? "the layout has more poles" : "";
+}
+
+/// \brief retopologizes one sampled surface like remeshSurface(). With the job's seams switch it also lays the quads out from
+/// the hard edges, and takes that layout where it is better in every respect.
+std::expected<PolygonMesh, std::string> retopologizeSurface(
+   const RetopologyJob& job,
+   const DistanceGrid& grid,
+   Mesh source,
+   const RemeshSettings& settings,
+   size_t ceiling,
+   const std::optional<PolygonMesh>& fallback,
+   RetopologyResult& result,
+   StopToken stop,
+   const std::string& name = {}
+)
+{
+   if (!job.seams || !job.quad_remesh)
+   {
+      return remeshSurface(job, grid, std::move(source), settings, ceiling, fallback, result, stop);
+   }
+   auto layout = seamRetopology(source, {settings.target_triangles, settings.feature_angle});
+   auto remeshed = remeshSurface(job, grid, std::move(source), settings, ceiling, fallback, result, stop);
+   if (stop.stopRequested())
+   {
+      return remeshed;
+   }
+   const std::string reason = !layout ? layout.error() : (remeshed ? worseThanRemeshed(*layout, *remeshed, grid) : "");
+   if (!reason.empty())
+   {
+      result.seam_fallbacks.emplace_back(name, reason);
+      return remeshed;
+   }
+   ++result.seam_pieces;
+   return std::move(*layout);
 }
 
 /// \brief returns the largest quad size that still puts eight quads round the thin round parts of a surface (a
@@ -2347,7 +2405,8 @@ std::expected<std::vector<std::optional<PolygonMesh>>, std::string> piecesWithin
       settings.target_triangles = std::clamp(
          static_cast<size_t>(static_cast<double>(remaining) * shares[k] / std::max<size_t>(remaining_shares, 1)), smallest_piece, ceiling
       );
-      auto mesh = retopologizeSurface(job, piece.grid, std::move(piece.source), settings, ceiling, piece.fallback, result, stop);
+      auto mesh =
+         retopologizeSurface(job, piece.grid, std::move(piece.source), settings, ceiling, piece.fallback, result, stop, piece.name);
       if (!mesh)
       {
          return std::unexpected(piece.name + ": " + mesh.error());

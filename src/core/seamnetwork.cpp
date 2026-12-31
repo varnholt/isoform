@@ -7,6 +7,7 @@
 #include <cmath>
 #include <limits>
 #include <map>
+#include <numeric>
 #include <set>
 #include <utility>
 
@@ -132,6 +133,79 @@ std::vector<std::size_t> regionByTriangle(const PartSurface& surface, const Half
       ++regionCount;
    }
    return regions;
+}
+
+/// \brief joins every region below an area to its neighbour in the same part with the longest shared border, smallest first,
+/// and numbers the remaining regions without gaps.
+void joinSmallRegions(const PartSurface& surface, const HalfEdges& edges, float smallestArea, std::vector<std::size_t>& regions)
+{
+   const std::size_t count = *std::ranges::max_element(regions) + 1;
+   std::vector<float> areas(count, 0.0f);
+   std::vector<int> parts(count, 0);
+   for (std::size_t t = 0; t < regions.size(); ++t)
+   {
+      const auto& [a, b, c] = surface.triangles[t];
+      areas[regions[t]] +=
+         0.5f * glm::length(glm::cross(surface.positions[b] - surface.positions[a], surface.positions[c] - surface.positions[a]));
+      parts[regions[t]] = surface.triangleParts[t];
+   }
+   std::vector<std::map<std::size_t, float>> borders(count);
+   for (std::size_t e = 0; e < edges.count(); ++e)
+   {
+      const std::size_t here = regions[e / 3];
+      const std::size_t there = regions[edges.opposite(e) / 3];
+      if ((here != there) && (parts[here] == parts[there]))
+      {
+         borders[here][there] += glm::distance(surface.positions[edges.from(e)], surface.positions[edges.to(e)]);
+      }
+   }
+
+   std::vector<std::size_t> joinedTo(count);
+   std::iota(joinedTo.begin(), joinedTo.end(), std::size_t{0});
+   std::set<std::pair<float, std::size_t>> small;
+   for (std::size_t r = 0; r < count; ++r)
+   {
+      if (areas[r] < smallestArea)
+      {
+         small.emplace(areas[r], r);
+      }
+   }
+   while (!small.empty())
+   {
+      const std::size_t region = small.begin()->second;
+      small.erase(small.begin());
+      if (borders[region].empty())
+      {
+         continue;
+      }
+      const std::size_t target = std::ranges::max_element(borders[region], {}, [](const auto& border) { return border.second; })->first;
+      small.erase({areas[target], target});
+      joinedTo[region] = target;
+      areas[target] += areas[region];
+      for (const auto& [neighbour, length] : borders[region])
+      {
+         borders[neighbour].erase(region);
+         if (neighbour != target)
+         {
+            borders[neighbour][target] += length;
+            borders[target][neighbour] += length;
+         }
+      }
+      if (areas[target] < smallestArea)
+      {
+         small.emplace(areas[target], target);
+      }
+   }
+
+   std::map<std::size_t, std::size_t> renumbered;
+   for (auto& region : regions)
+   {
+      while (joinedTo[region] != region)
+      {
+         region = joinedTo[region];
+      }
+      region = renumbered.emplace(region, renumbered.size()).first->second;
+   }
 }
 
 /// \brief the edges along which two different regions meet, chained up to seams and outlines.
@@ -436,7 +510,7 @@ MeasuredLine measureSeam(const PartSurface& surface, const Seam& seam)
 }
 }  // namespace
 
-std::optional<SeamNetwork> findSeams(const PartSurface& surface, float creaseAngle, float cornerReach)
+std::optional<SeamNetwork> findSeams(const PartSurface& surface, float creaseAngle, float cornerReach, float smallestArea)
 {
    if (!isSurfaceComplete(surface))
    {
@@ -448,7 +522,8 @@ std::optional<SeamNetwork> findSeams(const PartSurface& surface, float creaseAng
       return std::nullopt;
    }
 
-   const auto regions = regionByTriangle(surface, edges, creaseAngle);
+   auto regions = regionByTriangle(surface, edges, creaseAngle);
+   joinSmallRegions(surface, edges, smallestArea, regions);
    SeamNetwork network;
    network.regions.resize(*std::ranges::max_element(regions) + 1);
    for (std::size_t t = 0; t < regions.size(); ++t)

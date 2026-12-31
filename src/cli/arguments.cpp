@@ -504,6 +504,10 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       {
          arguments.retopology.recipe = true;
       }
+      else if (((arguments.command == "retopology") || (arguments.command == "export-asset")) && (argument == "--seams"))
+      {
+         arguments.retopology.seams = true;
+      }
       else if ((arguments.command == "sculpt") && ((argument == "--invert") || (argument == "--merge-layer")))
       {
          arguments.sculpt_steps.emplace_back(argument, "");

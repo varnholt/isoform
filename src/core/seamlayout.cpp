@@ -472,9 +472,10 @@ std::string describe(const Region& region)
 
 std::expected<Layout, std::string> layOutParts(const PartSurface& surface, float creaseAngle, float targetEdge)
 {
-   constexpr float weldShare = 1.0e-3f;  // of the edge length, so that the size of the model does not matter
+   constexpr float smallestQuads = 0.1f;  // a region this much smaller than a quad is noise
+   constexpr float weldShare = 1.0e-3f;   // of the edge length, so that the size of the model does not matter
 
-   auto network = findSeams(surface, creaseAngle, targetEdge);
+   auto network = findSeams(surface, creaseAngle, targetEdge, smallestQuads * targetEdge * targetEdge);
    if (!network)
    {
       return std::unexpected("the surface is not closed");

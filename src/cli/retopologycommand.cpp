@@ -248,6 +248,15 @@ int runRetopologyCommand(const Arguments& arguments, const NodeLibrary& library)
          {"note", result->note},
          {"seconds", seconds}
       };
+      if (options.seams)
+      {
+         report["seam_pieces"] = result->seam_pieces;
+         report["seam_fallbacks"] = json::array();
+         for (const auto& [name, reason] : result->seam_fallbacks)
+         {
+            report["seam_fallbacks"].push_back(json{{"object", name}, {"reason", reason}});
+         }
+      }
       if (options.recipe)
       {
          report["recipe_share"] = result->recipe_share;

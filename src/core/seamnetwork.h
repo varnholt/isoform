@@ -61,7 +61,10 @@ struct SeamNetwork
 ///
 /// A seam has a corner where other seams meet it, and where its direction turns sharply over the given reach. Part borders
 /// follow the triangles and may be jagged; a reach of several triangles looks past that.
-std::optional<SeamNetwork> findSeams(const PartSurface& surface, float creaseAngle, float cornerReach);
+///
+/// A region below the smallest area joins the neighbour in the same part that it shares the longest border with. Such
+/// regions come from noise in a sampled surface, not from its shape.
+std::optional<SeamNetwork> findSeams(const PartSurface& surface, float creaseAngle, float cornerReach, float smallestArea = 0.0f);
 
 float seamLength(const PartSurface& surface, const Seam& seam);
 

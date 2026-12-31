@@ -150,6 +150,8 @@ add_library(
     seampatch.h
     seamproto.cpp
     seamproto.h
+    seamretopology.cpp
+    seamretopology.h
     supportloops.cpp
     supportloops.h
     regularize.cpp

@@ -162,3 +162,20 @@ TEST_CASE(seam_network_refuses_a_surface_that_is_not_closed)
    CHECK(!seamproto::findSeams(surface, testCreaseAngle, 0.1f));
    CHECK(!seamproto::findSeams({}, testCreaseAngle, 0.1f));
 }
+
+// A sampled surface has small dents whose sides are steep enough to look like hard edges.
+TEST_CASE(seam_network_ignores_a_dent_smaller_than_a_quad)
+{
+   auto surface = trianglesOf(seamproto::unionOfBoxes({0, 0, 0}, {2, 2, 2}, {1, 1, 0.5f}, {3, 3, 2.5f}, 0.25f));
+   for (auto& p : surface.positions)
+   {
+      if (glm::distance(p, glm::vec3{0.5f, 0.5f, 0.0f}) < 0.01f)
+      {
+         p.z += 0.4f;
+      }
+   }
+   const auto rough = seamproto::findSeams(surface, testCreaseAngle, 0.1f);
+   const auto smooth = seamproto::findSeams(surface, testCreaseAngle, 0.1f, 0.8f);
+   CHECK(rough.has_value() && (rough->regions.size() > 12));
+   CHECK(smooth.has_value() && (smooth->regions.size() == 12));
+}

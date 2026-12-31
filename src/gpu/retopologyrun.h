@@ -39,6 +39,7 @@ struct RetopologyOptions
    bool separate_pieces = true;     //!< quad remesh only: one mesh per object of a group; false: one merged skin
    bool weld_pieces = false;        //!< with separate pieces: join overlapping pieces into one mesh along their seams
    bool combine_materials = false;  //!< with separate pieces: join the objects that share a material into one mesh
+   bool seams = false;              //!< quad remesh only: lay quads out from the hard edges where that comes out better
    bool recipe = false;             //!< with a budget: build each piece from its shapes' exact meshes where the scene allows it
 };
 
@@ -56,6 +57,8 @@ struct RetopologyResult
    std::string note;         //!< why the result differs from what the method promises, empty if it does not
    double recipe_share = 0;  //!< with the recipe switch: the share of the sampled surface area built from recipes
    std::vector<std::pair<std::string, std::string>> recipe_fallbacks;  //!< object name and why it kept the sampled path
+   size_t seam_pieces = 0;  //!< with the seams switch: how many surfaces were laid out from their hard edges
+   std::vector<std::pair<std::string, std::string>> seam_fallbacks;  //!< object name and why it was remeshed instead
    void combine(PolygonMesh sampled);
 
    /// \brief returns the parts for an export: the sampled surface (if any) as the retopologized object `id`, then the
@@ -90,6 +93,7 @@ struct RetopologyJob
    size_t budget;
    bool quad_remesh = false;          //!< rebuild the surface as field-aligned quads instead of reducing it
    std::vector<SampledPiece> pieces;  //!< with separate pieces: these instead of `source`
+   bool seams = false;                //!< take the layout from the hard edges where it is better than the remesher's quads
    bool weld = false;                 //!< join overlapping pieces along their seams
    bool combine_materials = false;    //!< join pieces with the same material into one mesh
    bool adaptive = false;             //!< each piece gets the quads its tolerance asks for (no budget); else the pieces share `budget`
