@@ -1926,12 +1926,13 @@ std::expected<PolygonMesh, std::string> retopologizeSurface(
          {
             // Mending stays near the piece's own share, however many more quads it took to close: a mended piece must
             // not starve the pieces after it.
+            const auto below_step = job.pieces.empty() ? BelowSampleStep::LeaveOut : BelowSampleStep::Rebuild;
             const size_t share = std::max(settings.target_triangles, quads->runtimeTriangles());
-            auto mended = mendThinParts(source, grid, *quads, quad_settings, share, stop);
+            auto mended = mendThinParts(source, grid, *quads, quad_settings, share, stop, below_step);
             const size_t more = std::max(share, std::min({ceiling, most_for_thin * settings.target_triangles, most_for_small}));
             if (mended.missing && (more > share))
             {
-               mended = mendThinParts(source, grid, *quads, quad_settings, more, stop);  // a separate part is gone (one strut of two)
+               mended = mendThinParts(source, grid, *quads, quad_settings, more, stop, below_step);  // a separate part is gone
             }
             if (stop.stopRequested())
             {

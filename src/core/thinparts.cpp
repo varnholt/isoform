@@ -23,6 +23,9 @@ constexpr double swollen_volume = 1.5;  // a thin part whose corners stand off i
 constexpr double remains_thickness = 0.5;
 // A part that cannot be rebuilt well keeps its best mesh, unless that is thinner than this share of the part: a flat scrap.
 constexpr double solid_thickness = 0.25;
+// The mean thickness, in sample steps, from which the samples show a part's form. A plate thinner than one step falls
+// between them in places and leaves loose strips.
+constexpr double sampled_thickness = 0.5;
 constexpr size_t smallest_mesh = 24;  // runtime triangles of a box with two quads per side
 
 /// \brief the size of a closed surface.
@@ -704,7 +707,8 @@ MendedQuads mendThinParts(
    PolygonMesh quads,
    const QuadRemeshSettings& settings,
    size_t ceiling,
-   StopToken stop
+   StopToken stop,
+   BelowSampleStep below_step
 )
 {
    auto pieces = connectedPieces(quads);
@@ -767,6 +771,13 @@ MendedQuads mendThinParts(
       }
       else if (is_solid && !keepsForm(part.extent, part.pieces))
       {
+         if ((below_step == BelowSampleStep::LeaveOut) && (part.extent.thickness() < sampled_thickness * grid.cell_size))
+         {
+            result.lost = true;
+            result.removed += part.pieces.size();
+            part.pieces.clear();
+            continue;
+         }
          if (is_thin)
          {
             collapsed.push_back(&part);

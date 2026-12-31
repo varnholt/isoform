@@ -16,6 +16,13 @@ struct MendedQuads
    bool lost = false;     //!< a thin part of the surface is missing from the mesh, or still damaged
 };
 
+/// \brief what to do with a collapsed part that is thinner than the samples of its surface are apart.
+enum class BelowSampleStep
+{
+   Rebuild,
+   LeaveOut  //!< for a whole model in one grid: such a part is often only loose strips of a plate, not worth the quads
+};
+
 /// \brief returns true when the mesh has most of the area and about the volume of the surface it stands for: it neither
 /// collapsed nor lacks one of several copies.
 bool keepsForm(const Mesh& surface, const PolygonMesh& mesh);
@@ -37,5 +44,6 @@ MendedQuads mendThinParts(
    PolygonMesh quads,
    const QuadRemeshSettings& settings,
    size_t ceiling,
-   StopToken stop = {}
+   StopToken stop = {},
+   BelowSampleStep below_step = BelowSampleStep::Rebuild
 );
