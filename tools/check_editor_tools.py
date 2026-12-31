@@ -59,8 +59,8 @@ def drag(start, end, steps=16):
 
 
 # the middle of the sculpt_stone example's gizmo, where it stands in the snapshot window
-GIZMO_CENTRE = (760, 438)
-ROTATE_RING = (GIZMO_CENTRE[0] - 47, GIZMO_CENTRE[1])  # the left of the rotate gizmo's outer ring (turns in the view)
+GIZMO_CENTRE = (760, 514)
+ROTATE_RING = (GIZMO_CENTRE[0] - 57, GIZMO_CENTRE[1])  # the left of the rotate gizmo's outer ring (turns in the view)
 ACROSS = [(0.42, 0.5), (0.5, 0.47), (0.58, 0.5)]
 
 # name, scene, selected id, environment of the run that plays the stroke
@@ -110,7 +110,7 @@ CASES = [
             "ISOFORM_SNAPSHOT_MOUSE": stroke(ACROSS),
         },
     ),
-    ("move gizmo drag", "sculpt_stone", 1, {"ISOFORM_SNAPSHOT_INPUT": drag(GIZMO_CENTRE, (881, 454))}),
+    ("move gizmo drag", "sculpt_stone", 1, {"ISOFORM_SNAPSHOT_INPUT": drag(GIZMO_CENTRE, (881, 530))}),
     (
         "rotate gizmo drag",
         "sculpt_stone",
@@ -124,7 +124,7 @@ CASES = [
         "scale gizmo drag",
         "sculpt_stone",
         1,
-        {"ISOFORM_SNAPSHOT_COMMANDS": "scale", "ISOFORM_SNAPSHOT_INPUT": drag(GIZMO_CENTRE, (841, 394))},
+        {"ISOFORM_SNAPSHOT_COMMANDS": "scale", "ISOFORM_SNAPSHOT_INPUT": drag(GIZMO_CENTRE, (841, 470))},
     ),
     ("retopology from the panel", "sculpt_stone", 1, {"ISOFORM_SNAPSHOT_COMMANDS": "retopology"}),
 ]

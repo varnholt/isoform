@@ -43,7 +43,7 @@ public:
    /// \brief returns a number that grows with every reset(), i.e. with every New and Open.
    int generation() const;
 
-   /// \brief returns the selected objects; the last one is the primary selection the gizmo and Modify panel show.
+   /// \brief returns the selected objects; the last one is the primary selection the gizmo and Properties panel show.
    const std::vector<int>& selection() const;
 
    /// \brief returns the primary selected object id, or -1.

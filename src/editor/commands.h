@@ -36,8 +36,8 @@ enum class Command
    MaximizeViewport,
    ToggleGrid,
    ToggleCameraGuides,
-   ToggleSky,
-   ToggleWater,
+   AddSky,
+   AddWater,
    ToggleDraftShading,
    ToggleDraftWhileDragging,
    ToggleMatcap,
@@ -48,8 +48,13 @@ enum class Command
    ExportStl,
    PrintLayout,
    ShowCreator,
+   ShowRetopology,
+   ToggleReferences,
+   ToggleTimeline,
+   ShowFinder,
    ShowLog,
    ShowShortcuts,
+   ShowAbout,
    ResetLayout,
 };
 
@@ -60,6 +65,8 @@ struct CommandInfo
    const char* label;
    const char* icon;      //!< Font Awesome glyph or empty
    const char* shortcut;  //!< as shown to the user, empty when there is none
+   const char* menu;      //!< the menu it lives in, for Find, e.g. "View > Display"
+   const char* keywords;  //!< other words people look for it by, such as its name in other programs
 };
 
 /// \brief returns the presentation of a command.

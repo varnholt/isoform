@@ -118,7 +118,7 @@ public:
          _cursor.reset();
          if (input.hovered)
          {
-            context.hint = "Sculpt: select a sculpt object, or turn the selected part into one with Convert to sculpt in the Modify panel";
+            context.hint = "Sculpt: select a sculpt object, or turn the selected part into one with Tools > Convert to sculpt";
          }
          return true;
       }
@@ -842,10 +842,9 @@ void registerVoxelExtensions(EditorExtensions& extensions)
    VolumeTextures::shared().setShowMasks(true);  // the editor shows masks darker; renders for files do not
 
    MenuItemExtension convert;
-   convert.menu_path = "Edit/Convert to sculpt";
+   convert.menu_path = "Tools/Convert to sculpt";
    convert.icon = ICON_FA_CUBES_STACKED;
    convert.tooltip = "Turns the selected part or group into a sculpt object that the Sculpt brushes can shape";
-   convert.show_in_toolbar = true;
    convert.run = [tool](EditorContext& context) { tool->convert(context); };
    convert.is_enabled = [](const EditorContext& context) { return SculptTool::canConvert(context); };
    extensions.addMenuItem(std::move(convert));
@@ -855,6 +854,7 @@ void registerVoxelExtensions(EditorExtensions& extensions)
    sculpt_tool.name = "Sculpt";
    sculpt_tool.icon = ICON_FA_HAND_DOTS;
    sculpt_tool.shortcut = "C";
+   sculpt_tool.show_in_toolbar = true;
    sculpt_tool.tooltip = "Shape a sculpt object with brushes: Standard, Clay Buildup, Inflate, Smooth, Move, Flatten, Pinch, Dam Standard";
    sculpt_tool.update = [tool](EditorContext& context, const ViewportInput& input) { return tool->update(context, input); };
    sculpt_tool.draw_overlay = [tool](EditorContext& context, const ViewportInput& input, ImDrawList& draw)

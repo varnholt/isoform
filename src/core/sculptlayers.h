@@ -64,7 +64,7 @@ void recordStroke(
    std::shared_ptr<const VoxelVolume> after
 );
 
-/// \brief samples the base and every layer again with another cell size (Detail in the Modify panel).
+/// \brief samples the base and every layer again with another cell size (Detail in the Properties panel).
 void resample(SculptLayers& layers, std::shared_ptr<const VoxelVolume>& volume, float cell_size);
 
 /// \brief returns the base plus every visible layer times its strength.

@@ -84,7 +84,7 @@ def main():
             ("toy_plane_primitives", plane, {"select": plane_tyre, "commands": "zoom_selected"}),
             ("toy_plane_modifier_stack", plane, {"select": plane_bubble, "commands": "zoom_selected"}),
             ("toy_plane_outline", plane, {"select": plane_wing_outline, "commands": "top,zoom", "tool": "edit_points"}),
-            ("toy_plane_materials", plane, {"select": plane_hull, "panel": "modify:1"}),
+            ("toy_plane_materials", plane, {"select": plane_hull, "panel": "material"}),
             ("steam_deck_lights_editor", deck, {"select": deck_rim_spot, "commands": "front,zoom"}),
             ("skeleton_bear_balls", bear, {"select": bear_body, "commands": "front,zoom", "tool": "edit_balls"}),
         ]

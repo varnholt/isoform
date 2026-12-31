@@ -61,12 +61,11 @@ namespace autoskeletoncommand
 void addConvertToSkeleton(EditorExtensions& extensions)
 {
    MenuItemExtension item;
-   item.menu_path = "Edit/Convert to skeleton";
+   item.menu_path = "Tools/Convert to skeleton";
    item.icon = ICON_FA_PERSON;
    item.tooltip =
       "Fits a Skeleton shape (balls joined by tapered links, like ZSpheres) to the selected part or group, so it can be posed "
       "with Edit balls. The original stays, hidden, right above it in the Scene list.";
-   item.show_in_toolbar = true;
    item.run = [](EditorContext& context) { convert(context); };
    item.is_enabled = [](const EditorContext& context) { return canConvert(context); };
    extensions.addMenuItem(std::move(item));

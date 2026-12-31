@@ -46,7 +46,7 @@ enum class Mode
    Pose,    //!< swings the ball about its parent by turning the parent's joint
 };
 
-/// \brief what the tool and the Modify panel share: the picked ball, the drag mode and symmetry.
+/// \brief what the tool and the Properties panel share: the picked ball, the drag mode and symmetry.
 struct EditState
 {
    int object_id = -1;
@@ -844,8 +844,8 @@ void addEditBallsTool(EditorExtensions& extensions)
    extension.name = "Edit balls";
    extension.icon = ICON_FA_CIRCLE_NODES;
    extension.tooltip = "Grow, move and size the balls of a Skeleton shape";
-   // The Modify panel of a skeleton starts it; a toolbar button would do nothing for other shapes.
-   extension.show_in_toolbar = false;
+   // The Properties panel of a skeleton starts it; a toolbar button would do nothing for other shapes.
+   extension.started_by_panel = true;
    extension.owns_delete_key = true;
    extension.update = [tool](EditorContext& context, const ViewportInput& input) { return tool->update(context, input); };
    extension.draw_overlay = [tool](EditorContext& context, const ViewportInput& input, ImDrawList& draw)

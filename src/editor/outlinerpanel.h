@@ -27,6 +27,9 @@ private:
    };
 
    void drawHeader(EditorContext& context);
+   /// \brief the sky, the water and the final picture: parts of the scene that are no objects.
+   void drawSurroundings(EditorContext& context);
+   static float surroundingsHeight();
    void drawObject(EditorContext& context, const SceneObject& object, int depth, int parent_id, int index);
    void drawRowContents(EditorContext& context, const SceneObject& object, float row_height);
    void dropTarget(EditorContext& context, const SceneObject& object, int parent_id, int index, float indent);

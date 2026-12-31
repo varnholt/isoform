@@ -214,6 +214,7 @@ int main(int argc, char** argv)
       editor.openScene(snapshot.scene());
    }
    editor.select(snapshot.selection());
+   editor.showPropertiesPage(snapshot.propertiesPage());
    for (const Command command : snapshot.commands())
    {
       editor.post(command);

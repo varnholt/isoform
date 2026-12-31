@@ -4,11 +4,20 @@
 
 ### Features
 
+- Easier to find your way. The toolbar has words on it and only what is needed all the time; the rest is in its Tools,
+  Display and Export lists. The panel on the right is called Properties and has three pages: Shape, Modifiers and
+  Material. Sky, water and the final picture's settings are listed under Surroundings in the Scene list. The Create
+  panel is split into Shapes, 2D profiles and Lights. The Timeline stays closed until Animate opens it. Retopology,
+  Drop to ground and the conversions to a sculpt or skeleton are in the Tools menu.
+- Find (Ctrl+F): type what you want to do; it runs any command, tool, shape, modifier or material and shows where it
+  lives.
+- About window with the version, credits and the details a bug report needs (Help > About Isoform).
+- MatCap shading is on Shift+M: M switched both Measure and the MatCap.
 - Water for outdoor scenes: fills the scene up to a level, with waves, a colour
   that deepens with distance, bent light, foam round whatever it touches and wet
   surfaces near the waterline. The waves can be stretched into long flat swell,
   break in white lines along the shore, and deep water can have a colour of its
-  own. In the Modify panel while nothing is selected,
+  own. Listed under Surroundings in the Scene list,
   `isoform_cli water` and the `set_water` agent tool. Off by default.
 - Mother of Pearl, a material whose soft colours change with the angle it is
   seen from, with the relief Nacre Waves. Own materials can read that angle from
@@ -17,7 +26,7 @@
   such as shell, paper, leaves or milk glass (new Thin Shell material). Clear
   glass with a roughness up to 0.35 looks as before.
 - Cleaner path traced drafts: `isoform_cli render --path-trace 32 --denoise on` removes most of the grain and keeps edges,
-  texture and reflections. "Remove grain" in the Modify panel (nothing selected) stores it with the scene, and the
+  texture and reflections. "Remove grain" under Final picture in the Scene list stores it with the scene, and the
   `render_scene` agent tool can now path trace, with `path_trace` and `denoise`. Off by default.
 - Drop to ground: selected objects fall until they touch what lies below them, uneven ground included, with an optional
   sink depth. Scatter: spreads copies of the selected objects over another one, by number or density, with a size range,
@@ -26,18 +35,18 @@
 - Growing Spiral, a modifier for 2D profiles: winds the profile into a coil that grows with each turn, for sea shells,
   snails, horns and fern tips. Turns, growth, climb, pointed start, wall thickness, a rounded lip,
   a flared opening and a curved one, whose sides reach further round than its outer edge.
-  Line the inside, in the material part of the Modify panel, gives a hollow coil another material inside, such as pearl
+  Line the inside, on the Material page of the Properties panel, gives a hollow coil another material inside, such as pearl
   (the mask Inside).
 - Material layers have a new Space, Along the surface: any pattern then follows a coil, a ball or a limb.
 - Stripes, a mask for irregular stripes that follow a shape's own surface: flames on a shell, tiger and zebra stripes,
   bands in agate or wood. Count, width, waviness, tapering ends, branching, breaking up and where they begin and end.
 - Rock from any shape: Broken Faces, Rock Layers, Rock Cracks and Weathered Pits are modifiers that only take material
   away and can be stacked; one size sets each of them, from pebbles to cliffs. The Rock Bands mask colours the layers.
-- Add wear, in the material part of the Modify panel, makes any shape look used: worn edges and patches, scratches, dirt
+- Add wear, on the Material page of the Properties panel, makes any shape look used: worn edges and patches, scratches, dirt
   in hollows, streaks, dust, sand and snow, one by one or as a ready-made set. They are normal material layers with
   amount, size in mm, unevenness and seed. Also `isoform_cli wear` and the `add_wear` agent tool.
 - Insert Hole in the parts library: the hole for a threaded insert, sized to match it.
-- Camera guides (View > Camera guides): golden ratio lines, golden spirals, thirds, and a 1 m ruler or a hand that shows
+- Camera guides (View > Display > Camera guides): golden ratio lines, golden spirals, thirds, and a 1 m ruler or a hand that shows
   how large things are. "Place selected object" moves the camera so the object sits on a golden ratio crossing and the
   horizon on a line; no object moves. "Use this view" stores the view as the camera of path traced pictures. Also
   `isoform_cli place-camera`, `render --guides` and `--size-reference` (drawn on a copy of the picture), and the
@@ -58,7 +67,7 @@
   tool reads the `nodes` folder next to it.
 - Insert Hole in the parts library: the hole for a threaded insert, sized to match it.
 - Extrude has a Bevel that cuts both rims at 45 degrees, as on machined parts.
-- Gears that run: "Turned by" in the Modify panel ties a gear to another one, teeth in teeth, or anything to a wheel's
+- Gears that run: "Turned by" in the Properties panel ties a gear to another one, teeth in teeth, or anything to a wheel's
   axle. Distance, module, ratio and tooth position follow by themselves, also after a tooth count changes. Turn the first
   wheel by hand or in the timeline and the whole train turns, in films and in the Shadertoy export too. Also
   `isoform_cli drive` and the `connect_gears` agent tool.
@@ -80,15 +89,15 @@
   bracelet.
 - The earlier wristwatch with the leather strap stays as `examples/wristwatch_leather.isoform`.
 - Spur gears can be as fine as in a watch: the module now goes down to 0.02 mm.
-- The Hairspring part no longer has a wrong distance outside its coil, which cut its picture off in the Library panel.
+- The Hairspring part no longer has a wrong distance outside its coil, which cut its picture off in the Parts panel.
 - The Shadertoy export starts from the scene's saved picture camera, when it has one.
 - Texts in the Shadertoy export take far less code and are quicker to draw.
 - The Shadertoy export carries small pictures, such as decals. Before, a decal was lost but its layer still covered what
   lies below it.
 - Every object has a Turn about its own axis, which can be animated.
 - Spur gears have a Backlash setting, and gears with fewer than 18 teeth are undercut, so they run in big gears.
-- Sky and sun for outdoor scenes: sun direction and height, brightness, haze and clouds, in the Modify panel while
-  nothing is selected. The sky lights the live view and path traced pictures, with sharp sun shadows and real glints on
+- Sky and sun for outdoor scenes: sun direction and height, brightness, haze and clouds, under Surroundings in
+  the Scene list. The sky lights the live view and path traced pictures, with sharp sun shadows and real glints on
   water and metal. Also `isoform_cli sky` and the `set_sky` agent tool. Off by default.
 - The sky has other clouds for every cloud variation, heaped or stretched to long bands in any direction, a separate bank
   of clouds low over the horizon, and settings for how deep the blue is and whether it stays blue down to the horizon.
@@ -162,7 +171,7 @@
   vent slots, tread plate, rivet rows, panel lines and weave. A click in the Library
   puts one on the selected object as real relief, round a cylinder or flat on a
   plate; deeper than the plate, the holes go through. Only the side a pattern faces
-  moves, so a plate keeps its width (Covers in the Modify panel changes that). They also work as a
+  moves, so a plate keeps its width (Covers in the Properties panel changes that). They also work as a
   material's bump.
 - A Library panel shows the parts as pictures, with a search field, groups,
   favourites, recently used parts and a slider for the picture size. Click a part or drag it into the scene.
