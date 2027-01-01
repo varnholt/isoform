@@ -285,9 +285,19 @@ bool parseParameter(std::string_view text, ParameterSpec& spec, std::string& err
          spec.min_value = 0.0f;
          spec.max_value = static_cast<float>(spec.choices.size() - 1);
       }
+      else if (key == "zero")
+      {
+         // the word stands in for a printf format, so it cannot hold a percent sign
+         if (value.empty() || value.contains('%') || (spec.type != ParameterType::Float))
+         {
+            error = "zero of parameter '" + spec.name + "' needs a float and a word without a percent sign";
+            return false;
+         }
+         spec.zero_name = value;
+      }
       else
       {
-         error = "unknown option '" + key + "' on parameter '" + spec.name + "' (expected min, max, step, label or choices)";
+         error = "unknown option '" + key + "' on parameter '" + spec.name + "' (expected min, max, step, zero, label or choices)";
          return false;
       }
    }

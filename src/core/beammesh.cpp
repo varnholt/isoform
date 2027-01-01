@@ -30,10 +30,13 @@ std::optional<PolygonMesh> slotProfileMesh(const PartValues& values, int wanted)
       float bore;
    };
    constexpr std::array<Size, 3> sizes{{{10.f, 3.1f, 1.8f, 5.7f, 2.1f}, {15.f, 4.1f, 2.2f, 8.25f, 3.4f}, {20.f, 4.1f, 4.5f, 10.f, 3.4f}}};
-   const auto& size = sizes[static_cast<size_t>(std::clamp(std::lround(values[0]), 0L, 2L))];
+   auto size = sizes[static_cast<size_t>(std::clamp(std::lround(values[0]), 0L, 2L))];
    const float a = size.half;
-   const float inner = a - size.lip;
    const float wall = 0.106f * a;  // the web's half thickness, measured along x
+   size.slot = 0.5f * ownSize(values[2], 2.f * size.slot, 0.1f * a, 1.9f * size.cavity);
+   size.lip = ownSize(values[3], size.lip, 0.14f * a, 0.95f * a - size.cavity - wall);
+   size.bore = 0.5f * ownSize(values[4], 2.f * size.bore, 0.1f * a, 0.68f * a);
+   const float inner = a - size.lip;
    const float core = 0.4f * a;
    const float corner = 0.15f * a;
    const int fine = (wanted >= 24) ? 2 : 1;

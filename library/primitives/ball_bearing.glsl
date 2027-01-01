@@ -5,10 +5,16 @@
 // @order 2400
 // @param bearing float count 4 choices=623|624|625|626|608|6000|6001|6002|6200|6202 label="Type"
 // @param shield float count 0 choices=Open|Shielded label="Sides"
+// @param bore float length 0 min=0 max=300 zero=standard label="Bore"
+// @param outside float length 0 min=0 max=300 zero=standard label="Outside"
+// @param width float length 0 min=0 max=300 zero=standard label="Width"
 float sdf(vec3 p)
 {
    // stands on z = 0; bore, outside diameter and width after ISO 15, the inside is a drawing of the usual shape
    vec3 size = machineBearing(bearing);
+   size.y = metricOwn(outside, size.y, 1.0, 300.0);
+   size.x = metricOwn(bore, size.x, 0.1 * size.y, 0.9 * size.y);
+   size.z = metricOwn(width, size.z, 0.33 * (size.y - size.x), 300.0);
    float gap = 0.5 * (size.y - size.x);
    float middle = 0.25 * (size.x + size.y);
    float high = 0.5 * size.z;

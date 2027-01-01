@@ -6,6 +6,7 @@
 // @param depth float length 7.35 min=5 max=20 label="Depth"
 // @param legs bool scalar 1 label="Solder legs"
 // @param piece float count 0 choices=Whole|Shell|Tongue label="Show"
+// @param leg_length float length 0 min=0 max=20 zero=standard label="Leg length"
 float sdf(vec3 p)
 {
    // the mouth is at z = 0, the port reaches back along -z. Show the shell and the tongue with its contacts as two objects
@@ -28,7 +29,8 @@ float sdf(vec3 p)
       if (legs != 0)
       {
          float z = min(abs(p.z + 1.6), abs(p.z - back - 1.2));
-         d = min(d, machineBox(vec3(abs(p.x) - 4.47, p.y + 1.5, z), vec3(0.12, 1.5, 0.5)));
+         float leg = 0.5 * (1.58 + metricOwn(leg_length, 1.42, 0.1, 20.0));  // the legs begin inside the shell's round side
+         d = min(d, machineBox(vec3(abs(p.x) - 4.47, p.y + leg, z), vec3(0.12, leg, 0.5)));
       }
    }
    if (piece < 0.5 || piece > 1.5)

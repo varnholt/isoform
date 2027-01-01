@@ -149,6 +149,10 @@ int runPartList(const PartListRequest& request, const NodeLibrary& library)
             entry["choices"] = spec.choices;
             entry["default"] = spec.choices[static_cast<std::size_t>(spec.default_value.x)];
          }
+         if (!spec.zero_name.empty())
+         {
+            entry["zero"] = spec.zero_name;  // what 0 stands for
+         }
          const auto preset = match.preset.find(spec.name);
          if (preset != match.preset.end())
          {

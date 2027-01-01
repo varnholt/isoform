@@ -10,6 +10,7 @@
 
 #include "core/metricsizes.h"
 #include "core/partbuilder.h"
+#include "core/partvalues.h"
 
 namespace
 {
@@ -20,10 +21,19 @@ float minorOffset(float pitch)
    return 0.5412659f * pitch;
 }
 
+/// \brief the dimensions a part is built with: its row of the size table, with the sizes the user set instead.
+struct FastenerSize : MetricSize
+{
+   float socket_height = 0.f;     //!< of a socket head; the standard one is as high as the thread is wide
+   float countersunk_head = 0.f;  //!< head diameter
+   float rivet_head = 0.f;        //!< head diameter
+   float rivet_height = 0.f;
+};
+
 /// \brief the values of a part's parameters in the order of its node file.
 struct ScrewValues
 {
-   const MetricSize& size;
+   const FastenerSize& size;
    float length;
    bool threaded;
    float thread_length;
@@ -70,20 +80,25 @@ void addSocket(PartBuilder& builder, float flats, float top, float depth)
    builder.cap(builder.last(), false);
 }
 
-void addSocketHead(PartBuilder& builder, const MetricSize& size)
+void addSocketHead(PartBuilder& builder, const FastenerSize& size)
 {
    const float radius = 0.5f * size.socket_head;
    const float edge = 0.08f * size.diameter;
    const float half = edge * (1.f - std::numbers::sqrt2_v<float> / 2.f);
    for (const auto& [inset, z] :
-        {std::pair{edge, 0.f}, {half, half}, {0.f, edge}, {0.f, size.diameter - edge}, {half, size.diameter - half}, {edge, size.diameter}})
+        {std::pair{edge, 0.f},
+         {half, half},
+         {0.f, edge},
+         {0.f, size.socket_height - edge},
+         {half, size.socket_height - half},
+         {edge, size.socket_height}})
    {
       builder.to(builder.ring(radius - inset, z));
    }
-   addSocket(builder, size.socket_key, size.diameter, size.socket_depth);
+   addSocket(builder, size.socket_key, size.socket_height, size.socket_depth);
 }
 
-void addHexHead(PartBuilder& builder, const MetricSize& size)
+void addHexHead(PartBuilder& builder, const FastenerSize& size)
 {
    const float rim = 0.475f * size.across_flats;
    const float face = 0.05f * size.diameter;
@@ -95,7 +110,7 @@ void addHexHead(PartBuilder& builder, const MetricSize& size)
    builder.roundCap(builder.last(), rim, false);
 }
 
-void addButtonHead(PartBuilder& builder, const MetricSize& size)
+void addButtonHead(PartBuilder& builder, const FastenerSize& size)
 {
    const float radius = 0.5f * size.button_head;
    const float height = size.button_height;
@@ -118,7 +133,7 @@ void addButtonHead(PartBuilder& builder, const MetricSize& size)
 /// \brief the values of a nut's parameters in the order of its node file.
 struct NutValues
 {
-   const MetricSize& size;
+   const FastenerSize& size;
    bool threaded;
    float clearance;
 
@@ -277,7 +292,7 @@ PolygonMesh insertMesh(NutValues nut, int segments)
    return mesh;
 }
 
-PolygonMesh washerMesh(const MetricSize& size, int segments)
+PolygonMesh washerMesh(const FastenerSize& size, int segments)
 {
    PartBuilder builder(segments);
    const float inner = 0.5f * size.washer_hole;
@@ -302,7 +317,7 @@ PolygonMesh washerMesh(const MetricSize& size, int segments)
 }
 
 /// \brief the six-lobed socket and rounded edge of library/primitives/pan_screw.glsl.
-void addPanHead(PartBuilder& builder, const MetricSize& size)
+void addPanHead(PartBuilder& builder, const FastenerSize& size)
 {
    const float radius = 0.5f * size.pan_head;
    const float height = size.pan_height;
@@ -327,7 +342,7 @@ void addPanHead(PartBuilder& builder, const MetricSize& size)
    builder.cap(builder.last(), false);
 }
 
-void addThumbHead(PartBuilder& builder, const MetricSize& size)
+void addThumbHead(PartBuilder& builder, const FastenerSize& size)
 {
    const float radius = 0.5f * size.thumb_head;
    const float core = 0.92f * radius;
@@ -341,15 +356,17 @@ void addThumbHead(PartBuilder& builder, const MetricSize& size)
 PolygonMesh domeRivetMesh(const ScrewValues& rivet, int segments)
 {
    PartBuilder builder(segments);
-   const float diameter = rivet.size.diameter;
-   const float ball = 0.9380208f * diameter;
-   const float middle = 0.6f * diameter - ball;
+   const float rim = 0.5f * rivet.size.rivet_head;
+   const float height = rivet.size.rivet_height;
+   const float ball = 0.5f * (rim * rim + height * height) / height;
+   const float middle = height - ball;
    addShaft(builder, rivet, 0.f, -rivet.length);
-   const float first = std::asin(-middle / ball);
+   const float first = std::asin(std::clamp(-middle / ball, 0.f, 1.f));
+   const float last = glm::mix(first, 0.25f * tau, 0.634f);  // the rest is the cap
    constexpr int steps = 5;
    for (int i = 0; i <= steps; ++i)
    {
-      const float angle = glm::mix(first, 0.18f * tau, static_cast<float>(i) / static_cast<float>(steps));
+      const float angle = glm::mix(first, last, static_cast<float>(i) / static_cast<float>(steps));
       builder.to(builder.ring(ball * std::cos(angle), (i == 0) ? 0.f : middle + ball * std::sin(angle)));
    }
    builder.domeCap(builder.last(), ball, middle);
@@ -394,14 +411,14 @@ PolygonMesh countersunkMesh(const ScrewValues& screw, int segments)
    {
       builder.to(builder.ring(0.5f * size.diameter, -height));
    }
-   builder.to(builder.ring(size.diameter, 0.5f * size.diameter - height));
-   builder.to(builder.ring(size.diameter, 0.f));
+   builder.to(builder.ring(0.5f * size.countersunk_head, 0.5f * (size.countersunk_head - size.diameter) - height));
+   builder.to(builder.ring(0.5f * size.countersunk_head, 0.f));
    addSocket(builder, size.countersunk_key, 0.f, size.countersunk_depth);
    return builder.take();
 }
 
 /// \brief a screw whose head sits on the end of the shaft in z = 0.
-PolygonMesh headedMesh(const ScrewValues& screw, int segments, void (*add_head)(PartBuilder&, const MetricSize&))
+PolygonMesh headedMesh(const ScrewValues& screw, int segments, void (*add_head)(PartBuilder&, const FastenerSize&))
 {
    PartBuilder builder(segments);
    addShaft(builder, screw, 0.f, -screw.length);
@@ -423,7 +440,7 @@ struct FastenerKind
 {
    std::string_view type_id;
    Settings settings;
-   float (*radius)(const MetricSize&);
+   float (*radius)(const FastenerSize&);
    int step = 12;  // the vertices per ring are a multiple of this
 };
 
@@ -433,19 +450,19 @@ float hexagonCorner(float flats)
 }
 
 constexpr std::array<FastenerKind, 13> kinds{{
-   {"socket_screw", Settings::HeadedScrew, [](const MetricSize& size) { return 0.5f * size.socket_head; }},
-   {"hex_bolt", Settings::HeadedScrew, [](const MetricSize& size) { return hexagonCorner(size.across_flats); }},
-   {"countersunk_screw", Settings::HeadedScrew, [](const MetricSize& size) { return size.diameter; }},
-   {"button_screw", Settings::HeadedScrew, [](const MetricSize& size) { return 0.5f * size.button_head; }},
-   {"metric_nut", Settings::Nut, [](const MetricSize& size) { return hexagonCorner(size.across_flats); }},
-   {"lock_nut", Settings::Nut, [](const MetricSize& size) { return hexagonCorner(size.lock_flats); }},
-   {"cap_nut", Settings::Nut, [](const MetricSize& size) { return hexagonCorner(size.across_flats); }},
-   {"washer", Settings::None, [](const MetricSize& size) { return 0.5f * size.washer_diameter; }},
-   {"pan_screw", Settings::HeadedScrew, [](const MetricSize& size) { return 0.5f * size.pan_head; }, 24},
-   {"thumb_screw", Settings::HeadedScrew, [](const MetricSize& size) { return 0.5f * size.thumb_head; }, 4 * thumb_ridges},
-   {"heat_insert", Settings::Nut, [](const MetricSize& size) { return 0.5f * size.insert_diameter; }, 4 * insert_ridges},
-   {"standoff", Settings::Standoff, [](const MetricSize& size) { return hexagonCorner(size.across_flats); }},
-   {"dome_rivet", Settings::Rivet, [](const MetricSize& size) { return 0.875f * size.diameter; }},
+   {"socket_screw", Settings::HeadedScrew, [](const FastenerSize& size) { return 0.5f * size.socket_head; }},
+   {"hex_bolt", Settings::HeadedScrew, [](const FastenerSize& size) { return hexagonCorner(size.across_flats); }},
+   {"countersunk_screw", Settings::HeadedScrew, [](const FastenerSize& size) { return 0.5f * size.countersunk_head; }},
+   {"button_screw", Settings::HeadedScrew, [](const FastenerSize& size) { return 0.5f * size.button_head; }},
+   {"metric_nut", Settings::Nut, [](const FastenerSize& size) { return hexagonCorner(size.across_flats); }},
+   {"lock_nut", Settings::Nut, [](const FastenerSize& size) { return hexagonCorner(size.lock_flats); }},
+   {"cap_nut", Settings::Nut, [](const FastenerSize& size) { return hexagonCorner(size.across_flats); }},
+   {"washer", Settings::None, [](const FastenerSize& size) { return 0.5f * size.washer_diameter; }},
+   {"pan_screw", Settings::HeadedScrew, [](const FastenerSize& size) { return 0.5f * size.pan_head; }, 24},
+   {"thumb_screw", Settings::HeadedScrew, [](const FastenerSize& size) { return 0.5f * size.thumb_head; }, 4 * thumb_ridges},
+   {"heat_insert", Settings::Nut, [](const FastenerSize& size) { return 0.5f * size.insert_diameter; }, 4 * insert_ridges},
+   {"standoff", Settings::Standoff, [](const FastenerSize& size) { return hexagonCorner(size.across_flats); }},
+   {"dome_rivet", Settings::Rivet, [](const FastenerSize& size) { return 0.5f * size.rivet_head; }},
 }};
 
 const FastenerKind* findKind(std::string_view type_id)
@@ -460,6 +477,110 @@ int ringSegments(int wanted, bool threaded, int step)
    constexpr int fewest_with_thread = 48;  // with fewer the step at the ends of the helix folds
    const int rounded = step * std::max(1, (wanted + step / 2) / step);
    return threaded ? std::max(rounded, fewest_with_thread) : rounded;
+}
+
+/// \brief ownSize() with the largest size a fastener's parameters take.
+float own(float value, float standard, float least, float most = 300.f)
+{
+   return ownSize(value, standard, least, most);
+}
+
+/// \brief returns the dimensions of a part, limited as in its node file.
+FastenerSize sizeOf(std::string_view type, const std::vector<glm::vec3>& values)
+{
+   FastenerSize size{metricSize(values.front().x)};
+   const auto value = [&](size_t index) { return (index < values.size()) ? values[index].x : 0.f; };
+   const float m = size.diameter;
+   size.socket_height = m;
+   size.countersunk_head = 2.f * m;
+   size.rivet_head = 1.75f * m;
+   size.rivet_height = 0.6f * m;
+   const auto leastNut = [&](float clearance) { return 2.2f * (0.5f * m + clearance + 0.6f * size.pitch); };
+   if (type == "washer")
+   {
+      size.washer_height = own(value(3), size.washer_height, 0.05f);
+      size.washer_hole = own(value(1), size.washer_hole, 0.1f);
+      size.washer_diameter = own(value(2), size.washer_diameter, size.washer_hole + 0.8f * size.washer_height, 600.f);
+   }
+   else if (type == "metric_nut")
+   {
+      size.nut_height = own(value(4), size.nut_height, 3.3f * size.pitch);
+      size.across_flats = own(value(3), size.across_flats, leastNut(value(2)), 8.f * size.nut_height);
+   }
+   else if (type == "lock_nut")
+   {
+      size.lock_height = own(value(4), size.lock_height, 5.f * size.pitch);
+      const float least = std::max(leastNut(value(2)), 2.6f * (0.5f * m + value(2)));
+      size.lock_flats = own(value(3), size.lock_flats, least, 1.4f * size.lock_height + 1.25f * m);
+   }
+   else if (type == "cap_nut")
+   {
+      const float flats = own(value(3), size.across_flats, leastNut(value(2)));
+      size.cap_diameter *= flats / size.across_flats;
+      size.across_flats = flats;
+      const float least =
+         size.cap_height * std::max(0.525f * size.cap_diameter / (size.cap_height - size.nut_height), 3.85f * size.pitch / size.cap_depth);
+      const float taller = own(value(4), size.cap_height, least) / size.cap_height;
+      size.cap_height *= taller;
+      size.cap_depth *= taller;
+      size.nut_height *= taller;
+   }
+   else if (type == "heat_insert")
+   {
+      const float widest = 0.5f * m + std::min(value(2), 0.04f * m) + 0.6f * size.pitch;
+      size.insert_diameter = own(value(3), size.insert_diameter, 2.4f * widest);
+      size.insert_length = own(value(4), size.insert_length, size.insert_diameter);
+   }
+   else if (type == "dome_rivet")
+   {
+      size.rivet_head = own(value(2), size.rivet_head, 1.1f * m);
+      size.rivet_height = own(value(3), size.rivet_height, 0.1f * m, 0.5f * size.rivet_head);
+   }
+   else if (type == "standoff")
+   {
+      size.across_flats = own(value(5), size.across_flats, leastNut(value(4)), 8.f * std::max(value(1), 1.2f * m));
+   }
+   else if (type == "hex_bolt")
+   {
+      size.hex_head_height = own(value(6), size.hex_head_height, 0.2f * m);
+      size.across_flats = own(value(5), size.across_flats, 1.25f * m, 12.f * (size.hex_head_height - 0.05f * m));
+   }
+   else if (type == "socket_screw")
+   {
+      size.socket_head = own(value(5), size.socket_head, std::max(1.4f * size.socket_key + 0.2f * m, 1.1f * m));
+      size.socket_height = own(value(6), m, 0.3f * m);
+      size.socket_depth *= size.socket_height / m;
+   }
+   else if (type == "button_screw")
+   {
+      size.button_head = own(value(5), size.button_head, std::max(1.7f * size.button_key, 1.2f * m));
+      const float flat_top = 0.72f * size.button_key;
+      const float highest = std::sqrt(0.25f * size.button_head * size.button_head - flat_top * flat_top);
+      const float height = own(value(6), size.button_height, 0.2f * m, highest);
+      size.button_depth *= height / size.button_height;
+      size.button_height = height;
+   }
+   else if (type == "pan_screw")
+   {
+      size.pan_head = own(value(5), size.pan_head, std::max(1.4f * size.lobe_key, 1.25f * m));
+      const float height = own(value(6), size.pan_height, 0.2f * m, size.pan_head - 1.12f * size.lobe_key);
+      size.lobe_depth *= height / size.pan_height;
+      size.pan_height = height;
+   }
+   else if (type == "thumb_screw")
+   {
+      size.thumb_head = own(value(5), size.thumb_head, 1.2f * size.thumb_shoulder);
+      const float height = own(value(6), size.thumb_height, 0.125f * size.thumb_head * size.thumb_height / size.thumb_grip);
+      size.thumb_grip *= height / size.thumb_height;
+      size.thumb_height = height;
+   }
+   else if (type == "countersunk_screw")
+   {
+      size.countersunk_head = own(value(5), size.countersunk_head, std::max(1.6f * m, 1.4f * size.countersunk_key + 0.2f * m));
+      size.countersunk_height += 0.5f * size.countersunk_head - m;
+      size.countersunk_depth = std::min(size.countersunk_depth, 0.85f * size.countersunk_height);
+   }
+   return size;
 }
 
 PolygonMesh nutMesh(std::string_view type, const NutValues& nut, int segments)
@@ -509,7 +630,7 @@ std::optional<float> fastenerRadius(const SceneObject& part)
    {
       return std::nullopt;
    }
-   return kind->radius(metricSize(part.shape.values[0].x));
+   return kind->radius(sizeOf(kind->type_id, part.shape.values));
 }
 
 std::optional<PolygonMesh> fastenerMesh(const SceneObject& part, int segments)
@@ -520,7 +641,7 @@ std::optional<PolygonMesh> fastenerMesh(const SceneObject& part, int segments)
    {
       return std::nullopt;
    }
-   const auto& size = metricSize(values[0].x);
+   const auto size = sizeOf(kind->type_id, values);
    switch (kind->settings)
    {
       case Settings::None:

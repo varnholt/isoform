@@ -16,6 +16,7 @@
 #include "editor/partpictures.h"
 #include "editor/scenecommands.h"
 #include "editor/theme.h"
+#include "editor/valuecard.h"
 #include "editor/widgets.h"
 
 namespace
@@ -237,6 +238,7 @@ void CreatePanel::draw(EditorContext& context)
          else
          {
             modelingtools::createByClick(context, *type, mode);
+            valuecard::openForSelection(context);
          }
       }
       guidemarks::item("shape:" + type->id);

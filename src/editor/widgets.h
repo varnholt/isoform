@@ -89,7 +89,8 @@ struct NumberSpec
    float step = 0.1f;                    //!< change per click of the arrows; Shift ten times, Ctrl a tenth
    float min_value = -FLT_MAX;
    float max_value = FLT_MAX;
-   bool slider = false;  //!< a slider over min..max instead of a drag field
+   bool slider = false;              //!< a slider over min..max instead of a drag field
+   const char* zero_name = nullptr;  //!< shown instead of a value of 0; without a percent sign
 };
 
 /// \brief draws up to three number fields at the current item width, each with small up and down arrows at its right
@@ -110,10 +111,28 @@ bool textParameter(const ParameterSpec& spec, std::string& text);
 
 /// \brief draws a length field with up to three components; values are millimetres, shown in the display unit.
 /// The arrows step by step_mm, or with 0 by the grid snap (1 mm without snapping).
-bool lengthField(const char* label, float* millimetres, int components, DisplayUnit unit, float min_mm, float max_mm, float step_mm = 0.0f);
+bool lengthField(
+   const char* label,
+   float* millimetres,
+   int components,
+   DisplayUnit unit,
+   float min_mm,
+   float max_mm,
+   float step_mm = 0.0f,
+   const char* zero_name = nullptr
+);
 
 /// \brief draws only the field of lengthField, at the current item width, e.g. in a table cell.
-bool lengthValue(const char* id, float* millimetres, int components, DisplayUnit unit, float min_mm, float max_mm, float step_mm = 0.0f);
+bool lengthValue(
+   const char* id,
+   float* millimetres,
+   int components,
+   DisplayUnit unit,
+   float min_mm,
+   float max_mm,
+   float step_mm = 0.0f,
+   const char* zero_name = nullptr
+);
 
 /// \brief draws a square toggle button with an icon, highlighted while active.
 /// \return true when clicked

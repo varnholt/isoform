@@ -170,6 +170,21 @@ TEST_CASE(choicesNameTheValuesOfACount)
    CHECK(!parse("kind float count 0 choices=One||Three").has_value());
 }
 
+TEST_CASE(zeroNamesWhatAZeroStandsFor)
+{
+   const auto parse = [](const std::string& parameter)
+   {
+      std::string error;
+      return parseNodeType(
+         "// @node thing\n// @param " + parameter + "\nfloat sdf(vec3 p)\n{\n   return 0.0;\n}\n", NodeKind::Primitive, "test.glsl", error
+      );
+   };
+   const auto type = parse("hole float length 0 zero=\"no hole\"");
+   CHECK(type.has_value() && (type->parameters[0].zero_name == "no hole"));
+   CHECK(!parse("hole float length 0 zero=50%").has_value());
+   CHECK(!parse("hole vec2 length 0 0 zero=none").has_value());
+}
+
 TEST_CASE(stepSizeFollowsUnitAndSnap)
 {
    const float none = std::numeric_limits<float>::infinity();

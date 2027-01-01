@@ -18,6 +18,7 @@
 #include "editor/scenecommands.h"
 #include "editor/surfacemapediting.h"
 #include "editor/theme.h"
+#include "editor/valuecard.h"
 
 namespace
 {
@@ -105,6 +106,7 @@ std::vector<Finder::Entry> Finder::collect(const EditorContext& context)
             if (shape.tags.empty())
             {
                modelingtools::createByClick(target, shape, BooleanMode::Union);
+               valuecard::openForSelection(target);
             }
             else
             {

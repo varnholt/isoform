@@ -171,6 +171,10 @@ std::string parameterText(const ParameterSpec& spec)
    {
       text += " step=" + numberText(spec.step);
    }
+   if (!spec.zero_name.empty())
+   {
+      text += " zero=\"" + spec.zero_name + "\"";
+   }
    return text + " label=\"" + spec.label + "\"";
 }
 

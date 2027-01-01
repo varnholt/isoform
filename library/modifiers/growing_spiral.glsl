@@ -8,7 +8,7 @@
 // @param climb float length 10 label="Climb per turn"
 // @param thickening float scalar 1 min=0.2 max=10 step=0.05 label="Section growth"
 // @param tip float scalar 1 min=0 max=20 label="Pointed turns"
-// @param wall float length 0.8 min=0 label="Wall (0 = solid)"
+// @param wall float length 0.8 min=0 zero=solid label="Wall"
 // @param lip float length 0.8 min=0 label="Lip thickness"
 // @param flare float scalar 0 min=0 max=2 label="Opening flare"
 // @param opening_curve float angle 0 min=-45 max=45 label="Curved opening"

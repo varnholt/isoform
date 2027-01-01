@@ -7,6 +7,15 @@
   icons one after the other. The Creator shows the shape you work on in the same style.
 - The pictures of everything that comes with Isoform are built in, so nothing is drawn at the first start. Your own shapes
   are drawn once and kept until you change them.
+- Screws, nuts, washers, rivets, threaded inserts and standoffs can have sizes of their own, such as the width and height
+  of a screw's head or the hole of a washer. The field shows "standard" until you set a size, and 0 goes back to it. The
+  exported mesh follows.
+- The same goes for ball bearings (bore, outside, width), pointer knobs (base and grip), toggle switches (lever, thread,
+  body), push buttons and indicator lamps (bezel, cap or lens, body), T-slot profiles (slot, lip, bore), cooling fans
+  (width, screw holes, hub) and the solder legs of USB-C ports.
+- Nodes: `zero=standard` in a `@param` line makes the field show that word instead of 0.
+- A new part or shape shows its main values on a small card beside it, such as the length and diameter of a rope or the
+  size and length of a screw, so nothing has to be scaled to size. The rest is under Properties as before.
 - Parts: a click on a pattern, hole, recess or seam always shows something, and never changes an object without asking.
   With an object selected you choose between it and a new sample; with nothing selected you get a sample, beside the model
   when there is one. Before, a pattern went onto whatever was still selected, such as the rope just added.
