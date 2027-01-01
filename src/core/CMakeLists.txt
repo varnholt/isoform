@@ -1,9 +1,15 @@
 # The node library (library/), the renderer shaders (shaders/), the MatCap images
-# (resources/matcaps/), the pictures on the tiles (resources/tiles/) and the assembly scenes are compiled into the program, so it runs without
-# them. Users can add their own nodes from a folder at run time.
-file(GLOB_RECURSE EMBEDDED_TEXT_FILES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/library/*.glsl
-     ${PROJECT_SOURCE_DIR}/shaders/*.glsl ${PROJECT_SOURCE_DIR}/resources/matcaps/*.png
-     ${PROJECT_SOURCE_DIR}/resources/tiles/*.png)
+# (resources/matcaps/), the pictures on the tiles (resources/tiles/) and the assembly scenes are
+# compiled into the program, so it runs without them. Users can add their own nodes from a folder at
+# run time.
+file(
+    GLOB_RECURSE
+    EMBEDDED_TEXT_FILES
+    CONFIGURE_DEPENDS
+    ${PROJECT_SOURCE_DIR}/library/*.glsl
+    ${PROJECT_SOURCE_DIR}/shaders/*.glsl
+    ${PROJECT_SOURCE_DIR}/resources/matcaps/*.png
+    ${PROJECT_SOURCE_DIR}/resources/tiles/*.png)
 # Scenes that hold the ready-made groups of core/assemblies.cpp.
 list(APPEND EMBEDDED_TEXT_FILES ${PROJECT_SOURCE_DIR}/examples/steam_deck.isoform
      ${PROJECT_SOURCE_DIR}/resources/icons/styles.json)

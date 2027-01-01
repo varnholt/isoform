@@ -24,6 +24,11 @@ enum class Part : std::uint8_t
 /// \brief what one ray meets
 struct Hit
 {
+   Hit() = default;
+   Hit(Part seen, std::uint8_t seen_tone) : part(seen), tone(seen_tone & 15u)
+   {
+   }
+
    Part part : 4 = Part::None;
    std::uint8_t tone : 4 = 0;  //!< 0 lit, 1 half shade, 2 shade
 };
