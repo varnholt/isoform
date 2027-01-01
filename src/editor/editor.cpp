@@ -18,6 +18,7 @@
 #include "editor/defaultscene.h"
 #include "editor/filedialog.h"
 #include "editor/modelingtools.h"
+#include "editor/partplacing.h"
 #include "editor/scenecommands.h"
 #include "editor/theme.h"
 #include "editor/timelinepanel.h"
@@ -251,6 +252,8 @@ void Editor::frame()
          _modify_panel.draw(_context);
       }
    }
+   // before the boxes are updated, so that framing a new sample waits for its box
+   partplacing::drawChoice(_context);
    settleGears();
    showLiveClock();
    // Invalidate edited boxes before the renderer reads them for culling.

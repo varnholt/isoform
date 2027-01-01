@@ -1,10 +1,13 @@
 #include <algorithm>
+#include <cmath>
+#include <cstdio>
 #include <string>
 
 #include "check.h"
 #include "core/metricsizes.h"
 #include "core/partobject.h"
 #include "core/partsearch.h"
+#include "cpusdf/cpuscene.h"
 
 namespace
 {
@@ -139,4 +142,92 @@ TEST_CASE(aPatternGoesOnAShapeAndRoundACylinder)
    auto group = scene.makeGroup("Group", *library.find("union"));
    CHECK(!applyRelief(group, knurl, library));
    CHECK(finds(library, "honeycomb", "honeycomb", "Patterns"));
+}
+
+TEST_CASE(aCutterSampleShowsTheCutInItsPlate)
+{
+   NodeLibrary library;
+   library.loadEmbedded();
+   int cutters = 0;
+   for (const auto& match : partsearch::find(library, ""))
+   {
+      if (!match.part->cutter)
+      {
+         continue;
+      }
+      ++cutters;
+      Scene scene;
+      const int id = scene.insert(cutterSample(scene, *match.part, library), scene.root().id, 0);
+      const auto& sample = *scene.find(id);
+      const float top = sample.children.back().transform.position.z;
+      const CpuObjectSdf solid(scene, library, sample.children.front().id);
+      const CpuObjectSdf cut(scene, library, id);
+      CHECK(solid.valid() && cut.valid());
+      // the cut opens the top somewhere, and leaves the plate's bottom and its rim whole
+      bool opened = false;
+      bool rim_whole = true;
+      bool bottom_whole = true;
+      for (float x = -80.0f; x <= 80.0f; x += 0.5f)
+      {
+         for (float y = -80.0f; y <= 80.0f; y += 0.5f)
+         {
+            const glm::vec3 below_top{x, y, top - 0.2f};
+            const float inside = solid.distance(below_top);
+            opened = opened || ((inside < 0.0f) && (cut.distance(below_top) > 0.1f));
+            const glm::vec3 near_bottom{x, y, 1.0f};
+            bottom_whole = bottom_whole && ((solid.distance(near_bottom) > -0.5f) || (cut.distance(near_bottom) < 0.0f));
+            const glm::vec3 middle{x, y, 0.5f * top};
+            const float depth = solid.distance(middle);
+            rim_whole = rim_whole && ((depth > -0.5f) || (depth < -2.0f) || (cut.distance(middle) < 0.0f));
+         }
+      }
+      if (!opened || !rim_whole || !bottom_whole)
+      {
+         std::printf("  %s: opened %d, rim %d, bottom %d\n", match.part->id.c_str(), opened, rim_whole, bottom_whole);
+      }
+      CHECK(opened && rim_whole && bottom_whole);
+   }
+   CHECK(cutters > 0);
+}
+
+TEST_CASE(fibresMeetWhereTheStrandsOfARopeTouch)
+{
+   NodeLibrary library;
+   library.loadEmbedded();
+   for (const float strands : {3.0f, 4.0f, 6.0f})
+   {
+      Scene scene;
+      auto rope = scene.makeShape(*library.find("rope"), *library.find("union"));
+      dressPart(rope, library, {{"strands", strands}, {"fibres", 2.0f}});
+      const CpuObjectSdf sdf(scene, library, scene.insert(std::move(rope), scene.root().id, 0));
+      CHECK(sdf.valid());
+      // once round the rope just outside its valleys: a step of this size never changes the distance by more than itself
+      constexpr int steps = 20000;
+      constexpr float radius = 3.2f;
+      const auto at = [&](int step)
+      {
+         const float angle = 6.2831853f * static_cast<float>(step) / static_cast<float>(steps);
+         return sdf.distance({1.0f, radius * std::cos(angle), radius * std::sin(angle)});
+      };
+      const float walked = 6.2831853f * radius / static_cast<float>(steps);
+      float largest = 0.0f;
+      for (int step = 0; step < steps; ++step)
+      {
+         largest = std::max(largest, std::abs(at(step + 1) - at(step)));
+      }
+      CHECK(largest < 1.1f * walked + 1e-5f);
+   }
+}
+
+TEST_CASE(ropeAndChainStartStraight)
+{
+   NodeLibrary library;
+   library.loadEmbedded();
+   for (const char* id : {"rope", "chain"})
+   {
+      const auto& type = *library.find(id);
+      CHECK(type.parameters.at(static_cast<size_t>(type.parameterIndex("curve"))).default_value.x == 0.0f);
+      Scene scene;
+      CHECK(!reliefProblem(scene.makeShape(type, *library.find("union"))).empty());
+   }
 }

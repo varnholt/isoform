@@ -754,23 +754,6 @@ private:
 
 namespace modelingtools
 {
-int applyPattern(EditorContext& context, const NodeType& pattern, int object_id, const glm::vec3& world_position)
-{
-   auto& scene = context.document.scene();
-   if (auto* object = scene.find(object_id); (object != nullptr) && applyRelief(*object, pattern, context.library))
-   {
-      context.document.select(object_id);
-      context.document.touch();
-      return object_id;
-   }
-   auto sample = reliefSample(scene, pattern, context.library);
-   sample.transform.position = world_position;
-   const int id = scene.insert(std::move(sample), scene.root().id, static_cast<int>(scene.root().children.size()));
-   context.document.select(id);
-   context.document.touch();
-   return id;
-}
-
 int createObject(EditorContext& context, const NodeType& type, BooleanMode mode, const glm::vec3& world_position)
 {
    const int id = scenecommands::createShape(context.document, context.library, type, mode, world_position);

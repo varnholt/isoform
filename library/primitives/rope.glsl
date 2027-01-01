@@ -9,7 +9,7 @@
 // @param strands float count 3 min=3 max=6 label="Strands"
 // @param lay float length 26 min=0.5 max=5000 label="Length per twist"
 // @param fibres float scalar 1 min=0 max=2 label="Fibres"
-// @param curve float angle 60 min=0 max=330 label="Hang"
+// @param curve float angle 0 min=0 max=330 label="Hang"
 float sdf(vec3 p)
 {
    // along x through the origin, which is the lowest point when it hangs
@@ -36,11 +36,14 @@ float sdf(vec3 p)
    float a = atan(up, p.y) - twist;
    float off = machineSector(a, count);
    vec2 q = r * vec2(cos(off), sin(off)) - vec2(ring, 0.0);
-   // the fibres run along the rope, against the twist of the strands
-   float relief = 0.035 * fibres * strand;
+   // the fibres run along the rope, against the twist of the strands, and sink in where two strands touch, so that
+   // those of both meet there
+   float beside = off * count / 3.14159265;
+   float relief = 0.035 * fibres * strand * (1.0 - beside * beside * beside * beside);
    float fibre = relief * cos(14.0 * (atan(q.y, q.x) + a - off + twist));
    float d = length(q) - strand - fibre;
    float steep = 0.5 * diameter * turn * tight;
-   d /= sqrt(1.0 + steep * steep) * sqrt(1.0 + 0.24 * fibres * fibres);
+   float fibre_slope = fibres * (0.49 + 0.14 * share * count / 3.14159265);
+   d /= sqrt(1.0 + steep * steep) * sqrt(1.0 + fibre_slope * fibre_slope);
    return metricIntersect(d, abs(along) - 0.5 * span);
 }

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Parts: a click on a pattern, hole, recess or seam always shows something, and never changes an object without asking.
+  With an object selected you choose between it and a new sample; with nothing selected you get a sample, beside the model
+  when there is one. Before, a pattern went onto whatever was still selected, such as the rope just added.
+- Patterns are no longer put on ropes, chains and springs from the Parts panel: they only cut them up. The panel says so and
+  offers a sample.
+- A hole that is clicked starts on top of the selected object, and one that is dropped cuts the object under the mouse.
+  Before, it went to the middle of the view, or missed the object when another one was selected.
+- New ropes and chains are straight; Hang bends them. Saved scenes keep theirs.
+- The fibres of a rope meet where two strands touch.
 - The shapes and materials on the left are smaller, so more of them fit, and a Size slider above them sets how large
   they are. Ctrl+mouse wheel over them does the same. The size is remembered.
 - A selected object keeps its own colours: only its outline shows that it is selected. Before, it turned orange, which

@@ -59,6 +59,15 @@ enum class PropertiesPage
    Material,
 };
 
+/// \brief a pattern or cutter that was clicked or dropped, while the user is asked where it goes.
+struct PartChoice
+{
+   std::string type_id;
+   std::map<std::string, float> values;  //!< e.g. the size searched for
+   int target_id = 0;                    //!< the object it can go on
+   bool opened = false;
+};
+
 class PartPictures;
 
 /// \brief what every panel works with; owned by the editor.
@@ -79,6 +88,7 @@ struct EditorContext
    BooleanMode create_mode = BooleanMode::Union;
    BooleanMode chosen_mode = BooleanMode::Union;  //!< what new shapes do, as chosen in the Create panel; Alt and Ctrl override it per click
    std::map<std::string, float> create_values;    //!< parameter values the next created part gets, e.g. the size searched for
+   std::optional<PartChoice> part_choice;
    bool show_retopology = false;
    bool show_creator = false;
    bool focus_creator = false;                     //!< opens the Creator and brings it to the front

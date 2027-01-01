@@ -20,6 +20,14 @@ void dressClay(SceneObject& object, const NodeLibrary& library);
 /// \return false for a group, which has no surface of its own
 bool applyRelief(SceneObject& object, const NodeType& pattern, const NodeLibrary& library);
 
+/// \brief tells why a pattern does not suit an object, as a sentence for the user; empty when it does.
+std::string reliefProblem(const SceneObject& object);
+
+/// \brief makes a steel plate with a cutter (a hole, a recess, a seam) in its top, as a group, so it cuts nothing else. The
+/// cutter is the group's last member.
+/// \param values parameter values of the cutter by name; the others keep their defaults
+SceneObject cutterSample(Scene& scene, const NodeType& cutter, const NodeLibrary& library, const std::map<std::string, float>& values = {});
+
 /// \brief makes a steel shape that shows a pattern: a plate, or a cylinder for a pattern that runs round by default.
 SceneObject reliefSample(Scene& scene, const NodeType& pattern, const NodeLibrary& library);
 

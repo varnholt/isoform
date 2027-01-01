@@ -14,6 +14,7 @@
 #include "editor/howto.h"
 #include "editor/modelingtools.h"
 #include "editor/modifiericons.h"
+#include "editor/partplacing.h"
 #include "editor/scenecommands.h"
 #include "editor/surfacemapediting.h"
 #include "editor/theme.h"
@@ -101,7 +102,14 @@ std::vector<Finder::Entry> Finder::collect(const EditorContext& context)
          const auto run = [id = type->id](EditorContext& target)
          {
             const NodeType& shape = *target.library.find(id);
-            modelingtools::createByClick(target, shape, shape.cutter ? BooleanMode::Subtract : BooleanMode::Union);
+            if (shape.tags.empty())
+            {
+               modelingtools::createByClick(target, shape, BooleanMode::Union);
+            }
+            else
+            {
+               partplacing::click(target, shape, {});
+            }
          };
          entries.push_back({type->name, editoricons::primitive(type->id), place, tags + "add create shape", "", true, run});
       }

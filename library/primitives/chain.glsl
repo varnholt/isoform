@@ -8,7 +8,7 @@
 // @param span float length 14 min=0.5 max=2000 label="Link length"
 // @param width float length 9 min=0.4 max=2000 label="Link width"
 // @param wire float length 2.4 min=0.05 max=500 label="Wire diameter"
-// @param curve float angle 100 min=0 max=330 label="Hang"
+// @param curve float angle 0 min=0 max=330 label="Hang"
 float sdf(vec3 p)
 {
    // along x through the origin, which is the lowest point when it hangs; every second link is turned by a quarter
