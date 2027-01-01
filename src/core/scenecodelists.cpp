@@ -85,6 +85,20 @@ std::string readThrough(const std::string& code, std::string_view source, const 
    }
    return result;
 }
+
+/// \brief a constant array of four numbers to an entry.
+std::string rowsCode(const std::string& name, const std::vector<glm::vec4>& rows)
+{
+   std::vector<std::string> entries;
+   for (const auto& row : rows)
+   {
+      entries.push_back(
+         "vec4(" + floatLiteral(row.x) + ", " + floatLiteral(row.y) + ", " + floatLiteral(row.z) + ", " + floatLiteral(row.w) + ")"
+      );
+   }
+   const auto size = std::to_string(rows.size());
+   return "const vec4 " + name + "[" + size + "] = vec4[" + size + "](" + joined(entries) + ");\n\n";
+}
 }  // namespace
 
 std::string SceneCodeBuilder::pointListCode() const
@@ -151,7 +165,13 @@ std::string SceneCodeBuilder::pointListCode() const
       code += std::string(_animated_point_lists ? "" : "const ") + "float point_lists[" + size + "] = float[" + size + "](" +
               joined(numbers) + ");\n\n";
    }
-   if (_uses_point_lists)
+   if (_uses_point_lists && forShadertoy())
+   {
+      // a scene with texts only has no outlines, but an array cannot be empty
+      code += rowsCode("outline_rows", _outline_rows.empty() ? std::vector<glm::vec4>(1, glm::vec4(0.0f)) : _outline_rows);
+      code += embeddedText("shaders/pointlistpieces.glsl", _form);
+   }
+   else if (_uses_point_lists)
    {
       std::string lists = "int pointListCount(int list)\n{\n   return int(SOURCE[list] + 0.5);\n}\n\n";
       lists +=
@@ -176,15 +196,7 @@ std::string SceneCodeBuilder::pointListCode() const
    }
    if (!_ball_rows.empty())
    {
-      std::vector<std::string> rows;
-      for (const auto& row : _ball_rows)
-      {
-         rows.push_back(
-            "vec4(" + floatLiteral(row.x) + ", " + floatLiteral(row.y) + ", " + floatLiteral(row.z) + ", " + floatLiteral(row.w) + ")"
-         );
-      }
-      const auto size = std::to_string(rows.size());
-      code += "const vec4 ball_rows[" + size + "] = vec4[" + size + "](" + joined(rows) + ");\n\n";
+      code += rowsCode("ball_rows", _ball_rows);
    }
    if (_uses_ball_lists)
    {
@@ -470,8 +482,7 @@ std::string SceneCodeBuilder::pointList(const std::vector<glm::vec3>& points)
 std::string SceneCodeBuilder::shortPointList(const std::vector<glm::vec3>& points)
 {
    constexpr auto least_length = 1e-6f;  // a shorter piece is a point that its neighbours hold
-   std::vector<float> values;
-   auto count = 0;
+   std::vector<glm::vec4> rows(1);
    for (const auto& piece : outlinecurve::pieces(points))
    {
       const auto chord = piece.end - piece.start;
@@ -481,16 +492,16 @@ std::string SceneCodeBuilder::shortPointList(const std::vector<glm::vec3>& point
          continue;
       }
       const auto bend = 2.0f * (piece.tangent.x * chord.y - piece.tangent.y * chord.x) / length_squared;
-      values.insert(values.end(), {piece.start.x, piece.start.y, piece.tangent.x, piece.tangent.y, piece.end.x, piece.end.y, bend});
-      ++count;
+      rows.emplace_back(piece.start, piece.tangent);
+      rows.emplace_back(piece.end, bend, 0.0f);
    }
-   values.insert(values.begin(), {static_cast<float>(points.size()), static_cast<float>(count)});
+   rows.front() = glm::vec4(static_cast<float>(points.size()), static_cast<float>(rows.size() / 2), 0.0f, 0.0f);
    // an outline that several objects use is stored once
-   const auto same = std::ranges::search(_baked_points, values).begin();
-   const auto first = same - _baked_points.begin();
-   if (same == _baked_points.end())
+   const auto same = std::ranges::search(_outline_rows, rows).begin();
+   const auto first = same - _outline_rows.begin();
+   if (same == _outline_rows.end())
    {
-      _baked_points.insert(_baked_points.end(), values.begin(), values.end());
+      _outline_rows.insert(_outline_rows.end(), rows.begin(), rows.end());
    }
    return std::to_string(first);
 }

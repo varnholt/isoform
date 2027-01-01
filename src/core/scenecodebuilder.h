@@ -730,6 +730,7 @@ private:
    bool _uses_point_lists = false;
    bool _uses_ball_lists = false;
    std::map<int, std::size_t> _heap_parts;  //!< for Shadertoy: how many members each group of _collecting_groups has
+   std::vector<glm::vec4> _outline_rows;    //!< for Shadertoy: the outlines, see shaders/pointlistpieces.glsl
    std::vector<glm::vec4> _ball_rows;       //!< for Shadertoy: the ball lists stored with every ball once (shortBallList)
    std::vector<std::shared_ptr<const std::string>> _images;
    std::vector<std::string> _image_names;

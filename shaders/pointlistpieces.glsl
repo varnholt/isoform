@@ -32,21 +32,25 @@ void outlinePiece(vec2 x, vec2 p, vec2 t, vec2 q, float k, inout float d, inout 
    s = (crosses != in_bulge) ? -s : s;
 }
 
+int pointListCount(int list)
+{
+   return int(outline_rows[list].x + 0.5);
+}
+
 // the signed distance from x to a list's pieces (negative inside): lines and arcs, so the nearest piece gives it
-// exactly; inside by crossings. The list holds the number of points and of pieces, then start, tangent, end and bend of
-// each piece.
+// exactly; inside by crossings. A row holds the number of points and of pieces, then come two rows for each piece: its
+// start and tangent, its end and bend. Reading whole rows matters: Direct3D takes several times as long to build a
+// program that picks its numbers out one by one.
 float pointListDistance(int list, vec2 x)
 {
-   int pieces = int(SOURCE[list + 1] + 0.5);
+   int pieces = int(outline_rows[list].y + 0.5);
    float d = 1e20;
    float s = 1.0;
    for (int j = 0; j < pieces; ++j)
    {
-      int k = list + 2 + 7 * j;
-      vec2 start = vec2(SOURCE[k], SOURCE[k + 1]);
-      vec2 tangent = vec2(SOURCE[k + 2], SOURCE[k + 3]);
-      vec2 end = vec2(SOURCE[k + 4], SOURCE[k + 5]);
-      outlinePiece(x, start, tangent, end, SOURCE[k + 6], d, s);
+      vec4 from = outline_rows[list + 1 + 2 * j];
+      vec4 to = outline_rows[list + 2 + 2 * j];
+      outlinePiece(x, from.xy, from.zw, to.xy, to.z, d, s);
    }
    return s * d;
 }
