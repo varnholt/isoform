@@ -27,8 +27,8 @@ so step 7 is easy to forget.
 
 6. Upload the builds with butler:
 
-       butler push isoform-windows.zip deceptus/isoform:windows --userversion X.Y.Z
-       butler push isoform-linux.zip deceptus/isoform:linux --userversion X.Y.Z
+       butler push isoform-windows.zip midnight-machine/isoform:windows --userversion X.Y.Z
+       butler push isoform-linux.zip midnight-machine/isoform:linux --userversion X.Y.Z
 
 7. Update the notes on the page. butler does not do this, and itch.io has no API for it.
    - Print the notes: `python tools/itch_notes.py X.Y.Z`. It prints HTML with one short
@@ -44,7 +44,7 @@ so step 7 is easy to forget.
 
 ## Check
 
-9. Open https://deceptus.itch.io/isoform in a private window and check that:
+9. Open https://midnight-machine.itch.io/isoform in a private window and check that:
    - the download list shows version X.Y.Z for Windows and Linux,
    - the description shows the new notes,
    - for a minor or major release, the devlog post is listed.
