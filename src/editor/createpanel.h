@@ -25,7 +25,6 @@ private:
       Lights,
    };
 
-   bool primitiveButton(const NodeType& type, float width, bool armed, unsigned int picture);
    void drawSectionChoice();
    void drawPlacementToggle();
    void drawStructure(EditorContext& context, float width);

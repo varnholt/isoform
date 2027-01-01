@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Every tile of the Create and Parts panels is drawn in the icon style chosen in the View menu, with its colours and dark
+  outline: shapes, 2D profiles, lights, parts, holes, patterns and your own shapes. Before, shaded pictures replaced the
+  icons one after the other. The Creator shows the shape you work on in the same style.
+- The pictures of everything that comes with Isoform are built in, so nothing is drawn at the first start. Your own shapes
+  are drawn once and kept until you change them.
 - Parts: a click on a pattern, hole, recess or seam always shows something, and never changes an object without asking.
   With an object selected you choose between it and a new sample; with nothing selected you get a sample, beside the model
   when there is one. Before, a pattern went onto whatever was still selected, such as the rope just added.

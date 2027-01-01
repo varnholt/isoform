@@ -10,6 +10,7 @@
 #include "core/nodelibrary.h"
 #include "editor/codeview.h"
 #include "editor/editorcontext.h"
+#include "editor/tilepicture.h"
 #include "gpu/materialpreview.h"
 #include "gpu/partpreview.h"
 
@@ -103,6 +104,7 @@ private:
    bool _show_code = false;  //!< switches to the code tab once
 
    PartPreview _shape_picture;
+   TilePicture _shape_tile;
    MaterialPreview _material_picture;
    PreviewTurn _turn;
    bool _turn_changed = false;

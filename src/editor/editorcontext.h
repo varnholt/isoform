@@ -82,7 +82,7 @@ struct EditorContext
    std::string hint;  //!< status bar text for what is under the mouse, cleared every frame
    std::function<glm::vec3()> focus_point;
    EditorExtensions* extensions = nullptr;  //!< what modules and plugins add: panels, menu items, viewport tools
-   PartPictures* pictures = nullptr;        //!< shaded pictures of shapes and parts for their tiles
+   PartPictures* pictures = nullptr;        //!< the pictures on the tiles of shapes and parts
    std::string active_tool;                 //!< id of the viewport tool that owns the left mouse button, empty for none
    std::string create_type_id;              //!< primitive or profile the drag-creation tool places
    BooleanMode create_mode = BooleanMode::Union;

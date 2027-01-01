@@ -57,6 +57,9 @@ const Colors& colors();
 /// \brief returns true while the light theme is in use (chosen, or followed from the system).
 bool isLight();
 
+/// \brief returns the icon style in use.
+IconStyle iconStyle();
+
 /// \brief returns the accent colour a choice stands for, as the menu shows it.
 ImVec4 accentColor(AccentColor accent);
 

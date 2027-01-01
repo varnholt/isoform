@@ -1,15 +1,13 @@
 #ifndef PARTPREVIEW_H
 #define PARTPREVIEW_H
 
-#include <filesystem>
 #include <glm/vec3.hpp>
-#include <map>
 #include <optional>
 #include <string>
-#include <vector>
 
+#include "core/iconpicture.h"
 #include "core/nodelibrary.h"
-#include "core/scene.h"
+#include "core/tilesubject.h"
 #include "gpu/boundsmeasurement.h"
 #include "gpu/cellsamplercache.h"
 #include "gpu/viewportrenderer.h"
@@ -23,48 +21,33 @@ struct PreviewTurn
    bool operator==(const PreviewTurn&) const = default;
 };
 
-/// \brief a small picture of every ready-made part, drawn once by the viewport's renderer and kept on disk.
+/// \brief draws what a tile shows with the viewport's renderer, without colours (see iconpicture), one tile at a time.
 ///
-/// The camera is placed by measuring the part's distance field, so any part fills its picture, also the user's own.
-/// A picture is found again by a key made of everything it depends on: the part's code and values, the look, the view
-/// and the drawing code. So the next start draws nothing, and a change draws only the parts it concerns.
+/// The camera is placed by measuring the distance field, so any shape fills its picture, also the user's own.
 class PartPreview
 {
 public:
-   static constexpr int pixels = 256;
-
-   PartPreview() = default;
-   ~PartPreview();
-   PartPreview(const PartPreview&) = delete;
-   PartPreview& operator=(const PartPreview&) = delete;
-
-   /// \brief the folder in the user's cache where the pictures are kept; empty when there is none (the browser version).
-   static std::filesystem::path userFolder();
+   static constexpr int pixels = 512;
 
    /// \brief creates the renderer; needs a current OpenGL context.
-   /// \param folder where pictures are kept; empty keeps them only until the program ends
-   bool initialize(const std::filesystem::path& folder, std::string& error);
+   bool initialize(std::string& error);
 
-   /// \brief gets one part's picture from disk or draws it. Call it again while it returns nothing: the drawing program is
-   /// still being built in the background.
-   /// \return the texture (origin bottom left), or 0 when it cannot be drawn
-   std::optional<unsigned int> poll(const NodeLibrary& library, const NodeType& part);
+   /// \brief begins with a subject; one that is under way is dropped.
+   void start(TileSubject subject, const NodeLibrary& library);
 
-   /// \brief returns the picture of a part, or 0 when there is none yet.
-   unsigned int texture(const std::string& part_id) const;
+   /// \brief goes on with the subject. Call it again while it returns nothing: the drawing program is still being built in
+   /// the background.
+   /// \return true once picture() shows the subject, false when it cannot be drawn
+   std::optional<bool> poll(const NodeLibrary& library);
 
-   /// \brief draws the part of the last picture again, seen from another side.
-   /// \return the texture, or 0 when nothing was drawn yet
-   unsigned int turn(const std::string& part_id, const PreviewTurn& turn);
+   /// \brief draws the last subject again, seen from another side.
+   void draw(const PreviewTurn& turn);
 
-   /// \brief returns the compiler log when the last poll() returned 0 because the part's code does not compile.
+   /// \brief the last picture drawn; empty before the first.
+   const iconpicture::Picture& picture() const;
+
+   /// \brief returns the compiler log when the last poll() returned false because the subject's code does not compile.
    const std::string& error() const;
-
-   /// \brief returns how many pictures were drawn, not counting those read from disk.
-   int drawnCount() const;
-
-   /// \brief forgets the textures, e.g. when the library changed; pictures on disk stay.
-   void clear();
 
 private:
    enum class Step
@@ -74,34 +57,30 @@ private:
       Draw,
    };
 
-   void measure(const NodeLibrary& library, Step step);
-   unsigned int keep(const std::string& part_id, const std::vector<unsigned char>& rgba);
-
-   ViewportRenderer _renderer;
-   std::filesystem::path _folder;
-   std::map<std::string, unsigned int> _textures;
-   std::string _pending;
-   std::filesystem::path _pending_file;
    /// where a picture is seen from
    struct View
    {
       glm::vec3 centre{0.0f};
       glm::vec3 direction{0.0f, -1.0f, 0.0f};  //!< from the centre to the camera, unit length
       float distance = 0.0f;
+      float half_above = 0.0f;  //!< above 0: straight from above without perspective, reaching this far to each side
    };
    static View frame(const Bounds& box, const glm::vec3& direction, float room);
    static ViewportCamera camera(const View& view, const PreviewTurn& turn);
 
+   void measure(const NodeLibrary& library, Step step);
+
+   ViewportRenderer _renderer;
+   TileSubject _subject;
    View _view;
-   std::optional<View> _drawn_view;  //!< of the scene the renderer holds
+   bool _drawn = false;  //!< the renderer holds a scene to draw()
+   bool _cut = false;    //!< the subject has no end, so it is shown cut to a block
    std::string _error;
    Step _step = Step::Draw;
-   Scene _scene;
-   int _object_id = 0;
    glm::vec3 _lean{0.0f};
    CellSamplerCache _programs;
    std::optional<BoundsMeasurement> _measurement;
-   int _drawn = 0;
+   iconpicture::Picture _picture;
    bool _ready = false;
 };
 

@@ -324,6 +324,20 @@ std::pair<std::string_view, std::string_view> splitLeadingExtensions(std::string
    return {code.substr(0, end), code.substr(end)};
 }
 
+// the opposite of packedDirection() in viewport.glsl
+glm::vec3 unpackedDirection(float packed)
+{
+   const int steps = static_cast<int>(packed);
+   const glm::vec2 folded = glm::vec2(steps / 4096, steps % 4096) / 4095.0f * 2.0f - 1.0f;
+   glm::vec3 d(folded, 1.0f - std::abs(folded.x) - std::abs(folded.y));
+   if (d.z < 0.0f)
+   {
+      d.x = std::copysign(1.0f - std::abs(folded.y), folded.x);
+      d.y = std::copysign(1.0f - std::abs(folded.x), folded.y);
+   }
+   return glm::normalize(d);
+}
+
 // starts building the viewport program for some scene code
 void startSceneBuildWith(
    ProgramBuild& build,
@@ -1564,6 +1578,31 @@ unsigned int ViewportRenderer::colorTexture() const
 {
    const ViewTargets& target = _impl->active();
    return _impl->mode == Output::MaterialBall ? target.scene_color : target.output_color;
+}
+
+std::vector<SeenSurface> ViewportRenderer::seenSurfaces() const
+{
+   const ViewTargets& target = _impl->active();
+   if (!target.has_frame)
+   {
+      return {};
+   }
+   const glm::ivec2 size = target.scene_size;
+   std::vector<glm::vec4> picks(static_cast<std::size_t>(size.x) * size.y);
+   glGetTextureImage(target.scene_pick, 0, GL_RGBA, GL_FLOAT, static_cast<GLsizei>(picks.size() * sizeof(glm::vec4)), picks.data());
+   std::vector<SeenSurface> surfaces(picks.size());
+   for (int y = 0; y < size.y; ++y)
+   {
+      const auto* row = &picks[static_cast<std::size_t>(size.y - 1 - y) * size.x];
+      for (int x = 0; x < size.x; ++x)
+      {
+         if (row[x].x >= 0.0f)
+         {
+            surfaces[static_cast<std::size_t>(y) * size.x + x] = {static_cast<int>(std::lround(row[x].x)), unpackedDirection(row[x].w)};
+         }
+      }
+   }
+   return surfaces;
 }
 
 std::optional<int> ViewportRenderer::pollHover(int x, int y) const

@@ -338,6 +338,16 @@ ones the editor has built in are renewed in `resources/icons/sheets`; build the 
 CPU, so it needs no GPU. A scene has the groups `Light`, `Colour` and `Dark`, which take
 their colours from `resources/icons/styles.json`.
 
+The pictures on the tiles of the Create and Parts panels are in `resources/tiles`, one per shape. They have no colours, so
+one picture serves every style. After a change to a shape the core tests name the pictures that are out of date; draw them
+again with
+
+```
+python tools/build.py --target tiles
+```
+
+This needs a graphics card. Look at the new pictures and commit them together with `resources/tiles/keys.json`.
+
 On Linux the Open and Save dialogs need `zenity` or `kdialog`. Frame timing is described in
 [docs/profiling.md](docs/profiling.md).
 

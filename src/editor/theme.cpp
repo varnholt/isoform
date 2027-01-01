@@ -371,6 +371,11 @@ bool isLight()
    return in_use.light;
 }
 
+IconStyle iconStyle()
+{
+   return in_use.icons;
+}
+
 ImVec4 accentColor(AccentColor accent)
 {
    switch (accent)
