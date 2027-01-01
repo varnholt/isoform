@@ -40,6 +40,7 @@
 #include "editor/surfacechecklegend.h"
 #include "editor/surfacemapediting.h"
 #include "editor/theme.h"
+#include "editor/valuecard.h"
 #include "editor/viewcube.h"
 #include "editor/viewportoverlay.h"
 #include "editor/widgets.h"
@@ -581,6 +582,8 @@ void ViewportPanel::drawContents(EditorContext& context)
    drawOverlay(context, _origin, _size);
    drawBringBack(context, _origin, _size);
    handleMouse(context, _origin, _size, gizmo_hovered);
+   const ViewportCamera camera = _cameras[_view].viewportCamera(_size.x / _size.y);
+   valuecard::draw(context, camera.projection * camera.view, _origin, _size);
 }
 
 bool ViewportPanel::isFirstStart() const
@@ -955,6 +958,7 @@ void ViewportPanel::acceptDrop(EditorContext& context)
       else if (type != nullptr)
       {
          modelingtools::createObject(context, *type, context.create_mode, *point);
+         valuecard::openForSelection(context);
       }
    }
    ImGui::EndDragDropTarget();

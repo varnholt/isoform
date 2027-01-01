@@ -121,6 +121,8 @@ add_library(
     lightplacement.h
     scenechange.cpp
     scenechange.h
+    mainvalues.cpp
+    mainvalues.h
     partobject.cpp
     partobject.h
     partsearch.cpp

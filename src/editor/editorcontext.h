@@ -4,6 +4,8 @@
 #include <IconsFontAwesome6.h>
 
 #include <functional>
+#include <glm/mat4x4.hpp>
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <map>
 #include <optional>
@@ -68,6 +70,20 @@ struct PartChoice
    bool opened = false;
 };
 
+/// \brief the open card with the main values of an object that was just added, see valuecard.
+struct ValueCard
+{
+   int object_id = 0;
+   double opened_at = 0.0;          //!< ImGui time
+   bool placed = false;             //!< stands beside its object, whose size was known
+   bool used = false;               //!< the mouse was on it, or a value was changed, since it was placed
+   bool hovered = false;            //!< the mouse was on it in the last frame
+   bool moved_by_hand = false;      //!< stays where the user put it
+   glm::vec2 position{0.0f};        //!< in screen coordinates
+   glm::vec2 size{270.0f, 190.0f};  //!< as drawn last; a first guess before that
+   glm::mat4 view_projection{0.0f};
+};
+
 class PartPictures;
 
 /// \brief what every panel works with; owned by the editor.
@@ -89,6 +105,7 @@ struct EditorContext
    BooleanMode chosen_mode = BooleanMode::Union;  //!< what new shapes do, as chosen in the Create panel; Alt and Ctrl override it per click
    std::map<std::string, float> create_values;    //!< parameter values the next created part gets, e.g. the size searched for
    std::optional<PartChoice> part_choice;
+   std::optional<ValueCard> value_card;
    bool show_retopology = false;
    bool show_creator = false;
    bool focus_creator = false;                     //!< opens the Creator and brings it to the front
