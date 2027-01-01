@@ -29,6 +29,7 @@ iconpicture::Picture square(int size, int from, int to)
 }
 }  // namespace
 
+#ifndef __EMSCRIPTEN__  // the browser has no source folder to compare with
 // When this fails, a shape changed after its picture was made: run `python tools/build.py --target tiles` on a computer
 // with a graphics card, look at the new pictures in resources/tiles and commit them.
 TEST_CASE(everyTileHasAPictureThatIsUpToDate)
@@ -53,6 +54,7 @@ TEST_CASE(everyTileHasAPictureThatIsUpToDate)
    }
    CHECK(keys.size() == subjects->size());
 }
+#endif
 
 TEST_CASE(aTileKeyFollowsTheShapeAndNotItsWords)
 {
