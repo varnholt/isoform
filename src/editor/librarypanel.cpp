@@ -19,7 +19,6 @@ namespace
 constexpr const char* favourites_list = "Favourites";
 constexpr const char* recent_list = "Recent";
 constexpr float hover_outline_alpha = 0.6f;
-constexpr float size_slider_width = 72.0f;
 
 std::string tooltipFor(const partsearch::Match& match)
 {
@@ -186,25 +185,18 @@ void LibraryPanel::draw(EditorContext& context)
       ImGui::End();
       return;
    }
-   const float slider = theme::px(size_slider_width);
+   const float slider = widgets::tileSizeSliderWidth();
    ImGui::SetNextItemWidth(-(slider + ImGui::GetStyle().ItemSpacing.x));
    ImGui::InputTextWithHint("##search", ICON_FA_MAGNIFYING_GLASS "  Search: screw, allen, m6 ...", &_search);
    ImGui::SameLine();
-   ImGui::SetNextItemWidth(slider);
    float& picture_size = context.settings.part_picture_size;
-   ImGui::SliderFloat("##size", &picture_size, smallest_part_picture, largest_part_picture, ICON_FA_IMAGE, ImGuiSliderFlags_NoInput);
-   widgets::tooltip("Size of the pictures\nCtrl+mouse wheel over the parts does the same");
+   widgets::tileSizeSlider(picture_size, smallest_part_picture, largest_part_picture);
    drawGroups(partsearch::groups(context.library));
    ImGui::Spacing();
    // the parts scroll by themselves, so the search field stays in reach
    // with Ctrl the wheel changes the picture size instead
-   ImGui::BeginChild(
-      "##parts", {0, 0}, ImGuiChildFlags_None, ImGui::GetIO().KeyCtrl ? ImGuiWindowFlags_NoScrollWithMouse : ImGuiWindowFlags_None
-   );
-   if (ImGui::GetIO().KeyCtrl && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem))
-   {
-      picture_size = std::clamp(picture_size * std::pow(1.15f, ImGui::GetIO().MouseWheel), smallest_part_picture, largest_part_picture);
-   }
+   ImGui::BeginChild("##parts", {0, 0}, ImGuiChildFlags_None, widgets::tileWindowFlags());
+   widgets::tileSizeWheel(picture_size, smallest_part_picture, largest_part_picture);
 
    const auto shown = shownParts(context);
    std::vector<const NodeType*> parts;
@@ -225,7 +217,7 @@ void LibraryPanel::draw(EditorContext& context)
    const float spacing = ImGui::GetStyle().ItemSpacing.x;
    const float available = ImGui::GetContentRegionAvail().x;
    // The pictures fill the row, so the slider changes how many stand side by side.
-   const int columns = std::max(1, static_cast<int>((available + spacing) / (theme::px(picture_size) + spacing)));
+   const int columns = widgets::tileColumns(available, picture_size);
    const float width = (available - spacing * static_cast<float>(columns - 1)) / static_cast<float>(columns);
    for (std::size_t i = 0; i < shown.size(); ++i)
    {
