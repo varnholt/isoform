@@ -169,6 +169,7 @@ struct Arguments
    bool resolution_given = false;
    int max_balls = max_skeleton_balls;
    RetopologyOptions retopology;
+   std::vector<std::string> retopology_given;                      //!< the retopology options on the command line, in their order
    int texture_size = 1024;                                        //!< export-asset: the texture size the UV charts are packed for
    AutoUnwrapRequest auto_unwrap;                                  //!< export-asset only
    std::vector<std::pair<std::string, std::string>> sculpt_steps;  //!< brush options and strokes, in the order given
