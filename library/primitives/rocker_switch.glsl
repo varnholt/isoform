@@ -7,20 +7,23 @@
 // @param depth float length 19 min=3 max=150 label="Panel hole length"
 // @param tilt float angle 12 min=-15 max=15 label="Rocker"
 // @param piece float count 0 choices=Whole|Housing|Rocker label="Show"
+// @param bezel_width float length 0 min=0 max=300 zero=standard label="Bezel width"
+// @param bezel_height float length 0 min=0 max=300 zero=standard label="Bezel height"
+// @param body_depth float length 0 min=0 max=300 zero=standard label="Body depth"
 float sdf(vec3 p)
 {
    // the panel's front is z = 0: the bezel lies on it, the housing is behind. The rocker tips along the y axis. Show the
    // housing and the rocker as two objects to give them different colours
    vec2 hole = 0.5 * vec2(width, depth);
    float least = min(hole.x, hole.y);
-   float border = 0.16 * least;
-   float rim = 0.22 * least;
+   float border = metricOwn(bezel_width, 0.16 * least, 0.08 * least, least);
+   float rim = metricOwn(bezel_height, 0.22 * least, 0.1 * least, least);
    float edge = 0.05 * least;
    vec2 open = hole - 0.14 * least;
    float turn = 0.94 * open.y;
    float pivot = rim - 0.08 * turn;
    float ground = pivot - 0.66 * turn;
-   float back = ground - 0.25 * turn;
+   float back = -metricOwn(body_depth, 0.25 * turn - ground, max(0.05 * least - ground, 0.1 * least), 300.0);
    float d = 1e6;
    if (piece < 1.5)
    {
