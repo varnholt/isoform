@@ -379,6 +379,7 @@ void Toolbar::draw(EditorContext& context)
    commandButton(
       context, Command::ZoomExtents, false, true, "Shows the whole model, keeping the view direction (also: double-click the middle button)"
    );
+   guidemarks::item("toolbar:Frame all");
    displayPicker(context);
    startGroup();
    commandButton(

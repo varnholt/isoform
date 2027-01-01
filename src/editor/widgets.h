@@ -37,7 +37,7 @@ bool modeButton(BooleanMode mode, bool active, float width);
 /// \brief draws Add, Subtract and Intersect as one row of equal buttons. When the panel is too narrow for their
 /// names, each button takes the width of its name and the row wraps, so no name is ever cut off.
 /// \return the mode that was clicked, if any
-std::optional<BooleanMode> modeButtonRow(BooleanMode active, const char* guide_name = "");
+std::optional<BooleanMode> modeButtonRow(BooleanMode active, const std::string& guide_prefix = "");
 
 /// \brief keeps the next item on this line when its width fits, and starts a new line when it does not, so rows of
 /// controls wrap in a narrow panel or at a large interface size instead of running past the edge.

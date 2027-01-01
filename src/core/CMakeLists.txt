@@ -117,8 +117,10 @@ add_library(
     partbuilder.h
     cutterfit.cpp
     cutterfit.h
-    firststeps.cpp
-    firststeps.h
+    lightplacement.cpp
+    lightplacement.h
+    scenechange.cpp
+    scenechange.h
     partobject.cpp
     partobject.h
     partsearch.cpp

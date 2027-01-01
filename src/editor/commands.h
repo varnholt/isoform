@@ -55,7 +55,7 @@ enum class Command
    ShowLog,
    ShowShortcuts,
    ShowAbout,
-   ShowFirstSteps,
+   ShowHowTo,
    ResetLayout,
 };
 

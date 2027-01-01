@@ -56,7 +56,7 @@ const std::vector<CommandInfo>& allCommands()
       {Command::ShowFinder, "Find...", ICON_FA_MAGNIFYING_GLASS, "Ctrl+F", "Help", "search command where"},
       {Command::ShowLog, "Log", ICON_FA_LIST, "", "View", "messages errors"},
       {Command::ShowShortcuts, "Keyboard shortcuts", ICON_FA_KEYBOARD, "F1", "Help", "keys hotkeys help mouse"},
-      {Command::ShowFirstSteps, "First steps", ICON_FA_GRADUATION_CAP, "", "Help", "tutorial guide learn beginner how to start tour"},
+      {Command::ShowHowTo, "Show me how...", ICON_FA_SIGNS_POST, "", "Help", "tutorial guide learn beginner help first steps start tour"},
       {Command::ShowAbout, "About Isoform", ICON_FA_CIRCLE_INFO, "", "Help", "version licence credits"},
       {Command::ResetLayout, "Reset layout", ICON_FA_WINDOW_RESTORE, "", "View", "panels windows lost missing"},
    };

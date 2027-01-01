@@ -21,8 +21,11 @@
 - New icons, made in Isoform itself. View > Appearance has them in four colourings: Porcelain, Melt, Clay and Pearl.
   Plain brings back the flat ones. Every shape and modifier now has an icon that shows what it does.
 - The Scene list follows the selection: click an object in the view and its groups open and its row scrolls into sight.
-- First steps (Help menu, or the button in the Properties panel while nothing is selected): a guide through a first
-  model in seven small tasks. It outlines the control to use and goes on by itself when a task is done.
+- Show me how (Help menu, or the button in the Properties panel while nothing is selected): a page of things you may
+  want to do, such as cut a hole, make a material or position the camera. Pick one and a small card walks you through
+  it in your own scene, with the control to use outlined. Newcomers can build a first model step by step.
+- A new light is placed near the model, in front and above, and aimed at it. Before, it hung half a metre above and left
+  the sides of small models dark. It also no longer comes between a shape and its hole in the Scene list.
 - A new shape on Subtract goes right through the middle of the selected object, sized to fit, so one click makes a clean
   hole. The next one goes beside it. Before, it cut into whatever surface was in the middle of the view.
 - The shapes and 2D profiles in the Create panel are shaded clay pictures of what they make, in place of symbols. Your

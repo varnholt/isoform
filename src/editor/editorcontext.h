@@ -77,11 +77,13 @@ struct EditorContext
    std::string active_tool;                 //!< id of the viewport tool that owns the left mouse button, empty for none
    std::string create_type_id;              //!< primitive or profile the drag-creation tool places
    BooleanMode create_mode = BooleanMode::Union;
-   std::map<std::string, float> create_values;  //!< parameter values the next created part gets, e.g. the size searched for
+   BooleanMode chosen_mode = BooleanMode::Union;  //!< what new shapes do, as chosen in the Create panel; Alt and Ctrl override it per click
+   std::map<std::string, float> create_values;    //!< parameter values the next created part gets, e.g. the size searched for
    bool show_retopology = false;
    bool show_creator = false;
    bool focus_creator = false;                     //!< opens the Creator and brings it to the front
    std::optional<NodeKind> creator_request;        //!< opens the Creator for a shape (Primitive) or a material
+   std::string how_to_request;                     //!< id of the task the guide is asked to walk through, see howto
    std::optional<Surrounding> surrounding;         //!< picked in the Scene list; only while no object is selected
    std::optional<PropertiesPage> properties_page;  //!< asks the Properties panel to turn to this page
    WireOverlay wire;

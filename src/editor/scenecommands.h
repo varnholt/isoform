@@ -62,9 +62,9 @@ int createShadowBox(Document& document, const NodeLibrary& library, const glm::v
 /// \return the new group id, or 0 when its scene cannot be read
 int createAssembly(Document& document, const NodeLibrary& library, const Assembly& assembly, const glm::vec3& world_position);
 
-/// \brief creates a light above the given world point, aiming straight down, and selects it.
+/// \brief creates a light that shines on the subject (core/lightplacement.h) and selects it.
 /// \return the new object id
-int createLight(Document& document, LightType type, const glm::vec3& world_position);
+int createLight(Document& document, LightType type, const Bounds& subject);
 
 /// \brief wraps the selected siblings of the primary selection into a new group.
 void groupSelection(Document& document, const NodeLibrary& library);

@@ -6,6 +6,7 @@
 #include <map>
 #include <string>
 
+#include "core/lightplacement.h"
 #include "core/shadowbox.h"
 
 namespace scenecommands
@@ -19,7 +20,6 @@ bool isLight(const SceneObject& object)
    return object.kind == SceneObject::Kind::Light;
 }
 // a new light starts this far above the subject, aiming down (its own -Z axis)
-constexpr float new_light_height_mm = 500.0f;
 
 const SceneObject* findParent(const SceneObject& group, int id)
 {
@@ -308,16 +308,13 @@ int createShadowBox(Document& document, const NodeLibrary& library, const glm::v
    return id;
 }
 
-int createLight(Document& document, LightType type, const glm::vec3& world_position)
+int createLight(Document& document, LightType type, const Bounds& subject)
 {
    Scene& scene = document.scene();
-   const auto [parent_id, index] = insertPlace(document);
    SceneObject light = scene.makeLight(type);
-   const glm::mat4 to_parent = (parent_id == scene.root().id) ? glm::mat4(1.0f) : glm::inverse(scene.worldMatrix(parent_id));
-   // above the subject, so the new light shows on what is in view right away; no rotation means straight down
-   const glm::vec3 above = world_position + glm::vec3(0.0f, 0.0f, new_light_height_mm);
-   light.transform.position = glm::vec3(to_parent * glm::vec4(above, 1.0f));
-   const int id = scene.insert(std::move(light), parent_id, index);
+   lightplacement::aimAt(light, subject);
+   // at the end of the list, so it does not come between a shape and what is cut out of it
+   const int id = scene.insert(std::move(light), scene.root().id, static_cast<int>(scene.root().children.size()));
    document.select(id);
    document.touch();
    return id;

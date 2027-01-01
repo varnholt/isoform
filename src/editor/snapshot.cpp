@@ -141,7 +141,7 @@ Snapshot::Snapshot()
       {"plates", Command::PrintLayout},
       {"find", Command::ShowFinder},
       {"about", Command::ShowAbout},
-      {"first_steps", Command::ShowFirstSteps},
+      {"how_to", Command::ShowHowTo},
       {"timeline", Command::ToggleTimeline},
       {"shadertoy", Command::ExportShadertoy},
       {"shortcuts", Command::ShowShortcuts},

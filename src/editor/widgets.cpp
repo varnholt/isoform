@@ -340,7 +340,7 @@ bool modeButton(BooleanMode mode, bool active, float width)
    return clicked;
 }
 
-std::optional<BooleanMode> modeButtonRow(BooleanMode active, const char* guide_name)
+std::optional<BooleanMode> modeButtonRow(BooleanMode active, const std::string& guide_prefix)
 {
    constexpr std::array modes{BooleanMode::Union, BooleanMode::Subtract, BooleanMode::Intersect};
    const ImGuiStyle& style = ImGui::GetStyle();
@@ -366,9 +366,9 @@ std::optional<BooleanMode> modeButtonRow(BooleanMode active, const char* guide_n
       {
          clicked = mode;
       }
-      if (mode == BooleanMode::Subtract)
+      if ((mode != active) && (mode != BooleanMode::Intersect))
       {
-         guidemarks::item(guide_name);
+         guidemarks::item(guide_prefix + ((mode == BooleanMode::Subtract) ? "Subtract" : "Add"));
       }
    }
    return clicked;

@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "editor/editoricons.h"
+#include "editor/guidemarks.h"
 #include "editor/orbitcamera.h"
 #include "editor/theme.h"
 #include "editor/viewportoverlay.h"
@@ -112,6 +113,7 @@ void viewcube::draw(OrbitCamera& camera, const glm::vec2& origin, const glm::vec
 
    ImGui::SetCursorScreenPos(corner);
    ImGui::InvisibleButton("##view_cube", {cube, cube});
+   guidemarks::item("view:cube");
    const bool hovered = ImGui::IsItemHovered();
    if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left))
    {
