@@ -50,6 +50,7 @@ struct ParameterSpec
    std::vector<SkeletonBall> default_balls;  //!< balls parameters only
    std::vector<std::string> choices;         //!< count parameters only: a name for each value 0, 1, ..., shown as a list
    std::string default_text;                 //!< text parameters only
+   std::string zero_name;                    //!< plain numbers only: the word a field shows instead of 0, such as "standard"
 };
 
 /// \brief returns true for the parameter types that hold a list (points, balls, text) outside NodeInstance::values.

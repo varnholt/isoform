@@ -21,7 +21,8 @@ bool sameParameter(const ParameterSpec& a, const ParameterSpec& b)
 {
    return (a.name == b.name) && (a.label == b.label) && (a.type == b.type) && (a.unit == b.unit) && (a.default_value == b.default_value) &&
           (a.min_value == b.min_value) && (a.max_value == b.max_value) && (a.step == b.step) && (a.default_points == b.default_points) &&
-          (a.default_balls == b.default_balls) && (a.choices == b.choices) && (a.default_text == b.default_text);
+          (a.default_balls == b.default_balls) && (a.choices == b.choices) && (a.default_text == b.default_text) &&
+          (a.zero_name == b.zero_name);
 }
 
 bool sameTargets(const std::vector<ParameterTarget>& a, const std::vector<ParameterTarget>& b)

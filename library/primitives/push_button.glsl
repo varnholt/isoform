@@ -7,17 +7,21 @@
 // @param cap float count 0 choices=Flat|Domed|Mushroom label="Cap"
 // @param piece float count 0 choices=Whole|Housing|Cap label="Show"
 // @param panel float length 2 min=0.5 max=10 label="Panel thickness"
+// @param bezel_width float length 0 min=0 max=300 zero=standard label="Bezel width"
+// @param bezel_height float length 0 min=0 max=300 zero=standard label="Bezel height"
+// @param mushroom_width float length 0 min=0 max=300 zero=standard label="Mushroom width"
+// @param body_depth float length 0 min=0 max=300 zero=standard label="Body depth"
 float sdf(vec3 p)
 {
    // the panel's front is z = 0: the bezel lies on it, the housing and its nut are behind. Show the housing and the cap
    // as two objects to give them different colours or to light the cap
    int i = int(size + 0.5);
    float hole = i <= 0 ? 6.0 : (i <= 1 ? 8.0 : (i <= 2 ? 9.5 : 11.0));
-   float bezel = 1.17 * hole;
-   float rim = 0.3 * hole;  // height of the bezel
+   float bezel = 0.5 * metricOwn(bezel_width, 2.34 * hole, 2.1 * hole, 5.0 * hole);
+   float rim = metricOwn(bezel_height, 0.3 * hole, 0.2 * hole, 2.0 * hole);
    float open = 0.8 * hole;
    float edge = 0.05 * hole;
-   float back = -2.0 * hole;
+   float back = -metricOwn(body_depth, 2.0 * hole, min(2.0 * hole, panel + 0.46 * hole), 20.0 * hole);
    vec2 q = vec2(length(p.xy), p.z);
    float far = 3.0 * hole;
    float d = 1e6;
@@ -61,8 +65,8 @@ float sdf(vec3 p)
       }
       else
       {
-         float wide = cap < 1.5 ? stem : 1.45 * hole;
-         float low = cap < 1.5 ? rim : 0.95 * hole;  // where the dome begins
+         float wide = cap < 1.5 ? stem : 0.5 * metricOwn(mushroom_width, 2.9 * hole, 1.7 * hole, 8.0 * hole);
+         float low = cap < 1.5 ? rim : max(0.95 * hole, rim + 0.1 * hole);  // where the dome begins
          float thick = cap < 1.5 ? 0.0 : 0.22 * hole;
          float ball = cap < 1.5 ? 1.1 * stem : 1.5 * wide;
          float middle = low + thick - sqrt(ball * ball - wide * wide);

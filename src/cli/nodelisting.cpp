@@ -144,6 +144,10 @@ json parameterJson(const ParameterSpec& spec)
    {
       result["choices"] = spec.choices;  // names of the values 0, 1, ...
    }
+   if (!spec.zero_name.empty())
+   {
+      result["zero"] = spec.zero_name;  // what 0 stands for
+   }
    if (spec.type == ParameterType::Points)
    {
       result["min_points"] = min_list_points;

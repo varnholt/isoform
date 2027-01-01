@@ -54,9 +54,19 @@ constexpr std::array<FanSize, 6> fans{
    {{40.f, 32.f, 3.5f}, {60.f, 50.f, 4.3f}, {80.f, 71.5f, 4.3f}, {92.f, 82.5f, 4.3f}, {120.f, 105.f, 4.3f}, {140.f, 124.5f, 4.3f}}
 };
 
-const FanSize& fanSize(float choice)
+/// \brief the chosen fan with the sizes the user set instead; the screw holes stay between the opening and the corners.
+FanSize fanSize(const PartValues& values)
 {
-   return fans[static_cast<size_t>(std::clamp(static_cast<int>(wholeNumber(choice)), 0, static_cast<int>(fans.size()) - 1))];
+   const auto last = static_cast<int>(fans.size()) - 1;
+   const auto& standard = fans[static_cast<size_t>(std::clamp(static_cast<int>(wholeNumber(values[0])), 0, last))];
+   FanSize size{};
+   size.width = ownSize(values[4], standard.width, 10.f, 300.f);
+   const float half = 0.5f * size.width;
+   size.hole = ownSize(values[6], standard.hole, 0.02f * half, 0.2f * half);
+   const float hole = 0.5f * size.hole;
+   const float nearest = 2.f * (0.71f * half + hole);
+   size.holes = ownSize(values[5], standard.holes * size.width / standard.width, nearest, 2.f * (0.96f * half - hole));
+   return size;
 }
 
 /// \brief a fan blade: a strip of a screw surface that also leans forward towards its tip.
@@ -183,12 +193,12 @@ std::optional<PolygonMesh> heatSinkMesh(const PartValues& values, int)
 
 float fanRadius(const PartValues& values)
 {
-   return 0.5f * fanSize(values[0]).width;
+   return 0.5f * fanSize(values).width;
 }
 
 std::optional<PolygonMesh> coolingFanMesh(const PartValues& values, int wanted)
 {
-   const auto& size = fanSize(values[0]);
+   const auto size = fanSize(values);
    const float half = 0.5f * size.width;
    const float thickness = values[1];
    const int blades = static_cast<int>(wholeNumber(values[2]));
@@ -196,7 +206,7 @@ std::optional<PolygonMesh> coolingFanMesh(const PartValues& values, int wanted)
    const bool rotor = (values[3] < 0.5f) || !frame;
    const int segments = roundedTo(wanted, 24);
    const float opening = 0.955f * half;
-   const float hub = 0.4f * half;
+   const float hub = 0.5f * ownSize(values[7], 0.8f * half, 0.4f * half, 1.5f * half);
    PartBuilder builder(segments);
    if (frame)
    {

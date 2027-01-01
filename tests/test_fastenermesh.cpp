@@ -136,7 +136,7 @@ TEST_CASE(fastenersWithSizesOfTheirOwnStayWholeAndMatchTheShader)
             int own_sizes = 0;
             for (size_t i = 1; i < node.parameters.size(); ++i)
             {
-               if (node.parameters[i].label.ends_with("(0: std)") && (!only_first || (own_sizes == 0)))
+               if ((node.parameters[i].zero_name == "standard") && (!only_first || (own_sizes == 0)))
                {
                   ++own_sizes;
                   part.shape.values[i].x = share * (1.5f + 0.25f * static_cast<float>(i)) * metricSize(size).diameter;

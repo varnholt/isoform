@@ -113,9 +113,19 @@ constexpr std::array<glm::vec3, 10> bearings{
     {15.f, 35.f, 11.f}}
 };
 
+/// \brief bore, outside diameter and width.
+glm::vec3 bearingSize(const Values& values)
+{
+   auto size = chosen(bearings, values[0]);
+   size.y = ownSize(values[3], size.y, 1.f, 300.f);
+   size.x = ownSize(values[2], size.x, 0.1f * size.y, 0.9f * size.y);
+   size.z = ownSize(values[4], size.z, 0.33f * (size.y - size.x), 300.f);
+   return size;
+}
+
 std::optional<PolygonMesh> bearingMesh(const Values& values, int wanted)
 {
-   const auto& size = chosen(bearings, values[0]);
+   const auto size = bearingSize(values);
    const int segments = roundedTo(wanted, 8);
    const float bore = 0.5f * size.x;
    const float outside = 0.5f * size.y;
@@ -422,14 +432,17 @@ std::optional<PolygonMesh> pointerKnobMesh(const Values& values, int wanted)
 {
    const float outer = 0.5f * values[0];
    const float height = values[1];
-   const float foot = 0.24f * height;
    const float edge = 0.045f * outer;
+   const float foot = ownSize(values[3], 0.24f * height, std::min(0.24f * height, std::max(0.05f * height, 2.3f * edge)), 0.6f * height);
+   const float large = 0.5f * ownSize(values[4], 0.84f * outer, 0.3f * outer, 1.08f * outer);
+   const float small = 0.5f * ownSize(values[5], 0.24f * outer, 0.2f * outer, std::min(0.7f * outer, 2.f * large));
+   const float reach = 1.12f * outer - small;  // between the middles of the grip's round ends
    const float lean = std::min(0.05f, 0.045f * outer / (height - foot));
    const int segments = std::max(roundedTo(wanted, 24), 48);
    const int front = segments / 6;      // quads round the pointed end
    const int back = 5 * segments / 12;  // quads round the wide end
    const int side = 5 * segments / 24;
-   const float contact = std::acos(0.3f);  // where the straight sides touch both circles, seen from the front
+   const float contact = std::acos((large - small) / reach);  // where the straight sides touch both circles, seen from the front
    PartBuilder builder(segments);
    // the drop shape of the grip, `inset` inside its outline; the first vertex is where the pointed end begins
    const auto drop = [&](float inset, float z)
@@ -443,21 +456,19 @@ std::optional<PolygonMesh> pointerKnobMesh(const Values& values, int wanted)
                return glm::vec3(point.y, 0.3f * outer - point.x, z);
             };
             const auto share = [](int part, int whole) { return static_cast<float>(part) / static_cast<float>(whole); };
-            const float small = 0.12f * outer;
-            const float large = 0.42f * outer;
             if (i <= front)
             {
-               return place(outer, small, glm::mix(-contact, contact, share(i, front)));
+               return place(reach, small, glm::mix(-contact, contact, share(i, front)));
             }
             if (i <= front + side)
             {
-               return glm::mix(place(outer, small, contact), place(0.f, large, contact), share(i - front, side));
+               return glm::mix(place(reach, small, contact), place(0.f, large, contact), share(i - front, side));
             }
             if (i <= front + side + back)
             {
                return place(0.f, large, glm::mix(contact, tau - contact, share(i - front - side, back)));
             }
-            return glm::mix(place(0.f, large, -contact), place(outer, small, -contact), share(i - front - side - back, side));
+            return glm::mix(place(0.f, large, -contact), place(reach, small, -contact), share(i - front - side - back, side));
          }
       );
    };
@@ -469,7 +480,8 @@ std::optional<PolygonMesh> pointerKnobMesh(const Values& values, int wanted)
          [&](int i) { return glm::vec3(radius * onCircle(turn + tau * static_cast<float>(i) / static_cast<float>(segments)), z); }
       );
    };
-   const float bore = std::min(0.5f * values[2], 0.25f * outer);
+   const float beside = large - 0.3f * outer * (large - small) / reach;
+   const float bore = std::min({0.5f * values[2], 0.25f * outer, beside - 0.07f * outer});
    if (bore > 0.f)
    {
       const auto end = ring(bore, 0.7f * height);
@@ -497,9 +509,17 @@ std::optional<PolygonMesh> pointerKnobMesh(const Values& values, int wanted)
 
 constexpr std::array<glm::vec3, 4> button_holes{{{6.f, 0.f, 0.f}, {8.f, 0.f, 0.f}, {9.5f, 0.f, 0.f}, {11.f, 0.f, 0.f}}};
 
-PolygonMesh buttonCap(float hole, float cap, int segments)
+/// \brief half the bezel's width.
+float buttonRadius(const Values& values)
 {
-   const float rim = 0.3f * hole;
+   const float hole = chosen(button_holes, values[0]).x;
+   return 0.5f * ownSize(values[4], 2.34f * hole, 2.1f * hole, 5.f * hole);
+}
+
+/// \param rim height of the bezel
+/// \param mushroom_width width of the mushroom the user set, or 0
+PolygonMesh buttonCap(float hole, float cap, float rim, float mushroom_width, int segments)
+{
    const float edge = 0.05f * hole;
    const float stem = 0.75f * hole;
    PartBuilder builder(segments);
@@ -514,8 +534,8 @@ PolygonMesh buttonCap(float hole, float cap, int segments)
       return builder.take();
    }
    const bool mushroom = cap > 1.5f;
-   const float wide = mushroom ? 1.45f * hole : stem;
-   const float low = mushroom ? 0.95f * hole : rim;
+   const float wide = mushroom ? 0.5f * ownSize(mushroom_width, 2.9f * hole, 1.7f * hole, 8.f * hole) : stem;
+   const float low = mushroom ? std::max(0.95f * hole, rim + 0.1f * hole) : rim;
    const float shoulder = mushroom ? low + 0.22f * hole : low;
    const float ball = mushroom ? 1.5f * wide : 1.1f * stem;
    const float middle = shoulder - std::sqrt(ball * ball - wide * wide);
@@ -529,15 +549,15 @@ std::optional<PolygonMesh> buttonMesh(const Values& values, int wanted)
    const int segments = roundedTo(wanted, 12);
    const float hole = chosen(button_holes, values[0]).x;
    const float piece = values[2];
+   const float rim = ownSize(values[5], 0.3f * hole, 0.2f * hole, 2.f * hole);
    if (piece > 1.5f)
    {
-      return buttonCap(hole, values[1], segments);
+      return buttonCap(hole, values[1], rim, values[6], segments);
    }
-   const float bezel = 1.17f * hole;
-   const float rim = 0.3f * hole;
+   const float bezel = buttonRadius(values);
    const float open = 0.8f * hole;
    const float edge = 0.05f * hole;
-   const float back = -2.f * hole;
+   const float back = -ownSize(values[7], 2.f * hole, std::min(2.f * hole, values[3] + 0.46f * hole), 20.f * hole);
    const float body = 0.96f * hole;
    PartBuilder builder(segments);
    const auto end = builder.ring(0.66f * hole, back - 0.35f * hole);
@@ -560,7 +580,7 @@ std::optional<PolygonMesh> buttonMesh(const Values& values, int wanted)
    builder.append(plainNut(hole, 2.3f * hole, front - 0.36f * hole, front, segments));
    if (piece < 0.5f)
    {
-      builder.append(buttonCap(hole, values[1], segments));
+      builder.append(buttonCap(hole, values[1], rim, values[6], segments));
    }
    return builder.take();
 }
@@ -571,11 +591,16 @@ std::optional<PolygonMesh> toggleMesh(const Values& values, int wanted)
    const int segments = roundedTo(wanted, step);
    const int across = segments / 5;
    const float hole = 0.5f * values[0];
-   const float top = 1.45f * hole;
+   const float top = ownSize(values[5], 1.45f * hole, 0.85f * hole, 10.f * hole);
    const float edge = 0.08f * hole;
    const float back = -values[2];
    const float neck = 0.96f * hole;
-   const glm::vec3 half(1.35f * hole, 2.15f * hole, 1.6f * hole);
+   const auto half = 0.5f * glm::vec3(
+                               ownSize(values[6], 2.7f * hole, 2.1f * hole, 40.f * hole),
+                               ownSize(values[7], 4.3f * hole, 2.1f * hole, 40.f * hole),
+                               ownSize(values[8], 3.2f * hole, 1.1f * hole, 40.f * hole)
+                            );
+   const float tags = std::min(1.35f * hole, half.y - 0.3f * hole);  // distance between the solder tags
    PartBuilder builder(segments);
    const auto angleOf = [&](int i) { return tau * (0.15f + static_cast<float>(i) / static_cast<float>(segments)); };
    const auto box = [&](float z)
@@ -616,8 +641,9 @@ std::optional<PolygonMesh> toggleMesh(const Values& values, int wanted)
 
    // the lever, a round cone in its own space: it turns about a point half a radius below the top
    const float small = 0.34f * hole;
-   const float large = 0.52f * hole;
-   const float length = 3.6f * hole;
+   const float large = 0.5f * ownSize(values[4], 1.04f * hole, 0.3f * hole, 1.6f * hole);
+   const float least = large + 0.7f * hole + 3.f * std::max(large - small, 0.f);
+   const float length = ownSize(values[3], 3.62f * hole, least, 40.f * hole) + 0.5f * hole - large;
    const float sine = (small - large) / length;
    const float cosine = std::sqrt(1.f - sine * sine);
    const float tilt = glm::radians(values[1]);
@@ -661,9 +687,9 @@ std::optional<PolygonMesh> toggleMesh(const Values& values, int wanted)
       };
    }
    builder.append(plainNut(hole, 2.67f * hole, 0.f, 0.62f * hole, roundedTo(wanted, 12)));
-   for (const float y : {-1.35f, 0.f, 1.35f})
+   for (const float y : {-tags, 0.f, tags})
    {
-      builder.append(boxMesh({0.f, y * hole, back - 2.f * half.z - 0.5f * hole}, {0.4f * hole, 0.12f * hole, 0.8f * hole}));
+      builder.append(boxMesh({0.f, y, back - 2.f * half.z - 0.5f * hole}, {0.4f * hole, 0.12f * hole, 0.8f * hole}));
    }
    return builder.take();
 }
@@ -689,21 +715,21 @@ float screwHole(const Values& values)
 }
 
 constexpr std::array<MachineKind, 31> kinds{{
-   {"ball_bearing", 2, [](const Values& values) { return 0.5f * chosen(bearings, values[0]).y; }, bearingMesh},
+   {"ball_bearing", 5, [](const Values& values) { return 0.5f * bearingSize(values).y; }, bearingMesh},
    {"flange_bushing", 5, [](const Values& values) { return 0.5f * std::max(values[1], values[3]); }, bushingMesh},
    {"compression_spring", 4, halfOfFirst, springMesh},
    {"spur_gear", 5, [](const Values& values) { return values[1] * (0.5f * values[0] + 1.f); }, gearMesh},
    {"knurled_knob", 4, halfOfFirst, knurledKnobMesh},
-   {"pointer_knob", 3, halfOfFirst, pointerKnobMesh},
-   {"push_button", 4, [](const Values& values) { return 1.17f * chosen(button_holes, values[0]).x; }, buttonMesh},
-   {"toggle_switch", 3, halfOfFirst, toggleMesh},
+   {"pointer_knob", 6, halfOfFirst, pointerKnobMesh},
+   {"push_button", 8, buttonRadius, buttonMesh},
+   {"toggle_switch", 9, halfOfFirst, toggleMesh},
    {"mounting_plate", 9, screwHole<7>, mountingPlateMesh},
    {"l_bracket", 6, screwHole<5>, angleBracketMesh},
    {"u_bracket", 7, screwHole<6>, channelBracketMesh},
    {"pipe_clamp", 4, screwHole<3>, pipeClampMesh},
    {"hinge", 9, screwHole<6>, hingeMesh},
    {"pull_handle", 5, [](const Values& values) { return 0.5f * values[2]; }, pullHandleMesh},
-   {"slot_profile", 2, [](const Values& values) { return 10.f + 5.f * values[0]; }, slotProfileMesh},
+   {"slot_profile", 5, [](const Values& values) { return 10.f + 5.f * values[0]; }, slotProfileMesh},
    {"i_beam", 6, [](const Values& values) { return values[4]; }, beamMesh},
    {"pipe_elbow", 5, halfOfFirst, pipeElbowMesh},
    {"pipe_tee", 6, halfOfFirst, pipeTeeMesh},
@@ -712,12 +738,12 @@ constexpr std::array<MachineKind, 31> kinds{{
    {"vent_plate", 8, screwHole<7>, ventPlateMesh},
    {"access_hatch", 6, [](const Values& values) { return values[4]; }, accessHatchMesh},
    {"rocker_switch", 4, [](const Values& values) { return 0.5f * values[1]; }, rockerSwitchMesh},
-   {"indicator_lamp", 4, lampRadius, indicatorLampMesh},
+   {"indicator_lamp", 8, lampRadius, indicatorLampMesh},
    {"round_connector", 5, halfOfFirst, roundConnectorMesh},
-   {"usb_c_port", 3, [](const Values&) { return 1.58f; }, usbPortMesh},
+   {"usb_c_port", 4, [](const Values&) { return 1.58f; }, usbPortMesh},
    {"cable_gland", 6, glandRadius, cableGlandMesh},
    {"heat_sink", 7, halfOfFirst, heatSinkMesh},
-   {"cooling_fan", 4, fanRadius, coolingFanMesh},
+   {"cooling_fan", 8, fanRadius, coolingFanMesh},
    {"chain", 5, [](const Values& values) { return 0.5f * values[3]; }, chainMesh},
    {"rope", 6, [](const Values& values) { return 0.5f * values[1]; }, ropeMesh},
 }};

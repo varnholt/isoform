@@ -107,7 +107,8 @@ struct Rocker
 
 constexpr std::array<float, 6> lamp_holes{3.f, 4.f, 5.f, 6.f, 8.f, 11.f};
 
-PolygonMesh lampLens(float hole, float lens, int segments)
+/// \param height height of the lens the user set, or 0
+PolygonMesh lampLens(float hole, float lens, float height, int segments)
 {
    const float stem = 0.8f * hole;
    PartBuilder builder(segments);
@@ -117,13 +118,15 @@ PolygonMesh lampLens(float hole, float lens, int segments)
    if (lens > 1.5f)
    {
       const float edge = 0.07f * hole;
-      builder.along({{stem, 0.62f * hole - edge}, {stem - edge, 0.62f * hole}});
+      const float top = ownSize(height, 0.62f * hole, 0.55f * hole, 20.f * hole);
+      builder.along({{stem, top - edge}, {stem - edge, top}});
       builder.roundCap(builder.last(), stem - edge, false);
       return builder.take();
    }
    const bool tall = lens > 0.5f;
-   const float shoulder = (tall ? 1.45f : 0.55f) * hole;
    const float ball = (tall ? 1.f : 0.84f) * hole;
+   const float rise = ball - std::sqrt(ball * ball - stem * stem);  // height of the dome
+   const float shoulder = ownSize(height, (tall ? 1.45f : 0.55f) * hole + rise, (tall ? 1.3f : 0.5f) * hole + rise, 20.f * hole) - rise;
    if (tall)
    {
       // three grooves that spread the light
@@ -134,7 +137,7 @@ PolygonMesh lampLens(float hole, float lens, int segments)
       }
    }
    builder.along({{stem, shoulder}});
-   closeWithDome(builder, stem, ball, shoulder - std::sqrt(ball * ball - stem * stem));
+   closeWithDome(builder, stem, ball, shoulder + rise - ball);
    return builder.take();
 }
 
@@ -204,7 +207,8 @@ std::optional<PolygonMesh> rockerSwitchMesh(const PartValues& values, int wanted
 
 float lampRadius(const PartValues& values)
 {
-   return 1.35f * chosen(lamp_holes, values[0]);
+   const float hole = chosen(lamp_holes, values[0]);
+   return 0.5f * ownSize(values[4], 2.7f * hole, 2.2f * hole, 6.f * hole);
 }
 
 std::optional<PolygonMesh> indicatorLampMesh(const PartValues& values, int wanted)
@@ -214,11 +218,12 @@ std::optional<PolygonMesh> indicatorLampMesh(const PartValues& values, int wante
    const auto piece = pieceOf(values[2]);
    if (piece == Piece::Inside)
    {
-      return lampLens(hole, values[1], segments);
+      return lampLens(hole, values[1], values[5], segments);
    }
    const float body = 0.96f * hole;
    const float edge = 0.06f * hole;
-   const float back = -2.2f * hole;
+   const float bezel = lampRadius(values);
+   const float back = -ownSize(values[6], 2.2f * hole, std::min(2.2f * hole, values[3] + 0.5f * hole), 20.f * hole);
    const float end = back - 0.3f * hole;
    PartBuilder builder(segments);
    const auto first = builder.ring(0.7f * hole, end);
@@ -229,8 +234,8 @@ std::optional<PolygonMesh> indicatorLampMesh(const PartValues& values, int wante
        {body - edge, back},
        {body, back + edge},
        {body, 0.f},
-       {1.35f * hole, 0.f},
-       {1.35f * hole, 0.14f * hole},
+       {bezel, 0.f},
+       {bezel, 0.14f * hole},
        {1.02f * hole, 0.48f * hole},
        {0.9f * hole, 0.48f * hole},
        {0.84f * hole, 0.42f * hole},
@@ -240,17 +245,18 @@ std::optional<PolygonMesh> indicatorLampMesh(const PartValues& values, int wante
    const float front = -values[3];
    builder.append(plainNut(hole, 2.3f * hole, front - 0.4f * hole, front, segments));
    const float lead = 0.11f * hole;
+   const float lead_length = ownSize(values[7], 1.1f * hole, 0.1f * hole, 40.f * hole);
    for (const float side : {-0.36f, 0.36f})
    {
       builder.append(roundBody(
-         {{lead, end - 1.1f * hole}, {lead, end + 0.1f * hole}},
+         {{lead, end - lead_length}, {lead, end + 0.1f * hole}},
          12,
          [&](const glm::vec3& point) { return point + glm::vec3(side * hole, 0.f, 0.f); }
       ));
    }
    if (piece == Piece::Whole)
    {
-      builder.append(lampLens(hole, values[1], segments));
+      builder.append(lampLens(hole, values[1], values[5], segments));
    }
    return builder.take();
 }
@@ -334,6 +340,7 @@ std::optional<PolygonMesh> usbPortMesh(const PartValues& values, int wanted)
    const float back = -values[0];
    const bool legs = values[1] > 0.5f;
    const auto piece = pieceOf(values[2]);
+   const float leg = 0.5f * (1.58f + ownSize(values[3], 1.42f, 0.1f, 20.f));  // the legs begin inside the shell's round side
    const int fine = std::clamp(wanted / 16, 2, 6);
    PartBuilder builder(4);
    if (piece != Piece::Inside)
@@ -353,7 +360,7 @@ std::optional<PolygonMesh> usbPortMesh(const PartValues& values, int wanted)
          {
             if (legs)
             {
-               builder.append(boxMesh({side, -1.5f, z}, {0.12f, 1.5f, 0.5f}));
+               builder.append(boxMesh({side, -leg, z}, {0.12f, leg, 0.5f}));
             }
          }
       }

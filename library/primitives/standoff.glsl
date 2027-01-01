@@ -5,10 +5,10 @@
 // @order 2170
 // @param size float count 5 choices=M2|M2.5|M3|M4|M5|M6|M8|M10|M12 label="Size"
 // @param shaft_length float length 20 min=2 max=300 label="Length"
-// @param stud_length float length 8 min=0 max=300 label="Stud (0: none)"
+// @param stud_length float length 8 min=0 max=300 zero=none label="Stud"
 // @param threaded bool scalar 1 label="Real thread"
 // @param clearance float length 0 min=0 max=0.5 step=0.05 label="Print clearance"
-// @param nut_width float length 0 min=0 max=300 label="Width (0: std)"
+// @param nut_width float length 0 min=0 max=300 zero=standard label="Width"
 float sdf(vec3 p)
 {
    // stands on z = 0 with the stud below; without a stud the thread goes all the way through

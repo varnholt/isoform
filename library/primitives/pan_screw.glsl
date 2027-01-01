@@ -6,10 +6,10 @@
 // @param size float count 5 choices=M2|M2.5|M3|M4|M5|M6|M8|M10|M12 label="Size"
 // @param shaft_length float length 20 min=2 max=300 label="Length"
 // @param threaded bool scalar 1 label="Real thread"
-// @param thread_length float length 0 min=0 max=300 label="Thread (0: all)"
+// @param thread_length float length 0 min=0 max=300 zero="whole length" label="Thread length"
 // @param clearance float length 0 min=0 max=0.5 step=0.05 label="Print clearance"
-// @param head_width float length 0 min=0 max=300 label="Head width (0: std)"
-// @param head_height float length 0 min=0 max=300 label="Head height (0: std)"
+// @param head_width float length 0 min=0 max=300 zero=standard label="Head width"
+// @param head_height float length 0 min=0 max=300 zero=standard label="Head height"
 // radius of the six-lobed outline; the lobes fade towards the axis, which keeps the gradient bounded there
 float lobeRadius(vec2 q, float key)
 {

@@ -5,8 +5,8 @@
 // @order 2180
 // @param size float count 3 choices=2mm|2.5mm|3mm|4mm|5mm|6mm|8mm|10mm|12mm label="Diameter"
 // @param shaft_length float length 10 min=2 max=300 label="Length"
-// @param head_width float length 0 min=0 max=300 label="Head width (0: std)"
-// @param head_height float length 0 min=0 max=300 label="Head height (0: std)"
+// @param head_width float length 0 min=0 max=300 zero=standard label="Head width"
+// @param head_height float length 0 min=0 max=300 zero=standard label="Head height"
 float sdf(vec3 p)
 {
    // the head sits on z = 0 and the shank points down

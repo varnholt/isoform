@@ -6,8 +6,8 @@
 // @param size float count 5 choices=M2|M2.5|M3|M4|M5|M6|M8|M10|M12 label="Size"
 // @param threaded bool scalar 1 label="Real thread"
 // @param clearance float length 0 min=0 max=0.5 step=0.05 label="Print clearance"
-// @param outside float length 0 min=0 max=300 label="Outside (0: std)"
-// @param insert_length float length 0 min=0 max=300 label="Length (0: std)"
+// @param outside float length 0 min=0 max=300 zero=standard label="Outside"
+// @param insert_length float length 0 min=0 max=300 zero=standard label="Length"
 float sdf(vec3 p)
 {
    // the opening lies in z = 0 and the insert points down, into the hole it is pressed or melted into

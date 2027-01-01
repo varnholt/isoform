@@ -10,6 +10,7 @@
 
 #include "core/metricsizes.h"
 #include "core/partbuilder.h"
+#include "core/partvalues.h"
 
 namespace
 {
@@ -478,10 +479,10 @@ int ringSegments(int wanted, bool threaded, int step)
    return threaded ? std::max(rounded, fewest_with_thread) : rounded;
 }
 
-/// \brief metricOwn() of shaders/fasteners.glsl: 0 takes the standard size.
+/// \brief ownSize() with the largest size a fastener's parameters take.
 float own(float value, float standard, float least, float most = 300.f)
 {
-   return std::clamp((value > 0.f) ? value : standard, least, std::max(least, most));
+   return ownSize(value, standard, least, most);
 }
 
 /// \brief returns the dimensions of a part, limited as in its node file.

@@ -4,9 +4,9 @@
 // @tags flat, ring, shim, disc, ISO 7089, DIN 125
 // @order 2140
 // @param size float count 5 choices=M2|M2.5|M3|M4|M5|M6|M8|M10|M12 label="Size"
-// @param hole float length 0 min=0 max=300 label="Hole (0: std)"
-// @param outside float length 0 min=0 max=300 label="Outside (0: std)"
-// @param thickness float length 0 min=0 max=300 label="Thickness (0: std)"
+// @param hole float length 0 min=0 max=300 zero=standard label="Hole"
+// @param outside float length 0 min=0 max=300 zero=standard label="Outside"
+// @param thickness float length 0 min=0 max=300 zero=standard label="Thickness"
 float sdf(vec3 p)
 {
    // lies on z = 0

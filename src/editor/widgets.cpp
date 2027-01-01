@@ -173,6 +173,10 @@ std::string rangeText(const ParameterSpec& spec, DisplayUnit unit)
 /// returns the spec's format, or its narrow format where the value would not fit into the field.
 const char* fittingFormat(const NumberSpec& spec, float value, float field_width)
 {
+   if ((spec.zero_name != nullptr) && (value == 0.0f))
+   {
+      return spec.zero_name;
+   }
    if (spec.narrow_format == nullptr)
    {
       return spec.format;
@@ -528,13 +532,31 @@ void rowLabel(const char* label)
    ImGui::SetNextItemWidth(-FLT_MIN);
 }
 
-bool lengthField(const char* label, float* millimetres, int components, DisplayUnit unit, float min_mm, float max_mm, float step_mm)
+bool lengthField(
+   const char* label,
+   float* millimetres,
+   int components,
+   DisplayUnit unit,
+   float min_mm,
+   float max_mm,
+   float step_mm,
+   const char* zero_name
+)
 {
    rowLabel(label);
-   return lengthValue((std::string("##") + label).c_str(), millimetres, components, unit, min_mm, max_mm, step_mm);
+   return lengthValue((std::string("##") + label).c_str(), millimetres, components, unit, min_mm, max_mm, step_mm, zero_name);
 }
 
-bool lengthValue(const char* id, float* millimetres, int components, DisplayUnit unit, float min_mm, float max_mm, float step_mm)
+bool lengthValue(
+   const char* id,
+   float* millimetres,
+   int components,
+   DisplayUnit unit,
+   float min_mm,
+   float max_mm,
+   float step_mm,
+   const char* zero_name
+)
 {
    const float per_unit = static_cast<float>(millimetresPerUnit(unit));
    float shown[3] = {};
@@ -552,6 +574,7 @@ bool lengthValue(const char* id, float* millimetres, int components, DisplayUnit
    number.step = stepSize(ParameterUnit::Length, min_mm, max_mm, step_mm, step_snap) / per_unit;
    number.min_value = shown_min;
    number.max_value = shown_max;
+   number.zero_name = zero_name;
    const bool changed = numberValue(id, shown, components, number);
    if (changed)
    {
@@ -579,6 +602,7 @@ bool textParameter(const ParameterSpec& spec, std::string& text)
 bool parameter(const ParameterSpec& spec, glm::vec3& value, DisplayUnit unit)
 {
    const char* label = spec.label.empty() ? spec.name.c_str() : spec.label.c_str();
+   const char* zero_name = spec.zero_name.empty() ? nullptr : spec.zero_name.c_str();
    const int components = componentCount(spec.type);
    bool changed = false;
    ImGui::PushID(spec.name.c_str());
@@ -615,7 +639,7 @@ bool parameter(const ParameterSpec& spec, glm::vec3& value, DisplayUnit unit)
    {
       const float min_mm = std::isfinite(spec.min_value) ? spec.min_value : -FLT_MAX;
       const float max_mm = std::isfinite(spec.max_value) ? spec.max_value : FLT_MAX;
-      changed = lengthField(label, &value.x, components, unit, min_mm, max_mm, spec.step);
+      changed = lengthField(label, &value.x, components, unit, min_mm, max_mm, spec.step, zero_name);
    }
    else
    {
@@ -624,6 +648,7 @@ bool parameter(const ParameterSpec& spec, glm::vec3& value, DisplayUnit unit)
       number.step = stepSize(spec, step_snap);
       number.min_value = finiteOr(spec.min_value, -FLT_MAX);
       number.max_value = finiteOr(spec.max_value, FLT_MAX);
+      number.zero_name = zero_name;
       if (spec.unit == ParameterUnit::Angle)
       {
          number.speed = angle_speed_degrees;
