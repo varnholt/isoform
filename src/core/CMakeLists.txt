@@ -230,6 +230,8 @@ add_library(
     scenecodelists.cpp
     similarcode.cpp
     similarcode.h
+    layertable.cpp
+    layertable.h
     scenecodelooks.cpp
     scenepieces.cpp
     scenepieces.h

@@ -4,6 +4,9 @@
 
 ### Features
 
+- Exported Shadertoys with many material layers start faster on Windows: one loop goes through a table of the layers,
+  instead of each layer being written out. The Australian beach with sand, large rocks and water needs about 135 instead
+  of 185 seconds.
 - Exported Shadertoys with outlines start much faster on Windows: the outlines' numbers are read in rows of four. The
   sand and rocks of the Australian beach need 74 instead of 263 seconds, and the picture is the same.
 - Path traced Shadertoys: the export can follow light as the high quality pictures do, with soft boxes, lens blur and

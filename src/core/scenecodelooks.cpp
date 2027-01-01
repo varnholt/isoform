@@ -135,15 +135,25 @@ std::string SceneCodeBuilder::surfaceCode(
 {
    const auto dispatch = [&](const char* type, const char* name, const char* prefix, const std::string& fallback, Template which)
    {
+      const auto lays_layers = (which == Template::Look) && !_layers.empty();
       std::string cases;
       for (const auto& [look, code] : _definitions[which])
       {
-         cases += "      case " + std::to_string(kinds.at(look)) + ":\n         return " + prefix + look + "(q, shape_d, b);\n";
+         const auto call = prefix + look + "(q, shape_d, b);\n";
+         cases += "      case " + std::to_string(kinds.at(look)) + ":\n" +
+                  (lays_layers ? ("         found = " + call + "         break;\n") : ("         return " + call));
+      }
+      if (lays_layers)
+      {
+         return std::string(type) + " " + name +
+                "(int look, int b, vec3 q, float shape_d)\n{\n   layers_count = 0;\n   Look found = " + fallback + ";\n" +
+                switchCode("look", cases) + "   return withLayers(found);\n}\n\n";
       }
       return std::string(type) + " " + name + "(int look, int b, vec3 q, float shape_d)\n{\n" + switchCode("look", cases) + "   return " +
              fallback + ";\n}\n\n";
    };
-   std::string code = dispatch("Look", "lookOf", "", default_look, Template::Look);
+   std::string code = _layers.empty() ? std::string() : _layers.code();
+   code += dispatch("Look", "lookOf", "", default_look, Template::Look);
    if (!shapeSizes().empty())
    {
       std::string cases;
@@ -609,8 +619,12 @@ std::string SceneCodeBuilder::lookStatements(
       std::string look_call;
       std::string coverage;
       std::string bump;
+      LayerTable::Layer row;
    };
    std::vector<UpperLayer> layers;
+   // whether every layer can be a row of the Shadertoy's layer table. Looks that light shines through stay whole, as
+   // transmissionOf() needs them, and so do those that set something aside for a layer's mask or picture.
+   auto fits_table = forShadertoy() && (_animation == nullptr) && !_surface_check;
    for (std::size_t i = 0; i < object.material.size(); ++i)
    {
       const MaterialLayer& layer = object.material[i];
@@ -624,9 +638,11 @@ std::string SceneCodeBuilder::lookStatements(
          continue;
       }
       const auto layer_info = info(layer.space);
+      fits_table = fits_table && !canBeSeeThrough(*look_type, &layer.look.values) && !layer.image.bytes;
       const auto layer_target = "material." + std::to_string(i);  // the layer's animation targets start with this
       auto look_call = entryFunctionName(*look_type, "material") + "(" + layer_info +
                        makeCall(*look_type, layer.look, object.id, layer_target).arguments + ")";
+      const auto plain_look = look_call;
       std::string alpha;
       const auto& im = layer.image;
       if (im.bytes)
@@ -694,6 +710,7 @@ std::string SceneCodeBuilder::lookStatements(
          look_call = "bumpShadedLook(" + look_call + ", " + relief->height + ", " + relief->shade + ")";
          bump = relief->slope;
          has_bump = true;
+         fits_table = fits_table && (relief->shade == floatLiteral(0.0f));
       }
       if (layers.empty() && (base == default_look))
       {
@@ -704,6 +721,7 @@ std::string SceneCodeBuilder::lookStatements(
       const auto animated_amount = trackValue(object.id, layer_target + ".amount");
       std::string coverage =
          animated_amount ? ("clamp(" + *animated_amount + ".x, 0.0, 1.0)") : parameterValue(amount_spec, glm::vec3(layer.amount));
+      LayerTable::Layer row{.material = plain_look, .amount = coverage, .has_relief = bump != "vec3(0.0)"};
       if (!alpha.empty())
       {
          coverage += " * " + alpha;
@@ -718,6 +736,9 @@ std::string SceneCodeBuilder::lookStatements(
          const auto arguments = makeCall(*mask_type, layer.mask, object.id, layer_target + ".mask").arguments;
          noteShapeSizes(*mask_type, arguments);
          std::string mask = entryFunctionName(*mask_type, "mask") + "(" + layer_info + arguments + ")";
+         row.mask = mask;
+         row.inverted = layer.invert_mask;
+         fits_table = fits_table && !mask_type->reads_shape_normal;
          if (mask_type->reads_shape_normal)
          {
             // in the layer's space like its pattern; the bends of modifiers are left out, as for Box (by surface)
@@ -732,7 +753,7 @@ std::string SceneCodeBuilder::lookStatements(
          }
          coverage = "clamp(" + mask + ", 0.0, 1.0) * " + coverage;
       }
-      layers.push_back({look_call, coverage, bump});
+      layers.push_back({look_call, coverage, bump, row});
    }
    if (declared.empty())
    {
@@ -750,7 +771,31 @@ std::string SceneCodeBuilder::lookStatements(
    {
       code += "   look_bump = " + base_bump + ";\n";
    }
-   if (!layers.empty())
+   if (!layers.empty() && fits_table && (declared.size() == 1) && (reliefs.size() <= 1))
+   {
+      std::vector<LayerTable::Layer> rows;
+      const auto name = (*declared.begin() == MaterialSpace::FollowModifiers) ? std::string("info") : info(*declared.begin());
+      for (auto& layer : layers)
+      {
+         // the table's code knows the point as info
+         for (auto* call : {&layer.row.mask, &layer.row.material})
+         {
+            if (const auto at = call->find("(" + name); at != std::string::npos)
+            {
+               call->replace(at + 1, name.size(), "info");
+            }
+         }
+         rows.push_back(layer.row);
+      }
+      const auto first = _layers.add(rows);
+      code += "   layers_first = " + std::to_string(first) + ";\n   layers_count = (abs(shape_d) < " + std::string(layer_reach_mm) +
+              ") ? " + std::to_string(rows.size()) + " : 0;\n   layers_info = " + name + ";\n";
+      if (!reliefs.empty())
+      {
+         code += "   layers_relief = " + reliefs.begin()->second.slope + ";\n";
+      }
+   }
+   else if (!layers.empty())
    {
       code += "   if (abs(shape_d) < " + std::string(layer_reach_mm) + ")\n   {\n";
       for (const auto& layer : layers)
