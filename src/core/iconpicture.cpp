@@ -210,7 +210,8 @@ std::vector<Style> readStyles(std::string_view json)
    const auto tones = [](const nlohmann::json& list)
    { return std::array<glm::vec3, 3>{colourFrom(list.at(0)), colourFrom(list.at(1)), colourFrom(list.at(2))}; };
    std::vector<Style> styles;
-   for (const auto& style : nlohmann::json::parse(json).at("styles"))
+   const auto data = nlohmann::json::parse(json);
+   for (const auto& style : data.at("styles"))
    {
       styles.push_back(
          {style.at("name").get<std::string>(), tones(style.at("light")), tones(style.at("colour")), colourFrom(style.at("line"))}
