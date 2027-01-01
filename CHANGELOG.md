@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A new part or shape shows its main values on a small card beside it, such as the length and diameter of a rope or the
+  size and length of a screw, so nothing has to be scaled to size. The rest is under Properties as before.
 - Parts: a click on a pattern, hole, recess or seam always shows something, and never changes an object without asking.
   With an object selected you choose between it and a new sample; with nothing selected you get a sample, beside the model
   when there is one. Before, a pattern went onto whatever was still selected, such as the rope just added.

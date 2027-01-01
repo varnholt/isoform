@@ -17,6 +17,7 @@
 #include "editor/modelingtools.h"
 #include "editor/scenecommands.h"
 #include "editor/theme.h"
+#include "editor/valuecard.h"
 #include "gpu/groundprobe.h"
 
 namespace
@@ -117,6 +118,7 @@ void applyPattern(EditorContext& context, const NodeType& pattern, int object_id
    {
       context.document.select(object_id);
       context.document.touch();
+      valuecard::openForSelection(context);
    }
 }
 
@@ -132,6 +134,7 @@ void cut(
    context.document.select(object_id);
    context.create_values = values;
    modelingtools::createObject(context, cutter, BooleanMode::Subtract, position);
+   valuecard::openForSelection(context);
 }
 
 /// \brief adds a sample that carries the part.
@@ -173,6 +176,7 @@ void addSample(
    const int id = scene.insert(std::move(sample), scene.root().id, static_cast<int>(scene.root().children.size()));
    context.document.select((shown != 0) ? shown : id);
    context.document.touch();
+   valuecard::openForSelection(context);
    if (!position)
    {
       context.commands.post(Command::ZoomExtents);  // it may stand outside the view, or be larger
@@ -191,6 +195,7 @@ void partplacing::click(EditorContext& context, const NodeType& part, const std:
    {
       context.create_values = values;
       modelingtools::createObject(context, part, BooleanMode::Union, context.focus_point());
+      valuecard::openForSelection(context);
    }
    else if (const int target = targetOf(context); target != 0)
    {
