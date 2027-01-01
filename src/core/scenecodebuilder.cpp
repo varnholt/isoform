@@ -635,6 +635,10 @@ std::string SceneCodeBuilder::preludeCode() const
       );
    }
    code += tracking;
+   if (!_layers.empty())
+   {
+      code += LayerTable::variables();
+   }
 
    if ((_bounds != nullptr) || (_binding == ParameterBinding::Live) || _has_heaps)
    {
