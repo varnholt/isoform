@@ -1231,6 +1231,33 @@ std::expected<RetopologyJob, std::string> piecesForBudget(
             break;
          }
       }
+      // Joins can cut a small piece into so many faces that hardly any budget is left for the sampled pieces. Then the
+      // piece farthest above its share is sampled as well, until the sampled ones have at least half of theirs.
+      for (;;)
+      {
+         double taken = 0, needed = 0, most_over = 0;
+         size_t heaviest = job.pieces.size();
+         for (size_t i = 0; i < job.pieces.size(); ++i)
+         {
+            if (!built[i])
+            {
+               needed += std::max(least_scale * shareOf(i), static_cast<double>(smallest_piece));
+               continue;
+            }
+            taken += trianglesOf(i);
+            if (const double over = trianglesOf(i) - shareOf(i); over > most_over)
+            {
+               most_over = over;
+               heaviest = i;
+            }
+         }
+         if ((taken + needed <= static_cast<double>(options.budget)) || (heaviest == job.pieces.size()))
+         {
+            break;
+         }
+         whys[heaviest] = "takes " + std::to_string(built[heaviest]->runtimeTriangles()) + " runtime triangles, too many for the budget";
+         built[heaviest].reset();
+      }
       for (size_t i = 0; i < job.pieces.size(); ++i)
       {
          if (built[i])

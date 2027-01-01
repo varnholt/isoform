@@ -1029,13 +1029,19 @@ SolidField countedField(const DistanceGrid& grid, size_t& lookups)
 // leaves twice the need and still notices that.
 constexpr size_t most_exact_lookups = 3'000'000;
 constexpr size_t most_sampled_lookups = 25'000'000;
-}  // namespace
 
-TEST_CASE(cuttingSixteenSmallHolesIntoABigFlatFaceStaysQuick)
+/// \brief a plate with the holes of a speaker cut into it, and how many of the sixteen closed.
+struct Speaker
 {
-   // The Game Boy's speaker: sixteen round holes 1 mm across, 4 by 4 about 4 mm apart, cut one after the other 2.5 mm
-   // deep into the flat top of a shell covered in quads of 3.6 mm, on sampled grids. Every hole closes, and the
-   // faces stay few: the cuts were slow when the faces had grown to 14'000.
+   PolygonMesh mesh;
+   int closed = 0;
+};
+
+/// \brief cuts the Game Boy's speaker: sixteen round holes 1 mm across, 4 by 4 about 4 mm apart, one after the other
+/// 2.5 mm deep into the flat top of a shell covered in quads of 3.6 mm, on sampled grids. Before each cut the list of
+/// the shell's faces is turned to start at `first_face`.
+Speaker cutSpeaker(size_t first_face)
+{
    const glm::vec3 low(-20.f, -20.f, 0.f), high(20.f, 20.f, 8.f);
    const auto plate = [=](glm::vec3 p) { return box(p, low, high); };
    const auto plate_grid = sampled(plate, low - 1.f, high + 1.f, 0.2f);
@@ -1045,6 +1051,8 @@ TEST_CASE(cuttingSixteenSmallHolesIntoABigFlatFaceStaysQuick)
    int closed = 0;
    for (int k = 0; k < 16; ++k)
    {
+      auto& faces = built.mesh.faces;
+      std::ranges::rotate(faces, faces.begin() + static_cast<std::ptrdiff_t>(first_face % faces.size()));
       const glm::vec2 centre(-5.85f + 3.9f * static_cast<float>(k % 4), -6.1f + 4.07f * static_cast<float>(k / 4));
       const auto hole = [=](glm::vec3 p)
       {
@@ -1067,13 +1075,35 @@ TEST_CASE(cuttingSixteenSmallHolesIntoABigFlatFaceStaysQuick)
          built.field = joinedField(built.field, part.field.complement(), Join::Intersect);
       }
    }
-   const auto triangles = built.mesh.triangulate();
+   return {std::move(built.mesh), closed};
+}
+}  // namespace
+
+TEST_CASE(cuttingSixteenSmallHolesIntoABigFlatFaceStaysQuick)
+{
+   // Every hole closes, and the faces stay few: the cuts were slow when the faces had grown to 14'000.
+   const auto speaker = cutSpeaker(0);
+   const auto triangles = speaker.mesh.triangulate();
    std::printf(
-      "    speaker: %d of 16 holes closed, %zu faces, %zu triangles\n", closed, built.mesh.faces.size(), triangleCount(built.mesh)
+      "    speaker: %d of 16 holes closed, %zu faces, %zu triangles\n",
+      speaker.closed,
+      speaker.mesh.faces.size(),
+      triangleCount(speaker.mesh)
    );
-   CHECK(closed == 16);
-   CHECK(built.mesh.faces.size() < 8000);
+   CHECK(speaker.closed == 16);
+   CHECK(speaker.mesh.faces.size() < 8000);
    CHECK(triangles.isWatertight());
+}
+
+TEST_CASE(cuttingHolesDoesNotDependOnTheOrderOfTheFaces)
+{
+   // A join once started at whichever corner came first, and some orders left a hole open.
+   for (const size_t first_face : {7, 50, 101, 333})
+   {
+      const auto speaker = cutSpeaker(first_face);
+      CHECK(speaker.closed == 16);
+      CHECK(speaker.mesh.faces.size() < 8000);
+   }
 }
 
 TEST_CASE(weldingTheBatteryCoverSharpNeverCrashes)
