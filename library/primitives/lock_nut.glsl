@@ -6,11 +6,14 @@
 // @param size float count 5 choices=M2|M2.5|M3|M4|M5|M6|M8|M10|M12 label="Size"
 // @param threaded bool scalar 1 label="Real thread"
 // @param clearance float length 0 min=0 max=0.5 step=0.05 label="Print clearance"
+// @param nut_width float length 0 min=0 max=300 label="Width (0: std)"
+// @param nut_height float length 0 min=0 max=300 label="Height (0: std)"
 float sdf(vec3 p)
 {
    // stands on z = 0: a hexagon with a round collar that holds the plastic ring
-   float flats = metricLockFlats(size);
-   float height = metricLockHeight(size);
+   float least = max(metricLeastNut(size, clearance), 2.6 * (0.5 * metricDiameter(size) + clearance));
+   float height = metricOwn(nut_height, metricLockHeight(size), 5.0 * metricPitch(size), 300.0);
+   float flats = metricOwn(nut_width, metricLockFlats(size), least, 1.4 * height + 1.25 * metricDiameter(size));
    float hexagon = height * 2.0 / 3.0;
    float major = 0.5 * metricDiameter(size) + clearance;
    float r = length(p.xy);

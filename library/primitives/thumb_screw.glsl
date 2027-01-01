@@ -8,12 +8,14 @@
 // @param threaded bool scalar 1 label="Real thread"
 // @param thread_length float length 0 min=0 max=300 label="Thread (0: all)"
 // @param clearance float length 0 min=0 max=0.5 step=0.05 label="Print clearance"
+// @param head_width float length 0 min=0 max=300 label="Head width (0: std)"
+// @param head_height float length 0 min=0 max=300 label="Head height (0: std)"
 float sdf(vec3 p)
 {
    // the shoulder sits on z = 0 and the shaft points down; the knurled grip is on top of the shoulder
-   float radius = 0.5 * metricThumbHead(size);
-   float height = metricThumbHeight(size);
-   float grip = metricThumbGrip(size);
+   float radius = 0.5 * metricOwn(head_width, metricThumbHead(size), 1.2 * metricThumbShoulder(size), 300.0);
+   float height = metricOwn(head_height, metricThumbHeight(size), 0.25 * radius * metricThumbHeight(size) / metricThumbGrip(size), 300.0);
+   float grip = metricThumbGrip(size) * height / metricThumbHeight(size);
    float r = length(p.xy);
    float level = abs(p.z - height + 0.5 * grip) - 0.5 * grip;
    float head = max(metricKnurl(p, radius, 0.045 * radius, 30.0, 0.0), level);

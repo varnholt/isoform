@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Screws, nuts, washers, rivets, threaded inserts and standoffs can have sizes of their own, such as the width and height
+  of a screw's head or the hole of a washer. With 0 they keep the standard size. The exported mesh follows.
 - A new part or shape shows its main values on a small card beside it, such as the length and diameter of a rope or the
   size and length of a screw, so nothing has to be scaled to size. The rest is under Properties as before.
 - Parts: a click on a pattern, hole, recess or seam always shows something, and never changes an object without asking.
