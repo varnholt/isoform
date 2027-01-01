@@ -140,6 +140,8 @@
   a window cut into it (a screen frame) keeps a clean ring of quads round the
   window instead of failing or breaking into slivers.
 
+- Retopology with a triangle budget is faster on models with many hairline gaps or thin
+  parts, such as the Game Boy. The meshes stay the same.
 - Retopology with a triangle budget no longer leaves scraps floating beside a
   model. Thin parts the quads used to tear apart (a car's wing, mirrors and
   splitter, a display panel) are rebuilt as whole parts instead.
