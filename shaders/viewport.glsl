@@ -21,7 +21,6 @@ uniform vec3 u_backdrop_above;
 uniform vec3 u_grid_minor_color;
 uniform vec3 u_grid_major_color;
 uniform int u_selected_id;
-uniform int u_tint_selected;  // 1: the selected object is tinted; 0 keeps its colours, e.g. a sculpt's mask and paint
 uniform int u_hovered_id;
 uniform int u_draft;  // 1: quick shading while modelling (see shadeDraft)
 uniform float u_hit_coarseness;  // see hit_coarseness
@@ -252,8 +251,6 @@ vec3 surfaceCheckColor(vec3 p, vec3 n, vec3 rd, float pixel_mm, Surface hit)
 }
 #endif
 
-const vec3 SELECTION_TINT = vec3(1.0, 0.55, 0.12);
-const float SELECTION_TINT_AMOUNT = 0.35;
 const float HOVER_BRIGHTEN = 0.12;
 // MatCap glass: a faint shell of the MatCap with stronger rims, so the form reads and what lies behind shows through
 const float MATCAP_GLASS_OPACITY = 0.22;
@@ -631,11 +628,6 @@ void main()
       }
 #else
       int id = int(round(object_id));
-      bool tinted = (id == u_selected_id) && (u_tint_selected != 0);
-      if (tinted)
-      {
-         surface.color = mix(surface.color, SELECTION_TINT, SELECTION_TINT_AMOUNT);
-      }
       vec3 behind = vec3(0.0);
       vec3 lit = vec3(0.0);
       if (u_matcap != 0)
@@ -649,10 +641,6 @@ void main()
          color += see_through * toDisplay(viewportBackdrop(rd));
          behind = vec3(see_through);
 #endif
-         if (tinted && (u_matcap_tint == 0))
-         {
-            color = mix(color, SELECTION_TINT, SELECTION_TINT_AMOUNT);
-         }
       }
       else
       {
