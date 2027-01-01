@@ -9,8 +9,8 @@
 
 #include "editor/createpanel.h"
 #include "editor/editoricons.h"
-#include "editor/modelingtools.h"
 #include "editor/partpictures.h"
+#include "editor/partplacing.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
 
@@ -30,11 +30,12 @@ std::string tooltipFor(const partsearch::Match& match)
    if (match.part->kind == NodeKind::Pattern)
    {
       return text +
-             "\n\nClick: put it on the selected object as relief; without one it comes on a new sample"
+             "\n\nClick: choose between the selected object and a new sample; with nothing selected a sample is added"
              "\nDrag onto an object: put it there\nChange its size and depth in the Properties panel";
    }
-   text += match.part->cutter ? "\n\nCuts the selected object and what is above it in the Scene list"
-                                "\nClick: cut at the focus point (view centre)\nDrag onto an object: cut there"
+   text += match.part->cutter ? "\n\nCuts an object and what is above it in the Scene list"
+                                "\nClick: choose between the selected object and a new plate; with nothing selected a plate is added"
+                                "\nDrag onto an object: cut there"
                               : "\n\nClick: create it at the focus point (view centre)\nDrag into the viewport: drop it there";
    text += "\nChange its size and length in the Properties panel";
    return text;
@@ -103,15 +104,7 @@ void LibraryPanel::drawTile(EditorContext& context, const partsearch::Match& mat
    };
    if (clicked)
    {
-      context.create_values = match.preset;
-      if (part.kind == NodeKind::Pattern)
-      {
-         modelingtools::applyPattern(context, part, context.document.primary(), context.focus_point());
-      }
-      else
-      {
-         modelingtools::createObject(context, part, mode, context.focus_point());
-      }
+      partplacing::click(context, part, match.preset);
       remember();
    }
    if (ImGui::BeginDragDropSource())

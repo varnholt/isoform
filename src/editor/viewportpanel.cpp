@@ -33,6 +33,7 @@
 #include "editor/mainmenu.h"
 #include "editor/materialspanel.h"
 #include "editor/modelingtools.h"
+#include "editor/partplacing.h"
 #include "editor/printcheckpanel.h"
 #include "editor/scenecommands.h"
 #include "editor/startuptimes.h"
@@ -947,9 +948,9 @@ void ViewportPanel::acceptDrop(EditorContext& context)
          const float t = (std::abs(direction.z) > 0.0f) ? (-origin.z / direction.z) : -1.0f;
          point = (t > 0.0f) ? (origin + direction * t) : focusPoint();
       }
-      if ((type != nullptr) && (type->kind == NodeKind::Pattern))
+      if ((type != nullptr) && partplacing::needsObject(*type))
       {
-         modelingtools::applyPattern(context, *type, object_id, *point);
+         partplacing::drop(context, *type, object_id, *point);
       }
       else if (type != nullptr)
       {

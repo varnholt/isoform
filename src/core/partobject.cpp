@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <array>
+#include <glm/common.hpp>
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <string_view>
 #include <utility>
@@ -117,6 +119,54 @@ bool applyRelief(SceneObject& object, const NodeType& pattern, const NodeLibrary
    }
    object.modifiers.push_back(std::move(relief));
    return true;
+}
+
+std::string reliefProblem(const SceneObject& object)
+{
+   if (object.kind != SceneObject::Kind::Shape)
+   {
+      return "Only a single shape can carry a pattern. Select one inside the group.";
+   }
+   constexpr std::array<std::string_view, 5> thin_shapes{"rope", "chain", "spring", "compression_spring", "hairspring"};
+   if (std::ranges::find(thin_shapes, object.shape.type_id) != thin_shapes.end())
+   {
+      return "It is too thin and winding: a pattern would only cut it up.";
+   }
+   return {};
+}
+
+SceneObject cutterSample(Scene& scene, const NodeType& cutter, const NodeLibrary& library, const std::map<std::string, float>& values)
+{
+   auto hole = scene.makeShape(cutter, *library.find("subtract"));
+   dressPart(hole, library, values);
+   const auto value = [&](std::string_view name)
+   {
+      const int index = cutter.parameterIndex(name);
+      return (index >= 0) ? hole.shape.values[static_cast<std::size_t>(index)].x : 0.0f;
+   };
+   glm::vec2 reach{0.5f * std::max(value("width"), value("travel")), 0.5f * value("panel_length")};
+   for (const auto& point : hole.shape.points)
+   {
+      reach = glm::max(reach, glm::abs(glm::vec2(point)));
+   }
+   constexpr float margin = 14.0f;          // room for the widest screw head beside what the values say
+   constexpr float floor_thickness = 3.0f;  // what is left below the cut
+   constexpr float thinnest = 6.0f;
+   constexpr float longest_insert = 13.0f;  // a hole for an insert takes its depth from the insert
+   const float depth = (cutter.parameterIndex("depth") >= 0) ? value("depth") : longest_insert;
+   const float height = std::max(thinnest, depth + value("step_depth") + value("recess") + value("extra") + floor_thickness);
+   auto plate = scene.makeShape(*library.find("chamfer_box"), *library.find("union"));
+   plate.name = "Plate";
+   dressPart(
+      plate,
+      library,
+      {{"box_length", 2.0f * (reach.y + margin)}, {"width", 2.0f * (reach.x + margin)}, {"height", height}, {"fillet", 1.0f}}
+   );
+   hole.transform.position.z = height;
+   auto group = scene.makeGroup(cutter.name + " sample", *library.find("union"));
+   group.children.push_back(std::move(plate));
+   group.children.push_back(std::move(hole));
+   return group;
 }
 
 SceneObject reliefSample(Scene& scene, const NodeType& pattern, const NodeLibrary& library)

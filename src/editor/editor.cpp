@@ -18,6 +18,7 @@
 #include "editor/defaultscene.h"
 #include "editor/filedialog.h"
 #include "editor/modelingtools.h"
+#include "editor/partplacing.h"
 #include "editor/scenecommands.h"
 #include "editor/theme.h"
 #include "editor/timelinepanel.h"
@@ -287,6 +288,7 @@ void Editor::frame()
    _shortcuts.draw();
    _about.draw();
    _finder.draw(_context);
+   partplacing::drawChoice(_context);
    _log.draw();
    drawUnsavedCreatorPrompt();
    drawUnsavedChangesPrompt();
