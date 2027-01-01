@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- A selected object keeps its own colours: only its outline shows that it is selected. Before, it turned orange, which
+  hid the material being edited.
+
 ## 0.7.0
 
 Much easier to find your way, a library of ready-made mechanical parts, outdoor scenes with sky and water, gears and
