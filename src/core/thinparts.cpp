@@ -8,9 +8,11 @@
 #include <map>
 #include <numeric>
 #include <optional>
+#include <thread>
 #include <unordered_map>
 #include <utility>
 #include <vector>
+#include "core/parallelfor.h"
 #include "core/plateremesh.h"
 
 namespace
@@ -646,9 +648,8 @@ remeshAlone(const Part& part, const DistanceGrid& grid, const QuadRemeshSettings
    const double plate = plateThickness(part.surface, fine);
    const auto own = thinnedOut(fine, part.extent.thickness());
    const auto surface = (own.cell_size > fine.cell_size) ? polygonize(own) : part.surface;
-   std::vector<PolygonMesh> best;
-   double best_form = 0;
-   const auto tryBudget = [&](size_t budget, double size)
+   // the part's mesh in one piece, or nothing when it does not close, falls apart or takes too many triangles
+   const auto meshWith = [&](size_t budget, double size) -> std::vector<PolygonMesh>
    {
       auto sized = settings;
       sized.budget = budget;
@@ -656,15 +657,13 @@ remeshAlone(const Part& part, const DistanceGrid& grid, const QuadRemeshSettings
       const auto mesh = as_plate ? plateRemesh(own, plate, size, sized, stop) : quadRemesh(surface, own, sized, stop);
       if (!mesh || (mesh->runtimeTriangles() > ceiling))
       {
-         return;
+         return {};
       }
       auto pieces = connectedPieces(*mesh);
-      if (const double form = formKept(part.extent, pieces); (pieces.size() == 1) && (form > best_form))
-      {
-         best = std::move(pieces);
-         best_form = form;
-      }
+      return ((pieces.size() == 1) && (formKept(part.extent, pieces) > 0)) ? std::move(pieces) : std::vector<PolygonMesh>{};
    };
+   std::vector<PolygonMesh> best;
+   double best_form = 0;
    const auto quadFor = [&](size_t budget) { return std::sqrt(2 * part.extent.area / static_cast<double>(std::max<size_t>(budget, 1))); };
    size_t last = 0;
    for (int attempt = 0; (attempt < attempts) && (best_form < 1) && (last < ceiling) && !stop.stopRequested(); ++attempt, quad *= finer)
@@ -681,19 +680,81 @@ remeshAlone(const Part& part, const DistanceGrid& grid, const QuadRemeshSettings
          continue;
       }
       last = budget;
-      tryBudget(budget, quad);
-   }
-   for (const double share : {0.9, 0.8, 0.7, 0.6})
-   {
-      const auto budget = static_cast<size_t>(share * static_cast<double>(ceiling));
-      if (!best.empty() || (budget < smallest_mesh) || stop.stopRequested())
+      auto pieces = meshWith(budget, quad);
+      if (const double form = pieces.empty() ? 0 : formKept(part.extent, pieces); form > best_form)
       {
-         break;
+         best = std::move(pieces);
+         best_form = form;
       }
-      tryBudget(budget, quadFor(budget));
    }
-   return best;
+   if (!best.empty())
+   {
+      return best;
+   }
+   // Mostly none of these closes either, so they are tried at the same time; the finest that closes counts.
+   constexpr std::array shares{0.9, 0.8, 0.7, 0.6};
+   std::array<std::vector<PolygonMesh>, shares.size()> coarser;
+   parallelFor(
+      shares.size(),
+      [&](size_t i)
+      {
+         const auto budget = static_cast<size_t>(shares[i] * static_cast<double>(ceiling));
+         if ((budget >= smallest_mesh) && !stop.stopRequested())
+         {
+            coarser[i] = meshWith(budget, quadFor(budget));
+         }
+      }
+   );
+   const auto closed = std::ranges::find_if(coarser, [](const auto& pieces) { return !pieces.empty(); });
+   return (closed != coarser.end()) ? std::move(*closed) : std::vector<PolygonMesh>{};
 }
+
+/// \brief meshes of the next few parts, made at the same time with the ceilings they are expected to get.
+class RemeshedAhead
+{
+public:
+   /// \brief returns true when the part's mesh is there and was made with this ceiling.
+   bool has(size_t part, size_t ceiling) const
+   {
+      return (part >= _first) && (part - _first < _ceilings.size()) && (_ceilings[part - _first] == ceiling);
+   }
+
+   /// \brief returns how many parts to remesh next: one after a part that could be rebuilt, as it changes what the next
+   /// ones get, and more the longer no part could.
+   size_t nextCount() const
+   {
+      const size_t cores = std::max(1u, std::thread::hardware_concurrency());
+      return std::min(_failed_in_a_row + 1, cores);
+   }
+
+   /// \brief notes whether the last part could be rebuilt.
+   void note(bool rebuilt)
+   {
+      _failed_in_a_row = rebuilt ? 0 : _failed_in_a_row + 1;
+   }
+
+   /// \brief remeshes one part per ceiling, from `first` on, with remeshPart(part, ceiling).
+   template <typename RemeshPart>
+   void remesh(size_t first, std::vector<size_t> ceilings, const RemeshPart& remeshPart)
+   {
+      _first = first;
+      _ceilings = std::move(ceilings);
+      _meshes.assign(_ceilings.size(), {});
+      parallelFor(_ceilings.size(), [&](size_t i) { _meshes[i] = remeshPart(_first + i, _ceilings[i]); });
+   }
+
+   /// \brief hands over the part's mesh, as separate pieces.
+   std::vector<PolygonMesh> take(size_t part)
+   {
+      return std::move(_meshes[part - _first]);
+   }
+
+private:
+   size_t _first = 0;
+   size_t _failed_in_a_row = 0;
+   std::vector<size_t> _ceilings;
+   std::vector<std::vector<PolygonMesh>> _meshes;
+};
 }  // namespace
 
 bool keepsForm(const Mesh& surface, const PolygonMesh& mesh)
@@ -811,13 +872,41 @@ MendedQuads mendThinParts(
    {
       weights += weightOf(*part);
    }
-   for (auto* part : collapsed)
+   const auto ceilingFor = [&](const Part& part, size_t left, double weights_left)
    {
-      const auto share = static_cast<size_t>(static_cast<double>(allowance) * weightOf(*part) / weights);
+      const auto share = static_cast<size_t>(static_cast<double>(left) * weightOf(part) / weights_left);
+      return std::min(std::max(share, smallest_mesh), left);
+   };
+   // What a part may take depends on what the parts before it took. Of a surface that fell into many shards hardly any
+   // can be rebuilt, so after one that could not, the next few are remeshed at the same time as if none of them could.
+   // A mesh made with another ceiling than the part gets in its turn is made again, so the result is the same as one
+   // after another.
+   RemeshedAhead ahead;
+   for (size_t next = 0; next < collapsed.size(); ++next)
+   {
+      auto* part = collapsed[next];
+      const size_t part_ceiling = ceilingFor(*part, allowance, weights);
+      if (!ahead.has(next, part_ceiling))
+      {
+         std::vector<size_t> ceilings;
+         size_t left = allowance;
+         double weights_left = weights;
+         for (size_t i = next; (i < collapsed.size()) && (ceilings.size() < ahead.nextCount()); ++i)
+         {
+            ceilings.push_back(ceilingFor(*collapsed[i], left, weights_left));
+            weights_left -= weightOf(*collapsed[i]);
+            left -= std::min(left, isFlattened(collapsed[i]->extent, collapsed[i]->pieces) ? 0 : trianglesOf(collapsed[i]->pieces));
+         }
+         ahead.remesh(
+            next, std::move(ceilings), [&](size_t i, size_t most) { return remeshAlone(*collapsed[i], grid, settings, quad, most, stop); }
+         );
+      }
+      auto alone = ahead.take(next);
       weights -= weightOf(*part);
-      auto alone = remeshAlone(*part, grid, settings, quad, std::min(std::max(share, smallest_mesh), allowance), stop);
       const double form = formKept(part->extent, alone);
-      if (!isFlattened(part->extent, alone) && (form > formKept(part->extent, part->pieces)))
+      const bool rebuilt = !isFlattened(part->extent, alone) && (form > formKept(part->extent, part->pieces));
+      ahead.note(rebuilt);
+      if (rebuilt)
       {
          part->pieces = std::move(alone);
          ++result.rebuilt;
