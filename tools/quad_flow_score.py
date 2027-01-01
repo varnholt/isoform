@@ -64,7 +64,6 @@ CASES = {
     "outline_demo": ("outline_demo", 3, []),
     "pokeball": ("pokeball", 1, []),
     "sample_scene": ("sample_scene", 1, []),
-    "sculpt_stone": ("sculpt_stone", 1, []),
     "shadowbox_car": ("shadowbox_car", 1, []),
     "skeleton_bear": ("skeleton_bear", 11, []),
     "stage_light": ("stage_light", 2, []),
@@ -74,8 +73,6 @@ CASES = {
 PROOF_MODELS = ("skeleton_bear", "gameboy_sp")
 # the models --compare runs unless --only names others
 COMPARE_MODELS = ("skeleton_bear", "gameboy_sp", "toy_plane", "noise_demo")
-# the Shadertoy export leaves out sculpt volumes, so these have no true surface to compare with
-NO_TRUE_SURFACE = {"sculpt_stone"}
 
 # measurement: (worse when "higher" or "lower", absolute slack, slack as a share of the baseline)
 # A proof model fails the check when a number moves past both slacks added together in the worse direction.
@@ -481,8 +478,6 @@ class TrueSurfaces:
     def lead_named(self, name, object_name):
         """the lead id of the one piece whose lead object is called `object_name`, or None"""
         scene, part, _ = CASES[name]
-        if scene in NO_TRUE_SURFACE:
-            return None
         if scene not in self.texts:
             self.texts[scene] = (ROOT / "examples" / f"{scene}.isoform").read_text(encoding="utf-8")
         document = json.loads(self.texts[scene])
@@ -498,8 +493,6 @@ class TrueSurfaces:
 
     def get(self, name, lead=None):
         scene, part, extra = CASES[name]
-        if scene in NO_TRUE_SURFACE:
-            return None
         if scene not in self.texts:
             self.texts[scene] = (ROOT / "examples" / f"{scene}.isoform").read_text(encoding="utf-8")
         document = json.loads(self.texts[scene])

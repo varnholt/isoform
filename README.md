@@ -71,7 +71,6 @@ Every picture below is an example scene you can open and change.
 </tr>
 <tr>
 <td width="25%"><a href="examples/glass_demo.isoform"><img src="docs/images/showcase_glass_demo.png" alt="A glass dome on a wooden base"></a><br><b>Glass</b>: a glass dome over a cube on a wooden stand</td>
-<td width="25%"><a href="examples/sculpt_stone.isoform"><img src="docs/images/showcase_sculpt_stone.png" alt="A carved stone"></a><br><b>Sculpt</b>: a leaf carved into a stone with the sculpt brushes</td>
 <td width="25%"><a href="examples/pokeball.isoform"><img src="docs/images/showcase_pokeball.png" alt="A red and white ball"></a><br><b>Ball</b>: a glossy shell, a black band and a button</td>
 <td width="25%"><a href="examples/noise_demo.isoform"><img src="docs/images/showcase_noise_demo.png" alt="A sphere covered in dense, rocky surface noise"></a><br><b>Surface noise</b>: a rock from eight octaves of gradient noise</td>
 </tr>
@@ -244,10 +243,6 @@ built-in studio light.
 
 **Sculpt.** Tools > Convert to sculpt turns a part into a sculpt object. The brushes, layers, masks and paint follow
 ZBrush (Standard, Clay Buildup, Inflate, Smooth, Move, Flatten, Pinch, Dam Standard).
-
-![Sculpting the stone: the brush palette, the brush circle on the surface](docs/images/sculpt_editor.png)
-
-![The carved stone](docs/images/sculpt_stone.png)
 
 **Textured assets.** Export > Textured asset retopologizes a part, unwraps it and bakes colour, normal, occlusion,
 roughness, metallic and curvature maps into a .glb or .obj. See [docs/retopology.md](docs/retopology.md).

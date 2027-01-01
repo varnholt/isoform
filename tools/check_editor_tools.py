@@ -58,17 +58,17 @@ def drag(start, end, steps=16):
     return ";".join(f"{frame},{x:.0f},{y:.0f},{buttons}" for frame, x, y, buttons in events)
 
 
-# the middle of the sculpt_stone example's gizmo, where it stands in the snapshot window
-GIZMO_CENTRE = (760, 514)
-ROTATE_RING = (GIZMO_CENTRE[0] - 57, GIZMO_CENTRE[1])  # the left of the rotate gizmo's outer ring (turns in the view)
+# the middle of the sculpt ball's gizmo, where it stands in the snapshot window
+GIZMO_CENTRE = (761, 512)
+ROTATE_RING = (GIZMO_CENTRE[0] - 50, GIZMO_CENTRE[1])  # the left of the rotate gizmo's outer ring (turns in the view)
 ACROSS = [(0.42, 0.5), (0.5, 0.47), (0.58, 0.5)]
 
 # name, scene, selected id, environment of the run that plays the stroke
 CASES = [
-    ("sculpt stroke", "sculpt_stone", 1, {"ISOFORM_SNAPSHOT_TOOL": "sculpt", "ISOFORM_SNAPSHOT_MOUSE": stroke(ACROSS)}),
+    ("sculpt stroke", "sculpt_ball", 1, {"ISOFORM_SNAPSHOT_TOOL": "sculpt", "ISOFORM_SNAPSHOT_MOUSE": stroke(ACROSS)}),
     (
         "drag creation (box)",
-        "sculpt_stone",
+        "sculpt_ball",
         1,
         {
             "ISOFORM_SNAPSHOT_TOOL": "create:box",
@@ -78,19 +78,19 @@ CASES = [
     # the box stays waiting for its height click: the editor must still settle while the mouse rests
     (
         "box waiting for its height",
-        "sculpt_stone",
+        "sculpt_ball",
         1,
         {"ISOFORM_SNAPSHOT_TOOL": "create:box", "ISOFORM_SNAPSHOT_MOUSE": stroke([(0.45, 0.45), (0.56, 0.56)])},
     ),
     (
         "curve tube",
-        "sculpt_stone",
+        "sculpt_ball",
         1,
         {"ISOFORM_SNAPSHOT_TOOL": "curve_tube", "ISOFORM_SNAPSHOT_MOUSE": stroke(ACROSS)},
     ),
     (
         "repeat along curve",
-        "sculpt_stone",
+        "sculpt_ball",
         1,
         {"ISOFORM_SNAPSHOT_TOOL": "repeat_along_curve", "ISOFORM_SNAPSHOT_MOUSE": stroke(ACROSS)},
     ),
@@ -110,10 +110,10 @@ CASES = [
             "ISOFORM_SNAPSHOT_MOUSE": stroke(ACROSS),
         },
     ),
-    ("move gizmo drag", "sculpt_stone", 1, {"ISOFORM_SNAPSHOT_INPUT": drag(GIZMO_CENTRE, (881, 530))}),
+    ("move gizmo drag", "sculpt_ball", 1, {"ISOFORM_SNAPSHOT_INPUT": drag(GIZMO_CENTRE, (881, 530))}),
     (
         "rotate gizmo drag",
-        "sculpt_stone",
+        "sculpt_ball",
         1,
         {
             "ISOFORM_SNAPSHOT_COMMANDS": "rotate",
@@ -122,15 +122,21 @@ CASES = [
     ),
     (
         "scale gizmo drag",
-        "sculpt_stone",
+        "sculpt_ball",
         1,
         {"ISOFORM_SNAPSHOT_COMMANDS": "scale", "ISOFORM_SNAPSHOT_INPUT": drag(GIZMO_CENTRE, (841, 470))},
     ),
-    ("retopology from the panel", "sculpt_stone", 1, {"ISOFORM_SNAPSHOT_COMMANDS": "retopology"}),
+    ("retopology from the panel", "sculpt_ball", 1, {"ISOFORM_SNAPSHOT_COMMANDS": "retopology"}),
 ]
 
 # reversing a part's rows leaves the checker looking the same, so for this tool only a clean exit is checked
 EXIT_ONLY = {"fix surface drag"}
+
+
+def scene_file(name):
+    """An example, or a plain scene kept for the tests."""
+    example = ROOT / "examples" / f"{name}.isoform"
+    return example if example.exists() else ROOT / "tests" / "scenes" / f"{name}.isoform"
 
 
 def run(editor, scene, selection, extra, picture):
@@ -138,7 +144,7 @@ def run(editor, scene, selection, extra, picture):
     env.update(
         {
             "ISOFORM_SNAPSHOT": str(picture),
-            "ISOFORM_SNAPSHOT_SCENE": str(ROOT / "examples" / f"{scene}.isoform"),
+            "ISOFORM_SNAPSHOT_SCENE": str(scene_file(scene)),
             "ISOFORM_SNAPSHOT_SELECT": str(selection),
         }
     )

@@ -239,7 +239,6 @@ main at 3c12aec, measured on Windows. Export times depend on the machine.
 | outline_demo | 100 | 100 | 0 | 0 | 5.6 | 0.74 | - | 0.033 | 0.18 | 0.37 | 0.0 | 1.6 |
 | pokeball | 97 | 100 | 5 | 37 | 17.9 | 0.80 | 80 | 7.067 | 31.30 | 31.30 | 2.7 | 2.1 |
 | sample_scene | 97 | 99 | 4 | 115 | 10.1 | 0.08 | 95 | 0.118 | 0.92 | 0.80 | 0.0 | 1.4 |
-| sculpt_stone | 97 | 99 | 3 | 93 | 8.8 | 0.07 | - | - | - | - | - | 2.2 |
 | shadowbox_car | 97 | 99 | 4 | 89 | 10.9 | 0.08 | 97 | 0.036 | 0.54 | 0.60 | 0.0 | 2.6 |
 | skeleton_bear | 87 | 95 | 19 | 736 | 31.1 | 0.17 | 61 | 0.174 | 2.90 | 2.94 | 0.0 | 3.6 |
 | stage_light | 100 | 100 | 2 | 0 | 22.5 | 0.08 | - | 0.049 | 0.16 | 0.17 | 0.0 | 1.7 |
@@ -260,7 +259,6 @@ Notes:
   touch or sit inside each other count as off the surface and as flipped, so compare those rows
   only with themselves.
 - noise_demo falls back to reducing the sampled surface after three minutes (#335).
-- sculpt_stone has no true surface: the Shadertoy export leaves out sculpt volumes.
 
 ## First baseline — 21 December 2026
 
