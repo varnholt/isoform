@@ -139,6 +139,14 @@ add_test(
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cli_export_objects -P
         ${CMAKE_CURRENT_SOURCE_DIR}/cli_export_objects.cmake)
 
+# Gives the retopology command options that do not fit together; fails when one is not refused.
+add_test(
+    NAME cli_retopology_options
+    COMMAND
+        ${CMAKE_COMMAND} -DCLI=$<TARGET_FILE:isoform_cli>
+        -DSCENE=${PROJECT_SOURCE_DIR}/examples/sample_scene.isoform -P
+        ${CMAKE_CURRENT_SOURCE_DIR}/cli_retopology_options.cmake)
+
 # Compares the CPU distance of every example's objects with the GPU's; fails above 1e-3 mm plus
 # float rounding, skipped without a GPU.
 add_test(

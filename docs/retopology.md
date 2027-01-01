@@ -56,7 +56,8 @@ Sized this way, turned parts with cuts about their own axis (a tyre, a pulley)
 become rings, parts under mirrors and repeats are meshed once and copied, thin
 plates get quads on both faces and one row round the rim, and quad corners
 settle onto hard edges. It is not the default yet: on some models it still
-follows sharp edges less well than the budget does.
+follows sharp edges less well than the budget does. A single object is not sized
+this way: it gets the default budget, and the result says so.
 
 One merged mesh (`--merged` on the command line) makes one skin around
 everything instead. Combine objects that share a material
@@ -133,10 +134,11 @@ The sample export is a dense inspection mesh, not a game-ready LOD.
 
 To run the Retopology panel itself without the editor, use the retopology
 command. It takes the panel's settings and writes the same polygons as its
-Save button. tools/retopology_views.py draws matching wireframe views of the
+Save button. An option that the chosen method would ignore is refused with a
+message, for example `--weld` with `--merged`. tools/retopology_views.py draws matching wireframe views of the
 result from fixed cameras, for before and after comparisons.
 
-    build/src/cli/isoform_cli.exe retopology examples/steam_deck.isoform --part 1 --resolution 1.15 --error 0.25 --budget 24000 --out build/deck.obj
+    build/src/cli/isoform_cli.exe retopology examples/steam_deck.isoform --part 1 --resolution 1.15 --budget 24000 --out build/deck.obj
     python tools/retopology_views.py build/deck.obj --out build/deck-views
 
 The CPU reduction and triangle pairing experiments below run in core_tests.

@@ -988,7 +988,7 @@ std::optional<std::vector<glm::mat4>> ownCopies(const Scene& scene, const SceneO
 
 /// \brief builds a piece from its recipe (see recipeMesh): each shape sampled alone for its field and checked against
 /// its exact mesh. The result must lie on the piece as sampled with all its cuts (`sampled`, `grid`), or the sampled path
-/// keeps the piece and `why` says why. With RECIPE_LOG set, every piece's outcome goes to stderr.
+/// keeps the piece and `why` says why.
 std::optional<PolygonMesh> recipePiece(
    const Scene& scene,
    const NodeLibrary& library,
@@ -1070,16 +1070,6 @@ std::optional<PolygonMesh> recipePiece(
          why = "the built piece's " + *problem + " of the sampled piece";
          mesh.reset();
       }
-   }
-   if (std::getenv("RECIPE_LOG"))
-   {
-      std::fprintf(
-         stderr,
-         "recipe %s: %s (%zu runtime triangles)\n",
-         scene.find(piece.lead)->name.c_str(),
-         mesh ? "built" : why.c_str(),
-         mesh ? mesh->runtimeTriangles() : size_t{0}
-      );
    }
    return mesh;
 }
@@ -1214,17 +1204,6 @@ std::expected<RetopologyJob, std::string> piecesForBudget(
             }
             built[i] = std::move(mesh);
             changed = true;
-            if (std::getenv("RECIPE_LOG"))
-            {
-               std::fprintf(
-                  stderr,
-                  "  %s: faces split to %.3f, %.0f runtime triangles, aim %.0f\n",
-                  piece.name.c_str(),
-                  splits[i],
-                  trianglesOf(i),
-                  target
-               );
-            }
          }
          if ((attempt > 0) && !changed)
          {
@@ -1732,6 +1711,11 @@ std::expected<std::variant<RetopologyJob, RetopologyResult>, std::string> prepar
    const auto pairing = quad_remesh ? Pairing::FlowAligned : Pairing::Geometric;
    RetopologyResult initial;
    const auto budget = targetBudget(options);
+   if (quad_remesh && options.separate_pieces && (options.budget == 0))
+   {
+      initial.note = "The tolerance sizes the objects of a group; this is a single object, so it got the default budget of " +
+                     std::to_string(budget) + " triangles.";
+   }
    size_t reserved = 0;
    std::optional<Scene> residual;
    bool sampled = true;

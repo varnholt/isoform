@@ -2,7 +2,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cstdio>
 #include <cstdlib>
 #include <functional>
 #include <glm/geometric.hpp>
@@ -17,16 +16,6 @@
 namespace
 {
 using Loop = std::vector<uint32_t>;
-
-/// \brief with RECIPE_LOG set, says on stderr why a join gave up; returns nothing for the caller to pass on.
-std::nullopt_t giveUp(const char* why)
-{
-   if (std::getenv("RECIPE_LOG"))
-   {
-      std::fprintf(stderr, "  join gives up: %s\n", why);
-   }
-   return std::nullopt;
-}
 
 bool isInsideOrNear(const SolidField& field, glm::vec3 p, float margin)
 {
@@ -1031,8 +1020,7 @@ bool bridge(PolygonMesh& mesh, const Loop& a_loop, Loop b_loop, const Rows& rows
    const auto n = a_loop.size(), m = b_loop.size();
    if ((n < 3) || (m < 3))
    {
-      giveUp("an opening with fewer than three corners");
-      return false;
+      return false;  // an opening with fewer than three corners
    }
    const auto& p = mesh.positions;
    const auto nearest = std::ranges::min_element(b_loop, {}, [&](uint32_t v) { return glm::distance(p[v], p[a_loop[0]]); });
@@ -1134,8 +1122,7 @@ bool bridge(PolygonMesh& mesh, const Loop& a_loop, Loop b_loop, const Rows& rows
          const auto corner = rows.place(mesh.positions[a_loop[i % n]], mesh.positions[b_loop[j % m]], l);
          if (!corner)
          {
-            giveUp("no corner found between the openings");
-            return false;
+            return false;  // no corner found between the openings
          }
          lines[l].push_back(static_cast<uint32_t>(mesh.positions.size()));
          mesh.positions.push_back(*corner);
@@ -1228,8 +1215,7 @@ bool bridge(PolygonMesh& mesh, const Loop& a_loop, Loop b_loop, const Rows& rows
       const auto& face = mesh.faces[f];
       if (!isWellShaped(mesh.positions, face) || !facesOutward(mesh.positions, face, *surface_of[f - first_new]))
       {
-         giveUp(!isWellShaped(mesh.positions, face) ? "badly shaped bridge face" : "bridge face turned over");
-         return false;
+         return false;  // a badly shaped or turned over bridge face
       }
    }
    return true;
@@ -1360,8 +1346,7 @@ bool bridgeFlush(
          const auto s = joined.at(shared);
          if (!s || (std::abs(s->value) > 0.25f * fine))
          {
-            giveUp("no corner found between the flush openings");
-            return false;
+            return false;  // no corner found between the flush openings
          }
          corner = shared;
       }
@@ -1444,8 +1429,7 @@ bool bridgeFlush(
       const auto& face = mesh.faces[f];
       if (!isWellShaped(mesh.positions, face) || !facesOutward(mesh.positions, face, joined))
       {
-         giveUp(!isWellShaped(mesh.positions, face) ? "badly shaped flush bridge face" : "flush bridge face turned over");
-         return false;
+         return false;  // a badly shaped or turned over bridge face
       }
    }
    return true;
@@ -1730,7 +1714,7 @@ std::optional<PolygonMesh> joinOnce(
    const float spacing_a = medianEdgeLength(a.mesh), spacing_b = medianEdgeLength(b.mesh);
    if ((spacing_a <= 0.f) || (spacing_b <= 0.f))
    {
-      return giveUp("empty piece");
+      return std::nullopt;  // empty piece
    }
    PolygonMesh mesh;
    mesh.positions = a.mesh.positions;
@@ -1770,7 +1754,7 @@ std::optional<PolygonMesh> joinOnce(
    { return std::ranges::any_of(mesh_.positions, [&](glm::vec3 p) { return isInsideOrNear(other.field, p, 0.f) != inside; }); };
    if (!pokesInto(a.mesh, b) || !pokesInto(b.mesh, a))
    {
-      return giveUp(!pokesInto(a.mesh, b) ? "a does not poke into b" : "b does not poke into a");
+      return std::nullopt;  // one does not poke into the other
    }
    std::vector<PolygonFace> a_faces, b_faces;
    for (const auto& face : a.mesh.faces)
@@ -1793,21 +1777,12 @@ std::optional<PolygonMesh> joinOnce(
    }
    if ((a_faces.size() == a.mesh.faces.size()) || (b_faces.size() == b.mesh.faces.size()) || a_faces.empty() || b_faces.empty())
    {
-      return giveUp(
-         (a_faces.size() == a.mesh.faces.size())   ? "a keeps every face"
-         : (b_faces.size() == b.mesh.faces.size()) ? "b keeps every face"
-         : a_faces.empty()                         ? "a loses every face"
-                                                   : "b loses every face"
-      );
+      return std::nullopt;  // one keeps or loses every face
    }
    const auto a_loops = openings(a_faces), b_loops = openings(b_faces);
    if (!a_loops || !b_loops || (a_loops->size() != b_loops->size()))
    {
-      if (std::getenv("RECIPE_LOG") && a_loops && b_loops)
-      {
-         std::fprintf(stderr, "  openings: a %zu, b %zu\n", a_loops->size(), b_loops->size());
-      }
-      return giveUp(!a_loops ? "a corner on two openings of a" : !b_loops ? "a corner on two openings of b" : "opening counts differ");
+      return std::nullopt;  // a corner lies on two openings, or the pieces have different numbers of them
    }
    mesh.faces = std::move(a_faces);
    mesh.faces.insert(mesh.faces.end(), b_faces.begin(), b_faces.end());
@@ -1924,7 +1899,7 @@ std::optional<PolygonMesh> joinOnce(
             seam_corners.insert(seam_corners.end(), b_opening.begin(), b_opening.end());
             if (!bridgeFlush(mesh, a_opening, b_loop, stations, a, b, joined, fine))
             {
-               return giveUp("flush bridge failed");
+               return std::nullopt;  // flush bridge failed
             }
             owner.resize(mesh.positions.size(), Owner::Crossing);
             continue;
@@ -1952,7 +1927,7 @@ std::optional<PolygonMesh> joinOnce(
       }
       if (!bridge(mesh, a_opening, std::move(b_loop), rows))
       {
-         return giveUp("bridge failed");
+         return std::nullopt;  // bridge failed
       }
       owner.resize(mesh.positions.size(), Owner::Crossing);
    }
@@ -1961,15 +1936,15 @@ std::optional<PolygonMesh> joinOnce(
    const auto triangles = mesh.triangulate();
    if (!triangles.isWatertight())
    {
-      return giveUp("not watertight");
+      return std::nullopt;  // not watertight
    }
    if (!(triangles.volume() > 0.0))
    {
-      return giveUp("volume not positive");
+      return std::nullopt;  // volume not positive
    }
    if (!std::ranges::all_of(mesh.faces, [&](const PolygonFace& face) { return isWellShaped(mesh.positions, face); }))
    {
-      return giveUp("badly shaped face");
+      return std::nullopt;  // badly shaped face
    }
    // The weld must not lose what both pieces enclose together. A coarse piece can lose a whole side to the cut,
    // and the bridge then squashes it. Gaining is fine: a narrow gap between a part and its recess is bridged over.
@@ -1983,7 +1958,7 @@ std::optional<PolygonMesh> joinOnce(
    const double together = volume_a + volume_b - sharedVolume(small, (&small == &a) ? b : a);
    if (triangles.volume() < together - loss_tolerance * std::min(volume_a, volume_b))
    {
-      return giveUp("loses volume");
+      return std::nullopt;  // loses volume
    }
    return mesh;
 }
@@ -2170,7 +2145,7 @@ joinOnce(const WeldPiece& a, const WeldPiece& b, Join join, const SolidField* bl
    {
       return std::nullopt;
    }
-   giveUp("retrying without bridging flush openings corner to corner");
+   // once more without bridging flush openings corner to corner
    return joinOnce(a, b, join, blended, band, clearance, false, tried_flush);
 }
 
@@ -2253,18 +2228,12 @@ std::optional<PolygonMesh> joinOverlap(const WeldPiece& a, const WeldPiece& b, J
    }
    // Cut to about 1.25 quads of the other piece, else to about 2.5 (a hole in a face cut fine already can leave an
    // opening with far more corners than the hole has); both cut, else only one of them.
-   bool retried = false;
    for (const float longest : {1.25f, 2.5f})
    {
       const auto fine_a = finerNear(a, b, longest), fine_b = finerNear(b, a, longest);
       if (!fine_a && !fine_b)
       {
          continue;
-      }
-      if (!retried)
-      {
-         giveUp("retrying with faces near the finer piece cut finer");
-         retried = true;
       }
       std::vector<std::pair<const WeldPiece*, const WeldPiece*>> tries{{fine_a ? &*fine_a : &a, fine_b ? &*fine_b : &b}};
       if (fine_a && fine_b)
@@ -2337,12 +2306,12 @@ std::optional<PolygonMesh> sharpWeldOntoBlend(PolygonMesh mesh, const SolidField
    {
       if (!isWellShaped(mesh.positions, face) || (glm::dot(faceNormal(mesh.positions, face), faceNormal(before, face)) <= 0.f))
       {
-         return giveUp("a face turns over on the blended surface");
+         return std::nullopt;  // a face turns over on the blended surface
       }
    }
    if (!mesh.triangulate().isWatertight())
    {
-      return giveUp("not watertight on the blended surface");
+      return std::nullopt;  // not watertight on the blended surface
    }
    return mesh;
 }

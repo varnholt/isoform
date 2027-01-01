@@ -144,7 +144,7 @@ const char* const usage_text = R"(usage:
     ground as measured at --ground-points places along each side of the area; scatter again after changing the ground.
   isoform_cli retopology <scene> --part <id> --out <file.obj> [--method fast|shape|adaptive|quads] [--resolution 0.5]
       [--budget 8000] [--tolerance 1] [--segments 0] [--error 0.25] [--crease 40] [--passes 2] [--merged] [--weld]
-      [--combine-materials] [--json]
+      [--combine-materials] [--recipe] [--json]
     Runs the Retopology panel on a part or group and writes its polygons. With --method quads (the default) every
     object of a group gets its own mesh, an OBJ object named like the scene object; shapes blended into each other
     stay one mesh. --merged writes one merged skin instead. --weld joins overlapping objects into one mesh with a
@@ -152,7 +152,10 @@ const char* const usage_text = R"(usage:
     The objects share --budget runtime triangles (default 8000) by surface area. With --tolerance and no --budget, or
     --budget 0, each object instead gets as many quads as keep it within --tolerance percent of its size of its
     surface (flat parts few, round parts more); turned parts become rings and repeated parts identical copies.
-    --resolution is the cell size, --error the local error in mm.
+    --resolution is the cell size. --crease is the angle in degrees from which an edge stays sharp, --passes how often
+    the faces are evened out. --recipe is an experiment: it joins the shapes' exact meshes where it can.
+    The older methods reduce the sampled triangles and make one mesh: fast, shape (round parts keep their rings) and
+    adaptive (--error is how far its surface may move, in mm). An option that does not fit the method is refused.
     --segments fixes the segment count of round profile parts (8 to 96); 0, the default, picks it from each part's size.
   isoform_cli export-asset <scene> --part <id> --out <file.glb|file.obj> [retopology options] [--texture-size 1024] [--json]
     Retopologizes the part like the retopology command, unwraps it into non-overlapping UV charts and bakes
@@ -355,8 +358,8 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
    }
    Arguments arguments;
    arguments.command = argv[1];
-   bool budget_given = false, tolerance_given = false;
    const bool sky_options = (arguments.command == "sky") || (arguments.command == "render");
+   const bool retopology_options = (arguments.command == "retopology") || (arguments.command == "export-asset");
    const bool water_options = (arguments.command == "water") || (arguments.command == "render");
    for (auto i = 2; i < argc; ++i)
    {
@@ -434,12 +437,13 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       {
          arguments.auto_unwrap.layout_image = argv[++i];
       }
-      else if (((arguments.command == "retopology") || (arguments.command == "export-asset")) && has_value &&
+      else if (retopology_options && has_value &&
                ((argument == "--method") || (argument == "--budget") || (argument == "--segments") || (argument == "--error") ||
                 (argument == "--crease") || (argument == "--passes") || (argument == "--tolerance")))
       {
          const std::string value = argv[++i];
          auto& options = arguments.retopology;
+         arguments.retopology_given.push_back(argument);
          if (argument == "--method")
          {
             static constexpr std::array<std::pair<const char*, RetopologyMethod>, 4> methods = {
@@ -462,12 +466,10 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
          else if (argument == "--budget")
          {
             options.budget = static_cast<size_t>(std::max(0, std::atoi(value.c_str())));
-            budget_given = true;
          }
          else if (argument == "--tolerance")
          {
             options.tolerance = std::clamp(std::strtof(value.c_str(), nullptr), 0.05f, 10.f);
-            tolerance_given = true;
          }
          else if (argument == "--segments")
          {
@@ -487,24 +489,29 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
             options.passes = std::clamp(std::atoi(value.c_str()), 0, 8);
          }
       }
-      else if (((arguments.command == "retopology") || (arguments.command == "export-asset")) && (argument == "--pieces"))
+      else if (retopology_options && (argument == "--pieces"))
       {
+         arguments.retopology_given.push_back(argument);
          arguments.retopology.separate_pieces = true;  // the default now; kept so older scripts still run
       }
-      else if (((arguments.command == "retopology") || (arguments.command == "export-asset")) && (argument == "--merged"))
+      else if (retopology_options && (argument == "--merged"))
       {
+         arguments.retopology_given.push_back(argument);
          arguments.retopology.separate_pieces = false;
       }
-      else if (((arguments.command == "retopology") || (arguments.command == "export-asset")) && (argument == "--combine-materials"))
+      else if (retopology_options && (argument == "--combine-materials"))
       {
+         arguments.retopology_given.push_back(argument);
          arguments.retopology.combine_materials = true;
       }
-      else if (((arguments.command == "retopology") || (arguments.command == "export-asset")) && (argument == "--weld"))
+      else if (retopology_options && (argument == "--weld"))
       {
+         arguments.retopology_given.push_back(argument);
          arguments.retopology.weld_pieces = true;
       }
-      else if (((arguments.command == "retopology") || (arguments.command == "export-asset")) && (argument == "--recipe"))
+      else if (retopology_options && (argument == "--recipe"))
       {
+         arguments.retopology_given.push_back(argument);
          arguments.retopology.recipe = true;
       }
       else if ((arguments.command == "sculpt") && ((argument == "--invert") || (argument == "--merge-layer")))
@@ -1177,7 +1184,8 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
          return std::nullopt;
       }
    }
-   if (tolerance_given && !budget_given)
+   const auto given = [&](const char* option) { return std::ranges::contains(arguments.retopology_given, option); };
+   if (given("--tolerance") && !given("--budget"))
    {
       arguments.retopology.budget = 0;  // a tolerance alone sizes each object by it
    }

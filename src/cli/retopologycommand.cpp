@@ -11,6 +11,7 @@
 #include "gpu/retopologyrun.h"
 #include "gpu/volumesampler.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -25,6 +26,57 @@
 namespace
 {
 constexpr int layout_image_size = 512;
+
+/// \brief names an option that the chosen method would ignore and says what to do; empty when all of them count.
+std::string optionWithoutEffect(const Arguments& arguments)
+{
+   const auto& options = arguments.retopology;
+   const auto given = [&](const char* option) { return std::ranges::contains(arguments.retopology_given, option); };
+   if (options.method != RetopologyMethod::QuadRemesh)
+   {
+      for (const auto* option : {"--tolerance", "--pieces", "--merged", "--weld", "--combine-materials", "--recipe"})
+      {
+         if (given(option))
+         {
+            return std::string(option) + " works with --method quads only";
+         }
+      }
+   }
+   if (given("--error") && (options.method != RetopologyMethod::Adaptive))
+   {
+      return "--error works with --method adaptive only";
+   }
+   if (given("--segments") && (options.method == RetopologyMethod::Fast))
+   {
+      return "--segments does not work with --method fast, which keeps no round parts";
+   }
+   if (!options.separate_pieces)
+   {
+      for (const auto* option : {"--tolerance", "--pieces", "--weld", "--combine-materials", "--recipe"})
+      {
+         if (given(option))
+         {
+            return std::string(option) + " needs one mesh per object; leave out --merged";
+         }
+      }
+   }
+   if (given("--tolerance") && (options.budget > 0))
+   {
+      return "--tolerance sizes the objects without a budget; leave out --budget or set it to 0";
+   }
+   if (options.budget == 0)
+   {
+      if ((options.method != RetopologyMethod::QuadRemesh) || !options.separate_pieces)
+      {
+         return "--budget 0 needs --method quads with one mesh per object";
+      }
+      if (options.recipe)
+      {
+         return "--recipe needs a --budget above 0";
+      }
+   }
+   return {};
+}
 
 bool writePng(const std::string& path, const BakedImage& image)
 {
@@ -182,6 +234,11 @@ int runRetopologyCommand(const Arguments& arguments, const NodeLibrary& library)
    if ((arguments.parts.size() != 1) || !(arguments.out.ends_with(".obj") || asset_format))
    {
       std::fprintf(stderr, "%s", usage_text);
+      return exit_usage;
+   }
+   if (const auto problem = optionWithoutEffect(arguments); !problem.empty())
+   {
+      std::fprintf(stderr, "%s\n", problem.c_str());
       return exit_usage;
    }
    auto loaded = loadAndCheck(arguments.scene, library);

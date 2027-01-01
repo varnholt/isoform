@@ -4,6 +4,10 @@
 
 - A selected object keeps its own colours: only its outline shows that it is selected. Before, it turned orange, which
   hid the material being edited.
+- `isoform_cli retopology` and `export-asset` refuse options that do not fit together, such as `--weld` with `--merged`,
+  and say why. Before, they were ignored without a word.
+- The `retopologize_part` agent tool sizes objects by `tolerance` when only that is given. Before, the default budget
+  always won.
 
 ## 0.7.0
 

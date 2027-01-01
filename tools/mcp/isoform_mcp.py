@@ -1069,6 +1069,26 @@ def export_shadertoy(
     return result
 
 
+def retopology_arguments(
+    budget, tolerance, local_error, profile_segments, crease_angle, relaxation_passes, merged, combine_materials, weld_pieces
+):
+    """The command line options for the retopology settings that were given; the command line picks the others."""
+    arguments = []
+    for option, value in (
+        ("--budget", budget),
+        ("--tolerance", tolerance),
+        ("--error", local_error),
+        ("--segments", profile_segments),
+        ("--crease", crease_angle),
+        ("--passes", relaxation_passes),
+    ):
+        arguments += [option, str(value)] if value is not None else []
+    arguments += ["--merged"] if merged else []
+    arguments += ["--combine-materials"] if combine_materials else []
+    arguments += ["--weld"] if weld_pieces else []
+    return arguments
+
+
 @server.tool()
 def export_asset(
     scene_path: str = "",
@@ -1127,15 +1147,9 @@ def export_asset(
         if uv_layout_path:
             arguments += ["--uv-layout", uv_layout_path]
     arguments += ["--method", method] if method else []
-    arguments += ["--budget", str(budget)] if budget is not None else []
-    arguments += ["--tolerance", str(tolerance)] if tolerance is not None else []
-    arguments += ["--error", str(local_error)] if local_error is not None else []
-    arguments += ["--segments", str(profile_segments)] if profile_segments is not None else []
-    arguments += ["--crease", str(crease_angle)] if crease_angle is not None else []
-    arguments += ["--passes", str(relaxation_passes)] if relaxation_passes is not None else []
-    arguments += ["--merged"] if merged else []
-    arguments += ["--combine-materials"] if combine_materials else []
-    arguments += ["--weld"] if weld_pieces else []
+    arguments += retopology_arguments(
+        budget, tolerance, local_error, profile_segments, crease_angle, relaxation_passes, merged, combine_materials, weld_pieces
+    )
     _, result = run_cli(*arguments)
     return result
 
@@ -1147,12 +1161,12 @@ def retopologize_part(
     out_path: str,
     method: str = "quads",
     cell_size: float = 0.5,
-    budget: int = 8000,
-    tolerance: float = 1.0,
-    local_error: float = 0.25,
-    profile_segments: int = 0,
-    crease_angle: float = 40.0,
-    relaxation_passes: int = 2,
+    budget: int | None = None,
+    tolerance: float | None = None,
+    local_error: float | None = None,
+    profile_segments: int | None = None,
+    crease_angle: float | None = None,
+    relaxation_passes: int | None = None,
     merged: bool = False,
     combine_materials: bool = False,
     weld_pieces: bool = False,
@@ -1165,21 +1179,19 @@ def retopologize_part(
     shapes blended into each other stay one mesh. merged: one merged skin instead. combine_materials: join objects
     that share a material into one mesh (fewer draw calls). weld_pieces: join overlapping objects into one mesh with
     a strip of quads per seam.
-    cell_size: mm between distance samples. budget: runtime triangles the objects share (a quad counts as two).
-    budget 0 sizes each object by tolerance instead: as many quads as keep it within tolerance percent of its size
-    of its surface; turned parts become rings and repeated parts identical copies.
-    local_error: mm the reduced surface may move.
+    cell_size: mm between distance samples. budget: runtime triangles the objects share (a quad counts as two; 8000
+    when left out). tolerance without a budget sizes each object instead: as many quads as keep it within tolerance
+    percent of its size of its surface; turned parts become rings and repeated parts identical copies.
+    local_error: mm the surface may move, for method adaptive only. An option the method cannot use is an error.
     profile_segments: segments around round profile parts; 0 picks them from each part's size and the quad size.
     Returns the objects (name, quads, runtime triangles) and the quad, triangle and runtime triangle counts. Render
     out_path with tools/retopology_views.py to see it.
     """
     arguments = ["retopology", scene_path, "--part", str(part_id), "--out", out_path, "--method", method]
-    arguments += ["--resolution", str(cell_size), "--budget", str(budget), "--error", str(local_error)]
-    arguments += ["--tolerance", str(tolerance)]
-    arguments += ["--segments", str(profile_segments), "--crease", str(crease_angle), "--passes", str(relaxation_passes)]
-    arguments += ["--merged"] if merged else []
-    arguments += ["--combine-materials"] if combine_materials else []
-    arguments += ["--weld"] if weld_pieces else []
+    arguments += ["--resolution", str(cell_size)]
+    arguments += retopology_arguments(
+        budget, tolerance, local_error, profile_segments, crease_angle, relaxation_passes, merged, combine_materials, weld_pieces
+    )
     _, result = run_cli(*arguments)
     return result
 
