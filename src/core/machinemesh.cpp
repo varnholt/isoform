@@ -400,7 +400,9 @@ std::optional<PolygonMesh> knurledKnobMesh(const Values& values, int)
    const float outer = 0.5f * values[0];
    const float height = values[1];
    const int count = knobRidges(values[2]);
-   const float depth = std::min(1.2f * outer / static_cast<float>(count), 0.06f * outer);
+   const float spacing = outer / static_cast<float>(count);
+   const float deepest = std::min(2.f * spacing, 0.08f * outer);
+   const float depth = ownSize(values[4], std::min(1.2f * spacing, 0.06f * outer), 0.005f * outer, deepest);
    const float core = outer - 1.6f * depth;
    const float low = 0.16f * height;
    const float high = 0.94f * height;
@@ -719,7 +721,7 @@ constexpr std::array<MachineKind, 31> kinds{{
    {"flange_bushing", 5, [](const Values& values) { return 0.5f * std::max(values[1], values[3]); }, bushingMesh},
    {"compression_spring", 4, halfOfFirst, springMesh},
    {"spur_gear", 5, [](const Values& values) { return values[1] * (0.5f * values[0] + 1.f); }, gearMesh},
-   {"knurled_knob", 4, halfOfFirst, knurledKnobMesh},
+   {"knurled_knob", 5, halfOfFirst, knurledKnobMesh},
    {"pointer_knob", 6, halfOfFirst, pointerKnobMesh},
    {"push_button", 8, buttonRadius, buttonMesh},
    {"toggle_switch", 9, halfOfFirst, toggleMesh},
@@ -737,11 +739,11 @@ constexpr std::array<MachineKind, 31> kinds{{
    {"raised_panel", 6, [](const Values& values) { return std::min(values[3], 0.5f * std::min(values[0], values[1])); }, raisedPanelMesh},
    {"vent_plate", 8, screwHole<7>, ventPlateMesh},
    {"access_hatch", 6, [](const Values& values) { return values[4]; }, accessHatchMesh},
-   {"rocker_switch", 4, [](const Values& values) { return 0.5f * values[1]; }, rockerSwitchMesh},
+   {"rocker_switch", 7, [](const Values& values) { return 0.5f * values[1]; }, rockerSwitchMesh},
    {"indicator_lamp", 8, lampRadius, indicatorLampMesh},
-   {"round_connector", 5, halfOfFirst, roundConnectorMesh},
+   {"round_connector", 8, halfOfFirst, roundConnectorMesh},
    {"usb_c_port", 4, [](const Values&) { return 1.58f; }, usbPortMesh},
-   {"cable_gland", 6, glandRadius, cableGlandMesh},
+   {"cable_gland", 8, glandRadius, cableGlandMesh},
    {"heat_sink", 7, halfOfFirst, heatSinkMesh},
    {"cooling_fan", 8, fanRadius, coolingFanMesh},
    {"chain", 5, [](const Values& values) { return 0.5f * values[3]; }, chainMesh},

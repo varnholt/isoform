@@ -7,12 +7,14 @@
 // @param height float length 16 min=2 max=200 label="Height"
 // @param ridges float count 36 min=12 max=90 label="Ridges"
 // @param bore_diameter float length 6 min=0 max=100 label="Shaft hole"
+// @param ridge_depth float length 0 min=0 max=300 zero=standard label="Ridge depth"
 float sdf(vec3 p)
 {
    // stands on z = 0; a plain foot, a knurled grip and a dished top. The number of ridges is a multiple of three
    float outer = 0.5 * diameter;
    float count = 3.0 * floor(ridges / 3.0 + 0.5);
-   float depth = min(1.2 * outer / count, 0.06 * outer);
+   float deepest = min(2.0 * outer / count, 0.08 * outer);
+   float depth = metricOwn(ridge_depth, min(1.2 * outer / count, 0.06 * outer), 0.005 * outer, deepest);
    float core = outer - 1.6 * depth;
    float low = 0.16 * height;
    float high = 0.94 * height;

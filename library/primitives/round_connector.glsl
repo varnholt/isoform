@@ -8,6 +8,9 @@
 // @param gender float count 0 choices=Pins|Sockets label="Type"
 // @param size float count 2 choices=M2|M2.5|M3|M4|M5|M6|M8|M10|M12 label="Screw"
 // @param piece float count 0 choices=Whole|Shell|Insert label="Show"
+// @param shell_length float length 0 min=0 max=300 zero=standard label="Shell length"
+// @param contact_width float length 0 min=0 max=300 zero=standard label="Contact width"
+// @param solder_length float length 0 min=0 max=300 zero=standard label="Solder pins"
 float sdf(vec3 p)
 {
    // the panel's front is z = 0: a square flange lies on it, the solder pins are behind. Show the shell and the insert
@@ -17,7 +20,7 @@ float sdf(vec3 p)
    float half_size = max(0.7071068 * (shell + hole) + 2.0 * hole + 0.06 * shell, 1.15 * shell);
    float flange = 0.16 * shell;
    float face = 0.42 * shell;
-   float front = 1.25 * shell;
+   float front = metricOwn(shell_length, 1.25 * shell, shell, 20.0 * shell);
    float back = -0.8 * shell;
    float body = 0.88 * shell;
    float edge = 0.05 * shell;
@@ -61,7 +64,8 @@ float sdf(vec3 p)
       float around = centre ? count - 1.0 : count;
       float circle = 0.5 * shell;
       float spacing = around > 1.5 ? 2.0 * circle * sin(3.14159265359 / around) : shell;
-      float pin = min(0.11 * shell, 0.24 * spacing);
+      float pin = 0.5 * metricOwn(contact_width, 2.0 * min(0.11 * shell, 0.24 * spacing), 0.04 * shell, 2.0 * min(0.14 * shell, 0.28 * spacing));
+      float end = back - metricOwn(solder_length, 0.4 * shell, 0.05 * shell, 20.0 * shell);
       // the nearest contact: on the circle or in the middle
       vec3 c = p;
       if (around > 0.5)
@@ -71,7 +75,7 @@ float sdf(vec3 p)
          if (centre && q.x < length(vec2(c.x, c.y))) c = p;
       }
       float top = gender > 0.5 ? 0.5 * (flange + face) : front - 0.3 * shell;
-      d = min(d, machineStud(c, pin, back - 0.4 * shell, top, 0.4 * pin));
+      d = min(d, machineStud(c, pin, end, top, 0.4 * pin));
       if (gender > 0.5)
       {
          float r = length(vec2(c.x, c.y));
