@@ -633,6 +633,11 @@ std::string SceneCodeBuilder::preludeCode() const
          std::regex("(         surface_slot_part\\[n\\] = surface_slot_part\\[i\\];\n)"),
          "$1         surface_slot_tint[n] = surface_slot_tint[i];\n"
       );
+      tracking = std::regex_replace(
+         tracking,
+         std::regex("(   surface_slot_part\\[to\\] = surface_slot_part\\[from\\];\n)"),
+         "$1   surface_slot_tint[to] = surface_slot_tint[from];\n"
+      );
    }
    code += tracking;
    if (!_layers.empty())

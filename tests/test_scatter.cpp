@@ -104,7 +104,10 @@ TEST_CASE(aFieldSurvivesSavingAndLoadingWithItsGround)
    // the modifier repeats one shape as well as a group
    loaded.find(stone)->modifiers.push_back(NodeInstance::fromType(*library.find("scatter_field")));
    // tools/check_glsl.py compiles the export
-   dumpForValidation("field_shadertoy.glsl", exportShadertoy(loaded, library, ShadertoyOptions{}));
+   const auto exported = exportShadertoy(loaded, library, ShadertoyOptions{});
+   dumpForValidation("field_shadertoy.glsl", exported);
+   // a surface that takes another one's place brings its own tint along
+   CHECK(exported.contains("surface_slot_tint[to] = surface_slot_tint[from];"));
 }
 
 TEST_CASE(patchesLeaveBareGroundBetweenThem)
