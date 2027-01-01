@@ -8,7 +8,7 @@ You build models from simple shapes (box, sphere, cylinder, ...), combine them b
 intersecting, and bend or shape them with modifiers. Then you export them to Shadertoy (one shader that draws
 the scene), to STL in millimetres for 3D printing, or to glTF/OBJ with textures for games.
 
-[![Isoform in 21 seconds: a sports car driving through a tunnel, the toy plane, the skeleton bear and the sculpted stone turning, the propeller spinning, a Shadertoy export and the handheld console](docs/images/demo.gif)](docs/images/demo.mp4)
+[![Isoform in 18 seconds: a sports car driving through a tunnel, the toy plane and the skeleton bear turning, the propeller spinning, a Shadertoy export and the handheld console](docs/images/demo.gif)](docs/images/demo.mp4)
 
 Also as a [sharper video](docs/images/demo.mp4). Every frame comes from the scenes in `examples/`.
 
