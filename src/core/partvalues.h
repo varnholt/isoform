@@ -22,6 +22,13 @@ inline float clearanceRadius(float choice)
    return 0.5f * metricSize(choice).hole_medium;
 }
 
+/// \brief metricOwn() of shaders/fasteners.glsl: a size the user may set, where 0 takes the standard one. The limits keep
+/// the part whole.
+inline float ownSize(float own, float standard, float least, float most)
+{
+   return std::clamp((own > 0.f) ? own : standard, least, std::max(least, most));
+}
+
 /// \brief rounds the wanted vertices per ring to a multiple of `step`.
 inline int roundedTo(int wanted, int step)
 {

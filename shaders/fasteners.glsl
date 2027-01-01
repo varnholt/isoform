@@ -12,6 +12,18 @@ float metricHexagon(vec2 q, float flats)
    return length(q - vec2(clamp(q.x, -0.5773503 * h, 0.5773503 * h), h)) * sign(q.y - h);
 }
 
+// a size the user may set: 0 takes the standard one; the limits keep the part whole
+float metricOwn(float own, float standard, float least, float most)
+{
+   return clamp(own > 0.0 ? own : standard, least, max(least, most));
+}
+
+// least width across flats that leaves a wall around the thread and its chamfer
+float metricLeastNut(float choice, float clearance)
+{
+   return 2.2 * (0.5 * metricDiameter(choice) + clearance + 0.6 * metricPitch(choice));
+}
+
 float metricIntersect(float d1, float d2)
 {
    return min(max(d1, d2), 0.0) + length(max(vec2(d1, d2), 0.0));

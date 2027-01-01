@@ -78,7 +78,8 @@ float sdf(vec3 p)
   same value. Without `@create` a click places the shape at its default size.
 - `@param name type unit defaults...` takes `min=`, `max=`, `label="..."` and `step=`; `step` is how far
   one click of the field's arrows moves the value (without it, lengths step by the grid snap or 1 mm,
-  angles by the angle snap or 1 degree, counts by 1 and other numbers by 0.05 or 0.1).
+  angles by the angle snap or 1 degree, counts by 1 and other numbers by 0.05 or 0.1). `zero=standard` makes the
+  field show that word instead of 0, for values where 0 means something else than nothing.
 - `@tags allen, cap screw` makes a primitive a ready-made part: the parts search finds it by these words as well as by
   its name and category, and the Parts panel shows it instead of the Create panel.
 - `@dress basic color=0.4,0.3,0.15 roughness=0.9` sets the material a ready-made part comes with; without it

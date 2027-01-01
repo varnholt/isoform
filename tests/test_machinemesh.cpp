@@ -1,10 +1,14 @@
 #include <algorithm>
+#include <array>
 #include <cstdio>
+#include <random>
 #include <string>
 #include <vector>
 
 #include "check.h"
 #include "core/machinemesh.h"
+#include "core/nodelibrary.h"
+#include "cpusdf/cpuscene.h"
 #include "meshchecks.h"
 
 namespace
@@ -15,15 +19,114 @@ struct Example
    std::vector<float> values;
 };
 
+const NodeLibrary& loadedLibrary()
+{
+   static const NodeLibrary library = []
+   {
+      NodeLibrary loaded;
+      loaded.loadEmbedded();
+      return loaded;
+   }();
+   return library;
+}
+
+/// \brief a part with these values; the ones an example leaves out keep their defaults.
 SceneObject machinePart(const Example& example)
 {
    SceneObject part;
    part.shape.type_id = example.type;
-   for (const float value : example.values)
+   for (const auto& parameter : loadedLibrary().find(example.type)->parameters)
    {
-      part.shape.values.emplace_back(value);
+      part.shape.values.push_back(parameter.default_value);
+   }
+   for (size_t i = 0; i < example.values.size(); ++i)
+   {
+      part.shape.values.at(i).x = example.values[i];
    }
    return part;
+}
+
+/// \brief returns true if the point lies in one of the mesh's bodies, from the surfaces above it.
+bool isInside(const PolygonMesh& mesh, const glm::vec3& point)
+{
+   int winding = 0;
+   const auto countAbove = [&](const glm::vec3& a, const glm::vec3& b, const glm::vec3& c)
+   {
+      const auto side = [&](const glm::vec3& from, const glm::vec3& to)
+      { return (to.x - from.x) * (point.y - from.y) - (to.y - from.y) * (point.x - from.x); };
+      const float u = side(b, c);
+      const float v = side(c, a);
+      const float w = side(a, b);
+      const bool up = (u > 0.f) && (v > 0.f) && (w > 0.f);
+      const bool down = (u < 0.f) && (v < 0.f) && (w < 0.f);
+      if ((up || down) && ((u * a.z + v * b.z + w * c.z) / (u + v + w) > point.z))
+      {
+         winding += up ? 1 : -1;
+      }
+   };
+   for (const auto& face : mesh.faces)
+   {
+      const auto corner = [&](size_t i) -> const glm::vec3& { return mesh.positions[face.corners[i]]; };
+      countAbove(corner(0), corner(1), corner(2));
+      countAbove(corner(0), corner(2), corner(3));
+   }
+   return winding != 0;
+}
+
+/// \brief what is wrong with the mesh of a part, or nothing: it has to be whole and to fill the same space as its shader.
+std::string meshProblem(SceneObject part)
+{
+   const auto mesh = machinePartMesh(part, 96);
+   Scene scene;
+   const int id = scene.insert(std::move(part), scene.root().id, 0);
+   const CpuObjectSdf shape(scene, loadedLibrary(), id);
+   if (!mesh || !shape.valid())
+   {
+      return "no mesh or no distance";
+   }
+   if (!isClosed(*mesh))
+   {
+      return "open";
+   }
+   if (std::ranges::any_of(mesh->faces, [&](const PolygonFace& face) { return isFolded(*mesh, face); }))
+   {
+      return "folded";
+   }
+   glm::vec3 low(mesh->positions.front());
+   glm::vec3 high(low);
+   for (const auto& position : mesh->positions)
+   {
+      low = glm::min(low, position);
+      high = glm::max(high, position);
+   }
+   const auto extent = high - low;
+   const float allowed = 0.003f * std::max({extent.x, extent.y, extent.z});
+   const auto place = [](const glm::vec3& point)
+   { return " at " + std::to_string(point.x) + " " + std::to_string(point.y) + " " + std::to_string(point.z); };
+   for (const auto& position : mesh->positions)
+   {
+      if (const float outside = shape.distance(position); outside > allowed)
+      {
+         return "vertex " + std::to_string(outside) + " mm outside" + place(position);
+      }
+   }
+   // points all over the box and close to the surface
+   std::mt19937 random(1);
+   std::uniform_real_distribution<float> share(0.f, 1.f);
+   const auto anywhere = [&] { return glm::vec3(share(random), share(random), share(random)); };
+   constexpr int points = 400;
+   for (int i = 0; i < points; ++i)
+   {
+      const auto& vertex = mesh->positions[random() % mesh->positions.size()];
+      const auto point =
+         (i % 2 == 0) ? low - 0.1f * extent + 1.2f * extent * anywhere() : vertex + 10.f * allowed * (2.f * anywhere() - 1.f);
+      const float distance = shape.distance(point);
+      if ((std::abs(distance) > allowed) && (isInside(*mesh, point) != (distance < 0.f)))
+      {
+         return ((distance < 0.f) ? "mesh lacks a place " : "mesh fills a place ") + std::to_string(distance) + " mm deep" + place(point);
+      }
+   }
+   return {};
 }
 
 std::vector<Example> examples()
@@ -185,4 +288,78 @@ TEST_CASE(aGearWithoutRoomForItsBoreHasNoPlannedMesh)
 TEST_CASE(aGearWithSpokesIsNotMeshedAsAWholeDisc)
 {
    CHECK(!machinePartMesh(machinePart({"spur_gear", {20, 1, 6, 5, 0, 5, 0.16f, 0.26f, 0.11f, 0}}), 48));
+}
+
+TEST_CASE(partsWithSizesOfTheirOwnStayWholeAndMatchTheShader)
+{
+   int checked = 0;
+   for (const auto& node : loadedLibrary().ofKind(NodeKind::Primitive))
+   {
+      const auto& parameters = node->parameters;
+      const auto isOwnSize = [&](size_t i) { return parameters[i].zero_name == "standard"; };
+      if (!isMachinePart(node->id) || std::ranges::none_of(parameters, [](const auto& spec) { return spec.zero_name == "standard"; }))
+      {
+         continue;
+      }
+      // the part as it comes, and with each other choice and each end of an angle
+      std::vector<Example> variants{{node->id, {}}};
+      for (size_t i = 0; i < parameters.size(); ++i)
+      {
+         const auto& spec = parameters[i];
+         Example variant{node->id, {}};
+         for (size_t before = 0; before < i; ++before)
+         {
+            variant.values.push_back(parameters[before].default_value.x);
+         }
+         const bool is_angle = spec.unit == ParameterUnit::Angle;
+         for (const float value : {spec.min_value, spec.max_value, 1.f})
+         {
+            if (is_angle || ((spec.choices.size() > 1) && (value < static_cast<float>(spec.choices.size()))))
+            {
+               variants.push_back(variant);
+               variants.back().values.push_back(value);
+            }
+         }
+      }
+      for (const auto& variant : variants)
+      {
+         const auto standard = machinePart(variant);
+         const float radius = *machinePartRadius(standard);
+         // much too small sizes, usual ones and very large ones, all at once and one at a time
+         for (const float share : {0.f, 0.01f, 0.5f, 1.3f, 8.f})
+         {
+            for (size_t only = 0; only <= parameters.size(); ++only)
+            {
+               const bool all = only == parameters.size();
+               if (!all && (!isOwnSize(only) || (share == 0.f)))
+               {
+                  continue;
+               }
+               auto part = standard;
+               for (size_t i = 0; i < parameters.size(); ++i)
+               {
+                  if (isOwnSize(i) && (all || (i == only)))
+                  {
+                     part.shape.values[i].x = std::min(share * radius, parameters[i].max_value);
+                  }
+               }
+               const auto problem = meshProblem(part);
+               ++checked;
+               if (!problem.empty())
+               {
+                  std::printf(
+                     "  %s, variant %d, share %.2f of %s: %s\n",
+                     node->id.c_str(),
+                     static_cast<int>(&variant - variants.data()),
+                     share,
+                     all ? "all" : parameters[only].name.c_str(),
+                     problem.c_str()
+                  );
+               }
+               CHECK(problem.empty());
+            }
+         }
+      }
+   }
+   CHECK(checked > 0);
 }
