@@ -1,8 +1,10 @@
 #include <algorithm>
 #include <array>
+#include <functional>
 #include <glm/glm.hpp>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "check.h"
 #include "core/fastenermesh.h"
@@ -101,6 +103,59 @@ TEST_CASE(modifiedFastenersAreNotReplacedByThePlannedMesh)
    auto part = fastener("washer", 5.f, true);
    part.modifiers.emplace_back();
    CHECK(!fastenerMesh(part, 48));
+}
+
+TEST_CASE(screwsWithSizesOfTheirOwnFitHolesWithTheSameSizes)
+{
+   NodeLibrary library;
+   library.loadEmbedded();
+   const auto make = [&](const std::string& type, const std::vector<std::pair<std::string, float>>& values)
+   {
+      const NodeType& node = *library.find(type);
+      auto part = Scene().makeShape(node, *library.find("union"));
+      for (const auto& [name, value] : values)
+      {
+         part.shape.values.at(static_cast<size_t>(node.parameterIndex(name))).x = value;
+      }
+      return localObjectDistance(part, library);
+   };
+   struct Pair
+   {
+      std::function<float(glm::vec3)> screw;
+      std::function<float(glm::vec3)> hole;
+      float seat;  //!< height of the screw's seat in the hole
+   };
+   constexpr float standard_pocket = 6.4f;  // for M6, the default size
+   constexpr float countersunk_gap = 0.3f;  // the screw's cone is 0.2 mm wider than its rim
+   for (const float wide : {0.f, 20.f})
+   {
+      const float high = (wide > 0.f) ? 9.f : 0.f;
+      const std::array<Pair, 2> pairs{
+         {{make("socket_screw", {{"threaded", 0.f}, {"head_width", wide}, {"head_height", high}}),
+           make("counterbore_hole", {{"depth", 40.f}, {"head_width", wide}, {"head_height", high}}),
+           (wide > 0.f) ? -high : -standard_pocket},
+          {make("countersunk_screw", {{"threaded", 0.f}, {"head_width", wide}}),
+           make("countersunk_hole", {{"depth", 40.f}, {"gap", countersunk_gap}, {"head_width", wide}}),
+           0.f}}
+      };
+      for (const auto& pair : pairs)
+      {
+         float sticks_out = 0.f;
+         for (float z = -25.f; z < 12.f; z += 0.25f)
+         {
+            for (float x = 0.f; x < 15.f; x += 0.1f)
+            {
+               const glm::vec3 point(x, 0.f, z);
+               if (pair.screw(point) < 0.f)
+               {
+                  sticks_out = std::max(sticks_out, pair.hole(point + glm::vec3(0.f, 0.f, pair.seat)));
+               }
+            }
+         }
+         CHECK(sticks_out < 0.02f);
+         CHECK(pair.hole({0.49f * wide, 0.f, -0.05f}) < 0.f);
+      }
+   }
 }
 
 TEST_CASE(fastenersWithSizesOfTheirOwnStayWholeAndMatchTheShader)

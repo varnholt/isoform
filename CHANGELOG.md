@@ -8,6 +8,8 @@
 - The same goes for ball bearings (bore, outside, width), pointer knobs (base and grip), toggle switches (lever, thread,
   body), push buttons and indicator lamps (bezel, cap or lens, body), T-slot profiles (slot, lip, bore), cooling fans
   (width, screw holes, hub) and the solder legs of USB-C ports.
+- Clearance, slotted, counterbore and countersunk holes can have a width of their own, and the last two a pocket or head
+  size to match a screw whose head you changed.
 - Nodes: `zero=standard` in a `@param` line makes the field show that word instead of 0.
 - A new part or shape shows its main values on a small card beside it, such as the length and diameter of a rope or the
   size and length of a screw, so nothing has to be scaled to size. The rest is under Properties as before.
