@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <glm/common.hpp>
 #include <glm/geometric.hpp>
 #include <glm/vec2.hpp>
 #include <optional>
@@ -64,11 +66,14 @@ glm::vec3 placeOnTop(const EditorContext& context, int target_id)
    constexpr float taken_share = 0.15f;
    constexpr float clearance = 1.0f;  // mm: how far above the object the rays start
    const glm::vec3 size = box->max - box->min;
+   // measured boxes are a little larger than the object; half millimetres give back the middle of most
+   const auto tidy = [](const glm::vec2& at) { return 0.5f * glm::round(2.0f * at); };
    const glm::vec3 middle = 0.5f * (box->min + box->max);
    std::vector<Ray> rays;
    for (const glm::vec2& side : std::array<glm::vec2, 9>{{{0, 0}, {1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {-1, -1}, {1, -1}, {-1, 1}}})
    {
-      rays.push_back({{middle.x + beside_share * side.x * size.x, middle.y + beside_share * side.y * size.y, box->max.z + clearance}});
+      const glm::vec2 at = tidy(glm::vec2(middle) + beside_share * side * glm::vec2(size));
+      rays.push_back({{at, box->max.z + clearance}});
    }
    const glm::vec3 fallback{middle.x, middle.y, box->max.z};
    std::vector<std::optional<float>> distances;
@@ -130,7 +135,7 @@ void cut(
 }
 
 /// \brief adds a sample that carries the part.
-/// \param position where it stands; without one at the focus point, or beside the model so that it does not sink into it
+/// \param position where it stands; without one at the focus point, or on the floor beside the model
 void addSample(
    EditorContext& context,
    const NodeType& part,
@@ -157,8 +162,7 @@ void addSample(
    else if (model && hasVisibleGeometry(scene.root()))
    {
       constexpr float gap = 10.0f;
-      sample.transform.position = {model->max.x + gap + half_width, 0.5f * (model->min.y + model->max.y), model->min.z};
-      context.commands.post(Command::ZoomExtents);  // it may stand outside the view
+      sample.transform.position = {std::round(model->max.x + gap + half_width), std::round(0.5f * (model->min.y + model->max.y)), 0.0f};
    }
    else
    {
@@ -169,6 +173,10 @@ void addSample(
    const int id = scene.insert(std::move(sample), scene.root().id, static_cast<int>(scene.root().children.size()));
    context.document.select((shown != 0) ? shown : id);
    context.document.touch();
+   if (!position)
+   {
+      context.commands.post(Command::ZoomExtents);  // it may stand outside the view, or be larger
+   }
 }
 }  // namespace
 

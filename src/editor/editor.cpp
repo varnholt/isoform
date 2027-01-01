@@ -252,6 +252,8 @@ void Editor::frame()
          _modify_panel.draw(_context);
       }
    }
+   // before the boxes are updated, so that framing a new sample waits for its box
+   partplacing::drawChoice(_context);
    settleGears();
    showLiveClock();
    // Invalidate edited boxes before the renderer reads them for culling.
@@ -288,7 +290,6 @@ void Editor::frame()
    _shortcuts.draw();
    _about.draw();
    _finder.draw(_context);
-   partplacing::drawChoice(_context);
    _log.draw();
    drawUnsavedCreatorPrompt();
    drawUnsavedChangesPrompt();
