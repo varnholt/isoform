@@ -178,6 +178,7 @@ add_library(
     nodelibrary.cpp
     nodelibrary.h
     nodetype.cpp
+    numbertext.cpp
     nodetype.h
     outlinecurve.cpp
     outlinecurve.h
