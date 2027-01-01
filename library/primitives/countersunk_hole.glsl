@@ -9,12 +9,15 @@
 // @param depth float length 12 min=0.5 max=300 label="Depth"
 // @param gap float length 0.1 min=0 max=1 step=0.05 label="Head gap"
 // @param above float length 5 min=0 max=100 label="Above surface"
+// @param hole_width float length 0 min=0 max=300 zero=standard label="Hole width"
+// @param head_width float length 0 min=0 max=300 zero=standard label="Head width"
 float sdf(vec3 p)
 {
    // a countersunk screw placed on the same point lies flush with the surface
-   float m = metricDiameter(size);
+   float hole = 0.5 * metricOwn(hole_width, 2.0 * metricHoleRadius(size, fit), 0.1, 300.0);
+   float head = 0.5 * metricOwn(head_width, 2.0 * metricDiameter(size), 2.0 * hole, 300.0) + gap;
    float r = length(p.xy);
    float bottom = -depth - p.z;
-   float cone = max(metricIntersect(r - m - gap, max(p.z - above, bottom)), 0.7071068 * (r - m - gap - p.z));
-   return min(cone, metricIntersect(r - metricHoleRadius(size, fit), max(p.z - above, bottom)));
+   float cone = max(metricIntersect(r - head, max(p.z - above, bottom)), 0.7071068 * (r - head - p.z));
+   return min(cone, metricIntersect(r - hole, max(p.z - above, bottom)));
 }
