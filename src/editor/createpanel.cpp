@@ -19,7 +19,8 @@
 
 namespace
 {
-constexpr float button_height = 82.0f;
+constexpr float tile_height_share = 0.95f;
+constexpr float largest_icon_share = 0.7f;
 constexpr float hover_outline_alpha = 0.6f;
 
 std::string tooltipFor(const NodeType& type, bool drag_placement)
@@ -60,7 +61,7 @@ std::string tooltipFor(const NodeType& type, bool drag_placement)
 bool tileButton(const char* id, const char* icon, const std::string& name, float width, const ImVec4& icon_color, unsigned int picture = 0)
 {
    const ImVec2 min = ImGui::GetCursorScreenPos();
-   const ImVec2 size{width, theme::px(button_height)};
+   const ImVec2 size{width, width * tile_height_share};
    const bool clicked = ImGui::InvisibleButton(id, size);
    const bool hovered = ImGui::IsItemHovered();
    const bool held = ImGui::IsItemActive();
@@ -70,15 +71,16 @@ bool tileButton(const char* id, const char* icon, const std::string& name, float
    draw->AddRectFilled(min, max, theme::color(fill), theme::px(widgets::tile_rounding));
 
    ImFont* font = theme::largeIconFont();
-   const float icon_font_size = font->FontSize;
+   const float icon_font_size = std::min(font->FontSize, largest_icon_share * width);
    const ImVec2 icon_size = font->CalcTextSizeA(icon_font_size, FLT_MAX, 0.0f, icon);
    const float text_height = ImGui::GetTextLineHeight();
    const float gap = ImGui::GetStyle().ItemInnerSpacing.y;
-   const float text_top = max.y - text_height - gap;
+   const bool show_name = widgets::tileShowsName(width);
+   const float text_top = show_name ? max.y - text_height - gap : max.y;
    if (picture != 0)
    {
       // the square picture in the middle, its background going on to both sides
-      const float height = text_top - gap - min.y;
+      const float height = text_top - (show_name ? gap : 0.0f) - min.y;
       const float beside = 0.5f * (size.x / height - 1.0f);
       draw->AddImageRounded(
          static_cast<ImTextureID>(picture),
@@ -88,7 +90,7 @@ bool tileButton(const char* id, const char* icon, const std::string& name, float
          {1.0f + beside, 0},
          IM_COL32_WHITE,
          theme::px(widgets::tile_rounding),
-         ImDrawFlags_RoundCornersTop
+         show_name ? ImDrawFlags_RoundCornersTop : ImDrawFlags_RoundCornersAll
       );
    }
    else
@@ -97,6 +99,14 @@ bool tileButton(const char* id, const char* icon, const std::string& name, float
       draw->AddText(font, icon_font_size, {min.x + (size.x - icon_size.x) * 0.5f, top}, theme::color(icon_color), icon);
    }
 
+   if (hovered)
+   {
+      draw->AddRect(min, max, theme::color(theme::colors().accent, hover_outline_alpha), theme::px(widgets::tile_rounding));
+   }
+   if (!show_name)
+   {
+      return clicked;
+   }
    // Long names are shortened to fit the tile; the tooltip has the full name.
    std::string label = name;
    const float max_text = size.x - 2.0f * ImGui::GetStyle().FramePadding.x;
@@ -110,10 +120,6 @@ bool tileButton(const char* id, const char* icon, const std::string& name, float
    }
    const float text_width = ImGui::CalcTextSize(label.c_str()).x;
    draw->AddText({min.x + (size.x - text_width) * 0.5f, text_top}, theme::color(theme::colors().text), label.c_str());
-   if (hovered)
-   {
-      draw->AddRect(min, max, theme::color(theme::colors().accent, hover_outline_alpha), theme::px(widgets::tile_rounding));
-   }
    return clicked;
 }
 
@@ -186,7 +192,7 @@ void CreatePanel::drawPlacementToggle()
 
 void CreatePanel::draw(EditorContext& context)
 {
-   if (!ImGui::Begin(panel_names::create))
+   if (!ImGui::Begin(panel_names::create, nullptr, widgets::tileWindowFlags()))
    {
       ImGui::End();
       return;
@@ -197,10 +203,11 @@ void CreatePanel::draw(EditorContext& context)
    {
       drawPlacementToggle();
    }
+   widgets::tileSizeRow(context.settings.tile_size);
 
    const float spacing = ImGui::GetStyle().ItemSpacing.x;
    const float available = ImGui::GetContentRegionAvail().x;
-   const int columns = widgets::tileColumns(available);
+   const int columns = widgets::tileColumns(available, context.settings.tile_size);
    const float width = (available - spacing * static_cast<float>(columns - 1)) / static_cast<float>(columns);
 
    if (_section == Section::Lights)

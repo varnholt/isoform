@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The shapes and materials on the left are smaller, so more of them fit, and a Size slider above them sets how large
+  they are. Ctrl+mouse wheel over them does the same. The size is remembered.
 - A selected object keeps its own colours: only its outline shows that it is selected. Before, it turned orange, which
   hid the material being edited.
 - `isoform_cli retopology` and `export-asset` refuse options that do not fit together, such as `--weld` with `--merged`,

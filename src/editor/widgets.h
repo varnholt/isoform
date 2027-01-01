@@ -18,7 +18,27 @@ namespace widgets
 ImVec4 modeColor(BooleanMode mode);
 
 constexpr float tile_rounding = 6.0f;
-int tileColumns(float available);
+
+/// \brief returns how many tiles of at least this width, in unscaled pixels, stand side by side.
+int tileColumns(float available, float tile_size);
+
+/// \brief returns the width tileSizeSlider takes.
+float tileSizeSliderWidth();
+
+/// \brief draws the slider for the size of a panel's tiles.
+void tileSizeSlider(float& size, float smallest, float largest);
+
+/// \brief changes the size of the tiles with Ctrl+mouse wheel over the current window.
+void tileSizeWheel(float& size, float smallest, float largest);
+
+/// \brief returns the flags that keep Ctrl+mouse wheel from scrolling a window that uses tileSizeWheel.
+ImGuiWindowFlags tileWindowFlags();
+
+/// \brief draws the row with the size slider that the Create and Materials panels share, and handles Ctrl+mouse wheel.
+void tileSizeRow(float& size);
+
+/// \brief returns whether a tile of this width, in real pixels, has room for a name below its picture.
+bool tileShowsName(float width);
 
 /// \brief returns the name the user sees for a boolean mode ("Add", "Subtract", "Intersect").
 const char* modeName(BooleanMode mode);

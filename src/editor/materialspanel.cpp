@@ -92,7 +92,8 @@ bool MaterialsPanel::materialTile(const NodeType& material, float width)
    const ImVec2 min = ImGui::GetCursorScreenPos();
    const float text_height = ImGui::GetTextLineHeight();
    const float gap = ImGui::GetStyle().ItemInnerSpacing.y;
-   const ImVec2 size{width, width + gap + text_height + gap};
+   const bool show_name = widgets::tileShowsName(width);
+   const ImVec2 size{width, show_name ? width + gap + text_height + gap : width};
    const bool clicked = ImGui::InvisibleButton(material.id.c_str(), size);
    const bool hovered = ImGui::IsItemHovered();
    ImDrawList* draw = ImGui::GetWindowDrawList();
@@ -119,6 +120,10 @@ bool MaterialsPanel::materialTile(const NodeType& material, float width)
       draw->AddCircleFilled(centre, (ball_max.x - ball_min.x) * 0.3f, theme::color(theme::colors().field_background));
    }
 
+   if (!show_name)
+   {
+      return clicked;
+   }
    // Long names are shortened to fit the tile; the tooltip has the full name.
    std::string label = material.name;
    const float max_text = width - 2.0f * ImGui::GetStyle().FramePadding.x;
@@ -194,7 +199,7 @@ bool MaterialsPanel::materialOption(const NodeType& material, bool selected) con
 
 void MaterialsPanel::draw(EditorContext& context)
 {
-   if (!ImGui::Begin(panel_names::materials))
+   if (!ImGui::Begin(panel_names::materials, nullptr, widgets::tileWindowFlags()))
    {
       ImGui::End();
       return;
@@ -212,10 +217,11 @@ void MaterialsPanel::draw(EditorContext& context)
    }
    guidemarks::item("materials:own");
    widgets::tooltip("Opens the Creator: start from a material that exists and give it your own name, colours and defaults");
+   widgets::tileSizeRow(context.settings.tile_size);
 
    const float spacing = ImGui::GetStyle().ItemSpacing.x;
    const float available = ImGui::GetContentRegionAvail().x;
-   const int columns = widgets::tileColumns(available);
+   const int columns = widgets::tileColumns(available, context.settings.tile_size);
    const float width = (available - spacing * static_cast<float>(columns - 1)) / static_cast<float>(columns);
    int column = 0;
    for (const NodeType* material : materials)

@@ -14,14 +14,62 @@
 #include <imgui_stdlib.h>
 
 #include "editor/guidemarks.h"
+#include "editor/settings.h"
 #include "editor/theme.h"
 
 namespace widgets
 {
-int tileColumns(float available)
+namespace
+{
+constexpr float size_slider_width = 72.0f;
+constexpr float wheel_size_step = 1.15f;
+constexpr float smallest_named_tile = 54.0f;
+}  // namespace
+
+int tileColumns(float available, float tile_size)
 {
    const float spacing = ImGui::GetStyle().ItemSpacing.x;
-   return std::max(1, static_cast<int>((available + spacing) / (theme::px(92.0f) + spacing)));
+   return std::max(1, static_cast<int>((available + spacing) / (theme::px(tile_size) + spacing)));
+}
+
+float tileSizeSliderWidth()
+{
+   return theme::px(size_slider_width);
+}
+
+void tileSizeSlider(float& size, float smallest, float largest)
+{
+   ImGui::SetNextItemWidth(tileSizeSliderWidth());
+   ImGui::SliderFloat("##size", &size, smallest, largest, ICON_FA_IMAGE, ImGuiSliderFlags_NoInput);
+   tooltip("Size of the pictures\nCtrl+mouse wheel over them does the same");
+}
+
+void tileSizeWheel(float& size, float smallest, float largest)
+{
+   const ImGuiHoveredFlags hovered = ImGuiHoveredFlags_ChildWindows | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem;
+   if (ImGui::GetIO().KeyCtrl && ImGui::IsWindowHovered(hovered))
+   {
+      size = std::clamp(size * std::pow(wheel_size_step, ImGui::GetIO().MouseWheel), smallest, largest);
+   }
+}
+
+ImGuiWindowFlags tileWindowFlags()
+{
+   return ImGui::GetIO().KeyCtrl ? ImGuiWindowFlags_NoScrollWithMouse : ImGuiWindowFlags_None;
+}
+
+void tileSizeRow(float& size)
+{
+   ImGui::AlignTextToFramePadding();
+   ImGui::TextUnformatted("Size");
+   ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+   tileSizeSlider(size, smallest_tile, largest_tile);
+   tileSizeWheel(size, smallest_tile, largest_tile);
+}
+
+bool tileShowsName(float width)
+{
+   return width >= theme::px(smallest_named_tile);
 }
 
 namespace

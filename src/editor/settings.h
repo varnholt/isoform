@@ -16,6 +16,8 @@ constexpr std::size_t max_recent_parts = 12;
 /// \brief range of the Parts panel's picture size, in unscaled pixels.
 constexpr float smallest_part_picture = 56.0f;
 constexpr float largest_part_picture = 256.0f;
+constexpr float smallest_tile = 40.0f;
+constexpr float largest_tile = 160.0f;
 
 /// \brief the user's editor preferences, kept in settings.json next to the program; the browser page keeps them in
 /// its local storage.
@@ -52,6 +54,7 @@ struct Settings
    std::vector<std::filesystem::path> recent_files;  //!< newest first
    std::vector<std::string> favourite_parts;         //!< ids of Library parts, in the order they were starred
    std::vector<std::string> recent_parts;            //!< ids of Library parts, last used first
+   float tile_size = 60.0f;                          //!< least width of a Create or Materials tile, in unscaled pixels
    float part_picture_size = 92.0f;                  //!< least width of a Library picture, in unscaled pixels
    int window_width = 1600;
    int window_height = 960;

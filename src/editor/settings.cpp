@@ -139,6 +139,7 @@ void Settings::load(const std::filesystem::path& path)
    matcap = json.value("matcap", matcap);
    matcap = isMatcap(matcap) ? matcap : std::string(matcaps().front().name);
    matcap_tint = json.value("matcap_tint", matcap_tint);
+   tile_size = std::clamp(json.value("tile_size", tile_size), smallest_tile, largest_tile);
    part_picture_size = std::clamp(json.value("part_picture_size", part_picture_size), smallest_part_picture, largest_part_picture);
    cost_display = json.value("cost_display", cost_display);
    surface_check_display = json.value("surface_check_display", surface_check_display);
@@ -199,6 +200,7 @@ void Settings::save(const std::filesystem::path& path) const
    json["matcap_display"] = matcap_display;
    json["matcap"] = matcap;
    json["matcap_tint"] = matcap_tint;
+   json["tile_size"] = tile_size;
    json["part_picture_size"] = part_picture_size;
    json["cost_display"] = cost_display;
    json["surface_check_display"] = surface_check_display;
