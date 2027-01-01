@@ -180,19 +180,34 @@ std::optional<std::vector<Loop>> openings(const std::vector<PolygonFace>& faces)
          edges.insert(edgeKey(face.corners[k], face.corners[(k + 1) % n]));
       }
    }
+   // The loops come in the order of the faces, not in that of a hash table, which differs between platforms.
    std::unordered_map<uint32_t, uint32_t> next;
-   for (const auto key : edges)
+   std::vector<uint32_t> starts;
+   for (const auto& face : faces)
    {
-      const auto from = static_cast<uint32_t>(key >> 32), to = static_cast<uint32_t>(key);
-      if (!edges.contains(edgeKey(to, from)) && !next.emplace(from, to).second)
+      const int n = face.cornerCount();
+      for (int k = 0; k < n; ++k)
       {
-         return std::nullopt;
+         const auto from = face.corners[k], to = face.corners[(k + 1) % n];
+         if (edges.contains(edgeKey(to, from)))
+         {
+            continue;
+         }
+         if (!next.emplace(from, to).second)
+         {
+            return std::nullopt;
+         }
+         starts.push_back(from);
       }
    }
    std::vector<Loop> loops;
-   while (!next.empty())
+   for (const auto start : starts)
    {
-      Loop loop{next.begin()->first};
+      if (!next.contains(start))
+      {
+         continue;  // on a loop that is done
+      }
+      Loop loop{start};
       for (;;)
       {
          const auto found = next.find(loop.back());
@@ -221,6 +236,28 @@ glm::vec3 centroid(const std::vector<glm::vec3>& positions, const Loop& loop)
       sum += positions[v];
    }
    return sum / static_cast<float>(loop.size());
+}
+
+/// \brief turns both loops so they start where they come closest to each other: what joins them then depends on their
+/// shape, not on where the loops happened to start.
+void startWhereClosest(const std::vector<glm::vec3>& positions, Loop& a, Loop& b)
+{
+   float closest = std::numeric_limits<float>::max();
+   size_t a_start = 0, b_start = 0;
+   for (size_t i = 0; i < a.size(); ++i)
+   {
+      for (size_t j = 0; j < b.size(); ++j)
+      {
+         if (const float apart = glm::distance(positions[a[i]], positions[b[j]]); apart < closest)
+         {
+            closest = apart;
+            a_start = i;
+            b_start = j;
+         }
+      }
+   }
+   std::ranges::rotate(a, a.begin() + static_cast<std::ptrdiff_t>(a_start));
+   std::ranges::rotate(b, b.begin() + static_cast<std::ptrdiff_t>(b_start));
 }
 
 /// \brief the share of the loop's length up to each corner, ending with 1 for the way back to the start.
@@ -1865,6 +1902,7 @@ std::optional<PolygonMesh> joinOnce(
       paired[best] = true;
       auto a_opening = a_loop;
       auto b_opening = (*b_loops)[best];
+      startWhereClosest(mesh.positions, a_opening, b_opening);
       if (keeps_shared && flush_allowed)
       {
          tried_flush = true;

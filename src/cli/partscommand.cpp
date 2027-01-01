@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cctype>
-#include <charconv>
 #include <cstdio>
 #include <iostream>
 #include <nlohmann/json.hpp>
@@ -12,6 +11,7 @@
 #include "cli/arguments.h"
 #include "cli/commandhelpers.h"
 #include "cli/pointtext.h"
+#include "core/numbertext.h"
 #include "core/partobject.h"
 #include "core/partsearch.h"
 #include "core/scenecheck.h"
@@ -22,9 +22,7 @@ namespace
 std::optional<float> parseNumber(const std::string& text)
 {
    float value = 0.0f;
-   const char* end = text.data() + text.size();
-   const auto result = std::from_chars(text.data(), end, value);
-   return ((result.ec == std::errc()) && (result.ptr == end)) ? std::optional(value) : std::nullopt;
+   return parseFloat(text, value) ? std::optional(value) : std::nullopt;
 }
 
 std::optional<glm::vec3> parseVector(const std::string& text)
