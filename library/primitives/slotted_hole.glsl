@@ -9,9 +9,11 @@
 // @param travel float length 10 min=0 max=300 label="Travel"
 // @param depth float length 12 min=0.5 max=300 label="Depth"
 // @param above float length 5 min=0 max=100 label="Above surface"
+// @param hole_width float length 0 min=0 max=300 zero=standard label="Hole width"
 float sdf(vec3 p)
 {
    // the screw can move by the travel along x
    vec2 q = vec2(max(abs(p.x) - 0.5 * travel, 0.0), p.y);
-   return metricIntersect(length(q) - metricHoleRadius(size, fit), max(p.z - above, -depth - p.z));
+   float hole = 0.5 * metricOwn(hole_width, 2.0 * metricHoleRadius(size, fit), 0.1, 300.0);
+   return metricIntersect(length(q) - hole, max(p.z - above, -depth - p.z));
 }
