@@ -4,7 +4,7 @@
 // @tags lever, on off, bat, flip, cockpit, power, panel, SPDT
 // @order 2630
 // @param size float length 6 min=2 max=40 label="Panel hole"
-// @param tilt float angle 14 min=-25 max=25 label="Lever"
+// @param tilt float angle 14 min=-25 max=25 label="Lever angle"
 // @param panel float length 2 min=0 max=10 label="Panel thickness"
 // @param lever_length float length 0 min=0 max=300 zero=standard label="Lever length"
 // @param lever_width float length 0 min=0 max=300 zero=standard label="Lever width"
