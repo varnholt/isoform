@@ -9,12 +9,15 @@
 // @param clearance float length 0 min=0 max=0.5 step=0.05 label="Print clearance"
 // @param panel float length 2 min=0 max=6 label="Panel thickness"
 // @param locknut bool scalar 1 label="Lock nut"
+// @param wrench_width float length 0 min=0 max=300 zero=standard label="Wrench width"
+// @param thread_length float length 0 min=0 max=100 zero=standard label="Thread length"
 float sdf(vec3 p)
 {
    // the panel's outside is z = 0: the thread goes through it, the cap nut squeezes a rubber seal onto the cable
    vec4 g = machineGland(size);
-   float flats = g.y;
    float bore = 0.5 * g.w + 0.3;
+   float flats = metricOwn(wrench_width, g.y, max(1.16 * g.x, bore / 0.32), 3.0 * g.x);
+   g.z = metricOwn(thread_length, g.z, 7.0, 100.0);  // room for three turns
    float pitch = 1.5;
    float major = 0.5 * g.x - clearance;
    float radius = threaded != 0 ? major - metricMinorOffset(pitch) : major;

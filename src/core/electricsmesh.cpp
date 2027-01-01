@@ -152,20 +152,30 @@ struct GlandSize
 constexpr std::array<GlandSize, 5> glands{
    {{12.f, 15.f, 8.f, 6.5f}, {16.f, 20.f, 10.f, 10.f}, {20.f, 24.f, 10.f, 12.f}, {25.f, 30.f, 11.f, 17.f}, {32.f, 38.f, 12.f, 22.f}}
 };
+
+/// \brief the chosen gland with the sizes the user set instead.
+GlandSize glandSize(const PartValues& values)
+{
+   auto size = chosen(glands, values[0]);
+   const float bore = 0.5f * size.cable + 0.3f;
+   size.flats = ownSize(values[6], size.flats, std::max(1.16f * size.diameter, bore / 0.32f), 3.f * size.diameter);
+   size.thread = ownSize(values[7], size.thread, 7.f, 100.f);  // room for three turns
+   return size;
+}
 }  // namespace
 
 std::optional<PolygonMesh> rockerSwitchMesh(const PartValues& values, int wanted)
 {
    const auto hole = 0.5f * glm::vec2(values[0], values[1]);
    const float least = std::min(hole.x, hole.y);
-   const float border = 0.16f * least;
-   const float rim = 0.22f * least;
+   const float border = ownSize(values[4], 0.16f * least, 0.08f * least, least);
+   const float rim = ownSize(values[5], 0.22f * least, 0.1f * least, least);
    const float edge = 0.05f * least;
    const auto open = hole - 0.14f * least;
    const float turn = 0.94f * open.y;
    const float pivot = rim - 0.08f * turn;
    const float floor = pivot - 0.66f * turn;
-   const float back = floor - 0.25f * turn;
+   const float back = -ownSize(values[6], 0.25f * turn - floor, std::max(0.05f * least - floor, 0.1f * least), 300.f);
    const auto piece = pieceOf(values[3]);
    const int fine = std::clamp(wanted / 24, 1, 4);
    PartBuilder builder(4);
@@ -272,7 +282,7 @@ std::optional<PolygonMesh> roundConnectorMesh(const PartValues& values, int want
    const float half = std::max(0.7071068f * (shell + hole) + 2.f * hole + 0.06f * shell, 1.15f * shell);
    const float flange = 0.16f * shell;
    const float face = 0.42f * shell;  // front of the insert
-   const float front = 1.25f * shell;
+   const float front = ownSize(values[5], 1.25f * shell, shell, 20.f * shell);
    const float back = -0.8f * shell;
    const float body = 0.88f * shell;
    const float edge = 0.05f * shell;
@@ -312,7 +322,9 @@ std::optional<PolygonMesh> roundConnectorMesh(const PartValues& values, int want
       const int round = centre ? count - 1 : count;
       const float circle = 0.5f * shell;
       const float spacing = (round > 1) ? 2.f * circle * std::sin(0.5f * tau / static_cast<float>(round)) : shell;
-      const float pin = std::min(0.11f * shell, 0.24f * spacing);
+      const float widest = 2.f * std::min(0.14f * shell, 0.28f * spacing);
+      const float pin = 0.5f * ownSize(values[6], 2.f * std::min(0.11f * shell, 0.24f * spacing), 0.04f * shell, widest);
+      const float end = back - ownSize(values[7], 0.4f * shell, 0.05f * shell, 20.f * shell);
       const int around = 12 * std::clamp(wanted / 48, 1, 2);
       for (int i = 0; i < count; ++i)
       {
@@ -321,7 +333,7 @@ std::optional<PolygonMesh> roundConnectorMesh(const PartValues& values, int want
          const auto place = [&](const glm::vec3& point) { return point + glm::vec3(middle, 0.f); };
          const float top = sockets ? 0.5f * (flange + face) : front - 0.3f * shell;
          const float tip = 0.4f * pin;
-         builder.append(roundBody({{pin, back - 0.4f * shell}, {pin, top - tip}, {pin - tip, top}}, around, place));
+         builder.append(roundBody({{pin, end}, {pin, top - tip}, {pin - tip, top}}, around, place));
          if (sockets)
          {
             const float wall = 1.7f * pin;
@@ -392,13 +404,13 @@ std::optional<PolygonMesh> usbPortMesh(const PartValues& values, int wanted)
 
 float glandRadius(const PartValues& values)
 {
-   return 0.5f * chosen(glands, values[0]).flats;
+   return 0.5f * glandSize(values).flats;
 }
 
 std::optional<PolygonMesh> cableGlandMesh(const PartValues& values, int wanted)
 {
    constexpr float pitch = 1.5f;
-   const auto& size = chosen(glands, values[0]);
+   const auto size = glandSize(values);
    const int segments = std::max(roundedTo(wanted, 12), 24);
    const float flats = size.flats;
    const float rim = 0.475f * flats;

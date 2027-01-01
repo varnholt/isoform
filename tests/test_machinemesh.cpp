@@ -1,8 +1,10 @@
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstdio>
 #include <random>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "check.h"
@@ -52,6 +54,12 @@ bool isInside(const PolygonMesh& mesh, const glm::vec3& point)
    int winding = 0;
    const auto countAbove = [&](const glm::vec3& a, const glm::vec3& b, const glm::vec3& c)
    {
+      const bool beside = (std::max({a.x, b.x, c.x}) < point.x) || (std::min({a.x, b.x, c.x}) > point.x) ||
+                          (std::max({a.y, b.y, c.y}) < point.y) || (std::min({a.y, b.y, c.y}) > point.y);
+      if (beside)
+      {
+         return;
+      }
       const auto side = [&](const glm::vec3& from, const glm::vec3& to)
       { return (to.x - from.x) * (point.y - from.y) - (to.y - from.y) * (point.x - from.x); };
       const float u = side(b, c);
@@ -292,7 +300,12 @@ TEST_CASE(aGearWithSpokesIsNotMeshedAsAWholeDisc)
 
 TEST_CASE(partsWithSizesOfTheirOwnStayWholeAndMatchTheShader)
 {
-   int checked = 0;
+   struct Case
+   {
+      std::string name;
+      SceneObject part;
+   };
+   std::vector<Case> cases;
    for (const auto& node : loadedLibrary().ofKind(NodeKind::Primitive))
    {
       const auto& parameters = node->parameters;
@@ -343,23 +356,41 @@ TEST_CASE(partsWithSizesOfTheirOwnStayWholeAndMatchTheShader)
                      part.shape.values[i].x = std::min(share * radius, parameters[i].max_value);
                   }
                }
-               const auto problem = meshProblem(part);
-               ++checked;
-               if (!problem.empty())
-               {
-                  std::printf(
-                     "  %s, variant %d, share %.2f of %s: %s\n",
-                     node->id.c_str(),
-                     static_cast<int>(&variant - variants.data()),
-                     share,
-                     all ? "all" : parameters[only].name.c_str(),
-                     problem.c_str()
-                  );
-               }
-               CHECK(problem.empty());
+               const auto place = std::to_string(&variant - variants.data());
+               const auto what = all ? std::string("all") : parameters[only].name;
+               cases.push_back({node->id + ", variant " + place + ", share " + std::to_string(share) + " of " + what, std::move(part)});
             }
          }
       }
    }
-   CHECK(checked > 0);
+   CHECK(!cases.empty());
+
+   // long threads make this slow, so several cases are compared at once
+   std::vector<std::string> problems(cases.size());
+   std::atomic<size_t> next = 0;
+   {
+      std::vector<std::thread> workers;
+      const auto count = std::clamp(std::thread::hardware_concurrency(), 1u, 8u);
+      for (unsigned worker = 0; worker < count; ++worker)
+      {
+         workers.emplace_back(
+            [&]
+            {
+               for (size_t i = next++; i < cases.size(); i = next++)
+               {
+                  problems[i] = meshProblem(cases[i].part);
+               }
+            }
+         );
+      }
+      std::ranges::for_each(workers, [](std::thread& worker) { worker.join(); });
+   }
+   for (size_t i = 0; i < cases.size(); ++i)
+   {
+      if (!problems[i].empty())
+      {
+         std::printf("  %s: %s\n", cases[i].name.c_str(), problems[i].c_str());
+      }
+      CHECK(problems[i].empty());
+   }
 }
