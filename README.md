@@ -12,7 +12,7 @@ the scene), to STL in millimetres for 3D printing, or to glTF/OBJ with textures 
 
 Also as a [sharper video](docs/images/demo.mp4). Every frame comes from the scenes in `examples/`.
 
-**Get it:** [itch.io](https://deceptus.itch.io/isoform) (Windows and Linux, pay what you want) or the
+**Get it:** [itch.io](https://midnight-machine.itch.io/isoform) (Windows and Linux, pay what you want) or the
 [GitHub releases](https://github.com/varnholt/isoform/releases).
 **Try it in your browser:** [varnholt.github.io/isoform](https://varnholt.github.io/isoform/), nothing to install
 (simpler shading than the desktop editor).

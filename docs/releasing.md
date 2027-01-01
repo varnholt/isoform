@@ -44,7 +44,7 @@ so step 7 is easy to forget.
 
 ## Check
 
-9. Open https://deceptus.itch.io/isoform in a private window and check that:
+9. Open https://midnight-machine.itch.io/isoform in a private window and check that:
    - the download list shows version X.Y.Z for Windows and Linux,
    - the description shows the new notes,
    - for a minor or major release, the devlog post is listed.
