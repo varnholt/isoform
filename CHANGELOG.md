@@ -23,6 +23,9 @@
   body), push buttons and indicator lamps (bezel, cap or lens, body), T-slot profiles (slot, lip, bore), cooling fans
   (width, screw holes, hub), the solder legs of USB-C ports, rocker switches (bezel, body), cable glands (wrench width,
   thread), round connectors (shell, contacts, solder pins) and the ridges of knurled knobs.
+- Countersunk screws sit flush in a countersunk hole of their size. The cone of the hole was a little too narrow for the
+  head, by 0.07 mm for M2 up to 0.28 mm for M12. Holes in saved scenes get the wider cone too; at the surface they are as
+  wide as before.
 - Clearance, slotted, counterbore and countersunk holes can have a width of their own, and the last two a pocket or head
   size to match a screw whose head you changed.
 - Nodes: `zero=standard` in a `@param` line makes the field show that word instead of 0.
