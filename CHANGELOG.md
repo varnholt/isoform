@@ -4,6 +4,9 @@
 
 - Twisted and bent objects are drawn wherever they stand. Before, one that stood about a metre from the middle of the scene,
   or a long one that stood nearer, could stay invisible.
+- Ropes and chains are drawn from start to end: click Rope or Chain in the Parts panel, press where it starts and drag to
+  where it ends, on a model or on the floor. The rope gets the length for it, the chain the number of links. A plain click
+  places one of the usual length. `isoform_cli add-part` and the `add_part` agent tool take the two points as well.
 - Command line and agent tools: `save-part` keeps objects of a scene as a part of your own, with modifiers, materials, paint
   and sculpts. `parts` lists it and `add-part` copies it into other scenes.
 - Every tile of the Create and Parts panels is drawn in the icon style chosen in the View menu, with its colours and dark

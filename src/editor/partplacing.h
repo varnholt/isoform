@@ -15,7 +15,7 @@ namespace partplacing
 /// \brief returns true for parts that show nothing by themselves: patterns and cutters.
 bool needsObject(const NodeType& part);
 
-/// \brief adds the part a click asks for, or starts the question where it goes.
+/// \brief adds the part a click asks for, lets a rope or chain be drawn, or starts the question where it goes.
 /// \param values parameter values by name, e.g. the size searched for
 void click(EditorContext& context, const NodeType& part, const std::map<std::string, float>& values);
 

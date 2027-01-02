@@ -13,6 +13,7 @@
 #include "cli/offscreencontext.h"
 #include "cli/pointtext.h"
 #include "core/filepaths.h"
+#include "core/linepart.h"
 #include "core/numbertext.h"
 #include "core/partobject.h"
 #include "core/partsearch.h"
@@ -125,9 +126,9 @@ int report(const AddPartRequest& request, const std::string& name, int id)
 /// \brief adds a copy of one of the user's own parts. It has no parameters and stands by itself.
 int addOwnPart(const AddPartRequest& request, const NodeLibrary& library, const UserPart& part)
 {
-   if (!request.settings.empty() || !request.on.empty() || !request.after.empty())
+   if (!request.settings.empty() || !request.on.empty() || !request.after.empty() || !request.from.empty() || !request.to.empty())
    {
-      return fail(part.card.name + " is one of your own parts: it takes no --set, --on or --after", exit_usage);
+      return fail(part.card.name + " is one of your own parts: it takes no --set, --on, --after, --from or --to", exit_usage);
    }
    const auto position = parseVector(request.position.empty() ? "0,0,0" : request.position);
    const auto rotation = parseVector(request.rotation.empty() ? "0,0,0" : request.rotation);
@@ -258,6 +259,13 @@ int runAddPart(const AddPartRequest& request, const NodeLibrary& library, const 
    {
       return fail("--at and --rotation need x,y,z", exit_usage);
    }
+   const bool drawn = !request.from.empty() || !request.to.empty();
+   const auto from = parseVector(request.from);
+   const auto to = parseVector(request.to);
+   if (drawn && (!from || !to || !request.position.empty() || !request.rotation.empty() || !linepart::isLine(*type)))
+   {
+      return fail("--from and --to need x,y,z each, a rope or chain, and no --at or --rotation", exit_usage);
+   }
    Scene scene;
    std::string error;
    if (!request.scene.empty() && !loadScene(request.scene, library, scene, error))
@@ -314,6 +322,15 @@ int runAddPart(const AddPartRequest& request, const NodeLibrary& library, const 
    }
    object.transform.position = *position;
    object.transform.rotation_degrees = *rotation;
+   if (drawn)
+   {
+      const auto placed = linepart::drawBetween(object.shape, *type, *from, *to);
+      if (!placed)
+      {
+         return fail("--from and --to are the same point", exit_usage);
+      }
+      object.transform = Transform::fromMatrix(placed->matrix);
+   }
    if (!request.name.empty())
    {
       object.name = request.name;

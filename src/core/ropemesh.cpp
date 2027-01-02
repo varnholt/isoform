@@ -4,6 +4,7 @@
 #include <cmath>
 #include <numbers>
 
+#include "core/linepart.h"
 #include "core/partbuilder.h"
 #include "core/partvalues.h"
 
@@ -51,15 +52,9 @@ struct Hang
 std::optional<PolygonMesh> chainMesh(const PartValues& values, int wanted)
 {
    const int count = static_cast<int>(wholeNumber(values[0]));
-   const float span = values[1];
-   const float width = values[2];
-   const float wire = std::min({values[3], 0.29f * width, 0.2f * span});
-   const float bend = 0.5f * (width - wire);
-   const float straight = std::max(0.5f * (span - width), 0.f);
-   const float pitch = 2.f * (straight + bend) - 1.02f * wire;
-   const float step_angle = glm::radians(values[4]) / static_cast<float>(count);
-   const bool hangs = step_angle > 1e-3f;
-   const float ring_radius = hangs ? 0.5f * pitch / std::sin(0.5f * step_angle) : 0.f;
+   const auto [wire, bend, straight, pitch, step_angle, ring_radius] =
+      linepart::chainSizes(count, values[1], values[2], values[3], values[4]);
+   const bool hangs = ring_radius > 0.f;
 
    const int round = std::clamp(roundedTo(wanted, 2), 6, 16);
    const int half_turn = std::max(4, static_cast<int>(std::lround(0.35f * static_cast<float>(round) * bend / wire)));

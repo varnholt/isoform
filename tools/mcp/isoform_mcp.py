@@ -387,13 +387,17 @@ def add_part(
     name: str = "",
     after: str = "",
     on: str = "",
+    start: str = "",
+    end: str = "",
 ) -> dict:
     """Adds a ready-made part from find_parts to a scene and saves it to out_path.
 
     settings: parameters by name, e.g. {"size": "M6", "shaft_length": 16, "threaded": true}. outline_recess and outline_seam
     cut along, and raised_outline is a plate with, an outline of 3 to 32 points in mm: {"points": "x,y[,rounding];x,y[,rounding];..."}, rounding -1 smooth,
     0 or left out a sharp corner, r > 0 a rounded corner. at: "x,y,z" in mm,
-    rotation: "x,y,z" in degrees. Screws have their pivot where the head seats (countersunk: its flush top face) and
+    rotation: "x,y,z" in degrees. start and end: "x,y,z" each, for a rope or chain between two points instead of at and
+    rotation; the rope gets the length for it, the chain the number of whole links that comes closest, and with the
+    setting curve (degrees) it hangs down between them. Screws have their pivot where the head seats (countersunk: its flush top face) and
     point down -Z; nuts and washers stand on their pivot.
     Holes start at their pivot in the surface and point down -Z; a screw at the same place fits in. A hole cuts every
     shape above it in the same group, so add it right after the object to drill: after is the id of that object. scene_path: add to this scene; empty starts a new one.
@@ -407,7 +411,8 @@ def add_part(
     for parameter, value in (settings or {}).items():
         text = ("on" if value else "off") if isinstance(value, bool) else str(value)
         arguments += ["--set", f"{parameter}={text}"]
-    for option, value in (("--at", at), ("--rotation", rotation), ("--name", name), ("--after", after), ("--on", on)):
+    options = {"--at": at, "--rotation": rotation, "--name": name, "--after": after, "--on": on, "--from": start, "--to": end}
+    for option, value in options.items():
         if value:
             arguments += [option, value]
     _, result = run_cli(*arguments)
