@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fine relief stays visible when the camera stands far away and zooms in, in the view and in high quality pictures. Before,
+  it was smoothed over, such as the fibres of wood seen from three metres.
 - Twisted and bent objects are drawn wherever they stand. Before, one that stood about a metre from the middle of the scene,
   or a long one that stood nearer, could stay invisible.
 - Ropes and chains are drawn from start to end: click Rope or Chain in the Parts panel, press where it starts and drag to
