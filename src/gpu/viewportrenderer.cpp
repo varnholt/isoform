@@ -378,13 +378,23 @@ void startSceneBuild(ProgramBuild& build, const std::string& code)
    startSceneBuildWith(build, code, "shaders/viewport.glsl");
 }
 
-// Builds a program from pathtrace.glsl. A picture takes long enough that a slower build pays off (five times faster
-// paths), but not for very large scenes, where that build takes minutes and may come out wrong (see no_inlining).
-bool buildPathProgram(ShaderProgram& program, const std::string& code, const char* definitions, std::string& error)
+// Builds the program that follows light paths. A picture takes long enough that a slower build pays off (five times
+// faster paths), but not for very large scenes, where that build takes minutes and may come out wrong (see no_inlining).
+bool buildPathProgram(ShaderProgram& program, const std::string& code, std::string& error)
 {
    constexpr std::size_t max_inlined_code = 100000;
    ProgramBuild build;
-   startSceneBuildWith(build, code, "shaders/pathtrace.glsl", code.size() < max_inlined_code, definitions);
+   startSceneBuildWith(build, code, "shaders/pathtrace.glsl", code.size() < max_inlined_code);
+   return build.finish(program, error);
+}
+
+// Builds the program that tells the noise removal which surface each pixel shows. It draws a few short passes, so the
+// faster paths of inlined code gain nothing, and with inlining it met surfaces that are not there in a scene just below
+// the limit above: the noise removal left grainy patches on the wall behind it.
+bool buildPathFeatureProgram(ShaderProgram& program, const std::string& code, std::string& error)
+{
+   ProgramBuild build;
+   startSceneBuildWith(build, code, "shaders/pathtrace.glsl", false, "#define PATH_FEATURES\n");
    return build.finish(program, error);
 }
 
@@ -663,7 +673,7 @@ bool ViewportRenderer::tracePaths(
    if (!program.isValid() || (_impl->path_code != scene.code))
    {
       _impl->path_code.clear();
-      if (!buildPathProgram(program, scene.code, "", error))
+      if (!buildPathProgram(program, scene.code, error))
       {
          return false;
       }
@@ -786,7 +796,7 @@ bool ViewportRenderer::Impl::buildFeatureProgram(const std::string& code, std::s
       return true;
    }
    feature_code.clear();
-   if (!buildPathProgram(feature_program, code, "#define PATH_FEATURES\n", error))
+   if (!buildPathFeatureProgram(feature_program, code, error))
    {
       return false;
    }
