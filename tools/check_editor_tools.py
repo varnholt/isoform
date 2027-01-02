@@ -83,6 +83,12 @@ CASES = [
         {"ISOFORM_SNAPSHOT_TOOL": "create:box", "ISOFORM_SNAPSHOT_MOUSE": stroke([(0.45, 0.45), (0.56, 0.56)])},
     ),
     (
+        "rope from start to end",
+        "sculpt_ball",
+        1,
+        {"ISOFORM_SNAPSHOT_TOOL": "draw_line:rope", "ISOFORM_SNAPSHOT_MOUSE": stroke([(0.35, 0.75), (0.65, 0.75)])},
+    ),
+    (
         "curve tube",
         "sculpt_ball",
         1,

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "core/linepart.h"
 #include "editor/createpanel.h"
 #include "editor/editoricons.h"
 #include "editor/partpictures.h"
@@ -33,6 +34,13 @@ std::string tooltipFor(const partsearch::Match& match)
       return text +
              "\n\nClick: choose between the selected object and a new sample; with nothing selected a sample is added"
              "\nDrag onto an object: put it there\nChange its size and depth in the Properties panel";
+   }
+   if (linepart::isLine(*match.part))
+   {
+      return text +
+             "\n\nClick, then draw it in the view: press where it starts and drag to where it ends"
+             "\nDrag into the viewport: drop one of the usual length there"
+             "\nChange its size in the Properties panel";
    }
    text += match.part->cutter ? "\n\nCuts an object and what is above it in the Scene list"
                                 "\nClick: choose between the selected object and a new plate; with nothing selected a plate is added"

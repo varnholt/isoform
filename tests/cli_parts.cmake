@@ -67,3 +67,18 @@ execute_process(COMMAND ${CLI} add-part --type outline_seam --set "points=0,0;40
 if(result EQUAL 0 OR EXISTS ${OUT}/bad.isoform)
     message(FATAL_ERROR "an outline of two points was accepted")
 endif()
+
+# a rope is drawn from point to point; a washer is not.
+execute_process(COMMAND ${CLI} add-part --type rope --from 0,0,10 --to 0,60,10 --out ${OUT}/rope.isoform
+                RESULT_VARIABLE result ERROR_VARIABLE errors)
+file(READ ${OUT}/rope.isoform text)
+string(JSON span GET "${text}" objects 0 shape values span)
+string(JSON middle GET "${text}" objects 0 transform position 1)
+if(NOT result EQUAL 0 OR NOT span EQUAL 60 OR NOT middle EQUAL 30)
+    message(FATAL_ERROR "the rope does not reach from point to point: ${errors} ${text}")
+endif()
+execute_process(COMMAND ${CLI} add-part --type washer --from 0,0,0 --to 9,0,0 --out ${OUT}/bad.isoform
+                RESULT_VARIABLE result ERROR_QUIET)
+if(result EQUAL 0 OR EXISTS ${OUT}/bad.isoform)
+    message(FATAL_ERROR "a washer was drawn from point to point")
+endif()
