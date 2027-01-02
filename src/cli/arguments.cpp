@@ -72,6 +72,10 @@ const char* const usage_text = R"(usage:
     cut every shape above them in the same group: --after <id> puts a part right after that object, so what follows
     stays whole. Patterns (knurls, holes, ribs, ...) are relief for a shape: --on <id> names it, and strength=<mm> sets
     how far they stand out (negative: cut in); without --on they come on a sample. Without <scene> it starts from an empty scene.
+  isoform_cli save-part <scene> --part <id> [--part <id> ...] [--name <name>] [--json]
+    Saves objects of a scene as one of your own parts: a copy with modifiers, materials, paint and sculpts. The Parts
+    panel, parts and add-part offer it from the next start on. Several objects become a group. Scenes that use the part
+    hold a copy of it, so they do not need it. It takes the name of the first object when --name is left out.
   isoform_cli shadowbox [<scene>] --out <scene> [--front <points>] [--side <points>] [--top <points>] [--at x,y,z] [--json]
     Adds a ShadowBox: the shape whose front, side and top silhouettes are the given outlines (the intersection of
     three extruded Outline shapes, in a group). Points are "a,b[,rounding];..." with rounding -1 smooth, 0 (or left
@@ -383,7 +387,7 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
                 arguments.command == "retopology" || arguments.command == "export-asset" || arguments.command == "repeat-along" ||
                 arguments.command == "drop" || arguments.command == "scatter" || arguments.command == "surface-map" ||
                 arguments.command == "decal" || arguments.command == "place-camera" || arguments.command == "render" ||
-                arguments.command == "drive" || arguments.command == "wear") &&
+                arguments.command == "drive" || arguments.command == "wear" || arguments.command == "save-part") &&
                has_value)
       {
          const std::string value = argv[++i];
@@ -1145,6 +1149,10 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       else if ((arguments.command == "parts") && !argument.starts_with("--"))
       {
          arguments.part_list.search += argument + " ";
+      }
+      else if ((arguments.command == "save-part") && has_value && (argument == "--name"))
+      {
+         arguments.save_part.name = argv[++i];
       }
       else if ((arguments.command == "add-part") && has_value && (argument == "--set"))
       {

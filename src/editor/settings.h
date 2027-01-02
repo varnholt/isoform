@@ -70,9 +70,4 @@ struct Settings
    void save(const std::filesystem::path& path) const;
 };
 
-/// \brief returns the folder that holds the settings, the window layout and the user's own nodes: programFolder(),
-/// except on macOS, where it is ~/Library/Application Support/Isoform (made when missing): an app bundle must not
-/// change, and Finder starts apps in /.
-std::filesystem::path settingsFolder();
-
 #endif  // SETTINGS_H

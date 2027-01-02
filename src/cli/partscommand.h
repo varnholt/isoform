@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "core/nodelibrary.h"
+#include "core/userparts.h"
 
 /// \brief what `isoform_cli parts` was given.
 struct PartListRequest
@@ -29,10 +30,22 @@ struct AddPartRequest
    bool json_output = false;
 };
 
-/// \brief lists the ready-made parts that fit a search; returns the exit code.
-int runPartList(const PartListRequest& request, const NodeLibrary& library);
+/// \brief what `isoform_cli save-part` was given.
+struct SavePartRequest
+{
+   std::string scene;
+   std::vector<int> objects;  //!< ids of the objects the part is made of
+   std::string name;          //!< empty for the name of the first object
+   bool json_output = false;
+};
+
+/// \brief lists the ready-made parts that fit a search, the user's own ones too; returns the exit code.
+int runPartList(const PartListRequest& request, const NodeLibrary& library, const UserParts& own);
 
 /// \brief adds a ready-made part to a scene and saves it; returns the exit code.
-int runAddPart(const AddPartRequest& request, const NodeLibrary& library);
+int runAddPart(const AddPartRequest& request, const NodeLibrary& library, const UserParts& own);
+
+/// \brief saves objects of a scene as one of the user's own parts; returns the exit code.
+int runSavePart(const SavePartRequest& request, const NodeLibrary& library, UserParts& own);
 
 #endif  // PARTSCOMMAND_H
