@@ -97,3 +97,20 @@ TEST_CASE(aTileHasAClearBackgroundALineAndTheStylesColours)
       CHECK(shows(16, 32, style.line));
    }
 }
+
+TEST_CASE(aPartsTileKeyFollowsItsShapeAndNotItsNames)
+{
+   NodeLibrary library;
+   library.loadEmbedded();
+   Scene scene;
+   auto group = scene.makeGroup("Lamp", *library.find("union"));
+   group.children.push_back(scene.makeShape(*library.find("box"), *library.find("union")));
+   const auto key = tilesubject::forPart("my_part-lamp_1", group, library).key;
+   auto renamed = group;
+   renamed.name = "Torch";
+   renamed.children[0].name = "Foot";
+   CHECK(tilesubject::forPart("my_part-lamp_1", renamed, library).key == key);
+   auto turned = group;
+   turned.transform.rotation_degrees.x = 90.0f;
+   CHECK(tilesubject::forPart("my_part-lamp_1", turned, library).key != key);
+}

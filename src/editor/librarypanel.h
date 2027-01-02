@@ -20,6 +20,7 @@ public:
 private:
    void drawGroups(const std::vector<std::string>& groups);
    std::vector<partsearch::Match> shownParts(const EditorContext& context) const;
+   void ownPartMenu(EditorContext& context, const std::string& id);
    void drawTile(EditorContext& context, const partsearch::Match& match, float width);
 
    std::string _search;

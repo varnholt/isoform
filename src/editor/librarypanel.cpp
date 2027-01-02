@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include "core/linepart.h"
 #include "editor/createpanel.h"
@@ -24,6 +25,12 @@ constexpr float hover_outline_alpha = 0.6f;
 
 std::string tooltipFor(const partsearch::Match& match)
 {
+   if (userparts::isPartId(match.part->id))
+   {
+      return match.part->name +
+             "\nOne of your own parts\n\nClick: create a copy at the focus point (view centre)\nDrag into the viewport: drop it there"
+             "\nRight-click: rename, replace or delete it";
+   }
    std::string text = match.part->name + "\n" + match.part->category + ": ";
    for (std::size_t i = 0; i < match.part->tags.size(); ++i)
    {
@@ -75,11 +82,38 @@ void LibraryPanel::drawGroups(const std::vector<std::string>& groups)
    }
 }
 
+void LibraryPanel::ownPartMenu(EditorContext& context, const std::string& id)
+{
+   if (!ImGui::BeginPopupContextItem("##own_part"))
+   {
+      return;
+   }
+   using Action = PartRequest::Action;
+   if (ImGui::MenuItem(ICON_FA_PEN "  Rename..."))
+   {
+      context.part_request = PartRequest{.action = Action::Rename, .part_id = id};
+   }
+   if (ImGui::MenuItem(ICON_FA_ROTATE "  Replace with the selection...", nullptr, false, !context.document.selection().empty()))
+   {
+      context.part_request = PartRequest{.action = Action::Replace, .part_id = id};
+   }
+   if (ImGui::MenuItem(ICON_FA_TRASH_CAN "  Delete..."))
+   {
+      context.part_request = PartRequest{.action = Action::Delete, .part_id = id};
+   }
+   ImGui::EndPopup();
+}
+
 std::vector<partsearch::Match> LibraryPanel::shownParts(const EditorContext& context) const
 {
    const bool favourites = _group == favourites_list;
    const bool recent = _group == recent_list;
-   auto found = partsearch::find(context.library, _search, (favourites || recent) ? std::string() : _group);
+   auto found = partsearch::find(
+      context.library,
+      _search,
+      (favourites || recent) ? std::string() : _group,
+      (context.user_parts != nullptr) ? context.user_parts->cards() : std::vector<const NodeType*>()
+   );
    if (favourites || recent)
    {
       const auto& kept = favourites ? context.settings.favourite_parts : context.settings.recent_parts;
@@ -94,6 +128,7 @@ std::vector<partsearch::Match> LibraryPanel::shownParts(const EditorContext& con
 void LibraryPanel::drawTile(EditorContext& context, const partsearch::Match& match, float width)
 {
    const auto& part = *match.part;
+   const auto* own = (context.user_parts != nullptr) ? context.user_parts->find(part.id) : nullptr;
    const auto mode = part.cutter ? BooleanMode::Subtract : BooleanMode::Union;
    auto& settings = context.settings;
    const ImVec2 min = ImGui::GetCursorScreenPos();
@@ -113,7 +148,14 @@ void LibraryPanel::drawTile(EditorContext& context, const partsearch::Match& mat
    };
    if (clicked)
    {
-      partplacing::click(context, part, match.preset);
+      if (own != nullptr)
+      {
+         partplacing::placeOwn(context, *own, context.focus_point());
+      }
+      else
+      {
+         partplacing::click(context, part, match.preset);
+      }
       remember();
    }
    if (ImGui::BeginDragDropSource())
@@ -125,6 +167,10 @@ void LibraryPanel::drawTile(EditorContext& context, const partsearch::Match& mat
       ImGui::EndDragDropSource();
    }
    widgets::tooltip(tooltipFor(match).c_str());
+   if (own != nullptr)
+   {
+      ownPartMenu(context, part.id);
+   }
 
    ImDrawList* draw = ImGui::GetWindowDrawList();
    const float rounding = theme::px(widgets::tile_rounding);
@@ -174,6 +220,12 @@ void LibraryPanel::drawTile(EditorContext& context, const partsearch::Match& mat
 
 void LibraryPanel::draw(EditorContext& context)
 {
+   if (std::exchange(context.show_own_parts, false))
+   {
+      _group = UserParts::group;
+      _search.clear();
+      ImGui::SetNextWindowFocus();
+   }
    if (!ImGui::Begin(panel_names::library))
    {
       ImGui::End();
@@ -185,7 +237,12 @@ void LibraryPanel::draw(EditorContext& context)
    ImGui::SameLine();
    float& picture_size = context.settings.part_picture_size;
    widgets::tileSizeSlider(picture_size, smallest_part_picture, largest_part_picture);
-   drawGroups(partsearch::groups(context.library));
+   auto groups = partsearch::groups(context.library);
+   if (context.user_parts != nullptr)
+   {
+      groups.emplace_back(UserParts::group);
+   }
+   drawGroups(groups);
    ImGui::Spacing();
    // the parts scroll by themselves, so the search field stays in reach
    // with Ctrl the wheel changes the picture size instead
@@ -198,10 +255,12 @@ void LibraryPanel::draw(EditorContext& context)
    {
       parts.push_back(match.part);
    }
-   context.pictures->prepare(context.library, context.log, parts);
+   context.pictures->prepare(context.library, context.log, parts, context.user_parts);
    if (shown.empty())
    {
-      const char* message = !_search.empty()            ? "No part fits. Try fewer words or another group."
+      const char* message = !_search.empty() ? "No part fits. Try fewer words or another group."
+                            : _group == UserParts::group
+                               ? "No parts of your own yet. Right-click an object or group in the scene and choose Save as part."
                             : _group == favourites_list ? "No favourites yet. Click the star on a part to keep it here."
                                                         : "Parts you use show up here.";
       ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().text_dim);

@@ -31,6 +31,7 @@
 #include "editor/statusbar.h"
 #include "editor/stlexportdialog.h"
 #include "editor/toolbar.h"
+#include "editor/userpartdialog.h"
 #include "editor/viewportpanel.h"
 #include "gpu/scenebounds.h"
 #include "gpu/volumesampler.h"
@@ -155,6 +156,8 @@ private:
    Toolbar _toolbar;
    StatusBar _status_bar;
    PartPictures _pictures;
+   UserParts _user_parts;
+   UserPartDialog _user_part_dialog;
    CreatePanel _create_panel;
    LibraryPanel _library_panel;
    MaterialsPanel _materials_panel;

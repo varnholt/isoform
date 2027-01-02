@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Save as part: right-click an object or group and keep it as a part of your own. It shows in the Parts panel under My Parts,
+  drawn in the chosen icon style; a click or drag puts a copy into any scene, and a right-click on its tile renames, replaces
+  or deletes it. Not in the browser version, which could not keep the parts.
 - Fine relief stays visible when the camera stands far away and zooms in, in the view and in high quality pictures. Before,
   it was smoothed over, such as the fibres of wood seen from three metres.
 - Twisted and bent objects are drawn wherever they stand. Before, one that stood about a metre from the middle of the scene,

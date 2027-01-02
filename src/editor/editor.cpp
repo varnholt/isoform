@@ -109,6 +109,15 @@ Editor::Editor() : _context{_document, _library, _settings, _commands, _log}
    }
    _log.add(LogWindow::Level::Info, "User nodes are read from " + pathToUtf8(user_nodes));
 
+#ifndef __EMSCRIPTEN__
+   // the browser forgets its files on every reload, so it does not offer to save parts
+   for (const auto& message : _user_parts.load(userparts::defaultFolder(), _library))
+   {
+      _log.add(LogWindow::Level::Error, message);
+   }
+   _context.user_parts = &_user_parts;
+#endif
+
    _document.reset(first_start ? makeDefaultScene(_library) : Scene(), {});
    _context.focus_point = [this]() { return _viewport.focusPoint(); };
    _context.extensions = &_extensions;
@@ -291,6 +300,7 @@ void Editor::frame()
    _about.draw();
    _finder.draw(_context);
    _log.draw();
+   _user_part_dialog.draw(_context);
    drawUnsavedCreatorPrompt();
    drawUnsavedChangesPrompt();
    _status_bar.draw(_context, _stl_dialog.progress());
@@ -735,6 +745,12 @@ void Editor::run(Command command)
          break;
       case Command::Duplicate:
          scenecommands::duplicateSelection(_document);
+         break;
+      case Command::SaveAsPart:
+         if (!_document.selection().empty())
+         {
+            _context.part_request = PartRequest{};
+         }
          break;
       case Command::Delete:
          scenecommands::deleteSelection(_document);

@@ -174,7 +174,7 @@ std::optional<bool> PartPreview::poll(const NodeLibrary& library)
       else if (_step == Step::MeasureUpright)
       {
          const bool profile = _subject.kind == NodeKind::Profile;
-         _lean = {profile ? profile_tilt_degrees : 0.0f, (!profile && isLong(*box)) ? lean_degrees : 0.0f, 0.0f};
+         _lean = {profile ? profile_tilt_degrees : 0.0f, (!profile && !_subject.upright && isLong(*box)) ? lean_degrees : 0.0f, 0.0f};
          transform.rotation_degrees = _lean;
          transform = Transform::fromMatrix(glm::mat4(viewTurn(view_direction)) * transform.toParent());
          measure(library, Step::MeasureInView);

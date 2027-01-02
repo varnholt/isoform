@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "core/nodelibrary.h"
+#include "core/userparts.h"
 #include "editor/logwindow.h"
 #include "editor/tilepicture.h"
 #include "gpu/partpreview.h"
@@ -26,7 +27,8 @@ public:
    void hold(bool held);
 
    /// \brief reads or draws the missing pictures of the user's own shapes; call it every frame they are shown.
-   void prepare(const NodeLibrary& library, LogWindow& log, const std::vector<const NodeType*>& shown);
+   /// \param parts the parts behind those of the shown ones that are the user's own
+   void prepare(const NodeLibrary& library, LogWindow& log, const std::vector<const NodeType*>& shown, const UserParts* parts = nullptr);
 
    /// \brief draws the picture of a tile into a square; nothing while there is none yet.
    /// \param id a node's id or one of the names in namespace tilesubject
@@ -45,8 +47,10 @@ private:
    bool _held = false;
    int _library_revision = -1;
    std::map<std::string, TilePicture> _tiles;
-   std::map<std::string, std::string> _codes;  //!< the user's shapes that were looked for, as files: with or without a picture
+   std::map<std::string, std::string> _codes;  //!< the user's shapes that were looked for, as files, and parts, as revisions
    std::string _drawing;                       //!< the shape whose picture is under way; it is finished before the next one starts
+   std::string _drawing_name;
+   std::string _drawing_code;  //!< goes into _codes when it is done
    std::filesystem::path _drawing_file;
    int _busy_frame = -1;                             //!< the last frame that left something to do
    int _refined_frame = -1;                          //!< the frame _refining counts for

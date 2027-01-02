@@ -235,6 +235,17 @@ void partplacing::drop(EditorContext& context, const NodeType& part, int object_
    }
 }
 
+void partplacing::placeOwn(EditorContext& context, const UserPart& part, const glm::vec3& position)
+{
+   const bool first = !hasVisibleGeometry(context.document.scene().root());
+   context.document.select(userparts::place(context.document.scene(), part, position));
+   context.document.touch();
+   if (first)
+   {
+      context.commands.post(Command::ZoomExtents);  // it may be far larger than what the empty view shows
+   }
+}
+
 void partplacing::drawChoice(EditorContext& context)
 {
    if (!context.part_choice)

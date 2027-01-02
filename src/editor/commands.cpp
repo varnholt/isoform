@@ -18,6 +18,7 @@ const std::vector<CommandInfo>& allCommands()
       {Command::Group, "Group", ICON_FA_OBJECT_GROUP, "Ctrl+G", "Edit", "combine parent collection"},
       {Command::Ungroup, "Ungroup", ICON_FA_OBJECT_UNGROUP, "Ctrl+Shift+G", "Edit", ""},
       {Command::Duplicate, "Duplicate", ICON_FA_CLONE, "Ctrl+D", "Edit", "copy clone"},
+      {Command::SaveAsPart, "Save as part...", ICON_FA_GEARS, "", "Edit", "my parts own library keep reuse preset asset"},
       {Command::Delete, "Delete", ICON_FA_TRASH_CAN, "Del", "Edit", "remove erase"},
       {Command::SelectAll, "Select all", ICON_FA_CHECK_DOUBLE, "Ctrl+A", "Edit", ""},
       {Command::InvertSelection, "Invert selection", ICON_FA_RIGHT_LEFT, "Ctrl+I", "Edit", ""},

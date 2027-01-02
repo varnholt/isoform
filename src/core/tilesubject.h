@@ -21,6 +21,7 @@ struct TileSubject
    NodeKind kind = NodeKind::Primitive;
    bool cutter = false;                     //!< a hole: shown in a block whose front corner is cut away
    bool from_above = false;                 //!< an icon scene: seen from above, as src/icons draws it
+   bool upright = false;                    //!< stands as it was built, also when it is long
    std::map<int, iconpicture::Part> parts;  //!< by object id; the others have the style's colour
    std::string key;                         //!< changes when the picture would look different, see tilesubject::forNode
 };
@@ -40,6 +41,9 @@ constexpr const char* sky = "light_sky";
 /// \brief a shape, profile, hole or pattern as the library has it. Its key covers the code and the values of every node
 /// it is made of and the shader files they call, so it stays the same when other things in Isoform change.
 TileSubject forNode(const NodeType& type, const NodeLibrary& library);
+
+/// \brief a part the user made from objects of a scene, as it stands there. Names do not change its key.
+TileSubject forPart(const std::string& id, SceneObject object, const NodeLibrary& library);
 
 /// \brief every tile whose picture is built in.
 /// \param icon_scenes resources/icons: shapes that have an icon there are shown by its scene
