@@ -127,6 +127,8 @@ add_library(
     cutterfit.h
     lightplacement.cpp
     lightplacement.h
+    linepart.cpp
+    linepart.h
     scenechange.cpp
     scenechange.h
     mainvalues.cpp
@@ -268,6 +270,8 @@ add_library(
     uniquenames.h
     units.cpp
     units.h
+    userparts.cpp
+    userparts.h
     voxelcodec.cpp
     voxelcodec.h
     voxelvolume.cpp

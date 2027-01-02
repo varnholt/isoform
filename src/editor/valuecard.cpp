@@ -11,6 +11,7 @@
 #include <string>
 
 #include "core/mainvalues.h"
+#include "editor/linetool.h"
 #include "editor/theme.h"
 #include "editor/viewportoverlay.h"
 #include "editor/widgets.h"
@@ -113,6 +114,10 @@ void valuecard::openForSelection(EditorContext& context)
 {
    SceneObject* object = context.document.scene().find(context.document.primary());
    context.value_card.reset();
+   if (context.active_tool == linetool::tool_id)
+   {
+      context.active_tool.clear();  // something else was added instead of drawing the rope; the card needs the view
+   }
    if ((object != nullptr) && !mainValues(*object, context.library).empty())
    {
       context.value_card = ValueCard{.object_id = object->id, .opened_at = ImGui::GetTime()};

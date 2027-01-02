@@ -65,13 +65,19 @@ const char* const usage_text = R"(usage:
     Lists the ready-made parts (screws, nuts, ...) that fit every word: in the name, the tags or the group, or a size
     such as M6. Without words it lists them all.
   isoform_cli add-part [<scene>] --type <part> --out <scene> [--set <parameter>=<value> ...] [--at x,y,z]
-      [--rotation x,y,z] [--name <name>] [--after <id>] [--on <id>] [--json]
+      [--rotation x,y,z] [--from x,y,z --to x,y,z] [--name <name>] [--after <id>] [--on <id>] [--json]
     Adds a ready-made part. A value is a number, on, off or a choice, e.g. --set size=M6 --set shaft_length=16. Outline
     cuts take --set "points=x,y[,rounding];..." with rounding -1 smooth, 0 or left out sharp, r > 0 rounded. Screws
     have their pivot where the head seats and point down. Holes
     cut every shape above them in the same group: --after <id> puts a part right after that object, so what follows
     stays whole. Patterns (knurls, holes, ribs, ...) are relief for a shape: --on <id> names it, and strength=<mm> sets
-    how far they stand out (negative: cut in); without --on they come on a sample. Without <scene> it starts from an empty scene.
+    how far they stand out (negative: cut in); without --on they come on a sample. A rope or
+    chain goes --from one point --to another instead of --at and --rotation: the rope gets the length for it, the chain the
+    number of whole links that comes closest; with --set curve=<degrees> it hangs down between them. Without <scene> it starts from an empty scene.
+  isoform_cli save-part <scene> --part <id> [--part <id> ...] [--name <name>] [--json]
+    Saves objects of a scene as one of your own parts: a copy with modifiers, materials, paint and sculpts. The Parts
+    panel, parts and add-part offer it from the next start on. Several objects become a group. Scenes that use the part
+    hold a copy of it, so they do not need it. It takes the name of the first object when --name is left out.
   isoform_cli shadowbox [<scene>] --out <scene> [--front <points>] [--side <points>] [--top <points>] [--at x,y,z] [--json]
     Adds a ShadowBox: the shape whose front, side and top silhouettes are the given outlines (the intersection of
     three extruded Outline shapes, in a group). Points are "a,b[,rounding];..." with rounding -1 smooth, 0 (or left
@@ -383,7 +389,7 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
                 arguments.command == "retopology" || arguments.command == "export-asset" || arguments.command == "repeat-along" ||
                 arguments.command == "drop" || arguments.command == "scatter" || arguments.command == "surface-map" ||
                 arguments.command == "decal" || arguments.command == "place-camera" || arguments.command == "render" ||
-                arguments.command == "drive" || arguments.command == "wear") &&
+                arguments.command == "drive" || arguments.command == "wear" || arguments.command == "save-part") &&
                has_value)
       {
          const std::string value = argv[++i];
@@ -1146,19 +1152,25 @@ std::optional<Arguments> parseArguments(int argc, char** argv)
       {
          arguments.part_list.search += argument + " ";
       }
+      else if ((arguments.command == "save-part") && has_value && (argument == "--name"))
+      {
+         arguments.save_part.name = argv[++i];
+      }
       else if ((arguments.command == "add-part") && has_value && (argument == "--set"))
       {
          arguments.add_part.settings.emplace_back(argv[++i]);
       }
       else if ((arguments.command == "add-part") && has_value &&
                ((argument == "--type") || (argument == "--at") || (argument == "--rotation") || (argument == "--name") ||
-                (argument == "--after") || (argument == "--on")))
+                (argument == "--after") || (argument == "--on") || (argument == "--from") || (argument == "--to")))
       {
          std::string& target = (argument == "--type")       ? arguments.add_part.type
                                : (argument == "--at")       ? arguments.add_part.position
                                : (argument == "--rotation") ? arguments.add_part.rotation
                                : (argument == "--after")    ? arguments.add_part.after
                                : (argument == "--on")       ? arguments.add_part.on
+                               : (argument == "--from")     ? arguments.add_part.from
+                               : (argument == "--to")       ? arguments.add_part.to
                                                             : arguments.add_part.name;
          target = argv[++i];
       }

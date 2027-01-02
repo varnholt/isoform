@@ -23,6 +23,7 @@
 #include "editor/curvetubetool.h"
 #include "editor/editorextensions.h"
 #include "editor/groundtools.h"
+#include "editor/linetool.h"
 #include "editor/outlineediting.h"
 #include "editor/scenecommands.h"
 #include "editor/skeletonediting.h"
@@ -892,6 +893,7 @@ void registerModelingExtensions(EditorExtensions& extensions)
    measure_tool.draw_options = [measure](EditorContext& context) { measure->drawOptions(context); };
    extensions.addViewportTool(std::move(measure_tool));
 
+   linetool::addLineTool(extensions);
    outlineediting::addEditPointsTool(extensions);
    skeletonediting::addEditBallsTool(extensions);
    autoskeletoncommand::addConvertToSkeleton(extensions);

@@ -355,8 +355,24 @@ def find_parts(search: str = "", group: str = "") -> dict:
     parameters with defaults and choices; "asked_for" repeats the size named in the search. "cuts" marks holes: they are subtracted. "relief"
     marks patterns (knurl, honeycomb, vent slots, tread plate, rivets, panel lines, ...) that go on a shape. Prefer a part over
     building a screw or nut from primitives: it has real metric sizes and exports as a clean quad mesh.
+    "own" marks the user's own parts (group "My Parts", see save_part): add_part takes their id too, with at and rotation only.
     """
     _, result = run_cli("parts", *search.split(), *(["--group", group] if group else []))
+    return result
+
+
+@server.tool()
+def save_part(scene_path: str, part_ids: list[int], name: str = "") -> dict:
+    """Saves objects of a scene as one of the user's own parts, to use again in other scenes with add_part.
+
+    The part is a copy with modifiers, materials, paint and sculpts, without animation keys; several part_ids become one
+    group. Placing it copies it again, so later changes touch no scene, and scenes open where the part is missing.
+    A group is put down by the middle of its underside, a single shape by its own pivot. name: must not be taken; empty
+    uses the name of the first object. Only save a part when the user wants to keep it: it shows in their Parts panel after the
+    next start. Returns the part's id, name and file.
+    """
+    arguments = ["save-part", scene_path] + [text for part in part_ids for text in ("--part", str(part))]
+    _, result = run_cli(*arguments, *(["--name", name] if name else []))
     return result
 
 
@@ -371,13 +387,17 @@ def add_part(
     name: str = "",
     after: str = "",
     on: str = "",
+    start: str = "",
+    end: str = "",
 ) -> dict:
     """Adds a ready-made part from find_parts to a scene and saves it to out_path.
 
     settings: parameters by name, e.g. {"size": "M6", "shaft_length": 16, "threaded": true}. outline_recess and outline_seam
     cut along, and raised_outline is a plate with, an outline of 3 to 32 points in mm: {"points": "x,y[,rounding];x,y[,rounding];..."}, rounding -1 smooth,
     0 or left out a sharp corner, r > 0 a rounded corner. at: "x,y,z" in mm,
-    rotation: "x,y,z" in degrees. Screws have their pivot where the head seats (countersunk: its flush top face) and
+    rotation: "x,y,z" in degrees. start and end: "x,y,z" each, for a rope or chain between two points instead of at and
+    rotation; the rope gets the length for it, the chain the number of whole links that comes closest, and with the
+    setting curve (degrees) it hangs down between them. Screws have their pivot where the head seats (countersunk: its flush top face) and
     point down -Z; nuts and washers stand on their pivot.
     Holes start at their pivot in the surface and point down -Z; a screw at the same place fits in. A hole cuts every
     shape above it in the same group, so add it right after the object to drill: after is the id of that object. scene_path: add to this scene; empty starts a new one.
@@ -391,7 +411,8 @@ def add_part(
     for parameter, value in (settings or {}).items():
         text = ("on" if value else "off") if isinstance(value, bool) else str(value)
         arguments += ["--set", f"{parameter}={text}"]
-    for option, value in (("--at", at), ("--rotation", rotation), ("--name", name), ("--after", after), ("--on", on)):
+    options = {"--at": at, "--rotation": rotation, "--name": name, "--after": after, "--on": on, "--from": start, "--to": end}
+    for option, value in options.items():
         if value:
             arguments += [option, value]
     _, result = run_cli(*arguments)

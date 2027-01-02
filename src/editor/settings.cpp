@@ -226,20 +226,3 @@ void Settings::save(const std::filesystem::path& path) const
    }
    writeSettingsText(path, json.dump(3) + '\n');
 }
-
-std::filesystem::path settingsFolder()
-{
-#ifdef __APPLE__
-   if (const char* home = std::getenv("HOME"); (home != nullptr) && (*home != '\0'))
-   {
-      const auto folder = std::filesystem::path(home) / "Library" / "Application Support" / "Isoform";
-      std::error_code error;
-      std::filesystem::create_directories(folder, error);
-      if (!error)
-      {
-         return folder;
-      }
-   }
-#endif
-   return programFolder();
-}
