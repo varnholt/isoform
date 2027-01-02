@@ -565,6 +565,7 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
       if (bounce == 0)
       {
          path_detail = max(path_detail_fraction * t, 0.0001);
+         path_tolerance_fraction = PATH_TOLERANCE_FRACTION;  // light that bounces on needs no finer hits
       }
 #ifdef SCENE_HAS_WATER
       bool bends = false;
@@ -847,6 +848,7 @@ void main()
       if (i == 0)
       {
          path_detail = max(path_detail_fraction * t, 0.0001);
+         path_tolerance_fraction = PATH_TOLERANCE_FRACTION;  // light that bounces on needs no finer hits
       }
       vec3 p = ro + rd * t;
       normal = pathNormal(p);
