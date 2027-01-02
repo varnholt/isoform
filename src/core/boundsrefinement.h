@@ -48,6 +48,9 @@ public:
    /// \brief returns the box once done; nothing for an empty field.
    const std::optional<Bounds>& result() const;
 
+   /// \brief returns the box around every sample that read as inside; nothing when none did.
+   const std::optional<Bounds>& surelyInside() const;
+
 private:
    std::vector<Cell> _cells;
    int _split = 0;
@@ -62,5 +65,8 @@ Bounds searchCube(const Bounds& search_box);
 /// \brief returns true when a box found within the search cube comes so close to the cube's edge that the edge may
 /// have cut it off: the shape then reaches further, and a larger cube is needed to find all of it.
 bool mayBeCutOff(const Bounds& box, const Bounds& search_cube);
+
+/// \brief returns true when the box holds all of the other box.
+bool holds(const Bounds& box, const Bounds& other);
 
 #endif  // BOUNDSREFINEMENT_H

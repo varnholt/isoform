@@ -126,7 +126,6 @@ TEST_CASE(screwsWithSizesOfTheirOwnFitHolesWithTheSameSizes)
       float seat;  //!< height of the screw's seat in the hole
    };
    constexpr float standard_pocket = 6.4f;  // for M6, the default size
-   constexpr float countersunk_gap = 0.3f;  // the screw's cone is 0.2 mm wider than its rim
    for (const float wide : {0.f, 20.f})
    {
       const float high = (wide > 0.f) ? 9.f : 0.f;
@@ -135,7 +134,7 @@ TEST_CASE(screwsWithSizesOfTheirOwnFitHolesWithTheSameSizes)
            make("counterbore_hole", {{"depth", 40.f}, {"head_width", wide}, {"head_height", high}}),
            (wide > 0.f) ? -high : -standard_pocket},
           {make("countersunk_screw", {{"threaded", 0.f}, {"head_width", wide}}),
-           make("countersunk_hole", {{"depth", 40.f}, {"gap", countersunk_gap}, {"head_width", wide}}),
+           make("countersunk_hole", {{"depth", 40.f}, {"head_width", wide}}),
            0.f}}
       };
       for (const auto& pair : pairs)
@@ -155,6 +154,39 @@ TEST_CASE(screwsWithSizesOfTheirOwnFitHolesWithTheSameSizes)
          CHECK(sticks_out < 0.02f);
          CHECK(pair.hole({0.49f * wide, 0.f, -0.05f}) < 0.f);
       }
+   }
+}
+
+TEST_CASE(countersunkScrewsOfEverySizeSitFlushInTheirHole)
+{
+   NodeLibrary library;
+   library.loadEmbedded();
+   for (std::size_t size = 0; size < metric_sizes.size(); ++size)
+   {
+      const auto make = [&](const std::string& type, const std::string& option, float value)
+      {
+         const NodeType& node = *library.find(type);
+         auto part = Scene().makeShape(node, *library.find("union"));
+         part.shape.values.at(static_cast<std::size_t>(node.parameterIndex("size"))).x = static_cast<float>(size);
+         part.shape.values.at(static_cast<std::size_t>(node.parameterIndex(option))).x = value;
+         return localObjectDistance(part, library);
+      };
+      const auto screw = make("countersunk_screw", "threaded", 0.f);
+      const auto hole = make("countersunk_hole", "depth", 40.f);
+      float least_gap = 1.f;
+      for (float z = -19.f; z < 0.f; z += 0.05f)
+      {
+         for (float r = 0.f; r < 13.f; r += 0.05f)
+         {
+            if (screw({r, 0.f, z}) < 0.f)
+            {
+               least_gap = std::min(least_gap, -hole({r, 0.f, z}));
+            }
+         }
+      }
+      CHECK(least_gap > 0.05f);
+      // no wider at the surface than the head and its gap
+      CHECK(hole({metric_sizes[size].diameter + 0.15f, 0.f, -0.01f}) > 0.f);
    }
 }
 

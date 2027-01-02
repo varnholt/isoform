@@ -128,7 +128,7 @@ float firstHit(vec3 ro, vec3 rd, float t_max, out vec3 n, out Surface surface)
       else if (abs(d) < hitTolerance(t))
       {
          stage = 0;
-         e = max(0.0005 * min(t, ray_precision_limit), 0.001);
+         e = max(0.0005 * ray_precision_scale * min(t, ray_precision_limit), 0.001);
       }
       else
       {
@@ -570,6 +570,9 @@ void main()
    const float any_distance = 1000.0;  // both grow alike with the distance
    pixel_tolerances =
       pixelFootprint(fragment + u_jitter, any_distance) / (RAYMARCH_HIT_FRACTION * min(any_distance, ray_precision_limit));
+   const float least_pixel_tolerances = 2.5;
+   ray_precision_scale = min(1.0, pixel_tolerances / least_pixel_tolerances);
+   pixel_tolerances /= ray_precision_scale;
 
    // the ground hit is computed for every pixel, outside any branch, so the grid's screen derivatives stay valid
    float t_ground = (abs(rd.z) > 1e-9) ? (-ro.z / rd.z) : NO_HIT;

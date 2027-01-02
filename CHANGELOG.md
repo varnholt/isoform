@@ -5,6 +5,13 @@
 - Save as part: right-click an object or group and keep it as a part of your own. It shows in the Parts panel under My Parts,
   drawn in the chosen icon style; a click or drag puts a copy into any scene, and a right-click on its tile renames, replaces
   or deletes it. Not in the browser version, which could not keep the parts.
+- Fine relief stays visible when the camera stands far away and zooms in, in the view and in high quality pictures. Before,
+  it was smoothed over, such as the fibres of wood seen from three metres.
+- Twisted and bent objects are drawn wherever they stand. Before, one that stood about a metre from the middle of the scene,
+  or a long one that stood nearer, could stay invisible.
+- Ropes and chains are drawn from start to end: click Rope or Chain in the Parts panel, press where it starts and drag to
+  where it ends, on a model or on the floor. The rope gets the length for it, the chain the number of links. A plain click
+  places one of the usual length. `isoform_cli add-part` and the `add_part` agent tool take the two points as well.
 - Command line and agent tools: `save-part` keeps objects of a scene as a part of your own, with modifiers, materials, paint
   and sculpts. `parts` lists it and `add-part` copies it into other scenes.
 - Every tile of the Create and Parts panels is drawn in the icon style chosen in the View menu, with its colours and dark
@@ -19,6 +26,9 @@
   body), push buttons and indicator lamps (bezel, cap or lens, body), T-slot profiles (slot, lip, bore), cooling fans
   (width, screw holes, hub), the solder legs of USB-C ports, rocker switches (bezel, body), cable glands (wrench width,
   thread), round connectors (shell, contacts, solder pins) and the ridges of knurled knobs.
+- Countersunk screws sit flush in a countersunk hole of their size. The cone of the hole was a little too narrow for the
+  head, by 0.07 mm for M2 up to 0.28 mm for M12. Holes in saved scenes get the wider cone too; at the surface they are as
+  wide as before.
 - Clearance, slotted, counterbore and countersunk holes can have a width of their own, and the last two a pocket or head
   size to match a screw whose head you changed.
 - Nodes: `zero=standard` in a `@param` line makes the field show that word instead of 0.

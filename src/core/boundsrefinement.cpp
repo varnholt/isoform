@@ -33,10 +33,6 @@ void include(std::optional<Bounds>& box, const glm::vec3& lo, const glm::vec3& h
    box->max = glm::max(box->max, hi);
 }
 
-bool inside(const Bounds& box, const glm::vec3& lo, const glm::vec3& hi)
-{
-   return glm::all(glm::greaterThanEqual(lo, box.min)) && glm::all(glm::lessThanEqual(hi, box.max));
-}
 }  // namespace
 
 Bounds searchCube(const Bounds& search_box)
@@ -51,6 +47,11 @@ bool mayBeCutOff(const Bounds& box, const Bounds& search_cube)
 {
    const auto edge = search_edge_fraction * (search_cube.max.x - search_cube.min.x);
    return glm::any(glm::lessThan(box.min, search_cube.min + edge)) || glm::any(glm::greaterThan(box.max, search_cube.max - edge));
+}
+
+bool holds(const Bounds& box, const Bounds& other)
+{
+   return glm::all(glm::greaterThanEqual(other.min, box.min)) && glm::all(glm::lessThanEqual(other.max, box.max));
 }
 
 BoundsRefinement::BoundsRefinement(const Bounds& search_box)
@@ -113,7 +114,7 @@ void BoundsRefinement::feed(const std::vector<float>& distances)
    {
       const auto lo = cell.centre - glm::vec3(0.5f * cell.size);
       const auto hi = cell.centre + glm::vec3(0.5f * cell.size);
-      if (_inner && inside(*_inner, lo, hi))
+      if (_inner && holds(*_inner, {lo, hi}))
       {
          continue;
       }
@@ -149,4 +150,9 @@ bool BoundsRefinement::isDone() const
 const std::optional<Bounds>& BoundsRefinement::result() const
 {
    return _result;
+}
+
+const std::optional<Bounds>& BoundsRefinement::surelyInside() const
+{
+   return _inner;
 }

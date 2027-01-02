@@ -72,6 +72,22 @@ const int PATH_MAX_STEPS = 160;
 #endif
 const float PATH_DETAIL_FRACTION = 0.0001;     // of the distance to the first surface
 const float PATH_TOLERANCE_FRACTION = 0.0006;  // of the distance travelled since the last surface
+// both at most these shares of a pixel: a zoomed lens shows fine relief from far away, which they would smooth over
+const float PATH_DETAIL_PIXELS = 0.1;
+const float PATH_TOLERANCE_PIXELS = 0.25;
+float path_detail_fraction = PATH_DETAIL_FRACTION;
+float path_tolerance_fraction = PATH_TOLERANCE_FRACTION;
+
+// how far apart the rays of neighbouring pixels lie per millimetre of distance, in the middle of the picture
+void setPathPrecision()
+{
+   vec4 middle = u_inverse_view_projection * vec4(0.0, 0.0, 1.0, 1.0);
+   vec4 beside = u_inverse_view_projection * vec4(2.0 / u_resolution.x, 0.0, 1.0, 1.0);
+   vec3 far_middle = middle.xyz / middle.w;
+   float spread = length(beside.xyz / beside.w - far_middle) / max(length(far_middle - u_eye), 0.001);
+   path_detail_fraction = min(PATH_DETAIL_FRACTION, PATH_DETAIL_PIXELS * spread);
+   path_tolerance_fraction = min(PATH_TOLERANCE_FRACTION, PATH_TOLERANCE_PIXELS * spread);
+}
 
 float pathMarch(vec3 ro, vec3 rd, float t_min, float t_max)
 {
@@ -80,7 +96,7 @@ float pathMarch(vec3 ro, vec3 rd, float t_min, float t_max)
    for (int i = SHADING_ZERO; i < PATH_MAX_STEPS; i++)
    {
       d = marchDistance(ro + rd * t);
-      if (d < path_detail + PATH_TOLERANCE_FRACTION * t)
+      if (d < path_detail + path_tolerance_fraction * t)
       {
          return t;
       }
@@ -92,7 +108,7 @@ float pathMarch(vec3 ro, vec3 rd, float t_min, float t_max)
    }
 #ifdef SCENE_HAS_SKY
    // still well clear of everything: it goes on into the sky
-   if (d > 10.0 * (path_detail + PATH_TOLERANCE_FRACTION * t))
+   if (d > 10.0 * (path_detail + path_tolerance_fraction * t))
    {
       return -1.0;
    }
@@ -548,7 +564,8 @@ vec3 followPath(vec3 ro, vec3 rd, float t_max)
       vec3 p = ro + rd * t;
       if (bounce == 0)
       {
-         path_detail = max(PATH_DETAIL_FRACTION * t, 0.0001);
+         path_detail = max(path_detail_fraction * t, 0.0001);
+         path_tolerance_fraction = PATH_TOLERANCE_FRACTION;  // light that bounces on needs no finer hits
       }
 #ifdef SCENE_HAS_WATER
       bool bends = false;
@@ -813,6 +830,7 @@ void main()
    float reach;
    cameraRay(position / u_resolution * 2.0 - 1.0, ro, rd, reach);
    path_detail = 0.001;
+   setPathPrecision();
    vec3 normal = vec3(0.0);
    vec3 color = vec3(1.0);
    float travelled = 0.0;
@@ -829,7 +847,8 @@ void main()
       travelled += t;
       if (i == 0)
       {
-         path_detail = max(PATH_DETAIL_FRACTION * t, 0.0001);
+         path_detail = max(path_detail_fraction * t, 0.0001);
+         path_tolerance_fraction = PATH_TOLERANCE_FRACTION;  // light that bounces on needs no finer hits
       }
       vec3 p = ro + rd * t;
       normal = pathNormal(p);
@@ -891,6 +910,7 @@ void main()
    float reach;
    cameraRay(ndc, ro, rd, reach);
    path_detail = 0.001;
+   setPathPrecision();
    vec3 light = followPath(ro, rd, reach);
    vec2 at = ndc * vec2(u_resolution.x / u_resolution.y, 1.0);
    for (int i = 0; i < u_flare_count; i++)

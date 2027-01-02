@@ -133,6 +133,9 @@ vec3 ambientLight()
 // Perspective rays spread with distance. Parallel rays instead have a fixed
 // pixel footprint, so the viewport caps their precision scale at the view height.
 float ray_precision_limit = 1e30;
+// below 1 where a zoomed lens or a large picture makes pixels narrower than the hit tolerance suits: fine relief seen from
+// far away would otherwise be smoothed over; the viewport sets it
+float ray_precision_scale = 1.0;
 // how much coarser than RAYMARCH_HIT_FRACTION a march may stop: an image drawn at a fraction of the resolution has
 // pixels that many times wider, so it needs no finer hits
 float hit_coarseness = 1.0;
@@ -142,7 +145,7 @@ float pixel_tolerances = 2.5;
 
 float hitTolerance(float t)
 {
-   return max(RAYMARCH_MIN_HIT, RAYMARCH_HIT_FRACTION * hit_coarseness * min(t, ray_precision_limit));
+   return max(RAYMARCH_MIN_HIT, RAYMARCH_HIT_FRACTION * ray_precision_scale * hit_coarseness * min(t, ray_precision_limit));
 }
 
 #ifndef SHADERTOY_EXPORT
@@ -168,7 +171,7 @@ float raymarch(vec3 ro, vec3 rd, float t_min, float t_max)
 vec3 sceneNormal(vec3 p, float t)
 {
    // tetrahedron sampling: four map() calls instead of six
-   float e = max(0.0005 * min(t, ray_precision_limit), 0.001);
+   float e = max(0.0005 * ray_precision_scale * min(t, ray_precision_limit), 0.001);
    // a loop the compiler cannot unroll, so map() is inlined once here instead of four times (iq's trick);
    // the directions are (1,-1,-1), (-1,-1,1), (-1,1,-1), (1,1,1)
    COST_ENTER(2);
