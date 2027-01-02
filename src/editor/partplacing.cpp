@@ -12,8 +12,10 @@
 #include <utility>
 #include <vector>
 
+#include "core/linepart.h"
 #include "core/partobject.h"
 #include "core/shadergenerator.h"
+#include "editor/linetool.h"
 #include "editor/modelingtools.h"
 #include "editor/scenecommands.h"
 #include "editor/theme.h"
@@ -191,7 +193,11 @@ bool partplacing::needsObject(const NodeType& part)
 
 void partplacing::click(EditorContext& context, const NodeType& part, const std::map<std::string, float>& values)
 {
-   if (!needsObject(part))
+   if (linepart::isLine(part))
+   {
+      linetool::start(context, part);
+   }
+   else if (!needsObject(part))
    {
       context.create_values = values;
       modelingtools::createObject(context, part, BooleanMode::Union, context.focus_point());

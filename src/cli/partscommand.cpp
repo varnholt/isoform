@@ -11,6 +11,7 @@
 #include "cli/arguments.h"
 #include "cli/commandhelpers.h"
 #include "cli/pointtext.h"
+#include "core/linepart.h"
 #include "core/numbertext.h"
 #include "core/partobject.h"
 #include "core/partsearch.h"
@@ -208,6 +209,13 @@ int runAddPart(const AddPartRequest& request, const NodeLibrary& library)
    {
       return fail("--at and --rotation need x,y,z", exit_usage);
    }
+   const bool drawn = !request.from.empty() || !request.to.empty();
+   const auto from = parseVector(request.from);
+   const auto to = parseVector(request.to);
+   if (drawn && (!from || !to || !request.position.empty() || !request.rotation.empty() || !linepart::isLine(*type)))
+   {
+      return fail("--from and --to need x,y,z each, a rope or chain, and no --at or --rotation", exit_usage);
+   }
    Scene scene;
    std::string error;
    if (!request.scene.empty() && !loadScene(request.scene, library, scene, error))
@@ -264,6 +272,15 @@ int runAddPart(const AddPartRequest& request, const NodeLibrary& library)
    }
    object.transform.position = *position;
    object.transform.rotation_degrees = *rotation;
+   if (drawn)
+   {
+      const auto placed = linepart::drawBetween(object.shape, *type, *from, *to);
+      if (!placed)
+      {
+         return fail("--from and --to are the same point", exit_usage);
+      }
+      object.transform = Transform::fromMatrix(placed->matrix);
+   }
    if (!request.name.empty())
    {
       object.name = request.name;

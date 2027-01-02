@@ -127,6 +127,8 @@ add_library(
     cutterfit.h
     lightplacement.cpp
     lightplacement.h
+    linepart.cpp
+    linepart.h
     scenechange.cpp
     scenechange.h
     mainvalues.cpp

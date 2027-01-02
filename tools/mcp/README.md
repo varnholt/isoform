@@ -17,7 +17,8 @@ Tools:
 - `sculpt_part` - converts a part to a sculpt object if needed and runs one brush stroke on it (any of the
   editor's eight brushes, with radius, strength, falloff, invert and symmetry), then saves the scene.
 - `find_parts` - searches the ready-made parts (screws, nuts, washers) by name, tag, group or size.
-- `add_part` - adds such a part with its size, length and position, and saves the scene.
+- `add_part` - adds such a part with its size, length and position, or a rope or chain from one point to another, and
+  saves the scene.
 - `add_shadowbox` - adds a ShadowBox: a shape built from its front, side and top silhouettes, and saves the scene.
 - `auto_skeleton` - fits a Skeleton shape to a part or group so it can be posed, and saves the scene.
 - `repeat_along_curve` - puts copies of a part along a stroke on the surface (rivets, studs, scales, a row of holes
@@ -118,7 +119,7 @@ Set the `ISOFORM_CLI` environment variable to use another one.
                 [--radius 5] [--strength 0.5] [--falloff smooth] [--invert] [--symmetry xyz] [--resolution mm] [--color "#ff8800"] [--json]
     isoform_cli parts [<words> ...] [--group <name>] [--json]
     isoform_cli add-part [<scene>] --type <part> --out <scene> [--set size=M6 ...] [--at x,y,z] [--rotation x,y,z]
-                [--name <name>] [--json]
+                [--from x,y,z --to x,y,z] [--name <name>] [--json]
     isoform_cli shadowbox [<scene>] --out <scene> [--front "x,z,r;..."] [--side "y,z,r;..."] [--top "x,y,r;..."]
                 [--at x,y,z] [--json]
     isoform_cli auto-skeleton <scene> --part <id> --out <scene> [--resolution mm] [--max-balls 128] [--json]
