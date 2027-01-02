@@ -47,6 +47,8 @@ build yourself.
 
 ### Examples
 
+- The Windows and Linux downloads come with all example scenes: File > Open example lists them. Before, they were only on
+  GitHub, and the menu was missing.
 - Eclipse, a sword with a crescent moon and glowing stones, made entirely in Isoform (`examples/sword_eclipse.isoform`).
 
 ### Fixed
