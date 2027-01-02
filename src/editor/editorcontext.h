@@ -12,6 +12,7 @@
 #include <string>
 
 #include "core/nodelibrary.h"
+#include "core/userparts.h"
 #include "editor/commands.h"
 #include "editor/document.h"
 #include "editor/editorextensions.h"
@@ -70,6 +71,21 @@ struct PartChoice
    bool opened = false;
 };
 
+/// \brief what the user wants to do with a part of their own; UserPartDialog asks and does it.
+struct PartRequest
+{
+   enum class Action
+   {
+      Save,  //!< the selection as a new part
+      Rename,
+      Replace,  //!< by the selection
+      Delete,
+   };
+   Action action = Action::Save;
+   std::string part_id;  //!< empty for Save
+   bool opened = false;
+};
+
 /// \brief the open card with the main values of an object that was just added, see valuecard.
 struct ValueCard
 {
@@ -105,6 +121,9 @@ struct EditorContext
    BooleanMode chosen_mode = BooleanMode::Union;  //!< what new shapes do, as chosen in the Create panel; Alt and Ctrl override it per click
    std::map<std::string, float> create_values;    //!< parameter values the next created part gets, e.g. the size searched for
    std::optional<PartChoice> part_choice;
+   UserParts* user_parts = nullptr;          //!< the user's own parts; nullptr in the browser, which could not keep them
+   std::optional<PartRequest> part_request;  //!< opens the dialog of the user's own parts
+   bool show_own_parts = false;              //!< asks the Parts panel to come to the front and show them
    std::optional<ValueCard> value_card;
    bool show_retopology = false;
    bool show_creator = false;

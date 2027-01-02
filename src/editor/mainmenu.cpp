@@ -329,6 +329,10 @@ std::optional<std::filesystem::path> MainMenu::draw(EditorContext& context, bool
       commandMenuItem(context, Command::Group, false, has_selection);
       commandMenuItem(context, Command::Ungroup, false, has_selection);
       commandMenuItem(context, Command::Duplicate, false, has_selection);
+      if (context.user_parts != nullptr)
+      {
+         commandMenuItem(context, Command::SaveAsPart, false, has_selection);
+      }
       commandMenuItem(context, Command::Delete, false, has_selection);
       ImGui::Separator();
       commandMenuItem(context, Command::SelectAll, false, !document.scene().root().children.empty());

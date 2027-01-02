@@ -732,8 +732,12 @@ void ViewportPanel::handleMouse(EditorContext& context, const glm::vec2& origin,
 
    if (ImGui::BeginPopup("##viewport_menu"))
    {
-      for (const Command command : {Command::Group, Command::Ungroup, Command::Duplicate, Command::Delete})
+      for (const Command command : {Command::Group, Command::Ungroup, Command::Duplicate, Command::SaveAsPart, Command::Delete})
       {
+         if ((command == Command::SaveAsPart) && (context.user_parts == nullptr))
+         {
+            continue;
+         }
          const CommandInfo& info = commandInfo(command);
          if (ImGui::MenuItem(info.label, info.shortcut, false, !context.document.selection().empty()))
          {
@@ -951,7 +955,11 @@ void ViewportPanel::acceptDrop(EditorContext& context)
          const float t = (std::abs(direction.z) > 0.0f) ? (-origin.z / direction.z) : -1.0f;
          point = (t > 0.0f) ? (origin + direction * t) : focusPoint();
       }
-      if ((type != nullptr) && partplacing::needsObject(*type))
+      if (const auto* part = context.user_parts ? context.user_parts->find(static_cast<const char*>(payload->Data)) : nullptr)
+      {
+         partplacing::placeOwn(context, *part, *point);
+      }
+      else if ((type != nullptr) && partplacing::needsObject(*type))
       {
          partplacing::drop(context, *type, object_id, *point);
       }

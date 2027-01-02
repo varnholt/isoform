@@ -516,9 +516,10 @@ void OutlinerPanel::contextMenu(EditorContext& context, const SceneObject& objec
    {
       startRename(object);
    }
-   for (const Command command : {Command::Group, Command::Ungroup, Command::Duplicate, Command::Delete})
+   for (const Command command : {Command::Group, Command::Ungroup, Command::Duplicate, Command::SaveAsPart, Command::Delete})
    {
-      if ((command == Command::Ungroup) && (object.kind != SceneObject::Kind::Group))
+      if (((command == Command::Ungroup) && (object.kind != SceneObject::Kind::Group)) ||
+          ((command == Command::SaveAsPart) && ((context.user_parts == nullptr) || !hasVisibleGeometry(object))))
       {
          continue;
       }

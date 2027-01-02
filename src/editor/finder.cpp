@@ -60,12 +60,13 @@ std::vector<Finder::Entry> Finder::collect(const EditorContext& context)
    std::vector<Entry> entries;
    for (const CommandInfo& info : allCommands())
    {
-      if (info.command == Command::ShowFinder)
+      if ((info.command == Command::ShowFinder) || ((info.command == Command::SaveAsPart) && (context.user_parts == nullptr)))
       {
          continue;
       }
+      const bool enabled = (info.command != Command::SaveAsPart) || !context.document.selection().empty();
       const auto run = [command = info.command](EditorContext& target) { target.commands.post(command); };
-      entries.push_back({info.label, info.icon, std::string(info.menu) + " menu", info.keywords, info.shortcut, true, run});
+      entries.push_back({info.label, info.icon, std::string(info.menu) + " menu", info.keywords, info.shortcut, enabled, run});
    }
    if (context.extensions != nullptr)
    {

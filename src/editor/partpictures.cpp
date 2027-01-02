@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "core/embeddedfiles.h"
+#include "core/filepaths.h"
 #include "core/nodefile.h"
 #include "core/tilesubject.h"
 #include "gpu/image.h"
@@ -72,11 +73,11 @@ void writePicture(const std::filesystem::path& path, const iconpicture::Picture&
 void removeOlder(const std::filesystem::path& kept, const std::string& id)
 {
    std::error_code error;
-   const auto name = kept.filename().string();
+   const auto name = pathToUtf8(kept.filename());
    std::vector<std::filesystem::path> older;
    for (std::filesystem::directory_iterator it(kept.parent_path(), error), end; !error && (it != end); it.increment(error))
    {
-      const auto other = it->path().filename().string();
+      const auto other = pathToUtf8(it->path().filename());
       if ((other != name) && (other.size() == name.size()) && other.starts_with(id + "_") && other.ends_with(".tile"))
       {
          older.push_back(it->path());
@@ -106,6 +107,10 @@ void PartPictures::forgetChanged(const NodeLibrary& library)
       _codes,
       [&](const auto& looked_for)
       {
+         if (userparts::isPartId(looked_for.first))
+         {
+            return true;  // it may use the shape that changed; an unchanged picture is found again on disk
+         }
          const auto* type = library.find(looked_for.first);
          if ((type == nullptr) || !nodefile::isUserNode(*type))
          {
@@ -118,7 +123,7 @@ void PartPictures::forgetChanged(const NodeLibrary& library)
    );
 }
 
-void PartPictures::prepare(const NodeLibrary& library, LogWindow& log, const std::vector<const NodeType*>& shown)
+void PartPictures::prepare(const NodeLibrary& library, LogWindow& log, const std::vector<const NodeType*>& shown, const UserParts* parts)
 {
    forgetChanged(library);
    if (!_drawing.empty())
@@ -128,7 +133,10 @@ void PartPictures::prepare(const NodeLibrary& library, LogWindow& log, const std
    }
    for (const NodeType* type : shown)
    {
-      if (!nodefile::isUserNode(*type) || _codes.contains(type->id))
+      const auto* part = (parts != nullptr) ? parts->find(type->id) : nullptr;
+      const auto looked_for = _codes.find(type->id);
+      const bool known = (looked_for != _codes.end()) && ((part == nullptr) || (looked_for->second == std::to_string(part->revision)));
+      if (known || ((part == nullptr) && !nodefile::isUserNode(*type)))
       {
          continue;
       }
@@ -143,12 +151,13 @@ void PartPictures::prepare(const NodeLibrary& library, LogWindow& log, const std
             log.add(LogWindow::Level::Error, "Pictures of your shapes: " + error);
          }
       }
-      auto subject = tilesubject::forNode(*type, library);
-      _drawing_file = _folder.empty() ? _folder : (_folder / (type->id + "_" + subject.key + ".tile"));
+      auto subject = (part != nullptr) ? tilesubject::forPart(type->id, part->object, library) : tilesubject::forNode(*type, library);
+      _drawing_code = (part != nullptr) ? std::to_string(part->revision) : nodefile::write(*type);
+      _drawing_file = _folder.empty() ? _folder : (_folder / pathFromUtf8(type->id + "_" + subject.key + ".tile"));
       if (auto kept = _drawing_file.empty() ? iconpicture::Picture() : readPicture(_drawing_file); kept.size > 0)
       {
          _tiles[type->id].set(std::move(kept));
-         _codes[type->id] = nodefile::write(*type);
+         _codes[type->id] = _drawing_code;
          continue;
       }
       if (_held)
@@ -156,6 +165,7 @@ void PartPictures::prepare(const NodeLibrary& library, LogWindow& log, const std
          return;
       }
       _drawing = type->id;
+      _drawing_name = type->name;
       _preview.start(std::move(subject), library);
       return;
    }
@@ -169,24 +179,23 @@ void PartPictures::finish(const NodeLibrary& library, LogWindow& log)
    {
       return;
    }
-   const auto& type = *library.find(_drawing);
    if (*done)
    {
       auto picture = iconpicture::cropped(_preview.picture());
       if (!_drawing_file.empty())
       {
          writePicture(_drawing_file, picture);
-         removeOlder(_drawing_file, type.id);
+         removeOlder(_drawing_file, _drawing);
       }
-      _tiles[type.id].set(std::move(picture));
+      _tiles[_drawing].set(std::move(picture));
    }
    else
    {
       log.add(
-         LogWindow::Level::Error, "Picture of " + type.name + ": " + (_preview.error().empty() ? "nothing to show" : _preview.error())
+         LogWindow::Level::Error, "Picture of " + _drawing_name + ": " + (_preview.error().empty() ? "nothing to show" : _preview.error())
       );
    }
-   _codes[type.id] = nodefile::write(type);
+   _codes[_drawing] = _drawing_code;
    _drawing.clear();
 }
 

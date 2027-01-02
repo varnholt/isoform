@@ -16,6 +16,7 @@ enum class Command
    Group,
    Ungroup,
    Duplicate,
+   SaveAsPart,
    Delete,
    SelectAll,
    InvertSelection,

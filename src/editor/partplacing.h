@@ -22,6 +22,9 @@ void click(EditorContext& context, const NodeType& part, const std::map<std::str
 /// \brief puts a pattern or cutter on the object it was dropped on; beside all objects, on a sample at that point.
 void drop(EditorContext& context, const NodeType& part, int object_id, const glm::vec3& world_position);
 
+/// \brief puts a copy of one of the user's own parts into the scene and selects it.
+void placeOwn(EditorContext& context, const UserPart& part, const glm::vec3& position);
+
 /// \brief draws the open question, if any; call once per frame.
 void drawChoice(EditorContext& context);
 }  // namespace partplacing

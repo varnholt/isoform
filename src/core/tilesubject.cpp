@@ -137,6 +137,16 @@ void addObject(Hash& hash, const SceneObject& object, const NodeLibrary& library
    {
       return;
    }
+   if (object.volume != nullptr)
+   {
+      hash.add(object.volume->origin);
+      hash.add(object.volume->cell_size);
+      hash.add(glm::vec3(object.volume->size));
+      for (const auto& brick : object.volume->bricks)
+      {
+         hash.add(std::string_view(reinterpret_cast<const char*>(brick->data()), sizeof(*brick)));
+      }
+   }
    hash.add(object.name);  // in an icon scene it tells the part
    hash.add(object.transform.position);
    hash.add(object.transform.rotation_degrees);
@@ -193,6 +203,22 @@ void forEachId(const SceneObject& object, const std::function<void(int)>& use)
    {
       forEachId(child, use);
    }
+}
+
+void forgetNames(SceneObject& object)
+{
+   object.name.clear();
+   for (auto& child : object.children)
+   {
+      forgetNames(child);
+   }
+}
+
+int highestId(const SceneObject& object)
+{
+   int highest = 0;
+   forEachId(object, [&](int id) { highest = std::max(highest, id); });
+   return highest;
 }
 
 std::expected<TileSubject, std::string>
@@ -255,6 +281,22 @@ TileSubject tilesubject::forNode(const NodeType& type, const NodeLibrary& librar
    object.name = type.id;
    subject.object_id = scene.insert(std::move(object), scene.root().id, 0);
    subject.key = keyOf(subject, &type, library);
+   return subject;
+}
+
+TileSubject tilesubject::forPart(const std::string& id, SceneObject object, const NodeLibrary& library)
+{
+   TileSubject subject;
+   subject.id = id;
+   subject.upright = true;
+   forgetNames(object);
+   // the group is what the picture turns to the viewer; the part keeps its own rotation and size
+   auto group = subject.scene.makeGroup("Part", *library.find("union"));
+   subject.scene.setNextId(1 + highestId(object));
+   group.id = subject.scene.nextId();
+   group.children.push_back(std::move(object));
+   subject.object_id = subject.scene.insert(std::move(group), subject.scene.root().id, 0);
+   subject.key = keyOf(subject, nullptr, library);
    return subject;
 }
 

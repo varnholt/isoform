@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Save as part: right-click an object or group and keep it as a part of your own. It shows in the Parts panel under My Parts,
+  drawn in the chosen icon style; a click or drag puts a copy into any scene, and a right-click on its tile renames, replaces
+  or deletes it. Not in the browser version, which could not keep the parts.
 - Command line and agent tools: `save-part` keeps objects of a scene as a part of your own, with modifiers, materials, paint
   and sculpts. `parts` lists it and `add-part` copies it into other scenes.
 - Every tile of the Create and Parts panels is drawn in the icon style chosen in the View menu, with its colours and dark
