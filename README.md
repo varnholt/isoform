@@ -24,6 +24,26 @@ camera.
 
 <table>
 <tr>
+<td width="33%"><a href="docs/images/showcase_sword_eclipse.jpg"><img src="docs/images/showcase_sword_eclipse.jpg" alt="A sword with a bronze crescent moon as its guard, a glowing sun in the middle and glowing stones down the split blade"></a></td>
+<td width="33%"><a href="docs/images/showcase_sword_thorn.jpg"><img src="docs/images/showcase_sword_thorn.jpg" alt="A worn steel sword whose guard is a knot of twisted, thorny branches, with an ember glowing at the end of the handle"></a></td>
+<td width="33%"><a href="docs/images/showcase_sword_raven.jpg"><img src="docs/images/showcase_sword_raven.jpg" alt="A curved sword held by a bronze raven's foot, with a wing of steel feathers"></a></td>
+</tr>
+</table>
+
+<table>
+<tr>
+<td width="50%"><a href="docs/images/showcase_sword_thorn_close.jpg"><img src="docs/images/showcase_sword_thorn_close.jpg" alt="The thorny branches of the guard from close up, with splinters, fibres and thorns"></a></td>
+<td width="50%"><a href="docs/images/editor_sword_thorn.png"><img src="docs/images/editor_sword_thorn.png" alt="The thorn sword open in the editor, with its parts in the scene list"></a></td>
+</tr>
+</table>
+
+**Three swords**: Eclipse, Thorn and Raven, made entirely in Isoform with the shapes, modifiers and materials it comes
+with. The branches of Thorn are bundles of strands, twisted and bent. Eclipse is an example scene
+(`examples/sword_eclipse.isoform`); the other two hold sculpted parts and are large, so all three are
+[a download of their own](https://github.com/varnholt/isoform/releases/download/v0.8.0/isoform-swords.zip) (about 35 MB).
+
+<table>
+<tr>
 <td width="50%"><a href="examples/autobahn_tunnel.isoform"><img src="docs/images/showcase_autobahn_tunnel.jpg" alt="A sports car in a motorway tunnel, with motion blur and lens flares"></a></td>
 <td width="50%"><a href="examples/autobahn_tunnel_breakdown.isoform"><img src="docs/images/editor_autobahn_tunnel.png" alt="The car and a piece of the tunnel as separate parts, open in the editor"></a></td>
 </tr>
@@ -243,6 +263,11 @@ built-in studio light.
 
 **Sculpt.** Tools > Convert to sculpt turns a part into a sculpt object. The brushes, layers, masks and paint follow
 ZBrush (Standard, Clay Buildup, Inflate, Smooth, Move, Flatten, Pinch, Dam Standard).
+The grooves on this raven's foot, part of one of the swords above, are strokes of the Dam Standard brush.
+
+![A bronze raven's foot with deep grooves across its toes, and black claws](docs/images/sculpt_raven_foot.jpg)
+
+![The foot selected in the editor, with the sculpt brushes in the Properties panel](docs/images/sculpt_raven_foot_editor.png)
 
 **Textured assets.** Export > Textured asset retopologizes a part, unwraps it and bakes colour, normal, occlusion,
 roughness, metallic and curvature maps into a .glb or .obj. See [docs/retopology.md](docs/retopology.md).

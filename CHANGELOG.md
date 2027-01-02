@@ -53,6 +53,11 @@ build yourself.
 - A selected object keeps its own colours: only its outline shows that it is selected. Before, it turned orange, which hid
   the material being edited.
 
+### Examples
+
+- Three swords, made entirely in Isoform: Eclipse, Thorn and Raven. Eclipse is an example scene; the other two are large,
+  so all three are a download of their own beside the release.
+
 ### Fixed
 
 - Twisted and bent objects are drawn wherever they stand. Before, one that stood about a metre from the middle of the
