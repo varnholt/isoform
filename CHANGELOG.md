@@ -1,24 +1,21 @@
 # Changelog
 
-## Unreleased
+## 0.8.0
 
-- Save as part: right-click an object or group and keep it as a part of your own. It shows in the Parts panel under My Parts,
-  drawn in the chosen icon style; a click or drag puts a copy into any scene, and a right-click on its tile renames, replaces
-  or deletes it. Not in the browser version, which could not keep the parts.
-- Fine relief stays visible when the camera stands far away and zooms in, in the view and in high quality pictures. Before,
-  it was smoothed over, such as the fibres of wood seen from three metres.
-- Twisted and bent objects are drawn wherever they stand. Before, one that stood about a metre from the middle of the scene,
-  or a long one that stood nearer, could stay invisible.
+Ropes and chains you draw where you need them, screws and parts with sizes of your own, and a place to keep the parts you
+build yourself.
+
+### Parts
+
+- Save as part: right-click an object or group and keep it as a part of your own. It shows in the Parts panel under My
+  Parts, drawn in the chosen icon style; a click or drag puts a copy into any scene, and a right-click on its tile renames,
+  replaces or deletes it. Not in the browser version, which could not keep the parts.
 - Ropes and chains are drawn from start to end: click Rope or Chain in the Parts panel, press where it starts and drag to
   where it ends, on a model or on the floor. The rope gets the length for it, the chain the number of links. A plain click
-  places one of the usual length. `isoform_cli add-part` and the `add_part` agent tool take the two points as well.
-- Command line and agent tools: `save-part` keeps objects of a scene as a part of your own, with modifiers, materials, paint
-  and sculpts. `parts` lists it and `add-part` copies it into other scenes.
-- Every tile of the Create and Parts panels is drawn in the icon style chosen in the View menu, with its colours and dark
-  outline: shapes, 2D profiles, lights, parts, holes, patterns and your own shapes. Before, shaded pictures replaced the
-  icons one after the other. The Creator shows the shape you work on in the same style.
-- The pictures of everything that comes with Isoform are built in, so nothing is drawn at the first start. Your own shapes
-  are drawn once and kept until you change them.
+  places one of the usual length.
+- New ropes and chains are straight; Hang bends them. Saved scenes keep theirs.
+- A new part or shape shows its main values on a small card beside it, such as the length and diameter of a rope or the
+  size and length of a screw, so nothing has to be scaled to size. The rest is under Properties as before.
 - Screws, nuts, washers, rivets, threaded inserts and standoffs can have sizes of their own, such as the width and height
   of a screw's head or the hole of a washer. The field shows "standard" until you set a size, and 0 goes back to it. The
   exported mesh follows.
@@ -26,31 +23,49 @@
   body), push buttons and indicator lamps (bezel, cap or lens, body), T-slot profiles (slot, lip, bore), cooling fans
   (width, screw holes, hub), the solder legs of USB-C ports, rocker switches (bezel, body), cable glands (wrench width,
   thread), round connectors (shell, contacts, solder pins) and the ridges of knurled knobs.
+- Clearance, slotted, counterbore and countersunk holes can have a width of their own, and the last two a pocket or head
+  size to match a screw whose head you changed.
+- A click on a pattern, hole, recess or seam always shows something, and never changes an object without asking. With an
+  object selected you choose between it and a new sample; with nothing selected you get a sample, beside the model when
+  there is one. Before, a pattern went onto whatever was still selected, such as the rope just added.
+- Patterns are no longer put on ropes, chains and springs from the Parts panel: they only cut them up. The panel says so
+  and offers a sample.
+- A hole that is clicked starts on top of the selected object, and one that is dropped cuts the object under the mouse.
+  Before, it went to the middle of the view, or missed the object when another one was selected.
+
+### Editor
+
+- Every tile of the Create and Parts panels is drawn in the icon style chosen in the View menu, with its colours and dark
+  outline: shapes, 2D profiles, lights, parts, holes, patterns and your own shapes. Before, shaded pictures replaced the
+  icons one after the other. The Creator shows the shape you work on in the same style.
+- The pictures of everything that comes with Isoform are built in, so nothing is drawn at the first start. Your own shapes
+  are drawn once and kept until you change them.
+- The shapes and materials on the left are smaller, so more of them fit, and a Size slider above them sets how large they
+  are. Ctrl+mouse wheel over them does the same. The size is remembered.
+- A selected object keeps its own colours: only its outline shows that it is selected. Before, it turned orange, which hid
+  the material being edited.
+
+### Fixed
+
+- Twisted and bent objects are drawn wherever they stand. Before, one that stood about a metre from the middle of the
+  scene, or a long one that stood nearer, could stay invisible.
+- Fine relief stays visible when the camera stands far away and zooms in, in the view and in high quality pictures. Before,
+  it was smoothed over, such as the fibres of wood seen from three metres.
 - Countersunk screws sit flush in a countersunk hole of their size. The cone of the hole was a little too narrow for the
   head, by 0.07 mm for M2 up to 0.28 mm for M12. Holes in saved scenes get the wider cone too; at the surface they are as
   wide as before.
-- Clearance, slotted, counterbore and countersunk holes can have a width of their own, and the last two a pocket or head
-  size to match a screw whose head you changed.
-- Nodes: `zero=standard` in a `@param` line makes the field show that word instead of 0.
-- A new part or shape shows its main values on a small card beside it, such as the length and diameter of a rope or the
-  size and length of a screw, so nothing has to be scaled to size. The rest is under Properties as before.
-- Parts: a click on a pattern, hole, recess or seam always shows something, and never changes an object without asking.
-  With an object selected you choose between it and a new sample; with nothing selected you get a sample, beside the model
-  when there is one. Before, a pattern went onto whatever was still selected, such as the rope just added.
-- Patterns are no longer put on ropes, chains and springs from the Parts panel: they only cut them up. The panel says so and
-  offers a sample.
-- A hole that is clicked starts on top of the selected object, and one that is dropped cuts the object under the mouse.
-  Before, it went to the middle of the view, or missed the object when another one was selected.
-- New ropes and chains are straight; Hang bends them. Saved scenes keep theirs.
 - The fibres of a rope meet where two strands touch.
-- The shapes and materials on the left are smaller, so more of them fit, and a Size slider above them sets how large
-  they are. Ctrl+mouse wheel over them does the same. The size is remembered.
-- A selected object keeps its own colours: only its outline shows that it is selected. Before, it turned orange, which
-  hid the material being edited.
+
+### Command line and agents
+
+- `save-part` keeps objects of a scene as a part of your own, with modifiers, materials, paint and sculpts. `parts` lists
+  it and `add-part` copies it into other scenes.
+- `isoform_cli add-part` and the `add_part` agent tool take the two ends of a rope or chain.
 - `isoform_cli retopology` and `export-asset` refuse options that do not fit together, such as `--weld` with `--merged`,
   and say why. Before, they were ignored without a word.
 - The `retopologize_part` agent tool sizes objects by `tolerance` when only that is given. Before, the default budget
   always won.
+- Nodes: `zero=standard` in a `@param` line makes the field show that word instead of 0.
 
 ## 0.7.0
 
