@@ -1,5 +1,7 @@
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
+#include <filesystem>
 #include <string>
 
 #include "check.h"
@@ -15,6 +17,41 @@ int& failedCheckCount()
    static int count = 0;
    return count;
 }
+
+namespace
+{
+/// \brief gives this run a temp folder of its own, so runs at the same time do not remove each other's files.
+class OwnTempFolder
+{
+public:
+   OwnTempFolder()
+   {
+      const auto base = std::filesystem::temp_directory_path();
+      auto number = std::chrono::system_clock::now().time_since_epoch().count();
+      do
+      {
+         _folder = base / ("isoform_tests_" + std::to_string(number++));
+      } while (!std::filesystem::create_directory(_folder));  // false when another run has it
+#ifdef _WIN32
+      _wputenv_s(L"TMP", _folder.c_str());
+#else
+      setenv("TMPDIR", _folder.c_str(), 1);
+#endif
+   }
+
+   ~OwnTempFolder()
+   {
+      std::error_code error;
+      std::filesystem::remove_all(_folder, error);
+   }
+
+   OwnTempFolder(const OwnTempFolder&) = delete;
+   OwnTempFolder& operator=(const OwnTempFolder&) = delete;
+
+private:
+   std::filesystem::path _folder;
+};
+}  // namespace
 
 /// \brief runs all tests; with an argument only those whose name contains it, or every nth of them: 2/4 runs the second,
 /// sixth, tenth, ... so four processes can share the work.
@@ -32,6 +69,7 @@ int main(int argc, char** argv)
       }
       wanted.clear();
    }
+   const OwnTempFolder own_temp_folder;
    size_t number = 0;
    size_t ran = 0;
    using Clock = std::chrono::steady_clock;
