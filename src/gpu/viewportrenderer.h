@@ -80,6 +80,13 @@ struct PartComputations
    double ticks = 0.0;
 };
 
+/// \brief what a pixel shows of the model.
+struct SeenSurface
+{
+   int object_id = -1;      //!< -1 for the background
+   glm::vec3 normal{0.0f};  //!< as the camera sees it: x to the right, y up, z towards the camera
+};
+
 /// \brief how long the GPU took to draw a whole image (a first sample, not a smoothing one).
 struct SceneTiming
 {
@@ -192,6 +199,9 @@ public:
 
    /// \brief returns the GL texture holding the last frame, for ImGui::Image (origin bottom left).
    unsigned int colorTexture() const;
+
+   /// \brief returns what every pixel of the last frame shows, rows from the top down. Waits for the GPU.
+   std::vector<SeenSurface> seenSurfaces() const;
 
    /// \brief returns the object id under a pixel of the last frame (origin top left, in viewport pixels), or -1.
    int pickObject(int x, int y) const;

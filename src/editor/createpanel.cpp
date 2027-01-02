@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/tilesubject.h"
 #include "editor/editoricons.h"
 #include "editor/guidemarks.h"
 #include "editor/modelingtools.h"
@@ -21,7 +22,7 @@
 namespace
 {
 constexpr float tile_height_share = 0.95f;
-constexpr float largest_icon_share = 0.7f;
+constexpr float picture_share = 0.86f;
 constexpr float hover_outline_alpha = 0.6f;
 
 std::string tooltipFor(const NodeType& type, bool drag_placement)
@@ -58,8 +59,7 @@ std::string tooltipFor(const NodeType& type, bool drag_placement)
    return text;
 }
 
-/// \param picture shown in place of the icon, 0 for none
-bool tileButton(const char* id, const char* icon, const std::string& name, float width, const ImVec4& icon_color, unsigned int picture = 0)
+bool tileButton(EditorContext& context, const char* id, const std::string& picture, const std::string& name, float width)
 {
    const ImVec2 min = ImGui::GetCursorScreenPos();
    const ImVec2 size{width, width * tile_height_share};
@@ -71,34 +71,13 @@ bool tileButton(const char* id, const char* icon, const std::string& name, float
    const ImVec2 max{min.x + size.x, min.y + size.y};
    draw->AddRectFilled(min, max, theme::color(fill), theme::px(widgets::tile_rounding));
 
-   ImFont* font = theme::largeIconFont();
-   const float icon_font_size = std::min(font->FontSize, largest_icon_share * width);
-   const ImVec2 icon_size = font->CalcTextSizeA(icon_font_size, FLT_MAX, 0.0f, icon);
    const float text_height = ImGui::GetTextLineHeight();
    const float gap = ImGui::GetStyle().ItemInnerSpacing.y;
    const bool show_name = widgets::tileShowsName(width);
    const float text_top = show_name ? max.y - text_height - gap : max.y;
-   if (picture != 0)
-   {
-      // the square picture in the middle, its background going on to both sides
-      const float height = text_top - (show_name ? gap : 0.0f) - min.y;
-      const float beside = 0.5f * (size.x / height - 1.0f);
-      draw->AddImageRounded(
-         static_cast<ImTextureID>(picture),
-         min,
-         {max.x, min.y + height},
-         {-beside, 1},
-         {1.0f + beside, 0},
-         IM_COL32_WHITE,
-         theme::px(widgets::tile_rounding),
-         show_name ? ImDrawFlags_RoundCornersTop : ImDrawFlags_RoundCornersAll
-      );
-   }
-   else
-   {
-      const float top = min.y + (text_top - min.y - icon_size.y) * 0.5f;
-      draw->AddText(font, icon_font_size, {min.x + (size.x - icon_size.x) * 0.5f, top}, theme::color(icon_color), icon);
-   }
+   const float height = text_top - min.y;
+   const float side = picture_share * std::min(width, height);
+   context.pictures->draw(draw, picture, {min.x + 0.5f * (width - side), min.y + 0.5f * (height - side)}, side);
 
    if (hovered)
    {
@@ -159,13 +138,6 @@ BooleanMode CreatePanel::drawModeToggle(EditorContext& context)
       return BooleanMode::Intersect;
    }
    return context.chosen_mode;
-}
-
-bool CreatePanel::primitiveButton(const NodeType& type, float width, bool armed, unsigned int picture)
-{
-   return tileButton(
-      type.id.c_str(), editoricons::primitive(type.id), type.name, width, armed ? theme::colors().accent : theme::colors().text_dim, picture
-   );
 }
 
 void CreatePanel::drawPlacementToggle()
@@ -243,7 +215,7 @@ void CreatePanel::draw(EditorContext& context)
                ImGui::SameLine();
             }
             const std::string id = "##" + assembly->id;
-            if (tileButton(id.c_str(), editoricons::primitive(assembly->id), assembly->name, width, theme::colors().text_dim))
+            if (tileButton(context, id.c_str(), assembly->id, assembly->name, width))
             {
                scenecommands::createAssembly(context.document, context.library, *assembly, context.focus_point());
             }
@@ -255,8 +227,7 @@ void CreatePanel::draw(EditorContext& context)
       {
          ImGui::SameLine();
       }
-      const bool armed = (context.active_tool == modelingtools::create_tool_id) && (context.create_type_id == type->id);
-      if (primitiveButton(*type, width, armed, context.pictures->texture(type->id)))
+      if (tileButton(context, type->id.c_str(), type->id, type->name, width))
       {
          if (_drag_placement)
          {
@@ -302,13 +273,13 @@ void CreatePanel::draw(EditorContext& context)
 void CreatePanel::drawStructure(EditorContext& context, float width)
 {
    widgets::sectionHeading("Structure");
-   if (tileButton("##group", editoricons::group, "Group", width, theme::colors().text_dim))
+   if (tileButton(context, "##group", tilesubject::group, "Group", width))
    {
       scenecommands::createGroup(context.document, context.library);
    }
    widgets::tooltip("Empty group\n\nChildren of a group are combined first; the group then adds, subtracts or intersects as one object.");
    ImGui::SameLine();
-   if (tileButton("##shadowbox", ICON_FA_CUBES_STACKED, "ShadowBox", width, theme::colors().text_dim))
+   if (tileButton(context, "##shadowbox", tilesubject::shadow_box, "ShadowBox", width))
    {
       scenecommands::createShadowBox(context.document, context.library, context.focus_point());
    }
@@ -328,25 +299,25 @@ void CreatePanel::drawLights(EditorContext& context, float width, int columns)
    {
       LightType type;
       const char* id;
-      const char* icon;
+      const char* picture;
       const char* name;
       const char* tip;
    };
    const LightChoice choices[] = {
       {LightType::Directional,
        "##sun",
-       ICON_FA_SUN,
+       tilesubject::sun,
        "Sun",
        "Sun: parallel light from far away.\n\nIt shines along its own -Z axis: rotate it (E) to change the sun angle.\n"
        "Default: above the view, shining straight down."},
       {LightType::Point,
        "##omni",
-       ICON_FA_LIGHTBULB,
+       tilesubject::omni,
        "Omni",
        "Omni: a lamp that shines in all directions.\n\nIt fades out at its range. Move it (W) to place it; no rotation needed."},
       {LightType::Spot,
        "##spot",
-       ICON_FA_BULLSEYE,
+       tilesubject::spot,
        "Spot",
        "Spot: a cone of light, like a stage spot.\n\nIt shines along its own -Z axis. Rotate it (E) to aim it; set the cone in the "
        "Properties "
@@ -361,7 +332,7 @@ void CreatePanel::drawLights(EditorContext& context, float width, int columns)
       {
          ImGui::SameLine();
       }
-      if (tileButton(choice.id, choice.icon, choice.name, width, theme::colors().warning))
+      if (tileButton(context, choice.id, choice.picture, choice.name, width))
       {
          scenecommands::createLight(context.document, choice.type, subject);
       }
@@ -375,7 +346,7 @@ void CreatePanel::drawLights(EditorContext& context, float width, int columns)
    {
       ImGui::SameLine();
    }
-   if (tileButton("##sky", ICON_FA_CLOUD_SUN, "Sky", width, theme::colors().warning))
+   if (tileButton(context, "##sky", tilesubject::sky, "Sky", width))
    {
       context.commands.post(Command::AddSky);
    }

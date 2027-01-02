@@ -9,7 +9,9 @@ layout(early_fragment_tests) in;
 #endif
 
 layout(location = 0) out vec4 out_color;
-layout(location = 1) out vec4 out_pick;  // x: object id (-1 for none), y: distance along the ray in millimetres (-1 for none)
+// x: object id (-1 for none), y: distance along the ray in millimetres (-1 for none), z: 1 for glass,
+// w: where the surface faces as the camera sees it (see packedDirection)
+layout(location = 1) out vec4 out_pick;
 
 uniform mat4 u_inverse_view_projection;
 uniform vec2 u_resolution;
@@ -380,6 +382,16 @@ vec3 matcapSeeThrough(vec3 ro, vec3 rd, float t, float t_max, vec3 n, Surface s,
    return color;
 }
 
+// a unit vector as one whole number that a float holds exactly: folded to an octahedron, 12 bits for each of x and y
+// (ViewportRenderer::seenSurfaces unfolds it)
+float packedDirection(vec3 d)
+{
+   vec3 o = d / max(abs(d.x) + abs(d.y) + abs(d.z), 1e-9);
+   vec2 folded = (o.z >= 0.0) ? o.xy : (1.0 - abs(o.yx)) * vec2((o.x >= 0.0) ? 1.0 : -1.0, (o.y >= 0.0) ? 1.0 : -1.0);
+   vec2 steps = floor(clamp(folded * 0.5 + 0.5, 0.0, 1.0) * 4095.0 + 0.5);
+   return steps.x * 4096.0 + steps.y;
+}
+
 // returns true when every component is a number; tests the exponent bits, which fast-math compilers cannot assume away
 bool isFinite(vec3 v)
 {
@@ -605,6 +617,7 @@ void main()
    vec3 color;
    float object_id = NO_HIT;
    float see_through = 0.0;  // 1 when the first hit is glass (see RefinementMask)
+   float facing = 0.0;
    vec3 grid_weight = vec3(1.0);
    if (t > 0.0)
    {
@@ -620,6 +633,7 @@ void main()
 #endif
       object_id = surface.object_id;
       see_through = (surface.transmission > 0.0) ? 1.0 : 0.0;
+      facing = packedDirection(u_view_rotation * n);
 #ifdef SURFACE_CHECK
       color = surfaceCheckColor(p, n, rd, pixelFootprint(fragment + u_jitter, t), surface);
       if (t_ground >= t)
@@ -698,7 +712,7 @@ void main()
    }
 
    out_color = vec4(color, 1.0);
-   out_pick = vec4(object_id, t, see_through, 0.0);
+   out_pick = vec4(object_id, t, see_through, facing);
 #ifdef COST_VIEW
    uint calls = (u_cost_stage < 0) ? (cost_calls[0] + cost_calls[1] + cost_calls[2] + cost_calls[3]) : cost_calls[u_cost_stage];
    uint parts = (u_cost_stage < 0) ? (cost_parts[0] + cost_parts[1] + cost_parts[2] + cost_parts[3]) : cost_parts[u_cost_stage];

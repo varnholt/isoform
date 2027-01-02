@@ -15,6 +15,7 @@
 #include "core/shadergenerator.h"
 #include "core/shadertoyexport.h"
 #include "core/surfacemap.h"
+#include "core/tilesubject.h"
 #include "gpu/gl.h"
 #include "gpu/materialpreview.h"
 #include "gpu/partpreview.h"
@@ -201,12 +202,10 @@ bool checkMaterialPreview(const CheckContext& context)
 }
 bool checkPartPictures(const CheckContext& context)
 {
-   constexpr int size = PartPreview::pixels;
-   constexpr int min_difference = 10;
-   constexpr int min_extent = size * 7 / 10;
+   constexpr int min_extent = PartPreview::pixels * 7 / 10;
    PartPreview preview;
    std::string error;
-   if (!preview.initialize({}, error))
+   if (!preview.initialize(error))
    {
       std::printf("  initialize failed:\n%s\n", error.c_str());
       return false;
@@ -216,44 +215,30 @@ bool checkPartPictures(const CheckContext& context)
    {
       const auto& part = *match.part;
       const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
-      auto ready = preview.poll(context.library, part);
-      while (!ready && (std::chrono::steady_clock::now() < deadline))
+      preview.start(tilesubject::forNode(part, context.library), context.library);
+      auto done = preview.poll(context.library);
+      while (!done && (std::chrono::steady_clock::now() < deadline))
       {
          std::this_thread::sleep_for(std::chrono::milliseconds(2));
-         ready = preview.poll(context.library, part);
+         done = preview.poll(context.library);
       }
-      if (ready.value_or(0) == 0)
+      if (!done.value_or(false))
       {
          std::printf("  %s did not render\n", part.id.c_str());
          ok = false;
          continue;
       }
-      const auto pixels = readTextureRgba(*ready, size, size);
-      writeBmp(context.folder / ("gpu_check_part_" + part.id + ".bmp"), size, size, pixels, rgba_channels);
-      // the part is what differs from the background at the start of its row
-      glm::ivec2 low(size);
-      glm::ivec2 high(-1);
-      for (int y = 0; y < size; ++y)
+      const auto& picture = preview.picture();
+      const int extent = iconpicture::cropped(picture).size;
+      const auto shows = [&](int x, int y)
+      { return picture.hits[static_cast<std::size_t>(y) * picture.size + x].part != iconpicture::Part::None; };
+      bool inside = true;
+      for (int i = 0; i < picture.size; ++i)
       {
-         const auto* row = &pixels[static_cast<std::size_t>(y * size * rgba_channels)];
-         for (int x = 0; x < size; ++x)
-         {
-            int difference = 0;
-            for (int channel = 0; channel < 3; ++channel)
-            {
-               difference = std::max(difference, std::abs(row[x * rgba_channels + channel] - row[channel]));
-            }
-            if (difference >= min_difference)
-            {
-               low = glm::min(low, glm::ivec2(x, y));
-               high = glm::max(high, glm::ivec2(x, y));
-            }
-         }
+         inside = inside && !shows(i, 0) && !shows(i, picture.size - 1) && !shows(0, i) && !shows(picture.size - 1, i);
       }
-      const auto extent = high - low + 1;
-      const bool inside = (low.x > 0) && (low.y > 0) && (high.x < size - 1) && (high.y < size - 1);
-      const bool framed = inside && (std::max(extent.x, extent.y) >= min_extent);
-      std::printf("  %s: %d x %d of %d pixels%s\n", part.id.c_str(), extent.x, extent.y, size, framed ? "" : ", badly framed");
+      const bool framed = inside && (extent >= min_extent) && (extent < picture.size);
+      std::printf("  %s: %d of %d pixels%s\n", part.id.c_str(), extent, picture.size, framed ? "" : ", badly framed");
       ok = ok && framed;
    }
    return ok;

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Every tile of the Create and Parts panels is drawn in the icon style chosen in the View menu, with its colours and dark
+  outline: shapes, 2D profiles, lights, parts, holes, patterns and your own shapes. Before, shaded pictures replaced the
+  icons one after the other. The Creator shows the shape you work on in the same style.
+- The pictures of everything that comes with Isoform are built in, so nothing is drawn at the first start. Your own shapes
+  are drawn once and kept until you change them.
 - Screws, nuts, washers, rivets, threaded inserts and standoffs can have sizes of their own, such as the width and height
   of a screw's head or the hole of a washer. The field shows "standard" until you set a size, and 0 goes back to it. The
   exported mesh follows.

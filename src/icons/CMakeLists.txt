@@ -17,3 +17,17 @@ add_custom_command(
     COMMENT "Drawing the icons"
     VERBATIM)
 add_custom_target(icons DEPENDS ${ICON_OUTPUT}/icons.stamp)
+
+# The pictures on the tiles of the Create and Parts panels, in resources/tiles: one per shape that
+# comes with Isoform, without colours. The target "tiles" draws those that are out of date. It needs
+# a graphics card, so the results are kept in the repository; the core tests tell when one is old.
+if(NOT EMSCRIPTEN)
+    add_executable(make_tiles maketiles.cpp)
+    target_include_directories(make_tiles PRIVATE ${glfw_SOURCE_DIR}/deps)
+    target_link_libraries(make_tiles PRIVATE gpu fast_gpu)
+    add_custom_target(
+        tiles
+        COMMAND make_tiles ${PROJECT_SOURCE_DIR}
+        COMMENT "Drawing the tiles that are out of date"
+        VERBATIM)
+endif()

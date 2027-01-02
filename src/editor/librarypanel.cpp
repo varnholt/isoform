@@ -18,6 +18,7 @@ namespace
 {
 constexpr const char* favourites_list = "Favourites";
 constexpr const char* recent_list = "Recent";
+constexpr float picture_share = 0.84f;
 constexpr float hover_outline_alpha = 0.6f;
 
 std::string tooltipFor(const partsearch::Match& match)
@@ -120,17 +121,9 @@ void LibraryPanel::drawTile(EditorContext& context, const partsearch::Match& mat
    ImDrawList* draw = ImGui::GetWindowDrawList();
    const float rounding = theme::px(widgets::tile_rounding);
    draw->AddRectFilled(min, max, theme::color(hovered ? theme::colors().field_hovered : theme::colors().raised_background), rounding);
-   if (const auto texture = context.pictures->texture(part.id); texture != 0)
-   {
-      draw->AddImageRounded(static_cast<ImTextureID>(texture), min, {max.x, min.y + width}, {0, 1}, {1, 0}, IM_COL32_WHITE, rounding);
-   }
-   else
-   {
-      const ImVec2 icon = ImGui::CalcTextSize(ICON_FA_GEARS);
-      draw->AddText(
-         {min.x + (width - icon.x) * 0.5f, min.y + (width - icon.y) * 0.5f}, theme::color(theme::colors().text_dim), ICON_FA_GEARS
-      );
-   }
+   const float side = picture_share * width;
+   const float inset = 0.5f * (width - side);
+   context.pictures->draw(draw, part.id, {min.x + inset, min.y + inset}, side);
    if (hovered)
    {
       draw->AddRect(min, max, theme::color(theme::colors().accent, hover_outline_alpha), rounding);

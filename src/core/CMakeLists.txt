@@ -1,10 +1,18 @@
 # The node library (library/), the renderer shaders (shaders/), the MatCap images
-# (resources/matcaps/) and the assembly scenes are compiled into the program, so it runs without
-# them. Users can add their own nodes from a folder at run time.
-file(GLOB_RECURSE EMBEDDED_TEXT_FILES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/library/*.glsl
-     ${PROJECT_SOURCE_DIR}/shaders/*.glsl ${PROJECT_SOURCE_DIR}/resources/matcaps/*.png)
+# (resources/matcaps/), the pictures on the tiles (resources/tiles/) and the assembly scenes are
+# compiled into the program, so it runs without them. Users can add their own nodes from a folder at
+# run time.
+file(
+    GLOB_RECURSE
+    EMBEDDED_TEXT_FILES
+    CONFIGURE_DEPENDS
+    ${PROJECT_SOURCE_DIR}/library/*.glsl
+    ${PROJECT_SOURCE_DIR}/shaders/*.glsl
+    ${PROJECT_SOURCE_DIR}/resources/matcaps/*.png
+    ${PROJECT_SOURCE_DIR}/resources/tiles/*.png)
 # Scenes that hold the ready-made groups of core/assemblies.cpp.
-list(APPEND EMBEDDED_TEXT_FILES ${PROJECT_SOURCE_DIR}/examples/steam_deck.isoform)
+list(APPEND EMBEDDED_TEXT_FILES ${PROJECT_SOURCE_DIR}/examples/steam_deck.isoform
+     ${PROJECT_SOURCE_DIR}/resources/icons/styles.json)
 set(EMBEDDED_TEXT_SOURCE ${PROJECT_BINARY_DIR}/embedded/embedded_text_files.cpp)
 add_custom_command(
     OUTPUT ${EMBEDDED_TEXT_SOURCE}
@@ -127,6 +135,8 @@ add_library(
     partobject.h
     partsearch.cpp
     partsearch.h
+    tilesubject.cpp
+    tilesubject.h
     textmatch.cpp
     textmatch.h
     extrudemesh.h
@@ -233,6 +243,8 @@ add_library(
     scenecodelists.cpp
     similarcode.cpp
     similarcode.h
+    iconpicture.cpp
+    iconpicture.h
     layertable.cpp
     layertable.h
     scenecodelooks.cpp

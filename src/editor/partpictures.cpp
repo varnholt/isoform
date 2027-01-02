@@ -1,10 +1,92 @@
 #include "editor/partpictures.h"
 
-#include <imgui.h>
+#include <algorithm>
+#include <cstdint>
+#include <fstream>
+#include <iterator>
+#include <utility>
+
+#include "core/embeddedfiles.h"
+#include "core/nodefile.h"
+#include "core/tilesubject.h"
+#include "gpu/image.h"
+#include "gpu/programbinarycache.h"
 
 namespace
 {
-constexpr int pictures_per_frame = 8;  // read from disk; drawing one takes several frames
+constexpr auto refining_per_frame = std::chrono::milliseconds(8);
+
+std::filesystem::path userFolder()
+{
+#if defined(__EMSCRIPTEN__)
+   return {};
+#else
+   const auto shaders = programbinarycache::userFolder();
+   return shaders.empty() ? shaders : (shaders.parent_path() / "tile_pictures");
+#endif
+}
+
+iconpicture::Picture builtIn(const std::string& id)
+{
+   const auto png = embeddedText(tilesubject::picturePath(id));
+   if (png.empty())
+   {
+      return {};
+   }
+   const auto pixels = decodePixels(png);
+   std::vector<std::uint8_t> greys(pixels.rgba.size() / 4);
+   for (std::size_t i = 0; i < greys.size(); ++i)
+   {
+      greys[i] = pixels.rgba[i * 4];
+   }
+   return iconpicture::fromGreys(greys);
+}
+
+iconpicture::Picture readPicture(const std::filesystem::path& path)
+{
+   std::ifstream file(path, std::ios::binary);
+   return iconpicture::fromGreys(std::vector<std::uint8_t>((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>()));
+}
+
+/// \brief writes beside the target first, so a second running Isoform never reads half a picture. A failure only costs
+/// drawing the picture again at the next start.
+void writePicture(const std::filesystem::path& path, const iconpicture::Picture& picture)
+{
+   std::error_code error;
+   std::filesystem::create_directories(path.parent_path(), error);
+   auto partial = path;
+   partial += ".part";
+   {
+      const auto greys = iconpicture::toGreys(picture);
+      std::ofstream file(partial, std::ios::binary);
+      file.write(reinterpret_cast<const char*>(greys.data()), static_cast<std::streamsize>(greys.size()));
+      if (!file)
+      {
+         return;
+      }
+   }
+   std::filesystem::rename(partial, path, error);
+}
+
+/// \brief removes the shape's earlier pictures: files named like the kept one except for the key.
+void removeOlder(const std::filesystem::path& kept, const std::string& id)
+{
+   std::error_code error;
+   const auto name = kept.filename().string();
+   std::vector<std::filesystem::path> older;
+   for (std::filesystem::directory_iterator it(kept.parent_path(), error), end; !error && (it != end); it.increment(error))
+   {
+      const auto other = it->path().filename().string();
+      if ((other != name) && (other.size() == name.size()) && other.starts_with(id + "_") && other.ends_with(".tile"))
+      {
+         older.push_back(it->path());
+      }
+   }
+   for (const auto& path : older)
+   {
+      std::filesystem::remove(path, error);
+   }
+}
 }  // namespace
 
 void PartPictures::hold(bool held)
@@ -12,71 +94,136 @@ void PartPictures::hold(bool held)
    _held = held;
 }
 
-void PartPictures::prepare(const NodeLibrary& library, LogWindow& log, const std::vector<const NodeType*>& shown)
+void PartPictures::forgetChanged(const NodeLibrary& library)
 {
-   if (_held)
+   if (_library_revision == library.revision())
    {
       return;
    }
-   if (!_initialized)
-   {
-      _initialized = true;
-      std::string error;
-      if (!_preview.initialize(PartPreview::userFolder(), error))
-      {
-         log.add(LogWindow::Level::Error, "Part pictures: " + error);
-      }
-   }
-   if (_library_revision != library.revision())
-   {
-      // read again from disk, except for the parts that changed
-      _library_revision = library.revision();
-      _preview.clear();
-      _failed.clear();
-      _drawing.clear();
-   }
-   std::vector<const NodeType*> wanted = shown;
-   if (const NodeType* started = _drawing.empty() ? nullptr : library.find(_drawing))
-   {
-      wanted.insert(wanted.begin(), started);
-   }
+   _library_revision = library.revision();
    _drawing.clear();
-   int read = 0;
-   for (const NodeType* type : wanted)
+   std::erase_if(
+      _codes,
+      [&](const auto& looked_for)
+      {
+         const auto* type = library.find(looked_for.first);
+         if ((type == nullptr) || !nodefile::isUserNode(*type))
+         {
+            _tiles.erase(looked_for.first);
+            return true;
+         }
+         // a changed shape shows its old picture until the new one is there
+         return nodefile::write(*type) != looked_for.second;
+      }
+   );
+}
+
+void PartPictures::prepare(const NodeLibrary& library, LogWindow& log, const std::vector<const NodeType*>& shown)
+{
+   forgetChanged(library);
+   if (!_drawing.empty())
    {
-      if ((_preview.texture(type->id) != 0) || _failed.contains(type->id))
+      finish(library, log);
+      return;
+   }
+   for (const NodeType* type : shown)
+   {
+      if (!nodefile::isUserNode(*type) || _codes.contains(type->id))
       {
          continue;
       }
-      const int drawn = _preview.drawnCount();
-      const auto texture = _preview.poll(library, *type);
-      if (texture == 0u)
+      _busy_frame = ImGui::GetFrameCount();
+      if (!_initialized)
       {
-         _failed.insert(type->id);
-         // a shape without an end, such as Half Space, has no picture and keeps its symbol
-         if (!_preview.error().empty())
+         _initialized = true;
+         _folder = userFolder();
+         std::string error;
+         if (!_preview.initialize(error))
          {
-            log.add(LogWindow::Level::Error, "Picture of " + type->name + ": " + _preview.error());
+            log.add(LogWindow::Level::Error, "Pictures of your shapes: " + error);
          }
       }
-      if (!texture)
+      auto subject = tilesubject::forNode(*type, library);
+      _drawing_file = _folder.empty() ? _folder : (_folder / (type->id + "_" + subject.key + ".tile"));
+      if (auto kept = _drawing_file.empty() ? iconpicture::Picture() : readPicture(_drawing_file); kept.size > 0)
       {
-         _drawing = type->id;
+         _tiles[type->id].set(std::move(kept));
+         _codes[type->id] = nodefile::write(*type);
+         continue;
       }
-      _drawing_frame = ImGui::GetFrameCount();
-      if (!texture || (_preview.drawnCount() != drawn) || (++read == pictures_per_frame))
+      if (_held)
       {
          return;
       }
+      _drawing = type->id;
+      _preview.start(std::move(subject), library);
+      return;
    }
 }
 
-unsigned int PartPictures::texture(const std::string& type_id) const
+void PartPictures::finish(const NodeLibrary& library, LogWindow& log)
 {
-   return _preview.texture(type_id);
+   _busy_frame = ImGui::GetFrameCount();
+   const auto done = _held ? std::nullopt : _preview.poll(library);
+   if (!done)
+   {
+      return;
+   }
+   const auto& type = *library.find(_drawing);
+   if (*done)
+   {
+      auto picture = iconpicture::cropped(_preview.picture());
+      if (!_drawing_file.empty())
+      {
+         writePicture(_drawing_file, picture);
+         removeOlder(_drawing_file, type.id);
+      }
+      _tiles[type.id].set(std::move(picture));
+   }
+   else
+   {
+      log.add(
+         LogWindow::Level::Error, "Picture of " + type.name + ": " + (_preview.error().empty() ? "nothing to show" : _preview.error())
+      );
+   }
+   _codes[type.id] = nodefile::write(type);
+   _drawing.clear();
+}
+
+void PartPictures::draw(ImDrawList* target, const std::string& id, const ImVec2& min, float side)
+{
+   if (!ImGui::IsRectVisible(min, {min.x + side, min.y + side}))
+   {
+      return;
+   }
+   // a few tiles a frame are made ready, so a panel full of new ones does not hold up the editor; while the size slider
+   // moves, the others are shown scaled
+   const int frame = ImGui::GetFrameCount();
+   if (std::exchange(_refined_frame, frame) != frame)
+   {
+      _refining = {};
+   }
+   const bool may_refine = _refining < refining_per_frame;
+   const auto started = std::chrono::steady_clock::now();
+   auto tile = _tiles.find(id);
+   if (tile == _tiles.end())
+   {
+      if (!may_refine)
+      {
+         _busy_frame = frame;
+         return;
+      }
+      tile = _tiles.try_emplace(id).first;
+      tile->second.set(builtIn(id));
+   }
+   if (!tile->second.draw(target, min, side, may_refine))
+   {
+      _busy_frame = frame;
+   }
+   _refining += std::chrono::steady_clock::now() - started;
 }
 
 bool PartPictures::isBusy() const
 {
-   return _drawing_frame == ImGui::GetFrameCount();
+   return _busy_frame == ImGui::GetFrameCount();
 }

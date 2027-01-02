@@ -287,7 +287,7 @@ void CreatorPanel::start(const EditorContext& context, NodeKind kind, const std:
    _changed_at = 0.0;
    _turn = {};
    // the last picture shows something else
-   _shape_picture.clear();
+   _shape_tile.clear();
    _material_picture.clear();
 }
 
@@ -991,7 +991,7 @@ void CreatorPanel::updatePicture(EditorContext& context)
       _pictures_ready = true;
       std::string error;
       // drafts are not kept on disk: every change would leave a file
-      if (!_shape_picture.initialize({}, error) || !_material_picture.initialize(error))
+      if (!_shape_picture.initialize(error) || !_material_picture.initialize(error))
       {
          context.log.add(LogWindow::Level::Error, "Creator picture: " + error);
       }
@@ -1003,8 +1003,15 @@ void CreatorPanel::updatePicture(EditorContext& context)
       {
          if (std::exchange(_turn_changed, false))
          {
-            material ? _material_picture.turn(picture_id, material_pixels, _turn.yaw, _turn.pitch, _turn.zoom)
-                     : _shape_picture.turn(picture_id, _turn);
+            if (material)
+            {
+               _material_picture.turn(picture_id, material_pixels, _turn.yaw, _turn.pitch, _turn.zoom);
+            }
+            else
+            {
+               _shape_picture.draw(_turn);
+               _shape_tile.set(_shape_picture.picture());
+            }
          }
          return;
       }
@@ -1025,31 +1032,45 @@ void CreatorPanel::updatePicture(EditorContext& context)
       _drawing = _text;
       _picture_library = context.library;
       _picture_library.add(std::move(node));
+      if (!material)
+      {
+         _shape_picture.start(tilesubject::forNode(*_picture_library.find(picture_id), _picture_library), _picture_library);
+      }
    }
    const auto& node = *_picture_library.find(picture_id);
    const bool draws_material = (node.kind == NodeKind::Material);
-   const auto texture = draws_material ? _material_picture.pollPreview(_picture_library, picture_id, material_pixels)
-                                       : _shape_picture.poll(_picture_library, node);
-   if (!texture)
+   std::optional<bool> drawn;
+   if (!draws_material)
+   {
+      drawn = _shape_picture.poll(_picture_library);
+   }
+   else if (const auto texture = _material_picture.pollPreview(_picture_library, picture_id, material_pixels))
+   {
+      drawn = *texture != 0;
+   }
+   if (!drawn)
    {
       return;
    }
+   if (!draws_material && *drawn)
+   {
+      _shape_tile.set(_shape_picture.picture());
+   }
    _drawn = std::exchange(_drawing, {});
    const auto& error = draws_material ? _material_picture.error() : _shape_picture.error();
-   _messages = (*texture == 0) ? nodeedit::compileMessages(error, picture_id) : std::vector<nodeedit::CompileMessage>();
+   _messages = !*drawn ? nodeedit::compileMessages(error, picture_id) : std::vector<nodeedit::CompileMessage>();
    _picture_note.clear();
-   if (*texture == 0)
+   if (!*drawn)
    {
       _picture_note =
          _messages.empty() ? "Nothing to show: with these values it is empty or endless." : "This is the last version without an error.";
    }
-   _turn_changed = _turn_changed || ((*texture != 0) && (_turn != PreviewTurn()));
+   _turn_changed = _turn_changed || (*drawn && (_turn != PreviewTurn()));
 }
 
 void CreatorPanel::drawPicture(float side)
 {
-   const unsigned int texture =
-      (_draft.kind == NodeKind::Material) ? _material_picture.texture(picture_id) : _shape_picture.texture(picture_id);
+   const bool material = (_draft.kind == NodeKind::Material);
    const ImVec2 min = ImGui::GetCursorScreenPos();
    const ImVec2 max{min.x + side, min.y + side};
    ImGui::InvisibleButton("##turn", {side, side});
@@ -1074,7 +1095,11 @@ void CreatorPanel::drawPicture(float side)
    ImDrawList* draw = ImGui::GetWindowDrawList();
    const float rounding = theme::px(widgets::tile_rounding);
    draw->AddRectFilled(min, max, theme::color(theme::colors().raised_background), rounding);
-   if (texture != 0)
+   if (!material)
+   {
+      _shape_tile.draw(draw, min, side);
+   }
+   else if (const unsigned int texture = _material_picture.texture(picture_id); texture != 0)
    {
       // the picture has its origin at the bottom left
       draw->AddImageRounded(textureId(texture), min, max, {0, 1}, {1, 0}, IM_COL32_WHITE, rounding);

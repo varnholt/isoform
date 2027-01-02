@@ -37,6 +37,7 @@
 #include <vector>
 
 #include "core/filepaths.h"
+#include "core/iconpicture.h"
 #include "core/nodelibrary.h"
 #include "core/parallelfor.h"
 #include "core/scene.h"
@@ -47,13 +48,11 @@ namespace
 {
 namespace fs = std::filesystem;
 
-enum class Part : std::uint8_t
-{
-   None,
-   Light,
-   Colour,
-   Dark,
-};
+using iconpicture::Hit;
+using iconpicture::Part;
+using iconpicture::Picture;
+using iconpicture::Pixels;
+using iconpicture::Style;
 
 constexpr std::array<const char*, 3> part_names{"Light", "Colour", "Dark"};
 
@@ -67,29 +66,6 @@ constexpr int overview_size = 40;  // pixels of the icons in the overview pictur
 constexpr int overview_columns = 12;
 constexpr int sheet_width = 1024;
 constexpr int largest_sheet_icon = 64;  // pixels; larger icons are for looking at, not for the interface
-const glm::vec3 towards_light = glm::normalize(glm::vec3{-0.43f, 0.61f, 0.67f});  // from the upper left
-
-/// what one ray from above meets
-struct Hit
-{
-   Part part = Part::None;
-   float light = 0.0f;  //!< 0 turned away from the light, 1 facing it
-};
-
-struct Picture
-{
-   int size = 0;
-   std::vector<Hit> hits;
-};
-
-struct Style
-{
-   std::string name;
-   std::array<glm::vec3, 3> light;   //!< tones of the light part: lit, half shade, shade
-   std::array<glm::vec3, 3> colour;  //!< tones of the coloured part
-   glm::vec3 line;
-};
-
 struct Styles
 {
    std::vector<Style> styles;
@@ -101,13 +77,6 @@ struct Icon
    std::string name;
    bool shape = false;  //!< a solid with its full shading, not a sign
    Picture picture;
-};
-
-struct Pixels
-{
-   int width = 0;
-   int height = 0;
-   std::vector<std::uint8_t> rgba;
 };
 
 /// \brief the parts of one icon scene, ready to be measured.
@@ -160,7 +129,7 @@ public:
          const auto [part, distance] = nearest(point);
          if (distance < touching)
          {
-            return {part, std::max(0.0f, glm::dot(normal(point), towards_light))};
+            return {part, iconpicture::toneOf(normal(point))};
          }
          travelled += distance * step_share;
       }
@@ -269,145 +238,10 @@ Picture fittedPicture(const IconScene& scene, const std::string& name)
    return photograph(scene, middle, half, picture_size, near_something);
 }
 
-/// \brief for every pixel of a square, the distance in pixels to the nearest marked one (Felzenszwalb and Huttenlocher).
-std::vector<float> distanceTo(const std::vector<bool>& marked, int size)
-{
-   constexpr float far = 1e12f;
-   std::vector<float> squared(marked.size());
-   std::ranges::transform(marked, squared.begin(), [](bool mark) { return mark ? 0.0f : far; });
-   std::vector<float> line(size);
-   std::vector<int> parabolas(size);
-   std::vector<float> borders(size + 1);
-   const auto pass = [&](std::size_t start, std::size_t stride)
-   {
-      for (int i = 0; i < size; ++i)
-      {
-         line[i] = squared[start + i * stride];
-      }
-      int last = 0;
-      parabolas[0] = 0;
-      borders[0] = -far;
-      borders[1] = far;
-      for (int q = 1; q < size; ++q)
-      {
-         const auto meet = [&](int p)
-         { return static_cast<float>(((double(line[q]) + double(q) * q) - (double(line[p]) + double(p) * p)) / (2.0 * (q - p))); };
-         float border = meet(parabolas[last]);
-         while ((last > 0) && (border <= borders[last]))
-         {
-            --last;
-            border = meet(parabolas[last]);
-         }
-         ++last;
-         parabolas[last] = q;
-         borders[last] = border;
-         borders[last + 1] = far;
-      }
-      for (int q = 0, k = 0; q < size; ++q)
-      {
-         while (borders[k + 1] < q)
-         {
-            ++k;
-         }
-         const float offset = static_cast<float>(q - parabolas[k]);
-         squared[start + q * stride] = offset * offset + line[parabolas[k]];
-      }
-   };
-   for (int i = 0; i < size; ++i)
-   {
-      pass(i, size);
-   }
-   for (int i = 0; i < size; ++i)
-   {
-      pass(static_cast<std::size_t>(i) * size, 1);
-   }
-   std::ranges::transform(squared, squared.begin(), [](float value) { return std::sqrt(value); });
-   return squared;
-}
-
-int toneOf(float light, bool plain)
-{
-   constexpr float lit = 0.60f;
-   constexpr float half_shade = 0.27f;
-   if (plain)
-   {
-      return (light > half_shade) ? 0 : 1;
-   }
-   return (light > lit) ? 0 : ((light > half_shade) ? 1 : 2);
-}
-
-/// \brief draws an icon at its final size: flat tones, dark lines between and around the parts.
+/// \brief draws an icon at its final size.
 Pixels finish(const Icon& icon, const Style& style, int size)
 {
-   const int scale = (size < 100) ? 8 : 4;  // drawn larger and averaged, for smooth edges
-   const int canvas = size * scale;
-   const float line_width = (0.55f + 0.03f * size) * scale;
-   const float inner = canvas - 2.0f * line_width;
-   std::vector<Hit> hits(static_cast<std::size_t>(canvas) * canvas);
-   for (int y = 0; y < canvas; ++y)
-   {
-      for (int x = 0; x < canvas; ++x)
-      {
-         const int px = static_cast<int>(std::floor((x + 0.5f - line_width) / inner * icon.picture.size));
-         const int py = static_cast<int>(std::floor((y + 0.5f - line_width) / inner * icon.picture.size));
-         if ((px >= 0) && (py >= 0) && (px < icon.picture.size) && (py < icon.picture.size))
-         {
-            hits[static_cast<std::size_t>(y) * canvas + x] = icon.picture.hits[static_cast<std::size_t>(py) * icon.picture.size + px];
-         }
-      }
-   }
-   const auto distanceToParts = [&](auto wanted)
-   {
-      std::vector<bool> marked(hits.size());
-      std::ranges::transform(hits, marked.begin(), [&](const Hit& hit) { return wanted(hit.part); });
-      return distanceTo(marked, canvas);
-   };
-   const auto to_light = distanceToParts([](Part part) { return part == Part::Light; });
-   const auto to_colour = distanceToParts([](Part part) { return part == Part::Colour; });
-   const auto to_any = distanceToParts([](Part part) { return part != Part::None; });
-
-   const bool plain = !icon.shape && (size < small_icon);
-   constexpr float seam_share = 0.4f;  // the line between two parts, on each side
-   const auto colourAt = [&](std::size_t i)
-   {
-      const bool seam = (to_light[i] <= line_width * seam_share) && (to_colour[i] <= line_width * seam_share);
-      if (seam || (hits[i].part == Part::None) || (hits[i].part == Part::Dark))
-      {
-         return style.line;
-      }
-      return ((hits[i].part == Part::Light) ? style.light : style.colour)[toneOf(hits[i].light, plain)];
-   };
-   Pixels pixels{size, size, std::vector<std::uint8_t>(static_cast<std::size_t>(size) * size * 4)};
-   for (int y = 0; y < size; ++y)
-   {
-      for (int x = 0; x < size; ++x)
-      {
-         glm::vec3 sum{0.0f};
-         int covered = 0;
-         for (int sy = 0; sy < scale; ++sy)
-         {
-            for (int sx = 0; sx < scale; ++sx)
-            {
-               const auto i = static_cast<std::size_t>(y * scale + sy) * canvas + x * scale + sx;
-               if (to_any[i] <= line_width)
-               {
-                  sum += colourAt(i);
-                  ++covered;
-               }
-            }
-         }
-         auto* pixel = &pixels.rgba[(static_cast<std::size_t>(y) * size + x) * 4];
-         if (covered > 0)
-         {
-            const auto colour = sum / static_cast<float>(covered);
-            pixel[0] = static_cast<std::uint8_t>(std::lround(colour.r));
-            pixel[1] = static_cast<std::uint8_t>(std::lround(colour.g));
-            pixel[2] = static_cast<std::uint8_t>(std::lround(colour.b));
-            pixel[3] = static_cast<std::uint8_t>(std::lround(255.0f * covered / (scale * scale)));
-         }
-      }
-   }
-   return pixels;
+   return iconpicture::paint(iconpicture::cover(icon.picture, size, !icon.shape && (size < small_icon)), style);
 }
 
 void writePng(const fs::path& path, const Pixels& pixels)
@@ -552,17 +386,6 @@ void writePng(const fs::path& path, const IndexedPixels& pixels)
    }
 }
 
-glm::vec3 colourFrom(const nlohmann::json& hex)
-{
-   const auto text = hex.get<std::string>();
-   if ((text.size() != 7) || (text[0] != '#'))
-   {
-      throw std::runtime_error("styles.json: " + text + " is not a colour like #ff8800");
-   }
-   const auto value = std::stoul(text.substr(1), nullptr, 16);
-   return {static_cast<float>((value >> 16) & 255), static_cast<float>((value >> 8) & 255), static_cast<float>(value & 255)};
-}
-
 Styles readStyles(const fs::path& path)
 {
    std::ifstream file(path);
@@ -570,17 +393,8 @@ Styles readStyles(const fs::path& path)
    {
       throw std::runtime_error("cannot read " + pathToUtf8(path));
    }
-   const auto data = nlohmann::json::parse(file);
-   const auto tones = [](const nlohmann::json& list)
-   { return std::array<glm::vec3, 3>{colourFrom(list.at(0)), colourFrom(list.at(1)), colourFrom(list.at(2))}; };
-   Styles result{{}, data.at("sizes").get<std::vector<int>>()};
-   for (const auto& style : data.at("styles"))
-   {
-      result.styles.push_back(
-         {style.at("name").get<std::string>(), tones(style.at("light")), tones(style.at("colour")), colourFrom(style.at("line"))}
-      );
-   }
-   return result;
+   const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+   return {iconpicture::readStyles(text), nlohmann::json::parse(text).at("sizes").get<std::vector<int>>()};
 }
 
 std::vector<fs::path> scenesIn(const fs::path& folder)
