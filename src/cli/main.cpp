@@ -178,13 +178,14 @@ int main(int argc, char** argv)
    }
    const auto arguments = parseArguments(argc, argv);
    const auto needs_scene =
-      arguments && ((arguments->command == "render") || (arguments->command == "export") || (arguments->command == "validate") ||
-                    (arguments->command == "sculpt") || (arguments->command == "auto-skeleton") || (arguments->command == "key") ||
-                    (arguments->command == "surface-map") || (arguments->command == "decal") || (arguments->command == "sky") ||
-                    (arguments->command == "water") || (arguments->command == "shadertoy") || (arguments->command == "retopology") ||
-                    (arguments->command == "export-asset") || (arguments->command == "print-check") ||
-                    (arguments->command == "repeat-along") || (arguments->command == "drop") || (arguments->command == "scatter") ||
-                    (arguments->command == "place-camera") || (arguments->command == "drive") || (arguments->command == "undo"));
+      arguments &&
+      ((arguments->command == "render") || (arguments->command == "export") || (arguments->command == "validate") ||
+       (arguments->command == "sculpt") || (arguments->command == "auto-skeleton") || (arguments->command == "key") ||
+       (arguments->command == "surface-map") || (arguments->command == "decal") || (arguments->command == "sky") ||
+       (arguments->command == "water") || (arguments->command == "shadertoy") || (arguments->command == "retopology") ||
+       (arguments->command == "export-asset") || (arguments->command == "print-check") || (arguments->command == "repeat-along") ||
+       (arguments->command == "drop") || (arguments->command == "scatter") || (arguments->command == "place-camera") ||
+       (arguments->command == "drive") || (arguments->command == "undo") || (arguments->command == "save-part"));
    if (!arguments || (needs_scene && arguments->scene.empty()))
    {
       std::fprintf(stderr, "%s", usage_text);
@@ -244,11 +245,27 @@ int main(int argc, char** argv)
    {
       return runSculpt(*arguments, library);
    }
+   UserParts own_parts;
+   if ((arguments->command == "parts") || (arguments->command == "add-part") || (arguments->command == "save-part"))
+   {
+      for (const auto& message : own_parts.load(userparts::defaultFolder(), library))
+      {
+         std::fprintf(stderr, "%s\n", message.c_str());
+      }
+   }
+   if (arguments->command == "save-part")
+   {
+      SavePartRequest request = arguments->save_part;
+      request.scene = arguments->scene;
+      request.objects = arguments->parts;
+      request.json_output = arguments->json_output;
+      return runSavePart(request, library, own_parts);
+   }
    if (arguments->command == "parts")
    {
       PartListRequest request = arguments->part_list;
       request.json_output = arguments->json_output;
-      return runPartList(request, library);
+      return runPartList(request, library, own_parts);
    }
    if (arguments->command == "add-part")
    {
@@ -256,7 +273,7 @@ int main(int argc, char** argv)
       request.scene = arguments->scene;
       request.out = arguments->out;
       request.json_output = arguments->json_output;
-      return runAddPart(request, library);
+      return runAddPart(request, library, own_parts);
    }
    if (arguments->command == "shadowbox")
    {

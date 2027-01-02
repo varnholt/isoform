@@ -27,7 +27,9 @@ std::vector<std::string> groups(const NodeLibrary& library);
 /// A word fits when a word of the part's name, tags or group starts with it, or when it names a choice of one of the
 /// part's parameters (a size such as M6). Upper and lower case are the same. An empty search returns every part.
 /// \param group only parts of this group; empty for all
-std::vector<Match> find(const NodeLibrary& library, std::string_view search, std::string_view group = {});
+/// \param own parts that are not in the library, see UserParts::cards; among equals they come first
+std::vector<Match>
+find(const NodeLibrary& library, std::string_view search, std::string_view group = {}, std::vector<const NodeType*> own = {});
 }  // namespace partsearch
 
 #endif  // PARTSEARCH_H

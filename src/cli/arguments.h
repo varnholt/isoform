@@ -179,6 +179,7 @@ struct Arguments
    PlaceRequest place;                                             //!< drop and scatter
    KeyRequest key;
    PartListRequest part_list;                          //!< parts only
+   SavePartRequest save_part;                          //!< save-part only
    AddPartRequest add_part;                            //!< add-part only
    SurfaceMapRequest surface_map;                      //!< surface-map only
    DecalRequest decal;                                 //!< decal only

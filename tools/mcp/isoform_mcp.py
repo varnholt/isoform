@@ -355,8 +355,24 @@ def find_parts(search: str = "", group: str = "") -> dict:
     parameters with defaults and choices; "asked_for" repeats the size named in the search. "cuts" marks holes: they are subtracted. "relief"
     marks patterns (knurl, honeycomb, vent slots, tread plate, rivets, panel lines, ...) that go on a shape. Prefer a part over
     building a screw or nut from primitives: it has real metric sizes and exports as a clean quad mesh.
+    "own" marks the user's own parts (group "My Parts", see save_part): add_part takes their id too, with at and rotation only.
     """
     _, result = run_cli("parts", *search.split(), *(["--group", group] if group else []))
+    return result
+
+
+@server.tool()
+def save_part(scene_path: str, part_ids: list[int], name: str = "") -> dict:
+    """Saves objects of a scene as one of the user's own parts, to use again in other scenes with add_part.
+
+    The part is a copy with modifiers, materials, paint and sculpts, without animation keys; several part_ids become one
+    group. Placing it copies it again, so later changes touch no scene, and scenes open where the part is missing.
+    A group is put down by the middle of its underside, a single shape by its own pivot. name: must not be taken; empty
+    uses the name of the first object. Only save a part when the user wants to keep it: it shows in their Parts panel after the
+    next start. Returns the part's id, name and file.
+    """
+    arguments = ["save-part", scene_path] + [text for part in part_ids for text in ("--part", str(part))]
+    _, result = run_cli(*arguments, *(["--name", name] if name else []))
     return result
 
 

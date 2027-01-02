@@ -10,13 +10,16 @@
 
 #include "cli/arguments.h"
 #include "cli/commandhelpers.h"
+#include "cli/offscreencontext.h"
 #include "cli/pointtext.h"
+#include "core/filepaths.h"
 #include "core/linepart.h"
 #include "core/numbertext.h"
 #include "core/partobject.h"
 #include "core/partsearch.h"
 #include "core/scenecheck.h"
 #include "core/scenejson.h"
+#include "gpu/scenebounds.h"
 
 namespace
 {
@@ -108,16 +111,6 @@ int fail(const std::string& message, int code)
    return code;
 }
 
-/// \brief sets a pattern's own parameters, or the strength and detail of the relief it makes.
-std::string applyReliefSetting(const NodeType& pattern, SceneObject& object, const NodeLibrary& library, const std::string& setting)
-{
-   auto& relief = object.modifiers.back();
-   const auto& displacement = *library.find(relief.type_id);
-   const bool own = pattern.parameterIndex(setting.substr(0, setting.find('='))) >= 0;
-   const bool other = displacement.parameterIndex(setting.substr(0, setting.find('='))) >= 0;
-   return (own || !other) ? applySetting(pattern, relief.pattern.front(), setting) : applySetting(displacement, relief, setting);
-}
-
 int report(const AddPartRequest& request, const std::string& name, int id)
 {
    if (request.json_output)
@@ -130,12 +123,59 @@ int report(const AddPartRequest& request, const std::string& name, int id)
    }
    return 0;
 }
+/// \brief adds a copy of one of the user's own parts. It has no parameters and stands by itself.
+int addOwnPart(const AddPartRequest& request, const NodeLibrary& library, const UserPart& part)
+{
+   if (!request.settings.empty() || !request.on.empty() || !request.after.empty() || !request.from.empty() || !request.to.empty())
+   {
+      return fail(part.card.name + " is one of your own parts: it takes no --set, --on, --after, --from or --to", exit_usage);
+   }
+   const auto position = parseVector(request.position.empty() ? "0,0,0" : request.position);
+   const auto rotation = parseVector(request.rotation.empty() ? "0,0,0" : request.rotation);
+   if (!position || !rotation)
+   {
+      return fail("--at and --rotation need x,y,z", exit_usage);
+   }
+   Scene scene;
+   std::string error;
+   if (!request.scene.empty() && !loadScene(request.scene, library, scene, error))
+   {
+      return fail(error, exit_problems);
+   }
+   const int id = userparts::place(scene, part, glm::vec3(0.0f));
+   auto& object = *scene.find(id);
+   Transform placing;
+   placing.position = *position;
+   placing.rotation_degrees = *rotation;
+   const float turn = object.transform.turn_degrees;
+   const float tick = object.transform.tick_degrees;
+   object.transform = Transform::fromMatrix(placing.toParent() * object.transform.toParent(), turn + tick);
+   object.transform.turn_degrees = turn;
+   object.transform.tick_degrees = tick;
+   if (!request.name.empty())
+   {
+      object.name = request.name;
+   }
+   const auto name = object.name;
+   return saveToolScene(request.out, scene, library, error) ? report(request, name, id) : fail(error, exit_problems);
+}
+
+/// \brief sets a pattern's own parameters, or the strength and detail of the relief it makes.
+std::string applyReliefSetting(const NodeType& pattern, SceneObject& object, const NodeLibrary& library, const std::string& setting)
+{
+   auto& relief = object.modifiers.back();
+   const auto& displacement = *library.find(relief.type_id);
+   const bool own = pattern.parameterIndex(setting.substr(0, setting.find('='))) >= 0;
+   const bool other = displacement.parameterIndex(setting.substr(0, setting.find('='))) >= 0;
+   return (own || !other) ? applySetting(pattern, relief.pattern.front(), setting) : applySetting(displacement, relief, setting);
+}
+
 }  // namespace
 
-int runPartList(const PartListRequest& request, const NodeLibrary& library)
+int runPartList(const PartListRequest& request, const NodeLibrary& library, const UserParts& own)
 {
    auto parts = nlohmann::json::array();
-   for (const auto& match : partsearch::find(library, request.search, request.group))
+   for (const auto& match : partsearch::find(library, request.search, request.group, own.cards()))
    {
       auto parameters = nlohmann::json::array();
       for (const auto& spec : match.part->parameters)
@@ -168,12 +208,18 @@ int runPartList(const PartListRequest& request, const NodeLibrary& library)
           {"tags", match.part->tags},
           {"cuts", match.part->cutter},
           {"relief", match.part->kind == NodeKind::Pattern},
+          {"own", userparts::isPartId(match.part->id)},
           {"parameters", parameters}}
       );
    }
+   auto groups = partsearch::groups(library);
+   if (!own.all().empty())
+   {
+      groups.emplace_back(UserParts::group);
+   }
    if (request.json_output)
    {
-      std::cout << nlohmann::json{{"ok", true}, {"groups", partsearch::groups(library)}, {"parts", parts}}.dump(1) << "\n";
+      std::cout << nlohmann::json{{"ok", true}, {"groups", groups}, {"parts", parts}}.dump(1) << "\n";
       return 0;
    }
    for (const auto& part : parts)
@@ -192,11 +238,15 @@ int runPartList(const PartListRequest& request, const NodeLibrary& library)
    return 0;
 }
 
-int runAddPart(const AddPartRequest& request, const NodeLibrary& library)
+int runAddPart(const AddPartRequest& request, const NodeLibrary& library, const UserParts& own)
 {
    if (request.out.empty() || request.type.empty())
    {
       return fail("add-part needs --type <part> and --out <scene>", exit_usage);
+   }
+   if (const auto* part = own.find(request.type))
+   {
+      return addOwnPart(request, library, *part);
    }
    const auto* type = library.find(request.type);
    if ((type == nullptr) || type->tags.empty())
@@ -292,4 +342,53 @@ int runAddPart(const AddPartRequest& request, const NodeLibrary& library)
       return fail(error, exit_problems);
    }
    return report(request, name, id);
+}
+
+int runSavePart(const SavePartRequest& request, const NodeLibrary& library, UserParts& own)
+{
+   if (request.objects.empty())
+   {
+      return fail("save-part needs at least one --part <id>", exit_usage);
+   }
+   Scene scene;
+   std::string error;
+   if (!loadScene(request.scene, library, scene, error))
+   {
+      return fail(error, exit_problems);
+   }
+   for (const int id : request.objects)
+   {
+      if (scene.find(id) == nullptr)
+      {
+         return fail("--part: the scene has no object " + std::to_string(id), exit_usage);
+      }
+   }
+   OffscreenContext context;
+   SceneBounds boxes;
+   if (!context.create(error))
+   {
+      return fail(error, exit_problems);
+   }
+   boxes.measureAll(scene, library);
+   const auto pivot = userparts::pivotOf(scene, request.objects, [&](int id) { return boxes.boundsOf(id); });
+   auto object = userparts::fromScene(scene, request.objects, pivot, library);
+   if (!object)
+   {
+      return fail(object.error(), exit_problems);
+   }
+   const auto name = request.name.empty() ? own.freeName(scene.find(request.objects.front())->name) : request.name;
+   const auto id = own.add(name, std::move(*object), library);
+   if (!id)
+   {
+      return fail(id.error(), exit_problems);
+   }
+   if (request.json_output)
+   {
+      std::cout << nlohmann::json{{"ok", true}, {"id", *id}, {"name", name}, {"file", pathToUtf8(own.find(*id)->path)}}.dump(1) << "\n";
+   }
+   else
+   {
+      std::printf("saved %s as part %s\n", name.c_str(), id->c_str());
+   }
+   return 0;
 }

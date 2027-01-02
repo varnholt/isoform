@@ -83,6 +83,14 @@ add_test(
         ${CMAKE_COMMAND} -DCLI=$<TARGET_FILE:isoform_cli>
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cli_parts -P ${CMAKE_CURRENT_SOURCE_DIR}/cli_parts.cmake)
 
+# Saves a group as one of the user's own parts and puts it into another scene, as an agent does.
+add_test(
+    NAME cli_save_part
+    COMMAND
+        ${CMAKE_COMMAND} -DCLI=$<TARGET_FILE:isoform_cli>
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cli_save_part -P
+        ${CMAKE_CURRENT_SOURCE_DIR}/cli_save_part.cmake)
+
 # Writes colours as in a colour picker and changes a scene twice, then takes both changes back;
 # fails when a hex colour is read as another colour or a change cannot be undone.
 add_test(
