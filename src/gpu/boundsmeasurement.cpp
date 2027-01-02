@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <glm/common.hpp>
 #include <limits>
 #include <thread>
 #include <utility>
@@ -16,14 +17,12 @@ namespace
 // parts (array copies) are all found. The smaller ones come next for fields that a modifier like Twist shrinks far
 // away: their cells are fine enough to see past that halo, where the large cube takes the halo for surface.
 constexpr std::array<float, 7> search_half_extents_mm{1000.0f, 64.0f, 256.0f, 4000.0f, 16000.0f, 64000.0f, 256000.0f};
+// an object without a box after all of these is looked for around its own position, in cubes of these half sizes: far
+// from the origin, a halo in the large cubes hides it and the small ones miss it, e.g. a twisted and bent branch
+constexpr std::array<float, 4> own_half_extents_mm{64.0f, 256.0f, 512.0f, 1000.0f};
+constexpr std::size_t search_count = search_half_extents_mm.size() + own_half_extents_mm.size();
 // levels with more samples than this are refined on a worker thread: millions of them take the CPU tens of ms
 constexpr std::size_t max_samples_on_caller = std::size_t{1} << 16;
-
-Bounds searchCube(std::size_t index)
-{
-   const auto half_extent = search_half_extents_mm[index];
-   return {glm::vec3(-half_extent), glm::vec3(half_extent)};
-}
 }  // namespace
 
 /// a level being refined on a worker thread
@@ -38,7 +37,8 @@ struct BoundsMeasurement::Feed
    std::atomic<bool> done = false;
 };
 
-BoundsMeasurement::BoundsMeasurement(GeneratedScene code, CellBuffers buffers) : _code(std::move(code)), _buffers(std::move(buffers))
+BoundsMeasurement::BoundsMeasurement(GeneratedScene code, CellBuffers buffers, const glm::vec3& position)
+    : _code(std::move(code)), _buffers(std::move(buffers)), _position(position)
 {
    startSearch();
 }
@@ -128,9 +128,25 @@ CellBuffers BoundsMeasurement::takeBuffers()
    return std::move(_buffers);
 }
 
+Bounds BoundsMeasurement::currentCube() const
+{
+   if (aroundObject())
+   {
+      const auto half_extent = glm::vec3(own_half_extents_mm[_search - search_half_extents_mm.size()]);
+      return {_position - half_extent, _position + half_extent};
+   }
+   const auto half_extent = glm::vec3(search_half_extents_mm[_search]);
+   return {-half_extent, half_extent};
+}
+
+bool BoundsMeasurement::aroundObject() const
+{
+   return _search >= search_half_extents_mm.size();
+}
+
 void BoundsMeasurement::startSearch()
 {
-   _refinement.emplace(searchCube(_search));
+   _refinement.emplace(currentCube());
    _done = _refinement->isDone();
 }
 
@@ -163,6 +179,11 @@ void BoundsMeasurement::finishLevel()
       return;
    }
    const auto& box = _refinement->result();
+   if (const auto& inside = _refinement->surelyInside())
+   {
+      _surely_inside =
+         _surely_inside ? Bounds{glm::min(_surely_inside->min, inside->min), glm::max(_surely_inside->max, inside->max)} : *inside;
+   }
    if (!box && (_search == 0))
    {
       // nothing near the origin: the object is far away or empty, and the smaller cubes lie inside this one
@@ -172,15 +193,17 @@ void BoundsMeasurement::finishLevel()
       }
    }
    // a later cube without surface lies in a gap of a shape the first one cut off, such as below a car's floor
-   if (box && !mayBeCutOff(*box, searchCube(_search)))
+   // around the object itself the box must hold all that any search saw, or it is one copy of an endless row
+   const auto whole = box && !mayBeCutOff(*box, currentCube()) && (!aroundObject() || !_surely_inside || holds(*box, *_surely_inside));
+   if (whole)
    {
       _result = box;
       _done = true;
       return;
    }
-   if (++_search == search_half_extents_mm.size())
+   if (++_search == search_count)
    {
-      _done = true;  // reaches past the largest cube: a half space
+      _done = true;  // reaches past every cube: a half space
       return;
    }
    startSearch();

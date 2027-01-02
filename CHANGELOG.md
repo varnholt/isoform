@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Twisted and bent objects are drawn wherever they stand. Before, one that stood about a metre from the middle of the scene,
+  or a long one that stood nearer, could stay invisible.
 - Command line and agent tools: `save-part` keeps objects of a scene as a part of your own, with modifiers, materials, paint
   and sculpts. `parts` lists it and `add-part` copies it into other scenes.
 - Every tile of the Create and Parts panels is drawn in the icon style chosen in the View menu, with its colours and dark

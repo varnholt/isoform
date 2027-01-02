@@ -12,6 +12,7 @@ bool checkBoundsAfterMove(const CheckContext& context);
 bool checkBoundsAfterPose(const CheckContext& context);
 // a ring reaching out of the first search cube, with nothing near its centre, is still found
 bool checkBoundsAroundGap(const CheckContext& context);
+bool checkBoundsOfFarBend(const CheckContext& context);
 bool checkMeasuringProgress(const CheckContext& context);
 // skipping far objects must not change the surface: same signs everywhere, same distances and ids near the surface
 bool checkCulling(const CheckContext& context);
