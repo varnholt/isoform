@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <fstream>
 #include <glm/geometric.hpp>
+#include <regex>
 
 #include "check.h"
 #include "core/animation.h"
@@ -210,6 +211,11 @@ TEST_CASE(pathTracedShadertoyIsCompleteWithoutTheProgram)
    dumpForValidation("path_traced_shadertoy.glsl", plain->buffer_a);
    dumpForValidation("path_traced_image_shadertoy.glsl", plain->image);
    CHECK(plain->buffer_a.find("uniform ") == std::string::npos);  // nobody would set them
+   const std::regex program_value("\\bu_\\w+");                   // has to be a constant in the exported code
+   for (std::sregex_iterator it(plain->buffer_a.begin(), plain->buffer_a.end(), program_value), end; it != end; ++it)
+   {
+      CHECK(plain->buffer_a.find(" " + it->str() + " = ") != std::string::npos);
+   }
    CHECK(plain->buffer_a.find("https://github.com/varnholt/isoform") != std::string::npos);
 
    scene.picture.sky.enabled = true;
