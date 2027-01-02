@@ -261,6 +261,43 @@ bool checkBoundsAroundGap(const CheckContext& context)
    return found;
 }
 
+// a twisted and bent rod keeps its box when it stands where the first search cube ends
+bool checkBoundsOfFarBend(const CheckContext& context)
+{
+   constexpr float height_mm = 1006.0f;
+   constexpr float length_mm = 300.0f;
+   constexpr float max_size_mm = 400.0f;
+   const auto& library = context.library;
+   Scene scene;
+   const auto& add = requireType(library, "union");
+   const auto& bend = requireType(library, "bend");
+   const auto& twist = requireType(library, "twist");
+   auto bent = scene.makeGroup("Bent", add);
+   bent.transform.position.z = height_mm;
+   bent.modifiers.push_back(NodeInstance::fromType(bend));
+   setValue(bent.modifiers.back(), bend, "span", glm::vec3(length_mm, 0.0f, 0.0f));
+   auto twisted = scene.makeGroup("Twisted", add);
+   twisted.transform.rotation_degrees.y = 90.0f;
+   twisted.modifiers.push_back(NodeInstance::fromType(twist));
+   setValue(twisted.modifiers.back(), twist, "height", glm::vec3(length_mm, 0.0f, 0.0f));
+   auto rod = scene.makeShape(requireType(library, "skeleton"), add);
+   rod.shape.balls = {
+      {{0.0f, 0.0f, 10.0f}, 10.0f, -1},
+      {{0.0f, 0.0f, length_mm}, 10.0f, 0},
+   };
+   rod.transform.position.x = 12.0f;
+   const auto bent_id = scene.insert(std::move(bent), 0, 0);
+   const auto twisted_id = scene.insert(std::move(twisted), bent_id, 0);
+   scene.insert(std::move(rod), twisted_id, 0);
+   SceneBounds bounds;
+   bounds.measureAll(scene, library);
+   const auto box = bounds.sceneBounds();
+   const auto size = box ? box->max - box->min : glm::vec3(0.0f);
+   const bool found = box && (size.x > 0.5f * length_mm) && (std::max({size.x, size.y, size.z}) < max_size_mm);
+   std::printf("bounds of a far bend: %.1f x %.1f x %.1f mm, found %s\n", size.x, size.y, size.z, found ? "yes" : "no");
+   return found;
+}
+
 bool checkReliefSides(const CheckContext& context)
 {
    constexpr float strength_mm = 2.0f;

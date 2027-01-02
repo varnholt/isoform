@@ -416,7 +416,7 @@ void SceneBounds::advance(const Scene& scene, const NodeLibrary& library, float 
          _signatures[id] = signature;
          continue;
       }
-      _jobs.push_back({id, signature, kept_key, BoundsMeasurement(std::move(code), spareBuffers())});
+      _jobs.push_back({id, signature, kept_key, BoundsMeasurement(std::move(code), spareBuffers(), glm::vec3(scene.worldMatrix(id)[3]))});
       // starts the program build at once, so the driver works on it until the next frame
       _jobs.back().measurement.step(_programs, false, sample_budget);
    }
