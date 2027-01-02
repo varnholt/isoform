@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <glm/geometric.hpp>
 #include <memory>
 #include <utility>
@@ -107,6 +108,52 @@ TEST_CASE(sculpt_object_survives_scene_file)
       CHECK(found->transform.position == object.transform.position);
       CHECK(savedWell(*object.volume, *found->volume));
    }
+}
+
+TEST_CASE(equal_sculpts_are_saved_once)
+{
+   NodeLibrary library;
+   library.loadEmbedded();
+   Scene scene;
+   SceneObject ball = scene.makeGroup("Ball", *library.findOperation(BooleanMode::Union, "sharp"));
+   ball.kind = SceneObject::Kind::Volume;
+   ball.volume = ballVolume();
+   scene.insert(ball, 0, 0);
+   const auto one = sceneToJson(scene, library).dump().size();
+   auto group = scene.makeGroup("Group", *library.findOperation(BooleanMode::Union, "sharp"));
+   ball.id = scene.nextId();
+   ball.transform.position = glm::vec3(50.0f, 0.0f, 0.0f);
+   group.children.push_back(ball);
+   scene.insert(group, 0, 1);
+   const auto saved = sceneToJson(scene, library);
+   CHECK(saved.dump().size() < one + one / 2);
+
+   Scene loaded;
+   std::string error;
+   CHECK(sceneFromJson(saved, library, loaded, error));
+   const SceneObject* copy = loaded.find(ball.id);
+   CHECK((copy != nullptr) && copy->volume && savedWell(*ball.volume, *copy->volume));
+   CHECK(sceneToJson(loaded, library).at("objects") == saved.at("objects"));
+}
+
+TEST_CASE(sculpts_of_older_files_still_load)
+{
+   const auto file = std::filesystem::path(SOURCE_FOLDER) / "tests/scenes/sculpt_ball.isoform";
+   if (!std::filesystem::exists(file))
+   {
+      return;  // the browser build's tests have no access to the source folder
+   }
+   NodeLibrary library;
+   library.loadEmbedded();
+   Scene old;
+   std::string error;
+   CHECK(loadScene(file, library, old, error));
+   Scene again;
+   CHECK(sceneFromJson(sceneToJson(old, library), library, again, error));
+   const auto& before = old.root().children;
+   const auto& after = again.root().children;
+   CHECK(!before.empty() && before.front().volume && (after.size() == before.size()));
+   CHECK(before.front().volume->distances() == after.front().volume->distances());
 }
 
 TEST_CASE(sculpt_stroke_changes_only_the_brush_region)

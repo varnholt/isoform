@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Scenes with sculpted objects are much smaller: a sculpt takes about a third to almost a half less room, and equal
+  sculpts, such as copies of a branch, are saved once. Nothing is lost, and older scenes open as before. A scene with
+  sculpts that is saved from now on does not open in older versions.
 - Save as part: right-click an object or group and keep it as a part of your own. It shows in the Parts panel under My Parts,
   drawn in the chosen icon style; a click or drag puts a copy into any scene, and a right-click on its tile renames, replaces
   or deletes it. Not in the browser version, which could not keep the parts.

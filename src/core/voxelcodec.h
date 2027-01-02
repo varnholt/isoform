@@ -8,9 +8,9 @@
 
 /// \brief the compact form of a voxel volume's distances in scene files.
 ///
-/// Distances are rounded to 1/256 of a cell, each sample predicted from the two before it in its row, and the small
-/// differences that remain packed and deflated. By default, distances more than 4 cells from the surface are kept only
-/// to 1/4 of a cell: they just guide the ray marching.
+/// Distances are rounded to 1/256 of a cell, each sample predicted from its neighbours before it in all three
+/// directions, and the small differences that remain are packed by differencecoder. By default, distances more than 4
+/// cells from the surface are kept only to 1/4 of a cell: they just guide the ray marching.
 namespace voxelcodec
 {
 enum class Precision

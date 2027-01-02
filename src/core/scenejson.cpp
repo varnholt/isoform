@@ -5,7 +5,9 @@
 #include <algorithm>
 #include <cmath>
 #include <fstream>
+#include <map>
 #include <optional>
+#include <string>
 #include <string_view>
 
 #include "core/sculptmask.h"
@@ -15,7 +17,9 @@
 namespace
 {
 constexpr auto format_name = "isoform-scene";
-constexpr auto format_version = 1;
+constexpr auto format_version = 2;
+constexpr auto format_version_without_sculpts = 1;  // older programs can still read these scenes
+constexpr auto same_as = "same_as";                 // in place of a sculpt's data: the id of the object that has it
 constexpr auto json_indent = 2;
 constexpr auto vec3_components = 3;
 
@@ -1201,6 +1205,82 @@ nlohmann::json partFixesToJson(const std::vector<SurfacePartFix>& fixes)
    return result;
 }
 
+namespace
+{
+/// \brief calls use(object, volume) for every sculpt among objects of a scene file, in the order of the file.
+template <typename Json, typename Use>
+void forEachSculpt(Json& objects, const Use& use)
+{
+   if (!objects.is_array())
+   {
+      return;
+   }
+   for (auto& object : objects)
+   {
+      if (!object.is_object())
+      {
+         continue;
+      }
+      if (const auto volume = object.find("volume"); (volume != object.end()) && volume->is_object())
+      {
+         use(object, *volume);
+      }
+      if (const auto children = object.find("children"); children != object.end())
+      {
+         forEachSculpt(*children, use);
+      }
+   }
+}
+
+/// \brief keeps the data of equal sculpts once; the copies name the object that has it. True when there are sculpts.
+bool shareSculpts(json& objects)
+{
+   bool any = false;
+   std::map<std::string, int> kept;
+   forEachSculpt(
+      objects,
+      [&](const json& object, json& volume)
+      {
+         any = true;
+         const auto [found, first] = kept.try_emplace(volume.at("data").get_ref<const std::string&>(), object.at("id").get<int>());
+         if (!first)
+         {
+            volume.erase("data");
+            volume[same_as] = found->second;
+         }
+      }
+   );
+   return any;
+}
+
+/// \brief gives the copies of a sculpt its data back.
+void unshareSculpts(json& objects)
+{
+   std::map<int, std::string> kept;
+   forEachSculpt(
+      objects,
+      [&](const json& object, json& volume)
+      {
+         if (const auto data = volume.find("data"); (data != volume.end()) && data->is_string())
+         {
+            kept.emplace(object.value("id", 0), data->get<std::string>());
+         }
+         else if (const auto other = kept.find(volume.value(same_as, 0)); other != kept.end())
+         {
+            volume["data"] = other->second;
+         }
+      }
+   );
+}
+
+bool hasSharedSculpts(const json& objects)
+{
+   bool shared = false;
+   forEachSculpt(objects, [&](const json&, const json& volume) { shared = shared || volume.contains(same_as); });
+   return shared;
+}
+}  // namespace
+
 nlohmann::json sceneToJson(const Scene& scene, const NodeLibrary& library)
 {
    auto objects = json::array();
@@ -1211,7 +1291,7 @@ nlohmann::json sceneToJson(const Scene& scene, const NodeLibrary& library)
 
    json result;
    result["format"] = format_name;
-   result["version"] = format_version;
+   result["version"] = shareSculpts(objects) ? format_version : format_version_without_sculpts;
    result["next_id"] = scene.nextId();
    result["objects"] = objects;
    if (scene.picture != PictureLook{})
@@ -1301,7 +1381,13 @@ bool sceneFromJson(const nlohmann::json& json_data, const NodeLibrary& library, 
       }
       if (const auto found = json_data.find("objects"); (found != json_data.end()) && found->is_array())
       {
-         for (const auto& object_data : *found)
+         json whole;
+         if (hasSharedSculpts(*found))
+         {
+            whole = *found;
+            unshareSculpts(whole);
+         }
+         for (const auto& object_data : whole.is_null() ? *found : whole)
          {
             SceneObject object;
             if (!objectFromJson(object_data, library, object, error))
