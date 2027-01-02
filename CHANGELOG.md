@@ -15,7 +15,6 @@ build yourself.
   or deletes it. Not in the browser version, which could not keep the parts.
 - Fine relief stays visible when the camera stands far away and zooms in, in the view and in high quality pictures. Before,
   it was smoothed over, such as the fibres of wood seen from three metres.
-- High quality pictures of large scenes no longer show faint grainy patches on plain surfaces when noise removal is on.
 - Twisted and bent objects are drawn wherever they stand. Before, one that stood about a metre from the middle of the scene,
   or a long one that stood nearer, could stay invisible.
 - Ropes and chains are drawn from start to end: click Rope or Chain in the Parts panel, press where it starts and drag to
@@ -64,6 +63,7 @@ build yourself.
   scene, or a long one that stood nearer, could stay invisible.
 - Fine relief stays visible when the camera stands far away and zooms in, in the view and in high quality pictures. Before,
   it was smoothed over, such as the fibres of wood seen from three metres.
+- High quality pictures of large scenes no longer show faint grainy patches on plain surfaces when noise removal is on.
 - Countersunk screws sit flush in a countersunk hole of their size. The cone of the hole was a little too narrow for the
   head, by 0.07 mm for M2 up to 0.28 mm for M12. Holes in saved scenes get the wider cone too; at the surface they are as
   wide as before.
