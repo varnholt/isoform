@@ -78,6 +78,7 @@ const float PATH_TOLERANCE_PIXELS = 0.25;
 float path_detail_fraction = PATH_DETAIL_FRACTION;
 float path_tolerance_fraction = PATH_TOLERANCE_FRACTION;
 
+#ifndef SHADERTOY_EXPORT
 // how far apart the rays of neighbouring pixels lie per millimetre of distance, in the middle of the picture
 void setPathPrecision()
 {
@@ -88,6 +89,7 @@ void setPathPrecision()
    path_detail_fraction = min(PATH_DETAIL_FRACTION, PATH_DETAIL_PIXELS * spread);
    path_tolerance_fraction = min(PATH_TOLERANCE_FRACTION, PATH_TOLERANCE_PIXELS * spread);
 }
+#endif
 
 float pathMarch(vec3 ro, vec3 rd, float t_min, float t_max)
 {

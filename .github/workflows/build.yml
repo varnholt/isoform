@@ -131,6 +131,9 @@ jobs:
           mkdir isoform
           cp build/src/editor/isoform${{ matrix.exe }} isoform/
           cp build/src/cli/isoform_cli${{ matrix.exe }} README.md LICENSE isoform/
+          # File > Open example lists the scenes beside the program
+          mkdir isoform/examples
+          cp examples/*.isoform isoform/examples/
           if [ "${{ matrix.name }}" = windows ]; then
             7z a -tzip isoform-${{ matrix.name }}.zip isoform > /dev/null
           else
