@@ -272,6 +272,8 @@ add_library(
     units.h
     userparts.cpp
     userparts.h
+    differencecoder.cpp
+    differencecoder.h
     voxelcodec.cpp
     voxelcodec.h
     voxelvolume.cpp
