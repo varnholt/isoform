@@ -38,9 +38,8 @@ camera.
 </table>
 
 **Three swords**: Eclipse, Thorn and Raven, made entirely in Isoform with the shapes, modifiers and materials it comes
-with. The branches of Thorn are bundles of strands, twisted and bent. Eclipse is an example scene
-(`examples/sword_eclipse.isoform`); the other two hold sculpted parts and are large, so all three are
-[a download of their own](https://github.com/varnholt/isoform/releases/download/v0.8.0/isoform-swords.zip) (33 MB).
+with. The branches of Thorn are bundles of strands, twisted and bent. Eclipse is an example scene to open and take apart
+(`examples/sword_eclipse.isoform`).
 
 <table>
 <tr>

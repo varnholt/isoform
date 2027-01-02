@@ -47,8 +47,7 @@ build yourself.
 
 ### Examples
 
-- Three swords, made entirely in Isoform: Eclipse, Thorn and Raven. Eclipse is an example scene; the other two are large,
-  so all three are a download of their own beside the release.
+- Eclipse, a sword with a crescent moon and glowing stones, made entirely in Isoform (`examples/sword_eclipse.isoform`).
 
 ### Fixed
 
