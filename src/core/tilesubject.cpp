@@ -38,6 +38,32 @@ constexpr auto symbols = std::to_array<std::pair<const char*, const char*>>({
    {"steam_deck", "symbols/gamepad.isoform"},
 });
 
+struct SampleValue
+{
+   const char* id;
+   const char* parameter;
+   float value;
+};
+
+// shapes that are too thin to recognise at their default size; only their picture uses these values
+constexpr auto sample_values = std::to_array<SampleValue>({
+   {"rope", "span", 52.0f},
+   {"rope", "diameter", 15.0f},
+   {"rope", "lay", 34.0f},
+   {"chain", "links", 3.0f},
+   {"chain", "wire", 3.4f},
+   {"dial_marks", "divisions", 12.0f},
+   {"dial_marks", "long_every", 3.0f},
+   {"dial_marks", "mark_length", 13.0f},
+   {"dial_marks", "mark_width", 5.0f},
+   {"dial_marks", "long_length", 20.0f},
+   {"dial_marks", "long_width", 9.0f},
+   {"i_beam", "beam_length", 75.0f},
+   {"i_beam", "web", 12.0f},
+   {"i_beam", "flange", 14.0f},
+   {"i_beam", "width", 80.0f},
+});
+
 /// \brief FNV-1a, 64 bit: the same on every start and every system.
 class Hash
 {
@@ -211,6 +237,13 @@ TileSubject tilesubject::forNode(const NodeType& type, const NodeLibrary& librar
    subject.cutter = type.cutter;
    auto& scene = subject.scene;
    auto object = (type.kind == NodeKind::Pattern) ? reliefSample(scene, type, library) : scene.makeShape(type, *library.find("union"));
+   for (const auto& sample : sample_values)
+   {
+      if (const int index = (type.id == sample.id) ? type.parameterIndex(sample.parameter) : -1; index >= 0)
+      {
+         object.shape.values[static_cast<std::size_t>(index)].x = sample.value;
+      }
+   }
    if (const auto* extrude = library.find("extrude"); (type.kind == NodeKind::Profile) && (extrude != nullptr))
    {
       auto& plate = object.modifiers.emplace_back(NodeInstance::fromType(*extrude));
