@@ -268,6 +268,8 @@ add_library(
     uniquenames.h
     units.cpp
     units.h
+    userparts.cpp
+    userparts.h
     voxelcodec.cpp
     voxelcodec.h
     voxelvolume.cpp

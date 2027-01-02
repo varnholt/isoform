@@ -95,11 +95,14 @@ std::vector<std::string> partsearch::groups(const NodeLibrary& library)
    return result;
 }
 
-std::vector<partsearch::Match> partsearch::find(const NodeLibrary& library, std::string_view search, std::string_view group)
+std::vector<partsearch::Match>
+partsearch::find(const NodeLibrary& library, std::string_view search, std::string_view group, std::vector<const NodeType*> own)
 {
+   const auto shipped = allParts(library);
+   own.insert(own.end(), shipped.begin(), shipped.end());
    const auto wanted = words(search);
    std::vector<std::pair<int, Match>> found;
-   for (const auto* part : allParts(library))
+   for (const auto* part : own)
    {
       if (!group.empty() && (lowered(part->category) != lowered(group)))
       {
