@@ -164,7 +164,8 @@ public:
    }
 
 private:
-   /// \brief the point for an end of the part: on the surface under the cursor, else on the floor, or level with the start.
+   /// \brief the point for an end of the part: on the surface under the cursor, else on the floor, or beside the
+   /// start when the view does not show the floor there.
    /// On ground that faces up it is raised, so that the part lies on it instead of in it.
    std::optional<glm::vec3> pointUnder(const EditorContext& context, const ViewportInput& input, const NodeType& part) const
    {
@@ -178,13 +179,13 @@ private:
       {
          return edge;
       }
-      if (std::abs(input.ray_direction.z) < grazing)
+      auto point = (std::abs(input.ray_direction.z) < grazing) ? std::nullopt : hitPlane(input, lift, up);
+      if (!point)
       {
          return hitPlane(input, _start.value_or(context.focus_point()), input.ray_direction);
       }
-      auto point = hitPlane(input, _start.value_or(lift), up);
       const float grid = context.settings.snap_enabled ? context.settings.grid_snap_mm : 0.0f;
-      if (point && (grid > 0.0f))
+      if (grid > 0.0f)
       {
          point->x = std::round(point->x / grid) * grid;
          point->y = std::round(point->y / grid) * grid;
